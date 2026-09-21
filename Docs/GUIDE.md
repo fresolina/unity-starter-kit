@@ -52,7 +52,7 @@ files**.
 ## Releasing
 
 Write conventional commits: `feat:` for a minor bump, `fix:` for a patch bump, anything else for
-neither. Pushing to `main` refreshes the release pull request; merging it tags `v<version>`, bumps
+neither. Pushing to `main` refreshes the release pull request; merging it tags `<version>`, bumps
 `package/package.json`, writes `package/CHANGELOG.md`, and publishes a WebGL build of the demo.
 
 Never edit the `version` field or the changelog by hand — release-please owns both, and a manual

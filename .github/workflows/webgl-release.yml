@@ -1,7 +1,7 @@
 name: webgl-release
 
 # Builds and publishes the WebGL game when a release pull request (opened by release-please.yml) is
-# merged into main: under versions/v<version>/ and latest/ on the preview site, and then adds the play
+# merged into main: under versions/<version>/ and latest/ on the preview site, and then adds the play
 # links to that GitHub release. Merging any other pull request, or pushing to a branch, does not build.
 
 on:
@@ -50,9 +50,9 @@ jobs:
               exit 1
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
-          # include-v-in-tag is on in .release-please-config.json, so releases are tagged v<version>.
+          # include-v-in-tag is off in .release-please-config.json, so the tag is the bare version.
           # The package is installed by git URL, where that tag is what pins a version.
-          echo "tag=v${version}" >> "$GITHUB_OUTPUT"
+          echo "tag=${version}" >> "$GITHUB_OUTPUT"
           echo "label=${version}  ${MERGED_AT%%T*}" >> "$GITHUB_OUTPUT"
 
   publish-webgl-pages:

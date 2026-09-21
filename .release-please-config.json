@@ -3,7 +3,7 @@
     "packages": {
         ".": {
             "release-type": "simple",
-            "include-v-in-tag": true,
+            "include-v-in-tag": false,
             "bump-minor-pre-major": true,
             "bump-patch-for-minor-pre-major": false,
             "changelog-path": "package/CHANGELOG.md",

@@ -42,17 +42,17 @@ dotnet build project-demo/project-demo.slnx
 commit messages (`feat:`, `fix:`, ...) since the last release — and its changelog entry. Merging
 that pull request:
 
-1. tags the release `v<version>` and creates the GitHub release;
+1. tags the release `<version>` and creates the GitHub release;
 2. bumps `version` in `package/package.json` and writes
    [package/CHANGELOG.md](package/CHANGELOG.md);
-3. builds the demo for WebGL and publishes it to the preview site, under `versions/v<version>/` and
+3. builds the demo for WebGL and publishes it to the preview site, under `versions/<version>/` and
    `latest/`;
 4. adds the play links to the GitHub release.
 
 Consumers pin a release by tag:
 
 ```json
-"com.lotecsoftware.starter-kit": "https://github.com/fresolina/unity-starter-kit.git?path=/package#v0.1.0"
+"com.lotecsoftware.starter-kit": "https://github.com/fresolina/unity-starter-kit.git?path=/package#0.1.0"
 ```
 
 ### CI setup

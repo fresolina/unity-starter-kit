@@ -14,7 +14,7 @@ Add it to a project's `Packages/manifest.json`:
 "com.lotecsoftware.starter-kit": "https://github.com/fresolina/unity-starter-kit.git?path=/package"
 ```
 
-Pin a release by appending `#v<version>`, for example `...?path=/package#v0.1.0`.
+Pin a release by appending `#<version>`, for example `...?path=/package#0.1.0`.
 
 ## Layout
 
