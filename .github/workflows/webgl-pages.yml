@@ -1,0 +1,253 @@
+name: webgl-pages
+
+# Builds the game for WebGL and publishes it to the gh-pages branch of the public preview repository
+# (PAGES_REPOSITORY below) under versions/<name>/, updates latest/, and re-renders the index page
+# listing every published build. Called by webgl-release.yml when a release pull request is merged;
+# can also be run by hand from the Actions tab for an unreleased build.
+
+on:
+  workflow_call:
+    inputs:
+      git_ref:
+        required: true
+        type: string
+      version_name:
+        description: Folder name under versions/, such as v0.2.0
+        required: true
+        type: string
+      version_label:
+        description: Human-readable label shown on the index page
+        required: false
+        type: string
+      app_version:
+        description: Version stamped into the player (Application.version), such as 0.2.0
+        required: false
+        type: string
+    outputs:
+      pages_index_url:
+        description: Published index page URL
+        value: ${{ jobs.publish.outputs.pages_index_url }}
+      version_url:
+        description: Published URL for this build
+        value: ${{ jobs.publish.outputs.version_url }}
+  workflow_dispatch:
+    inputs:
+      git_ref:
+        description: Optional branch, tag, or commit SHA to build. Defaults to the branch selected when you run the workflow.
+        required: false
+        type: string
+      version_name:
+        description: Optional folder name under versions/ (defaults to the date and short SHA)
+        required: false
+        type: string
+      version_label:
+        description: Optional label shown on the index page
+        required: false
+        type: string
+
+permissions:
+  # Only reads this repository; the site is pushed to the preview repository with a deploy key.
+  contents: read
+
+# Builds queue rather than cancel each other, so every release gets published.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  # The Unity project is the demo that consumes the package; the package itself is not a project.
+  PROJECT_PATH: project-demo
+  # Bump to force a COLD Unity Library in CI. The cache below falls back through restore-keys on
+  # any miss, which is normally what you want - but it also lets a run build against artifacts that
+  # were imported from different source files. Bumping this salt is how to rule that out, or recover
+  # from it, without deleting caches by hand in the Actions UI.
+  LIBRARY_CACHE_SALT: v1
+  SITE_PATH: .pages-site
+  # The site lives in a separate public repository, so this one can stay private. Pushing there needs
+  # a deploy key with write access on that repository, stored here as the PAGES_DEPLOY_KEY secret.
+  # The repository and the name shown on the index page are derived from this repository:
+  # <owner>/<repo>-Preview and <repo> with dashes as spaces. To use other names, set the repository
+  # variables PAGES_REPOSITORY (owner/repo) and SITE_TITLE under
+  # Settings > Secrets and variables > Actions > Variables. They are read below, never here, so the
+  # resolved values reach every step through $GITHUB_ENV.
+  PAGES_REPOSITORY_OVERRIDE: ${{ vars.PAGES_REPOSITORY }}
+  SITE_TITLE_OVERRIDE: ${{ vars.SITE_TITLE }}
+  PAGES_BRANCH: gh-pages
+  GIT_REF: ${{ inputs.git_ref || github.event.inputs.git_ref || github.sha }}
+  VERSION_NAME: ${{ inputs.version_name || github.event.inputs.version_name }}
+  VERSION_LABEL: ${{ inputs.version_label || github.event.inputs.version_label }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    outputs:
+      pages_index_url: ${{ steps.urls.outputs.pages_index_url }}
+      version_url: ${{ steps.urls.outputs.version_url }}
+    steps:
+      - name: Free Disk Space (Ubuntu)
+        uses: jlumbroso/free-disk-space@main
+        with:
+          # this might remove tools that are actually needed,
+          # if set to "true" but frees about 6 GB
+          tool-cache: false
+          android: true
+          haskell: true
+          dotnet: false
+          large-packages: false
+          docker-images: false
+          swap-storage: false
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.GIT_REF }}
+          lfs: true
+          fetch-depth: 0
+
+      # Locally project-demo/Assets/_Samples is a link made by scripts/setup-samples-link.*, and
+      # that link is not committed. Copy the samples in so the demo builds the same content in CI.
+      - name: Import demo samples
+        shell: bash
+        run: rsync -a --delete "package/Samples~/" "$PROJECT_PATH/Assets/_Samples/"
+
+      - name: Resolve publication target
+        id: publish_target
+        shell: bash
+        run: |
+          set -eu
+
+          # Defaults derived from this repository keep the workflow generic; the *_OVERRIDE
+          # variables win when the preview repository or the site name differs.
+          repo_name="${GITHUB_REPOSITORY#*/}"
+          pages_repository="${PAGES_REPOSITORY_OVERRIDE:-${GITHUB_REPOSITORY_OWNER}/${repo_name}-Preview}"
+          if [ "$(printf '%s' "$pages_repository" | tr -cd '/' | wc -c)" -ne 1 ]; then
+              echo "PAGES_REPOSITORY must be owner/repo, got '$pages_repository'" >&2
+              exit 1
+          fi
+          site_title="${SITE_TITLE_OVERRIDE:-$(printf '%s' "$repo_name" | tr '-_' '  ')}"
+          {
+              echo "PAGES_REPOSITORY=${pages_repository}"
+              echo "SITE_TITLE=${site_title}"
+          } >> "$GITHUB_ENV"
+
+          sanitize() {
+              printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed 's#[^a-z0-9._/-]#-#g; s#/#-#g; s#--*#-#g; s#^-##; s#-$##'
+          }
+
+          short_sha="$(git rev-parse --short=8 HEAD)"
+          version_name="${VERSION_NAME}"
+          if [ -z "$version_name" ]; then
+              version_name="$(date -u +%Y-%m-%d)-${short_sha}"
+          fi
+          version_slug="$(sanitize "$version_name")"
+          if [ -z "$version_slug" ]; then
+              echo "version_name resolved to an empty slug" >&2
+              exit 1
+          fi
+
+          version_label="${VERSION_LABEL}"
+          if [ -z "$version_label" ]; then
+              version_label="${version_name}"
+          fi
+
+          echo "publish_path=versions/${version_slug}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${short_sha}" >> "$GITHUB_OUTPUT"
+          # The label is free text; it goes through a file, never the shell.
+          printf '%s (%s)\n' "$version_label" "$short_sha" > "$RUNNER_TEMP/version-label"
+
+      # Continues on error so the very first run, before the site branch exists, still publishes.
+      - name: Restore existing site content
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.PAGES_REPOSITORY }}
+          ref: ${{ env.PAGES_BRANCH }}
+          ssh-key: ${{ secrets.PAGES_DEPLOY_KEY }}
+          path: ${{ env.SITE_PATH }}
+          fetch-depth: 1
+
+      - name: Resolve Unity version
+        id: unity_version
+        shell: bash
+        run: |
+          set -eu
+          project_version_file="$PROJECT_PATH/ProjectSettings/ProjectVersion.txt"
+
+          if [ ! -f "$project_version_file" ]; then
+            echo "Missing $project_version_file" >&2
+            exit 1
+          fi
+
+          unity_version="$(sed -nE 's/^m_EditorVersion:[[:space:]]*(.+)$/\1/p' "$project_version_file" | head -n 1)"
+          if [ -z "$unity_version" ]; then
+            echo "Failed to resolve m_EditorVersion from $project_version_file" >&2
+            exit 1
+          fi
+
+          echo "unity_version=$unity_version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Library
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.PROJECT_PATH }}/Library
+          # package/** is part of the key: the demo consumes it through a file: reference, so a
+          # change there changes what gets imported.
+          key: Library-${{ env.LIBRARY_CACHE_SALT }}-${{ runner.os }}-WebGL-${{ steps.unity_version.outputs.unity_version }}-${{ hashFiles('project-demo/Assets/**', 'project-demo/Packages/**', 'project-demo/ProjectSettings/**', 'package/**') }}
+          restore-keys: |
+            Library-${{ env.LIBRARY_CACHE_SALT }}-${{ runner.os }}-WebGL-${{ steps.unity_version.outputs.unity_version }}-
+
+      - name: Build WebGL
+        uses: game-ci/unity-builder@v6
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: ${{ env.PROJECT_PATH }}
+          targetPlatform: WebGL
+          unityVersion: ${{ steps.unity_version.outputs.unity_version }}
+          allowDirtyBuild: true
+          # A release stamps its own version into the player; any other build derives one from git.
+          versioning: ${{ inputs.app_version && 'Custom' || 'Semantic' }}
+          version: ${{ inputs.app_version }}
+
+      - name: Prepare versioned Pages site
+        shell: bash
+        env:
+          PUBLISH_PATH: ${{ steps.publish_target.outputs.publish_path }}
+          VERSION_LABEL_FILE: ${{ runner.temp }}/version-label
+        run: |
+          bash .github/scripts/prepare-pages-site.sh
+
+      - name: Compute published URLs
+        id: urls
+        shell: bash
+        env:
+          PUBLISH_PATH: ${{ steps.publish_target.outputs.publish_path }}
+        run: |
+          set -eu
+          owner="${PAGES_REPOSITORY%%/*}"
+          repo_name="${PAGES_REPOSITORY#*/}"
+          base_url="https://${owner,,}.github.io/${repo_name}"
+          echo "pages_index_url=${base_url}/" >> "$GITHUB_OUTPUT"
+          echo "version_url=${base_url}/${PUBLISH_PATH}/" >> "$GITHUB_OUTPUT"
+
+      - name: Write workflow summary
+        shell: bash
+        env:
+          PAGES_INDEX_URL: ${{ steps.urls.outputs.pages_index_url }}
+          VERSION_URL: ${{ steps.urls.outputs.version_url }}
+        run: |
+          set -eu
+          printf '## WebGL Pages\n\n- Pages index: %s\n- Published build: %s\n- Latest build: %slatest/\n' \
+              "$PAGES_INDEX_URL" "$VERSION_URL" "$PAGES_INDEX_URL" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish to the preview repository
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          deploy_key: ${{ secrets.PAGES_DEPLOY_KEY }}
+          external_repository: ${{ env.PAGES_REPOSITORY }}
+          publish_branch: ${{ env.PAGES_BRANCH }}
+          publish_dir: ${{ env.SITE_PATH }}
+          force_orphan: false

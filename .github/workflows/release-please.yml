@@ -1,0 +1,28 @@
+name: release-please
+
+# On every push to main, keeps a release pull request up to date: the next version, worked out from
+# the conventional commit messages (feat:, fix:, ...) since the last release, and its changelog.
+# Merging that pull request tags the release and creates the GitHub release; webgl-release.yml then
+# builds and publishes the WebGL game for it.
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@v5
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config-file: .release-please-config.json
+          manifest-file: .release-please-manifest.json
