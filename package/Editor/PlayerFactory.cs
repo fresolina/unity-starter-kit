@@ -1,0 +1,214 @@
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.InputSystem.XR;
+
+namespace Lotec.StarterKit.Editor {
+    /// <summary>
+    /// GameObject > Lotec Starter Kit menu items that add a ready-to-play player to the open scene:
+    /// a flat-screen rig, an SDK-free VR rig, interaction, HUD, settings menu and event system.
+    /// </summary>
+    public static class PlayerFactory {
+        const string MenuRoot = "GameObject/Lotec Starter Kit/";
+
+        [MenuItem(MenuRoot + "Player", priority = 10)]
+        static void CreatePlayerMenu(MenuCommand command) {
+            GameObject player = CreatePlayer();
+            GameObjectUtility.SetParentAndAlign(player, command.context as GameObject);
+            Selection.activeGameObject = player;
+        }
+
+        [MenuItem(MenuRoot + "Settings Menu", priority = 11)]
+        static void CreateSettingsMenuMenu(MenuCommand command) {
+            GameObject menu = CreateSettingsMenu(null);
+            GameObjectUtility.SetParentAndAlign(menu, command.context as GameObject);
+            EnsureEventSystem();
+            Selection.activeGameObject = menu;
+        }
+
+        /// <summary>Creates the whole player with undo support and returns its root.</summary>
+        public static GameObject CreatePlayer() {
+            var root = new GameObject("Player");
+            Undo.RegisterCreatedObjectUndo(root, "Create Player");
+
+            var switcher = root.AddComponent<PlayerRigSwitcher>();
+            var interactor = root.AddComponent<Interactor>();
+            root.AddComponent<InteractorInput>();
+            root.AddComponent<Grabber>();
+
+            GameObject flat = CreateFlatRig(root.transform, interactor);
+            GameObject vr = CreateVrRig(root.transform);
+            CreateHud(root.transform, interactor);
+            CreateSettingsMenu(root.transform);
+            EnsureEventSystem();
+
+            // Only the switcher decides which rig runs; start both off so the scene opens cleanly.
+            flat.SetActive(false);
+            vr.SetActive(false);
+            SetField(switcher, "_rigs", new Object[] { flat.GetComponent<PlayerRig>(), vr.GetComponent<PlayerRig>() });
+            return root;
+        }
+
+        static GameObject CreateFlatRig(Transform parent, Interactor interactor) {
+            GameObject rig = Child("Flat Rig", parent);
+            var controller = rig.AddComponent<CharacterController>();
+            controller.height = 1.8f;
+            controller.center = new Vector3(0f, 0.9f, 0f);
+            controller.radius = 0.3f;
+            controller.stepOffset = 0.35f;
+            controller.skinWidth = 0.03f;
+
+            GameObject head = Child("Head", rig.transform);
+            head.transform.localPosition = new Vector3(0f, 1.7f, 0f);
+            GameObject cameraGo = Child("Camera", head.transform);
+            cameraGo.tag = "MainCamera";
+            var camera = cameraGo.AddComponent<Camera>();
+            camera.nearClipPlane = 0.05f;
+            camera.fieldOfView = 70f;
+            cameraGo.AddComponent<AudioListener>();
+            GameObject hold = Child("Hold Anchor", head.transform);
+            hold.transform.localPosition = new Vector3(0.25f, -0.25f, 0.55f);
+
+            var motor = rig.AddComponent<CharacterMotor>();
+            SetField(motor, "_head", head.transform);
+            var desktop = rig.AddComponent<DesktopInput>();
+            SetField(desktop, "_motor", motor);
+            var pointAndClick = rig.AddComponent<PointAndClickInput>();
+            SetField(pointAndClick, "_motor", motor);
+            SetField(pointAndClick, "_interactor", interactor);
+            pointAndClick.enabled = false;
+
+            var flatRig = rig.AddComponent<FlatPlayerRig>();
+            SetField(flatRig, "_camera", camera);
+            SetField(flatRig, "_holdAnchor", hold.transform);
+            SetField(flatRig, "_desktopInput", desktop);
+            SetField(flatRig, "_pointAndClickInput", pointAndClick);
+            return rig;
+        }
+
+        static GameObject CreateVrRig(Transform parent) {
+            GameObject rig = Child("VR Rig", parent);
+            var body = rig.AddComponent<CharacterController>();
+            body.height = 1.6f;
+            body.center = new Vector3(0f, 0.8f, 0f);
+            body.radius = 0.2f;
+            body.skinWidth = 0.02f;
+
+            GameObject cameraGo = Child("Camera", rig.transform);
+            cameraGo.transform.localPosition = new Vector3(0f, 1.6f, 0f);
+            cameraGo.tag = "MainCamera";
+            var camera = cameraGo.AddComponent<Camera>();
+            camera.nearClipPlane = 0.05f;
+            cameraGo.AddComponent<AudioListener>();
+            AddPoseDriver(cameraGo, "<XRHMD>/centerEyePosition", "<XRHMD>/centerEyeRotation", "<XRHMD>/trackingState");
+
+            GameObject left = Child("Left Hand", rig.transform);
+            left.transform.localPosition = new Vector3(-0.2f, 1.1f, 0.3f);
+            AddPoseDriver(left, InputActionFactory.LeftHand + "/pointerPosition",
+                InputActionFactory.LeftHand + "/pointerRotation", InputActionFactory.LeftHand + "/trackingState");
+            GameObject right = Child("Right Hand", rig.transform);
+            right.transform.localPosition = new Vector3(0.2f, 1.1f, 0.3f);
+            AddPoseDriver(right, InputActionFactory.RightHand + "/pointerPosition",
+                InputActionFactory.RightHand + "/pointerRotation", InputActionFactory.RightHand + "/trackingState");
+
+            var xrRig = rig.AddComponent<XrPlayerRig>();
+            SetField(xrRig, "_origin", rig.transform);
+            SetField(xrRig, "_head", cameraGo.transform);
+            SetField(xrRig, "_leftHand", left.transform);
+            SetField(xrRig, "_rightHand", right.transform);
+            SetField(xrRig, "_body", body);
+            rig.AddComponent<XrLocomotion>();
+            var ray = rig.AddComponent<XrPointerRay>();
+            SetField(ray, "_rig", xrRig);
+            return rig;
+        }
+
+        static void AddPoseDriver(GameObject go, string position, string rotation, string trackingState) {
+            var driver = go.AddComponent<TrackedPoseDriver>();
+            driver.positionInput = new InputActionProperty(new InputAction("Position", expectedControlType: "Vector3", binding: position));
+            driver.rotationInput = new InputActionProperty(new InputAction("Rotation", expectedControlType: "Quaternion", binding: rotation));
+            driver.trackingStateInput = new InputActionProperty(new InputAction("Tracking State", expectedControlType: "Integer", binding: trackingState));
+        }
+
+        static GameObject CreateHud(Transform parent, Interactor interactor) {
+            GameObject hud = Child("HUD", parent);
+            hud.layer = LayerMask.NameToLayer("UI");
+            var canvas = hud.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var modeCanvas = hud.AddComponent<ModeAwareCanvas>();
+            SetField(modeCanvas, "_vrPlacement", (int)ModeAwareCanvas.VrPlacement.FollowHead);
+            SetField(modeCanvas, "_vrWidth", 1.0f);
+            SetField(modeCanvas, "_vrDistance", 1.2f);
+            SetField(modeCanvas, "_vrHeight", -0.15f);
+            SetField(modeCanvas, "_vrInteractive", false);
+            SetField(modeCanvas, "_sortingOrder", 10);
+            var playerHud = hud.AddComponent<PlayerHud>();
+            SetField(playerHud, "_interactor", interactor);
+            SetField(playerHud, "_input", interactor.GetComponent<InteractorInput>());
+            return hud;
+        }
+
+        static GameObject CreateSettingsMenu(Transform parent) {
+            GameObject menu = Child("Settings Menu", parent);
+            if (parent == null) Undo.RegisterCreatedObjectUndo(menu, "Create Settings Menu");
+            menu.layer = LayerMask.NameToLayer("UI");
+            var canvas = menu.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var modeCanvas = menu.AddComponent<ModeAwareCanvas>();
+            SetField(modeCanvas, "_sortingOrder", 100);
+            SetField(modeCanvas, "_vrWidth", 1.4f);
+            SetField(modeCanvas, "_vrDistance", 1.6f);
+            menu.AddComponent<SettingsMenu>();
+            return menu;
+        }
+
+        static void EnsureEventSystem() {
+            if (Object.FindAnyObjectByType<EventSystem>() != null) return;
+            var go = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+            Undo.RegisterCreatedObjectUndo(go, "Create EventSystem");
+        }
+
+        static GameObject Child(string name, Transform parent) {
+            var go = new GameObject(name);
+            if (parent != null) go.transform.SetParent(parent, false);
+            return go;
+        }
+
+        /// <summary>Sets a serialized private field the way the Inspector would.</summary>
+        static void SetField(Object target, string field, object value) {
+            var serialized = new SerializedObject(target);
+            SerializedProperty property = serialized.FindProperty(field);
+            if (property == null) {
+                Debug.LogError($"{target.GetType().Name} has no serialized field '{field}'.");
+                return;
+            }
+            switch (value) {
+                case Object[] objects:
+                    property.arraySize = objects.Length;
+                    for (int i = 0; i < objects.Length; i++) property.GetArrayElementAtIndex(i).objectReferenceValue = objects[i];
+                    break;
+                case Object obj:
+                    property.objectReferenceValue = obj;
+                    break;
+                case float f:
+                    property.floatValue = f;
+                    break;
+                case int i when property.propertyType == SerializedPropertyType.Enum:
+                    property.enumValueIndex = i;
+                    break;
+                case int i:
+                    property.intValue = i;
+                    break;
+                case bool b:
+                    property.boolValue = b;
+                    break;
+                default:
+                    Debug.LogError($"Unsupported value for '{field}'.");
+                    break;
+            }
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+    }
+}
