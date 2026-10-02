@@ -83,7 +83,7 @@ Decisions worth keeping in mind:
 | Input gating | `GameplayInput` | Owners block and unblock player input (menu, cutscene). |
 | Settings | `Setting<T>`, `BoolSetting`, `FloatSetting`, `ChoiceSetting`, `EnumSetting<T>`, `SettingsRegistry`, `ISettingsStore`, `StarterKitSettings` | Built-ins: control mode, mouse sensitivity, gamepad look speed, invert Y, drag look speed; VR movement, walk speed, turning, snap angle, turn speed, pointing hand; quality, resolution scale (URP), fullscreen, v-sync, field of view; volume. Each has a visibility rule per mode. Saved on menu close, focus loss and quit. |
 | UI | `SettingsMenu`, `PlayerHud`, `ModeAwareCanvas`, `UiBuilder`, `UiTheme`, `UiEventSystem`, `PlayerMessages` | Menu: tab per category, row per visible setting, Reset/Quit/Resume, `AddButton` for game actions, pauses time. HUD: crosshair (desktop), target name and description, interactions with key hints or as tap buttons, messages. |
-| Interaction | `Interactable`, `Interaction`, `IInteraction`, `InteractionUsage`, `Interactor`, `InteractorInput`, `Grabber`, `Grab` | Interactions come from the target (`WhenTargeted`) and the held item (`WhenHeld`), plus Drop. Reach 3 m from the eyes to the nearest collider surface. Keys E, Q, R, F; gamepad West, North, RB, LB; VR right trigger, A, B, left X. |
+| Interaction | `Interactable`, `Interaction`, `IInteraction`, `InteractionUsage`, `Interactor`, `InteractorInput`, `Grabber`, `Grab`; on trial: `ConfigurableInteractable`, `InteractionEntry`, `InteractionContext`, `IInteractionCondition`, `IInteractionAction`, `InteractOnTrigger` | Interactions come from the target (`WhenTargeted`) and the held item (`WhenHeld`), plus Drop. Reach 3 m from the eyes to the nearest collider surface. Keys E, Q, R, F; gamepad West, North, RB, LB; VR right trigger, A, B, left X. |
 | Other | `ScreenFader`, `AdditiveSceneLoader` | Fader: a quad in front of the active camera, unscaled time. Loader: bootstrap scene loads a level additively and makes it active. |
 | Editor | `PlayerFactory` | GameObject > Lotec Starter Kit > Player / Settings Menu. |
 
@@ -106,3 +106,5 @@ sample; the build scene list is Bootstrap, then the sample.
 3. Lower `"unity"` in `package.json` once the code is checked on the oldest editor wanted
    (The Cabin is on 6000.5).
 4. Consider TextMesh Pro or UI Toolkit for the menu once a TMP default font can be relied on.
+5. Decide between class-based interactions and `ConfigurableInteractable` (on trial in the sample):
+   keep both, or convert the sample and The Cabin to entries and keep `Interaction` only for logic-heavy cases.

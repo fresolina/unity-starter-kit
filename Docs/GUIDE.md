@@ -203,6 +203,45 @@ public class OpenDoor : Interaction {
   default. Layers and trigger handling are on the same component.
 - The aim ray ignores the player's own colliders and anything held (`PlayerPhysics.Raycast`).
 
+### Configurable interactables (data instead of classes) — trial
+
+`ConfigurableInteractable` is an `Interactable` whose interactions are a list of entries set up in
+the Inspector, so most objects need no interaction class. It is being tried side by side with the
+class-based `Interaction`; the sample's cupboard, notice, stove and pressure plate use it, the
+door, sign, lamp and fireplace use classes.
+
+The idea: the object's behaviour lives in a plain component (`Door` with `Open`, `Close`,
+`Toggle`, `IsOpen`), and each entry only says how it may be used:
+
+| Entry field | What it does |
+| --- | --- |
+| Label, alternate label + condition | "Open", or "Close" while `Door.IsOpen` holds |
+| Usage | When targeted, when held, or always |
+| Conditions | All must hold for the entry to be offered at all |
+| Requirements | All must hold to run; with *Offer when requirements unmet* it is still offered and choosing it shows the unmet message (optionally only while a bool setting is on) |
+| Actions | Steps in order: call methods (Unity event), show a message, pick up, drop |
+
+Conditions and actions are `[SerializeReference]` objects picked from a type menu. The kit has
+*Component bool* (reads e.g. `Door.IsOpen` on the target, the held item, the actor or a picked
+object), *Is holding*, *Bool setting* and *Actor has tag*; a game adds its own by writing a small
+`[Serializable]` class implementing `IInteractionCondition` or `IInteractionAction` (see the
+sample's `FlameIsLit`).
+
+Entries run for anyone: `Interact("Open", actor)` from code, or `InteractOnTrigger` for a
+pressure plate; the context carries the actor and what it holds, and the player's interactor only
+when the player acts. Entries are offered before any `Interaction` components on the object, in
+list order, which is also the key order.
+
+Things to know:
+
+- *Component bool* finds its member by name, like a Unity event but invisible to code stripping:
+  mark such members `[Preserve]` for IL2CPP builds with stripping above Minimal, or write a typed
+  condition instead. A renamed member logs a warning and the condition stops holding.
+- Duplicating an entry in the Inspector shares its conditions and actions with the original in
+  Unity 6.6; `ConfigurableInteractable.OnValidate` gives the copy its own objects.
+- Renaming or moving a condition or action class breaks saved entries unless the class gets
+  `[UnityEngine.Scripting.APIUpdating.MovedFrom]`.
+
 ## Screen fade and scene loading
 
 `ScreenFader` (on the Player) fades the view to a colour and back with `FadeOut`, `FadeIn` or

@@ -25,7 +25,7 @@ namespace Lotec.StarterKit {
             set => _description = value;
         }
 
-        /// <summary>Every interaction on this object, enabled or not, in component order.</summary>
+        /// <summary>Every interaction on this object, enabled or not, in the order they are offered.</summary>
         public IReadOnlyList<IInteraction> Interactions {
             get {
                 if (!_collected) RefreshInteractions();
@@ -37,10 +37,16 @@ namespace Lotec.StarterKit {
         public void RefreshInteractions() {
             _collected = true;
             _interactions.Clear();
-            GetComponents(_interactions);
+            CollectInteractions(_interactions);
         }
 
-        /// <summary>Adds the available interactions for <paramref name="usage"/> to <paramref name="result"/>.</summary>
+        /// <summary>
+        /// Adds this object's interactions to <paramref name="into"/>, in the order they are offered.
+        /// The default is every component implementing <see cref="IInteraction"/>, in component order.
+        /// </summary>
+        protected virtual void CollectInteractions(List<IInteraction> into) => GetComponents(into);
+
+        /// <summary>Adds the interactions available when targeted, or when <paramref name="held"/>, to <paramref name="result"/>.</summary>
         public void GetAvailableInteractions(Interactor interactor, bool held, List<IInteraction> result) {
             IReadOnlyList<IInteraction> interactions = Interactions;
             for (int i = 0; i < interactions.Count; i++) {

@@ -10,6 +10,8 @@ namespace Lotec.StarterKit.Samples {
 
         void Awake() => Apply();
 
+        public void Toggle() => SetLit(!_lit);
+
         public void SetLit(bool lit) {
             _lit = lit;
             Apply();
