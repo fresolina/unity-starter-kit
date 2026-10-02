@@ -9,17 +9,31 @@ markdown files; break a section out into one when it grows too large.
 A starter kit package: the pieces a new Unity game needs on day one, packaged so a project can
 take them with one Package Manager entry instead of copying files between repositories.
 
+Concretely, a game built on the kit is playable from the first scene on every platform the
+games here target, with one player prefab:
+
+- **Desktop**: mouse and keyboard or gamepad, first person.
+- **VR**: a head-mounted display with tracked controllers.
+- **Web and mobile**: point and click — tap to walk and interact, drag to look.
+
+plus a settings menu that works in all of those, and a look-and-interact system.
+
 ## Status
 
-**Scaffolding only.** The repository, the package shell and the demo project exist; the package
-contains no code yet.
+Player rigs, settings, settings menu, interaction, HUD, screen fader and scene loader are in
+place, with EditMode tests, an Editor menu item that builds the player, and a usage sample the
+demo boots into. Verified in the Editor in all three modes (VR forced without a headset) and by
+a Windows player build. Not yet verified: a real headset, a phone, and a WebGL build.
+
+The components were extracted from The Cabin (desktop + Meta VR) and generalised. How that game
+moves onto the kit, and what was left behind, is in [Plans/the-cabin-migration.md](Plans/the-cabin-migration.md).
 
 ## Repository shape
 
 | Path | What it is |
 | --- | --- |
-| `package/` | The UPM package. `Runtime/` and `Editor/` each hold an assembly definition; `Samples~/Usage samples/` holds importable sample content. |
-| `project-demo/` | The Unity project that consumes the package through `file:../../package`. Based on the `main` branch of `unity-template-empty`. |
+| `package/` | The UPM package. `Runtime/` and `Editor/` each hold an assembly definition; `Tests/Editor/` the EditMode tests; `Samples~/Usage samples/` holds importable sample content. |
+| `project-demo/` | The Unity project that consumes the package through `file:../../package`. Based on the `main` branch of `unity-template-empty`. Lists the package under `testables` so its tests run there. |
 | `.github/workflows/` | `release-please.yml` keeps the release pull request current; `webgl-release.yml` builds and publishes the demo when that pull request is merged, through the reusable `webgl-pages.yml`. |
 | `Docs/` | This plan and the [developer guide](GUIDE.md). |
 
@@ -31,10 +45,64 @@ Decisions worth keeping in mind:
 - Versions are driven by conventional commits. release-please owns `package/package.json`'s
   `version` field and `package/CHANGELOG.md`; neither is edited by hand.
 
+## Architecture decisions
+
+- **No XR SDK dependency.** The package depends on the Input System, uGUI and built-in modules
+  only (`ai`, `audio`, `physics`, `xr`). VR is reached through the engine (`XRDisplaySubsystem`
+  to detect a running headset, `XRInputSubsystem` for floor tracking) and the Input System's
+  OpenXR-style bindings (`<XRController>{RightHand}/{TriggerButton}`). A rig built with Unity's XR
+  Origin (XRI) or Meta's OVRCameraRig plugs in by assigning transforms; the kit ships a minimal rig
+  of its own (camera and hands with `TrackedPoseDriver`) so it runs without either.
+- **Game code talks to `PlayerRig`, never a concrete rig.** Position, head, hold anchor, aim ray,
+  teleport, head placement and control lock are the whole contract, so cutscenes and interactions
+  work identically in every mode and survive swapping the VR SDK.
+- **One body for every flat-screen scheme.** `CharacterMotor` is driven by `DesktopInput` or
+  `PointAndClickInput`; an AI or network driver can drive it the same way.
+- **Embedded default input actions.** Each input component has `InputActionProperty` fields with
+  default bindings, so nothing needs an input actions asset; a game switches a field to "Use
+  Reference" to drive it from its own asset.
+- **Settings are data; the menu is generated.** Typed settings are registered in
+  `SettingsRegistry` and persisted through an `ISettingsStore` (PlayerPrefs by default). The menu
+  lists whatever is registered, so a game adds settings without touching UI.
+- **Code-built uGUI.** Menu and HUD are built at run time with the legacy `Text` component and the
+  built-in font, so they need no prefabs, sprites or TextMesh Pro resources. uGUI rather than UI
+  Toolkit because the Input System UI module drives world-space uGUI from tracked controllers
+  without any XR interaction package. Restyle through a `UiTheme` asset.
+- **World-space UI in VR draws on top** (UI/Default with `ZTest Always`), so a panel reaching into
+  a wall is never cut off.
+
+## Components
+
+| Area | Types | Notes |
+| --- | --- | --- |
+| Mode | `PlayerMode`, `PlayerModePreference`, `PlayerModeDetection` | Desktop, PointAndClick, VR. Auto: VR while an XR display runs, point and click on mobile or touch-only devices, desktop otherwise. A saved VR preference without a headset falls back to the flat mode. |
+| Rigs | `PlayerRig` (abstract), `FlatPlayerRig`, `XrPlayerRig`, `PlayerRigSwitcher` | The switcher keeps one rig active, polls the XR display every 0.5 s, listens to the control mode setting, and carries the player's feet and heading over on a switch. `ForceMode` is for debugging. |
+| Flat body | `CharacterMotor`, `DesktopInput`, `PointAndClickInput` | Walk 3.5 m/s, sprint ×1.7, jump 1 m, stand 1.8 m, crouch 1.1 m with a head-clearance check. Point and click follows NavMesh paths when baked, else goes straight; tapping an interactable walks into reach, then selects it. |
+| VR | `XrPlayerRig`, `XrLocomotion`, `XrPointerRay` | Teleport (parabolic arc, max slope, optional NavMesh) or smooth walking; snap or smooth turning; pointer ray that stops at objects and world-space menus. Optional `CharacterController` body follows the head. |
+| Physics | `PlayerPhysics` | Raycasts that skip the player's own colliders (the eyes sit inside the body capsule). |
+| Input gating | `GameplayInput` | Owners block and unblock player input (menu, cutscene). |
+| Settings | `Setting<T>`, `BoolSetting`, `FloatSetting`, `ChoiceSetting`, `EnumSetting<T>`, `SettingsRegistry`, `ISettingsStore`, `StarterKitSettings` | Built-ins: control mode, mouse sensitivity, gamepad look speed, invert Y, drag look speed; VR movement, walk speed, turning, snap angle, turn speed, pointing hand; quality, resolution scale (URP), fullscreen, v-sync, field of view; volume. Each has a visibility rule per mode. Saved on menu close, focus loss and quit. |
+| UI | `SettingsMenu`, `PlayerHud`, `ModeAwareCanvas`, `UiBuilder`, `UiTheme`, `UiEventSystem`, `PlayerMessages` | Menu: tab per category, row per visible setting, Reset/Quit/Resume, `AddButton` for game actions, pauses time. HUD: crosshair (desktop), target name and description, interactions with key hints or as tap buttons, messages. |
+| Interaction | `Interactable`, `Interaction`, `IInteraction`, `InteractionUsage`, `Interactor`, `InteractorInput`, `Grabber`, `Grab` | Interactions come from the target (`WhenTargeted`) and the held item (`WhenHeld`), plus Drop. Reach 3 m from the eyes to the nearest collider surface. Keys E, Q, R, F; gamepad West, North, RB, LB; VR right trigger, A, B, left X. |
+| Other | `ScreenFader`, `AdditiveSceneLoader` | Fader: a quad in front of the active camera, unscaled time. Loader: bootstrap scene loads a level additively and makes it active. |
+| Editor | `PlayerFactory` | GameObject > Lotec Starter Kit > Player / Settings Menu. |
+
+## Sample and demo
+
+`Samples~/Usage samples/`: `Scenes/PlayerDemo.unity` (a room with a lamp, a door, a sign, crates,
+a candle that lights the fireplace when lit and held, and a bed with a sleep cutscene),
+`Prefabs/Player.prefab`, sample interactions in `Scripts/` (assembly `Lotec.StarterKit.Samples`),
+and `SampleSettings` showing game-specific settings in their own tab.
+
+The demo's `Assets/Scenes/Bootstrap.unity` holds only an `AdditiveSceneLoader` that loads the
+sample; the build scene list is Bootstrap, then the sample.
+
 ## Next steps
 
-1. Decide what belongs in the kit and write it down here before writing code.
-2. Add the first runtime component under `package/Runtime/`, with a sample that exercises it in
-   `package/Samples~/Usage samples/`.
-3. Point the demo's Bootstrap scene at that sample so the published WebGL build shows something.
-4. Document each component in [GUIDE.md](GUIDE.md) as it lands.
+1. Verify on hardware: a Quest through OpenXR (add `com.unity.xr.openxr` to the demo and enable the
+   loader), a phone browser, and the WebGL build from CI.
+2. Add an XRI adapter sample once The Cabin moves to XR Origin: map XR Origin onto `XrPlayerRig`
+   and disable `XrLocomotion` in favour of XRI's providers. See the migration plan.
+3. Lower `"unity"` in `package.json` once the code is checked on the oldest editor wanted
+   (The Cabin is on 6000.5).
+4. Consider TextMesh Pro or UI Toolkit for the menu once a TMP default font can be relied on.

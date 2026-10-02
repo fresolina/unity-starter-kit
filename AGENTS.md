@@ -18,6 +18,8 @@ whenever components change.
 
 - `package/Runtime/` — runtime code, assembly `Lotec.StarterKit`.
 - `package/Editor/` — editor-only code, assembly `Lotec.StarterKit.Editor`.
+- `package/Tests/Editor/` — EditMode tests, assembly `Lotec.StarterKit.Tests.Editor`; the demo lists the
+  package under `testables`.
 - `package/Samples~/Usage samples/` — the demo content (scenes, UI, sample scripts).
 - `project-demo/` — the Unity project that consumes the package, via `file:../../package`.
 - `.github/workflows/` — release-please, and the WebGL build published to the preview site.
