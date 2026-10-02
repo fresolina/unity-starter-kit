@@ -25,14 +25,22 @@ namespace Lotec.StarterKit.Tests {
             public bool IsMet(in InteractionContext context) => Value;
         }
 
+        // Typed parts on a built-in component, the way a game writes them for its own.
+        [Serializable]
+        class ColliderIsTrigger : ComponentCondition<BoxCollider> {
+            protected override bool Check(BoxCollider collider, in InteractionContext context) => collider.isTrigger;
+        }
+
+        [Serializable]
+        class MakeTrigger : ComponentAction<BoxCollider> {
+            protected override void Apply(BoxCollider collider, in InteractionContext context) => collider.isTrigger = true;
+        }
+
         GameObject _object;
         ConfigurableInteractable _interactable;
-        ISettingsStore _previousStore;
 
         [SetUp]
         public void SetUp() {
-            _previousStore = SettingsRegistry.Store;
-            SettingsRegistry.Store = new MemorySettingsStore();
             _object = new GameObject("Chest");
             _interactable = _object.AddComponent<ConfigurableInteractable>();
         }
@@ -40,16 +48,15 @@ namespace Lotec.StarterKit.Tests {
         [TearDown]
         public void TearDown() {
             UnityEngine.Object.DestroyImmediate(_object);
-            SettingsRegistry.Store = _previousStore;
         }
 
         [Test]
         public void AnyActorCanRunAnEntry() {
             var count = new CountAction();
-            _interactable.AddEntry(new InteractionEntry("Open", count));
+            _interactable.AddEntry(new InteractionEntry("Open").Do(count));
             var npc = new GameObject("NPC");
             try {
-                Assert.That(_interactable.Interact("Open", npc), Is.True);
+                Assert.That(_interactable.Interact(0, npc), Is.True);
                 Assert.That(count.Runs, Is.EqualTo(1));
                 Assert.That(count.LastActor, Is.SameAs(npc));
             } finally {
@@ -60,68 +67,54 @@ namespace Lotec.StarterKit.Tests {
         [Test]
         public void UnmetConditionHidesAndBlocks() {
             var count = new CountAction();
-            var entry = _interactable.AddEntry(new InteractionEntry("Open", count));
-            entry.Conditions.Add(new Flag(false));
+            InteractionEntry entry = _interactable.AddEntry(new InteractionEntry("Open").When(new Flag(false)).Do(count));
             var context = InteractionContext.ForActor(_interactable, null);
-            Assert.That(entry.IsOffered(context), Is.False);
+            Assert.That(entry.IsMet(context), Is.False);
             Assert.That(entry.TryRun(context), Is.False);
             Assert.That(count.Runs, Is.Zero);
         }
 
         [Test]
-        public void UnmetRequirementCanStillBeOffered() {
-            var count = new CountAction();
-            var entry = _interactable.AddEntry(new InteractionEntry("Light", count));
-            entry.Requirements.Add(new Flag(false));
+        public void ComponentPartsWorkOnTheTarget() {
+            var collider = _object.AddComponent<BoxCollider>();
+            var isTrigger = new ColliderIsTrigger();
+            InteractionEntry entry = _interactable.AddEntry(new InteractionEntry("Make trigger")
+                .When(new ColliderIsTrigger { Expected = false })
+                .Do(new MakeTrigger()));
             var context = InteractionContext.ForActor(_interactable, null);
-            Assert.That(entry.IsOffered(context), Is.False);
 
-            entry.OfferWhenRequirementsUnmet = true;
-            Assert.That(entry.IsOffered(context), Is.True);
-            Assert.That(entry.TryRun(context), Is.False, "Offered, but the requirement still blocks running.");
-            Assert.That(count.Runs, Is.Zero);
+            Assert.That(isTrigger.IsMet(context), Is.False);
+            Assert.That(entry.TryRun(context), Is.True);
+            Assert.That(collider.isTrigger, Is.True);
+            Assert.That(isTrigger.IsMet(context), Is.True);
+            Assert.That(entry.IsMet(context), Is.False, "Expected = false inverts the check.");
         }
 
         [Test]
-        public void OfferingUnmetCanFollowASetting() {
-            var setting = SettingsRegistry.Register(new BoolSetting("test.offerUnmet", "Offer", "Test", false));
+        public void MissingComponentCountsAsTheCheckFailing() {
+            var context = InteractionContext.ForActor(_interactable, null);
+            Assert.That(new ColliderIsTrigger().IsMet(context), Is.False, "No collider on the target.");
+            Assert.That(new ColliderIsTrigger { Expected = false }.IsMet(context), Is.True, "Not a trigger collider, as there is none.");
+            Assert.That(new ColliderIsTrigger { Subject = InteractionSubject.HeldItem, Expected = false }.IsMet(context), Is.True,
+                "Nothing held is not holding a trigger collider: how 'no lit flame in hand' is written.");
+        }
+
+        [Test]
+        public void SpecificSubjectUsesThePickedComponent() {
+            var other = new GameObject("Other");
             try {
-                var entry = _interactable.AddEntry(new InteractionEntry("Light", new CountAction()));
-                entry.Requirements.Add(new Flag(false));
-                entry.OfferWhenRequirementsUnmet = true;
-                entry.OfferUnmetSettingKey = setting.Key;
-                var context = InteractionContext.ForActor(_interactable, null);
-                Assert.That(entry.IsOffered(context), Is.False);
-                setting.Value = true;
-                Assert.That(entry.IsOffered(context), Is.True);
+                var collider = other.AddComponent<BoxCollider>();
+                collider.isTrigger = true;
+                var condition = new ColliderIsTrigger { Subject = InteractionSubject.Specific, Specific = collider };
+                Assert.That(condition.IsMet(InteractionContext.ForActor(_interactable, null)), Is.True);
             } finally {
-                SettingsRegistry.Unregister(setting);
+                UnityEngine.Object.DestroyImmediate(other);
             }
         }
 
         [Test]
-        public void AlternateLabelFollowsComponentState() {
-            var collider = _object.AddComponent<BoxCollider>();
-            var entry = _interactable.AddEntry(new InteractionEntry("Open") {
-                AlternateLabel = "Close",
-                UseAlternateLabelWhen = new BoolMemberIs(InteractionSubject.Target, "BoxCollider.isTrigger"),
-            });
-            var context = InteractionContext.ForActor(_interactable, null);
-            Assert.That(entry.GetLabel(context), Is.EqualTo("Open"));
-            collider.isTrigger = true;
-            Assert.That(entry.GetLabel(context), Is.EqualTo("Close"));
-        }
-
-        [Test]
-        public void BoolMemberOnMissingSubjectIsNeverMet() {
-            var context = InteractionContext.ForActor(_interactable, null);
-            Assert.That(new BoolMemberIs(InteractionSubject.HeldItem, "Flame.IsLit", expected: false).IsMet(context), Is.False);
-            Assert.That(new BoolMemberIs(InteractionSubject.Target, "NoSuchComponent.Value", expected: false).IsMet(context), Is.False);
-        }
-
-        [Test]
         public void EntriesComeBeforeInteractionComponents() {
-            var entry = _interactable.AddEntry(new InteractionEntry("Read"));
+            InteractionEntry entry = _interactable.AddEntry(new InteractionEntry("Read"));
             var grab = _object.AddComponent<Grab>();
             _interactable.RefreshInteractions();
             Assert.That(_interactable.Interactions, Is.EqualTo(new IInteraction[] { entry, grab }));
@@ -130,7 +123,7 @@ namespace Lotec.StarterKit.Tests {
 
         [Test]
         public void DuplicatedEntryGetsItsOwnActions() {
-            _interactable.AddEntry(new InteractionEntry("Read", new ShowMessage("Hello", 2f)));
+            _interactable.AddEntry(new InteractionEntry("Read").Do(new ShowMessage("Hello", 2f)));
             var serialized = new SerializedObject(_interactable);
             // What the Inspector's Duplicate Array Element does; it shares managed references.
             serialized.FindProperty("_entries").GetArrayElementAtIndex(0).DuplicateCommand();

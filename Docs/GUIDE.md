@@ -203,44 +203,62 @@ public class OpenDoor : Interaction {
   default. Layers and trigger handling are on the same component.
 - The aim ray ignores the player's own colliders and anything held (`PlayerPhysics.Raycast`).
 
-### Configurable interactables (data instead of classes) — trial
+### Configurable interactables (composed from small classes) — trial
 
-`ConfigurableInteractable` is an `Interactable` whose interactions are a list of entries set up in
-the Inspector, so most objects need no interaction class. It is being tried side by side with the
-class-based `Interaction`; the sample's cupboard, notice, stove and pressure plate use it, the
-door, sign, lamp and fireplace use classes.
+`ConfigurableInteractable` is an `Interactable` whose interactions are a list of entries, each
+composed from small condition and action classes. It is data-driven in what an object is
+composed of, and strictly class-based in every piece: no UnityEvents, no member names as text, no
+reflection. It is being tried side by side with `Interaction` subclasses; the sample's cupboard,
+notice, stove and pressure plate use it.
 
-The idea: the object's behaviour lives in a plain component (`Door` with `Open`, `Close`,
-`Toggle`, `IsOpen`), and each entry only says how it may be used:
+The object's behaviour lives in a plain component (`Door`: `SetOpen`, `IsOpen`, `IsMoving`).
+Typed parts adapt it, one or two lines each, on top of `ComponentCondition<T>` and
+`ComponentAction<T>`:
 
-| Entry field | What it does |
-| --- | --- |
-| Label, alternate label + condition | "Open", or "Close" while `Door.IsOpen` holds |
-| Usage | When targeted, when held, or always |
-| Conditions | All must hold for the entry to be offered at all |
-| Requirements | All must hold to run; with *Offer when requirements unmet* it is still offered and choosing it shows the unmet message (optionally only while a bool setting is on) |
-| Actions | Steps in order: call methods (Unity event), show a message, pick up, drop |
+```csharp
+[Serializable, InteractionPart("Door/Is open")]
+public class DoorIsOpen : ComponentCondition<Door> {
+    protected override bool Check(Door door, in InteractionContext context) => door.IsOpen;
+}
 
-Conditions and actions are `[SerializeReference]` objects picked from a type menu. The kit has
-*Component bool* (reads e.g. `Door.IsOpen` on the target, the held item, the actor or a picked
-object), *Is holding*, *Bool setting* and *Actor has tag*; a game adds its own by writing a small
-`[Serializable]` class implementing `IInteractionCondition` or `IInteractionAction` (see the
-sample's `FlameIsLit`).
+[Serializable, InteractionPart("Door/Set open")]
+public class SetDoorOpen : ComponentAction<Door> {
+    [SerializeField] bool _open = true;
+    public bool Open { get => _open; set => _open = value; }
+    protected override void Apply(Door door, in InteractionContext context) => door.SetOpen(_open);
+}
+```
 
-Entries run for anyone: `Interact("Open", actor)` from code, or `InteractOnTrigger` for a
-pressure plate; the context carries the actor and what it holds, and the player's interactor only
-when the player acts. Entries are offered before any `Interaction` components on the object, in
-list order, which is also the key order.
+- **Subject**: each part works on the target, the held item, the actor, or a component picked in
+  the Inspector. **Expected off** inverts a condition; a missing component counts as the check
+  failing, so "no lit flame in hand" (`FlameIsLit`, held item, expected off) also holds with empty
+  hands.
+- **An entry** is a label, a usage (targeted or held), conditions that must all hold, and actions
+  run in order. A label that depends on state is two entries with opposite conditions ("Open" when
+  closed, "Close" when open). "Explain why not" is its own entry: same label, the opposite
+  condition, and a Show message action — the stove does this, gated by a setting condition.
+- **Set up from code** (Editor scripts, or an AI driving the Editor) reads like the Inspector:
 
-Things to know:
+  ```csharp
+  stove.AddEntry(new InteractionEntry("Light stove")
+      .When(new FlameIsLit { Expected = false })
+      .When(new FlameIsLit { Subject = InteractionSubject.HeldItem })
+      .Do(new SetFlameLit { Lit = true }));
+  ```
 
-- *Component bool* finds its member by name, like a Unity event but invisible to code stripping:
-  mark such members `[Preserve]` for IL2CPP builds with stripping above Minimal, or write a typed
-  condition instead. A renamed member logs a warning and the condition stops holding.
-- Duplicating an entry in the Inspector shares its conditions and actions with the original in
-  Unity 6.6; `ConfigurableInteractable.OnValidate` gives the copy its own objects.
-- Renaming or moving a condition or action class breaks saved entries unless the class gets
-  `[UnityEngine.Scripting.APIUpdating.MovedFrom]`.
+  Prefer this over editing the scene YAML: `[SerializeReference]` objects are stored as `rid`
+  cross-references that are easy to break by hand.
+- **Anyone can act**: `InteractionContext` carries the actor and what it holds, and the player's
+  interactor only when the player acts. `Interact(index, actor)` runs an entry for an NPC;
+  `InteractOnTrigger` runs conditions and actions for whatever enters a trigger (the pressure plate
+  opens the cupboard with a Specific `SetDoorOpen`).
+- Kit parts: *Is holding*, *Is the player*, *Show message*, *Pick up*, *Drop*. Game parts sit next
+  to the component they adapt (`DoorParts.cs`, `FlameParts.cs`).
+- Entries are offered before any `Interaction` components on the object, in list order, which is
+  also the key order.
+- Duplicating a list element in the Inspector shares its parts with the original in Unity 6.6;
+  `OnValidate` gives the copy its own. Renaming or moving a part class breaks saved data unless the
+  class gets `[UnityEngine.Scripting.APIUpdating.MovedFrom]`.
 
 ## Screen fade and scene loading
 

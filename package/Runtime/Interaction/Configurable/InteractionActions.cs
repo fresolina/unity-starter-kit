@@ -1,21 +1,7 @@
 using System;
 using UnityEngine;
-using UnityEngine.Events;
 
 namespace Lotec.StarterKit {
-    /// <summary>
-    /// Calls methods set up in the Inspector, like a button's On Click: the way an entry drives the
-    /// object's own behaviour (Door.Toggle, Flame.SetLit).
-    /// </summary>
-    [Serializable, InteractionPart("Call/Unity event")]
-    public class InvokeEvent : IInteractionAction {
-        [SerializeField] UnityEvent _event = new();
-
-        public UnityEvent Event => _event;
-
-        public void Run(in InteractionContext context) => _event.Invoke();
-    }
-
     /// <summary>Shows a line of text to the player through <see cref="PlayerMessages"/>.</summary>
     [Serializable, InteractionPart("Feedback/Show message")]
     public class ShowMessage : IInteractionAction {

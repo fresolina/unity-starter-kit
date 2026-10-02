@@ -1,39 +1,34 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Lotec.StarterKit {
     /// <summary>
-    /// Runs an entry of a <see cref="ConfigurableInteractable"/> when something enters this trigger:
-    /// a pressure plate that opens a door, a doorway that switches on a light. The entry's
-    /// conditions and requirements apply as they do for the player.
+    /// Runs actions when something enters this trigger: a pressure plate that opens a door, a
+    /// doorway that lights a lamp. Uses the same condition and action classes as
+    /// <see cref="InteractionEntry"/>, with whatever entered as the actor; actions on a particular
+    /// object use the Specific subject.
     /// </summary>
     [RequireComponent(typeof(Collider))]
     public class InteractOnTrigger : MonoBehaviour {
-        [SerializeField] ConfigurableInteractable _target;
-        [SerializeField, Tooltip("Label of the entry to run.")]
-        string _entry;
-        [SerializeField, Tooltip("Only react to objects with this tag. Empty reacts to anything.")]
-        string _tag = "";
-        [SerializeField] bool _onEnter = true;
-        [SerializeField] bool _onExit;
+        [SerializeReference, TypePicker] List<IInteractionCondition> _conditions = new();
+        [SerializeReference, TypePicker] List<IInteractionAction> _actions = new();
+
+        public List<IInteractionCondition> Conditions => _conditions;
+        public List<IInteractionAction> Actions => _actions;
 
         void OnTriggerEnter(Collider other) {
-            if (_onEnter) Run(other);
-        }
-
-        void OnTriggerExit(Collider other) {
-            if (_onExit) Run(other);
-        }
-
-        void Run(Collider other) {
-            if (_target == null) return;
-            if (!string.IsNullOrEmpty(_tag) && !other.CompareTag(_tag)) return;
             GameObject actor = other.attachedRigidbody != null ? other.attachedRigidbody.gameObject : other.gameObject;
-            _target.Interact(_entry, actor);
+            var context = InteractionContext.ForActor(null, actor);
+            if (InteractionParts.AllMet(_conditions, context)) InteractionParts.RunAll(_actions, context, this);
         }
 
 #if UNITY_EDITOR
         void Reset() {
             GetComponent<Collider>().isTrigger = true;
+        }
+
+        void OnValidate() {
+            if (InteractionParts.Unshare(_conditions, _actions)) UnityEditor.EditorUtility.SetDirty(this);
         }
 #endif
     }
