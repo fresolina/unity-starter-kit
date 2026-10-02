@@ -37,6 +37,7 @@ namespace Lotec.StarterKit.Editor {
             var interactor = root.AddComponent<Interactor>();
             root.AddComponent<InteractorInput>();
             root.AddComponent<Grabber>();
+            root.AddComponent<ScreenFader>();
 
             GameObject flat = CreateFlatRig(root.transform, interactor);
             GameObject vr = CreateVrRig(root.transform);

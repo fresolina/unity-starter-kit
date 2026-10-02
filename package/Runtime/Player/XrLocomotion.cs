@@ -29,6 +29,8 @@ namespace Lotec.StarterKit {
         LineRenderer _arc;
         [SerializeField] Color _validColor = new(0.3f, 0.8f, 1f);
         [SerializeField] Color _invalidColor = new(1f, 0.3f, 0.3f);
+        [SerializeField, Tooltip("Blink to black around a teleport, when a ScreenFader is in the scene. Easier on the stomach.")]
+        bool _blinkOnTeleport = true;
 
         [Header("Snap turn")]
         [SerializeField, Tooltip("Stick deflection that triggers a snap turn.")]
@@ -132,9 +134,16 @@ namespace Lotec.StarterKit {
             _aiming = false;
             SetArcVisible(false);
             if (stick.magnitude < 0.3f && _hasTarget) {
-                _rig.Teleport(_target, PlayerRigYaw());
+                StartCoroutine(TeleportRoutine(_target, PlayerRigYaw()));
             }
             _hasTarget = false;
+        }
+
+        System.Collections.IEnumerator TeleportRoutine(Vector3 target, float yaw) {
+            ScreenFader fader = _blinkOnTeleport ? ScreenFader.Instance : null;
+            if (fader != null) yield return fader.FadeTo(1f, 0.08f);
+            _rig.Teleport(target, yaw);
+            if (fader != null) yield return fader.FadeTo(0f, 0.15f);
         }
 
         float PlayerRigYaw() {
