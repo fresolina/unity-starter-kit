@@ -44,6 +44,7 @@ namespace Lotec.StarterKit {
             if (_interactor != null) _interactor.Changed += OnInteractorChanged;
             PlayerMessages.Shown += OnMessage;
             PlayerMessages.Cleared += HideMessage;
+            GameplayInput.BlockedChanged += OnBlockedChanged;
             Refresh();
         }
 
@@ -51,6 +52,7 @@ namespace Lotec.StarterKit {
             if (_interactor != null) _interactor.Changed -= OnInteractorChanged;
             PlayerMessages.Shown -= OnMessage;
             PlayerMessages.Cleared -= HideMessage;
+            GameplayInput.BlockedChanged -= OnBlockedChanged;
         }
 
         void Update() {
@@ -68,6 +70,8 @@ namespace Lotec.StarterKit {
         }
 
         void OnInteractorChanged(Interactor _) => Refresh();
+
+        void OnBlockedChanged(bool _) => Refresh();
 
         void OnMessage(PlayerMessages.Message message) {
             _message.text = message.Text;

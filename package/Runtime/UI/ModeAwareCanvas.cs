@@ -36,11 +36,17 @@ namespace Lotec.StarterKit {
         float _vrFollowSpeed = 4f;
         [SerializeField, Tooltip("Accept pointing from VR controllers.")]
         bool _vrInteractive = true;
+        [SerializeField, Tooltip("Draw over walls and furniture the panel would otherwise be cut by.")]
+        bool _vrDrawOnTop = true;
+
+        static readonly System.Collections.Generic.List<Graphic> s_graphics = new();
+        static Material s_onTopMaterial;
 
         Canvas _canvas;
         CanvasScaler _scaler;
         PlayerRigSwitcher _rigs;
         bool _following;
+        float _nextMaterialCheck;
 
         public Canvas Canvas => _canvas;
         public bool IsWorldSpace => _canvas != null && _canvas.renderMode == RenderMode.WorldSpace;
@@ -123,6 +129,36 @@ namespace Lotec.StarterKit {
             bool tracked = vr && _vrInteractive;
             if (tracked && !TryGetComponent(out TrackedDeviceRaycaster _)) gameObject.AddComponent<TrackedDeviceRaycaster>();
             if (TryGetComponent(out TrackedDeviceRaycaster raycaster)) raycaster.enabled = tracked;
+            ApplyMaterials();
+        }
+
+        /// <summary>
+        /// In VR the panel is part of the world and would be cut by any wall or table it reaches
+        /// into, so its graphics draw on top of everything. Call after adding graphics at run time;
+        /// it also runs a few times a second on its own.
+        /// </summary>
+        public void ApplyMaterials() {
+            Material material = IsWorldSpace && _vrDrawOnTop ? OnTopMaterial : null;
+            GetComponentsInChildren(true, s_graphics);
+            foreach (Graphic graphic in s_graphics) {
+                if (graphic.material != material && (material != null || graphic.material == OnTopMaterial)) graphic.material = material;
+            }
+            s_graphics.Clear();
+        }
+
+        static Material OnTopMaterial {
+            get {
+                if (s_onTopMaterial == null) {
+                    // UI/Default reads its depth test from this property; Always ignores the depth buffer.
+                    s_onTopMaterial = new Material(Shader.Find("UI/Default")) {
+                        name = "UI On Top",
+                        hideFlags = HideFlags.DontSave,
+                        renderQueue = (int)UnityEngine.Rendering.RenderQueue.Overlay,
+                    };
+                    s_onTopMaterial.SetInt("unity_GUIZTestMode", (int)UnityEngine.Rendering.CompareFunction.Always);
+                }
+                return s_onTopMaterial;
+            }
         }
 
         /// <summary>In VR, moves the panel in front of the player's eyes. Does nothing on flat screens.</summary>
@@ -143,6 +179,10 @@ namespace Lotec.StarterKit {
                 // Keep portrait or landscape fitting right when the device rotates.
                 if (_scaler != null) _scaler.matchWidthOrHeight = Screen.height > Screen.width ? 0f : 1f;
                 return;
+            }
+            if (_vrDrawOnTop && Time.unscaledTime >= _nextMaterialCheck) {
+                _nextMaterialCheck = Time.unscaledTime + 0.25f;
+                ApplyMaterials();
             }
             if (_vrPlacement != VrPlacement.FollowHead || !TryGetHead(out Transform head)) return;
 

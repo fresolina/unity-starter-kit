@@ -44,8 +44,10 @@ namespace Lotec.StarterKit {
         bool _hasTarget;
         Vector3 _target;
         float _verticalVelocity;
+        Transform _playerRoot;
 
         void Awake() {
+            _playerRoot = PlayerPhysics.PlayerRoot(this);
             _rig = GetComponent<XrPlayerRig>();
         }
 
@@ -152,7 +154,7 @@ namespace Lotec.StarterKit {
                 Vector3 next = position + velocity * ArcTimeStep;
                 velocity += Physics.gravity * ArcTimeStep;
                 Vector3 step = next - position;
-                if (Physics.Raycast(position, step.normalized, out RaycastHit hit, step.magnitude, _teleportLayers, QueryTriggerInteraction.Ignore)) {
+                if (PlayerPhysics.Raycast(new Ray(position, step.normalized), out RaycastHit hit, step.magnitude, _teleportLayers, QueryTriggerInteraction.Ignore, _playerRoot)) {
                     _arcPoints.Add(hit.point);
                     target = hit.point;
                     return IsValidLanding(hit, ref target);

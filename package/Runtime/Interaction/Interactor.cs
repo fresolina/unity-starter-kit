@@ -24,6 +24,7 @@ namespace Lotec.StarterKit {
         Interactable _target;
         Interactable _selected;
         Vector3 _targetPoint;
+        Transform _playerRoot;
 
         /// <summary>What the player points at or selected; null when nothing.</summary>
         public Interactable Target => _target;
@@ -41,6 +42,7 @@ namespace Lotec.StarterKit {
         public event Action<Interactor, IInteraction> Interacted;
 
         void Awake() {
+            _playerRoot = PlayerPhysics.PlayerRoot(this);
             if (_rigs == null) _rigs = GetComponentInParent<PlayerRigSwitcher>();
             if (_rigs == null) _rigs = FindAnyObjectByType<PlayerRigSwitcher>();
             if (_grabber == null) _grabber = GetComponent<Grabber>();
@@ -102,7 +104,7 @@ namespace Lotec.StarterKit {
 
             if (rig.TryGetAimRay(out Ray ray)) {
                 _selected = null;
-                if (Physics.Raycast(ray, out RaycastHit hit, _reach, _layers, _triggers)) {
+                if (PlayerPhysics.Raycast(ray, out RaycastHit hit, _reach, _layers, _triggers, _playerRoot)) {
                     _targetPoint = hit.point;
                     return hit.collider.GetComponentInParent<Interactable>();
                 }

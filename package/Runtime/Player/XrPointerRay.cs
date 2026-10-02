@@ -15,8 +15,10 @@ namespace Lotec.StarterKit {
         [SerializeField] Color _targetColor = new(0.3f, 0.8f, 1f, 0.9f);
         [SerializeField, Tooltip("Created at run time when empty.")]
         LineRenderer _line;
+        Transform _playerRoot;
 
         void Awake() {
+            _playerRoot = PlayerPhysics.PlayerRoot(this);
             if (_rig == null) _rig = GetComponent<XrPlayerRig>();
         }
 
@@ -38,7 +40,7 @@ namespace Lotec.StarterKit {
             bool onTarget = false;
             bool hitSomething = false;
 
-            if (Physics.Raycast(origin, direction, out RaycastHit hit, _maxLength, _layers, QueryTriggerInteraction.Ignore)) {
+            if (PlayerPhysics.Raycast(new Ray(origin, direction), out RaycastHit hit, _maxLength, _layers, QueryTriggerInteraction.Ignore, _playerRoot)) {
                 length = hit.distance;
                 hitSomething = true;
                 onTarget = hit.collider.GetComponentInParent<Interactable>() != null;

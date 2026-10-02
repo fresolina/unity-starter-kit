@@ -59,6 +59,7 @@ namespace Lotec.StarterKit {
             button.targetGraphic = background;
             if (onClick != null) button.onClick.AddListener(onClick);
             Text label = Label("Label", background.transform, text, anchor: TextAnchor.MiddleCenter);
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
             Stretch(label.rectTransform, 8f);
             AddLayout(background.gameObject, minWidth, Theme.FontSize * 2f);
             return button;

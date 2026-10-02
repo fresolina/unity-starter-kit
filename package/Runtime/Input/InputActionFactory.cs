@@ -33,18 +33,23 @@ namespace Lotec.StarterKit {
         /// <summary>WASD, arrow keys and the left gamepad stick.</summary>
         public static InputAction Move() {
             var action = new InputAction("Move", InputActionType.Value, expectedControlType: "Vector2");
-            action.AddCompositeBinding("2DVector")
-                .With("Up", "<Keyboard>/w")
-                .With("Down", "<Keyboard>/s")
-                .With("Left", "<Keyboard>/a")
-                .With("Right", "<Keyboard>/d");
-            action.AddCompositeBinding("2DVector")
-                .With("Up", "<Keyboard>/upArrow")
-                .With("Down", "<Keyboard>/downArrow")
-                .With("Left", "<Keyboard>/leftArrow")
-                .With("Right", "<Keyboard>/rightArrow");
+            AddVector2Composite(action, "<Keyboard>/w", "<Keyboard>/s", "<Keyboard>/a", "<Keyboard>/d");
+            AddVector2Composite(action, "<Keyboard>/upArrow", "<Keyboard>/downArrow", "<Keyboard>/leftArrow", "<Keyboard>/rightArrow");
             action.AddBinding("<Gamepad>/leftStick");
             return action;
+        }
+
+        /// <summary>
+        /// Adds a 2D vector composite from four buttons. Built from plain bindings because
+        /// <c>CompositeSyntax.With</c> reaches into the input system, which throws while Unity
+        /// deserialises a component, where field initialisers run.
+        /// </summary>
+        public static void AddVector2Composite(InputAction action, string up, string down, string left, string right) {
+            action.AddBinding(new InputBinding { name = "2DVector", path = "2DVector", isComposite = true });
+            action.AddBinding(new InputBinding { name = "Up", path = up, isPartOfComposite = true });
+            action.AddBinding(new InputBinding { name = "Down", path = down, isPartOfComposite = true });
+            action.AddBinding(new InputBinding { name = "Left", path = left, isPartOfComposite = true });
+            action.AddBinding(new InputBinding { name = "Right", path = right, isPartOfComposite = true });
         }
 
         public static void Enable(params InputActionProperty[] actions) {

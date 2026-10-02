@@ -189,6 +189,7 @@ namespace Lotec.StarterKit {
             }
             if (_showQuitButton && CanQuit()) _ui.Button("Quit", _footer, "Quit", Quit);
             _ui.Button("Resume", _footer, "Resume", Close);
+            _modeCanvas.ApplyMaterials();
         }
 
         void ShowCategory(string category) {
@@ -205,7 +206,7 @@ namespace Lotec.StarterKit {
             _tabButtons.Clear();
             foreach (string name in categories) {
                 string tab = name;
-                Button button = _ui.Button(tab, _tabs, tab, () => ShowCategory(tab), 140f);
+                Button button = _ui.Button(tab, _tabs, tab, () => ShowCategory(tab), 180f);
                 if (tab == _category) {
                     ColorBlock colors = button.colors;
                     colors.normalColor = _ui.Theme.Accent;
@@ -221,6 +222,7 @@ namespace Lotec.StarterKit {
             foreach (Setting setting in _shownSettings) AddRow(setting);
             _hint.text = string.Empty;
 
+            _modeCanvas.ApplyMaterials();
             SelectFirst();
         }
 

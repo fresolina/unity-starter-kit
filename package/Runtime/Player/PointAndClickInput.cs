@@ -48,11 +48,13 @@ namespace Lotec.StarterKit {
         Interactable _walkTarget;
         float _stuckTimer;
         Vector3 _lastPosition;
+        Transform _playerRoot;
 
         public bool IsWalking => _pathIndex < _path.Count;
         public Vector3 Destination => _path.Count > 0 ? _path[^1] : transform.position;
 
         void Awake() {
+            _playerRoot = PlayerPhysics.PlayerRoot(this);
             if (_motor == null) _motor = GetComponent<CharacterMotor>();
             // The marker stays where it was put, not on the walking player.
             if (_destinationMarker != null) {
@@ -129,7 +131,7 @@ namespace Lotec.StarterKit {
             if (camera == null) return;
 
             Ray ray = camera.ScreenPointToRay(screenPosition);
-            if (!Physics.Raycast(ray, out RaycastHit hit, _maxTapDistance, _tapLayers, QueryTriggerInteraction.Ignore)) return;
+            if (!PlayerPhysics.Raycast(ray, out RaycastHit hit, _maxTapDistance, _tapLayers, QueryTriggerInteraction.Ignore, _playerRoot)) return;
 
             Interactable interactable = hit.collider.GetComponentInParent<Interactable>();
             if (interactable != null && _interactor != null) {
