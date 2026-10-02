@@ -1,0 +1,58 @@
+using UnityEngine;
+
+namespace Lotec.StarterKit {
+    /// <summary>
+    /// Look of the UI the kit builds at run time (settings menu, HUD). Create one with
+    /// Assets > Create > Lotec Starter Kit > UI Theme and assign it to restyle; without one the
+    /// built-in defaults are used.
+    /// </summary>
+    [CreateAssetMenu(menuName = "Lotec Starter Kit/UI Theme", fileName = "UiTheme")]
+    public class UiTheme : ScriptableObject {
+        [Tooltip("Empty uses Unity's built-in font.")]
+        public Font Font;
+        [Min(8)] public int FontSize = 28;
+        [Min(8)] public int TitleFontSize = 40;
+        public Color Text = new(0.93f, 0.93f, 0.93f);
+        public Color DimText = new(0.65f, 0.65f, 0.68f);
+        public Color Panel = new(0.08f, 0.09f, 0.11f, 0.92f);
+        public Color Row = new(1f, 1f, 1f, 0.04f);
+        public Color Control = new(0.22f, 0.24f, 0.28f);
+        public Color ControlHighlight = new(0.32f, 0.35f, 0.41f);
+        public Color ControlPressed = new(0.16f, 0.17f, 0.2f);
+        public Color Accent = new(0.27f, 0.62f, 0.96f);
+        [Tooltip("Background of the interaction prompt and messages.")]
+        public Color HudPanel = new(0f, 0f, 0f, 0.55f);
+
+        static UiTheme s_default;
+
+        /// <summary>The built-in theme, used when none is assigned.</summary>
+        public static UiTheme Default {
+            get {
+                if (s_default == null) {
+                    s_default = CreateInstance<UiTheme>();
+                    s_default.name = "Default UI Theme";
+                    s_default.hideFlags = HideFlags.DontSave;
+                }
+                return s_default;
+            }
+        }
+
+        public Font ResolveFont() {
+            if (Font != null) return Font;
+            return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
+
+        /// <summary>
+        /// An unlit, vertex-coloured material for line renderers (teleport arc, pointer ray).
+        /// Sprites/Default is among the shaders every player build includes.
+        /// </summary>
+        public static Material CreateLineMaterial() {
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader == null) {
+                Debug.LogWarning("[StarterKit] Sprites/Default shader not found; lines draw with the error shader. Assign a material instead.");
+                shader = Shader.Find("Hidden/InternalErrorShader");
+            }
+            return new Material(shader) { name = "Starter Kit Line", hideFlags = HideFlags.DontSave };
+        }
+    }
+}

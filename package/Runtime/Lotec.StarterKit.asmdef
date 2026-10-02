@@ -1,7 +1,12 @@
 {
     "name": "Lotec.StarterKit",
     "rootNamespace": "Lotec.StarterKit",
-    "references": [],
+    "references": [
+        "Unity.InputSystem",
+        "UnityEngine.UI",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
@@ -9,6 +14,12 @@
     "precompiledReferences": [],
     "autoReferenced": true,
     "defineConstraints": [],
-    "versionDefines": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.render-pipelines.universal",
+            "expression": "17.0.0",
+            "define": "STARTERKIT_URP"
+        }
+    ],
     "noEngineReferences": false
 }

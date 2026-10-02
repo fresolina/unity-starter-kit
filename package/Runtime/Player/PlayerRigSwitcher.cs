@@ -1,0 +1,120 @@
+using System;
+using UnityEngine;
+
+namespace Lotec.StarterKit {
+    /// <summary>
+    /// Owns the player's rigs and keeps the one for the current <see cref="PlayerMode"/> active:
+    /// VR while a headset is running, point and click on touch devices, desktop otherwise, unless
+    /// the control mode setting says differently. Switching carries the player's position over,
+    /// so putting a headset on mid-game continues where the flat player stood.
+    /// </summary>
+    [DefaultExecutionOrder(-100)]
+    public class PlayerRigSwitcher : MonoBehaviour {
+        [SerializeField, Tooltip("The rigs to choose from. Defaults to every PlayerRig below this object.")]
+        PlayerRig[] _rigs;
+        [SerializeField, Tooltip("Seconds between checks for a headset being connected or removed.")]
+        float _xrPollInterval = 0.5f;
+
+        PlayerRig _activeRig;
+        PlayerMode? _forcedMode;
+        float _nextPoll;
+        bool _lastXrRunning;
+
+        /// <summary>The switcher in the scene; the player is expected to be unique.</summary>
+        public static PlayerRigSwitcher Instance { get; private set; }
+
+        public PlayerRig ActiveRig => _activeRig;
+        public PlayerMode Mode { get; private set; }
+
+        /// <summary>Raised after a different rig or mode became active.</summary>
+        public event Action<PlayerRig> RigChanged;
+
+        void Awake() {
+            if (Instance != null && Instance != this) {
+                Debug.LogError($"A second {nameof(PlayerRigSwitcher)} on {name}; the player must be unique.", this);
+                enabled = false;
+                return;
+            }
+            Instance = this;
+            StarterKitSettings.Initialize();
+            if (_rigs == null || _rigs.Length == 0) _rigs = GetComponentsInChildren<PlayerRig>(true);
+            foreach (PlayerRig rig in _rigs) {
+                if (rig != null) rig.gameObject.SetActive(false);
+            }
+            _lastXrRunning = PlayerModeDetection.IsXrDisplayRunning();
+            Refresh();
+        }
+
+        void OnEnable() {
+            StarterKitSettings.ControlMode.Changed += OnControlModeChanged;
+        }
+
+        void OnDisable() {
+            StarterKitSettings.ControlMode.Changed -= OnControlModeChanged;
+        }
+
+        void OnDestroy() {
+            if (Instance == this) Instance = null;
+        }
+
+        void Update() {
+            if (Time.unscaledTime < _nextPoll) return;
+            _nextPoll = Time.unscaledTime + _xrPollInterval;
+            bool running = PlayerModeDetection.IsXrDisplayRunning();
+            if (running == _lastXrRunning) return;
+            _lastXrRunning = running;
+            Debug.Log($"[Player] XR display {(running ? "started" : "stopped")}.");
+            Refresh();
+        }
+
+        void OnControlModeChanged(Setting _) => Refresh();
+
+        /// <summary>
+        /// Uses <paramref name="mode"/> regardless of hardware and settings, or goes back to automatic
+        /// with null. For debugging, such as trying the VR rig without a headset.
+        /// </summary>
+        public void ForceMode(PlayerMode? mode) {
+            _forcedMode = mode;
+            Refresh();
+        }
+
+        /// <summary>Re-evaluates the mode and switches rig if it changed.</summary>
+        public void Refresh() {
+            PlayerMode mode = _forcedMode ?? PlayerModeDetection.Resolve(StarterKitSettings.ControlMode.Value,
+                _lastXrRunning, PlayerModeDetection.IsTouchPrimary());
+            SetMode(mode);
+        }
+
+        void SetMode(PlayerMode mode) {
+            PlayerRig next = FindRig(mode);
+            if (next == null) {
+                Debug.LogError($"[Player] No rig supports {mode}.", this);
+                return;
+            }
+            if (next == _activeRig && mode == Mode) return;
+
+            PlayerRig previous = _activeRig;
+            Vector3 feet = previous != null ? previous.FeetPosition : next.transform.position;
+            float yaw = previous != null ? previous.Head.eulerAngles.y : next.transform.eulerAngles.y;
+            bool control = previous == null || previous.ControlEnabled;
+
+            if (previous != null && previous != next) previous.Deactivate();
+            Mode = mode;
+            _activeRig = next;
+            next.Activate(mode);
+            next.ControlEnabled = control;
+            if (previous != null && previous != next) next.Teleport(feet, yaw);
+
+            UiEventSystem.Configure(next);
+            Debug.Log($"[Player] {mode} mode, rig '{next.name}'.");
+            RigChanged?.Invoke(next);
+        }
+
+        PlayerRig FindRig(PlayerMode mode) {
+            foreach (PlayerRig rig in _rigs) {
+                if (rig != null && rig.Supports(mode)) return rig;
+            }
+            return null;
+        }
+    }
+}
