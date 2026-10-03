@@ -160,23 +160,28 @@ namespace Lotec.StarterKit {
 
         static Material OnTopMaterial {
             get {
-                if (s_onTopMaterial == null) {
-                    // UI/Default reads its depth test from this property; Always ignores the depth buffer.
-                    s_onTopMaterial = new Material(Shader.Find("UI/Default")) {
-                        name = "UI On Top",
-                        hideFlags = HideFlags.DontSave,
-                        renderQueue = (int)UnityEngine.Rendering.RenderQueue.Overlay,
-                    };
-                    s_onTopMaterial.SetInt("unity_GUIZTestMode", (int)UnityEngine.Rendering.CompareFunction.Always);
-                }
+                if (s_onTopMaterial == null) s_onTopMaterial = CreateOnTopMaterial("UI On Top");
                 return s_onTopMaterial;
             }
+        }
+
+        /// <summary>A UI material that draws over the whole world, for panels placed in it in VR.</summary>
+        internal static Material CreateOnTopMaterial(string name) {
+            // UI/Default reads its depth test from this property; Always ignores the depth buffer.
+            var material = new Material(Shader.Find("UI/Default")) {
+                name = name,
+                hideFlags = HideFlags.DontSave,
+                renderQueue = (int)UnityEngine.Rendering.RenderQueue.Overlay,
+            };
+            material.SetInt("unity_GUIZTestMode", (int)UnityEngine.Rendering.CompareFunction.Always);
+            return material;
         }
 
         /// <summary>In VR, moves the panel in front of the player's eyes. Does nothing on flat screens.</summary>
         public void Recenter() {
             if (!IsWorldSpace || !TryGetHead(out Transform head)) return;
-            transform.SetPositionAndRotation(TargetPosition(head), TargetRotation(head));
+            Pose pose = HeadFollow.Target(head, _vrDistance, _vrHeight);
+            transform.SetPositionAndRotation(pose.position, pose.rotation);
             _following = false;
         }
 
@@ -187,24 +192,8 @@ namespace Lotec.StarterKit {
                 return;
             }
             if (_vrPlacement != VrPlacement.FollowHead || !TryGetHead(out Transform head)) return;
-
-            Vector3 toPanel = transform.position - head.position;
-            Vector3 forward = Flat(head.forward);
-            float angle = Vector3.Angle(Flat(toPanel), forward);
-            if (angle > _vrFollowAngle) _following = true;
-            if (!_following) return;
-
-            float t = 1f - Mathf.Exp(-_vrFollowSpeed * Time.unscaledDeltaTime);
-            transform.SetPositionAndRotation(
-                Vector3.Lerp(transform.position, TargetPosition(head), t),
-                Quaternion.Slerp(transform.rotation, TargetRotation(head), t));
-            if (angle < 2f) _following = false;
+            HeadFollow.Step(transform, head, _vrDistance, _vrHeight, _vrFollowAngle, _vrFollowSpeed, ref _following);
         }
-
-        Vector3 TargetPosition(Transform head) =>
-            head.position + Flat(head.forward) * _vrDistance + Vector3.up * _vrHeight;
-
-        Quaternion TargetRotation(Transform head) => Quaternion.LookRotation(Flat(head.forward), Vector3.up);
 
         bool TryGetHead(out Transform head) {
             PlayerRig rig = _rigs != null ? _rigs.ActiveRig : null;
@@ -213,11 +202,6 @@ namespace Lotec.StarterKit {
         }
 
         // Portrait phones fit by width, landscape screens by height.
-        static float MatchForOrientation() => Screen.height > Screen.width ? 0f : 1f;
-
-        static Vector3 Flat(Vector3 v) {
-            v.y = 0f;
-            return v.sqrMagnitude < 1e-6f ? Vector3.forward : v.normalized;
-        }
+        internal static float MatchForOrientation() => Screen.height > Screen.width ? 0f : 1f;
     }
 }

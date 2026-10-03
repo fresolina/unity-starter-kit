@@ -14,6 +14,15 @@ namespace Lotec.StarterKit {
     }
 
     /// <summary>
+    /// An interaction that can be offered before it is possible, so the player learns what it
+    /// needs. The HUD shows it dimmed, with the reason.
+    /// </summary>
+    public interface IExplainedInteraction : IInteraction {
+        /// <summary>What is missing before the action can run ("Needs a key"), or null when it can run now.</summary>
+        string GetMissing(Interactor interactor);
+    }
+
+    /// <summary>
     /// Base for interactions: put a subclass next to an <see cref="Interactable"/> and implement
     /// <see cref="Execute"/>. The display name defaults to the class name in words, so a class
     /// <c>LightFire</c> is offered as "Light fire".

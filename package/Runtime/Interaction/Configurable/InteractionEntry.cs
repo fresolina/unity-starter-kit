@@ -18,7 +18,7 @@ namespace Lotec.StarterKit {
     /// entries with opposite conditions ("Open" when closed, "Close" when open).
     /// </summary>
     [Serializable]
-    public class InteractionEntry : IInteraction {
+    public class InteractionEntry : IExplainedInteraction {
         [SerializeField] string _label = "Use";
         [SerializeReference, TypePicker, Tooltip("All must hold for the entry to be offered at all.")]
         List<IInteractionCondition> _conditions = new();
@@ -66,6 +66,10 @@ namespace Lotec.StarterKit {
         public string DisplayName => _label;
         public bool IsAvailable(Interactor interactor) => IsOffered(InteractionContext.ForPlayer(interactor, Owner));
         public void Execute(Interactor interactor) => TryRun(InteractionContext.ForPlayer(interactor, Owner));
+
+        /// <summary>The hint while a requirement is missing, null when the entry can run.</summary>
+        public string GetMissing(Interactor interactor) =>
+            InteractionParts.AllMet(_requirements, InteractionContext.ForPlayer(interactor, Owner)) ? null : _hint;
 
         // The same for any actor: a trigger, an NPC.
 

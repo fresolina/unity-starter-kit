@@ -2,7 +2,8 @@ using UnityEngine;
 
 namespace Lotec.StarterKit {
     /// <summary>
-    /// Look of the UI the kit builds at run time (settings menu, HUD). Create one with
+    /// Look of the UI the kit builds at run time: the settings menu (uGUI) from the fields, the HUD
+    /// (UI Toolkit) from its style sheet and the font. Create one with
     /// Assets > Create > Lotec Starter Kit > UI Theme and assign it to restyle; without one the
     /// built-in defaults are used.
     /// </summary>
@@ -20,8 +21,8 @@ namespace Lotec.StarterKit {
         public Color ControlHighlight = new(0.32f, 0.35f, 0.41f);
         public Color ControlPressed = new(0.16f, 0.17f, 0.2f);
         public Color Accent = new(0.27f, 0.62f, 0.96f);
-        [Tooltip("Background of the interaction prompt and messages.")]
-        public Color HudPanel = new(0f, 0f, 0f, 0.55f);
+        [Tooltip("Added after the HUD's own UI Toolkit styles (Resources/Lotec.StarterKit/PlayerHud.uss): redefine its variables, such as --hud-accent, on .lsk-hud, or override its classes.")]
+        public UnityEngine.UIElements.StyleSheet HudStyleSheet;
 
         static UiTheme s_default;
 

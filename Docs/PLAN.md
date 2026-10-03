@@ -47,12 +47,15 @@ Decisions worth keeping in mind:
 
 ## Architecture decisions
 
-- **No XR SDK dependency.** The package depends on the Input System, uGUI and built-in modules
-  only (`ai`, `audio`, `physics`, `xr`). VR is reached through the engine (`XRDisplaySubsystem`
-  to detect a running headset, `XRInputSubsystem` for floor tracking) and the Input System's
-  OpenXR-style bindings (`<XRController>{RightHand}/{TriggerButton}`). A rig built with Unity's XR
-  Origin (XRI) or Meta's OVRCameraRig plugs in by assigning transforms; the kit ships a minimal rig
-  of its own (camera and hands with `TrackedPoseDriver`) so it runs without either.
+- **VR on Unity's XR Interaction Toolkit.** The VR rig is XRI's XR Origin ("XR Rig"): XR Origin
+  for the tracking space, camera offset and floor tracking, and XRI's locomotion (mediator, body
+  transformer, gravity, continuous move, snap and continuous turn, teleportation providers) for
+  moving. `XrPlayerRig` puts the kit's `PlayerRig` API on top, and `XrLocomotion` maps the VR
+  settings onto the providers. Teleport aims its own arc at any walkable surface and hands the
+  destination to XRI's `TeleportationProvider`, so scenes need no teleportation areas. Headset
+  detection stays engine-level (`XRDisplaySubsystem`), and button bindings stay the Input System's
+  OpenXR usages (`<XRController>{RightHand}/{TriggerButton}`), so the package needs no XR SDK
+  beyond XRI and no loader: the game picks OpenXR or another.
 - **Game code talks to `PlayerRig`, never a concrete rig.** Position, head, hold anchor, aim ray,
   teleport, head placement and control lock are the whole contract, so cutscenes and interactions
   work identically in every mode and survive swapping the VR SDK.
@@ -64,10 +67,14 @@ Decisions worth keeping in mind:
 - **Settings are data; the menu is generated.** Typed settings are registered in
   `SettingsRegistry` and persisted through an `ISettingsStore` (PlayerPrefs by default). The menu
   lists whatever is registered, so a game adds settings without touching UI.
-- **Code-built uGUI.** Menu and HUD are built at run time with the legacy `Text` component and the
-  built-in font, so they need no prefabs, sprites or TextMesh Pro resources. uGUI rather than UI
-  Toolkit because the Input System UI module drives world-space uGUI from tracked controllers
-  without any XR interaction package. Restyle through a `UiTheme` asset.
+- **HUD in UI Toolkit, menu in uGUI.** The HUD is code-built UI Toolkit styled by a USS file
+  (`Runtime/Resources/Lotec.StarterKit/PlayerHud.uss`, loaded from Resources so a HUD added in code
+  finds it): rounded cards, key caps, transitions. In VR the same panel renders into a texture on
+  a head-following quad, because world-space UI Toolkit panels depth-test and have no renderer to
+  give an on-top material. The settings menu stays code-built uGUI with the legacy `Text`
+  component, because the Input System UI module drives world-space uGUI from tracked controllers.
+  Restyle through a `UiTheme` asset (colours and font for the menu, an extra style sheet for the
+  HUD).
 - **World-space UI in VR draws on top** (UI/Default with `ZTest Always`), so a panel reaching into
   a wall is never cut off.
 
@@ -78,11 +85,11 @@ Decisions worth keeping in mind:
 | Mode | `PlayerMode`, `PlayerModePreference`, `PlayerModeDetection` | Desktop, PointAndClick, VR. Auto: VR while an XR display runs, point and click on mobile or touch-only devices, desktop otherwise. A saved VR preference without a headset falls back to the flat mode. |
 | Rigs | `PlayerRig` (abstract), `FlatPlayerRig`, `XrPlayerRig`, `PlayerRigSwitcher` | The switcher keeps one rig active, polls the XR display every 0.5 s, listens to the control mode setting, and carries the player's feet and heading over on a switch. `ForceMode` is for debugging. |
 | Flat body | `CharacterMotor`, `DesktopInput`, `PointAndClickInput` | Walk 3.5 m/s, sprint ×1.7, jump 1 m, stand 1.8 m, crouch 1.1 m with a head-clearance check. Point and click follows NavMesh paths when baked, else goes straight; tapping an interactable walks into reach, then selects it. |
-| VR | `XrPlayerRig`, `XrLocomotion`, `XrPointerRay` | Teleport (parabolic arc, max slope, optional NavMesh) or smooth walking; snap or smooth turning; pointer ray that stops at objects and world-space menus. Optional `CharacterController` body follows the head. |
+| VR | `XrPlayerRig`, `XrLocomotion`, `XrPointerRay`, on XRI's `XROrigin`, `LocomotionMediator`, `XRBodyTransformer` and providers | XR Origin rig (camera offset, floor tracking). Teleport (parabolic arc onto any surface, max slope, optional NavMesh, executed by `TeleportationProvider`) or smooth walking (`ContinuousMoveProvider` with gravity); snap or smooth turning (`SnapTurnProvider`, `ContinuousTurnProvider`), switched and tuned from the VR settings; turning paused while a teleport is aimed. `CharacterController` body on the origin, sized under the head by XRI. Pointer ray that stops at objects and world-space menus. |
 | Physics | `PlayerPhysics` | Raycasts that skip the player's own colliders (the eyes sit inside the body capsule). |
 | Input gating | `GameplayInput` | Owners block and unblock player input (menu, cutscene). |
 | Settings | `Setting<T>`, `BoolSetting`, `FloatSetting`, `ChoiceSetting`, `EnumSetting<T>`, `SettingsRegistry`, `ISettingsStore`, `StarterKitSettings` | Built-ins: control mode, mouse sensitivity, gamepad look speed, invert Y, drag look speed; VR movement, walk speed, turning, snap angle, turn speed, pointing hand; quality, resolution scale (URP), fullscreen, v-sync, field of view; show actions you cannot do yet (read by interaction entries with a hint); volume. Each has a visibility rule per mode. Saved on menu close, focus loss and quit. |
-| UI | `SettingsMenu`, `PlayerHud`, `ModeAwareCanvas`, `UiBuilder`, `UiTheme`, `UiEventSystem`, `PlayerMessages` | Menu: tab per category, row per visible setting, Reset/Quit/Resume, `AddButton` for game actions, pauses time. HUD: crosshair (desktop), target name and description, interactions with key hints or as tap buttons, messages. |
+| UI | `SettingsMenu`, `PlayerHud`, `HeadFollow`, `ModeAwareCanvas`, `UiBuilder`, `UiTheme`, `UiEventSystem`, `PlayerMessages` | Menu (uGUI): tab per category, row per visible setting, Reset/Quit/Resume, `AddButton` for game actions, pauses time. HUD (UI Toolkit, USS): crosshair dot that opens into a ring over an interactable (desktop); a card with the target's name, description and each interaction with a key cap for the device used last (Trigger, A, B, X in VR), or tap buttons in point and click; offered-but-impossible actions dimmed with what they need (`IExplainedInteraction`); messages as fading cards, up to three, a repeated line extends the shown one, the tag becomes a style class (`Thinking` is italic). In VR the HUD renders into a texture on a quad that follows the head and draws on top, 1.6x larger. |
 | Interaction | `Interactable`, `Interaction`, `IInteraction`, `Interactor`, `InteractorInput`, `Grabber`, `Grab`; on trial: `ConfigurableInteractable`, `InteractionEntry`, `InteractionContext`, `IInteractionCondition`, `IInteractionAction`, `ComponentCondition<T>`, `ComponentAction<T>`, `SetActive`, `IsActive`, `IsHeld`, `UseUpHeld`, `InteractOnTrigger` — composition of small typed classes, no UnityEvents or reflection | Interactions come from the aimed object and the held item, plus Drop. Whether an action applies held or in the world is part of its availability (`Interaction.IsHeld`, the `IsHeld` condition); the entry context names both the held item and the aimed object, so a held key works on the lock it points at. Reach 3 m from the eyes to the nearest collider surface. Keys E, Q, R, F; gamepad West, North, RB, LB; VR right trigger, A, B, left X. |
 | Other | `ScreenFader`, `AdditiveSceneLoader` | Fader: a quad in front of the active camera, unscaled time. Loader: bootstrap scene loads a level additively and makes it active. |
 | Editor | `PlayerFactory` | GameObject > Lotec Starter Kit > Player / Settings Menu. |
@@ -114,11 +121,11 @@ sample; the build scene list is Bootstrap, then the sample.
 
 1. Verify on hardware: a Quest through OpenXR (add `com.unity.xr.openxr` to the demo and enable the
    loader), a phone browser, and the WebGL build from CI.
-2. Add an XRI adapter sample once The Cabin moves to XR Origin: map XR Origin onto `XrPlayerRig`
-   and disable `XrLocomotion` in favour of XRI's providers. See the migration plan.
-3. Lower `"unity"` in `package.json` once the code is checked on the oldest editor wanted
+2. Lower `"unity"` in `package.json` once the code is checked on the oldest editor wanted
    (The Cabin is on 6000.5).
-4. Consider TextMesh Pro or UI Toolkit for the menu once a TMP default font can be relied on.
-5. Settle `ConfigurableInteractable` (on trial in the sample). Leaning: keep both, entries for
+3. Move the settings menu to UI Toolkit too, once world-space UI Toolkit can take tracked-controller
+   input and draw on top in VR (or render it into a texture and route pointer rays to it, as the HUD
+   does for display).
+4. Settle `ConfigurableInteractable` (on trial in the sample). Leaning: keep both, entries for
    one-off behaviour and `Interaction` components for patterns that recur (`Grab` for picking up);
    then convert the sample's remaining class-based props and The Cabin to that split.

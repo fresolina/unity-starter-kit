@@ -94,6 +94,7 @@ namespace Lotec.StarterKit.Tests {
                 Assert.That(entry.TryRun(InteractionContext.ForPlayer(player, _interactable)), Is.False);
                 Assert.That(count.Runs, Is.Zero);
                 Assert.That(shown, Is.EqualTo("I need a match."));
+                Assert.That(entry.GetMissing(player), Is.EqualTo("I need a match."), "The HUD shows what is missing.");
             } finally {
                 PlayerMessages.Shown -= OnShown;
                 UnityEngine.Object.DestroyImmediate(player.gameObject);
@@ -116,7 +117,8 @@ namespace Lotec.StarterKit.Tests {
         [Test]
         public void MetRequirementRuns() {
             var count = new CountAction();
-            _interactable.AddEntry(new InteractionEntry("Light").Requires(new Flag(true), "unused").Do(count));
+            InteractionEntry entry = _interactable.AddEntry(new InteractionEntry("Light").Requires(new Flag(true), "unused").Do(count));
+            Assert.That(entry.GetMissing(null), Is.Null, "Nothing missing: the HUD shows it as possible.");
             Assert.That(_interactable.Interact(0, null), Is.True);
             Assert.That(count.Runs, Is.EqualTo(1));
         }

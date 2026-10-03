@@ -1,8 +1,15 @@
+using Unity.XR.CoreUtils;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.XR;
+using UnityEngine.XR.Interaction.Toolkit.Inputs.Readers;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Gravity;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Turning;
 
 namespace Lotec.StarterKit.Editor {
     /// <summary>
@@ -88,7 +95,11 @@ namespace Lotec.StarterKit.Editor {
             return rig;
         }
 
-        static GameObject CreateVrRig(Transform parent) {
+        /// <summary>
+        /// The VR rig as XRI's XR Origin: Camera Offset with the head camera and both controllers,
+        /// and a Locomotion child with XRI's mediator, body transformer and providers.
+        /// </summary>
+        public static GameObject CreateVrRig(Transform parent) {
             GameObject rig = Child("VR Rig", parent);
             var body = rig.AddComponent<CharacterController>();
             body.height = 1.6f;
@@ -96,33 +107,75 @@ namespace Lotec.StarterKit.Editor {
             body.radius = 0.2f;
             body.skinWidth = 0.02f;
 
-            GameObject cameraGo = Child("Camera", rig.transform);
-            cameraGo.transform.localPosition = new Vector3(0f, 1.6f, 0f);
+            // Floor tracking puts the offset at 0 on a headset; without one the camera stays at standing height.
+            GameObject offset = Child("Camera Offset", rig.transform);
+            offset.transform.localPosition = new Vector3(0f, 1.6f, 0f);
+
+            GameObject cameraGo = Child("Main Camera", offset.transform);
             cameraGo.tag = "MainCamera";
             var camera = cameraGo.AddComponent<Camera>();
             camera.nearClipPlane = 0.05f;
             cameraGo.AddComponent<AudioListener>();
             AddPoseDriver(cameraGo, "<XRHMD>/centerEyePosition", "<XRHMD>/centerEyeRotation", "<XRHMD>/trackingState");
 
-            GameObject left = Child("Left Hand", rig.transform);
-            left.transform.localPosition = new Vector3(-0.2f, 1.1f, 0.3f);
+            GameObject left = Child("Left Controller", offset.transform);
+            left.transform.localPosition = new Vector3(-0.2f, -0.5f, 0.3f);
             AddPoseDriver(left, InputActionFactory.LeftHand + "/pointerPosition",
                 InputActionFactory.LeftHand + "/pointerRotation", InputActionFactory.LeftHand + "/trackingState");
-            GameObject right = Child("Right Hand", rig.transform);
-            right.transform.localPosition = new Vector3(0.2f, 1.1f, 0.3f);
+            GameObject right = Child("Right Controller", offset.transform);
+            right.transform.localPosition = new Vector3(0.2f, -0.5f, 0.3f);
             AddPoseDriver(right, InputActionFactory.RightHand + "/pointerPosition",
                 InputActionFactory.RightHand + "/pointerRotation", InputActionFactory.RightHand + "/trackingState");
 
+            var origin = rig.AddComponent<XROrigin>();
+            origin.Origin = rig;
+            origin.CameraFloorOffsetObject = offset;
+            origin.Camera = camera;
+            origin.RequestedTrackingOriginMode = XROrigin.TrackingOriginMode.Floor;
+            origin.CameraYOffset = 1.6f;
+
             var xrRig = rig.AddComponent<XrPlayerRig>();
-            SetField(xrRig, "_origin", rig.transform);
-            SetField(xrRig, "_head", cameraGo.transform);
             SetField(xrRig, "_leftHand", left.transform);
             SetField(xrRig, "_rightHand", right.transform);
-            SetField(xrRig, "_body", body);
+
+            CreateLocomotion(rig.transform, origin, camera.transform);
             rig.AddComponent<XrLocomotion>();
             var ray = rig.AddComponent<XrPointerRay>();
             SetField(ray, "_rig", xrRig);
             return rig;
+        }
+
+        /// <summary>
+        /// XRI's locomotion: the mediator and body transformer (which moves the CharacterController
+        /// on the origin and keeps it under the head), gravity, and one provider per movement style.
+        /// <see cref="XrLocomotion"/> enables the ones the settings pick and supplies their input.
+        /// </summary>
+        static void CreateLocomotion(Transform rig, XROrigin origin, Transform head) {
+            GameObject locomotion = Child("Locomotion", rig);
+            var mediator = locomotion.AddComponent<LocomotionMediator>();
+            locomotion.GetComponent<XRBodyTransformer>().xrOrigin = origin;
+
+            var gravity = Child("Gravity", locomotion.transform).AddComponent<GravityProvider>();
+            gravity.mediator = mediator;
+            var move = Child("Move", locomotion.transform).AddComponent<ContinuousMoveProvider>();
+            move.mediator = mediator;
+            move.forwardSource = head;
+            move.gravityProvider = gravity;
+            var snapTurn = Child("Snap Turn", locomotion.transform).AddComponent<SnapTurnProvider>();
+            snapTurn.mediator = mediator;
+            snapTurn.enableTurnAround = false;
+            var smoothTurn = Child("Smooth Turn", locomotion.transform).AddComponent<ContinuousTurnProvider>();
+            smoothTurn.mediator = mediator;
+            smoothTurn.enableTurnAround = false;
+            var teleport = Child("Teleportation", locomotion.transform).AddComponent<TeleportationProvider>();
+            teleport.mediator = mediator;
+            teleport.delayTime = 0f;
+
+            // Left stick moves, right stick turns. The used readers stay unset, and XrLocomotion
+            // gives them the kit's bindings; assign the game's own actions there to override.
+            move.rightHandMoveInput.inputSourceMode = XRInputValueReader.InputSourceMode.Unused;
+            snapTurn.leftHandTurnInput.inputSourceMode = XRInputValueReader.InputSourceMode.Unused;
+            smoothTurn.leftHandTurnInput.inputSourceMode = XRInputValueReader.InputSourceMode.Unused;
         }
 
         static void AddPoseDriver(GameObject go, string position, string rotation, string trackingState) {
@@ -132,18 +185,10 @@ namespace Lotec.StarterKit.Editor {
             driver.trackingStateInput = new InputActionProperty(InputActionFactory.Value("Tracking State", "Integer", trackingState));
         }
 
-        static GameObject CreateHud(Transform parent, Interactor interactor) {
+        public static GameObject CreateHud(Transform parent, Interactor interactor) {
             GameObject hud = Child("HUD", parent);
             hud.layer = LayerMask.NameToLayer("UI");
-            var canvas = hud.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            var modeCanvas = hud.AddComponent<ModeAwareCanvas>();
-            SetField(modeCanvas, "_vrPlacement", (int)ModeAwareCanvas.VrPlacement.FollowHead);
-            SetField(modeCanvas, "_vrWidth", 1.0f);
-            SetField(modeCanvas, "_vrDistance", 1.2f);
-            SetField(modeCanvas, "_vrHeight", -0.15f);
-            SetField(modeCanvas, "_vrInteractive", false);
-            SetField(modeCanvas, "_sortingOrder", 10);
+            // The UIDocument's panel settings can stay empty: the HUD makes its own, and copies an assigned one.
             var playerHud = hud.AddComponent<PlayerHud>();
             SetField(playerHud, "_interactor", interactor);
             SetField(playerHud, "_input", interactor.GetComponent<InteractorInput>());

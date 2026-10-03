@@ -6,18 +6,20 @@ The pieces a new Unity game needs on day one, playable on desktop, in VR, and wi
 on the web and on phones, from one player prefab:
 
 - **Player rigs** — a first-person body driven by mouse and keyboard, gamepad, or tap-to-walk, and
-  a VR rig that works with any XR SDK. The right one is chosen at run time, and the player moves
-  across when a headset is put on or taken off.
+  a VR rig on the XR Interaction Toolkit's XR Origin and locomotion. The right one is chosen at
+  run time, and the player moves across when a headset is put on or taken off.
 - **Settings** — typed, saved settings in a registry, with the usual controls, VR comfort, graphics
   and audio settings built in. Games register their own.
 - **Settings menu** — generated from the registry; screen overlay on flat screens, a panel in front
   of the player in VR. Mouse, touch, gamepad and VR controllers.
 - **Interaction** — look at (or tap, or point at) an object and pick from what can be done with
   it, including what the held item allows, with the right button shown for each action.
-- **HUD, player messages, screen fade, additive scene loader.**
+- **HUD** in UI Toolkit — what is aimed at and the button for each action, fading message cards,
+  styled with USS; a floating panel in VR.
+- **Player messages, screen fade, additive scene loader.**
 
-No dependency on an XR interaction SDK: Unity's XR Origin and Meta's OVRCameraRig both plug in by
-assigning transforms.
+VR builds on the XR Interaction Toolkit (a dependency) but not on any device SDK: the game picks
+its XR loader (OpenXR for Quest, Index, and the rest).
 
 ## Install
 
@@ -30,8 +32,8 @@ Add it to a project's `Packages/manifest.json`:
 Pin a release by appending `#<version>`, for example `...?path=/package#0.1.0`.
 
 Requires Unity 6000.6, the Input System (active input handling set to the Input System or Both)
-and uGUI. URP is optional; it adds the resolution scale setting. VR additionally needs XR Plug-in
-Management with a loader such as OpenXR.
+and uGUI; the XR Interaction Toolkit comes with the package. URP is optional; it adds the resolution
+scale setting. VR additionally needs XR Plug-in Management with a loader such as OpenXR.
 
 ## Quick start
 

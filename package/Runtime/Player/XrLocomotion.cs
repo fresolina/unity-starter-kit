@@ -1,24 +1,42 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.InputSystem;
+using UnityEngine.XR.Interaction.Toolkit.Inputs.Readers;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Turning;
 
 namespace Lotec.StarterKit {
     /// <summary>
-    /// Thumbstick locomotion for an <see cref="XrPlayerRig"/> without any XR interaction SDK:
-    /// teleport or smooth walking, and snap or smooth turning, as picked in the VR settings.
-    /// Disable this component when the rig brings its own locomotion (XRI's locomotion providers,
-    /// Meta's teleport building blocks).
+    /// Drives the XR Interaction Toolkit's locomotion providers from the kit's VR settings: teleport
+    /// or smooth walking, snap or smooth turning, speeds and angles. Providers that are switched
+    /// off in the settings, or while a menu or cutscene holds the player, are disabled.
+    /// <para>
+    /// Teleporting needs no teleportation areas in the scene: the right stick pushed forward aims a
+    /// parabolic arc at any walkable surface, and releasing it hands the destination to XRI's
+    /// <see cref="TeleportationProvider"/>.
+    /// </para>
+    /// Providers left without input get the kit's default bindings (left stick moves, right stick
+    /// turns), so they work without XRI's Starter Assets input actions.
     /// </summary>
     [RequireComponent(typeof(XrPlayerRig))]
     public class XrLocomotion : MonoBehaviour {
-        [SerializeField] InputActionProperty _move = new(InputActionFactory.Value("Move", "Vector2",
-            InputActionFactory.LeftHand + "/{Primary2DAxis}"));
-        [SerializeField] InputActionProperty _turn = new(InputActionFactory.Value("Turn", "Vector2",
-            InputActionFactory.RightHand + "/{Primary2DAxis}"));
+        [SerializeField, Tooltip("Defaults to the one under the rig.")]
+        ContinuousMoveProvider _move;
+        [SerializeField, Tooltip("Defaults to the one under the rig.")]
+        SnapTurnProvider _snapTurn;
+        [SerializeField, Tooltip("Defaults to the one under the rig.")]
+        ContinuousTurnProvider _smoothTurn;
+        [SerializeField, Tooltip("Defaults to the one under the rig.")]
+        TeleportationProvider _teleport;
 
         [Header("Teleport")]
-        [SerializeField, Tooltip("Push the turn stick forward this far to aim a teleport.")]
+        [SerializeField] InputActionProperty _teleportAim = new(InputActionFactory.Value("Teleport Aim", "Vector2",
+            InputActionFactory.RightHand + "/{Primary2DAxis}"));
+        [SerializeField, Tooltip("Push the stick forward this far to aim a teleport.")]
         float _aimThreshold = 0.7f;
         [SerializeField] float _arcVelocity = 8f;
         [SerializeField] LayerMask _teleportLayers = Physics.DefaultRaycastLayers;
@@ -32,95 +50,100 @@ namespace Lotec.StarterKit {
         [SerializeField, Tooltip("Blink to black around a teleport, when a ScreenFader is in the scene. Easier on the stomach.")]
         bool _blinkOnTeleport = true;
 
-        [Header("Snap turn")]
-        [SerializeField, Tooltip("Stick deflection that triggers a snap turn.")]
-        float _snapThreshold = 0.7f;
-
         const int ArcSegments = 30;
         const float ArcTimeStep = 0.05f;
 
         readonly List<Vector3> _arcPoints = new();
         XrPlayerRig _rig;
+        Transform _playerRoot;
         bool _aiming;
-        bool _snapArmed = true;
+        bool _teleporting;
         bool _hasTarget;
         Vector3 _target;
-        float _verticalVelocity;
-        Transform _playerRoot;
 
         void Awake() {
             _playerRoot = PlayerPhysics.PlayerRoot(this);
             _rig = GetComponent<XrPlayerRig>();
+            if (_move == null) _move = GetComponentInChildren<ContinuousMoveProvider>(true);
+            if (_snapTurn == null) _snapTurn = GetComponentInChildren<SnapTurnProvider>(true);
+            if (_smoothTurn == null) _smoothTurn = GetComponentInChildren<ContinuousTurnProvider>(true);
+            if (_teleport == null) _teleport = GetComponentInChildren<TeleportationProvider>(true);
+
+            if (_move != null) {
+                EnsureInput(_move.leftHandMoveInput, "Move", InputActionFactory.LeftHand + "/{Primary2DAxis}");
+                if (_move.forwardSource == null) _move.forwardSource = _rig.Head;
+            }
+            if (_snapTurn != null) EnsureInput(_snapTurn.rightHandTurnInput, "Snap Turn", InputActionFactory.RightHand + "/{Primary2DAxis}");
+            if (_smoothTurn != null) EnsureInput(_smoothTurn.rightHandTurnInput, "Smooth Turn", InputActionFactory.RightHand + "/{Primary2DAxis}");
         }
 
         void OnEnable() {
-            InputActionFactory.Enable(_move, _turn);
+            InputActionFactory.Enable(_teleportAim);
+            StarterKitSettings.Locomotion.Changed += OnSettingChanged;
+            StarterKitSettings.VrMoveSpeed.Changed += OnSettingChanged;
+            StarterKitSettings.TurnStyle.Changed += OnSettingChanged;
+            StarterKitSettings.SnapTurnAngle.Changed += OnSettingChanged;
+            StarterKitSettings.SmoothTurnSpeed.Changed += OnSettingChanged;
+            ApplySettings();
         }
 
         void OnDisable() {
-            InputActionFactory.Disable(_move, _turn);
+            InputActionFactory.Disable(_teleportAim);
+            StarterKitSettings.Locomotion.Changed -= OnSettingChanged;
+            StarterKitSettings.VrMoveSpeed.Changed -= OnSettingChanged;
+            StarterKitSettings.TurnStyle.Changed -= OnSettingChanged;
+            StarterKitSettings.SnapTurnAngle.Changed -= OnSettingChanged;
+            StarterKitSettings.SmoothTurnSpeed.Changed -= OnSettingChanged;
             SetArcVisible(false);
             _aiming = false;
         }
 
+        void OnSettingChanged(Setting _) => ApplySettings();
+
+        void ApplySettings() {
+            if (_move != null) _move.moveSpeed = StarterKitSettings.VrMoveSpeed.Value;
+            if (_snapTurn != null) _snapTurn.turnAmount = StarterKitSettings.SnapTurnAngle.Value;
+            if (_smoothTurn != null) _smoothTurn.turnSpeed = StarterKitSettings.SmoothTurnSpeed.Value;
+            UpdateProviders();
+        }
+
         void Update() {
-            if (_rig.Head == null) return;
-            if (GameplayInput.IsBlocked || !_rig.ControlEnabled) {
-                SetArcVisible(false);
-                _aiming = false;
-                return;
-            }
-
-            Vector2 turn = _turn.action.ReadValue<Vector2>();
-            bool teleport = StarterKitSettings.Locomotion.Value == VrLocomotion.Teleport;
-
-            if (teleport) UpdateTeleport(turn);
-            if (!_aiming) UpdateTurn(turn.x);
-            if (!teleport) UpdateSmoothMove(_move.action.ReadValue<Vector2>());
-            UpdateBody();
+            bool control = !GameplayInput.IsBlocked && _rig.ControlEnabled && _rig.Head != null;
+            if (control && Teleporting) UpdateTeleport(_teleportAim.action.ReadValue<Vector2>());
+            else if (_aiming) CancelAim();
+            UpdateProviders();
         }
 
-        void UpdateTurn(float x) {
-            if (StarterKitSettings.TurnStyle.Value == VrTurnStyle.Smooth) {
-                if (Mathf.Abs(x) > 0.15f) _rig.TurnBy(x * StarterKitSettings.SmoothTurnSpeed.Value * Time.deltaTime);
-                return;
-            }
-            if (Mathf.Abs(x) < _snapThreshold * 0.5f) {
-                _snapArmed = true;
-            } else if (_snapArmed && Mathf.Abs(x) >= _snapThreshold) {
-                _snapArmed = false;
-                _rig.TurnBy(Mathf.Sign(x) * StarterKitSettings.SnapTurnAngle.Value);
-            }
+        bool Teleporting => StarterKitSettings.Locomotion.Value == VrLocomotion.Teleport && _teleport != null;
+
+        /// <summary>Enables the providers the settings ask for, while the player has control.</summary>
+        void UpdateProviders() {
+            bool control = !GameplayInput.IsBlocked && _rig != null && _rig.ControlEnabled;
+            bool smoothTurn = StarterKitSettings.TurnStyle.Value == VrTurnStyle.Smooth;
+            // Turning is held while a teleport is aimed: the same stick points the arc.
+            bool turn = control && !_aiming;
+            SetEnabled(_move, control && !Teleporting);
+            SetEnabled(_snapTurn, turn && !smoothTurn);
+            SetEnabled(_smoothTurn, turn && smoothTurn);
         }
 
-        void UpdateSmoothMove(Vector2 input) {
-            Vector3 forward = _rig.Head.forward;
-            forward.y = 0f;
-            forward.Normalize();
-            Vector3 right = Vector3.Cross(Vector3.up, forward);
-            Vector3 direction = Vector3.ClampMagnitude(forward * input.y + right * input.x, 1f);
-            Vector3 motion = direction * (StarterKitSettings.VrMoveSpeed.Value * Time.deltaTime);
-
-            CharacterController body = _rig.Body;
-            if (body != null && body.enabled) {
-                _verticalVelocity = body.isGrounded ? -1f : _verticalVelocity + Physics.gravity.y * Time.deltaTime;
-                body.Move(motion + Vector3.up * (_verticalVelocity * Time.deltaTime));
-            } else if (motion != Vector3.zero) {
-                _rig.MoveOrigin(motion);
-            }
+        static void SetEnabled(Behaviour behaviour, bool value) {
+            if (behaviour != null && behaviour.enabled != value) behaviour.enabled = value;
         }
 
-        /// <summary>Keeps the collider capsule under the head as the player walks around the room.</summary>
-        void UpdateBody() {
-            CharacterController body = _rig.Body;
-            if (body == null) return;
-            Vector3 head = body.transform.InverseTransformPoint(_rig.Head.position);
-            float height = Mathf.Clamp(head.y + 0.1f, body.radius * 2f, 2.5f);
-            var center = new Vector3(head.x, height * 0.5f + body.skinWidth, head.z);
-            // Each write resizes the physics capsule; skip the head's small sway.
-            if (Mathf.Abs(body.height - height) < 0.01f && (body.center - center).sqrMagnitude < 0.0001f) return;
-            body.height = height;
-            body.center = center;
+        /// <summary>Gives a provider's input reader a default binding when none was set up in the Inspector.</summary>
+        static void EnsureInput(XRInputValueReader<Vector2> reader, string name, string binding) {
+            if (reader == null) return;
+            bool hasInput = reader.inputSourceMode switch {
+                XRInputValueReader.InputSourceMode.InputActionReference => reader.inputActionReference != null,
+                XRInputValueReader.InputSourceMode.InputAction => reader.inputAction != null && reader.inputAction.bindings.Count > 0,
+                _ => true,
+            };
+            if (hasInput) return;
+            reader.inputSourceMode = XRInputValueReader.InputSourceMode.InputAction;
+            reader.inputAction = InputActionFactory.Value(name, "Vector2", binding);
+            // The provider may already be enabled, and enables its direct action only then.
+            reader.EnableDirectActionIfModeUsed();
         }
 
         void UpdateTeleport(Vector2 stick) {
@@ -134,19 +157,33 @@ namespace Lotec.StarterKit {
             if (!_aiming) return;
 
             // Released: jump if the arc ended somewhere valid.
-            _aiming = false;
-            SetArcVisible(false);
-            if (stick.magnitude < 0.3f && _hasTarget) {
-                StartCoroutine(TeleportRoutine(_target, PlayerRig.YawOf(_rig.Head.rotation)));
-            }
-            _hasTarget = false;
+            bool jump = stick.magnitude < 0.3f && _hasTarget;
+            CancelAim();
+            if (jump && !_teleporting) StartCoroutine(TeleportRoutine(_target));
         }
 
-        System.Collections.IEnumerator TeleportRoutine(Vector3 target, float yaw) {
+        void CancelAim() {
+            _aiming = false;
+            _hasTarget = false;
+            SetArcVisible(false);
+        }
+
+        IEnumerator TeleportRoutine(Vector3 target) {
+            _teleporting = true;
             ScreenFader fader = _blinkOnTeleport ? ScreenFader.Instance : null;
             if (fader != null) yield return fader.FadeTo(1f, 0.08f);
-            _rig.Teleport(target, yaw);
+            _teleport.QueueTeleportRequest(new TeleportRequest {
+                destinationPosition = target,
+                destinationRotation = Quaternion.identity,
+                matchOrientation = MatchOrientation.WorldSpaceUp,
+                requestTime = Time.time,
+            });
+            // The provider applies the request on a later frame, after its delay.
+            float giveUp = Time.unscaledTime + 1f;
+            do yield return null;
+            while (_teleport.isLocomotionActive && Time.unscaledTime < giveUp);
             if (fader != null) yield return fader.FadeTo(0f, 0.15f);
+            _teleporting = false;
         }
 
         bool ComputeArc(out Vector3 target) {
@@ -181,8 +218,7 @@ namespace Lotec.StarterKit {
         }
 
         void DrawArc(bool valid) {
-            EnsureArc();
-            if (_arc == null) return;
+            if (_arc == null) _arc = UiTheme.CreateLine("Teleport Arc", transform, 0.015f);
             SetArcVisible(true);
             _arc.positionCount = _arcPoints.Count;
             for (int i = 0; i < _arcPoints.Count; i++) _arc.SetPosition(i, _arcPoints[i]);
@@ -193,11 +229,6 @@ namespace Lotec.StarterKit {
 
         void SetArcVisible(bool visible) {
             if (_arc != null) _arc.enabled = visible;
-        }
-
-        void EnsureArc() {
-            if (_arc != null) return;
-            _arc = UiTheme.CreateLine("Teleport Arc", transform, 0.015f);
         }
     }
 }

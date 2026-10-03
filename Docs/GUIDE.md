@@ -50,11 +50,14 @@ Player            PlayerRigSwitcher, Interactor, InteractorInput, Grabber, Scree
     Head          pitch pivot at eye height
       Camera
       Hold Anchor
-  VR Rig          CharacterController, XrPlayerRig, XrLocomotion, XrPointerRay
-    Camera        TrackedPoseDriver (HMD)
-    Left Hand     TrackedPoseDriver (aim pose)
-    Right Hand
-  HUD             Canvas, ModeAwareCanvas (follows the head in VR), PlayerHud
+  VR Rig          CharacterController, XROrigin, XrPlayerRig, XrLocomotion, XrPointerRay
+    Camera Offset   floor offset, set by XR Origin
+      Main Camera   TrackedPoseDriver (HMD)
+      Left Controller   TrackedPoseDriver (aim pose)
+      Right Controller
+    Locomotion    LocomotionMediator, XRBodyTransformer (XRI)
+      Gravity, Move, Snap Turn, Smooth Turn, Teleportation   XRI providers
+  HUD             UIDocument, PlayerHud (UI Toolkit; a floating panel in VR)
   Settings Menu   Canvas, ModeAwareCanvas, SettingsMenu
 EventSystem       InputSystemUIInputModule (scene root)
 ```
@@ -69,7 +72,7 @@ menu, or call `PlayerRigSwitcher.Instance.ForceMode(PlayerMode.VR)` — the VR r
 a headset, which is enough to check UI placement.
 
 **From game code** use `PlayerRigSwitcher.Instance.ActiveRig` (a `PlayerRig`) and nothing more
-specific, so the code works in every mode and with any VR SDK:
+specific, so the code works in every mode and with any VR rig:
 
 - `Teleport(feet, yaw)` stands the player somewhere.
 - `ControlEnabled = false` freezes player input for a cutscene; `PlaceHead(pose)` /
@@ -100,22 +103,36 @@ it; the HUD shows its interactions as buttons.
 
 ### VR
 
-`XrPlayerRig` only needs transforms, so the rig can come from anywhere:
-
-| Rig | Origin | Head | Hands | Floor tracking |
-| --- | --- | --- | --- | --- |
-| Kit's own (default) | VR Rig | Camera | Left/Right Hand | on |
-| XR Origin (XRI) | XR Origin | Main Camera | controllers' aim transforms | off (XR Origin sets it) |
-| OVRCameraRig (Meta) | TrackingSpace | CenterEyeAnchor | Left/RightControllerAnchor | off (OVRManager sets it) |
+The VR Rig is the XR Interaction Toolkit's XR Origin. `XrPlayerRig` sits next to the `XROrigin`
+and reads the head camera and tracking space from it; assign the two controllers (`Left Hand`,
+`Right Hand`) and optionally a `Hold Anchor`. XR Origin requests floor tracking, so on a headset
+the camera offset drops to 0 and the head is at the player's real height; without one (forced VR
+in the Editor) the camera stays at the offset's 1.6 m. To use XRI's own XR Origin prefab from its
+Starter Assets instead, put `XrPlayerRig`, `XrLocomotion` and `XrPointerRay` on it and assign its
+controllers.
 
 The project needs XR Plug-in Management with a loader (OpenXR) for VR to start at all; the kit
 does not add one.
 
-`XrLocomotion` gives teleport or smooth walking and snap or smooth turning, as chosen in the VR
-settings. Disable it when the rig brings its own locomotion. Tune the teleport arc speed, landing
-layers, max slope, NavMesh-only landing, colours and the blink (needs a `ScreenFader`). The
-optional `CharacterController` on the VR Rig makes smooth walking collide; its capsule follows
-the head.
+**Locomotion** is XRI's: the `Locomotion` child holds the `LocomotionMediator`, the
+`XRBodyTransformer` (which moves the `CharacterController` on the origin and keeps its capsule
+under the head), and one provider per style. `XrLocomotion` enables the providers the VR settings
+pick (teleport or smooth walking, snap or smooth turning), copies speeds and angles onto them, and
+disables them all while a menu or cutscene holds the player. Tune the providers themselves for
+anything the settings do not cover (strafe, fly, in-air control, snap debounce, gravity).
+
+Provider inputs left empty get the kit's bindings at start: left stick moves, right stick turns.
+Assign the game's own actions (or XRI's Starter Assets input actions) on a provider's input fields
+to override them.
+
+**Teleport** needs no teleportation areas: push the right stick forward to aim a parabolic arc at
+any surface, release to go. `XrLocomotion` checks the landing (layers, max slope, NavMesh-only
+landing), draws the arc (colours), blinks the screen (needs a `ScreenFader`), and hands the
+destination to XRI's `TeleportationProvider`. Turning pauses while the arc is up, since it shares
+the stick.
+
+Game code still uses `PlayerRig` only; `Teleport`, `PlaceHead` and `MoveHeadTo` move the XR Origin
+directly through its own helpers, without the providers, so cutscenes are exact.
 
 `XrPointerRay` draws the pointing hand's ray up to what it hits, including world-space menus. The
 pointing hand is a player setting.
@@ -165,23 +182,61 @@ the cursor, because the browser eats that Escape press. It pauses time while ope
 and Resume. `AddButton("Restart", action)` adds game buttons to the footer.
 
 **Restyle** with a `UiTheme` asset (Assets > Create > Lotec Starter Kit > UI Theme): font, font
-sizes, text, panel, row, control and accent colours. Assign it to the menu and the HUD.
+sizes, text, panel, row, control and accent colours for the menu; the font and an extra style
+sheet (`Hud Style Sheet`) for the HUD. Assign it to the menu and the HUD.
 
-**Placement** is `ModeAwareCanvas`: a screen overlay on flat screens, scaled from a reference
+**Menu placement** is `ModeAwareCanvas`: a screen overlay on flat screens, scaled from a reference
 resolution (portrait fits width, landscape height); a world-space panel in VR at a set width,
 distance and height, either fixed (re-centred when opened) or following the head. In VR it draws
 over the world so walls never cut it; untick `Vr Draw On Top` to depth-test it instead.
 
-`PlayerHud` shows a crosshair on desktop, the target's name and description, and the available
-interactions with the button that triggers each (for whichever device was used last), or as
-buttons to tap in point and click. `PlayerMessages.Show(text, seconds)` puts a line above the
-centre, from anywhere.
+### HUD
+
+`PlayerHud` is UI Toolkit, built in code on the HUD's `UIDocument`:
+
+- a crosshair dot on desktop that opens into a blue ring over something interactive;
+- a card below the centre with the target's name and description, then each available
+  interaction with a key cap for the button that triggers it, for the device used last (E, Q on
+  the keyboard; the gamepad's buttons; Trigger, A, B, X in VR). In point and click the
+  interactions are round buttons to tap instead;
+- actions that are offered but not possible yet (an entry with a requirement and a hint, while the
+  "show unavailable actions" setting is on) are dimmed, with the hint beside them in amber;
+- `PlayerMessages.Show(text, seconds, tag)` from anywhere puts a card above the centre that fades
+  in and out. Up to three stack (`Max Messages`), the oldest leaving first; showing the same text
+  again keeps the card up longer instead of stacking a copy. The tag becomes a style class:
+  `"Thinking"` adds `lsk-hud__message--thinking`, which is italic with a violet edge.
+
+**Change its look** in USS. The kit's sheet is
+`Runtime/Resources/Lotec.StarterKit/PlayerHud.uss`; don't edit it in the package, put a style
+sheet of your own in the theme's `Hud Style Sheet`, which is added after it. Colours are variables
+on `.lsk-hud` (`--hud-accent`, `--hud-panel`, `--hud-text`, `--hud-dim`, `--hud-key`,
+`--hud-thinking`, `--hud-missing`), so recolouring is one rule:
+
+```css
+.lsk-hud { --hud-accent: rgb(255, 170, 60); --hud-panel: rgba(30, 20, 10, 0.85); }
+```
+
+Positions, sizes and fonts are ordinary classes (`lsk-hud__prompt`, `lsk-hud__key`,
+`lsk-hud__message`, ...), in panel pixels at 1920x1080. A new message style is a class for a new
+tag: `.lsk-hud__message--warning { border-left-color: red; }` for
+`PlayerMessages.Show(text, 3f, "Warning")`.
+
+**In VR**, where screen overlays are not drawn, the HUD renders into a texture (`Vr Resolution`)
+on a panel `Vr Distance` ahead that follows the head once it turns more than `Vr Follow Angle`, and
+draws over walls. `Vr Ui Scale` draws everything larger than on a flat screen (1.6 by default),
+since text needs to span about a degree to be read in a headset. `Recenter()` brings it back in
+front at once.
+
+The HUD's panel settings are made in code (sorting order 10, under the menu); a `PanelSettings`
+asset assigned on the `UIDocument` is copied and used instead.
 
 ## Interaction
 
 An object becomes interactive with an `Interactable` (name, description) and one or more
 `Interaction` components on the same object, and a collider on a child. Write an interaction by
-subclassing `Interaction`.
+subclassing `Interaction`. An interaction that should be offered before it can work also
+implements `IExplainedInteraction.GetMissing`, returning what the player still needs (or null);
+the HUD then shows it dimmed with that text.
 
 **Build props as a logic root with a `Model` child**, so the 3D model can be replaced by another
 prefab without touching the scripts:
@@ -270,8 +325,9 @@ public class SetDoorOpen : ComponentAction<Door> {
   - **conditions** — whether the entry exists right now (the stove is not lit yet);
   - **requirements** and a **hint** — whether it works (a lit candle in hand). With a requirement
     missing, an entry with a hint is still offered while the player's *Show actions you cannot do
-    yet* setting (Gameplay tab, on by default) is on, and choosing it shows the hint; without a
-    hint, or with the setting off, it stays hidden until it would work;
+    yet* setting (Gameplay tab, on by default) is on, dimmed in the HUD with the hint beside it, and
+    choosing it shows the hint as a message; without a hint, or with the setting off, it stays
+    hidden until it would work;
   - **actions**, run in order.
 
   A label that depends on state is two entries with opposite conditions ("Open" when closed,

@@ -1,0 +1,2 @@
+/* The theme the kit's UI Toolkit panels use when none is assigned: Unity's default runtime theme. */
+@import url("unity-theme://default");

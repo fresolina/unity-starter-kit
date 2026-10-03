@@ -1,5 +1,5 @@
 using NUnit.Framework;
-using UnityEditor;
+using Unity.XR.CoreUtils;
 using UnityEngine;
 
 namespace Lotec.StarterKit.Tests {
@@ -17,17 +17,10 @@ namespace Lotec.StarterKit.Tests {
 
         [Test]
         public void XrTeleportPutsHeadAboveTargetFacingYaw() {
-            var root = new GameObject("VR Rig");
+            Transform head = CreateXrRig(out GameObject root, out XrPlayerRig rig);
             try {
-                var head = new GameObject("Head").transform;
-                head.SetParent(root.transform, false);
                 // The player stands off-centre in the room, turned away from the origin's forward.
                 head.SetLocalPositionAndRotation(new Vector3(0.5f, 1.7f, -0.3f), Quaternion.Euler(10f, 60f, 0f));
-                var rig = root.AddComponent<XrPlayerRig>();
-                var serialized = new SerializedObject(rig);
-                serialized.FindProperty("_origin").objectReferenceValue = root.transform;
-                serialized.FindProperty("_head").objectReferenceValue = head;
-                serialized.ApplyModifiedPropertiesWithoutUndo();
 
                 rig.Teleport(new Vector3(10f, 2f, 5f), 180f);
 
@@ -42,15 +35,9 @@ namespace Lotec.StarterKit.Tests {
 
         [Test]
         public void XrPlaceHeadMovesEyesToPose() {
-            var root = new GameObject("VR Rig");
+            Transform head = CreateXrRig(out GameObject root, out XrPlayerRig rig);
             try {
-                var head = new GameObject("Head").transform;
-                head.SetParent(root.transform, false);
                 head.localPosition = new Vector3(-0.2f, 1.6f, 0.4f);
-                var rig = root.AddComponent<XrPlayerRig>();
-                var serialized = new SerializedObject(rig);
-                serialized.FindProperty("_head").objectReferenceValue = head;
-                serialized.ApplyModifiedPropertiesWithoutUndo();
 
                 var target = new Pose(new Vector3(3f, 0.8f, -2f), Quaternion.Euler(0f, -90f, 0f));
                 rig.PlaceHead(target);
@@ -60,6 +47,18 @@ namespace Lotec.StarterKit.Tests {
             } finally {
                 Object.DestroyImmediate(root);
             }
+        }
+
+        /// <summary>A bare XR Origin: the root is the origin, with a camera directly under it.</summary>
+        static Transform CreateXrRig(out GameObject root, out XrPlayerRig rig) {
+            root = new GameObject("VR Rig");
+            var camera = new GameObject("Head").AddComponent<Camera>();
+            camera.transform.SetParent(root.transform, false);
+            var origin = root.AddComponent<XROrigin>();
+            origin.Origin = root;
+            origin.Camera = camera;
+            rig = root.AddComponent<XrPlayerRig>();
+            return camera.transform;
         }
 
         [Test]

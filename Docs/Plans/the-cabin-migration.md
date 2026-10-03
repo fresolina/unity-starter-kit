@@ -19,7 +19,7 @@ lower the package's minimum after checking it compiles on 6000.5 (nothing in it 
 | `SimplePlayerController` + `IPlayerController` | `CharacterMotor` | Mouse look is no longer multiplied by `deltaTime` (it was framerate-dependent). |
 | `DesktopPlayerInput` (hard-coded keys) | `DesktopInput` | Rebindable; cursor handling for menus and browsers. |
 | Cinemachine camera on the flat rig | camera under `FlatPlayerRig`'s head | Keep Cinemachine only if the game needs blends; then point the CinemachineCamera at the head. |
-| `[BuildingBlock] Camera Rig` (OVRCameraRig) | `XrPlayerRig` on a parent of the rig | Origin: TrackingSpace; Head: CenterEyeAnchor; hands: controller anchors. Untick floor tracking (OVRManager sets it). Disable `XrLocomotion` while Meta's teleport blocks are used. |
+| `[BuildingBlock] Camera Rig` (OVRCameraRig) and Meta's teleport blocks | the Player prefab's VR Rig: XRI's XR Origin with `XrPlayerRig`, `XrLocomotion` | The kit's VR rig is XR Origin now; there is no OVRCameraRig adapter. Moving to the kit means leaving Meta's building blocks (below). |
 | `LockOVRCameraRig` | `PlayerRig.ControlEnabled = false` + `PlaceHead` | It is not used in any scene today. |
 | `WakeUpAction` (moves camera rig and character rig, eyelid blinks) | `ControlEnabled`, `MoveHeadTo`, `Teleport`, `ScreenFader` | The sample's `Sleep` interaction is the same sequence. Keep the eyelid shader as a game effect if wanted; it needs a renderer feature and changes its material asset at run time. |
 | `Player.Think` → `Speaker` → `TextSpeaker` | `PlayerMessages.Show(text, seconds, "Thinking")` + `PlayerHud` | Keep `Speaker` only for audio; subscribe it to `PlayerMessages.Shown`. |
@@ -39,8 +39,7 @@ lighting-scenario variants, `Cabin`, `GameManager`.
 1. Add the package and import the sample; play the sample in The Cabin's project to check URP
    settings and input.
 2. Replace the player in `Main.unity` with the kit's Player prefab (or GameObject > Lotec Starter
-   Kit > Player). Re-parent the Meta rig under the VR rig, or keep the kit's minimal rig while
-   testing flat.
+   Kit > Player). Its VR Rig is an XR Origin; drop the Meta camera rig (see the last section).
 3. Port interactions: change base classes to the kit's `Interaction`, `Execute(Interactor)`
    instead of `OnStartInteraction`, `IsAvailable(Interactor)` instead of `IsValid`.
 4. Port `WakeUpAction` to the `PlayerRig` API, and `Player.Think` to `PlayerMessages`.
@@ -50,18 +49,13 @@ lighting-scenario variants, `Cabin`, `GameManager`.
 
 ## Switching from Meta building blocks to XR Origin
 
-Because game code only sees `PlayerRig`, this touches the VR rig object only:
+The kit's VR rig is already XRI's XR Origin with XRI's locomotion, so this is done by taking the
+kit's player:
 
-1. Add `com.unity.xr.interaction.toolkit` and `com.unity.xr.openxr`; enable OpenXR with the Meta
-   Quest feature group; remove the Meta SDK packages.
-2. Put XRI's XR Origin (from its Starter Assets sample) under the Player's VR Rig object, or
-   replace the VR Rig's children with it.
-3. On `XrPlayerRig`: Origin = XR Origin, Head = Main Camera, hands = the controllers' aim
-   transforms; untick floor tracking (XR Origin sets it).
-4. Choose locomotion: keep `XrLocomotion` (simplest), or disable it and use XRI's teleport and
-   turn providers. If XRI's providers are used, map the kit's VR settings onto them — a small
-   adapter component reading `StarterKitSettings.TurnStyle` etc. That adapter is a good candidate
-   for an optional assembly in the kit that compiles only when XRI is present (`versionDefines`).
-5. UI: the kit's world-space canvases already accept tracked-controller input through the Input
-   System UI module. XRI's own UI input (`XRUIInputModule`) replaces it if XRI interactors should
-   drive the UI; then remove `InputSystemUIInputModule` from the event system.
+1. Add `com.unity.xr.openxr` (XRI comes with the kit); enable OpenXR with the Meta Quest feature
+   group; remove the Meta SDK packages and the `[BuildingBlock]` objects.
+2. Use the kit's Player prefab: its VR Rig is the XR Origin, with teleport, smooth walking and
+   both turn styles driven by the kit's VR settings.
+3. UI: the kit's world-space menu accepts tracked-controller input through the Input System UI
+   module. XRI's own UI input (`XRUIInputModule` with ray interactors) replaces it only if XRI
+   interactors should drive the UI; then remove `InputSystemUIInputModule` from the event system.

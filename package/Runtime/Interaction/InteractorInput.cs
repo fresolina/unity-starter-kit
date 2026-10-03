@@ -60,23 +60,43 @@ namespace Lotec.StarterKit {
         public string GetBindingLabel(int index) {
             if (index < 0 || index >= _actions.Length || _actions[index].action == null) return string.Empty;
             InputAction action = _actions[index].action;
-            InputDevice device = PreferredDevice();
+            PlayerRig rig = _interactor != null ? _interactor.Rig : null;
+            // In VR any controller binding; controllers differ, and no headset player uses the keyboard.
+            bool vr = rig != null && rig.Mode == PlayerMode.VR;
+            InputDevice device = vr ? null : PreferredDevice();
             for (int i = 0; i < action.bindings.Count; i++) {
                 InputBinding binding = action.bindings[i];
                 if (binding.isComposite || binding.isPartOfComposite) continue;
-                if (device != null && !BindsTo(binding, device)) continue;
-                string label = action.GetBindingDisplayString(i, InputBinding.DisplayStringOptions.DontIncludeInteractions);
+                if (vr ? !IsXrBinding(binding) : device != null && !BindsTo(binding, device)) continue;
+                string label = vr ? XrButtonLabel(binding.effectivePath) : null;
+                if (string.IsNullOrEmpty(label)) label = action.GetBindingDisplayString(i, InputBinding.DisplayStringOptions.DontIncludeInteractions);
                 if (!string.IsNullOrEmpty(label)) return label;
             }
             return string.Empty;
         }
 
         InputDevice PreferredDevice() {
-            PlayerRig rig = _interactor != null ? _interactor.Rig : null;
-            if (rig != null && rig.Mode == PlayerMode.VR) return null; // Any XR binding; controllers differ.
             if (_lastDevice != null && _lastDevice.added) return _lastDevice;
             if (Gamepad.current != null && Gamepad.current.lastUpdateTime > (Keyboard.current?.lastUpdateTime ?? 0)) return Gamepad.current;
             return Keyboard.current;
+        }
+
+        /// <summary>
+        /// A short name for an OpenXR usage binding: "Trigger", and the face buttons as most
+        /// controllers print them (A and B on the right, X and Y on the left).
+        /// </summary>
+        static string XrButtonLabel(string path) {
+            bool left = path.Contains("{LeftHand}");
+            if (path.EndsWith("{TriggerButton}") || path.EndsWith("{Trigger}")) return "Trigger";
+            if (path.EndsWith("{GripButton}") || path.EndsWith("{Grip}")) return "Grip";
+            if (path.EndsWith("{PrimaryButton}")) return left ? "X" : "A";
+            if (path.EndsWith("{SecondaryButton}")) return left ? "Y" : "B";
+            return null;
+        }
+
+        static bool IsXrBinding(InputBinding binding) {
+            string path = binding.effectivePath;
+            return !string.IsNullOrEmpty(path) && path.StartsWith("<XR");
         }
 
         static bool BindsTo(InputBinding binding, InputDevice device) {

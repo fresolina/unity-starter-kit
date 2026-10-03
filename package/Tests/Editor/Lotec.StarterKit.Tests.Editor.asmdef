@@ -4,6 +4,7 @@
     "references": [
         "Lotec.StarterKit",
         "Unity.InputSystem",
+        "Unity.XR.CoreUtils",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
