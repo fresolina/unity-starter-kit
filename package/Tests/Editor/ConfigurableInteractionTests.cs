@@ -38,15 +38,19 @@ namespace Lotec.StarterKit.Tests {
 
         GameObject _object;
         ConfigurableInteractable _interactable;
+        ISettingsStore _previousStore;
 
         [SetUp]
         public void SetUp() {
+            _previousStore = SettingsRegistry.Store;
+            SettingsRegistry.Store = new MemorySettingsStore();
             _object = new GameObject("Chest");
             _interactable = _object.AddComponent<ConfigurableInteractable>();
         }
 
         [TearDown]
         public void TearDown() {
+            SettingsRegistry.Store = _previousStore;
             UnityEngine.Object.DestroyImmediate(_object);
         }
 
@@ -69,9 +73,51 @@ namespace Lotec.StarterKit.Tests {
             var count = new CountAction();
             InteractionEntry entry = _interactable.AddEntry(new InteractionEntry("Open").When(new Flag(false)).Do(count));
             var context = InteractionContext.ForActor(_interactable, null);
-            Assert.That(entry.IsMet(context), Is.False);
+            Assert.That(entry.IsOffered(context), Is.False);
             Assert.That(entry.TryRun(context), Is.False);
             Assert.That(count.Runs, Is.Zero);
+        }
+
+        [Test]
+        public void MissingRequirementWithHintIsOfferedAndExplains() {
+            var count = new CountAction();
+            InteractionEntry entry = _interactable.AddEntry(new InteractionEntry("Light")
+                .Requires(new Flag(false), "I need a match.")
+                .Do(count));
+            var player = new GameObject("Player").AddComponent<Interactor>();
+            string shown = null;
+            void OnShown(PlayerMessages.Message message) => shown = message.Text;
+            PlayerMessages.Shown += OnShown;
+            try {
+                Assert.That(entry.IsOffered(InteractionContext.ForPlayer(player, _interactable)), Is.True);
+                Assert.That(entry.TryRun(InteractionContext.ForPlayer(player, _interactable)), Is.False);
+                Assert.That(count.Runs, Is.Zero);
+                Assert.That(shown, Is.EqualTo("I need a match."));
+            } finally {
+                PlayerMessages.Shown -= OnShown;
+                UnityEngine.Object.DestroyImmediate(player.gameObject);
+            }
+        }
+
+        [Test]
+        public void MissingRequirementIsHiddenWithoutHintOrWithTheSettingOff() {
+            InteractionEntry entry = _interactable.AddEntry(new InteractionEntry("Light").Requires(new Flag(false)));
+            var context = InteractionContext.ForActor(_interactable, null);
+            Assert.That(entry.IsOffered(context), Is.False, "No hint: nothing to explain.");
+
+            entry.Hint = "I need a match.";
+            StarterKitSettings.ShowUnavailableActions.Value = false;
+            Assert.That(entry.IsOffered(context), Is.False, "The player chose to see only actions that work.");
+            StarterKitSettings.ShowUnavailableActions.Value = true;
+            Assert.That(entry.IsOffered(context), Is.True);
+        }
+
+        [Test]
+        public void MetRequirementRuns() {
+            var count = new CountAction();
+            _interactable.AddEntry(new InteractionEntry("Light").Requires(new Flag(true), "unused").Do(count));
+            Assert.That(_interactable.Interact(0, null), Is.True);
+            Assert.That(count.Runs, Is.EqualTo(1));
         }
 
         [Test]
@@ -87,7 +133,7 @@ namespace Lotec.StarterKit.Tests {
             Assert.That(entry.TryRun(context), Is.True);
             Assert.That(collider.isTrigger, Is.True);
             Assert.That(isTrigger.IsMet(context), Is.True);
-            Assert.That(entry.IsMet(context), Is.False, "Expected = false inverts the check.");
+            Assert.That(entry.IsOffered(context), Is.False, "Expected = false inverts the check.");
         }
 
         [Test]
@@ -125,10 +171,10 @@ namespace Lotec.StarterKit.Tests {
                 .Do(new SetActive(ActiveChange.Disable, fire)));
             var context = InteractionContext.ForActor(_interactable, null);
 
-            Assert.That(_interactable.Entries[1].IsMet(context), Is.False);
+            Assert.That(_interactable.Entries[1].IsOffered(context), Is.False);
             Assert.That(_interactable.Interact(0, null), Is.True);
             Assert.That(fire.activeSelf, Is.True);
-            Assert.That(_interactable.Entries[0].IsMet(context), Is.False);
+            Assert.That(_interactable.Entries[0].IsOffered(context), Is.False);
             Assert.That(_interactable.Interact(1, null), Is.True);
             Assert.That(fire.activeSelf, Is.False);
         }

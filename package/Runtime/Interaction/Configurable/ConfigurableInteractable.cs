@@ -43,6 +43,7 @@ namespace Lotec.StarterKit {
             foreach (InteractionEntry entry in _entries) {
                 if (entry == null) continue;
                 lists.Add(entry.Conditions);
+                lists.Add(entry.Requirements);
                 lists.Add(entry.Actions);
             }
             if (InteractionParts.Unshare(lists.ToArray())) UnityEditor.EditorUtility.SetDirty(this);

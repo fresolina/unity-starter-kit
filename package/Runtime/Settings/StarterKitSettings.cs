@@ -30,6 +30,7 @@ namespace Lotec.StarterKit {
         public const string VrCategory = "VR";
         public const string GraphicsCategory = "Graphics";
         public const string AudioCategory = "Audio";
+        public const string GameplayCategory = "Gameplay";
 
         // Controls
 
@@ -124,6 +125,13 @@ namespace Lotec.StarterKit {
             new FloatSetting("starterkit.fieldOfView", "Field of view", GraphicsCategory, 70f, 50f, 110f, 1f, "0°") {
                 Tooltip = "Vertical field of view of the flat-screen camera.",
                 IsVisible = () => CurrentMode != PlayerMode.VR,
+            });
+
+        // Gameplay
+
+        public static readonly BoolSetting ShowUnavailableActions = SettingsRegistry.Register(
+            new BoolSetting("starterkit.showUnavailableActions", "Show actions you cannot do yet", GameplayCategory, true) {
+                Tooltip = "List an action even when something it needs is missing; choosing it says what. Off: only actions that will work are listed.",
             });
 
         // Audio

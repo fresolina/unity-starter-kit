@@ -23,7 +23,8 @@ lower the package's minimum after checking it compiles on 6000.5 (nothing in it 
 | `LockOVRCameraRig` | `PlayerRig.ControlEnabled = false` + `PlaceHead` | It is not used in any scene today. |
 | `WakeUpAction` (moves camera rig and character rig, eyelid blinks) | `ControlEnabled`, `MoveHeadTo`, `Teleport`, `ScreenFader` | The sample's `Sleep` interaction is the same sequence. Keep the eyelid shader as a game effect if wanted; it needs a renderer feature and changes its material asset at run time. |
 | `Player.Think` → `Speaker` → `TextSpeaker` | `PlayerMessages.Show(text, seconds, "Thinking")` + `PlayerHud` | Keep `Speaker` only for audio; subscribe it to `PlayerMessages.Shown`. |
-| `GameSettings.IsHardcoreMode`, `ShowPossibleInteractions` (static bools) | `BoolSetting`s registered in a game settings class | Exactly what `SampleSettings` does; they then appear in the menu. |
+| `GameSettings.ShowPossibleInteractions` | `StarterKitSettings.ShowUnavailableActions` | Built in; entries with a requirement and a hint follow it. |
+| `GameSettings.IsHardcoreMode` | a `BoolSetting` registered in a game settings class | As `SampleSettings` does; it then appears in the menu. |
 | Lotec.Utils interaction system (`SimpleInteractionSystem`, `InteractionSystemSensor`, `InteractionSystemInput`, `InteractionSystemUI`, `InfoHandler`, `Interactable`, `Interaction`) | `Interactor`, `InteractorInput`, `PlayerHud`, `Interactable`, `Interaction` | Interactions get the `Interactor` passed in instead of reaching for singletons. |
 | `GrabManager`, `GrabManagerInput`, `Grab` | `Grabber`, `Grab` | Held-item actions are listed interactions (`WhenHeld`) with key hints, instead of separate primary/secondary buttons — the README's "always show which action the buttons are" item. |
 | `LightFire` (`GrabManager.Instance.TryGetHolding<Fire>`) | `interactor.Grabber.TryGetHeld(out Fire fire)` | See the sample's `LightFire`. |

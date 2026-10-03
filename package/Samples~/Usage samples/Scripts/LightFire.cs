@@ -12,7 +12,7 @@ namespace Lotec.StarterKit.Samples {
         Flame Fire => _fire != null ? _fire : _fire = GetComponent<Flame>();
 
         public override bool IsAvailable(Interactor interactor) =>
-            !Fire.IsLit && (SampleSettings.ShowUnavailableActions.Value || HoldsLitFlame(interactor));
+            !Fire.IsLit && (StarterKitSettings.ShowUnavailableActions.Value || HoldsLitFlame(interactor));
 
         public override void Execute(Interactor interactor) {
             if (!HoldsLitFlame(interactor)) {

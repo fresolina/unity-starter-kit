@@ -252,16 +252,22 @@ public class SetDoorOpen : ComponentAction<Door> {
   the Inspector. **Expected off** inverts a condition; a missing component counts as the check
   failing, so "no lit flame in hand" (`FlameIsLit`, held item, expected off) also holds with empty
   hands.
-- **An entry** is a label, a usage (targeted or held), conditions that must all hold, and actions
-  run in order. A label that depends on state is two entries with opposite conditions ("Open" when
-  closed, "Close" when open). "Explain why not" is its own entry: same label, the opposite
-  condition, and a Show message action — the stove does this, gated by a setting condition.
+- **An entry** is a label, a usage (targeted or held), and:
+  - **conditions** — whether the entry exists right now (the stove is not lit yet);
+  - **requirements** and a **hint** — whether it works (a lit candle in hand). With a requirement
+    missing, an entry with a hint is still offered while the player's *Show actions you cannot do
+    yet* setting (Gameplay tab, on by default) is on, and choosing it shows the hint; without a
+    hint, or with the setting off, it stays hidden until it would work;
+  - **actions**, run in order.
+
+  A label that depends on state is two entries with opposite conditions ("Open" when closed,
+  "Close" when open).
 - **Set up from code** (Editor scripts, or an AI driving the Editor) reads like the Inspector:
 
   ```csharp
   stove.AddEntry(new InteractionEntry("Light stove")
       .When(new IsActive(fire, expected: false))
-      .When(new FlameIsLit { Subject = InteractionSubject.HeldItem })
+      .Requires(new FlameIsLit { Subject = InteractionSubject.HeldItem }, "I need something burning to light it with.")
       .Do(new SetActive(ActiveChange.Enable, fire)));
   ```
 

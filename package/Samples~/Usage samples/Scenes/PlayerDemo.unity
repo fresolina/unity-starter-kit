@@ -171,69 +171,46 @@ MonoBehaviour:
   - _label: Light stove
     _usage: 0
     _conditions:
-    - rid: 8371307756798345460
-    - rid: 8371307756798345461
+    - rid: 8371307756798345471
+    _requirements:
+    - rid: 8371307756798345472
+    _hint: I need something burning to light it with.
     _actions:
-    - rid: 8371307756798345462
-  - _label: Light stove
-    _usage: 0
-    _conditions:
-    - rid: 8371307756798345463
-    - rid: 8371307756798345464
-    - rid: 8371307756798345465
-    _actions:
-    - rid: 8371307756798345466
+    - rid: 8371307756798345473
   - _label: Put out stove
     _usage: 0
     _conditions:
-    - rid: 8371307756798345467
+    - rid: 8371307756798345474
+    _requirements: []
+    _hint: 
     _actions:
-    - rid: 8371307756798345468
+    - rid: 8371307756798345475
   references:
     version: 2
     RefIds:
-    - rid: 8371307756798345460
+    - rid: 8371307756798345471
       type: {class: IsActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
         _object: {fileID: 2065526640}
         _expected: 0
-    - rid: 8371307756798345461
+    - rid: 8371307756798345472
       type: {class: FlameIsLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
         _subject: 1
         _specific: {fileID: 0}
         _expected: 1
-    - rid: 8371307756798345462
+    - rid: 8371307756798345473
       type: {class: SetActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
         _objects:
         - {fileID: 2065526640}
         _change: 0
-    - rid: 8371307756798345463
-      type: {class: IsActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
-      data:
-        _object: {fileID: 2065526640}
-        _expected: 0
-    - rid: 8371307756798345464
-      type: {class: FlameIsLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
-      data:
-        _subject: 1
-        _specific: {fileID: 0}
-        _expected: 0
-    - rid: 8371307756798345465
-      type: {class: ShowUnavailableActions, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
-      data: 
-    - rid: 8371307756798345466
-      type: {class: ShowMessage, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
-      data:
-        _text: I need something burning to light it with.
-        _duration: 4
-    - rid: 8371307756798345467
+    - rid: 8371307756798345474
       type: {class: IsActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
         _object: {fileID: 2065526640}
         _expected: 1
-    - rid: 8371307756798345468
+    - rid: 8371307756798345475
       type: {class: SetActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
         _objects:
@@ -418,6 +395,8 @@ MonoBehaviour:
   - _label: Read
     _usage: 0
     _conditions: []
+    _requirements: []
+    _hint: 
     _actions:
     - rid: 8371307756798345447
   references:
@@ -1733,6 +1712,8 @@ MonoBehaviour:
     _conditions:
     - rid: 8371307756798345449
     - rid: 8371307756798345450
+    _requirements: []
+    _hint: 
     _actions:
     - rid: 8371307756798345451
   - _label: Close
@@ -1740,6 +1721,8 @@ MonoBehaviour:
     _conditions:
     - rid: 8371307756798345452
     - rid: 8371307756798345453
+    _requirements: []
+    _hint: 
     _actions:
     - rid: 8371307756798345454
   references:
