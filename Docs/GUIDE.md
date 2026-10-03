@@ -180,8 +180,27 @@ centre, from anywhere.
 ## Interaction
 
 An object becomes interactive with an `Interactable` (name, description) and one or more
-`Interaction` components on the same object, and a collider on it or a child. Write an
-interaction by subclassing `Interaction`:
+`Interaction` components on the same object, and a collider on a child. Write an interaction by
+subclassing `Interaction`.
+
+**Build props as a logic root with a `Model` child**, so the 3D model can be replaced by another
+prefab without touching the scripts:
+
+```
+Candle            Interactable, Rigidbody, Flame, Grab, ToggleCandle   (scale 1)
+  Model           MeshFilter, MeshRenderer, CapsuleCollider
+  Flame           the effect Flame switches on and off
+Pressure Plate    BoxCollider (trigger), InteractOnTrigger             (the trigger is logic)
+  Model           MeshFilter, MeshRenderer
+Cupboard Door     Door, ConfigurableInteractable                       (the root is the hinge)
+  Panel           MeshFilter, MeshRenderer, BoxCollider
+```
+
+Never put scripts on the GameObject holding the Mesh Renderer and solid collider, prototype
+primitives included. The aim ray finds the root through `GetComponentInParent`, a `Rigidbody` on
+the root uses the child colliders, and the `Grabber` moves and re-layers the whole hierarchy.
+
+An interaction class:
 
 ```csharp
 public class OpenDoor : Interaction {

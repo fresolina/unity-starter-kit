@@ -39,6 +39,14 @@ not committed. Edit sample scripts/UI/scenes through the **package** path
 - Private fields start with an underscore (`_`).
 - Static fields start with `s_` (e.g. `s_myStaticField`).
 
+## Scene objects
+
+Logic and visuals live on separate GameObjects, so a model can be swapped for another prefab:
+scripts, the `Rigidbody` and any trigger volume on the root (scale 1); `MeshFilter`,
+`MeshRenderer` and solid colliders on a `Model` child. Never put scripts on the GameObject with
+the Mesh Renderer and Box Collider, prototype primitives included. See the GUIDE's Interaction
+section for examples.
+
 ## Commits
 
 Conventional commits drive the release: `feat:` bumps the minor version, `fix:` the patch version,
