@@ -203,10 +203,11 @@ the root uses the child colliders, and the `Grabber` moves and re-layers the who
 An interaction class:
 
 ```csharp
-public class OpenDoor : Interaction {
-    public override string DisplayName => _open ? "Close" : "Open";   // default: class name in words
-    public override bool IsAvailable(Interactor who) => !_moving;     // called every frame; keep it cheap
-    public override void Execute(Interactor who) { ... }
+public class ToggleLight : Interaction {
+    [SerializeField] Light _light;
+    public override string DisplayName => _light.enabled ? "Turn off" : "Turn on"; // default: class name in words
+    public override bool IsAvailable(Interactor who) => _light != null;            // called every frame; keep it cheap
+    public override void Execute(Interactor who) => _light.enabled = !_light.enabled;
 }
 ```
 
@@ -310,7 +311,9 @@ public class SetDoorOpen : ComponentAction<Door> {
   "not locked" (`LockIsLocked`, expected off), which holds on a door with no `Lock`, so the
   variants only add components and never override the entry lists — keep it that way, since
   `[SerializeReference]` lists are the fragile part of prefab overrides. To give a key or door
-  another look, replace its `Model` child.
+  another look, replace its `Model` child. A door's root is its hinge, on the floor: place it
+  at the hinge side of the opening and it swings around that point; the room door and the cupboard
+  are `Door` instances placed that way, the cupboard turned 90° with its own `Model`.
 - **Entries for one-offs, components for patterns.** When the same entry turns up on many objects,
   make it a component (an `Interaction` subclass) instead of repeating it. *Pick up* is the first:
   every pickable item would otherwise repeat "not held, hands empty → pick up", so they all get
