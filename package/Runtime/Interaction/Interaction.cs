@@ -32,8 +32,10 @@ namespace Lotec.StarterKit {
         string _displayName;
         [SerializeField] InteractionUsage _usage = InteractionUsage.WhenTargeted;
 
-        string _defaultName;
-        Interactable _interactable;
+        // Caches. NonSerialized: entering play mode restores private fields, a null string as "",
+        // which would read as already cached.
+        [System.NonSerialized] string _defaultName;
+        [System.NonSerialized] Interactable _interactable;
 
         public virtual string DisplayName => string.IsNullOrEmpty(_displayName)
             ? _defaultName ??= ToWords(GetType().Name)

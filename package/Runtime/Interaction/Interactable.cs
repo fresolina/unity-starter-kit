@@ -13,7 +13,9 @@ namespace Lotec.StarterKit {
         [SerializeField, TextArea] string _description;
 
         readonly List<IInteraction> _interactions = new();
-        bool _collected;
+        // NonSerialized: entering play mode restores private fields, and a restored true with a fresh,
+        // empty list would hide every interaction.
+        [System.NonSerialized] bool _collected;
 
         public virtual string DisplayName {
             get => string.IsNullOrEmpty(_displayName) ? name : _displayName;
