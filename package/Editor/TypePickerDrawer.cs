@@ -23,21 +23,41 @@ namespace Lotec.StarterKit.Editor {
                 return;
             }
 
-            EditorGUI.BeginProperty(position, label, property);
+            object value = property.managedReferenceValue;
             var header = new Rect(position.x, position.y, position.width, EditorGUIUtility.singleLineHeight);
-            var button = new Rect(header.x + EditorGUIUtility.labelWidth + 2f, header.y,
-                header.width - EditorGUIUtility.labelWidth - 2f, header.height);
+            Rect button;
+            GUIContent buttonContent;
 
-            string current = property.managedReferenceValue == null
-                ? "None (pick a type)"
-                : DisplayName(property.managedReferenceValue.GetType());
-            if (EditorGUI.DropdownButton(button, new GUIContent(current), FocusType.Keyboard)) {
-                ShowMenu(property);
+            if (IsListElement(property)) {
+                // Unity would label the element with its first string field (a whole message for Show
+                // message), which runs under the button. Label it with the part instead, and keep the
+                // type button small at the right edge.
+                label = new GUIContent(value == null ? "None" : ShortName(value.GetType()), label.tooltip);
+                float width = value == null ? 80f : 22f;
+                button = new Rect(header.xMax - width, header.y, width, header.height);
+                buttonContent = new GUIContent(value == null ? "Pick type" : "", "Change the type");
+            } else {
+                button = new Rect(header.x + EditorGUIUtility.labelWidth + 2f, header.y,
+                    header.width - EditorGUIUtility.labelWidth - 2f, header.height);
+                buttonContent = new GUIContent(value == null ? "None (pick a type)" : DisplayName(value.GetType()));
             }
 
+            EditorGUI.BeginProperty(position, label, property);
+            if (EditorGUI.DropdownButton(button, buttonContent, FocusType.Keyboard)) {
+                ShowMenu(property);
+            }
             // The default drawing gives the foldout and the picked type's own fields.
             EditorGUI.PropertyField(position, property, label, includeChildren: true);
             EditorGUI.EndProperty();
+        }
+
+        static bool IsListElement(SerializedProperty property) => property.propertyPath.EndsWith("]");
+
+        /// <summary>The last part of the menu name: "Feedback/Show message" to "Show message".</summary>
+        static string ShortName(Type type) {
+            string name = DisplayName(type);
+            int slash = name.LastIndexOf('/');
+            return slash >= 0 ? name.Substring(slash + 1) : name;
         }
 
         static void ShowMenu(SerializedProperty property) {
