@@ -23,6 +23,25 @@ namespace Lotec.StarterKit {
         /// <summary>The switcher in the scene; the player is expected to be unique.</summary>
         public static PlayerRigSwitcher Instance { get; private set; }
 
+        /// <summary>
+        /// Raised when <see cref="Instance"/> is set (after the first rig is active) or cleared, so a
+        /// component that outlives the player, or loads before it, can bind without polling.
+        /// </summary>
+        public static event Action<PlayerRigSwitcher> InstanceChanged;
+
+        /// <summary>The switcher <paramref name="component"/> belongs to: its parent if it is part of the player, else <see cref="Instance"/>.</summary>
+        public static PlayerRigSwitcher For(Component component) {
+            PlayerRigSwitcher parent = component != null ? component.GetComponentInParent<PlayerRigSwitcher>(true) : null;
+            return parent != null ? parent : Instance;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() {
+            // With domain reload disabled, statics outlive a play session.
+            Instance = null;
+            InstanceChanged = null;
+        }
+
         public PlayerRig ActiveRig => _activeRig;
         public PlayerMode Mode { get; private set; }
 
@@ -43,6 +62,7 @@ namespace Lotec.StarterKit {
             }
             _lastXrRunning = PlayerModeDetection.IsXrDisplayRunning();
             Refresh();
+            InstanceChanged?.Invoke(this);
         }
 
         void OnEnable() {
@@ -54,7 +74,9 @@ namespace Lotec.StarterKit {
         }
 
         void OnDestroy() {
-            if (Instance == this) Instance = null;
+            if (Instance != this) return;
+            Instance = null;
+            InstanceChanged?.Invoke(null);
         }
 
         void Update() {
@@ -95,7 +117,7 @@ namespace Lotec.StarterKit {
 
             PlayerRig previous = _activeRig;
             Vector3 feet = previous != null ? previous.FeetPosition : next.transform.position;
-            float yaw = previous != null ? previous.Head.eulerAngles.y : next.transform.eulerAngles.y;
+            float yaw = PlayerRig.YawOf(previous != null ? previous.Head.rotation : next.transform.rotation);
             bool control = previous == null || previous.ControlEnabled;
 
             if (previous != null && previous != next) previous.Deactivate();

@@ -86,7 +86,7 @@ namespace Lotec.StarterKit {
         protected virtual void OnControlEnabledChanged(bool enabled) { }
 
         /// <summary>Heading of a rotation, in degrees around world up.</summary>
-        protected static float YawOf(Quaternion rotation) {
+        public static float YawOf(Quaternion rotation) {
             Vector3 forward = rotation * Vector3.forward;
             forward.y = 0f;
             return forward.sqrMagnitude < 1e-6f

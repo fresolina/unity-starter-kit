@@ -32,8 +32,7 @@ namespace Lotec.StarterKit {
 
         void Awake() {
             if (Instance == null) Instance = this;
-            if (_rigs == null) _rigs = GetComponentInParent<PlayerRigSwitcher>();
-            if (_rigs == null) _rigs = FindAnyObjectByType<PlayerRigSwitcher>();
+            if (_rigs == null) _rigs = PlayerRigSwitcher.For(this);
         }
 
         void OnDestroy() {

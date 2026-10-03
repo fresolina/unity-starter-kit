@@ -33,8 +33,7 @@ namespace Lotec.StarterKit {
         public event Action<Interactable> HeldChanged;
 
         void Awake() {
-            if (_rigs == null) _rigs = GetComponentInParent<PlayerRigSwitcher>();
-            if (_rigs == null) _rigs = FindAnyObjectByType<PlayerRigSwitcher>();
+            if (_rigs == null) _rigs = PlayerRigSwitcher.For(this);
         }
 
         void OnEnable() {

@@ -7,6 +7,31 @@ namespace Lotec.StarterKit {
     /// </summary>
     public static class PlayerPhysics {
         static readonly RaycastHit[] s_hits = new RaycastHit[32];
+        static readonly System.Collections.Generic.List<Collider> s_colliders = new();
+
+        /// <summary>
+        /// The point on <paramref name="root"/>'s enabled, solid colliders (itself and children) nearest
+        /// <paramref name="from"/>; false when it has none. Concave mesh colliders use their bounds,
+        /// as <c>ClosestPoint</c> does not support them. Allocates nothing.
+        /// </summary>
+        public static bool TryClosestPoint(GameObject root, Vector3 from, out Vector3 point) {
+            point = default;
+            float best = float.MaxValue;
+            root.GetComponentsInChildren(s_colliders);
+            foreach (Collider collider in s_colliders) {
+                if (!collider.enabled || collider.isTrigger) continue;
+                Vector3 closest = collider is MeshCollider { convex: false }
+                    ? collider.ClosestPointOnBounds(from)
+                    : collider.ClosestPoint(from);
+                float distance = (closest - from).sqrMagnitude;
+                if (distance < best) {
+                    best = distance;
+                    point = closest;
+                }
+            }
+            s_colliders.Clear();
+            return best < float.MaxValue;
+        }
 
         /// <summary>
         /// The nearest hit along <paramref name="ray"/> that is not part of <paramref name="ignore"/>

@@ -134,7 +134,7 @@ namespace Lotec.StarterKit {
             _aiming = false;
             SetArcVisible(false);
             if (stick.magnitude < 0.3f && _hasTarget) {
-                StartCoroutine(TeleportRoutine(_target, PlayerRigYaw()));
+                StartCoroutine(TeleportRoutine(_target, PlayerRig.YawOf(_rig.Head.rotation)));
             }
             _hasTarget = false;
         }
@@ -144,12 +144,6 @@ namespace Lotec.StarterKit {
             if (fader != null) yield return fader.FadeTo(1f, 0.08f);
             _rig.Teleport(target, yaw);
             if (fader != null) yield return fader.FadeTo(0f, 0.15f);
-        }
-
-        float PlayerRigYaw() {
-            Vector3 forward = _rig.Head.forward;
-            forward.y = 0f;
-            return forward.sqrMagnitude < 1e-6f ? _rig.Head.eulerAngles.y : Quaternion.LookRotation(forward).eulerAngles.y;
         }
 
         bool ComputeArc(out Vector3 target) {

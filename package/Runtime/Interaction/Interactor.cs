@@ -43,8 +43,7 @@ namespace Lotec.StarterKit {
 
         void Awake() {
             _playerRoot = PlayerPhysics.PlayerRoot(this);
-            if (_rigs == null) _rigs = GetComponentInParent<PlayerRigSwitcher>();
-            if (_rigs == null) _rigs = FindAnyObjectByType<PlayerRigSwitcher>();
+            if (_rigs == null) _rigs = PlayerRigSwitcher.For(this);
             if (_grabber == null) _grabber = GetComponent<Grabber>();
         }
 
@@ -124,18 +123,10 @@ namespace Lotec.StarterKit {
             return true;
         }
 
-        static float DistanceTo(Interactable interactable, Vector3 point) {
-            // Measure to the nearest collider surface, so a big object is reachable from its side.
-            float best = float.MaxValue;
-            Collider[] colliders = interactable.GetComponentsInChildren<Collider>();
-            foreach (Collider collider in colliders) {
-                if (!collider.enabled) continue;
-                Vector3 closest = collider is MeshCollider { convex: false }
-                    ? collider.ClosestPointOnBounds(point)
-                    : collider.ClosestPoint(point);
-                best = Mathf.Min(best, Vector3.Distance(point, closest));
-            }
-            return colliders.Length > 0 ? best : Vector3.Distance(point, interactable.transform.position);
-        }
+        // Measure to the nearest collider surface, so a big object is reachable from its side.
+        static float DistanceTo(Interactable interactable, Vector3 point) =>
+            PlayerPhysics.TryClosestPoint(interactable.gameObject, point, out Vector3 closest)
+                ? Vector3.Distance(point, closest)
+                : Vector3.Distance(point, interactable.transform.position);
     }
 }
