@@ -300,7 +300,14 @@ public class SetDoorOpen : ComponentAction<Door> {
   message, *Use up held item*); the explosives carry *Place explosives* (this is held,
   `DestructibleIsIntact` on the aimed object; `PlaceHeldExplosive`). Any other lock or
   destructible works with them unchanged, and a new tool never touches the doors. The fuse and the
-  blast live on the `Explosive` component; actions stay instant.
+  blast live on the `Explosive` component; actions stay instant. Both items are picked up by a
+  `Grab` component, and arming the charge turns its `Grab` off.
+- **Entries for one-offs, components for patterns.** When the same entry turns up on many objects,
+  make it a component (an `Interaction` subclass) instead of repeating it. *Pick up* is the first:
+  every pickable item would otherwise repeat "not held, hands empty → pick up", so they all get
+  the kit's `Grab` component, the counterpart of the *Drop* the `Grabber` adds by itself. Component
+  interactions are offered after the object's entries; a disabled one is skipped, which is how an
+  armed charge stops being pickable.
 - Other kit parts: *Is holding*, *Is the player*, *Show message*, *Pick up*, *Drop*, *Use up held
   item*. Game parts sit next to the component they adapt (`DoorParts.cs`, `LockParts.cs`,
   `DestructibleParts.cs`, `FlameParts.cs`).

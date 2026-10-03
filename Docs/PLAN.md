@@ -115,5 +115,6 @@ sample; the build scene list is Bootstrap, then the sample.
 3. Lower `"unity"` in `package.json` once the code is checked on the oldest editor wanted
    (The Cabin is on 6000.5).
 4. Consider TextMesh Pro or UI Toolkit for the menu once a TMP default font can be relied on.
-5. Decide between class-based interactions and `ConfigurableInteractable` (on trial in the sample):
-   keep both, or convert the sample and The Cabin to entries and keep `Interaction` only for logic-heavy cases.
+5. Settle `ConfigurableInteractable` (on trial in the sample). Leaning: keep both, entries for
+   one-off behaviour and `Interaction` components for patterns that recur (`Grab` for picking up);
+   then convert the sample's remaining class-based props and The Cabin to that split.

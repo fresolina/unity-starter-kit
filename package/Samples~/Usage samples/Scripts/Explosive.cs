@@ -26,6 +26,8 @@ namespace Lotec.StarterKit.Samples {
         public void Arm(Destructible target) {
             if (IsArmed) return;
             IsArmed = true;
+            // An armed charge is stuck where it was placed: no more picking it up.
+            if (TryGetComponent(out Grab grab)) grab.enabled = false;
             StartCoroutine(Fuse(target));
         }
 
