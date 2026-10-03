@@ -453,7 +453,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
   _displayName: 
-  _usage: 0
 --- !u!114 &174946544
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1302,7 +1301,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
   _displayName: 
-  _usage: 0
 --- !u!114 &518100928
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4962,7 +4960,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.Sleep
   _displayName: 
-  _usage: 0
   _lyingPose: {fileID: 2084281640}
   _standPose: {fileID: 502281317}
 --- !u!114 &1795174072
@@ -5027,7 +5024,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
   _displayName: 
-  _usage: 0
 --- !u!114 &1804165853
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5341,7 +5337,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
   _displayName: 
-  _usage: 0
 --- !u!114 &1928112152
 MonoBehaviour:
   m_ObjectHideFlags: 0

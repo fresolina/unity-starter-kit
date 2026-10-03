@@ -5,7 +5,7 @@ namespace Lotec.StarterKit {
     /// <summary>
     /// Holds one item for the player, in the active rig's <see cref="PlayerRig.HoldAnchor"/>: in front
     /// of the camera on a flat screen, in the hand in VR. While holding, the item's
-    /// <see cref="InteractionUsage.WhenHeld"/> interactions and "Drop" are offered by the
+    /// interactions and "Drop" are offered by the
     /// <see cref="Interactor"/>. Other interactions can ask what is held, such as a fireplace that
     /// needs a lit candle.
     /// </summary>
@@ -110,7 +110,6 @@ namespace Lotec.StarterKit {
             public DropAction(Grabber grabber) => _grabber = grabber;
 
             public string DisplayName => _grabber._held != null ? $"Drop {_grabber._held.DisplayName}" : "Drop";
-            public InteractionUsage Usage => InteractionUsage.WhenHeld;
             public bool IsAvailable(Interactor interactor) => _grabber._held != null;
             public void Execute(Interactor interactor) => _grabber.Drop();
         }

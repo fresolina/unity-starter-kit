@@ -48,15 +48,13 @@ namespace Lotec.StarterKit {
         /// </summary>
         protected virtual void CollectInteractions(List<IInteraction> into) => GetComponents(into);
 
-        /// <summary>Adds the interactions available when targeted, or when <paramref name="held"/>, to <paramref name="result"/>.</summary>
-        public void GetAvailableInteractions(Interactor interactor, bool held, List<IInteraction> result) {
+        /// <summary>Adds the enabled interactions that are available to <paramref name="interactor"/> to <paramref name="result"/>.</summary>
+        public void GetAvailableInteractions(Interactor interactor, List<IInteraction> result) {
             IReadOnlyList<IInteraction> interactions = Interactions;
             for (int i = 0; i < interactions.Count; i++) {
                 IInteraction interaction = interactions[i];
                 if (interaction is Behaviour behaviour && (behaviour == null || !behaviour.isActiveAndEnabled)) continue;
-                bool usable = interaction.Usage == InteractionUsage.Always
-                    || interaction.Usage == (held ? InteractionUsage.WhenHeld : InteractionUsage.WhenTargeted);
-                if (usable && interaction.IsAvailable(interactor)) result.Add(interaction);
+                if (interaction.IsAvailable(interactor)) result.Add(interaction);
             }
         }
 

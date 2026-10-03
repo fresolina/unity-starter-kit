@@ -1,23 +1,16 @@
 using UnityEngine;
 
 namespace Lotec.StarterKit {
-    /// <summary>Something the player can do: "Open door", "Light candle", "Drop".</summary>
+    /// <summary>
+    /// Something the player can do: "Open door", "Light candle", "Drop". The interactor asks both
+    /// the object pointed at and the held item, so whether an action makes sense held, lying in the
+    /// world or both is up to <see cref="IsAvailable"/>.
+    /// </summary>
     public interface IInteraction {
         string DisplayName { get; }
-        /// <summary>When the action is listed: on what the player points at, or on what they hold. Both, unless an implementation says otherwise.</summary>
-        InteractionUsage Usage => InteractionUsage.Always;
         /// <summary>Whether the action can be offered now. Called every frame for listed targets; keep it cheap.</summary>
         bool IsAvailable(Interactor interactor);
         void Execute(Interactor interactor);
-    }
-
-    public enum InteractionUsage {
-        /// <summary>Offered while the player points at (or has tapped) the interactable.</summary>
-        WhenTargeted,
-        /// <summary>Offered while the player holds the interactable, wherever they point.</summary>
-        WhenHeld,
-        /// <summary>Offered in both cases.</summary>
-        Always,
     }
 
     /// <summary>
@@ -29,7 +22,6 @@ namespace Lotec.StarterKit {
     public abstract class Interaction : MonoBehaviour, IInteraction {
         [SerializeField, Tooltip("Shown to the player. Empty uses the class name.")]
         string _displayName;
-        [SerializeField] InteractionUsage _usage = InteractionUsage.WhenTargeted;
 
         // Caches. NonSerialized: entering play mode restores private fields, a null string as "",
         // which would read as already cached.
@@ -40,13 +32,19 @@ namespace Lotec.StarterKit {
             ? _defaultName ??= ToWords(GetType().Name)
             : _displayName;
 
-        public InteractionUsage Usage => _usage;
-
         /// <summary>The interactable this interaction belongs to.</summary>
         public Interactable Interactable => _interactable != null ? _interactable : _interactable = GetComponent<Interactable>();
 
         public virtual bool IsAvailable(Interactor interactor) => true;
         public abstract void Execute(Interactor interactor);
+
+        /// <summary>
+        /// Whether <paramref name="interactor"/> holds this interaction's object, for an action that only
+        /// makes sense in one role ("Light candle" in hand). The class counterpart of the
+        /// <see cref="IsHeld"/> condition.
+        /// </summary>
+        protected bool IsHeld(Interactor interactor) =>
+            interactor != null && interactor.Grabber != null && interactor.Grabber.Held == Interactable;
 
         /// <summary>"PickUpItem" to "Pick up item".</summary>
         public static string ToWords(string name) => SettingsText.Nicify(name);

@@ -90,8 +90,8 @@ namespace Lotec.StarterKit {
             _available.Clear();
 
             Interactable held = _grabber != null ? _grabber.Held : null;
-            if (aimed != null && aimed != held) aimed.GetAvailableInteractions(this, held: false, _available);
-            if (held != null) held.GetAvailableInteractions(this, held: true, _available);
+            if (aimed != null && aimed != held) aimed.GetAvailableInteractions(this, _available);
+            if (held != null) held.GetAvailableInteractions(this, _available);
             if (_grabber != null && _grabber.DropInteraction.IsAvailable(this)) _available.Add(_grabber.DropInteraction);
 
             if (aimedChanged || !SameInteractions()) Changed?.Invoke(this);

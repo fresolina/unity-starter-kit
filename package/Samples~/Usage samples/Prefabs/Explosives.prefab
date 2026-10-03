@@ -324,7 +324,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
   _displayName: 
-  _usage: 0
 --- !u!1 &4299827062660944375
 GameObject:
   m_ObjectHideFlags: 0

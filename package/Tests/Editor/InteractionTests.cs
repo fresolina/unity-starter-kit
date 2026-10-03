@@ -47,24 +47,17 @@ namespace Lotec.StarterKit.Tests {
         }
 
         [Test]
-        public void AvailableInteractionIsListedWhenTargeted() {
+        public void AvailableInteractionIsListed() {
             var result = new List<IInteraction>();
-            _interactable.GetAvailableInteractions(_interactor, held: false, result);
+            _interactable.GetAvailableInteractions(_interactor, result);
             Assert.That(result, Is.EqualTo(new IInteraction[] { _grab }));
-        }
-
-        [Test]
-        public void TargetedInteractionIsNotListedWhileHeld() {
-            var result = new List<IInteraction>();
-            _interactable.GetAvailableInteractions(_interactor, held: true, result);
-            Assert.That(result, Is.Empty);
         }
 
         [Test]
         public void DisabledInteractionIsNotListed() {
             _grab.enabled = false;
             var result = new List<IInteraction>();
-            _interactable.GetAvailableInteractions(_interactor, held: false, result);
+            _interactable.GetAvailableInteractions(_interactor, result);
             Assert.That(result, Is.Empty);
         }
 
@@ -75,14 +68,13 @@ namespace Lotec.StarterKit.Tests {
             serialized.FindProperty("_grabber").objectReferenceValue = null;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             var result = new List<IInteraction>();
-            _interactable.GetAvailableInteractions(_interactor, held: false, result);
+            _interactable.GetAvailableInteractions(_interactor, result);
             Assert.That(result, Is.Empty);
         }
 
         [Test]
         public void DropIsOnlyAvailableWhileHolding() {
             Assert.That(_grabber.DropInteraction.IsAvailable(_interactor), Is.False);
-            Assert.That(_grabber.DropInteraction.Usage, Is.EqualTo(InteractionUsage.WhenHeld));
         }
     }
 }

@@ -215,9 +215,9 @@ public class Grab : Interaction {
 The sample keeps one class-based interaction of its own, the bed's `Sleep`, because it runs a
 cutscene; everything else is entries on a `ConfigurableInteractable` (see below).
 
-- **Usage** decides when it is offered: `WhenTargeted` (pointing at it or tapped), `WhenHeld`
-  (holding it, wherever the player looks), or `Always`. Entries use the *This is held* condition
-  instead.
+- **Held or in the world is just availability.** The interactor asks both the aimed object and the
+  held item; an interaction that only makes sense in one role says so in `IsAvailable` — the
+  `IsHeld(who)` helper for classes, the *This is held* condition for entries.
 - **Held items.** `who.Grabber.TryGetHeld(out Flame flame)` lets an interaction depend on what is
   held, like the sample's fireplace that needs a lit candle. `Grab` picks an item up; while holding,
   "Drop" is offered automatically.
