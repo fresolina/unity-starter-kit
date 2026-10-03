@@ -198,7 +198,8 @@ Cupboard Door     Door, ConfigurableInteractable                       (the root
 
 Never put scripts on the GameObject holding the Mesh Renderer and solid collider, prototype
 primitives included. The aim ray finds the root through `GetComponentInParent`, a `Rigidbody` on
-the root uses the child colliders, and the `Grabber` moves and re-layers the whole hierarchy.
+the root uses the child colliders, and the `Grabber` moves the whole hierarchy; the player's raycasts
+skip a held item because it then sits under the player (`PlayerPhysics`).
 
 An interaction class — the kit's `Grab`, the pattern every pickable item shares:
 

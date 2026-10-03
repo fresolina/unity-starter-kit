@@ -38,6 +38,7 @@ namespace Lotec.StarterKit {
 
         readonly List<Vector3> _path = new();
         NavMeshPath _navPath;
+        readonly Vector3[] _corners = new Vector3[64];
         int _pathIndex;
         Vector2 _pressStart;
         Vector2 _lastPointer;
@@ -154,7 +155,7 @@ namespace Lotec.StarterKit {
         }
 
         /// <summary>Walks to a world position, along the NavMesh when one is baked there.</summary>
-        public bool WalkTo(Vector3 destination) {
+        public void WalkTo(Vector3 destination) {
             _path.Clear();
             _pathIndex = 0;
             Vector3 start = transform.position;
@@ -162,12 +163,11 @@ namespace Lotec.StarterKit {
             if (NavMesh.SamplePosition(destination, out NavMeshHit end, _navMeshSnapDistance, NavMesh.AllAreas)
                 && NavMesh.SamplePosition(start, out NavMeshHit begin, _navMeshSnapDistance, NavMesh.AllAreas)) {
                 _navPath ??= new NavMeshPath();
-                NavMeshPath navPath = _navPath;
-                if (NavMesh.CalculatePath(begin.position, end.position, NavMesh.AllAreas, navPath)
-                    && navPath.status != NavMeshPathStatus.PathInvalid) {
-                    Vector3[] corners = navPath.corners;
+                if (NavMesh.CalculatePath(begin.position, end.position, NavMesh.AllAreas, _navPath)
+                    && _navPath.status != NavMeshPathStatus.PathInvalid) {
+                    int count = _navPath.GetCornersNonAlloc(_corners);
                     // The first corner is where the player already stands.
-                    for (int i = 1; i < corners.Length; i++) _path.Add(corners[i]);
+                    for (int i = 1; i < count; i++) _path.Add(_corners[i]);
                 }
             }
             if (_path.Count == 0) _path.Add(destination);
@@ -175,7 +175,6 @@ namespace Lotec.StarterKit {
             _stuckTimer = 0f;
             _lastPosition = start;
             ShowMarker(true);
-            return true;
         }
 
         public void Stop() {

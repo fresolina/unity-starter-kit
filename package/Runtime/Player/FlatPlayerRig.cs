@@ -63,9 +63,7 @@ namespace Lotec.StarterKit {
         public override void PlaceHead(Pose pose) {
             if (ControlEnabled) {
                 // Under control the body carries the head: stand below it, look the same way.
-                _motor.Teleport(pose.position - Vector3.up * _motor.EyeHeight, YawOf(pose.rotation));
-                Vector3 forward = pose.rotation * Vector3.forward;
-                _motor.SetPitch(Mathf.Asin(Mathf.Clamp(forward.y, -1f, 1f)) * Mathf.Rad2Deg);
+                PlaceBodyUnder(pose);
                 return;
             }
             // In a cutscene the head goes anywhere, lying in bed included; the body catches up when
@@ -94,8 +92,13 @@ namespace Lotec.StarterKit {
             // Restore the head's local pose first so the body lands exactly below the eyes.
             Head.localPosition = new Vector3(0f, _motor.EyeHeight, 0f);
             Head.localRotation = Quaternion.identity;
-            Vector3 forward = head.rotation * Vector3.forward;
-            _motor.Teleport(head.position - Vector3.up * _motor.EyeHeight, YawOf(head.rotation));
+            PlaceBodyUnder(head);
+        }
+
+        /// <summary>Stands the body below the eyes at <paramref name="pose"/>, facing and looking the same way.</summary>
+        void PlaceBodyUnder(Pose pose) {
+            _motor.Teleport(pose.position - Vector3.up * _motor.EyeHeight, YawOf(pose.rotation));
+            Vector3 forward = pose.rotation * Vector3.forward;
             _motor.SetPitch(Mathf.Asin(Mathf.Clamp(forward.y, -1f, 1f)) * Mathf.Rad2Deg);
         }
 

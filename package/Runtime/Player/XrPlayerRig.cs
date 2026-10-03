@@ -114,20 +114,27 @@ namespace Lotec.StarterKit {
         /// <summary>Turns the origin around the head, so the player turns on the spot.</summary>
         public void TurnBy(float degrees) {
             if (Mathf.Approximately(degrees, 0f)) return;
-            WithBodyDisabled(() => Origin.RotateAround(_head.position, Vector3.up, degrees));
+            bool body = SuspendBody();
+            Origin.RotateAround(_head.position, Vector3.up, degrees);
+            ResumeBody(body);
         }
 
         /// <summary>Moves the origin without collision, for teleports and cutscenes.</summary>
         public void MoveOrigin(Vector3 delta) {
-            WithBodyDisabled(() => Origin.position += delta);
+            bool body = SuspendBody();
+            Origin.position += delta;
+            ResumeBody(body);
         }
 
-        void WithBodyDisabled(System.Action action) {
-            // A CharacterController overrides transform changes until it is re-enabled.
-            bool bodyEnabled = _body != null && _body.enabled;
-            if (bodyEnabled) _body.enabled = false;
-            action();
-            if (bodyEnabled) _body.enabled = true;
+        // A CharacterController overrides transform changes until it is re-enabled.
+        bool SuspendBody() {
+            bool wasEnabled = _body != null && _body.enabled;
+            if (wasEnabled) _body.enabled = false;
+            return wasEnabled;
+        }
+
+        void ResumeBody(bool wasEnabled) {
+            if (wasEnabled) _body.enabled = true;
         }
 
         static bool IsUsable(Transform hand) => hand != null && hand.gameObject.activeInHierarchy;

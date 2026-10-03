@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace Lotec.StarterKit {
@@ -11,14 +10,11 @@ namespace Lotec.StarterKit {
     /// needs a lit candle.
     /// </summary>
     public class Grabber : MonoBehaviour {
-        const int IgnoreRaycastLayer = 2;
-
         [SerializeField, Tooltip("Supplies the hold anchor. Defaults to the one in the scene.")]
         PlayerRigSwitcher _rigs;
         [SerializeField, Tooltip("Speed given to a dropped item along the view direction, in m/s.")]
         float _dropSpeed = 1f;
 
-        readonly List<(Collider collider, int layer)> _heldLayers = new();
         Interactable _held;
         Rigidbody _heldBody;
         bool _bodyWasKinematic;
@@ -44,8 +40,6 @@ namespace Lotec.StarterKit {
             if (_rigs != null) _rigs.RigChanged -= OnRigChanged;
         }
 
-        public bool IsHoldingA<T>() => _held != null && _held.TryGetComponent<T>(out _);
-
         public bool TryGetHeld<T>(out T component) {
             if (_held != null && _held.TryGetComponent(out component)) return true;
             component = default;
@@ -66,13 +60,6 @@ namespace Lotec.StarterKit {
                 _heldBody.isKinematic = true;
             }
 
-            // The aim ray must see past what the player holds.
-            _heldLayers.Clear();
-            foreach (Collider collider in item.GetComponentsInChildren<Collider>()) {
-                _heldLayers.Add((collider, collider.gameObject.layer));
-                collider.gameObject.layer = IgnoreRaycastLayer;
-            }
-
             AttachTo(anchor);
             HeldChanged?.Invoke(_held);
             return true;
@@ -84,10 +71,6 @@ namespace Lotec.StarterKit {
             Interactable item = _held;
 
             item.transform.SetParent(_heldParent, true);
-            foreach ((Collider collider, int layer) in _heldLayers) {
-                if (collider != null) collider.gameObject.layer = layer;
-            }
-            _heldLayers.Clear();
 
             if (_heldBody != null) {
                 _heldBody.isKinematic = _bodyWasKinematic;

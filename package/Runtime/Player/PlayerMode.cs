@@ -56,8 +56,7 @@ namespace Lotec.StarterKit {
             return preference switch {
                 PlayerModePreference.Desktop => PlayerMode.Desktop,
                 PlayerModePreference.PointAndClick => PlayerMode.PointAndClick,
-                PlayerModePreference.VR => xrRunning ? PlayerMode.VR : flat,
-                _ => xrRunning ? PlayerMode.VR : flat,
+                _ => xrRunning ? PlayerMode.VR : flat, // Auto and VR
             };
         }
     }

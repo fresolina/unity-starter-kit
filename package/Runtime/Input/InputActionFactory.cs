@@ -12,20 +12,17 @@ namespace Lotec.StarterKit {
         public const string LeftHand = "<XRController>{LeftHand}";
         public const string RightHand = "<XRController>{RightHand}";
 
-        public static InputAction Button(string name, params string[] bindings) {
-            var action = new InputAction(name, InputActionType.Button);
-            foreach (string path in bindings) action.AddBinding(path);
-            return action;
-        }
+        public static InputAction Button(string name, params string[] bindings) =>
+            Create(name, InputActionType.Button, null, bindings);
 
-        public static InputAction Value(string name, string controlType, params string[] bindings) {
-            var action = new InputAction(name, InputActionType.Value, expectedControlType: controlType);
-            foreach (string path in bindings) action.AddBinding(path);
-            return action;
-        }
+        public static InputAction Value(string name, string controlType, params string[] bindings) =>
+            Create(name, InputActionType.Value, controlType, bindings);
 
-        public static InputAction PassThrough(string name, string controlType, params string[] bindings) {
-            var action = new InputAction(name, InputActionType.PassThrough, expectedControlType: controlType);
+        public static InputAction PassThrough(string name, string controlType, params string[] bindings) =>
+            Create(name, InputActionType.PassThrough, controlType, bindings);
+
+        static InputAction Create(string name, InputActionType type, string controlType, string[] bindings) {
+            var action = new InputAction(name, type, expectedControlType: controlType);
             foreach (string path in bindings) action.AddBinding(path);
             return action;
         }

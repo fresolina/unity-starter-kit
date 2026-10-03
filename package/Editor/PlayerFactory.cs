@@ -2,7 +2,6 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.UI;
 using UnityEngine.InputSystem.XR;
 
 namespace Lotec.StarterKit.Editor {
@@ -128,9 +127,9 @@ namespace Lotec.StarterKit.Editor {
 
         static void AddPoseDriver(GameObject go, string position, string rotation, string trackingState) {
             var driver = go.AddComponent<TrackedPoseDriver>();
-            driver.positionInput = new InputActionProperty(new InputAction("Position", expectedControlType: "Vector3", binding: position));
-            driver.rotationInput = new InputActionProperty(new InputAction("Rotation", expectedControlType: "Quaternion", binding: rotation));
-            driver.trackingStateInput = new InputActionProperty(new InputAction("Tracking State", expectedControlType: "Integer", binding: trackingState));
+            driver.positionInput = new InputActionProperty(InputActionFactory.Value("Position", "Vector3", position));
+            driver.rotationInput = new InputActionProperty(InputActionFactory.Value("Rotation", "Quaternion", rotation));
+            driver.trackingStateInput = new InputActionProperty(InputActionFactory.Value("Tracking State", "Integer", trackingState));
         }
 
         static GameObject CreateHud(Transform parent, Interactor interactor) {
@@ -166,9 +165,9 @@ namespace Lotec.StarterKit.Editor {
         }
 
         static void EnsureEventSystem() {
-            if (Object.FindAnyObjectByType<EventSystem>() != null) return;
-            var go = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-            Undo.RegisterCreatedObjectUndo(go, "Create EventSystem");
+            bool existed = Object.FindAnyObjectByType<EventSystem>() != null;
+            EventSystem eventSystem = UiEventSystem.Ensure();
+            if (!existed) Undo.RegisterCreatedObjectUndo(eventSystem.gameObject, "Create EventSystem");
         }
 
         static GameObject Child(string name, Transform parent) {

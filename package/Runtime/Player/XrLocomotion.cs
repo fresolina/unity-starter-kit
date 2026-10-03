@@ -116,8 +116,11 @@ namespace Lotec.StarterKit {
             if (body == null) return;
             Vector3 head = body.transform.InverseTransformPoint(_rig.Head.position);
             float height = Mathf.Clamp(head.y + 0.1f, body.radius * 2f, 2.5f);
+            var center = new Vector3(head.x, height * 0.5f + body.skinWidth, head.z);
+            // Each write resizes the physics capsule; skip the head's small sway.
+            if (Mathf.Abs(body.height - height) < 0.01f && (body.center - center).sqrMagnitude < 0.0001f) return;
             body.height = height;
-            body.center = new Vector3(head.x, height * 0.5f + body.skinWidth, head.z);
+            body.center = center;
         }
 
         void UpdateTeleport(Vector2 stick) {
