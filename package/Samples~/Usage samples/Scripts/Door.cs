@@ -32,7 +32,7 @@ namespace Lotec.StarterKit.Samples {
             if (open == IsOpen && !IsMoving) return;
             IsOpen = open;
             if (_swing != null) StopCoroutine(_swing);
-            _swing = StartCoroutine(Swing(open ? _closedRotation * Quaternion.Euler(0f, _openAngle, 0f) : _closedRotation));
+            _swing = StartCoroutine(Swing(RotationFor(open)));
         }
 
         /// <summary>Jumps to a state without animating, for loading a saved game.</summary>
@@ -40,8 +40,10 @@ namespace Lotec.StarterKit.Samples {
             if (_swing != null) StopCoroutine(_swing);
             _swing = null;
             IsOpen = open;
-            _hinge.localRotation = open ? _closedRotation * Quaternion.Euler(0f, _openAngle, 0f) : _closedRotation;
+            _hinge.localRotation = RotationFor(open);
         }
+
+        Quaternion RotationFor(bool open) => open ? _closedRotation * Quaternion.Euler(0f, _openAngle, 0f) : _closedRotation;
 
         IEnumerator Swing(Quaternion target) {
             Quaternion start = _hinge.localRotation;

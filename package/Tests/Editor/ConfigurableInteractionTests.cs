@@ -207,7 +207,7 @@ namespace Lotec.StarterKit.Tests {
         [Test]
         public void EntriesApplyInBothRolesUnlessAConditionSays() {
             InteractionEntry entry = _interactable.AddEntry(new InteractionEntry("Read"));
-            Assert.That(entry.Usage, Is.EqualTo(InteractionUsage.Always));
+            Assert.That(((IInteraction)entry).Usage, Is.EqualTo(InteractionUsage.Always), "The interface default.");
             var held = new List<IInteraction>();
             _interactable.GetAvailableInteractions(null, held: true, held);
             var targeted = new List<IInteraction>();

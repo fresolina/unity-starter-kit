@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using UnityEngine.Serialization;
 
 namespace Lotec.StarterKit {
     /// <summary>Which object a condition or action works on: its target.</summary>
@@ -19,6 +18,40 @@ namespace Lotec.StarterKit {
     }
 
     /// <summary>
+    /// The shared half of <see cref="ComponentCondition{T}"/> and <see cref="ComponentAction{T}"/>:
+    /// which object to work on, and finding the <typeparamref name="T"/> on it.
+    /// </summary>
+    [Serializable]
+    public abstract class ComponentPart<T> where T : Component {
+        [SerializeField] InteractionTarget _target = InteractionTarget.Self;
+        [SerializeField, Tooltip("Used when the target is Specific.")]
+        T _specific;
+
+        protected ComponentPart() { }
+
+        /// <summary>For a part that usually works on one target, such as a key part on the aimed lock.</summary>
+        protected ComponentPart(InteractionTarget defaultTarget) => _target = defaultTarget;
+
+        public InteractionTarget Target { get => _target; set => _target = value; }
+        public T Specific { get => _specific; set => _specific = value; }
+
+        protected bool TryResolve(in InteractionContext context, out T component) {
+            if (_target == InteractionTarget.Specific) {
+                component = _specific;
+                return component != null;
+            }
+            Component source = _target switch {
+                InteractionTarget.Self => context.Self,
+                InteractionTarget.HeldItem => context.Held,
+                InteractionTarget.Aimed => context.Aimed,
+                _ => context.Actor != null ? context.Actor.transform : null,
+            };
+            component = null;
+            return source != null && source.TryGetComponent(out component);
+        }
+    }
+
+    /// <summary>
     /// A condition on a component of type <typeparamref name="T"/>, found on its target: this object,
     /// the held item, the aimed object, the actor, or one picked in the Inspector. A missing component
     /// counts as the check failing, so with Expected off, "the held item is not a lit flame" also holds
@@ -31,25 +64,17 @@ namespace Lotec.StarterKit {
     /// </code>
     /// </summary>
     [Serializable]
-    public abstract class ComponentCondition<T> : IInteractionCondition where T : Component {
-        [SerializeField, FormerlySerializedAs("_subject")] InteractionTarget _target = InteractionTarget.Self;
-        [SerializeField, Tooltip("Used when the target is Specific.")]
-        T _specific;
+    public abstract class ComponentCondition<T> : ComponentPart<T>, IInteractionCondition where T : Component {
         [SerializeField, Tooltip("Off: met when the check does not hold, including when the component is missing.")]
         bool _expected = true;
 
         protected ComponentCondition() { }
+        protected ComponentCondition(InteractionTarget defaultTarget) : base(defaultTarget) { }
 
-        /// <summary>For a part that usually checks one target, such as a key part on the aimed lock.</summary>
-        protected ComponentCondition(InteractionTarget defaultTarget) => _target = defaultTarget;
-
-        public InteractionTarget Target { get => _target; set => _target = value; }
-        public T Specific { get => _specific; set => _specific = value; }
         public bool Expected { get => _expected; set => _expected = value; }
 
         public bool IsMet(in InteractionContext context) =>
-            (InteractionTargets.TryResolve(context, _target, _specific, out T component)
-            && Check(component, context)) == _expected;
+            (TryResolve(context, out T component) && Check(component, context)) == _expected;
 
         protected abstract bool Check(T component, in InteractionContext context);
     }
@@ -59,47 +84,18 @@ namespace Lotec.StarterKit {
     /// <see cref="ComponentCondition{T}"/>'s. A missing component logs a warning and does nothing.
     /// </summary>
     [Serializable]
-    public abstract class ComponentAction<T> : IInteractionAction where T : Component {
-        [SerializeField, FormerlySerializedAs("_subject")] InteractionTarget _target = InteractionTarget.Self;
-        [SerializeField, Tooltip("Used when the target is Specific.")]
-        T _specific;
-
+    public abstract class ComponentAction<T> : ComponentPart<T>, IInteractionAction where T : Component {
         protected ComponentAction() { }
-
-        /// <summary>For a part that usually acts on one target, such as a key part on the aimed lock.</summary>
-        protected ComponentAction(InteractionTarget defaultTarget) => _target = defaultTarget;
-
-        public InteractionTarget Target { get => _target; set => _target = value; }
-        public T Specific { get => _specific; set => _specific = value; }
+        protected ComponentAction(InteractionTarget defaultTarget) : base(defaultTarget) { }
 
         public void Run(in InteractionContext context) {
-            if (InteractionTargets.TryResolve(context, _target, _specific, out T component)) {
+            if (TryResolve(context, out T component)) {
                 Apply(component, context);
             } else {
-                Debug.LogWarning($"[Interaction] {GetType().Name}: no {typeof(T).Name} on its target ({_target}).", context.Self);
+                Debug.LogWarning($"[Interaction] {GetType().Name}: no {typeof(T).Name} on its target ({Target}).", context.Self);
             }
         }
 
         protected abstract void Apply(T component, in InteractionContext context);
-    }
-
-    static class InteractionTargets {
-        public static bool TryResolve<T>(in InteractionContext context, InteractionTarget target, T specific, out T component)
-            where T : Component {
-            component = null;
-            switch (target) {
-                case InteractionTarget.Self:
-                    return context.Self != null && context.Self.TryGetComponent(out component);
-                case InteractionTarget.HeldItem:
-                    return context.Held != null && context.Held.TryGetComponent(out component);
-                case InteractionTarget.Actor:
-                    return context.Actor != null && context.Actor.TryGetComponent(out component);
-                case InteractionTarget.Aimed:
-                    return context.Aimed != null && context.Aimed.TryGetComponent(out component);
-                default:
-                    component = specific;
-                    return component != null;
-            }
-        }
     }
 }

@@ -325,7 +325,7 @@ public class SetDoorOpen : ComponentAction<Door> {
   the kit's `Grab` component, the counterpart of the *Drop* the `Grabber` adds by itself. Component
   interactions are offered after the object's entries; a disabled one is skipped, which is how an
   armed charge stops being pickable.
-- Other kit parts: *Is holding*, *Is the player*, *Show message*, *Pick up*, *Drop*, *Use up held
+- Other kit parts: *Is holding*, *Is the player*, *Show message*, *Drop*, *Use up held
   item*. Game parts sit next to the component they adapt (`DoorParts.cs`, `LockParts.cs`,
   `DestructibleParts.cs`, `FlameParts.cs`).
 - Entries are offered before any `Interaction` components on the object, in list order, which is

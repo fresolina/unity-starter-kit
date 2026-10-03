@@ -22,18 +22,8 @@ namespace Lotec.StarterKit.Samples {
         public Pose ChargePose(Vector3 from) {
             if (_chargePoint != null) return new Pose(_chargePoint.position, _chargePoint.rotation);
 
-            Vector3 best = transform.position;
-            float bestDistance = float.MaxValue;
             GameObject source = _intact != null ? _intact : gameObject;
-            foreach (Collider collider in source.GetComponentsInChildren<Collider>()) {
-                if (!collider.enabled || collider.isTrigger) continue;
-                Vector3 point = collider.ClosestPoint(from);
-                float distance = (point - from).sqrMagnitude;
-                if (distance < bestDistance) {
-                    bestDistance = distance;
-                    best = point;
-                }
-            }
+            if (!PlayerPhysics.TryClosestPoint(source, from, out Vector3 best)) best = transform.position;
             Vector3 outward = from - best;
             outward = outward.sqrMagnitude > 1e-6f ? outward.normalized : -transform.forward;
             return new Pose(best + outward * 0.08f, Quaternion.LookRotation(-outward));

@@ -18,14 +18,6 @@ namespace Lotec.StarterKit {
         public void Run(in InteractionContext context) => PlayerMessages.Show(_text, _duration);
     }
 
-    /// <summary>The player picks up the interactable. Needs a <see cref="Grabber"/> on the player.</summary>
-    [Serializable, InteractionPart("Held item/Pick up")]
-    public class PickUp : IInteractionAction {
-        public void Run(in InteractionContext context) {
-            if (context.Grabber != null) context.Grabber.Grab(context.Self);
-        }
-    }
-
     /// <summary>The player drops what they hold.</summary>
     [Serializable, InteractionPart("Held item/Drop")]
     public class DropHeld : IInteractionAction {

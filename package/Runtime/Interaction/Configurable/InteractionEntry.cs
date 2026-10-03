@@ -38,11 +38,6 @@ namespace Lotec.StarterKit {
         public Interactable Owner { get; internal set; }
 
         public string Label { get => _label; set => _label = value; }
-        /// <summary>
-        /// Always: whether an entry applies to its object lying in the world or held is a condition
-        /// (<see cref="IsHeld"/>), not a field. Without one it applies in both.
-        /// </summary>
-        public InteractionUsage Usage => InteractionUsage.Always;
         public string Hint { get => _hint; set => _hint = value; }
         public List<IInteractionCondition> Conditions => _conditions;
         public List<IInteractionCondition> Requirements => _requirements;

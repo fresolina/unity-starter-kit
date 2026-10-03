@@ -1,12 +1,11 @@
-using System.Text.RegularExpressions;
 using UnityEngine;
 
 namespace Lotec.StarterKit {
     /// <summary>Something the player can do: "Open door", "Light candle", "Drop".</summary>
     public interface IInteraction {
         string DisplayName { get; }
-        /// <summary>When the action is listed: on what the player points at, or on what they hold.</summary>
-        InteractionUsage Usage { get; }
+        /// <summary>When the action is listed: on what the player points at, or on what they hold. Both, unless an implementation says otherwise.</summary>
+        InteractionUsage Usage => InteractionUsage.Always;
         /// <summary>Whether the action can be offered now. Called every frame for listed targets; keep it cheap.</summary>
         bool IsAvailable(Interactor interactor);
         void Execute(Interactor interactor);
@@ -50,9 +49,6 @@ namespace Lotec.StarterKit {
         public abstract void Execute(Interactor interactor);
 
         /// <summary>"PickUpItem" to "Pick up item".</summary>
-        public static string ToWords(string name) {
-            string spaced = Regex.Replace(name, "(?<=[a-z0-9])([A-Z])", " $1");
-            return spaced.Length > 1 ? spaced[0] + spaced.Substring(1).ToLowerInvariant() : spaced;
-        }
+        public static string ToWords(string name) => SettingsText.Nicify(name);
     }
 }
