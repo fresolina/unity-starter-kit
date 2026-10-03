@@ -302,6 +302,15 @@ public class SetDoorOpen : ComponentAction<Door> {
   destructible works with them unchanged, and a new tool never touches the doors. The fuse and the
   blast live on the `Explosive` component; actions stay instant. Both items are picked up by a
   `Grab` component, and arming the charge turns its `Grab` off.
+- **Prefabs carry the shared setup.** The sample has `Key`, `Explosives` and a door chain built
+  from variants, each step adding one thing: `Door` (Door, Open/Close entries) → `LockedDoor`
+  (+ `Lock`; any key fits) → `LockedDestructibleDoor` (+ `Destructible` and its rubble). An
+  instance overrides only what is its own: a name, a description, which `Key` its `Lock` takes.
+  Change an entry in a prefab and every instance gets it. The base door's *Open* already requires
+  "not locked" (`LockIsLocked`, expected off), which holds on a door with no `Lock`, so the
+  variants only add components and never override the entry lists — keep it that way, since
+  `[SerializeReference]` lists are the fragile part of prefab overrides. To give a key or door
+  another look, replace its `Model` child.
 - **Entries for one-offs, components for patterns.** When the same entry turns up on many objects,
   make it a component (an `Interaction` subclass) instead of repeating it. *Pick up* is the first:
   every pickable item would otherwise repeat "not held, hands empty → pick up", so they all get
