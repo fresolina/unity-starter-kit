@@ -62,14 +62,7 @@ namespace Lotec.StarterKit {
 
         void EnsureLine() {
             if (_line != null) return;
-            var go = new GameObject("Pointer Ray");
-            go.transform.SetParent(transform, false);
-            _line = go.AddComponent<LineRenderer>();
-            _line.useWorldSpace = true;
-            _line.widthMultiplier = 0.005f;
-            _line.material = UiTheme.CreateLineMaterial();
-            _line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            _line.receiveShadows = false;
+            _line = UiTheme.CreateLine("Pointer Ray", transform, 0.005f);
         }
     }
 }

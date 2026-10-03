@@ -29,7 +29,9 @@ namespace Lotec.StarterKit {
         [SerializeField] bool _showQuitButton = true;
 
         readonly List<(string label, Action action)> _extraButtons = new();
-        readonly List<Action> _rowRefreshers = new();
+        readonly Dictionary<Setting, Action> _rowRefreshers = new();
+        readonly List<Setting> _visibleScratch = new();
+        readonly List<string> _categoryScratch = new();
         readonly List<Setting> _shownSettings = new();
         readonly List<Button> _tabButtons = new();
 
@@ -135,7 +137,7 @@ namespace Lotec.StarterKit {
             if (!IsOpen) return;
             // A change can show or hide other settings (turn style shows snap angle or turn speed).
             if (!SameVisibleSettings()) ShowCategory(_category);
-            else RefreshRows();
+            else if (_rowRefreshers.TryGetValue(setting, out Action refresh)) refresh();
         }
 
         // Building
@@ -155,8 +157,9 @@ namespace Lotec.StarterKit {
             Text title = _ui.Label("Title", _panel, _title, _ui.Theme.TitleFontSize);
             UiBuilder.AddLayout(title.gameObject, 0f, _ui.Theme.TitleFontSize * 1.5f);
 
-            _tabs = _ui.Row("Tabs", _panel, _ui.Theme.FontSize * 2.2f).GetComponent<RectTransform>();
-            _tabs.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(0, 0, 0, 0);
+            HorizontalLayoutGroup tabs = _ui.Row("Tabs", _panel, _ui.Theme.FontSize * 2.2f);
+            tabs.padding = new RectOffset(0, 0, 0, 0);
+            _tabs = (RectTransform)tabs.transform;
 
             _list = _ui.ScrollList("Settings", _panel, out ScrollRect scroll);
             var listLayout = UiBuilder.AddLayout(scroll.gameObject, 0f, 200f, flexibleWidth: 1f);
@@ -165,8 +168,9 @@ namespace Lotec.StarterKit {
             _hint = _ui.Label("Hint", _panel, string.Empty, Mathf.RoundToInt(_ui.Theme.FontSize * 0.8f), color: _ui.Theme.DimText);
             UiBuilder.AddLayout(_hint.gameObject, 0f, _ui.Theme.FontSize * 2f);
 
-            _footer = _ui.Row("Footer", _panel, _ui.Theme.FontSize * 2.4f).GetComponent<RectTransform>();
-            _footer.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleRight;
+            HorizontalLayoutGroup footer = _ui.Row("Footer", _panel, _ui.Theme.FontSize * 2.4f);
+            footer.childAlignment = TextAnchor.MiddleRight;
+            _footer = (RectTransform)footer.transform;
             BuildFooter();
 
             _menuButton = _ui.Button("Menu Button", root, "Menu", Open, 140f);
@@ -189,7 +193,6 @@ namespace Lotec.StarterKit {
             }
             if (_showQuitButton && CanQuit()) _ui.Button("Quit", _footer, "Quit", Quit);
             _ui.Button("Resume", _footer, "Resume", Close);
-            _modeCanvas.ApplyMaterials();
         }
 
         void ShowCategory(string category) {
@@ -222,7 +225,6 @@ namespace Lotec.StarterKit {
             foreach (Setting setting in _shownSettings) AddRow(setting);
             _hint.text = string.Empty;
 
-            _modeCanvas.ApplyMaterials();
             SelectFirst();
         }
 
@@ -247,7 +249,7 @@ namespace Lotec.StarterKit {
             };
             if (first == null) {
                 Text value = _ui.Label("Value", control, setting.ValueText, anchor: TextAnchor.MiddleRight);
-                _rowRefreshers.Add(() => value.text = setting.ValueText);
+                _rowRefreshers[setting] = () => value.text = setting.ValueText;
             }
 
             foreach (Selectable selectable in control.GetComponentsInChildren<Selectable>()) {
@@ -257,7 +259,7 @@ namespace Lotec.StarterKit {
 
         Selectable AddToggle(BoolSetting setting, Transform parent) {
             Toggle toggle = _ui.Toggle("Toggle", parent, setting.Value, on => setting.Value = on);
-            _rowRefreshers.Add(() => toggle.SetIsOnWithoutNotify(setting.Value));
+            _rowRefreshers[setting] = () => toggle.SetIsOnWithoutNotify(setting.Value);
             return toggle;
         }
 
@@ -265,10 +267,10 @@ namespace Lotec.StarterKit {
             Slider slider = _ui.Slider("Slider", parent, setting.Min, setting.Max, setting.Value, v => setting.Value = v);
             Text value = _ui.Label("Value", parent, setting.ValueText, anchor: TextAnchor.MiddleRight);
             UiBuilder.AddLayout(value.gameObject, 140f, _ui.Theme.FontSize * 1.6f, flexibleWidth: 0f);
-            _rowRefreshers.Add(() => {
+            _rowRefreshers[setting] = () => {
                 slider.SetValueWithoutNotify(setting.Value);
                 value.text = setting.ValueText;
-            });
+            };
             return slider;
         }
 
@@ -277,7 +279,7 @@ namespace Lotec.StarterKit {
             Text value = _ui.Label("Value", parent, setting.ValueText, anchor: TextAnchor.MiddleCenter);
             UiBuilder.AddLayout(value.gameObject, 340f, _ui.Theme.FontSize * 1.6f, flexibleWidth: 0f);
             _ui.Button("Next", parent, ">", () => Step(choice, 1), 64f);
-            _rowRefreshers.Add(() => value.text = setting.ValueText);
+            _rowRefreshers[setting] = () => value.text = setting.ValueText;
             return previous;
         }
 
@@ -287,17 +289,17 @@ namespace Lotec.StarterKit {
             choice.Index = (choice.Index + direction + count) % count;
         }
 
-        void RefreshRows() {
-            foreach (Action refresh in _rowRefreshers) refresh();
-        }
-
         bool SameVisibleSettings() {
-            List<Setting> visible = _category != null ? SettingsRegistry.GetSettings(_category) : new List<Setting>();
-            if (visible.Count != _shownSettings.Count) return false;
-            for (int i = 0; i < visible.Count; i++) {
-                if (visible[i] != _shownSettings[i]) return false;
+            // Runs on every change, so every frame while a slider is dragged: reuse the lists.
+            _visibleScratch.Clear();
+            if (_category != null) SettingsRegistry.GetSettings(_category, _visibleScratch);
+            if (_visibleScratch.Count != _shownSettings.Count) return false;
+            for (int i = 0; i < _visibleScratch.Count; i++) {
+                if (_visibleScratch[i] != _shownSettings[i]) return false;
             }
-            return SettingsRegistry.GetCategories().Count == _tabButtons.Count;
+            _categoryScratch.Clear();
+            SettingsRegistry.GetCategories(_categoryScratch);
+            return _categoryScratch.Count == _tabButtons.Count;
         }
 
         void SelectFirst() {
@@ -311,9 +313,7 @@ namespace Lotec.StarterKit {
 
         void UpdateMenuButton() {
             if (_menuButton == null) return;
-            PlayerRigSwitcher rigs = PlayerRigSwitcher.Instance;
-            PlayerMode mode = rigs != null ? rigs.Mode : StarterKitSettings.CurrentMode;
-            bool show = _showMenuButton && !IsOpen && mode == PlayerMode.PointAndClick;
+            bool show = _showMenuButton && !IsOpen && StarterKitSettings.CurrentMode == PlayerMode.PointAndClick;
             if (_menuButton.gameObject.activeSelf != show) _menuButton.gameObject.SetActive(show);
         }
 

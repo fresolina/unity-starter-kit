@@ -62,21 +62,31 @@ namespace Lotec.StarterKit {
         /// <summary>Categories in the order their first setting was registered.</summary>
         public static List<string> GetCategories(bool visibleOnly = true) {
             var categories = new List<string>();
+            GetCategories(categories, visibleOnly);
+            return categories;
+        }
+
+        /// <summary>Adds the categories to <paramref name="result"/>, without allocating.</summary>
+        public static void GetCategories(List<string> result, bool visibleOnly = true) {
             foreach (Setting setting in s_settings) {
                 if (visibleOnly && !setting.IsVisible()) continue;
-                if (!categories.Contains(setting.Category)) categories.Add(setting.Category);
+                if (!result.Contains(setting.Category)) result.Add(setting.Category);
             }
-            return categories;
         }
 
         public static List<Setting> GetSettings(string category, bool visibleOnly = true) {
             var result = new List<Setting>();
+            GetSettings(category, result, visibleOnly);
+            return result;
+        }
+
+        /// <summary>Adds the settings in <paramref name="category"/> to <paramref name="result"/>, without allocating.</summary>
+        public static void GetSettings(string category, List<Setting> result, bool visibleOnly = true) {
             foreach (Setting setting in s_settings) {
                 if (setting.Category != category) continue;
                 if (visibleOnly && !setting.IsVisible()) continue;
                 result.Add(setting);
             }
-            return result;
         }
 
         /// <summary>Resets every setting, or only those in <paramref name="category"/>.</summary>

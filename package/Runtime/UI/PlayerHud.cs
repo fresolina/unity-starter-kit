@@ -22,6 +22,7 @@ namespace Lotec.StarterKit {
 
         readonly StringBuilder _text = new();
         readonly List<Button> _buttons = new();
+        readonly List<Text> _buttonLabels = new();
         UiBuilder _ui;
         Image _crosshair;
         RectTransform _prompt;
@@ -58,7 +59,7 @@ namespace Lotec.StarterKit {
         void Update() {
             if (_messagePanel.gameObject.activeSelf && Time.unscaledTime >= _messageUntil) HideMessage();
 
-            PlayerMode mode = CurrentMode();
+            PlayerMode mode = StarterKitSettings.CurrentMode;
             bool crosshair = _showCrosshair && mode == PlayerMode.Desktop && !GameplayInput.IsBlocked;
             if (_crosshair.gameObject.activeSelf != crosshair) _crosshair.gameObject.SetActive(crosshair);
 
@@ -95,7 +96,7 @@ namespace Lotec.StarterKit {
             _description.text = description;
             _description.gameObject.SetActive(!string.IsNullOrEmpty(description));
 
-            bool tapToInteract = CurrentMode() == PlayerMode.PointAndClick;
+            bool tapToInteract = StarterKitSettings.CurrentMode == PlayerMode.PointAndClick;
             _actions.gameObject.SetActive(!tapToInteract && available.Count > 0);
             _buttonRow.gameObject.SetActive(tapToInteract && available.Count > 0);
             if (tapToInteract) RefreshButtons(available);
@@ -117,18 +118,15 @@ namespace Lotec.StarterKit {
         void RefreshButtons(IReadOnlyList<IInteraction> available) {
             while (_buttons.Count < available.Count) {
                 int index = _buttons.Count;
-                _buttons.Add(_ui.Button($"Interaction {index}", _buttonRow, string.Empty, () => _interactor.Interact(index), 220f));
+                Button button = _ui.Button($"Interaction {index}", _buttonRow, string.Empty, () => _interactor.Interact(index), 220f);
+                _buttons.Add(button);
+                _buttonLabels.Add(button.GetComponentInChildren<Text>());
             }
             for (int i = 0; i < _buttons.Count; i++) {
                 bool used = i < available.Count;
                 _buttons[i].gameObject.SetActive(used);
-                if (used) _buttons[i].GetComponentInChildren<Text>().text = available[i].DisplayName;
+                if (used) _buttonLabels[i].text = available[i].DisplayName;
             }
-        }
-
-        PlayerMode CurrentMode() {
-            PlayerRig rig = _interactor != null ? _interactor.Rig : null;
-            return rig != null ? rig.Mode : StarterKitSettings.CurrentMode;
         }
 
         void Build() {
@@ -148,9 +146,7 @@ namespace Lotec.StarterKit {
             int pad = theme.FontSize / 2;
             VerticalLayoutGroup column = _ui.Column(_prompt, 4f, new RectOffset(pad * 2, pad * 2, pad, pad));
             column.childAlignment = TextAnchor.UpperCenter;
-            var fitter = _prompt.gameObject.AddComponent<ContentSizeFitter>();
-            fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
-            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            UiBuilder.FitToContent(_prompt);
 
             _targetName = _ui.Label("Name", _prompt, string.Empty, Mathf.RoundToInt(theme.FontSize * 1.1f), TextAnchor.MiddleCenter);
             _targetName.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -172,9 +168,7 @@ namespace Lotec.StarterKit {
             _messagePanel.anchorMin = _messagePanel.anchorMax = _messagePanel.pivot = new Vector2(0.5f, 1f);
             _messagePanel.anchoredPosition = new Vector2(0f, -160f);
             _ui.Column(_messagePanel, 0f, new RectOffset(pad * 2, pad * 2, pad, pad));
-            var messageFitter = _messagePanel.gameObject.AddComponent<ContentSizeFitter>();
-            messageFitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
-            messageFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            UiBuilder.FitToContent(_messagePanel);
             _message = _ui.Label("Text", _messagePanel, string.Empty, anchor: TextAnchor.MiddleCenter);
             _message.horizontalOverflow = HorizontalWrapMode.Overflow;
             _messagePanel.gameObject.SetActive(false);

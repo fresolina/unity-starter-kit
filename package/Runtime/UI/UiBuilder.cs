@@ -33,14 +33,14 @@ namespace Lotec.StarterKit {
 
         public Image Panel(string name, Transform parent, Color color) {
             RectTransform rect = CreateRect(name, parent);
-            var image = rect.gameObject.AddComponent<Image>();
+            var image = AddGraphic<Image>(rect);
             image.color = color;
             return image;
         }
 
         public Text Label(string name, Transform parent, string text, int size = 0, TextAnchor anchor = TextAnchor.MiddleLeft, Color? color = null) {
             RectTransform rect = CreateRect(name, parent);
-            var label = rect.gameObject.AddComponent<Text>();
+            var label = AddGraphic<Text>(rect);
             label.font = Font;
             label.fontSize = size > 0 ? size : Theme.FontSize;
             label.color = color ?? Theme.Text;
@@ -122,7 +122,7 @@ namespace Lotec.StarterKit {
         public HorizontalLayoutGroup Row(string name, Transform parent, float height, Color? background = null) {
             RectTransform rect = CreateRect(name, parent);
             if (background.HasValue) {
-                var image = rect.gameObject.AddComponent<Image>();
+                var image = AddGraphic<Image>(rect);
                 image.color = background.Value;
                 image.raycastTarget = false;
             }
@@ -161,7 +161,7 @@ namespace Lotec.StarterKit {
             Stretch(viewport);
             viewport.gameObject.AddComponent<RectMask2D>();
             // An invisible graphic lets drags anywhere in the list scroll it.
-            var hit = viewport.gameObject.AddComponent<Image>();
+            var hit = AddGraphic<Image>(viewport);
             hit.color = Color.clear;
 
             RectTransform content = CreateRect("Content", viewport);
@@ -176,6 +176,25 @@ namespace Lotec.StarterKit {
             scroll.viewport = viewport;
             scroll.content = content;
             return content;
+        }
+
+        /// <summary>
+        /// Adds a graphic with the material its canvas needs, so a panel built while a VR menu is open
+        /// draws on top like the rest of it.
+        /// </summary>
+        static T AddGraphic<T>(RectTransform rect) where T : Graphic {
+            var graphic = rect.gameObject.AddComponent<T>();
+            Material material = ModeAwareCanvas.MaterialFor(rect);
+            if (material != null) graphic.material = material;
+            return graphic;
+        }
+
+        /// <summary>Makes <paramref name="rect"/> as big as its layout content in both directions.</summary>
+        public static ContentSizeFitter FitToContent(RectTransform rect) {
+            var fitter = rect.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            return fitter;
         }
 
         public static LayoutElement AddLayout(GameObject go, float minWidth, float minHeight, float flexibleWidth = -1f) {

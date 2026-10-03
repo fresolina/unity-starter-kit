@@ -46,7 +46,6 @@ namespace Lotec.StarterKit {
         CanvasScaler _scaler;
         PlayerRigSwitcher _rigs;
         bool _following;
-        float _nextMaterialCheck;
 
         public Canvas Canvas => _canvas;
         public bool IsWorldSpace => _canvas != null && _canvas.renderMode == RenderMode.WorldSpace;
@@ -87,15 +86,23 @@ namespace Lotec.StarterKit {
 
         void OnEnable() {
             s_active.Add(this);
-            if (_rigs == null) _rigs = PlayerRigSwitcher.Instance;
-            if (_rigs != null) _rigs.RigChanged += OnRigChanged;
-            Apply(_rigs != null ? _rigs.ActiveRig : null);
-            Recenter();
+            PlayerRigSwitcher.InstanceChanged += Bind;
+            Bind(PlayerRigSwitcher.Instance);
         }
 
         void OnDisable() {
             s_active.Remove(this);
+            PlayerRigSwitcher.InstanceChanged -= Bind;
             if (_rigs != null) _rigs.RigChanged -= OnRigChanged;
+            _rigs = null;
+        }
+
+        /// <summary>Follows <paramref name="rigs"/>, the player, including one loaded after this canvas.</summary>
+        void Bind(PlayerRigSwitcher rigs) {
+            if (_rigs != null) _rigs.RigChanged -= OnRigChanged;
+            _rigs = rigs;
+            if (_rigs != null) _rigs.RigChanged += OnRigChanged;
+            OnRigChanged(_rigs != null ? _rigs.ActiveRig : null);
         }
 
         void OnRigChanged(PlayerRig rig) {
@@ -122,8 +129,7 @@ namespace Lotec.StarterKit {
                 _scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
                 _scaler.referenceResolution = _referenceResolution;
                 _scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-                // Portrait phones fit by width, landscape screens by height.
-                _scaler.matchWidthOrHeight = Screen.height > Screen.width ? 0f : 1f;
+                _scaler.matchWidthOrHeight = MatchForOrientation();
             }
 
             bool tracked = vr && _vrInteractive;
@@ -134,8 +140,8 @@ namespace Lotec.StarterKit {
 
         /// <summary>
         /// In VR the panel is part of the world and would be cut by any wall or table it reaches
-        /// into, so its graphics draw on top of everything. Call after adding graphics at run time;
-        /// it also runs a few times a second on its own.
+        /// into, so its graphics draw on top of everything. UI built with <see cref="UiBuilder"/> gets
+        /// the material when it is created; call this after adding graphics any other way.
         /// </summary>
         public void ApplyMaterials() {
             Material material = IsWorldSpace && _vrDrawOnTop ? OnTopMaterial : null;
@@ -144,6 +150,12 @@ namespace Lotec.StarterKit {
                 if (graphic.material != material && (material != null || graphic.material == OnTopMaterial)) graphic.material = material;
             }
             s_graphics.Clear();
+        }
+
+        /// <summary>The material a graphic created under <paramref name="parent"/> should use: null outside a world-space canvas that draws on top.</summary>
+        public static Material MaterialFor(Transform parent) {
+            ModeAwareCanvas canvas = parent != null ? parent.GetComponentInParent<ModeAwareCanvas>(true) : null;
+            return canvas != null && canvas.IsWorldSpace && canvas._vrDrawOnTop ? OnTopMaterial : null;
         }
 
         static Material OnTopMaterial {
@@ -169,20 +181,10 @@ namespace Lotec.StarterKit {
         }
 
         void LateUpdate() {
-            if (_rigs == null && PlayerRigSwitcher.Instance != null) {
-                // The player was loaded after this canvas, for example from another scene.
-                _rigs = PlayerRigSwitcher.Instance;
-                _rigs.RigChanged += OnRigChanged;
-                OnRigChanged(_rigs.ActiveRig);
-            }
             if (!IsWorldSpace) {
                 // Keep portrait or landscape fitting right when the device rotates.
-                if (_scaler != null) _scaler.matchWidthOrHeight = Screen.height > Screen.width ? 0f : 1f;
+                if (_scaler != null) _scaler.matchWidthOrHeight = MatchForOrientation();
                 return;
-            }
-            if (_vrDrawOnTop && Time.unscaledTime >= _nextMaterialCheck) {
-                _nextMaterialCheck = Time.unscaledTime + 0.25f;
-                ApplyMaterials();
             }
             if (_vrPlacement != VrPlacement.FollowHead || !TryGetHead(out Transform head)) return;
 
@@ -209,6 +211,9 @@ namespace Lotec.StarterKit {
             head = rig != null ? rig.Head : null;
             return head != null;
         }
+
+        // Portrait phones fit by width, landscape screens by height.
+        static float MatchForOrientation() => Screen.height > Screen.width ? 0f : 1f;
 
         static Vector3 Flat(Vector3 v) {
             v.y = 0f;

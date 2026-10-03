@@ -194,15 +194,7 @@ namespace Lotec.StarterKit {
 
         void EnsureArc() {
             if (_arc != null) return;
-            var go = new GameObject("Teleport Arc");
-            go.transform.SetParent(transform, false);
-            _arc = go.AddComponent<LineRenderer>();
-            _arc.useWorldSpace = true;
-            _arc.widthMultiplier = 0.015f;
-            _arc.numCapVertices = 4;
-            _arc.material = UiTheme.CreateLineMaterial();
-            _arc.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            _arc.receiveShadows = false;
+            _arc = UiTheme.CreateLine("Teleport Arc", transform, 0.015f);
         }
     }
 }

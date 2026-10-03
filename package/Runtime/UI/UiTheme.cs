@@ -42,17 +42,37 @@ namespace Lotec.StarterKit {
             return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
 
+        static Material s_lineMaterial;
+
         /// <summary>
-        /// An unlit, vertex-coloured material for line renderers (teleport arc, pointer ray).
-        /// Sprites/Default is among the shaders every player build includes.
+        /// A world-space line under <paramref name="parent"/> for rays and arcs (teleport arc, pointer
+        /// ray), coloured through its vertex colours and casting no shadows. Lines share one unlit
+        /// material: Sprites/Default, which every player build includes.
         /// </summary>
-        public static Material CreateLineMaterial() {
-            Shader shader = Shader.Find("Sprites/Default");
-            if (shader == null) {
-                Debug.LogWarning("[StarterKit] Sprites/Default shader not found; lines draw with the error shader. Assign a material instead.");
-                shader = Shader.Find("Hidden/InternalErrorShader");
+        public static LineRenderer CreateLine(string name, Transform parent, float width) {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var line = go.AddComponent<LineRenderer>();
+            line.useWorldSpace = true;
+            line.widthMultiplier = width;
+            line.numCapVertices = 4;
+            line.sharedMaterial = LineMaterial;
+            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            line.receiveShadows = false;
+            return line;
+        }
+
+        static Material LineMaterial {
+            get {
+                if (s_lineMaterial != null) return s_lineMaterial;
+                Shader shader = Shader.Find("Sprites/Default");
+                if (shader == null) {
+                    Debug.LogWarning("[StarterKit] Sprites/Default shader not found; lines draw with the error shader. Assign a material instead.");
+                    shader = Shader.Find("Hidden/InternalErrorShader");
+                }
+                s_lineMaterial = new Material(shader) { name = "Starter Kit Line", hideFlags = HideFlags.DontSave };
+                return s_lineMaterial;
             }
-            return new Material(shader) { name = "Starter Kit Line", hideFlags = HideFlags.DontSave };
         }
     }
 }
