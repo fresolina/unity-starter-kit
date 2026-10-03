@@ -128,7 +128,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 39044056}
-  - component: {fileID: 39044058}
   - component: {fileID: 39044057}
   m_Layer: 0
   m_Name: Stove
@@ -172,91 +171,74 @@ MonoBehaviour:
   - _label: Light stove
     _usage: 0
     _conditions:
-    - rid: 8371307756798345438
-    - rid: 8371307756798345439
+    - rid: 8371307756798345460
+    - rid: 8371307756798345461
     _actions:
-    - rid: 8371307756798345440
+    - rid: 8371307756798345462
   - _label: Light stove
     _usage: 0
     _conditions:
-    - rid: 8371307756798345441
-    - rid: 8371307756798345442
-    - rid: 8371307756798345443
+    - rid: 8371307756798345463
+    - rid: 8371307756798345464
+    - rid: 8371307756798345465
     _actions:
-    - rid: 8371307756798345444
+    - rid: 8371307756798345466
   - _label: Put out stove
     _usage: 0
     _conditions:
-    - rid: 8371307756798345445
+    - rid: 8371307756798345467
     _actions:
-    - rid: 8371307756798345446
+    - rid: 8371307756798345468
   references:
     version: 2
     RefIds:
-    - rid: 8371307756798345438
-      type: {class: FlameIsLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+    - rid: 8371307756798345460
+      type: {class: IsActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
-        _subject: 0
-        _specific: {fileID: 0}
+        _object: {fileID: 2065526640}
         _expected: 0
-    - rid: 8371307756798345439
+    - rid: 8371307756798345461
       type: {class: FlameIsLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
         _subject: 1
         _specific: {fileID: 0}
         _expected: 1
-    - rid: 8371307756798345440
-      type: {class: SetFlameLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+    - rid: 8371307756798345462
+      type: {class: SetActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
-        _subject: 0
-        _specific: {fileID: 0}
-        _lit: 1
-    - rid: 8371307756798345441
-      type: {class: FlameIsLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+        _objects:
+        - {fileID: 2065526640}
+        _change: 0
+    - rid: 8371307756798345463
+      type: {class: IsActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
-        _subject: 0
-        _specific: {fileID: 0}
+        _object: {fileID: 2065526640}
         _expected: 0
-    - rid: 8371307756798345442
+    - rid: 8371307756798345464
       type: {class: FlameIsLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
         _subject: 1
         _specific: {fileID: 0}
         _expected: 0
-    - rid: 8371307756798345443
+    - rid: 8371307756798345465
       type: {class: ShowUnavailableActions, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data: 
-    - rid: 8371307756798345444
+    - rid: 8371307756798345466
       type: {class: ShowMessage, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
         _text: I need something burning to light it with.
         _duration: 4
-    - rid: 8371307756798345445
-      type: {class: FlameIsLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+    - rid: 8371307756798345467
+      type: {class: IsActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
-        _subject: 0
-        _specific: {fileID: 0}
+        _object: {fileID: 2065526640}
         _expected: 1
-    - rid: 8371307756798345446
-      type: {class: SetFlameLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+    - rid: 8371307756798345468
+      type: {class: SetActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
-        _subject: 0
-        _specific: {fileID: 0}
-        _lit: 0
---- !u!114 &39044058
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 39044055}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2e513c0b4239bac45b9b5a64ccd7f283, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.Flame
-  _flame: {fileID: 2065526640}
-  _lit: 0
+        _objects:
+        - {fileID: 2065526640}
+        _change: 1
 --- !u!1 &59346105
 GameObject:
   m_ObjectHideFlags: 0

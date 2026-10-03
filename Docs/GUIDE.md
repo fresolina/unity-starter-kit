@@ -260,9 +260,9 @@ public class SetDoorOpen : ComponentAction<Door> {
 
   ```csharp
   stove.AddEntry(new InteractionEntry("Light stove")
-      .When(new FlameIsLit { Expected = false })
+      .When(new IsActive(fire, expected: false))
       .When(new FlameIsLit { Subject = InteractionSubject.HeldItem })
-      .Do(new SetFlameLit { Lit = true }));
+      .Do(new SetActive(ActiveChange.Enable, fire)));
   ```
 
   Prefer this over editing the scene YAML: `[SerializeReference]` objects are stored as `rid`
@@ -271,8 +271,12 @@ public class SetDoorOpen : ComponentAction<Door> {
   interactor only when the player acts. `Interact(index, actor)` runs an entry for an NPC;
   `InteractOnTrigger` runs conditions and actions for whatever enters a trigger (the pressure plate
   opens the cupboard with a Specific `SetDoorOpen`).
-- Kit parts: *Is holding*, *Is the player*, *Show message*, *Pick up*, *Drop*. Game parts sit next
-  to the component they adapt (`DoorParts.cs`, `FlameParts.cs`).
+- **Enabling and disabling GameObjects** needs no game code: *GameObject / Set active* enables,
+  disables or toggles a list of objects, and *GameObject / Is active* checks one (its own flag).
+  A prop whose state is "a child is on or off" — the stove's fire, a light, an open variant of a
+  model — is then just entries. Give it a component only when the state is more than that.
+- Other kit parts: *Is holding*, *Is the player*, *Show message*, *Pick up*, *Drop*. Game parts sit
+  next to the component they adapt (`DoorParts.cs`, `FlameParts.cs`).
 - Entries are offered before any `Interaction` components on the object, in list order, which is
   also the key order.
 - Duplicating a list element in the Inspector shares its parts with the original in Unity 6.6;

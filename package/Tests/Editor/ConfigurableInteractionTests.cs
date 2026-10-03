@@ -113,6 +113,42 @@ namespace Lotec.StarterKit.Tests {
         }
 
         [Test]
+        public void SetActiveAndIsActiveDriveAGameObject() {
+            var fire = new GameObject("Fire");
+            fire.transform.SetParent(_object.transform);
+            fire.SetActive(false);
+            _interactable.AddEntry(new InteractionEntry("Light")
+                .When(new IsActive(fire, expected: false))
+                .Do(new SetActive(ActiveChange.Enable, fire)));
+            _interactable.AddEntry(new InteractionEntry("Put out")
+                .When(new IsActive(fire))
+                .Do(new SetActive(ActiveChange.Disable, fire)));
+            var context = InteractionContext.ForActor(_interactable, null);
+
+            Assert.That(_interactable.Entries[1].IsMet(context), Is.False);
+            Assert.That(_interactable.Interact(0, null), Is.True);
+            Assert.That(fire.activeSelf, Is.True);
+            Assert.That(_interactable.Entries[0].IsMet(context), Is.False);
+            Assert.That(_interactable.Interact(1, null), Is.True);
+            Assert.That(fire.activeSelf, Is.False);
+        }
+
+        [Test]
+        public void ToggleFlipsEachObjectOnItsOwn() {
+            var a = new GameObject("A");
+            var b = new GameObject("B");
+            try {
+                b.SetActive(false);
+                new SetActive(ActiveChange.Toggle, a, b).Run(InteractionContext.ForActor(_interactable, null));
+                Assert.That(a.activeSelf, Is.False);
+                Assert.That(b.activeSelf, Is.True);
+            } finally {
+                UnityEngine.Object.DestroyImmediate(a);
+                UnityEngine.Object.DestroyImmediate(b);
+            }
+        }
+
+        [Test]
         public void EntriesComeBeforeInteractionComponents() {
             InteractionEntry entry = _interactable.AddEntry(new InteractionEntry("Read"));
             var grab = _object.AddComponent<Grab>();
