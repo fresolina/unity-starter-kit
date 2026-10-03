@@ -21,10 +21,12 @@ namespace Lotec.StarterKit.Samples {
     }
 
     /// <summary>
-    /// Takes the held explosive out of the player's hand, sticks it where they point on the aimed
-    /// destructible, and lights the fuse.
+    /// Takes the held explosive out of the player's hand, sticks it on the subject's destructible,
+    /// and lights the fuse. On the aimed object it goes exactly where the player points; on any
+    /// other subject (Target, Specific) at the destructible's charge point, or else on its surface
+    /// nearest the player.
     /// </summary>
-    [Serializable, InteractionPart("Explosive/Place held on aimed")]
+    [Serializable, InteractionPart("Explosive/Place held")]
     public class PlaceHeldExplosive : ComponentAction<Destructible> {
         public PlaceHeldExplosive() : base(InteractionSubject.Aimed) { }
 
@@ -32,16 +34,28 @@ namespace Lotec.StarterKit.Samples {
             Grabber grabber = context.Grabber;
             if (grabber == null || !grabber.TryGetHeld(out Explosive explosive)) return;
 
-            Interactor interactor = context.Interactor;
-            Vector3 point = interactor.TargetPoint;
-            Transform eyes = interactor.Rig != null ? interactor.Rig.Head : null;
-            Vector3 towardsPlayer = eyes != null ? (eyes.position - point).normalized : -target.transform.forward;
-
+            Pose pose = ChargePose(target, context);
             grabber.Drop();
             if (explosive.TryGetComponent(out Rigidbody body)) body.isKinematic = true;
             explosive.transform.SetParent(target.transform, true);
-            explosive.transform.SetPositionAndRotation(point + towardsPlayer * 0.08f, Quaternion.LookRotation(-towardsPlayer));
+            explosive.transform.SetPositionAndRotation(pose.position, pose.rotation);
             explosive.Arm(target);
+        }
+
+        static Pose ChargePose(Destructible target, in InteractionContext context) {
+            Interactor interactor = context.Interactor;
+            Transform head = interactor != null && interactor.Rig != null ? interactor.Rig.Head : null;
+            Vector3 from = head != null ? head.position
+                : context.Actor != null ? context.Actor.transform.position
+                : target.transform.position - target.transform.forward;
+
+            bool aimedAtTarget = interactor != null && context.Aimed != null && context.Aimed.gameObject == target.gameObject;
+            if (!aimedAtTarget) return target.ChargePose(from);
+
+            // Out of the surface towards the player, facing into it.
+            Vector3 point = interactor.TargetPoint;
+            Vector3 outward = (from - point).normalized;
+            return new Pose(point + outward * 0.08f, Quaternion.LookRotation(-outward));
         }
     }
 }
