@@ -8,7 +8,7 @@ namespace Lotec.StarterKit.Samples {
 
         public static readonly BoolSetting HardcoreMode = SettingsRegistry.Register(
             new BoolSetting("sample.hardcore", "Hardcore mode", Category, false) {
-                Tooltip = "No hints.",
+                Tooltip = "An example of a game's own setting: listed and saved like the kit's, but nothing in the sample reads it.",
             });
 
         /// <summary>

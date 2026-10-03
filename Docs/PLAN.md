@@ -94,9 +94,11 @@ variant chain `Door` → `DoorLocked` → `DoorLockedDestructible`), sample scri
 `Scripts/` (assembly `Lotec.StarterKit.Samples`) and `SampleSettings` (a game setting in the
 Gameplay tab). In the scene:
 
-- class-based interactions: a lamp, a sign, crates, a candle that lights the fireplace
-  when lit and held, and a bed with a sleep cutscene;
-- configurable interactables: the room door and a cupboard (`Door` prefab instances) with a pressure plate,
+- one class-based interaction, the bed's `Sleep` (a cutscene through the `PlayerRig` API), and
+  crates picked up by the kit's `Grab` component;
+- configurable interactables for the rest: a lamp (its light object switched by *Set active*), a
+  sign, a candle that lights or blows out while held, a fireplace it lights, the room door and a
+  cupboard (`Door` prefab instances) with a pressure plate,
   a notice, and a stove lit by enabling its fire object;
 - a locked cellar behind the start point (instances of the `Key`, `Explosives` and
   `DoorLockedDestructible` prefabs), opened with a key (an "Unlock door" entry on the key,

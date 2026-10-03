@@ -187,7 +187,7 @@ subclassing `Interaction`.
 prefab without touching the scripts:
 
 ```
-Candle            Interactable, Rigidbody, Flame, Grab, ToggleCandle   (scale 1)
+Candle            ConfigurableInteractable, Rigidbody, Flame, Grab     (scale 1)
   Model           MeshFilter, MeshRenderer, CapsuleCollider
   Flame           the effect Flame switches on and off
 Pressure Plate    BoxCollider (trigger), InteractOnTrigger             (the trigger is logic)
@@ -200,19 +200,23 @@ Never put scripts on the GameObject holding the Mesh Renderer and solid collider
 primitives included. The aim ray finds the root through `GetComponentInParent`, a `Rigidbody` on
 the root uses the child colliders, and the `Grabber` moves and re-layers the whole hierarchy.
 
-An interaction class:
+An interaction class — the kit's `Grab`, the pattern every pickable item shares:
 
 ```csharp
-public class ToggleLight : Interaction {
-    [SerializeField] Light _light;
-    public override string DisplayName => _light.enabled ? "Turn off" : "Turn on"; // default: class name in words
-    public override bool IsAvailable(Interactor who) => _light != null;            // called every frame; keep it cheap
-    public override void Execute(Interactor who) => _light.enabled = !_light.enabled;
+public class Grab : Interaction {
+    public override string DisplayName => $"Pick up {Interactable.DisplayName}";       // default: class name in words
+    public override bool IsAvailable(Interactor who) =>                                 // called every frame; keep it cheap
+        who.Grabber != null && !who.Grabber.IsHolding;
+    public override void Execute(Interactor who) => who.Grabber.Grab(Interactable);
 }
 ```
 
+The sample keeps one class-based interaction of its own, the bed's `Sleep`, because it runs a
+cutscene; everything else is entries on a `ConfigurableInteractable` (see below).
+
 - **Usage** decides when it is offered: `WhenTargeted` (pointing at it or tapped), `WhenHeld`
-  (holding it, wherever the player looks — "Light candle"), or `Always`.
+  (holding it, wherever the player looks), or `Always`. Entries use the *This is held* condition
+  instead.
 - **Held items.** `who.Grabber.TryGetHeld(out Flame flame)` lets an interaction depend on what is
   held, like the sample's fireplace that needs a lit candle. `Grab` picks an item up; while holding,
   "Drop" is offered automatically.

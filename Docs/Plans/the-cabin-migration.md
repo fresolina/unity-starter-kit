@@ -27,7 +27,7 @@ lower the package's minimum after checking it compiles on 6000.5 (nothing in it 
 | `GameSettings.IsHardcoreMode` | a `BoolSetting` registered in a game settings class | As `SampleSettings` does; it then appears in the menu. |
 | Lotec.Utils interaction system (`SimpleInteractionSystem`, `InteractionSystemSensor`, `InteractionSystemInput`, `InteractionSystemUI`, `InfoHandler`, `Interactable`, `Interaction`) | `Interactor`, `InteractorInput`, `PlayerHud`, `Interactable`, `Interaction` | Interactions get the `Interactor` passed in instead of reaching for singletons. |
 | `GrabManager`, `GrabManagerInput`, `Grab` | `Grabber`, `Grab` | Held-item actions are listed interactions (`WhenHeld`) with key hints, instead of separate primary/secondary buttons — the README's "always show which action the buttons are" item. |
-| `LightFire` (`GrabManager.Instance.TryGetHolding<Fire>`) | `interactor.Grabber.TryGetHeld(out Fire fire)` | See the sample's `LightFire`. |
+| `LightFire` (`GrabManager.Instance.TryGetHolding<Fire>`) | an entry: requirement `FlameIsLit` on the held item, with a hint | The sample's fireplace and stove; or `interactor.Grabber.TryGetHeld(out Fire fire)` in a class. |
 | `SimpleSceneLoader` | `AdditiveSceneLoader` | The Editor-only `SceneAsset` field and the build-settings edit in `OnValidate` are gone; list scenes in the build profile. |
 | `DebugKeysInput` quality keys | Quality setting in the menu | Fire toggles stay game debug code. |
 

@@ -504,7 +504,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 199273152}
-  - component: {fileID: 199273154}
   - component: {fileID: 199273153}
   m_Layer: 0
   m_Name: Lamp
@@ -539,26 +538,51 @@ MonoBehaviour:
   m_GameObject: {fileID: 199273151}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 3bbf70730052d7447af5243e6612a61b, type: 3}
+  m_Script: {fileID: 11500000, guid: ddfa35d4e4667e44faf8104a9ce376e3, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.ToggleLight
-  _displayName: 
-  _usage: 0
-  _light: {fileID: 0}
---- !u!114 &199273154
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 199273151}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f437739045d058e449515cb46d2b4a05, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Interactable
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ConfigurableInteractable
   _displayName: Lamp
   _description: 
+  _entries:
+  - _label: Turn on
+    _conditions:
+    - rid: 8371307778725380174
+    _requirements: []
+    _hint: 
+    _actions:
+    - rid: 8371307778725380175
+  - _label: Turn off
+    _conditions:
+    - rid: 8371307778725380176
+    _requirements: []
+    _hint: 
+    _actions:
+    - rid: 8371307778725380177
+  references:
+    version: 2
+    RefIds:
+    - rid: 8371307778725380174
+      type: {class: IsActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _object: {fileID: 415254332}
+        _expected: 0
+    - rid: 8371307778725380175
+      type: {class: SetActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _objects:
+        - {fileID: 415254332}
+        _change: 0
+    - rid: 8371307778725380176
+      type: {class: IsActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _object: {fileID: 415254332}
+        _expected: 1
+    - rid: 8371307778725380177
+      type: {class: SetActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _objects:
+        - {fileID: 415254332}
+        _change: 1
 --- !u!1 &232568452
 GameObject:
   m_ObjectHideFlags: 0
@@ -754,9 +778,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 314743982}
-  - component: {fileID: 314743985}
   - component: {fileID: 314743984}
-  - component: {fileID: 314743983}
+  - component: {fileID: 314743985}
   m_Layer: 0
   m_Name: Fireplace
   m_TagString: Untagged
@@ -781,20 +804,6 @@ Transform:
   - {fileID: 842067306}
   m_Father: {fileID: 778079694}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &314743983
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 314743981}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4bfc315d1a558fa4284f679a1f4eb445, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.LightFire
-  _displayName: 
-  _usage: 0
 --- !u!114 &314743984
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -818,11 +827,41 @@ MonoBehaviour:
   m_GameObject: {fileID: 314743981}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f437739045d058e449515cb46d2b4a05, type: 3}
+  m_Script: {fileID: 11500000, guid: ddfa35d4e4667e44faf8104a9ce376e3, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Interactable
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ConfigurableInteractable
   _displayName: Fireplace
   _description: Cold.
+  _entries:
+  - _label: Light fire
+    _conditions:
+    - rid: 8371307778725380165
+    _requirements:
+    - rid: 8371307778725380166
+    _hint: I need something burning to light it with.
+    _actions:
+    - rid: 8371307778725380167
+  references:
+    version: 2
+    RefIds:
+    - rid: 8371307778725380165
+      type: {class: FlameIsLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      data:
+        _target: 0
+        _specific: {fileID: 0}
+        _expected: 0
+    - rid: 8371307778725380166
+      type: {class: FlameIsLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      data:
+        _target: 1
+        _specific: {fileID: 0}
+        _expected: 1
+    - rid: 8371307778725380167
+      type: {class: SetFlameLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      data:
+        _target: 0
+        _specific: {fileID: 0}
+        _lit: 1
 --- !u!1 &396069437
 GameObject:
   m_ObjectHideFlags: 0
@@ -1181,11 +1220,10 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 518100922}
-  - component: {fileID: 518100927}
   - component: {fileID: 518100926}
   - component: {fileID: 518100925}
-  - component: {fileID: 518100924}
-  - component: {fileID: 518100923}
+  - component: {fileID: 518100928}
+  - component: {fileID: 518100927}
   m_Layer: 0
   m_Name: Candle
   m_TagString: Untagged
@@ -1210,34 +1248,6 @@ Transform:
   - {fileID: 722435093}
   m_Father: {fileID: 778079694}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &518100923
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 518100921}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: af589836aa2afc94fa22cfba00099ed7, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.ToggleCandle
-  _displayName: 
-  _usage: 1
---- !u!114 &518100924
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 518100921}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2a3281439d812ed4bb925ffd73945e8c, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
-  _displayName: 
-  _usage: 0
 --- !u!114 &518100925
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1288,11 +1298,77 @@ MonoBehaviour:
   m_GameObject: {fileID: 518100921}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f437739045d058e449515cb46d2b4a05, type: 3}
+  m_Script: {fileID: 11500000, guid: 2a3281439d812ed4bb925ffd73945e8c, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Interactable
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
+  _displayName: 
+  _usage: 0
+--- !u!114 &518100928
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 518100921}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ddfa35d4e4667e44faf8104a9ce376e3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ConfigurableInteractable
   _displayName: Candle
   _description: Pick it up, light it, and use it on the fireplace.
+  _entries:
+  - _label: Light candle
+    _conditions:
+    - rid: 8371307778725380168
+    - rid: 8371307778725380169
+    _requirements: []
+    _hint: 
+    _actions:
+    - rid: 8371307778725380170
+  - _label: Blow out candle
+    _conditions:
+    - rid: 8371307778725380171
+    - rid: 8371307778725380172
+    _requirements: []
+    _hint: 
+    _actions:
+    - rid: 8371307778725380173
+  references:
+    version: 2
+    RefIds:
+    - rid: 8371307778725380168
+      type: {class: IsHeld, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _expected: 1
+    - rid: 8371307778725380169
+      type: {class: FlameIsLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      data:
+        _target: 0
+        _specific: {fileID: 0}
+        _expected: 0
+    - rid: 8371307778725380170
+      type: {class: SetFlameLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      data:
+        _target: 0
+        _specific: {fileID: 0}
+        _lit: 1
+    - rid: 8371307778725380171
+      type: {class: IsHeld, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _expected: 1
+    - rid: 8371307778725380172
+      type: {class: FlameIsLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      data:
+        _target: 0
+        _specific: {fileID: 0}
+        _expected: 1
+    - rid: 8371307778725380173
+      type: {class: SetFlameLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      data:
+        _target: 0
+        _specific: {fileID: 0}
+        _lit: 0
 --- !u!1 &518148040
 GameObject:
   m_ObjectHideFlags: 0
@@ -2694,7 +2770,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 846807070}
-  - component: {fileID: 846807072}
   - component: {fileID: 846807071}
   m_Layer: 0
   m_Name: Sign
@@ -2728,33 +2803,32 @@ MonoBehaviour:
   m_GameObject: {fileID: 846807069}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4d583f6858a2e91428893120e45731bb, type: 3}
+  m_Script: {fileID: 11500000, guid: ddfa35d4e4667e44faf8104a9ce376e3, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.ReadSign
-  _displayName: 
-  _usage: 0
-  _text: 'Desktop: WASD to walk, mouse to look, E to use, Esc for settings.
-
-    Touch: tap to walk or select, drag to look.
-
-    VR: point and pull the trigger, thumbstick to move.
-
-    Behind you: a locked cellar. Find the key, or something stronger.'
-  _duration: 5
---- !u!114 &846807072
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 846807069}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f437739045d058e449515cb46d2b4a05, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Interactable
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ConfigurableInteractable
   _displayName: Sign
   _description: Read it.
+  _entries:
+  - _label: Read sign
+    _conditions: []
+    _requirements: []
+    _hint: 
+    _actions:
+    - rid: 8371307778725380164
+  references:
+    version: 2
+    RefIds:
+    - rid: 8371307778725380164
+      type: {class: ShowMessage, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _text: 'Desktop: WASD to walk, mouse to look, E to use, Esc for settings.
+
+          Touch: tap to walk or select, drag to look.
+
+          VR: point and pull the trigger, thumbstick to move.
+
+          Behind you: a locked cellar. Find the key, or something stronger.'
+        _duration: 6
 --- !u!1 &875069624
 GameObject:
   m_ObjectHideFlags: 0
