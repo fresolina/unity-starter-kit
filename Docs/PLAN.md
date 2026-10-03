@@ -90,7 +90,7 @@ Decisions worth keeping in mind:
 ## Sample and demo
 
 `Samples~/Usage samples/`: `Scenes/PlayerDemo.unity`, `Prefabs/` (`Player`, `Key`, `Explosives`, and the
-variant chain `Door` → `LockedDoor` → `LockedDestructibleDoor`), sample scripts in
+variant chain `Door` → `DoorLocked` → `DoorLockedDestructible`), sample scripts in
 `Scripts/` (assembly `Lotec.StarterKit.Samples`) and `SampleSettings` (a game setting in the
 Gameplay tab). In the scene:
 
@@ -99,7 +99,7 @@ Gameplay tab). In the scene:
 - configurable interactables: a cupboard (`Door` plus Open/Close entries) with a pressure plate,
   a notice, and a stove lit by enabling its fire object;
 - a locked cellar behind the start point (instances of the `Key`, `Explosives` and
-  `LockedDestructibleDoor` prefabs), opened with a key (an "Unlock door" entry on the key,
+  `DoorLockedDestructible` prefabs), opened with a key (an "Unlock door" entry on the key,
   aimed at the door's `Lock`) or blown open (a "Place explosives" entry on the charge, aimed at the
   door's `Destructible`; the `Explosive` component owns the fuse).
 

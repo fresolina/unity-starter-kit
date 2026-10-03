@@ -303,8 +303,8 @@ public class SetDoorOpen : ComponentAction<Door> {
   blast live on the `Explosive` component; actions stay instant. Both items are picked up by a
   `Grab` component, and arming the charge turns its `Grab` off.
 - **Prefabs carry the shared setup.** The sample has `Key`, `Explosives` and a door chain built
-  from variants, each step adding one thing: `Door` (Door, Open/Close entries) → `LockedDoor`
-  (+ `Lock`; any key fits) → `LockedDestructibleDoor` (+ `Destructible` and its rubble). An
+  from variants, each step adding one thing: `Door` (Door, Open/Close entries) → `DoorLocked`
+  (+ `Lock`; any key fits) → `DoorLockedDestructible` (+ `Destructible` and its rubble). An
   instance overrides only what is its own: a name, a description, which `Key` its `Lock` takes.
   Change an entry in a prefab and every instance gets it. The base door's *Open* already requires
   "not locked" (`LockIsLocked`, expected off), which holds on a door with no `Lock`, so the
