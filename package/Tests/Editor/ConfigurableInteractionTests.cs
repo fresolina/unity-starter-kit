@@ -142,17 +142,17 @@ namespace Lotec.StarterKit.Tests {
             var context = InteractionContext.ForActor(_interactable, null);
             Assert.That(new ColliderIsTrigger().IsMet(context), Is.False, "No collider on the target.");
             Assert.That(new ColliderIsTrigger { Expected = false }.IsMet(context), Is.True, "Not a trigger collider, as there is none.");
-            Assert.That(new ColliderIsTrigger { Subject = InteractionSubject.HeldItem, Expected = false }.IsMet(context), Is.True,
+            Assert.That(new ColliderIsTrigger { Target = InteractionTarget.HeldItem, Expected = false }.IsMet(context), Is.True,
                 "Nothing held is not holding a trigger collider: how 'no lit flame in hand' is written.");
         }
 
         [Test]
-        public void SpecificSubjectUsesThePickedComponent() {
+        public void SpecificTargetUsesThePickedComponent() {
             var other = new GameObject("Other");
             try {
                 var collider = other.AddComponent<BoxCollider>();
                 collider.isTrigger = true;
-                var condition = new ColliderIsTrigger { Subject = InteractionSubject.Specific, Specific = collider };
+                var condition = new ColliderIsTrigger { Target = InteractionTarget.Specific, Specific = collider };
                 Assert.That(condition.IsMet(InteractionContext.ForActor(_interactable, null)), Is.True);
             } finally {
                 UnityEngine.Object.DestroyImmediate(other);
@@ -217,7 +217,7 @@ namespace Lotec.StarterKit.Tests {
         }
 
         [Test]
-        public void AimedSubjectIsWhatAHeldItemIsUsedOn() {
+        public void AimedTargetIsWhatAHeldItemIsUsedOn() {
             var door = new GameObject("Door");
             try {
                 var doorInteractable = door.AddComponent<ConfigurableInteractable>();
@@ -225,7 +225,7 @@ namespace Lotec.StarterKit.Tests {
                 collider.isTrigger = true;
                 // An entry on the held item (_interactable), aimed at the door.
                 var context = new InteractionContext(_interactable, null, held: _interactable, aimed: doorInteractable);
-                Assert.That(new ColliderIsTrigger { Subject = InteractionSubject.Aimed }.IsMet(context), Is.True);
+                Assert.That(new ColliderIsTrigger { Target = InteractionTarget.Aimed }.IsMet(context), Is.True);
                 Assert.That(new ColliderIsTrigger().IsMet(context), Is.False, "The held item itself has no collider.");
             } finally {
                 UnityEngine.Object.DestroyImmediate(door);

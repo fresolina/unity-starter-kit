@@ -22,7 +22,7 @@ namespace Lotec.StarterKit {
     [Serializable, InteractionPart("Held item/Pick up")]
     public class PickUp : IInteractionAction {
         public void Run(in InteractionContext context) {
-            if (context.Grabber != null) context.Grabber.Grab(context.Target);
+            if (context.Grabber != null) context.Grabber.Grab(context.Self);
         }
     }
 

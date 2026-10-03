@@ -84,7 +84,7 @@ namespace Lotec.StarterKit {
         void Refresh() {
             if (_interactor == null || _prompt == null) return;
             IReadOnlyList<IInteraction> available = _interactor.Available;
-            Interactable target = _interactor.Target;
+            Interactable target = _interactor.Aimed;
             bool show = !GameplayInput.IsBlocked && (target != null || available.Count > 0);
             if (_prompt.gameObject.activeSelf != show) _prompt.gameObject.SetActive(show);
             if (!show) return;

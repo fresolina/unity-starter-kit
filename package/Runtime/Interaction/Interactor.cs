@@ -6,7 +6,7 @@ namespace Lotec.StarterKit {
     /// <summary>
     /// The player's side of interacting. Finds the <see cref="Interactable"/> the active rig points
     /// at (screen centre on desktop, pointing hand in VR) or the one tapped in point and click, and
-    /// lists what can be done right now: the target's interactions plus those of the held item.
+    /// lists what can be done right now: the aimed object's interactions plus those of the held item.
     /// <see cref="InteractorInput"/> and the HUD's buttons trigger them by index.
     /// </summary>
     public class Interactor : MonoBehaviour {
@@ -21,22 +21,22 @@ namespace Lotec.StarterKit {
 
         readonly List<IInteraction> _available = new();
         readonly List<IInteraction> _previous = new();
-        Interactable _target;
+        Interactable _aimed;
         Interactable _selected;
-        Vector3 _targetPoint;
+        Vector3 _aimPoint;
         Transform _playerRoot;
 
         /// <summary>What the player points at or selected; null when nothing.</summary>
-        public Interactable Target => _target;
-        /// <summary>Where the aim ray hit the target.</summary>
-        public Vector3 TargetPoint => _targetPoint;
-        /// <summary>What can be done now, target first, then the held item.</summary>
+        public Interactable Aimed => _aimed;
+        /// <summary>Where the aim ray hit the aimed object.</summary>
+        public Vector3 AimPoint => _aimPoint;
+        /// <summary>What can be done now: the aimed object first, then the held item.</summary>
         public IReadOnlyList<IInteraction> Available => _available;
         public Grabber Grabber => _grabber;
         public PlayerRig Rig => _rigs != null ? _rigs.ActiveRig : null;
         public float Reach { get => _reach; set => _reach = Mathf.Max(0f, value); }
 
-        /// <summary>Raised when the target or the list of available interactions changed.</summary>
+        /// <summary>Raised when the aimed object or the list of available interactions changed.</summary>
         public event Action<Interactor> Changed;
         /// <summary>Raised after an interaction ran.</summary>
         public event Action<Interactor, IInteraction> Interacted;
@@ -51,7 +51,7 @@ namespace Lotec.StarterKit {
         void Update() => Refresh();
 
         /// <summary>
-        /// Selects a target directly, for modes without an aim ray (point and click). Null clears
+        /// Selects what is aimed at directly, for modes without an aim ray (point and click). Null clears
         /// it. The selection is dropped when the player moves out of reach.
         /// </summary>
         public void Select(Interactable interactable) {
@@ -80,39 +80,39 @@ namespace Lotec.StarterKit {
             return true;
         }
 
-        /// <summary>Re-evaluates the target and the available interactions now.</summary>
+        /// <summary>Re-evaluates the aimed object and the available interactions now.</summary>
         public void Refresh() {
-            Interactable target = FindTarget();
-            bool targetChanged = target != _target;
-            // Set before asking: a held item's interactions read Target as what they are aimed at.
-            _target = target;
+            Interactable aimed = FindAimed();
+            bool aimedChanged = aimed != _aimed;
+            // Set before asking: a held item's interactions read Aimed as what they are used on.
+            _aimed = aimed;
             _previous.Clear();
             _previous.AddRange(_available);
             _available.Clear();
 
             Interactable held = _grabber != null ? _grabber.Held : null;
-            if (target != null && target != held) target.GetAvailableInteractions(this, held: false, _available);
+            if (aimed != null && aimed != held) aimed.GetAvailableInteractions(this, held: false, _available);
             if (held != null) held.GetAvailableInteractions(this, held: true, _available);
             if (_grabber != null && _grabber.DropInteraction.IsAvailable(this)) _available.Add(_grabber.DropInteraction);
 
-            if (targetChanged || !SameInteractions()) Changed?.Invoke(this);
+            if (aimedChanged || !SameInteractions()) Changed?.Invoke(this);
         }
 
-        Interactable FindTarget() {
+        Interactable FindAimed() {
             PlayerRig rig = Rig;
             if (rig == null || !rig.ControlEnabled) return null;
 
             if (rig.TryGetAimRay(out Ray ray)) {
                 _selected = null;
                 if (PlayerPhysics.Raycast(ray, out RaycastHit hit, _reach, _layers, _triggers, _playerRoot)) {
-                    _targetPoint = hit.point;
+                    _aimPoint = hit.point;
                     return hit.collider.GetComponentInParent<Interactable>();
                 }
                 return null;
             }
 
             if (_selected != null && (!_selected.isActiveAndEnabled || !IsInReach(_selected))) _selected = null;
-            if (_selected != null) _targetPoint = _selected.transform.position;
+            if (_selected != null) _aimPoint = _selected.transform.position;
             return _selected;
         }
 

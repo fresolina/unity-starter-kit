@@ -10,7 +10,7 @@ namespace Lotec.StarterKit.Samples {
     /// </summary>
     [Serializable, InteractionPart("Destructible/Is intact")]
     public class DestructibleIsIntact : ComponentCondition<Destructible> {
-        public DestructibleIsIntact() : base(InteractionSubject.Aimed) { }
+        public DestructibleIsIntact() : base(InteractionTarget.Aimed) { }
 
         protected override bool Check(Destructible target, in InteractionContext context) => !target.IsBroken;
     }
@@ -21,14 +21,14 @@ namespace Lotec.StarterKit.Samples {
     }
 
     /// <summary>
-    /// Takes the held explosive out of the player's hand, sticks it on the subject's destructible,
+    /// Takes the held explosive out of the player's hand, sticks it on the target's destructible,
     /// and lights the fuse. On the aimed object it goes exactly where the player points; on any
-    /// other subject (Target, Specific) at the destructible's charge point, or else on its surface
+    /// other target (this object, Specific) at the destructible's charge point, or else on its surface
     /// nearest the player.
     /// </summary>
     [Serializable, InteractionPart("Explosive/Place held")]
     public class PlaceHeldExplosive : ComponentAction<Destructible> {
-        public PlaceHeldExplosive() : base(InteractionSubject.Aimed) { }
+        public PlaceHeldExplosive() : base(InteractionTarget.Aimed) { }
 
         protected override void Apply(Destructible target, in InteractionContext context) {
             Grabber grabber = context.Grabber;
@@ -53,7 +53,7 @@ namespace Lotec.StarterKit.Samples {
             if (!aimedAtTarget) return target.ChargePose(from);
 
             // Out of the surface towards the player, facing into it.
-            Vector3 point = interactor.TargetPoint;
+            Vector3 point = interactor.AimPoint;
             Vector3 outward = (from - point).normalized;
             return new Pose(point + outward * 0.08f, Quaternion.LookRotation(-outward));
         }

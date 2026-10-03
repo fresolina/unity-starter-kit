@@ -194,7 +194,7 @@ MonoBehaviour:
     - rid: 8371307756798345472
       type: {class: FlameIsLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 1
+        _target: 1
         _specific: {fileID: 0}
         _expected: 1
     - rid: 8371307756798345473
@@ -1512,43 +1512,43 @@ MonoBehaviour:
     - rid: 8371307756798345479
       type: {class: DoorIsOpen, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 0
+        _target: 0
         _specific: {fileID: 0}
         _expected: 0
     - rid: 8371307756798345480
       type: {class: DoorIsMoving, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 0
+        _target: 0
         _specific: {fileID: 0}
         _expected: 0
     - rid: 8371307756798345481
       type: {class: LockIsLocked, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 0
+        _target: 0
         _specific: {fileID: 0}
         _expected: 0
     - rid: 8371307756798345482
       type: {class: SetDoorOpen, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 0
+        _target: 0
         _specific: {fileID: 0}
         _open: 1
     - rid: 8371307756798345483
       type: {class: DoorIsOpen, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 0
+        _target: 0
         _specific: {fileID: 0}
         _expected: 1
     - rid: 8371307756798345484
       type: {class: DoorIsMoving, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 0
+        _target: 0
         _specific: {fileID: 0}
         _expected: 0
     - rid: 8371307756798345485
       type: {class: SetDoorOpen, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 0
+        _target: 0
         _specific: {fileID: 0}
         _open: 0
 --- !u!114 &454497616
@@ -1565,6 +1565,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.Destructible
   _intact: {fileID: 970707216}
   _broken: {fileID: 639302689}
+  _chargePoint: {fileID: 0}
 --- !u!114 &454497617
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2825,37 +2826,37 @@ MonoBehaviour:
     - rid: 8371307756798345449
       type: {class: DoorIsOpen, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 0
+        _target: 0
         _specific: {fileID: 0}
         _expected: 0
     - rid: 8371307756798345450
       type: {class: DoorIsMoving, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 0
+        _target: 0
         _specific: {fileID: 0}
         _expected: 0
     - rid: 8371307756798345451
       type: {class: SetDoorOpen, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 0
+        _target: 0
         _specific: {fileID: 0}
         _open: 1
     - rid: 8371307756798345452
       type: {class: DoorIsOpen, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 0
+        _target: 0
         _specific: {fileID: 0}
         _expected: 1
     - rid: 8371307756798345453
       type: {class: DoorIsMoving, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 0
+        _target: 0
         _specific: {fileID: 0}
         _expected: 0
     - rid: 8371307756798345454
       type: {class: SetDoorOpen, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 0
+        _target: 0
         _specific: {fileID: 0}
         _open: 0
 --- !u!4 &657756863
@@ -3550,7 +3551,7 @@ MonoBehaviour:
     - rid: 8371307756798345448
       type: {class: SetDoorOpen, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 3
+        _target: 3
         _specific: {fileID: 657756861}
         _open: 1
 --- !u!65 &927079887
@@ -5852,13 +5853,13 @@ MonoBehaviour:
     - rid: 8371307756798345490
       type: {class: HeldKeyFits, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 4
+        _target: 4
         _specific: {fileID: 0}
         _expected: 1
     - rid: 8371307756798345491
       type: {class: UnlockLock, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 4
+        _target: 4
         _specific: {fileID: 0}
     - rid: 8371307756798345492
       type: {class: ShowMessage, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
@@ -7160,7 +7161,7 @@ MonoBehaviour:
     - rid: 8371307756798345496
       type: {class: ExplosiveIsArmed, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 0
+        _target: 0
         _specific: {fileID: 0}
         _expected: 0
     - rid: 8371307756798345497
@@ -7173,13 +7174,13 @@ MonoBehaviour:
     - rid: 8371307756798345499
       type: {class: DestructibleIsIntact, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 4
+        _target: 4
         _specific: {fileID: 0}
         _expected: 1
     - rid: 8371307756798345500
       type: {class: PlaceHeldExplosive, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
       data:
-        _subject: 4
+        _target: 4
         _specific: {fileID: 0}
 --- !u!114 &1990812836
 MonoBehaviour:

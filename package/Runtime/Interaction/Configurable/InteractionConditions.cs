@@ -39,7 +39,7 @@ namespace Lotec.StarterKit {
 
         public bool Expected { get => _expected; set => _expected = value; }
 
-        public bool IsMet(in InteractionContext context) => context.TargetIsHeld == _expected;
+        public bool IsMet(in InteractionContext context) => context.SelfIsHeld == _expected;
     }
 
     /// <summary>The player is the one acting, not a trigger or an NPC.</summary>

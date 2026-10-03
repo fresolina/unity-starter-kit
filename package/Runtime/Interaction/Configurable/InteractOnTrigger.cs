@@ -6,7 +6,7 @@ namespace Lotec.StarterKit {
     /// Runs actions when something enters this trigger: a pressure plate that opens a door, a
     /// doorway that lights a lamp. Uses the same condition and action classes as
     /// <see cref="InteractionEntry"/>, with whatever entered as the actor; actions on a particular
-    /// object use the Specific subject.
+    /// object use the Specific target.
     /// </summary>
     [RequireComponent(typeof(Collider))]
     public class InteractOnTrigger : MonoBehaviour {

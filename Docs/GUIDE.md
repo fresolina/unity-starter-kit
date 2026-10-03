@@ -248,12 +248,18 @@ public class SetDoorOpen : ComponentAction<Door> {
 }
 ```
 
-- **Subject**: each part works on the target (the entry's own object), the held item, the
-  **aimed** object (what the actor points at), the actor, or a component picked in the Inspector.
-  **Expected off** inverts a condition, and a missing component counts as the check failing, so
-  "no lit flame in hand" (`FlameIsLit`, held item, expected off) also holds with empty hands. The
-  flip side: "the aimed thing is not broken" would also hold for a bare wall, so write such
-  checks in the positive (`DestructibleIsIntact`) when the subject may lack the component.
+- **Target**: each part works on one object: *this object* (the one the entry belongs to, held
+  or lying in the world), the *held item*, the *aimed object* (what the actor points at), the
+  *actor*, or a *specific* component picked in the Inspector. The interaction context names the
+  same objects (`Self`, `Held`, `Aimed`, `Actor`), and the player's `Interactor.Aimed` is what it
+  points at. **Expected off** inverts a condition, and a missing component counts as the check
+  failing, so "no lit flame in hand" (`FlameIsLit`, held item, expected off) also holds with empty
+  hands. The flip side: "the aimed thing is not broken" would also hold for a bare wall, so write
+  such checks in the positive (`DestructibleIsIntact`) when the target may lack the component.
+- **Naming parts**: a part's name says what it does; its Target field says what it acts on. A
+  word like "held" in a name refers to the *other* object involved, which the Target field cannot
+  express ("Place held" places the held charge on its target; "Held key fits" checks its target
+  lock against the held key).
 - **An entry** is a label and:
   - **conditions** — whether the entry exists right now (the stove is not lit yet);
   - **requirements** and a **hint** — whether it works (a lit candle in hand). With a requirement
@@ -269,7 +275,7 @@ public class SetDoorOpen : ComponentAction<Door> {
   ```csharp
   stove.AddEntry(new InteractionEntry("Light stove")
       .When(new IsActive(fire, expected: false))
-      .Requires(new FlameIsLit { Subject = InteractionSubject.HeldItem }, "I need something burning to light it with.")
+      .Requires(new FlameIsLit { Target = InteractionTarget.HeldItem }, "I need something burning to light it with.")
       .Do(new SetActive(ActiveChange.Enable, fire)));
   ```
 
