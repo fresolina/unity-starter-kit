@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -192,6 +193,49 @@ namespace Lotec.StarterKit.Tests {
                 UnityEngine.Object.DestroyImmediate(a);
                 UnityEngine.Object.DestroyImmediate(b);
             }
+        }
+
+        [Test]
+        public void IsHeldTellsTheTwoRolesApart() {
+            var lying = InteractionContext.ForActor(_interactable, null);
+            var inHand = InteractionContext.ForActor(_interactable, null, held: _interactable);
+            Assert.That(new IsHeld().IsMet(lying), Is.False);
+            Assert.That(new IsHeld().IsMet(inHand), Is.True);
+            Assert.That(new IsHeld(expected: false).IsMet(lying), Is.True);
+        }
+
+        [Test]
+        public void EntriesApplyInBothRolesUnlessAConditionSays() {
+            InteractionEntry entry = _interactable.AddEntry(new InteractionEntry("Read"));
+            Assert.That(entry.Usage, Is.EqualTo(InteractionUsage.Always));
+            var held = new List<IInteraction>();
+            _interactable.GetAvailableInteractions(null, held: true, held);
+            var targeted = new List<IInteraction>();
+            _interactable.GetAvailableInteractions(null, held: false, targeted);
+            Assert.That(held, Has.Member(entry));
+            Assert.That(targeted, Has.Member(entry));
+        }
+
+        [Test]
+        public void AimedSubjectIsWhatAHeldItemIsUsedOn() {
+            var door = new GameObject("Door");
+            try {
+                var doorInteractable = door.AddComponent<ConfigurableInteractable>();
+                var collider = door.AddComponent<BoxCollider>();
+                collider.isTrigger = true;
+                // An entry on the held item (_interactable), aimed at the door.
+                var context = new InteractionContext(_interactable, null, held: _interactable, aimed: doorInteractable);
+                Assert.That(new ColliderIsTrigger { Subject = InteractionSubject.Aimed }.IsMet(context), Is.True);
+                Assert.That(new ColliderIsTrigger().IsMet(context), Is.False, "The held item itself has no collider.");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(door);
+            }
+        }
+
+        [Test]
+        public void AnActorActsOnWhatItTargets() {
+            var context = InteractionContext.ForActor(_interactable, null);
+            Assert.That(context.Aimed, Is.SameAs(_interactable));
         }
 
         [Test]

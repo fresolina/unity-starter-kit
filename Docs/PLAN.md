@@ -83,16 +83,25 @@ Decisions worth keeping in mind:
 | Input gating | `GameplayInput` | Owners block and unblock player input (menu, cutscene). |
 | Settings | `Setting<T>`, `BoolSetting`, `FloatSetting`, `ChoiceSetting`, `EnumSetting<T>`, `SettingsRegistry`, `ISettingsStore`, `StarterKitSettings` | Built-ins: control mode, mouse sensitivity, gamepad look speed, invert Y, drag look speed; VR movement, walk speed, turning, snap angle, turn speed, pointing hand; quality, resolution scale (URP), fullscreen, v-sync, field of view; show actions you cannot do yet (read by interaction entries with a hint); volume. Each has a visibility rule per mode. Saved on menu close, focus loss and quit. |
 | UI | `SettingsMenu`, `PlayerHud`, `ModeAwareCanvas`, `UiBuilder`, `UiTheme`, `UiEventSystem`, `PlayerMessages` | Menu: tab per category, row per visible setting, Reset/Quit/Resume, `AddButton` for game actions, pauses time. HUD: crosshair (desktop), target name and description, interactions with key hints or as tap buttons, messages. |
-| Interaction | `Interactable`, `Interaction`, `IInteraction`, `InteractionUsage`, `Interactor`, `InteractorInput`, `Grabber`, `Grab`; on trial: `ConfigurableInteractable`, `InteractionEntry`, `InteractionContext`, `IInteractionCondition`, `IInteractionAction`, `ComponentCondition<T>`, `ComponentAction<T>`, `SetActive`, `IsActive`, `InteractOnTrigger` — composition of small typed classes, no UnityEvents or reflection | Interactions come from the target (`WhenTargeted`) and the held item (`WhenHeld`), plus Drop. Reach 3 m from the eyes to the nearest collider surface. Keys E, Q, R, F; gamepad West, North, RB, LB; VR right trigger, A, B, left X. |
+| Interaction | `Interactable`, `Interaction`, `IInteraction`, `InteractionUsage`, `Interactor`, `InteractorInput`, `Grabber`, `Grab`; on trial: `ConfigurableInteractable`, `InteractionEntry`, `InteractionContext`, `IInteractionCondition`, `IInteractionAction`, `ComponentCondition<T>`, `ComponentAction<T>`, `SetActive`, `IsActive`, `IsHeld`, `UseUpHeld`, `InteractOnTrigger` — composition of small typed classes, no UnityEvents or reflection | Interactions come from the aimed object and the held item, plus Drop. Class-based interactions pick their role with a Usage field; entries use the `IsHeld` condition, and their context names both the held item and the aimed object, so a held key works on the lock it points at. Reach 3 m from the eyes to the nearest collider surface. Keys E, Q, R, F; gamepad West, North, RB, LB; VR right trigger, A, B, left X. |
 | Other | `ScreenFader`, `AdditiveSceneLoader` | Fader: a quad in front of the active camera, unscaled time. Loader: bootstrap scene loads a level additively and makes it active. |
 | Editor | `PlayerFactory` | GameObject > Lotec Starter Kit > Player / Settings Menu. |
 
 ## Sample and demo
 
-`Samples~/Usage samples/`: `Scenes/PlayerDemo.unity` (a room with a lamp, a door, a sign, crates,
-a candle that lights the fireplace when lit and held, and a bed with a sleep cutscene),
-`Prefabs/Player.prefab`, sample interactions in `Scripts/` (assembly `Lotec.StarterKit.Samples`),
-and `SampleSettings` showing game-specific settings in their own tab.
+`Samples~/Usage samples/`: `Scenes/PlayerDemo.unity`, `Prefabs/Player.prefab`, sample scripts in
+`Scripts/` (assembly `Lotec.StarterKit.Samples`) and `SampleSettings` (a game setting in the
+Gameplay tab). In the scene:
+
+- class-based interactions: a lamp, a door, a sign, crates, a candle that lights the fireplace
+  when lit and held, and a bed with a sleep cutscene;
+- configurable interactables: a cupboard (`Door` plus Open/Close entries) with a pressure plate,
+  a notice, and a stove lit by enabling its fire object;
+- a locked cellar behind the start point, opened with a key (an "Unlock door" entry on the key,
+  aimed at the door's `Lock`) or blown open (a "Place explosives" entry on the charge, aimed at the
+  door's `Destructible`; the `Explosive` component owns the fuse).
+
+Every prop has its logic on a root and its mesh and solid collider on a `Model` child.
 
 The demo's `Assets/Scenes/Bootstrap.unity` holds only an `AdditiveSceneLoader` that loads the
 sample; the build scene list is Bootstrap, then the sample.

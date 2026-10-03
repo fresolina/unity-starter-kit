@@ -12,6 +12,8 @@ namespace Lotec.StarterKit {
         Actor,
         /// <summary>A component picked in the Inspector.</summary>
         Specific,
+        /// <summary>What the actor points at: for an entry on a held item, what the item is used on.</summary>
+        Aimed,
     }
 
     /// <summary>
@@ -34,6 +36,11 @@ namespace Lotec.StarterKit {
         [SerializeField, Tooltip("Off: met when the check does not hold, including when the component is missing.")]
         bool _expected = true;
 
+        protected ComponentCondition() { }
+
+        /// <summary>For a part that usually works on one subject, such as a key part on the Aimed lock.</summary>
+        protected ComponentCondition(InteractionSubject defaultSubject) => _subject = defaultSubject;
+
         public InteractionSubject Subject { get => _subject; set => _subject = value; }
         public T Specific { get => _specific; set => _specific = value; }
         public bool Expected { get => _expected; set => _expected = value; }
@@ -54,6 +61,11 @@ namespace Lotec.StarterKit {
         [SerializeField] InteractionSubject _subject = InteractionSubject.Target;
         [SerializeField, Tooltip("Used when the subject is Specific.")]
         T _specific;
+
+        protected ComponentAction() { }
+
+        /// <summary>For a part that usually works on one subject, such as a key part on the Aimed lock.</summary>
+        protected ComponentAction(InteractionSubject defaultSubject) => _subject = defaultSubject;
 
         public InteractionSubject Subject { get => _subject; set => _subject = value; }
         public T Specific { get => _specific; set => _specific = value; }
@@ -80,6 +92,8 @@ namespace Lotec.StarterKit {
                     return context.Held != null && context.Held.TryGetComponent(out component);
                 case InteractionSubject.Actor:
                     return context.Actor != null && context.Actor.TryGetComponent(out component);
+                case InteractionSubject.Aimed:
+                    return context.Aimed != null && context.Aimed.TryGetComponent(out component);
                 default:
                     component = specific;
                     return component != null;

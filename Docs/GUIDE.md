@@ -248,11 +248,13 @@ public class SetDoorOpen : ComponentAction<Door> {
 }
 ```
 
-- **Subject**: each part works on the target, the held item, the actor, or a component picked in
-  the Inspector. **Expected off** inverts a condition; a missing component counts as the check
-  failing, so "no lit flame in hand" (`FlameIsLit`, held item, expected off) also holds with empty
-  hands.
-- **An entry** is a label, a usage (targeted or held), and:
+- **Subject**: each part works on the target (the entry's own object), the held item, the
+  **aimed** object (what the actor points at), the actor, or a component picked in the Inspector.
+  **Expected off** inverts a condition, and a missing component counts as the check failing, so
+  "no lit flame in hand" (`FlameIsLit`, held item, expected off) also holds with empty hands. The
+  flip side: "the aimed thing is not broken" would also hold for a bare wall, so write such
+  checks in the positive (`DestructibleIsIntact`) when the subject may lack the component.
+- **An entry** is a label and:
   - **conditions** — whether the entry exists right now (the stove is not lit yet);
   - **requirements** and a **hint** — whether it works (a lit candle in hand). With a requirement
     missing, an entry with a hint is still offered while the player's *Show actions you cannot do
@@ -281,8 +283,21 @@ public class SetDoorOpen : ComponentAction<Door> {
   disables or toggles a list of objects, and *GameObject / Is active* checks one (its own flag).
   A prop whose state is "a child is on or off" — the stove's fire, a light, an open variant of a
   model — is then just entries. Give it a component only when the state is more than that.
-- Other kit parts: *Is holding*, *Is the player*, *Show message*, *Pick up*, *Drop*. Game parts sit
-  next to the component they adapt (`DoorParts.cs`, `FlameParts.cs`).
+- **Held or lying in the world is a condition, not a field.** An entry on an item that can be
+  picked up applies in both roles unless *Held item / This is held* says which. The context
+  carries both the held item and the aimed object, so an entry on a held tool works on what it is
+  pointed at.
+- **Put tool actions on the tool.** The sample's cellar door is opened by a key or by
+  explosives, and the door knows neither: it has `Lock` and `Destructible` (abilities, with their
+  state), and one *Open* entry whose requirement is "not locked" with the hint "It's locked". The
+  key carries *Unlock door* (this is held, `HeldKeyFits` on the aimed lock; `UnlockLock`, a
+  message, *Use up held item*); the explosives carry *Place explosives* (this is held,
+  `DestructibleIsIntact` on the aimed object; `PlaceHeldExplosive`). Any other lock or
+  destructible works with them unchanged, and a new tool never touches the doors. The fuse and the
+  blast live on the `Explosive` component; actions stay instant.
+- Other kit parts: *Is holding*, *Is the player*, *Show message*, *Pick up*, *Drop*, *Use up held
+  item*. Game parts sit next to the component they adapt (`DoorParts.cs`, `LockParts.cs`,
+  `DestructibleParts.cs`, `FlameParts.cs`).
 - Entries are offered before any `Interaction` components on the object, in list order, which is
   also the key order.
 - Duplicating a list element in the Inspector shares its parts with the original in Unity 6.6;

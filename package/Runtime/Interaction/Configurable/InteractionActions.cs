@@ -33,4 +33,14 @@ namespace Lotec.StarterKit {
             if (context.Grabber != null) context.Grabber.Drop();
         }
     }
+
+    /// <summary>Takes what the player holds out of their hand and destroys it: a key that stays in the lock, a used charge.</summary>
+    [Serializable, InteractionPart("Held item/Use up")]
+    public class UseUpHeld : IInteractionAction {
+        public void Run(in InteractionContext context) {
+            if (context.Grabber == null) return;
+            Interactable item = context.Grabber.Drop();
+            if (item != null) UnityEngine.Object.Destroy(item.gameObject);
+        }
+    }
 }

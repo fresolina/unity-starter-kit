@@ -83,6 +83,9 @@ namespace Lotec.StarterKit {
         /// <summary>Re-evaluates the target and the available interactions now.</summary>
         public void Refresh() {
             Interactable target = FindTarget();
+            bool targetChanged = target != _target;
+            // Set before asking: a held item's interactions read Target as what they are aimed at.
+            _target = target;
             _previous.Clear();
             _previous.AddRange(_available);
             _available.Clear();
@@ -92,10 +95,7 @@ namespace Lotec.StarterKit {
             if (held != null) held.GetAvailableInteractions(this, held: true, _available);
             if (_grabber != null && _grabber.DropInteraction.IsAvailable(this)) _available.Add(_grabber.DropInteraction);
 
-            if (target != _target || !SameInteractions()) {
-                _target = target;
-                Changed?.Invoke(this);
-            }
+            if (targetChanged || !SameInteractions()) Changed?.Invoke(this);
         }
 
         Interactable FindTarget() {

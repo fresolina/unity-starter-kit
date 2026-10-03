@@ -13,13 +13,13 @@ namespace Lotec.StarterKit {
     /// cannot do yet" setting is on, and choosing it shows the hint instead of running.</item>
     /// <item><b>Actions</b> run in order.</item>
     /// </list>
-    /// For a label that depends on state, use two entries with opposite conditions ("Open" when
-    /// closed, "Close" when open).
+    /// On an item that can be picked up, an entry applies both lying in the world and held, unless
+    /// a <see cref="IsHeld"/> condition says which. For a label that depends on state, use two
+    /// entries with opposite conditions ("Open" when closed, "Close" when open).
     /// </summary>
     [Serializable]
     public class InteractionEntry : IInteraction {
         [SerializeField] string _label = "Use";
-        [SerializeField] InteractionUsage _usage = InteractionUsage.WhenTargeted;
         [SerializeReference, TypePicker, Tooltip("All must hold for the entry to be offered at all.")]
         List<IInteractionCondition> _conditions = new();
         [SerializeReference, TypePicker, Tooltip("All must hold for the entry to run. A missing one shows the hint, if any.")]
@@ -30,16 +30,19 @@ namespace Lotec.StarterKit {
 
         public InteractionEntry() { }
 
-        public InteractionEntry(string label, InteractionUsage usage = InteractionUsage.WhenTargeted) {
+        public InteractionEntry(string label) {
             _label = label;
-            _usage = usage;
         }
 
         /// <summary>The interactable this entry belongs to; set when it is collected.</summary>
         public Interactable Owner { get; internal set; }
 
         public string Label { get => _label; set => _label = value; }
-        public InteractionUsage Usage { get => _usage; set => _usage = value; }
+        /// <summary>
+        /// Always: whether an entry applies to its object lying in the world or held is a condition
+        /// (<see cref="IsHeld"/>), not a field. Without one it applies in both.
+        /// </summary>
+        public InteractionUsage Usage => InteractionUsage.Always;
         public string Hint { get => _hint; set => _hint = value; }
         public List<IInteractionCondition> Conditions => _conditions;
         public List<IInteractionCondition> Requirements => _requirements;
