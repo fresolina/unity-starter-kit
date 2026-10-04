@@ -1,27 +1,18 @@
 /*
- * The player HUD: crosshair, interaction prompt and messages.
- * Restyle by adding a style sheet in a UiTheme's Hud Style Sheet: redefine the variables on
- * .lsk-hud, or override any class below. Sizes are in panel pixels at 1920x1080.
+ * The player HUD: crosshair, interaction prompt and messages. Colours are the shared variables of
+ * Common.uss; restyle through a UiTheme style sheet, which can redefine those variables on .lsk-ui
+ * or override any class below. Sizes are in panel pixels at 1920x1080.
  */
 
 .lsk-hud {
-    --hud-text: rgb(242, 243, 246);
-    --hud-dim: rgba(226, 230, 238, 0.62);
-    --hud-panel: rgba(12, 14, 20, 0.8);
-    --hud-panel-border: rgba(255, 255, 255, 0.1);
-    --hud-key: rgba(255, 255, 255, 0.1);
-    --hud-key-border: rgba(255, 255, 255, 0.32);
-    --hud-accent: rgb(108, 182, 255);
-    --hud-thinking: rgb(190, 164, 255);
-
     position: absolute;
     left: 0;
     top: 0;
     right: 0;
     bottom: 0;
-    color: var(--hud-text);
+    color: var(--lsk-text);
     font-size: 26px;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+    text-shadow: 0 1px 3px var(--lsk-text-shadow);
 }
 
 /* Crosshair: a dot that opens into a ring over something to interact with. */
@@ -36,7 +27,7 @@
     border-radius: 12px;
     background-color: rgba(255, 255, 255, 0.85);
     border-width: 0;
-    border-color: var(--hud-accent);
+    border-color: var(--lsk-accent);
     transition-property: width, height, background-color, border-width;
     transition-duration: 0.12s;
     transition-timing-function: ease-out;
@@ -45,7 +36,7 @@
 .lsk-hud__crosshair--target {
     width: 22px;
     height: 22px;
-    background-color: rgba(108, 182, 255, 0.16);
+    background-color: var(--lsk-accent-soft);
     border-width: 2px;
 }
 
@@ -64,10 +55,10 @@
     max-width: 780px;
     padding: 14px 22px 16px 22px;
     align-items: center;
-    background-color: var(--hud-panel);
+    background-color: var(--lsk-panel);
     border-radius: 16px;
     border-width: 1px;
-    border-color: var(--hud-panel-border);
+    border-color: var(--lsk-panel-border);
     opacity: 0;
     translate: 0 10px;
     transition-property: opacity, translate;
@@ -90,7 +81,7 @@
     max-width: 720px;
     margin-top: 2px;
     font-size: 21px;
-    color: var(--hud-dim);
+    color: var(--lsk-text-dim);
     white-space: normal;
     -unity-text-align: middle-center;
 }
@@ -103,7 +94,7 @@
     margin-top: 12px;
     padding-top: 10px;
     border-top-width: 1px;
-    border-color: var(--hud-panel-border);
+    border-color: var(--lsk-panel-border);
     align-self: stretch;
     align-items: center;
 }
@@ -123,11 +114,11 @@
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     text-shadow: 0 0 0 rgba(0, 0, 0, 0);
-    background-color: var(--hud-key);
+    background-color: var(--lsk-key);
     border-radius: 8px;
     border-width: 1px;
     border-bottom-width: 3px;
-    border-color: var(--hud-key-border);
+    border-color: var(--lsk-key-border);
 }
 
 .lsk-hud__label {
@@ -135,7 +126,7 @@
 }
 
 .lsk-hud__action--blocked .lsk-hud__label {
-    color: var(--hud-dim);
+    color: var(--lsk-text-dim);
 }
 
 .lsk-hud__action--blocked .lsk-hud__key {
@@ -155,28 +146,28 @@
     margin: 6px;
     padding: 12px 26px;
     font-size: 25px;
-    color: var(--hud-text);
-    background-color: rgba(108, 182, 255, 0.22);
+    color: var(--lsk-text);
+    background-color: var(--lsk-accent-soft);
     border-width: 1px;
-    border-color: rgba(108, 182, 255, 0.7);
+    border-color: var(--lsk-accent);
     border-radius: 28px;
     transition-property: background-color, scale;
     transition-duration: 0.1s;
 }
 
 .lsk-hud .lsk-hud__button:hover {
-    background-color: rgba(108, 182, 255, 0.38);
+    background-color: var(--lsk-accent-strong);
 }
 
 .lsk-hud .lsk-hud__button:active {
-    background-color: rgba(108, 182, 255, 0.55);
+    background-color: var(--lsk-accent-strong);
     scale: 0.96 0.96;
 }
 
 .lsk-hud .lsk-hud__button--blocked {
-    color: var(--hud-dim);
-    background-color: rgba(255, 255, 255, 0.06);
-    border-color: var(--hud-panel-border);
+    color: var(--lsk-text-dim);
+    background-color: var(--lsk-control);
+    border-color: var(--lsk-panel-border);
 }
 
 /* Messages, above the centre; the newest at the bottom of the stack. */
@@ -193,12 +184,12 @@
     max-width: 960px;
     margin-bottom: 10px;
     padding: 12px 24px 13px 20px;
-    background-color: var(--hud-panel);
+    background-color: var(--lsk-panel);
     border-radius: 12px;
     border-width: 1px;
     border-left-width: 4px;
-    border-color: var(--hud-panel-border);
-    border-left-color: var(--hud-accent);
+    border-color: var(--lsk-panel-border);
+    border-left-color: var(--lsk-message-edge);
     opacity: 0;
     translate: 0 -12px;
     transition-property: opacity, translate;
@@ -220,7 +211,7 @@
 /* A message's tag becomes a class: PlayerMessages.Show(text, 3f, "Thinking") adds --thinking. */
 
 .lsk-hud__message--thinking {
-    border-left-color: var(--hud-thinking);
+    border-left-color: var(--lsk-thinking);
 }
 
 .lsk-hud__message--thinking .lsk-hud__message-text {

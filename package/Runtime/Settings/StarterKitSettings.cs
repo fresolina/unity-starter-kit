@@ -37,7 +37,8 @@ namespace Lotec.StarterKit {
         public static readonly EnumSetting<PlayerModePreference> ControlMode = SettingsRegistry.Register(
             new EnumSetting<PlayerModePreference>("starterkit.controlMode", "Control mode", ControlsCategory,
                 PlayerModePreference.Auto, "Automatic", "Mouse and keyboard", "Point and click", "VR") {
-                Tooltip = "Automatic picks VR when a headset is running, point and click on touch devices, and mouse and keyboard otherwise.",
+                Tooltip = "Automatic picks VR when a headset is running, point and click on touch devices, and mouse and keyboard otherwise. Only the modes this device can use are listed.",
+                OptionAvailable = PlayerModeDetection.CanUse,
             });
 
         public static readonly FloatSetting MouseSensitivity = SettingsRegistry.Register(

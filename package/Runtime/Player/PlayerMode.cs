@@ -44,6 +44,19 @@ namespace Lotec.StarterKit {
         public static bool IsTouchPrimary() =>
             Application.isMobilePlatform || (Touchscreen.current != null && Mouse.current == null);
 
+        /// <summary>
+        /// Whether <paramref name="preference"/> can be played on this device right now: VR while a
+        /// headset runs, mouse and keyboard on a device that is not touch-first and has a keyboard or
+        /// gamepad, point and click with a mouse or touchscreen. The settings menu offers only these,
+        /// so a player cannot switch to a mode they cannot use (and then not switch back).
+        /// </summary>
+        public static bool CanUse(PlayerModePreference preference) => preference switch {
+            PlayerModePreference.VR => IsXrDisplayRunning(),
+            PlayerModePreference.Desktop => !IsTouchPrimary() && (Keyboard.current != null || Gamepad.current != null),
+            PlayerModePreference.PointAndClick => Mouse.current != null || Touchscreen.current != null,
+            _ => true,
+        };
+
         public static PlayerMode Detect(PlayerModePreference preference) =>
             Resolve(preference, IsXrDisplayRunning(), IsTouchPrimary());
 

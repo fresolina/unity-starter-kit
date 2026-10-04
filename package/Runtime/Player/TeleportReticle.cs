@@ -14,7 +14,7 @@ namespace Lotec.StarterKit {
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = CreateMesh(color, radius);
             var renderer = go.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = UiTheme.LineMaterial;
+            renderer.sharedMaterial = KitMaterials.Line;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;

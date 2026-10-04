@@ -77,6 +77,19 @@ namespace Lotec.StarterKit.Tests {
         }
 
         [Test]
+        public void ChoiceOptionsCanBeLimitedToUsableOnes() {
+            var setting = new EnumSetting<Speed>("test.enumAvailable", "Enum", "Test", Speed.Slow) {
+                OptionAvailable = speed => speed != Speed.VeryFast,
+            };
+            IChoiceSetting choice = setting;
+            Assert.That(choice.IsOptionAvailable(0), Is.True);
+            Assert.That(choice.IsOptionAvailable(System.Array.IndexOf(System.Enum.GetValues(typeof(Speed)), Speed.VeryFast)), Is.False);
+
+            var unfiltered = new ChoiceSetting("test.choiceAvailable", "Choice", "Test", 0, "A", "B");
+            Assert.That(((IChoiceSetting)unfiltered).IsOptionAvailable(1), Is.True, "No filter: every option can be picked.");
+        }
+
+        [Test]
         public void ChangingStoreReloadsRegisteredSettings() {
             var setting = SettingsRegistry.Register(new BoolSetting("test.reload", "Reload", "Test", false));
             try {

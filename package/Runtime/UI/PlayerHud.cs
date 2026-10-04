@@ -11,21 +11,20 @@ namespace Lotec.StarterKit {
     /// click shows the actions as buttons to tap. Actions that are offered but not yet possible are
     /// dimmed (<see cref="IExplainedInteraction"/>); what they need is shown as a message once tried.
     /// <para>
-    /// The look is <c>Resources/Lotec.StarterKit/PlayerHud.uss</c>; restyle it through
-    /// <see cref="UiTheme.HudStyleSheet"/>. In VR, where screen overlays are not drawn, the same
-    /// panel renders into a texture on a panel that floats in front of the player, follows the
-    /// head lazily and draws over walls it reaches into.
+    /// The look is <c>Resources/Lotec.StarterKit/Common.uss</c> and <c>PlayerHud.uss</c>; restyle it
+    /// with a <see cref="UiTheme"/> (assigned, or <see cref="UiTheme.Current"/>). In VR, where
+    /// screen overlays are not drawn, the same panel renders into a texture on a panel that floats
+    /// in front of the player, follows the head lazily and draws over walls it reaches into.
     /// </para>
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
     public class PlayerHud : MonoBehaviour {
-        public const string StyleSheetResource = "Lotec.StarterKit/PlayerHud";
         public const string ThemeResource = "Lotec.StarterKit/StarterKitTheme";
 
         [SerializeField] Interactor _interactor;
         [SerializeField, Tooltip("Supplies key labels. Optional.")]
         InteractorInput _input;
-        [SerializeField, Tooltip("Optional; adds its HUD style sheet and font.")]
+        [SerializeField, Tooltip("Skin for this HUD. Empty follows UiTheme.Current.")]
         UiTheme _theme;
         [SerializeField] bool _showCrosshair = true;
         [SerializeField] bool _showDescription = true;
@@ -107,6 +106,8 @@ namespace Lotec.StarterKit {
             PlayerMessages.Cleared += ClearMessages;
             GameplayInput.BlockedChanged += OnBlockedChanged;
             PlayerRigSwitcher.InstanceChanged += BindRigs;
+            UiTheme.CurrentChanged += OnCurrentThemeChanged;
+            ApplyTheme();
             BindRigs(PlayerRigSwitcher.Instance);
             Attach();
             Refresh();
@@ -118,6 +119,7 @@ namespace Lotec.StarterKit {
             PlayerMessages.Cleared -= ClearMessages;
             GameplayInput.BlockedChanged -= OnBlockedChanged;
             PlayerRigSwitcher.InstanceChanged -= BindRigs;
+            UiTheme.CurrentChanged -= OnCurrentThemeChanged;
             BindRigs(null);
             if (_vrSurface != null) _vrSurface.SetActive(false);
         }
@@ -402,11 +404,7 @@ namespace Lotec.StarterKit {
         void Build() {
             _root = new VisualElement { name = "Player HUD", pickingMode = PickingMode.Ignore };
             _root.AddToClassList(Hud);
-            var styleSheet = Resources.Load<StyleSheet>(StyleSheetResource);
-            if (styleSheet != null) _root.styleSheets.Add(styleSheet);
-            else Debug.LogError($"[StarterKit] HUD style sheet '{StyleSheetResource}' is missing from Resources.", this);
-            if (_theme != null && _theme.HudStyleSheet != null) _root.styleSheets.Add(_theme.HudStyleSheet);
-            if (_theme != null && _theme.Font != null) _root.style.unityFontDefinition = FontDefinition.FromFont(_theme.Font);
+            ApplyTheme();
 
             _messageStack = Element(Hud + "__messages", _root);
             _crosshair = Element(Hud + "__crosshair", _root);
@@ -419,6 +417,12 @@ namespace Lotec.StarterKit {
             _buttonRow = Element(Hud + "__buttons", _prompt);
             _buttonRow.pickingMode = PickingMode.Ignore;
             SetDisplayed(_prompt, false);
+        }
+
+        void OnCurrentThemeChanged(UiTheme _) => ApplyTheme();
+
+        void ApplyTheme() {
+            if (_root != null) UiTheme.Apply(_root, _theme != null ? _theme : UiTheme.Current, "Common", "PlayerHud");
         }
 
         /// <summary>A child that never takes pointer input, so the HUD does not swallow taps meant for the world.</summary>

@@ -1,0 +1,38 @@
+/*
+ * Variables shared by the kit's UI Toolkit panels: the HUD and the settings menu. Both put the
+ * class lsk-ui on their root. A skin (a UiTheme's style sheet, added after the kit's sheets)
+ * redefines these on .lsk-ui to recolour everything at once, and may restyle any class.
+ */
+
+.lsk-ui {
+    /* Text */
+    --lsk-text: rgb(242, 243, 246);
+    --lsk-text-dim: rgba(226, 230, 238, 0.62);
+    --lsk-text-shadow: rgba(0, 0, 0, 0.55);
+
+    /* Surfaces */
+    --lsk-backdrop: rgba(4, 6, 10, 0.6);
+    --lsk-panel: rgba(12, 14, 20, 0.8);
+    --lsk-panel-solid: rgb(17, 19, 26);
+    --lsk-panel-border: rgba(255, 255, 255, 0.1);
+    --lsk-row: rgba(255, 255, 255, 0.035);
+    --lsk-row-hover: rgba(255, 255, 255, 0.07);
+    --lsk-divider: rgba(255, 255, 255, 0.1);
+
+    /* Controls */
+    --lsk-control: rgba(255, 255, 255, 0.08);
+    --lsk-control-hover: rgba(255, 255, 255, 0.14);
+    --lsk-control-border: rgba(255, 255, 255, 0.16);
+    --lsk-accent: rgb(108, 182, 255);
+    --lsk-accent-soft: rgba(108, 182, 255, 0.22);
+    --lsk-accent-strong: rgba(108, 182, 255, 0.55);
+    --lsk-on-accent: rgb(10, 16, 26);
+    --lsk-key: rgba(255, 255, 255, 0.1);
+    --lsk-key-border: rgba(255, 255, 255, 0.32);
+
+    /* Messages */
+    --lsk-message-edge: rgb(108, 182, 255);
+    --lsk-thinking: rgb(190, 164, 255);
+
+    color: var(--lsk-text);
+}

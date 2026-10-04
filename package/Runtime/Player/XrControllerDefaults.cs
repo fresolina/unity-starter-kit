@@ -25,7 +25,7 @@ namespace Lotec.StarterKit {
             }
             foreach (XRInteractorLineVisual visual in hand.GetComponentsInChildren<XRInteractorLineVisual>(true)) {
                 if (visual.TryGetComponent(out LineRenderer line) && line.sharedMaterial == null) {
-                    line.sharedMaterial = UiTheme.LineMaterial;
+                    line.sharedMaterial = KitMaterials.Line;
                 }
             }
         }

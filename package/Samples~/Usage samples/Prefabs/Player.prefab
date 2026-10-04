@@ -155,145 +155,6 @@ MonoBehaviour:
   m_OnGroundedChanged:
     m_PersistentCalls:
       m_Calls: []
---- !u!1 &1563791851266469863
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 5945119239287464645}
-  - component: {fileID: 2128369242931405965}
-  - component: {fileID: 2008913647127811618}
-  - component: {fileID: 6325226090053901988}
-  m_Layer: 5
-  m_Name: Settings Menu
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!224 &5945119239287464645
-RectTransform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1563791851266469863}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0, y: 0, z: 0}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 7680752553637270913}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 0}
-  m_AnchorMax: {x: 0, y: 0}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 0, y: 0}
-  m_Pivot: {x: 0, y: 0}
---- !u!223 &2128369242931405965
-Canvas:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1563791851266469863}
-  m_Enabled: 1
-  serializedVersion: 3
-  m_RenderMode: 0
-  m_Camera: {fileID: 0}
-  m_PlaneDistance: 100
-  m_PixelPerfect: 0
-  m_ReceivesEvents: 1
-  m_OverrideSorting: 0
-  m_OverridePixelPerfect: 0
-  m_SortingBucketNormalizedSize: 0
-  m_VertexColorAlwaysGammaSpace: 0
-  m_UseReflectionProbes: 0
-  m_AdditionalShaderChannelsFlag: 0
-  m_UpdateRectTransformForStandalone: 0
-  m_SortingLayerID: 0
-  m_SortingOrder: 0
-  m_TargetDisplay: 0
---- !u!114 &2008913647127811618
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1563791851266469863}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 857dc2e0915722d439ea189cc56a5096, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ModeAwareCanvas
-  _referenceResolution: {x: 1920, y: 1080}
-  _sortingOrder: 100
-  _vrPlacement: 0
-  _vrWidth: 1.4
-  _vrDistance: 1.6
-  _vrHeight: -0.1
-  _vrFollowAngle: 25
-  _vrFollowSpeed: 4
-  _vrInteractive: 1
-  _vrDrawOnTop: 1
---- !u!114 &6325226090053901988
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1563791851266469863}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7f09f26af8d13ae43b99a49f3a4e91fc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.SettingsMenu
-  _title: Settings
-  _theme: {fileID: 0}
-  _toggle:
-    m_UseReference: 0
-    m_Action:
-      m_Name: Toggle Menu
-      m_Type: 1
-      m_ExpectedControlType: 
-      m_Id: 6135e79f-b6a6-45cf-8132-7cd097df424f
-      m_Processors: 
-      m_Interactions: 
-      m_SingletonActionBindings:
-      - m_Name: 
-        m_Id: 2ae8a71f-2199-4094-8c88-72a2e7510b44
-        m_Path: <Keyboard>/escape
-        m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Toggle Menu
-        m_Flags: 0
-      - m_Name: 
-        m_Id: 174ce268-036a-4641-bf04-77f6c7e6ab55
-        m_Path: <Gamepad>/start
-        m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Toggle Menu
-        m_Flags: 0
-      - m_Name: 
-        m_Id: 2cb2e5ae-a41a-44bd-af8d-ad3326096959
-        m_Path: <XRController>{LeftHand}/{MenuButton}
-        m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Toggle Menu
-        m_Flags: 0
-      m_Flags: 0
-      m_Priority: 0
-    m_Reference: {fileID: 0}
-  _pauseWhileOpen: 1
-  _showMenuButton: 1
-  _openWhenCursorFreed: 1
-  _showQuitButton: 1
 --- !u!1 &2116632872549620152
 GameObject:
   m_ObjectHideFlags: 0
@@ -422,6 +283,163 @@ MonoBehaviour:
     m_InputActionReference: {fileID: 0}
     m_ObjectReferenceObject: {fileID: 0}
     m_ManualValue: {x: 0, y: 0}
+--- !u!1 &2788504210348278723
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 865077473836024656}
+  - component: {fileID: 4268373723797758070}
+  - component: {fileID: 8173755915913978892}
+  m_Layer: 5
+  m_Name: Settings Menu
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &865077473836024656
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2788504210348278723}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 7680752553637270913}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4268373723797758070
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2788504210348278723}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 19102, guid: 0000000000000000e000000000000000, type: 0}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.dll::UnityEngine.UIElements.UIDocument
+  m_PanelSettings: {fileID: 0}
+  m_ParentUI: {fileID: 0}
+  sourceAsset: {fileID: 0}
+  m_SortingOrder: 0
+  m_Position: 0
+  m_WorldSpaceSizeMode: 1
+  m_WorldSpaceWidth: 1920
+  m_WorldSpaceHeight: 1080
+  m_PivotReferenceSize: 0
+  m_Pivot: 0
+  m_WorldSpaceCollider: {fileID: 0}
+--- !u!114 &8173755915913978892
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2788504210348278723}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7f09f26af8d13ae43b99a49f3a4e91fc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.SettingsMenu
+  _title: Settings
+  _theme: {fileID: 0}
+  _toggle:
+    m_UseReference: 0
+    m_Action:
+      m_Name: Toggle Menu
+      m_Type: 1
+      m_ExpectedControlType: 
+      m_Id: 559dab0e-57df-4716-9f49-7ba3caf046d1
+      m_Processors: 
+      m_Interactions: 
+      m_SingletonActionBindings:
+      - m_Name: 
+        m_Id: fdc63b4c-6260-4fb6-ba12-34acfc9ec8fa
+        m_Path: <Keyboard>/escape
+        m_Interactions: 
+        m_Processors: 
+        m_Groups: 
+        m_Action: Toggle Menu
+        m_Flags: 0
+      - m_Name: 
+        m_Id: 0597f0ee-29e9-43c2-b53d-55320cf5f359
+        m_Path: <Gamepad>/start
+        m_Interactions: 
+        m_Processors: 
+        m_Groups: 
+        m_Action: Toggle Menu
+        m_Flags: 0
+      - m_Name: 
+        m_Id: 052d5edc-ac85-404f-8164-5865a7181f61
+        m_Path: <XRController>{LeftHand}/{MenuButton}
+        m_Interactions: 
+        m_Processors: 
+        m_Groups: 
+        m_Action: Toggle Menu
+        m_Flags: 0
+      m_Flags: 0
+      m_Priority: 0
+    m_Reference: {fileID: 0}
+  _previousTab:
+    m_UseReference: 0
+    m_Action:
+      m_Name: Previous Tab
+      m_Type: 1
+      m_ExpectedControlType: 
+      m_Id: 0b5a72a1-c84b-4f3e-97fe-7d3634ca1d0a
+      m_Processors: 
+      m_Interactions: 
+      m_SingletonActionBindings:
+      - m_Name: 
+        m_Id: d0628985-964d-4f2a-9c59-e0f4ea443022
+        m_Path: <Gamepad>/leftShoulder
+        m_Interactions: 
+        m_Processors: 
+        m_Groups: 
+        m_Action: Previous Tab
+        m_Flags: 0
+      m_Flags: 0
+      m_Priority: 0
+    m_Reference: {fileID: 0}
+  _nextTab:
+    m_UseReference: 0
+    m_Action:
+      m_Name: Next Tab
+      m_Type: 1
+      m_ExpectedControlType: 
+      m_Id: 7c4620c1-dd4d-4e91-956e-929353884b62
+      m_Processors: 
+      m_Interactions: 
+      m_SingletonActionBindings:
+      - m_Name: 
+        m_Id: 771ee3dd-e6fc-4578-8bc6-0ff5110b20e2
+        m_Path: <Gamepad>/rightShoulder
+        m_Interactions: 
+        m_Processors: 
+        m_Groups: 
+        m_Action: Next Tab
+        m_Flags: 0
+      m_Flags: 0
+      m_Priority: 0
+    m_Reference: {fileID: 0}
+  _pauseWhileOpen: 1
+  _showMenuButton: 1
+  _openWhenCursorFreed: 1
+  _showQuitButton: 1
+  _vrWidth: 1.4
+  _vrDistance: 1.6
+  _vrHeight: -0.1
+  _vrMinDistance: 0.45
 --- !u!1 &3537729326362287234
 GameObject:
   m_ObjectHideFlags: 0
@@ -459,7 +477,7 @@ Transform:
   - {fileID: 2755972950946014998}
   - {fileID: 6245202148082903351}
   - {fileID: 693110900831400935}
-  - {fileID: 5945119239287464645}
+  - {fileID: 865077473836024656}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &4216546108387479494
@@ -2524,6 +2542,8 @@ MonoBehaviour:
   _aimThreshold: 0.7
   _releaseThreshold: 0.25
   _blinkOnTeleport: 1
+  _reticleColor: {r: 0.3, g: 0.8, b: 1, a: 0.9}
+  _reticleRadius: 0.25
 --- !u!1 &6052266700018236983
 GameObject:
   m_ObjectHideFlags: 0

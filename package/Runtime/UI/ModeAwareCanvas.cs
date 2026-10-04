@@ -111,8 +111,8 @@ namespace Lotec.StarterKit {
         }
 
         /// <summary>
-        /// In VR the panel is part of the world and would be cut by any wall or table it reaches
-        /// into, so its graphics draw on top of everything. UI built with <see cref="UiBuilder"/> gets
+        /// into, so its graphics draw on top of everything. Applied whenever the mode changes; call it
+        /// again after adding graphics to the canvas.
         /// the material when it is created; call this after adding graphics any other way.
         /// </summary>
         public void ApplyMaterials() {

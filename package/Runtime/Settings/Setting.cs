@@ -144,10 +144,17 @@ namespace Lotec.StarterKit {
         protected override void Write(ISettingsStore store, string key, float value) => store.SetFloat(key, value);
     }
 
-    /// <summary>A setting the menu shows as a list of options to step through.</summary>
+    /// <summary>A setting the menu shows as a dropdown of options.</summary>
     public interface IChoiceSetting {
         string[] Options { get; }
         int Index { get; set; }
+
+        /// <summary>
+        /// Whether option <paramref name="index"/> can be picked now. The menu leaves the others out
+        /// of the dropdown, except the current value, so a player cannot pick, say, VR without a
+        /// headset.
+        /// </summary>
+        bool IsOptionAvailable(int index);
     }
 
     /// <summary>
@@ -166,6 +173,11 @@ namespace Lotec.StarterKit {
             : this(key, label, category, defaultIndex, () => options) { }
 
         public string[] Options => _options() ?? Array.Empty<string>();
+
+        /// <summary>Which options can be picked now, by index. Null: all of them.</summary>
+        public Func<int, bool> OptionAvailable { get; set; }
+
+        public bool IsOptionAvailable(int index) => OptionAvailable == null || OptionAvailable(index);
 
         public int Index {
             get => Value;
@@ -202,6 +214,12 @@ namespace Lotec.StarterKit {
         }
 
         public string[] Options => _labels;
+
+        /// <summary>Which values can be picked now. Null: all of them.</summary>
+        public Func<TEnum, bool> OptionAvailable { get; set; }
+
+        public bool IsOptionAvailable(int index) =>
+            OptionAvailable == null || index < 0 || index >= s_values.Length || OptionAvailable(s_values[index]);
 
         public int Index {
             get => Math.Max(0, Array.IndexOf(s_values, Value));

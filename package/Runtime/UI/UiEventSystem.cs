@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
+using UnityEngine.UIElements;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 
 namespace Lotec.StarterKit {
@@ -44,6 +45,27 @@ namespace Lotec.StarterKit {
             BaseInputModule on = vr ? xrModule : inputSystemModule;
             if (off != null) off.enabled = false;
             if (on != null) on.enabled = true;
+            ConfigureUiToolkit(eventSystem.gameObject, vr);
+        }
+
+        /// <summary>
+        /// World-space UI Toolkit panels (the VR settings menu) are pressed by XRI's rays: that needs
+        /// XRI's UI Toolkit support switched on, and UI Toolkit not taking input through the event
+        /// system at the same time. On flat screens UI Toolkit goes through the event system again,
+        /// so tap-to-walk can tell a tap on the UI from a tap on the world.
+        /// </summary>
+        static void ConfigureUiToolkit(GameObject host, bool vr) {
+            PanelInputConfiguration configuration = Object.FindAnyObjectByType<PanelInputConfiguration>();
+            if (configuration == null) configuration = host.AddComponent<PanelInputConfiguration>();
+            configuration.panelInputRedirection = vr
+                ? PanelInputConfiguration.PanelInputRedirection.Never
+                : PanelInputConfiguration.PanelInputRedirection.AutoSwitch;
+
+            if (!host.TryGetComponent(out XRUIToolkitManager manager)) {
+                if (!vr) return;
+                manager = host.AddComponent<XRUIToolkitManager>();
+            }
+            manager.enabled = vr;
         }
     }
 }

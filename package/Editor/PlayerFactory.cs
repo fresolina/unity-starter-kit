@@ -266,16 +266,11 @@ namespace Lotec.StarterKit.Editor {
             return hud;
         }
 
-        static GameObject CreateSettingsMenu(Transform parent) {
+        public static GameObject CreateSettingsMenu(Transform parent) {
             GameObject menu = Child("Settings Menu", parent);
             if (parent == null) Undo.RegisterCreatedObjectUndo(menu, "Create Settings Menu");
             menu.layer = LayerMask.NameToLayer("UI");
-            var canvas = menu.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            var modeCanvas = menu.AddComponent<ModeAwareCanvas>();
-            SetField(modeCanvas, "_sortingOrder", 100);
-            SetField(modeCanvas, "_vrWidth", 1.4f);
-            SetField(modeCanvas, "_vrDistance", 1.6f);
+            // UIDocument without panel settings: the menu makes its own, screen and world space.
             menu.AddComponent<SettingsMenu>();
             return menu;
         }
