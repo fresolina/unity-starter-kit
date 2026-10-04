@@ -87,6 +87,8 @@ namespace Lotec.StarterKit {
         GameObject _vrSurface;
         Material _vrMaterial;
         Mesh _vrMesh;
+        MeshRenderer _vrQuad;
+        GameObject _vrLayer;
         bool _vrFollowing;
 
         void Awake() {
@@ -168,6 +170,7 @@ namespace Lotec.StarterKit {
                 if (TryGetHead(out Transform head)) {
                     HeadFollow.Step(_vrSurface.transform, head, _vrDistance, _vrHeight, _vrFollowAngle, _vrFollowSpeed, ref _vrFollowing);
                 }
+                UpdateVrPresentation();
             } else {
                 // Keep portrait or landscape fitting right when the device rotates.
                 float match = ModeAwareCanvas.MatchForOrientation();
@@ -238,7 +241,24 @@ namespace Lotec.StarterKit {
             surfaceRenderer.receiveShadows = false;
             surfaceRenderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
             surfaceRenderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            _vrQuad = surfaceRenderer;
+#if STARTERKIT_COMPOSITION_LAYERS
+            _vrLayer = HudCompositionLayer.Create(_vrSurface.transform, _vrTexture, width, height);
+#endif
             _vrSurface.SetActive(false);
+        }
+
+        /// <summary>
+        /// Shows the HUD texture as a compositor overlay layer when one can be drawn (sharper, and
+        /// smooth at the headset's refresh rate), and on the in-scene quad otherwise.
+        /// </summary>
+        void UpdateVrPresentation() {
+            bool layer = false;
+#if STARTERKIT_COMPOSITION_LAYERS
+            layer = _vrLayer != null && HudCompositionLayer.IsAvailable;
+            if (_vrLayer != null && _vrLayer.activeSelf != layer) _vrLayer.SetActive(layer);
+#endif
+            if (_vrQuad.enabled == layer) _vrQuad.enabled = !layer;
         }
 
         /// <summary>A quad facing along +Z, with white vertex colours for UI/Default to multiply by.</summary>

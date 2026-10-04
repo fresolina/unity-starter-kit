@@ -323,6 +323,16 @@ draws over walls. `Vr Ui Scale` draws everything larger than on a flat screen (1
 since text needs to span about a degree to be read in a headset. `Recenter()` brings it back in
 front at once.
 
+**As a composition layer.** With the XR Composition Layers package
+(`com.unity.xr.compositionlayers`) in the project and OpenXR's **Composition Layers Support**
+feature on (Project Settings > XR Plug-in Management > OpenXR, PC and Android tabs), the HUD's
+texture is shown as a quad overlay layer instead: the headset's compositor draws it over the scene
+at the display's own resolution and refresh rate, so text is sharper and the HUD stays smooth when
+the game renders below the headset's rate. The kit compiles this only when the package is
+installed (`STARTERKIT_COMPOSITION_LAYERS`), and the HUD switches between the layer and its
+in-scene quad every frame depending on whether a compositor is drawing layers, so forced VR in
+the Editor without a headset still shows the quad. The demo has the package and the feature on.
+
 The HUD's and the menu's panel settings are made in code (the HUD at sorting order 10, the menu
 at 100 above it); a `PanelSettings` asset assigned on the `UIDocument` is copied and used instead.
 
