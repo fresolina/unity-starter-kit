@@ -362,6 +362,12 @@ VR (a headset put on mid-game) would get misplaced layers, so the HUD then stays
 quad and logs a warning once; a session that starts in VR is unaffected (see the start-up wait
 under Player).
 
+Another: with domain reload off (as in the demo), the package stops its manager when play ends
+and nothing restarts it before OpenXR's session begins in the next play, so OpenXR never sets up
+its layer provider and every play after the first after a recompile would show quads. The kit
+restarts the stopped manager when play starts (Editor only, `PanelCompositionLayer`); if a
+package update renames what it uses, it logs a warning instead.
+
 The HUD's and the menu's panel settings are made in code (the HUD at sorting order 10, the menu
 at 100 above it); a `PanelSettings` asset assigned on the `UIDocument` is copied and used instead.
 

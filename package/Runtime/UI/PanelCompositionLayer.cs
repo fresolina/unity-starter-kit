@@ -30,6 +30,29 @@ namespace Lotec.StarterKit {
         /// <summary>The camera the package places layers relative to, or null before it has found one.</summary>
         public static Camera PlacementCamera => CompositionLayerManager.mainCameraCache;
 
+#if UNITY_EDITOR
+        /// <summary>
+        /// Works around the package not restarting between play sessions when domain reload is off.
+        /// When play ends its last layer is destroyed and the manager stops itself, setting a static
+        /// flag that only its internal start clears; until then <c>Instance</c> returns null. OpenXR
+        /// creates its layer provider when its session begins, only if <c>Instance</c> is non-null
+        /// then, and never retries, so every play after the first drew no layers. Starting the
+        /// manager here, before XR initialises, gives it the state a fresh domain has.
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void RestartStoppedManager() {
+            const System.Reflection.BindingFlags Flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+            var type = typeof(CompositionLayerManager);
+            var stopped = type.GetField("s_ManagerStopped", Flags);
+            var start = type.GetMethod("StartCompositionLayerManager", Flags);
+            if (stopped == null || start == null) {
+                Debug.LogWarning("[StarterKit] XR Composition Layers changed: cannot restart its manager stopped in the last play session, so with domain reload off layers may only draw on the first play after a recompile.");
+                return;
+            }
+            if ((bool)stopped.GetValue(null)) start.Invoke(null, null);
+        }
+#endif
+
         /// <summary>
         /// A quad overlay of <paramref name="width"/> by <paramref name="height"/> metres under
         /// <paramref name="parent"/>, showing <paramref name="texture"/>, drawn over overlays with a
