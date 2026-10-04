@@ -31,7 +31,8 @@ namespace Lotec.StarterKit {
         PanelSettings _panel;
         float _width;
         float _height;
-        bool _warnedLayerCamera;
+        // What was last logged: 0 nothing since shown, 1 layer, 2 quad.
+        int _loggedPresentation;
 
         // Input (interactive surfaces only).
         readonly VisualElement[] _cursors = new VisualElement[2];
@@ -39,6 +40,10 @@ namespace Lotec.StarterKit {
         bool _hovering;
         Vector2 _lastPosition;
         System.Func<IPanel> _panelLookup;
+        XRRayInteractor _focusedLeft;
+        XRRayInteractor _focusedRight;
+        LayerMask _leftMask;
+        LayerMask _rightMask;
 
         /// <summary>The texture the panel renders into.</summary>
         public RenderTexture Texture => _texture;
@@ -54,7 +59,10 @@ namespace Lotec.StarterKit {
         /// </summary>
         public static VrPanelSurface Create(string name, Transform parent, Vector2Int resolution, float width,
             int drawOrder, bool interactive) {
-            var go = new GameObject(name) { layer = parent != null ? parent.gameObject.layer : 0 };
+            // An interactive surface is on the built-in UI layer, which the rays are limited to while it
+            // is shown; world geometry is not on it.
+            int layer = interactive ? LayerMask.NameToLayer("UI") : parent != null ? parent.gameObject.layer : 0;
+            var go = new GameObject(name) { layer = layer };
             go.SetActive(false);
             go.transform.SetParent(parent, false);
             var surface = go.AddComponent<VrPanelSurface>();
@@ -120,7 +128,40 @@ namespace Lotec.StarterKit {
             if (_panel == panel) _panel = null;
         }
 
-        void OnDisable() => ReleasePointer();
+        void OnEnable() {
+            _loggedPresentation = 0;
+            if (Interactive) FocusRays(true);
+        }
+
+        void OnDisable() {
+            ReleasePointer();
+            if (Interactive) FocusRays(false);
+        }
+
+        /// <summary>
+        /// While an interactive surface is shown (the menu, which holds the player), the controllers'
+        /// rays see only its layer: it draws over everything, so a door or wall between the player
+        /// and the menu must not catch the ray. Their own layer masks come back when it hides.
+        /// </summary>
+        void FocusRays(bool focus) {
+            var rig = PlayerRigSwitcher.Instance != null ? PlayerRigSwitcher.Instance.ActiveRig as XrPlayerRig : null;
+            if (focus) {
+                if (rig == null) return;
+                _focusedLeft = Focus(rig.LeftPointer, ref _leftMask);
+                _focusedRight = Focus(rig.RightPointer, ref _rightMask);
+            } else {
+                if (_focusedLeft != null) _focusedLeft.raycastMask = _leftMask;
+                if (_focusedRight != null) _focusedRight.raycastMask = _rightMask;
+                _focusedLeft = _focusedRight = null;
+            }
+
+            XRRayInteractor Focus(XRRayInteractor ray, ref LayerMask saved) {
+                if (ray == null) return null;
+                saved = ray.raycastMask;
+                ray.raycastMask = 1 << gameObject.layer;
+                return ray;
+            }
+        }
 
         void OnDestroy() {
             if (_panel != null && _panel.targetTexture == _texture) _panel.targetTexture = null;
@@ -144,21 +185,30 @@ namespace Lotec.StarterKit {
         /// </summary>
         void UpdatePresentation() {
             bool layer = false;
+            string reason;
 #if STARTERKIT_COMPOSITION_LAYERS
-            layer = _layer != null && PanelCompositionLayer.IsAvailable;
-            if (layer) {
+            if (_layer == null || !PanelCompositionLayer.IsAvailable) {
+                reason = "no compositor draws layers (OpenXR's Composition Layers Support off, or no headset running)";
+            } else {
                 PlayerRig rig = PlayerRigSwitcher.Instance != null ? PlayerRigSwitcher.Instance.ActiveRig : null;
-                if (!PanelCompositionLayer.PlacesRelativeTo(rig != null ? rig.Camera : null)) {
-                    layer = false;
-                    if (!_warnedLayerCamera) {
-                        _warnedLayerCamera = true;
-                        Debug.LogWarning($"[StarterKit] {name} is drawn in the scene, not as a composition layer: XR Composition Layers cached the flat rig's camera before VR started, and would misplace the layer.", this);
-                    }
-                }
+                layer = PanelCompositionLayer.PlacesRelativeTo(rig != null ? rig.Camera : null);
+                reason = layer ? null : "XR Composition Layers cached the flat rig's camera before VR started and would misplace the layer; start play with the headset running";
             }
             if (_layer != null && _layer.activeSelf != layer) _layer.SetActive(layer);
+#else
+            reason = "the XR Composition Layers package is not installed";
 #endif
             if (_quad.enabled == layer) _quad.enabled = !layer;
+            LogPresentation(layer, reason);
+        }
+
+        /// <summary>Says how the panel is drawn, when that changes and each time it is shown again.</summary>
+        void LogPresentation(bool layer, string reason) {
+            int presentation = layer ? 1 : 2;
+            if (presentation == _loggedPresentation) return;
+            _loggedPresentation = presentation;
+            if (layer) Debug.Log($"[StarterKit] {name}: drawn as a composition layer.", this);
+            else Debug.Log($"[StarterKit] {name}: drawn as a quad in the scene, not a composition layer: {reason}.", this);
         }
 
         // Input

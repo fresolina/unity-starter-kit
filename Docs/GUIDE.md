@@ -273,6 +273,11 @@ UI Mirror"), but only for uGUI canvases.
 The surface moves its collider into the physics world at once when placed (`Physics.SyncTransforms`):
 the menu pauses the game, and while time stands still no physics step would do it.
 
+The menu is drawn over everything, so it can be pressed through everything too. Its collider is on
+the built-in **UI** layer, and while the menu is open both rays only hit that layer: a door or wall
+between the player and the menu does not stop them. Each ray gets its own mask back when the
+menu closes. Keep world geometry off the UI layer.
+
 `ModeAwareCanvas` is still in the kit for a game's own uGUI canvases: a screen overlay on flat
 screens, a world-space panel in VR that is fixed or follows the head, drawn over walls.
 
@@ -347,7 +352,9 @@ the game renders below the headset's rate. The kit compiles this only when the p
 installed (`STARTERKIT_COMPOSITION_LAYERS`), and the panel's `VrPanelSurface` (shared with the
 settings menu) switches between the layer and its in-scene quad every frame depending on whether
 a compositor is drawing layers, so forced VR in the Editor without a headset still shows the
-quad. The demo has the package and the feature on.
+quad. The demo has the package and the feature on. Each surface logs which way it is drawn when
+it is shown and whenever that changes ("[StarterKit] HUD Surface (VR): drawn as a composition
+layer", or "drawn as a quad in the scene, not a composition layer:" and the reason).
 
 One limit of the package: it places layers relative to the first camera it found as `Camera.main`
 and never looks again while that camera exists. A session that starts flat and only later goes to

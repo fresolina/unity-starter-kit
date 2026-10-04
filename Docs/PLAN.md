@@ -85,7 +85,8 @@ Decisions worth keeping in mind:
   quad overlay when the XR Composition Layers package and OpenXR's layer support are present
   (sharp, and at the headset's refresh rate), and otherwise an in-scene quad with an on-top
   material. The menu has the higher draw order in both, so it covers the HUD. The menu is pressed
-  by XRI's rays through a solid collider on its surface; the surface turns ray hits and the
+  by XRI's rays through a solid collider on its surface (on the UI layer, with the rays limited to
+  that layer while it is open, so walls in front do not block them); the surface turns ray hits and the
   trigger into pointer events on the panel (as from a mouse) and draws a cursor dot inside it,
   since a layer covers anything drawn in the scene. XR Composition Layers' own interactive UI is
   for uGUI canvases only. The kit still configures XRI for world-space UI Toolkit in VR
