@@ -58,6 +58,14 @@ See the [developer guide](../Docs/GUIDE.md) for how to change each part.
   the Package Manager window. Unity ignores a folder whose name ends in `~`, so nothing here is
   compiled as part of the package.
 
+## Third-party fonts
+
+The UI skins in `Runtime/Resources/Lotec.StarterKit/Skins/Fonts` use fonts licensed under the SIL
+Open Font License 1.1, each with its `OFL.txt`: Alegreya (The Alegreya Project Authors), Cinzel
+(The Cinzel Project Authors), Libre Caslon Text (The Libre Caslon Text Project Authors) and IM FELL
+English SC (Igino Marini). Keep the licence files with the fonts when shipping a game that uses the
+skins.
+
 ## Development
 
 The demo project in `project-demo/` consumes this package through a `file:` reference, so an edit

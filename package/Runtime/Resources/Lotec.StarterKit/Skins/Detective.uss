@@ -1,10 +1,12 @@
 /*
  * Detective skin, London in the 1880s: cream writing paper and black ink, oxblood and brass,
- * square ruled frames, case-note thoughts. Pair it with an old typeface (the UiTheme's Font), such
- * as a Caslon or typewriter face, for the full effect.
+ * square ruled frames, case-note thoughts. Text in Libre Caslon Text, the classic English book
+ * face; titles in IM Fell English SC, old-print small caps. Both SIL Open Font Licence, in Fonts/
+ * with their licence files.
  */
 
 .lsk-ui {
+    -unity-font-definition: url("Fonts/LibreCaslonText/LibreCaslonText.ttf");
     --lsk-text: rgb(34, 27, 21);
     --lsk-text-dim: rgba(52, 40, 30, 0.68);
     --lsk-text-shadow: rgba(0, 0, 0, 0);
@@ -42,8 +44,8 @@
 
 .lsk-hud__name,
 .lsk-menu__title {
-    letter-spacing: 5px;
-    -unity-font-style: bold;
+    -unity-font-definition: url("Fonts/IMFellEnglishSC/IMFellEnglishSC.ttf");
+    letter-spacing: 4px;
 }
 
 .lsk-menu__title {

@@ -284,13 +284,19 @@ Two skins come with the kit, in `Resources/Lotec.StarterKit/Skins` (`FantasyThem
 `DetectiveTheme`, each with its `.uss`):
 
 - **Fantasy**: dark carved wood, parchment text, gold frames and a glowing gold title, wax-seal key
-  caps, arcane violet thoughts.
+  caps, arcane violet thoughts. Text in Alegreya, a calligraphic storybook serif; titles in
+  Cinzel, Roman inscription capitals.
 - **London detective** (1880s): cream writing paper and black ink, oxblood and brass, square ruled
-  frames, ledger-ruled menu rows, case-note thoughts in oxblood italics.
+  frames, ledger-ruled menu rows, case-note thoughts in oxblood italics. Text in Libre Caslon
+  Text; titles in IM Fell English SC, old-print small caps.
 
-Neither sets a font, because the kit ships none; a storybook serif suits Fantasy, an old Caslon
-or typewriter face suits the detective. Put it in the theme's `Font`. The sample's Graphics tab
-has an *Interface skin* setting that switches between them live.
+The skins set their fonts in USS (`-unity-font-definition: url("Fonts/...ttf")`): one on `.lsk-ui`
+for all text, and one on the title classes (`lsk-menu__title`, `lsk-hud__name`). The fonts are in
+`Skins/Fonts`, unmodified from Google Fonts, each with its SIL Open Font Licence file (`OFL.txt`),
+which must stay with the font when a game ships it. Alegreya, Cinzel and Libre Caslon are variable
+fonts; Unity uses their regular weight and synthesises bold and italic. A theme's `Font` field,
+when set, overrides the text font. The sample's Graphics tab has an *Interface skin* setting that
+switches between the skins live.
 
 ### HUD
 

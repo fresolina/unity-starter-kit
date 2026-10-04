@@ -1,9 +1,11 @@
 /*
  * Fantasy skin: dark carved wood, parchment text and gold trim, wax-seal key caps, arcane violet
- * thoughts. Pair it with a storybook serif font (the UiTheme's Font) for the full effect.
+ * thoughts. Text in Alegreya, a calligraphic storybook serif; titles in Cinzel, Roman inscription
+ * capitals. Both SIL Open Font Licence, in Fonts/ with their licence files.
  */
 
 .lsk-ui {
+    -unity-font-definition: url("Fonts/Alegreya/Alegreya.ttf");
     --lsk-text: rgb(241, 228, 198);
     --lsk-text-dim: rgba(222, 204, 165, 0.7);
     --lsk-text-shadow: rgba(20, 10, 0, 0.8);
@@ -45,6 +47,7 @@
 
 .lsk-hud__name,
 .lsk-menu__title {
+    -unity-font-definition: url("Fonts/Cinzel/Cinzel.ttf");
     color: rgb(240, 202, 120);
     letter-spacing: 3px;
     text-shadow: 0 0 8px rgba(222, 178, 88, 0.45);
