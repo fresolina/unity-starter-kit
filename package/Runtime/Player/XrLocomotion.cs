@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR.Interaction.Toolkit.Inputs.Readers;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.Interactors.Visuals;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
@@ -49,6 +50,10 @@ namespace Lotec.StarterKit {
         float _releaseThreshold = 0.25f;
         [SerializeField, Tooltip("Blink to black around a teleport, when a ScreenFader is in the scene. Easier on the stomach. Uses the provider's Delay Time to fade out.")]
         bool _blinkOnTeleport = true;
+        [SerializeField, Tooltip("Colour of the marker where the teleport lands. Used when the teleport ray's line visual has no reticle of its own.")]
+        Color _reticleColor = new(0.3f, 0.8f, 1f, 0.9f);
+        [SerializeField, Min(0.05f), Tooltip("Radius of the landing marker in metres.")]
+        float _reticleRadius = 0.25f;
 
         XrPlayerRig _rig;
         bool _aiming;
@@ -82,6 +87,10 @@ namespace Lotec.StarterKit {
                 // Select while held and on a target: the ray appears with the press, so it only
                 // hovers the floor a frame later, after a press-triggered select would have passed.
                 _teleportRay.selectActionTrigger = XRBaseInputInteractor.InputTriggerType.State;
+                // A landing marker, unless one was assigned on the line visual.
+                if (_teleportRay.TryGetComponent(out XRInteractorLineVisual visual) && visual.reticle == null) {
+                    visual.AttachCustomReticle(TeleportReticle.Create("Teleport Reticle", _teleportRay.transform, _reticleColor, _reticleRadius));
+                }
                 _teleportRay.gameObject.SetActive(false);
             }
         }

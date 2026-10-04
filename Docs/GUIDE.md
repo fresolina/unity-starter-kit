@@ -162,6 +162,12 @@ list but cannot be landed on. Scenes loaded later are added when they load; call
 building level geometry at run time. Arc speed and colours are on the Teleport Interactor and its
 line visual.
 
+A **reticle** marks where the teleport lands: a ring with a faint filled centre, lying flat on the
+surface, shown by XRI's line visual while the target is valid. `XrLocomotion` builds it in code
+(`Reticle Color`, `Reticle Radius`), so it needs no assets. To use your own, assign a prefab or
+object as the Teleport Interactor line visual's `Reticle`; the kit's is then not made. XRI turns
+it so its up follows the surface: model it flat in its XZ plane.
+
 Game code still uses `PlayerRig` only; `Teleport`, `PlaceHead` and `MoveHeadTo` move the XR Origin
 directly through its own helpers, without the providers, so cutscenes are exact.
 
