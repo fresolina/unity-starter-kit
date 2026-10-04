@@ -186,29 +186,45 @@ namespace Lotec.StarterKit {
         void UpdatePresentation() {
             bool layer = false;
             string reason;
+            PlayerRig rig = PlayerRigSwitcher.Instance != null ? PlayerRigSwitcher.Instance.ActiveRig : null;
+            Camera rigCamera = rig != null ? rig.Camera : null;
+            Camera layerCamera = null;
 #if STARTERKIT_COMPOSITION_LAYERS
+            layerCamera = PanelCompositionLayer.PlacementCamera;
             if (_layer == null || !PanelCompositionLayer.IsAvailable) {
                 reason = "no compositor draws layers (OpenXR's Composition Layers Support off, or no headset running)";
             } else {
-                PlayerRig rig = PlayerRigSwitcher.Instance != null ? PlayerRigSwitcher.Instance.ActiveRig : null;
-                layer = PanelCompositionLayer.PlacesRelativeTo(rig != null ? rig.Camera : null);
-                reason = layer ? null : "XR Composition Layers cached the flat rig's camera before VR started and would misplace the layer; start play with the headset running";
+                layer = PanelCompositionLayer.PlacesRelativeTo(rigCamera);
+                reason = layer ? null : "XR Composition Layers places layers relative to another camera than the VR rig's and would misplace the layer; start play with the headset running";
             }
             if (_layer != null && _layer.activeSelf != layer) _layer.SetActive(layer);
 #else
             reason = "the XR Composition Layers package is not installed";
 #endif
             if (_quad.enabled == layer) _quad.enabled = !layer;
-            LogPresentation(layer, reason);
+            LogPresentation(layer, reason, rigCamera, layerCamera);
         }
 
-        /// <summary>Says how the panel is drawn, when that changes and each time it is shown again.</summary>
-        void LogPresentation(bool layer, string reason) {
-            int presentation = layer ? 1 : 2;
+        /// <summary>
+        /// Says how the panel is drawn and relative to which cameras, when either changes and each
+        /// time it is shown again.
+        /// </summary>
+        void LogPresentation(bool layer, string reason, Camera rigCamera, Camera layerCamera) {
+            int presentation = System.HashCode.Combine(layer, rigCamera, layerCamera, reason);
             if (presentation == _loggedPresentation) return;
             _loggedPresentation = presentation;
-            if (layer) Debug.Log($"[StarterKit] {name}: drawn as a composition layer.", this);
-            else Debug.Log($"[StarterKit] {name}: drawn as a quad in the scene, not a composition layer: {reason}.", this);
+            string cameras = $"rig camera {PathOf(rigCamera)} (frame {Time.frameCount}, {Time.realtimeSinceStartup:0.0} s); "
+                + $"layers placed relative to {PathOf(layerCamera)}";
+            if (layer) Debug.Log($"[StarterKit] {name}: drawn as a composition layer. {cameras}.", this);
+            else Debug.Log($"[StarterKit] {name}: drawn as a quad in the scene, not a composition layer: {reason}. {cameras}.", this);
+        }
+
+        static string PathOf(Component component) {
+            if (component == null) return "none";
+            string path = component.name;
+            for (Transform t = component.transform.parent; t != null; t = t.parent) path = t.name + "/" + path;
+            string state = component.gameObject.activeInHierarchy ? "" : ", inactive";
+            return $"'{path}' (#{component.GetEntityId()}{state})";
         }
 
         // Input

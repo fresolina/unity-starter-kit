@@ -354,7 +354,7 @@ settings menu) switches between the layer and its in-scene quad every frame depe
 a compositor is drawing layers, so forced VR in the Editor without a headset still shows the
 quad. The demo has the package and the feature on. Each surface logs which way it is drawn when
 it is shown and whenever that changes ("[StarterKit] HUD Surface (VR): drawn as a composition
-layer", or "drawn as a quad in the scene, not a composition layer:" and the reason).
+layer", or "drawn as a quad in the scene, not a composition layer:" and the reason), with the VR rig's camera and the camera the package places layers relative to; the layer is used only when they are the same.
 
 One limit of the package: it places layers relative to the first camera it found as `Camera.main`
 and never looks again while that camera exists. A session that starts flat and only later goes to

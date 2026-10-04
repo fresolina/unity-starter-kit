@@ -27,6 +27,9 @@ namespace Lotec.StarterKit {
         /// </summary>
         public static bool PlacesRelativeTo(Camera camera) => camera != null && CompositionLayerManager.mainCameraCache == camera;
 
+        /// <summary>The camera the package places layers relative to, or null before it has found one.</summary>
+        public static Camera PlacementCamera => CompositionLayerManager.mainCameraCache;
+
         /// <summary>
         /// A quad overlay of <paramref name="width"/> by <paramref name="height"/> metres under
         /// <paramref name="parent"/>, showing <paramref name="texture"/>, drawn over overlays with a
