@@ -193,7 +193,8 @@ namespace Lotec.StarterKit.Editor {
         static void AddPointer(GameObject controller) {
             var ray = controller.AddComponent<XRRayInteractor>();
             ray.lineType = XRRayInteractor.LineType.StraightLine;
-            ray.maxRaycastDistance = 10f;
+            // XrPlayerRig keeps this equal to the Interactor's reach at run time.
+            ray.maxRaycastDistance = 3f;
             ray.enableUIInteraction = true;
             ray.useForceGrab = true;
             ray.manipulateAttachTransform = false;

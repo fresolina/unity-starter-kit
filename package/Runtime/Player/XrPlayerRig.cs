@@ -31,6 +31,7 @@ namespace Lotec.StarterKit {
         Camera _camera;
         XRRayInteractor _leftPointer;
         XRRayInteractor _rightPointer;
+        Interactor _interactor;
 
         public XROrigin XrOrigin => _xrOrigin != null ? _xrOrigin : _xrOrigin = GetComponent<XROrigin>();
         public override Camera Camera => _camera != null ? _camera : _camera = XrOrigin.Camera;
@@ -89,6 +90,22 @@ namespace Lotec.StarterKit {
             XrControllerDefaults.Apply(_rightHand, left: false);
             _leftPointer = PointerOf(_leftHand);
             _rightPointer = PointerOf(_rightHand);
+            _interactor = GetComponentInParent<Interactor>(true);
+            SyncReach();
+        }
+
+        // The Interactor's reach can change at run time.
+        void Update() => SyncReach();
+
+        /// <summary>
+        /// Keeps the pointer rays as long as the <see cref="Interactor"/>'s reach, so the line ends
+        /// where interacting ends and the grip cannot grab anything further away.
+        /// </summary>
+        void SyncReach() {
+            if (_interactor == null) return;
+            float reach = _interactor.Reach;
+            if (_leftPointer != null && !Mathf.Approximately(_leftPointer.maxRaycastDistance, reach)) _leftPointer.maxRaycastDistance = reach;
+            if (_rightPointer != null && !Mathf.Approximately(_rightPointer.maxRaycastDistance, reach)) _rightPointer.maxRaycastDistance = reach;
         }
 
         public override bool Supports(PlayerMode mode) => mode == PlayerMode.VR;

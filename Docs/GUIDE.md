@@ -123,7 +123,10 @@ tracks but no controller exists for the Input System, so nothing moves, turns or
 
 - it **points**: the line stops at what it hits, blue on something XRI can grab. The kit's
   `Interactor` aims along the pointing hand's ray (a player setting), so the HUD names what it
-  points at and the trigger runs its first action, as on desktop;
+  points at and the trigger runs its first action, as on desktop. The ray is as long as the
+  `Interactor`'s `Reach` (3 m), kept in step by `XrPlayerRig` even when the reach changes at run
+  time, so the line ends where interacting ends and nothing further away can be grabbed or
+  clicked;
 - it **presses menus**: in VR the event system switches to XRI's `XRUIInputModule`, and
   world-space canvases get XRI's `TrackedDeviceGraphicRaycaster`. While the ray is on a menu the
   trigger clicks the menu and nothing in the world counts as aimed at;
