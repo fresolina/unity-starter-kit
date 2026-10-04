@@ -200,7 +200,8 @@ over the world so walls never cut it; untick `Vr Draw On Top` to depth-test it i
   the keyboard; the gamepad's buttons; Trigger, A, B, X in VR). In point and click the
   interactions are round buttons to tap instead;
 - actions that are offered but not possible yet (an entry with a requirement and a hint, while the
-  "show unavailable actions" setting is on) are dimmed, with the hint beside them in amber;
+  "show unavailable actions" setting is on) are dimmed. Their hint is not repeated on the card: it
+  appears as a message once the player tries the action;
 - `PlayerMessages.Show(text, seconds, tag)` from anywhere puts a card above the centre that fades
   in and out. Up to three stack (`Max Messages`), the oldest leaving first; showing the same text
   again keeps the card up longer instead of stacking a copy. The tag becomes a style class:
@@ -210,7 +211,7 @@ over the world so walls never cut it; untick `Vr Draw On Top` to depth-test it i
 `Runtime/Resources/Lotec.StarterKit/PlayerHud.uss`; don't edit it in the package, put a style
 sheet of your own in the theme's `Hud Style Sheet`, which is added after it. Colours are variables
 on `.lsk-hud` (`--hud-accent`, `--hud-panel`, `--hud-text`, `--hud-dim`, `--hud-key`,
-`--hud-thinking`, `--hud-missing`), so recolouring is one rule:
+`--hud-thinking`), so recolouring is one rule:
 
 ```css
 .lsk-hud { --hud-accent: rgb(255, 170, 60); --hud-panel: rgba(30, 20, 10, 0.85); }
@@ -236,7 +237,7 @@ An object becomes interactive with an `Interactable` (name, description) and one
 `Interaction` components on the same object, and a collider on a child. Write an interaction by
 subclassing `Interaction`. An interaction that should be offered before it can work also
 implements `IExplainedInteraction.GetMissing`, returning what the player still needs (or null);
-the HUD then shows it dimmed with that text.
+the HUD then shows it dimmed, and the interaction shows that text when tried.
 
 **Build props as a logic root with a `Model` child**, so the 3D model can be replaced by another
 prefab without touching the scripts:
@@ -325,9 +326,8 @@ public class SetDoorOpen : ComponentAction<Door> {
   - **conditions** — whether the entry exists right now (the stove is not lit yet);
   - **requirements** and a **hint** — whether it works (a lit candle in hand). With a requirement
     missing, an entry with a hint is still offered while the player's *Show actions you cannot do
-    yet* setting (Gameplay tab, on by default) is on, dimmed in the HUD with the hint beside it, and
-    choosing it shows the hint as a message; without a hint, or with the setting off, it stays
-    hidden until it would work;
+    yet* setting (Gameplay tab, on by default) is on, dimmed in the HUD, and choosing it shows the
+    hint as a message; without a hint, or with the setting off, it stays hidden until it would work;
   - **actions**, run in order.
 
   A label that depends on state is two entries with opposite conditions ("Open" when closed,

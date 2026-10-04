@@ -15,7 +15,7 @@ namespace Lotec.StarterKit {
 
     /// <summary>
     /// An interaction that can be offered before it is possible, so the player learns what it
-    /// needs. The HUD shows it dimmed, with the reason.
+    /// needs. The HUD shows it dimmed; the reason is for the message shown when the player tries it.
     /// </summary>
     public interface IExplainedInteraction : IInteraction {
         /// <summary>What is missing before the action can run ("Needs a key"), or null when it can run now.</summary>

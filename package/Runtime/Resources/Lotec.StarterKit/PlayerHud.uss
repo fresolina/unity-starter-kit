@@ -13,7 +13,6 @@
     --hud-key-border: rgba(255, 255, 255, 0.32);
     --hud-accent: rgb(108, 182, 255);
     --hud-thinking: rgb(190, 164, 255);
-    --hud-missing: rgb(255, 198, 104);
 
     position: absolute;
     left: 0;
@@ -133,13 +132,6 @@
 
 .lsk-hud__label {
     font-size: 25px;
-}
-
-.lsk-hud__missing {
-    margin-left: 10px;
-    font-size: 19px;
-    color: var(--hud-missing);
-    -unity-font-style: italic;
 }
 
 .lsk-hud__action--blocked .lsk-hud__label {

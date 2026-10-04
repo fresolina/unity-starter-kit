@@ -9,7 +9,7 @@ namespace Lotec.StarterKit {
     /// something interactive, a card naming what the player aims at with each action and the key
     /// that triggers it, and <see cref="PlayerMessages"/> as fading cards above the centre. Point and
     /// click shows the actions as buttons to tap. Actions that are offered but not yet possible are
-    /// dimmed with what they need (<see cref="IExplainedInteraction"/>).
+    /// dimmed (<see cref="IExplainedInteraction"/>); what they need is shown as a message once tried.
     /// <para>
     /// The look is <c>Resources/Lotec.StarterKit/PlayerHud.uss</c>; restyle it through
     /// <see cref="UiTheme.HudStyleSheet"/>. In VR, where screen overlays are not drawn, the same
@@ -56,7 +56,6 @@ namespace Lotec.StarterKit {
             public VisualElement Root;
             public Label Key;
             public Label Label;
-            public Label Missing;
             public Button Button;
         }
 
@@ -313,10 +312,8 @@ namespace Lotec.StarterKit {
                 row.Key.text = key;
                 SetDisplayed(row.Key, !string.IsNullOrEmpty(key));
                 row.Label.text = available[i].DisplayName;
-                string missing = GetMissing(available[i]);
-                row.Missing.text = missing;
-                SetDisplayed(row.Missing, !string.IsNullOrEmpty(missing));
-                row.Root.EnableInClassList(Hud + "__action--blocked", missing != null);
+                bool blocked = IsBlocked(available[i]);
+                row.Root.EnableInClassList(Hud + "__action--blocked", blocked);
             }
         }
 
@@ -328,20 +325,19 @@ namespace Lotec.StarterKit {
                 SetDisplayed(button.Root, used);
                 if (!used) continue;
                 button.Button.text = available[i].DisplayName;
-                string missing = GetMissing(available[i]);
-                button.Button.EnableInClassList(Hud + "__button--blocked", missing != null);
-                button.Button.tooltip = missing;
+                bool blocked = IsBlocked(available[i]);
+                button.Button.EnableInClassList(Hud + "__button--blocked", blocked);
             }
         }
 
-        string GetMissing(IInteraction interaction) =>
-            interaction is IExplainedInteraction explained ? explained.GetMissing(_interactor) : null;
+        // The hint itself is not shown here: it appears as a message once the player tries the action.
+        bool IsBlocked(IInteraction interaction) =>
+            interaction is IExplainedInteraction explained && explained.GetMissing(_interactor) != null;
 
         ActionRow CreateRow() {
             var row = new ActionRow { Root = Element(Hud + "__action", _actions) };
             row.Key = Text(Hud + "__key", row.Root);
             row.Label = Text(Hud + "__label", row.Root);
-            row.Missing = Text(Hud + "__missing", row.Root);
             return row;
         }
 
