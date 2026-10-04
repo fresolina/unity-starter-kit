@@ -75,6 +75,11 @@ only while a headset runs). To try VR in the Editor without one, call
 `PlayerRigSwitcher.Instance.ForceMode(PlayerMode.VR)`: the VR rig then runs without a headset,
 which is enough to check UI placement.
 
+At start the switcher activates no rig while a headset is still starting (an XR display exists
+but is not running yet, which takes seconds over Link), up to `Xr Start Wait` (3 s), instead of
+starting flat and switching to VR a moment later. That avoids a flash of the flat view, and keeps
+packages that remember the first camera they see, such as XR Composition Layers, on the VR one.
+
 **From game code** use `PlayerRigSwitcher.Instance.ActiveRig` (a `PlayerRig`) and nothing more
 specific, so the code works in every mode and with any VR rig:
 
@@ -332,6 +337,12 @@ the game renders below the headset's rate. The kit compiles this only when the p
 installed (`STARTERKIT_COMPOSITION_LAYERS`), and the HUD switches between the layer and its
 in-scene quad every frame depending on whether a compositor is drawing layers, so forced VR in
 the Editor without a headset still shows the quad. The demo has the package and the feature on.
+
+One limit of the package: it places layers relative to the first camera it found as `Camera.main`
+and never looks again while that camera exists. A session that starts flat and only later goes to
+VR (a headset put on mid-game) would get misplaced layers, so the HUD then stays on its in-scene
+quad and logs a warning once; a session that starts in VR is unaffected (see the start-up wait
+under Player).
 
 The HUD's and the menu's panel settings are made in code (the HUD at sorting order 10, the menu
 at 100 above it); a `PanelSettings` asset assigned on the `UIDocument` is copied and used instead.

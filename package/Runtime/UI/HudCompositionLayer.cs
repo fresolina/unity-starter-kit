@@ -19,6 +19,15 @@ namespace Lotec.StarterKit {
         public static bool IsAvailable => CompositionLayerManager.Instance != null && CompositionLayerManager.Instance.LayerProvider != null;
 
         /// <summary>
+        /// Whether layers are placed relative to <paramref name="camera"/>. The package converts layer
+        /// poses relative to the first camera it found as <c>Camera.main</c> and never looks again
+        /// while that camera exists, so after a switch from the flat rig to VR it still measures from
+        /// the flat camera and puts layers in the wrong place. The rig switcher waits for a starting
+        /// headset so this does not happen at start-up; a headset put on mid-game still causes it.
+        /// </summary>
+        public static bool PlacesRelativeTo(Camera camera) => camera != null && CompositionLayerManager.mainCameraCache == camera;
+
+        /// <summary>
         /// A quad overlay of <paramref name="width"/> by <paramref name="height"/> metres under
         /// <paramref name="parent"/>, showing <paramref name="texture"/>. Starts inactive.
         /// </summary>

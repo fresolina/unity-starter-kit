@@ -89,6 +89,7 @@ namespace Lotec.StarterKit {
         Mesh _vrMesh;
         MeshRenderer _vrQuad;
         GameObject _vrLayer;
+        bool _warnedLayerCamera;
         bool _vrFollowing;
 
         void Awake() {
@@ -256,6 +257,16 @@ namespace Lotec.StarterKit {
             bool layer = false;
 #if STARTERKIT_COMPOSITION_LAYERS
             layer = _vrLayer != null && HudCompositionLayer.IsAvailable;
+            if (layer) {
+                PlayerRig rig = _rigs != null ? _rigs.ActiveRig : null;
+                if (!HudCompositionLayer.PlacesRelativeTo(rig != null ? rig.Camera : null)) {
+                    layer = false;
+                    if (!_warnedLayerCamera) {
+                        _warnedLayerCamera = true;
+                        Debug.LogWarning("[StarterKit] The VR HUD is drawn in the scene, not as a composition layer: XR Composition Layers cached the flat rig's camera before VR started, and would misplace the layer.", this);
+                    }
+                }
+            }
             if (_vrLayer != null && _vrLayer.activeSelf != layer) _vrLayer.SetActive(layer);
 #endif
             if (_vrQuad.enabled == layer) _vrQuad.enabled = !layer;

@@ -38,6 +38,15 @@ namespace Lotec.StarterKit {
         }
 
         /// <summary>
+        /// Whether an XR display exists but is not running: at start-up, the headset is still
+        /// starting (seconds, over Link). Later it also means XR has stopped, so only ask at start-up.
+        /// </summary>
+        public static bool IsXrDisplayStarting() {
+            SubsystemManager.GetSubsystems(s_displays);
+            return s_displays.Count > 0 && !IsXrDisplayRunning();
+        }
+
+        /// <summary>
         /// Whether touch is the main way of pointing: a phone or tablet, including a mobile browser,
         /// or any device with a touchscreen and no mouse.
         /// </summary>

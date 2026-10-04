@@ -14,11 +14,14 @@ namespace Lotec.StarterKit {
         PlayerRig[] _rigs;
         [SerializeField, Tooltip("Seconds between checks for a headset being connected or removed.")]
         float _xrPollInterval = 0.5f;
+        [SerializeField, Tooltip("At start, seconds to wait for a headset that is still starting before choosing a rig. Starting flat and switching to VR a moment later would show the flat view first, and some packages cache the camera they see first (XR Composition Layers).")]
+        float _xrStartWait = 3f;
 
         PlayerRig _activeRig;
         PlayerMode? _forcedMode;
         float _nextPoll;
         bool _lastXrRunning;
+        float _waitForXrUntil = -1f;
 
         /// <summary>The switcher in the scene; the player is expected to be unique.</summary>
         public static PlayerRigSwitcher Instance { get; private set; }
@@ -61,7 +64,14 @@ namespace Lotec.StarterKit {
                 if (rig != null) rig.gameObject.SetActive(false);
             }
             _lastXrRunning = PlayerModeDetection.IsXrDisplayRunning();
-            Refresh();
+            if (!_lastXrRunning && _xrStartWait > 0f && PlayerModeDetection.IsXrDisplayStarting()) {
+                // No rig until the headset is up (or the wait runs out); see Update.
+                // Real time: unscaled time jumps between Awake and the first frames of play mode.
+                _waitForXrUntil = Time.realtimeSinceStartup + _xrStartWait;
+                Debug.Log("[Player] Waiting for the XR display to start.");
+            } else {
+                Refresh();
+            }
             InstanceChanged?.Invoke(this);
         }
 
@@ -80,6 +90,13 @@ namespace Lotec.StarterKit {
         }
 
         void Update() {
+            if (_waitForXrUntil >= 0f) {
+                _lastXrRunning = PlayerModeDetection.IsXrDisplayRunning();
+                if (!_lastXrRunning && Time.realtimeSinceStartup < _waitForXrUntil) return;
+                Debug.Log(_lastXrRunning ? "[Player] XR display started." : "[Player] The XR display did not start; going on without it.");
+                Refresh();
+                return;
+            }
             if (Time.unscaledTime < _nextPoll) return;
             _nextPoll = Time.unscaledTime + _xrPollInterval;
             bool running = PlayerModeDetection.IsXrDisplayRunning();
@@ -102,6 +119,8 @@ namespace Lotec.StarterKit {
 
         /// <summary>Re-evaluates the mode and switches rig if it changed.</summary>
         public void Refresh() {
+            // Choosing a rig ends any start-up wait for the headset.
+            _waitForXrUntil = -1f;
             PlayerMode mode = _forcedMode ?? PlayerModeDetection.Resolve(StarterKitSettings.ControlMode.Value,
                 _lastXrRunning, PlayerModeDetection.IsTouchPrimary());
             SetMode(mode);
