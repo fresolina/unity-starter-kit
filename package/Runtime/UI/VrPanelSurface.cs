@@ -210,6 +210,9 @@ namespace Lotec.StarterKit {
         /// time it is shown again.
         /// </summary>
         void LogPresentation(bool layer, string reason, Camera rigCamera, Camera layerCamera) {
+            // XR shuts down before the last frames of play run, so the fall back to the quad then is
+            // expected and not worth a line.
+            if (IsQuitting) return;
             int presentation = System.HashCode.Combine(layer, rigCamera, layerCamera, reason);
             if (presentation == _loggedPresentation) return;
             _loggedPresentation = presentation;
@@ -217,6 +220,31 @@ namespace Lotec.StarterKit {
                 + $"layers placed relative to {PathOf(layerCamera)}";
             if (layer) Debug.Log($"[StarterKit] {name}: drawn as a composition layer. {cameras}.", this);
             else Debug.Log($"[StarterKit] {name}: drawn as a quad in the scene, not a composition layer: {reason}. {cameras}.", this);
+        }
+
+        static bool s_quitting;
+
+        // With domain reload disabled, statics outlive a play session.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetQuitting() {
+            s_quitting = false;
+            Application.quitting -= OnQuitting;
+            Application.quitting += OnQuitting;
+        }
+
+        static void OnQuitting() => s_quitting = true;
+
+        /// <summary>
+        /// Whether the game is ending: quitting, or in the Editor leaving play mode, where XR
+        /// Management shuts XR down on <c>ExitingPlayMode</c> and a frame still follows.
+        /// </summary>
+        static bool IsQuitting {
+            get {
+#if UNITY_EDITOR
+                if (!UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode) return true;
+#endif
+                return s_quitting;
+            }
         }
 
         static string PathOf(Component component) {
