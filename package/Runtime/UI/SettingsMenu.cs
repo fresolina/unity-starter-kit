@@ -14,9 +14,10 @@ namespace Lotec.StarterKit {
     /// so the control mode cannot be switched to VR without a headset.
     /// <para>
     /// On flat screens it is a screen overlay over a dimmed game; mouse, touch, gamepad (shoulder
-    /// buttons switch tabs) and keyboard work. In VR it is a world-space panel in front of the
-    /// player, pressed with XRI's controller rays; it comes closer, and smaller, when a wall is in
-    /// the way, because a world-space panel cannot draw over walls.
+    /// buttons switch tabs) and keyboard work. In VR it renders into a texture on a
+    /// <see cref="VrPanelSurface"/> in front of the player: a composition layer when the headset can
+    /// draw one, an in-scene quad otherwise, over the world and over the HUD either way. XRI's
+    /// controller rays press it, and draw a cursor dot on it.
     /// </para>
     /// Opens with Escape, the gamepad's Start, the left VR controller's menu button, or the Menu
     /// button shown in the corner in point-and-click mode. The look is
@@ -47,14 +48,12 @@ namespace Lotec.StarterKit {
         float _vrDistance = 1.6f;
         [SerializeField, Tooltip("Metres above (positive) or below eye level.")]
         float _vrHeight = -0.1f;
-        [SerializeField, Tooltip("Closest the menu comes when a wall is nearer than the distance. It shrinks as it comes closer, so it looks the same size.")]
-        float _vrMinDistance = 0.45f;
+        [SerializeField, Tooltip("Pixel size of the texture the menu renders into in VR; 1.5 times the card's 1240x820 by default, for sharp text.")]
+        Vector2Int _vrResolution = new(1860, 1230);
 
         const string Menu = "lsk-menu";
-        const float CardWidth = 1240f;
-        const float CardHeight = 820f;
-        // World-space UI Toolkit panels measure 100 panel pixels per metre at scale 1 (6000.6).
-        const float PixelsPerMetre = 100f;
+        // The card's size in panel pixels; in VR it is the whole panel.
+        static readonly Vector2Int CardSize = new(1240, 820);
         static readonly Vector2Int ReferenceResolution = new(1920, 1080);
 
         sealed class Row {
@@ -74,16 +73,13 @@ namespace Lotec.StarterKit {
         readonly List<Page> _pages = new();
         readonly Dictionary<Setting, Row> _rows = new();
         readonly List<string> _choiceLabels = new();
-        readonly List<int> _choiceIndices = new();
 
         UIDocument _document;
-        PanelSettings _screenPanel;
-        PanelSettings _worldPanel;
+        PanelSettings _panelSettings;
         IPanel _styledPanel;
-        VisualElement _sizedRoot;
-        bool _sizedForVr;
+        VisualElement _pinnedRoot;
         PlayerRigSwitcher _rigs;
-        Transform _playerRoot;
+        VrPanelSurface _vrSurface;
         VisualElement _menu;
         VisualElement _tabBar;
         VisualElement _pageHost;
@@ -103,15 +99,13 @@ namespace Lotec.StarterKit {
 
         void Awake() {
             _document = GetComponent<UIDocument>();
-            _playerRoot = PlayerPhysics.PlayerRoot(this);
             StarterKitSettings.Initialize();
             UiEventSystem.Ensure();
 
-            // The menu changes panels per mode, so it works on copies of any assigned settings asset.
-            _screenPanel = _document.panelSettings != null ? Instantiate(_document.panelSettings) : CreatePanelSettings(PanelRenderMode.ScreenSpaceOverlay);
-            _screenPanel.hideFlags = HideFlags.DontSave;
-            _worldPanel = CreatePanelSettings(PanelRenderMode.WorldSpace);
-            _document.panelSettings = _screenPanel;
+            // The menu changes its panel per mode, so it works on a copy of any assigned settings asset.
+            _panelSettings = _document.panelSettings != null ? Instantiate(_document.panelSettings) : CreatePanelSettings();
+            _panelSettings.hideFlags = HideFlags.DontSave;
+            _document.panelSettings = _panelSettings;
             Build();
         }
 
@@ -136,8 +130,8 @@ namespace Lotec.StarterKit {
         }
 
         void OnDestroy() {
-            Destroy(_screenPanel);
-            Destroy(_worldPanel);
+            if (_vrSurface != null) _vrSurface.Detach(_panelSettings);
+            Destroy(_panelSettings);
         }
 
         void Update() {
@@ -155,9 +149,11 @@ namespace Lotec.StarterKit {
         }
 
         void LateUpdate() {
-            // Keep portrait or landscape fitting right when the device rotates.
+            // Keep portrait or landscape fitting right when the device rotates. In VR the texture
+            // has the card's shape, so either fits.
+            if (_vr) return;
             float match = ModeAwareCanvas.MatchForOrientation();
-            if (!Mathf.Approximately(_screenPanel.match, match)) _screenPanel.match = match;
+            if (!Mathf.Approximately(_panelSettings.match, match)) _panelSettings.match = match;
         }
 
         /// <summary>
@@ -178,7 +174,7 @@ namespace Lotec.StarterKit {
                 Time.timeScale = 0f;
             }
             if (_vr) {
-                _document.enabled = true;
+                _vrSurface.gameObject.SetActive(true);
                 PlaceInVr();
             }
             Attach();
@@ -199,8 +195,8 @@ namespace Lotec.StarterKit {
             if (_pauseWhileOpen) Time.timeScale = _timeScaleBeforeOpen;
             _menu.style.display = DisplayStyle.None;
             _menu.panel?.focusController?.focusedElement?.Blur();
-            // In VR the panel's collider would catch the rays while closed.
-            if (_vr) _document.enabled = false;
+            // Its collider would catch the rays while closed.
+            if (_vrSurface != null) _vrSurface.gameObject.SetActive(false);
             GameplayInput.Unblock(this);
             UpdateMenuButton();
             Closed?.Invoke();
@@ -233,15 +229,24 @@ namespace Lotec.StarterKit {
             bool vr = rig != null && rig.Mode == PlayerMode.VR;
             if (vr != _vr) {
                 _vr = vr;
-                _document.panelSettings = vr ? _worldPanel : _screenPanel;
-                if (vr) {
-                    _document.worldSpaceSizeMode = WorldSpaceSizeMode.Fixed;
-                    _document.worldSpaceSize = new Vector2(CardWidth, CardHeight);
-                }
-                // The world-space panel is only there while the menu is open.
-                _document.enabled = !vr || IsOpen;
                 _menu.EnableInClassList(Menu + "--world", vr);
-                Attach();
+                if (vr) {
+                    // Over the HUD (draw order 0), as a layer and as a quad.
+                    if (_vrSurface == null) {
+                        _vrSurface = VrPanelSurface.Create("Settings Menu Surface (VR)", transform, _vrResolution, _vrWidth, drawOrder: 1, interactive: true);
+                        _vrSurface.SetPanelLookup(() => _menu.panel);
+                    }
+                    _vrSurface.Attach(_panelSettings);
+                    // The card fills the texture.
+                    _panelSettings.referenceResolution = CardSize;
+                    _vrSurface.gameObject.SetActive(IsOpen);
+                } else {
+                    if (_vrSurface != null) {
+                        _vrSurface.Detach(_panelSettings);
+                        _vrSurface.gameObject.SetActive(false);
+                    }
+                    _panelSettings.referenceResolution = ReferenceResolution;
+                }
             }
             if (IsOpen) {
                 if (vr) PlaceInVr();
@@ -251,35 +256,13 @@ namespace Lotec.StarterKit {
             UpdateMenuButton();
         }
 
-        /// <summary>
-        /// Puts the menu in front of the player's eyes. A world-space panel is hidden by any wall
-        /// between it and the eyes, so when one is nearer than the set distance the menu comes in
-        /// front of it and shrinks by the same factor: it looks just as big, only closer.
-        /// </summary>
+        /// <summary>Puts the menu in front of the player's eyes, level with the horizon.</summary>
         void PlaceInVr() {
             PlayerRig rig = _rigs != null ? _rigs.ActiveRig : null;
             Transform head = rig != null ? rig.Head : null;
-            if (head == null) return;
-
-            Pose target = HeadFollow.Target(head, _vrDistance, _vrHeight);
-            float height = _vrWidth * CardHeight / CardWidth;
-            Vector3 right = target.rotation * Vector3.right * (_vrWidth * 0.5f);
-            Vector3 up = Vector3.up * (height * 0.5f);
-            float nearest = 1f;
-            foreach (Vector3 point in new[] { target.position, target.position + right + up, target.position - right + up,
-                         target.position + right - up, target.position - right - up }) {
-                Vector3 toPoint = point - head.position;
-                float length = toPoint.magnitude;
-                if (PlayerPhysics.Raycast(new Ray(head.position, toPoint / length), out RaycastHit hit, length,
-                        ~0, QueryTriggerInteraction.Ignore, _playerRoot)) {
-                    nearest = Mathf.Min(nearest, hit.distance / length);
-                }
-            }
-            float shrink = nearest < 1f ? Mathf.Max(_vrMinDistance / _vrDistance, nearest * 0.9f) : 1f;
-
-            Vector3 position = head.position + (target.position - head.position) * shrink;
-            transform.SetPositionAndRotation(position, target.rotation);
-            transform.localScale = Vector3.one * (_vrWidth * shrink / (CardWidth / PixelsPerMetre));
+            if (head == null || _vrSurface == null) return;
+            Pose pose = HeadFollow.Target(head, _vrDistance, _vrHeight);
+            _vrSurface.Place(pose);
         }
 
         /// <summary>Recentres the open VR menu in front of the player. Does nothing on flat screens.</summary>
@@ -289,12 +272,11 @@ namespace Lotec.StarterKit {
 
         // Panel
 
-        PanelSettings CreatePanelSettings(PanelRenderMode mode) {
+        static PanelSettings CreatePanelSettings() {
             var settings = ScriptableObject.CreateInstance<PanelSettings>();
-            settings.name = mode == PanelRenderMode.WorldSpace ? "Settings Menu Panel (VR)" : "Settings Menu Panel";
+            settings.name = "Settings Menu Panel";
             settings.hideFlags = HideFlags.DontSave;
             settings.themeStyleSheet = Resources.Load<ThemeStyleSheet>(PlayerHud.ThemeResource);
-            settings.renderMode = mode;
             settings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
             settings.referenceResolution = ReferenceResolution;
             settings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
@@ -309,17 +291,15 @@ namespace Lotec.StarterKit {
         /// under it, and style the panel's root, where dropdown lists open, with the kit's sheets.
         /// </summary>
         void Attach() {
-            if (!_document.enabled) return;
             VisualElement documentRoot = _document.rootVisualElement;
             if (documentRoot == null) return;
             if (_menu.parent != documentRoot) {
                 documentRoot.Add(_menuButton);
                 documentRoot.Add(_menu);
             }
-            if (documentRoot != _sizedRoot || _vr != _sizedForVr) {
-                SizeRoot(documentRoot, screen: !_vr);
-                _sizedRoot = documentRoot;
-                _sizedForVr = _vr;
+            if (documentRoot != _pinnedRoot) {
+                PinToPanel(documentRoot);
+                _pinnedRoot = documentRoot;
             }
             IPanel panel = documentRoot.panel;
             if (panel != null && panel != _styledPanel) {
@@ -330,21 +310,14 @@ namespace Lotec.StarterKit {
 
         /// <summary>
         /// The document root is only as tall as its content, and the menu layer has none (it is
-        /// absolutely positioned), so the root is sized explicitly: pinned to the panel's edges on a
-        /// screen, and given the card's size in the world-space panel, whose root has no height to
-        /// grow into. The world-space document sizes its collider, the rays' target, from it.
+        /// absolutely positioned), so the root is pinned to the panel's edges.
         /// </summary>
-        static void SizeRoot(VisualElement root, bool screen) {
-            var none = new StyleLength(StyleKeyword.Null);
-            root.style.position = screen ? Position.Absolute : new StyleEnum<Position>(StyleKeyword.Null);
-            root.style.left = screen ? 0f : none;
-            root.style.top = screen ? 0f : none;
-            root.style.right = screen ? 0f : none;
-            root.style.bottom = screen ? 0f : none;
-            root.style.width = screen ? none : CardWidth;
-            root.style.height = screen ? none : CardHeight;
-            // The world-space panel root is 0 by 0; without this the height shrinks to nothing.
-            root.style.flexShrink = screen ? new StyleFloat(StyleKeyword.Null) : 0f;
+        static void PinToPanel(VisualElement root) {
+            root.style.position = Position.Absolute;
+            root.style.left = 0f;
+            root.style.top = 0f;
+            root.style.right = 0f;
+            root.style.bottom = 0f;
         }
 
         // Building

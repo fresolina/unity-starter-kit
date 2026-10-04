@@ -66,9 +66,18 @@ namespace Lotec.StarterKit {
         public bool IsPointingAtUi {
             get {
                 XRRayInteractor pointer = Pointer;
-                return pointer != null && pointer.isActiveAndEnabled && pointer.IsOverUIGameObject();
+                if (pointer == null || !pointer.isActiveAndEnabled) return false;
+                if (pointer.IsOverUIGameObject()) return true;
+                // A VR panel shown as a composition layer or texture (the settings menu).
+                return pointer.TryGetCurrent3DRaycastHit(out RaycastHit hit) && hit.collider != null
+                    && hit.collider.TryGetComponent(out VrPanelSurface surface) && surface.Interactive;
             }
         }
+
+        /// <summary>The left controller's pointing ray, if it has one.</summary>
+        public XRRayInteractor LeftPointer => _leftPointer;
+        /// <summary>The right controller's pointing ray, if it has one.</summary>
+        public XRRayInteractor RightPointer => _rightPointer;
 
         public override Transform HoldAnchor => _holdAnchor != null ? _holdAnchor : PointingHand != null ? PointingHand : Head;
 

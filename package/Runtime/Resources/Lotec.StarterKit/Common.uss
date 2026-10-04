@@ -36,3 +36,18 @@
 
     color: var(--lsk-text);
 }
+
+/* The VR pointer's cursor on a panel shown in VR (VrPanelSurface): a dot at the ray's end. */
+.lsk-cursor {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 22px;
+    height: 22px;
+    margin-left: -11px;
+    margin-top: -11px;
+    border-radius: 11px;
+    border-width: 3px;
+    border-color: rgba(0, 0, 0, 0.35);
+    background-color: rgba(255, 255, 255, 0.95);
+}

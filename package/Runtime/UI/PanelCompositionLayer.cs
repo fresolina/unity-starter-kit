@@ -7,14 +7,14 @@ using UnityEngine;
 
 namespace Lotec.StarterKit {
     /// <summary>
-    /// The VR HUD as an XR composition layer: a quad overlay that the headset's compositor draws on
-    /// top of the scene at the display's own refresh rate and resolution, so it stays sharp and
-    /// smooth even when the game renders slower. Compiled only with the XR Composition Layers
-    /// package (<c>com.unity.xr.compositionlayers</c>); <see cref="PlayerHud"/> falls back to its
-    /// in-scene quad when the package is missing or no compositor provider is running (the OpenXR
-    /// feature "Composition Layers Support" off, or no headset).
+    /// A VR panel's texture as an XR composition layer: a quad overlay that the headset's
+    /// compositor draws over the scene at the display's own refresh rate and resolution, so it is
+    /// sharp and smooth even when the game renders slower. Compiled only with the XR Composition
+    /// Layers package (<c>com.unity.xr.compositionlayers</c>); <see cref="VrPanelSurface"/> falls
+    /// back to its in-scene quad when the package is missing or no compositor provider is running
+    /// (OpenXR's "Composition Layers Support" off, or no headset).
     /// </summary>
-    static class HudCompositionLayer {
+    static class PanelCompositionLayer {
         /// <summary>Whether a compositor provider (OpenXR with Composition Layers Support) is drawing layers now.</summary>
         public static bool IsAvailable => CompositionLayerManager.Instance != null && CompositionLayerManager.Instance.LayerProvider != null;
 
@@ -29,10 +29,11 @@ namespace Lotec.StarterKit {
 
         /// <summary>
         /// A quad overlay of <paramref name="width"/> by <paramref name="height"/> metres under
-        /// <paramref name="parent"/>, showing <paramref name="texture"/>. Starts inactive.
+        /// <paramref name="parent"/>, showing <paramref name="texture"/>, drawn over overlays with a
+        /// lower <paramref name="order"/> (the first free order from it is used). Starts inactive.
         /// </summary>
-        public static GameObject Create(Transform parent, Texture texture, float width, float height) {
-            var go = new GameObject("HUD Layer (VR)");
+        public static GameObject Create(Transform parent, Texture texture, float width, float height, int order) {
+            var go = new GameObject("Composition Layer");
             go.SetActive(false);
             go.transform.SetParent(parent, false);
 
@@ -42,8 +43,8 @@ namespace Lotec.StarterKit {
             quad.Size = new Vector2(width, height);
             // UI Toolkit writes premultiplied alpha into the texture.
             quad.BlendType = BlendType.Premultiply;
-            // Positive orders are overlays, drawn over the scene.
-            layer.Order = CompositionLayerManager.GetFirstUnusedLayer(true);
+            // Positive orders are overlays, drawn over the scene, higher ones over lower ones.
+            layer.Order = CompositionLayerManager.GetNextUnusedLayer(order, true);
 
             var textures = go.AddComponent<TexturesExtension>();
             textures.TargetEye = TexturesExtension.TargetEyeEnum.Both;

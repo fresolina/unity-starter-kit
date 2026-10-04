@@ -82,14 +82,8 @@ namespace Lotec.StarterKit {
         VisualElement _buttonRow;
         VisualElement _messageStack;
 
-        // VR: the panel renders into a texture shown on a quad in front of the player.
-        RenderTexture _vrTexture;
-        GameObject _vrSurface;
-        Material _vrMaterial;
-        Mesh _vrMesh;
-        MeshRenderer _vrQuad;
-        GameObject _vrLayer;
-        bool _warnedLayerCamera;
+        // VR: the panel renders into a texture shown in front of the player.
+        VrPanelSurface _vrSurface;
         bool _vrFollowing;
 
         void Awake() {
@@ -124,18 +118,12 @@ namespace Lotec.StarterKit {
             PlayerRigSwitcher.InstanceChanged -= BindRigs;
             UiTheme.CurrentChanged -= OnCurrentThemeChanged;
             BindRigs(null);
-            if (_vrSurface != null) _vrSurface.SetActive(false);
+            if (_vrSurface != null) _vrSurface.gameObject.SetActive(false);
         }
 
         void OnDestroy() {
-            if (_panelSettings != null) _panelSettings.targetTexture = null;
+            if (_vrSurface != null) _vrSurface.Detach(_panelSettings);
             Destroy(_panelSettings);
-            if (_vrTexture != null) {
-                _vrTexture.Release();
-                Destroy(_vrTexture);
-            }
-            if (_vrMaterial != null) Destroy(_vrMaterial);
-            if (_vrMesh != null) Destroy(_vrMesh);
         }
 
         void BindRigs(PlayerRigSwitcher rigs) {
@@ -167,11 +155,10 @@ namespace Lotec.StarterKit {
         }
 
         void LateUpdate() {
-            if (_vrSurface != null && _vrSurface.activeSelf) {
+            if (_vrSurface != null && _vrSurface.gameObject.activeSelf) {
                 if (TryGetHead(out Transform head)) {
                     HeadFollow.Step(_vrSurface.transform, head, _vrDistance, _vrHeight, _vrFollowAngle, _vrFollowSpeed, ref _vrFollowing);
                 }
-                UpdateVrPresentation();
             } else {
                 // Keep portrait or landscape fitting right when the device rotates.
                 float match = ModeAwareCanvas.MatchForOrientation();
@@ -189,28 +176,28 @@ namespace Lotec.StarterKit {
             bool vr = rig != null && rig.Mode == PlayerMode.VR;
             _root.EnableInClassList(Hud + "--vr", vr);
             if (vr) {
-                EnsureVrSurface();
-                _panelSettings.targetTexture = _vrTexture;
-                _panelSettings.clearColor = true;
-                _panelSettings.colorClearValue = Color.clear;
+                // Under the settings menu (draw order 1), which must cover it.
+                if (_vrSurface == null) _vrSurface = VrPanelSurface.Create("HUD Surface (VR)", transform, _vrResolution, _vrWidth, drawOrder: 0, interactive: false);
+                _vrSurface.Attach(_panelSettings);
                 _panelSettings.match = 1f;
                 _panelSettings.referenceResolution = Vector2Int.RoundToInt((Vector2)ReferenceResolution / _vrUiScale);
-                _vrSurface.SetActive(true);
+                _vrSurface.gameObject.SetActive(true);
                 Recenter();
             } else {
-                _panelSettings.targetTexture = null;
-                _panelSettings.clearColor = false;
+                if (_vrSurface != null) {
+                    _vrSurface.Detach(_panelSettings);
+                    _vrSurface.gameObject.SetActive(false);
+                }
                 _panelSettings.referenceResolution = ReferenceResolution;
-                if (_vrSurface != null) _vrSurface.SetActive(false);
             }
             Refresh();
         }
 
         /// <summary>In VR, brings the HUD back in front of the player's eyes. Does nothing on flat screens.</summary>
         public void Recenter() {
-            if (_vrSurface == null || !_vrSurface.activeSelf || !TryGetHead(out Transform head)) return;
+            if (_vrSurface == null || !_vrSurface.gameObject.activeSelf || !TryGetHead(out Transform head)) return;
             Pose pose = HeadFollow.Target(head, _vrDistance, _vrHeight);
-            _vrSurface.transform.SetPositionAndRotation(pose.position, pose.rotation);
+            _vrSurface.Place(pose);
             _vrFollowing = false;
         }
 
@@ -218,70 +205,6 @@ namespace Lotec.StarterKit {
             PlayerRig rig = _rigs != null ? _rigs.ActiveRig : null;
             head = rig != null ? rig.Head : null;
             return head != null;
-        }
-
-        void EnsureVrSurface() {
-            if (_vrSurface != null) return;
-            _vrTexture = new RenderTexture(_vrResolution.x, _vrResolution.y, 0, RenderTextureFormat.ARGB32) {
-                name = "Player HUD (VR)",
-                hideFlags = HideFlags.DontSave,
-            };
-            _vrMaterial = ModeAwareCanvas.CreateOnTopMaterial("Player HUD (VR)");
-            _vrMaterial.mainTexture = _vrTexture;
-
-            float width = _vrWidth;
-            float height = width * _vrResolution.y / _vrResolution.x;
-            _vrMesh = CreateQuad(width, height);
-
-            _vrSurface = new GameObject("HUD Surface (VR)") { layer = gameObject.layer };
-            _vrSurface.transform.SetParent(transform, false);
-            _vrSurface.AddComponent<MeshFilter>().sharedMesh = _vrMesh;
-            var surfaceRenderer = _vrSurface.AddComponent<MeshRenderer>();
-            surfaceRenderer.sharedMaterial = _vrMaterial;
-            surfaceRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            surfaceRenderer.receiveShadows = false;
-            surfaceRenderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
-            surfaceRenderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
-            _vrQuad = surfaceRenderer;
-#if STARTERKIT_COMPOSITION_LAYERS
-            _vrLayer = HudCompositionLayer.Create(_vrSurface.transform, _vrTexture, width, height);
-#endif
-            _vrSurface.SetActive(false);
-        }
-
-        /// <summary>
-        /// Shows the HUD texture as a compositor overlay layer when one can be drawn (sharper, and
-        /// smooth at the headset's refresh rate), and on the in-scene quad otherwise.
-        /// </summary>
-        void UpdateVrPresentation() {
-            bool layer = false;
-#if STARTERKIT_COMPOSITION_LAYERS
-            layer = _vrLayer != null && HudCompositionLayer.IsAvailable;
-            if (layer) {
-                PlayerRig rig = _rigs != null ? _rigs.ActiveRig : null;
-                if (!HudCompositionLayer.PlacesRelativeTo(rig != null ? rig.Camera : null)) {
-                    layer = false;
-                    if (!_warnedLayerCamera) {
-                        _warnedLayerCamera = true;
-                        Debug.LogWarning("[StarterKit] The VR HUD is drawn in the scene, not as a composition layer: XR Composition Layers cached the flat rig's camera before VR started, and would misplace the layer.", this);
-                    }
-                }
-            }
-            if (_vrLayer != null && _vrLayer.activeSelf != layer) _vrLayer.SetActive(layer);
-#endif
-            if (_vrQuad.enabled == layer) _vrQuad.enabled = !layer;
-        }
-
-        /// <summary>A quad facing along +Z, with white vertex colours for UI/Default to multiply by.</summary>
-        static Mesh CreateQuad(float width, float height) {
-            float x = width * 0.5f, y = height * 0.5f;
-            var mesh = new Mesh { name = "Player HUD Quad", hideFlags = HideFlags.DontSave };
-            mesh.SetVertices(new[] { new Vector3(-x, -y), new Vector3(x, -y), new Vector3(-x, y), new Vector3(x, y) });
-            mesh.SetUVs(0, new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) });
-            mesh.SetColors(new[] { Color.white, Color.white, Color.white, Color.white });
-            mesh.SetTriangles(new[] { 0, 2, 1, 2, 3, 1 }, 0);
-            mesh.RecalculateBounds();
-            return mesh;
         }
 
         static PanelSettings CreatePanelSettings() {

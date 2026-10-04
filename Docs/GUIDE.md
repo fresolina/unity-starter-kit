@@ -60,7 +60,7 @@ Player            PlayerRigSwitcher, Interactor, InteractorInput, Grabber, Scree
       Gravity, Move, Snap Turn, Smooth Turn, Teleportation   XRI providers
     Teleport Area TeleportationArea, XrTeleportSurfaces
   HUD             UIDocument, PlayerHud (UI Toolkit; a floating panel in VR)
-  Settings Menu   UIDocument, SettingsMenu (UI Toolkit; a world-space panel in VR)
+  Settings Menu   UIDocument, SettingsMenu (UI Toolkit; a VrPanelSurface in VR)
 EventSystem       InputSystemUIInputModule, PanelInputConfiguration; XRUIInputModule and
                   XRUIToolkitManager added in VR (scene root)
 ```
@@ -254,14 +254,24 @@ to a mode they then cannot leave.
 
 **Placement.** On flat screens the menu is a screen overlay over a dimmed game, scaled from
 1920x1080 (portrait fits width, landscape height); the card is 1240x820 and shrinks to fit small
-screens. In VR it is a world-space panel, `Vr Width` wide, `Vr Distance` ahead and `Vr Height`
-above or below the eyes, placed when it opens (`Recenter()` places it again). XRI's controller
-rays press it: in VR the event system gets XRI's `XRUIToolkitManager` and a
-`PanelInputConfiguration` that stops UI Toolkit from also taking input through the event system,
-as XRI requires; on flat screens both are switched back. A world-space panel cannot draw over the
-world, so when a wall or table is nearer than `Vr Distance`, the menu comes in front of it (no
-closer than `Vr Min Distance`) and shrinks by the same factor, which keeps it the same apparent
-size.
+screens. In VR the menu renders into a texture (`Vr Resolution`, 1.5 times the card for sharp
+text) on a `VrPanelSurface`, `Vr Width` wide, `Vr Distance` ahead and `Vr Height` above or below
+the eyes, placed when it opens (`Recenter()` places it again). Like the HUD it is a composition
+layer when the headset can draw one and an in-scene quad otherwise, over the world either way,
+and over the HUD: the menu's surface has the higher draw order, as a layer and as a quad.
+
+**Pressing it in VR.** A composition layer is not in the scene, so the rays cannot hit it. The
+surface has a box collider where the menu is shown (solid, because XRI's rays ignore triggers;
+it exists only while the menu is open, and belongs to the player, whose own raycasts skip it). The
+surface turns each ray hit into pointer events on the panel, as a mouse would: moving the ray
+hovers, the trigger presses, holding it drags a slider. The ray that is pressing keeps the
+pointer; otherwise the pointing hand's ray drives it, else the other. Each ray on the menu gets a
+cursor dot drawn inside the panel (`.lsk-cursor` in `Common.uss`), since a layer would cover a
+dot drawn in the scene. XR Composition Layers has interactive layer UI of its own ("Interactable
+UI Mirror"), but only for uGUI canvases.
+
+The surface moves its collider into the physics world at once when placed (`Physics.SyncTransforms`):
+the menu pauses the game, and while time stands still no physics step would do it.
 
 `ModeAwareCanvas` is still in the kit for a game's own uGUI canvases: a screen overlay on flat
 screens, a world-space panel in VR that is fixed or follows the head, drawn over walls.
@@ -334,9 +344,10 @@ feature on (Project Settings > XR Plug-in Management > OpenXR, PC and Android ta
 texture is shown as a quad overlay layer instead: the headset's compositor draws it over the scene
 at the display's own resolution and refresh rate, so text is sharper and the HUD stays smooth when
 the game renders below the headset's rate. The kit compiles this only when the package is
-installed (`STARTERKIT_COMPOSITION_LAYERS`), and the HUD switches between the layer and its
-in-scene quad every frame depending on whether a compositor is drawing layers, so forced VR in
-the Editor without a headset still shows the quad. The demo has the package and the feature on.
+installed (`STARTERKIT_COMPOSITION_LAYERS`), and the panel's `VrPanelSurface` (shared with the
+settings menu) switches between the layer and its in-scene quad every frame depending on whether
+a compositor is drawing layers, so forced VR in the Editor without a headset still shows the
+quad. The demo has the package and the feature on.
 
 One limit of the package: it places layers relative to the first camera it found as `Camera.main`
 and never looks again while that camera exists. A session that starts flat and only later goes to

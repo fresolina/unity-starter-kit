@@ -11,8 +11,10 @@ namespace Lotec.StarterKit {
     /// distance, and hides with the ray's line (while a teleport is aimed, say).
     /// <para>
     /// XRI's line visual has a reticle of its own, but it only counts hits on XRI interactables and
-    /// uGUI as valid, so it never shows on a UI Toolkit panel; this cursor covers both.
-    /// <see cref="XrPlayerRig"/> adds one to each pointer whose line visual has no reticle assigned.
+    /// uGUI as valid, so it never shows on a UI Toolkit panel; this cursor covers both. On a
+    /// <see cref="VrPanelSurface"/> (the kit's settings menu) it hides: the panel draws the dot
+    /// itself. <see cref="XrPlayerRig"/> adds one to each pointer whose line visual has no reticle
+    /// assigned.
     /// </para>
     /// </summary>
     [RequireComponent(typeof(XRRayInteractor))]
@@ -67,10 +69,13 @@ namespace Lotec.StarterKit {
             if (!_ray.isActiveAndEnabled) return false;
             if (_line != null && !_line.isActiveAndEnabled) return false;
             if (!_ray.TryGetHitInfo(out point, out normal, out _, out bool valid)) return false;
+            bool hasHit = _ray.TryGetCurrent3DRaycastHit(out RaycastHit hit) && hit.collider != null;
+            // A VR panel surface draws its own cursor inside the panel, over which nothing in the
+            // scene shows when it is a composition layer.
+            if (hasHit && hit.collider.TryGetComponent(out VrPanelSurface _)) return false;
             if (valid) return true;
             // A world-space UI Toolkit panel: its UIDocument owns the collider the ray hit.
-            return _ray.TryGetCurrent3DRaycastHit(out RaycastHit hit) && hit.collider != null
-                && hit.collider.TryGetComponent(out UIDocument _);
+            return hasHit && hit.collider.TryGetComponent(out UIDocument _);
         }
     }
 }

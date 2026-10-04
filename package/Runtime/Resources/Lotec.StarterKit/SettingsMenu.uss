@@ -34,9 +34,12 @@
     border-color: var(--lsk-panel-border);
 }
 
+/* In VR the panel is exactly the card's size: the card fills it. */
 .lsk-menu--world .lsk-menu__card {
     width: 100%;
     height: 100%;
+    max-width: 100%;
+    max-height: 100%;
 }
 
 .lsk-menu__title {
