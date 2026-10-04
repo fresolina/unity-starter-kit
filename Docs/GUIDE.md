@@ -154,7 +154,10 @@ projectile `XRRayInteractor` on interaction layer 31 (the one XRI's Starter Asse
 "Teleport"), shows its arc and selects the `TeleportationArea` it lands on. Let go and the area
 sends the destination to the `TeleportationProvider`; pull the stick back to cancel. The arc stays
 up while the stick springs back, and the jump happens once it is near the centre (`Release
-Threshold` on `XrLocomotion`). Turning pauses while aiming, since it shares the stick. With
+Threshold` on `XrLocomotion`). Turning pauses while aiming, since it shares the stick, and that
+hand's pointer line hides while the arc shows. Only the line is switched off, not the pointer ray
+itself, so an item held in that hand stays held. (XRI's Starter Assets do this with their
+`ControllerInputActionManager`, a sample script the kit cannot depend on.) With
 `Blink On Teleport` and a `ScreenFader`, the screen blinks during the provider's `Delay Time`.
 
 Scenes need no teleportation areas: `XrTeleportSurfaces`, on the VR Rig's `Teleport Area`, fills

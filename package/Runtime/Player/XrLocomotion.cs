@@ -56,6 +56,7 @@ namespace Lotec.StarterKit {
         float _reticleRadius = 0.25f;
 
         XrPlayerRig _rig;
+        XRInteractorLineVisual _pointerLine;
         bool _aiming;
         readonly AimSelect _select = new();
 
@@ -92,6 +93,7 @@ namespace Lotec.StarterKit {
                     visual.AttachCustomReticle(TeleportReticle.Create("Teleport Reticle", _teleportRay.transform, _reticleColor, _reticleRadius));
                 }
                 _teleportRay.gameObject.SetActive(false);
+                _pointerLine = PointerLineOf(_teleportRay);
             }
         }
 
@@ -176,6 +178,8 @@ namespace Lotec.StarterKit {
             if (_teleportRay == null) return;
             bool active = _aiming || _teleportRay.hasSelection;
             if (_teleportRay.gameObject.activeSelf != active) _teleportRay.gameObject.SetActive(active);
+            // One ray at a time on that hand: the pointer's line hides while the arc shows.
+            SetEnabled(_pointerLine, !active);
         }
 
         /// <summary>Hides the ray at once; a selection in progress is cancelled, so no teleport happens.</summary>
@@ -183,6 +187,15 @@ namespace Lotec.StarterKit {
             _aiming = false;
             _select.Performed = false;
             if (_teleportRay != null && _teleportRay.gameObject.activeSelf) _teleportRay.gameObject.SetActive(false);
+            SetEnabled(_pointerLine, true);
+        }
+
+        /// <summary>The line of the pointer ray on the same hand as <paramref name="teleportRay"/>, if any.</summary>
+        static XRInteractorLineVisual PointerLineOf(XRRayInteractor teleportRay) {
+            foreach (XRRayInteractor ray in teleportRay.GetComponentsInParent<XRRayInteractor>(true)) {
+                if (!IsTeleportInteractor(ray)) return ray.GetComponent<XRInteractorLineVisual>();
+            }
+            return null;
         }
 
         void OnTeleportStateChanged(LocomotionProvider provider, LocomotionState state) {
