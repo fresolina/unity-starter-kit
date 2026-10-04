@@ -224,17 +224,33 @@ namespace Lotec.StarterKit {
         /// <summary>
         /// Setting a property on a pipeline asset in the Editor changes the asset on disk. Put back
         /// what it was when play mode ends so that trying a setting never shows up in version control.
+        /// The original values are kept in <c>SessionState</c>, not a static: a script recompile
+        /// during play clears statics, and the scale would then stay changed and be saved.
         /// </summary>
         static class RenderScaleRestore {
 #if STARTERKIT_URP && UNITY_EDITOR
-            static readonly System.Collections.Generic.Dictionary<UniversalRenderPipelineAsset, float> s_original = new();
-            static bool s_hooked;
+            const string AssetsKey = "Lotec.StarterKit.RenderScaleRestore.Assets";
+            const string ValuePrefix = "Lotec.StarterKit.RenderScaleRestore:";
+
+            [UnityEditor.InitializeOnLoadMethod]
+            static void Hook() {
+                UnityEditor.EditorApplication.playModeStateChanged += state => {
+                    if (state == UnityEditor.PlayModeStateChange.EnteredEditMode) Restore();
+                };
+                // Also after a recompile or an Editor restart outside play mode, in case play ended
+                // while no restore was hooked.
+                if (!UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode) {
+                    UnityEditor.EditorApplication.delayCall += Restore;
+                }
+            }
 
             public static void Remember(UniversalRenderPipelineAsset asset) {
-                if (!s_original.ContainsKey(asset)) s_original[asset] = asset.renderScale;
-                if (s_hooked) return;
-                s_hooked = true;
-                Application.quitting += Restore;
+                string path = UnityEditor.AssetDatabase.GetAssetPath(asset);
+                if (string.IsNullOrEmpty(path)) return;
+                string paths = UnityEditor.SessionState.GetString(AssetsKey, "");
+                if (System.Array.IndexOf(paths.Split('\n'), path) >= 0) return;
+                UnityEditor.SessionState.SetFloat(ValuePrefix + path, asset.renderScale);
+                UnityEditor.SessionState.SetString(AssetsKey, paths.Length == 0 ? path : paths + "\n" + path);
             }
 
             public static void Reset() {
@@ -242,10 +258,15 @@ namespace Lotec.StarterKit {
             }
 
             static void Restore() {
-                foreach (var pair in s_original) {
-                    if (pair.Key != null) pair.Key.renderScale = pair.Value;
+                string paths = UnityEditor.SessionState.GetString(AssetsKey, "");
+                if (paths.Length == 0) return;
+                foreach (string path in paths.Split('\n')) {
+                    var asset = UnityEditor.AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(path);
+                    float original = UnityEditor.SessionState.GetFloat(ValuePrefix + path, float.NaN);
+                    if (asset != null && !float.IsNaN(original)) asset.renderScale = original;
+                    UnityEditor.SessionState.EraseFloat(ValuePrefix + path);
                 }
-                s_original.Clear();
+                UnityEditor.SessionState.EraseString(AssetsKey);
             }
 #else
 #if STARTERKIT_URP
