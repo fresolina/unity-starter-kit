@@ -38,6 +38,8 @@ namespace Lotec.StarterKit {
             InputActionFactory.RightHand + "/{Primary2DAxis}"));
         [SerializeField, Tooltip("Push the stick forward this far to aim a teleport.")]
         float _aimThreshold = 0.7f;
+        [SerializeField, Tooltip("The stick counts as let go, and the teleport happens, once it is back within this distance of the centre.")]
+        float _releaseThreshold = 0.25f;
         [SerializeField] float _arcVelocity = 8f;
         [SerializeField] LayerMask _teleportLayers = Physics.DefaultRaycastLayers;
         [SerializeField, Range(0f, 90f)] float _maxSlope = 30f;
@@ -148,16 +150,25 @@ namespace Lotec.StarterKit {
 
         void UpdateTeleport(Vector2 stick) {
             bool pushing = stick.y >= _aimThreshold && Mathf.Abs(stick.x) < stick.y;
-            if (pushing) {
+            if (!pushing && !_aiming) return;
+
+            // Pulling the stick back cancels the aim.
+            if (_aiming && stick.y <= -_aimThreshold) {
+                CancelAim();
+                return;
+            }
+
+            // Keep aiming while the stick springs back: it passes through every value on the way to
+            // the centre over a few frames, and only the centre means "let go".
+            if (stick.magnitude >= _releaseThreshold) {
                 _aiming = true;
                 _hasTarget = ComputeArc(out _target);
                 DrawArc(_hasTarget);
                 return;
             }
-            if (!_aiming) return;
 
             // Released: jump if the arc ended somewhere valid.
-            bool jump = stick.magnitude < 0.3f && _hasTarget;
+            bool jump = _hasTarget;
             CancelAim();
             if (jump && !_teleporting) StartCoroutine(TeleportRoutine(_target));
         }

@@ -112,7 +112,10 @@ Starter Assets instead, put `XrPlayerRig`, `XrLocomotion` and `XrPointerRay` on 
 controllers.
 
 The project needs XR Plug-in Management with a loader (OpenXR) for VR to start at all; the kit
-does not add one.
+does not add one. With OpenXR, also enable an **interaction profile** for the controllers under
+Project Settings > XR Plug-in Management > OpenXR (Oculus Touch Controller Profile and Meta Quest
+Touch Plus Controller Profile for Quest; on both the PC and Android tabs). Without one the headset
+tracks but no controller exists for the Input System, so nothing moves, turns or interacts.
 
 **Locomotion** is XRI's: the `Locomotion` child holds the `LocomotionMediator`, the
 `XRBodyTransformer` (which moves the `CharacterController` on the origin and keeps its capsule
@@ -126,10 +129,11 @@ Assign the game's own actions (or XRI's Starter Assets input actions) on a provi
 to override them.
 
 **Teleport** needs no teleportation areas: push the right stick forward to aim a parabolic arc at
-any surface, release to go. `XrLocomotion` checks the landing (layers, max slope, NavMesh-only
-landing), draws the arc (colours), blinks the screen (needs a `ScreenFader`), and hands the
-destination to XRI's `TeleportationProvider`. Turning pauses while the arc is up, since it shares
-the stick.
+any surface, let go to jump, pull the stick back to cancel. `XrLocomotion` checks the landing
+(layers, max slope, NavMesh-only landing), draws the arc (colours), blinks the screen (needs a
+`ScreenFader`), and hands the destination to XRI's `TeleportationProvider`. The arc stays up while
+the stick springs back, and the jump happens once it is near the centre (`Release Threshold`).
+Turning pauses while the arc is up, since it shares the stick.
 
 Game code still uses `PlayerRig` only; `Teleport`, `PlaceHead` and `MoveHeadTo` move the XR Origin
 directly through its own helpers, without the providers, so cutscenes are exact.
