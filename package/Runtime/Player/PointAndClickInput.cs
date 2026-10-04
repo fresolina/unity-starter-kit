@@ -24,7 +24,7 @@ namespace Lotec.StarterKit {
         [SerializeField, Tooltip("Longest press, in seconds, that still counts as a tap.")]
         float _maxTapDuration = 0.6f;
         [SerializeField] float _maxTapDistance = 50f;
-        [SerializeField] LayerMask _tapLayers = Physics.DefaultRaycastLayers;
+        [SerializeField] LayerMask _tapLayers = ~0;
         [SerializeField, Range(0f, 90f), Tooltip("Steepest surface, in degrees, the player can be sent to.")]
         float _maxWalkableSlope = 45f;
 

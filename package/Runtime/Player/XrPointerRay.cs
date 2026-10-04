@@ -10,7 +10,7 @@ namespace Lotec.StarterKit {
         [SerializeField] float _maxLength = 5f;
         [SerializeField, Tooltip("Length drawn when the ray hits nothing.")]
         float _idleLength = 0.4f;
-        [SerializeField] LayerMask _layers = Physics.DefaultRaycastLayers;
+        [SerializeField] LayerMask _layers = ~0;
         [SerializeField] Color _color = new(1f, 1f, 1f, 0.6f);
         [SerializeField] Color _targetColor = new(0.3f, 0.8f, 1f, 0.9f);
         [SerializeField, Tooltip("Created at run time when empty.")]

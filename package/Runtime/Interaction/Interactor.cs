@@ -16,7 +16,7 @@ namespace Lotec.StarterKit {
         Grabber _grabber;
         [SerializeField, Tooltip("How far from the eyes the player can interact, in metres.")]
         float _reach = 3f;
-        [SerializeField] LayerMask _layers = Physics.DefaultRaycastLayers;
+        [SerializeField] LayerMask _layers = ~0;
         [SerializeField] QueryTriggerInteraction _triggers = QueryTriggerInteraction.Collide;
 
         readonly List<IInteraction> _available = new();

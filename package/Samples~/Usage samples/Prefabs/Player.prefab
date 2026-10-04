@@ -449,7 +449,7 @@ MonoBehaviour:
   _arcVelocity: 8
   _teleportLayers:
     serializedVersion: 2
-    m_Bits: 4294967291
+    m_Bits: 4294967295
   _maxSlope: 30
   _requireNavMesh: 0
   _arc: {fileID: 0}
@@ -473,7 +473,7 @@ MonoBehaviour:
   _idleLength: 0.4
   _layers:
     serializedVersion: 2
-    m_Bits: 4294967291
+    m_Bits: 4294967295
   _color: {r: 1, g: 1, b: 1, a: 0.6}
   _targetColor: {r: 0.3, g: 0.8, b: 1, a: 0.9}
   _line: {fileID: 0}
@@ -584,7 +584,7 @@ MonoBehaviour:
   _reach: 3
   _layers:
     serializedVersion: 2
-    m_Bits: 4294967291
+    m_Bits: 4294967295
   _triggers: 2
 --- !u!114 &2440696403754475632
 MonoBehaviour:
@@ -2117,7 +2117,7 @@ MonoBehaviour:
   _maxTapDistance: 50
   _tapLayers:
     serializedVersion: 2
-    m_Bits: 4294967291
+    m_Bits: 4294967295
   _maxWalkableSlope: 45
   _arrivalDistance: 0.15
   _navMeshSnapDistance: 1

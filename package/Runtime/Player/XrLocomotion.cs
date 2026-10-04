@@ -41,7 +41,7 @@ namespace Lotec.StarterKit {
         [SerializeField, Tooltip("The stick counts as let go, and the teleport happens, once it is back within this distance of the centre.")]
         float _releaseThreshold = 0.25f;
         [SerializeField] float _arcVelocity = 8f;
-        [SerializeField] LayerMask _teleportLayers = Physics.DefaultRaycastLayers;
+        [SerializeField] LayerMask _teleportLayers = ~0;
         [SerializeField, Range(0f, 90f)] float _maxSlope = 30f;
         [SerializeField, Tooltip("Only allow landing on the NavMesh, when one is baked.")]
         bool _requireNavMesh;
