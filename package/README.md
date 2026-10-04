@@ -35,6 +35,10 @@ Add it to a project's `Packages/manifest.json`:
 
 Pin a release by appending `#<version>`, for example `...?path=/package#0.1.0`.
 
+The skins' fonts are stored with Git LFS, so the machine installing from git needs
+[Git LFS](https://git-lfs.com) (`git lfs install` once). Without it the Package Manager fetches
+pointer files instead of the fonts, and the Fantasy and detective skins log font errors.
+
 Requires Unity 6000.6, the Input System (active input handling set to the Input System or Both)
 and uGUI; the XR Interaction Toolkit comes with the package. URP is optional; it adds the resolution
 scale setting. VR additionally needs XR Plug-in Management with a loader such as OpenXR.
