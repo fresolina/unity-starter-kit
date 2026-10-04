@@ -11,12 +11,15 @@ on the web and on phones, from one player prefab:
   across when a headset is put on or taken off.
 - **Settings** — typed, saved settings in a registry, with the usual controls, VR comfort, graphics
   and audio settings built in. Games register their own.
-- **Settings menu** — generated from the registry; screen overlay on flat screens, a panel in front
-  of the player in VR. Mouse, touch, gamepad and VR controllers.
+- **Settings menu** in UI Toolkit — generated from the registry, with switches, sliders and
+  dropdowns that only offer what the device can use; screen overlay on flat screens, a panel in
+  front of the player in VR. Mouse, touch, gamepad and VR controllers.
 - **Interaction** — look at (or tap, or point at) an object and pick from what can be done with
   it, including what the held item allows, with the right button shown for each action.
 - **HUD** in UI Toolkit — what is aimed at and the button for each action, fading message cards,
   styled with USS; a floating panel in VR.
+- **Skins** — the HUD and menu share USS colour variables; a `UiTheme` restyles both, and Fantasy
+  and London detective skins are included.
 - **Player messages, screen fade, additive scene loader.**
 
 VR builds on the XR Interaction Toolkit (a dependency) but not on any device SDK: the game picks

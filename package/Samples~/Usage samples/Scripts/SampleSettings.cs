@@ -1,3 +1,5 @@
+using UnityEngine;
+
 namespace Lotec.StarterKit.Samples {
     /// <summary>
     /// A game's own settings: registered once, they appear under their category in the settings
@@ -11,11 +13,34 @@ namespace Lotec.StarterKit.Samples {
                 Tooltip = "An example of a game's own setting: listed and saved like the kit's, but nothing in the sample reads it.",
             });
 
+        // The kit's skins, as UiTheme assets in Resources/Lotec.StarterKit/Skins. Null: the default look.
+        static readonly string[] s_skins = { null, "FantasyTheme", "DetectiveTheme" };
+
+        /// <summary>
+        /// Previews the kit's UI skins. A game would usually pick its skin once, by assigning a
+        /// UiTheme or setting UiTheme.Current, rather than offer it as a setting.
+        /// </summary>
+        public static readonly ChoiceSetting InterfaceSkin = SettingsRegistry.Register(
+            new ChoiceSetting("sample.interfaceSkin", "Interface skin", StarterKitSettings.GraphicsCategory, 0,
+                "Default", "Fantasy", "London detective") {
+                Tooltip = "The look of the HUD and this menu: the kit's UiTheme skins, switched live through UiTheme.Current.",
+            });
+
         /// <summary>
         /// Registers the settings before the first scene loads, so the menu lists them even if no
         /// code has read them yet. Reading a field is what runs the static initialisers.
         /// </summary>
-        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.BeforeSceneLoad)]
-        static void Register() => _ = HardcoreMode;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Register() {
+            _ = HardcoreMode;
+            InterfaceSkin.Changed -= ApplySkin;
+            InterfaceSkin.Changed += ApplySkin;
+            ApplySkin(InterfaceSkin);
+        }
+
+        static void ApplySkin(Setting _) {
+            string skin = s_skins[Mathf.Clamp(InterfaceSkin.Value, 0, s_skins.Length - 1)];
+            UiTheme.Current = skin == null ? null : Resources.Load<UiTheme>("Lotec.StarterKit/Skins/" + skin);
+        }
     }
 }

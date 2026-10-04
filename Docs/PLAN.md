@@ -73,17 +73,22 @@ Decisions worth keeping in mind:
 - **Settings are data; the menu is generated.** Typed settings are registered in
   `SettingsRegistry` and persisted through an `ISettingsStore` (PlayerPrefs by default). The menu
   lists whatever is registered, so a game adds settings without touching UI.
-- **HUD in UI Toolkit, menu in uGUI.** The HUD is code-built UI Toolkit styled by a USS file
-  (`Runtime/Resources/Lotec.StarterKit/PlayerHud.uss`, loaded from Resources so a HUD added in code
-  finds it): rounded cards, key caps, transitions. In VR the same panel renders into a texture on
-  a head-following quad, because world-space UI Toolkit panels depth-test and have no renderer to
-  give an on-top material. The settings menu stays code-built uGUI with the legacy `Text`
-  component, pressed by the mouse, touch and gamepad through the Input System UI module and by
-  XRI's rays through `XRUIInputModule` in VR.
-  Restyle through a `UiTheme` asset (colours and font for the menu, an extra style sheet for the
-  HUD).
-- **World-space UI in VR draws on top** (UI/Default with `ZTest Always`), so a panel reaching into
-  a wall is never cut off.
+- **UI in UI Toolkit, skinned by USS.** The HUD and the settings menu are built in code and styled
+  by USS in `Runtime/Resources/Lotec.StarterKit` (loaded from Resources, so components added in
+  code find it): `Common.uss` holds the shared colour variables on `.lsk-ui`, `PlayerHud.uss` and
+  `SettingsMenu.uss` the layouts. A `UiTheme` is a skin (a style sheet added after the kit's, and a
+  font), assigned per panel or globally through `UiTheme.Current`; Fantasy and London detective
+  skins ship with the kit. The menu builds every page once and shows or hides it, so tabs and
+  setting changes never rebuild it.
+- **VR panels.** World-space UI Toolkit panels depth-test, and the kit has found no way to draw them over a
+  wall. The HUD, which is never pressed, renders into a texture on a head-following quad with an
+  on-top material instead. The menu, which must be pressed by XRI's rays, stays a world-space
+  `UIDocument` (it creates its own collider, which the rays hit) and comes in front of any wall
+  nearer than its distance, shrinking to keep its apparent size. XRI needs its
+  `XRUIToolkitManager` and UI Toolkit not to take input through the event system in VR; on flat
+  screens UI Toolkit goes through the event system again, so tap-to-walk can tell UI taps from
+  world taps. `ModeAwareCanvas` remains for games' own uGUI and draws on top (UI/Default with
+  `ZTest Always`).
 
 ## Components
 
@@ -95,8 +100,8 @@ Decisions worth keeping in mind:
 | VR | `XrPlayerRig`, `XrLocomotion`, `XrTeleportSurfaces`, `XrControllerDefaults`, `TeleportReticle`, on XRI's `XROrigin`, `XRRayInteractor`, `XRInteractorLineVisual`, `TeleportationArea`, `XRGrabInteractable`, `XRUIInputModule`, `LocomotionMediator`, `XRBodyTransformer` and providers | XR Origin rig (camera offset, floor tracking). Per controller an XRI ray, as long as the interaction reach, that points, presses menus and grabs with the grip (force grab, throw on release); the kit's `Interactor` aims along the pointing hand's ray and ignores the world while it is on a menu. Teleport (right stick forward shows XRI's projectile ray, let go to jump, pull back to cancel; lands on the scene's static colliders, max slope by hit normal; a code-built ring reticle where it lands; blink during the provider's delay) or smooth walking (`ContinuousMoveProvider` with gravity); snap or smooth turning, switched and tuned from the VR settings; turning paused and that hand's pointer line hidden while a teleport is aimed. `CharacterController` body on the origin, sized under the head by XRI. Unset controller inputs and line materials get kit defaults at start. |
 | Physics | `PlayerPhysics` | Raycasts that skip the player's own colliders (the eyes sit inside the body capsule). |
 | Input gating | `GameplayInput` | Owners block and unblock player input (menu, cutscene). |
-| Settings | `Setting<T>`, `BoolSetting`, `FloatSetting`, `ChoiceSetting`, `EnumSetting<T>`, `SettingsRegistry`, `ISettingsStore`, `StarterKitSettings` | Built-ins: control mode, mouse sensitivity, gamepad look speed, invert Y, drag look speed; VR movement, walk speed, turning, snap angle, turn speed, pointing hand; quality, resolution scale (URP), fullscreen, v-sync, field of view; show actions you cannot do yet (read by interaction entries with a hint); volume. Each has a visibility rule per mode. Saved on menu close, focus loss and quit. |
-| UI | `SettingsMenu`, `PlayerHud`, `HeadFollow`, `ModeAwareCanvas`, `UiBuilder`, `UiTheme`, `UiEventSystem`, `PlayerMessages` | Menu (uGUI): tab per category, row per visible setting, Reset/Quit/Resume, `AddButton` for game actions, pauses time. HUD (UI Toolkit, USS): crosshair dot that opens into a ring over an interactable (desktop); a card with the target's name, description and each interaction with a key cap for the device used last (Trigger, A, B, X in VR), or tap buttons in point and click; offered-but-impossible actions dimmed (`IExplainedInteraction`), their hint left for the message shown when tried; messages as fading cards, up to three, a repeated line extends the shown one, the tag becomes a style class (`Thinking` is italic). In VR the HUD renders into a texture on a quad that follows the head and draws on top, 1.6x larger. |
+| Settings | `Setting<T>`, `BoolSetting`, `FloatSetting`, `ChoiceSetting`, `EnumSetting<T>`, `SettingsRegistry`, `ISettingsStore`, `StarterKitSettings` | Choice settings can limit their options to the ones usable now (`OptionAvailable`, `IChoiceSetting.IsOptionAvailable`); the control mode offers only modes the device can use (`PlayerModeDetection.CanUse`). Built-ins: control mode, mouse sensitivity, gamepad look speed, invert Y, drag look speed; VR movement, walk speed, turning, snap angle, turn speed, pointing hand; quality, resolution scale (URP), fullscreen, v-sync, field of view; show actions you cannot do yet (read by interaction entries with a hint); volume. Each has a visibility rule per mode. Saved on menu close, focus loss and quit. |
+| UI | `SettingsMenu`, `PlayerHud`, `UiTheme`, `HeadFollow`, `ModeAwareCanvas`, `UiEventSystem`, `PlayerMessages` | Menu (UI Toolkit): tab per category with pages built once, a row per visible setting (switch, slider with value, dropdown limited to usable options), hint line, Reset/Quit/Resume, `AddButton` for game actions, shoulder buttons switch tabs, pauses time; screen overlay or a world-space VR panel pressed by XRI's rays that comes in front of walls. HUD (UI Toolkit): crosshair dot that opens into a ring over an interactable (desktop); a card with the target's name, description and each interaction with a key cap for the device used last (Trigger, A, B, X in VR), or tap buttons in point and click; offered-but-impossible actions dimmed (`IExplainedInteraction`), their hint left for the message shown when tried; messages as fading cards, up to three, a repeated line extends the shown one, the tag becomes a style class (`Thinking` is italic). In VR the HUD renders into a texture on a quad that follows the head and draws on top, 1.6x larger. Skins: shared `--lsk-*` variables, `UiTheme` (style sheet and font, per panel or `UiTheme.Current`), Fantasy and London detective skins. |
 | Interaction | `Interactable`, `Interaction`, `IInteraction`, `Interactor`, `InteractorInput`, `Grabber`, `Grab`; on trial: `ConfigurableInteractable`, `InteractionEntry`, `InteractionContext`, `IInteractionCondition`, `IInteractionAction`, `ComponentCondition<T>`, `ComponentAction<T>`, `SetActive`, `IsActive`, `IsHeld`, `UseUpHeld`, `InteractOnTrigger` — composition of small typed classes, no UnityEvents or reflection | Interactions come from the aimed object and the held item, plus Drop (flat screens; in VR the grip holds and lets go, and an item in a hand counts as held). Whether an action applies held or in the world is part of its availability (`Interaction.IsHeld`, the `IsHeld` condition); the entry context names both the held item and the aimed object, so a held key works on the lock it points at. Reach 3 m from the eyes to the nearest collider surface. Keys E, Q, R, F; gamepad West, North, RB, LB; VR right trigger, A, B, left X. |
 | Other | `ScreenFader`, `AdditiveSceneLoader` | Fader: a quad in front of the active camera, unscaled time. Loader: bootstrap scene loads a level additively and makes it active. |
 | Editor | `PlayerFactory` | GameObject > Lotec Starter Kit > Player / Settings Menu. |
@@ -130,8 +135,8 @@ sample; the build scene list is Bootstrap, then the sample.
    loader), a phone browser, and the WebGL build from CI.
 2. Lower `"unity"` in `package.json` once the code is checked on the oldest editor wanted
    (The Cabin is on 6000.5).
-3. Move the settings menu to UI Toolkit too. XRI's rays can press world-space UI Toolkit panels;
-   what is missing is drawing such a panel over walls in VR, as the uGUI menu and the HUD do.
+3. Fonts for the skins: a storybook serif for Fantasy and a Caslon or typewriter face for the
+   detective skin, with licences that allow shipping in a package (SIL Open Font Licence).
 4. Settle `ConfigurableInteractable` (on trial in the sample). Leaning: keep both, entries for
    one-off behaviour and `Interaction` components for patterns that recur (`Grab` for picking up);
    then convert the sample's remaining class-based props and The Cabin to that split.

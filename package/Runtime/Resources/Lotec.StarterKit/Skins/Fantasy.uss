@@ -1,0 +1,113 @@
+/*
+ * Fantasy skin: dark carved wood, parchment text and gold trim, wax-seal key caps, arcane violet
+ * thoughts. Pair it with a storybook serif font (the UiTheme's Font) for the full effect.
+ */
+
+.lsk-ui {
+    --lsk-text: rgb(241, 228, 198);
+    --lsk-text-dim: rgba(222, 204, 165, 0.7);
+    --lsk-text-shadow: rgba(20, 10, 0, 0.8);
+
+    --lsk-backdrop: rgba(14, 8, 4, 0.7);
+    --lsk-panel: rgba(36, 24, 15, 0.9);
+    --lsk-panel-solid: rgb(38, 26, 17);
+    --lsk-panel-border: rgba(212, 168, 82, 0.65);
+    --lsk-row: rgba(241, 228, 198, 0.045);
+    --lsk-row-hover: rgba(212, 168, 82, 0.12);
+    --lsk-divider: rgba(212, 168, 82, 0.4);
+
+    --lsk-control: rgba(10, 6, 3, 0.45);
+    --lsk-control-hover: rgba(212, 168, 82, 0.2);
+    --lsk-control-border: rgba(212, 168, 82, 0.5);
+    --lsk-accent: rgb(222, 178, 88);
+    --lsk-accent-soft: rgba(222, 178, 88, 0.22);
+    --lsk-accent-strong: rgb(240, 202, 120);
+    --lsk-on-accent: rgb(40, 22, 8);
+    --lsk-key: rgb(118, 30, 30);
+    --lsk-key-border: rgb(222, 178, 88);
+
+    --lsk-message-edge: rgb(222, 178, 88);
+    --lsk-thinking: rgb(176, 140, 238);
+}
+
+/* Cards: thick gold frame, small bevelled corners. */
+
+.lsk-hud__prompt,
+.lsk-hud__message,
+.lsk-menu__card {
+    border-width: 2px;
+    border-radius: 6px;
+}
+
+.lsk-hud__message {
+    border-left-width: 6px;
+}
+
+.lsk-hud__name,
+.lsk-menu__title {
+    color: rgb(240, 202, 120);
+    letter-spacing: 3px;
+    text-shadow: 0 0 8px rgba(222, 178, 88, 0.45);
+}
+
+.lsk-menu__title {
+    font-size: 44px;
+    -unity-text-align: upper-center;
+}
+
+/* Key caps: round wax seals. */
+
+.lsk-hud__key {
+    min-width: 38px;
+    height: 38px;
+    border-radius: 19px;
+    border-width: 2px;
+    color: rgb(250, 226, 170);
+}
+
+/* Menu: gold-edged rows, banner tabs, gilded buttons. */
+
+.lsk-menu__row {
+    border-radius: 4px;
+    border-left-width: 3px;
+    border-color: rgba(212, 168, 82, 0.25);
+}
+
+.lsk-ui .lsk-menu__tab {
+    border-radius: 6px 6px 0 0;
+    letter-spacing: 1px;
+}
+
+.lsk-ui .lsk-menu__tab--selected {
+    color: rgb(240, 202, 120);
+    background-color: rgba(222, 178, 88, 0.12);
+}
+
+.lsk-ui .lsk-menu__button,
+.lsk-ui .lsk-hud__button,
+.lsk-ui .lsk-menu-open {
+    border-radius: 6px;
+    border-width: 2px;
+    letter-spacing: 1px;
+}
+
+.lsk-ui .lsk-menu__button--primary {
+    color: rgb(40, 22, 8);
+    border-color: rgb(250, 226, 170);
+}
+
+.lsk-ui .lsk-menu__dropdown .unity-base-popup-field__input {
+    border-radius: 4px;
+}
+
+.lsk-ui .lsk-menu__switch .unity-toggle__checkmark {
+    border-radius: 6px;
+}
+
+.lsk-menu__knob {
+    border-radius: 4px;
+}
+
+.lsk-hud__message--thinking .lsk-hud__message-text {
+    color: rgb(214, 196, 250);
+}

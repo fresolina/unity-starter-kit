@@ -60,8 +60,9 @@ Player            PlayerRigSwitcher, Interactor, InteractorInput, Grabber, Scree
       Gravity, Move, Snap Turn, Smooth Turn, Teleportation   XRI providers
     Teleport Area TeleportationArea, XrTeleportSurfaces
   HUD             UIDocument, PlayerHud (UI Toolkit; a floating panel in VR)
-  Settings Menu   Canvas, ModeAwareCanvas, SettingsMenu
-EventSystem       InputSystemUIInputModule; XRUIInputModule added in VR (scene root)
+  Settings Menu   UIDocument, SettingsMenu (UI Toolkit; a world-space panel in VR)
+EventSystem       InputSystemUIInputModule, PanelInputConfiguration; XRUIInputModule and
+                  XRUIToolkitManager added in VR (scene root)
 ```
 
 Both rigs start inactive; `PlayerRigSwitcher` activates one. Place the Player where it should
@@ -69,9 +70,10 @@ spawn — both rigs start at its position.
 
 **Which mode runs.** Automatic: VR while an XR display is running, point and click on phones,
 tablets and touch-only devices (including mobile browsers), desktop otherwise. The player can
-override it with the Control mode setting. To try a mode in the Editor, set Control mode in the
-menu, or call `PlayerRigSwitcher.Instance.ForceMode(PlayerMode.VR)` — the VR rig then runs without
-a headset, which is enough to check UI placement.
+override it with the Control mode setting, which only offers the modes the device can use (VR
+only while a headset runs). To try VR in the Editor without one, call
+`PlayerRigSwitcher.Instance.ForceMode(PlayerMode.VR)`: the VR rig then runs without a headset,
+which is enough to check UI placement.
 
 **From game code** use `PlayerRigSwitcher.Instance.ActiveRig` (a `PlayerRig`) and nothing more
 specific, so the code works in every mode and with any VR rig:
@@ -215,26 +217,81 @@ To keep settings somewhere else (a cloud save, a file), implement `ISettingsStor
 
 ## Settings menu and HUD
 
+Both are UI Toolkit, built in code, styled by USS in `Runtime/Resources/Lotec.StarterKit`, and
+skinned together by a `UiTheme` (below).
+
+### Settings menu
+
 `SettingsMenu` opens with Escape, the gamepad's Start, the left VR controller's menu button, or
-the Menu button shown in point-and-click mode. In web builds it also opens when the browser frees
-the cursor, because the browser eats that Escape press. It pauses time while open (untick
-`Pause While Open` for multiplayer), and offers Reset (the open tab), Quit (not on WebGL or iOS)
-and Resume. `AddButton("Restart", action)` adds game buttons to the footer.
+the Menu button shown in the corner in point-and-click mode. In web builds it also opens when the
+browser frees the cursor, because the browser eats that Escape press. It pauses time while open
+(untick `Pause While Open` for multiplayer), and offers Reset (the open tab), Quit (not on WebGL
+or iOS) and Resume. `AddButton("Restart", action)` adds game buttons to the footer.
 
-**Restyle** with a `UiTheme` asset (Assets > Create > Lotec Starter Kit > UI Theme): font, font
-sizes, text, panel, row, control and accent colours for the menu; the font and an extra style
-sheet (`Hud Style Sheet`) for the HUD. Assign it to the menu and the HUD.
+It is generated from the settings registry: a tab per category, a row per visible setting, with a
+switch for a `BoolSetting`, a slider and its value for a `FloatSetting`, and a dropdown for a
+choice (`ChoiceSetting`, `EnumSetting`). Hovering or focusing a row shows its tooltip in the hint
+line. Every page is built once and then only shown or hidden, so switching tabs and changing
+settings never rebuild it; a setting that shows or hides others (turn style shows snap angle or
+turn speed) just toggles their rows. Gamepad: the stick moves between controls, the shoulder
+buttons switch tabs (`Previous Tab`, `Next Tab`).
 
-**Menu placement** is `ModeAwareCanvas`: a screen overlay on flat screens, scaled from a reference
-resolution (portrait fits width, landscape height); a world-space panel in VR at a set width,
-distance and height, either fixed (re-centred when opened) or following the head. In VR it draws
-over the world so walls never cut it; untick `Vr Draw On Top` to depth-test it instead.
+A dropdown lists only the options the device can use now, plus the current value
+(`IChoiceSetting.IsOptionAvailable`; set `OptionAvailable` on a `ChoiceSetting` or `EnumSetting`).
+The control mode uses it: VR only while a headset runs, mouse and keyboard only on a device that
+is not touch-first, point and click only with a mouse or touchscreen, so a player cannot switch
+to a mode they then cannot leave.
+
+**Placement.** On flat screens the menu is a screen overlay over a dimmed game, scaled from
+1920x1080 (portrait fits width, landscape height); the card is 1240x820 and shrinks to fit small
+screens. In VR it is a world-space panel, `Vr Width` wide, `Vr Distance` ahead and `Vr Height`
+above or below the eyes, placed when it opens (`Recenter()` places it again). XRI's controller
+rays press it: in VR the event system gets XRI's `XRUIToolkitManager` and a
+`PanelInputConfiguration` that stops UI Toolkit from also taking input through the event system,
+as XRI requires; on flat screens both are switched back. A world-space panel cannot draw over the
+world, so when a wall or table is nearer than `Vr Distance`, the menu comes in front of it (no
+closer than `Vr Min Distance`) and shrinks by the same factor, which keeps it the same apparent
+size.
+
+`ModeAwareCanvas` is still in the kit for a game's own uGUI canvases: a screen overlay on flat
+screens, a world-space panel in VR that is fixed or follows the head, drawn over walls.
+
+### Skins
+
+The HUD and the menu share their colours as USS variables on `.lsk-ui`
+(`Resources/Lotec.StarterKit/Common.uss`): `--lsk-text`, `--lsk-text-dim`, `--lsk-panel`,
+`--lsk-panel-solid`, `--lsk-panel-border`, `--lsk-accent` and its `-soft`/`-strong` variants,
+`--lsk-on-accent`, `--lsk-control`, `--lsk-row`, `--lsk-key`, `--lsk-message-edge`,
+`--lsk-thinking` and a few more. A **`UiTheme`** asset (Assets > Create > Lotec Starter Kit > UI
+Theme) is a skin: a style sheet added after the kit's, and optionally a font. Assign it to the HUD
+and the menu, or set `UiTheme.Current` to skin every panel that has none, at any time.
+Recolouring is one rule in the theme's sheet:
+
+```css
+.lsk-ui { --lsk-accent: rgb(255, 170, 60); --lsk-panel: rgba(30, 20, 10, 0.85); }
+```
+
+and any class can be restyled too (`lsk-menu__card`, `lsk-menu__row`, `lsk-hud__prompt`,
+`lsk-hud__key`, ...); sizes are panel pixels at 1920x1080. Don't edit the kit's sheets in the
+package.
+
+Two skins come with the kit, in `Resources/Lotec.StarterKit/Skins` (`FantasyTheme`,
+`DetectiveTheme`, each with its `.uss`):
+
+- **Fantasy**: dark carved wood, parchment text, gold frames and a glowing gold title, wax-seal key
+  caps, arcane violet thoughts.
+- **London detective** (1880s): cream writing paper and black ink, oxblood and brass, square ruled
+  frames, ledger-ruled menu rows, case-note thoughts in oxblood italics.
+
+Neither sets a font, because the kit ships none; a storybook serif suits Fantasy, an old Caslon
+or typewriter face suits the detective. Put it in the theme's `Font`. The sample's Graphics tab
+has an *Interface skin* setting that switches between them live.
 
 ### HUD
 
-`PlayerHud` is UI Toolkit, built in code on the HUD's `UIDocument`:
+`PlayerHud` is built in code on the HUD's `UIDocument`:
 
-- a crosshair dot on desktop that opens into a blue ring over something interactive;
+- a crosshair dot on desktop that opens into a ring in the accent colour over something interactive;
 - a card below the centre with the target's name and description, then each available
   interaction with a key cap for the button that triggers it, for the device used last (E, Q on
   the keyboard; the gamepad's buttons; Trigger, A, B, X in VR). In point and click the
@@ -245,22 +302,9 @@ over the world so walls never cut it; untick `Vr Draw On Top` to depth-test it i
 - `PlayerMessages.Show(text, seconds, tag)` from anywhere puts a card above the centre that fades
   in and out. Up to three stack (`Max Messages`), the oldest leaving first; showing the same text
   again keeps the card up longer instead of stacking a copy. The tag becomes a style class:
-  `"Thinking"` adds `lsk-hud__message--thinking`, which is italic with a violet edge.
-
-**Change its look** in USS. The kit's sheet is
-`Runtime/Resources/Lotec.StarterKit/PlayerHud.uss`; don't edit it in the package, put a style
-sheet of your own in the theme's `Hud Style Sheet`, which is added after it. Colours are variables
-on `.lsk-hud` (`--hud-accent`, `--hud-panel`, `--hud-text`, `--hud-dim`, `--hud-key`,
-`--hud-thinking`), so recolouring is one rule:
-
-```css
-.lsk-hud { --hud-accent: rgb(255, 170, 60); --hud-panel: rgba(30, 20, 10, 0.85); }
-```
-
-Positions, sizes and fonts are ordinary classes (`lsk-hud__prompt`, `lsk-hud__key`,
-`lsk-hud__message`, ...), in panel pixels at 1920x1080. A new message style is a class for a new
-tag: `.lsk-hud__message--warning { border-left-color: red; }` for
-`PlayerMessages.Show(text, 3f, "Warning")`.
+  `"Thinking"` adds `lsk-hud__message--thinking`, which is italic with its own edge colour. A new
+  message style is a class for a new tag: `.lsk-hud__message--warning { border-left-color: red; }`
+  for `PlayerMessages.Show(text, 3f, "Warning")`.
 
 **In VR**, where screen overlays are not drawn, the HUD renders into a texture (`Vr Resolution`)
 on a panel `Vr Distance` ahead that follows the head once it turns more than `Vr Follow Angle`, and
@@ -268,8 +312,8 @@ draws over walls. `Vr Ui Scale` draws everything larger than on a flat screen (1
 since text needs to span about a degree to be read in a headset. `Recenter()` brings it back in
 front at once.
 
-The HUD's panel settings are made in code (sorting order 10, under the menu); a `PanelSettings`
-asset assigned on the `UIDocument` is copied and used instead.
+The HUD's and the menu's panel settings are made in code (the HUD at sorting order 10, the menu
+at 100 above it); a `PanelSettings` asset assigned on the `UIDocument` is copied and used instead.
 
 ## Interaction
 

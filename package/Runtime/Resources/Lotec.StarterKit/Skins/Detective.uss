@@ -1,0 +1,124 @@
+/*
+ * Detective skin, London in the 1880s: cream writing paper and black ink, oxblood and brass,
+ * square ruled frames, case-note thoughts. Pair it with an old typeface (the UiTheme's Font), such
+ * as a Caslon or typewriter face, for the full effect.
+ */
+
+.lsk-ui {
+    --lsk-text: rgb(34, 27, 21);
+    --lsk-text-dim: rgba(52, 40, 30, 0.68);
+    --lsk-text-shadow: rgba(0, 0, 0, 0);
+
+    --lsk-backdrop: rgba(28, 22, 16, 0.6);
+    --lsk-panel: rgba(238, 228, 205, 0.94);
+    --lsk-panel-solid: rgb(240, 231, 210);
+    --lsk-panel-border: rgb(46, 36, 28);
+    --lsk-row: rgba(46, 36, 28, 0.045);
+    --lsk-row-hover: rgba(122, 30, 30, 0.08);
+    --lsk-divider: rgba(46, 36, 28, 0.55);
+
+    --lsk-control: rgba(46, 36, 28, 0.07);
+    --lsk-control-hover: rgba(46, 36, 28, 0.14);
+    --lsk-control-border: rgba(46, 36, 28, 0.6);
+    --lsk-accent: rgb(124, 30, 32);
+    --lsk-accent-soft: rgba(124, 30, 32, 0.14);
+    --lsk-accent-strong: rgb(150, 44, 44);
+    --lsk-on-accent: rgb(244, 234, 212);
+    --lsk-key: rgb(244, 234, 212);
+    --lsk-key-border: rgb(150, 116, 64);
+
+    --lsk-message-edge: rgb(150, 116, 64);
+    --lsk-thinking: rgb(124, 30, 32);
+}
+
+/* Paper cards with a ruled ink frame and square corners. */
+
+.lsk-hud__prompt,
+.lsk-hud__message,
+.lsk-menu__card {
+    border-radius: 0;
+    border-width: 3px;
+}
+
+.lsk-hud__name,
+.lsk-menu__title {
+    letter-spacing: 5px;
+    -unity-font-style: bold;
+}
+
+.lsk-menu__title {
+    padding-bottom: 10px;
+    border-bottom-width: 3px;
+    border-color: var(--lsk-panel-border);
+    -unity-text-align: upper-center;
+}
+
+.lsk-hud__description {
+    -unity-font-style: italic;
+}
+
+/* The crosshair is an ink dot; the ring is oxblood. */
+
+.lsk-hud__crosshair {
+    background-color: rgba(34, 27, 21, 0.85);
+}
+
+/* Key caps: brass-rimmed typewriter keys. */
+
+.lsk-hud__key {
+    border-radius: 19px;
+    border-width: 2px;
+    color: rgb(34, 27, 21);
+}
+
+/* Thoughts are case notes: oxblood edge, italic ink. */
+
+.lsk-hud__message {
+    border-left-width: 6px;
+}
+
+.lsk-hud__message--thinking .lsk-hud__message-text {
+    color: rgb(98, 24, 26);
+}
+
+/* Menu: ruled ledger rows, square controls, brass buttons. */
+
+.lsk-menu__row {
+    border-radius: 0;
+    border-bottom-width: 1px;
+    border-color: rgba(46, 36, 28, 0.25);
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.lsk-ui .lsk-menu__tab {
+    letter-spacing: 2px;
+}
+
+.lsk-ui .lsk-menu__button,
+.lsk-ui .lsk-hud__button,
+.lsk-ui .lsk-menu-open {
+    border-radius: 0;
+    border-width: 2px;
+    letter-spacing: 2px;
+}
+
+.lsk-ui .lsk-menu__button--primary {
+    color: rgb(244, 234, 212);
+}
+
+.lsk-ui .lsk-menu__dropdown .unity-base-popup-field__input,
+.lsk-ui .unity-base-dropdown__container-outer {
+    border-radius: 0;
+}
+
+.lsk-ui .lsk-menu__switch .unity-toggle__checkmark {
+    border-radius: 2px;
+}
+
+.lsk-menu__knob {
+    border-radius: 1px;
+}
+
+.lsk-ui .lsk-menu__slider .unity-base-slider__dragger {
+    border-radius: 2px;
+}
