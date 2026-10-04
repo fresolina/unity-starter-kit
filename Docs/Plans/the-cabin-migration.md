@@ -56,6 +56,6 @@ kit's player:
    group; remove the Meta SDK packages and the `[BuildingBlock]` objects.
 2. Use the kit's Player prefab: its VR Rig is the XR Origin, with teleport, smooth walking and
    both turn styles driven by the kit's VR settings.
-3. UI: the kit's world-space menu accepts tracked-controller input through the Input System UI
-   module. XRI's own UI input (`XRUIInputModule` with ray interactors) replaces it only if XRI
-   interactors should drive the UI; then remove `InputSystemUIInputModule` from the event system.
+3. UI, pointing, grabbing and teleporting in VR are XRI's (`XRUIInputModule`, ray interactors,
+   `XRGrabInteractable` on items with `Grab`, a `TeleportationArea` filled automatically), so
+   Meta's ray, grab and teleport building blocks have nothing left to do.

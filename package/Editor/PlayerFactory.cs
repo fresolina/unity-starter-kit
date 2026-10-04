@@ -5,6 +5,8 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.XR;
 using UnityEngine.XR.Interaction.Toolkit.Inputs.Readers;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.Interactors.Visuals;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Gravity;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement;
@@ -96,8 +98,10 @@ namespace Lotec.StarterKit.Editor {
         }
 
         /// <summary>
-        /// The VR rig as XRI's XR Origin: Camera Offset with the head camera and both controllers,
-        /// and a Locomotion child with XRI's mediator, body transformer and providers.
+        /// The VR rig as XRI's XR Origin: Camera Offset with the head camera and both controllers
+        /// (each with XRI's ray for pointing, UI and grabbing; the right one also with the teleport
+        /// ray), a Locomotion child with XRI's mediator, body transformer and providers, and the
+        /// Teleport Area.
         /// </summary>
         public static GameObject CreateVrRig(Transform parent) {
             GameObject rig = Child("VR Rig", parent);
@@ -140,8 +144,10 @@ namespace Lotec.StarterKit.Editor {
 
             CreateLocomotion(rig.transform, origin, camera.transform);
             rig.AddComponent<XrLocomotion>();
-            var ray = rig.AddComponent<XrPointerRay>();
-            SetField(ray, "_rig", xrRig);
+            AddPointer(left);
+            AddPointer(right);
+            AddTeleportRay(right.transform);
+            CreateTeleportArea(rig.transform);
             return rig;
         }
 
@@ -169,13 +175,77 @@ namespace Lotec.StarterKit.Editor {
             smoothTurn.enableTurnAround = false;
             var teleport = Child("Teleportation", locomotion.transform).AddComponent<TeleportationProvider>();
             teleport.mediator = mediator;
-            teleport.delayTime = 0f;
+            // Time for XrLocomotion's blink to fade out before the move.
+            teleport.delayTime = 0.08f;
 
             // Left stick moves, right stick turns. The used readers stay unset, and XrLocomotion
             // gives them the kit's bindings; assign the game's own actions there to override.
             move.rightHandMoveInput.inputSourceMode = XRInputValueReader.InputSourceMode.Unused;
             snapTurn.leftHandTurnInput.inputSourceMode = XRInputValueReader.InputSourceMode.Unused;
             smoothTurn.leftHandTurnInput.inputSourceMode = XRInputValueReader.InputSourceMode.Unused;
+        }
+
+        /// <summary>
+        /// XRI's ray on a controller: points (the line stops at what it hits), presses world-space UI,
+        /// and grabs items with the grip, pulling them into the hand. Its inputs stay unset here;
+        /// XrPlayerRig gives it the kit's bindings at start.
+        /// </summary>
+        static void AddPointer(GameObject controller) {
+            var ray = controller.AddComponent<XRRayInteractor>();
+            ray.lineType = XRRayInteractor.LineType.StraightLine;
+            ray.maxRaycastDistance = 10f;
+            ray.enableUIInteraction = true;
+            ray.useForceGrab = true;
+            ray.manipulateAttachTransform = false;
+            ray.interactionLayers = ~XrLocomotion.TeleportLayerMask;
+            var visual = controller.AddComponent<XRInteractorLineVisual>();
+            visual.lineWidth = 0.005f;
+            visual.validColorGradient = Fade(new Color(0.3f, 0.8f, 1f, 0.9f), 0.9f);
+            visual.invalidColorGradient = Fade(new Color(1f, 1f, 1f, 0.6f), 0f);
+            SetUpLine(controller.GetComponent<LineRenderer>());
+        }
+
+        /// <summary>
+        /// XRI's projectile ray for teleporting, on the Teleport interaction layer only. It starts
+        /// inactive; XrLocomotion shows it and selects with it while the stick is pushed forward.
+        /// </summary>
+        static void AddTeleportRay(Transform hand) {
+            GameObject go = Child("Teleport Interactor", hand);
+            var ray = go.AddComponent<XRRayInteractor>();
+            ray.lineType = XRRayInteractor.LineType.ProjectileCurve;
+            ray.velocity = 8f;
+            ray.interactionLayers = XrLocomotion.TeleportLayerMask;
+            ray.enableUIInteraction = false;
+            ray.selectActionTrigger = XRBaseInputInteractor.InputTriggerType.State;
+            ray.activateInput.inputSourceMode = XRInputButtonReader.InputSourceMode.Unused;
+            var visual = go.AddComponent<XRInteractorLineVisual>();
+            visual.lineWidth = 0.015f;
+            visual.validColorGradient = Fade(new Color(0.3f, 0.8f, 1f), 1f);
+            visual.invalidColorGradient = Fade(new Color(1f, 0.3f, 0.3f), 1f);
+            SetUpLine(go.GetComponent<LineRenderer>());
+            go.SetActive(false);
+        }
+
+        /// <summary>The teleport target: an XRI area that XrTeleportSurfaces fills with the scene's walkable colliders.</summary>
+        static void CreateTeleportArea(Transform rig) {
+            GameObject go = Child("Teleport Area", rig);
+            go.AddComponent<TeleportationArea>();
+            go.AddComponent<XrTeleportSurfaces>();
+        }
+
+        static void SetUpLine(LineRenderer line) {
+            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            line.receiveShadows = false;
+            line.numCapVertices = 4;
+        }
+
+        /// <summary>A gradient from <paramref name="color"/> to the same colour at <paramref name="endAlpha"/>.</summary>
+        static Gradient Fade(Color color, float endAlpha) {
+            var gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(color, 0f), new GradientColorKey(color, 1f) },
+                new[] { new GradientAlphaKey(color.a, 0f), new GradientAlphaKey(endAlpha, 1f) });
+            return gradient;
         }
 
         static void AddPoseDriver(GameObject go, string position, string rotation, string trackingState) {

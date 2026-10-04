@@ -100,10 +100,14 @@ namespace Lotec.StarterKit {
         Interactable FindAimed() {
             PlayerRig rig = Rig;
             if (rig == null || !rig.ControlEnabled) return null;
+            // On a VR menu the trigger clicks the menu, so nothing in the world is aimed at.
+            if (rig is XrPlayerRig xr && xr.IsPointingAtUi) return null;
 
             if (rig.TryGetAimRay(out Ray ray)) {
                 _selected = null;
-                if (PlayerPhysics.Raycast(ray, out RaycastHit hit, _reach, _layers, _triggers, _playerRoot)) {
+                // A VR hand holds its item outside the player, right where the aim ray starts.
+                Interactable held = _grabber != null ? _grabber.Held : null;
+                if (PlayerPhysics.Raycast(ray, out RaycastHit hit, _reach, _layers, _triggers, _playerRoot, held != null ? held.transform : null)) {
                     _aimPoint = hit.point;
                     return hit.collider.GetComponentInParent<Interactable>();
                 }

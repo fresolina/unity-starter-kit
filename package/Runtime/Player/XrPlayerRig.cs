@@ -1,14 +1,22 @@
 using Unity.XR.CoreUtils;
 using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace Lotec.StarterKit {
     /// <summary>
     /// The VR player, built on Unity's XR Origin (the "XR Rig" of the XR Interaction Toolkit). The
     /// origin supplies the tracking space, the head camera and floor tracking; this class adds the
-    /// kit's <see cref="PlayerRig"/> API on top, so game code never touches XR types. Locomotion is
-    /// XRI's providers, configured by <see cref="XrLocomotion"/>.
+    /// kit's <see cref="PlayerRig"/> API on top, so game code never touches XR types.
+    /// <para>
+    /// Everything else is XRI's: each controller has an <see cref="XRRayInteractor"/> that points,
+    /// presses world-space menus and grabs (grip) items the kit's <see cref="Grab"/> makes
+    /// grabbable; the right controller has a second, projectile ray for teleporting; locomotion is
+    /// XRI's providers, configured by <see cref="XrLocomotion"/>. The kit's <see cref="Interactor"/>
+    /// aims along the pointing hand's ray.
+    /// </para>
     /// GameObject > Lotec Starter Kit > Player builds the hierarchy: XR Origin, Camera Offset, Main
-    /// Camera and the two controllers, plus a Locomotion child with the providers.
+    /// Camera and the two controllers with their interactors, a Locomotion child with the providers,
+    /// and the Teleport Area.
     /// </summary>
     [RequireComponent(typeof(XROrigin))]
     public class XrPlayerRig : PlayerRig {
@@ -16,11 +24,13 @@ namespace Lotec.StarterKit {
         Transform _leftHand;
         [SerializeField, Tooltip("Tracked right controller, pointing forward. Optional.")]
         Transform _rightHand;
-        [SerializeField, Tooltip("Parent of held items. Defaults to the pointing hand.")]
+        [SerializeField, Tooltip("Parent of items the flat-screen Grab puts in hand. Defaults to the pointing hand. Items grabbed with the grip button follow XRI's grab instead.")]
         Transform _holdAnchor;
 
         XROrigin _xrOrigin;
         Camera _camera;
+        XRRayInteractor _leftPointer;
+        XRRayInteractor _rightPointer;
 
         public XROrigin XrOrigin => _xrOrigin != null ? _xrOrigin : _xrOrigin = GetComponent<XROrigin>();
         public override Camera Camera => _camera != null ? _camera : _camera = XrOrigin.Camera;
@@ -43,6 +53,22 @@ namespace Lotec.StarterKit {
             }
         }
 
+        /// <summary>The pointing hand's XRI ray, if it has one.</summary>
+        public XRRayInteractor Pointer {
+            get {
+                Transform hand = PointingHand;
+                return hand == null ? null : hand == _leftHand ? _leftPointer : _rightPointer;
+            }
+        }
+
+        /// <summary>Whether the pointing hand's ray is on a menu, so a trigger press is a click, not an interaction.</summary>
+        public bool IsPointingAtUi {
+            get {
+                XRRayInteractor pointer = Pointer;
+                return pointer != null && pointer.isActiveAndEnabled && pointer.IsOverUIGameObject();
+            }
+        }
+
         public override Transform HoldAnchor => _holdAnchor != null ? _holdAnchor : PointingHand != null ? PointingHand : Head;
 
         public override Vector3 FeetPosition {
@@ -59,13 +85,19 @@ namespace Lotec.StarterKit {
                 return;
             }
             StarterKitSettings.Initialize();
+            XrControllerDefaults.Apply(_leftHand, left: true);
+            XrControllerDefaults.Apply(_rightHand, left: false);
+            _leftPointer = PointerOf(_leftHand);
+            _rightPointer = PointerOf(_rightHand);
         }
 
         public override bool Supports(PlayerMode mode) => mode == PlayerMode.VR;
 
-        /// <summary>From the pointing hand, or from the head (gaze) when no hand is tracked.</summary>
+        /// <summary>Along the pointing hand's ray, or from the head (gaze) when no hand is tracked.</summary>
         public override bool TryGetAimRay(out Ray ray) {
-            Transform source = PointingHand != null ? PointingHand : Head;
+            XRRayInteractor pointer = Pointer;
+            Transform source = pointer != null && pointer.rayOriginTransform != null ? pointer.rayOriginTransform
+                : PointingHand != null ? PointingHand : Head;
             ray = new Ray(source.position, source.forward);
             return ControlEnabled;
         }
@@ -116,5 +148,14 @@ namespace Lotec.StarterKit {
         }
 
         static bool IsUsable(Transform hand) => hand != null && hand.gameObject.activeInHierarchy;
+
+        /// <summary>The hand's pointing ray: an XRI ray interactor that is not the teleport ray.</summary>
+        static XRRayInteractor PointerOf(Transform hand) {
+            if (hand == null) return null;
+            foreach (XRRayInteractor ray in hand.GetComponentsInChildren<XRRayInteractor>(true)) {
+                if (!XrLocomotion.IsTeleportInteractor(ray)) return ray;
+            }
+            return null;
+        }
     }
 }

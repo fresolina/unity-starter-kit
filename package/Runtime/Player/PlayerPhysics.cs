@@ -35,13 +35,14 @@ namespace Lotec.StarterKit {
 
         /// <summary>
         /// The nearest hit along <paramref name="ray"/> that is not part of <paramref name="ignore"/>
-        /// (typically the player's root) or its children. The Ignore Raycast layer is always left out,
+        /// (typically the player's root) or <paramref name="alsoIgnore"/> (an item held outside it), or
+        /// their children. The Ignore Raycast layer is always left out,
         /// so a mask field can default to Everything: a mask of Everything but Ignore Raycast also has
         /// bits for unnamed layers, which Unity's layer-mask field rewrites to the named layers as soon
         /// as it is drawn, leaving an override in every scene that shows the component.
         /// </summary>
         public static bool Raycast(Ray ray, out RaycastHit hit, float maxDistance, int layerMask,
-            QueryTriggerInteraction triggers, Transform ignore) {
+            QueryTriggerInteraction triggers, Transform ignore, Transform alsoIgnore = null) {
             layerMask &= Physics.DefaultRaycastLayers;
             int count = Physics.RaycastNonAlloc(ray, s_hits, maxDistance, layerMask, triggers);
             hit = default;
@@ -49,7 +50,9 @@ namespace Lotec.StarterKit {
             for (int i = 0; i < count; i++) {
                 RaycastHit candidate = s_hits[i];
                 if (candidate.distance >= best) continue;
-                if (ignore != null && candidate.collider.transform.IsChildOf(ignore)) continue;
+                Transform target = candidate.collider.transform;
+                if (ignore != null && target.IsChildOf(ignore)) continue;
+                if (alsoIgnore != null && target.IsChildOf(alsoIgnore)) continue;
                 best = candidate.distance;
                 hit = candidate;
             }

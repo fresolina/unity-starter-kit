@@ -50,9 +50,15 @@ Decisions worth keeping in mind:
 - **VR on Unity's XR Interaction Toolkit.** The VR rig is XRI's XR Origin ("XR Rig"): XR Origin
   for the tracking space, camera offset and floor tracking, and XRI's locomotion (mediator, body
   transformer, gravity, continuous move, snap and continuous turn, teleportation providers) for
-  moving. `XrPlayerRig` puts the kit's `PlayerRig` API on top, and `XrLocomotion` maps the VR
-  settings onto the providers. Teleport aims its own arc at any walkable surface and hands the
-  destination to XRI's `TeleportationProvider`, so scenes need no teleportation areas. Headset
+  moving. The controllers are XRI's too: an `XRRayInteractor` per hand points, presses menus
+  through `XRUIInputModule`, and grabs `XRGrabInteractable`s (which `Grab` adds to pickable items);
+  a projectile ray on the Teleport interaction layer aims teleports at a `TeleportationArea`.
+  `XrPlayerRig` puts the kit's `PlayerRig` API on top; `XrLocomotion` maps the VR settings onto
+  the providers and turns the stick into the teleport ray's selection; `XrTeleportSurfaces` fills
+  the area with the scene's static colliders, so scenes need no teleportation areas; `Grabber`
+  counts an item in a hand as held, so held-item interactions work the same in VR. What stays the
+  kit's is what must work in every mode: the `Interactor` (aiming along the pointing hand's ray in
+  VR), its interactions, and the HUD. Headset
   detection stays engine-level (`XRDisplaySubsystem`), and button bindings stay the Input System's
   OpenXR usages (`<XRController>{RightHand}/{TriggerButton}`), so the package needs no XR SDK
   beyond XRI and no loader: the game picks OpenXR or another.
@@ -72,7 +78,8 @@ Decisions worth keeping in mind:
   finds it): rounded cards, key caps, transitions. In VR the same panel renders into a texture on
   a head-following quad, because world-space UI Toolkit panels depth-test and have no renderer to
   give an on-top material. The settings menu stays code-built uGUI with the legacy `Text`
-  component, because the Input System UI module drives world-space uGUI from tracked controllers.
+  component, pressed by the mouse, touch and gamepad through the Input System UI module and by
+  XRI's rays through `XRUIInputModule` in VR.
   Restyle through a `UiTheme` asset (colours and font for the menu, an extra style sheet for the
   HUD).
 - **World-space UI in VR draws on top** (UI/Default with `ZTest Always`), so a panel reaching into
@@ -85,12 +92,12 @@ Decisions worth keeping in mind:
 | Mode | `PlayerMode`, `PlayerModePreference`, `PlayerModeDetection` | Desktop, PointAndClick, VR. Auto: VR while an XR display runs, point and click on mobile or touch-only devices, desktop otherwise. A saved VR preference without a headset falls back to the flat mode. |
 | Rigs | `PlayerRig` (abstract), `FlatPlayerRig`, `XrPlayerRig`, `PlayerRigSwitcher` | The switcher keeps one rig active, polls the XR display every 0.5 s, listens to the control mode setting, and carries the player's feet and heading over on a switch. `ForceMode` is for debugging. |
 | Flat body | `CharacterMotor`, `DesktopInput`, `PointAndClickInput` | Walk 3.5 m/s, sprint ×1.7, jump 1 m, stand 1.8 m, crouch 1.1 m with a head-clearance check. Point and click follows NavMesh paths when baked, else goes straight; tapping an interactable walks into reach, then selects it. |
-| VR | `XrPlayerRig`, `XrLocomotion`, `XrPointerRay`, on XRI's `XROrigin`, `LocomotionMediator`, `XRBodyTransformer` and providers | XR Origin rig (camera offset, floor tracking). Teleport (parabolic arc onto any surface, max slope, optional NavMesh, executed by `TeleportationProvider`) or smooth walking (`ContinuousMoveProvider` with gravity); snap or smooth turning (`SnapTurnProvider`, `ContinuousTurnProvider`), switched and tuned from the VR settings; turning paused while a teleport is aimed. `CharacterController` body on the origin, sized under the head by XRI. Pointer ray that stops at objects and world-space menus. |
+| VR | `XrPlayerRig`, `XrLocomotion`, `XrTeleportSurfaces`, `XrControllerDefaults`, on XRI's `XROrigin`, `XRRayInteractor`, `XRInteractorLineVisual`, `TeleportationArea`, `XRGrabInteractable`, `XRUIInputModule`, `LocomotionMediator`, `XRBodyTransformer` and providers | XR Origin rig (camera offset, floor tracking). Per controller an XRI ray that points, presses menus and grabs with the grip (force grab, throw on release); the kit's `Interactor` aims along the pointing hand's ray and ignores the world while it is on a menu. Teleport (right stick forward shows XRI's projectile ray, let go to jump, pull back to cancel; lands on the scene's static colliders, max slope by hit normal; blink during the provider's delay) or smooth walking (`ContinuousMoveProvider` with gravity); snap or smooth turning, switched and tuned from the VR settings; turning paused while a teleport is aimed. `CharacterController` body on the origin, sized under the head by XRI. Unset controller inputs and line materials get kit defaults at start. |
 | Physics | `PlayerPhysics` | Raycasts that skip the player's own colliders (the eyes sit inside the body capsule). |
 | Input gating | `GameplayInput` | Owners block and unblock player input (menu, cutscene). |
 | Settings | `Setting<T>`, `BoolSetting`, `FloatSetting`, `ChoiceSetting`, `EnumSetting<T>`, `SettingsRegistry`, `ISettingsStore`, `StarterKitSettings` | Built-ins: control mode, mouse sensitivity, gamepad look speed, invert Y, drag look speed; VR movement, walk speed, turning, snap angle, turn speed, pointing hand; quality, resolution scale (URP), fullscreen, v-sync, field of view; show actions you cannot do yet (read by interaction entries with a hint); volume. Each has a visibility rule per mode. Saved on menu close, focus loss and quit. |
 | UI | `SettingsMenu`, `PlayerHud`, `HeadFollow`, `ModeAwareCanvas`, `UiBuilder`, `UiTheme`, `UiEventSystem`, `PlayerMessages` | Menu (uGUI): tab per category, row per visible setting, Reset/Quit/Resume, `AddButton` for game actions, pauses time. HUD (UI Toolkit, USS): crosshair dot that opens into a ring over an interactable (desktop); a card with the target's name, description and each interaction with a key cap for the device used last (Trigger, A, B, X in VR), or tap buttons in point and click; offered-but-impossible actions dimmed (`IExplainedInteraction`), their hint left for the message shown when tried; messages as fading cards, up to three, a repeated line extends the shown one, the tag becomes a style class (`Thinking` is italic). In VR the HUD renders into a texture on a quad that follows the head and draws on top, 1.6x larger. |
-| Interaction | `Interactable`, `Interaction`, `IInteraction`, `Interactor`, `InteractorInput`, `Grabber`, `Grab`; on trial: `ConfigurableInteractable`, `InteractionEntry`, `InteractionContext`, `IInteractionCondition`, `IInteractionAction`, `ComponentCondition<T>`, `ComponentAction<T>`, `SetActive`, `IsActive`, `IsHeld`, `UseUpHeld`, `InteractOnTrigger` — composition of small typed classes, no UnityEvents or reflection | Interactions come from the aimed object and the held item, plus Drop. Whether an action applies held or in the world is part of its availability (`Interaction.IsHeld`, the `IsHeld` condition); the entry context names both the held item and the aimed object, so a held key works on the lock it points at. Reach 3 m from the eyes to the nearest collider surface. Keys E, Q, R, F; gamepad West, North, RB, LB; VR right trigger, A, B, left X. |
+| Interaction | `Interactable`, `Interaction`, `IInteraction`, `Interactor`, `InteractorInput`, `Grabber`, `Grab`; on trial: `ConfigurableInteractable`, `InteractionEntry`, `InteractionContext`, `IInteractionCondition`, `IInteractionAction`, `ComponentCondition<T>`, `ComponentAction<T>`, `SetActive`, `IsActive`, `IsHeld`, `UseUpHeld`, `InteractOnTrigger` — composition of small typed classes, no UnityEvents or reflection | Interactions come from the aimed object and the held item, plus Drop (flat screens; in VR the grip holds and lets go, and an item in a hand counts as held). Whether an action applies held or in the world is part of its availability (`Interaction.IsHeld`, the `IsHeld` condition); the entry context names both the held item and the aimed object, so a held key works on the lock it points at. Reach 3 m from the eyes to the nearest collider surface. Keys E, Q, R, F; gamepad West, North, RB, LB; VR right trigger, A, B, left X. |
 | Other | `ScreenFader`, `AdditiveSceneLoader` | Fader: a quad in front of the active camera, unscaled time. Loader: bootstrap scene loads a level additively and makes it active. |
 | Editor | `PlayerFactory` | GameObject > Lotec Starter Kit > Player / Settings Menu. |
 
@@ -123,9 +130,8 @@ sample; the build scene list is Bootstrap, then the sample.
    loader), a phone browser, and the WebGL build from CI.
 2. Lower `"unity"` in `package.json` once the code is checked on the oldest editor wanted
    (The Cabin is on 6000.5).
-3. Move the settings menu to UI Toolkit too, once world-space UI Toolkit can take tracked-controller
-   input and draw on top in VR (or render it into a texture and route pointer rays to it, as the HUD
-   does for display).
+3. Move the settings menu to UI Toolkit too. XRI's rays can press world-space UI Toolkit panels;
+   what is missing is drawing such a panel over walls in VR, as the uGUI menu and the HUD do.
 4. Settle `ConfigurableInteractable` (on trial in the sample). Leaning: keep both, entries for
    one-off behaviour and `Interaction` components for patterns that recur (`Grab` for picking up);
    then convert the sample's remaining class-based props and The Cabin to that split.

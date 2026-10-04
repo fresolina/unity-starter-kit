@@ -123,11 +123,12 @@ namespace Lotec.StarterKit {
             if (previous != null && previous != next) previous.Deactivate();
             Mode = mode;
             _activeRig = next;
+            // Before activating: XRI checks the UI modules as soon as the VR rig's rays are enabled.
+            UiEventSystem.Configure(mode);
             next.Activate(mode);
             next.ControlEnabled = control;
             if (previous != null && previous != next) next.Teleport(feet, yaw);
 
-            UiEventSystem.Configure(next);
             Debug.Log($"[Player] {mode} mode, rig '{next.name}'.");
             RigChanged?.Invoke(next);
         }

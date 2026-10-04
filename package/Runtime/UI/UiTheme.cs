@@ -63,7 +63,8 @@ namespace Lotec.StarterKit {
             return line;
         }
 
-        static Material LineMaterial {
+        /// <summary>The shared unlit, vertex-coloured material for lines and rays, XRI's line visuals included.</summary>
+        internal static Material LineMaterial {
             get {
                 if (s_lineMaterial != null) return s_lineMaterial;
                 Shader shader = Shader.Find("Sprites/Default");

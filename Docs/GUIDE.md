@@ -50,16 +50,18 @@ Player            PlayerRigSwitcher, Interactor, InteractorInput, Grabber, Scree
     Head          pitch pivot at eye height
       Camera
       Hold Anchor
-  VR Rig          CharacterController, XROrigin, XrPlayerRig, XrLocomotion, XrPointerRay
+  VR Rig          CharacterController, XROrigin, XrPlayerRig, XrLocomotion
     Camera Offset   floor offset, set by XR Origin
       Main Camera   TrackedPoseDriver (HMD)
-      Left Controller   TrackedPoseDriver (aim pose)
-      Right Controller
+      Left Controller   TrackedPoseDriver (aim pose), XRRayInteractor, XRInteractorLineVisual
+      Right Controller  the same
+        Teleport Interactor   XRRayInteractor (projectile, Teleport layer), XRInteractorLineVisual
     Locomotion    LocomotionMediator, XRBodyTransformer (XRI)
       Gravity, Move, Snap Turn, Smooth Turn, Teleportation   XRI providers
+    Teleport Area TeleportationArea, XrTeleportSurfaces
   HUD             UIDocument, PlayerHud (UI Toolkit; a floating panel in VR)
   Settings Menu   Canvas, ModeAwareCanvas, SettingsMenu
-EventSystem       InputSystemUIInputModule (scene root)
+EventSystem       InputSystemUIInputModule; XRUIInputModule added in VR (scene root)
 ```
 
 Both rigs start inactive; `PlayerRigSwitcher` activates one. Place the Player where it should
@@ -103,13 +105,13 @@ it; the HUD shows its interactions as buttons.
 
 ### VR
 
-The VR Rig is the XR Interaction Toolkit's XR Origin. `XrPlayerRig` sits next to the `XROrigin`
-and reads the head camera and tracking space from it; assign the two controllers (`Left Hand`,
-`Right Hand`) and optionally a `Hold Anchor`. XR Origin requests floor tracking, so on a headset
-the camera offset drops to 0 and the head is at the player's real height; without one (forced VR
-in the Editor) the camera stays at the offset's 1.6 m. To use XRI's own XR Origin prefab from its
-Starter Assets instead, put `XrPlayerRig`, `XrLocomotion` and `XrPointerRay` on it and assign its
-controllers.
+The VR Rig is the XR Interaction Toolkit's XR Origin, and everything the player does with the
+controllers is XRI's. `XrPlayerRig` sits next to the `XROrigin`, reads the head camera and tracking
+space from it, and adds the kit's `PlayerRig` API; assign the two controllers (`Left Hand`,
+`Right Hand`). XR Origin requests floor tracking, so on a headset the camera offset drops to 0 and
+the head is at the player's real height; without one (forced VR in the Editor) the camera stays at
+the offset's 1.6 m. To use XRI's own XR Origin prefab from its Starter Assets instead, put
+`XrPlayerRig` and `XrLocomotion` on it, assign its controllers, and add a Teleport Area (below).
 
 The project needs XR Plug-in Management with a loader (OpenXR) for VR to start at all; the kit
 does not add one. With OpenXR, also enable an **interaction profile** for the controllers under
@@ -117,29 +119,51 @@ Project Settings > XR Plug-in Management > OpenXR (Oculus Touch Controller Profi
 Touch Plus Controller Profile for Quest; on both the PC and Android tabs). Without one the headset
 tracks but no controller exists for the Input System, so nothing moves, turns or interacts.
 
+**Controllers.** Each has XRI's `XRRayInteractor` with an `XRInteractorLineVisual`:
+
+- it **points**: the line stops at what it hits, blue on something XRI can grab. The kit's
+  `Interactor` aims along the pointing hand's ray (a player setting), so the HUD names what it
+  points at and the trigger runs its first action, as on desktop;
+- it **presses menus**: in VR the event system switches to XRI's `XRUIInputModule`, and
+  world-space canvases get XRI's `TrackedDeviceGraphicRaycaster`. While the ray is on a menu the
+  trigger clicks the menu and nothing in the world counts as aimed at;
+- it **grabs** with the grip button: items with the kit's `Grab` get an XRI `XRGrabInteractable`
+  at start (or keep the one you added to tune), are pulled into the hand and thrown on release.
+  The player's `Grabber` reports the item in hand as held, so held-item actions (a key on its
+  lock, a candle to the fireplace) work as on desktop. There is no "Pick up" or "Drop" action in
+  VR: you grip and let go. Items need a `Rigidbody`.
+
+Controller inputs left unset get the kit's bindings at start (grip selects, trigger activates and
+presses UI); line renderers without a material get the kit's line material. Assign the game's
+own actions on an interactor to override them. The kit's interaction keys stay as on the HUD:
+trigger, A, B, X.
+
 **Locomotion** is XRI's: the `Locomotion` child holds the `LocomotionMediator`, the
 `XRBodyTransformer` (which moves the `CharacterController` on the origin and keeps its capsule
 under the head), and one provider per style. `XrLocomotion` enables the providers the VR settings
 pick (teleport or smooth walking, snap or smooth turning), copies speeds and angles onto them, and
 disables them all while a menu or cutscene holds the player. Tune the providers themselves for
 anything the settings do not cover (strafe, fly, in-air control, snap debounce, gravity).
-
 Provider inputs left empty get the kit's bindings at start: left stick moves, right stick turns.
-Assign the game's own actions (or XRI's Starter Assets input actions) on a provider's input fields
-to override them.
 
-**Teleport** needs no teleportation areas: push the right stick forward to aim a parabolic arc at
-any surface, let go to jump, pull the stick back to cancel. `XrLocomotion` checks the landing
-(layers, max slope, NavMesh-only landing), draws the arc (colours), blinks the screen (needs a
-`ScreenFader`), and hands the destination to XRI's `TeleportationProvider`. The arc stays up while
-the stick springs back, and the jump happens once it is near the centre (`Release Threshold`).
-Turning pauses while the arc is up, since it shares the stick.
+**Teleport** is XRI's too. Push the right stick forward: the right hand's `Teleport Interactor`, a
+projectile `XRRayInteractor` on interaction layer 31 (the one XRI's Starter Assets name
+"Teleport"), shows its arc and selects the `TeleportationArea` it lands on. Let go and the area
+sends the destination to the `TeleportationProvider`; pull the stick back to cancel. The arc stays
+up while the stick springs back, and the jump happens once it is near the centre (`Release
+Threshold` on `XrLocomotion`). Turning pauses while aiming, since it shares the stick. With
+`Blink On Teleport` and a `ScreenFader`, the screen blinks during the provider's `Delay Time`.
+
+Scenes need no teleportation areas: `XrTeleportSurfaces`, on the VR Rig's `Teleport Area`, fills
+its `TeleportationArea` with every solid, static collider in the loaded scenes (on its `Layers`),
+leaving out props (anything with a `Rigidbody`, under an `Interactable` or an XRI interactable)
+and the player. XRI refuses surfaces steeper than `Max Slope` by their normal, so walls are in the
+list but cannot be landed on. Scenes loaded later are added when they load; call `Refresh()` after
+building level geometry at run time. Arc speed and colours are on the Teleport Interactor and its
+line visual.
 
 Game code still uses `PlayerRig` only; `Teleport`, `PlaceHead` and `MoveHeadTo` move the XR Origin
 directly through its own helpers, without the providers, so cutscenes are exact.
-
-`XrPointerRay` draws the pointing hand's ray up to what it hits, including world-space menus. The
-pointing hand is a player setting.
 
 ## Settings
 
@@ -259,7 +283,8 @@ Cupboard Door     Door, ConfigurableInteractable                       (the root
 Never put scripts on the GameObject holding the Mesh Renderer and solid collider, prototype
 primitives included. The aim ray finds the root through `GetComponentInParent`, a `Rigidbody` on
 the root uses the child colliders, and the `Grabber` moves the whole hierarchy; the player's raycasts
-skip a held item because it then sits under the player (`PlayerPhysics`).
+skip a held item: on a flat screen it sits under the player, and in a VR hand the `Interactor`
+passes it as `PlayerPhysics.Raycast`'s second ignored transform.
 
 An interaction class — the kit's `Grab`, the pattern every pickable item shares:
 
@@ -272,6 +297,9 @@ public class Grab : Interaction {
 }
 ```
 
+The real `Grab` also hides that action in VR, where it gives the item XRI's `XRGrabInteractable`
+instead and the grip picks it up (see VR above).
+
 The sample keeps one class-based interaction of its own, the bed's `Sleep`, because it runs a
 cutscene; everything else is entries on a `ConfigurableInteractable` (see below).
 
@@ -279,8 +307,9 @@ cutscene; everything else is entries on a `ConfigurableInteractable` (see below)
   held item; an interaction that only makes sense in one role says so in `IsAvailable` — the
   `IsHeld(who)` helper for classes, the *This is held* condition for entries.
 - **Held items.** `who.Grabber.TryGetHeld(out Flame flame)` lets an interaction depend on what is
-  held, like the sample's fireplace that needs a lit candle. `Grab` picks an item up; while holding,
-  "Drop" is offered automatically.
+  held, like the sample's fireplace that needs a lit candle, whether it is in front of the camera
+  or in a VR hand. `Grab` picks an item up; while holding on a flat screen, "Drop" is offered
+  automatically (in VR the player just lets go).
 - **Order** in the HUD and on the keys: the target's interactions, then the held item's, then Drop.
   Keys are positional: E, Q, R, F; gamepad West, North, RB, LB; VR right trigger, A, B, left X —
   rebind on `InteractorInput`.

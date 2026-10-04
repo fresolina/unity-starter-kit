@@ -6,8 +6,9 @@ The pieces a new Unity game needs on day one, playable on desktop, in VR, and wi
 on the web and on phones, from one player prefab:
 
 - **Player rigs** — a first-person body driven by mouse and keyboard, gamepad, or tap-to-walk, and
-  a VR rig on the XR Interaction Toolkit's XR Origin and locomotion. The right one is chosen at
-  run time, and the player moves across when a headset is put on or taken off.
+  a VR rig on the XR Interaction Toolkit: XR Origin, its locomotion and teleporting, and its rays
+  for pointing, menus and grabbing. The right one is chosen at run time, and the player moves
+  across when a headset is put on or taken off.
 - **Settings** — typed, saved settings in a registry, with the usual controls, VR comfort, graphics
   and audio settings built in. Games register their own.
 - **Settings menu** — generated from the registry; screen overlay on flat screens, a panel in front

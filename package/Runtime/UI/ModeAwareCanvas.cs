@@ -1,5 +1,5 @@
 using UnityEngine;
-using UnityEngine.InputSystem.UI;
+using UnityEngine.XR.Interaction.Toolkit.UI;
 using UnityEngine.UI;
 
 namespace Lotec.StarterKit {
@@ -34,7 +34,7 @@ namespace Lotec.StarterKit {
         float _vrFollowAngle = 25f;
         [SerializeField, Tooltip("FollowHead: how quickly the panel catches up.")]
         float _vrFollowSpeed = 4f;
-        [SerializeField, Tooltip("Accept pointing from VR controllers.")]
+        [SerializeField, Tooltip("Accept pointing from VR controllers (XRI's ray interactors).")]
         bool _vrInteractive = true;
         [SerializeField, Tooltip("Draw over walls and furniture the panel would otherwise be cut by.")]
         bool _vrDrawOnTop = true;
@@ -51,33 +51,6 @@ namespace Lotec.StarterKit {
         public bool IsWorldSpace => _canvas != null && _canvas.renderMode == RenderMode.WorldSpace;
         public Vector2 ReferenceResolution => _referenceResolution;
 
-        static readonly System.Collections.Generic.List<ModeAwareCanvas> s_active = new();
-
-        /// <summary>
-        /// Distance along <paramref name="ray"/> to the nearest visible world-space canvas that
-        /// accepts VR pointing. For drawing pointer rays; the UI module does the actual clicking.
-        /// </summary>
-        public static bool RaycastInteractive(Ray ray, float maxDistance, out float distance) {
-            distance = float.MaxValue;
-            foreach (ModeAwareCanvas canvas in s_active) {
-                if (!canvas._vrInteractive || !canvas.IsWorldSpace || !canvas.HasVisibleGraphics()) continue;
-                var rect = (RectTransform)canvas.transform;
-                var plane = new Plane(-rect.forward, rect.position);
-                if (!plane.Raycast(ray, out float enter) || enter > maxDistance || enter >= distance) continue;
-                Vector3 local = rect.InverseTransformPoint(ray.GetPoint(enter));
-                if (rect.rect.Contains(new Vector2(local.x, local.y))) distance = enter;
-            }
-            return distance <= maxDistance;
-        }
-
-        bool HasVisibleGraphics() {
-            // A closed menu keeps its canvas but hides its panel.
-            for (int i = 0; i < transform.childCount; i++) {
-                if (transform.GetChild(i).gameObject.activeSelf) return true;
-            }
-            return false;
-        }
-
         void Awake() {
             _canvas = GetComponent<Canvas>();
             if (!TryGetComponent(out _scaler)) _scaler = gameObject.AddComponent<CanvasScaler>();
@@ -85,13 +58,11 @@ namespace Lotec.StarterKit {
         }
 
         void OnEnable() {
-            s_active.Add(this);
             PlayerRigSwitcher.InstanceChanged += Bind;
             Bind(PlayerRigSwitcher.Instance);
         }
 
         void OnDisable() {
-            s_active.Remove(this);
             PlayerRigSwitcher.InstanceChanged -= Bind;
             if (_rigs != null) _rigs.RigChanged -= OnRigChanged;
             _rigs = null;
@@ -133,8 +104,9 @@ namespace Lotec.StarterKit {
             }
 
             bool tracked = vr && _vrInteractive;
-            if (tracked && !TryGetComponent(out TrackedDeviceRaycaster _)) gameObject.AddComponent<TrackedDeviceRaycaster>();
-            if (TryGetComponent(out TrackedDeviceRaycaster raycaster)) raycaster.enabled = tracked;
+            // XRI's rays press world-space canvases through this raycaster and the XRUIInputModule.
+            if (tracked && !TryGetComponent(out TrackedDeviceGraphicRaycaster _)) gameObject.AddComponent<TrackedDeviceGraphicRaycaster>();
+            if (TryGetComponent(out TrackedDeviceGraphicRaycaster raycaster)) raycaster.enabled = tracked;
             ApplyMaterials();
         }
 

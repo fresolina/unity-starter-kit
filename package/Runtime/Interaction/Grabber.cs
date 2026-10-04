@@ -1,13 +1,16 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 namespace Lotec.StarterKit {
     /// <summary>
-    /// Holds one item for the player, in the active rig's <see cref="PlayerRig.HoldAnchor"/>: in front
-    /// of the camera on a flat screen, in the hand in VR. While holding, the item's
-    /// interactions and "Drop" are offered by the
-    /// <see cref="Interactor"/>. Other interactions can ask what is held, such as a fireplace that
-    /// needs a lit candle.
+    /// What the player holds. On a flat screen one item at a time sits in the active rig's
+    /// <see cref="PlayerRig.HoldAnchor"/> in front of the camera, put there by <see cref="Grab"/> and
+    /// let go with "Drop". In VR the hands hold items through the XR Interaction Toolkit (grip on an
+    /// item with <see cref="Grab"/>), and the item taken last counts as held. While holding, the item's
+    /// interactions are offered by the <see cref="Interactor"/>, and other interactions can ask what
+    /// is held, such as a fireplace that needs a lit candle.
     /// </summary>
     public class Grabber : MonoBehaviour {
         [SerializeField, Tooltip("Supplies the hold anchor. Defaults to the one in the scene.")]
@@ -20,9 +23,11 @@ namespace Lotec.StarterKit {
         bool _bodyWasKinematic;
         Transform _heldParent;
         IInteraction _dropInteraction;
+        readonly List<(Interactable Item, XRGrabInteractable Grab)> _inHands = new();
 
-        public Interactable Held => _held;
-        public bool IsHolding => _held != null;
+        /// <summary>What the player holds: the item in the hold anchor, or else the item taken last by a VR hand.</summary>
+        public Interactable Held => _held != null ? _held : _inHands.Count > 0 ? _inHands[^1].Item : null;
+        public bool IsHolding => Held != null;
         public IInteraction DropInteraction => _dropInteraction ??= new DropAction(this);
 
         /// <summary>Raised when the held item changed, with the new item or null.</summary>
@@ -41,14 +46,15 @@ namespace Lotec.StarterKit {
         }
 
         public bool TryGetHeld<T>(out T component) {
-            if (_held != null && _held.TryGetComponent(out component)) return true;
+            Interactable held = Held;
+            if (held != null && held.TryGetComponent(out component)) return true;
             component = default;
             return false;
         }
 
         /// <summary>Takes <paramref name="item"/> into the hold anchor. Fails while already holding.</summary>
         public bool Grab(Interactable item) {
-            if (item == null || _held != null) return false;
+            if (item == null || IsHolding) return false;
             Transform anchor = CurrentAnchor();
             if (anchor == null) return false;
 
@@ -65,9 +71,12 @@ namespace Lotec.StarterKit {
             return true;
         }
 
-        /// <summary>Lets go of the held item where it is, giving it a little forward speed.</summary>
+        /// <summary>
+        /// Lets go of the held item where it is, giving it a little forward speed. An item held by a
+        /// VR hand is released from that hand, as if the player opened it.
+        /// </summary>
         public Interactable Drop() {
-            if (_held == null) return null;
+            if (_held == null) return ReleaseLastFromHand();
             Interactable item = _held;
 
             item.transform.SetParent(_heldParent, true);
@@ -85,6 +94,30 @@ namespace Lotec.StarterKit {
             _heldBody = null;
             _heldParent = null;
             HeldChanged?.Invoke(null);
+            return item;
+        }
+
+        /// <summary>A VR hand took <paramref name="item"/>; called by <see cref="Grab"/>.</summary>
+        internal void HoldInHand(Interactable item, XRGrabInteractable grab) {
+            if (item == null) return;
+            _inHands.RemoveAll(entry => entry.Item == item);
+            _inHands.Add((item, grab));
+            HeldChanged?.Invoke(Held);
+        }
+
+        /// <summary>A VR hand let go of <paramref name="item"/>; called by <see cref="Grab"/>.</summary>
+        internal void ReleaseFromHand(Interactable item) {
+            if (_inHands.RemoveAll(entry => entry.Item == item) > 0) HeldChanged?.Invoke(Held);
+        }
+
+        Interactable ReleaseLastFromHand() {
+            if (_inHands.Count == 0) return null;
+            (Interactable item, XRGrabInteractable grab) = _inHands[^1];
+            // Ending the selection raises XRI's select-exit, which calls ReleaseFromHand.
+            if (grab != null && grab.interactionManager != null && grab.isSelected) {
+                grab.interactionManager.CancelInteractableSelection((IXRSelectInteractable)grab);
+            }
+            ReleaseFromHand(item);
             return item;
         }
 
