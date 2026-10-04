@@ -123,7 +123,12 @@ tracks but no controller exists for the Input System, so nothing moves, turns or
 
 **Controllers.** Each has XRI's `XRRayInteractor` with an `XRInteractorLineVisual`:
 
-- it **points**: the line stops at what it hits, blue on something XRI can grab. The kit's
+- it **points**: the line stops at what it hits, blue on something XRI can grab, and an
+  `XrPointerCursor` puts a white dot where it meets a menu or a grabbable item, like the Quest's
+  own cursor, the same size on screen at any distance (`Angular Radius`, `Color`). XRI's line
+  visual has a reticle too, but it never counts a hit on a UI Toolkit panel as valid, so it would
+  not show on the menu; the cursor is drawn late in the transparent queue so the panel does not
+  cover it. Assign a `Reticle` on the line visual to use XRI's instead. The kit's
   `Interactor` aims along the pointing hand's ray (a player setting), so the HUD names what it
   points at and the trigger runs its first action, as on desktop. The ray is as long as the
   `Interactor`'s `Reach` (3 m), kept in step by `XrPlayerRig` even when the reach changes at run

@@ -4,6 +4,24 @@ namespace Lotec.StarterKit {
     /// <summary>Materials the kit creates at run time, so the package ships no material assets.</summary>
     static class KitMaterials {
         static Material s_line;
+        static Material s_cursor;
+
+        /// <summary>
+        /// The line material, drawn later in the transparent queue: for markers that lie on
+        /// transparent surfaces, such as the pointer cursor on a world-space UI Toolkit panel, which
+        /// would otherwise draw over them. Still depth-tested, so walls in front hide it.
+        /// </summary>
+        public static Material Cursor {
+            get {
+                if (s_cursor != null) return s_cursor;
+                s_cursor = new Material(Line) {
+                    name = "Starter Kit Cursor",
+                    hideFlags = HideFlags.DontSave,
+                    renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 500,
+                };
+                return s_cursor;
+            }
+        }
 
         /// <summary>
         /// Unlit, transparent and coloured through vertex colours: for rays, arcs and markers (XRI's

@@ -90,7 +90,7 @@ namespace Lotec.StarterKit {
                 _teleportRay.selectActionTrigger = XRBaseInputInteractor.InputTriggerType.State;
                 // A landing marker, unless one was assigned on the line visual.
                 if (_teleportRay.TryGetComponent(out XRInteractorLineVisual visual) && visual.reticle == null) {
-                    visual.AttachCustomReticle(TeleportReticle.Create("Teleport Reticle", _teleportRay.transform, _reticleColor, _reticleRadius));
+                    visual.AttachCustomReticle(Reticle.CreateTeleport("Teleport Reticle", _teleportRay.transform, _reticleColor, _reticleRadius));
                 }
                 _teleportRay.gameObject.SetActive(false);
                 _pointerLine = PointerLineOf(_teleportRay);

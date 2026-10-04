@@ -86,8 +86,8 @@ namespace Lotec.StarterKit {
                 return;
             }
             StarterKitSettings.Initialize();
-            XrControllerDefaults.Apply(_leftHand, left: true);
-            XrControllerDefaults.Apply(_rightHand, left: false);
+            XrControllerDefaults.Apply(_leftHand, left: true, Head);
+            XrControllerDefaults.Apply(_rightHand, left: false, Head);
             _leftPointer = PointerOf(_leftHand);
             _rightPointer = PointerOf(_rightHand);
             _interactor = GetComponentInParent<Interactor>(true);
