@@ -1,14 +1,17 @@
 # Moving The Cabin onto the kit
 
 The player, settings and interaction code in the kit were extracted from The Cabin. This is the
-map from what the game has today to what replaces it, and the order to do it in. Nothing in The
-Cabin has been changed yet.
+map from what the game had and what replaced it, and the order it was done in.
+
+**Done** on 2026-10-04, on The Cabin's branch `feature/starter-kit`: the game was upgraded to
+6000.6, references the kit from its local checkout (`file:` path, until the kit is published), and
+the Meta XR SDK is removed. Departures from the plan below: `Player.Think` became a small
+`PlayerThoughts.Think` helper over `PlayerMessages` (no audio speaker existed), and the
+playground's two Meta hand-grab books got the kit's `Grab`.
 
 ## Blocker first
 
-The package declares `"unity": "6000.6"`; The Cabin is on 6000.5.3. Either upgrade the game or
-lower the package's minimum after checking it compiles on 6000.5 (nothing in it is known to need
-6.6).
+The package declares `"unity": "6000.6"`; The Cabin was on 6000.5.3. It was upgraded to 6000.6.
 
 ## What replaces what
 
