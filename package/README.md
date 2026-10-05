@@ -57,6 +57,7 @@ See the [developer guide](../Docs/GUIDE.md) for how to change each part.
 - `Runtime/` — runtime code, assembly `Lotec.StarterKit`, namespace `Lotec.StarterKit`.
 - `Editor/` — editor-only code, assembly `Lotec.StarterKit.Editor`, namespace
   `Lotec.StarterKit.Editor`. References the runtime assembly.
+- `Shaders/` — URP shaders: `Acurati/Flame Volume`, a volumetric flame, with its noise texture.
 - `Tests/Editor/` — EditMode tests, assembly `Lotec.StarterKit.Tests.Editor`.
 - `Samples~/Usage samples/` — sample scene, Player prefab and sample interactions, importable from
   the Package Manager window. Unity ignores a folder whose name ends in `~`, so nothing here is

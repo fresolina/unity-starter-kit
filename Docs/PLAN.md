@@ -32,7 +32,7 @@ moves onto the kit, and what was left behind, is in [Plans/the-cabin-migration.m
 
 | Path | What it is |
 | --- | --- |
-| `package/` | The UPM package. `Runtime/` and `Editor/` each hold an assembly definition; `Tests/Editor/` the EditMode tests; `Samples~/Usage samples/` holds importable sample content. |
+| `package/` | The UPM package. `Runtime/` and `Editor/` each hold an assembly definition; `Shaders/` holds shaders and the textures they default to; `Tests/Editor/` the EditMode tests; `Samples~/Usage samples/` holds importable sample content. |
 | `project-demo/` | The Unity project that consumes the package through `file:../../package`. Based on the `main` branch of `unity-template-empty`. Lists the package under `testables` so its tests run there. |
 | `.github/workflows/` | `release-please.yml` keeps the release pull request current; `webgl-release.yml` builds and publishes the demo when that pull request is merged, through the reusable `webgl-pages.yml`. |
 | `Docs/` | This plan and the [developer guide](GUIDE.md). |
@@ -108,20 +108,23 @@ Decisions worth keeping in mind:
 | Settings | `Setting<T>`, `BoolSetting`, `FloatSetting`, `ChoiceSetting`, `EnumSetting<T>`, `SettingsRegistry`, `ISettingsStore`, `StarterKitSettings` | Choice settings can limit their options to the ones usable now (`OptionAvailable`, `IChoiceSetting.IsOptionAvailable`); the control mode offers only modes the device can use (`PlayerModeDetection.CanUse`). Built-ins: control mode, mouse sensitivity, gamepad look speed, invert Y, drag look speed; VR movement, walk speed, turning, snap angle, turn speed, pointing hand; quality, resolution scale (URP), fullscreen, v-sync, field of view; show actions you cannot do yet (read by interaction entries with a hint); volume. Each has a visibility rule per mode. Saved on menu close, focus loss and quit. |
 | UI | `SettingsMenu`, `PlayerHud`, `VrPanelSurface`, `PanelCompositionLayer`, `UiTheme`, `HeadFollow`, `ModeAwareCanvas`, `UiEventSystem`, `PlayerMessages` | Menu (UI Toolkit): tab per category with pages built once, a row per visible setting (switch, slider with value, dropdown limited to usable options), hint line, Reset/Quit/Resume, `AddButton` for game actions, shoulder buttons switch tabs, pauses time; screen overlay, or in VR a composition layer (or on-top quad) over the HUD, pressed by XRI's rays through ray-to-pointer events, with a cursor dot drawn in the panel. HUD (UI Toolkit): crosshair dot that opens into a ring over an interactable (desktop); a card with the target's name, description and each interaction with a key cap for the device used last (Trigger, A, B, X in VR), or tap buttons in point and click; offered-but-impossible actions dimmed (`IExplainedInteraction`), their hint left for the message shown when tried; messages as fading cards, up to three, a repeated line extends the shown one, the tag becomes a style class (`Thinking` is italic). In VR the HUD renders into a texture shown as a composition layer overlay (`VrPanelSurface`, when the XR Composition Layers package and a compositor are present) or on a quad that follows the head and draws on top, 1.6x larger. Skins: shared `--lsk-*` variables, `UiTheme` (style sheet and font, per panel or `UiTheme.Current`), Fantasy (Alegreya, Cinzel) and London detective (Libre Caslon Text, IM Fell English SC) skins, with their SIL OFL fonts and licences. |
 | Interaction | `Interactable`, `Interaction`, `IInteraction`, `Interactor`, `InteractorInput`, `Grabber`, `Grab`; on trial: `ConfigurableInteractable`, `InteractionEntry`, `InteractionContext`, `IInteractionCondition`, `IInteractionAction`, `ComponentCondition<T>`, `ComponentAction<T>`, `SetActive`, `IsActive`, `IsHeld`, `UseUpHeld`, `InteractOnTrigger` — composition of small typed classes, no UnityEvents or reflection | Interactions come from the aimed object and the held item, plus Drop (flat screens; in VR the grip holds and lets go, and an item in a hand counts as held). Whether an action applies held or in the world is part of its availability (`Interaction.IsHeld`, the `IsHeld` condition); the entry context names both the held item and the aimed object, so a held key works on the lock it points at. Reach 3 m from the eyes to the nearest collider surface. Keys E, Q, R, F; gamepad West, North, RB, LB; VR right trigger, A, B, left X. |
+| Effects | `Acurati/Flame Volume` shader (`Shaders/FlameVolume.shader`), `FlameNoise3D` | URP. A raymarched volumetric flame inside a unit box: an analytic tapered profile in object space, its silhouette displaced by a tiling 3D noise (four periodic Perlin octaves packed in RGBA, 32³, the shader's default `_NoiseTex`) scrolling upward, integrated front to back with premultiplied alpha. Step count (8/12/16) and a second noise tap are material keywords. Follows the Lotec Voxel Lighting package's global `TONEMAP_*` keywords and `_ExposureLinear` when that package sets them; otherwise untonemapped, for URP's post-processing. Extracted from The Cabin, which now uses it from the kit (same shader GUID). |
 | Other | `ScreenFader`, `AdditiveSceneLoader` | Fader: a quad in front of the active camera, unscaled time. Loader: bootstrap scene loads a level additively and makes it active. |
 | Editor | `PlayerFactory` | GameObject > Lotec Starter Kit > Player / Settings Menu. |
 
 ## Sample and demo
 
-`Samples~/Usage samples/`: `Scenes/PlayerDemo.unity`, `Prefabs/` (`Player`, `Key`, `Explosives`, and the
-variant chain `Door` → `DoorLocked` → `DoorLockedDestructible`), sample scripts in
+`Samples~/Usage samples/`: `Scenes/PlayerDemo.unity`, `Prefabs/` (`Player`, `Key`, `Explosives`, the
+variant chain `Door` → `DoorLocked` → `DoorLockedDestructible`, and `FlameVolume` — a cube with
+the flame material and a child point light flickered by the sample's `FlameFlicker`), sample scripts in
 `Scripts/` (assembly `Lotec.StarterKit.Samples`) and `SampleSettings` (a game setting in the
 Gameplay tab). In the scene:
 
 - one class-based interaction, the bed's `Sleep` (a cutscene through the `PlayerRig` API), and
   crates picked up by the kit's `Grab` component;
 - configurable interactables for the rest: a lamp (its light object switched by *Set active*), a
-  sign, a candle that lights or blows out while held, a fireplace it lights, the room door and a
+  sign, a candle that lights or blows out while held, a fireplace it lights (its fire a
+  `FlameVolume` instance, resting on top of the box), the room door and a
   cupboard (`Door` prefab instances) with a pressure plate,
   a notice, and a stove lit by enabling its fire object;
 - a locked cellar behind the start point (instances of the `Key`, `Explosives` and

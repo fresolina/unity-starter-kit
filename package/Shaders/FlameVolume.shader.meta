@@ -1,0 +1,10 @@
+fileFormatVersion: 2
+guid: 7f3c1a5e9b2d4e08a6c1d3f5b7e9a1c3
+ShaderImporter:
+  externalObjects: {}
+  defaultTextures:
+  - _NoiseTex: {fileID: 11700000, guid: a7e8d040980d4412a3058a5a0caea0cd, type: 2}
+  nonModifiableTextures: []
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

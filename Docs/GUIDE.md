@@ -535,6 +535,37 @@ public class SetDoorOpen : ComponentAction<Door> {
   `OnValidate` gives the copy its own. Renaming or moving a part class breaks saved data unless the
   class gets `[UnityEngine.Scripting.APIUpdating.MovedFrom]`.
 
+## Effects
+
+### Flame volume
+
+`Acurati/Flame Volume` (`package/Shaders/FlameVolume.shader`, URP) draws a volumetric flame inside
+whatever box mesh carries it: a Unity cube, so the flame fills its object-space unit box. Start
+from the sample's `Prefabs/FlameVolume` (with `Materials/FlameVolume.mat`), or make a material with
+the shader — its noise texture defaults to `Shaders/FlameNoise3D`, so a new material works as is.
+The sample scene's fireplace uses an instance as its fire: the fireplace's `Flame` component
+switches it on and off.
+
+- **Size and placement**: scale and move the prefab root; the flame scales with the box. The box
+  must not cut through scenery — the depth test runs against the box's near side, so geometry
+  inside the box is drawn over (fit the box above the logs or the bowl, not into them).
+- **Shape**: *Base Radius*, *Tip Taper*, *Base Pinch* (how quickly it rounds out at the fuel),
+  *Top Dissipation* (fade towards the lid, so the smoke has no flat top) and *Edge Sharpness*.
+- **Motion**: *Rise Speed*, *Swirl*, *Silhouette Wobble* and *Erosion* (big tongues vs. frayed
+  edges), *Sway* / *Sway Speed* / *Sway Twist* for the plume wandering.
+- **Colour**: the four HDR colours run from *Core* (hottest) to *Smoke*; *Intensity* scales all of
+  it; *Heat Gain* and *Cool With Height* move where the colours fall.
+- **Density**: *Extinction* (how optically thick), *Opacity*, *Core Additive* (glow vs. occluding
+  core), *Smoke Visibility*.
+- **Cost**: *Ray Steps* Low/Medium/High (8/12/16) and *Detail Noise* (a second texture tap) are
+  keywords. Use Low with detail off on Quest and phones.
+- **Light**: the prefab's *Flicker Light* child is a realtime point light whose `FlameFlicker`
+  modulates the intensity; keep its *Speed* near the material's *Sway Speed* so they move together.
+
+With the Lotec Voxel Lighting package, the flame follows that package's tonemap keyword and
+exposure (VoxelLit tonemaps in-shader, so the flame must match it). Without it, the flame outputs
+linear HDR for URP's post-processing to tonemap.
+
 ## Screen fade and scene loading
 
 `ScreenFader` (on the Player) fades the view to a colour and back with `FadeOut`, `FadeIn` or
