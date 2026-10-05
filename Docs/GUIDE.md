@@ -543,6 +543,8 @@ public class SetDoorOpen : ComponentAction<Door> {
 whatever box mesh carries it: a Unity cube, so the flame fills its object-space unit box. Start
 from the sample's `Prefabs/FlameVolume` (with `Materials/FlameVolume.mat`), or make a material with
 the shader — its noise texture defaults to `Shaders/FlameNoise3D`, so a new material works as is.
+The sample scene's fireplace uses an instance as its fire: the fireplace's `Flame` component
+switches it on and off.
 
 - **Size and placement**: scale and move the prefab root; the flame scales with the box. The box
   must not cut through scenery — the depth test runs against the box's near side, so geometry

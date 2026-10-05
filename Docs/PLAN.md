@@ -116,15 +116,15 @@ Decisions worth keeping in mind:
 
 `Samples~/Usage samples/`: `Scenes/PlayerDemo.unity`, `Prefabs/` (`Player`, `Key`, `Explosives`, the
 variant chain `Door` → `DoorLocked` → `DoorLockedDestructible`, and `FlameVolume` — a cube with
-the flame material and a child point light flickered by the sample's `FlameFlicker`; not yet
-placed in the scene), sample scripts in
+the flame material and a child point light flickered by the sample's `FlameFlicker`), sample scripts in
 `Scripts/` (assembly `Lotec.StarterKit.Samples`) and `SampleSettings` (a game setting in the
 Gameplay tab). In the scene:
 
 - one class-based interaction, the bed's `Sleep` (a cutscene through the `PlayerRig` API), and
   crates picked up by the kit's `Grab` component;
 - configurable interactables for the rest: a lamp (its light object switched by *Set active*), a
-  sign, a candle that lights or blows out while held, a fireplace it lights, the room door and a
+  sign, a candle that lights or blows out while held, a fireplace it lights (its fire a
+  `FlameVolume` instance, resting on top of the box), the room door and a
   cupboard (`Door` prefab instances) with a pressure plate,
   a notice, and a stove lit by enabling its fire object;
 - a locked cellar behind the start point (instances of the `Key`, `Explosives` and
