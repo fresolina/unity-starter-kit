@@ -2,9 +2,28 @@
 
 `com.lotecsoftware.starter-kit`
 
-Starter kit for Unity games. The package is currently an empty shell: the assembly definitions,
-the manifest and the samples folder are in place so that code can be dropped in without any
-further setup.
+The pieces a new Unity game needs on day one, playable on desktop, in VR, and with point and click
+on the web and on phones, from one player prefab:
+
+- **Player rigs** — a first-person body driven by mouse and keyboard, gamepad, or tap-to-walk, and
+  a VR rig on the XR Interaction Toolkit: XR Origin, its locomotion and teleporting, and its rays
+  for pointing, menus and grabbing. The right one is chosen at run time, and the player moves
+  across when a headset is put on or taken off.
+- **Settings** — typed, saved settings in a registry, with the usual controls, VR comfort, graphics
+  and audio settings built in. Games register their own.
+- **Settings menu** in UI Toolkit — generated from the registry, with switches, sliders and
+  dropdowns that only offer what the device can use; screen overlay on flat screens, a panel in
+  front of the player in VR. Mouse, touch, gamepad and VR controllers.
+- **Interaction** — look at (or tap, or point at) an object and pick from what can be done with
+  it, including what the held item allows, with the right button shown for each action.
+- **HUD** in UI Toolkit — what is aimed at and the button for each action, fading message cards,
+  styled with USS; a floating panel in VR.
+- **Skins** — the HUD and menu share USS colour variables; a `UiTheme` restyles both, and Fantasy
+  and London detective skins are included.
+- **Player messages, screen fade, additive scene loader.**
+
+VR builds on the XR Interaction Toolkit (a dependency) but not on any device SDK: the game picks
+its XR loader (OpenXR for Quest, Index, and the rest).
 
 ## Install
 
@@ -16,14 +35,40 @@ Add it to a project's `Packages/manifest.json`:
 
 Pin a release by appending `#<version>`, for example `...?path=/package#0.1.0`.
 
+The skins' fonts are stored with Git LFS, so the machine installing from git needs
+[Git LFS](https://git-lfs.com) (`git lfs install` once). Without it the Package Manager fetches
+pointer files instead of the fonts, and the Fantasy and detective skins log font errors.
+
+Requires Unity 6000.6, the Input System (active input handling set to the Input System or Both)
+and uGUI; the XR Interaction Toolkit comes with the package. URP is optional; it adds the resolution
+scale setting. VR additionally needs XR Plug-in Management with a loader such as OpenXR.
+
+## Quick start
+
+1. **GameObject > Lotec Starter Kit > Player** in a scene with a floor.
+2. Press Play. WASD and the mouse on desktop; Escape for the settings menu.
+3. Make something interactive: add `Interactable` and an `Interaction` subclass to an object with a
+   collider. Import the **Usage samples** from the Package Manager for working examples.
+
+See the [developer guide](../Docs/GUIDE.md) for how to change each part.
+
 ## Layout
 
 - `Runtime/` — runtime code, assembly `Lotec.StarterKit`, namespace `Lotec.StarterKit`.
 - `Editor/` — editor-only code, assembly `Lotec.StarterKit.Editor`, namespace
   `Lotec.StarterKit.Editor`. References the runtime assembly.
-- `Samples~/Usage samples/` — sample scenes, prefabs and scripts, importable from the Package
-  Manager window. Unity ignores a folder whose name ends in `~`, so nothing here is compiled as
-  part of the package.
+- `Tests/Editor/` — EditMode tests, assembly `Lotec.StarterKit.Tests.Editor`.
+- `Samples~/Usage samples/` — sample scene, Player prefab and sample interactions, importable from
+  the Package Manager window. Unity ignores a folder whose name ends in `~`, so nothing here is
+  compiled as part of the package.
+
+## Third-party fonts
+
+The UI skins in `Runtime/Resources/Lotec.StarterKit/Skins/Fonts` use fonts licensed under the SIL
+Open Font License 1.1, each with its `OFL.txt`: Alegreya (The Alegreya Project Authors), Cinzel
+(The Cinzel Project Authors), Libre Caslon Text (The Libre Caslon Text Project Authors) and IM FELL
+English SC (Igino Marini). Keep the licence files with the fonts when shipping a game that uses the
+skins.
 
 ## Development
 

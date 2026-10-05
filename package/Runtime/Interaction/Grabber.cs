@@ -1,0 +1,150 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
+
+namespace Lotec.StarterKit {
+    /// <summary>
+    /// What the player holds. On a flat screen one item at a time sits in the active rig's
+    /// <see cref="PlayerRig.HoldAnchor"/> in front of the camera, put there by <see cref="Grab"/> and
+    /// let go with "Drop". In VR the hands hold items through the XR Interaction Toolkit (grip on an
+    /// item with <see cref="Grab"/>), and the item taken last counts as held. While holding, the item's
+    /// interactions are offered by the <see cref="Interactor"/>, and other interactions can ask what
+    /// is held, such as a fireplace that needs a lit candle.
+    /// </summary>
+    public class Grabber : MonoBehaviour {
+        [SerializeField, Tooltip("Supplies the hold anchor. Defaults to the one in the scene.")]
+        PlayerRigSwitcher _rigs;
+        [SerializeField, Tooltip("Speed given to a dropped item along the view direction, in m/s.")]
+        float _dropSpeed = 1f;
+
+        Interactable _held;
+        Rigidbody _heldBody;
+        bool _bodyWasKinematic;
+        Transform _heldParent;
+        IInteraction _dropInteraction;
+        readonly List<(Interactable Item, XRGrabInteractable Grab)> _inHands = new();
+
+        /// <summary>What the player holds: the item in the hold anchor, or else the item taken last by a VR hand.</summary>
+        public Interactable Held => _held != null ? _held : _inHands.Count > 0 ? _inHands[^1].Item : null;
+        public bool IsHolding => Held != null;
+        public IInteraction DropInteraction => _dropInteraction ??= new DropAction(this);
+
+        /// <summary>Raised when the held item changed, with the new item or null.</summary>
+        public event Action<Interactable> HeldChanged;
+
+        void Awake() {
+            if (_rigs == null) _rigs = PlayerRigSwitcher.For(this);
+        }
+
+        void OnEnable() {
+            if (_rigs != null) _rigs.RigChanged += OnRigChanged;
+        }
+
+        void OnDisable() {
+            if (_rigs != null) _rigs.RigChanged -= OnRigChanged;
+        }
+
+        public bool TryGetHeld<T>(out T component) {
+            Interactable held = Held;
+            if (held != null && held.TryGetComponent(out component)) return true;
+            component = default;
+            return false;
+        }
+
+        /// <summary>Takes <paramref name="item"/> into the hold anchor. Fails while already holding.</summary>
+        public bool Grab(Interactable item) {
+            if (item == null || IsHolding) return false;
+            Transform anchor = CurrentAnchor();
+            if (anchor == null) return false;
+
+            _held = item;
+            _heldParent = item.transform.parent;
+            _heldBody = item.GetComponent<Rigidbody>();
+            if (_heldBody != null) {
+                _bodyWasKinematic = _heldBody.isKinematic;
+                _heldBody.isKinematic = true;
+            }
+
+            AttachTo(anchor);
+            HeldChanged?.Invoke(_held);
+            return true;
+        }
+
+        /// <summary>
+        /// Lets go of the held item where it is, giving it a little forward speed. An item held by a
+        /// VR hand is released from that hand, as if the player opened it.
+        /// </summary>
+        public Interactable Drop() {
+            if (_held == null) return ReleaseLastFromHand();
+            Interactable item = _held;
+
+            item.transform.SetParent(_heldParent, true);
+
+            if (_heldBody != null) {
+                _heldBody.isKinematic = _bodyWasKinematic;
+                if (!_bodyWasKinematic) {
+                    Transform head = _rigs != null && _rigs.ActiveRig != null ? _rigs.ActiveRig.Head : null;
+                    _heldBody.linearVelocity = head != null ? head.forward * _dropSpeed : Vector3.zero;
+                    _heldBody.angularVelocity = Vector3.zero;
+                }
+            }
+
+            _held = null;
+            _heldBody = null;
+            _heldParent = null;
+            HeldChanged?.Invoke(null);
+            return item;
+        }
+
+        /// <summary>A VR hand took <paramref name="item"/>; called by <see cref="Grab"/>.</summary>
+        internal void HoldInHand(Interactable item, XRGrabInteractable grab) {
+            if (item == null) return;
+            _inHands.RemoveAll(entry => entry.Item == item);
+            _inHands.Add((item, grab));
+            HeldChanged?.Invoke(Held);
+        }
+
+        /// <summary>A VR hand let go of <paramref name="item"/>; called by <see cref="Grab"/>.</summary>
+        internal void ReleaseFromHand(Interactable item) {
+            if (_inHands.RemoveAll(entry => entry.Item == item) > 0) HeldChanged?.Invoke(Held);
+        }
+
+        Interactable ReleaseLastFromHand() {
+            if (_inHands.Count == 0) return null;
+            (Interactable item, XRGrabInteractable grab) = _inHands[^1];
+            // Ending the selection raises XRI's select-exit, which calls ReleaseFromHand.
+            if (grab != null && grab.interactionManager != null && grab.isSelected) {
+                grab.interactionManager.CancelInteractableSelection((IXRSelectInteractable)grab);
+            }
+            ReleaseFromHand(item);
+            return item;
+        }
+
+        void OnRigChanged(PlayerRig rig) {
+            if (_held == null) return;
+            Transform anchor = CurrentAnchor();
+            if (anchor != null) AttachTo(anchor);
+        }
+
+        void AttachTo(Transform anchor) {
+            _held.transform.SetParent(anchor, false);
+            _held.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        }
+
+        Transform CurrentAnchor() {
+            PlayerRig rig = _rigs != null ? _rigs.ActiveRig : null;
+            return rig != null ? rig.HoldAnchor : null;
+        }
+
+        sealed class DropAction : IInteraction {
+            readonly Grabber _grabber;
+
+            public DropAction(Grabber grabber) => _grabber = grabber;
+
+            public string DisplayName => _grabber._held != null ? $"Drop {_grabber._held.DisplayName}" : "Drop";
+            public bool IsAvailable(Interactor interactor) => _grabber._held != null;
+            public void Execute(Interactor interactor) => _grabber.Drop();
+        }
+    }
+}

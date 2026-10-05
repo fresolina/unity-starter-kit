@@ -6,7 +6,12 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
+    path: Assets/Scenes/Bootstrap.unity
+    guid: 7584632a89cb8424da40afc72e3284a4
+  - enabled: 1
+    path: Assets/_Samples/Usage samples/Scenes/PlayerDemo.unity
+    guid: bac672b5addfb244a8efdd47ffee14b8
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+    com.unity.xr.management.loader_settings: {fileID: 11400000, guid: e07ce82397ca0e340bc88101ed0f999d, type: 2}
+    com.unity.xr.openxr.settings4: {fileID: 11400000, guid: b0e874aa6982d784783f750149a421e1, type: 2}

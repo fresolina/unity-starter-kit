@@ -1,0 +1,16 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 80343fc36f138f84c89f47bc19f61965, type: 3}
+  m_Name: DetectiveTheme
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.UiTheme
+  StyleSheet: {fileID: 7433441132597879392, guid: 6dd9faa42efa997418b0f89dfa8f7657, type: 3}
+  Font: {fileID: 0}

@@ -1,0 +1,98 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Lotec.StarterKit {
+    /// <summary>
+    /// One thing that can be done with a <see cref="ConfigurableInteractable"/>, composed from small
+    /// condition and action classes:
+    /// <list type="bullet">
+    /// <item><b>Conditions</b> decide whether the entry exists right now (the stove is not lit yet).</item>
+    /// <item><b>Requirements</b> decide whether it works (a lit candle in hand). When one is missing
+    /// and the entry has a <b>hint</b>, it is still offered while the player's "Show actions you
+    /// cannot do yet" setting is on, and choosing it shows the hint instead of running.</item>
+    /// <item><b>Actions</b> run in order.</item>
+    /// </list>
+    /// On an item that can be picked up, an entry applies both lying in the world and held, unless
+    /// a <see cref="IsHeld"/> condition says which. For a label that depends on state, use two
+    /// entries with opposite conditions ("Open" when closed, "Close" when open).
+    /// </summary>
+    [Serializable]
+    public class InteractionEntry : IExplainedInteraction {
+        [SerializeField] string _label = "Use";
+        [SerializeReference, TypePicker, Tooltip("All must hold for the entry to be offered at all.")]
+        List<IInteractionCondition> _conditions = new();
+        [SerializeReference, TypePicker, Tooltip("All must hold for the entry to run. A missing one shows the hint, if any.")]
+        List<IInteractionCondition> _requirements = new();
+        [SerializeField, TextArea, Tooltip("Shown when a requirement is missing. Empty: the entry is hidden until the requirements hold.")]
+        string _hint;
+        [SerializeReference, TypePicker] List<IInteractionAction> _actions = new();
+
+        public InteractionEntry() { }
+
+        public InteractionEntry(string label) {
+            _label = label;
+        }
+
+        /// <summary>The interactable this entry belongs to; set when it is collected.</summary>
+        public Interactable Owner { get; internal set; }
+
+        public string Label { get => _label; set => _label = value; }
+        public string Hint { get => _hint; set => _hint = value; }
+        public List<IInteractionCondition> Conditions => _conditions;
+        public List<IInteractionCondition> Requirements => _requirements;
+        public List<IInteractionAction> Actions => _actions;
+
+        // Fluent setup, for code and Editor scripts.
+
+        public InteractionEntry When(IInteractionCondition condition) {
+            _conditions.Add(condition);
+            return this;
+        }
+
+        public InteractionEntry Requires(IInteractionCondition requirement, string hint = null) {
+            _requirements.Add(requirement);
+            if (hint != null) _hint = hint;
+            return this;
+        }
+
+        public InteractionEntry Do(IInteractionAction action) {
+            _actions.Add(action);
+            return this;
+        }
+
+        // IInteraction: the player's Interactor and HUD use these.
+
+        public string DisplayName => _label;
+        public bool IsAvailable(Interactor interactor) => IsOffered(InteractionContext.ForPlayer(interactor, Owner));
+        public void Execute(Interactor interactor) => TryRun(InteractionContext.ForPlayer(interactor, Owner));
+
+        /// <summary>The hint while a requirement is missing, null when the entry can run.</summary>
+        public string GetMissing(Interactor interactor) =>
+            InteractionParts.AllMet(_requirements, InteractionContext.ForPlayer(interactor, Owner)) ? null : _hint;
+
+        // The same for any actor: a trigger, an NPC.
+
+        /// <summary>Whether the entry is offered: its conditions hold, and its requirements hold or it can explain what is missing.</summary>
+        public bool IsOffered(in InteractionContext context) {
+            if (!InteractionParts.AllMet(_conditions, context)) return false;
+            return InteractionParts.AllMet(_requirements, context) || CanExplain();
+        }
+
+        /// <summary>
+        /// Runs the actions if conditions and requirements hold. When only a requirement is missing,
+        /// the player sees the hint instead. Returns whether the actions ran.
+        /// </summary>
+        public bool TryRun(in InteractionContext context) {
+            if (!InteractionParts.AllMet(_conditions, context)) return false;
+            if (!InteractionParts.AllMet(_requirements, context)) {
+                if (context.Interactor != null && !string.IsNullOrEmpty(_hint)) PlayerMessages.Show(_hint);
+                return false;
+            }
+            InteractionParts.RunAll(_actions, context, Owner);
+            return true;
+        }
+
+        bool CanExplain() => !string.IsNullOrEmpty(_hint) && StarterKitSettings.ShowUnavailableActions.Value;
+    }
+}

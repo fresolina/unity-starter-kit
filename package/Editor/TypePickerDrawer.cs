@@ -1,0 +1,111 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using UnityEditor;
+using UnityEngine;
+
+namespace Lotec.StarterKit.Editor {
+    /// <summary>
+    /// Draws a <c>[SerializeReference, TypePicker]</c> field with a button that lists every concrete
+    /// type assignable to it, so conditions and actions can be added without code.
+    /// </summary>
+    [CustomPropertyDrawer(typeof(TypePickerAttribute))]
+    public class TypePickerDrawer : PropertyDrawer {
+        static readonly Dictionary<Type, Type[]> s_candidates = new();
+
+        public override float GetPropertyHeight(SerializedProperty property, GUIContent label) =>
+            EditorGUI.GetPropertyHeight(property, label, includeChildren: true);
+
+        public override void OnGUI(Rect position, SerializedProperty property, GUIContent label) {
+            if (property.propertyType != SerializedPropertyType.ManagedReference) {
+                EditorGUI.LabelField(position, label.text, "TypePicker needs [SerializeReference].");
+                return;
+            }
+
+            object value = property.managedReferenceValue;
+            var header = new Rect(position.x, position.y, position.width, EditorGUIUtility.singleLineHeight);
+            Rect button;
+            GUIContent buttonContent;
+
+            if (IsListElement(property)) {
+                // Unity would label the element with its first string field (a whole message for Show
+                // message), which runs under the button. Label it with the part instead, and keep the
+                // type button small at the right edge.
+                label = new GUIContent(value == null ? "None" : ShortName(value.GetType()), label.tooltip);
+                float width = value == null ? 80f : 22f;
+                button = new Rect(header.xMax - width, header.y, width, header.height);
+                buttonContent = new GUIContent(value == null ? "Pick type" : "", "Change the type");
+            } else {
+                button = new Rect(header.x + EditorGUIUtility.labelWidth + 2f, header.y,
+                    header.width - EditorGUIUtility.labelWidth - 2f, header.height);
+                buttonContent = new GUIContent(value == null ? "None (pick a type)" : DisplayName(value.GetType()));
+            }
+
+            EditorGUI.BeginProperty(position, label, property);
+            if (EditorGUI.DropdownButton(button, buttonContent, FocusType.Keyboard)) {
+                ShowMenu(property);
+            }
+            // The default drawing gives the foldout and the picked type's own fields.
+            EditorGUI.PropertyField(position, property, label, includeChildren: true);
+            EditorGUI.EndProperty();
+        }
+
+        static bool IsListElement(SerializedProperty property) => property.propertyPath.EndsWith("]");
+
+        /// <summary>The last part of the menu name: "Feedback/Show message" to "Show message".</summary>
+        static string ShortName(Type type) {
+            string name = DisplayName(type);
+            int slash = name.LastIndexOf('/');
+            return slash >= 0 ? name.Substring(slash + 1) : name;
+        }
+
+        static void ShowMenu(SerializedProperty property) {
+            Type baseType = FieldType(property);
+            var menu = new GenericMenu();
+            SerializedObject serializedObject = property.serializedObject;
+            string path = property.propertyPath;
+
+            menu.AddItem(new GUIContent("None"), property.managedReferenceValue == null, () => Assign(serializedObject, path, null));
+            menu.AddSeparator("");
+            foreach (Type type in Candidates(baseType)) {
+                Type picked = type;
+                bool selected = property.managedReferenceValue?.GetType() == type;
+                menu.AddItem(new GUIContent(DisplayName(type)), selected, () => Assign(serializedObject, path, picked));
+            }
+            menu.ShowAsContext();
+        }
+
+        static void Assign(SerializedObject serializedObject, string path, Type type) {
+            serializedObject.Update();
+            SerializedProperty property = serializedObject.FindProperty(path);
+            property.managedReferenceValue = type == null ? null : Activator.CreateInstance(type);
+            property.isExpanded = true;
+            serializedObject.ApplyModifiedProperties();
+        }
+
+        static IEnumerable<Type> Candidates(Type baseType) {
+            if (baseType == null) return Array.Empty<Type>();
+            if (!s_candidates.TryGetValue(baseType, out Type[] types)) {
+                types = TypeCache.GetTypesDerivedFrom(baseType)
+                    .Where(t => !t.IsAbstract && !t.IsGenericType && !typeof(UnityEngine.Object).IsAssignableFrom(t)
+                        && t.IsDefined(typeof(SerializableAttribute), false) && t.GetConstructor(Type.EmptyTypes) != null)
+                    .OrderBy(DisplayName)
+                    .ToArray();
+                s_candidates[baseType] = types;
+            }
+            return types;
+        }
+
+        static string DisplayName(Type type) {
+            var part = type.GetCustomAttribute<InteractionPartAttribute>();
+            return part != null ? part.MenuName : ObjectNames.NicifyVariableName(type.Name);
+        }
+
+        /// <summary>The declared type of the field (or list element), from Unity's "Assembly Full.Type.Name".</summary>
+        static Type FieldType(SerializedProperty property) {
+            string[] parts = property.managedReferenceFieldTypename.Split(' ');
+            return parts.Length == 2 ? Type.GetType($"{parts[1]}, {parts[0]}") : null;
+        }
+    }
+}

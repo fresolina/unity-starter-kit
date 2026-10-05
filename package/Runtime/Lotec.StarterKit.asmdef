@@ -1,7 +1,15 @@
 {
     "name": "Lotec.StarterKit",
     "rootNamespace": "Lotec.StarterKit",
-    "references": [],
+    "references": [
+        "Unity.InputSystem",
+        "UnityEngine.UI",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.XR.CoreUtils",
+        "Unity.XR.Interaction.Toolkit",
+        "Unity.XR.CompositionLayers"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
@@ -9,6 +17,17 @@
     "precompiledReferences": [],
     "autoReferenced": true,
     "defineConstraints": [],
-    "versionDefines": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.render-pipelines.universal",
+            "expression": "17.0.0",
+            "define": "STARTERKIT_URP"
+        },
+        {
+            "name": "com.unity.xr.compositionlayers",
+            "expression": "2.5.0",
+            "define": "STARTERKIT_COMPOSITION_LAYERS"
+        }
+    ],
     "noEngineReferences": false
 }

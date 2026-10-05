@@ -18,6 +18,8 @@ whenever components change.
 
 - `package/Runtime/` — runtime code, assembly `Lotec.StarterKit`.
 - `package/Editor/` — editor-only code, assembly `Lotec.StarterKit.Editor`.
+- `package/Tests/Editor/` — EditMode tests, assembly `Lotec.StarterKit.Tests.Editor`; the demo lists the
+  package under `testables`.
 - `package/Samples~/Usage samples/` — the demo content (scenes, UI, sample scripts).
 - `project-demo/` — the Unity project that consumes the package, via `file:../../package`.
 - `.github/workflows/` — release-please, and the WebGL build published to the preview site.
@@ -36,6 +38,14 @@ not committed. Edit sample scripts/UI/scenes through the **package** path
 - Never write `private` on private methods or fields; it is implicit in C#.
 - Private fields start with an underscore (`_`).
 - Static fields start with `s_` (e.g. `s_myStaticField`).
+
+## Scene objects
+
+Logic and visuals live on separate GameObjects, so a model can be swapped for another prefab:
+scripts, the `Rigidbody` and any trigger volume on the root (scale 1); `MeshFilter`,
+`MeshRenderer` and solid colliders on a `Model` child. Never put scripts on the GameObject with
+the Mesh Renderer and Box Collider, prototype primitives included. See the GUIDE's Interaction
+section for examples.
 
 ## Commits
 
