@@ -146,7 +146,8 @@ tracks but no controller exists for the Input System, so nothing moves, turns or
   at start (or keep the one you added to tune), are pulled into the hand and thrown on release.
   The player's `Grabber` reports the item in hand as held, so held-item actions (a key on its
   lock, a candle to the fireplace) work as on desktop. There is no "Pick up" or "Drop" action in
-  VR: you grip and let go. Items need a `Rigidbody`.
+  VR: you grip and let go. Items need a `Rigidbody`. Without a grab anchor an item stays where
+  the hand took it (XRI's dynamic attach); with one, it snaps to that anchor (see below).
 
 Controller inputs left unset get the kit's bindings at start (grip selects, trigger activates and
 presses UI); line renderers without a material get the kit's line material. Assign the game's
@@ -422,6 +423,15 @@ cutscene; everything else is entries on a `ConfigurableInteractable` (see below)
   held, like the sample's fireplace that needs a lit candle, whether it is in front of the camera
   or in a VR hand. `Grab` picks an item up; while holding on a flat screen, "Drop" is offered
   automatically (in VR the player just lets go).
+- **How an item sits in the hand** is its `Grab`'s optional **Grab Anchor**, a child transform
+  placed where the hand holds it. Its forward axis points away from the hand and its up axis is
+  up. On a flat screen the anchor is put on the rig's hold anchor; in VR it becomes the
+  `XRGrabInteractable`'s attach transform (dynamic attach off), so the item is held the same way
+  in both. The sample's candle has its anchor low on the wax, unrotated, so it stays upright; the
+  key has its anchor at the bow, turned 90° about Y so the blade points forward. Without an anchor
+  the item is held at its origin on a flat screen. To change the grip, move or turn the `Grab
+  Anchor` child in the prefab. A grab anchor also replaces the attach transform of an
+  `XRGrabInteractable` you added yourself.
 - **Order** in the HUD and on the keys: the target's interactions, then the held item's, then Drop.
   Keys are positional: E, Q, R, F; gamepad West, North, RB, LB; VR right trigger, A, B, left X —
   rebind on `InteractorInput`.
@@ -526,8 +536,9 @@ public class SetDoorOpen : ComponentAction<Door> {
   the kit's `Grab` component, the counterpart of the *Drop* the `Grabber` adds by itself. Component
   interactions are offered after the object's entries; a disabled one is skipped, which is how an
   armed charge stops being pickable.
-- Other kit parts: *Is holding*, *Is the player*, *Show message*, *Drop*, *Use up held
-  item*. Game parts sit next to the component they adapt (`DoorParts.cs`, `LockParts.cs`,
+- Other kit parts: *Is holding*, *Is the player*, *Show message*, *Set description*, *Drop*,
+  *Use up held item*. *Set description* changes what the HUD shows under an object's name: the
+  sample's fireplace reads "Cold." until *Light fire* sets it to "Warm.". Game parts sit next to the component they adapt (`DoorParts.cs`, `LockParts.cs`,
   `DestructibleParts.cs`, `FlameParts.cs`).
 - Entries are offered before any `Interaction` components on the object, in list order, which is
   also the key order.

@@ -73,6 +73,34 @@ namespace Lotec.StarterKit.Tests {
         }
 
         [Test]
+        public void WithoutGrabAnchorItemIsHeldAtItsOrigin() {
+            Assert.That(_grab.PoseInHand, Is.EqualTo(Pose.identity));
+        }
+
+        [Test]
+        public void GrabAnchorLandsOnTheHand() {
+            _item.transform.SetPositionAndRotation(new Vector3(3f, 1f, -2f), Quaternion.Euler(10f, 40f, 0f));
+            var anchor = new GameObject("Grab Anchor").transform;
+            anchor.SetParent(_item.transform, false);
+            anchor.SetLocalPositionAndRotation(new Vector3(-0.1f, 0f, 0f), Quaternion.Euler(0f, 90f, 0f));
+            _grab.GrabAnchor = anchor;
+
+            var hand = new GameObject("Hand").transform;
+            try {
+                hand.SetPositionAndRotation(new Vector3(-1f, 2f, 5f), Quaternion.Euler(0f, -30f, 20f));
+                Pose pose = _grab.PoseInHand;
+                _item.transform.SetParent(hand, false);
+                _item.transform.SetLocalPositionAndRotation(pose.position, pose.rotation);
+
+                Assert.That(Vector3.Distance(anchor.position, hand.position), Is.LessThan(1e-4f));
+                Assert.That(Quaternion.Angle(anchor.rotation, hand.rotation), Is.LessThan(0.01f));
+            } finally {
+                _item.transform.SetParent(null, false);
+                Object.DestroyImmediate(hand.gameObject);
+            }
+        }
+
+        [Test]
         public void DropIsOnlyAvailableWhileHolding() {
             Assert.That(_grabber.DropInteraction.IsAvailable(_interactor), Is.False);
         }

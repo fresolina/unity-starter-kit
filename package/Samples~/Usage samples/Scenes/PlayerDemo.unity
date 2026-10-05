@@ -453,6 +453,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
   _displayName: 
+  _grabAnchor: {fileID: 0}
 --- !u!114 &174946544
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -840,6 +841,7 @@ MonoBehaviour:
     _hint: I need something burning to light it with.
     _actions:
     - rid: 8371307778725380167
+    - rid: 8371307822832943178
   references:
     version: 2
     RefIds:
@@ -861,6 +863,12 @@ MonoBehaviour:
         _target: 0
         _specific: {fileID: 0}
         _lit: 1
+    - rid: 8371307822832943178
+      type: {class: SetDescription, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _target: 0
+        _specific: {fileID: 0}
+        _description: Warm.
 --- !u!1 &396069437
 GameObject:
   m_ObjectHideFlags: 0
@@ -4694,6 +4702,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
   _displayName: 
+  _grabAnchor: {fileID: 0}
 --- !u!114 &1804165853
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5007,6 +5016,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
   _displayName: 
+  _grabAnchor: {fileID: 0}
 --- !u!114 &1928112152
 MonoBehaviour:
   m_ObjectHideFlags: 0
