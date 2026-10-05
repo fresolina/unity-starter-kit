@@ -14,7 +14,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 40864731023592454, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
       propertyPath: _baseIntensity
-      value: 1.5
+      value: 0.15
       objectReference: {fileID: 0}
     - target: {fileID: 40864731023592454, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
       propertyPath: _flickerAmount
@@ -98,7 +98,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6586412758452495110, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
       propertyPath: m_Intensity
-      value: 1.5
+      value: 0.15
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

@@ -548,8 +548,9 @@ switches it on and off.
 
 For a candle, use `Prefabs/CandleFlame`, a variant of `FlameVolume` with `Materials/CandleFlame.mat`:
 a slim teardrop (low *Base Pinch*, little *Silhouette Wobble* and *Erosion*), a yellow core and no
-smoke, in a 0.05 × 0.12 × 0.05 box with a smaller, steadier light raised above the flame so the wax
-under it gets no hotspot. The sample's candle carries one as its `Flame` child, its box resting on
+smoke, in a 0.05 × 0.12 × 0.05 box with a dim, steadier light (intensity 0.15) raised above the
+flame. The light sits a few centimetres from the white wax, so anything much brighter blooms the
+candle top into a hotspot; light a room with a separate light rather than this one. The sample's candle carries one as its `Flame` child, its box resting on
 top of the wax; to make a new flame type, make another variant and tune its own material rather
 than the shared one.
 
