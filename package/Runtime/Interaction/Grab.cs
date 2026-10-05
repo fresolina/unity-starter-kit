@@ -11,12 +11,43 @@ namespace Lotec.StarterKit {
     /// button. Either way the player's <see cref="Grabber"/> reports it as held, so the held item's
     /// interactions ("Light candle", a key on a lock) work the same.
     /// The item needs a <see cref="Rigidbody"/> to be grabbed in VR.
+    /// <para>
+    /// A grab anchor (a child transform) sets how the item sits in the hand: the anchor is placed on
+    /// the hold anchor on a flat screen, and on the controller's attach point in VR. Its forward axis
+    /// points away from the hand and its up axis is up, so a candle's anchor sits low on the wax
+    /// unrotated, and a key's sits at the bow, turned so the blade points forward. Without one the
+    /// item is held at its origin on a flat screen, and where the hand took it in VR.
+    /// </para>
     /// </summary>
     public class Grab : Interaction {
+        [SerializeField, Tooltip("Optional. The point and orientation the item is held by, in VR and on a flat screen. Forward points away from the hand, up is up.")]
+        Transform _grabAnchor;
+
         XRGrabInteractable _xrGrab;
 
         /// <summary>The XRI component that grabs the item in VR, or null when the item has no Rigidbody.</summary>
         public XRGrabInteractable XrGrab => _xrGrab;
+
+        /// <summary>Where the item is held by, or null to hold it at its origin (flat) or where the hand took it (VR).</summary>
+        public Transform GrabAnchor {
+            get => _grabAnchor;
+            set {
+                _grabAnchor = value;
+                ApplyAnchorToXrGrab();
+            }
+        }
+
+        /// <summary>
+        /// The item's pose in the space of the hand holding it, such that its grab anchor lands on the
+        /// hand: identity without a grab anchor. Distances are in world units, so the hand should be unscaled.
+        /// </summary>
+        public Pose PoseInHand {
+            get {
+                if (_grabAnchor == null) return Pose.identity;
+                Quaternion toAnchor = Quaternion.Inverse(_grabAnchor.rotation);
+                return new Pose(toAnchor * (transform.position - _grabAnchor.position), toAnchor * transform.rotation);
+            }
+        }
 
         public override string DisplayName => $"Pick up {Interactable.DisplayName}";
 
@@ -36,8 +67,16 @@ namespace Lotec.StarterKit {
                 // Held where the hand took it, not snapped to the item's origin.
                 _xrGrab.useDynamicAttach = true;
             }
+            ApplyAnchorToXrGrab();
             _xrGrab.selectEntered.AddListener(OnGrabbed);
             _xrGrab.selectExited.AddListener(OnReleased);
+        }
+
+        void ApplyAnchorToXrGrab() {
+            if (_xrGrab == null || _grabAnchor == null) return;
+            // The anchor goes in the hand, wherever on the item the hand took it.
+            _xrGrab.attachTransform = _grabAnchor;
+            _xrGrab.useDynamicAttach = false;
         }
 
         void OnEnable() {

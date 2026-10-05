@@ -453,6 +453,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
   _displayName: 
+  _grabAnchor: {fileID: 0}
 --- !u!114 &174946544
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4701,6 +4702,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
   _displayName: 
+  _grabAnchor: {fileID: 0}
 --- !u!114 &1804165853
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5014,6 +5016,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
   _displayName: 
+  _grabAnchor: {fileID: 0}
 --- !u!114 &1928112152
 MonoBehaviour:
   m_ObjectHideFlags: 0

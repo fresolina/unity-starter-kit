@@ -7,7 +7,7 @@ namespace Lotec.StarterKit {
     /// <summary>
     /// What the player holds. On a flat screen one item at a time sits in the active rig's
     /// <see cref="PlayerRig.HoldAnchor"/> in front of the camera, put there by <see cref="Grab"/> and
-    /// let go with "Drop". In VR the hands hold items through the XR Interaction Toolkit (grip on an
+    /// let go with "Drop"; an item whose Grab has a grab anchor is held by that anchor. In VR the hands hold items through the XR Interaction Toolkit (grip on an
     /// item with <see cref="Grab"/>), and the item taken last counts as held. While holding, the item's
     /// interactions are offered by the <see cref="Interactor"/>, and other interactions can ask what
     /// is held, such as a fireplace that needs a lit candle.
@@ -128,8 +128,10 @@ namespace Lotec.StarterKit {
         }
 
         void AttachTo(Transform anchor) {
+            // With a grab anchor, the item sits so that its anchor lands on the hold anchor.
+            Pose pose = _held.TryGetComponent(out Grab grab) ? grab.PoseInHand : Pose.identity;
             _held.transform.SetParent(anchor, false);
-            _held.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            _held.transform.SetLocalPositionAndRotation(pose.position, pose.rotation);
         }
 
         Transform CurrentAnchor() {
