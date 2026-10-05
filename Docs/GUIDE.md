@@ -546,6 +546,14 @@ the shader — its noise texture defaults to `Shaders/FlameNoise3D`, so a new ma
 The sample scene's fireplace uses an instance as its fire: the fireplace's `Flame` component
 switches it on and off.
 
+For a candle, use `Prefabs/CandleFlame`, a variant of `FlameVolume` with `Materials/CandleFlame.mat`:
+a slim teardrop (low *Base Pinch*, little *Silhouette Wobble* and *Erosion*), a yellow core, a
+blue root (*Base Zone Strength* 1, *Height* 0.4) and no smoke, in a 0.05 × 0.12 × 0.05 box with a dim, steadier light (intensity 0.15) raised above the
+flame. The light sits a few centimetres from the white wax, so anything much brighter blooms the
+candle top into a hotspot; light a room with a separate light rather than this one. The sample's candle carries one as its `Flame` child, its box resting on
+top of the wax; to make a new flame type, make another variant and tune its own material rather
+than the shared one.
+
 - **Size and placement**: scale and move the prefab root; the flame scales with the box. The box
   must not cut through scenery — the depth test runs against the box's near side, so geometry
   inside the box is drawn over (fit the box above the logs or the bowl, not into them).
@@ -554,7 +562,10 @@ switches it on and off.
 - **Motion**: *Rise Speed*, *Swirl*, *Silhouette Wobble* and *Erosion* (big tongues vs. frayed
   edges), *Sway* / *Sway Speed* / *Sway Twist* for the plume wandering.
 - **Colour**: the four HDR colours run from *Core* (hottest) to *Smoke*; *Intensity* scales all of
-  it; *Heat Gain* and *Cool With Height* move where the colours fall.
+  it; *Heat Gain* and *Cool With Height* move where the colours fall. *Base (blue zone)* is a
+  candle's blue root, off by default: *Base Zone Strength* turns it on, and *Base Zone Height* is
+  how far up the box it reaches. The zone reaches higher where the flame is thin, so it wraps
+  the outside like a cup while the dense core stays yellow lower down.
 - **Density**: *Extinction* (how optically thick), *Opacity*, *Core Additive* (glow vs. occluding
   core), *Smoke Visibility*.
 - **Cost**: *Ray Steps* Low/Medium/High (8/12/16) and *Detail Noise* (a second texture tap) are
