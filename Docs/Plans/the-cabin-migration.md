@@ -32,6 +32,7 @@ The package declares `"unity": "6000.6"`; The Cabin was on 6000.5.3. It was upgr
 | `GrabManager`, `GrabManagerInput`, `Grab` | `Grabber`, `Grab` | Held-item actions are listed interactions with key hints, instead of separate primary/secondary buttons — the README's "always show which action the buttons are" item. |
 | `LightFire` (`GrabManager.Instance.TryGetHolding<Fire>`) | an entry: requirement `FlameIsLit` on the held item, with a hint | The sample's fireplace and stove; or `interactor.Grabber.TryGetHeld(out Fire fire)` in a class. |
 | `SimpleSceneLoader` | `AdditiveSceneLoader` | The Editor-only `SceneAsset` field and the build-settings edit in `OnValidate` are gone; list scenes in the build profile. |
+| `Fire/FlameVolume.shader` (`Sponza/Flame Volume`) | `Shaders/FlameVolume.shader` (`Acurati/Flame Volume`) | Moved on 2026-10-05 with its GUID, so The Cabin's `FlameVolume.mat` uses the kit's copy unchanged. The game keeps its material, prefab, noise texture, noise generator and `FlameFlicker`. |
 | `DebugKeysInput` quality keys | Quality setting in the menu | Fire toggles stay game debug code. |
 
 Stays in the game: `Progression`, `Danger`, `ConditionedAction`, the day actions, `Fire` and its
