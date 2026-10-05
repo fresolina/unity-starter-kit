@@ -12,7 +12,8 @@ Material:
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
-  - _STEPS_MEDIUM
+  - _DETAILNOISE_ON
+  - _STEPS_LOW
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -35,7 +36,7 @@ Material:
     - _BaseHeight: 0.4
     - _CoolRate: 0.8
     - _CoreAdditive: 0.3
-    - _DetailNoise: 0
+    - _DetailNoise: 1
     - _Erosion: 0.1
     - _Extinction: 14
     - _HeatGain: 1.4
@@ -47,7 +48,7 @@ Material:
     - _RiseSpeed: 0.9
     - _Sharpness: 2
     - _SmokeFade: 8
-    - _Steps: 1
+    - _Steps: 0
     - _Sway: 0.035
     - _SwaySpeed: 2.4
     - _Swirl: 0.3
