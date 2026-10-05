@@ -18,6 +18,19 @@ namespace Lotec.StarterKit {
         public void Run(in InteractionContext context) => PlayerMessages.Show(_text, _duration);
     }
 
+    /// <summary>Changes an interactable's description: a fireplace that reads "Warm." once lit.</summary>
+    [Serializable, InteractionPart("Interactable/Set description")]
+    public class SetDescription : ComponentAction<Interactable> {
+        [SerializeField, TextArea] string _description;
+
+        public SetDescription() { }
+
+        public SetDescription(string description) => _description = description;
+
+        protected override void Apply(Interactable interactable, in InteractionContext context) =>
+            interactable.Description = _description;
+    }
+
     /// <summary>The player drops what they hold.</summary>
     [Serializable, InteractionPart("Held item/Drop")]
     public class DropHeld : IInteractionAction {

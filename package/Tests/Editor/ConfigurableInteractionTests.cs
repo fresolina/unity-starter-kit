@@ -246,6 +246,14 @@ namespace Lotec.StarterKit.Tests {
         }
 
         [Test]
+        public void SetDescriptionChangesTheDescription() {
+            _interactable.Description = "Cold.";
+            _interactable.AddEntry(new InteractionEntry("Light fire").Do(new SetDescription("Warm.")));
+            Assert.That(_interactable.Interact(0, null), Is.True);
+            Assert.That(_interactable.Description, Is.EqualTo("Warm."));
+        }
+
+        [Test]
         public void DuplicatedEntryGetsItsOwnActions() {
             _interactable.AddEntry(new InteractionEntry("Read").Do(new ShowMessage("Hello", 2f)));
             var serialized = new SerializedObject(_interactable);
