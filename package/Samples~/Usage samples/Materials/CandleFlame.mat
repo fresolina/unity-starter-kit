@@ -30,7 +30,9 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _BaseBlend: 1
     - _BaseFade: 4
+    - _BaseHeight: 0.4
     - _CoolRate: 0.8
     - _CoreAdditive: 0.3
     - _DetailNoise: 0
@@ -54,6 +56,7 @@ Material:
     - _Twist: 1.5
     - _Wobble: 0.12
     m_Colors:
+    - _ColorBase: {r: 0.05, g: 0.16, b: 1, a: 1}
     - _ColorCore: {r: 2.6, g: 2.1, b: 1.2, a: 1}
     - _ColorMid: {r: 2, g: 1, b: 0.25, a: 1}
     - _ColorTip: {r: 1.2, g: 0.35, b: 0.05, a: 1}

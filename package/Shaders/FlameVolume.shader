@@ -32,6 +32,9 @@ Shader "Acurati/Flame Volume"
         [HDR] _ColorMid ("Mid", Color) = (1.8, 0.72, 0.12, 1)
         [HDR] _ColorTip ("Tip (coolest flame)", Color) = (0.9, 0.16, 0.02, 1)
         [HDR] _SmokeColor ("Smoke", Color) = (0.006, 0.005, 0.0045, 1)
+        [HDR] _ColorBase ("Base (blue zone)", Color) = (0.05, 0.16, 1.0, 1)
+        _BaseHeight ("Base Zone Height", Range(0.01, 0.6)) = 0.4
+        _BaseBlend ("Base Zone Strength", Range(0, 1)) = 0
         _Intensity ("Intensity", Range(0, 20)) = 1.6
         _HeatGain ("Heat Gain", Range(0.2, 6)) = 0.9
         _CoolRate ("Cool With Height", Range(0, 2)) = 1.7
@@ -231,6 +234,9 @@ Shader "Acurati/Flame Volume"
                 half4 _ColorMid;
                 half4 _ColorTip;
                 half4 _SmokeColor;
+                half4 _ColorBase;
+                half _BaseHeight;
+                half _BaseBlend;
                 half _Intensity;
                 half _HeatGain;
                 half _CoolRate;
@@ -378,10 +384,23 @@ Shader "Acurati/Flame Volume"
 
                 [loop]
                 for (int i = 0; i < FLAME_STEPS; i++) {
+                    float3 p = ro + rd * t;
                     half density, heat;
-                    SampleFlame(ro + rd * t, density, heat);
+                    SampleFlame(p, density, heat);
 
                     if (density > 0.0h) {
+                        // The blue zone at the root of a candle flame: where the fuel burns
+                        // cleanly there is no glowing soot, only the blue of the gas itself. Heat
+                        // cannot express it - the root is as hot as the core - so it is a separate
+                        // mask by height. Solid blue up to half the zone, then a smoothstep into
+                        // the yellow: a fade over the whole zone mixed most of it with the core
+                        // colour, which reads as lavender. The zone reaches higher where the
+                        // flame is thin, so it wraps the outside like a cup while the dense core
+                        // stays yellow lower down - density stands in for distance from the axis.
+                        half baseTop = _BaseHeight * (1.5h - density);
+                        half baseZone = saturate(2.0h - (half)p.y * 2.0h * rcp(baseTop));
+                        baseZone = baseZone * baseZone * (3.0h - 2.0h * baseZone) * _BaseBlend;
+
                         // Beer-Lambert over the step. exp2 rather than exp, so _Extinction is an
                         // optical depth in base 2 - the constant folds into the property and the
                         // GPU keeps its native instruction.
@@ -393,6 +412,7 @@ Shader "Acurati/Flame Volume"
                         half3 c = lerp(_SmokeColor.rgb, _ColorTip.rgb, saturate(heat * 1.8h));
                         c = lerp(c, _ColorMid.rgb, saturate(heat * 2.0h - 0.5h));
                         c = lerp(c, _ColorCore.rgb, saturate(heat * 2.0h - 1.0h));
+                        c = lerp(c, _ColorBase.rgb, baseZone);
 
                         half w = trans * a;
                         acc += w * c * _Intensity;
