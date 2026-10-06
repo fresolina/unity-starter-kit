@@ -1,22 +1,13 @@
 using UnityEngine;
 
 namespace Lotec.StarterKit.Samples {
-    /// <summary>Something that burns: a candle or a fireplace. Shows its flame object while lit.</summary>
+    /// <summary>The flame of a candle or a fireplace. It is lit while its model is active, so the
+    /// model's active state in the scene is the flame's starting state.</summary>
     public class Flame : MonoBehaviour {
-        [SerializeField] GameObject _flame;
-        [SerializeField] bool _lit;
+        [SerializeField] GameObject _model;
 
-        public bool IsLit => _lit;
+        public bool IsLit => _model.activeSelf;
 
-        void Awake() => Apply();
-
-        public void SetLit(bool lit) {
-            _lit = lit;
-            Apply();
-        }
-
-        void Apply() {
-            if (_flame != null) _flame.SetActive(_lit);
-        }
+        public void SetLit(bool lit) => _model.SetActive(lit);
     }
 }

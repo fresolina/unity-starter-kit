@@ -555,7 +555,8 @@ whatever box mesh carries it: a Unity cube, so the flame fills its object-space 
 from the sample's `Prefabs/FlameVolume` (with `Materials/FlameVolume.mat`), or make a material with
 the shader — its noise texture defaults to `Shaders/FlameNoise3D`, so a new material works as is.
 The sample scene's fireplace uses an instance as its fire: the fireplace's `Flame` component
-switches it on and off.
+switches it on and off. `Flame` is lit while its model is active, so whether a flame starts lit is
+just that object's active checkbox.
 
 For a candle, use `Prefabs/CandleFlame`, a variant of `FlameVolume` with `Materials/CandleFlame.mat`:
 a slim teardrop (low *Base Pinch*, little *Silhouette Wobble* and *Erosion*), a yellow core, a

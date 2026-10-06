@@ -816,8 +816,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2e513c0b4239bac45b9b5a64ccd7f283, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.Flame
-  _flame: {fileID: 447671830}
-  _lit: 0
+  _model: {fileID: 447671830}
 --- !u!114 &314743985
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5873,10 +5872,6 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4202911509024193400, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6728697234795229882, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
-      propertyPath: m_IsActive
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
