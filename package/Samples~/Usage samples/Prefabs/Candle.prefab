@@ -77,8 +77,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2e513c0b4239bac45b9b5a64ccd7f283, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.Flame
-  _flame: {fileID: 6728697234795229882}
-  _lit: 0
+  _model: {fileID: 6728697234795229882}
 --- !u!114 &5135347027629446897
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -433,7 +432,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8467946567354791822, guid: 5a4b532b5f152bb4797c0278261d9c0d, type: 3}
       propertyPath: m_IsActive
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8467946567354791823, guid: 5a4b532b5f152bb4797c0278261d9c0d, type: 3}
       propertyPath: m_LocalPosition.x
