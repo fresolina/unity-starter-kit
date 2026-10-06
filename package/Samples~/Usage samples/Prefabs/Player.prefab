@@ -753,8 +753,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
   _id: 
-  _savePosition: 0
-  _saveChildrenActive: 0
+  _parts:
+  - rid: 8562049105934917422
+  references:
+    version: 2
+    RefIds:
+    - rid: 8562049105934917422
+      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data: 
 --- !u!114 &2889693673172722624
 MonoBehaviour:
   m_ObjectHideFlags: 0

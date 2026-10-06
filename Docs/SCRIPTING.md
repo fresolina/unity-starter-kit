@@ -184,9 +184,15 @@ cross-references that are easy to break by hand.
 
 ## Saving
 
-A `Saveable` on an object's root (see the level designer guide) saves whether the object exists,
-which of its children are switched on and where it is. A component under it adds its own state by
-marking the fields that hold it, private or public, with `[Saved]`:
+A `Saveable` on an object's root (see the level designer guide) saves whether the object exists
+and is switched on, and runs its list of save parts for the rest. There are two ways to save more:
+mark fields in a game's own scripts with `[Saved]`, which the *Saved fields* part saves, or write a
+save part, which saves something about an object without touching its class.
+
+### Saved fields
+
+A component under a Saveable adds its own state by marking the fields that hold it, private or
+public, with `[Saved]`:
 
 ```csharp
 public class Lock : MonoBehaviour {
@@ -222,6 +228,9 @@ with the active rig's position.
   in Start undoes it. A component on a child that is switched off when the level loads gets its
   fields but no `OnAfterLoad`; it applies them in OnEnable.
 
+`[Saved]` is for a game's own classes, where the game decides what they keep. The kit's classes do
+not use it; what can be saved about them is a part, so each game, and each object, picks.
+
 Game-wide state, such as quest progress, goes in a component like any other, on an object with a
 Saveable; an inventory too:
 
@@ -237,7 +246,37 @@ public class Inventory : MonoBehaviour {
 }
 ```
 
-Saving and loading from code:
+### Save parts
+
+A part saves one thing about the Saveable's object into a `SaveRecord` of values by key, and puts it
+back. It is a small `[Serializable]` class, picked in the Saveable's *Parts* list like an
+interaction part, and its serialized fields are its settings:
+
+```csharp
+[Serializable, SavePart("Animator/Speed")]
+public class SaveAnimatorSpeed : ISavePart {
+    public void Save(Saveable owner, SaveRecord record) =>
+        record.Write("speed", owner.GetComponent<Animator>().speed);
+
+    public void Load(Saveable owner, SaveRecord record) {
+        if (record.TryRead("speed", out float speed)) owner.GetComponent<Animator>().speed = speed;
+    }
+}
+```
+
+- `SaveRecord.Write` and `TryRead` take what a saved field can hold. A key missing from an older
+  save reads as false: leave the object as the scene has it.
+- The kit's parts: `SaveChildrenActive` (optionally `Only` some children), `SavePosition` (`Local`,
+  `Velocity`), `SaveFields`, `SaveDescription`. `Saveable.DefaultParts()` is what a new Saveable
+  gets: children active, position, saved fields. Parts load in list order, after the object itself
+  is switched on and before any Start.
+- Setting up from code: `saveable.Parts.Clear(); saveable.Parts.Add(new SaveFields());`, as the
+  Player gets from **GameObject > Lotec Starter Kit > Player**.
+- A part's class name is part of the save data: renaming or moving one loses what saves hold for
+  it, and the class needs `[MovedFrom]` to keep the Inspector's data, as for interaction parts.
+
+### Saving and loading from code
+
 
 - `SaveGame.Save(slot)`, `SaveGame.Load(slot)`, `HasSave(slot)` and `Delete(slot)`; the slot
   defaults to `"save"`. Save and Load return false when nothing could be done, and log why.

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEditor;
@@ -74,6 +75,11 @@ namespace Lotec.StarterKit.Tests {
 
         static ObjectState StateOf(SceneState scene, string id) => scene.objects.Find(o => o.id == id);
 
+        static List<string> ChildrenOf(ObjectState state) {
+            PartState part = state.parts.Find(p => p.type == typeof(SaveChildrenActive).FullName);
+            return part.fields.ConvertAll(f => f.name);
+        }
+
         // Ids
 
         [Test]
@@ -140,23 +146,77 @@ namespace Lotec.StarterKit.Tests {
         }
 
         [Test]
-        public void OptionsLeaveOutPositionAndChildren() {
+        public void PartsLeftOutAreNotSaved() {
             GameObject player = Child("Player");
             var saveable = player.AddComponent<Saveable>();
-            saveable.SavePosition = false;
-            saveable.SaveChildrenActive = false;
+            saveable.Parts.Clear();
+            saveable.Parts.Add(new SaveFields());
             GameObject rig = Child("Flat Rig", player);
             SceneSaveables scene = Register();
 
             ObjectState state = scene.Capture().objects[0];
-            Assert.That(state.hasPose, Is.False);
-            Assert.That(state.children, Is.Empty);
+            Assert.That(state.parts.Count, Is.EqualTo(1));
 
             rig.SetActive(false);
             player.transform.position = Vector3.one;
             scene.Apply(new SceneState { name = "Test", objects = { state } });
             Assert.That(rig.activeSelf, Is.False, "The switcher decides which rig is on, not the save.");
             Assert.That(player.transform.position, Is.EqualTo(Vector3.one));
+        }
+
+        [Test]
+        public void OnlyTheListedChildrenAreSaved() {
+            GameObject stove = Child("Stove");
+            var saveable = stove.AddComponent<Saveable>();
+            GameObject fire = Child("Fire", stove);
+            GameObject smoke = Child("Smoke", stove);
+            saveable.Parts.Clear();
+            saveable.Parts.Add(new SaveChildrenActive { Only = { fire } });
+            SceneSaveables scene = Register();
+
+            fire.SetActive(false);
+            smoke.SetActive(false);
+            SceneState saved = scene.Capture();
+            fire.SetActive(true);
+            smoke.SetActive(true);
+            scene.Apply(saved);
+
+            Assert.That(fire.activeSelf, Is.False);
+            Assert.That(smoke.activeSelf, Is.True, "Not listed, so not saved.");
+        }
+
+        [Test]
+        public void LocalPositionFollowsTheParent() {
+            GameObject shelf = Child("Shelf");
+            GameObject book = Child("Book", shelf);
+            var saveable = book.AddComponent<Saveable>();
+            saveable.Parts.Clear();
+            saveable.Parts.Add(new SavePosition { Local = true });
+            book.transform.localPosition = new Vector3(0f, 1f, 0f);
+            SceneSaveables scene = Register();
+
+            SceneState saved = scene.Capture();
+            shelf.transform.position = new Vector3(5f, 0f, 0f);
+            book.transform.localPosition = Vector3.zero;
+            scene.Apply(saved);
+
+            Assert.That(book.transform.localPosition, Is.EqualTo(new Vector3(0f, 1f, 0f)));
+            Assert.That(book.transform.position, Is.EqualTo(new Vector3(5f, 1f, 0f)));
+        }
+
+        [Test]
+        public void SaveWithoutAPartLoadsWhatItHas() {
+            GameObject lamp = Child("Lamp");
+            lamp.AddComponent<Saveable>();
+            GameObject light = Child("Light", lamp);
+            SceneSaveables scene = Register();
+
+            // An older save, made before the lamp had parts: only whether it exists and is on.
+            light.SetActive(false);
+            scene.Apply(new SceneState { name = "Test", objects = { new ObjectState { id = _root.name + "/Lamp" } } });
+
+            Assert.That(lamp.activeSelf, Is.True);
+            Assert.That(light.activeSelf, Is.False, "Nothing saved for the children: the scene's state stays.");
         }
 
         [Test]
@@ -185,8 +245,8 @@ namespace Lotec.StarterKit.Tests {
             SceneState saved = scene.Capture();
 
             Assert.That(scene.Count, Is.EqualTo(2));
-            Assert.That(StateOf(saved, _root.name + "/Table").children, Is.Empty);
-            Assert.That(StateOf(saved, _root.name + "/Table/Candle").children[0].path, Is.EqualTo("Flame"));
+            Assert.That(ChildrenOf(StateOf(saved, _root.name + "/Table")), Is.Empty);
+            Assert.That(ChildrenOf(StateOf(saved, _root.name + "/Table/Candle")), Is.EqualTo(new[] { "Flame" }));
         }
 
         [Test]
@@ -217,8 +277,24 @@ namespace Lotec.StarterKit.Tests {
 
         [Test]
         public void SavedFieldsOfComponentsComeBack() {
+            // PlayerSaveState keeps the player's spot in saved fields; with no rig, the object's.
+            GameObject player = Child("Player");
+            player.AddComponent<PlayerSaveState>();
+            player.transform.position = new Vector3(1f, 0f, 2f);
+            SceneSaveables scene = Register();
+
+            SceneState saved = scene.Capture();
+            FieldInfo feet = typeof(PlayerSaveState).GetField("_feet", BindingFlags.Instance | BindingFlags.NonPublic);
+            feet.SetValue(player.GetComponent<PlayerSaveState>(), Vector3.zero);
+            scene.Apply(saved);
+
+            Assert.That(feet.GetValue(player.GetComponent<PlayerSaveState>()), Is.EqualTo(new Vector3(1f, 0f, 2f)));
+        }
+
+        [Test]
+        public void DescriptionComesBack() {
             GameObject fireplace = Child("Fireplace");
-            fireplace.AddComponent<Saveable>();
+            fireplace.AddComponent<Saveable>().Parts.Add(new SaveDescription());
             var interactable = fireplace.AddComponent<Interactable>();
             interactable.Description = "Cold.";
             SceneSaveables scene = Register();
@@ -234,7 +310,7 @@ namespace Lotec.StarterKit.Tests {
         [Test]
         public void StateSurvivesJson() {
             GameObject lamp = Child("Lamp");
-            lamp.AddComponent<Saveable>();
+            lamp.AddComponent<Saveable>().Parts.Add(new SaveDescription());
             lamp.AddComponent<Interactable>().Description = "On.";
             GameObject light = Child("Light", lamp);
             SceneSaveables scene = Register();
@@ -378,6 +454,23 @@ namespace Lotec.StarterKit.Tests {
             Assert.That(field.value, Is.Empty);
             Assert.That(SavedValues.TryRead(field, typeof(GameObject), (_, _) => null, out object value), Is.True);
             Assert.That(value, Is.Null);
+        }
+
+        [Test]
+        public void RecordKeepsValuesByKey() {
+            var fields = new List<FieldState>();
+            var record = new SaveRecord(fields, null, null);
+            record.Write("speed", 1.5f);
+            record.Write("names", new List<string> { "a", "b" });
+
+            var again = new SaveRecord(fields, null, null);
+            Assert.That(again.TryRead("speed", out float speed), Is.True);
+            Assert.That(speed, Is.EqualTo(1.5f));
+            Assert.That(again.TryRead("names", out List<string> names), Is.True);
+            Assert.That(names, Is.EqualTo(new[] { "a", "b" }));
+            Assert.That(again.Has("missing"), Is.False);
+            Assert.That(again.TryRead("missing", out int missing), Is.False);
+            Assert.That(missing, Is.Zero);
         }
 
         // Storage and the API

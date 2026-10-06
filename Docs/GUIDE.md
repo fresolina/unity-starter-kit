@@ -305,31 +305,40 @@ it back, also after quitting and starting the game again. Loading starts the lev
 the saved state in before anything moves, so whatever a level does when it starts happens again.
 
 **What is saved is up to the objects.** Add a **Saveable** to the root of anything whose state
-matters. On its own it remembers:
+matters. It always remembers whether the object still exists (a used-up key or a charge that went
+off stays gone) and whether it is switched on. Its **Parts** list says what else, and a new
+Saveable comes with three:
 
-- whether the object still exists: a used-up key or a charge that went off stays gone;
-- whether it and each of its children are switched on: a lamp's light, a stove's fire, a candle's
-  flame. Anything a *Set active* entry switches is saved this way;
-- where it is and which way it faces: a crate pushed aside, a candle put down elsewhere;
-- the state its components keep for saving: whether a door is open, a lock locked, a door broken,
-  and an interactable's description (the fireplace stays "Warm.").
+- **Children active**: which children are switched on: a lamp's light, a stove's fire, a candle's
+  flame. Anything a *Set active* entry switches is saved this way. Fill *Only* to save just those
+  children.
+- **Position**: where it is and which way it faces: a crate pushed aside, a candle put down
+  elsewhere. Tick *Local* for an object that moves with what it sits in, *Velocity* to keep
+  something thrown flying.
+- **Saved fields**: the state its components keep for saving: whether a door is open, a lock
+  locked, a door broken.
+
+Add, remove or reorder parts with the picker, as with interaction parts; parts load in list order.
+**Description** saves an interactable's description, for one an action changes (the fireplace
+stays "Warm."). Leave out what an object does not need, such as *Position* on a lamp that never
+moves. A game's programmers can add parts of their own.
 
 On the **Saveable**:
 
 - *Id*: leave it empty, and the object is saved under its path in the scene (`Level/Room/Lamp`).
   Renaming the object or moving it in the hierarchy then loses what earlier saves hold for it; type
   an id, unique in the scene, for objects that may be renamed after the game ships.
-- *Save Position*: untick for objects that never move (leaving it on does no harm).
-- *Save Children Active*: untick when a component switches the children itself, as on the Player.
 - Untick the component itself to leave the object out of saves.
 
 A child with a Saveable of its own saves itself: a candle on a table. Put the Saveable in the
 prefab, so every instance has one: the sample's `Door` (with its variants), `Candle`, `Key` and
-`Explosives` prefabs have it, and in the scene the lamp, the stove, the fireplace and the crates.
+`Explosives` prefabs have it, and in the scene the lamp, the stove, the fireplace (with
+*Description*) and the crates.
 
 **The player** is saved by the Player prefab: where they stand, which way they face, and what they
-hold, put back in the hand on flat screens (it needs a Saveable). Its Saveable has *Save Position*
-and *Save Children Active* off; keep them off.
+hold, put back in the hand on flat screens (it needs a Saveable). Its Saveable has only *Saved
+fields*: the rigs move rather than the Player, and the rig switcher decides which rig is on, so
+keep *Position* and *Children active* off it.
 
 **The buttons** come from **Save Menu Buttons** on the Player's Settings Menu, which adds Save and
 Load to the menu's footer. On it: the *Slot* the buttons use, their labels, and the messages shown

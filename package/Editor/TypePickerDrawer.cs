@@ -99,7 +99,9 @@ namespace Lotec.StarterKit.Editor {
 
         static string DisplayName(Type type) {
             var part = type.GetCustomAttribute<InteractionPartAttribute>();
-            return part != null ? part.MenuName : ObjectNames.NicifyVariableName(type.Name);
+            if (part != null) return part.MenuName;
+            var savePart = type.GetCustomAttribute<SavePartAttribute>();
+            return savePart != null ? savePart.MenuName : ObjectNames.NicifyVariableName(type.Name);
         }
 
         /// <summary>The declared type of the field (or list element), from Unity's "Assembly Full.Type.Name".</summary>

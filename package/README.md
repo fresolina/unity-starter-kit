@@ -20,9 +20,9 @@ on the web and on phones, from one player prefab:
   styled with USS; a floating panel in VR.
 - **Skins** — the HUD and menu share USS colour variables; a `UiTheme` restyles both, and Fantasy
   and London detective skins are included.
-- **Saved games** — a `Saveable` on an object saves whether it still exists, which of its children
-  are switched on, where it is, and the fields its components mark `[Saved]`; the player's place
-  and held item too. `SaveGame.Save()` and `Load()`, and Save and Load buttons for the menu.
+- **Saved games** — a `Saveable` on an object saves whether it still exists and the parts picked
+  for it: which children are switched on, where it is, the fields its components mark `[Saved]`, or
+  a game's own save parts; the player's place and held item too. `SaveGame.Save()` and `Load()`, and Save and Load buttons for the menu.
 - **Player messages, screen fade, additive scene loader.**
 
 VR builds on the XR Interaction Toolkit (a dependency) but not on any device SDK: the game picks

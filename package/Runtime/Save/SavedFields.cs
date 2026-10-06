@@ -14,12 +14,16 @@ namespace Lotec.StarterKit {
         readonly List<FieldInfo> _fields = new();
         readonly List<string> _names = new();
         readonly Dictionary<string, FieldInfo> _byName = new();
+        readonly List<List<string>> _allNames = new();
 
         public int Count => _fields.Count;
         public FieldInfo this[int index] => _fields[index];
 
         /// <summary>The name field <paramref name="index"/> is saved under.</summary>
         public string NameOf(int index) => _names[index];
+
+        /// <summary>The name field <paramref name="index"/> is saved under, then those it had before a rename.</summary>
+        public IReadOnlyList<string> NamesOf(int index) => _allNames[index];
 
         /// <summary>The field saved under <paramref name="name"/>, or under it before a rename; null when none.</summary>
         public FieldInfo Find(string name) => name != null && _byName.TryGetValue(name, out FieldInfo field) ? field : null;
@@ -42,13 +46,16 @@ namespace Lotec.StarterKit {
                     string name = _byName.ContainsKey(field.Name) ? declaring.Name + "." + field.Name : field.Name;
                     _fields.Add(field);
                     _names.Add(name);
+                    _allNames.Add(new List<string> { name });
                     _byName[name] = field;
                 }
             }
             // Saves made before a field was renamed.
-            foreach (FieldInfo field in _fields) {
-                foreach (FormerlySerializedAsAttribute former in field.GetCustomAttributes<FormerlySerializedAsAttribute>(false)) {
-                    if (!_byName.ContainsKey(former.oldName)) _byName[former.oldName] = field;
+            for (int i = 0; i < _fields.Count; i++) {
+                foreach (FormerlySerializedAsAttribute former in _fields[i].GetCustomAttributes<FormerlySerializedAsAttribute>(false)) {
+                    if (_byName.ContainsKey(former.oldName)) continue;
+                    _byName[former.oldName] = _fields[i];
+                    _allNames[i].Add(former.oldName);
                 }
             }
         }
@@ -63,17 +70,18 @@ namespace Lotec.StarterKit {
         static readonly HashSet<string> s_reported = new();
 
         /// <summary>Writes <paramref name="value"/>, declared as <paramref name="type"/>, into <paramref name="field"/>. False when the type cannot be saved.</summary>
-        public static bool TryWrite(object value, Type type, FieldState field, UnityEngine.Object owner) {
+        public static bool TryWrite(object value, Type type, FieldState field, UnityEngine.Object owner, string label = null) {
+            label ??= field.name;
             if (TryGetElementType(type, out Type element)) {
-                if (!CanSave(element)) return Report(type, field.name, owner);
+                if (!CanSave(element)) return Report(type, label, owner);
                 field.items.Clear();
                 if (value is IList list) {
-                    foreach (object item in list) field.items.Add(WriteOne(item, element, field.name, owner));
+                    foreach (object item in list) field.items.Add(WriteOne(item, element, label, owner));
                 }
                 return true;
             }
-            if (!CanSave(type)) return Report(type, field.name, owner);
-            field.value = WriteOne(value, type, field.name, owner);
+            if (!CanSave(type)) return Report(type, label, owner);
+            field.value = WriteOne(value, type, label, owner);
             return true;
         }
 

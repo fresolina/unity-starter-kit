@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 
 namespace Lotec.StarterKit {
     /// <summary>
-    /// Makes an object part of a saved game (<see cref="SaveGame"/>). Put it on the object's root. On
-    /// its own it saves whether the object still exists, whether it and each of its children are
-    /// switched on (a lamp's light, a stove's fire, a candle's flame), where it is, and the
-    /// <see cref="SavedAttribute"/> fields of the components on it and its children. A child with a
-    /// Saveable of its own saves itself.
+    /// Makes an object part of a saved game (<see cref="SaveGame"/>). Put it on the object's root. It
+    /// always saves whether the object still exists and whether it is switched on; its
+    /// <see cref="Parts"/> say what else: by default which children are switched on (a lamp's light, a
+    /// candle's flame), where it is, and the <see cref="SavedAttribute"/> fields of the components on
+    /// it and its children. Add, remove or tune parts per object, or write new ones
+    /// (<see cref="ISavePart"/>). A child with a Saveable of its own saves itself.
     /// <para>
     /// The object is saved under its path in the scene, such as Level/Room/Lamp, so renaming or moving
     /// it loses what earlier saves hold for it; a typed <see cref="Id"/> does not. Only objects that
@@ -22,10 +22,8 @@ namespace Lotec.StarterKit {
     public class Saveable : MonoBehaviour {
         [SerializeField, Tooltip("Optional, unique in the scene. Empty: the object's path in the scene, such as Level/Room/Lamp. A typed id keeps saves working after the object is renamed or moved.")]
         string _id;
-        [SerializeField, Tooltip("Save where the object is and which way it faces.")]
-        bool _savePosition = true;
-        [SerializeField, Tooltip("Save which of its child objects are switched on: a lamp's light, a stove's fire. Untick when a component switches them itself, as on the Player.")]
-        bool _saveChildrenActive = true;
+        [SerializeReference, TypePicker, Tooltip("What is saved besides whether the object exists and is switched on, loaded in this order.")]
+        List<ISavePart> _parts = DefaultParts();
 
         // NonSerialized: entering play mode restores private fields.
         [NonSerialized] string _resolvedId;
@@ -40,19 +38,16 @@ namespace Lotec.StarterKit {
         /// <summary>The scene the object was in when it loaded.</summary>
         public string SceneName => _sceneName ?? gameObject.scene.name;
 
-        /// <summary>Whether where the object is and which way it faces are saved.</summary>
-        public bool SavePosition {
-            get => _savePosition;
-            set => _savePosition = value;
-        }
-
-        /// <summary>Whether which of its children are switched on is saved.</summary>
-        public bool SaveChildrenActive {
-            get => _saveChildrenActive;
-            set => _saveChildrenActive = value;
-        }
+        /// <summary>What is saved besides whether the object exists and is switched on, loaded in list order.</summary>
+        public List<ISavePart> Parts => _parts;
 
         internal bool IsRegistered => _registered;
+
+        /// <summary>
+        /// What a new Saveable saves: which children are switched on (first, so their components have
+        /// woken before fields are set), where it is, and its components' saved fields.
+        /// </summary>
+        public static List<ISavePart> DefaultParts() => new() { new SaveChildrenActive(), new SavePosition(), new SaveFields() };
 
         void Awake() => SaveGame.CheckRegistered(this);
 
@@ -62,6 +57,12 @@ namespace Lotec.StarterKit {
             _afterLoadPending = false;
             NotifyLoaded();
         }
+
+#if UNITY_EDITOR
+        void OnValidate() {
+            if (InteractionParts.Unshare(_parts)) UnityEditor.EditorUtility.SetDirty(this);
+        }
+#endif
 
         /// <summary>Its scene's Saveables were listed: the id is fixed now, before anything moves.</summary>
         internal void Register(string id, string sceneName) {
@@ -82,31 +83,17 @@ namespace Lotec.StarterKit {
             }
 
             var state = new ObjectState { id = Id, active = gameObject.activeSelf };
-            if (_savePosition) {
-                state.hasPose = true;
-                state.position = transform.position;
-                state.rotation = transform.rotation;
-            }
-            var components = new List<Component>();
-            for (int i = 0; i < scope.Count; i++) {
-                (Transform target, string path) = scope[i];
-                if (i > 0 && _saveChildrenActive) {
-                    state.children.Add(new ChildState { path = path, active = target.gameObject.activeSelf });
+            for (int i = 0; i < _parts.Count; i++) {
+                ISavePart part = _parts[i];
+                if (part == null) continue;
+                var saved = new PartState { type = part.GetType().FullName, index = IndexAmongType(i) };
+                try {
+                    part.Save(this, new SaveRecord(saved.fields, null, this));
+                } catch (Exception e) {
+                    Debug.LogException(e, this);
+                    continue;
                 }
-                target.GetComponents(components);
-                for (int c = 0; c < components.Count; c++) {
-                    Component component = components[c];
-                    // Null for a missing script.
-                    if (component == null) continue;
-                    SavedFields fields = SavedFields.Of(component.GetType());
-                    if (fields.Count == 0) continue;
-                    var saved = new ComponentState { path = path, type = component.GetType().FullName, index = IndexAmongType(components, c) };
-                    for (int f = 0; f < fields.Count; f++) {
-                        var field = new FieldState { name = fields.NameOf(f) };
-                        if (SavedValues.TryWrite(fields[f].GetValue(component), fields[f].FieldType, field, component)) saved.fields.Add(field);
-                    }
-                    state.components.Add(saved);
-                }
+                state.parts.Add(saved);
             }
             return state;
         }
@@ -124,29 +111,17 @@ namespace Lotec.StarterKit {
                 return;
             }
 
-            // Switch objects on first, so the components on them have woken before their fields are set.
+            // Switched on first, so the components on it have woken before the parts set anything.
             if (gameObject.activeSelf != state.active) gameObject.SetActive(state.active);
-            var scope = new List<(Transform Transform, string Path)>();
-            GetScope(scope);
-            var byPath = new Dictionary<string, Transform>(scope.Count);
-            foreach ((Transform target, string path) in scope) byPath[path] = target;
-            if (_saveChildrenActive) {
-                foreach (ChildState child in state.children) {
-                    if (child == null || string.IsNullOrEmpty(child.path) || !byPath.TryGetValue(child.path, out Transform target)) continue;
-                    if (target.gameObject.activeSelf != child.active) target.gameObject.SetActive(child.active);
-                }
-            }
-
-            if (_savePosition && state.hasPose) Place(state.position, state.rotation);
-
-            foreach (ComponentState saved in state.components) {
-                if (saved == null || saved.path == null || !byPath.TryGetValue(saved.path, out Transform target)) continue;
-                Component component = FindComponent(target, saved.type, saved.index);
-                if (component == null) continue;
-                SavedFields fields = SavedFields.Of(component.GetType());
-                foreach (FieldState field in saved.fields) {
-                    FieldInfo info = fields.Find(field.name);
-                    if (info != null && SavedValues.TryRead(field, info.FieldType, resolve, out object value)) info.SetValue(component, value);
+            for (int i = 0; i < _parts.Count; i++) {
+                ISavePart part = _parts[i];
+                if (part == null) continue;
+                PartState saved = FindPart(state, part.GetType().FullName, IndexAmongType(i));
+                if (saved == null) continue;
+                try {
+                    part.Load(this, new SaveRecord(saved.fields, resolve, this));
+                } catch (Exception e) {
+                    Debug.LogException(e, this);
                 }
             }
 
@@ -167,27 +142,22 @@ namespace Lotec.StarterKit {
             }
         }
 
-        void Place(Vector3 position, Quaternion rotation) {
-            // A CharacterController keeps its own position until it is enabled again.
-            bool controller = TryGetComponent(out CharacterController character) && character.enabled;
-            if (controller) character.enabled = false;
-            transform.SetPositionAndRotation(position, rotation);
-            if (controller) character.enabled = true;
-
-            if (!gameObject.activeInHierarchy || !TryGetComponent(out Rigidbody body)) return;
-            body.position = position;
-            body.rotation = rotation;
-            if (!body.isKinematic) {
-                body.linearVelocity = Vector3.zero;
-                body.angularVelocity = Vector3.zero;
-            }
-        }
-
         /// <summary>This object and its children down to the next Saveable, each with its path from here ("" for this one).</summary>
-        void GetScope(List<(Transform Transform, string Path)> scope) {
+        internal void GetScope(List<(Transform Transform, string Path)> scope) {
             scope.Clear();
             scope.Add((transform, ""));
             AddChildren(transform, "", scope);
+        }
+
+        /// <summary>The path from this object to <paramref name="target"/> below it ("Fire/Light"), or null when it is not below it.</summary>
+        internal string PathTo(Transform target) {
+            if (target == null || target == transform) return null;
+            string path = NameAmongSiblings(target);
+            for (Transform parent = target.parent; parent != null; parent = parent.parent) {
+                if (parent == transform) return path;
+                path = NameAmongSiblings(parent) + "/" + path;
+            }
+            return null;
         }
 
         static void AddChildren(Transform parent, string parentPath, List<(Transform Transform, string Path)> scope) {
@@ -215,23 +185,19 @@ namespace Lotec.StarterKit {
             return found;
         }
 
-        static Component FindComponent(Transform target, string typeName, int index) {
-            var components = new List<Component>();
-            target.GetComponents(components);
-            int seen = 0;
-            foreach (Component component in components) {
-                if (component == null || component.GetType().FullName != typeName) continue;
-                if (seen++ == index) return component;
+        static PartState FindPart(ObjectState state, string type, int index) {
+            foreach (PartState part in state.parts) {
+                if (part != null && part.type == type && part.index == index) return part;
             }
             return null;
         }
 
-        /// <summary>How many components of the same type come before the one at <paramref name="index"/>.</summary>
-        static int IndexAmongType(List<Component> components, int index) {
-            Type type = components[index].GetType();
+        /// <summary>How many parts of the same type come before the one at <paramref name="index"/>.</summary>
+        int IndexAmongType(int index) {
+            Type type = _parts[index].GetType();
             int count = 0;
             for (int i = 0; i < index; i++) {
-                if (components[i] != null && components[i].GetType() == type) count++;
+                if (_parts[i] != null && _parts[i].GetType() == type) count++;
             }
             return count;
         }

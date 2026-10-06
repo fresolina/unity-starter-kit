@@ -228,8 +228,25 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
   _id: 
-  _savePosition: 1
-  _saveChildrenActive: 1
+  _parts:
+  - rid: 6355419483130013183
+  - rid: 4920420929225678324
+  - rid: 5132261973757406569
+  references:
+    version: 2
+    RefIds:
+    - rid: 6355419483130013183
+      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _only: []
+    - rid: 4920420929225678324
+      type: {class: SavePosition, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _local: 0
+        _velocity: 0
+    - rid: 5132261973757406569
+      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data: 
 --- !u!1 &59346105
 GameObject:
   m_ObjectHideFlags: 0
@@ -525,8 +542,25 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
   _id: 
-  _savePosition: 1
-  _saveChildrenActive: 1
+  _parts:
+  - rid: 8579515755398500651
+  - rid: 1800426716841008180
+  - rid: 2636481344375760885
+  references:
+    version: 2
+    RefIds:
+    - rid: 8579515755398500651
+      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _only: []
+    - rid: 1800426716841008180
+      type: {class: SavePosition, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _local: 0
+        _velocity: 0
+    - rid: 2636481344375760885
+      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data: 
 --- !u!1 &199273151
 GameObject:
   m_ObjectHideFlags: 0
@@ -629,8 +663,25 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
   _id: 
-  _savePosition: 1
-  _saveChildrenActive: 1
+  _parts:
+  - rid: 7586086210572197049
+  - rid: 6672023220368271374
+  - rid: 4920293037406945260
+  references:
+    version: 2
+    RefIds:
+    - rid: 7586086210572197049
+      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _only: []
+    - rid: 6672023220368271374
+      type: {class: SavePosition, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _local: 0
+        _velocity: 0
+    - rid: 4920293037406945260
+      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data: 
 --- !u!1 &232568452
 GameObject:
   m_ObjectHideFlags: 0
@@ -930,8 +981,29 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
   _id: 
-  _savePosition: 1
-  _saveChildrenActive: 1
+  _parts:
+  - rid: 3973154519368171337
+  - rid: 7405388573802035174
+  - rid: 8134224482789734346
+  - rid: 8473371036459148709
+  references:
+    version: 2
+    RefIds:
+    - rid: 3973154519368171337
+      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _only: []
+    - rid: 7405388573802035174
+      type: {class: SavePosition, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _local: 0
+        _velocity: 0
+    - rid: 8134224482789734346
+      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data: 
+    - rid: 8473371036459148709
+      type: {class: SaveDescription, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data: 
 --- !u!1 &396069437
 GameObject:
   m_ObjectHideFlags: 0
@@ -4821,8 +4893,25 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
   _id: 
-  _savePosition: 1
-  _saveChildrenActive: 1
+  _parts:
+  - rid: 8314756922662863792
+  - rid: 7347595669421898784
+  - rid: 5540425098535886648
+  references:
+    version: 2
+    RefIds:
+    - rid: 8314756922662863792
+      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _only: []
+    - rid: 7347595669421898784
+      type: {class: SavePosition, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _local: 0
+        _velocity: 0
+    - rid: 5540425098535886648
+      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data: 
 --- !u!1 &1819439006
 GameObject:
   m_ObjectHideFlags: 0
@@ -5151,8 +5240,25 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
   _id: 
-  _savePosition: 1
-  _saveChildrenActive: 1
+  _parts:
+  - rid: 2179724674528454022
+  - rid: 8266426369943799844
+  - rid: 3258444148096792507
+  references:
+    version: 2
+    RefIds:
+    - rid: 2179724674528454022
+      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _only: []
+    - rid: 8266426369943799844
+      type: {class: SavePosition, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _local: 0
+        _velocity: 0
+    - rid: 3258444148096792507
+      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data: 
 --- !u!1 &1978737100
 GameObject:
   m_ObjectHideFlags: 0

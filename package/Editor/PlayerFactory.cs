@@ -49,8 +49,8 @@ namespace Lotec.StarterKit.Editor {
             // Saved games keep where the player stands and what they hold. The rigs move, not the
             // root, and the switcher decides which rig is on.
             var saveable = root.AddComponent<Saveable>();
-            saveable.SavePosition = false;
-            saveable.SaveChildrenActive = false;
+            saveable.Parts.Clear();
+            saveable.Parts.Add(new SaveFields());
             root.AddComponent<PlayerSaveState>();
 
             GameObject flat = CreateFlatRig(root.transform, interactor);

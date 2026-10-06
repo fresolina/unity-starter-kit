@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using UnityEngine;
 
 namespace Lotec.StarterKit {
     // The saved game as JsonUtility writes it. Field names are the file format: rename none.
@@ -23,36 +22,24 @@ namespace Lotec.StarterKit {
         public List<ObjectState> objects = new();
     }
 
-    /// <summary>One Saveable's object.</summary>
+    /// <summary>One Saveable's object: whether it exists and is switched on, and what each of its parts saved.</summary>
     [Serializable]
     class ObjectState {
         public string id;
         public bool destroyed;
         public bool active = true;
-        public bool hasPose;
-        public Vector3 position;
-        public Quaternion rotation = Quaternion.identity;
-        /// <summary>Whether each child is switched on, by path below the object.</summary>
-        public List<ChildState> children = new();
-        public List<ComponentState> components = new();
+        public List<PartState> parts = new();
     }
 
+    /// <summary>What one save part saved: the <see cref="index"/>th part of its <see cref="type"/> on the Saveable.</summary>
     [Serializable]
-    class ChildState {
-        public string path;
-        public bool active;
-    }
-
-    /// <summary>The saved fields of one component: on the object at <see cref="path"/> ("" for the Saveable's own), the <see cref="index"/>th of its <see cref="type"/>.</summary>
-    [Serializable]
-    class ComponentState {
-        public string path;
+    class PartState {
         public string type;
         public int index;
         public List<FieldState> fields = new();
     }
 
-    /// <summary>A field's value as text: <see cref="value"/>, or <see cref="items"/> for an array or list.</summary>
+    /// <summary>A saved value as text, by key: <see cref="value"/>, or <see cref="items"/> for an array or list.</summary>
     [Serializable]
     class FieldState {
         public string name;
