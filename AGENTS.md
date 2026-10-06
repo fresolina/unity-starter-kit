@@ -13,7 +13,11 @@ features; sub-plans go in `Docs/Plans/`.
 
 **Level designer guide**: [Docs/GUIDE.md](Docs/GUIDE.md) — organised by domain; explains how to
 set things up in the Unity Inspector and Editor at a high level. Keep it updated whenever a
-component is updated. Code-level API notes go in the plan.
+component is updated.
+
+**Scripting guide**: [Docs/SCRIPTING.md](Docs/SCRIPTING.md) — how game code uses and extends the
+kit (APIs, writing interactions and parts, settings from code). Keep it updated whenever a public
+API changes.
 
 ## Repository layout
 

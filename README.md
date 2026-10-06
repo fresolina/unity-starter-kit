@@ -9,7 +9,8 @@ demos it.
   Unity; the package is referenced with `file:../../package`, so edits to the package show up in
   the open Editor straight away.
 - `scripts/` — one-off developer setup.
-- `Docs/` — the [implementation plan](Docs/PLAN.md) and the [level designer guide](Docs/GUIDE.md).
+- `Docs/` — the [implementation plan](Docs/PLAN.md), the [level designer guide](Docs/GUIDE.md)
+  and the [scripting guide](Docs/SCRIPTING.md).
 
 Unity 6000.6 (Unity 6.6), URP.
 

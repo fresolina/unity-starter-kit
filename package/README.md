@@ -51,7 +51,7 @@ scale setting. VR additionally needs XR Plug-in Management with a loader such as
    collider. Import the **Usage samples** from the Package Manager for working examples.
 
 See the [level designer guide](../Docs/GUIDE.md) for setting each part up in the Editor, and the
-[implementation plan](../Docs/PLAN.md) for extending it from code.
+[scripting guide](../Docs/SCRIPTING.md) for using and extending it from code.
 
 ## Layout
 

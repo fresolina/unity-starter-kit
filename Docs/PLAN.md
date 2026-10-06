@@ -20,9 +20,9 @@ plus a settings menu that works in all of those, and a look-and-interact system.
 
 ## Status
 
-Player rigs, settings, settings menu, interaction, HUD, screen fader and scene loader are in
-place, with EditMode tests, an Editor menu item that builds the player, and a usage sample the
-demo boots into. Verified in the Editor in all three modes (VR forced without a headset) and by
+Player rigs, settings, settings menu, interaction (with configurable interactables on trial), HUD,
+UI skins, screen fader, scene loader and a volumetric flame shader are in place, with EditMode
+tests, an Editor menu item that builds the player, and a usage sample the demo boots into. Verified in the Editor in all three modes (VR forced without a headset) and by
 a Windows player build. Not yet verified: a real headset, a phone, and a WebGL build.
 
 The components were extracted from The Cabin (desktop + Meta VR) and generalised. How that game
@@ -35,7 +35,7 @@ moves onto the kit, and what was left behind, is in [Plans/the-cabin-migration.m
 | `package/` | The UPM package. `Runtime/` and `Editor/` each hold an assembly definition; `Shaders/` holds shaders and the textures they default to; `Tests/Editor/` the EditMode tests; `Samples~/Usage samples/` holds importable sample content. |
 | `project-demo/` | The Unity project that consumes the package through `file:../../package`. Based on the `main` branch of `unity-template-empty`. Lists the package under `testables` so its tests run there. |
 | `.github/workflows/` | `release-please.yml` keeps the release pull request current; `webgl-release.yml` builds and publishes the demo when that pull request is merged, through the reusable `webgl-pages.yml`. |
-| `Docs/` | This plan and the [level designer guide](GUIDE.md). |
+| `Docs/` | This plan, the [level designer guide](GUIDE.md) (setting things up in the Editor) and the [scripting guide](SCRIPTING.md) (using and extending the kit from code). |
 
 Decisions worth keeping in mind:
 
@@ -58,8 +58,8 @@ Decisions worth keeping in mind:
   the area with the scene's static colliders, so scenes need no teleportation areas; `Grabber`
   counts an item in a hand as held, so held-item interactions work the same in VR. What stays the
   kit's is what must work in every mode: the `Interactor` (aiming along the pointing hand's ray in
-  VR), its interactions, and the HUD. Headset
-  detection stays engine-level (`XRDisplaySubsystem`), and button bindings stay the Input System's
+  VR), its interactions, and the HUD. Headset detection stays engine-level
+  (`XRDisplaySubsystem`), and button bindings stay the Input System's
   OpenXR usages (`<XRController>{RightHand}/{TriggerButton}`), so the package needs no XR SDK
   beyond XRI and no loader: the game picks OpenXR or another.
 - **Game code talks to `PlayerRig`, never a concrete rig.** Position, head, hold anchor, aim ray,
@@ -112,111 +112,31 @@ Decisions worth keeping in mind:
 | Other | `ScreenFader`, `AdditiveSceneLoader` | Fader: a quad in front of the active camera, unscaled time. Loader: bootstrap scene loads a level additively and makes it active. |
 | Editor | `PlayerFactory` | GameObject > Lotec Starter Kit > Player / Settings Menu. |
 
-## Game code
-
-How a game extends the kit from code. Setting things up in the Editor is in the
-[level designer guide](GUIDE.md).
-
-**Player.** Game code uses `PlayerRigSwitcher.Instance.ActiveRig` (a `PlayerRig`) and nothing more
-specific, so it works in every mode and with any VR rig: `Teleport(feet, yaw)`;
-`ControlEnabled = false` for a cutscene, then `PlaceHead(pose)` / `MoveHeadTo(target, seconds)`
-(a flat rig follows the full pose, a VR rig position and heading; turning control back on stands
-a flat body under the head); `Head`, `Camera`, `HoldAnchor`, `FeetPosition`, `Mode`, `RigChanged`.
-In VR, `Teleport`, `PlaceHead` and `MoveHeadTo` move the XR Origin directly, not through the
-providers, so cutscenes are exact. `GameplayInput.Block(owner)` / `Unblock(owner)` pauses player
-input without touching the rig. `PlayerRigSwitcher.Instance.ForceMode(PlayerMode.VR)` runs the VR
-rig without a headset. `XrTeleportSurfaces.Refresh()` after building level geometry at run time.
-
-**Settings.** Register typed settings once; the menu lists them under their category:
-
-```csharp
-public static class MyGameSettings {
-    public static readonly BoolSetting HardcoreMode = SettingsRegistry.Register(
-        new BoolSetting("mygame.hardcore", "Hardcore mode", "Gameplay", false) {
-            Tooltip = "No hints.",
-        });
-
-    // Static fields initialise on first use; register before the menu first opens.
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-    static void Register() => _ = HardcoreMode;
-}
-```
-
-Read with `.Value`, react with `Changed`; `IsVisible` hides a setting from the menu without
-changing its value; `OptionAvailable` limits a choice's options to those usable now. Prefix keys
-with the game's name — a changed key loses saved values. Values are written at once and flushed
-on menu close, focus loss and quit (`SettingsRegistry.Save()`). Built-in defaults are edited in
-`StarterKitSettings`. Another store (cloud, file): implement `ISettingsStore` and assign
-`SettingsRegistry.Store` early. `SettingsMenu.AddButton("Restart", action)` adds footer buttons.
-
-**UI.** `PlayerMessages.Show(text, seconds, tag)` from anywhere; the tag becomes a style class
-(`"Warning"` → `lsk-hud__message--warning`). `UiTheme.Current` skins every panel without its own
-theme. `Recenter()` on the HUD or menu places the VR panel in front again. A `PanelSettings`
-asset on a `UIDocument` is copied and used instead of the code-made one (HUD sorting order 10,
-menu 100). Restyle any class in a theme's sheet (`lsk-menu__card`, `lsk-hud__key`, ...); sizes
-are panel pixels at 1920x1080.
-
-**Interactions as classes.** Subclass `Interaction`; implement `IExplainedInteraction.GetMissing`
-to be offered dimmed with a hint:
-
-```csharp
-public class Grab : Interaction {
-    public override string DisplayName => $"Pick up {Interactable.DisplayName}";       // default: class name in words
-    public override bool IsAvailable(Interactor who) =>                                 // called every frame; keep it cheap
-        who.Grabber != null && !who.Grabber.IsHolding;
-    public override void Execute(Interactor who) => who.Grabber.Grab(Interactable);
-}
-```
-
-`IsHeld(who)` for held-only actions, `who.Grabber.TryGetHeld(out Flame flame)` to depend on what
-is held. Component interactions come after a `ConfigurableInteractable`'s entries; disabled ones
-are skipped.
-
-**Interaction parts.** A component holds the behaviour (`Door`: `SetOpen`, `IsOpen`); parts adapt
-it in a line or two, next to it (`DoorParts.cs`):
-
-```csharp
-[Serializable, InteractionPart("Door/Set open")]
-public class SetDoorOpen : ComponentAction<Door> {
-    [SerializeField] bool _open = true;
-    public bool Open { get => _open; set => _open = value; }
-    protected override void Apply(Door door, in InteractionContext context) => door.SetOpen(_open);
-}
-```
-
-A part's name says what it does, its Target what it acts on; "held" in a name means the *other*
-object. A missing component fails a check, so write checks in the positive when the target may
-lack the component (`DestructibleIsIntact`). Entries are set up from code the way the Inspector
-reads, rather than by editing scene YAML (`[SerializeReference]` `rid`s break easily):
-
-```csharp
-stove.AddEntry(new InteractionEntry("Light stove")
-    .When(new IsActive(fire, expected: false))
-    .Requires(new FlameIsLit { Target = InteractionTarget.HeldItem }, "I need something burning to light it with.")
-    .Do(new SetActive(ActiveChange.Enable, fire)));
-```
-
-`Interact(index, actor)` runs an entry for an NPC. Duplicating a list element in the Inspector
-shares its parts in Unity 6.6; `OnValidate` gives the copy its own. Renaming or moving a part class
-needs `[MovedFrom]`, or saved data breaks.
-
 ## Sample and demo
 
-`Samples~/Usage samples/`: `Scenes/PlayerDemo.unity`, `Prefabs/` (`Player`, `Key`, `Explosives`, the
-variant chain `Door` → `DoorLocked` → `DoorLockedDestructible`, and `FlameVolume` — a cube with
-the flame material and a child point light flickered by the sample's `FlameFlicker`, and its variant
-`CandleFlame` — a slim, calm teardrop with a blue root, its own `CandleFlame.mat` and a dim light), sample scripts in
-`Scripts/` (assembly `Lotec.StarterKit.Samples`) and `SampleSettings` (a game setting in the
-Gameplay tab). In the scene:
+`Samples~/Usage samples/` holds:
+
+- `Scenes/PlayerDemo.unity`, the scene the demo boots into.
+- `Prefabs/`: `Player`; `Key` and `Explosives`; the door variant chain `Door` → `DoorLocked` →
+  `DoorLockedDestructible`; `FlameVolume`, a cube with the flame material and a child point light
+  flickered by `FlameFlicker`, and its variant `CandleFlame`, a slim, calm teardrop with a blue
+  root, its own `CandleFlame.mat` and a dim light.
+- `Scripts/` (assembly `Lotec.StarterKit.Samples`): the components `Door`, `Lock`, `Key`,
+  `Destructible`, `Explosive`, `Flame` and `FlameFlicker`, each with its interaction parts
+  (`DoorParts`, `LockParts`, `DestructibleParts`, `FlameParts`); the `Sleep` interaction; and
+  `SampleSettings` (a game setting in the Gameplay tab, and the *Interface skin* choice in the
+  Graphics tab).
+
+In the scene:
 
 - one class-based interaction, the bed's `Sleep` (a cutscene through the `PlayerRig` API), and
   crates picked up by the kit's `Grab` component;
 - configurable interactables for the rest: a lamp (its light object switched by *Set active*), a
-  sign, a candle that lights or blows out while held, upright by its grab anchor (its flame a `CandleFlame` instance standing
-  on the wax), a fireplace it lights (its description going from "Cold." to "Warm."; its fire a
-  `FlameVolume` instance, resting on top of the box), the room door and a
-  cupboard (`Door` prefab instances) with a pressure plate,
-  a notice, and a stove lit by enabling its fire object;
+  sign, a candle that lights or blows out while held, upright by its grab anchor (its flame a
+  `CandleFlame` instance standing on the wax), a fireplace it lights (its description going from
+  "Cold." to "Warm."; its fire a `FlameVolume` instance resting on top of the box), the room door
+  and a cupboard (`Door` prefab instances) with a pressure plate, a notice, and a stove lit by
+  enabling its fire object;
 - a locked cellar behind the start point (instances of the `Key`, `Explosives` and
   `DoorLockedDestructible` prefabs), opened with a key (an "Unlock door" entry on the key,
   aimed at the door's `Lock`) or blown open (a "Place explosives" entry on the charge, aimed at the
@@ -229,8 +149,8 @@ sample; the build scene list is Bootstrap, then the sample.
 
 ## Next steps
 
-1. Verify on hardware: a Quest through OpenXR (add `com.unity.xr.openxr` to the demo and enable the
-   loader), a phone browser, and the WebGL build from CI.
+1. Verify on hardware: a Quest through OpenXR (the demo already has OpenXR, its loader and XR
+   Composition Layers set up), a phone browser, and the WebGL build from CI.
 2. Lower `"unity"` in `package.json` once the code is checked on the oldest editor wanted
    (The Cabin is on 6000.5).
 3. Settle `ConfigurableInteractable` (on trial in the sample). Leaning: keep both, entries for

@@ -1,54 +1,60 @@
 # Level designer guide
 
 How to set up the starter kit's pieces in a scene, organised by domain: what to add, where, and
-which Inspector fields to turn for the things people actually want to change. It stays at the
-level of the Editor and the Inspector; how the code works is in the [plan](PLAN.md).
+which Inspector fields to turn for the things people actually want to change. It stays in the
+Editor and the Inspector; anything that needs code is in the [scripting guide](SCRIPTING.md).
 
-The sample scene (`Samples~/Usage samples/Scenes/PlayerDemo.unity`, imported from the Package
-Manager or, in the demo project, under `Assets/_Samples`) has a working example of everything
-below. When in doubt, copy what it does.
+The sample scene (`Usage samples/Scenes/PlayerDemo.unity`, imported from the Package Manager, or
+under `Assets/_Samples` in the demo project) has a working example of everything below. When in
+doubt, copy what it does.
 
 ## Setting up a scene
 
-1. Build the level with a floor and walls that have colliders.
+1. Build the level from objects with colliders: a floor to stand on, walls to stop the player.
 2. Add a player with **GameObject > Lotec Starter Kit > Player**, or drag in the sample's
    `Prefabs/Player`. Place it where the player should start.
 3. Press Play: WASD and the mouse on desktop, Escape for the settings menu.
 
-**Bootstrap scene.** To load levels next to a scene that stays loaded, put an
-`AdditiveSceneLoader` in a bootstrap scene and pick the level it loads. Opening a level in the
-Editor next to the bootstrap scene and pressing Play also works: the loader then uses the level
-that is already open.
+A scene that needs the settings menu without a player (a title screen) gets one from
+**GameObject > Lotec Starter Kit > Settings Menu**.
+
+**Bootstrap scene.** To keep one scene loaded while levels load next to it, put an
+**Additive Scene Loader** in a bootstrap scene and set its *Scene* to the level (as listed in the
+build profile). With *Skip If Other Scene Open* on, a level opened in the Editor next to the
+bootstrap scene is played as it is instead of loading the default one.
 
 ## Player
 
 The Player prefab holds both rigs, the HUD and the settings menu:
 
 ```
-Player            rig switching, interacting, holding, screen fade
-  Flat Rig        desktop and point-and-click body
+Player              rig switching, interacting, holding, screen fade
+  Flat Rig          desktop and point-and-click body
     Head
       Camera
       Hold Anchor   where held items sit on flat screens
-  VR Rig          XR Origin, controllers, locomotion, Teleport Area
+  VR Rig            XR Origin, controllers, locomotion, Teleport Area
   HUD
   Settings Menu
 ```
 
-Both rigs start inactive; the right one is switched on at run time. Don't move the rigs inside
-the prefab — move the Player.
+Both rigs start inactive and the right one is switched on at run time, so leave them inactive in
+the prefab. Move the Player, not the rigs.
 
 **Which mode runs** is automatic: VR while a headset is running, point and click on phones and
 touch devices (mobile browsers included), desktop otherwise. Players can change it with the
-*Control mode* setting, which only lists modes the device can use.
+*Control mode* setting, which only lists modes the device can use. At start, the **Player Rig
+Switcher** waits up to *Xr Start Wait* (3 s) for a headset that is still starting, so a VR session
+does not open with a flash of the flat view.
 
 ### Movement feel (flat screen)
 
-On **Character Motor** (Flat Rig): walk speed, sprint multiplier, acceleration (lower feels
-heavier), jump height (0 disables jumping), standing and crouching heights, eye height below the
-top of the body, and how far up and down the player can look.
+On **Character Motor** (Flat Rig): *Walk Speed*, *Sprint Multiplier*, *Acceleration* (lower feels
+heavier), *Jump Height* (0 disables jumping), *Standing Height* and *Crouching Height*, *Crouch
+Speed*, *Eye Offset* below the top of the body, and *Max Pitch* (how far up and down the player
+can look).
 
-On **Desktop Input**: toggle or hold crouch, cursor locking, and every key binding. Each binding
+On **Desktop Input**: *Toggle Crouch* (or hold), *Lock Cursor*, and every binding. Each binding
 can be changed in place, or switched to *Use Reference* to use an action from the game's own
 input actions asset.
 
@@ -57,13 +63,14 @@ menu, not Inspector fields.
 
 ### Point and click (web, mobile)
 
-On **Point And Click Input**: how far a drag must go before it counts as looking, how long a tap
-may last, which layers can be tapped, the steepest slope that can be walked to, how close counts
-as arrived, and an optional destination marker (a scene object or a prefab).
+On **Point And Click Input**: *Drag Threshold* (how far a press moves before it is a look-drag
+rather than a tap), *Max Tap Duration*, *Tap Layers*, *Max Walkable Slope*, *Arrival Distance*,
+and an optional *Destination Marker* (a scene object or a prefab) shown where the player walks to.
 
-The player walks along a **NavMesh** when one is baked around them and the destination, and in
-a straight line otherwise — bake one for levels with obstacles. Tapping an interactive object
-walks into reach and selects it; its actions appear as buttons.
+The player walks along a **NavMesh** when one is baked, and in a straight line otherwise — bake
+one for any level with obstacles. *NavMesh Snap Distance* is how far off the NavMesh a tap may
+land and still be walked to. Tapping an interactive object walks into reach and selects it; its
+actions appear as buttons.
 
 ### VR
 
@@ -73,54 +80,59 @@ walks into reach and selects it; its actions appear as buttons.
 - Under OpenXR, enable an **interaction profile** for the controllers (for Quest: *Oculus Touch
   Controller Profile* and *Meta Quest Touch Plus Controller Profile*) on both tabs. Without one
   the headset tracks but the controllers do nothing.
-- Optional but recommended: install **XR Composition Layers** and enable OpenXR's *Composition
-  Layers Support*. The HUD and menu then look sharper and stay smooth when the game runs below
-  the headset's refresh rate (see [In VR](#in-vr) under the HUD).
+- Recommended: install **XR Composition Layers** and enable OpenXR's *Composition Layers Support*
+  on both tabs. The HUD and menu then look sharper and stay smooth when the game runs below the
+  headset's refresh rate (see [HUD in VR](#in-vr)).
 
-**Scenes need no VR setup.** Every solid, static collider becomes somewhere the player can
-teleport to; props (anything with a Rigidbody or interaction) are left out, and walls are too
-steep to land on. Set which layers count and the steepest slope on **Xr Teleport Surfaces**
-(VR Rig > Teleport Area).
+**Scenes need no VR setup.** Every collider that does not move (no Rigidbody) and is not part of
+an interactive object becomes ground the player can teleport onto; walls are in the list but too
+steep to land on. On **Xr Teleport Surfaces** (VR Rig > Teleport Area): which *Layers* count, and
+*Max Slope* (30°). Put a collider on *Ignore Raycast* to keep it out.
 
-**Controls**: each controller points with a ray (blue over something grabbable), the trigger
-uses the HUD's first action or presses menu buttons, the grip grabs and throws. The left stick
-walks, the right stick turns; pushing the right stick forward aims a teleport arc, letting go
-jumps, pulling back cancels. Players choose teleport or walking, and snap or smooth turning, in
-the VR settings.
+**Controls**: each controller points with a ray (blue over something grabbable, a white dot on
+menus and items), the trigger runs the HUD's first action or presses menu buttons, the grip grabs
+and throws. The left stick walks, the right stick turns; pushing the right stick forward aims a
+teleport arc, letting go jumps, pulling back cancels. Players pick teleport or walking, and snap
+or smooth turning, in the VR settings.
 
 To tune it:
 
-- **Xr Locomotion** (VR Rig): when the teleport fires as the stick springs back, *Blink On
-  Teleport*, and the landing ring's colour and size. To use your own landing marker, assign it as
-  the *Reticle* on the Teleport Interactor's line visual, modelled flat.
+- **Xr Locomotion** (VR Rig): *Aim Threshold* and *Release Threshold* (how far the stick must go
+  forward to aim, and how close to centre it must come back to jump), *Blink On Teleport*, and the
+  landing ring's *Reticle Color* and *Reticle Radius*. To use your own landing marker instead,
+  assign it as the *Reticle* on the Teleport Interactor's line visual, modelled flat.
 - The **Locomotion** child's providers: anything the settings don't cover, such as strafing,
-  flying, gravity or the blink duration (*Delay Time* on the teleportation provider).
-- The **Teleport Interactor** (right controller): arc speed and colours.
-- **Xr Pointer Cursor** (each controller): size and colour of the pointer dot.
-- How far the rays reach follows the **Interactor**'s *Reach* on the Player (3 m).
+  flying, gravity or the blink duration (*Delay Time* on the Teleportation Provider).
+- The **Teleport Interactor** (under the right controller): arc speed and colours.
+- **Xr Pointer Cursor** (each controller): *Angular Radius* and *Color* of the pointer dot.
+- How far the rays reach follows *Reach* on the Player's **Interactor** (3 m), so the ray ends
+  where interacting ends.
 
-To test VR in the Editor without a headset, run
-`PlayerRigSwitcher.Instance.ForceMode(PlayerMode.VR)` (for example from a debug button); the VR
-rig then runs at a fixed head height, which is enough to check UI placement.
+VR can be tried in the Editor without a headset by forcing the mode from code (see the scripting
+guide); the head then sits at a fixed 1.6 m, which is enough to check UI placement.
 
 ## Settings menu
 
 Opens with Escape, the gamepad's Start, the left controller's menu button, or the Menu button in
-point-and-click mode (each can be rebound on the Settings Menu). It pauses the game while open —
-untick **Pause While Open** for multiplayer games. The same component sets the title, and whether
-the Quit and corner Menu buttons show. It has a tab per category and a row per setting, and is built from the
-settings automatically: new game settings appear without UI work (a programmer task, see the
-[plan](PLAN.md)).
+the corner in point-and-click mode. On the **Settings Menu**:
 
-**In VR** the menu floats in front of the player. On the Settings Menu: *Vr Width*, *Vr Distance*
-and *Vr Height* place it, *Vr Resolution* sharpens or softens its text. Rays press it even through
-walls; it uses the built-in **UI** layer for that, so **keep level geometry off the UI layer**.
+- *Title*, and whether the Quit and corner Menu buttons show.
+- *Pause While Open*: untick for multiplayer games.
+- *Toggle*, *Previous Tab*, *Next Tab*: the bindings, changeable like the movement bindings.
+
+It has a tab per category and a row per setting, built automatically from the registered
+settings: a new game setting appears without any UI work.
+
+**In VR** the menu floats in front of the player when it opens. *Vr Width*, *Vr Distance* and
+*Vr Height* place it, *Vr Resolution* sharpens or softens its text. The controllers press it even
+through walls; it uses the built-in **UI** layer for that, so **keep level geometry off the UI
+layer**.
 
 ## HUD
 
 Shows a crosshair on desktop, a card naming what the player aims at with a button for each
-action, and short message cards (from interactions' *Show message* actions, for instance). On the
-HUD's **Player Hud**: *Show Crosshair*, *Show Description*, and *Max Messages* on screen at once.
+action, and short message cards (from *Show message* actions, for instance). On the HUD's
+**Player Hud**: *Show Crosshair*, *Show Description*, and *Max Messages* on screen at once.
 
 ### In VR
 
@@ -129,8 +141,8 @@ The HUD floats ahead of the player and follows the head once it turns away. On t
 before it follows, *Vr Ui Scale* how much larger than on screen it is drawn (1.6 keeps text
 readable), and *Vr Resolution* sharpens or softens it.
 
-With XR Composition Layers set up (see [VR](#vr)), the HUD and menu are drawn by the headset as
-overlay layers; otherwise as panels in the scene. Both work. Each logs which way it is drawn,
+With XR Composition Layers set up (see [VR](#vr)), the HUD and the menu are drawn by the headset
+as overlay layers; otherwise as panels in the scene. Both work. Each logs which way it is drawn,
 and why, when it appears — check the Console if the HUD looks blurrier than expected.
 
 ## Skins
@@ -141,20 +153,20 @@ the package's `Runtime/Resources/Lotec.StarterKit/Skins`:
 - **Fantasy**: dark carved wood, parchment text, gold frames, storybook fonts.
 - **London detective** (1880s): cream paper, black ink, oxblood and brass, old-print fonts.
 
-Assign a theme to the **Theme** field on the HUD and the Settings Menu; left empty, they use the
+Assign a theme to the *Theme* field on the HUD and the Settings Menu; left empty, they follow the
 game's current skin. The sample's Graphics tab has an *Interface skin* setting that switches
 between them live.
 
 To make your own: **Assets > Create > Lotec Starter Kit > UI Theme**, give it a style sheet, and
-optionally a font. Most reskins only change the colours, with one rule in the sheet:
+optionally a font. Most reskins only change colours, with one rule in the sheet:
 
 ```css
 .lsk-ui { --lsk-accent: rgb(255, 170, 60); --lsk-panel: rgba(30, 20, 10, 0.85); }
 ```
 
-The other colour names (`--lsk-text`, `--lsk-panel-border`, `--lsk-row`, ...) are listed at the
-top of the kit's `Common.uss`; copy a shipped skin's `.uss` as a starting point. Don't edit the
-kit's own sheets. The shipped fonts carry a licence file (`OFL.txt`) that must stay with them.
+The other colour names (`--lsk-text`, `--lsk-panel-border`, `--lsk-row`, ...) are in the kit's
+`Common.uss`; a shipped skin's `.uss` is a good starting point. Don't edit the kit's own sheets.
+The shipped fonts each have a licence file (`OFL.txt`) that must ship with them.
 
 ## Interactive objects
 
@@ -182,46 +194,62 @@ To give a prop another look, replace its `Model` child.
 
 ### Making it interactive
 
-Add a **Configurable Interactable** to the root and fill in its name and description (shown on
-the HUD). Then add **entries** — one per action the player can choose:
+Add a **Configurable Interactable** to the root and fill in its *Display Name* and *Description*
+(shown on the HUD). Then add **entries**, one per action the player can choose:
 
 - **Label**: the action's name on the HUD ("Open", "Light stove").
 - **Conditions**: when the entry exists at all (the stove is not lit yet).
 - **Requirements** and **Hint**: what it needs to work (a lit candle in hand). While a
   requirement is missing, an entry with a hint is shown dimmed, and choosing it shows the hint as
   a message ("I need something burning to light it with."). Without a hint it stays hidden until
-  it would work.
+  it would work. Players can turn dimmed actions off with the *Show actions you cannot do yet*
+  setting.
 - **Actions**: what happens, in order.
 
 Conditions, requirements and actions are picked from a menu of parts. Each part has a **Target**:
 *this object*, the *held item*, the *aimed object* (what the player points at), the *actor*, or a
 *specific* object you drag in. Tick **Expected off** to invert a check ("no lit flame in hand").
+A target that lacks the component counts as the check failing, so with *Expected off* it passes:
+"no lit flame in hand" also holds with empty hands.
 
-Parts that need no code:
+Parts that come with the kit:
 
-- *GameObject / Set active* enables, disables or toggles objects: a lamp's light, a stove's fire,
-  an open version of a model. *GameObject / Is active* checks one.
-- *Show message*, *Set description* (the fireplace goes from "Cold." to "Warm."), *Drop*, *Use up
-  held item*, *Is holding*, *Is the player*, *Held item / This is held*.
-- Parts for the kit's and sample's components: *Door*, *Lock*, *Destructible*, *Flame*.
+| Menu | Parts |
+| --- | --- |
+| GameObject | *Set active* (enable, disable or toggle objects), *Is active* |
+| Feedback | *Show message* |
+| Interactable | *Set description* (the fireplace goes from "Cold." to "Warm.") |
+| Held item | *Is holding*, *This is held*, *Drop*, *Use up* |
+| Actor | *Is the player* |
+
+*Set active* covers any prop whose state is "a child is on or off": a lamp's light, a stove's
+fire, an open version of a model. Only when the state is more than that does it need a component.
+
+The sample adds parts for its components (see [Doors, locks and explosives](#doors-locks-and-explosives)):
+*Door* (*Is open*, *Is moving*, *Set open*), *Lock* (*Is locked*, *Held key fits*, *Unlock*),
+*Destructible / Is intact*, *Explosive* (*Is armed*, *Place held*), *Flame* (*Is lit*, *Set lit*).
 
 A label that depends on state is two entries with opposite conditions: "Open" when closed,
 "Close" when open.
 
 Entries appear on the HUD in list order, which is also the key order: E, Q, R, F on the keyboard;
 gamepad West, North, RB, LB; in VR right trigger, A, B, left X. Change the keys on the Player's
-**Interactor Input**. *Reach* (3 m) and which layers can be aimed at are on the **Interactor**.
+**Interactor Input**. On the **Interactor**: *Reach* (3 m, from the eyes to the nearest surface),
+and which *Layers* and triggers can be aimed at.
 
-Some behaviour is a component rather than entries, when it recurs on many objects: **Grab**
-(below), and in the sample the bed's **Sleep**.
+Some behaviour is a component instead of entries, because it recurs on many objects or needs
+code: **Grab** (below), and in the sample the bed's **Sleep**, a cutscene that lays the player
+down at its *Lying Pose* and stands them up at its *Stand Pose*. Components appear on the HUD
+after the entries.
 
 ### Items that can be picked up
 
 Add **Grab** and a **Rigidbody** to the root. On flat screens the player gets "Pick up" and then
-"Drop"; in VR they grip and let go.
+"Drop"; in VR they grip and let go. Turning the Grab component off makes an item unpickable (an
+armed charge does this).
 
 **How it sits in the hand**: give it a child transform placed where the hand holds it, and assign
-it as Grab's **Grab Anchor**. Its blue (forward) axis points away from the hand, its green (up)
+it as Grab's *Grab Anchor*. Its blue (forward) axis points away from the hand, its green (up)
 axis up. The sample's candle has its anchor low on the wax so it stays upright; the key has its
 anchor at the bow, turned so the blade points forward. Without an anchor the item is held at its
 origin on flat screens, and where the hand took it in VR. To change the grip, move or turn the
@@ -235,38 +263,51 @@ anchor in the prefab.
 
 The sample's cellar door can be opened with a key or blown open, and the door knows neither. The
 door has a **Lock** and a **Destructible**, and one *Open* entry that requires "not locked" with
-the hint "It's locked". The **key** carries *Unlock door* (when held and aimed at a lock it fits),
-the **explosives** carry *Place explosives* (when held and aimed at something destructible). Any
-other door works with the same key and explosives, and a new tool never means editing doors.
+the hint "It's locked". The **key** carries *Unlock door* (when held, and aimed at a lock it
+fits), the **explosives** carry *Place explosives* (when held, and aimed at something intact and
+destructible). Any other door works with the same key and explosives, and a new tool never means
+editing doors.
 
-### Prefabs and variants
+### Doors, locks and explosives
 
-Shared setup lives in prefabs; instances only change what is their own. The sample's door chain
-adds one thing per step:
+The sample's components, with their prefabs:
+
+- **Door**: swings around its *Hinge* (its own transform by default) by *Open Angle* over
+  *Duration*. A door's root is its hinge, on the floor: place it at the hinge side of the opening.
+- **Lock**: *Locked* at start, and the *Key* that fits (empty: any key).
+- **Destructible**: the *Intact* object (usually the Model) is swapped for the *Broken* one
+  (rubble) when it blows; *Charge Point* is where a charge sticks when not placed by aiming.
+- **Explosive**: *Fuse Seconds*, a blinking *Fuse Light*, a *Blast* effect, *Blast Radius* and
+  *Blast Force*.
+
+Shared setup lives in prefabs, and instances only change what is their own. The door chain adds
+one thing per step:
 
 - `Door`: the Door component and its Open/Close entries.
-- `DoorLocked`: + a Lock (any key fits unless you pick one).
+- `DoorLocked`: + a Lock.
 - `DoorLockedDestructible`: + a Destructible and its rubble.
 
-Give an instance its name, description and which Key its Lock takes. Change entries in the
-prefab, not on instances — every instance then gets the change, and entry lists are the part of a
-prefab override that breaks most easily. A door's root is its hinge, on the floor: place it at the
-hinge side of the opening.
+On an instance, set its name, description and which Key its Lock takes. Change entries in the
+prefab, not on instances: every instance then gets the change, and entry lists are the part of a
+prefab override that breaks most easily. The room door and the cupboard are `Door` instances, the
+cupboard turned 90° with its own Model.
 
 ### Triggers
 
-**Interact On Trigger** on a root with a trigger collider runs conditions and actions for whatever
-enters it. The sample's pressure plate opens the cupboard with a *Door / Set open* action whose
-target is the specific cupboard door.
+**Interact On Trigger** on a root with a trigger collider runs its conditions and actions for
+whatever enters it. The sample's pressure plate opens the cupboard with a *Door / Set open* action
+whose target is the specific cupboard door.
 
 ## Effects
 
 ### Flame volume
 
 A volumetric flame drawn inside a box. Start from the sample's **`Prefabs/FlameVolume`** (a
-fire) or **`Prefabs/CandleFlame`** (a slim candle flame with a blue root and a dim light). A
-**Flame** component on the prop's root switches it on and off, and the flame starts lit when its
-object is active.
+fire) or **`Prefabs/CandleFlame`** (a slim candle flame with a blue root and a dim light).
+
+To switch it on and off from interactions, put a **Flame** on the prop's root and assign the
+flame object as its *Model*. The flame is lit while that object is active, so its active checkbox
+decides whether it starts lit.
 
 - **Size and placement**: scale and move the prefab; the flame fills the box. Keep the box clear
   of scenery — anything inside the box is drawn over the flame, so rest it on top of the logs or
@@ -284,11 +325,12 @@ On the material:
 - **Density**: *Extinction*, *Opacity*, *Core Additive* (glow or solid core), *Smoke Visibility*.
 - **Cost**: *Ray Steps* and *Detail Noise*. Use Low with detail off on Quest and phones.
 
-The **Flicker Light** child is a point light; its **Flame Flicker** speed should stay near the
-material's *Sway Speed* so light and flame move together. A candle's light must stay dim (the
-candle's is 0.15) or it blooms the wax white; light a room with a separate light.
+The **Flicker Light** child is a point light. Its **Flame Flicker** sets *Base Intensity*,
+*Flicker Amount* and *Speed*; keep the speed near the material's *Sway Speed* so light and flame
+move together. A candle's light must stay dim (the candle's is 0.15) or it blooms the wax white;
+light a room with a separate light.
 
 ## Screen fade
 
 **Screen Fader** on the Player fades to a colour and back, in every mode: VR teleport blinks and
-the sample's bed cutscene use it. Set the fade colour there.
+the sample's bed cutscene use it. Set the fade *Color* there.
