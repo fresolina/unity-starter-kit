@@ -32,7 +32,7 @@ namespace Lotec.StarterKit.Editor {
                 // Unity would label the element with its first string field (a whole message for Show
                 // message), which runs under the button. Label it with the part instead, and keep the
                 // type button small at the right edge.
-                label = new GUIContent(value == null ? "None" : ShortName(value.GetType()), label.tooltip);
+                label = new GUIContent(value == null ? "None" : ElementName(value.GetType()), label.tooltip);
                 float width = value == null ? 80f : 22f;
                 button = new Rect(header.xMax - width, header.y, width, header.height);
                 buttonContent = new GUIContent(value == null ? "Pick type" : "", "Change the type");
@@ -46,12 +46,46 @@ namespace Lotec.StarterKit.Editor {
             if (EditorGUI.DropdownButton(button, buttonContent, FocusType.Keyboard)) {
                 ShowMenu(property);
             }
-            // The default drawing gives the foldout and the picked type's own fields.
-            EditorGUI.PropertyField(position, property, label, includeChildren: true);
+            // The label runs up to the type button, not under it (Unity's foldout takes the whole row)
+            // or short of it (Unity cuts a label without a foldout at the label column).
+            var labelRect = new Rect(header.x, header.y, Mathf.Max(0f, button.x - header.x - 2f), header.height);
+            if (property.hasVisibleChildren) {
+                // The foldout draws only the arrow, as its own label is cut at the label column or runs
+                // under the button; the name is a plain label like a part without settings.
+                property.isExpanded = EditorGUI.Foldout(labelRect, property.isExpanded, GUIContent.none, true);
+                EditorGUI.LabelField(labelRect, label);
+                if (property.isExpanded) DrawFields(position, header, property);
+            } else {
+                EditorGUI.LabelField(labelRect, label);
+            }
             EditorGUI.EndProperty();
         }
 
+        /// <summary>The picked type's own fields, below the header and indented, as Unity lays them out.</summary>
+        static void DrawFields(Rect position, Rect header, SerializedProperty property) {
+            SerializedProperty end = property.GetEndProperty();
+            SerializedProperty field = property.Copy();
+            float y = header.yMax + EditorGUIUtility.standardVerticalSpacing;
+            EditorGUI.indentLevel++;
+            for (bool enter = true; field.NextVisible(enter) && !SerializedProperty.EqualContents(field, end); enter = false) {
+                float height = EditorGUI.GetPropertyHeight(field, includeChildren: true);
+                EditorGUI.PropertyField(new Rect(position.x, y, position.width, height), field, includeChildren: true);
+                y += height + EditorGUIUtility.standardVerticalSpacing;
+            }
+            EditorGUI.indentLevel--;
+        }
+
         static bool IsListElement(SerializedProperty property) => property.propertyPath.EndsWith("]");
+
+        /// <summary>
+        /// A list element's label. A save part keeps its whole menu name, "Interactable/Description",
+        /// as the Saveable's parts each save from a different component; an interaction part shows
+        /// the last part, as its fields name the target.
+        /// </summary>
+        static string ElementName(Type type) {
+            var savePart = type.GetCustomAttribute<SavePartAttribute>();
+            return savePart != null ? savePart.MenuName : ShortName(type);
+        }
 
         /// <summary>The last part of the menu name: "Feedback/Show message" to "Show message".</summary>
         static string ShortName(Type type) {
@@ -99,7 +133,9 @@ namespace Lotec.StarterKit.Editor {
 
         static string DisplayName(Type type) {
             var part = type.GetCustomAttribute<InteractionPartAttribute>();
-            return part != null ? part.MenuName : ObjectNames.NicifyVariableName(type.Name);
+            if (part != null) return part.MenuName;
+            var savePart = type.GetCustomAttribute<SavePartAttribute>();
+            return savePart != null ? savePart.MenuName : ObjectNames.NicifyVariableName(type.Name);
         }
 
         /// <summary>The declared type of the field (or list element), from Unity's "Assembly Full.Type.Name".</summary>

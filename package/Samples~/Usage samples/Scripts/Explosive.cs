@@ -5,9 +5,10 @@ namespace Lotec.StarterKit.Samples {
     /// <summary>
     /// A charge with a fuse. <see cref="Arm"/> starts the countdown; when it runs out the charge
     /// breaks what it was armed against, pushes loose objects away, and is gone. The timing lives
-    /// here, not in an interaction action, so a trap or an NPC can arm one the same way.
+    /// here, not in an interaction action, so a trap or an NPC can arm one the same way. A charge
+    /// saved with its fuse burning is stuck back on its target and lit again when the game loads.
     /// </summary>
-    public class Explosive : MonoBehaviour {
+    public class Explosive : MonoBehaviour, ISaveCallbacks {
         [SerializeField, Min(0f)] float _fuseSeconds = 3f;
         [SerializeField, Tooltip("Blinks while the fuse burns. Optional.")]
         GameObject _fuseLight;
@@ -16,7 +17,10 @@ namespace Lotec.StarterKit.Samples {
         [SerializeField] float _blastRadius = 3f;
         [SerializeField] float _blastForce = 6f;
 
-        public bool IsArmed { get; private set; }
+        // What it is stuck to, saved as a reference to the target's Saveable.
+        [Saved] Destructible _target;
+
+        [field: Saved] public bool IsArmed { get; private set; }
 
         void Awake() {
             if (_fuseLight != null) _fuseLight.SetActive(false);
@@ -26,9 +30,21 @@ namespace Lotec.StarterKit.Samples {
         public void Arm(Destructible target) {
             if (IsArmed) return;
             IsArmed = true;
+            _target = target;
             // An armed charge is stuck where it was placed: no more picking it up.
             if (TryGetComponent(out Grab grab)) grab.enabled = false;
             StartCoroutine(Fuse(target));
+        }
+
+        void ISaveCallbacks.OnBeforeSave() { }
+
+        void ISaveCallbacks.OnAfterLoad() {
+            if (!IsArmed) return;
+            // The load put it back where it was stuck; stick it on again and light a new fuse.
+            IsArmed = false;
+            if (TryGetComponent(out Rigidbody body)) body.isKinematic = true;
+            if (_target != null) transform.SetParent(_target.transform, true);
+            Arm(_target);
         }
 
         IEnumerator Fuse(Destructible target) {

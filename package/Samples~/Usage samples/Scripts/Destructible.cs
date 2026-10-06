@@ -3,9 +3,10 @@ using UnityEngine;
 namespace Lotec.StarterKit.Samples {
     /// <summary>
     /// Something that can be broken: swaps its intact model for its broken one. With the model's
-    /// collider on the intact model, a broken door no longer blocks the way.
+    /// collider on the intact model, a broken door no longer blocks the way. Whether it is broken is
+    /// saved, and a load shows the model that goes with it.
     /// </summary>
-    public class Destructible : MonoBehaviour {
+    public class Destructible : MonoBehaviour, ISaveCallbacks {
         [SerializeField, Tooltip("Shown until broken; usually the Model child.")]
         GameObject _intact;
         [SerializeField, Tooltip("Shown once broken: rubble, splinters. Optional.")]
@@ -13,7 +14,7 @@ namespace Lotec.StarterKit.Samples {
         [SerializeField, Tooltip("Where a charge is stuck when not placed by aiming; forward points into the object. Optional.")]
         Transform _chargePoint;
 
-        public bool IsBroken { get; private set; }
+        [field: Saved] public bool IsBroken { get; private set; }
 
         /// <summary>
         /// Where a charge goes when placed from <paramref name="from"/>: the charge point if set, or
@@ -36,8 +37,16 @@ namespace Lotec.StarterKit.Samples {
         public void Break() {
             if (IsBroken) return;
             IsBroken = true;
-            if (_intact != null) _intact.SetActive(false);
-            if (_broken != null) _broken.SetActive(true);
+            ShowModel();
+        }
+
+        void ISaveCallbacks.OnBeforeSave() { }
+
+        void ISaveCallbacks.OnAfterLoad() => ShowModel();
+
+        void ShowModel() {
+            if (_intact != null) _intact.SetActive(!IsBroken);
+            if (_broken != null) _broken.SetActive(IsBroken);
         }
     }
 }

@@ -182,6 +182,130 @@ cross-references that are easy to break by hand.
 - Duplicating a list element in the Inspector shares its parts with the original in Unity 6.6;
   `OnValidate` gives the copy its own.
 
+## Saving
+
+A `Saveable` on an object's root (see the level designer guide) saves whether the object exists
+and is switched on, and runs its list of save parts for the rest. There are two ways to save more:
+mark fields in a game's own scripts with `[Saved]`, which the *Saved fields* part saves, or write a
+save part, which saves something about an object without touching its class.
+
+### Saved fields
+
+A component under a Saveable adds its own state by marking the fields that hold it, private or
+public, with `[Saved]`:
+
+```csharp
+public class Lock : MonoBehaviour {
+    [SerializeField, Saved] bool _locked = true;              // a field
+}
+
+public class Door : MonoBehaviour, ISaveCallbacks {
+    [field: Saved] public bool IsOpen { get; private set; }  // an auto-property's backing field
+
+    void ISaveCallbacks.OnBeforeSave() { }
+    void ISaveCallbacks.OnAfterLoad() => SetOpenImmediately(IsOpen);
+}
+```
+
+A field is all most components need. `ISaveCallbacks` is for acting on loaded values (the door
+turns to its saved angle; the sample's `Destructible` shows the matching model) and, in
+`OnBeforeSave`, for copying state that lives elsewhere into saved fields, as `PlayerSaveState` does
+with the active rig's position.
+
+- **What can be saved**: numbers, bools, strings, enums (by name, so reordering members keeps
+  saves working), Unity's structs (`Vector3`, `Quaternion`, `Color`, ...), `[Serializable]` classes
+  and structs, and arrays and lists of those. Strings, arrays and lists saved as null come back
+  empty, as Unity serializes them. Anything else is reported once and skipped.
+- **References**: a `GameObject` or component field is saved as the scene and id of its object's
+  Saveable, and points at the new copy after a load: the sample's `Explosive` keeps the door it is
+  stuck to, `PlayerSaveState` the held item. Objects without a Saveable, and assets, cannot be
+  referenced; save a name or an id of your own for those.
+- **Renaming a saved field** loses what saves hold for it, unless the field gets
+  `[FormerlySerializedAs("oldName")]`, as for the Inspector.
+- **Load order**: loading reloads the level and writes the saved fields after every Awake and
+  OnEnable and before any Start, so Start already sees the loaded values (and must not reset them).
+  `OnAfterLoad` comes when the Saveable starts, after the other components' Start, so nothing set up
+  in Start undoes it. A component on a child that is switched off when the level loads gets its
+  fields but no `OnAfterLoad`; it applies them in OnEnable.
+
+`[Saved]` is for a game's own classes, where the game decides what they keep. The kit's classes do
+not use it; what can be saved about them is a part, so each game, and each object, picks.
+
+Game-wide state, such as quest progress, goes in a component like any other, on an object with a
+Saveable; an inventory too:
+
+```csharp
+public class Inventory : MonoBehaviour {
+    [Serializable]
+    public struct Stack {
+        public string item;
+        public int count;
+    }
+
+    [Saved] List<Stack> _stacks = new();   // on the Player, which has a Saveable
+}
+```
+
+### Save parts
+
+A part saves one thing about the Saveable's object into a `SaveRecord` of values by key, and puts it
+back. It is a small `[Serializable]` class, picked in the Saveable's *Parts* list like an
+interaction part, and its serialized fields are its settings:
+
+```csharp
+[Serializable, SavePart("Animator/Speed")]
+public class SaveAnimatorSpeed : ISavePart {
+    public void Save(Saveable owner, SaveRecord record) =>
+        record.Write("speed", owner.GetComponent<Animator>().speed);
+
+    public void Load(Saveable owner, SaveRecord record) {
+        if (record.TryRead("speed", out float speed)) owner.GetComponent<Animator>().speed = speed;
+    }
+}
+```
+
+- For a part about one component, derive from `ComponentSavePart<T>` and implement
+  `SaveComponent` and `LoadComponent`; the part works on the `T` on the Saveable's object, so
+  picking the part picks the component. `SaveDescription` is one.
+- `SaveRecord.Write` and `TryRead` take what a saved field can hold. A key missing from an older
+  save reads as false: leave the object as the scene has it.
+- The kit's parts: `SaveChildrenActive` (optionally `Only` some children), `SavePosition` (`Local`,
+  `Velocity`), `SaveFields`, `SaveDescription` and `SaveDisplayName` (each a `ComponentSavePart<Interactable>`). `Saveable.DefaultParts()` is what a new Saveable
+  gets: children active, position, saved fields. Parts load in list order, after the object itself
+  is switched on and before any Start.
+- Setting up from code: `saveable.Parts.Clear(); saveable.Parts.Add(new SaveFields());`, as the
+  Player gets from **GameObject > Lotec Starter Kit > Player**.
+- A part's class name is part of the save data: renaming or moving one loses what saves hold for
+  it, and the class needs `[MovedFrom]` to keep the Inspector's data, as for interaction parts.
+
+### Saving and loading from code
+
+
+- `SaveGame.Save(slot)`, `SaveGame.Load(slot)`, `HasSave(slot)` and `Delete(slot)`; the slot
+  defaults to `"save"`. Save and Load return false when nothing could be done, and log why.
+- `Load` reloads the active scene when the save holds state for it; other open scenes with saved
+  state (a bootstrap scene) get it where they are, and a saved level that is not open gets its
+  state when it loads. It does not change level: a game with several levels calls `Load` from its
+  title screen and then loads the saved level, which it can keep in a saved field of its own.
+- Events: `Saved` and `Loaded` with the slot, and `Loading` before a load reloads anything. The
+  player lets go of what they hold on `Loading`. `IsLoading` is true until `Loaded`, and `Save`
+  refuses until then.
+- Saving keeps what the last save or load held for levels that are not open, so moving between
+  levels forgets nothing that was saved. Call `SaveGame.Forget()` when the player starts a new
+  game.
+- `SaveGame.Find(sceneName, id)` returns a Saveable in an open scene by the id it is saved under,
+  its `Id`.
+- Only objects that are in a scene when it loads are saved. A Saveable created later logs a
+  warning and is left out, as a load could not create it again.
+
+**Where saves go**: `SaveGame.Storage`, an `ISaveStorage` (`Exists`, `Read`, `Write`, `Delete`). By
+default `FileSaveStorage`, a JSON file per slot in `Application.persistentDataPath/Saves`, written
+to a temporary file first; in WebGL builds `PlayerPrefsSaveStorage`, which the browser keeps.
+`MemorySaveStorage` is for tests. Assign another, such as a cloud store, before saving or loading.
+
+`SaveMenuButtons` puts Save and Load in the settings menu through `SettingsMenu.AddButton`; a game
+with its own save screen calls `SaveGame` instead.
+
 ## Screen fade and scene loading
 
 `ScreenFader.Instance` fades the view with the `FadeOut`, `FadeIn` and `FadeTo` coroutines, on

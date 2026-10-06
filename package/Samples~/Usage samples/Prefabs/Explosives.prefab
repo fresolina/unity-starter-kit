@@ -201,6 +201,7 @@ GameObject:
   - component: {fileID: 3278405417736369060}
   - component: {fileID: 7791602663472441645}
   - component: {fileID: 8037333219961565436}
+  - component: {fileID: 5477754978010557281}
   m_Layer: 0
   m_Name: Explosives
   m_TagString: Untagged
@@ -324,6 +325,38 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
   _displayName: 
+--- !u!114 &5477754978010557281
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3069745283578235291}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f51a7d5afcc4a2ea1012616f50b2a68, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
+  _id: 
+  _parts:
+  - rid: 1647427923002144032
+  - rid: 7300758475691462290
+  - rid: 8019901370425091424
+  references:
+    version: 2
+    RefIds:
+    - rid: 1647427923002144032
+      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _only: []
+    - rid: 7300758475691462290
+      type: {class: SavePosition, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _local: 0
+        _velocity: 0
+    - rid: 8019901370425091424
+      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data: 
 --- !u!1 &4299827062660944375
 GameObject:
   m_ObjectHideFlags: 0

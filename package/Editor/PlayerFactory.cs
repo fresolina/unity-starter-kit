@@ -46,6 +46,12 @@ namespace Lotec.StarterKit.Editor {
             root.AddComponent<InteractorInput>();
             root.AddComponent<Grabber>();
             root.AddComponent<ScreenFader>();
+            // Saved games keep where the player stands and what they hold. The rigs move, not the
+            // root, and the switcher decides which rig is on.
+            var saveable = root.AddComponent<Saveable>();
+            saveable.Parts.Clear();
+            saveable.Parts.Add(new SaveFields());
+            root.AddComponent<PlayerSaveState>();
 
             GameObject flat = CreateFlatRig(root.transform, interactor);
             GameObject vr = CreateVrRig(root.transform);

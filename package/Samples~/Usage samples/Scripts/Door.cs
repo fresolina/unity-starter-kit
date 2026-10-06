@@ -5,9 +5,10 @@ namespace Lotec.StarterKit.Samples {
     /// <summary>
     /// A door's behaviour and nothing else: it knows whether it is open and how to swing. Who opens
     /// it — the player through a <see cref="ConfigurableInteractable"/> entry, a pressure plate, a
-    /// cutscene, a save game being loaded — is not its concern.
+    /// cutscene, a save game being loaded — is not its concern. Under a <see cref="Saveable"/> it
+    /// saves whether it is open, and a load puts it there without swinging.
     /// </summary>
-    public class Door : MonoBehaviour {
+    public class Door : MonoBehaviour, ISaveCallbacks {
         [SerializeField, Tooltip("Rotates around its own up axis; defaults to this transform.")]
         Transform _hinge;
         [SerializeField] float _openAngle = 100f;
@@ -16,7 +17,7 @@ namespace Lotec.StarterKit.Samples {
         Quaternion _closedRotation;
         Coroutine _swing;
 
-        public bool IsOpen { get; private set; }
+        [field: Saved] public bool IsOpen { get; private set; }
         public bool IsMoving => _swing != null;
 
         void Awake() {
@@ -42,6 +43,10 @@ namespace Lotec.StarterKit.Samples {
             IsOpen = open;
             _hinge.localRotation = RotationFor(open);
         }
+
+        void ISaveCallbacks.OnBeforeSave() { }
+
+        void ISaveCallbacks.OnAfterLoad() => SetOpenImmediately(IsOpen);
 
         Quaternion RotationFor(bool open) => open ? _closedRotation * Quaternion.Euler(0f, _openAngle, 0f) : _closedRotation;
 

@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 6995038408109276031}
   - component: {fileID: 5135347027629446897}
   - component: {fileID: 3399166067319164894}
+  - component: {fileID: 3405883341387434395}
   m_Layer: 0
   m_Name: Candle
   m_TagString: Untagged
@@ -158,6 +159,38 @@ MonoBehaviour:
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
   _displayName: 
   _grabAnchor: {fileID: 2773542559572135104}
+--- !u!114 &3405883341387434395
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2652209082587471563}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f51a7d5afcc4a2ea1012616f50b2a68, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
+  _id: 
+  _parts:
+  - rid: 6113926584547571480
+  - rid: 7403935804437472066
+  - rid: 7801556344653867592
+  references:
+    version: 2
+    RefIds:
+    - rid: 6113926584547571480
+      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _only: []
+    - rid: 7403935804437472066
+      type: {class: SavePosition, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _local: 0
+        _velocity: 0
+    - rid: 7801556344653867592
+      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data: 
 --- !u!1 &3704761507356929524
 GameObject:
   m_ObjectHideFlags: 0

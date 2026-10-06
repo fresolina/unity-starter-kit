@@ -28,14 +28,14 @@ bootstrap scene is played as it is instead of loading the default one.
 The Player prefab holds both rigs, the HUD and the settings menu:
 
 ```
-Player              rig switching, interacting, holding, screen fade
+Player              rig switching, interacting, holding, screen fade, saving
   Flat Rig          desktop and point-and-click body
     Head
       Camera
       Hold Anchor   where held items sit on flat screens
   VR Rig            XR Origin, controllers, locomotion, Teleport Area
   HUD
-  Settings Menu
+  Settings Menu     with Save and Load in the sample's prefab
 ```
 
 Both rigs start inactive and the right one is switched on at run time, so leave them inactive in
@@ -297,6 +297,59 @@ cupboard turned 90° with its own Model.
 **Interact On Trigger** on a root with a trigger collider runs its conditions and actions for
 whatever enters it. The sample's pressure plate opens the cupboard with a *Door / Set open* action
 whose target is the specific cupboard door.
+
+## Saving the game
+
+The sample's settings menu has **Save** and **Load**. Save remembers the level as it is; Load puts
+it back, also after quitting and starting the game again. Loading starts the level over and puts
+the saved state in before anything moves, so whatever a level does when it starts happens again.
+
+**What is saved is up to the objects.** Add a **Saveable** to the root of anything whose state
+matters. It always remembers whether the object still exists (a used-up key or a charge that went
+off stays gone) and whether it is switched on. Its **Parts** list says what else, and a new
+Saveable comes with three:
+
+- **Children active**: which children are switched on: a lamp's light, a stove's fire, a candle's
+  flame. Anything a *Set active* entry switches is saved this way. Fill *Only* to save just those
+  children.
+- **Position**: where it is and which way it faces: a crate pushed aside, a candle put down
+  elsewhere. Tick *Local* for an object that moves with what it sits in, *Velocity* to keep
+  something thrown flying.
+- **Saved fields**: the state its components keep for saving: whether a door is open, a lock
+  locked, a door broken.
+
+Add, remove or reorder parts with the same type picker as interaction parts, listed by component
+(*GameObject / Children active*, *Transform / Position*, *Interactable / Description*), and the
+list shows each part by that name; parts load in list order.
+*Interactable / Description* and *Interactable / Display name* save what the HUD shows, for an
+object an action changes (the fireplace stays "Warm."). Leave out what an object does not need, such as *Position* on a lamp that never
+moves. A game's programmers can add parts of their own.
+
+On the **Saveable**:
+
+- *Id*: leave it empty, and the object is saved under its path in the scene (`Level/Room/Lamp`).
+  Renaming the object or moving it in the hierarchy then loses what earlier saves hold for it; type
+  an id, unique in the scene, for objects that may be renamed after the game ships.
+- Untick the component itself to leave the object out of saves.
+
+A child with a Saveable of its own saves itself: a candle on a table. Put the Saveable in the
+prefab, so every instance has one: the sample's `Door` (with its variants), `Candle`, `Key` and
+`Explosives` prefabs have it, and in the scene the lamp, the stove, the fireplace (with
+*Description*) and the crates.
+
+**The player** is saved by the Player prefab: where they stand, which way they face, and what they
+hold, put back in the hand on flat screens (it needs a Saveable). Its Saveable has only *Saved
+fields*: the rigs move rather than the Player, and the rig switcher decides which rig is on, so
+keep *Position* and *Children active* off it.
+
+**The buttons** come from **Save Menu Buttons** on the Player's Settings Menu, which adds Save and
+Load to the menu's footer. On it: the *Slot* the buttons use, their labels, and the messages shown
+for each outcome. Leave it off a game that saves another way (checkpoints, a title screen).
+
+Not saved: the settings (they are kept on their own), objects created while playing (only objects
+that are in a scene when it loads are saved), and things under way: a swinging door is saved open
+or shut, and a burning fuse is lit again from the start. Saves are files in the player's data
+folder (`Saves` under `Application.persistentDataPath`), and in the browser's storage on the web.
 
 ## Effects
 
