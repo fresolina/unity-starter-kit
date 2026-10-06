@@ -13,6 +13,7 @@ namespace Lotec.StarterKit.Editor {
     [CustomPropertyDrawer(typeof(TypePickerAttribute))]
     public class TypePickerDrawer : PropertyDrawer {
         static readonly Dictionary<Type, Type[]> s_candidates = new();
+        static GUIStyle s_foldout;
 
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label) =>
             EditorGUI.GetPropertyHeight(property, label, includeChildren: true);
@@ -50,7 +51,9 @@ namespace Lotec.StarterKit.Editor {
             // or short of it (Unity cuts a label without a foldout at the label column).
             var labelRect = new Rect(header.x, header.y, Mathf.Max(0f, button.x - header.x - 2f), header.height);
             if (property.hasVisibleChildren) {
-                property.isExpanded = EditorGUI.Foldout(labelRect, property.isExpanded, label, toggleOnLabelClick: true);
+                // Unity's foldout style lets its text overflow the rect; this one cuts it at the button.
+                s_foldout ??= new GUIStyle(EditorStyles.foldout) { clipping = TextClipping.Clip };
+                property.isExpanded = EditorGUI.Foldout(labelRect, property.isExpanded, label, true, s_foldout);
                 if (property.isExpanded) DrawFields(position, header, property);
             } else {
                 EditorGUI.LabelField(labelRect, label);
