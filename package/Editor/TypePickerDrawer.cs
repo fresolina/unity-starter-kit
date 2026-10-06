@@ -46,15 +46,30 @@ namespace Lotec.StarterKit.Editor {
             if (EditorGUI.DropdownButton(button, buttonContent, FocusType.Keyboard)) {
                 ShowMenu(property);
             }
+            // The label runs up to the type button, not under it (Unity's foldout takes the whole row)
+            // or short of it (Unity cuts a label without a foldout at the label column).
+            var labelRect = new Rect(header.x, header.y, Mathf.Max(0f, button.x - header.x - 2f), header.height);
             if (property.hasVisibleChildren) {
-                // The default drawing gives the foldout and the picked type's own fields.
-                EditorGUI.PropertyField(position, property, label, includeChildren: true);
+                property.isExpanded = EditorGUI.Foldout(labelRect, property.isExpanded, label, toggleOnLabelClick: true);
+                if (property.isExpanded) DrawFields(position, header, property);
             } else {
-                // Without a foldout Unity cuts the label at the label column; use the row up to the button.
-                var labelRect = new Rect(header.x, header.y, Mathf.Max(0f, button.x - header.x - 2f), header.height);
                 EditorGUI.LabelField(labelRect, label);
             }
             EditorGUI.EndProperty();
+        }
+
+        /// <summary>The picked type's own fields, below the header and indented, as Unity lays them out.</summary>
+        static void DrawFields(Rect position, Rect header, SerializedProperty property) {
+            SerializedProperty end = property.GetEndProperty();
+            SerializedProperty field = property.Copy();
+            float y = header.yMax + EditorGUIUtility.standardVerticalSpacing;
+            EditorGUI.indentLevel++;
+            for (bool enter = true; field.NextVisible(enter) && !SerializedProperty.EqualContents(field, end); enter = false) {
+                float height = EditorGUI.GetPropertyHeight(field, includeChildren: true);
+                EditorGUI.PropertyField(new Rect(position.x, y, position.width, height), field, includeChildren: true);
+                y += height + EditorGUIUtility.standardVerticalSpacing;
+            }
+            EditorGUI.indentLevel--;
         }
 
         static bool IsListElement(SerializedProperty property) => property.propertyPath.EndsWith("]");
