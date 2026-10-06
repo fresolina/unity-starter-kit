@@ -11,8 +11,9 @@ Unity to run the demo. The package code is meant to be imported via Package Mana
 **Implementation plan**: [Docs/PLAN.md](Docs/PLAN.md) — keep it updated when adding or changing
 features; sub-plans go in `Docs/Plans/`.
 
-**Developer guide**: [Docs/GUIDE.md](Docs/GUIDE.md) — organised by domain; keep it updated
-whenever components change.
+**Level designer guide**: [Docs/GUIDE.md](Docs/GUIDE.md) — organised by domain; explains how to
+set things up in the Unity Inspector and Editor at a high level. Keep it updated whenever a
+component is updated. Code-level API notes go in the plan.
 
 ## Repository layout
 
