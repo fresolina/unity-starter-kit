@@ -69,25 +69,16 @@ namespace Lotec.StarterKit.Editor {
             button.style.top = 0f;
             button.Clicked += () => ShowMenu(property, button);
 
-            if (property.hasVisibleChildren) {
-                var foldout = new Foldout { text = label, value = property.isExpanded };
-                // The fields' own foldouts send their changes up through this one.
-                foldout.RegisterValueChangedCallback(evt => {
-                    if (evt.target == foldout) property.isExpanded = evt.newValue;
-                });
-                if (listElement) foldout.Q<Toggle>().style.marginRight = button.style.width.value.value + 2f;
-                AddFields(foldout, property);
-                root.Add(foldout);
-            } else {
-                // A field row, so a part without settings is as tall as one with them.
-                var header = new VisualElement();
-                header.AddToClassList(BaseField<string>.ussClassName);
-                var text = new Label(label) { style = { textOverflow = TextOverflow.Ellipsis } };
-                text.AddToClassList(BaseField<string>.labelUssClassName);
-                header.Add(text);
-                if (listElement) header.style.marginRight = button.style.width.value.value + 2f;
-                root.Add(header);
+            // Bound to the property, the foldout keeps its isExpanded and gets Unity's right-click
+            // menu (copy, paste, prefab overrides). A type without settings shows no arrow, but keeps
+            // the foldout so its name lines up with the others and it has the menu too.
+            var foldout = new Foldout { text = label, bindingPath = property.propertyPath };
+            if (!property.hasVisibleChildren) {
+                foldout.Q(className: Toggle.checkmarkUssClassName).style.visibility = Visibility.Hidden;
             }
+            if (listElement) foldout.Q<Toggle>().style.marginRight = button.style.width.value.value + 2f;
+            AddFields(foldout, property);
+            root.Add(foldout);
             root.Add(button);
         }
 
