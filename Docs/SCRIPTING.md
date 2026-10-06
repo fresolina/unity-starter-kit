@@ -270,7 +270,7 @@ public class SaveAnimatorSpeed : ISavePart {
 - `SaveRecord.Write` and `TryRead` take what a saved field can hold. A key missing from an older
   save reads as false: leave the object as the scene has it.
 - The kit's parts: `SaveChildrenActive` (optionally `Only` some children), `SavePosition` (`Local`,
-  `Velocity`), `SaveFields`, `SaveDescription` (a `ComponentSavePart<Interactable>`). `Saveable.DefaultParts()` is what a new Saveable
+  `Velocity`), `SaveFields`, `SaveDescription` and `SaveDisplayName` (each a `ComponentSavePart<Interactable>`). `Saveable.DefaultParts()` is what a new Saveable
   gets: children active, position, saved fields. Parts load in list order, after the object itself
   is switched on and before any Start.
 - Setting up from code: `saveable.Parts.Clear(); saveable.Parts.Add(new SaveFields());`, as the

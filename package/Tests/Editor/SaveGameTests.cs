@@ -308,6 +308,22 @@ namespace Lotec.StarterKit.Tests {
         }
 
         [Test]
+        public void DisplayNameComesBack() {
+            GameObject box = Child("Box");
+            box.AddComponent<Saveable>().Parts.Add(new SaveDisplayName());
+            var interactable = box.AddComponent<Interactable>();
+            interactable.DisplayName = "Box";
+            SceneSaveables scene = Register();
+
+            interactable.DisplayName = "Music box";
+            SceneState saved = scene.Capture();
+            interactable.DisplayName = "Box";
+            scene.Apply(saved);
+
+            Assert.That(interactable.DisplayName, Is.EqualTo("Music box"));
+        }
+
+        [Test]
         public void StateSurvivesJson() {
             GameObject lamp = Child("Lamp");
             lamp.AddComponent<Saveable>().Parts.Add(new SaveDescription());

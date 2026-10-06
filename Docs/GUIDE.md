@@ -319,10 +319,10 @@ Saveable comes with three:
   locked, a door broken.
 
 Add, remove or reorder parts with the same type picker as interaction parts, listed by component
-(*GameObject / Children active*, *Transform / Position*, *Interactable / Description*); parts load in
-list order.
-**Description** saves an interactable's description, for one an action changes (the fireplace
-stays "Warm."). Leave out what an object does not need, such as *Position* on a lamp that never
+(*GameObject / Children active*, *Transform / Position*, *Interactable / Description*), and the
+list shows each part by that name; parts load in list order.
+*Interactable / Description* and *Interactable / Display name* save what the HUD shows, for an
+object an action changes (the fireplace stays "Warm."). Leave out what an object does not need, such as *Position* on a lamp that never
 moves. A game's programmers can add parts of their own.
 
 On the **Saveable**:
