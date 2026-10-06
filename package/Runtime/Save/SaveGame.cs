@@ -26,8 +26,8 @@ namespace Lotec.StarterKit {
         public const string DefaultSlot = "save";
         const int FormatVersion = 1;
 
-        // The Saveables of each open scene as it loaded, by scene handle.
-        static readonly Dictionary<int, SceneSaveables> s_scenes = new();
+        // The Saveables of each open scene as it loaded. Scene compares by its handle.
+        static readonly Dictionary<Scene, SceneSaveables> s_scenes = new();
         // What the last save or load held, by scene name: kept for scenes that are not open.
         static readonly Dictionary<string, SceneState> s_known = new();
         // Loaded, waiting for their scene to load.
@@ -166,7 +166,7 @@ namespace Lotec.StarterKit {
         internal static void CheckRegistered(Saveable saveable) {
             if (saveable.IsRegistered) return;
             Scene scene = saveable.gameObject.scene;
-            if (scene.IsValid() && s_scenes.ContainsKey(scene.handle)) {
+            if (scene.IsValid() && s_scenes.ContainsKey(scene)) {
                 Debug.LogWarning($"[Save] {saveable.name} was created after {scene.name} loaded, so it is not saved: only objects that are in a scene when it loads are.", saveable);
             }
         }
@@ -192,14 +192,14 @@ namespace Lotec.StarterKit {
         // After every Awake and OnEnable of the scene, before any Start.
         static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => ApplyPending(scene);
 
-        static void OnSceneUnloaded(Scene scene) => s_scenes.Remove(scene.handle);
+        static void OnSceneUnloaded(Scene scene) => s_scenes.Remove(scene);
 
         /// <summary>Lists the scene's Saveables, inactive ones too, the first time it is asked about.</summary>
         static SceneSaveables Register(Scene scene) {
-            if (s_scenes.TryGetValue(scene.handle, out SceneSaveables saveables)) return saveables;
+            if (s_scenes.TryGetValue(scene, out SceneSaveables saveables)) return saveables;
             saveables = new SceneSaveables(scene.name);
             foreach (GameObject root in scene.GetRootGameObjects()) saveables.Add(root);
-            s_scenes[scene.handle] = saveables;
+            s_scenes[scene] = saveables;
             return saveables;
         }
 
