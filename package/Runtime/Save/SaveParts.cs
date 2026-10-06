@@ -31,7 +31,10 @@ namespace Lotec.StarterKit {
         void Load(Saveable owner, SaveRecord record);
     }
 
-    /// <summary>The name a save part type has in the Inspector's type menu.</summary>
+    /// <summary>
+    /// Where a save part type is listed in the Inspector's type menu (the TypePicker), component
+    /// first like interaction parts: "Interactable/Description".
+    /// </summary>
     [AttributeUsage(AttributeTargets.Class)]
     public class SavePartAttribute : Attribute {
         public SavePartAttribute(string menuName) => MenuName = menuName;
@@ -100,7 +103,7 @@ namespace Lotec.StarterKit {
     /// Which child objects are switched on: a lamp's light, a stove's fire, a candle's flame, a door's
     /// rubble. Anything a <c>Set active</c> entry switches is saved this way.
     /// </summary>
-    [Serializable, SavePart("Children active")]
+    [Serializable, SavePart("GameObject/Children active")]
     public class SaveChildrenActive : ISavePart {
         [SerializeField, Tooltip("Only these children. Empty: every child, down to the next Saveable.")]
         List<GameObject> _only = new();
@@ -138,7 +141,7 @@ namespace Lotec.StarterKit {
     }
 
     /// <summary>Where the object is and which way it faces; optionally how fast its Rigidbody moves.</summary>
-    [Serializable, SavePart("Position")]
+    [Serializable, SavePart("Transform/Position")]
     public class SavePosition : ISavePart {
         [SerializeField, Tooltip("Relative to its parent, for an object that moves with what it is in.")]
         bool _local;
@@ -181,7 +184,7 @@ namespace Lotec.StarterKit {
     /// The <see cref="SavedAttribute"/> fields of the components on the object and its children, down
     /// to the next Saveable: the state a game's own scripts keep for saving.
     /// </summary>
-    [Serializable, SavePart("Saved fields")]
+    [Serializable, SavePart("Components/Saved fields")]
     public class SaveFields : ISavePart {
         public void Save(Saveable owner, SaveRecord record) {
             foreach ((Component component, string prefix, SavedFields fields) in Components(owner)) {
@@ -231,12 +234,6 @@ namespace Lotec.StarterKit {
         }
     }
 
-    /// <summary>A save part that names the component it works on, for the Inspector's list.</summary>
-    public interface IComponentSavePart {
-        /// <summary>The component picked for the part, or null when it uses the first one on the object.</summary>
-        Component Target { get; }
-    }
-
     /// <summary>
     /// A save part for one component of type <typeparamref name="T"/>: the one picked in its
     /// Component field, which tells apart two of the same type, or else the first on the Saveable's
@@ -253,13 +250,11 @@ namespace Lotec.StarterKit {
     /// For two components, add the part twice and pick one in each.
     /// </summary>
     [Serializable]
-    public abstract class ComponentSavePart<T> : ISavePart, IComponentSavePart where T : Component {
+    public abstract class ComponentSavePart<T> : ISavePart where T : Component {
         [SerializeField, Tooltip("The component to save, on this object or a child. Empty: the first one on this object.")]
         T _component;
 
         public T Component { get => _component; set => _component = value; }
-
-        Component IComponentSavePart.Target => _component;
 
         public void Save(Saveable owner, SaveRecord record) {
             if (TryResolve(owner, out T component)) SaveComponent(component, record);
@@ -281,7 +276,7 @@ namespace Lotec.StarterKit {
     }
 
     /// <summary>The description of an <see cref="Interactable"/>, which actions can change (the fireplace reads "Warm." once lit).</summary>
-    [Serializable, SavePart("Description")]
+    [Serializable, SavePart("Interactable/Description")]
     public class SaveDescription : ComponentSavePart<Interactable> {
         protected override void SaveComponent(Interactable interactable, SaveRecord record) =>
             record.Write("description", interactable.Description);
