@@ -322,8 +322,7 @@ Add, remove or reorder parts with the same type picker as interaction parts, lis
 (*GameObject / Children active*, *Transform / Position*, *Interactable / Description*); parts load in
 list order.
 **Description** saves an interactable's description, for one an action changes (the fireplace
-stays "Warm."). A part for one component, such as *Description*, has a *Component* field: empty, it
-saves the first one on the object; pick one to save a child's, or add the part twice to save two. Leave out what an object does not need, such as *Position* on a lamp that never
+stays "Warm."). Leave out what an object does not need, such as *Position* on a lamp that never
 moves. A game's programmers can add parts of their own.
 
 On the **Saveable**:

@@ -265,9 +265,8 @@ public class SaveAnimatorSpeed : ISavePart {
 ```
 
 - For a part about one component, derive from `ComponentSavePart<T>` and implement
-  `SaveComponent` and `LoadComponent`. It gets a *Component* field: empty, the first `T` on the
-  object; or the picked one, which tells two of a type apart (add the part once per component).
-  `SaveDescription` is one.
+  `SaveComponent` and `LoadComponent`; the part works on the `T` on the Saveable's object, so
+  picking the part picks the component. `SaveDescription` is one.
 - `SaveRecord.Write` and `TryRead` take what a saved field can hold. A key missing from an older
   save reads as false: leave the object as the scene has it.
 - The kit's parts: `SaveChildrenActive` (optionally `Only` some children), `SavePosition` (`Local`,

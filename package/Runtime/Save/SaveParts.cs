@@ -235,9 +235,8 @@ namespace Lotec.StarterKit {
     }
 
     /// <summary>
-    /// A save part for one component of type <typeparamref name="T"/>: the one picked in its
-    /// Component field, which tells apart two of the same type, or else the first on the Saveable's
-    /// object. Derived classes only say what to save:
+    /// A save part for the <typeparamref name="T"/> on the Saveable's object, which the part's type
+    /// names. Derived classes only say what to save:
     /// <code>
     /// [Serializable, SavePart("Light/Intensity")]
     /// public class SaveLightIntensity : ComponentSavePart&lt;Light&gt; {
@@ -247,30 +246,23 @@ namespace Lotec.StarterKit {
     ///     }
     /// }
     /// </code>
-    /// For two components, add the part twice and pick one in each.
     /// </summary>
     [Serializable]
     public abstract class ComponentSavePart<T> : ISavePart where T : Component {
-        [SerializeField, Tooltip("The component to save, on this object or a child. Empty: the first one on this object.")]
-        T _component;
-
-        public T Component { get => _component; set => _component = value; }
-
         public void Save(Saveable owner, SaveRecord record) {
-            if (TryResolve(owner, out T component)) SaveComponent(component, record);
+            if (TryGet(owner, out T component)) SaveComponent(component, record);
         }
 
         public void Load(Saveable owner, SaveRecord record) {
-            if (TryResolve(owner, out T component)) LoadComponent(component, record);
+            if (TryGet(owner, out T component)) LoadComponent(component, record);
         }
 
         protected abstract void SaveComponent(T component, SaveRecord record);
         protected abstract void LoadComponent(T component, SaveRecord record);
 
-        bool TryResolve(Saveable owner, out T component) {
-            component = _component != null ? _component : owner.GetComponent<T>();
-            if (component != null) return true;
-            Debug.LogWarning($"[Save] {GetType().Name} on {owner.name}: no {typeof(T).Name} to save.", owner);
+        bool TryGet(Saveable owner, out T component) {
+            if (owner.TryGetComponent(out component)) return true;
+            Debug.LogWarning($"[Save] {GetType().Name} on {owner.name}: it has no {typeof(T).Name} to save.", owner);
             return false;
         }
     }

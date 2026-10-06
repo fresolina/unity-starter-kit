@@ -308,27 +308,6 @@ namespace Lotec.StarterKit.Tests {
         }
 
         [Test]
-        public void PickedComponentIsTheOneSaved() {
-            GameObject sign = Child("Sign");
-            var saveable = sign.AddComponent<Saveable>();
-            var front = sign.AddComponent<Interactable>();
-            var back = Child("Back", sign).AddComponent<Interactable>();
-            saveable.Parts.Clear();
-            saveable.Parts.Add(new SaveDescription { Component = back });
-            front.Description = "Front.";
-            back.Description = "Scratched.";
-            SceneSaveables scene = Register();
-
-            SceneState saved = scene.Capture();
-            front.Description = "";
-            back.Description = "";
-            scene.Apply(saved);
-
-            Assert.That(back.Description, Is.EqualTo("Scratched."));
-            Assert.That(front.Description, Is.Empty, "Not the picked one.");
-        }
-
-        [Test]
         public void StateSurvivesJson() {
             GameObject lamp = Child("Lamp");
             lamp.AddComponent<Saveable>().Parts.Add(new SaveDescription());

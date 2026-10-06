@@ -1003,8 +1003,7 @@ MonoBehaviour:
       data: 
     - rid: 8473371036459148709
       type: {class: SaveDescription, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
-      data:
-        _component: {fileID: 314743985}
+      data: 
 --- !u!1 &396069437
 GameObject:
   m_ObjectHideFlags: 0
