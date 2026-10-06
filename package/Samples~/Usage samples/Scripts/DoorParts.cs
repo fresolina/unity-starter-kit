@@ -4,17 +4,17 @@ using UnityEngine;
 namespace Lotec.StarterKit.Samples {
     // Conditions and actions on a Door, for ConfigurableInteractable entries and triggers.
 
-    [Serializable, InteractionPart("Door/Is open")]
+    [Serializable, TypePickerMenu("Door/Is open")]
     public class DoorIsOpen : ComponentCondition<Door> {
         protected override bool Check(Door door, in InteractionContext context) => door.IsOpen;
     }
 
-    [Serializable, InteractionPart("Door/Is moving")]
+    [Serializable, TypePickerMenu("Door/Is moving")]
     public class DoorIsMoving : ComponentCondition<Door> {
         protected override bool Check(Door door, in InteractionContext context) => door.IsMoving;
     }
 
-    [Serializable, InteractionPart("Door/Set open")]
+    [Serializable, TypePickerMenu("Door/Set open")]
     public class SetDoorOpen : ComponentAction<Door> {
         [SerializeField] bool _open = true;
 

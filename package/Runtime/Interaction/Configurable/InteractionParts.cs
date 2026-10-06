@@ -21,22 +21,6 @@ namespace Lotec.StarterKit {
         void Run(in InteractionContext context);
     }
 
-    /// <summary>
-    /// On a <c>[SerializeReference]</c> field or list, shows a menu in the Inspector to pick which
-    /// implementation of the field's type to create.
-    /// </summary>
-    [AttributeUsage(AttributeTargets.Field)]
-    public class TypePickerAttribute : PropertyAttribute { }
-
-    /// <summary>The name shown for a condition or action type in the Inspector's type menu.</summary>
-    [AttributeUsage(AttributeTargets.Class)]
-    public class InteractionPartAttribute : Attribute {
-        public InteractionPartAttribute(string menuName) => MenuName = menuName;
-
-        /// <summary>Path in the menu; use "/" for submenus.</summary>
-        public string MenuName { get; }
-    }
-
     static class InteractionParts {
         public static bool AllMet(List<IInteractionCondition> conditions, in InteractionContext context) {
             foreach (IInteractionCondition condition in conditions) {

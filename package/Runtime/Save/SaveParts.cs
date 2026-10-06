@@ -8,10 +8,10 @@ namespace Lotec.StarterKit {
     /// One thing a <see cref="Saveable"/> saves about its object: where it is, which children are
     /// switched on, its components' saved fields. A Saveable lists its parts in the Inspector, so each
     /// object, and each game, saves what it needs and no more. Write one as a small
-    /// <c>[Serializable]</c> class with <see cref="SavePartAttribute"/>; its serialized fields are its
+    /// <c>[Serializable]</c> class with <see cref="TypePickerMenuAttribute"/>; its serialized fields are its
     /// settings.
     /// <code>
-    /// [Serializable, SavePart("Animator/Speed")]
+    /// [Serializable, TypePickerMenu("Animator/Speed")]
     /// public class SaveAnimatorSpeed : ISavePart {
     ///     public void Save(Saveable owner, SaveRecord record) =&gt; record.Write("speed", owner.GetComponent&lt;Animator&gt;().speed);
     ///     public void Load(Saveable owner, SaveRecord record) {
@@ -29,18 +29,6 @@ namespace Lotec.StarterKit {
         /// missing from <paramref name="record"/> (an older save) leaves things as the scene has them.
         /// </summary>
         void Load(Saveable owner, SaveRecord record);
-    }
-
-    /// <summary>
-    /// Where a save part type is listed in the Inspector's type menu (the TypePicker), component
-    /// first like interaction parts: "Interactable/Description".
-    /// </summary>
-    [AttributeUsage(AttributeTargets.Class)]
-    public class SavePartAttribute : Attribute {
-        public SavePartAttribute(string menuName) => MenuName = menuName;
-
-        /// <summary>Path in the menu; use "/" for submenus.</summary>
-        public string MenuName { get; }
     }
 
     /// <summary>
@@ -103,7 +91,7 @@ namespace Lotec.StarterKit {
     /// Which child objects are switched on: a lamp's light, a stove's fire, a candle's flame, a door's
     /// rubble. Anything a <c>Set active</c> entry switches is saved this way.
     /// </summary>
-    [Serializable, SavePart("GameObject/Children active")]
+    [Serializable, TypePickerMenu("GameObject/Children active")]
     public class SaveChildrenActive : ISavePart {
         [SerializeField, Tooltip("Only these children. Empty: every child, down to the next Saveable.")]
         List<GameObject> _only = new();
@@ -141,7 +129,7 @@ namespace Lotec.StarterKit {
     }
 
     /// <summary>Where the object is and which way it faces; optionally how fast its Rigidbody moves.</summary>
-    [Serializable, SavePart("Transform/Position")]
+    [Serializable, TypePickerMenu("Transform/Position")]
     public class SavePosition : ISavePart {
         [SerializeField, Tooltip("Relative to its parent, for an object that moves with what it is in.")]
         bool _local;
@@ -184,7 +172,7 @@ namespace Lotec.StarterKit {
     /// The <see cref="SavedAttribute"/> fields of the components on the object and its children, down
     /// to the next Saveable: the state a game's own scripts keep for saving.
     /// </summary>
-    [Serializable, SavePart("Components/Saved fields")]
+    [Serializable, TypePickerMenu("Components/Saved fields")]
     public class SaveFields : ISavePart {
         public void Save(Saveable owner, SaveRecord record) {
             foreach ((Component component, string prefix, SavedFields fields) in Components(owner)) {
@@ -238,7 +226,7 @@ namespace Lotec.StarterKit {
     /// A save part for the <typeparamref name="T"/> on the Saveable's object, which the part's type
     /// names. Derived classes only say what to save:
     /// <code>
-    /// [Serializable, SavePart("Light/Intensity")]
+    /// [Serializable, TypePickerMenu("Light/Intensity")]
     /// public class SaveLightIntensity : ComponentSavePart&lt;Light&gt; {
     ///     protected override void SaveComponent(Light light, SaveRecord record) =&gt; record.Write("intensity", light.intensity);
     ///     protected override void LoadComponent(Light light, SaveRecord record) {
@@ -268,7 +256,7 @@ namespace Lotec.StarterKit {
     }
 
     /// <summary>The description of an <see cref="Interactable"/>, which actions can change (the fireplace reads "Warm." once lit).</summary>
-    [Serializable, SavePart("Interactable/Description")]
+    [Serializable, TypePickerMenu("Interactable/Description")]
     public class SaveDescription : ComponentSavePart<Interactable> {
         protected override void SaveComponent(Interactable interactable, SaveRecord record) =>
             record.Write("description", interactable.Description);
@@ -279,7 +267,7 @@ namespace Lotec.StarterKit {
     }
 
     /// <summary>The name an <see cref="Interactable"/> shows on the HUD, for one that actions rename (a "Box" that turns out to be a "Music box").</summary>
-    [Serializable, SavePart("Interactable/Display name")]
+    [Serializable, TypePickerMenu("Interactable/Display name")]
     public class SaveDisplayName : ComponentSavePart<Interactable> {
         protected override void SaveComponent(Interactable interactable, SaveRecord record) =>
             record.Write("displayName", interactable.DisplayName);

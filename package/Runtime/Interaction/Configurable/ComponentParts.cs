@@ -57,7 +57,7 @@ namespace Lotec.StarterKit {
     /// counts as the check failing, so with Expected off, "the held item is not a lit flame" also holds
     /// when nothing is held. Derived classes only say what to check:
     /// <code>
-    /// [Serializable, InteractionPart("Door/Is open")]
+    /// [Serializable, TypePickerMenu("Door/Is open")]
     /// public class DoorIsOpen : ComponentCondition&lt;Door&gt; {
     ///     protected override bool Check(Door door, in InteractionContext context) => door.IsOpen;
     /// }

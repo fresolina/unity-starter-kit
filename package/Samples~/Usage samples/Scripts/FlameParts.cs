@@ -4,12 +4,12 @@ using UnityEngine;
 namespace Lotec.StarterKit.Samples {
     // Conditions and actions on a Flame, for ConfigurableInteractable entries.
 
-    [Serializable, InteractionPart("Flame/Is lit")]
+    [Serializable, TypePickerMenu("Flame/Is lit")]
     public class FlameIsLit : ComponentCondition<Flame> {
         protected override bool Check(Flame flame, in InteractionContext context) => flame.IsLit;
     }
 
-    [Serializable, InteractionPart("Flame/Set lit")]
+    [Serializable, TypePickerMenu("Flame/Set lit")]
     public class SetFlameLit : ComponentAction<Flame> {
         [SerializeField] bool _lit = true;
 

@@ -94,14 +94,11 @@ namespace Lotec.StarterKit.Editor {
         static bool IsListElement(SerializedProperty property) => property.propertyPath.EndsWith("]");
 
         /// <summary>
-        /// A list element's label. A save part keeps its whole menu name, "Interactable/Description",
-        /// as the Saveable's parts each save from a different component; an interaction part shows
-        /// the last part, as its fields name the target.
+        /// A list element's label: the whole menu name, "Interactable/Description", where the list
+        /// asks for <see cref="TypePickerAttribute.FullNames"/> (a Saveable's parts each save from a
+        /// different component), otherwise the last part (an interaction part's fields name the target).
         /// </summary>
-        static string ElementName(Type type) {
-            var savePart = type.GetCustomAttribute<SavePartAttribute>();
-            return savePart != null ? savePart.MenuName : ShortName(type);
-        }
+        string ElementName(Type type) => ((TypePickerAttribute)attribute).FullNames ? DisplayName(type) : ShortName(type);
 
         /// <summary>The last part of the menu name: "Feedback/Show message" to "Show message".</summary>
         static string ShortName(Type type) {
@@ -147,12 +144,8 @@ namespace Lotec.StarterKit.Editor {
             return types;
         }
 
-        static string DisplayName(Type type) {
-            var part = type.GetCustomAttribute<InteractionPartAttribute>();
-            if (part != null) return part.MenuName;
-            var savePart = type.GetCustomAttribute<SavePartAttribute>();
-            return savePart != null ? savePart.MenuName : ObjectNames.NicifyVariableName(type.Name);
-        }
+        static string DisplayName(Type type) =>
+            type.GetCustomAttribute<TypePickerMenuAttribute>()?.MenuName ?? ObjectNames.NicifyVariableName(type.Name);
 
         /// <summary>The declared type of the field (or list element), from Unity's "Assembly Full.Type.Name".</summary>
         static Type FieldType(SerializedProperty property) {

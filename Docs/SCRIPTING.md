@@ -131,12 +131,12 @@ The object's behaviour lives in a plain component (the sample's `Door`: `SetOpen
 and `ComponentAction<T>`, in a file next to it (`DoorParts.cs`):
 
 ```csharp
-[Serializable, InteractionPart("Door/Is open")]
+[Serializable, TypePickerMenu("Door/Is open")]
 public class DoorIsOpen : ComponentCondition<Door> {
     protected override bool Check(Door door, in InteractionContext context) => door.IsOpen;
 }
 
-[Serializable, InteractionPart("Door/Set open")]
+[Serializable, TypePickerMenu("Door/Set open")]
 public class SetDoorOpen : ComponentAction<Door> {
     [SerializeField] bool _open = true;
     public bool Open { get => _open; set => _open = value; }
@@ -144,8 +144,15 @@ public class SetDoorOpen : ComponentAction<Door> {
 }
 ```
 
-The `InteractionPart` path is where the part appears in the Inspector's picker. No UnityEvents, no
+The `TypePickerMenu` path is where the part appears in the Inspector's picker. No UnityEvents, no
 member names as text, no reflection.
+
+The picker works on any `[SerializeReference, TypePicker]` field or list in a game's own code: it
+lists every `[Serializable]` class with a parameterless constructor that fits the field's type, by
+its `TypePickerMenu` path (or its class name without one). A list labels each element with the last
+part of the path, "Is open"; `[TypePicker(FullNames = true)]` shows the whole path,
+"Door/Is open", for a list whose elements each act on a different component, like a Saveable's
+parts.
 
 - **Naming**: a part's name says what it does; its Target field says what it acts on. A word like
   "held" in a name refers to the *other* object involved, which the Target cannot express: *Place
@@ -253,7 +260,7 @@ back. It is a small `[Serializable]` class, picked in the Saveable's *Parts* lis
 interaction part, and its serialized fields are its settings:
 
 ```csharp
-[Serializable, SavePart("Animator/Speed")]
+[Serializable, TypePickerMenu("Animator/Speed")]
 public class SaveAnimatorSpeed : ISavePart {
     public void Save(Saveable owner, SaveRecord record) =>
         record.Write("speed", owner.GetComponent<Animator>().speed);
