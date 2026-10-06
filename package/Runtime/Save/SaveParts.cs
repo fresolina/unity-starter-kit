@@ -231,17 +231,63 @@ namespace Lotec.StarterKit {
         }
     }
 
-    /// <summary>The description of the object's <see cref="Interactable"/>, which actions can change (the fireplace reads "Warm." once lit).</summary>
-    [Serializable, SavePart("Description")]
-    public class SaveDescription : ISavePart {
+    /// <summary>A save part that names the component it works on, for the Inspector's list.</summary>
+    public interface IComponentSavePart {
+        /// <summary>The component picked for the part, or null when it uses the first one on the object.</summary>
+        Component Target { get; }
+    }
+
+    /// <summary>
+    /// A save part for one component of type <typeparamref name="T"/>: the one picked in its
+    /// Component field, which tells apart two of the same type, or else the first on the Saveable's
+    /// object. Derived classes only say what to save:
+    /// <code>
+    /// [Serializable, SavePart("Light/Intensity")]
+    /// public class SaveLightIntensity : ComponentSavePart&lt;Light&gt; {
+    ///     protected override void SaveComponent(Light light, SaveRecord record) =&gt; record.Write("intensity", light.intensity);
+    ///     protected override void LoadComponent(Light light, SaveRecord record) {
+    ///         if (record.TryRead("intensity", out float intensity)) light.intensity = intensity;
+    ///     }
+    /// }
+    /// </code>
+    /// For two components, add the part twice and pick one in each.
+    /// </summary>
+    [Serializable]
+    public abstract class ComponentSavePart<T> : ISavePart, IComponentSavePart where T : Component {
+        [SerializeField, Tooltip("The component to save, on this object or a child. Empty: the first one on this object.")]
+        T _component;
+
+        public T Component { get => _component; set => _component = value; }
+
+        Component IComponentSavePart.Target => _component;
+
         public void Save(Saveable owner, SaveRecord record) {
-            if (owner.TryGetComponent(out Interactable interactable)) record.Write("description", interactable.Description);
+            if (TryResolve(owner, out T component)) SaveComponent(component, record);
         }
 
         public void Load(Saveable owner, SaveRecord record) {
-            if (owner.TryGetComponent(out Interactable interactable) && record.TryRead("description", out string description)) {
-                interactable.Description = description;
-            }
+            if (TryResolve(owner, out T component)) LoadComponent(component, record);
+        }
+
+        protected abstract void SaveComponent(T component, SaveRecord record);
+        protected abstract void LoadComponent(T component, SaveRecord record);
+
+        bool TryResolve(Saveable owner, out T component) {
+            component = _component != null ? _component : owner.GetComponent<T>();
+            if (component != null) return true;
+            Debug.LogWarning($"[Save] {GetType().Name} on {owner.name}: no {typeof(T).Name} to save.", owner);
+            return false;
+        }
+    }
+
+    /// <summary>The description of an <see cref="Interactable"/>, which actions can change (the fireplace reads "Warm." once lit).</summary>
+    [Serializable, SavePart("Description")]
+    public class SaveDescription : ComponentSavePart<Interactable> {
+        protected override void SaveComponent(Interactable interactable, SaveRecord record) =>
+            record.Write("description", interactable.Description);
+
+        protected override void LoadComponent(Interactable interactable, SaveRecord record) {
+            if (record.TryRead("description", out string description)) interactable.Description = description;
         }
     }
 }

@@ -320,7 +320,9 @@ Saveable comes with three:
 
 Add, remove or reorder parts with the picker, as with interaction parts; parts load in list order.
 **Description** saves an interactable's description, for one an action changes (the fireplace
-stays "Warm."). Leave out what an object does not need, such as *Position* on a lamp that never
+stays "Warm."). A part for one component, such as *Description*, has a *Component* field: empty, it
+saves the first one on the object; pick one to save a child's, or add the part twice to save two.
+The list then names the picked component. Leave out what an object does not need, such as *Position* on a lamp that never
 moves. A game's programmers can add parts of their own.
 
 On the **Saveable**:

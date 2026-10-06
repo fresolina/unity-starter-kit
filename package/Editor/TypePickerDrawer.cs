@@ -32,7 +32,7 @@ namespace Lotec.StarterKit.Editor {
                 // Unity would label the element with its first string field (a whole message for Show
                 // message), which runs under the button. Label it with the part instead, and keep the
                 // type button small at the right edge.
-                label = new GUIContent(value == null ? "None" : ShortName(value.GetType()), label.tooltip);
+                label = new GUIContent(value == null ? "None" : ElementName(value), label.tooltip);
                 float width = value == null ? 80f : 22f;
                 button = new Rect(header.xMax - width, header.y, width, header.height);
                 buttonContent = new GUIContent(value == null ? "Pick type" : "", "Change the type");
@@ -52,6 +52,16 @@ namespace Lotec.StarterKit.Editor {
         }
 
         static bool IsListElement(SerializedProperty property) => property.propertyPath.EndsWith("]");
+
+        /// <summary>
+        /// The part's short name, and for a save part on a picked component which one, since an object
+        /// can have two of a type: "Description (Interactable on Sign)".
+        /// </summary>
+        static string ElementName(object value) {
+            string name = ShortName(value.GetType());
+            Component target = value is IComponentSavePart part ? part.Target : null;
+            return target != null ? $"{name} ({target.GetType().Name} on {target.name})" : name;
+        }
 
         /// <summary>The last part of the menu name: "Feedback/Show message" to "Show message".</summary>
         static string ShortName(Type type) {
