@@ -35,7 +35,6 @@ moves onto the kit, and what was left behind, is in [Plans/the-cabin-migration.m
 | `package/` | The UPM package. `Runtime/` and `Editor/` each hold an assembly definition; `Shaders/` holds shaders and the textures they default to; `Tests/Editor/` the EditMode tests; `Samples~/Usage samples/` holds importable sample content. |
 | `project-demo/` | The Unity project that consumes the package through `file:../../package`. Based on the `main` branch of `unity-template-empty`. Lists the package under `testables` so its tests run there. |
 | `.github/workflows/` | `release-please.yml` keeps the release pull request current; `webgl-release.yml` builds and publishes the demo when that pull request is merged, through the reusable `webgl-pages.yml`. |
-| `Docs/` | This plan, the [level designer guide](GUIDE.md) (setting things up in the Editor) and the [scripting guide](SCRIPTING.md) (using and extending the kit from code). |
 
 Decisions worth keeping in mind:
 
