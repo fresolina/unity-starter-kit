@@ -4,9 +4,10 @@ namespace Lotec.StarterKit.Samples {
     /// <summary>
     /// Keeps something shut until it is unlocked. Knows nothing about doors: put it next to a
     /// <see cref="Door"/>, a chest or a gate, and let the interactions check <see cref="IsLocked"/>.
+    /// Whether it is locked is saved: a field with [Saved] needs nothing more.
     /// </summary>
     public class Lock : MonoBehaviour {
-        [SerializeField] bool _locked = true;
+        [SerializeField, Saved] bool _locked = true;
         [SerializeField, Tooltip("The key that fits. Empty: any key.")]
         Key _key;
 

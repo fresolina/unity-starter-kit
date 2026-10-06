@@ -123,6 +123,7 @@ GameObject:
   - component: {fileID: 1485847475049366759}
   - component: {fileID: 92407406832914446}
   - component: {fileID: 6974720983022047877}
+  - component: {fileID: 7100196650547968140}
   m_Layer: 0
   m_Name: Door
   m_TagString: Untagged
@@ -238,3 +239,18 @@ MonoBehaviour:
         _target: 0
         _specific: {fileID: 0}
         _open: 0
+--- !u!114 &7100196650547968140
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3083550280465331160}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f51a7d5afcc4a2ea1012616f50b2a68, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
+  _id: 
+  _savePosition: 1
+  _saveChildrenActive: 1

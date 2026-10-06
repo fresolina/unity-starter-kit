@@ -182,6 +182,88 @@ cross-references that are easy to break by hand.
 - Duplicating a list element in the Inspector shares its parts with the original in Unity 6.6;
   `OnValidate` gives the copy its own.
 
+## Saving
+
+A `Saveable` on an object's root (see the level designer guide) saves whether the object exists,
+which of its children are switched on and where it is. A component under it adds its own state by
+marking the fields that hold it, private or public, with `[Saved]`:
+
+```csharp
+public class Lock : MonoBehaviour {
+    [SerializeField, Saved] bool _locked = true;              // a field
+}
+
+public class Door : MonoBehaviour, ISaveCallbacks {
+    [field: Saved] public bool IsOpen { get; private set; }  // an auto-property's backing field
+
+    void ISaveCallbacks.OnBeforeSave() { }
+    void ISaveCallbacks.OnAfterLoad() => SetOpenImmediately(IsOpen);
+}
+```
+
+A field is all most components need. `ISaveCallbacks` is for acting on loaded values (the door
+turns to its saved angle; the sample's `Destructible` shows the matching model) and, in
+`OnBeforeSave`, for copying state that lives elsewhere into saved fields, as `PlayerSaveState` does
+with the active rig's position.
+
+- **What can be saved**: numbers, bools, strings, enums (by name, so reordering members keeps
+  saves working), Unity's structs (`Vector3`, `Quaternion`, `Color`, ...), `[Serializable]` classes
+  and structs, and arrays and lists of those. Strings, arrays and lists saved as null come back
+  empty, as Unity serializes them. Anything else is reported once and skipped.
+- **References**: a `GameObject` or component field is saved as the scene and id of its object's
+  Saveable, and points at the new copy after a load: the sample's `Explosive` keeps the door it is
+  stuck to, `PlayerSaveState` the held item. Objects without a Saveable, and assets, cannot be
+  referenced; save a name or an id of your own for those.
+- **Renaming a saved field** loses what saves hold for it, unless the field gets
+  `[FormerlySerializedAs("oldName")]`, as for the Inspector.
+- **Load order**: loading reloads the level and writes the saved fields after every Awake and
+  OnEnable and before any Start, so Start already sees the loaded values (and must not reset them).
+  `OnAfterLoad` comes when the Saveable starts, after the other components' Start, so nothing set up
+  in Start undoes it. A component on a child that is switched off when the level loads gets its
+  fields but no `OnAfterLoad`; it applies them in OnEnable.
+
+Game-wide state, such as quest progress, goes in a component like any other, on an object with a
+Saveable; an inventory too:
+
+```csharp
+public class Inventory : MonoBehaviour {
+    [Serializable]
+    public struct Stack {
+        public string item;
+        public int count;
+    }
+
+    [Saved] List<Stack> _stacks = new();   // on the Player, which has a Saveable
+}
+```
+
+Saving and loading from code:
+
+- `SaveGame.Save(slot)`, `SaveGame.Load(slot)`, `HasSave(slot)` and `Delete(slot)`; the slot
+  defaults to `"save"`. Save and Load return false when nothing could be done, and log why.
+- `Load` reloads the active scene when the save holds state for it; other open scenes with saved
+  state (a bootstrap scene) get it where they are, and a saved level that is not open gets its
+  state when it loads. It does not change level: a game with several levels calls `Load` from its
+  title screen and then loads the saved level, which it can keep in a saved field of its own.
+- Events: `Saved` and `Loaded` with the slot, and `Loading` before a load reloads anything. The
+  player lets go of what they hold on `Loading`. `IsLoading` is true until `Loaded`, and `Save`
+  refuses until then.
+- Saving keeps what the last save or load held for levels that are not open, so moving between
+  levels forgets nothing that was saved. Call `SaveGame.Forget()` when the player starts a new
+  game.
+- `SaveGame.Find(sceneName, id)` returns a Saveable in an open scene by the id it is saved under,
+  its `Id`.
+- Only objects that are in a scene when it loads are saved. A Saveable created later logs a
+  warning and is left out, as a load could not create it again.
+
+**Where saves go**: `SaveGame.Storage`, an `ISaveStorage` (`Exists`, `Read`, `Write`, `Delete`). By
+default `FileSaveStorage`, a JSON file per slot in `Application.persistentDataPath/Saves`, written
+to a temporary file first; in WebGL builds `PlayerPrefsSaveStorage`, which the browser keeps.
+`MemorySaveStorage` is for tests. Assign another, such as a cloud store, before saving or loading.
+
+`SaveMenuButtons` puts Save and Load in the settings menu through `SettingsMenu.AddButton`; a game
+with its own save screen calls `SaveGame` instead.
+
 ## Screen fade and scene loading
 
 `ScreenFader.Instance` fades the view with the `FadeOut`, `FadeIn` and `FadeTo` coroutines, on

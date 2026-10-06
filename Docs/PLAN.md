@@ -25,6 +25,11 @@ UI skins, screen fader, scene loader and a volumetric flame shader are in place,
 tests, an Editor menu item that builds the player, and a usage sample the demo boots into. Verified in the Editor in all three modes (VR forced without a headset) and by
 a Windows player build. Not yet verified: a real headset, a phone, and a WebGL build.
 
+Saved games (Save and Load in the sample's menu) were added on 2026-10-06 without an Editor at
+hand: the code compiles against Unity 6's assemblies and the codec and file storage were run
+outside Unity, but the EditMode tests, the scene and prefab wiring and a play-through are still to
+be checked in the Editor. The design is in [Plans/save-games.md](Plans/save-games.md).
+
 The components were extracted from The Cabin (desktop + Meta VR) and generalised. How that game
 moves onto the kit, and what was left behind, is in [Plans/the-cabin-migration.md](Plans/the-cabin-migration.md).
 
@@ -108,8 +113,9 @@ Decisions worth keeping in mind:
 | UI | `SettingsMenu`, `PlayerHud`, `VrPanelSurface`, `PanelCompositionLayer`, `UiTheme`, `HeadFollow`, `ModeAwareCanvas`, `UiEventSystem`, `PlayerMessages` | Menu (UI Toolkit): tab per category with pages built once, a row per visible setting (switch, slider with value, dropdown limited to usable options), hint line, Reset/Quit/Resume, `AddButton` for game actions, shoulder buttons switch tabs, pauses time; screen overlay, or in VR a composition layer (or on-top quad) over the HUD, pressed by XRI's rays through ray-to-pointer events, with a cursor dot drawn in the panel. HUD (UI Toolkit): crosshair dot that opens into a ring over an interactable (desktop); a card with the target's name, description and each interaction with a key cap for the device used last (Trigger, A, B, X in VR), or tap buttons in point and click; offered-but-impossible actions dimmed (`IExplainedInteraction`), their hint left for the message shown when tried; messages as fading cards, up to three, a repeated line extends the shown one, the tag becomes a style class (`Thinking` is italic). In VR the HUD renders into a texture shown as a composition layer overlay (`VrPanelSurface`, when the XR Composition Layers package and a compositor are present) or on a quad that follows the head and draws on top, 1.6x larger. Skins: shared `--lsk-*` variables, `UiTheme` (style sheet and font, per panel or `UiTheme.Current`), Fantasy (Alegreya, Cinzel) and London detective (Libre Caslon Text, IM Fell English SC) skins, with their SIL OFL fonts and licences. |
 | Interaction | `Interactable`, `Interaction`, `IInteraction`, `Interactor`, `InteractorInput`, `Grabber`, `Grab`; on trial: `ConfigurableInteractable`, `InteractionEntry`, `InteractionContext`, `IInteractionCondition`, `IInteractionAction`, `ComponentCondition<T>`, `ComponentAction<T>`, `SetActive`, `IsActive`, `IsHeld`, `UseUpHeld`, `SetDescription`, `InteractOnTrigger` — composition of small typed classes, no UnityEvents or reflection | Interactions come from the aimed object and the held item, plus Drop (flat screens; in VR the grip holds and lets go, and an item in a hand counts as held). `Grab` takes an optional grab anchor (forward away from the hand, up up) that is placed on the hold anchor on flat screens and is the XRI attach transform in VR; without one, flat holds the item at its origin and VR where the hand took it. Whether an action applies held or in the world is part of its availability (`Interaction.IsHeld`, the `IsHeld` condition); the entry context names both the held item and the aimed object, so a held key works on the lock it points at. Reach 3 m from the eyes to the nearest collider surface. Keys E, Q, R, F; gamepad West, North, RB, LB; VR right trigger, A, B, left X. |
 | Effects | `Acurati/Flame Volume` shader (`Shaders/FlameVolume.shader`), `FlameNoise3D` | URP. A raymarched volumetric flame inside a unit box: an analytic tapered profile in object space, its silhouette displaced by a tiling 3D noise (four periodic Perlin octaves packed in RGBA, 32³, the shader's default `_NoiseTex`) scrolling upward, integrated front to back with premultiplied alpha. An optional blue zone at the root (off by default, used by the candle) is a height mask that reaches higher where the flame is thin. Step count (8/12/16) and a second noise tap are material keywords. Follows the Lotec Voxel Lighting package's global `TONEMAP_*` keywords and `_ExposureLinear` when that package sets them; otherwise untonemapped, for URP's post-processing. Extracted from The Cabin, which now uses it from the kit (same shader GUID). |
+| Saving | `SaveGame`, `Saveable`, `SavedAttribute`, `ISaveCallbacks`, `ISaveStorage` (`FileSaveStorage`, `PlayerPrefsSaveStorage`, `MemorySaveStorage`), `PlayerSaveState`, `SaveMenuButtons` | A `Saveable` on an object's root saves whether it exists, which of its children are switched on, where it is, and the `[Saved]` fields of the components below it (down to the next Saveable); `ISaveCallbacks` act on loaded values. Ids are hierarchy paths unless typed. Only objects in a scene when it loads are saved. `SaveGame.Save`/`Load` per slot, JSON through `JsonUtility`, a file per slot (PlayerPrefs on WebGL). Load reloads the active scene and applies the save in `sceneLoaded`, before any Start; `OnAfterLoad` runs at the Saveable's Start. The player's feet, heading and held item (`PlayerSaveState`); Save and Load in the settings menu (`SaveMenuButtons`). Details in [Plans/save-games.md](Plans/save-games.md). |
 | Other | `ScreenFader`, `AdditiveSceneLoader` | Fader: a quad in front of the active camera, unscaled time. Loader: bootstrap scene loads a level additively and makes it active. |
-| Editor | `PlayerFactory` | GameObject > Lotec Starter Kit > Player / Settings Menu. |
+| Editor | `PlayerFactory` | GameObject > Lotec Starter Kit > Player / Settings Menu. The player gets a Saveable and a `PlayerSaveState`; the menu buttons are left to the game. |
 
 ## Sample and demo
 
@@ -124,7 +130,8 @@ Decisions worth keeping in mind:
   `Destructible`, `Explosive`, `Flame` and `FlameFlicker`, each with its interaction parts
   (`DoorParts`, `LockParts`, `DestructibleParts`, `FlameParts`); the `Sleep` interaction; and
   `SampleSettings` (a game setting in the Gameplay tab, and the *Interface skin* choice in the
-  Graphics tab).
+  Graphics tab). `Door`, `Lock`, `Destructible` and `Explosive` save their state with `[Saved]`
+  fields, and the door, the destructible and the charge act on it in `OnAfterLoad`.
 
 In the scene:
 
@@ -143,6 +150,11 @@ In the scene:
 
 Every prop has its logic on a root and its mesh and solid collider on a `Model` child.
 
+The settings menu has Save and Load (`SaveMenuButtons` in the Player prefab). The `Door`, `Candle`,
+`Key` and `Explosives` prefabs and the lamp, stove, fireplace and crates in the scene have a
+`Saveable`, so lights, fires, doors, the used key, the blown door, where things are and what the
+player holds survive a save, a restart and a load.
+
 The demo's `Assets/Scenes/Bootstrap.unity` holds only an `AdditiveSceneLoader` that loads the
 sample; the build scene list is Bootstrap, then the sample.
 
@@ -155,3 +167,6 @@ sample; the build scene list is Bootstrap, then the sample.
 3. Settle `ConfigurableInteractable` (on trial in the sample). Leaning: keep both, entries for
    one-off behaviour and `Interaction` components for patterns that recur (`Grab` for picking up);
    then convert the sample's remaining class-based props and The Cabin to that split.
+4. Saved games: run the EditMode tests and play the sample through in the Editor and a WebGL
+   build, then the next steps in [Plans/save-games.md](Plans/save-games.md) (objects created at run
+   time, level changes, slots).

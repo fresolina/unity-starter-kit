@@ -294,6 +294,7 @@ GameObject:
   - component: {fileID: 865077473836024656}
   - component: {fileID: 4268373723797758070}
   - component: {fileID: 8173755915913978892}
+  - component: {fileID: 7462781306887385619}
   m_Layer: 5
   m_Name: Settings Menu
   m_TagString: Untagged
@@ -440,6 +441,26 @@ MonoBehaviour:
   _vrDistance: 1.6
   _vrHeight: -0.1
   _vrMinDistance: 0.45
+--- !u!114 &7462781306887385619
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2788504210348278723}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a528ed795b940f6bcfd352a47485ef1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.SaveMenuButtons
+  _slot: save
+  _saveLabel: Save
+  _loadLabel: Load
+  _saved: Game saved.
+  _loaded: Game loaded.
+  _nothingToLoad: There is no saved game yet.
+  _saveFailed: The game could not be saved.
+  _loadFailed: The saved game could not be loaded.
 --- !u!1 &3537729326362287234
 GameObject:
   m_ObjectHideFlags: 0
@@ -454,6 +475,8 @@ GameObject:
   - component: {fileID: 2440696403754475632}
   - component: {fileID: 1122957103249589230}
   - component: {fileID: 4031315280810876513}
+  - component: {fileID: 2523941241278124261}
+  - component: {fileID: 2889693673172722624}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -717,6 +740,35 @@ MonoBehaviour:
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ScreenFader
   _color: {r: 0, g: 0, b: 0, a: 1}
   _rigs: {fileID: 0}
+--- !u!114 &2523941241278124261
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3537729326362287234}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f51a7d5afcc4a2ea1012616f50b2a68, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
+  _id: 
+  _savePosition: 0
+  _saveChildrenActive: 0
+--- !u!114 &2889693673172722624
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3537729326362287234}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 445039cb02074571886895bc9106c11a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.PlayerSaveState
+  _rigs: {fileID: 0}
+  _grabber: {fileID: 0}
 --- !u!1 &4199386638184868978
 GameObject:
   m_ObjectHideFlags: 0

@@ -129,6 +129,7 @@ GameObject:
   m_Component:
   - component: {fileID: 39044056}
   - component: {fileID: 39044057}
+  - component: {fileID: 39044058}
   m_Layer: 0
   m_Name: Stove
   m_TagString: Untagged
@@ -214,6 +215,21 @@ MonoBehaviour:
         _objects:
         - {fileID: 2065526640}
         _change: 1
+--- !u!114 &39044058
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 39044055}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f51a7d5afcc4a2ea1012616f50b2a68, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
+  _id: 
+  _savePosition: 1
+  _saveChildrenActive: 1
 --- !u!1 &59346105
 GameObject:
   m_ObjectHideFlags: 0
@@ -417,6 +433,7 @@ GameObject:
   - component: {fileID: 174946545}
   - component: {fileID: 174946544}
   - component: {fileID: 174946543}
+  - component: {fileID: 174946546}
   m_Layer: 0
   m_Name: Crate 2
   m_TagString: Untagged
@@ -495,6 +512,21 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 0
   m_CollisionDetection: 0
+--- !u!114 &174946546
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 174946541}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f51a7d5afcc4a2ea1012616f50b2a68, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
+  _id: 
+  _savePosition: 1
+  _saveChildrenActive: 1
 --- !u!1 &199273151
 GameObject:
   m_ObjectHideFlags: 0
@@ -505,6 +537,7 @@ GameObject:
   m_Component:
   - component: {fileID: 199273152}
   - component: {fileID: 199273153}
+  - component: {fileID: 199273154}
   m_Layer: 0
   m_Name: Lamp
   m_TagString: Untagged
@@ -583,6 +616,21 @@ MonoBehaviour:
         _objects:
         - {fileID: 415254332}
         _change: 1
+--- !u!114 &199273154
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 199273151}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f51a7d5afcc4a2ea1012616f50b2a68, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
+  _id: 
+  _savePosition: 1
+  _saveChildrenActive: 1
 --- !u!1 &232568452
 GameObject:
   m_ObjectHideFlags: 0
@@ -780,6 +828,7 @@ GameObject:
   - component: {fileID: 314743982}
   - component: {fileID: 314743984}
   - component: {fileID: 314743985}
+  - component: {fileID: 314743983}
   m_Layer: 0
   m_Name: Fireplace
   m_TagString: Untagged
@@ -868,6 +917,21 @@ MonoBehaviour:
         _target: 0
         _specific: {fileID: 0}
         _description: Warm.
+--- !u!114 &314743983
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 314743981}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f51a7d5afcc4a2ea1012616f50b2a68, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
+  _id: 
+  _savePosition: 1
+  _saveChildrenActive: 1
 --- !u!1 &396069437
 GameObject:
   m_ObjectHideFlags: 0
@@ -4665,6 +4729,7 @@ GameObject:
   - component: {fileID: 1804165854}
   - component: {fileID: 1804165853}
   - component: {fileID: 1804165852}
+  - component: {fileID: 1804165855}
   m_Layer: 0
   m_Name: Crate 3
   m_TagString: Untagged
@@ -4743,6 +4808,21 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 0
   m_CollisionDetection: 0
+--- !u!114 &1804165855
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1804165850}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f51a7d5afcc4a2ea1012616f50b2a68, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
+  _id: 
+  _savePosition: 1
+  _saveChildrenActive: 1
 --- !u!1 &1819439006
 GameObject:
   m_ObjectHideFlags: 0
@@ -4979,6 +5059,7 @@ GameObject:
   - component: {fileID: 1928112153}
   - component: {fileID: 1928112152}
   - component: {fileID: 1928112151}
+  - component: {fileID: 1928112154}
   m_Layer: 0
   m_Name: Crate 1
   m_TagString: Untagged
@@ -5057,6 +5138,21 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 0
   m_CollisionDetection: 0
+--- !u!114 &1928112154
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1928112149}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f51a7d5afcc4a2ea1012616f50b2a68, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
+  _id: 
+  _savePosition: 1
+  _saveChildrenActive: 1
 --- !u!1 &1978737100
 GameObject:
   m_ObjectHideFlags: 0

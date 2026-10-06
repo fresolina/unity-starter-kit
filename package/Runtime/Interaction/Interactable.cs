@@ -5,12 +5,13 @@ namespace Lotec.StarterKit {
     /// <summary>
     /// Marks an object the player can point at or tap, with a name and description for the HUD.
     /// What can be done with it is defined by the <see cref="Interaction"/> components on the same
-    /// object. It needs a collider on itself or a child for the aim ray to find it.
+    /// object. It needs a collider on itself or a child for the aim ray to find it. Under a
+    /// <see cref="Saveable"/> the description is saved, as actions can change it.
     /// </summary>
     [DisallowMultipleComponent]
     public class Interactable : MonoBehaviour {
         [SerializeField] string _displayName;
-        [SerializeField, TextArea] string _description;
+        [SerializeField, TextArea, Saved] string _description;
 
         readonly List<IInteraction> _interactions = new();
         // NonSerialized: entering play mode restores private fields, and a restored true with a fresh,
