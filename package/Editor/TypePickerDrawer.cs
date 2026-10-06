@@ -46,8 +46,14 @@ namespace Lotec.StarterKit.Editor {
             if (EditorGUI.DropdownButton(button, buttonContent, FocusType.Keyboard)) {
                 ShowMenu(property);
             }
-            // The default drawing gives the foldout and the picked type's own fields.
-            EditorGUI.PropertyField(position, property, label, includeChildren: true);
+            if (property.hasVisibleChildren) {
+                // The default drawing gives the foldout and the picked type's own fields.
+                EditorGUI.PropertyField(position, property, label, includeChildren: true);
+            } else {
+                // Without a foldout Unity cuts the label at the label column; use the row up to the button.
+                var labelRect = new Rect(header.x, header.y, Mathf.Max(0f, button.x - header.x - 2f), header.height);
+                EditorGUI.LabelField(labelRect, label);
+            }
             EditorGUI.EndProperty();
         }
 
