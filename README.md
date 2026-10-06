@@ -9,7 +9,8 @@ demos it.
   Unity; the package is referenced with `file:../../package`, so edits to the package show up in
   the open Editor straight away.
 - `scripts/` — one-off developer setup.
-- `Docs/` — the [implementation plan](Docs/PLAN.md) and the [developer guide](Docs/GUIDE.md).
+- `Docs/` — the [implementation plan](Docs/PLAN.md), the [level designer guide](Docs/GUIDE.md)
+  and the [scripting guide](Docs/SCRIPTING.md).
 
 Unity 6000.6 (Unity 6.6), URP.
 
@@ -34,6 +35,22 @@ To compile from the command line:
 ```bash
 dotnet build project-demo/project-demo.slnx
 ```
+
+Unity generates the `.slnx` and `.csproj` files (gitignored); if they are missing, open the project
+once or use **Edit > Preferences > External Tools > Regenerate project files**.
+
+## Development
+
+Two assemblies: `Lotec.StarterKit` (`package/Runtime/`, all platforms) and
+`Lotec.StarterKit.Editor` (`package/Editor/`, Editor only). Editor-only code goes in the Editor
+assembly, not behind `#if UNITY_EDITOR` in `Runtime/`, which drags editor types into player builds'
+dependency graph.
+
+EditMode tests are in `package/Tests/Editor/`; the demo lists the package under `testables`, so
+the Test Runner shows them. Settings tests swap in a `MemorySettingsStore` and never touch
+PlayerPrefs. A component attached in a test must come from a runtime assembly — Unity refuses to
+attach a MonoBehaviour defined in an Editor assembly — so the interaction tests use the kit's
+`Grab`.
 
 ## Releases
 
@@ -67,7 +84,13 @@ under **Settings > Secrets and variables > Actions**:
 | `PAGES_REPOSITORY` | variable | `owner/repo` of the site repository; defaults to `<owner>/<repo>-Preview` |
 | `SITE_TITLE` | variable | Name on the index page; defaults to the repository name with dashes as spaces |
 
-`webgl-pages.yml` can also be run by hand from the Actions tab to publish an unreleased build.
+`webgl-pages.yml` can also be run by hand from the Actions tab to publish an unreleased build. It
+takes an optional git ref, a folder name under `versions/` and a label for the index page; left
+empty they default to the selected branch and the date plus the short SHA.
+
+If a CI build behaves as though it imported the wrong sources, bump `LIBRARY_CACHE_SALT` in
+`webgl-pages.yml`. The Library cache falls back through `restore-keys` on a miss, which can build
+against artifacts imported from different files; a new salt forces a cold Library.
 
 ## License
 

@@ -20,9 +20,9 @@ plus a settings menu that works in all of those, and a look-and-interact system.
 
 ## Status
 
-Player rigs, settings, settings menu, interaction, HUD, screen fader and scene loader are in
-place, with EditMode tests, an Editor menu item that builds the player, and a usage sample the
-demo boots into. Verified in the Editor in all three modes (VR forced without a headset) and by
+Player rigs, settings, settings menu, interaction (with configurable interactables on trial), HUD,
+UI skins, screen fader, scene loader and a volumetric flame shader are in place, with EditMode
+tests, an Editor menu item that builds the player, and a usage sample the demo boots into. Verified in the Editor in all three modes (VR forced without a headset) and by
 a Windows player build. Not yet verified: a real headset, a phone, and a WebGL build.
 
 The components were extracted from The Cabin (desktop + Meta VR) and generalised. How that game
@@ -35,7 +35,6 @@ moves onto the kit, and what was left behind, is in [Plans/the-cabin-migration.m
 | `package/` | The UPM package. `Runtime/` and `Editor/` each hold an assembly definition; `Shaders/` holds shaders and the textures they default to; `Tests/Editor/` the EditMode tests; `Samples~/Usage samples/` holds importable sample content. |
 | `project-demo/` | The Unity project that consumes the package through `file:../../package`. Based on the `main` branch of `unity-template-empty`. Lists the package under `testables` so its tests run there. |
 | `.github/workflows/` | `release-please.yml` keeps the release pull request current; `webgl-release.yml` builds and publishes the demo when that pull request is merged, through the reusable `webgl-pages.yml`. |
-| `Docs/` | This plan and the [developer guide](GUIDE.md). |
 
 Decisions worth keeping in mind:
 
@@ -58,8 +57,8 @@ Decisions worth keeping in mind:
   the area with the scene's static colliders, so scenes need no teleportation areas; `Grabber`
   counts an item in a hand as held, so held-item interactions work the same in VR. What stays the
   kit's is what must work in every mode: the `Interactor` (aiming along the pointing hand's ray in
-  VR), its interactions, and the HUD. Headset
-  detection stays engine-level (`XRDisplaySubsystem`), and button bindings stay the Input System's
+  VR), its interactions, and the HUD. Headset detection stays engine-level
+  (`XRDisplaySubsystem`), and button bindings stay the Input System's
   OpenXR usages (`<XRController>{RightHand}/{TriggerButton}`), so the package needs no XR SDK
   beyond XRI and no loader: the game picks OpenXR or another.
 - **Game code talks to `PlayerRig`, never a concrete rig.** Position, head, hold anchor, aim ray,
@@ -114,21 +113,29 @@ Decisions worth keeping in mind:
 
 ## Sample and demo
 
-`Samples~/Usage samples/`: `Scenes/PlayerDemo.unity`, `Prefabs/` (`Player`, `Key`, `Explosives`, the
-variant chain `Door` → `DoorLocked` → `DoorLockedDestructible`, and `FlameVolume` — a cube with
-the flame material and a child point light flickered by the sample's `FlameFlicker`, and its variant
-`CandleFlame` — a slim, calm teardrop with a blue root, its own `CandleFlame.mat` and a dim light), sample scripts in
-`Scripts/` (assembly `Lotec.StarterKit.Samples`) and `SampleSettings` (a game setting in the
-Gameplay tab). In the scene:
+`Samples~/Usage samples/` holds:
+
+- `Scenes/PlayerDemo.unity`, the scene the demo boots into.
+- `Prefabs/`: `Player`; `Key` and `Explosives`; the door variant chain `Door` → `DoorLocked` →
+  `DoorLockedDestructible`; `FlameVolume`, a cube with the flame material and a child point light
+  flickered by `FlameFlicker`, and its variant `CandleFlame`, a slim, calm teardrop with a blue
+  root, its own `CandleFlame.mat` and a dim light.
+- `Scripts/` (assembly `Lotec.StarterKit.Samples`): the components `Door`, `Lock`, `Key`,
+  `Destructible`, `Explosive`, `Flame` and `FlameFlicker`, each with its interaction parts
+  (`DoorParts`, `LockParts`, `DestructibleParts`, `FlameParts`); the `Sleep` interaction; and
+  `SampleSettings` (a game setting in the Gameplay tab, and the *Interface skin* choice in the
+  Graphics tab).
+
+In the scene:
 
 - one class-based interaction, the bed's `Sleep` (a cutscene through the `PlayerRig` API), and
   crates picked up by the kit's `Grab` component;
 - configurable interactables for the rest: a lamp (its light object switched by *Set active*), a
-  sign, a candle that lights or blows out while held, upright by its grab anchor (its flame a `CandleFlame` instance standing
-  on the wax), a fireplace it lights (its description going from "Cold." to "Warm."; its fire a
-  `FlameVolume` instance, resting on top of the box), the room door and a
-  cupboard (`Door` prefab instances) with a pressure plate,
-  a notice, and a stove lit by enabling its fire object;
+  sign, a candle that lights or blows out while held, upright by its grab anchor (its flame a
+  `CandleFlame` instance standing on the wax), a fireplace it lights (its description going from
+  "Cold." to "Warm."; its fire a `FlameVolume` instance resting on top of the box), the room door
+  and a cupboard (`Door` prefab instances) with a pressure plate, a notice, and a stove lit by
+  enabling its fire object;
 - a locked cellar behind the start point (instances of the `Key`, `Explosives` and
   `DoorLockedDestructible` prefabs), opened with a key (an "Unlock door" entry on the key,
   aimed at the door's `Lock`) or blown open (a "Place explosives" entry on the charge, aimed at the
@@ -141,8 +148,8 @@ sample; the build scene list is Bootstrap, then the sample.
 
 ## Next steps
 
-1. Verify on hardware: a Quest through OpenXR (add `com.unity.xr.openxr` to the demo and enable the
-   loader), a phone browser, and the WebGL build from CI.
+1. Verify on hardware: a Quest through OpenXR (the demo already has OpenXR, its loader and XR
+   Composition Layers set up), a phone browser, and the WebGL build from CI.
 2. Lower `"unity"` in `package.json` once the code is checked on the oldest editor wanted
    (The Cabin is on 6000.5).
 3. Settle `ConfigurableInteractable` (on trial in the sample). Leaning: keep both, entries for

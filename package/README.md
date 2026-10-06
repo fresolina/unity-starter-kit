@@ -50,7 +50,8 @@ scale setting. VR additionally needs XR Plug-in Management with a loader such as
 3. Make something interactive: add `Interactable` and an `Interaction` subclass to an object with a
    collider. Import the **Usage samples** from the Package Manager for working examples.
 
-See the [developer guide](../Docs/GUIDE.md) for how to change each part.
+See the [level designer guide](../Docs/GUIDE.md) for setting each part up in the Editor, and the
+[scripting guide](../Docs/SCRIPTING.md) for using and extending it from code.
 
 ## Layout
 
