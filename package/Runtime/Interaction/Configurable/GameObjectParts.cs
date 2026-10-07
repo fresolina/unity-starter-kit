@@ -13,7 +13,7 @@ namespace Lotec.StarterKit {
     /// Enables, disables or toggles GameObjects: a fire, a light, an open-door variant, a hidden key.
     /// The simplest way to give a prop a visible state without a script of its own.
     /// </summary>
-    [Serializable, InteractionPart("GameObject/Set active")]
+    [Serializable, TypePickerMenu("GameObject/Set active")]
     public class SetActive : IInteractionAction {
         [SerializeField] List<GameObject> _objects = new();
         [SerializeField] ActiveChange _change = ActiveChange.Enable;
@@ -44,7 +44,7 @@ namespace Lotec.StarterKit {
     /// A GameObject is active (its own flag, not its parents'), the condition that goes with
     /// <see cref="SetActive"/>: "Light" while the fire object is off, "Put out" while it is on.
     /// </summary>
-    [Serializable, InteractionPart("GameObject/Is active")]
+    [Serializable, TypePickerMenu("GameObject/Is active")]
     public class IsActive : IInteractionCondition {
         [SerializeField] GameObject _object;
         [SerializeField, Tooltip("Off: met while it is inactive.")]

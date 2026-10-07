@@ -16,6 +16,7 @@ namespace Lotec.StarterKit {
         /// <summary>Raised when <see cref="IsBlocked"/> changes.</summary>
         public static event Action<bool> BlockedChanged;
 
+        /// <summary>Pauses player input until <paramref name="owner"/> unblocks; the rig is left as it is.</summary>
         public static void Block(object owner) {
             if (owner == null) throw new ArgumentNullException(nameof(owner));
             bool was = IsBlocked;
@@ -23,6 +24,7 @@ namespace Lotec.StarterKit {
             if (!was) BlockedChanged?.Invoke(true);
         }
 
+        /// <summary>Lifts <paramref name="owner"/>'s block; input returns when no other owner blocks.</summary>
         public static void Unblock(object owner) {
             if (owner == null) return;
             if (!s_blockers.Remove(owner)) return;

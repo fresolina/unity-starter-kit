@@ -8,14 +8,14 @@ namespace Lotec.StarterKit.Samples {
     /// The object can still be broken. Written in the positive on purpose: "is broken, expected off"
     /// would also hold for anything without a Destructible, such as a bare wall.
     /// </summary>
-    [Serializable, InteractionPart("Destructible/Is intact")]
+    [Serializable, TypePickerMenu("Destructible/Is intact")]
     public class DestructibleIsIntact : ComponentCondition<Destructible> {
         public DestructibleIsIntact() : base(InteractionTarget.Aimed) { }
 
         protected override bool Check(Destructible target, in InteractionContext context) => !target.IsBroken;
     }
 
-    [Serializable, InteractionPart("Explosive/Is armed")]
+    [Serializable, TypePickerMenu("Explosive/Is armed")]
     public class ExplosiveIsArmed : ComponentCondition<Explosive> {
         protected override bool Check(Explosive explosive, in InteractionContext context) => explosive.IsArmed;
     }
@@ -26,7 +26,7 @@ namespace Lotec.StarterKit.Samples {
     /// other target (this object, Specific) at the destructible's charge point, or else on its surface
     /// nearest the player.
     /// </summary>
-    [Serializable, InteractionPart("Explosive/Place held")]
+    [Serializable, TypePickerMenu("Explosive/Place held")]
     public class PlaceHeldExplosive : ComponentAction<Destructible> {
         public PlaceHeldExplosive() : base(InteractionTarget.Aimed) { }
 

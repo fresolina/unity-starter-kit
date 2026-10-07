@@ -25,6 +25,11 @@ namespace Lotec.StarterKit {
         public static event Action<Message> Shown;
         public static event Action Cleared;
 
+        /// <summary>
+        /// Shows <paramref name="text"/> for <paramref name="duration"/> seconds. Showing the same text
+        /// again keeps its card up longer instead of stacking a copy. On the HUD, the
+        /// <paramref name="tag"/> becomes a style class: "Thinking" adds <c>lsk-hud__message--thinking</c>.
+        /// </summary>
         public static void Show(string text, float duration = 3f, string tag = null) {
             if (string.IsNullOrEmpty(text)) return;
             Shown?.Invoke(new Message(text, duration, tag));

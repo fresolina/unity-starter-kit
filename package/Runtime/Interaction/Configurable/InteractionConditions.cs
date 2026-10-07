@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Lotec.StarterKit {
     /// <summary>The actor holds something, or a particular item.</summary>
-    [Serializable, InteractionPart("Held item/Is holding")]
+    [Serializable, TypePickerMenu("Held item/Is holding")]
     public class IsHolding : IInteractionCondition {
         [SerializeField, Tooltip("Empty: anything.")]
         Interactable _item;
@@ -28,7 +28,7 @@ namespace Lotec.StarterKit {
     /// entry that only makes sense in one role: "Unlock" on a key in hand, "Pick up" (off) on one
     /// lying down. An entry without it applies in both.
     /// </summary>
-    [Serializable, InteractionPart("Held item/This is held")]
+    [Serializable, TypePickerMenu("Held item/This is held")]
     public class IsHeld : IInteractionCondition {
         [SerializeField, Tooltip("Off: met while it is NOT held.")]
         bool _expected = true;
@@ -43,7 +43,7 @@ namespace Lotec.StarterKit {
     }
 
     /// <summary>The player is the one acting, not a trigger or an NPC.</summary>
-    [Serializable, InteractionPart("Actor/Is the player")]
+    [Serializable, TypePickerMenu("Actor/Is the player")]
     public class ActorIsPlayer : IInteractionCondition {
         [SerializeField, Tooltip("Off: met when someone else acts.")]
         bool _expected = true;

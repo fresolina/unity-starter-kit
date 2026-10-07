@@ -15,9 +15,11 @@ features; sub-plans go in `Docs/Plans/`.
 set things up in the Unity Inspector and Editor at a high level. Keep it updated whenever a
 component is updated.
 
-**Scripting guide**: [Docs/SCRIPTING.md](Docs/SCRIPTING.md) — how game code uses and extends the
-kit (APIs, writing interactions and parts, settings from code). Keep it updated whenever a public
-API changes.
+**Scripting guide**: [Docs/SCRIPTING.md](Docs/SCRIPTING.md) — what the code cannot say for game
+code using the kit: which type to start from, how to extend it, and rules that span several types.
+Not an API reference: what a member does goes in its XML doc comment. Update the guide when an
+entry point, an extension point or a cross-cutting rule changes; a member change needs only its
+doc comment.
 
 ## Repository layout
 

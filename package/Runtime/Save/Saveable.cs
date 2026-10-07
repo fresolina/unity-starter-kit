@@ -22,7 +22,7 @@ namespace Lotec.StarterKit {
     public class Saveable : MonoBehaviour {
         [SerializeField, Tooltip("Optional, unique in the scene. Empty: the object's path in the scene, such as Level/Room/Lamp. A typed id keeps saves working after the object is renamed or moved.")]
         string _id;
-        [SerializeReference, TypePicker, Tooltip("What is saved besides whether the object exists and is switched on, loaded in this order.")]
+        [SerializeReference, TypePicker(FullNames = true), Tooltip("What is saved besides whether the object exists and is switched on, loaded in this order.")]
         List<ISavePart> _parts = DefaultParts();
 
         // NonSerialized: entering play mode restores private fields.

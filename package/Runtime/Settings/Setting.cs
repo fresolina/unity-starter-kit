@@ -116,6 +116,8 @@ namespace Lotec.StarterKit {
 
     /// <summary>A number in a range, optionally snapped to a step.</summary>
     public class FloatSetting : Setting<float> {
+        /// <param name="step">Snaps the value to steps of this size up from <paramref name="min"/>; 0 for none.</param>
+        /// <param name="format">A .NET number format for the menu's value label, such as "0%".</param>
         public FloatSetting(string key, string label, string category, float defaultValue,
             float min, float max, float step = 0f, string format = "0.##")
             : base(key, label, category, defaultValue) {

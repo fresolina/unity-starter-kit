@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using UnityEditor;
+using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace Lotec.StarterKit.Editor {
     /// <summary>
@@ -14,78 +16,89 @@ namespace Lotec.StarterKit.Editor {
     public class TypePickerDrawer : PropertyDrawer {
         static readonly Dictionary<Type, Type[]> s_candidates = new();
 
-        public override float GetPropertyHeight(SerializedProperty property, GUIContent label) =>
-            EditorGUI.GetPropertyHeight(property, label, includeChildren: true);
-
-        public override void OnGUI(Rect position, SerializedProperty property, GUIContent label) {
+        public override VisualElement CreatePropertyGUI(SerializedProperty property) {
             if (property.propertyType != SerializedPropertyType.ManagedReference) {
-                EditorGUI.LabelField(position, label.text, "TypePicker needs [SerializeReference].");
-                return;
+                return new HelpBox($"{preferredLabel}: TypePicker needs [SerializeReference].", HelpBoxMessageType.Error);
             }
 
-            object value = property.managedReferenceValue;
-            var header = new Rect(position.x, position.y, position.width, EditorGUIUtility.singleLineHeight);
-            Rect button;
-            GUIContent buttonContent;
-
-            if (IsListElement(property)) {
-                // Unity would label the element with its first string field (a whole message for Show
-                // message), which runs under the button. Label it with the part instead, and keep the
-                // type button small at the right edge.
-                label = new GUIContent(value == null ? "None" : ElementName(value.GetType()), label.tooltip);
-                float width = value == null ? 80f : 22f;
-                button = new Rect(header.xMax - width, header.y, width, header.height);
-                buttonContent = new GUIContent(value == null ? "Pick type" : "", "Change the type");
-            } else {
-                button = new Rect(header.x + EditorGUIUtility.labelWidth + 2f, header.y,
-                    header.width - EditorGUIUtility.labelWidth - 2f, header.height);
-                buttonContent = new GUIContent(value == null ? "None (pick a type)" : DisplayName(value.GetType()));
-            }
-
-            EditorGUI.BeginProperty(position, label, property);
-            if (EditorGUI.DropdownButton(button, buttonContent, FocusType.Keyboard)) {
-                ShowMenu(property);
-            }
-            // The label runs up to the type button, not under it (Unity's foldout takes the whole row)
-            // or short of it (Unity cuts a label without a foldout at the label column).
-            var labelRect = new Rect(header.x, header.y, Mathf.Max(0f, button.x - header.x - 2f), header.height);
-            if (property.hasVisibleChildren) {
-                // The foldout draws only the arrow, as its own label is cut at the label column or runs
-                // under the button; the name is a plain label like a part without settings.
-                property.isExpanded = EditorGUI.Foldout(labelRect, property.isExpanded, GUIContent.none, true);
-                EditorGUI.LabelField(labelRect, label);
-                if (property.isExpanded) DrawFields(position, header, property);
-            } else {
-                EditorGUI.LabelField(labelRect, label);
-            }
-            EditorGUI.EndProperty();
+            var root = new VisualElement();
+            string typeName = property.managedReferenceFullTypename;
+            Build(root, property);
+            // Picking a type (or undoing one) gives the field other settings, so the tree is rebuilt;
+            // a change to one of those settings keeps it.
+            root.TrackPropertyValue(property, changed => {
+                if (changed.managedReferenceFullTypename == typeName) return;
+                typeName = changed.managedReferenceFullTypename;
+                Build(root, changed);
+                root.Bind(changed.serializedObject);
+            });
+            return root;
         }
 
-        /// <summary>The picked type's own fields, below the header and indented, as Unity lays them out.</summary>
-        static void DrawFields(Rect position, Rect header, SerializedProperty property) {
+        void Build(VisualElement root, SerializedProperty property) {
+            root.Clear();
+            property = property.Copy();
+            object value = property.managedReferenceValue;
+            bool listElement = IsListElement(property);
+
+            // The type button lies over the right of the header row, so the label and foldout keep
+            // the whole row and the button takes the clicks on its part of it.
+            TypeButton button;
+            string label;
+            if (listElement) {
+                // Unity would label the element with its first string field (a whole message for Show
+                // message). Label it with the part instead, and keep the type button small at the right.
+                label = value == null ? "None" : ElementName(value.GetType());
+                button = new TypeButton(null, value == null ? "Pick type" : "") {
+                    tooltip = "Change the type",
+                };
+                button.style.width = value == null ? 80f : 22f;
+                button.InputElement.style.minWidth = 0f;
+                button.style.right = 0f;
+            } else {
+                label = preferredLabel;
+                // A blank label keeps the button in the value column, aligned with the fields below;
+                // the real label is the header's, under the blank one.
+                button = new TypeButton(" ", value == null ? "None (pick a type)" : DisplayName(value.GetType()));
+                button.style.left = 0f;
+                button.style.right = 0f;
+                button.pickingMode = PickingMode.Ignore;
+                button.labelElement.pickingMode = PickingMode.Ignore;
+            }
+            button.style.position = Position.Absolute;
+            button.style.top = 0f;
+            button.Clicked += () => ShowMenu(property, button);
+
+            // Bound to the property, the foldout keeps its isExpanded and gets Unity's right-click
+            // menu (copy, paste, prefab overrides). A type without settings shows no arrow, but keeps
+            // the foldout so its name lines up with the others and it has the menu too.
+            var foldout = new Foldout { text = label, bindingPath = property.propertyPath };
+            if (!property.hasVisibleChildren) {
+                foldout.Q(className: Toggle.checkmarkUssClassName).style.visibility = Visibility.Hidden;
+            }
+            if (listElement) foldout.Q<Toggle>().style.marginRight = button.style.width.value.value + 2f;
+            AddFields(foldout, property);
+            root.Add(foldout);
+            root.Add(button);
+        }
+
+        /// <summary>The picked type's own fields, in the foldout.</summary>
+        static void AddFields(Foldout foldout, SerializedProperty property) {
             SerializedProperty end = property.GetEndProperty();
             SerializedProperty field = property.Copy();
-            float y = header.yMax + EditorGUIUtility.standardVerticalSpacing;
-            EditorGUI.indentLevel++;
             for (bool enter = true; field.NextVisible(enter) && !SerializedProperty.EqualContents(field, end); enter = false) {
-                float height = EditorGUI.GetPropertyHeight(field, includeChildren: true);
-                EditorGUI.PropertyField(new Rect(position.x, y, position.width, height), field, includeChildren: true);
-                y += height + EditorGUIUtility.standardVerticalSpacing;
+                foldout.Add(new PropertyField(field.Copy()));
             }
-            EditorGUI.indentLevel--;
         }
 
         static bool IsListElement(SerializedProperty property) => property.propertyPath.EndsWith("]");
 
         /// <summary>
-        /// A list element's label. A save part keeps its whole menu name, "Interactable/Description",
-        /// as the Saveable's parts each save from a different component; an interaction part shows
-        /// the last part, as its fields name the target.
+        /// A list element's label: the whole menu name, "Interactable/Description", where the list
+        /// asks for <see cref="TypePickerAttribute.FullNames"/> (a Saveable's parts each save from a
+        /// different component), otherwise the last part (an interaction part's fields name the target).
         /// </summary>
-        static string ElementName(Type type) {
-            var savePart = type.GetCustomAttribute<SavePartAttribute>();
-            return savePart != null ? savePart.MenuName : ShortName(type);
-        }
+        string ElementName(Type type) => ((TypePickerAttribute)attribute).FullNames ? DisplayName(type) : ShortName(type);
 
         /// <summary>The last part of the menu name: "Feedback/Show message" to "Show message".</summary>
         static string ShortName(Type type) {
@@ -94,20 +107,20 @@ namespace Lotec.StarterKit.Editor {
             return slash >= 0 ? name.Substring(slash + 1) : name;
         }
 
-        static void ShowMenu(SerializedProperty property) {
+        static void ShowMenu(SerializedProperty property, TypeButton button) {
             Type baseType = FieldType(property);
             var menu = new GenericMenu();
             SerializedObject serializedObject = property.serializedObject;
             string path = property.propertyPath;
+            Type current = property.managedReferenceValue?.GetType();
 
-            menu.AddItem(new GUIContent("None"), property.managedReferenceValue == null, () => Assign(serializedObject, path, null));
+            menu.AddItem(new GUIContent("None"), current == null, () => Assign(serializedObject, path, null));
             menu.AddSeparator("");
             foreach (Type type in Candidates(baseType)) {
                 Type picked = type;
-                bool selected = property.managedReferenceValue?.GetType() == type;
-                menu.AddItem(new GUIContent(DisplayName(type)), selected, () => Assign(serializedObject, path, picked));
+                menu.AddItem(new GUIContent(DisplayName(type)), current == type, () => Assign(serializedObject, path, picked));
             }
-            menu.ShowAsContext();
+            menu.DropDown(button.InputElement.worldBound);
         }
 
         static void Assign(SerializedObject serializedObject, string path, Type type) {
@@ -131,17 +144,50 @@ namespace Lotec.StarterKit.Editor {
             return types;
         }
 
-        static string DisplayName(Type type) {
-            var part = type.GetCustomAttribute<InteractionPartAttribute>();
-            if (part != null) return part.MenuName;
-            var savePart = type.GetCustomAttribute<SavePartAttribute>();
-            return savePart != null ? savePart.MenuName : ObjectNames.NicifyVariableName(type.Name);
-        }
+        static string DisplayName(Type type) =>
+            type.GetCustomAttribute<TypePickerMenuAttribute>()?.MenuName ?? ObjectNames.NicifyVariableName(type.Name);
 
         /// <summary>The declared type of the field (or list element), from Unity's "Assembly Full.Type.Name".</summary>
         static Type FieldType(SerializedProperty property) {
             string[] parts = property.managedReferenceFieldTypename.Split(' ');
             return parts.Length == 2 ? Type.GetType($"{parts[1]}, {parts[0]}") : null;
+        }
+
+        /// <summary>
+        /// A dropdown button styled like Unity's popup fields, with an optional label aligned like the
+        /// Inspector's other fields. It opens our own menu, as a popup field's menu is flat.
+        /// </summary>
+        class TypeButton : BaseField<string> {
+            public event Action Clicked;
+            public VisualElement InputElement { get; }
+
+            public TypeButton(string label, string text) : this(label, text, new VisualElement()) { }
+
+            TypeButton(string label, string text, VisualElement input) : base(label, input) {
+                InputElement = input;
+                AddToClassList(BasePopupField<string, string>.ussClassName);
+                AddToClassList(alignedFieldUssClassName);
+                labelElement.AddToClassList(BasePopupField<string, string>.labelUssClassName);
+                input.AddToClassList(BasePopupField<string, string>.inputUssClassName);
+
+                var textElement = new TextElement { text = text, pickingMode = PickingMode.Ignore };
+                textElement.AddToClassList(BasePopupField<string, string>.textUssClassName);
+                input.Add(textElement);
+                var arrow = new VisualElement { pickingMode = PickingMode.Ignore };
+                arrow.AddToClassList(BasePopupField<string, string>.arrowUssClassName);
+                input.Add(arrow);
+
+                input.focusable = true;
+                input.RegisterCallback<PointerDownEvent>(evt => {
+                    if (evt.button != 0) return;
+                    Clicked?.Invoke();
+                    evt.StopPropagation();
+                });
+                input.RegisterCallback<NavigationSubmitEvent>(evt => {
+                    Clicked?.Invoke();
+                    evt.StopPropagation();
+                });
+            }
         }
     }
 }

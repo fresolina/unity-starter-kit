@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Lotec.StarterKit {
     /// <summary>Shows a line of text to the player through <see cref="PlayerMessages"/>.</summary>
-    [Serializable, InteractionPart("Feedback/Show message")]
+    [Serializable, TypePickerMenu("Feedback/Show message")]
     public class ShowMessage : IInteractionAction {
         [SerializeField, TextArea] string _text;
         [SerializeField, Min(0.5f)] float _duration = 4f;
@@ -19,7 +19,7 @@ namespace Lotec.StarterKit {
     }
 
     /// <summary>Changes an interactable's description: a fireplace that reads "Warm." once lit.</summary>
-    [Serializable, InteractionPart("Interactable/Set description")]
+    [Serializable, TypePickerMenu("Interactable/Set description")]
     public class SetDescription : ComponentAction<Interactable> {
         [SerializeField, TextArea] string _description;
 
@@ -32,7 +32,7 @@ namespace Lotec.StarterKit {
     }
 
     /// <summary>The player drops what they hold.</summary>
-    [Serializable, InteractionPart("Held item/Drop")]
+    [Serializable, TypePickerMenu("Held item/Drop")]
     public class DropHeld : IInteractionAction {
         public void Run(in InteractionContext context) {
             if (context.Grabber != null) context.Grabber.Drop();
@@ -40,7 +40,7 @@ namespace Lotec.StarterKit {
     }
 
     /// <summary>Takes what the player holds out of their hand and destroys it: a key that stays in the lock, a used charge.</summary>
-    [Serializable, InteractionPart("Held item/Use up")]
+    [Serializable, TypePickerMenu("Held item/Use up")]
     public class UseUpHeld : IInteractionAction {
         public void Run(in InteractionContext context) {
             if (context.Grabber == null) return;
