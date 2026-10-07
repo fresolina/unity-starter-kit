@@ -20,10 +20,22 @@ namespace Lotec.StarterKit.Samples {
         protected override bool Check(Explosive explosive, in InteractionContext context) => explosive.IsArmed;
     }
 
+    [Serializable, TypePickerMenu("Explosive/Is stuck")]
+    public class ExplosiveIsStuck : ComponentCondition<Explosive> {
+        protected override bool Check(Explosive explosive, in InteractionContext context) => explosive.IsStuck;
+    }
+
+    /// <summary>Lights the fuse of the target's charge, wherever it is.</summary>
+    [Serializable, TypePickerMenu("Explosive/Light fuse")]
+    public class LightExplosiveFuse : ComponentAction<Explosive> {
+        protected override void Apply(Explosive explosive, in InteractionContext context) => explosive.Arm();
+    }
+
     /// <summary>
-    /// Takes the held explosive out of the player's hand, sticks it on the target's destructible,
-    /// and lights the fuse. On the aimed object it goes exactly where the player points; on any
-    /// other target (this object, Specific) at the destructible's charge point, or else on its surface
+    /// Takes the held explosive out of the player's hand and sticks it on the target's
+    /// destructible, without lighting it. Aimed at with a ray, it goes exactly where the player
+    /// points; held against it (by touch, in VR or third person), where it touches; on any other
+    /// target (this object, Specific) at the destructible's charge point, or else on its surface
     /// nearest the player.
     /// </summary>
     [Serializable, TypePickerMenu("Explosive/Place held")]
@@ -34,28 +46,24 @@ namespace Lotec.StarterKit.Samples {
             Grabber grabber = context.Grabber;
             if (grabber == null || context.Held == null || !context.Held.TryGetComponent(out Explosive explosive)) return;
 
-            Pose pose = ChargePose(target, context);
+            Pose pose = ChargePose(target, explosive, context);
             grabber.Drop(context.Held);
-            if (explosive.TryGetComponent(out Rigidbody body)) body.isKinematic = true;
-            explosive.transform.SetParent(target.transform, true);
-            explosive.transform.SetPositionAndRotation(pose.position, pose.rotation);
-            explosive.Arm(target);
+            explosive.Stick(target, pose);
         }
 
-        static Pose ChargePose(Destructible target, in InteractionContext context) {
+        static Pose ChargePose(Destructible target, Explosive explosive, in InteractionContext context) {
             Interactor interactor = context.Interactor;
-            Transform head = interactor != null && interactor.Rig != null ? interactor.Rig.Head : null;
+            PlayerRig rig = interactor != null ? interactor.Rig : null;
+            Transform head = rig != null ? rig.Head : null;
             Vector3 from = head != null ? head.position
                 : context.Actor != null ? context.Actor.transform.position
                 : target.transform.position - target.transform.forward;
 
             bool aimedAtTarget = interactor != null && context.Aimed != null && context.Aimed.gameObject == target.gameObject;
             if (!aimedAtTarget) return target.ChargePose(from);
-
-            // Out of the surface towards the player, facing into it.
-            Vector3 point = interactor.AimPoint;
-            Vector3 outward = (from - point).normalized;
-            return new Pose(point + outward * 0.08f, Quaternion.LookRotation(-outward));
+            // Held against it, or pointed at: the aim may stop on a touch area in front of the surface.
+            Vector3 at = rig != null && rig.InteractsByReach ? explosive.transform.position : interactor.AimPoint;
+            return target.SurfacePose(at, from);
         }
     }
 }

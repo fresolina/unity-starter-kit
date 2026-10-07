@@ -75,6 +75,8 @@ namespace Lotec.StarterKit {
             Transform anchor = CurrentAnchor();
             if (anchor == null) return false;
 
+            // Before noting where it was: an item stuck to something comes loose first.
+            if (item.TryGetComponent(out Grab grab)) grab.NotifyTaking();
             _held = item;
             _heldParent = item.transform.parent;
             _heldBody = item.GetComponent<Rigidbody>();

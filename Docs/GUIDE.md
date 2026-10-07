@@ -258,7 +258,8 @@ fire, an open version of a model. Only when the state is more than that does it 
 
 The sample adds parts for its components (see [Doors, locks and explosives](#doors-locks-and-explosives)):
 *Door* (*Is open*, *Is moving*, *Set open*), *Lock* (*Is locked*, *Held key fits*, *Unlock*),
-*Destructible / Is intact*, *Explosive* (*Is armed*, *Place held*), *Flame* (*Is lit*, *Set lit*).
+*Destructible / Is intact*, *Explosive* (*Is armed*, *Is stuck*, *Place held*, *Light fuse*),
+*Flame* (*Is lit*, *Set lit*).
 
 A label that depends on state is two entries with opposite conditions: "Open" when closed,
 "Close" when open.
@@ -364,6 +365,15 @@ destructible). With the key in hand at the door, E offers *Open* (dimmed, as it 
 *Unlock door*. Any other door works with the same key and explosives, and a new tool never means
 editing doors.
 
+Blowing it open takes two steps, so that nothing drastic happens by accident:
+
+1. **Place the charge.** In VR, hold it against the door: it sticks where it touches (the door's
+   *Touch Area* covers the panel). On flat screens, aim at the door and press R. A stuck charge
+   is harmless; take it again to pull it off.
+2. **Light the fuse** with something burning: in VR, hold the lit candle to the fuse on top of the
+   charge, or throw it there (its *Fuse* touch area takes loose items); on flat screens, aim at
+   the charge with the lit candle in hand and press E. A lit charge can no longer be taken.
+
 ### Doors, locks and explosives
 
 The sample's components, with their prefabs:
@@ -374,14 +384,16 @@ The sample's components, with their prefabs:
 - **Destructible**: the *Intact* object (usually the Model) is swapped for the *Broken* one
   (rubble) when it blows; *Charge Point* is where a charge sticks when not placed by aiming.
 - **Explosive**: *Fuse Seconds*, a blinking *Fuse Light*, a *Blast* effect, *Blast Radius* and
-  *Blast Force*.
+  *Blast Force*. It sticks to a destructible and is lit apart (*Place held*, *Light fuse*), and
+  breaks only what it is stuck to; lit loose, it just throws things about.
 
 Shared setup lives in prefabs, and instances only change what is their own. The door chain adds
 one thing per step:
 
 - `Door`: the Door component and its Open/Close entries.
 - `DoorLocked`: + a Lock, a brass lock plate, and the *Keyhole* touch area by it.
-- `DoorLockedDestructible`: + a Destructible and its rubble.
+- `DoorLockedDestructible`: + a Destructible, its rubble, and a *Touch Area* over the panel where
+  a charge held against it sticks.
 
 On an instance, set its name, description and which Key its Lock takes. Change entries in the
 prefab, not on instances: every instance then gets the change, and entry lists are the part of a

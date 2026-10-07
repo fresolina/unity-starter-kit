@@ -20,11 +20,17 @@ namespace Lotec.StarterKit.Samples {
         /// Where a charge goes when placed from <paramref name="from"/>: the charge point if set, or
         /// else the nearest point on the intact model, a little out from the surface.
         /// </summary>
-        public Pose ChargePose(Vector3 from) {
-            if (_chargePoint != null) return new Pose(_chargePoint.position, _chargePoint.rotation);
+        public Pose ChargePose(Vector3 from) =>
+            _chargePoint != null ? new Pose(_chargePoint.position, _chargePoint.rotation) : SurfacePose(from, from);
 
+        /// <summary>
+        /// A charge on the intact model's solid surface nearest <paramref name="at"/> (where the
+        /// player aimed or held it), a little out from it towards <paramref name="from"/> (the
+        /// player) and facing into it.
+        /// </summary>
+        public Pose SurfacePose(Vector3 at, Vector3 from) {
             GameObject source = _intact != null ? _intact : gameObject;
-            if (!PlayerPhysics.TryClosestPoint(source, from, out Vector3 best)) best = transform.position;
+            if (!PlayerPhysics.TryClosestPoint(source, at, out Vector3 best)) best = transform.position;
             Vector3 outward = from - best;
             outward = outward.sqrMagnitude > 1e-6f ? outward.normalized : -transform.forward;
             return new Pose(best + outward * 0.08f, Quaternion.LookRotation(-outward));

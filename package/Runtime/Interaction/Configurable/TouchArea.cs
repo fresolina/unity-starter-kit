@@ -30,8 +30,14 @@ namespace Lotec.StarterKit {
         [SerializeField, Tooltip("Held items count on flat screens too, where they move with the camera.")]
         bool _flatScreens;
 
+        // How long an item must have been out before coming in again counts as a new touch. Physics
+        // reports an item leaving and coming back when its body changes (taken, let go, stuck)
+        // without it moving: a charge pulled off a door must not stick again at once.
+        const float RejoinSeconds = 0.25f;
+
         // How many colliders of each item are inside, so an item made of several touches once.
         readonly Dictionary<Interactable, int> _inside = new();
+        readonly Dictionary<Interactable, float> _leftAt = new();
         readonly List<Interactable> _gone = new();
 
         public ConfigurableInteractable Interactable => _interactable;
@@ -42,7 +48,10 @@ namespace Lotec.StarterKit {
             if (_interactable == null) _interactable = GetComponentInParent<ConfigurableInteractable>();
         }
 
-        void OnDisable() => _inside.Clear();
+        void OnDisable() {
+            _inside.Clear();
+            _leftAt.Clear();
+        }
 
         void OnTriggerEnter(Collider other) {
             Interactable item = ItemOf(other);
@@ -51,6 +60,9 @@ namespace Lotec.StarterKit {
             _inside.TryGetValue(item, out int count);
             _inside[item] = count + 1;
             if (count > 0) return;
+            bool rejoined = _leftAt.TryGetValue(item, out float left) && Time.time - left < RejoinSeconds;
+            _leftAt.Remove(item);
+            if (rejoined) return;
 
             Grabber grabber = Grabber.HolderOf(item);
             bool counts = grabber != null
@@ -62,8 +74,12 @@ namespace Lotec.StarterKit {
         void OnTriggerExit(Collider other) {
             Interactable item = ItemOf(other);
             if (item == null || !_inside.TryGetValue(item, out int count)) return;
-            if (count > 1) _inside[item] = count - 1;
-            else _inside.Remove(item);
+            if (count > 1) {
+                _inside[item] = count - 1;
+            } else {
+                _inside.Remove(item);
+                _leftAt[item] = Time.time;
+            }
         }
 
         /// <summary>
@@ -101,7 +117,13 @@ namespace Lotec.StarterKit {
             foreach (Interactable item in _inside.Keys) {
                 if (item == null) _gone.Add(item);
             }
-            foreach (Interactable item in _gone) _inside.Remove(item);
+            foreach (Interactable item in _leftAt.Keys) {
+                if (item == null) _gone.Add(item);
+            }
+            foreach (Interactable item in _gone) {
+                _inside.Remove(item);
+                _leftAt.Remove(item);
+            }
         }
 
 #if UNITY_EDITOR

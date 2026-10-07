@@ -225,6 +225,7 @@ Transform:
   - {fileID: 2633744565682352711}
   - {fileID: 1816785309358135808}
   - {fileID: 5167284969240385652}
+  - {fileID: 7050293690168976525}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!54 &981244600113992890
@@ -287,6 +288,8 @@ MonoBehaviour:
   _description: Handle with care.
   _entries:
   - _label: Place explosives
+    _button: 0
+    _runOnTouch: 1
     _conditions:
     - rid: 8371307756798345498
     - rid: 8371307756798345499
@@ -294,6 +297,17 @@ MonoBehaviour:
     _hint: 
     _actions:
     - rid: 8371307756798345500
+  - _label: Light fuse
+    _button: 0
+    _runOnTouch: 1
+    _conditions:
+    - rid: 8371307868089745549
+    - rid: 8371307868089745550
+    _requirements:
+    - rid: 8371307868089745551
+    _hint: I need something burning to light the fuse.
+    _actions:
+    - rid: 8371307868089745552
   references:
     version: 2
     RefIds:
@@ -312,6 +326,29 @@ MonoBehaviour:
       data:
         _target: 4
         _specific: {fileID: 0}
+    - rid: 8371307868089745549
+      type: {class: ExplosiveIsStuck, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      data:
+        _target: 0
+        _specific: {fileID: 0}
+        _expected: 1
+    - rid: 8371307868089745550
+      type: {class: ExplosiveIsArmed, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      data:
+        _target: 0
+        _specific: {fileID: 0}
+        _expected: 0
+    - rid: 8371307868089745551
+      type: {class: FlameIsLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      data:
+        _target: 1
+        _specific: {fileID: 0}
+        _expected: 1
+    - rid: 8371307868089745552
+      type: {class: LightExplosiveFuse, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      data:
+        _target: 0
+        _specific: {fileID: 0}
 --- !u!114 &8037333219961565436
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -325,6 +362,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
   _displayName: 
+  _button: 0
+  _grabAnchor: {fileID: 0}
 --- !u!114 &5477754978010557281
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -559,3 +598,72 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &7620320456867764472
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7050293690168976525}
+  - component: {fileID: 4293064585210622444}
+  - component: {fileID: 4874292690801276117}
+  m_Layer: 0
+  m_Name: Fuse
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7050293690168976525
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7620320456867764472}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.13, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1985141513818641837}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &4293064585210622444
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7620320456867764472}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.14, y: 0.12, z: 0.14}
+  m_Center: {x: 0, y: 0, z: 0}
+--- !u!114 &4874292690801276117
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7620320456867764472}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2b782bfb55b8ff74793907ed88609e29, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.TouchArea
+  _interactable: {fileID: 0}
+  _looseItems: 1
+  _flatScreens: 0

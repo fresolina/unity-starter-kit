@@ -110,6 +110,9 @@ public class Grab : Interaction {
   `who.TryGetHeld`, not the grabber, whose `Held` is only the item taken last.
 - **Depending on what is held**: `who.TryGetHeld(out Flame flame)` works whether the item
   is in front of the camera or in a VR hand.
+- **An item that sticks to things** (the sample's charge on a door) comes loose in `Grab.Taking`,
+  raised before the item is taken on a flat screen or in VR: both note the item's parent and
+  whether it was kinematic, and put them back when it is let go.
 - **Offered before it works**: also implement `IExplainedInteraction.GetMissing`. The HUD then
   shows the action dimmed, and trying it shows what is missing as a message.
 

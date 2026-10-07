@@ -28,6 +28,16 @@ namespace Lotec.StarterKit {
         /// <summary>The XRI component that grabs the item in VR, or null when the item has no Rigidbody.</summary>
         public XRGrabInteractable XrGrab => _xrGrab;
 
+        /// <summary>
+        /// Raised just before the item is taken, into the hold anchor or a VR hand, and before the
+        /// hold notes where the item was so it can put it back when let go. An item stuck to
+        /// something (a charge on a door) comes loose here. In VR only with the kit's own
+        /// <see cref="GrabInteractable"/>, which Grab adds unless the item has an XRI grab already.
+        /// </summary>
+        public event System.Action<Grab> Taking;
+
+        internal void NotifyTaking() => Taking?.Invoke(this);
+
         /// <summary>Where the item is held by, or null to hold it at its origin (flat) or where the hand took it (VR).</summary>
         public Transform GrabAnchor {
             get => _grabAnchor;
@@ -63,10 +73,11 @@ namespace Lotec.StarterKit {
                     Debug.LogWarning($"{name} has no Rigidbody, so it cannot be grabbed in VR.", this);
                     return;
                 }
-                _xrGrab = gameObject.AddComponent<XRGrabInteractable>();
+                _xrGrab = gameObject.AddComponent<GrabInteractable>();
                 // Held where the hand took it, not snapped to the item's origin.
                 _xrGrab.useDynamicAttach = true;
             }
+            if (_xrGrab is GrabInteractable own) own.Owner = this;
             ApplyAnchorToXrGrab();
             _xrGrab.selectEntered.AddListener(OnGrabbed);
             _xrGrab.selectExited.AddListener(OnReleased);
