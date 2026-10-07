@@ -26,7 +26,8 @@ namespace Lotec.StarterKit {
 
         /// <summary>
         /// Whether the player's input moves the rig. Turn it off for a cutscene: the game can then
-        /// place the head with <see cref="PlaceHead"/> without the player fighting it.
+        /// place the head with <see cref="PlaceHead"/> without the player fighting it. Turning it back
+        /// on stands a flat body under the head.
         /// </summary>
         public bool ControlEnabled {
             get => _controlEnabled;
