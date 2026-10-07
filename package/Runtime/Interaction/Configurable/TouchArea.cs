@@ -73,7 +73,7 @@ namespace Lotec.StarterKit {
         /// </summary>
         public int Touch(Interactable item, Grabber grabber) {
             if (_interactable == null || item == null) return 0;
-            Interactor interactor = grabber != null ? grabber.GetComponent<Interactor>() : null;
+            Interactor interactor = grabber != null ? grabber.InteractorHolding(item) : null;
             GameObject actor = interactor != null ? interactor.gameObject : grabber != null ? grabber.gameObject : null;
             int ran = RunTouchEntries(_interactable, new InteractionContext(_interactable, actor, item, _interactable, interactor));
             if (grabber != null && item is ConfigurableInteractable tool) {

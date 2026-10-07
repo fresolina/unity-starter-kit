@@ -63,7 +63,7 @@ namespace Lotec.StarterKit.Tests {
             _candle = new GameObject("Candle");
             _item = _candle.AddComponent<ConfigurableInteractable>();
             // As a VR hand takes it; the flat hold needs a rig.
-            _grabber.HoldInHand(_item, null);
+            _grabber.HoldInHand(_item, null, Handedness.Right);
         }
 
         [TearDown]
@@ -140,7 +140,7 @@ namespace Lotec.StarterKit.Tests {
         public void DroppingAnItemLetsGoOfThatOneWithBothHandsFull() {
             var other = new GameObject("Key").AddComponent<Interactable>();
             try {
-                _grabber.HoldInHand(other, null);
+                _grabber.HoldInHand(other, null, Handedness.Left);
                 Assert.That(_grabber.Held, Is.SameAs(other), "The item taken last counts as held.");
 
                 Assert.That(_grabber.Drop(_item), Is.SameAs(_item));

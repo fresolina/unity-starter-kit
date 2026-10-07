@@ -19,6 +19,9 @@ specific. Code written that way works in every mode and with any VR rig.
 - **Cutscenes**: turn the rig's `ControlEnabled` off, then put the eyes where they should be with
   `PlaceHead` or `MoveHeadTo`. A VR rig follows only position and heading, as the player's own head
   decides the rest. The sample's `Sleep` is a complete cutscene.
+- **How a rig picks what the player interacts with**: it aims (`TryGetAimRay`, the screen centre),
+  or it `InteractsByReach` and gives each hand's `TryGetReachPoint`, around which the hand's
+  `Interactor` takes the nearest object (VR). A rig of a game's own picks one of the two.
 - **Pausing input without touching the rig**, as the settings menu does:
   `GameplayInput.Block(owner)` and `Unblock(owner)`, each owner for itself.
 - **Level geometry built in code**: call `XrTeleportSurfaces.Refresh()` afterwards. VR teleport
@@ -100,7 +103,10 @@ public class Grab : Interaction {
 
 - **Held or in the world** is availability: the interactor asks both the aimed object and the held
   item. `IsHeld(who)` says which role an object is in.
-- **Depending on what is held**: `who.Grabber.TryGetHeld(out Flame flame)` works whether the item
+- **One interactor per VR hand.** An interaction runs with the interactor of the hand that acted:
+  its `Held` is that hand's item, its `Aimed` what that hand is near. Ask `who.Held` and
+  `who.TryGetHeld`, not the grabber, whose `Held` is only the item taken last.
+- **Depending on what is held**: `who.TryGetHeld(out Flame flame)` works whether the item
   is in front of the camera or in a VR hand.
 - **Offered before it works**: also implement `IExplainedInteraction.GetMissing`. The HUD then
   shows the action dimmed, and trying it shows what is missing as a message.

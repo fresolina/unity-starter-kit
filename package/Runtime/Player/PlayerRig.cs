@@ -42,9 +42,23 @@ namespace Lotec.StarterKit {
 
         /// <summary>
         /// A ray from where the player is pointing: the screen centre on desktop, the pointing hand
-        /// in VR. False in modes that select by tapping instead (point and click).
+        /// in VR. False in modes that select by tapping instead (point and click). The
+        /// <see cref="Interactor"/> aims with it unless the rig <see cref="InteractsByReach"/>.
         /// </summary>
         public abstract bool TryGetAimRay(out Ray ray);
+
+        /// <summary>
+        /// Whether the player interacts with what is within reach of a hand rather than with what
+        /// they aim at: VR, where hands do not act at a distance. Each hand's
+        /// <see cref="Interactor"/> then takes the nearest object around <see cref="TryGetReachPoint"/>.
+        /// </summary>
+        public virtual bool InteractsByReach => false;
+
+        /// <summary>Where <paramref name="hand"/> reaches from, on a rig that <see cref="InteractsByReach"/>; false while it cannot reach (untracked, on a menu).</summary>
+        public virtual bool TryGetReachPoint(Handedness hand, out Vector3 point) {
+            point = default;
+            return false;
+        }
 
         /// <summary>Stands the player on <paramref name="feetPosition"/>, facing <paramref name="yaw"/> degrees.</summary>
         public abstract void Teleport(Vector3 feetPosition, float yaw);

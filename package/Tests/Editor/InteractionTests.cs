@@ -120,7 +120,7 @@ namespace Lotec.StarterKit.Tests {
                 InteractionEntry light = item.AddEntry(new InteractionEntry("Light candle"));
                 InteractionEntry read = item.AddEntry(new InteractionEntry("Read label") { Button = InteractionButton.Other });
                 // As a VR hand takes it; the flat hold needs a rig.
-                _grabber.HoldInHand(item, null);
+                _grabber.HoldInHand(item, null, Handedness.Right);
                 _interactor.Refresh();
 
                 Assert.That(_interactor.Available, Is.EqualTo(new IInteraction[] { light, read }));

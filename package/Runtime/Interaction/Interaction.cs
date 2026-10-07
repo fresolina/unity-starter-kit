@@ -86,7 +86,7 @@ namespace Lotec.StarterKit {
         /// <see cref="IsHeld"/> condition.
         /// </summary>
         protected bool IsHeld(Interactor interactor) =>
-            interactor != null && interactor.Grabber != null && interactor.Grabber.Held == Interactable;
+            interactor != null && interactor.Held == Interactable;
 
         /// <summary>"PickUpItem" to "Pick up item".</summary>
         public static string ToWords(string name) => SettingsText.Nicify(name);

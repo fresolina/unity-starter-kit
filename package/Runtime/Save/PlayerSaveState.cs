@@ -71,7 +71,7 @@ namespace Lotec.StarterKit {
         }
 
         void LetGo(string slot) {
-            if (_grabber != null && _grabber.IsHolding) _grabber.Drop();
+            if (_grabber != null) _grabber.DropAll();
         }
     }
 }

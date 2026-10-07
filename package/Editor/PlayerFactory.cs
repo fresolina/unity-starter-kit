@@ -45,6 +45,10 @@ namespace Lotec.StarterKit.Editor {
             var interactor = root.AddComponent<Interactor>();
             root.AddComponent<InteractorInput>();
             root.AddComponent<Grabber>();
+            // The right hand's interactor is on the root, and the flat screen's; VR's left hand has its own.
+            GameObject leftHand = Child("Left Hand Interactor", root.transform);
+            SetField(leftHand.AddComponent<Interactor>(), "_hand", (int)Handedness.Left);
+            leftHand.AddComponent<InteractorInput>();
             root.AddComponent<ScreenFader>();
             // Saved games keep where the player stands and what they hold. The rigs move, not the
             // root, and the switcher decides which rig is on.
@@ -55,7 +59,8 @@ namespace Lotec.StarterKit.Editor {
 
             GameObject flat = CreateFlatRig(root.transform, interactor);
             GameObject vr = CreateVrRig(root.transform);
-            CreateHud(root.transform, interactor);
+            GameObject hud = CreateHud(root.transform, interactor);
+            SetField(hud.GetComponent<PlayerHud>(), "_leftHand", leftHand.GetComponent<Interactor>());
             CreateSettingsMenu(root.transform);
             EnsureEventSystem();
 

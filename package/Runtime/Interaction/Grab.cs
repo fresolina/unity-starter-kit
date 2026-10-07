@@ -96,7 +96,7 @@ namespace Lotec.StarterKit {
 
         void OnGrabbed(SelectEnterEventArgs args) {
             Grabber grabber = GrabberOf(args.interactorObject);
-            if (grabber != null) grabber.HoldInHand(Interactable, _xrGrab);
+            if (grabber != null) grabber.HoldInHand(Interactable, _xrGrab, grabber.HandOf(args.interactorObject.transform));
         }
 
         void OnReleased(SelectExitEventArgs args) {

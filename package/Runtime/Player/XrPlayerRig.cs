@@ -26,12 +26,16 @@ namespace Lotec.StarterKit {
         Transform _rightHand;
         [SerializeField, Tooltip("Parent of items the flat-screen Grab puts in hand. Defaults to the pointing hand. Items grabbed with the grip button follow XRI's grab instead.")]
         Transform _holdAnchor;
+        [SerializeField, Tooltip("How far the controllers' rays reach for grabbing, in metres: enough for a standing player to take things off the floor. They reach further while a menu is open.")]
+        float _grabDistance = 1.5f;
+        [SerializeField, Tooltip("How far the rays reach while a menu is open, in metres.")]
+        float _menuDistance = 5f;
 
         XROrigin _xrOrigin;
         Camera _camera;
         XRRayInteractor _leftPointer;
         XRRayInteractor _rightPointer;
-        Interactor _interactor;
+        bool _onPanel;
 
         public XROrigin XrOrigin => _xrOrigin != null ? _xrOrigin : _xrOrigin = GetComponent<XROrigin>();
         public override Camera Camera => _camera != null ? _camera : _camera = XrOrigin.Camera;
@@ -63,15 +67,29 @@ namespace Lotec.StarterKit {
         }
 
         /// <summary>Whether the pointing hand's ray is on a menu, so a trigger press is a click, not an interaction.</summary>
-        public bool IsPointingAtUi {
-            get {
-                XRRayInteractor pointer = Pointer;
-                if (pointer == null || !pointer.isActiveAndEnabled) return false;
-                if (pointer.IsOverUIGameObject()) return true;
-                // A VR panel shown as a composition layer or texture (the settings menu).
-                return pointer.TryGetCurrent3DRaycastHit(out RaycastHit hit) && hit.collider != null
-                    && hit.collider.TryGetComponent(out VrPanelSurface surface) && surface.Interactive;
-            }
+        public bool IsPointingAtUi => IsOnUi(Pointer);
+
+        /// <summary>Whether <paramref name="hand"/>'s ray is on a menu, so its trigger clicks it rather than acting on what the hand is near.</summary>
+        public bool IsPointingAtUiWith(Handedness hand) => IsOnUi(hand == Handedness.Left ? _leftPointer : _rightPointer);
+
+        static bool IsOnUi(XRRayInteractor pointer) {
+            if (pointer == null || !pointer.isActiveAndEnabled) return false;
+            if (pointer.IsOverUIGameObject()) return true;
+            // A VR panel shown as a composition layer or texture (the settings menu).
+            return pointer.TryGetCurrent3DRaycastHit(out RaycastHit hit) && hit.collider != null
+                && hit.collider.TryGetComponent(out VrPanelSurface surface) && surface.Interactive;
+        }
+
+        /// <summary>The tracked controller of <paramref name="hand"/>, or null.</summary>
+        public Transform HandTransform(Handedness hand) => hand == Handedness.Left ? _leftHand : _rightHand;
+
+        /// <summary>
+        /// While a menu is shown the rays reach the menu distance, not just the grab
+        /// distance; called by the <see cref="VrPanelSurface"/> that holds them.
+        /// </summary>
+        internal void SetRaysOnPanel(bool onPanel) {
+            _onPanel = onPanel;
+            SyncRayLength();
         }
 
         /// <summary>The left controller's pointing ray, if it has one.</summary>
@@ -99,25 +117,43 @@ namespace Lotec.StarterKit {
             XrControllerDefaults.Apply(_rightHand, left: false, Head);
             _leftPointer = PointerOf(_leftHand);
             _rightPointer = PointerOf(_rightHand);
-            _interactor = GetComponentInParent<Interactor>(true);
-            SyncReach();
+            AddReachCursors();
+            SyncRayLength();
         }
 
-        // The Interactor's reach can change at run time.
-        void Update() => SyncReach();
+        // The distances can change in the Inspector at run time.
+        void Update() => SyncRayLength();
 
         /// <summary>
-        /// Keeps the pointer rays as long as the <see cref="Interactor"/>'s reach, so the line ends
-        /// where interacting ends and the grip cannot grab anything further away.
+        /// Keeps the rays as long as the grab distance, so the line ends where grabbing ends; the
+        /// rays only grab and press menus, as hands act on what they are near.
         /// </summary>
-        void SyncReach() {
-            if (_interactor == null) return;
-            float reach = _interactor.Reach;
-            if (_leftPointer != null && !Mathf.Approximately(_leftPointer.maxRaycastDistance, reach)) _leftPointer.maxRaycastDistance = reach;
-            if (_rightPointer != null && !Mathf.Approximately(_rightPointer.maxRaycastDistance, reach)) _rightPointer.maxRaycastDistance = reach;
+        void SyncRayLength() {
+            float length = _onPanel ? _menuDistance : _grabDistance;
+            if (_leftPointer != null && !Mathf.Approximately(_leftPointer.maxRaycastDistance, length)) _leftPointer.maxRaycastDistance = length;
+            if (_rightPointer != null && !Mathf.Approximately(_rightPointer.maxRaycastDistance, length)) _rightPointer.maxRaycastDistance = length;
+        }
+
+        /// <summary>A marker on what each hand's <see cref="Interactor"/> reaches, as there is no ray to show it.</summary>
+        void AddReachCursors() {
+            Transform player = PlayerPhysics.PlayerRoot(this);
+            if (player == null) return;
+            foreach (Interactor interactor in player.GetComponentsInChildren<Interactor>(true)) {
+                Transform hand = HandTransform(interactor.Hand);
+                if (hand != null && !hand.TryGetComponent(out XrReachCursor _)) hand.gameObject.AddComponent<XrReachCursor>().Init(interactor, Head);
+            }
         }
 
         public override bool Supports(PlayerMode mode) => mode == PlayerMode.VR;
+
+        public override bool InteractsByReach => true;
+
+        /// <summary>The hand's controller, unless it is untracked or its ray is on a menu.</summary>
+        public override bool TryGetReachPoint(Handedness hand, out Vector3 point) {
+            Transform controller = HandTransform(hand);
+            point = controller != null ? controller.position : default;
+            return ControlEnabled && IsUsable(controller) && !IsPointingAtUiWith(hand);
+        }
 
         /// <summary>Along the pointing hand's ray, or from the head (gaze) when no hand is tracked.</summary>
         public override bool TryGetAimRay(out Ray ray) {

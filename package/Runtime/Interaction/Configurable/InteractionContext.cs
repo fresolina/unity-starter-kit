@@ -39,9 +39,7 @@ namespace Lotec.StarterKit {
         /// <summary>The context for the player's interactor evaluating <paramref name="self"/>'s entries.</summary>
         public static InteractionContext ForPlayer(Interactor interactor, Interactable self) {
             if (interactor == null) return new InteractionContext(self, null);
-            Grabber grabber = interactor.Grabber;
-            return new InteractionContext(self, interactor.gameObject, grabber != null ? grabber.Held : null,
-                interactor.Aimed, interactor);
+            return new InteractionContext(self, interactor.gameObject, interactor.Held, interactor.Aimed, interactor);
         }
 
         /// <summary>The context for anything else acting on <paramref name="self"/>, which is then also what it aims at.</summary>

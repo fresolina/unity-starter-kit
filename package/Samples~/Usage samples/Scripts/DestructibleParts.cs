@@ -32,10 +32,10 @@ namespace Lotec.StarterKit.Samples {
 
         protected override void Apply(Destructible target, in InteractionContext context) {
             Grabber grabber = context.Grabber;
-            if (grabber == null || !grabber.TryGetHeld(out Explosive explosive)) return;
+            if (grabber == null || context.Held == null || !context.Held.TryGetComponent(out Explosive explosive)) return;
 
             Pose pose = ChargePose(target, context);
-            grabber.Drop();
+            grabber.Drop(context.Held);
             if (explosive.TryGetComponent(out Rigidbody body)) body.isKinematic = true;
             explosive.transform.SetParent(target.transform, true);
             explosive.transform.SetPositionAndRotation(pose.position, pose.rotation);

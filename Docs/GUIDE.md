@@ -34,6 +34,7 @@ Player              rig switching, interacting, holding, screen fade, saving
       Camera
       Hold Anchor   where held items sit on flat screens
   VR Rig            XR Origin, controllers, locomotion, Teleport Area
+  Left Hand Interactor  the left VR hand's interacting; the root's is the right hand's
   HUD
   Settings Menu     with Save and Load in the sample's prefab
 ```
@@ -89,11 +90,14 @@ an interactive object becomes ground the player can teleport onto; walls are in 
 steep to land on. On **Xr Teleport Surfaces** (VR Rig > Teleport Area): which *Layers* count, and
 *Max Slope* (30°). Put a collider on *Ignore Raycast* to keep it out.
 
-**Controls**: each controller points with a ray (blue over something grabbable, a white dot on
-menus and items), the trigger acts on what the ray points at or presses menu buttons, A uses the
-item in hand, the grip grabs and throws. The left stick walks, the right stick turns; pushing the
-right stick forward aims a teleport arc, letting go jumps, pulling back cancels. Players pick
-teleport or walking, and snap or smooth turning, in the VR settings.
+**Controls**: hands do not act at a distance. Each hand acts on the object it is near, marked
+with a small dot: its trigger runs that object's action, A (right) or X (left) uses the item in
+that hand, B or Y runs an *Other* action. The grip grabs and throws; a short ray (blue over
+something grabbable) also grabs from up to 1.5 m, so a standing player can take things off the
+floor, and presses menu buttons. The left stick walks, the right stick turns; pushing the right
+stick forward aims a teleport arc, letting go jumps, pulling back cancels. Players pick teleport
+or walking, and snap or smooth turning, in the VR settings. An item held on a flat screen is let
+go when the player switches to VR.
 
 To tune it:
 
@@ -105,8 +109,11 @@ To tune it:
   flying, gravity or the blink duration (*Delay Time* on the Teleportation Provider).
 - The **Teleport Interactor** (under the right controller): arc speed and colours.
 - **Xr Pointer Cursor** (each controller): *Angular Radius* and *Color* of the pointer dot.
-- How far the rays reach follows *Reach* on the Player's **Interactor** (3 m), so the ray ends
-  where interacting ends.
+- **Xr Player Rig** (VR Rig): *Grab Distance*, how far the rays grab (1.5 m), and *Menu
+  Distance*, how far they reach while the menu is open (5 m).
+- **Interactor** (the Player root for the right hand, *Left Hand Interactor* for the left): *Hand
+  Reach*, how near the hand an object must be to be acted on (0.15 m, to its surface). The
+  dot that marks it is the **Xr Reach Cursor** added to each controller at start.
 
 VR can be tried in the Editor without a headset by forcing the mode from code (see the scripting
 guide); the head then sits at a fixed 1.6 m, which is enough to check UI placement.
@@ -136,7 +143,8 @@ action, and short message cards (from *Show message* actions, for instance). On 
 
 ### In VR
 
-The HUD floats ahead of the player and follows the head once it turns away. On the Player Hud:
+The HUD floats ahead of the player and follows the head once it turns away, with a card per
+hand: the left hand's on the left, the right hand's on the right. On the Player Hud:
 *Vr Width*, *Vr Distance* and *Vr Height* place it, *Vr Follow Angle* is how far the head may turn
 before it follows, *Vr Ui Scale* how much larger than on screen it is drawn (1.6 keeps text
 readable), and *Vr Resolution* sharpens or softens it.
@@ -248,10 +256,13 @@ Each button does one kind of thing, so a key keeps its meaning wherever the play
 
 | Button | Keyboard | Gamepad | VR | Runs |
 | --- | --- | --- | --- | --- |
-| **Interact** | E, left click | West | trigger | an action on what the player aims at: pick up, open, read |
-| **Use** | R | RB | A | an action of the held item: light the candle in hand, unlock with the key |
-| **Drop** | Q | North | B | letting go of the held item |
-| **Other** | F | LB | left X | an action set to Other, or a second one whose button is taken |
+| **Interact** | E, left click | West | that hand's trigger | an action on what the player aims at (in VR: what the hand is near): pick up, open, read |
+| **Use** | R | RB | A, X | an action of the held item (in VR: the item in that hand): light the candle, unlock with the key |
+| **Drop** | Q | North | the grip | letting go of the held item |
+| **Other** | F | LB | B, Y | an action set to Other, or a second one whose button is taken |
+
+In VR each hand has its own target, held item and buttons: the right hand's trigger, A and B, the
+left hand's trigger, X and Y.
 
 With *Auto*, an action takes its button from where it is offered: Interact on the object the
 player aims at, Use on the held item. An entry on an item that works both lying down and in hand
@@ -263,8 +274,11 @@ Set *Button* only to move an action off its usual button. A pickable note with a
 offers Read and Pick up, both on Interact; Read comes first, as entries come before components,
 so Pick up lands on Other. Set Read to *Other* and Pick up keeps E.
 
-Change the keys, or add a binding, on the Player's **Interactor Input**: each binding is an input
-and the button it presses, and a second binding for a button takes that button's second action.
+Change the keys, or add a binding, on the Player's **Interactor Input** (the *Left Hand
+Interactor* has its own, for the left VR hand): each binding is an input and the button it
+presses, and a second binding for a button takes that button's second action. Both list both
+controllers' buttons; each keeps its own hand's at start, and only the right hand's takes the
+keyboard, mouse and gamepad.
 On the **Interactor**: *Reach* (3 m, from the eyes to the nearest surface), and which *Layers* and
 triggers can be aimed at.
 

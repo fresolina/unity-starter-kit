@@ -36,11 +36,11 @@ namespace Lotec.StarterKit {
             new(InteractionButton.Interact, InputActionFactory.Button("Interact", "<Keyboard>/e", "<Mouse>/leftButton", "<Gamepad>/buttonWest",
                 InputActionFactory.RightHand + "/{TriggerButton}", InputActionFactory.LeftHand + "/{TriggerButton}")),
             new(InteractionButton.Other, InputActionFactory.Button("Other", "<Keyboard>/f", "<Gamepad>/leftShoulder",
-                InputActionFactory.LeftHand + "/{PrimaryButton}")),
+                InputActionFactory.RightHand + "/{SecondaryButton}", InputActionFactory.LeftHand + "/{SecondaryButton}")),
             new(InteractionButton.Use, InputActionFactory.Button("Use", "<Keyboard>/r", "<Gamepad>/rightShoulder",
-                InputActionFactory.RightHand + "/{PrimaryButton}")),
-            new(InteractionButton.Drop, InputActionFactory.Button("Drop", "<Keyboard>/q", "<Gamepad>/buttonNorth",
-                InputActionFactory.RightHand + "/{SecondaryButton}")),
+                InputActionFactory.RightHand + "/{PrimaryButton}", InputActionFactory.LeftHand + "/{PrimaryButton}")),
+            // VR has none: the grip lets go.
+            new(InteractionButton.Drop, InputActionFactory.Button("Drop", "<Keyboard>/q", "<Gamepad>/buttonNorth")),
         };
 
         readonly List<InteractionButton> _bindingButtons = new();
@@ -52,6 +52,30 @@ namespace Lotec.StarterKit {
 
         void Awake() {
             if (_interactor == null) _interactor = GetComponent<Interactor>();
+            KeepOwnHand();
+        }
+
+        /// <summary>
+        /// Switches off, on the embedded actions, the bindings that belong to the other hand's
+        /// interactor: the other VR controller's, and on the left hand's also the keyboard, mouse and
+        /// gamepad, which drive the right hand's (the flat screen's). Each hand's trigger then acts for
+        /// that hand alone, and both can be pressed together. An action from the game's own asset is
+        /// left as it is.
+        /// </summary>
+        internal void KeepOwnHand() {
+            if (_interactor == null) return;
+            bool left = _interactor.Hand == Handedness.Left;
+            foreach (Binding binding in _bindings) {
+                InputAction action = binding.Input.action;
+                if (action == null || binding.Input.reference != null) continue;
+                for (int i = 0; i < action.bindings.Count; i++) {
+                    string path = action.bindings[i].path;
+                    if (string.IsNullOrEmpty(path) || action.bindings[i].isComposite) continue;
+                    // The right controller, keyboard, mouse and gamepad all belong to the right hand.
+                    bool leftBinding = path.Contains("{LeftHand}");
+                    if (leftBinding != left) action.ApplyBindingOverride(i, string.Empty);
+                }
+            }
         }
 
         void OnEnable() {
@@ -156,8 +180,9 @@ namespace Lotec.StarterKit {
         /// </summary>
         static string XrButtonLabel(string path) {
             bool left = path.Contains("{LeftHand}");
-            if (path.EndsWith("{TriggerButton}") || path.EndsWith("{Trigger}")) return "Trigger";
-            if (path.EndsWith("{GripButton}") || path.EndsWith("{Grip}")) return "Grip";
+            // Each hand has a trigger and a grip; the face buttons have letters of their own.
+            if (path.EndsWith("{TriggerButton}") || path.EndsWith("{Trigger}")) return left ? "L Trigger" : "R Trigger";
+            if (path.EndsWith("{GripButton}") || path.EndsWith("{Grip}")) return left ? "L Grip" : "R Grip";
             if (path.EndsWith("{PrimaryButton}")) return left ? "X" : "A";
             if (path.EndsWith("{SecondaryButton}")) return left ? "Y" : "B";
             return null;

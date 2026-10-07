@@ -21,9 +21,12 @@ namespace Lotec.StarterKit {
     public class PlayerHud : MonoBehaviour {
         public const string ThemeResource = "Lotec.StarterKit/StarterKitTheme";
 
-        [SerializeField] Interactor _interactor;
+        [SerializeField, Tooltip("The right hand's interactor, the only one on flat screens. Defaults to the one in the scene.")]
+        Interactor _interactor;
         [SerializeField, Tooltip("Supplies key labels. Optional.")]
         InteractorInput _input;
+        [SerializeField, Tooltip("The left VR hand's interactor, shown in a card of its own left of the right hand's. Defaults to the one beside the right hand's.")]
+        Interactor _leftHand;
         [SerializeField, Tooltip("Skin for this HUD. Empty follows UiTheme.Current.")]
         UiTheme _theme;
         [SerializeField] bool _showCrosshair = true;
@@ -64,10 +67,22 @@ namespace Lotec.StarterKit {
             public float Until;
         }
 
-        readonly List<ActionRow> _rows = new();
-        // Per row: the binding that runs its action (int.MaxValue for none) and the action's index.
-        readonly List<(int Binding, int Index)> _rowOrder = new();
-        readonly List<ActionRow> _buttons = new();
+        /// <summary>One hand's card: its target's name and description, and its actions.</summary>
+        sealed class Prompt {
+            public Interactor Interactor;
+            public InteractorInput Input;
+            public VisualElement Root;
+            public Label Name;
+            public Label Description;
+            public VisualElement Actions;
+            public VisualElement ButtonRow;
+            public readonly List<ActionRow> Rows = new();
+            // Per row: the binding that runs its action (int.MaxValue for none) and the action's index.
+            public readonly List<(int Binding, int Index)> Order = new();
+            public readonly List<ActionRow> Buttons = new();
+        }
+
+        readonly List<Prompt> _prompts = new();
         readonly List<MessageView> _messages = new();
         readonly StringBuilder _classes = new();
         UIDocument _document;
@@ -77,11 +92,6 @@ namespace Lotec.StarterKit {
 
         VisualElement _root;
         VisualElement _crosshair;
-        VisualElement _prompt;
-        Label _targetName;
-        Label _description;
-        VisualElement _actions;
-        VisualElement _buttonRow;
         VisualElement _messageStack;
 
         // VR: the panel renders into a texture shown in front of the player.
@@ -89,8 +99,9 @@ namespace Lotec.StarterKit {
         bool _vrFollowing;
 
         void Awake() {
-            if (_interactor == null) _interactor = FindAnyObjectByType<Interactor>();
+            if (_interactor == null) _interactor = FindHand(null, Handedness.Right);
             if (_input == null && _interactor != null) _input = _interactor.GetComponent<InteractorInput>();
+            if (_leftHand == null && _interactor != null) _leftHand = FindHand(PlayerPhysics.PlayerRoot(_interactor), Handedness.Left);
             _document = GetComponent<UIDocument>();
             // The HUD changes its panel per mode, so it works on a copy of any assigned settings asset.
             _panelSettings = _document.panelSettings != null ? Instantiate(_document.panelSettings) : CreatePanelSettings();
@@ -99,8 +110,17 @@ namespace Lotec.StarterKit {
             Build();
         }
 
+        /// <summary>The interactor of <paramref name="hand"/>, under <paramref name="player"/> or anywhere.</summary>
+        static Interactor FindHand(Transform player, Handedness hand) {
+            Interactor[] found = player != null ? player.GetComponentsInChildren<Interactor>(true) : FindObjectsByType<Interactor>();
+            foreach (Interactor interactor in found) {
+                if (interactor.Hand == hand) return interactor;
+            }
+            return null;
+        }
+
         void OnEnable() {
-            if (_interactor != null) _interactor.Changed += OnInteractorChanged;
+            foreach (Prompt prompt in _prompts) prompt.Interactor.Changed += OnInteractorChanged;
             PlayerMessages.Shown += OnMessage;
             PlayerMessages.Cleared += ClearMessages;
             GameplayInput.BlockedChanged += OnBlockedChanged;
@@ -113,7 +133,7 @@ namespace Lotec.StarterKit {
         }
 
         void OnDisable() {
-            if (_interactor != null) _interactor.Changed -= OnInteractorChanged;
+            foreach (Prompt prompt in _prompts) prompt.Interactor.Changed -= OnInteractorChanged;
             PlayerMessages.Shown -= OnMessage;
             PlayerMessages.Cleared -= ClearMessages;
             GameplayInput.BlockedChanged -= OnBlockedChanged;
@@ -226,92 +246,98 @@ namespace Lotec.StarterKit {
         // Interaction prompt
 
         void Refresh() {
-            if (_interactor == null || _root == null) return;
-            IReadOnlyList<IInteraction> available = _interactor.Available;
-            Interactable target = _interactor.Aimed;
-            _crosshair.EnableInClassList(Hud + "__crosshair--target", target != null && available.Count > 0);
+            if (_root == null) return;
+            foreach (Prompt prompt in _prompts) Refresh(prompt);
+            if (_interactor != null) {
+                _crosshair.EnableInClassList(Hud + "__crosshair--target", _interactor.Aimed != null && _interactor.Available.Count > 0);
+            }
+        }
 
+        void Refresh(Prompt prompt) {
+            IReadOnlyList<IInteraction> available = prompt.Interactor.Available;
+            Interactable target = prompt.Interactor.Aimed;
             bool show = !GameplayInput.IsBlocked && (target != null || available.Count > 0);
-            ShowPrompt(show);
+            ShowPrompt(prompt.Root, show);
             if (!show) return;
 
-            _targetName.text = target != null ? target.DisplayName : string.Empty;
-            SetDisplayed(_targetName, target != null);
+            prompt.Name.text = target != null ? target.DisplayName : string.Empty;
+            SetDisplayed(prompt.Name, target != null);
             string description = target != null && _showDescription ? target.Description : null;
-            _description.text = description;
-            SetDisplayed(_description, !string.IsNullOrEmpty(description));
+            prompt.Description.text = description;
+            SetDisplayed(prompt.Description, !string.IsNullOrEmpty(description));
 
             bool tapToInteract = StarterKitSettings.CurrentMode == PlayerMode.PointAndClick;
-            SetDisplayed(_actions, !tapToInteract && available.Count > 0);
-            SetDisplayed(_buttonRow, tapToInteract && available.Count > 0);
-            _actions.EnableInClassList(Hud + "__actions--below-title", target != null);
-            if (tapToInteract) RefreshButtons(available);
-            else RefreshRows(available);
+            SetDisplayed(prompt.Actions, !tapToInteract && available.Count > 0);
+            SetDisplayed(prompt.ButtonRow, tapToInteract && available.Count > 0);
+            prompt.Actions.EnableInClassList(Hud + "__actions--below-title", target != null);
+            if (tapToInteract) RefreshButtons(prompt, available);
+            else RefreshRows(prompt, available);
         }
 
-        void ShowPrompt(bool show) {
-            bool displayed = _prompt.style.display == DisplayStyle.Flex;
+        static void ShowPrompt(VisualElement prompt, bool show) {
+            bool displayed = prompt.style.display == DisplayStyle.Flex;
             if (show == displayed) return;
-            SetDisplayed(_prompt, show);
-            if (show) FadeIn(_prompt, Hud + "__prompt" + Shown);
-            else _prompt.RemoveFromClassList(Hud + "__prompt" + Shown);
+            SetDisplayed(prompt, show);
+            if (show) FadeIn(prompt, Hud + "__prompt" + Shown);
+            else prompt.RemoveFromClassList(Hud + "__prompt" + Shown);
         }
 
-        void RefreshRows(IReadOnlyList<IInteraction> available) {
+        void RefreshRows(Prompt prompt, IReadOnlyList<IInteraction> available) {
             // In the order of the bindings, so each key keeps its place in the list; an action no
             // binding runs comes last, without a key.
-            _rowOrder.Clear();
+            InteractorInput input = prompt.Input;
+            prompt.Order.Clear();
             for (int i = 0; i < available.Count; i++) {
-                int binding = _input != null ? _input.BindingOf(i) : -1;
-                _rowOrder.Add((binding >= 0 ? binding : int.MaxValue, i));
+                int binding = input != null ? input.BindingOf(i) : -1;
+                prompt.Order.Add((binding >= 0 ? binding : int.MaxValue, i));
             }
-            _rowOrder.Sort();
+            prompt.Order.Sort();
 
-            while (_rows.Count < available.Count) _rows.Add(CreateRow());
-            for (int r = 0; r < _rows.Count; r++) {
-                ActionRow row = _rows[r];
+            while (prompt.Rows.Count < available.Count) prompt.Rows.Add(CreateRow(prompt));
+            for (int r = 0; r < prompt.Rows.Count; r++) {
+                ActionRow row = prompt.Rows[r];
                 bool used = r < available.Count;
                 SetDisplayed(row.Root, used);
                 if (!used) continue;
 
-                (int binding, int i) = _rowOrder[r];
-                string key = binding != int.MaxValue ? _input.GetBindingLabel(binding) : string.Empty;
+                (int binding, int i) = prompt.Order[r];
+                string key = binding != int.MaxValue ? input.GetBindingLabel(binding) : string.Empty;
                 row.Key.text = key;
                 SetDisplayed(row.Key, !string.IsNullOrEmpty(key));
                 row.Label.text = available[i].DisplayName;
-                bool blocked = IsBlocked(available[i]);
+                bool blocked = IsBlocked(prompt, available[i]);
                 row.Root.EnableInClassList(Hud + "__action--blocked", blocked);
             }
         }
 
-        void RefreshButtons(IReadOnlyList<IInteraction> available) {
-            while (_buttons.Count < available.Count) _buttons.Add(CreateButton(_buttons.Count));
-            for (int i = 0; i < _buttons.Count; i++) {
-                ActionRow button = _buttons[i];
+        void RefreshButtons(Prompt prompt, IReadOnlyList<IInteraction> available) {
+            while (prompt.Buttons.Count < available.Count) prompt.Buttons.Add(CreateButton(prompt, prompt.Buttons.Count));
+            for (int i = 0; i < prompt.Buttons.Count; i++) {
+                ActionRow button = prompt.Buttons[i];
                 bool used = i < available.Count;
                 SetDisplayed(button.Root, used);
                 if (!used) continue;
                 button.Button.text = available[i].DisplayName;
-                bool blocked = IsBlocked(available[i]);
+                bool blocked = IsBlocked(prompt, available[i]);
                 button.Button.EnableInClassList(Hud + "__button--blocked", blocked);
             }
         }
 
         // The hint itself is not shown here: it appears as a message once the player tries the action.
-        bool IsBlocked(IInteraction interaction) =>
-            interaction is IExplainedInteraction explained && explained.GetMissing(_interactor) != null;
+        static bool IsBlocked(Prompt prompt, IInteraction interaction) =>
+            interaction is IExplainedInteraction explained && explained.GetMissing(prompt.Interactor) != null;
 
-        ActionRow CreateRow() {
-            var row = new ActionRow { Root = Element(Hud + "__action", _actions) };
+        static ActionRow CreateRow(Prompt prompt) {
+            var row = new ActionRow { Root = Element(Hud + "__action", prompt.Actions) };
             row.Key = Text(Hud + "__key", row.Root);
             row.Label = Text(Hud + "__label", row.Root);
             return row;
         }
 
-        ActionRow CreateButton(int index) {
-            var button = new Button(() => _interactor.Interact(index));
+        static ActionRow CreateButton(Prompt prompt, int index) {
+            var button = new Button(() => prompt.Interactor.Interact(index));
             button.AddToClassList(Hud + "__button");
-            _buttonRow.Add(button);
+            prompt.ButtonRow.Add(button);
             return new ActionRow { Root = button, Button = button };
         }
 
@@ -374,14 +400,21 @@ namespace Lotec.StarterKit {
             _messageStack = Element(Hud + "__messages", _root);
             _crosshair = Element(Hud + "__crosshair", _root);
 
+            // A card per hand; in VR they stand side by side, the left hand's on the left.
             VisualElement anchor = Element(Hud + "__prompt-anchor", _root);
-            _prompt = Element(Hud + "__prompt", anchor);
-            _targetName = Text(Hud + "__name", _prompt);
-            _description = Text(Hud + "__description", _prompt);
-            _actions = Element(Hud + "__actions", _prompt);
-            _buttonRow = Element(Hud + "__buttons", _prompt);
-            _buttonRow.pickingMode = PickingMode.Ignore;
-            SetDisplayed(_prompt, false);
+            if (_leftHand != null && _leftHand != _interactor) _prompts.Add(CreatePrompt(anchor, _leftHand, _leftHand.GetComponent<InteractorInput>()));
+            if (_interactor != null) _prompts.Add(CreatePrompt(anchor, _interactor, _input));
+        }
+
+        static Prompt CreatePrompt(VisualElement anchor, Interactor interactor, InteractorInput input) {
+            var prompt = new Prompt { Interactor = interactor, Input = input, Root = Element(Hud + "__prompt", anchor) };
+            prompt.Name = Text(Hud + "__name", prompt.Root);
+            prompt.Description = Text(Hud + "__description", prompt.Root);
+            prompt.Actions = Element(Hud + "__actions", prompt.Root);
+            prompt.ButtonRow = Element(Hud + "__buttons", prompt.Root);
+            prompt.ButtonRow.pickingMode = PickingMode.Ignore;
+            SetDisplayed(prompt.Root, false);
+            return prompt;
         }
 
         void OnCurrentThemeChanged(UiTheme _) => ApplyTheme();

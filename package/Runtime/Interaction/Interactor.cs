@@ -4,22 +4,32 @@ using UnityEngine;
 
 namespace Lotec.StarterKit {
     /// <summary>
-    /// The player's side of interacting. Finds the <see cref="Interactable"/> the active rig points
-    /// at (screen centre on desktop, pointing hand in VR) or the one tapped in point and click, and
-    /// lists what can be done right now: the aimed object's interactions plus those of the held item,
-    /// each with the <see cref="InteractionButton"/> it goes on. <see cref="InteractorInput"/> runs
-    /// them by button, the HUD's tap buttons by index.
+    /// One of the player's hands at interacting. Finds its target: on a flat screen the
+    /// <see cref="Interactable"/> at the screen centre, or the one tapped in point and click; in VR,
+    /// where hands do not act at a distance, the one nearest the hand. Then lists what can be done
+    /// right now: the target's interactions plus those of the item in this hand, each with the
+    /// <see cref="InteractionButton"/> it goes on. <see cref="InteractorInput"/> runs them by button,
+    /// the HUD's tap buttons by index.
+    /// <para>
+    /// The player has one per VR hand. Flat screens use the right hand's, the only one with an aim
+    /// ray, and it holds the flat screen's held item.
+    /// </para>
     /// </summary>
     public class Interactor : MonoBehaviour {
         [SerializeField, Tooltip("Supplies the active rig. Defaults to the one in the scene.")]
         PlayerRigSwitcher _rigs;
-        [SerializeField, Tooltip("Optional; held items add their interactions, and Drop.")]
+        [SerializeField, Tooltip("Optional; held items add their interactions, and Drop. Defaults to the player's.")]
         Grabber _grabber;
+        [SerializeField, Tooltip("The VR hand this is. Flat screens use the right hand's.")]
+        Handedness _hand = Handedness.Right;
         [SerializeField, Tooltip("How far from the eyes the player can interact, in metres.")]
         float _reach = 3f;
+        [SerializeField, Tooltip("In VR, how far from the hand an object can be, in metres, measured to its surface.")]
+        float _handReach = 0.15f;
         [SerializeField] LayerMask _layers = ~0;
         [SerializeField] QueryTriggerInteraction _triggers = QueryTriggerInteraction.Collide;
 
+        static readonly Collider[] s_nearby = new Collider[32];
         readonly List<IInteraction> _available = new();
         readonly List<InteractionButton> _buttons = new();
         readonly List<IInteraction> _previous = new();
@@ -29,10 +39,13 @@ namespace Lotec.StarterKit {
         Vector3 _aimPoint;
         Transform _playerRoot;
 
-        /// <summary>What the player points at or selected; null when nothing.</summary>
+        /// <summary>What this hand targets: what the player points at, selected, or (VR) reaches; null when nothing.</summary>
         public Interactable Aimed => _aimed;
-        /// <summary>Where the aim ray hit the aimed object.</summary>
+        /// <summary>Where on the target: the aim ray's hit, or (VR) the point of its surface nearest the hand.</summary>
         public Vector3 AimPoint => _aimPoint;
+        public Handedness Hand => _hand;
+        /// <summary>The item in this hand, whose interactions this interactor offers.</summary>
+        public Interactable Held => _grabber != null ? _grabber.HeldIn(_hand) : null;
         /// <summary>What can be done now: the aimed object first, then the held item.</summary>
         public IReadOnlyList<IInteraction> Available => _available;
         /// <summary>
@@ -44,6 +57,15 @@ namespace Lotec.StarterKit {
         public Grabber Grabber => _grabber;
         public PlayerRig Rig => _rigs != null ? _rigs.ActiveRig : null;
         public float Reach { get => _reach; set => _reach = Mathf.Max(0f, value); }
+        public float HandReach { get => _handReach; set => _handReach = Mathf.Max(0f, value); }
+
+        /// <summary>Whether the item in this hand has a <typeparamref name="T"/>, such as a lit flame.</summary>
+        public bool TryGetHeld<T>(out T component) {
+            Interactable held = Held;
+            if (held != null && held.TryGetComponent(out component)) return true;
+            component = default;
+            return false;
+        }
 
         /// <summary>Raised when the aimed object or the list of available interactions changed.</summary>
         public event Action<Interactor> Changed;
@@ -53,7 +75,7 @@ namespace Lotec.StarterKit {
         void Awake() {
             _playerRoot = PlayerPhysics.PlayerRoot(this);
             if (_rigs == null) _rigs = PlayerRigSwitcher.For(this);
-            if (_grabber == null) _grabber = GetComponent<Grabber>();
+            if (_grabber == null) _grabber = GetComponentInParent<Grabber>();
         }
 
         void Update() => Refresh();
@@ -101,7 +123,7 @@ namespace Lotec.StarterKit {
             _available.Clear();
             _buttons.Clear();
 
-            Interactable held = _grabber != null ? _grabber.Held : null;
+            Interactable held = Held;
             if (aimed != null && aimed != held) Collect(aimed, InteractionButton.Interact);
             if (held != null) Collect(held, InteractionButton.Use);
             if (_grabber != null && _grabber.DropInteraction.IsAvailable(this)) Add(_grabber.DropInteraction, InteractionButton.Drop);
@@ -127,14 +149,16 @@ namespace Lotec.StarterKit {
         Interactable FindAimed() {
             PlayerRig rig = Rig;
             if (rig == null || !rig.ControlEnabled) return null;
-            // On a VR menu the trigger clicks the menu, so nothing in the world is aimed at.
-            if (rig is XrPlayerRig xr && xr.IsPointingAtUi) return null;
+            if (rig.InteractsByReach) {
+                _selected = null;
+                return rig.TryGetReachPoint(_hand, out Vector3 hand) ? Nearest(hand) : null;
+            }
+            // Flat screens aim and select with one hand.
+            if (_hand != Handedness.Right) return null;
 
             if (rig.TryGetAimRay(out Ray ray)) {
                 _selected = null;
-                // A VR hand holds its item outside the player, right where the aim ray starts.
-                Interactable held = _grabber != null ? _grabber.Held : null;
-                if (PlayerPhysics.Raycast(ray, out RaycastHit hit, _reach, _layers, _triggers, _playerRoot, held != null ? held.transform : null)) {
+                if (PlayerPhysics.Raycast(ray, out RaycastHit hit, _reach, _layers, _triggers, _playerRoot)) {
                     _aimPoint = hit.point;
                     return hit.collider.GetComponentInParent<Interactable>();
                 }
@@ -144,6 +168,28 @@ namespace Lotec.StarterKit {
             if (_selected != null && (!_selected.isActiveAndEnabled || !IsInReach(_selected))) _selected = null;
             if (_selected != null) _aimPoint = _selected.transform.position;
             return _selected;
+        }
+
+        /// <summary>The interactable whose surface is nearest <paramref name="hand"/>, within hand reach; not the player, nor an item in either hand.</summary>
+        Interactable Nearest(Vector3 hand) {
+            int count = Physics.OverlapSphereNonAlloc(hand, _handReach, s_nearby, _layers & Physics.DefaultRaycastLayers, _triggers);
+            Interactable best = null;
+            float bestDistance = float.MaxValue;
+            for (int i = 0; i < count; i++) {
+                Collider collider = s_nearby[i];
+                if (_playerRoot != null && collider.transform.IsChildOf(_playerRoot)) continue;
+                Interactable interactable = collider.GetComponentInParent<Interactable>();
+                if (interactable == null || (_grabber != null && _grabber.Holds(interactable))) continue;
+                Vector3 closest = collider is MeshCollider { convex: false }
+                    ? collider.ClosestPointOnBounds(hand)
+                    : collider.ClosestPoint(hand);
+                float distance = (closest - hand).sqrMagnitude;
+                if (distance >= bestDistance) continue;
+                bestDistance = distance;
+                best = interactable;
+                _aimPoint = closest;
+            }
+            return best;
         }
 
         // The buttons too: an interaction may ask for another button while it stays listed.
