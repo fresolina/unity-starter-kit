@@ -25,15 +25,32 @@ namespace Lotec.StarterKit.Samples {
 
         /// <summary>
         /// A charge on the intact model's solid surface nearest <paramref name="at"/> (where the
-        /// player aimed or held it), a little out from it towards <paramref name="from"/> (the
-        /// player) and facing into it.
+        /// player aimed or held it), on the face towards <paramref name="from"/> (the player): lying
+        /// flat on it, a little out, facing into it and upright.
         /// </summary>
         public Pose SurfacePose(Vector3 at, Vector3 from) {
             GameObject source = _intact != null ? _intact : gameObject;
             if (!PlayerPhysics.TryClosestPoint(source, at, out Vector3 best)) best = transform.position;
-            Vector3 outward = from - best;
-            outward = outward.sqrMagnitude > 1e-6f ? outward.normalized : -transform.forward;
-            return new Pose(best + outward * 0.08f, Quaternion.LookRotation(-outward));
+            Vector3 towards = from - best;
+            towards = towards.sqrMagnitude > 1e-6f ? towards.normalized : -transform.forward;
+            Vector3 normal = FaceNormal(source, best, towards);
+            // Upright on a wall; on a floor or ceiling, along the target's forward.
+            Vector3 up = Mathf.Abs(Vector3.Dot(normal, Vector3.up)) < 0.95f ? Vector3.up : transform.forward;
+            return new Pose(best + normal * 0.08f, Quaternion.LookRotation(-normal, up));
+        }
+
+        /// <summary>The normal of the face of <paramref name="source"/>'s colliders at <paramref name="point"/> seen from <paramref name="towards"/>; that direction itself when no face is found.</summary>
+        static Vector3 FaceNormal(GameObject source, Vector3 point, Vector3 towards) {
+            var ray = new Ray(point + towards * 0.3f, -towards);
+            float nearest = float.MaxValue;
+            Vector3 normal = towards;
+            foreach (Collider collider in source.GetComponentsInChildren<Collider>()) {
+                if (!collider.enabled || collider.isTrigger || !collider.Raycast(ray, out RaycastHit hit, 0.6f)) continue;
+                if (hit.distance >= nearest) continue;
+                nearest = hit.distance;
+                normal = hit.normal;
+            }
+            return normal;
         }
 
         void Awake() {
