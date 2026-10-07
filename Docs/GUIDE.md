@@ -90,10 +90,10 @@ steep to land on. On **Xr Teleport Surfaces** (VR Rig > Teleport Area): which *L
 *Max Slope* (30°). Put a collider on *Ignore Raycast* to keep it out.
 
 **Controls**: each controller points with a ray (blue over something grabbable, a white dot on
-menus and items), the trigger runs the HUD's first action or presses menu buttons, the grip grabs
-and throws. The left stick walks, the right stick turns; pushing the right stick forward aims a
-teleport arc, letting go jumps, pulling back cancels. Players pick teleport or walking, and snap
-or smooth turning, in the VR settings.
+menus and items), the trigger acts on what the ray points at or presses menu buttons, A uses the
+item in hand, the grip grabs and throws. The left stick walks, the right stick turns; pushing the
+right stick forward aims a teleport arc, letting go jumps, pulling back cancels. Players pick
+teleport or walking, and snap or smooth turning, in the VR settings.
 
 To tune it:
 
@@ -198,6 +198,7 @@ Add a **Configurable Interactable** to the root and fill in its *Display Name* a
 (shown on the HUD). Then add **entries**, one per action the player can choose:
 
 - **Label**: the action's name on the HUD ("Open", "Light stove").
+- **Button**: which button runs it (see [Buttons](#buttons)). Leave it on *Auto*.
 - **Conditions**: when the entry exists at all (the stove is not lit yet).
 - **Requirements** and **Hint**: what it needs to work (a lit candle in hand). While a
   requirement is missing, an entry with a hint is shown dimmed, and choosing it shows the hint as
@@ -232,21 +233,43 @@ The sample adds parts for its components (see [Doors, locks and explosives](#doo
 A label that depends on state is two entries with opposite conditions: "Open" when closed,
 "Close" when open.
 
-Entries appear on the HUD in list order, which is also the key order: E, Q, R, F on the keyboard;
-gamepad West, North, RB, LB; in VR right trigger, A, B, left X. Change the keys on the Player's
-**Interactor Input**. On the **Interactor**: *Reach* (3 m, from the eyes to the nearest surface),
-and which *Layers* and triggers can be aimed at.
-
 Some behaviour is a component instead of entries, because it recurs on many objects or needs
 code: **Grab** (below), and in the sample the bed's **Sleep**, a cutscene that lays the player
-down at its *Lying Pose* and stands them up at its *Stand Pose*. Components appear on the HUD
-after the entries.
+down at its *Lying Pose* and stands them up at its *Stand Pose*. Components come after the
+entries, and have the same *Button* field.
+
+### Buttons
+
+Each button does one kind of thing, so a key keeps its meaning wherever the player is:
+
+| Button | Keyboard | Gamepad | VR | Runs |
+| --- | --- | --- | --- | --- |
+| **Interact** | E, left click | West | trigger | an action on what the player aims at: pick up, open, read |
+| **Use** | R | RB | A | an action of the held item: light the candle in hand, unlock with the key |
+| **Drop** | Q | North | B | letting go of the held item |
+| **Other** | F | LB | left X | an action set to Other, or a second one whose button is taken |
+
+With *Auto*, an action takes its button from where it is offered: Interact on the object the
+player aims at, Use on the held item. An entry on an item that works both lying down and in hand
+moves between the two. A second action that wants a button already taken goes on Other, and a
+third gets no key. The HUD lists the actions in the order of the bindings below (E, F, R, Q),
+each with its key.
+
+Set *Button* only to move an action off its usual button. A pickable note with a *Read* entry
+offers Read and Pick up, both on Interact; Read comes first, as entries come before components,
+so Pick up lands on Other. Set Read to *Other* and Pick up keeps E.
+
+Change the keys, or add a binding, on the Player's **Interactor Input**: each binding is an input
+and the button it presses, and a second binding for a button takes that button's second action.
+On the **Interactor**: *Reach* (3 m, from the eyes to the nearest surface), and which *Layers* and
+triggers can be aimed at.
 
 ### Items that can be picked up
 
-Add **Grab** and a **Rigidbody** to the root. On flat screens the player gets "Pick up" and then
-"Drop"; in VR they grip and let go. Turning the Grab component off makes an item unpickable (an
-armed charge does this).
+Add **Grab** and a **Rigidbody** to the root. On flat screens the player picks it up with Interact
+(E) and lets go with Drop (Q), and while it is held its own actions are on Use (R); in VR they
+grip and let go. Turning the Grab component off makes an item unpickable (an armed charge does
+this).
 
 **How it sits in the hand**: give it a child transform placed where the hand holds it, and assign
 it as Grab's *Grab Anchor*. Its blue (forward) axis points away from the hand, its green (up)
@@ -256,8 +279,8 @@ origin on flat screens, and where the hand took it in VR. To change the grip, mo
 anchor in the prefab.
 
 **Held or in the world** is a condition: an entry on a pickable item applies in both unless
-*Held item / This is held* says which. An entry on a held tool can act on what it is pointed at
-(the *aimed object* target).
+*Held item / This is held* says which. An entry on a held tool is on Use, and can act on what it
+is pointed at (the *aimed object* target).
 
 ### Put tool actions on the tool
 
@@ -265,7 +288,8 @@ The sample's cellar door can be opened with a key or blown open, and the door kn
 door has a **Lock** and a **Destructible**, and one *Open* entry that requires "not locked" with
 the hint "It's locked". The **key** carries *Unlock door* (when held, and aimed at a lock it
 fits), the **explosives** carry *Place explosives* (when held, and aimed at something intact and
-destructible). Any other door works with the same key and explosives, and a new tool never means
+destructible). With the key in hand at the door, E offers *Open* (dimmed, as it is locked) and R
+*Unlock door*. Any other door works with the same key and explosives, and a new tool never means
 editing doors.
 
 ### Doors, locks and explosives

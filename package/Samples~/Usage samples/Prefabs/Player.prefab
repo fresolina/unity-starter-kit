@@ -552,167 +552,175 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.InteractorInput
   _interactor: {fileID: 0}
-  _actions:
-  - m_UseReference: 0
-    m_Action:
-      m_Name: Interact 1
-      m_Type: 1
-      m_ExpectedControlType: 
-      m_Id: 40832e23-c7c6-4bc4-8803-dcef5179b4d8
-      m_Processors: 
-      m_Interactions: 
-      m_SingletonActionBindings:
-      - m_Name: 
-        m_Id: 797c8241-f837-4895-b817-586e8d0b9d79
-        m_Path: <Keyboard>/e
-        m_Interactions: 
+  _bindings:
+  - _button: 1
+    _input:
+      m_UseReference: 0
+      m_Action:
+        m_Name: Interact
+        m_Type: 1
+        m_ExpectedControlType: 
+        m_Id: 28710eda-7c66-4554-9b88-d3c09cef52ac
         m_Processors: 
-        m_Groups: 
-        m_Action: Interact 1
-        m_Flags: 0
-      - m_Name: 
-        m_Id: 4a4507b8-33dc-47b5-939f-922364978317
-        m_Path: <Mouse>/leftButton
         m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Interact 1
+        m_SingletonActionBindings:
+        - m_Name: 
+          m_Id: c864a415-bc06-4c7f-83e3-aab2d3909197
+          m_Path: <Keyboard>/e
+          m_Interactions: 
+          m_Processors: 
+          m_Groups: 
+          m_Action: Interact
+          m_Flags: 0
+        - m_Name: 
+          m_Id: 1c011471-b7d4-4798-91da-e3e8cee7d9fa
+          m_Path: <Mouse>/leftButton
+          m_Interactions: 
+          m_Processors: 
+          m_Groups: 
+          m_Action: Interact
+          m_Flags: 0
+        - m_Name: 
+          m_Id: 4f0c64c6-7773-4f65-aa1b-9db317400898
+          m_Path: <Gamepad>/buttonWest
+          m_Interactions: 
+          m_Processors: 
+          m_Groups: 
+          m_Action: Interact
+          m_Flags: 0
+        - m_Name: 
+          m_Id: 2d0b7178-110f-428e-a7f1-700964390031
+          m_Path: <XRController>{RightHand}/{TriggerButton}
+          m_Interactions: 
+          m_Processors: 
+          m_Groups: 
+          m_Action: Interact
+          m_Flags: 0
+        - m_Name: 
+          m_Id: 2402f1b9-799b-4279-9681-4d2ca20a3288
+          m_Path: <XRController>{LeftHand}/{TriggerButton}
+          m_Interactions: 
+          m_Processors: 
+          m_Groups: 
+          m_Action: Interact
+          m_Flags: 0
         m_Flags: 0
-      - m_Name: 
-        m_Id: e98e8908-58bb-49ab-9f14-1f750ca60b36
-        m_Path: <Gamepad>/buttonWest
+        m_Priority: 0
+      m_Reference: {fileID: 0}
+  - _button: 4
+    _input:
+      m_UseReference: 0
+      m_Action:
+        m_Name: Other
+        m_Type: 1
+        m_ExpectedControlType: 
+        m_Id: 1066faaf-d230-4133-8663-81f79acebc25
+        m_Processors: 
         m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Interact 1
+        m_SingletonActionBindings:
+        - m_Name: 
+          m_Id: 90a17489-7f54-4756-bdf0-00f3c3a920e4
+          m_Path: <Keyboard>/f
+          m_Interactions: 
+          m_Processors: 
+          m_Groups: 
+          m_Action: Other
+          m_Flags: 0
+        - m_Name: 
+          m_Id: 3bc9af08-e8ad-4ced-8534-a00ec8a894bc
+          m_Path: <Gamepad>/leftShoulder
+          m_Interactions: 
+          m_Processors: 
+          m_Groups: 
+          m_Action: Other
+          m_Flags: 0
+        - m_Name: 
+          m_Id: c312f034-5a2e-4e6a-90d6-3c1552593c6b
+          m_Path: <XRController>{LeftHand}/{PrimaryButton}
+          m_Interactions: 
+          m_Processors: 
+          m_Groups: 
+          m_Action: Other
+          m_Flags: 0
         m_Flags: 0
-      - m_Name: 
-        m_Id: e7302f1f-9254-4d7b-aebd-a15dc263da50
-        m_Path: <XRController>{RightHand}/{TriggerButton}
+        m_Priority: 0
+      m_Reference: {fileID: 0}
+  - _button: 2
+    _input:
+      m_UseReference: 0
+      m_Action:
+        m_Name: Use
+        m_Type: 1
+        m_ExpectedControlType: 
+        m_Id: 5771d8c2-cd7a-485e-a709-211e51c4545d
+        m_Processors: 
         m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Interact 1
+        m_SingletonActionBindings:
+        - m_Name: 
+          m_Id: 4b8e2a10-addf-40e2-a54a-8ca26861c573
+          m_Path: <Keyboard>/r
+          m_Interactions: 
+          m_Processors: 
+          m_Groups: 
+          m_Action: Use
+          m_Flags: 0
+        - m_Name: 
+          m_Id: 77b38251-3f77-4697-8316-4a1c0f95079b
+          m_Path: <Gamepad>/rightShoulder
+          m_Interactions: 
+          m_Processors: 
+          m_Groups: 
+          m_Action: Use
+          m_Flags: 0
+        - m_Name: 
+          m_Id: 51f61dc9-d114-47c0-bcfd-2d40a382ca81
+          m_Path: <XRController>{RightHand}/{PrimaryButton}
+          m_Interactions: 
+          m_Processors: 
+          m_Groups: 
+          m_Action: Use
+          m_Flags: 0
         m_Flags: 0
-      - m_Name: 
-        m_Id: 3e08c6ac-5821-4c35-9664-cfad9c1c6ba1
-        m_Path: <XRController>{LeftHand}/{TriggerButton}
+        m_Priority: 0
+      m_Reference: {fileID: 0}
+  - _button: 3
+    _input:
+      m_UseReference: 0
+      m_Action:
+        m_Name: Drop
+        m_Type: 1
+        m_ExpectedControlType: 
+        m_Id: 82e088fe-d219-4e45-bf1a-86ba518c66d7
+        m_Processors: 
         m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Interact 1
+        m_SingletonActionBindings:
+        - m_Name: 
+          m_Id: 025b771f-2f89-43e3-894c-85c5e00e5b19
+          m_Path: <Keyboard>/q
+          m_Interactions: 
+          m_Processors: 
+          m_Groups: 
+          m_Action: Drop
+          m_Flags: 0
+        - m_Name: 
+          m_Id: 6c347055-0b07-46d6-94e3-1b8270a26b3f
+          m_Path: <Gamepad>/buttonNorth
+          m_Interactions: 
+          m_Processors: 
+          m_Groups: 
+          m_Action: Drop
+          m_Flags: 0
+        - m_Name: 
+          m_Id: 11874965-f0be-4acf-87f5-6cf8a31ee32a
+          m_Path: <XRController>{RightHand}/{SecondaryButton}
+          m_Interactions: 
+          m_Processors: 
+          m_Groups: 
+          m_Action: Drop
+          m_Flags: 0
         m_Flags: 0
-      m_Flags: 0
-      m_Priority: 0
-    m_Reference: {fileID: 0}
-  - m_UseReference: 0
-    m_Action:
-      m_Name: Interact 2
-      m_Type: 1
-      m_ExpectedControlType: 
-      m_Id: 678a44ff-6335-43c2-8e7d-3333386e906f
-      m_Processors: 
-      m_Interactions: 
-      m_SingletonActionBindings:
-      - m_Name: 
-        m_Id: 40e87589-1053-4923-a735-c96f7c43fcae
-        m_Path: <Keyboard>/q
-        m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Interact 2
-        m_Flags: 0
-      - m_Name: 
-        m_Id: 7be78043-e3ed-41e0-a5e9-b42be06872cb
-        m_Path: <Gamepad>/buttonNorth
-        m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Interact 2
-        m_Flags: 0
-      - m_Name: 
-        m_Id: 2b458764-0466-4097-a9a4-77e16f40efc2
-        m_Path: <XRController>{RightHand}/{PrimaryButton}
-        m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Interact 2
-        m_Flags: 0
-      m_Flags: 0
-      m_Priority: 0
-    m_Reference: {fileID: 0}
-  - m_UseReference: 0
-    m_Action:
-      m_Name: Interact 3
-      m_Type: 1
-      m_ExpectedControlType: 
-      m_Id: 5f03766b-4562-4f12-aadb-996e78aba0de
-      m_Processors: 
-      m_Interactions: 
-      m_SingletonActionBindings:
-      - m_Name: 
-        m_Id: d9f3ea27-65d0-4ebc-9394-3a8c14e2e58b
-        m_Path: <Keyboard>/r
-        m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Interact 3
-        m_Flags: 0
-      - m_Name: 
-        m_Id: 2efdf68f-f293-4fa2-b3b6-bb0859c0dab4
-        m_Path: <Gamepad>/rightShoulder
-        m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Interact 3
-        m_Flags: 0
-      - m_Name: 
-        m_Id: be80e56e-c4df-4d30-adbb-94cf7b4d8ad3
-        m_Path: <XRController>{RightHand}/{SecondaryButton}
-        m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Interact 3
-        m_Flags: 0
-      m_Flags: 0
-      m_Priority: 0
-    m_Reference: {fileID: 0}
-  - m_UseReference: 0
-    m_Action:
-      m_Name: Interact 4
-      m_Type: 1
-      m_ExpectedControlType: 
-      m_Id: f86de0bd-85ee-4e27-92aa-f59462fbfe08
-      m_Processors: 
-      m_Interactions: 
-      m_SingletonActionBindings:
-      - m_Name: 
-        m_Id: 2d43160c-bcd6-4b68-9c29-80d26efdf960
-        m_Path: <Keyboard>/f
-        m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Interact 4
-        m_Flags: 0
-      - m_Name: 
-        m_Id: 32f3cebd-53e3-47c7-97b6-ece14f43cd98
-        m_Path: <Gamepad>/leftShoulder
-        m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Interact 4
-        m_Flags: 0
-      - m_Name: 
-        m_Id: 0bccafb8-9ef7-46a3-ba93-125899993b10
-        m_Path: <XRController>{LeftHand}/{PrimaryButton}
-        m_Interactions: 
-        m_Processors: 
-        m_Groups: 
-        m_Action: Interact 4
-        m_Flags: 0
-      m_Flags: 0
-      m_Priority: 0
-    m_Reference: {fileID: 0}
+        m_Priority: 0
+      m_Reference: {fileID: 0}
 --- !u!114 &1122957103249589230
 MonoBehaviour:
   m_ObjectHideFlags: 0

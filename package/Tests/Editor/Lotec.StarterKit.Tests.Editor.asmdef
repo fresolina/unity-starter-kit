@@ -5,6 +5,7 @@
         "Lotec.StarterKit",
         "Unity.InputSystem",
         "Unity.XR.CoreUtils",
+        "Unity.XR.Interaction.Toolkit",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

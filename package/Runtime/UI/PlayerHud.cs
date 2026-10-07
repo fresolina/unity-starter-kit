@@ -65,6 +65,8 @@ namespace Lotec.StarterKit {
         }
 
         readonly List<ActionRow> _rows = new();
+        // Per row: the binding that runs its action (int.MaxValue for none) and the action's index.
+        readonly List<(int Binding, int Index)> _rowOrder = new();
         readonly List<ActionRow> _buttons = new();
         readonly List<MessageView> _messages = new();
         readonly StringBuilder _classes = new();
@@ -256,15 +258,24 @@ namespace Lotec.StarterKit {
         }
 
         void RefreshRows(IReadOnlyList<IInteraction> available) {
-            int keyCount = _input != null ? _input.ActionCount : 0;
+            // In the order of the bindings, so each key keeps its place in the list; an action no
+            // binding runs comes last, without a key.
+            _rowOrder.Clear();
+            for (int i = 0; i < available.Count; i++) {
+                int binding = _input != null ? _input.BindingOf(i) : -1;
+                _rowOrder.Add((binding >= 0 ? binding : int.MaxValue, i));
+            }
+            _rowOrder.Sort();
+
             while (_rows.Count < available.Count) _rows.Add(CreateRow());
-            for (int i = 0; i < _rows.Count; i++) {
-                ActionRow row = _rows[i];
-                bool used = i < available.Count;
+            for (int r = 0; r < _rows.Count; r++) {
+                ActionRow row = _rows[r];
+                bool used = r < available.Count;
                 SetDisplayed(row.Root, used);
                 if (!used) continue;
 
-                string key = i < keyCount ? _input.GetBindingLabel(i) : string.Empty;
+                (int binding, int i) = _rowOrder[r];
+                string key = binding != int.MaxValue ? _input.GetBindingLabel(binding) : string.Empty;
                 row.Key.text = key;
                 SetDisplayed(row.Key, !string.IsNullOrEmpty(key));
                 row.Label.text = available[i].DisplayName;

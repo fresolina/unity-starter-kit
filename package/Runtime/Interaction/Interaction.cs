@@ -2,12 +2,41 @@ using UnityEngine;
 
 namespace Lotec.StarterKit {
     /// <summary>
+    /// Which of the player's buttons runs an interaction. Each button stands for one kind of action,
+    /// so a key keeps its meaning wherever the player is: <see cref="Interact"/> acts on what the
+    /// player aims at, <see cref="Use"/> uses the held item, <see cref="Drop"/> lets go of it.
+    /// <see cref="InteractorInput"/> binds them to keys, E, R, Q and F by default.
+    /// </summary>
+    /// <remarks>Saved by value; add new members at the end.</remarks>
+    public enum InteractionButton {
+        /// <summary>
+        /// By where the action is offered from: <see cref="Interact"/> on the aimed object,
+        /// <see cref="Use"/> on the held item. An entry on an item that works both lying down and
+        /// in hand moves between the two.
+        /// </summary>
+        Auto,
+        /// <summary>Acts on what the player aims at: pick up, open, read.</summary>
+        Interact,
+        /// <summary>Uses the held item: light the candle in hand, unlock the lock it is aimed at.</summary>
+        Use,
+        /// <summary>Lets go of the held item.</summary>
+        Drop,
+        /// <summary>Anything else: an action that asks for it, or one whose own button is taken.</summary>
+        Other,
+    }
+
+    /// <summary>
     /// Something the player can do: "Open door", "Light candle", "Drop". The interactor asks both
     /// the object pointed at and the held item, so whether an action makes sense held, lying in the
     /// world or both is up to <see cref="IsAvailable"/>.
     /// </summary>
     public interface IInteraction {
         string DisplayName { get; }
+        /// <summary>
+        /// The button that runs it; <see cref="InteractionButton.Auto"/> lets where it is offered from
+        /// decide.
+        /// </summary>
+        InteractionButton Button { get; }
         /// <summary>Whether the action can be offered now. Called every frame for listed targets; keep it cheap.</summary>
         bool IsAvailable(Interactor interactor);
         void Execute(Interactor interactor);
@@ -31,6 +60,8 @@ namespace Lotec.StarterKit {
     public abstract class Interaction : MonoBehaviour, IInteraction {
         [SerializeField, Tooltip("Shown to the player. Empty uses the class name.")]
         string _displayName;
+        [SerializeField, Tooltip("The button that runs it. Auto: Interact on the object the player aims at, Use on the held item.")]
+        InteractionButton _button;
 
         // Caches. NonSerialized: entering play mode restores private fields, a null string as "",
         // which would read as already cached.
@@ -40,6 +71,8 @@ namespace Lotec.StarterKit {
         public virtual string DisplayName => string.IsNullOrEmpty(_displayName)
             ? _defaultName ??= ToWords(GetType().Name)
             : _displayName;
+
+        public virtual InteractionButton Button => _button;
 
         /// <summary>The interactable this interaction belongs to.</summary>
         public Interactable Interactable => _interactable != null ? _interactable : _interactable = GetComponent<Interactable>();

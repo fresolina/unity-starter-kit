@@ -15,7 +15,8 @@ on the web and on phones, from one player prefab:
   dropdowns that only offer what the device can use; screen overlay on flat screens, a panel in
   front of the player in VR. Mouse, touch, gamepad and VR controllers.
 - **Interaction** — look at (or tap, or point at) an object and pick from what can be done with
-  it, including what the held item allows, with the right button shown for each action.
+  it, including what the held item allows. Each key does one kind of thing: E acts on what is
+  aimed at, R uses the held item, Q drops it; the HUD shows the key for each action.
 - **HUD** in UI Toolkit — what is aimed at and the button for each action, fading message cards,
   styled with USS; a floating panel in VR.
 - **Skins** — the HUD and menu share USS colour variables; a `UiTheme` restyles both, and Fantasy

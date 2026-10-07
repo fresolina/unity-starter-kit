@@ -80,6 +80,13 @@ There are two ways to make something interactive, and both appear on the HUD tog
 
 Entries are offered first, in list order, then the components; a disabled component is skipped.
 
+**Buttons.** Every interaction has a `Button`, an `InteractionButton`. On `Auto` the interactor
+puts it on Interact when the aimed object offers it and on Use when the held item does;
+`Interactor.Buttons` holds the result next to `Available`. Override `Button` in a class whose
+action always belongs on another button. A game's own controls (on-screen buttons, a radial menu)
+should place actions with `InteractorInput.Assign`, the rule the kit's keys follow: no button
+takes another button's action.
+
 ### Interaction classes
 
 ```csharp

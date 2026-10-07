@@ -145,6 +145,7 @@ namespace Lotec.StarterKit {
             public DropAction(Grabber grabber) => _grabber = grabber;
 
             public string DisplayName => _grabber._held != null ? $"Drop {_grabber._held.DisplayName}" : "Drop";
+            public InteractionButton Button => InteractionButton.Drop;
             public bool IsAvailable(Interactor interactor) => _grabber._held != null;
             public void Execute(Interactor interactor) => _grabber.Drop();
         }

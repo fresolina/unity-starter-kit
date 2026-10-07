@@ -6,8 +6,9 @@ namespace Lotec.StarterKit {
     /// <summary>
     /// The player's side of interacting. Finds the <see cref="Interactable"/> the active rig points
     /// at (screen centre on desktop, pointing hand in VR) or the one tapped in point and click, and
-    /// lists what can be done right now: the aimed object's interactions plus those of the held item.
-    /// <see cref="InteractorInput"/> and the HUD's buttons trigger them by index.
+    /// lists what can be done right now: the aimed object's interactions plus those of the held item,
+    /// each with the <see cref="InteractionButton"/> it goes on. <see cref="InteractorInput"/> runs
+    /// them by button, the HUD's tap buttons by index.
     /// </summary>
     public class Interactor : MonoBehaviour {
         [SerializeField, Tooltip("Supplies the active rig. Defaults to the one in the scene.")]
@@ -20,7 +21,9 @@ namespace Lotec.StarterKit {
         [SerializeField] QueryTriggerInteraction _triggers = QueryTriggerInteraction.Collide;
 
         readonly List<IInteraction> _available = new();
+        readonly List<InteractionButton> _buttons = new();
         readonly List<IInteraction> _previous = new();
+        readonly List<InteractionButton> _previousButtons = new();
         Interactable _aimed;
         Interactable _selected;
         Vector3 _aimPoint;
@@ -32,6 +35,12 @@ namespace Lotec.StarterKit {
         public Vector3 AimPoint => _aimPoint;
         /// <summary>What can be done now: the aimed object first, then the held item.</summary>
         public IReadOnlyList<IInteraction> Available => _available;
+        /// <summary>
+        /// The button each interaction in <see cref="Available"/> goes on, at the same index: the one it
+        /// asks for, or for <see cref="InteractionButton.Auto"/>, Interact on the aimed object and Use
+        /// on the held item. Never Auto.
+        /// </summary>
+        public IReadOnlyList<InteractionButton> Buttons => _buttons;
         public Grabber Grabber => _grabber;
         public PlayerRig Rig => _rigs != null ? _rigs.ActiveRig : null;
         public float Reach { get => _reach; set => _reach = Mathf.Max(0f, value); }
@@ -87,15 +96,33 @@ namespace Lotec.StarterKit {
             _aimed = aimed;
             _previous.Clear();
             _previous.AddRange(_available);
+            _previousButtons.Clear();
+            _previousButtons.AddRange(_buttons);
             _available.Clear();
+            _buttons.Clear();
 
             Interactable held = _grabber != null ? _grabber.Held : null;
-            if (aimed != null && aimed != held) aimed.GetAvailableInteractions(this, _available);
-            if (held != null) held.GetAvailableInteractions(this, _available);
-            if (_grabber != null && _grabber.DropInteraction.IsAvailable(this)) _available.Add(_grabber.DropInteraction);
+            if (aimed != null && aimed != held) Collect(aimed, InteractionButton.Interact);
+            if (held != null) Collect(held, InteractionButton.Use);
+            if (_grabber != null && _grabber.DropInteraction.IsAvailable(this)) Add(_grabber.DropInteraction, InteractionButton.Drop);
 
             if (aimedChanged || !SameInteractions()) Changed?.Invoke(this);
         }
+
+        /// <summary>Lists <paramref name="source"/>'s available interactions; those set to Auto go on <paramref name="auto"/>.</summary>
+        void Collect(Interactable source, InteractionButton auto) {
+            int start = _available.Count;
+            source.GetAvailableInteractions(this, _available);
+            for (int i = start; i < _available.Count; i++) _buttons.Add(ButtonOf(_available[i], auto));
+        }
+
+        void Add(IInteraction interaction, InteractionButton auto) {
+            _available.Add(interaction);
+            _buttons.Add(ButtonOf(interaction, auto));
+        }
+
+        static InteractionButton ButtonOf(IInteraction interaction, InteractionButton auto) =>
+            interaction.Button == InteractionButton.Auto ? auto : interaction.Button;
 
         Interactable FindAimed() {
             PlayerRig rig = Rig;
@@ -119,10 +146,11 @@ namespace Lotec.StarterKit {
             return _selected;
         }
 
+        // The buttons too: an interaction may ask for another button while it stays listed.
         bool SameInteractions() {
             if (_previous.Count != _available.Count) return false;
             for (int i = 0; i < _available.Count; i++) {
-                if (!ReferenceEquals(_previous[i], _available[i])) return false;
+                if (!ReferenceEquals(_previous[i], _available[i]) || _previousButtons[i] != _buttons[i]) return false;
             }
             return true;
         }

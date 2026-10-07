@@ -20,6 +20,8 @@ namespace Lotec.StarterKit {
     [Serializable]
     public class InteractionEntry : IExplainedInteraction {
         [SerializeField] string _label = "Use";
+        [SerializeField, Tooltip("The button that runs it. Auto: Interact on the object the player aims at, Use on the held item.")]
+        InteractionButton _button;
         [SerializeReference, TypePicker, Tooltip("All must hold for the entry to be offered at all.")]
         List<IInteractionCondition> _conditions = new();
         [SerializeReference, TypePicker, Tooltip("All must hold for the entry to run. A missing one shows the hint, if any.")]
@@ -38,6 +40,7 @@ namespace Lotec.StarterKit {
         public Interactable Owner { get; internal set; }
 
         public string Label { get => _label; set => _label = value; }
+        public InteractionButton Button { get => _button; set => _button = value; }
         public string Hint { get => _hint; set => _hint = value; }
         public List<IInteractionCondition> Conditions => _conditions;
         public List<IInteractionCondition> Requirements => _requirements;

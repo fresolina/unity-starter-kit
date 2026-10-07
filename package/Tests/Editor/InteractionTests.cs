@@ -104,5 +104,80 @@ namespace Lotec.StarterKit.Tests {
         public void DropIsOnlyAvailableWhileHolding() {
             Assert.That(_grabber.DropInteraction.IsAvailable(_interactor), Is.False);
         }
+
+        [Test]
+        public void WhereAnInteractionIsOfferedPicksItsButtonUnlessItAsks() {
+            Assert.That(_grab.Button, Is.EqualTo(InteractionButton.Auto));
+            Assert.That(new InteractionEntry("Read").Button, Is.EqualTo(InteractionButton.Auto));
+            Assert.That(_grabber.DropInteraction.Button, Is.EqualTo(InteractionButton.Drop));
+        }
+
+        [Test]
+        public void HeldItemsActionsGoOnUse() {
+            var candle = new GameObject("Held candle");
+            try {
+                var item = candle.AddComponent<ConfigurableInteractable>();
+                InteractionEntry light = item.AddEntry(new InteractionEntry("Light candle"));
+                InteractionEntry read = item.AddEntry(new InteractionEntry("Read label") { Button = InteractionButton.Other });
+                // As a VR hand takes it; the flat hold needs a rig.
+                _grabber.HoldInHand(item, null);
+                _interactor.Refresh();
+
+                Assert.That(_interactor.Available, Is.EqualTo(new IInteraction[] { light, read }));
+                Assert.That(_interactor.Buttons, Is.EqualTo(new[] { InteractionButton.Use, InteractionButton.Other }));
+            } finally {
+                Object.DestroyImmediate(candle);
+            }
+        }
+
+        static readonly InteractionButton[] DefaultBindings = {
+            InteractionButton.Interact, InteractionButton.Other, InteractionButton.Use, InteractionButton.Drop,
+        };
+
+        static int[] Assign(params InteractionButton[] actions) {
+            var result = new int[DefaultBindings.Length];
+            InteractorInput.Assign(actions, DefaultBindings, result);
+            return result;
+        }
+
+        [Test]
+        public void EachActionTakesItsOwnButton() {
+            // Aiming at the fireplace with a lit candle in hand: Light fire, Blow out candle, Drop.
+            Assert.That(Assign(InteractionButton.Interact, InteractionButton.Use, InteractionButton.Drop),
+                Is.EqualTo(new[] { 0, -1, 1, 2 }));
+        }
+
+        [Test]
+        public void ASecondActionGoesOnOtherAndNeverOnAnotherKindOfButton() {
+            // Three actions on the aimed object with empty hands: Use and Drop stay free.
+            Assert.That(Assign(InteractionButton.Interact, InteractionButton.Interact, InteractionButton.Interact),
+                Is.EqualTo(new[] { 0, 1, -1, -1 }));
+        }
+
+        [Test]
+        public void AnActionAskingForOtherGetsItBeforeOneLeftOver() {
+            // A note whose Read entry asks for Other, so Pick up after it keeps Interact.
+            Assert.That(Assign(InteractionButton.Other, InteractionButton.Interact, InteractionButton.Interact),
+                Is.EqualTo(new[] { 1, 0, -1, -1 }));
+        }
+
+        [Test]
+        public void ASecondBindingForAButtonTakesItsSecondAction() {
+            var result = new int[3];
+            InteractorInput.Assign(new[] { InteractionButton.Use, InteractionButton.Use },
+                new[] { InteractionButton.Use, InteractionButton.Use, InteractionButton.Other }, result);
+            Assert.That(result, Is.EqualTo(new[] { 0, 1, -1 }));
+        }
+
+        [Test]
+        public void DefaultKeysAreEInteractRUseQDropFOther() {
+            var input = _player.AddComponent<InteractorInput>();
+            var keys = new Dictionary<InteractionButton, string>();
+            foreach (InteractorInput.Binding binding in input.Bindings) keys.Add(binding.Button, binding.Input.action.bindings[0].path);
+            Assert.That(keys[InteractionButton.Interact], Is.EqualTo("<Keyboard>/e"));
+            Assert.That(keys[InteractionButton.Use], Is.EqualTo("<Keyboard>/r"));
+            Assert.That(keys[InteractionButton.Drop], Is.EqualTo("<Keyboard>/q"));
+            Assert.That(keys[InteractionButton.Other], Is.EqualTo("<Keyboard>/f"));
+        }
     }
 }
