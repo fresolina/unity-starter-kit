@@ -148,6 +148,10 @@ parts.
 - **Context**: `InteractionContext` carries `Self`, `Held`, `Aimed` and `Actor`, and the player's
   `Interactor` only when the player acts. `Interact(index, actor)` on a `ConfigurableInteractable`
   runs an entry for an NPC.
+- **Act on `context.Held`, not on the grabber's held item.** A `TouchArea` runs an entry for the
+  item that touched it, and with both VR hands full that need not be `Grabber.Held`. Read the item
+  from the context, and let go of it with `Grabber.Drop(context.Held)`; the kit's *Drop* and *Use
+  up* do.
 
 ### Setting up entries from code
 

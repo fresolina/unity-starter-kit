@@ -22,6 +22,8 @@ namespace Lotec.StarterKit {
         [SerializeField] string _label = "Use";
         [SerializeField, Tooltip("The button that runs it. Auto: Interact on the object the player aims at, Use on the held item.")]
         InteractionButton _button;
+        [SerializeField, Tooltip("Also runs, without a button, when a held item touches a Touch Area of this object, or when this item is held into one. For contact that cannot be an accident: a flame in the fire, a key in the keyhole.")]
+        bool _runOnTouch;
         [SerializeReference, TypePicker, Tooltip("All must hold for the entry to be offered at all.")]
         List<IInteractionCondition> _conditions = new();
         [SerializeReference, TypePicker, Tooltip("All must hold for the entry to run. A missing one shows the hint, if any.")]
@@ -41,6 +43,8 @@ namespace Lotec.StarterKit {
 
         public string Label { get => _label; set => _label = value; }
         public InteractionButton Button { get => _button; set => _button = value; }
+        /// <summary>Whether a <see cref="TouchArea"/> runs it when a held item touches one.</summary>
+        public bool RunOnTouch { get => _runOnTouch; set => _runOnTouch = value; }
         public string Hint { get => _hint; set => _hint = value; }
         public List<IInteractionCondition> Conditions => _conditions;
         public List<IInteractionCondition> Requirements => _requirements;
@@ -84,12 +88,13 @@ namespace Lotec.StarterKit {
 
         /// <summary>
         /// Runs the actions if conditions and requirements hold. When only a requirement is missing,
-        /// the player sees the hint instead. Returns whether the actions ran.
+        /// the player sees the hint instead, unless <paramref name="explain"/> is off (a touch, which
+        /// may be a brush in passing). Returns whether the actions ran.
         /// </summary>
-        public bool TryRun(in InteractionContext context) {
+        public bool TryRun(in InteractionContext context, bool explain = true) {
             if (!InteractionParts.AllMet(_conditions, context)) return false;
             if (!InteractionParts.AllMet(_requirements, context)) {
-                if (context.Interactor != null && !string.IsNullOrEmpty(_hint)) PlayerMessages.Show(_hint);
+                if (explain && context.Interactor != null && !string.IsNullOrEmpty(_hint)) PlayerMessages.Show(_hint);
                 return false;
             }
             InteractionParts.RunAll(_actions, context, Owner);

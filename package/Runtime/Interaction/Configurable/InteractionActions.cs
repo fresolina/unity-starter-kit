@@ -35,7 +35,7 @@ namespace Lotec.StarterKit {
     [Serializable, TypePickerMenu("Held item/Drop")]
     public class DropHeld : IInteractionAction {
         public void Run(in InteractionContext context) {
-            if (context.Grabber != null) context.Grabber.Drop();
+            if (context.Grabber != null) context.Grabber.Drop(context.Held);
         }
     }
 
@@ -44,7 +44,7 @@ namespace Lotec.StarterKit {
     public class UseUpHeld : IInteractionAction {
         public void Run(in InteractionContext context) {
             if (context.Grabber == null) return;
-            Interactable item = context.Grabber.Drop();
+            Interactable item = context.Grabber.Drop(context.Held);
             if (item != null) UnityEngine.Object.Destroy(item.gameObject);
         }
     }

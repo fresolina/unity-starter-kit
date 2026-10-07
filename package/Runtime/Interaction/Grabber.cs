@@ -24,6 +24,7 @@ namespace Lotec.StarterKit {
         Transform _heldParent;
         IInteraction _dropInteraction;
         readonly List<(Interactable Item, XRGrabInteractable Grab)> _inHands = new();
+        static readonly List<Grabber> s_active = new();
 
         /// <summary>What the player holds: the item in the hold anchor, or else the item taken last by a VR hand.</summary>
         public Interactable Held => _held != null ? _held : _inHands.Count > 0 ? _inHands[^1].Item : null;
@@ -38,10 +39,12 @@ namespace Lotec.StarterKit {
         }
 
         void OnEnable() {
+            s_active.Add(this);
             if (_rigs != null) _rigs.RigChanged += OnRigChanged;
         }
 
         void OnDisable() {
+            s_active.Remove(this);
             if (_rigs != null) _rigs.RigChanged -= OnRigChanged;
         }
 
@@ -110,9 +113,34 @@ namespace Lotec.StarterKit {
             if (_inHands.RemoveAll(entry => entry.Item == item) > 0) HeldChanged?.Invoke(Held);
         }
 
-        Interactable ReleaseLastFromHand() {
-            if (_inHands.Count == 0) return null;
-            (Interactable item, XRGrabInteractable grab) = _inHands[^1];
+        /// <summary>
+        /// Lets go of <paramref name="item"/> if this grabber holds it, in the hold anchor or in a VR
+        /// hand, and returns it; null otherwise. With two hands full, this is the way to let go of
+        /// the one that is not <see cref="Held"/>.
+        /// </summary>
+        public Interactable Drop(Interactable item) {
+            if (item == null) return null;
+            if (item == _held) return Drop();
+            int index = _inHands.FindIndex(entry => entry.Item == item);
+            return index >= 0 ? ReleaseFromHandAt(index) : null;
+        }
+
+        /// <summary>Whether <paramref name="item"/> is in the hold anchor or in either VR hand.</summary>
+        public bool Holds(Interactable item) =>
+            item != null && (item == _held || _inHands.Exists(entry => entry.Item == item));
+
+        /// <summary>The active grabber holding <paramref name="item"/>, or null when nobody does.</summary>
+        public static Grabber HolderOf(Interactable item) {
+            foreach (Grabber grabber in s_active) {
+                if (grabber.Holds(item)) return grabber;
+            }
+            return null;
+        }
+
+        Interactable ReleaseLastFromHand() => _inHands.Count > 0 ? ReleaseFromHandAt(_inHands.Count - 1) : null;
+
+        Interactable ReleaseFromHandAt(int index) {
+            (Interactable item, XRGrabInteractable grab) = _inHands[index];
             // Ending the selection raises XRI's select-exit, which calls ReleaseFromHand.
             if (grab != null && grab.interactionManager != null && grab.isSelected) {
                 grab.interactionManager.CancelInteractableSelection((IXRSelectInteractable)grab);

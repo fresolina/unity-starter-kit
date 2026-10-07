@@ -236,6 +236,8 @@ MonoBehaviour:
   _description: Opens a lock it fits.
   _entries:
   - _label: Unlock door
+    _button: 0
+    _runOnTouch: 1
     _conditions:
     - rid: 8371307756798345489
     - rid: 8371307756798345490
@@ -284,6 +286,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
   _displayName: 
+  _button: 0
   _grabAnchor: {fileID: 8973614815249142189}
 --- !u!114 &7888110019704311845
 MonoBehaviour:

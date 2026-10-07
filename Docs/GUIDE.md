@@ -185,7 +185,9 @@ Cupboard Door     Door, Configurable Interactable                       (the roo
   Panel           Mesh Filter, Mesh Renderer, Box Collider
 ```
 
-- Scripts, the Rigidbody and trigger volumes go on the root, at scale 1.
+- Scripts, the Rigidbody and trigger volumes go on the root, at scale 1. A
+  [touch area](#touch-in-vr) is the exception: it marks one spot on the object, so it is a child
+  of its own.
 - The mesh and its solid colliders go on the `Model` child, scaled as the mesh needs.
 - Never put scripts on the object with the Mesh Renderer and solid collider, prototype cubes
   included.
@@ -199,6 +201,8 @@ Add a **Configurable Interactable** to the root and fill in its *Display Name* a
 
 - **Label**: the action's name on the HUD ("Open", "Light stove").
 - **Button**: which button runs it (see [Buttons](#buttons)). Leave it on *Auto*.
+- **Run On Touch**: also runs, with no button, when a held item touches the object's touch area
+  in VR (see [Touch in VR](#touch-in-vr)).
 - **Conditions**: when the entry exists at all (the stove is not lit yet).
 - **Requirements** and **Hint**: what it needs to work (a lit candle in hand). While a
   requirement is missing, an entry with a hint is shown dimmed, and choosing it shows the hint as
@@ -264,6 +268,31 @@ and the button it presses, and a second binding for a button takes that button's
 On the **Interactor**: *Reach* (3 m, from the eyes to the nearest surface), and which *Layers* and
 triggers can be aimed at.
 
+### Touch in VR
+
+In VR the player expects to light a fire by holding the candle into it, not by pointing at the
+fire and pressing a button. For that, an object gets a **touch area**, and the entries that
+should happen on contact get **Run On Touch**:
+
+1. Add a child named *Touch Area* (or *Keyhole*, ...) with a **Box Collider** set to *Is
+   Trigger*, and a **Touch Area** component. Shape the box like the spot that counts: the fire bed
+   on top of the fireplace, not the whole fireplace.
+2. Tick **Run On Touch** on the entry, on the touched object ("Light fire") or on the held item
+   ("Unlock door" on the key). The same entry still runs from its button.
+
+When a held item enters the area, its touch entries and the object's run as if the player had
+aimed at the object and pressed the button: the item is the *held item*, the object the *aimed
+object*. Conditions and requirements still decide, so a cold candle does nothing, and a touch
+that does not work shows no hint.
+
+Use it where the contact itself shows what the player means: a flame in the fire, a key in the
+keyhole. Keep the area small where an accidental touch would matter, and leave actions that are
+drastic or cannot be undone on their button. Touch areas react in VR only; tick *Flat Screens* on
+one to let a held item touch it on a flat screen too, where it moves with the camera.
+
+The sample's fireplace and stove light from a burning candle, and every `DoorLocked` door has a
+*Keyhole* by its brass lock plate that the key unlocks.
+
 ### Items that can be picked up
 
 Add **Grab** and a **Rigidbody** to the root. On flat screens the player picks it up with Interact
@@ -308,7 +337,7 @@ Shared setup lives in prefabs, and instances only change what is their own. The 
 one thing per step:
 
 - `Door`: the Door component and its Open/Close entries.
-- `DoorLocked`: + a Lock.
+- `DoorLocked`: + a Lock, a brass lock plate, and the *Keyhole* touch area by it.
 - `DoorLockedDestructible`: + a Destructible and its rubble.
 
 On an instance, set its name, description and which Key its Lock takes. Change entries in the
