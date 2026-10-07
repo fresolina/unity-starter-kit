@@ -149,10 +149,13 @@ namespace Lotec.StarterKit {
                 if (rig == null) return;
                 _focusedLeft = Focus(rig.LeftPointer, ref _leftMask);
                 _focusedRight = Focus(rig.RightPointer, ref _rightMask);
+                // The rays are only as long as grabbing reaches; the panel may float further away.
+                rig.SetRaysOnPanel(true);
             } else {
                 if (_focusedLeft != null) _focusedLeft.raycastMask = _leftMask;
                 if (_focusedRight != null) _focusedRight.raycastMask = _rightMask;
                 _focusedLeft = _focusedRight = null;
+                if (rig != null) rig.SetRaysOnPanel(false);
             }
 
             XRRayInteractor Focus(XRRayInteractor ray, ref LayerMask saved) {

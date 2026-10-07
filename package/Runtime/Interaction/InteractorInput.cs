@@ -1,40 +1,89 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace Lotec.StarterKit {
     /// <summary>
-    /// Buttons for the <see cref="Interactor"/>: the first action triggers the first available
-    /// interaction, the second the second, and so on. The HUD shows each button's current binding
-    /// next to the interaction it triggers, for whichever device was used last.
+    /// Buttons for the <see cref="Interactor"/>. Each binding presses one <see cref="InteractionButton"/>
+    /// and runs the interaction on it: Interact (E) acts on what the player aims at, Use (R) uses the
+    /// held item, Drop (Q) lets go of it, and Other (F) takes the rest, such as an object's second
+    /// action. A key therefore means the same thing whatever else is on offer. The HUD shows each
+    /// binding's key next to the interaction it runs, for whichever device was used last.
     /// Point and click needs none of these: the HUD's buttons are tapped instead.
     /// </summary>
     public class InteractorInput : MonoBehaviour {
+        /// <summary>An input action and the interaction button it presses.</summary>
+        [Serializable]
+        public class Binding {
+            [SerializeField] InteractionButton _button;
+            [SerializeField] InputActionProperty _input;
+
+            public Binding() { }
+
+            public Binding(InteractionButton button, InputAction input) {
+                _button = button;
+                _input = new InputActionProperty(input);
+            }
+
+            public InteractionButton Button => _button;
+            public InputActionProperty Input => _input;
+        }
+
         [SerializeField] Interactor _interactor;
-        [SerializeField] InputActionProperty[] _actions = {
-            new(InputActionFactory.Button("Interact 1", "<Keyboard>/e", "<Mouse>/leftButton", "<Gamepad>/buttonWest",
+        [SerializeField, Tooltip("Each input and the button it presses. A second binding for the same button takes that button's second action. The HUD lists actions in this order.")]
+        Binding[] _bindings = {
+            new(InteractionButton.Interact, InputActionFactory.Button("Interact", "<Keyboard>/e", "<Mouse>/leftButton", "<Gamepad>/buttonWest",
                 InputActionFactory.RightHand + "/{TriggerButton}", InputActionFactory.LeftHand + "/{TriggerButton}")),
-            new(InputActionFactory.Button("Interact 2", "<Keyboard>/q", "<Gamepad>/buttonNorth",
-                InputActionFactory.RightHand + "/{PrimaryButton}")),
-            new(InputActionFactory.Button("Interact 3", "<Keyboard>/r", "<Gamepad>/rightShoulder",
-                InputActionFactory.RightHand + "/{SecondaryButton}")),
-            new(InputActionFactory.Button("Interact 4", "<Keyboard>/f", "<Gamepad>/leftShoulder",
-                InputActionFactory.LeftHand + "/{PrimaryButton}")),
+            new(InteractionButton.Other, InputActionFactory.Button("Other", "<Keyboard>/f", "<Gamepad>/leftShoulder",
+                InputActionFactory.RightHand + "/{SecondaryButton}", InputActionFactory.LeftHand + "/{SecondaryButton}")),
+            new(InteractionButton.Use, InputActionFactory.Button("Use", "<Keyboard>/r", "<Gamepad>/rightShoulder",
+                InputActionFactory.RightHand + "/{PrimaryButton}", InputActionFactory.LeftHand + "/{PrimaryButton}")),
+            // VR has none: the grip lets go.
+            new(InteractionButton.Drop, InputActionFactory.Button("Drop", "<Keyboard>/q", "<Gamepad>/buttonNorth")),
         };
 
+        readonly List<InteractionButton> _bindingButtons = new();
+        // Per binding, the index in the interactor's Available list of what it runs, or -1.
+        int[] _assigned = Array.Empty<int>();
         InputDevice _lastDevice;
 
-        public int ActionCount => _actions.Length;
+        public IReadOnlyList<Binding> Bindings => _bindings;
 
         void Awake() {
             if (_interactor == null) _interactor = GetComponent<Interactor>();
+            KeepOwnHand();
+        }
+
+        /// <summary>
+        /// Switches off, on the embedded actions, the bindings that belong to the other hand's
+        /// interactor: the other VR controller's, and on the left hand's also the keyboard, mouse and
+        /// gamepad, which drive the right hand's (the flat screen's). Each hand's trigger then acts for
+        /// that hand alone, and both can be pressed together. An action from the game's own asset is
+        /// left as it is.
+        /// </summary>
+        internal void KeepOwnHand() {
+            if (_interactor == null) return;
+            bool left = _interactor.Hand == Handedness.Left;
+            foreach (Binding binding in _bindings) {
+                InputAction action = binding.Input.action;
+                if (action == null || binding.Input.reference != null) continue;
+                for (int i = 0; i < action.bindings.Count; i++) {
+                    string path = action.bindings[i].path;
+                    if (string.IsNullOrEmpty(path) || action.bindings[i].isComposite) continue;
+                    // The right controller, keyboard, mouse and gamepad all belong to the right hand.
+                    bool leftBinding = path.Contains("{LeftHand}");
+                    if (leftBinding != left) action.ApplyBindingOverride(i, string.Empty);
+                }
+            }
         }
 
         void OnEnable() {
-            InputActionFactory.Enable(_actions);
+            foreach (Binding binding in _bindings) InputActionFactory.Enable(binding.Input);
         }
 
         void OnDisable() {
-            InputActionFactory.Disable(_actions);
+            foreach (Binding binding in _bindings) InputActionFactory.Disable(binding.Input);
         }
 
         void Update() {
@@ -42,33 +91,77 @@ namespace Lotec.StarterKit {
             PlayerRig rig = _interactor.Rig;
             if (rig == null || rig.Mode == PlayerMode.PointAndClick) return;
 
-            for (int i = 0; i < _actions.Length; i++) {
-                InputAction action = _actions[i].action;
+            for (int i = 0; i < _bindings.Length; i++) {
+                InputAction action = _bindings[i].Input.action;
                 if (action == null || !action.WasPressedThisFrame()) continue;
                 InputControl control = action.activeControl;
                 // A click that frees or grabs a free cursor is not an interaction.
                 if (control?.device is Mouse && Cursor.lockState != CursorLockMode.Locked) continue;
                 if (control != null) _lastDevice = control.device;
-                _interactor.Interact(i);
+                // Assigned afresh: an interaction run by an earlier binding this frame changes what is offered.
+                Assign();
+                if (_assigned[i] >= 0) _interactor.Interact(_assigned[i]);
             }
         }
 
         /// <summary>
-        /// The key or button that triggers interaction <paramref name="index"/>, on the device the
-        /// player used last ("E", "X", "Trigger"). Empty when there is none.
+        /// The binding that runs interaction <paramref name="index"/> of the interactor's
+        /// <see cref="Interactor.Available"/> now, or -1 when none does.
         /// </summary>
-        public string GetBindingLabel(int index) {
-            if (index < 0 || index >= _actions.Length || _actions[index].action == null) return string.Empty;
-            InputAction action = _actions[index].action;
+        public int BindingOf(int index) {
+            if (index < 0) return -1;
+            Assign();
+            return Array.IndexOf(_assigned, index);
+        }
+
+        void Assign() {
+            if (_assigned.Length != _bindings.Length) _assigned = new int[_bindings.Length];
+            _bindingButtons.Clear();
+            foreach (Binding binding in _bindings) _bindingButtons.Add(binding.Button);
+            Assign(_interactor != null ? _interactor.Buttons : Array.Empty<InteractionButton>(), _bindingButtons, _assigned);
+        }
+
+        /// <summary>
+        /// Which action each binding runs. In order, every action takes the first free binding of its
+        /// own button, and actions left without one take a free <see cref="InteractionButton.Other"/>
+        /// binding. No other button takes an action that is not its own, so with empty hands Use and
+        /// Drop stay free rather than taking a third action on the aimed object.
+        /// </summary>
+        /// <param name="actions">The button of each action on offer, in order (<see cref="Interactor.Buttons"/>).</param>
+        /// <param name="bindings">The button of each binding.</param>
+        /// <param name="result">Filled per binding with the index of the action it runs, or -1.</param>
+        public static void Assign(IReadOnlyList<InteractionButton> actions, IReadOnlyList<InteractionButton> bindings, int[] result) {
+            for (int b = 0; b < bindings.Count; b++) result[b] = -1;
+            for (int a = 0; a < actions.Count; a++) Take(a, actions[a], bindings, result);
+            for (int a = 0; a < actions.Count; a++) {
+                if (Array.IndexOf(result, a, 0, bindings.Count) < 0) Take(a, InteractionButton.Other, bindings, result);
+            }
+        }
+
+        static void Take(int action, InteractionButton button, IReadOnlyList<InteractionButton> bindings, int[] result) {
+            for (int b = 0; b < bindings.Count; b++) {
+                if (bindings[b] != button || result[b] >= 0) continue;
+                result[b] = action;
+                return;
+            }
+        }
+
+        /// <summary>
+        /// The key or button of binding <paramref name="binding"/> on the device the player used last
+        /// ("E", "X", "Trigger"). Empty when there is none.
+        /// </summary>
+        public string GetBindingLabel(int binding) {
+            if (binding < 0 || binding >= _bindings.Length || _bindings[binding].Input.action == null) return string.Empty;
+            InputAction action = _bindings[binding].Input.action;
             PlayerRig rig = _interactor != null ? _interactor.Rig : null;
             // In VR any controller binding; controllers differ, and no headset player uses the keyboard.
             bool vr = rig != null && rig.Mode == PlayerMode.VR;
             InputDevice device = vr ? null : PreferredDevice();
             for (int i = 0; i < action.bindings.Count; i++) {
-                InputBinding binding = action.bindings[i];
-                if (binding.isComposite || binding.isPartOfComposite) continue;
-                if (vr ? !IsXrBinding(binding) : device != null && !BindsTo(binding, device)) continue;
-                string label = vr ? XrButtonLabel(binding.effectivePath) : null;
+                InputBinding inputBinding = action.bindings[i];
+                if (inputBinding.isComposite || inputBinding.isPartOfComposite) continue;
+                if (vr ? !IsXrBinding(inputBinding) : device != null && !BindsTo(inputBinding, device)) continue;
+                string label = vr ? XrButtonLabel(inputBinding.effectivePath) : null;
                 if (string.IsNullOrEmpty(label)) label = action.GetBindingDisplayString(i, InputBinding.DisplayStringOptions.DontIncludeInteractions);
                 if (!string.IsNullOrEmpty(label)) return label;
             }
@@ -87,8 +180,9 @@ namespace Lotec.StarterKit {
         /// </summary>
         static string XrButtonLabel(string path) {
             bool left = path.Contains("{LeftHand}");
-            if (path.EndsWith("{TriggerButton}") || path.EndsWith("{Trigger}")) return "Trigger";
-            if (path.EndsWith("{GripButton}") || path.EndsWith("{Grip}")) return "Grip";
+            // Each hand has a trigger and a grip; the face buttons have letters of their own.
+            if (path.EndsWith("{TriggerButton}") || path.EndsWith("{Trigger}")) return left ? "L Trigger" : "R Trigger";
+            if (path.EndsWith("{GripButton}") || path.EndsWith("{Grip}")) return left ? "L Grip" : "R Grip";
             if (path.EndsWith("{PrimaryButton}")) return left ? "X" : "A";
             if (path.EndsWith("{SecondaryButton}")) return left ? "Y" : "B";
             return null;

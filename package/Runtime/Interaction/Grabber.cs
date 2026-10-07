@@ -7,10 +7,12 @@ namespace Lotec.StarterKit {
     /// <summary>
     /// What the player holds. On a flat screen one item at a time sits in the active rig's
     /// <see cref="PlayerRig.HoldAnchor"/> in front of the camera, put there by <see cref="Grab"/> and
-    /// let go with "Drop"; an item whose Grab has a grab anchor is held by that anchor. In VR the hands hold items through the XR Interaction Toolkit (grip on an
-    /// item with <see cref="Grab"/>), and the item taken last counts as held. While holding, the item's
-    /// interactions are offered by the <see cref="Interactor"/>, and other interactions can ask what
-    /// is held, such as a fireplace that needs a lit candle.
+    /// let go with "Drop"; an item whose Grab has a grab anchor is held by that anchor. It counts as
+    /// in the right hand, the flat screen's <see cref="Interactor"/>. In VR each hand holds its own
+    /// item through the XR Interaction Toolkit (grip on an item with <see cref="Grab"/>), and each
+    /// hand's interactor offers that item's interactions; an item held on a flat screen is let go
+    /// when the player switches to VR. Other interactions can ask what is held, such as a fireplace
+    /// that needs a lit candle.
     /// </summary>
     public class Grabber : MonoBehaviour {
         [SerializeField, Tooltip("Supplies the hold anchor. Defaults to the one in the scene.")]
@@ -23,10 +25,23 @@ namespace Lotec.StarterKit {
         bool _bodyWasKinematic;
         Transform _heldParent;
         IInteraction _dropInteraction;
-        readonly List<(Interactable Item, XRGrabInteractable Grab)> _inHands = new();
+        readonly List<(Interactable Item, XRGrabInteractable Grab, Handedness Hand)> _inHands = new();
+        static readonly List<Grabber> s_active = new();
 
-        /// <summary>What the player holds: the item in the hold anchor, or else the item taken last by a VR hand.</summary>
+        /// <summary>
+        /// The item in the hold anchor, or else the item taken last by a VR hand. With two hands,
+        /// ask <see cref="HeldIn"/> or the interactor of the hand instead.
+        /// </summary>
         public Interactable Held => _held != null ? _held : _inHands.Count > 0 ? _inHands[^1].Item : null;
+
+        /// <summary>What <paramref name="hand"/> holds: on a flat screen the item in the hold anchor counts as in the right hand.</summary>
+        public Interactable HeldIn(Handedness hand) {
+            if (_held != null && hand == Handedness.Right) return _held;
+            for (int i = _inHands.Count - 1; i >= 0; i--) {
+                if (_inHands[i].Hand == hand) return _inHands[i].Item;
+            }
+            return null;
+        }
         public bool IsHolding => Held != null;
         public IInteraction DropInteraction => _dropInteraction ??= new DropAction(this);
 
@@ -38,10 +53,12 @@ namespace Lotec.StarterKit {
         }
 
         void OnEnable() {
+            s_active.Add(this);
             if (_rigs != null) _rigs.RigChanged += OnRigChanged;
         }
 
         void OnDisable() {
+            s_active.Remove(this);
             if (_rigs != null) _rigs.RigChanged -= OnRigChanged;
         }
 
@@ -58,6 +75,8 @@ namespace Lotec.StarterKit {
             Transform anchor = CurrentAnchor();
             if (anchor == null) return false;
 
+            // Before noting where it was: an item stuck to something comes loose first.
+            if (item.TryGetComponent(out Grab grab)) grab.NotifyTaking();
             _held = item;
             _heldParent = item.transform.parent;
             _heldBody = item.GetComponent<Rigidbody>();
@@ -97,12 +116,26 @@ namespace Lotec.StarterKit {
             return item;
         }
 
+        /// <summary>Lets go of everything, in the hold anchor and in both hands.</summary>
+        public void DropAll() {
+            if (_held != null) Drop();
+            while (_inHands.Count > 0) ReleaseLastFromHand();
+        }
+
         /// <summary>A VR hand took <paramref name="item"/>; called by <see cref="Grab"/>.</summary>
-        internal void HoldInHand(Interactable item, XRGrabInteractable grab) {
+        internal void HoldInHand(Interactable item, XRGrabInteractable grab, Handedness hand) {
             if (item == null) return;
             _inHands.RemoveAll(entry => entry.Item == item);
-            _inHands.Add((item, grab));
+            _inHands.Add((item, grab, hand));
             HeldChanged?.Invoke(Held);
+        }
+
+        /// <summary>Which hand of the active VR rig <paramref name="part"/> (an XRI interactor) belongs to; right when it cannot tell.</summary>
+        internal Handedness HandOf(Transform part) {
+            var rig = _rigs != null ? _rigs.ActiveRig as XrPlayerRig : null;
+            return rig != null && rig.LeftHand != null && part != null && part.IsChildOf(rig.LeftHand)
+                ? Handedness.Left
+                : Handedness.Right;
         }
 
         /// <summary>A VR hand let go of <paramref name="item"/>; called by <see cref="Grab"/>.</summary>
@@ -110,9 +143,44 @@ namespace Lotec.StarterKit {
             if (_inHands.RemoveAll(entry => entry.Item == item) > 0) HeldChanged?.Invoke(Held);
         }
 
-        Interactable ReleaseLastFromHand() {
-            if (_inHands.Count == 0) return null;
-            (Interactable item, XRGrabInteractable grab) = _inHands[^1];
+        /// <summary>
+        /// Lets go of <paramref name="item"/> if this grabber holds it, in the hold anchor or in a VR
+        /// hand, and returns it; null otherwise. With two hands full, this is the way to let go of
+        /// the one that is not <see cref="Held"/>.
+        /// </summary>
+        public Interactable Drop(Interactable item) {
+            if (item == null) return null;
+            if (item == _held) return Drop();
+            int index = _inHands.FindIndex(entry => entry.Item == item);
+            return index >= 0 ? ReleaseFromHandAt(index) : null;
+        }
+
+        /// <summary>The interactor of the hand holding <paramref name="item"/>, or null when this grabber does not hold it.</summary>
+        public Interactor InteractorHolding(Interactable item) {
+            if (!Holds(item)) return null;
+            Handedness hand = item == _held ? Handedness.Right : _inHands.Find(entry => entry.Item == item).Hand;
+            foreach (Interactor interactor in GetComponentsInChildren<Interactor>()) {
+                if (interactor.Hand == hand) return interactor;
+            }
+            return null;
+        }
+
+        /// <summary>Whether <paramref name="item"/> is in the hold anchor or in either VR hand.</summary>
+        public bool Holds(Interactable item) =>
+            item != null && (item == _held || _inHands.Exists(entry => entry.Item == item));
+
+        /// <summary>The active grabber holding <paramref name="item"/>, or null when nobody does.</summary>
+        public static Grabber HolderOf(Interactable item) {
+            foreach (Grabber grabber in s_active) {
+                if (grabber.Holds(item)) return grabber;
+            }
+            return null;
+        }
+
+        Interactable ReleaseLastFromHand() => _inHands.Count > 0 ? ReleaseFromHandAt(_inHands.Count - 1) : null;
+
+        Interactable ReleaseFromHandAt(int index) {
+            (Interactable item, XRGrabInteractable grab, _) = _inHands[index];
             // Ending the selection raises XRI's select-exit, which calls ReleaseFromHand.
             if (grab != null && grab.interactionManager != null && grab.isSelected) {
                 grab.interactionManager.CancelInteractableSelection((IXRSelectInteractable)grab);
@@ -123,8 +191,10 @@ namespace Lotec.StarterKit {
 
         void OnRigChanged(PlayerRig rig) {
             if (_held == null) return;
+            // VR hands hold through XRI, so an item from the flat screen's hold anchor is let go.
             Transform anchor = CurrentAnchor();
-            if (anchor != null) AttachTo(anchor);
+            if ((rig != null && rig.Mode == PlayerMode.VR) || anchor == null) Drop();
+            else AttachTo(anchor);
         }
 
         void AttachTo(Transform anchor) {
@@ -145,7 +215,8 @@ namespace Lotec.StarterKit {
             public DropAction(Grabber grabber) => _grabber = grabber;
 
             public string DisplayName => _grabber._held != null ? $"Drop {_grabber._held.DisplayName}" : "Drop";
-            public bool IsAvailable(Interactor interactor) => _grabber._held != null;
+            public InteractionButton Button => InteractionButton.Drop;
+            public bool IsAvailable(Interactor interactor) => _grabber._held != null && interactor.Held == _grabber._held;
             public void Execute(Interactor interactor) => _grabber.Drop();
         }
     }

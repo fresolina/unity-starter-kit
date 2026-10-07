@@ -93,7 +93,7 @@ namespace Lotec.StarterKit {
 
         public static readonly EnumSetting<Handedness> DominantHand = SettingsRegistry.Register(
             new EnumSetting<Handedness>("starterkit.vr.dominantHand", "Pointing hand", VrCategory, Handedness.Right) {
-                Tooltip = "The hand that points at things and holds what you pick up.",
+                Tooltip = "The hand that points at menus.",
                 IsVisible = IsVr,
             });
 

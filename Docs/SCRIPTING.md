@@ -19,6 +19,11 @@ specific. Code written that way works in every mode and with any VR rig.
 - **Cutscenes**: turn the rig's `ControlEnabled` off, then put the eyes where they should be with
   `PlaceHead` or `MoveHeadTo`. A VR rig follows only position and heading, as the player's own head
   decides the rest. The sample's `Sleep` is a complete cutscene.
+- **How a rig picks what the player interacts with**: it aims (`TryGetAimRay`, the screen centre),
+  or it `InteractsByReach` and gives each hand's `TryGetReach`, a point and a radius around which
+  the hand's `Interactor` takes the nearest object (VR hands; in third person, in front of the
+  body). A rig of a game's own picks one of the two.
+- **First or third person**: `FlatPlayerRig.View`, changeable at any time.
 - **Pausing input without touching the rig**, as the settings menu does:
   `GameplayInput.Block(owner)` and `Unblock(owner)`, each owner for itself.
 - **Level geometry built in code**: call `XrTeleportSurfaces.Refresh()` afterwards. VR teleport
@@ -80,6 +85,13 @@ There are two ways to make something interactive, and both appear on the HUD tog
 
 Entries are offered first, in list order, then the components; a disabled component is skipped.
 
+**Buttons.** Every interaction has a `Button`, an `InteractionButton`. On `Auto` the interactor
+puts it on Interact when the aimed object offers it and on Use when the held item does;
+`Interactor.Buttons` holds the result next to `Available`. Override `Button` in a class whose
+action always belongs on another button. A game's own controls (on-screen buttons, a radial menu)
+should place actions with `InteractorInput.Assign`, the rule the kit's keys follow: no button
+takes another button's action.
+
 ### Interaction classes
 
 ```csharp
@@ -93,8 +105,14 @@ public class Grab : Interaction {
 
 - **Held or in the world** is availability: the interactor asks both the aimed object and the held
   item. `IsHeld(who)` says which role an object is in.
-- **Depending on what is held**: `who.Grabber.TryGetHeld(out Flame flame)` works whether the item
+- **One interactor per VR hand.** An interaction runs with the interactor of the hand that acted:
+  its `Held` is that hand's item, its `Aimed` what that hand is near. Ask `who.Held` and
+  `who.TryGetHeld`, not the grabber, whose `Held` is only the item taken last.
+- **Depending on what is held**: `who.TryGetHeld(out Flame flame)` works whether the item
   is in front of the camera or in a VR hand.
+- **An item that sticks to things** (the sample's charge on a door) comes loose in `Grab.Taking`,
+  raised before the item is taken on a flat screen or in VR: both note the item's parent and
+  whether it was kinematic, and put them back when it is let go.
 - **Offered before it works**: also implement `IExplainedInteraction.GetMissing`. The HUD then
   shows the action dimmed, and trying it shows what is missing as a message.
 
@@ -141,6 +159,10 @@ parts.
 - **Context**: `InteractionContext` carries `Self`, `Held`, `Aimed` and `Actor`, and the player's
   `Interactor` only when the player acts. `Interact(index, actor)` on a `ConfigurableInteractable`
   runs an entry for an NPC.
+- **Act on `context.Held`, not on the grabber's held item.** A `TouchArea` runs an entry for the
+  item that touched it, and with both VR hands full that need not be `Grabber.Held`. Read the item
+  from the context, and let go of it with `Grabber.Drop(context.Held)`; the kit's *Drop* and *Use
+  up* do.
 
 ### Setting up entries from code
 

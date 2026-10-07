@@ -29,11 +29,13 @@ The Player prefab holds both rigs, the HUD and the settings menu:
 
 ```
 Player              rig switching, interacting, holding, screen fade, saving
-  Flat Rig          desktop and point-and-click body
+  Flat Rig          desktop and point-and-click body, first or third person
+    Model           the body, seen in third person
     Head
       Camera
       Hold Anchor   where held items sit on flat screens
   VR Rig            XR Origin, controllers, locomotion, Teleport Area
+  Left Hand Interactor  the left VR hand's interacting; the root's is the right hand's
   HUD
   Settings Menu     with Save and Load in the sample's prefab
 ```
@@ -60,6 +62,23 @@ input actions asset.
 
 Mouse sensitivity, gamepad look speed, invert Y and field of view are player settings in the
 menu, not Inspector fields.
+
+### First or third person
+
+On **Flat Player Rig** (Flat Rig), *View* picks first person (the camera in the eyes) or third
+person (the camera behind the body). In third person:
+
+- The body's model shows: the *Body*, a `Model` child of the Flat Rig (a capsule in the sample).
+  Replace it with your character; it has no collider, as the Character Controller is the body.
+- *Third Person Offset* places the camera from the eyes (right, up, back), turning with the view;
+  it comes in when a wall is in the way, keeping *Camera Radius* from it.
+- There is no crosshair: on the desktop the player acts on the object nearest in front of the
+  body, within *Third Person Reach* (0.9 m), rather than on the screen centre. Point and click
+  still taps.
+- Cutscenes that place the eyes, such as the bed, are seen from the eyes.
+
+The sample has a *Camera view* setting in the Controls tab to switch while playing. A game would
+usually pick one on the rig instead.
 
 ### Point and click (web, mobile)
 
@@ -89,11 +108,15 @@ an interactive object becomes ground the player can teleport onto; walls are in 
 steep to land on. On **Xr Teleport Surfaces** (VR Rig > Teleport Area): which *Layers* count, and
 *Max Slope* (30°). Put a collider on *Ignore Raycast* to keep it out.
 
-**Controls**: each controller points with a ray (blue over something grabbable, a white dot on
-menus and items), the trigger runs the HUD's first action or presses menu buttons, the grip grabs
-and throws. The left stick walks, the right stick turns; pushing the right stick forward aims a
-teleport arc, letting go jumps, pulling back cancels. Players pick teleport or walking, and snap
-or smooth turning, in the VR settings.
+**Controls**: hands do not act at a distance. Each hand acts on the object it is near, marked
+with a small dot: its trigger runs that object's action, A (right) or X (left) uses the item in
+that hand, B or Y runs an *Other* action. The grip grabs and throws: what the hand touches
+first, and otherwise what a short ray (blue over something grabbable) points at, up to 1.5 m
+away, so a standing player can take things off the floor. The ray also presses menu buttons.
+The left stick walks, the right stick turns; pushing the right stick forward aims a teleport
+arc, letting go jumps, pulling back cancels. Players pick teleport or walking, and snap or smooth
+turning, in the VR settings. An item held on a flat screen is let go when the player switches to
+VR.
 
 To tune it:
 
@@ -105,8 +128,10 @@ To tune it:
   flying, gravity or the blink duration (*Delay Time* on the Teleportation Provider).
 - The **Teleport Interactor** (under the right controller): arc speed and colours.
 - **Xr Pointer Cursor** (each controller): *Angular Radius* and *Color* of the pointer dot.
-- How far the rays reach follows *Reach* on the Player's **Interactor** (3 m), so the ray ends
-  where interacting ends.
+- **Xr Player Rig** (VR Rig): *Grab Distance*, how far the rays grab (1.5 m), *Menu Distance*,
+  how far they reach while the menu is open (5 m), and *Hand Reach*, how near a hand an object
+  must be to be acted on (0.15 m, to its surface). The dot that marks it is the **Xr Reach
+  Cursor** added to each controller at start.
 
 VR can be tried in the Editor without a headset by forcing the mode from code (see the scripting
 guide); the head then sits at a fixed 1.6 m, which is enough to check UI placement.
@@ -136,7 +161,8 @@ action, and short message cards (from *Show message* actions, for instance). On 
 
 ### In VR
 
-The HUD floats ahead of the player and follows the head once it turns away. On the Player Hud:
+The HUD floats ahead of the player and follows the head once it turns away, with a card per
+hand: the left hand's on the left, the right hand's on the right. On the Player Hud:
 *Vr Width*, *Vr Distance* and *Vr Height* place it, *Vr Follow Angle* is how far the head may turn
 before it follows, *Vr Ui Scale* how much larger than on screen it is drawn (1.6 keeps text
 readable), and *Vr Resolution* sharpens or softens it.
@@ -185,7 +211,9 @@ Cupboard Door     Door, Configurable Interactable                       (the roo
   Panel           Mesh Filter, Mesh Renderer, Box Collider
 ```
 
-- Scripts, the Rigidbody and trigger volumes go on the root, at scale 1.
+- Scripts, the Rigidbody and trigger volumes go on the root, at scale 1. A
+  [touch area](#touch-in-vr) is the exception: it marks one spot on the object, so it is a child
+  of its own.
 - The mesh and its solid colliders go on the `Model` child, scaled as the mesh needs.
 - Never put scripts on the object with the Mesh Renderer and solid collider, prototype cubes
   included.
@@ -198,6 +226,9 @@ Add a **Configurable Interactable** to the root and fill in its *Display Name* a
 (shown on the HUD). Then add **entries**, one per action the player can choose:
 
 - **Label**: the action's name on the HUD ("Open", "Light stove").
+- **Button**: which button runs it (see [Buttons](#buttons)). Leave it on *Auto*.
+- **Run On Touch**: runs, with no button, when an item touches the object's touch area; in VR
+  that is then the only way (see [Touch in VR](#touch-in-vr)).
 - **Conditions**: when the entry exists at all (the stove is not lit yet).
 - **Requirements** and **Hint**: what it needs to work (a lit candle in hand). While a
   requirement is missing, an entry with a hint is shown dimmed, and choosing it shows the hint as
@@ -227,26 +258,91 @@ fire, an open version of a model. Only when the state is more than that does it 
 
 The sample adds parts for its components (see [Doors, locks and explosives](#doors-locks-and-explosives)):
 *Door* (*Is open*, *Is moving*, *Set open*), *Lock* (*Is locked*, *Held key fits*, *Unlock*),
-*Destructible / Is intact*, *Explosive* (*Is armed*, *Place held*), *Flame* (*Is lit*, *Set lit*).
+*Destructible / Is intact*, *Explosive* (*Is armed*, *Is stuck*, *Place held*, *Light fuse*),
+*Flame* (*Is lit*, *Set lit*).
 
 A label that depends on state is two entries with opposite conditions: "Open" when closed,
 "Close" when open.
 
-Entries appear on the HUD in list order, which is also the key order: E, Q, R, F on the keyboard;
-gamepad West, North, RB, LB; in VR right trigger, A, B, left X. Change the keys on the Player's
-**Interactor Input**. On the **Interactor**: *Reach* (3 m, from the eyes to the nearest surface),
-and which *Layers* and triggers can be aimed at.
-
 Some behaviour is a component instead of entries, because it recurs on many objects or needs
 code: **Grab** (below), and in the sample the bed's **Sleep**, a cutscene that lays the player
-down at its *Lying Pose* and stands them up at its *Stand Pose*. Components appear on the HUD
-after the entries.
+down at its *Lying Pose* and stands them up at its *Stand Pose*. Components come after the
+entries, and have the same *Button* field.
+
+### Buttons
+
+Each button does one kind of thing, so a key keeps its meaning wherever the player is:
+
+| Button | Keyboard | Gamepad | VR | Runs |
+| --- | --- | --- | --- | --- |
+| **Interact** | E, left click | West | that hand's trigger | an action on what the player aims at (in VR: what the hand is near): pick up, open, read |
+| **Use** | R | RB | A, X | an action of the held item (in VR: the item in that hand): light the candle, unlock with the key |
+| **Drop** | Q | North | the grip | letting go of the held item |
+| **Other** | F | LB | B, Y | an action set to Other, or a second one whose button is taken |
+
+In VR each hand has its own target, held item and buttons: the right hand's trigger, A and B, the
+left hand's trigger, X and Y.
+
+With *Auto*, an action takes its button from where it is offered: Interact on the object the
+player aims at, Use on the held item. An entry on an item that works both lying down and in hand
+moves between the two. A second action that wants a button already taken goes on Other, and a
+third gets no key. The HUD lists the actions in the order of the bindings below (E, F, R, Q),
+each with its key.
+
+Set *Button* only to move an action off its usual button. A pickable note with a *Read* entry
+offers Read and Pick up, both on Interact; Read comes first, as entries come before components,
+so Pick up lands on Other. Set Read to *Other* and Pick up keeps E.
+
+Change the keys, or add a binding, on the Player's **Interactor Input** (the *Left Hand
+Interactor* has its own, for the left VR hand): each binding is an input and the button it
+presses, and a second binding for a button takes that button's second action. Both list both
+controllers' buttons; each keeps its own hand's at start, and only the right hand's takes the
+keyboard, mouse and gamepad.
+On the **Interactor**: *Reach* (3 m, from the eyes to the nearest surface), and which *Layers* and
+triggers can be aimed at.
+
+### Touch in VR
+
+In VR hands do not act at a distance: the player lights a fire by holding the candle into it,
+not by pointing it at the fire and pressing a button. For that, an object gets a **touch area**,
+and the entries that happen on contact get **Run On Touch**:
+
+1. Add a child named *Touch Area* (or *Keyhole*, ...) with a **Box Collider** set to *Is
+   Trigger*, and a **Touch Area** component. Shape the box like the spot that counts: the fire bed
+   on top of the fireplace, not the whole fireplace.
+2. Tick **Run On Touch** on the entry, on the touched object ("Light fire") or on the held item
+   ("Unlock door" on the key).
+
+In VR such an entry is then touch only: it is no longer offered on a button, so pointing a lit
+candle at the fireplace offers nothing. On flat screens it keeps its button (E), as before. When
+a held item enters the area, its touch entries and the object's run as if the player had aimed
+at the object and pressed the button: the item is the *held item*, the object the *aimed object*.
+Conditions and requirements still decide, so a cold candle does nothing, and a touch that does
+not work shows no hint.
+
+On the **Touch Area**:
+
+- *Loose Items*: items nobody holds count too, thrown, dropped or knocked in: a burning candle
+  tossed into the fire lights it, in every mode. The item counts as the held item for the
+  object's entries; its own entries (about using it in hand) do not run. Tick it for a fire, not
+  for a keyhole.
+- *Flat Screens*: held items count on flat screens too. Off by default, as there the held item
+  moves with the camera and would touch things in passing.
+
+Use it where the contact itself shows what the player means: a flame in the fire, a key in the
+keyhole. Keep the area small where an accidental touch would matter, and leave actions that are
+drastic or cannot be undone on their button. Tick Run On Touch only on entries whose object, or
+the object they are used on, has a touch area: in VR nothing else can run them.
+
+The sample's fireplace and stove light from a burning candle held or thrown into them, and every
+`DoorLocked` door has a *Keyhole* by its brass lock plate that the key unlocks.
 
 ### Items that can be picked up
 
-Add **Grab** and a **Rigidbody** to the root. On flat screens the player gets "Pick up" and then
-"Drop"; in VR they grip and let go. Turning the Grab component off makes an item unpickable (an
-armed charge does this).
+Add **Grab** and a **Rigidbody** to the root. On flat screens the player picks it up with Interact
+(E) and lets go with Drop (Q), and while it is held its own actions are on Use (R); in VR they
+grip and let go. Turning the Grab component off makes an item unpickable (an armed charge does
+this).
 
 **How it sits in the hand**: give it a child transform placed where the hand holds it, and assign
 it as Grab's *Grab Anchor*. Its blue (forward) axis points away from the hand, its green (up)
@@ -256,8 +352,8 @@ origin on flat screens, and where the hand took it in VR. To change the grip, mo
 anchor in the prefab.
 
 **Held or in the world** is a condition: an entry on a pickable item applies in both unless
-*Held item / This is held* says which. An entry on a held tool can act on what it is pointed at
-(the *aimed object* target).
+*Held item / This is held* says which. An entry on a held tool is on Use, and can act on what it
+is pointed at (the *aimed object* target).
 
 ### Put tool actions on the tool
 
@@ -265,8 +361,18 @@ The sample's cellar door can be opened with a key or blown open, and the door kn
 door has a **Lock** and a **Destructible**, and one *Open* entry that requires "not locked" with
 the hint "It's locked". The **key** carries *Unlock door* (when held, and aimed at a lock it
 fits), the **explosives** carry *Place explosives* (when held, and aimed at something intact and
-destructible). Any other door works with the same key and explosives, and a new tool never means
+destructible). With the key in hand at the door, E offers *Open* (dimmed, as it is locked) and R
+*Unlock door*. Any other door works with the same key and explosives, and a new tool never means
 editing doors.
+
+Blowing it open takes two steps, so that nothing drastic happens by accident:
+
+1. **Place the charge.** In VR, hold it against the door: it sticks where it touches (the door's
+   *Touch Area* covers the panel). On flat screens, aim at the door and press R. A stuck charge
+   is harmless; take it again to pull it off.
+2. **Light the fuse** with something burning: in VR, hold the lit candle to the fuse on top of the
+   charge, or throw it there (its *Fuse* touch area takes loose items); on flat screens, aim at
+   the charge with the lit candle in hand and press E. A lit charge can no longer be taken.
 
 ### Doors, locks and explosives
 
@@ -278,14 +384,16 @@ The sample's components, with their prefabs:
 - **Destructible**: the *Intact* object (usually the Model) is swapped for the *Broken* one
   (rubble) when it blows; *Charge Point* is where a charge sticks when not placed by aiming.
 - **Explosive**: *Fuse Seconds*, a blinking *Fuse Light*, a *Blast* effect, *Blast Radius* and
-  *Blast Force*.
+  *Blast Force*. It sticks to a destructible and is lit apart (*Place held*, *Light fuse*), and
+  breaks only what it is stuck to; lit loose, it just throws things about.
 
 Shared setup lives in prefabs, and instances only change what is their own. The door chain adds
 one thing per step:
 
 - `Door`: the Door component and its Open/Close entries.
-- `DoorLocked`: + a Lock.
-- `DoorLockedDestructible`: + a Destructible and its rubble.
+- `DoorLocked`: + a Lock, a brass lock plate, and the *Keyhole* touch area by it.
+- `DoorLockedDestructible`: + a Destructible, its rubble, and a *Touch Area* over the panel where
+  a charge held against it sticks.
 
 On an instance, set its name, description and which Key its Lock takes. Change entries in the
 prefab, not on instances: every instance then gets the change, and entry lists are the part of a

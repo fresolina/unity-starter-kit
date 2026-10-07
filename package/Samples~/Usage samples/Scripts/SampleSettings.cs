@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Lotec.StarterKit.Samples {
     /// <summary>
@@ -27,6 +28,16 @@ namespace Lotec.StarterKit.Samples {
             });
 
         /// <summary>
+        /// First or third person on flat screens. A game would usually pick one for the player, on
+        /// the Flat Player Rig's View, rather than offer it as a setting.
+        /// </summary>
+        public static readonly EnumSetting<FlatCameraView> CameraView = SettingsRegistry.Register(
+            new EnumSetting<FlatCameraView>("sample.cameraView", "Camera view", StarterKitSettings.ControlsCategory, FlatCameraView.FirstPerson) {
+                Tooltip = "First person aims at the screen centre; third person shows the body and reaches what is in front of it.",
+                IsVisible = () => StarterKitSettings.CurrentMode != PlayerMode.VR,
+            });
+
+        /// <summary>
         /// Registers the settings before the first scene loads, so the menu lists them even if no
         /// code has read them yet. Reading a field is what runs the static initialisers.
         /// </summary>
@@ -36,6 +47,16 @@ namespace Lotec.StarterKit.Samples {
             InterfaceSkin.Changed -= ApplySkin;
             InterfaceSkin.Changed += ApplySkin;
             ApplySkin(InterfaceSkin);
+            CameraView.Changed -= ApplyCameraView;
+            CameraView.Changed += ApplyCameraView;
+            SceneManager.sceneLoaded -= ApplyCameraView;
+            SceneManager.sceneLoaded += ApplyCameraView;
+        }
+
+        static void ApplyCameraView(Scene scene, LoadSceneMode mode) => ApplyCameraView(CameraView);
+
+        static void ApplyCameraView(Setting _) {
+            foreach (FlatPlayerRig rig in Object.FindObjectsByType<FlatPlayerRig>(FindObjectsInactive.Include)) rig.View = CameraView.Value;
         }
 
         static void ApplySkin(Setting _) {

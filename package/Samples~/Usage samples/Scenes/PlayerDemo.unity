@@ -152,6 +152,7 @@ Transform:
   m_Children:
   - {fileID: 544238605}
   - {fileID: 2065526641}
+  - {fileID: 1327170286}
   m_Father: {fileID: 1153684566}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &39044057
@@ -170,6 +171,8 @@ MonoBehaviour:
   _description: Needs a lit candle.
   _entries:
   - _label: Light stove
+    _button: 0
+    _runOnTouch: 1
     _conditions:
     - rid: 8371307756798345471
     _requirements:
@@ -178,6 +181,8 @@ MonoBehaviour:
     _actions:
     - rid: 8371307756798345473
   - _label: Put out stove
+    _button: 0
+    _runOnTouch: 0
     _conditions:
     - rid: 8371307756798345474
     _requirements: []
@@ -235,10 +240,6 @@ MonoBehaviour:
   references:
     version: 2
     RefIds:
-    - rid: 6355419483130013183
-      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
-      data:
-        _only: []
     - rid: 4920420929225678324
       type: {class: SavePosition, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
@@ -247,6 +248,10 @@ MonoBehaviour:
     - rid: 5132261973757406569
       type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data: 
+    - rid: 6355419483130013183
+      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _only: []
 --- !u!1 &59346105
 GameObject:
   m_ObjectHideFlags: 0
@@ -425,6 +430,8 @@ MonoBehaviour:
   _description: 
   _entries:
   - _label: Read
+    _button: 0
+    _runOnTouch: 0
     _conditions: []
     _requirements: []
     _hint: 
@@ -487,6 +494,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
   _displayName: 
+  _button: 0
   _grabAnchor: {fileID: 0}
 --- !u!114 &174946544
 MonoBehaviour:
@@ -549,10 +557,6 @@ MonoBehaviour:
   references:
     version: 2
     RefIds:
-    - rid: 8579515755398500651
-      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
-      data:
-        _only: []
     - rid: 1800426716841008180
       type: {class: SavePosition, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
@@ -561,6 +565,10 @@ MonoBehaviour:
     - rid: 2636481344375760885
       type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data: 
+    - rid: 8579515755398500651
+      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _only: []
 --- !u!1 &199273151
 GameObject:
   m_ObjectHideFlags: 0
@@ -612,6 +620,8 @@ MonoBehaviour:
   _description: 
   _entries:
   - _label: Turn on
+    _button: 0
+    _runOnTouch: 0
     _conditions:
     - rid: 8371307778725380174
     _requirements: []
@@ -619,6 +629,8 @@ MonoBehaviour:
     _actions:
     - rid: 8371307778725380175
   - _label: Turn off
+    _button: 0
+    _runOnTouch: 0
     _conditions:
     - rid: 8371307778725380176
     _requirements: []
@@ -670,18 +682,18 @@ MonoBehaviour:
   references:
     version: 2
     RefIds:
-    - rid: 7586086210572197049
-      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
-      data:
-        _only: []
+    - rid: 4920293037406945260
+      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data: 
     - rid: 6672023220368271374
       type: {class: SavePosition, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
         _local: 0
         _velocity: 0
-    - rid: 4920293037406945260
-      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
-      data: 
+    - rid: 7586086210572197049
+      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _only: []
 --- !u!1 &232568452
 GameObject:
   m_ObjectHideFlags: 0
@@ -902,72 +914,9 @@ Transform:
   m_Children:
   - {fileID: 943861614}
   - {fileID: 447671829}
+  - {fileID: 1440580736}
   m_Father: {fileID: 778079694}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &314743984
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 314743981}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2e513c0b4239bac45b9b5a64ccd7f283, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.Flame
-  _model: {fileID: 447671830}
---- !u!114 &314743985
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 314743981}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ddfa35d4e4667e44faf8104a9ce376e3, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ConfigurableInteractable
-  _displayName: Fireplace
-  _description: Cold.
-  _entries:
-  - _label: Light fire
-    _conditions:
-    - rid: 8371307778725380165
-    _requirements:
-    - rid: 8371307778725380166
-    _hint: I need something burning to light it with.
-    _actions:
-    - rid: 8371307778725380167
-    - rid: 8371307822832943178
-  references:
-    version: 2
-    RefIds:
-    - rid: 8371307778725380165
-      type: {class: FlameIsLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
-      data:
-        _target: 0
-        _specific: {fileID: 0}
-        _expected: 0
-    - rid: 8371307778725380166
-      type: {class: FlameIsLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
-      data:
-        _target: 1
-        _specific: {fileID: 0}
-        _expected: 1
-    - rid: 8371307778725380167
-      type: {class: SetFlameLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
-      data:
-        _target: 0
-        _specific: {fileID: 0}
-        _lit: 1
-    - rid: 8371307822832943178
-      type: {class: SetDescription, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
-      data:
-        _target: 0
-        _specific: {fileID: 0}
-        _description: Warm.
 --- !u!114 &314743983
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1004,6 +953,72 @@ MonoBehaviour:
     - rid: 8473371036459148709
       type: {class: SaveDescription, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data: 
+--- !u!114 &314743984
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 314743981}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e513c0b4239bac45b9b5a64ccd7f283, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.Flame
+  _model: {fileID: 447671830}
+--- !u!114 &314743985
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 314743981}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ddfa35d4e4667e44faf8104a9ce376e3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ConfigurableInteractable
+  _displayName: Fireplace
+  _description: Cold.
+  _entries:
+  - _label: Light fire
+    _button: 0
+    _runOnTouch: 1
+    _conditions:
+    - rid: 8371307778725380165
+    _requirements:
+    - rid: 8371307778725380166
+    _hint: I need something burning to light it with.
+    _actions:
+    - rid: 8371307778725380167
+    - rid: 8371307822832943178
+  references:
+    version: 2
+    RefIds:
+    - rid: 8371307778725380165
+      type: {class: FlameIsLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      data:
+        _target: 0
+        _specific: {fileID: 0}
+        _expected: 0
+    - rid: 8371307778725380166
+      type: {class: FlameIsLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      data:
+        _target: 1
+        _specific: {fileID: 0}
+        _expected: 1
+    - rid: 8371307778725380167
+      type: {class: SetFlameLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      data:
+        _target: 0
+        _specific: {fileID: 0}
+        _lit: 1
+    - rid: 8371307822832943178
+      type: {class: SetDescription, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _target: 0
+        _specific: {fileID: 0}
+        _description: Warm.
 --- !u!1 &396069437
 GameObject:
   m_ObjectHideFlags: 0
@@ -2621,6 +2636,8 @@ MonoBehaviour:
   _description: Read it.
   _entries:
   - _label: Read sign
+    _button: 0
+    _runOnTouch: 0
     _conditions: []
     _requirements: []
     _hint: 
@@ -2992,6 +3009,8 @@ MonoBehaviour:
   _description: 
   _entries:
   - _label: Read
+    _button: 0
+    _runOnTouch: 0
     _conditions: []
     _requirements: []
     _hint: 
@@ -3803,6 +3822,75 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1297685420}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &1327170285
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1327170286}
+  - component: {fileID: 1327170288}
+  - component: {fileID: 1327170287}
+  m_Layer: 0
+  m_Name: Touch Area
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1327170286
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1327170285}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.6, z: -0.14}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 39044056}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1327170287
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1327170285}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2b782bfb55b8ff74793907ed88609e29, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.TouchArea
+  _interactable: {fileID: 0}
+  _looseItems: 1
+  _flatScreens: 0
+--- !u!65 &1327170288
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1327170285}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.45, y: 0.4, z: 0.4}
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &1353471300
 GameObject:
   m_ObjectHideFlags: 0
@@ -3915,6 +4003,75 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1353471300}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &1440580735
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1440580736}
+  - component: {fileID: 1440580738}
+  - component: {fileID: 1440580737}
+  m_Layer: 0
+  m_Name: Touch Area
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1440580736
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1440580735}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.8, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 314743982}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1440580737
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1440580735}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2b782bfb55b8ff74793907ed88609e29, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.TouchArea
+  _interactable: {fileID: 0}
+  _looseItems: 1
+  _flatScreens: 0
+--- !u!65 &1440580738
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1440580735}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.9, y: 0.5, z: 0.8}
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &1477911108
 GameObject:
   m_ObjectHideFlags: 0
@@ -4773,6 +4930,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.Sleep
   _displayName: 
+  _button: 0
   _lyingPose: {fileID: 2084281640}
   _standPose: {fileID: 502281317}
 --- !u!114 &1795174072
@@ -4838,6 +4996,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
   _displayName: 
+  _button: 0
   _grabAnchor: {fileID: 0}
 --- !u!114 &1804165853
 MonoBehaviour:
@@ -4900,18 +5059,18 @@ MonoBehaviour:
   references:
     version: 2
     RefIds:
-    - rid: 8314756922662863792
-      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
-      data:
-        _only: []
+    - rid: 5540425098535886648
+      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data: 
     - rid: 7347595669421898784
       type: {class: SavePosition, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
         _local: 0
         _velocity: 0
-    - rid: 5540425098535886648
-      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
-      data: 
+    - rid: 8314756922662863792
+      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _only: []
 --- !u!1 &1819439006
 GameObject:
   m_ObjectHideFlags: 0
@@ -5185,6 +5344,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
   _displayName: 
+  _button: 0
   _grabAnchor: {fileID: 0}
 --- !u!114 &1928112152
 MonoBehaviour:
@@ -5251,14 +5411,14 @@ MonoBehaviour:
       type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
         _only: []
+    - rid: 3258444148096792507
+      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data: 
     - rid: 8266426369943799844
       type: {class: SavePosition, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
         _local: 0
         _velocity: 0
-    - rid: 3258444148096792507
-      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
-      data: 
 --- !u!1 &1978737100
 GameObject:
   m_ObjectHideFlags: 0
