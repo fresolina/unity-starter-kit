@@ -30,6 +30,8 @@ namespace Lotec.StarterKit {
         float _grabDistance = 1.5f;
         [SerializeField, Tooltip("How far the rays reach while a menu is open, in metres.")]
         float _menuDistance = 5f;
+        [SerializeField, Tooltip("How near a hand an object must be for the hand to act on it, in metres, measured to its surface.")]
+        float _handReach = 0.15f;
 
         XROrigin _xrOrigin;
         Camera _camera;
@@ -148,10 +150,11 @@ namespace Lotec.StarterKit {
 
         public override bool InteractsByReach => true;
 
-        /// <summary>The hand's controller, unless it is untracked or its ray is on a menu.</summary>
-        public override bool TryGetReachPoint(Handedness hand, out Vector3 point) {
+        /// <summary>Around the hand's controller, unless it is untracked or its ray is on a menu.</summary>
+        public override bool TryGetReach(Handedness hand, out Vector3 point, out float radius) {
             Transform controller = HandTransform(hand);
             point = controller != null ? controller.position : default;
+            radius = _handReach;
             return ControlEnabled && IsUsable(controller) && !IsPointingAtUiWith(hand);
         }
 

@@ -166,7 +166,10 @@ namespace Lotec.StarterKit {
             Attach();
             ExpireMessages();
 
-            bool crosshair = _showCrosshair && StarterKitSettings.CurrentMode == PlayerMode.Desktop && !GameplayInput.IsBlocked;
+            // Only where the player aims: not in third person, which reaches in front of the body.
+            PlayerRig rig = _rigs != null ? _rigs.ActiveRig : null;
+            bool aims = rig == null || !rig.InteractsByReach;
+            bool crosshair = _showCrosshair && aims && StarterKitSettings.CurrentMode == PlayerMode.Desktop && !GameplayInput.IsBlocked;
             SetDisplayed(_crosshair, crosshair);
 
             // Key labels follow the device used last, so refresh them now and then.

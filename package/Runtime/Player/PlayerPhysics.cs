@@ -59,6 +59,23 @@ namespace Lotec.StarterKit {
             return best < float.MaxValue;
         }
 
+        /// <summary>
+        /// How far a sphere of <paramref name="radius"/> travels along <paramref name="ray"/>, up to
+        /// <paramref name="maxDistance"/>, before it meets a solid collider that is not part of
+        /// <paramref name="ignore"/>: for a camera that must not end up inside a wall.
+        /// </summary>
+        public static float SphereCastDistance(Ray ray, float radius, float maxDistance, Transform ignore) {
+            int count = Physics.SphereCastNonAlloc(ray, radius, s_hits, maxDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float best = maxDistance;
+            for (int i = 0; i < count; i++) {
+                RaycastHit hit = s_hits[i];
+                if (ignore != null && hit.collider.transform.IsChildOf(ignore)) continue;
+                // A sphere that starts inside a collider reports distance 0: the camera stays at the start.
+                if (hit.distance < best) best = hit.distance;
+            }
+            return best;
+        }
+
         /// <summary>The player's root for <paramref name="component"/>: the rig switcher above it, or its own root.</summary>
         public static Transform PlayerRoot(Component component) {
             if (component == null) return null;

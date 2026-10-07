@@ -5,8 +5,9 @@ using UnityEngine;
 namespace Lotec.StarterKit {
     /// <summary>
     /// One of the player's hands at interacting. Finds its target: on a flat screen the
-    /// <see cref="Interactable"/> at the screen centre, or the one tapped in point and click; in VR,
-    /// where hands do not act at a distance, the one nearest the hand. Then lists what can be done
+    /// <see cref="Interactable"/> at the screen centre, or the one tapped in point and click; where the
+    /// rig <see cref="PlayerRig.InteractsByReach"/>, the one nearest what reaches: the hand in VR,
+    /// where hands do not act at a distance, or in third person what is in front of the body. Then lists what can be done
     /// right now: the target's interactions plus those of the item in this hand, each with the
     /// <see cref="InteractionButton"/> it goes on. <see cref="InteractorInput"/> runs them by button,
     /// the HUD's tap buttons by index.
@@ -24,8 +25,6 @@ namespace Lotec.StarterKit {
         Handedness _hand = Handedness.Right;
         [SerializeField, Tooltip("How far from the eyes the player can interact, in metres.")]
         float _reach = 3f;
-        [SerializeField, Tooltip("In VR, how far from the hand an object can be, in metres, measured to its surface.")]
-        float _handReach = 0.15f;
         [SerializeField] LayerMask _layers = ~0;
         [SerializeField] QueryTriggerInteraction _triggers = QueryTriggerInteraction.Collide;
 
@@ -57,7 +56,6 @@ namespace Lotec.StarterKit {
         public Grabber Grabber => _grabber;
         public PlayerRig Rig => _rigs != null ? _rigs.ActiveRig : null;
         public float Reach { get => _reach; set => _reach = Mathf.Max(0f, value); }
-        public float HandReach { get => _handReach; set => _handReach = Mathf.Max(0f, value); }
 
         /// <summary>Whether the item in this hand has a <typeparamref name="T"/>, such as a lit flame.</summary>
         public bool TryGetHeld<T>(out T component) {
@@ -151,7 +149,7 @@ namespace Lotec.StarterKit {
             if (rig == null || !rig.ControlEnabled) return null;
             if (rig.InteractsByReach) {
                 _selected = null;
-                return rig.TryGetReachPoint(_hand, out Vector3 hand) ? Nearest(hand) : null;
+                return rig.TryGetReach(_hand, out Vector3 point, out float radius) ? Nearest(point, radius) : null;
             }
             // Flat screens aim and select with one hand.
             if (_hand != Handedness.Right) return null;
@@ -170,9 +168,9 @@ namespace Lotec.StarterKit {
             return _selected;
         }
 
-        /// <summary>The interactable whose surface is nearest <paramref name="hand"/>, within hand reach; not the player, nor an item in either hand.</summary>
-        Interactable Nearest(Vector3 hand) {
-            int count = Physics.OverlapSphereNonAlloc(hand, _handReach, s_nearby, _layers & Physics.DefaultRaycastLayers, _triggers);
+        /// <summary>The interactable whose surface is nearest <paramref name="hand"/>, within <paramref name="radius"/>; not the player, nor an item in either hand.</summary>
+        Interactable Nearest(Vector3 hand, float radius) {
+            int count = Physics.OverlapSphereNonAlloc(hand, radius, s_nearby, _layers & Physics.DefaultRaycastLayers, _triggers);
             Interactable best = null;
             float bestDistance = float.MaxValue;
             for (int i = 0; i < count; i++) {

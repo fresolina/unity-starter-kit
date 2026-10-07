@@ -29,7 +29,8 @@ The Player prefab holds both rigs, the HUD and the settings menu:
 
 ```
 Player              rig switching, interacting, holding, screen fade, saving
-  Flat Rig          desktop and point-and-click body
+  Flat Rig          desktop and point-and-click body, first or third person
+    Model           the body, seen in third person
     Head
       Camera
       Hold Anchor   where held items sit on flat screens
@@ -61,6 +62,23 @@ input actions asset.
 
 Mouse sensitivity, gamepad look speed, invert Y and field of view are player settings in the
 menu, not Inspector fields.
+
+### First or third person
+
+On **Flat Player Rig** (Flat Rig), *View* picks first person (the camera in the eyes) or third
+person (the camera behind the body). In third person:
+
+- The body's model shows: the *Body*, a `Model` child of the Flat Rig (a capsule in the sample).
+  Replace it with your character; it has no collider, as the Character Controller is the body.
+- *Third Person Offset* places the camera from the eyes (right, up, back), turning with the view;
+  it comes in when a wall is in the way, keeping *Camera Radius* from it.
+- There is no crosshair: on the desktop the player acts on the object nearest in front of the
+  body, within *Third Person Reach* (0.9 m), rather than on the screen centre. Point and click
+  still taps.
+- Cutscenes that place the eyes, such as the bed, are seen from the eyes.
+
+The sample has a *Camera view* setting in the Controls tab to switch while playing. A game would
+usually pick one on the rig instead.
 
 ### Point and click (web, mobile)
 
@@ -109,11 +127,10 @@ To tune it:
   flying, gravity or the blink duration (*Delay Time* on the Teleportation Provider).
 - The **Teleport Interactor** (under the right controller): arc speed and colours.
 - **Xr Pointer Cursor** (each controller): *Angular Radius* and *Color* of the pointer dot.
-- **Xr Player Rig** (VR Rig): *Grab Distance*, how far the rays grab (1.5 m), and *Menu
-  Distance*, how far they reach while the menu is open (5 m).
-- **Interactor** (the Player root for the right hand, *Left Hand Interactor* for the left): *Hand
-  Reach*, how near the hand an object must be to be acted on (0.15 m, to its surface). The
-  dot that marks it is the **Xr Reach Cursor** added to each controller at start.
+- **Xr Player Rig** (VR Rig): *Grab Distance*, how far the rays grab (1.5 m), *Menu Distance*,
+  how far they reach while the menu is open (5 m), and *Hand Reach*, how near a hand an object
+  must be to be acted on (0.15 m, to its surface). The dot that marks it is the **Xr Reach
+  Cursor** added to each controller at start.
 
 VR can be tried in the Editor without a headset by forcing the mode from code (see the scripting
 guide); the head then sits at a fixed 1.6 m, which is enough to check UI placement.

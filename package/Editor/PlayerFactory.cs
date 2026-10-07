@@ -100,8 +100,19 @@ namespace Lotec.StarterKit.Editor {
             SetField(pointAndClick, "_interactor", interactor);
             pointAndClick.enabled = false;
 
+            // The body, seen in third person: a capsule the size of the controller, without a
+            // collider of its own (the CharacterController is the body's).
+            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            body.name = "Model";
+            Object.DestroyImmediate(body.GetComponent<Collider>());
+            body.transform.SetParent(rig.transform, false);
+            body.transform.localPosition = new Vector3(0f, 0.9f, 0f);
+            body.transform.localScale = new Vector3(0.6f, 0.9f, 0.6f);
+            body.SetActive(false);
+
             var flatRig = rig.AddComponent<FlatPlayerRig>();
             SetField(flatRig, "_camera", camera);
+            SetField(flatRig, "_body", body);
             SetField(flatRig, "_holdAnchor", hold.transform);
             SetField(flatRig, "_desktopInput", desktop);
             SetField(flatRig, "_pointAndClickInput", pointAndClick);

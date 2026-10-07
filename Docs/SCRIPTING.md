@@ -20,8 +20,10 @@ specific. Code written that way works in every mode and with any VR rig.
   `PlaceHead` or `MoveHeadTo`. A VR rig follows only position and heading, as the player's own head
   decides the rest. The sample's `Sleep` is a complete cutscene.
 - **How a rig picks what the player interacts with**: it aims (`TryGetAimRay`, the screen centre),
-  or it `InteractsByReach` and gives each hand's `TryGetReachPoint`, around which the hand's
-  `Interactor` takes the nearest object (VR). A rig of a game's own picks one of the two.
+  or it `InteractsByReach` and gives each hand's `TryGetReach`, a point and a radius around which
+  the hand's `Interactor` takes the nearest object (VR hands; in third person, in front of the
+  body). A rig of a game's own picks one of the two.
+- **First or third person**: `FlatPlayerRig.View`, changeable at any time.
 - **Pausing input without touching the rig**, as the settings menu does:
   `GameplayInput.Block(owner)` and `Unblock(owner)`, each owner for itself.
 - **Level geometry built in code**: call `XrTeleportSurfaces.Refresh()` afterwards. VR teleport
