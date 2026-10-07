@@ -30,7 +30,7 @@ namespace Lotec.StarterKit {
         float _grabDistance = 1.5f;
         [SerializeField, Tooltip("How far the rays reach while a menu is open, in metres.")]
         float _menuDistance = 5f;
-        [SerializeField, Tooltip("How near a hand an object must be for the hand to act on it, in metres, measured to its surface.")]
+        [SerializeField, Tooltip("How near a hand an object must be for the hand to act on it or grab it, in metres, measured to its surface.")]
         float _handReach = 0.15f;
 
         XROrigin _xrOrigin;
@@ -115,8 +115,8 @@ namespace Lotec.StarterKit {
                 return;
             }
             StarterKitSettings.Initialize();
-            XrControllerDefaults.Apply(_leftHand, left: true, Head);
-            XrControllerDefaults.Apply(_rightHand, left: false, Head);
+            XrControllerDefaults.Apply(_leftHand, left: true, Head, _handReach);
+            XrControllerDefaults.Apply(_rightHand, left: false, Head, _handReach);
             _leftPointer = PointerOf(_leftHand);
             _rightPointer = PointerOf(_rightHand);
             AddReachCursors();

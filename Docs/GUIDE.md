@@ -110,12 +110,13 @@ steep to land on. On **Xr Teleport Surfaces** (VR Rig > Teleport Area): which *L
 
 **Controls**: hands do not act at a distance. Each hand acts on the object it is near, marked
 with a small dot: its trigger runs that object's action, A (right) or X (left) uses the item in
-that hand, B or Y runs an *Other* action. The grip grabs and throws; a short ray (blue over
-something grabbable) also grabs from up to 1.5 m, so a standing player can take things off the
-floor, and presses menu buttons. The left stick walks, the right stick turns; pushing the right
-stick forward aims a teleport arc, letting go jumps, pulling back cancels. Players pick teleport
-or walking, and snap or smooth turning, in the VR settings. An item held on a flat screen is let
-go when the player switches to VR.
+that hand, B or Y runs an *Other* action. The grip grabs and throws: what the hand touches
+first, and otherwise what a short ray (blue over something grabbable) points at, up to 1.5 m
+away, so a standing player can take things off the floor. The ray also presses menu buttons.
+The left stick walks, the right stick turns; pushing the right stick forward aims a teleport
+arc, letting go jumps, pulling back cancels. Players pick teleport or walking, and snap or smooth
+turning, in the VR settings. An item held on a flat screen is let go when the player switches to
+VR.
 
 To tune it:
 
