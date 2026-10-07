@@ -22,7 +22,7 @@ namespace Lotec.StarterKit {
         [SerializeField] string _label = "Use";
         [SerializeField, Tooltip("The button that runs it. Auto: Interact on the object the player aims at, Use on the held item.")]
         InteractionButton _button;
-        [SerializeField, Tooltip("Also runs, without a button, when a held item touches a Touch Area of this object, or when this item is held into one. For contact that cannot be an accident: a flame in the fire, a key in the keyhole.")]
+        [SerializeField, Tooltip("Runs when an item touches a Touch Area of this object, or when this item touches one: a flame in the fire, a key in the keyhole. In VR that is the only way, as hands do not act at a distance; on flat screens it keeps its button too.")]
         bool _runOnTouch;
         [SerializeReference, TypePicker, Tooltip("All must hold for the entry to be offered at all.")]
         List<IInteractionCondition> _conditions = new();
@@ -43,7 +43,10 @@ namespace Lotec.StarterKit {
 
         public string Label { get => _label; set => _label = value; }
         public InteractionButton Button { get => _button; set => _button = value; }
-        /// <summary>Whether a <see cref="TouchArea"/> runs it when a held item touches one.</summary>
+        /// <summary>
+        /// Whether a <see cref="TouchArea"/> runs it on contact. In VR it is then not offered on a
+        /// button, so the player has to bring the item there; on flat screens it is offered as usual.
+        /// </summary>
         public bool RunOnTouch { get => _runOnTouch; set => _runOnTouch = value; }
         public string Hint { get => _hint; set => _hint = value; }
         public List<IInteractionCondition> Conditions => _conditions;
@@ -71,7 +74,11 @@ namespace Lotec.StarterKit {
         // IInteraction: the player's Interactor and HUD use these.
 
         public string DisplayName => _label;
-        public bool IsAvailable(Interactor interactor) => IsOffered(InteractionContext.ForPlayer(interactor, Owner));
+        public bool IsAvailable(Interactor interactor) =>
+            !(_runOnTouch && IsVr(interactor)) && IsOffered(InteractionContext.ForPlayer(interactor, Owner));
+
+        static bool IsVr(Interactor interactor) =>
+            interactor != null && interactor.Rig != null && interactor.Rig.Mode == PlayerMode.VR;
         public void Execute(Interactor interactor) => TryRun(InteractionContext.ForPlayer(interactor, Owner));
 
         /// <summary>The hint while a requirement is missing, null when the entry can run.</summary>

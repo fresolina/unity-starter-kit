@@ -3868,6 +3868,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.TouchArea
   _interactable: {fileID: 0}
+  _looseItems: 1
   _flatScreens: 0
 --- !u!65 &1327170288
 BoxCollider:
@@ -4048,6 +4049,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.TouchArea
   _interactable: {fileID: 0}
+  _looseItems: 1
   _flatScreens: 0
 --- !u!65 &1440580738
 BoxCollider:

@@ -123,6 +123,20 @@ namespace Lotec.StarterKit.Tests {
         }
 
         [Test]
+        public void ALooseItemIsTheHeldItemForTheTouchedObjectOnly() {
+            // A burning candle thrown into the fire: the fire lights, the candle's own in-hand entries do not run.
+            var light = new CountAction();
+            var own = new CountAction();
+            _hearth.AddEntry(new InteractionEntry("Light fire") { RunOnTouch = true }.Do(light));
+            _item.AddEntry(new InteractionEntry("Blow out") { RunOnTouch = true }.Do(own));
+            _grabber.Drop(_item);
+
+            Assert.That(_area.Touch(_item, null), Is.EqualTo(1));
+            Assert.That(light.Held, Is.SameAs(_item));
+            Assert.That(own.Runs, Is.Zero);
+        }
+
+        [Test]
         public void DroppingAnItemLetsGoOfThatOneWithBothHandsFull() {
             var other = new GameObject("Key").AddComponent<Interactable>();
             try {

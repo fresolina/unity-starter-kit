@@ -3,23 +3,31 @@ using UnityEngine;
 
 namespace Lotec.StarterKit {
     /// <summary>
-    /// A spot on an object where touching it with a held item counts: a fireplace's fire bed, a
+    /// A spot on an object where touching it with an item counts: a fireplace's fire bed, a
     /// keyhole. When an item the player holds enters it, the entries ticked
     /// <see cref="InteractionEntry.RunOnTouch"/> run without a button, as if the player had aimed at
     /// this object and pressed it: this object's own ("Light fire", needing a lit flame in hand) and
     /// the held item's ("Unlock door", on the lock it is aimed at). A touch explains nothing, so a
     /// cold candle brushing the hearth just does nothing.
     /// <para>
+    /// With <see cref="LooseItems"/>, an item nobody holds counts too: a burning candle thrown or
+    /// dropped into the fire. It is then the held item for this object's entries, and its own
+    /// entries, which are about using it in hand, do not run.
+    /// </para>
+    /// <para>
     /// Put it on a child of the interactable, with a trigger collider shaped like the spot; keep it
-    /// small where an accidental touch would matter. It reacts in VR only unless told otherwise, as
-    /// on flat screens the held item moves with the camera and would touch things in passing.
+    /// small where an accidental touch would matter. Held items count in VR only unless told
+    /// otherwise, as on flat screens the held item moves with the camera and would touch things in
+    /// passing.
     /// </para>
     /// </summary>
     [RequireComponent(typeof(Collider))]
     public class TouchArea : MonoBehaviour {
         [SerializeField, Tooltip("The object being touched. Defaults to the one this is under.")]
         ConfigurableInteractable _interactable;
-        [SerializeField, Tooltip("Also react on flat screens, where the held item moves with the camera.")]
+        [SerializeField, Tooltip("Items nobody holds count too: thrown, dropped or knocked in. For a fire, not for a keyhole.")]
+        bool _looseItems;
+        [SerializeField, Tooltip("Held items count on flat screens too, where they move with the camera.")]
         bool _flatScreens;
 
         // How many colliders of each item are inside, so an item made of several touches once.
@@ -27,6 +35,7 @@ namespace Lotec.StarterKit {
         readonly List<Interactable> _gone = new();
 
         public ConfigurableInteractable Interactable => _interactable;
+        public bool LooseItems { get => _looseItems; set => _looseItems = value; }
         public bool FlatScreens { get => _flatScreens; set => _flatScreens = value; }
 
         void Awake() {
@@ -44,9 +53,10 @@ namespace Lotec.StarterKit {
             if (count > 0) return;
 
             Grabber grabber = Grabber.HolderOf(item);
-            if (grabber == null) return;
-            if (!_flatScreens && StarterKitSettings.CurrentMode != PlayerMode.VR) return;
-            Touch(item, grabber);
+            bool counts = grabber != null
+                ? _flatScreens || StarterKitSettings.CurrentMode == PlayerMode.VR
+                : _looseItems;
+            if (counts) Touch(item, grabber);
         }
 
         void OnTriggerExit(Collider other) {
@@ -57,15 +67,16 @@ namespace Lotec.StarterKit {
         }
 
         /// <summary>
-        /// Runs the touch entries for <paramref name="item"/>, held by <paramref name="grabber"/>,
-        /// touching this spot: this object's, then the item's. Returns how many ran.
+        /// Runs the touch entries for <paramref name="item"/> touching this spot: this object's, then,
+        /// when <paramref name="grabber"/> holds it, the item's own. Null for a loose item. Returns
+        /// how many ran.
         /// </summary>
         public int Touch(Interactable item, Grabber grabber) {
             if (_interactable == null || item == null) return 0;
             Interactor interactor = grabber != null ? grabber.GetComponent<Interactor>() : null;
             GameObject actor = interactor != null ? interactor.gameObject : grabber != null ? grabber.gameObject : null;
             int ran = RunTouchEntries(_interactable, new InteractionContext(_interactable, actor, item, _interactable, interactor));
-            if (item is ConfigurableInteractable tool) {
+            if (grabber != null && item is ConfigurableInteractable tool) {
                 ran += RunTouchEntries(tool, new InteractionContext(tool, actor, item, _interactable, interactor));
             }
             return ran;

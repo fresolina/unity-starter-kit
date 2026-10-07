@@ -201,8 +201,8 @@ Add a **Configurable Interactable** to the root and fill in its *Display Name* a
 
 - **Label**: the action's name on the HUD ("Open", "Light stove").
 - **Button**: which button runs it (see [Buttons](#buttons)). Leave it on *Auto*.
-- **Run On Touch**: also runs, with no button, when a held item touches the object's touch area
-  in VR (see [Touch in VR](#touch-in-vr)).
+- **Run On Touch**: runs, with no button, when an item touches the object's touch area; in VR
+  that is then the only way (see [Touch in VR](#touch-in-vr)).
 - **Conditions**: when the entry exists at all (the stove is not lit yet).
 - **Requirements** and **Hint**: what it needs to work (a lit candle in hand). While a
   requirement is missing, an entry with a hint is shown dimmed, and choosing it shows the hint as
@@ -270,28 +270,39 @@ triggers can be aimed at.
 
 ### Touch in VR
 
-In VR the player expects to light a fire by holding the candle into it, not by pointing at the
-fire and pressing a button. For that, an object gets a **touch area**, and the entries that
-should happen on contact get **Run On Touch**:
+In VR hands do not act at a distance: the player lights a fire by holding the candle into it,
+not by pointing it at the fire and pressing a button. For that, an object gets a **touch area**,
+and the entries that happen on contact get **Run On Touch**:
 
 1. Add a child named *Touch Area* (or *Keyhole*, ...) with a **Box Collider** set to *Is
    Trigger*, and a **Touch Area** component. Shape the box like the spot that counts: the fire bed
    on top of the fireplace, not the whole fireplace.
 2. Tick **Run On Touch** on the entry, on the touched object ("Light fire") or on the held item
-   ("Unlock door" on the key). The same entry still runs from its button.
+   ("Unlock door" on the key).
 
-When a held item enters the area, its touch entries and the object's run as if the player had
-aimed at the object and pressed the button: the item is the *held item*, the object the *aimed
-object*. Conditions and requirements still decide, so a cold candle does nothing, and a touch
-that does not work shows no hint.
+In VR such an entry is then touch only: it is no longer offered on a button, so pointing a lit
+candle at the fireplace offers nothing. On flat screens it keeps its button (E), as before. When
+a held item enters the area, its touch entries and the object's run as if the player had aimed
+at the object and pressed the button: the item is the *held item*, the object the *aimed object*.
+Conditions and requirements still decide, so a cold candle does nothing, and a touch that does
+not work shows no hint.
+
+On the **Touch Area**:
+
+- *Loose Items*: items nobody holds count too, thrown, dropped or knocked in: a burning candle
+  tossed into the fire lights it, in every mode. The item counts as the held item for the
+  object's entries; its own entries (about using it in hand) do not run. Tick it for a fire, not
+  for a keyhole.
+- *Flat Screens*: held items count on flat screens too. Off by default, as there the held item
+  moves with the camera and would touch things in passing.
 
 Use it where the contact itself shows what the player means: a flame in the fire, a key in the
 keyhole. Keep the area small where an accidental touch would matter, and leave actions that are
-drastic or cannot be undone on their button. Touch areas react in VR only; tick *Flat Screens* on
-one to let a held item touch it on a flat screen too, where it moves with the camera.
+drastic or cannot be undone on their button. Tick Run On Touch only on entries whose object, or
+the object they are used on, has a touch area: in VR nothing else can run them.
 
-The sample's fireplace and stove light from a burning candle, and every `DoorLocked` door has a
-*Keyhole* by its brass lock plate that the key unlocks.
+The sample's fireplace and stove light from a burning candle held or thrown into them, and every
+`DoorLocked` door has a *Keyhole* by its brass lock plate that the key unlocks.
 
 ### Items that can be picked up
 
