@@ -61,6 +61,9 @@ namespace Lotec.StarterKit {
 
         public override string DisplayName => $"Pick up {Interactable.DisplayName}";
 
+        /// <summary>The name of the Drop action offered while this item is held.</summary>
+        public virtual string DropDisplayName => $"Drop {Interactable.DisplayName}";
+
         public override bool IsAvailable(Interactor interactor) =>
             interactor.Grabber != null && !interactor.Grabber.IsHolding
             && (interactor.Rig == null || interactor.Rig.Mode != PlayerMode.VR);

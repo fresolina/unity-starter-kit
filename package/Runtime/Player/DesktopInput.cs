@@ -4,8 +4,9 @@ using UnityEngine.InputSystem;
 namespace Lotec.StarterKit {
     /// <summary>
     /// Mouse and keyboard or gamepad control of a <see cref="CharacterMotor"/>: move, look, sprint,
-    /// crouch and jump. Locks the cursor while playing and frees it while
-    /// <see cref="GameplayInput.IsBlocked"/> (a menu is open).
+    /// crouch and jump. Locks the cursor while playing, and while input is blocked by something
+    /// that does not need the pointer (a cutscene); frees it while
+    /// <see cref="GameplayInput.NeedsCursor"/> (a menu is open).
     /// Every action comes with default bindings and can be pointed at an input actions asset instead.
     /// </summary>
     public class DesktopInput : MonoBehaviour {
@@ -29,30 +30,37 @@ namespace Lotec.StarterKit {
 
         public CharacterMotor Motor => _motor;
 
+        /// <summary>
+        /// Whether the input moves and turns the motor. The rig turns it off for a cutscene; the
+        /// component stays enabled so it keeps the cursor locked meanwhile.
+        /// </summary>
+        public bool DrivesMotor { get; set; } = true;
+
         void Awake() {
             if (_motor == null) _motor = GetComponent<CharacterMotor>();
         }
 
         void OnEnable() {
             InputActionFactory.Enable(_move, _look, _lookStick, _sprint, _crouch, _jump);
-            GameplayInput.BlockedChanged += OnBlockedChanged;
-            OnBlockedChanged(GameplayInput.IsBlocked);
+            GameplayInput.NeedsCursorChanged += OnNeedsCursorChanged;
+            OnNeedsCursorChanged(GameplayInput.NeedsCursor);
         }
 
         void OnDisable() {
             InputActionFactory.Disable(_move, _look, _lookStick, _sprint, _crouch, _jump);
-            GameplayInput.BlockedChanged -= OnBlockedChanged;
+            GameplayInput.NeedsCursorChanged -= OnNeedsCursorChanged;
             if (_lockCursor) SetCursorLocked(false);
         }
 
-        void OnBlockedChanged(bool blocked) {
-            if (_lockCursor) SetCursorLocked(!blocked);
+        void OnNeedsCursorChanged(bool needsCursor) {
+            if (_lockCursor) SetCursorLocked(!needsCursor);
         }
 
         void Update() {
-            if (_motor == null || GameplayInput.IsBlocked) return;
-
-            UpdateCursorLock();
+            if (_motor == null) return;
+            // Also while a cutscene blocks input, so a pointer the browser freed is still noticed.
+            if (!GameplayInput.NeedsCursor) UpdateCursorLock();
+            if (!DrivesMotor || GameplayInput.IsBlocked) return;
 
             bool sprint = _sprint.action.IsPressed();
             _motor.Move(_move.action.ReadValue<Vector2>(), sprint);

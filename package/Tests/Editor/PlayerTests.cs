@@ -77,5 +77,24 @@ namespace Lotec.StarterKit.Tests {
                 GameplayInput.Unblock(cutscene);
             }
         }
+
+        [Test]
+        public void OnlyBlockersThatNeedThePointerFreeTheCursor() {
+            object menu = new();
+            object cutscene = new();
+            try {
+                GameplayInput.Block(cutscene, needsCursor: false);
+                Assert.That(GameplayInput.IsBlocked, Is.True);
+                Assert.That(GameplayInput.NeedsCursor, Is.False);
+                GameplayInput.Block(menu);
+                Assert.That(GameplayInput.NeedsCursor, Is.True);
+                GameplayInput.Unblock(menu);
+                Assert.That(GameplayInput.NeedsCursor, Is.False);
+                Assert.That(GameplayInput.IsBlocked, Is.True);
+            } finally {
+                GameplayInput.Unblock(menu);
+                GameplayInput.Unblock(cutscene);
+            }
+        }
     }
 }

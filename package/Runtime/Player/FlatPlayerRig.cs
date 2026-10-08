@@ -154,7 +154,11 @@ namespace Lotec.StarterKit {
         }
 
         void UpdateInputs() {
-            if (_desktopInput != null) _desktopInput.enabled = ControlEnabled && Mode == PlayerMode.Desktop;
+            if (_desktopInput != null) {
+                // Left enabled without control, so the cursor stays locked through a cutscene.
+                _desktopInput.enabled = Mode == PlayerMode.Desktop;
+                _desktopInput.DrivesMotor = ControlEnabled;
+            }
             if (_pointAndClickInput != null) _pointAndClickInput.enabled = ControlEnabled && Mode == PlayerMode.PointAndClick;
         }
 

@@ -25,7 +25,9 @@ specific. Code written that way works in every mode and with any VR rig.
   body). A rig of a game's own picks one of the two.
 - **First or third person**: `FlatPlayerRig.View`, changeable at any time.
 - **Pausing input without touching the rig**, as the settings menu does:
-  `GameplayInput.Block(owner)` and `Unblock(owner)`, each owner for itself.
+  `GameplayInput.Block(owner)` and `Unblock(owner)`, each owner for itself. The cursor is freed
+  for the block; a cutscene or anything else where nothing is clicked passes
+  `Block(owner, needsCursor: false)`, so the pointer stays locked and hidden.
 - **Level geometry built in code**: call `XrTeleportSurfaces.Refresh()` afterwards. VR teleport
   surfaces are collected only as scenes load.
 - **VR without a headset**: `PlayerRigSwitcher.Instance.ForceMode(PlayerMode.VR)` runs the VR rig
@@ -103,6 +105,9 @@ public class Grab : Interaction {
 }
 ```
 
+A `Grab` subclass also names the Drop action offered while its item is held, by overriding
+`DropDisplayName` (for a game in another language, say).
+
 - **Held or in the world** is availability: the interactor asks both the aimed object and the held
   item. `IsHeld(who)` says which role an object is in.
 - **One interactor per VR hand.** An interaction runs with the interactor of the hand that acted:
@@ -114,7 +119,8 @@ public class Grab : Interaction {
   raised before the item is taken on a flat screen or in VR: both note the item's parent and
   whether it was kinematic, and put them back when it is let go.
 - **Offered before it works**: also implement `IExplainedInteraction.GetMissing`. The HUD then
-  shows the action dimmed, and trying it shows what is missing as a message.
+  shows the action dimmed, and trying it shows what is missing as a message; the `Interactor`
+  does not call `Execute` until `GetMissing` returns null.
 
 ### Interaction parts
 
