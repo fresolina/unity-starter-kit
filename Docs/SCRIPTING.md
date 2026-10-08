@@ -25,7 +25,9 @@ specific. Code written that way works in every mode and with any VR rig.
   body). A rig of a game's own picks one of the two.
 - **First or third person**: `FlatPlayerRig.View`, changeable at any time.
 - **Pausing input without touching the rig**, as the settings menu does:
-  `GameplayInput.Block(owner)` and `Unblock(owner)`, each owner for itself.
+  `GameplayInput.Block(owner)` and `Unblock(owner)`, each owner for itself. The cursor is freed
+  for the block; a cutscene or anything else where nothing is clicked passes
+  `Block(owner, needsCursor: false)`, so the pointer stays locked and hidden.
 - **Level geometry built in code**: call `XrTeleportSurfaces.Refresh()` afterwards. VR teleport
   surfaces are collected only as scenes load.
 - **VR without a headset**: `PlayerRigSwitcher.Instance.ForceMode(PlayerMode.VR)` runs the VR rig
@@ -102,6 +104,9 @@ public class Grab : Interaction {
     public override void Execute(Interactor who) => who.Grabber.Grab(Interactable);
 }
 ```
+
+A `Grab` subclass also names the Drop action offered while its item is held, by overriding
+`DropDisplayName` (for a game in another language, say).
 
 - **Held or in the world** is availability: the interactor asks both the aimed object and the held
   item. `IsHeld(who)` says which role an object is in.
