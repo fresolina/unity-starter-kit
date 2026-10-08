@@ -119,7 +119,8 @@ A `Grab` subclass also names the Drop action offered while its item is held, by 
   raised before the item is taken on a flat screen or in VR: both note the item's parent and
   whether it was kinematic, and put them back when it is let go.
 - **Offered before it works**: also implement `IExplainedInteraction.GetMissing`. The HUD then
-  shows the action dimmed, and trying it shows what is missing as a message.
+  shows the action dimmed, and trying it shows what is missing as a message; the `Interactor`
+  does not call `Execute` until `GetMissing` returns null.
 
 ### Interaction parts
 

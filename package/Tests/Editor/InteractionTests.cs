@@ -72,6 +72,33 @@ namespace Lotec.StarterKit.Tests {
             Assert.That(result, Is.Empty);
         }
 
+        sealed class NeedsKey : Interaction, IExplainedInteraction {
+            public bool HasKey;
+            public int Runs;
+            public override bool IsAvailable(Interactor interactor) => true;
+            public string GetMissing(Interactor interactor) => HasKey ? null : "Needs a key";
+            public override void Execute(Interactor interactor) => Runs++;
+        }
+
+        [Test]
+        public void ExplainedInteractionShowsItsHintInsteadOfRunning() {
+            var door = _item.AddComponent<NeedsKey>();
+            var shown = new List<string>();
+            void OnShown(PlayerMessages.Message message) => shown.Add(message.Text);
+            PlayerMessages.Shown += OnShown;
+            try {
+                Assert.That(_interactor.Interact(door), Is.False);
+                Assert.That(door.Runs, Is.EqualTo(0));
+                Assert.That(shown, Is.EqualTo(new[] { "Needs a key" }));
+
+                door.HasKey = true;
+                Assert.That(_interactor.Interact(door), Is.True);
+                Assert.That(door.Runs, Is.EqualTo(1));
+            } finally {
+                PlayerMessages.Shown -= OnShown;
+            }
+        }
+
         [Test]
         public void WithoutGrabAnchorItemIsHeldAtItsOrigin() {
             Assert.That(_grab.PoseInHand, Is.EqualTo(Pose.identity));

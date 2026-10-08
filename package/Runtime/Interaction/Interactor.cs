@@ -100,8 +100,19 @@ namespace Lotec.StarterKit {
             return Interact(_available[index]);
         }
 
+        /// <summary>
+        /// Runs <paramref name="interaction"/>. One that is offered but still misses something
+        /// (<see cref="IExplainedInteraction"/>) does not run; the player is shown what it needs.
+        /// </summary>
         public bool Interact(IInteraction interaction) {
             if (interaction == null || !interaction.IsAvailable(this)) return false;
+            if (interaction is IExplainedInteraction explained) {
+                string missing = explained.GetMissing(this);
+                if (missing != null) {
+                    PlayerMessages.Show(missing);
+                    return false;
+                }
+            }
             interaction.Execute(this);
             Interacted?.Invoke(this, interaction);
             Refresh();
