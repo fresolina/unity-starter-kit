@@ -1,6 +1,6 @@
 {
     "name": "com.lotecsoftware.starter-kit",
-    "version": "0.0.0",
+    "version": "1.0.0",
     "displayName": "Lotec Starter Kit",
     "description": "Starter kit for Unity games: a player rig for desktop, VR and point-and-click (web and mobile), a settings system with a generated menu for every platform, and a look-and-interact system.",
     "unity": "6000.6",
