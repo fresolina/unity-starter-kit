@@ -201,7 +201,7 @@ namespace Lotec.StarterKit {
             bool vr = rig != null && rig.Mode == PlayerMode.VR;
             _root.EnableInClassList(Hud + "--vr", vr);
             if (vr) {
-                // Under the settings menu (draw order 1), which must cover it.
+                // Under the dialogue (draw order 1) and the settings menu (2), which must cover it.
                 if (_vrSurface == null) _vrSurface = VrPanelSurface.Create("HUD Surface (VR)", transform, _vrResolution, _vrWidth, drawOrder: 0, interactive: false);
                 _vrSurface.Attach(_panelSettings);
                 _panelSettings.match = 1f;

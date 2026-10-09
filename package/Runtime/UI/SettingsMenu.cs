@@ -231,9 +231,9 @@ namespace Lotec.StarterKit {
                 _vr = vr;
                 _menu.EnableInClassList(Menu + "--world", vr);
                 if (vr) {
-                    // Over the HUD (draw order 0), as a layer and as a quad.
+                    // Over the HUD (draw order 0) and the dialogue (1), as a layer and as a quad.
                     if (_vrSurface == null) {
-                        _vrSurface = VrPanelSurface.Create("Settings Menu Surface (VR)", transform, _vrResolution, _vrWidth, drawOrder: 1, interactive: true);
+                        _vrSurface = VrPanelSurface.Create("Settings Menu Surface (VR)", transform, _vrResolution, _vrWidth, drawOrder: 2, interactive: true);
                         _vrSurface.SetPanelLookup(() => _menu.panel);
                     }
                     _vrSurface.Attach(_panelSettings);
