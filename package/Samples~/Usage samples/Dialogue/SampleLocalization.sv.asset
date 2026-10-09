@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e8db16a2c32d264a857fc38c3f542bb, type: 3}
+  m_Name: SampleLocalization.sv
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.StringTable
+  _language: sv
+  _entries:
+  - Key: Guide
+    Source: Guide
+    Text: Guiden
+  - Key: Knows the house.
+    Source: Knows the house.
+    Text: "K\xE4nner till huset."
+  - Key: guide.ask-bye
+    Source: Goodbye.
+    Text: "Hej d\xE5."
+  - Key: guide.ask-cellar
+    Source: How do I get into the cellar?
+    Text: "Hur kommer jag in i k\xE4llaren?"
+  - Key: guide.ask-language
+    Source: Can you speak another language?
+    Text: "Kan du prata ett annat spr\xE5k?"
+  - Key: guide.ask-place
+    Source: What is this place?
+    Text: "Vad \xE4r det h\xE4r f\xF6r st\xE4lle?"
+  - Key: guide.bye
+    Source: Take care!
+    Text: Ha det bra!
+  - Key: guide.cellar
+    Source: Use the key on its lock, or blow the door open. The explosives are by the pillar.
+    Text: "Anv\xE4nd nyckeln i l\xE5set, eller spr\xE4ng upp d\xF6rren. Spr\xE4ng\xE4mnena ligger vid pelaren."
+  - Key: guide.greeting
+    Source: Hello! Ask me anything about this house.
+    Text: "Hej! Fr\xE5ga mig vad du vill om huset."
+  - Key: guide.language
+    Source: Open the menu and pick a language under Language. I speak English, Swedish and Chinese.
+    Text: "\xD6ppna menyn och v\xE4lj ett spr\xE5k under Spr\xE5k. Jag pratar engelska, svenska och kinesiska."
+  - Key: guide.place
+    Source: A test house for the starter kit. Most things here can be picked up, opened or lit.
+    Text: "Ett testhus f\xF6r startpaketet. Det mesta h\xE4r g\xE5r att plocka upp, \xF6ppna eller t\xE4nda."
+  - Key: speaker.guide
+    Source: Guide
+    Text: Guiden
+  - Key: speaker.you
+    Source: You
+    Text: Du

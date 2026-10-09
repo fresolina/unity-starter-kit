@@ -1,0 +1,443 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &102111277011023482
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2613938624654882830}
+  - component: {fileID: 2606146392680364239}
+  - component: {fileID: 48437492846995447}
+  m_Layer: 0
+  m_Name: Visor
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2613938624654882830
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 102111277011023482}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.55, z: 0.42}
+  m_LocalScale: {x: 0.7, y: 0.12, z: 0.2}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3787296979785714425}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &2606146392680364239
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 102111277011023482}
+  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!23 &48437492846995447
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 102111277011023482}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 0106728e2345f3744a88ee7e17b0bc3c, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 1
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &5793142126677883481
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3787296979785714425}
+  - component: {fileID: 8653402226665688211}
+  - component: {fileID: 8596551606401238129}
+  - component: {fileID: 8714642090392892502}
+  m_Layer: 0
+  m_Name: Model
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3787296979785714425
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5793142126677883481}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.9, z: 0}
+  m_LocalScale: {x: 0.6, y: 0.9, z: 0.6}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 2613938624654882830}
+  m_Father: {fileID: 82403784010861410}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &8653402226665688211
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5793142126677883481}
+  m_Mesh: {fileID: 10208, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!136 &8596551606401238129
+CapsuleCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5793142126677883481}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 2
+  m_Radius: 0.5
+  m_Height: 2
+  m_Direction: 1
+  m_Center: {x: 0, y: 0, z: 0}
+--- !u!23 &8714642090392892502
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5793142126677883481}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 59b45d976630d4f488cf05c3723f2dcb, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 1
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &5983853554898742585
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 82403784010861410}
+  - component: {fileID: 1606623983576439957}
+  - component: {fileID: 1423068749569138418}
+  - component: {fileID: 2595666242756222547}
+  - component: {fileID: 8046959810899994841}
+  - component: {fileID: 3693117729724498111}
+  - component: {fileID: 1337849301168685938}
+  m_Layer: 0
+  m_Name: Guide
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &82403784010861410
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5983853554898742585}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 3787296979785714425}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1606623983576439957
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5983853554898742585}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f437739045d058e449515cb46d2b4a05, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Interactable
+  _displayName: Guide
+  _description: Knows the house.
+--- !u!114 &1423068749569138418
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5983853554898742585}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2fd06edd7ebc07d41a7e80ad2694d72f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.DialogueActor
+  _speaker: {fileID: 11400000, guid: 20c26f378da1b154fa5ef4a3f006e482, type: 2}
+  _voice: {fileID: 0}
+  _headHeight: 1.6
+--- !u!114 &2595666242756222547
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5983853554898742585}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 511f5b1b44a432b4c9bbf6daa59ea790, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.TalkBob
+  _model: {fileID: 0}
+  _height: 0.03
+  _speed: 7
+--- !u!114 &8046959810899994841
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5983853554898742585}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ff1efe0f162b52f4a978e0f13e553857, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Conversation
+  _actor: {fileID: 0}
+  _playerSpeaker: {fileID: 11400000, guid: cf4936b69bab68643a3535b5d5e06c8a, type: 2}
+  _conditions: []
+  _steps:
+  - rid: 8371307912580825183
+  - rid: 8371307912580825184
+  _chosen: []
+  references:
+    version: 2
+    RefIds:
+    - rid: 8371307912580825183
+      type: {class: SayStep, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _line:
+          _speaker: {fileID: 0}
+          _text:
+            _id: guide.greeting
+            _text: Hello! Ask me anything about this house.
+          _gesture: Wave
+    - rid: 8371307912580825184
+      type: {class: ChoiceStep, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _options:
+        - _label:
+            _id: guide.ask-place
+            _text: What is this place?
+          _playerSaysIt: 1
+          _conditions: []
+          _onceChosen: 1
+          _steps:
+          - rid: 8371307912580825185
+          _then: 0
+        - _label:
+            _id: guide.ask-cellar
+            _text: How do I get into the cellar?
+          _playerSaysIt: 1
+          _conditions: []
+          _onceChosen: 1
+          _steps:
+          - rid: 8371307912580825186
+          _then: 0
+        - _label:
+            _id: guide.ask-language
+            _text: Can you speak another language?
+          _playerSaysIt: 1
+          _conditions: []
+          _onceChosen: 1
+          _steps:
+          - rid: 8371307912580825187
+          _then: 0
+        - _label:
+            _id: guide.ask-bye
+            _text: Goodbye.
+          _playerSaysIt: 1
+          _conditions: []
+          _onceChosen: 0
+          _steps:
+          - rid: 8371307912580825188
+          _then: 2
+    - rid: 8371307912580825185
+      type: {class: SayStep, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _line:
+          _speaker: {fileID: 0}
+          _text:
+            _id: guide.place
+            _text: A test house for the starter kit. Most things here can be picked up, opened or lit.
+          _gesture: 
+    - rid: 8371307912580825186
+      type: {class: SayStep, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _line:
+          _speaker: {fileID: 0}
+          _text:
+            _id: guide.cellar
+            _text: Use the key on its lock, or blow the door open. The explosives are by the pillar.
+          _gesture: 
+    - rid: 8371307912580825187
+      type: {class: SayStep, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _line:
+          _speaker: {fileID: 0}
+          _text:
+            _id: guide.language
+            _text: Open the menu and pick a language under Language. I speak English, Swedish and Chinese.
+          _gesture: 
+    - rid: 8371307912580825188
+      type: {class: SayStep, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _line:
+          _speaker: {fileID: 0}
+          _text:
+            _id: guide.bye
+            _text: Take care!
+          _gesture: 
+--- !u!114 &3693117729724498111
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5983853554898742585}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfcf1a69e3c25fe408e5fd37e99d9086, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Talk
+  _displayName: 
+  _button: 0
+  _conversation: {fileID: 0}
+--- !u!114 &1337849301168685938
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5983853554898742585}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f51a7d5afcc4a2ea1012616f50b2a68, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
+  _id: 
+  _parts:
+  - rid: 8371307912580825189
+  - rid: 8371307912580825190
+  - rid: 8371307912580825191
+  references:
+    version: 2
+    RefIds:
+    - rid: 8371307912580825189
+      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _only: []
+    - rid: 8371307912580825190
+      type: {class: SavePosition, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data:
+        _local: 0
+        _velocity: 0
+    - rid: 8371307912580825191
+      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data: 

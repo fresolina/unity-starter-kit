@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e8db16a2c32d264a857fc38c3f542bb, type: 3}
+  m_Name: SampleLocalization.zh-Hans
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.StringTable
+  _language: zh-Hans
+  _entries:
+  - Key: Guide
+    Source: Guide
+    Text: "\u5411\u5BFC"
+  - Key: Knows the house.
+    Source: Knows the house.
+    Text: "\u719F\u6089\u8FD9\u5EA7\u623F\u5B50\u3002"
+  - Key: guide.ask-bye
+    Source: Goodbye.
+    Text: "\u518D\u89C1\u3002"
+  - Key: guide.ask-cellar
+    Source: How do I get into the cellar?
+    Text: "\u6211\u600E\u4E48\u8FDB\u5730\u4E0B\u5BA4\uFF1F"
+  - Key: guide.ask-language
+    Source: Can you speak another language?
+    Text: "\u4F60\u4F1A\u8BF4\u522B\u7684\u8BED\u8A00\u5417\uFF1F"
+  - Key: guide.ask-place
+    Source: What is this place?
+    Text: "\u8FD9\u662F\u4EC0\u4E48\u5730\u65B9\uFF1F"
+  - Key: guide.bye
+    Source: Take care!
+    Text: "\u4FDD\u91CD\uFF01"
+  - Key: guide.cellar
+    Source: Use the key on its lock, or blow the door open. The explosives are by the pillar.
+    Text: "\u7528\u94A5\u5319\u5F00\u9501\uFF0C\u6216\u8005\u628A\u95E8\u70B8\u5F00\u3002\u70B8\u836F\u5728\u67F1\u5B50\u65C1\u8FB9\u3002"
+  - Key: guide.greeting
+    Source: Hello! Ask me anything about this house.
+    Text: "\u4F60\u597D\uFF01\u5173\u4E8E\u8FD9\u5EA7\u623F\u5B50\uFF0C\u6709\u4EC0\u4E48\u90FD\u53EF\u4EE5\u95EE\u6211\u3002"
+  - Key: guide.language
+    Source: Open the menu and pick a language under Language. I speak English, Swedish and Chinese.
+    Text: "\u6253\u5F00\u83DC\u5355\uFF0C\u5728\u201C\u8BED\u8A00\u201D\u4E2D\u9009\u62E9\u4E00\u79CD\u8BED\u8A00\u3002\u6211\u4F1A\u8BF4\u82F1\u8BED\u3001\u745E\u5178\u8BED\u548C\u4E2D\u6587\u3002"
+  - Key: guide.place
+    Source: A test house for the starter kit. Most things here can be picked up, opened or lit.
+    Text: "\u8FD9\u662F\u5165\u95E8\u5DE5\u5177\u5305\u7684\u6D4B\u8BD5\u623F\u5B50\u3002\u8FD9\u91CC\u5927\u591A\u6570\u4E1C\u897F\u90FD\u53EF\u4EE5\u62FF\u8D77\u3001\u6253\u5F00\u6216\u70B9\u71C3\u3002"
+  - Key: speaker.guide
+    Source: Guide
+    Text: "\u5411\u5BFC"
+  - Key: speaker.you
+    Source: You
+    Text: "\u4F60"

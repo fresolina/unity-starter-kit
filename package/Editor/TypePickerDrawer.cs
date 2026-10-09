@@ -27,7 +27,13 @@ namespace Lotec.StarterKit.Editor {
             // Picking a type (or undoing one) gives the field other settings, so the tree is rebuilt;
             // a change to one of those settings keeps it.
             root.TrackPropertyValue(property, changed => {
-                if (changed.managedReferenceFullTypename == typeName) return;
+                if (changed.managedReferenceFullTypename == typeName) {
+                    // A summary follows the settings it sums up.
+                    if (root.Q<Foldout>() is { } foldout && IsListElement(changed) && changed.managedReferenceValue is { } value) {
+                        foldout.text = ElementLabel(value);
+                    }
+                    return;
+                }
                 typeName = changed.managedReferenceFullTypename;
                 Build(root, changed);
                 root.Bind(changed.serializedObject);
@@ -48,7 +54,7 @@ namespace Lotec.StarterKit.Editor {
             if (listElement) {
                 // Unity would label the element with its first string field (a whole message for Show
                 // message). Label it with the part instead, and keep the type button small at the right.
-                label = value == null ? "None" : ElementName(value.GetType());
+                label = value == null ? "None" : ElementLabel(value);
                 button = new TypeButton(null, value == null ? "Pick type" : "") {
                     tooltip = "Change the type",
                 };
@@ -99,6 +105,16 @@ namespace Lotec.StarterKit.Editor {
         /// different component), otherwise the last part (an interaction part's fields name the target).
         /// </summary>
         string ElementName(Type type) => ((TypePickerAttribute)attribute).FullNames ? DisplayName(type) : ShortName(type);
+
+        /// <summary>The element's name, and its summary when it has one: "Say: Göran: Hi, I need help…".</summary>
+        string ElementLabel(object value) {
+            string name = ElementName(value.GetType());
+            string summary = value is ISummarized summarized ? summarized.Summary : null;
+            if (string.IsNullOrWhiteSpace(summary)) return name;
+            summary = summary.Replace('\n', ' ').Replace("\r", "");
+            if (summary.Length > 60) summary = summary.Substring(0, 59) + "…";
+            return $"{name}: {summary}";
+        }
 
         /// <summary>The last part of the menu name: "Feedback/Show message" to "Show message".</summary>
         static string ShortName(Type type) {

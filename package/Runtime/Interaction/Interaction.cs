@@ -72,6 +72,9 @@ namespace Lotec.StarterKit {
             ? _defaultName ??= ToWords(GetType().Name)
             : _displayName;
 
+        /// <summary>Whether the Inspector names it, rather than its class.</summary>
+        protected bool HasDisplayName => !string.IsNullOrEmpty(_displayName);
+
         public virtual InteractionButton Button => _button;
 
         /// <summary>The interactable this interaction belongs to.</summary>

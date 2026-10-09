@@ -38,6 +38,7 @@ namespace Lotec.StarterKit {
         static readonly Dictionary<string, List<StringTable>> s_tables = new(StringComparer.OrdinalIgnoreCase);
         static readonly Dictionary<string, List<VoiceBank>> s_voice = new(StringComparer.OrdinalIgnoreCase);
         static bool s_hooked;
+        static readonly List<LocalizationSettings> s_extra = new();
 
         /// <summary>Raised when the language changes, or the voice language does.</summary>
         public static event Action Changed;
@@ -49,6 +50,7 @@ namespace Lotec.StarterKit {
             s_indexed = false;
             s_current = null;
             s_hooked = false;
+            s_extra.Clear();
             Changed = null;
         }
 
@@ -70,6 +72,27 @@ namespace Lotec.StarterKit {
             s_current = null;
             Changed?.Invoke();
         }
+
+        /// <summary>
+        /// Adds the tables and voice banks of <paramref name="extra"/> under the game's, until
+        /// <see cref="Remove"/>: a level's own lines, a sample's. Its languages are not offered; the
+        /// game's settings decide those. <see cref="LocalizationSource"/> does this for a scene.
+        /// </summary>
+        public static void Add(LocalizationSettings extra) {
+            if (extra == null || s_extra.Contains(extra)) return;
+            s_extra.Add(extra);
+            s_indexed = false;
+            Changed?.Invoke();
+        }
+
+        public static void Remove(LocalizationSettings extra) {
+            if (!s_extra.Remove(extra)) return;
+            s_indexed = false;
+            Changed?.Invoke();
+        }
+
+        /// <summary>The settings added with <see cref="Add"/>.</summary>
+        public static IReadOnlyList<LocalizationSettings> Added => s_extra;
 
         /// <summary>The languages offered, English first.</summary>
         public static IReadOnlyList<LanguageInfo> Languages {
@@ -277,6 +300,9 @@ namespace Lotec.StarterKit {
             LocalizationSettings settings = s_override != null ? s_override : s_game != null ? s_game : s_kit;
             // The game's first, then the kit's under them.
             if (settings != null) AddSources(settings);
+            foreach (LocalizationSettings extra in s_extra) {
+                if (extra != null && extra != settings) AddSources(extra);
+            }
             if (s_kit != null && s_kit != settings) AddSources(s_kit);
 
             if (settings != null) {

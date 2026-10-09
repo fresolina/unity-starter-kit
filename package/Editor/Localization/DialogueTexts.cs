@@ -1,0 +1,358 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
+
+namespace Lotec.StarterKit.Editor {
+    /// <summary>
+    /// Finds every <see cref="LocalizedText"/> in a project, and moves translations between string
+    /// tables and the CSV a translator works in. The Dialogue window is built on it.
+    /// </summary>
+    public static class DialogueTexts {
+        /// <summary>One text where it is used.</summary>
+        public sealed class Usage {
+            public string Id;
+            public string Source;
+            public string Speaker;
+            public string Gesture;
+            /// <summary>The asset or scene it is in.</summary>
+            public string Path;
+            /// <summary>The object in it, and the field: "Göran/Patient._questions[2].Answer".</summary>
+            public string Where;
+            public string PropertyPath;
+            public GlobalObjectId Object;
+            public string Key => string.IsNullOrEmpty(Id) ? Source : Id;
+        }
+
+        /// <summary>Which places to look in.</summary>
+        [Flags]
+        public enum Scope {
+            Assets = 1,
+            Packages = 2,
+            BuildScenes = 4,
+        }
+
+        /// <summary>
+        /// Every text in <paramref name="scope"/>: prefabs and assets (ScriptableObjects), and the
+        /// scenes in the build, opened for a moment when they are not open. In the order they appear,
+        /// so a line's neighbours are its context.
+        /// </summary>
+        public static List<Usage> Collect(Scope scope) {
+            var found = new List<Usage>();
+            var folders = new List<string>();
+            if ((scope & Scope.Assets) != 0) folders.Add("Assets");
+            if ((scope & Scope.Packages) != 0) {
+                foreach (UnityEditor.PackageManager.PackageInfo package in UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages()) {
+                    // Only packages a game edits: embedded and local ones, the kit among them.
+                    if (package.source is UnityEditor.PackageManager.PackageSource.Embedded or UnityEditor.PackageManager.PackageSource.Local) {
+                        folders.Add(package.assetPath);
+                    }
+                }
+            }
+            if (folders.Count > 0) {
+                string[] guids = AssetDatabase.FindAssets("t:Prefab t:ScriptableObject", folders.ToArray());
+                foreach (string path in guids.Select(AssetDatabase.GUIDToAssetPath).Distinct().OrderBy(p => p, StringComparer.Ordinal)) {
+                    if (path.EndsWith(".unity")) continue;
+                    foreach (Object asset in AssetDatabase.LoadAllAssetsAtPath(path)) {
+                        if (asset is Component or ScriptableObject && asset is not StringTable && asset is not LocalizationSettings) {
+                            Scan(asset, path, found);
+                        }
+                    }
+                }
+            }
+            if ((scope & Scope.BuildScenes) != 0) {
+                foreach (EditorBuildSettingsScene buildScene in EditorBuildSettings.scenes) {
+                    if (!buildScene.enabled || string.IsNullOrEmpty(buildScene.path)) continue;
+                    ScanScene(buildScene.path, found);
+                }
+            }
+            return found;
+        }
+
+        static void ScanScene(string path, List<Usage> found) {
+            Scene scene = SceneManager.GetSceneByPath(path);
+            bool opened = false;
+            if (!scene.isLoaded) {
+                scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+                opened = true;
+            }
+            try {
+                foreach (GameObject root in scene.GetRootGameObjects()) {
+                    foreach (Component component in root.GetComponentsInChildren<Component>(true)) {
+                        // Prefab instances are scanned for their overrides only; the prefab has the rest.
+                        if (component == null) continue;
+                        Scan(component, path, found, PrefabUtility.IsPartOfPrefabInstance(component));
+                    }
+                }
+            } finally {
+                if (opened) EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+
+        static void Scan(Object target, string path, List<Usage> found, bool overridesOnly = false) {
+            if (target is Transform) return;
+            var serializedObject = new SerializedObject(target);
+            SerializedProperty property = serializedObject.GetIterator();
+            while (property.Next(true)) {
+                if (property.propertyType == SerializedPropertyType.String || property.type != nameof(LocalizedText)) continue;
+                SerializedProperty text = property.FindPropertyRelative("_text");
+                SerializedProperty id = property.FindPropertyRelative("_id");
+                if (text == null || id == null || string.IsNullOrEmpty(text.stringValue)) continue;
+                if (overridesOnly && !text.prefabOverride && !id.prefabOverride) continue;
+                var usage = new Usage {
+                    Id = id.stringValue,
+                    Source = text.stringValue,
+                    Path = path,
+                    Where = Describe(target, property.propertyPath),
+                    PropertyPath = property.propertyPath,
+                    Object = GlobalObjectId.GetGlobalObjectIdSlow(target),
+                };
+                // A SpokenLine's text: its speaker and gesture are beside it.
+                if (property.propertyPath.EndsWith("._text")) {
+                    string line = property.propertyPath.Substring(0, property.propertyPath.Length - "._text".Length);
+                    if (serializedObject.FindProperty(line + "._speaker") is { } speaker && speaker.objectReferenceValue is Speaker s) usage.Speaker = s.Name;
+                    if (serializedObject.FindProperty(line + "._gesture") is { } gesture) usage.Gesture = gesture.stringValue;
+                }
+                found.Add(usage);
+            }
+        }
+
+        static string Describe(Object target, string propertyPath) {
+            string owner = target is Component component ? HierarchyPath(component.transform) + "/" + component.GetType().Name : target.name;
+            return owner + "." + propertyPath.Replace(".Array.data[", "[").Replace("managedReferences[", "ref[");
+        }
+
+        static string HierarchyPath(Transform transform) {
+            string path = transform.name;
+            for (Transform parent = transform.parent; parent != null; parent = parent.parent) path = parent.name + "/" + path;
+            return path;
+        }
+
+        // Ids
+
+        /// <summary>
+        /// Gives every text in <paramref name="usages"/> without an id one, and every text sharing an
+        /// id with a different English text (a copy edited since) its own. A translation filed under
+        /// the old key is copied to the new one in <paramref name="settings"/>' tables. Saves what it
+        /// changed; returns how many texts changed.
+        /// </summary>
+        public static int GiveIds(List<Usage> usages, LocalizationSettings settings) {
+            var firstSource = new Dictionary<string, string>();
+            int changed = 0;
+            var scenes = new HashSet<Scene>();
+            foreach (Usage usage in usages) {
+                bool conflict = !string.IsNullOrEmpty(usage.Id) && firstSource.TryGetValue(usage.Id, out string first) && first != usage.Source;
+                if (!string.IsNullOrEmpty(usage.Id) && !conflict) {
+                    firstSource.TryAdd(usage.Id, usage.Source);
+                    continue;
+                }
+                Object target = GlobalObjectId.GlobalObjectIdentifierToObjectSlow(usage.Object);
+                if (target == null) continue;
+                var serializedObject = new SerializedObject(target);
+                SerializedProperty id = serializedObject.FindProperty(usage.PropertyPath + "._id");
+                if (id == null) continue;
+                string oldKey = usage.Key;
+                string owner = target is Component component ? component.gameObject.name : target.name;
+                string field = usage.PropertyPath.Split('.').LastOrDefault(p => p != "Array" && !p.StartsWith("data[")) ?? "text";
+                id.stringValue = LocalizedTextIds.Create(owner, field);
+                serializedObject.ApplyModifiedPropertiesWithoutUndo();
+                usage.Id = id.stringValue;
+                firstSource[usage.Id] = usage.Source;
+                CopyTranslations(settings, oldKey, usage.Key, usage.Source);
+                if (target is Component c && c.gameObject.scene.IsValid() && !EditorUtility.IsPersistent(c)) scenes.Add(c.gameObject.scene);
+                else EditorUtility.SetDirty(target);
+                changed++;
+            }
+            foreach (Scene scene in scenes) {
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+            }
+            AssetDatabase.SaveAssets();
+            return changed;
+        }
+
+        static void CopyTranslations(LocalizationSettings settings, string from, string to, string source) {
+            if (settings == null || string.IsNullOrEmpty(from)) return;
+            foreach (StringTable table in settings.Tables) {
+                if (table == null || !table.TryGet(from, out StringTable.Entry entry) || table.TryGet(to, out _)) continue;
+                table.Set(to, string.IsNullOrEmpty(entry.Source) ? source : entry.Source, entry.Text);
+                EditorUtility.SetDirty(table);
+            }
+        }
+
+        // CSV
+
+        /// <summary>
+        /// The texts as CSV for a translator: key, where it is used, speaker, English, then a column per
+        /// language of <paramref name="settings"/> with its translation. Outdated translations are
+        /// left in and marked by the Status column, so the translator can fix them. Entries of the
+        /// tables that are used nowhere scanned (code strings) come last.
+        /// </summary>
+        public static string ExportCsv(List<Usage> usages, LocalizationSettings settings) {
+            List<LanguageInfo> languages = Translated(settings);
+            var header = new List<string> { "key", "where", "speaker", "status", Localization.SourceLanguage };
+            header.AddRange(languages.Select(l => l.Code));
+            var rows = new List<IReadOnlyList<string>> { header };
+            var seen = new HashSet<string>();
+            foreach (Usage usage in usages) {
+                if (!seen.Add(usage.Key)) continue;
+                rows.Add(Row(usage.Key, usage.Where, usage.Speaker, usage.Source));
+            }
+            foreach (StringTable table in settings.Tables) {
+                if (table == null) continue;
+                foreach (StringTable.Entry entry in table.Entries) {
+                    if (string.IsNullOrEmpty(entry.Key) || !seen.Add(entry.Key)) continue;
+                    rows.Add(Row(entry.Key, "(code or unused)", null, entry.Source ?? entry.Key));
+                }
+            }
+            return Csv.Write(rows);
+
+            List<string> Row(string key, string where, string speaker, string source) {
+                var row = new List<string> { key == source ? "" : key, where, speaker ?? "", Status(key, source), source };
+                foreach (LanguageInfo language in languages) row.Add(Lookup(settings, language.Code, key)?.Text ?? "");
+                return row;
+            }
+
+            string Status(string key, string source) {
+                var missing = new List<string>();
+                var outdated = new List<string>();
+                foreach (LanguageInfo language in languages) {
+                    StringTable.Entry entry = Lookup(settings, language.Code, key);
+                    if (entry == null || string.IsNullOrEmpty(entry.Text)) missing.Add(language.Code);
+                    else if (!string.IsNullOrEmpty(entry.Source) && entry.Source.Replace("\r\n", "\n").Trim() != source.Replace("\r\n", "\n").Trim()) outdated.Add(language.Code);
+                }
+                string status = outdated.Count > 0 ? "outdated " + string.Join(" ", outdated) : "";
+                if (missing.Count > 0) status += (status.Length > 0 ? "; " : "") + "missing " + string.Join(" ", missing);
+                return status;
+            }
+        }
+
+        /// <summary>
+        /// Reads a translator's CSV into <paramref name="settings"/>' tables: for every row, each
+        /// language column that has text becomes that language's translation of the row's key, made
+        /// from the row's English. A language without a table gets one beside the settings. Returns
+        /// how many translations it wrote.
+        /// </summary>
+        public static int ImportCsv(string csv, LocalizationSettings settings) {
+            List<List<string>> rows = Csv.Read(csv);
+            if (rows.Count == 0) return 0;
+            List<string> header = rows[0];
+            int keyColumn = header.FindIndex(h => h.Trim().Equals("key", StringComparison.OrdinalIgnoreCase));
+            int sourceColumn = header.FindIndex(h => Localization.IsSource(h.Trim()));
+            if (sourceColumn < 0) throw new FormatException($"The CSV has no \"{Localization.SourceLanguage}\" column with the English text.");
+            var columns = new List<(int Column, StringTable Table)>();
+            for (int c = 0; c < header.Count; c++) {
+                string code = header[c].Trim();
+                LanguageInfo language = settings.Languages.FirstOrDefault(l => string.Equals(l.Code, code, StringComparison.OrdinalIgnoreCase));
+                if (language == null || Localization.IsSource(language.Code)) continue;
+                columns.Add((c, TableFor(settings, language.Code)));
+            }
+            int written = 0;
+            for (int r = 1; r < rows.Count; r++) {
+                List<string> row = rows[r];
+                string source = Cell(row, sourceColumn);
+                if (string.IsNullOrEmpty(source)) continue;
+                string key = Cell(row, keyColumn);
+                if (string.IsNullOrEmpty(key)) key = source;
+                foreach ((int column, StringTable table) in columns) {
+                    string text = Cell(row, column);
+                    if (string.IsNullOrEmpty(text)) continue;
+                    if (table.TryGet(key, out StringTable.Entry entry) && entry.Text == text && entry.Source == source) continue;
+                    table.Set(key, source, text);
+                    written++;
+                }
+            }
+            foreach ((int _, StringTable table) in columns) {
+                table.Sort();
+                EditorUtility.SetDirty(table);
+            }
+            AssetDatabase.SaveAssets();
+            return written;
+        }
+
+        static string Cell(List<string> row, int column) => column >= 0 && column < row.Count ? row[column] : null;
+
+        /// <summary>The languages <paramref name="settings"/> offers other than English.</summary>
+        public static List<LanguageInfo> Translated(LocalizationSettings settings) =>
+            settings.Languages.Where(l => l != null && !string.IsNullOrEmpty(l.Code) && !Localization.IsSource(l.Code)).ToList();
+
+        /// <summary>The first entry for <paramref name="key"/> in the tables of <paramref name="language"/> in <paramref name="settings"/>.</summary>
+        public static StringTable.Entry Lookup(LocalizationSettings settings, string language, string key) {
+            foreach (StringTable table in settings.Tables) {
+                if (table != null && string.Equals(table.Language, language, StringComparison.OrdinalIgnoreCase) && table.TryGet(key, out StringTable.Entry entry)) return entry;
+            }
+            return null;
+        }
+
+        /// <summary>The first table of <paramref name="language"/> in <paramref name="settings"/>, made beside it when there is none.</summary>
+        public static StringTable TableFor(LocalizationSettings settings, string language) {
+            StringTable table = settings.Tables.FirstOrDefault(t => t != null && string.Equals(t.Language, language, StringComparison.OrdinalIgnoreCase));
+            if (table != null) return table;
+            string folder = System.IO.Path.GetDirectoryName(AssetDatabase.GetAssetPath(settings))?.Replace('\\', '/');
+            table = ScriptableObject.CreateInstance<StringTable>();
+            table.Language = language;
+            AssetDatabase.CreateAsset(table, AssetDatabase.GenerateUniqueAssetPath($"{folder}/{settings.name}.{language}.asset"));
+            settings.Tables.Add(table);
+            EditorUtility.SetDirty(settings);
+            return table;
+        }
+
+        // Voice
+
+        /// <summary>
+        /// A recording script for voice actors: for each line of <paramref name="speaker"/> (every
+        /// speaker when empty), its key, which the file must be named after, the speaker, the line in
+        /// <paramref name="language"/>, its gesture, the line before it, and where it is used.
+        /// </summary>
+        public static string ExportRecordingScript(List<Usage> usages, string language, string speaker = null) {
+            var rows = new List<IReadOnlyList<string>> { new[] { "file", "speaker", "line", "gesture", "previous line", "where" } };
+            var seen = new HashSet<string>();
+            Usage previous = null;
+            foreach (Usage usage in usages) {
+                bool spoken = usage.PropertyPath.EndsWith("._text") || usage.PropertyPath.EndsWith("_label");
+                if (spoken && (string.IsNullOrEmpty(speaker) || usage.Speaker == speaker) && seen.Add(usage.Key)) {
+                    string previousLine = previous != null && previous.Path == usage.Path ? Localization.Get(previous.Id, previous.Source, language) : "";
+                    rows.Add(new[] { usage.Key, usage.Speaker ?? "", Localization.Get(usage.Id, usage.Source, language), usage.Gesture ?? "", previousLine, usage.Where });
+                }
+                previous = usage;
+            }
+            return Csv.Write(rows);
+        }
+
+        /// <summary>Fills every voice bank of <paramref name="settings"/> from its folder. Returns how many clips they hold.</summary>
+        public static int FillVoiceBanks(LocalizationSettings settings) {
+            int clips = 0;
+            foreach (VoiceBank bank in settings.VoiceBanks) {
+                if (bank != null) clips += FillFromFolder(bank);
+            }
+            AssetDatabase.SaveAssets();
+            return clips;
+        }
+
+        /// <summary>Lists every audio clip in the bank's folder (and below) under its file name.</summary>
+        public static int FillFromFolder(VoiceBank bank) {
+            string folder = !string.IsNullOrEmpty(bank.Folder) ? bank.Folder : System.IO.Path.GetDirectoryName(AssetDatabase.GetAssetPath(bank))?.Replace('\\', '/');
+            if (string.IsNullOrEmpty(folder) || !AssetDatabase.IsValidFolder(folder)) {
+                Debug.LogWarning($"[Dialogue] {bank.name}: no folder '{folder}' to fill it from.", bank);
+                return 0;
+            }
+            var entries = new List<VoiceBank.Entry>();
+            foreach (string guid in AssetDatabase.FindAssets("t:AudioClip", new[] { folder })) {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+                if (clip != null) entries.Add(new VoiceBank.Entry(System.IO.Path.GetFileNameWithoutExtension(path), clip));
+            }
+            bank.SetAll(entries);
+            EditorUtility.SetDirty(bank);
+            return entries.Count;
+        }
+
+        /// <summary>Writes <paramref name="text"/> with a byte order mark, so spreadsheets read å and 中 right.</summary>
+        public static void WriteFile(string path, string text) => File.WriteAllText(path, text, new System.Text.UTF8Encoding(true));
+    }
+}

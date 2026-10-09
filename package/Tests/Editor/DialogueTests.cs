@@ -9,6 +9,7 @@ namespace Lotec.StarterKit.Tests {
     /// <summary>A view that records what it is asked to show.</summary>
     class FakeDialogueView : IDialogueView {
         public readonly List<string> Lines = new();
+        public readonly List<string> Speakers = new();
         public DialogueLineView? Shown;
         public IReadOnlyList<DialogueChoiceView> Choices;
         public Action<int> Pick;
@@ -16,6 +17,7 @@ namespace Lotec.StarterKit.Tests {
         public void ShowLine(in DialogueLineView line) {
             Shown = line;
             Lines.Add(line.Text);
+            Speakers.Add(line.SpeakerName);
         }
 
         public void HideLine() => Shown = null;
