@@ -2,6 +2,11 @@ using System;
 using UnityEngine;
 using UnityEngine.Serialization;
 
+// Fields that were strings are texts under their old names, and the old string is read into a
+// hidden field through [FormerlySerializedAs] with that same name. The analyzer flags the shared
+// name, which here is what moves the value over.
+#pragma warning disable UAC1018
+
 namespace Lotec.StarterKit {
     /// <summary>Shows a line of text to the player through <see cref="PlayerMessages"/>.</summary>
     [Serializable, TypePickerMenu("Feedback/Show message")]

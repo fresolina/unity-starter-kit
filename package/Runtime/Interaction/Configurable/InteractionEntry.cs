@@ -2,6 +2,11 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
+// Fields that were strings are texts under their old names, and the old string is read into a
+// hidden field through [FormerlySerializedAs] with that same name. The analyzer flags the shared
+// name, which here is what moves the value over.
+#pragma warning disable UAC1018
+
 namespace Lotec.StarterKit {
     /// <summary>
     /// One thing that can be done with a <see cref="ConfigurableInteractable"/>, composed from small

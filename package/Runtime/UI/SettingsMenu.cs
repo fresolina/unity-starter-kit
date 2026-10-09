@@ -4,6 +4,11 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
+// Fields that were strings are texts under their old names, and the old string is read into a
+// hidden field through [FormerlySerializedAs] with that same name. The analyzer flags the shared
+// name, which here is what moves the value over.
+#pragma warning disable UAC1018
+
 namespace Lotec.StarterKit {
     /// <summary>
     /// A pause and settings menu in UI Toolkit, generated from <see cref="SettingsRegistry"/>: a tab

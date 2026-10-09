@@ -1,5 +1,10 @@
 using UnityEngine;
 
+// Fields that were strings are texts under their old names, and the old string is read into a
+// hidden field through [FormerlySerializedAs] with that same name. The analyzer flags the shared
+// name, which here is what moves the value over.
+#pragma warning disable UAC1018
+
 namespace Lotec.StarterKit {
     /// <summary>
     /// Which of the player's buttons runs an interaction. Each button stands for one kind of action,
