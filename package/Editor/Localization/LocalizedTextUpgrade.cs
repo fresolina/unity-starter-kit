@@ -84,24 +84,31 @@ namespace Lotec.StarterKit.Editor {
                 if (!PrefabUtility.IsOutermostPrefabInstanceRoot(go)) continue;
                 PropertyModification[] modifications = PrefabUtility.GetPropertyModifications(go);
                 if (modifications == null) continue;
+                // An override of the text itself, set since the change, is newer than the old one.
+                var current = new HashSet<(Object, string)>(modifications.Select(m => (m.target, m.propertyPath)));
+                var kept = new List<PropertyModification>(modifications.Length);
                 int before = changed;
                 foreach (PropertyModification modification in modifications) {
-                    if (UpgradePath(modification)) changed++;
+                    if (IsOldText(modification)) {
+                        changed++;
+                        string path = modification.propertyPath + "._text";
+                        if (current.Contains((modification.target, path))) continue;
+                        modification.propertyPath = path;
+                    }
+                    kept.Add(modification);
                 }
-                if (changed != before) PrefabUtility.SetPropertyModifications(go, modifications);
+                if (changed != before) PrefabUtility.SetPropertyModifications(go, kept.ToArray());
             }
             return changed;
         }
 
-        /// <summary>An override of a whole text, which was a string, now overrides the text's English.</summary>
-        internal static bool UpgradePath(PropertyModification modification) {
+        /// <summary>An override of a whole text, which was a string; it now overrides the text's English.</summary>
+        internal static bool IsOldText(PropertyModification modification) {
             if (modification.target == null || string.IsNullOrEmpty(modification.propertyPath)) return false;
             if (modification.objectReference != null) return false;
             var serializedObject = new SerializedObject(modification.target);
             SerializedProperty property = serializedObject.FindProperty(modification.propertyPath);
-            if (property == null || property.propertyType != SerializedPropertyType.Generic || property.type != nameof(LocalizedText)) return false;
-            modification.propertyPath += "._text";
-            return true;
+            return property != null && property.propertyType == SerializedPropertyType.Generic && property.type == nameof(LocalizedText);
         }
     }
 }
