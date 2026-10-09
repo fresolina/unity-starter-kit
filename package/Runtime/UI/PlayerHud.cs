@@ -106,6 +106,7 @@ namespace Lotec.StarterKit {
             // The HUD changes its panel per mode, so it works on a copy of any assigned settings asset.
             _panelSettings = _document.panelSettings != null ? Instantiate(_document.panelSettings) : CreatePanelSettings();
             _panelSettings.hideFlags = HideFlags.DontSave;
+            LocalizationFonts.Apply(_panelSettings);
             _document.panelSettings = _panelSettings;
             Build();
         }
@@ -304,7 +305,8 @@ namespace Lotec.StarterKit {
                 if (!used) continue;
 
                 (int binding, int i) = prompt.Order[r];
-                string key = binding != int.MaxValue ? input.GetBindingLabel(binding) : string.Empty;
+                // Key names that are words ("Space", "R Trigger") are translated; letters stay as they are.
+                string key = binding != int.MaxValue ? Localization.Tr(input.GetBindingLabel(binding)) : string.Empty;
                 row.Key.text = key;
                 SetDisplayed(row.Key, !string.IsNullOrEmpty(key));
                 row.Label.text = available[i].DisplayName;

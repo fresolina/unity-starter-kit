@@ -18,8 +18,8 @@ namespace Lotec.StarterKit {
     /// entries with opposite conditions ("Open" when closed, "Close" when open).
     /// </summary>
     [Serializable]
-    public class InteractionEntry : IExplainedInteraction {
-        [SerializeField] string _label = "Use";
+    public class InteractionEntry : IExplainedInteraction, ISerializationCallbackReceiver {
+        [SerializeField] LocalizedText _label = new("Use");
         [SerializeField, Tooltip("The button that runs it. Auto: Interact on the object the player aims at, Use on the held item.")]
         InteractionButton _button;
         [SerializeField, Tooltip("Runs when an item touches a Touch Area of this object, or when this item touches one: a flame in the fire, a key in the keyhole. In VR that is the only way, as hands do not act at a distance; on flat screens it keeps its button too.")]
@@ -29,26 +29,33 @@ namespace Lotec.StarterKit {
         [SerializeReference, TypePicker, Tooltip("All must hold for the entry to run. A missing one shows the hint, if any.")]
         List<IInteractionCondition> _requirements = new();
         [SerializeField, TextArea, Tooltip("Shown when a requirement is missing. Empty: the entry is hidden until the requirements hold.")]
-        string _hint;
+        LocalizedText _hint = new();
         [SerializeReference, TypePicker] List<IInteractionAction> _actions = new();
+        // Strings before the kit was translated; moved into the texts above as they load.
+        [SerializeField, HideInInspector, UnityEngine.Serialization.FormerlySerializedAs("_label")] string _legacyLabel;
+        [SerializeField, HideInInspector, UnityEngine.Serialization.FormerlySerializedAs("_hint")] string _legacyHint;
 
         public InteractionEntry() { }
 
         public InteractionEntry(string label) {
-            _label = label;
+            _label = new LocalizedText(label);
         }
 
         /// <summary>The interactable this entry belongs to; set when it is collected.</summary>
         public Interactable Owner { get; internal set; }
 
-        public string Label { get => _label; set => _label = value; }
+        /// <summary>The label in English. Setting it sets an English text.</summary>
+        public string Label { get => _label?.Source; set => _label = new LocalizedText(value); }
+        public LocalizedText LabelText { get => _label; set => _label = value ?? new LocalizedText(); }
         public InteractionButton Button { get => _button; set => _button = value; }
         /// <summary>
         /// Whether a <see cref="TouchArea"/> runs it on contact. In VR it is then not offered on a
         /// button, so the player has to bring the item there; on flat screens it is offered as usual.
         /// </summary>
         public bool RunOnTouch { get => _runOnTouch; set => _runOnTouch = value; }
-        public string Hint { get => _hint; set => _hint = value; }
+        /// <summary>The hint in English. Setting it sets an English text.</summary>
+        public string Hint { get => _hint?.Source; set => _hint = new LocalizedText(value); }
+        public LocalizedText HintText { get => _hint; set => _hint = value ?? new LocalizedText(); }
         public List<IInteractionCondition> Conditions => _conditions;
         public List<IInteractionCondition> Requirements => _requirements;
         public List<IInteractionAction> Actions => _actions;
@@ -62,7 +69,7 @@ namespace Lotec.StarterKit {
 
         public InteractionEntry Requires(IInteractionCondition requirement, string hint = null) {
             _requirements.Add(requirement);
-            if (hint != null) _hint = hint;
+            if (hint != null) _hint = new LocalizedText(hint);
             return this;
         }
 
@@ -73,7 +80,7 @@ namespace Lotec.StarterKit {
 
         // IInteraction: the player's Interactor and HUD use these.
 
-        public string DisplayName => _label;
+        public string DisplayName => _label?.Text;
         public bool IsAvailable(Interactor interactor) =>
             !(_runOnTouch && IsVr(interactor)) && IsOffered(InteractionContext.ForPlayer(interactor, Owner));
 
@@ -83,7 +90,7 @@ namespace Lotec.StarterKit {
 
         /// <summary>The hint while a requirement is missing, null when the entry can run.</summary>
         public string GetMissing(Interactor interactor) =>
-            InteractionParts.AllMet(_requirements, InteractionContext.ForPlayer(interactor, Owner)) ? null : _hint;
+            InteractionParts.AllMet(_requirements, InteractionContext.ForPlayer(interactor, Owner)) ? null : _hint?.Text;
 
         // The same for any actor: a trigger, an NPC.
 
@@ -101,13 +108,22 @@ namespace Lotec.StarterKit {
         public bool TryRun(in InteractionContext context, bool explain = true) {
             if (!InteractionParts.AllMet(_conditions, context)) return false;
             if (!InteractionParts.AllMet(_requirements, context)) {
-                if (explain && context.Interactor != null && !string.IsNullOrEmpty(_hint)) PlayerMessages.Show(_hint);
+                if (explain && context.Interactor != null && !IsEmpty(_hint)) PlayerMessages.Show(_hint.Text);
                 return false;
             }
             InteractionParts.RunAll(_actions, context, Owner);
             return true;
         }
 
-        bool CanExplain() => !string.IsNullOrEmpty(_hint) && StarterKitSettings.ShowUnavailableActions.Value;
+        bool CanExplain() => !IsEmpty(_hint) && StarterKitSettings.ShowUnavailableActions.Value;
+
+        static bool IsEmpty(LocalizedText text) => text == null || text.IsEmpty;
+
+        void ISerializationCallbackReceiver.OnBeforeSerialize() { }
+
+        void ISerializationCallbackReceiver.OnAfterDeserialize() {
+            LocalizedText.Upgrade(ref _legacyLabel, ref _label);
+            LocalizedText.Upgrade(ref _legacyHint, ref _hint);
+        }
     }
 }

@@ -1,30 +1,56 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Lotec.StarterKit {
     /// <summary>
-    /// Marks an object the player can point at or tap, with a name and description for the HUD.
-    /// What can be done with it is defined by the <see cref="Interaction"/> components on the same
-    /// object. It needs a collider on itself or a child for the aim ray to find it.
+    /// Marks an object the player can point at or tap, with a name and description for the HUD, both
+    /// written in English and shown in the player's language. What can be done with it is defined by
+    /// the <see cref="Interaction"/> components on the same object. It needs a collider on itself or
+    /// a child for the aim ray to find it.
     /// </summary>
     [DisallowMultipleComponent]
-    public class Interactable : MonoBehaviour {
-        [SerializeField] string _displayName;
-        [SerializeField, TextArea] string _description;
+    public class Interactable : MonoBehaviour, ISerializationCallbackReceiver {
+        [SerializeField] LocalizedText _displayName = new();
+        [SerializeField, TextArea] LocalizedText _description = new();
+        // Strings before the kit was translated; moved into the texts above as they load.
+        [SerializeField, HideInInspector, FormerlySerializedAs("_displayName")] string _legacyDisplayName;
+        [SerializeField, HideInInspector, FormerlySerializedAs("_description")] string _legacyDescription;
 
         readonly List<IInteraction> _interactions = new();
         // NonSerialized: entering play mode restores private fields, and a restored true with a fresh,
         // empty list would hide every interaction.
         [System.NonSerialized] bool _collected;
 
+        /// <summary>The name on the HUD in the player's language; the object's name when it has none. Setting a string sets an English text.</summary>
         public virtual string DisplayName {
-            get => string.IsNullOrEmpty(_displayName) ? name : _displayName;
-            set => _displayName = value;
+            get => _displayName == null || _displayName.IsEmpty ? name : _displayName.Text;
+            set => _displayName = new LocalizedText(value);
         }
 
+        /// <summary>The description on the HUD in the player's language. Setting a string sets an English text.</summary>
         public virtual string Description {
+            get => _description?.Text;
+            set => _description = new LocalizedText(value);
+        }
+
+        /// <summary>The name as a text, with its id, for saving or changing it with its translations.</summary>
+        public LocalizedText DisplayNameText {
+            get => _displayName;
+            set => _displayName = value ?? new LocalizedText();
+        }
+
+        /// <summary>The description as a text, with its id, for saving or changing it with its translations.</summary>
+        public LocalizedText DescriptionText {
             get => _description;
-            set => _description = value;
+            set => _description = value ?? new LocalizedText();
+        }
+
+        void ISerializationCallbackReceiver.OnBeforeSerialize() { }
+
+        void ISerializationCallbackReceiver.OnAfterDeserialize() {
+            LocalizedText.Upgrade(ref _legacyDisplayName, ref _displayName);
+            LocalizedText.Upgrade(ref _legacyDescription, ref _description);
         }
 
         /// <summary>Every interaction on this object, enabled or not, in the order they are offered.</summary>
@@ -60,7 +86,7 @@ namespace Lotec.StarterKit {
 
 #if UNITY_EDITOR
         void Reset() {
-            _displayName = name;
+            _displayName = new LocalizedText(name);
         }
 #endif
     }

@@ -14,6 +14,8 @@ namespace Lotec.StarterKit.Tests {
 
         [SetUp]
         public void SetUp() {
+            // The names are checked in English, whatever language the Editor's player picked.
+            Localization.EditorLanguage = Localization.SourceLanguage;
             _player = new GameObject("Player");
             _grabber = _player.AddComponent<Grabber>();
             _interactor = _player.AddComponent<Interactor>();
@@ -29,6 +31,7 @@ namespace Lotec.StarterKit.Tests {
 
         [TearDown]
         public void TearDown() {
+            Localization.EditorLanguage = null;
             Object.DestroyImmediate(_item);
             Object.DestroyImmediate(_player);
         }

@@ -157,6 +157,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.TouchArea
   _interactable: {fileID: 0}
+  _looseItems: 0
   _flatScreens: 0
 --- !u!1001 &4589567165560656067
 PrefabInstance:
@@ -211,7 +212,7 @@ PrefabInstance:
       value: DoorLocked
       objectReference: {fileID: 0}
     - target: {fileID: 6974720983022047877, guid: 1cbb28035ef04ba45869e93d9c879282, type: 3}
-      propertyPath: _description
+      propertyPath: _description._text
       value: Locked.
       objectReference: {fileID: 0}
     m_RemovedComponents: []

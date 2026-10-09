@@ -14,12 +14,216 @@ MonoBehaviour:
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.StringTable
   _language: zh-Hans
   _entries:
+  - Key: A Door prefab with its own model.
+    Source: A Door prefab with its own model.
+    Text: "\u4E00\u4E2A\u5E26\u6709\u81EA\u5DF1\u6A21\u578B\u7684 Door \u9884\u5236\u4F53\u3002"
+  - Key: 'An example of a game''s own setting: listed and saved like the kit''s, but nothing in the sample reads it.'
+    Source: 'An example of a game''s own setting: listed and saved like the kit''s, but nothing in the sample reads it.'
+    Text: "\u6E38\u620F\u81EA\u5B9A\u4E49\u8BBE\u7F6E\u7684\u793A\u4F8B\uFF1A\u548C\u5DE5\u5177\u5305\u7684\u8BBE\u7F6E\u4E00\u6837\u5217\u51FA\u5E76\u4FDD\u5B58\uFF0C\u4F46\u793A\u4F8B\u4E2D\u6CA1\u6709\u4EFB\u4F55\u5730\u65B9\u8BFB\u53D6\u5B83\u3002"
+  - Key: Bed
+    Source: Bed
+    Text: "\u5E8A"
+  - Key: Blow out candle
+    Source: Blow out candle
+    Text: "\u5439\u706D\u8721\u70DB"
+  - Key: Camera view
+    Source: Camera view
+    Text: "\u955C\u5934\u89C6\u89D2"
+  - Key: Candle
+    Source: Candle
+    Text: "\u8721\u70DB"
+  - Key: Cellar door
+    Source: Cellar door
+    Text: "\u5730\u4E0B\u5BA4\u7684\u95E8"
+  - Key: Cellar key
+    Source: Cellar key
+    Text: "\u5730\u4E0B\u5BA4\u94A5\u5319"
+  - Key: Click. The key stays in the lock.
+    Source: Click. The key stays in the lock.
+    Text: "\u5494\u54D2\u4E00\u58F0\u3002\u94A5\u5319\u7559\u5728\u4E86\u9501\u91CC\u3002"
+  - Key: Close
+    Source: Close
+    Text: "\u5173\u4E0A"
+  - Key: Cold.
+    Source: Cold.
+    Text: "\u51B7\u51B0\u51B0\u7684\u3002"
+  - Key: Crate
+    Source: Crate
+    Text: "\u7BB1\u5B50"
+  - Key: Cupboard
+    Source: Cupboard
+    Text: "\u6A71\u67DC"
+  - Key: Default
+    Source: Default
+    Text: "\u9ED8\u8BA4"
+  - Key: 'Desktop: WASD to walk, mouse to look, E to use, Esc for settings.
+
+      Touch: tap to walk or select, drag to look.
+
+      VR: point and pull the trigger, thumbstick to move.
+
+      Behind you: a locked cellar. Find the key, or something stronger.'
+    Source: 'Desktop: WASD to walk, mouse to look, E to use, Esc for settings.
+
+      Touch: tap to walk or select, drag to look.
+
+      VR: point and pull the trigger, thumbstick to move.
+
+      Behind you: a locked cellar. Find the key, or something stronger.'
+    Text: "\u7535\u8111\uFF1AWASD \u884C\u8D70\uFF0C\u9F20\u6807\u770B\u5411\u56DB\u5468\uFF0CE \u4F7F\u7528\uFF0CEsc \u6253\u5F00\u8BBE\u7F6E\u3002\n\u89E6\u5C4F\uFF1A\u70B9\u51FB\u884C\u8D70\u6216\u9009\u62E9\uFF0C\u62D6\u52A8\u770B\u5411\u56DB\u5468\u3002\nVR\uFF1A\u6307\u5411\u5E76\u6263\u52A8\u6273\u673A\uFF0C\u7528\u6447\u6746\u79FB\u52A8\u3002\n\u4F60\u8EAB\u540E\uFF1A\u4E00\u4E2A\u4E0A\u9501\u7684\u5730\u4E0B\u5BA4\u3002\u627E\u5230\u94A5\u5319\uFF0C\u6216\u8005\u66F4\u6709\u529B\u7684\u4E1C\u897F\u3002"
+  - Key: Door
+    Source: Door
+    Text: "\u95E8"
+  - Key: Explosives
+    Source: Explosives
+    Text: "\u70B8\u836F"
+  - Key: Fantasy
+    Source: Fantasy
+    Text: "\u5947\u5E7B"
+  - Key: Fireplace
+    Source: Fireplace
+    Text: "\u58C1\u7089"
+  - Key: First person
+    Source: First person
+    Text: "\u7B2C\u4E00\u4EBA\u79F0"
+  - Key: First person aims at the screen centre; third person shows the body and reaches what is in front of it.
+    Source: First person aims at the screen centre; third person shows the body and reaches what is in front of it.
+    Text: "\u7B2C\u4E00\u4EBA\u79F0\u7784\u51C6\u5C4F\u5E55\u4E2D\u592E\uFF1B\u7B2C\u4E09\u4EBA\u79F0\u663E\u793A\u8EAB\u4F53\uFF0C\u5E76\u4E0E\u8EAB\u524D\u7684\u7269\u4F53\u4EA4\u4E92\u3002"
+  - Key: Good night.
+    Source: Good night.
+    Text: "\u665A\u5B89\u3002"
   - Key: Guide
     Source: Guide
     Text: "\u5411\u5BFC"
+  - Key: Handle with care.
+    Source: Handle with care.
+    Text: "\u5C0F\u5FC3\u8F7B\u653E\u3002"
+  - Key: Hardcore mode
+    Source: Hardcore mode
+    Text: "\u786C\u6838\u6A21\u5F0F"
+  - Key: I need something burning to light it with.
+    Source: I need something burning to light it with.
+    Text: "\u6211\u9700\u8981\u70B9\u71C3\u7684\u4E1C\u897F\u6765\u751F\u706B\u3002"
+  - Key: I need something burning to light the fuse.
+    Source: I need something burning to light the fuse.
+    Text: "\u6211\u9700\u8981\u70B9\u71C3\u7684\u4E1C\u897F\u6765\u70B9\u5F15\u4FE1\u3002"
+  - Key: Interface skin
+    Source: Interface skin
+    Text: "\u754C\u9762\u5916\u89C2"
+  - Key: It's locked. There must be a key somewhere, or another way in.
+    Source: It's locked. There must be a key somewhere, or another way in.
+    Text: "\u95E8\u9501\u7740\u3002\u9644\u8FD1\u4E00\u5B9A\u6709\u94A5\u5319\uFF0C\u6216\u8005\u522B\u7684\u529E\u6CD5\u8FDB\u53BB\u3002"
+  - Key: Key
+    Source: Key
+    Text: "\u94A5\u5319"
   - Key: Knows the house.
     Source: Knows the house.
     Text: "\u719F\u6089\u8FD9\u5EA7\u623F\u5B50\u3002"
+  - Key: Lamp
+    Source: Lamp
+    Text: "\u53F0\u706F"
+  - Key: Light candle
+    Source: Light candle
+    Text: "\u70B9\u71C3\u8721\u70DB"
+  - Key: Light fire
+    Source: Light fire
+    Text: "\u751F\u706B"
+  - Key: Light fuse
+    Source: Light fuse
+    Text: "\u70B9\u71C3\u5F15\u4FE1"
+  - Key: Light stove
+    Source: Light stove
+    Text: "\u70B9\u71C3\u7089\u5B50"
+  - Key: Locked, but not very sturdy.
+    Source: Locked, but not very sturdy.
+    Text: "\u9501\u7740\uFF0C\u4F46\u4E0D\u592A\u7ED3\u5B9E\u3002"
+  - Key: Locked.
+    Source: Locked.
+    Text: "\u9501\u7740\u3002"
+  - Key: London detective
+    Source: London detective
+    Text: "\u4F26\u6566\u4FA6\u63A2"
+  - Key: Needs a lit candle.
+    Source: Needs a lit candle.
+    Text: "\u9700\u8981\u4E00\u652F\u70B9\u71C3\u7684\u8721\u70DB\u3002"
+  - Key: Note
+    Source: Note
+    Text: "\u7EB8\u6761"
+  - Key: Notice
+    Source: Notice
+    Text: "\u544A\u793A"
+  - Key: Old and heavy.
+    Source: Old and heavy.
+    Text: "\u53C8\u65E7\u53C8\u6C89\u3002"
+  - Key: Open
+    Source: Open
+    Text: "\u6253\u5F00"
+  - Key: Opens a lock it fits.
+    Source: Opens a lock it fits.
+    Text: "\u80FD\u6253\u5F00\u4E0E\u4E4B\u5339\u914D\u7684\u9501\u3002"
+  - Key: Opens inwards.
+    Source: Opens inwards.
+    Text: "\u5411\u5185\u5F00\u3002"
+  - Key: Pick it up, light it, and use it on the fireplace.
+    Source: Pick it up, light it, and use it on the fireplace.
+    Text: "\u62FF\u8D77\u6765\u70B9\u71C3\uFF0C\u518D\u7528\u5728\u58C1\u7089\u4E0A\u3002"
+  - Key: Place explosives
+    Source: Place explosives
+    Text: "\u5B89\u653E\u70B8\u836F"
+  - Key: Put out stove
+    Source: Put out stove
+    Text: "\u7184\u706D\u7089\u5B50"
+  - Key: Read
+    Source: Read
+    Text: "\u9605\u8BFB"
+  - Key: Read it.
+    Source: Read it.
+    Text: "\u8BFB\u4E00\u8BFB\u3002"
+  - Key: Read sign
+    Source: Read sign
+    Text: "\u9605\u8BFB\u6807\u724C"
+  - Key: Sign
+    Source: Sign
+    Text: "\u6807\u724C"
+  - Key: Sleep
+    Source: Sleep
+    Text: "\u7761\u89C9"
+  - Key: Solid oak, with a big keyhole.
+    Source: Solid oak, with a big keyhole.
+    Text: "\u5B9E\u5FC3\u6A61\u6728\uFF0C\u5E26\u7740\u4E00\u4E2A\u5927\u9501\u5B54\u3002"
+  - Key: Stove
+    Source: Stove
+    Text: "\u7089\u5B50"
+  - Key: "The fuse is burning\u2026"
+    Source: "The fuse is burning\u2026"
+    Text: "\u5F15\u4FE1\u6B63\u5728\u71C3\u70E7\u2026\u2026"
+  - Key: 'The look of the HUD and this menu: the kit''s UiTheme skins, switched live through UiTheme.Current.'
+    Source: 'The look of the HUD and this menu: the kit''s UiTheme skins, switched live through UiTheme.Current.'
+    Text: "HUD \u548C\u6B64\u83DC\u5355\u7684\u5916\u89C2\uFF1A\u5DE5\u5177\u5305\u7684 UiTheme \u5916\u89C2\uFF0C\u901A\u8FC7 UiTheme.Current \u5B9E\u65F6\u5207\u6362\u3002"
+  - Key: 'The notice, the cupboard and the stove have no interaction scripts: each is a ConfigurableInteractable composed from small condition and action classes.'
+    Source: 'The notice, the cupboard and the stove have no interaction scripts: each is a ConfigurableInteractable composed from small condition and action classes.'
+    Text: "\u544A\u793A\u3001\u6A71\u67DC\u548C\u7089\u5B50\u90FD\u6CA1\u6709\u4EA4\u4E92\u811A\u672C\uFF1A\u6BCF\u4E00\u4E2A\u90FD\u662F\u7531\u5C0F\u578B\u6761\u4EF6\u7C7B\u548C\u52A8\u4F5C\u7C7B\u7EC4\u5408\u800C\u6210\u7684 ConfigurableInteractable\u3002"
+  - Key: Third person
+    Source: Third person
+    Text: "\u7B2C\u4E09\u4EBA\u79F0"
+  - Key: Turn off
+    Source: Turn off
+    Text: "\u5173\u6389"
+  - Key: Turn on
+    Source: Turn on
+    Text: "\u6253\u5F00"
+  - Key: Unlock door
+    Source: Unlock door
+    Text: "\u5F00\u9501"
+  - Key: Warm.
+    Source: Warm.
+    Text: "\u6696\u6D0B\u6D0B\u7684\u3002"
+  - Key: What a beautiful morning!
+    Source: What a beautiful morning!
+    Text: "\u591A\u4E48\u7F8E\u597D\u7684\u65E9\u6668\uFF01"
+  - Key: You got in. The key's Unlock entry and the explosives' Place entry live on the items, and work on whatever lock or destructible they are pointed at.
+    Source: You got in. The key's Unlock entry and the explosives' Place entry live on the items, and work on whatever lock or destructible they are pointed at.
+    Text: "\u4F60\u8FDB\u6765\u4E86\u3002\u94A5\u5319\u7684\u201C\u5F00\u9501\u201D\u548C\u70B8\u836F\u7684\u201C\u5B89\u653E\u201D\u90FD\u5728\u7269\u54C1\u4E0A\uFF0C\u5BF9\u51C6\u54EA\u4E2A\u9501\u6216\u53EF\u7834\u574F\u7269\u5C31\u4F5C\u7528\u5728\u54EA\u4E2A\u4E0A\u3002"
   - Key: guide.ask-bye
     Source: Goodbye.
     Text: "\u518D\u89C1\u3002"

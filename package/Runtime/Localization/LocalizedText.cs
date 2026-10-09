@@ -68,8 +68,9 @@ namespace Lotec.StarterKit {
         /// </summary>
         public static void Upgrade(ref string legacy, ref LocalizedText text) {
             if (string.IsNullOrEmpty(legacy)) return;
-            text ??= new LocalizedText();
-            if (text.IsEmpty) text._text = legacy;
+            // An old string only survives in a file saved before the change, where the text holds nothing
+            // saved, only its default ("Use"), so the string wins.
+            text = new LocalizedText(legacy);
             legacy = null;
         }
     }

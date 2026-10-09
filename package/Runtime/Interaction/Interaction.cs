@@ -57,23 +57,30 @@ namespace Lotec.StarterKit {
     /// <c>LightFire</c> is offered as "Light fire".
     /// </summary>
     [RequireComponent(typeof(Interactable))]
-    public abstract class Interaction : MonoBehaviour, IInteraction {
+    public abstract class Interaction : MonoBehaviour, IInteraction, ISerializationCallbackReceiver {
         [SerializeField, Tooltip("Shown to the player. Empty uses the class name.")]
-        string _displayName;
+        LocalizedText _displayName = new();
         [SerializeField, Tooltip("The button that runs it. Auto: Interact on the object the player aims at, Use on the held item.")]
         InteractionButton _button;
+        // The string before the kit was translated; moved into the text above as it loads.
+        [SerializeField, HideInInspector, UnityEngine.Serialization.FormerlySerializedAs("_displayName")] string _legacyDisplayName;
 
         // Caches. NonSerialized: entering play mode restores private fields, a null string as "",
         // which would read as already cached.
         [System.NonSerialized] string _defaultName;
         [System.NonSerialized] Interactable _interactable;
 
-        public virtual string DisplayName => string.IsNullOrEmpty(_displayName)
-            ? _defaultName ??= ToWords(GetType().Name)
-            : _displayName;
+        /// <summary>The name in the player's language: the Inspector's, or the class name in words ("Light fire").</summary>
+        public virtual string DisplayName => HasDisplayName
+            ? _displayName.Text
+            : Localization.Tr(_defaultName ??= ToWords(GetType().Name));
 
         /// <summary>Whether the Inspector names it, rather than its class.</summary>
-        protected bool HasDisplayName => !string.IsNullOrEmpty(_displayName);
+        protected bool HasDisplayName => _displayName != null && !_displayName.IsEmpty;
+
+        void ISerializationCallbackReceiver.OnBeforeSerialize() { }
+
+        void ISerializationCallbackReceiver.OnAfterDeserialize() => LocalizedText.Upgrade(ref _legacyDisplayName, ref _displayName);
 
         public virtual InteractionButton Button => _button;
 

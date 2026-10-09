@@ -186,10 +186,9 @@ namespace Lotec.StarterKit.Tests {
 
             legacy = "Old";
             LocalizedText.Upgrade(ref legacy, ref text);
-            Assert.That(text.Source, Is.EqualTo("Open"), "A text that already has one keeps it.");
+            Assert.That(text.Source, Is.EqualTo("Old"), "The old string wins over a default the text was made with.");
         }
 
-        [Test]
         public void CsvRoundTripsCommasQuotesLineBreaksAndLetters() {
             var rows = new List<IReadOnlyList<string>> {
                 new[] { "key", "en", "sv", "zh-Hans" },

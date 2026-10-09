@@ -283,6 +283,15 @@ namespace Lotec.StarterKit.Editor {
 
         /// <summary>The first entry for <paramref name="key"/> in the tables of <paramref name="language"/> in <paramref name="settings"/>.</summary>
         public static StringTable.Entry Lookup(LocalizationSettings settings, string language, string key) {
+            StringTable.Entry entry = LookupIn(settings, language, key);
+            if (entry != null) return entry;
+            // The kit's tables are loaded under every game's, so its texts count as translated.
+            LocalizationSettings kit = Resources.Load<LocalizationSettings>(LocalizationSettings.KitResource);
+            return kit != null && kit != settings ? LookupIn(kit, language, key) : null;
+        }
+
+        static StringTable.Entry LookupIn(LocalizationSettings settings, string language, string key) {
+            if (settings == null) return null;
             foreach (StringTable table in settings.Tables) {
                 if (table != null && string.Equals(table.Language, language, StringComparison.OrdinalIgnoreCase) && table.TryGet(key, out StringTable.Entry entry)) return entry;
             }

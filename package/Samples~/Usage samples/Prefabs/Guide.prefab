@@ -255,8 +255,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f437739045d058e449515cb46d2b4a05, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Interactable
-  _displayName: Guide
-  _description: Knows the house.
+  _displayName:
+    _id: 
+    _text: Guide
+  _description:
+    _id: 
+    _text: Knows the house.
+  _legacyDisplayName: 
+  _legacyDescription: 
 --- !u!114 &1423068749569138418
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -406,8 +412,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cfcf1a69e3c25fe408e5fd37e99d9086, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Talk
-  _displayName: 
+  _displayName:
+    _id: 
+    _text: 
   _button: 0
+  _legacyDisplayName: 
   _conversation: {fileID: 0}
 --- !u!114 &1337849301168685938
 MonoBehaviour:

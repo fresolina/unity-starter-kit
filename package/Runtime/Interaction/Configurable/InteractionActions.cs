@@ -1,34 +1,56 @@
 using System;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Lotec.StarterKit {
     /// <summary>Shows a line of text to the player through <see cref="PlayerMessages"/>.</summary>
     [Serializable, TypePickerMenu("Feedback/Show message")]
-    public class ShowMessage : IInteractionAction {
-        [SerializeField, TextArea] string _text;
+    public class ShowMessage : IInteractionAction, ISummarized, ISerializationCallbackReceiver {
+        [SerializeField, TextArea] LocalizedText _text = new();
         [SerializeField, Min(0.5f)] float _duration = 4f;
+        // The string before the kit was translated; moved into the text above as it loads.
+        [SerializeField, HideInInspector, FormerlySerializedAs("_text")] string _legacyText;
 
         public ShowMessage() { }
 
         public ShowMessage(string text, float duration = 4f) {
-            _text = text;
+            _text = new LocalizedText(text);
             _duration = duration;
         }
 
-        public void Run(in InteractionContext context) => PlayerMessages.Show(_text, _duration);
+        public ShowMessage(LocalizedText text, float duration = 4f) {
+            _text = text ?? new LocalizedText();
+            _duration = duration;
+        }
+
+        public string Summary => _text?.Source;
+
+        public void Run(in InteractionContext context) => PlayerMessages.Show(_text?.Text, _duration);
+
+        void ISerializationCallbackReceiver.OnBeforeSerialize() { }
+        void ISerializationCallbackReceiver.OnAfterDeserialize() => LocalizedText.Upgrade(ref _legacyText, ref _text);
     }
 
     /// <summary>Changes an interactable's description: a fireplace that reads "Warm." once lit.</summary>
     [Serializable, TypePickerMenu("Interactable/Set description")]
-    public class SetDescription : ComponentAction<Interactable> {
-        [SerializeField, TextArea] string _description;
+    public class SetDescription : ComponentAction<Interactable>, ISummarized, ISerializationCallbackReceiver {
+        [SerializeField, TextArea] LocalizedText _description = new();
+        // The string before the kit was translated; moved into the text above as it loads.
+        [SerializeField, HideInInspector, FormerlySerializedAs("_description")] string _legacyDescription;
 
         public SetDescription() { }
 
-        public SetDescription(string description) => _description = description;
+        public SetDescription(string description) => _description = new LocalizedText(description);
+
+        public SetDescription(LocalizedText description) => _description = description ?? new LocalizedText();
+
+        public string Summary => _description?.Source;
 
         protected override void Apply(Interactable interactable, in InteractionContext context) =>
-            interactable.Description = _description;
+            interactable.DescriptionText = _description;
+
+        void ISerializationCallbackReceiver.OnBeforeSerialize() { }
+        void ISerializationCallbackReceiver.OnAfterDeserialize() => LocalizedText.Upgrade(ref _legacyDescription, ref _description);
     }
 
     /// <summary>The player drops what they hold.</summary>

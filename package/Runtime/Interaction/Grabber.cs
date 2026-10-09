@@ -217,8 +217,8 @@ namespace Lotec.StarterKit {
             public string DisplayName {
                 get {
                     Interactable held = _grabber._held;
-                    if (held == null) return "Drop";
-                    return held.TryGetComponent(out Grab grab) ? grab.DropDisplayName : $"Drop {held.DisplayName}";
+                    if (held == null) return Localization.Tr("Drop");
+                    return held.TryGetComponent(out Grab grab) ? grab.DropDisplayName : Localization.Tr("Drop {0}", held.DisplayName);
                 }
             }
             public InteractionButton Button => InteractionButton.Drop;

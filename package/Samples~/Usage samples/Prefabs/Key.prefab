@@ -232,21 +232,33 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ddfa35d4e4667e44faf8104a9ce376e3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ConfigurableInteractable
-  _displayName: Key
-  _description: Opens a lock it fits.
+  _displayName:
+    _id: 
+    _text: Key
+  _description:
+    _id: 
+    _text: Opens a lock it fits.
+  _legacyDisplayName: 
+  _legacyDescription: 
   _entries:
-  - _label: Unlock door
+  - _label:
+      _id: 
+      _text: Unlock door
     _button: 0
     _runOnTouch: 1
     _conditions:
     - rid: 8371307756798345489
     - rid: 8371307756798345490
     _requirements: []
-    _hint: 
+    _hint:
+      _id: 
+      _text: 
     _actions:
     - rid: 8371307756798345491
     - rid: 8371307756798345492
     - rid: 8371307756798345493
+    _legacyLabel: 
+    _legacyHint: 
   references:
     version: 2
     RefIds:
@@ -268,8 +280,11 @@ MonoBehaviour:
     - rid: 8371307756798345492
       type: {class: ShowMessage, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
-        _text: Click. The key stays in the lock.
+        _text:
+          _id: 
+          _text: Click. The key stays in the lock.
         _duration: 3
+        _legacyText: 
     - rid: 8371307756798345493
       type: {class: UseUpHeld, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data: 
@@ -285,8 +300,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2a3281439d812ed4bb925ffd73945e8c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
-  _displayName: 
+  _displayName:
+    _id: 
+    _text: 
   _button: 0
+  _legacyDisplayName: 
   _grabAnchor: {fileID: 8973614815249142189}
 --- !u!114 &7888110019704311845
 MonoBehaviour:

@@ -167,28 +167,46 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ddfa35d4e4667e44faf8104a9ce376e3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ConfigurableInteractable
-  _displayName: Stove
-  _description: Needs a lit candle.
+  _displayName:
+    _id: 
+    _text: Stove
+  _description:
+    _id: 
+    _text: Needs a lit candle.
+  _legacyDisplayName: 
+  _legacyDescription: 
   _entries:
-  - _label: Light stove
+  - _label:
+      _id: 
+      _text: Light stove
     _button: 0
     _runOnTouch: 1
     _conditions:
     - rid: 8371307756798345471
     _requirements:
     - rid: 8371307756798345472
-    _hint: I need something burning to light it with.
+    _hint:
+      _id: 
+      _text: I need something burning to light it with.
     _actions:
     - rid: 8371307756798345473
-  - _label: Put out stove
+    _legacyLabel: 
+    _legacyHint: 
+  - _label:
+      _id: 
+      _text: Put out stove
     _button: 0
     _runOnTouch: 0
     _conditions:
     - rid: 8371307756798345474
     _requirements: []
-    _hint: 
+    _hint:
+      _id: 
+      _text: 
     _actions:
     - rid: 8371307756798345475
+    _legacyLabel: 
+    _legacyHint: 
   references:
     version: 2
     RefIds:
@@ -426,25 +444,40 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ddfa35d4e4667e44faf8104a9ce376e3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ConfigurableInteractable
-  _displayName: Notice
-  _description: 
+  _displayName:
+    _id: 
+    _text: Notice
+  _description:
+    _id: 
+    _text: 
+  _legacyDisplayName: 
+  _legacyDescription: 
   _entries:
-  - _label: Read
+  - _label:
+      _id: 
+      _text: Read
     _button: 0
     _runOnTouch: 0
     _conditions: []
     _requirements: []
-    _hint: 
+    _hint:
+      _id: 
+      _text: 
     _actions:
     - rid: 8371307756798345447
+    _legacyLabel: 
+    _legacyHint: 
   references:
     version: 2
     RefIds:
     - rid: 8371307756798345447
       type: {class: ShowMessage, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
-        _text: 'The notice, the cupboard and the stove have no interaction scripts: each is a ConfigurableInteractable composed from small condition and action classes.'
+        _text:
+          _id: 
+          _text: 'The notice, the cupboard and the stove have no interaction scripts: each is a ConfigurableInteractable composed from small condition and action classes.'
         _duration: 6
+        _legacyText: 
 --- !u!1 &174946541
 GameObject:
   m_ObjectHideFlags: 0
@@ -493,8 +526,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2a3281439d812ed4bb925ffd73945e8c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
-  _displayName: 
+  _displayName:
+    _id: 
+    _text: 
   _button: 0
+  _legacyDisplayName: 
   _grabAnchor: {fileID: 0}
 --- !u!114 &174946544
 MonoBehaviour:
@@ -508,8 +544,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f437739045d058e449515cb46d2b4a05, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Interactable
-  _displayName: Crate
-  _description: 
+  _displayName:
+    _id: 
+    _text: Crate
+  _description:
+    _id: 
+    _text: 
+  _legacyDisplayName: 
+  _legacyDescription: 
 --- !u!54 &174946545
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -616,27 +658,45 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ddfa35d4e4667e44faf8104a9ce376e3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ConfigurableInteractable
-  _displayName: Lamp
-  _description: 
+  _displayName:
+    _id: 
+    _text: Lamp
+  _description:
+    _id: 
+    _text: 
+  _legacyDisplayName: 
+  _legacyDescription: 
   _entries:
-  - _label: Turn on
+  - _label:
+      _id: 
+      _text: Turn on
     _button: 0
     _runOnTouch: 0
     _conditions:
     - rid: 8371307778725380174
     _requirements: []
-    _hint: 
+    _hint:
+      _id: 
+      _text: 
     _actions:
     - rid: 8371307778725380175
-  - _label: Turn off
+    _legacyLabel: 
+    _legacyHint: 
+  - _label:
+      _id: 
+      _text: Turn off
     _button: 0
     _runOnTouch: 0
     _conditions:
     - rid: 8371307778725380176
     _requirements: []
-    _hint: 
+    _hint:
+      _id: 
+      _text: 
     _actions:
     - rid: 8371307778725380177
+    _legacyLabel: 
+    _legacyHint: 
   references:
     version: 2
     RefIds:
@@ -819,11 +879,11 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 1648246495}
     - target: {fileID: 1327820325695626004, guid: b9e22945befff184f9411cc7cf906bfc, type: 3}
-      propertyPath: _description
+      propertyPath: _description._text
       value: Solid oak, with a big keyhole.
       objectReference: {fileID: 0}
     - target: {fileID: 1327820325695626004, guid: b9e22945befff184f9411cc7cf906bfc, type: 3}
-      propertyPath: _displayName
+      propertyPath: _displayName._text
       value: Cellar door
       objectReference: {fileID: 0}
     - target: {fileID: 6371620329054190153, guid: b9e22945befff184f9411cc7cf906bfc, type: 3}
@@ -978,20 +1038,32 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ddfa35d4e4667e44faf8104a9ce376e3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ConfigurableInteractable
-  _displayName: Fireplace
-  _description: Cold.
+  _displayName:
+    _id: 
+    _text: Fireplace
+  _description:
+    _id: 
+    _text: Cold.
+  _legacyDisplayName: 
+  _legacyDescription: 
   _entries:
-  - _label: Light fire
+  - _label:
+      _id: 
+      _text: Light fire
     _button: 0
     _runOnTouch: 1
     _conditions:
     - rid: 8371307778725380165
     _requirements:
     - rid: 8371307778725380166
-    _hint: I need something burning to light it with.
+    _hint:
+      _id: 
+      _text: I need something burning to light it with.
     _actions:
     - rid: 8371307778725380167
     - rid: 8371307822832943178
+    _legacyLabel: 
+    _legacyHint: 
   references:
     version: 2
     RefIds:
@@ -1018,7 +1090,10 @@ MonoBehaviour:
       data:
         _target: 0
         _specific: {fileID: 0}
-        _description: Warm.
+        _description:
+          _id: 
+          _text: Warm.
+        _legacyDescription: 
 --- !u!1 &396069437
 GameObject:
   m_ObjectHideFlags: 0
@@ -1212,11 +1287,11 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 2100000, guid: 59b45d976630d4f488cf05c3723f2dcb, type: 2}
     - target: {fileID: 6974720983022047877, guid: 1cbb28035ef04ba45869e93d9c879282, type: 3}
-      propertyPath: _description
+      propertyPath: _description._text
       value: A Door prefab with its own model.
       objectReference: {fileID: 0}
     - target: {fileID: 6974720983022047877, guid: 1cbb28035ef04ba45869e93d9c879282, type: 3}
-      propertyPath: _displayName
+      propertyPath: _displayName._text
       value: Cupboard
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -2300,7 +2375,7 @@ PrefabInstance:
       value: Door
       objectReference: {fileID: 0}
     - target: {fileID: 6974720983022047877, guid: 1cbb28035ef04ba45869e93d9c879282, type: 3}
-      propertyPath: _description
+      propertyPath: _description._text
       value: Opens inwards.
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -2734,31 +2809,46 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ddfa35d4e4667e44faf8104a9ce376e3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ConfigurableInteractable
-  _displayName: Sign
-  _description: Read it.
+  _displayName:
+    _id: 
+    _text: Sign
+  _description:
+    _id: 
+    _text: Read it.
+  _legacyDisplayName: 
+  _legacyDescription: 
   _entries:
-  - _label: Read sign
+  - _label:
+      _id: 
+      _text: Read sign
     _button: 0
     _runOnTouch: 0
     _conditions: []
     _requirements: []
-    _hint: 
+    _hint:
+      _id: 
+      _text: 
     _actions:
     - rid: 8371307778725380164
+    _legacyLabel: 
+    _legacyHint: 
   references:
     version: 2
     RefIds:
     - rid: 8371307778725380164
       type: {class: ShowMessage, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
-        _text: 'Desktop: WASD to walk, mouse to look, E to use, Esc for settings.
+        _text:
+          _id: 
+          _text: 'Desktop: WASD to walk, mouse to look, E to use, Esc for settings.
 
-          Touch: tap to walk or select, drag to look.
+            Touch: tap to walk or select, drag to look.
 
-          VR: point and pull the trigger, thumbstick to move.
+            VR: point and pull the trigger, thumbstick to move.
 
-          Behind you: a locked cellar. Find the key, or something stronger.'
+            Behind you: a locked cellar. Find the key, or something stronger.'
         _duration: 6
+        _legacyText: 
 --- !u!1 &875069624
 GameObject:
   m_ObjectHideFlags: 0
@@ -3107,25 +3197,40 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ddfa35d4e4667e44faf8104a9ce376e3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ConfigurableInteractable
-  _displayName: Note
-  _description: 
+  _displayName:
+    _id: 
+    _text: Note
+  _description:
+    _id: 
+    _text: 
+  _legacyDisplayName: 
+  _legacyDescription: 
   _entries:
-  - _label: Read
+  - _label:
+      _id: 
+      _text: Read
     _button: 0
     _runOnTouch: 0
     _conditions: []
     _requirements: []
-    _hint: 
+    _hint:
+      _id: 
+      _text: 
     _actions:
     - rid: 8371307756798345478
+    _legacyLabel: 
+    _legacyHint: 
   references:
     version: 2
     RefIds:
     - rid: 8371307756798345478
       type: {class: ShowMessage, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
-        _text: You got in. The key's Unlock entry and the explosives' Place entry live on the items, and work on whatever lock or destructible they are pointed at.
+        _text:
+          _id: 
+          _text: You got in. The key's Unlock entry and the explosives' Place entry live on the items, and work on whatever lock or destructible they are pointed at.
         _duration: 7
+        _legacyText: 
 --- !u!1 &1036983989
 GameObject:
   m_ObjectHideFlags: 0
@@ -5031,8 +5136,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1930aa1a5aa78ae4bafcb4eab439b53a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.Sleep
-  _displayName: 
+  _displayName:
+    _id: 
+    _text: 
   _button: 0
+  _legacyDisplayName: 
   _lyingPose: {fileID: 2084281640}
   _standPose: {fileID: 502281317}
 --- !u!114 &1795174072
@@ -5047,8 +5155,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f437739045d058e449515cb46d2b4a05, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Interactable
-  _displayName: Bed
-  _description: 
+  _displayName:
+    _id: 
+    _text: Bed
+  _description:
+    _id: 
+    _text: 
+  _legacyDisplayName: 
+  _legacyDescription: 
 --- !u!1 &1804165850
 GameObject:
   m_ObjectHideFlags: 0
@@ -5097,8 +5211,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2a3281439d812ed4bb925ffd73945e8c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
-  _displayName: 
+  _displayName:
+    _id: 
+    _text: 
   _button: 0
+  _legacyDisplayName: 
   _grabAnchor: {fileID: 0}
 --- !u!114 &1804165853
 MonoBehaviour:
@@ -5112,8 +5229,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f437739045d058e449515cb46d2b4a05, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Interactable
-  _displayName: Crate
-  _description: 
+  _displayName:
+    _id: 
+    _text: Crate
+  _description:
+    _id: 
+    _text: 
+  _legacyDisplayName: 
+  _legacyDescription: 
 --- !u!54 &1804165854
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -5445,8 +5568,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2a3281439d812ed4bb925ffd73945e8c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
-  _displayName: 
+  _displayName:
+    _id: 
+    _text: 
   _button: 0
+  _legacyDisplayName: 
   _grabAnchor: {fileID: 0}
 --- !u!114 &1928112152
 MonoBehaviour:
@@ -5460,8 +5586,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f437739045d058e449515cb46d2b4a05, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Interactable
-  _displayName: Crate
-  _description: 
+  _displayName:
+    _id: 
+    _text: Crate
+  _description:
+    _id: 
+    _text: 
+  _legacyDisplayName: 
+  _legacyDescription: 
 --- !u!54 &1928112153
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -6274,11 +6406,11 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 2747270496497136105, guid: 40ac3da0763d7534ca94798923304034, type: 3}
-      propertyPath: _description
+      propertyPath: _description._text
       value: Old and heavy.
       objectReference: {fileID: 0}
     - target: {fileID: 2747270496497136105, guid: 40ac3da0763d7534ca94798923304034, type: 3}
-      propertyPath: _displayName
+      propertyPath: _displayName._text
       value: Cellar key
       objectReference: {fileID: 0}
     - target: {fileID: 8913406374185406888, guid: 40ac3da0763d7534ca94798923304034, type: 3}

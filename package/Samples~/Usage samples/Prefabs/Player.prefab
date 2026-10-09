@@ -352,7 +352,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7f09f26af8d13ae43b99a49f3a4e91fc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.SettingsMenu
-  _title: Settings
+  _title:
+    _id: 
+    _text: Settings
+  _legacyTitle: 
   _theme: {fileID: 0}
   _toggle:
     m_UseReference: 0
@@ -454,13 +457,34 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.SaveMenuButtons
   _slot: save
-  _saveLabel: Save
-  _loadLabel: Load
-  _saved: Game saved.
-  _loaded: Game loaded.
-  _nothingToLoad: There is no saved game yet.
-  _saveFailed: The game could not be saved.
-  _loadFailed: The saved game could not be loaded.
+  _saveLabel:
+    _id: 
+    _text: Save
+  _loadLabel:
+    _id: 
+    _text: Load
+  _saved:
+    _id: 
+    _text: Game saved.
+  _loaded:
+    _id: 
+    _text: Game loaded.
+  _nothingToLoad:
+    _id: 
+    _text: There is no saved game yet.
+  _saveFailed:
+    _id: 
+    _text: The game could not be saved.
+  _loadFailed:
+    _id: 
+    _text: The saved game could not be loaded.
+  _legacySaveLabel: 
+  _legacyLoadLabel: 
+  _legacySaved: 
+  _legacyLoaded: 
+  _legacyNothingToLoad: 
+  _legacySaveFailed: 
+  _legacyLoadFailed: 
 --- !u!1 &3537729326362287234
 GameObject:
   m_ObjectHideFlags: 0

@@ -255,25 +255,35 @@ namespace Lotec.StarterKit {
         }
     }
 
-    /// <summary>The description of an <see cref="Interactable"/>, which actions can change (the fireplace reads "Warm." once lit).</summary>
+    /// <summary>
+    /// The description of an <see cref="Interactable"/>, which actions can change (the fireplace reads
+    /// "Warm." once lit). Saved as its text with its id, so it loads in whatever language the player
+    /// has then.
+    /// </summary>
     [Serializable, TypePickerMenu("Interactable/Description")]
     public class SaveDescription : ComponentSavePart<Interactable> {
         protected override void SaveComponent(Interactable interactable, SaveRecord record) =>
-            record.Write("description", interactable.Description);
+            record.Write("descriptionText", interactable.DescriptionText);
 
         protected override void LoadComponent(Interactable interactable, SaveRecord record) {
-            if (record.TryRead("description", out string description)) interactable.Description = description;
+            if (record.TryRead("descriptionText", out LocalizedText text)) interactable.DescriptionText = text;
+            // Saved before the kit was translated.
+            else if (record.TryRead("description", out string description)) interactable.Description = description;
         }
     }
 
-    /// <summary>The name an <see cref="Interactable"/> shows on the HUD, for one that actions rename (a "Box" that turns out to be a "Music box").</summary>
+    /// <summary>
+    /// The name an <see cref="Interactable"/> shows on the HUD, for one that actions rename (a "Box"
+    /// that turns out to be a "Music box"). Saved as its text with its id, like the description.
+    /// </summary>
     [Serializable, TypePickerMenu("Interactable/Display name")]
     public class SaveDisplayName : ComponentSavePart<Interactable> {
         protected override void SaveComponent(Interactable interactable, SaveRecord record) =>
-            record.Write("displayName", interactable.DisplayName);
+            record.Write("displayNameText", interactable.DisplayNameText);
 
         protected override void LoadComponent(Interactable interactable, SaveRecord record) {
-            if (record.TryRead("displayName", out string displayName)) interactable.DisplayName = displayName;
+            if (record.TryRead("displayNameText", out LocalizedText text)) interactable.DisplayNameText = text;
+            else if (record.TryRead("displayName", out string displayName)) interactable.DisplayName = displayName;
         }
     }
 }
