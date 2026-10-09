@@ -24,6 +24,12 @@ on the web and on phones, from one player prefab:
 - **Saved games** — a `Saveable` on an object saves whether it still exists and the parts picked
   for it: which children are switched on, where it is, the fields its components mark `[Saved]`, or
   a game's own save parts; the player's place and held item too. `SaveGame.Save()` and `Load()`, and Save and Load buttons for the menu.
+- **Dialogue** — characters speak lines with subtitles and recorded voice from where they stand;
+  conversations with choices are built from steps in the Inspector, with the same conditions and
+  actions as interactions.
+- **Languages** — every text is written in English where it is used and translated through string
+  tables exchanged with translators as CSV, with voice per language and fonts for scripts such as
+  Chinese. The kit's own menus and prompts come in English, Swedish and Simplified Chinese.
 - **Player messages, screen fade, additive scene loader.**
 
 VR builds on the XR Interaction Toolkit (a dependency) but not on any device SDK: the game picks
