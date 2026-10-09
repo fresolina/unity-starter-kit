@@ -406,6 +406,103 @@ cupboard turned 90° with its own Model.
 whatever enters it. The sample's pressure plate opens the cupboard with a *Door / Set open* action
 whose target is the specific cupboard door.
 
+## Dialogue
+
+Characters speak lines with subtitles and, when recorded, their voice; conversations let the
+player pick what to say. The sample's **Guide** (`Prefabs/Guide`, by the start) is a complete
+example in three languages.
+
+### A character who speaks
+
+1. Make a **Speaker** asset per character (**Assets > Create > Lotec Starter Kit > Dialogue >
+   Speaker**): the *Display Name* over their subtitles, its *Name Color*, an optional *Portrait*.
+   Make one for the player's own character too: it says the options the player picks.
+2. On the character's root add a **Dialogue Actor** and set its *Speaker*. The voice plays from a
+   *Voice* child it makes at *Head Height*, so it comes from where the character stands; set your
+   own audio source on *Voice* to tune distance and rolloff.
+3. For a talk animation, add a component that animates the mouth or body while lines play (the
+   sample's **Talk Bob** bobs the model; a rigged character plays a clip). A line's *Gesture*
+   (Yell, Wave) is handed to it.
+
+A speaker with no actor in the scene speaks with a flat voice from everywhere: a narrator, or the
+player's character in first person.
+
+### Lines
+
+A line (*Spoken Line*) is who says it, what, and a gesture, on one row: the speaker, the gesture
+and a ▶ that plays its voice, then the text. An empty speaker means whoever plays the line, the
+character a conversation is on. Under the text are its id and how far each language is translated
+(see [Languages](#languages)).
+
+### Conversations
+
+Add a **Conversation** and a **Talk** next to the Dialogue Actor. Talk offers *Talk to Guide* on
+the HUD (set its *Display Name* for something else) while the conversation can start. On the
+Conversation, *Player Speaker* says the options the player picks, *Conditions* must hold for it
+to start, and *Steps* run in order, each picked from the **Dialogue** menu:
+
+- **Say**: a line.
+- **Choice**: options for the player. Each has a *Label*, whether the player says it (*Player Says
+  It*), *Conditions* to be offered, what happens once chosen (*Keep*, *Dim* so the player sees
+  what they asked, *Hide*), its own *Steps*, and *Then*: *Back to the choice* (a list of
+  questions), *Continue*, or *End the conversation*.
+- **If**: steps that run only while conditions hold, and *Else* steps otherwise.
+- **Do**: interaction actions, at once: switch an object, change a description.
+- **Wait** and **End**.
+
+Conditions and actions are the same parts as on interactable entries, so *GameObject/Is active*
+or a game's own *Door/Is open* work here too. Gameplay input is paused while a conversation runs.
+Which options the player has picked is saved through a **Saveable** on the character.
+
+Elsewhere: an entry's *Dialogue/Say line* action says a line without stopping the player (a remark
+on examining something), and *Dialogue/Start conversation* starts the conversation on its target.
+
+### Subtitles and timing
+
+The subtitle shows at the bottom, the options to the right; both follow the UI skin. A voiced line
+lasts as long as its clip; one without voice lasts as long as it takes to read. To tune that, add
+a **Dialogue Runner** to the scene: *Base Duration*, *Seconds Per Character* (scaled per language by
+its *Reading Time*), *Voice Tail*, the *Advance* binding that skips a line (click, Space, Enter, the
+gamepad's South button, a VR trigger), and *Free Cursor For Choices* on desktop. Choices are picked
+with the number keys, a gamepad, the mouse, a tap, or in VR the controller rays. Players set
+*Subtitles*, *Subtitle size* and *Voice volume* in the settings menu.
+
+## Languages
+
+Every text is written in English, where it is used: a line, a name, a description, an entry's
+label. Translations live in **String Table** assets, one per language, listed in a **Localization
+Settings** asset. The player picks the language under *Language* in the settings menu.
+
+- **Your game's languages**: make a Localization Settings asset (**Assets > Create > Lotec Starter
+  Kit > Localization > Localization Settings**) named `LocalizationSettings` in a `Resources`
+  folder. List the *Languages* (code such as `sv` or `zh-Hans`, the name in the language itself,
+  its *Reading Time*), and set *Default Language* to start in one; empty starts in the system's
+  language when offered, else English. Without one, the kit's own is used: English, Swedish and
+  Chinese. The kit's menus and prompts are translated into Swedish and Chinese whatever you list.
+- **Ids.** A text gets an id the first time it is edited in the Inspector (`guide.greeting.k3f9`).
+  The id keeps translations and voice attached when the English is edited later; the
+  translation then shows as *outdated* until it is redone, and English is shown meanwhile.
+- **Translating**: open **Window > Lotec Starter Kit > Dialogue**, pick the settings and press
+  *Scan*. Every text is listed with its translations; filter for the untranslated, outdated or
+  unvoiced. *Export > Texts for translation* writes a CSV a translator fills in a spreadsheet;
+  *Import* reads it back into the tables (making a table for a language that has none).
+- **Previewing**: the window's *Preview* menu shows a language in the Editor and in play mode
+  without changing the player's setting.
+- **Voice**: make a **Voice Bank** per language (**Assets > Create > Lotec Starter Kit >
+  Localization > Voice Bank**), list it under the settings' *Voice Banks*, and put the recordings
+  in its folder named after their lines' ids (`guide.greeting.k3f9.wav`). *Export > Recording
+  script* lists every line with its id, speaker, gesture and the line before it, for the voice
+  actor. Press *Fill from folder* on the bank, or *Tools > Fill voice banks* in the window. Players
+  can hear one language's voices under another's subtitles with *Voice language*.
+- **A level's own lines**: a **Localization Source** in a scene adds the tables of another
+  Localization Settings while that scene is loaded, as the sample does.
+- **Fonts**: a language's *Fonts* are used for letters the UI's font lacks. Chinese falls back to
+  the system's fonts (*System Fonts*), which web builds do not have: a web game that ships Chinese
+  must bundle a font there.
+- **Upgrading a project** whose texts were plain strings in an older kit: run **Tools > Lotec
+  Starter Kit > Upgrade Texts** once, after committing, so prefab overrides of those fields are
+  kept.
+
 ## Saving the game
 
 The sample's settings menu has **Save** and **Load**. Save remembers the level as it is; Load puts

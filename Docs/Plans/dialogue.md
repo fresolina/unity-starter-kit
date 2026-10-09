@@ -125,3 +125,16 @@ Default language Swedish; Swedish voice can later play under English subtitles.
 5. Doktor Joakim on the kit's system.
 6. Later: conversation preview without play mode, typewriter text, mouth movement from voice
    volume, an adapter to Unity's Localization package for games that outgrow the tables.
+
+## As built
+
+- Fields that were strings in the kit (names, descriptions, labels, hints, messages, the menu
+  title, the save buttons) are `LocalizedText`s under their old names; the old string stays as a
+  hidden `[FormerlySerializedAs]` field, moved over on load. The old string always wins: the text
+  holds only its default (an entry's "Use") in a file saved before the change. Prefab overrides of
+  those fields still name the string, and Unity drops them on the next save, so *Tools > Lotec
+  Starter Kit > Upgrade Texts* points them at `._text` before saving every prefab, scene and asset
+  that holds texts.
+- `LocalizationSource` adds a scene's own tables (the sample's) between the game's and the kit's.
+- The kit's Chinese uses the system's fonts (Microsoft YaHei on Windows); a web build needs a
+  bundled one.
