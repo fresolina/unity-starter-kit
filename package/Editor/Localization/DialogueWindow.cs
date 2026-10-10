@@ -213,11 +213,16 @@ namespace Lotec.StarterKit.Editor {
             Debug.Log($"[Dialogue] Exported the texts to {path}.");
         }
 
+        const string RecordingScriptFolder = "Lotec.StarterKit.Dialogue.RecordingScriptFolder";
+
         void ExportRecordingScript() {
             if (NeedsScan()) return;
             string language = string.IsNullOrEmpty(Localization.EditorLanguage) ? Localization.SourceLanguage : Localization.EditorLanguage;
-            string path = EditorUtility.SaveFilePanel($"Export the recording script ({language})", "", $"Recording script.{language}.csv", "csv");
+            // The folder of the last export, kept per project in UserSettings, so a re-export replaces it.
+            string folder = EditorUserSettings.GetConfigValue(RecordingScriptFolder) ?? "";
+            string path = EditorUtility.SaveFilePanel($"Export the recording script ({language})", folder, $"Recording-script.{language}.csv", "csv");
             if (string.IsNullOrEmpty(path)) return;
+            EditorUserSettings.SetConfigValue(RecordingScriptFolder, System.IO.Path.GetDirectoryName(path));
             DialogueTexts.WriteFile(path, DialogueTexts.ExportRecordingScript(_usages, language));
             Debug.Log($"[Dialogue] Exported the {language} recording script to {path}. Name each recording after its key column.");
         }

@@ -498,7 +498,10 @@ Settings** asset. The player picks the language under *Language* in the settings
   in its folder named after their lines' ids (`guide.greeting.k3f9.wav`). *Export > Recording
   script* lists every line said aloud with its key (the recording's file name), speaker asset,
   text and gesture, for a voice actor or a text-to-speech generator. Options the player says are
-  credited to the conversation's *Player Speaker*; a line with no speaker is left blank. Press *Fill from folder* on the bank, or *Tools > Fill voice banks* in the window. Players
+  credited to the conversation's *Player Speaker*, and a line with no speaker to the character it
+  is on; one played on someone else stays blank. It exports in the language the window previews,
+  to the folder of the last export. Press *Fill from folder* on the bank, or *Tools > Fill voice
+  banks* in the window. Players
   can hear one language's voices under another's subtitles with *Voice language*.
 - **A level's own lines**: a **Localization Source** in a scene adds the tables of another
   Localization Settings while that scene is loaded, as the sample does.
