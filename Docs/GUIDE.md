@@ -475,8 +475,11 @@ with the number keys, a gamepad, the mouse, a tap, or in VR the controller rays.
 ## Languages
 
 Every text is written in English, where it is used: a line, a name, a description, an entry's
-label. Translations live in **String Table** assets, one per language, listed in a **Localization
-Settings** asset. The player picks the language under *Language* in the settings menu.
+label. Translations live in string tables: CSV files, one per language, listed under *Tables* in a
+**Localization Settings** asset. A table's first row is `key,en,sv` (the last column names its
+language), and each row after it a text's key, the English it was translated from, and the
+translation. Open one in a spreadsheet or any text editor; the game reads the change as soon as
+Unity imports the file. The player picks the language under *Language* in the settings menu.
 
 - **Your game's languages**: make a Localization Settings asset (**Assets > Create > Lotec Starter
   Kit > Localization > Localization Settings**) named `LocalizationSettings` in a `Resources`
@@ -490,7 +493,8 @@ Settings** asset. The player picks the language under *Language* in the settings
 - **Translating**: open **Window > Lotec Starter Kit > Dialogue**, pick the settings and press
   *Scan*. Every text is listed with its translations; filter for the untranslated, outdated or
   unvoiced. *Export > Texts for translation* writes a CSV a translator fills in a spreadsheet;
-  *Import* reads it back into the tables (making a table for a language that has none).
+  *Import* reads it back into the tables (making a `<settings>.<language>.csv` beside the settings
+  for a language that has none).
 - **Previewing**: the window's *Preview* menu shows a language in the Editor and in play mode
   without changing the player's setting.
 - **Voice**: make a **Voice Bank** per language (**Assets > Create > Lotec Starter Kit >

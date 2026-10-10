@@ -1,0 +1,87 @@
+﻿key,en,sv
+A Door prefab with its own model.,A Door prefab with its own model.,En Door-prefab med en egen modell.
+"An example of a game's own setting: listed and saved like the kit's, but nothing in the sample reads it.","An example of a game's own setting: listed and saved like the kit's, but nothing in the sample reads it.","Ett exempel på ett spels egen inställning: listas och sparas som paketets, men inget i exemplet läser den."
+Bed,Bed,Säng
+Blow out candle,Blow out candle,Blås ut ljuset
+Camera view,Camera view,Kameravy
+Candle,Candle,Ljus
+Cellar door,Cellar door,Källardörr
+Cellar key,Cellar key,Källarnyckel
+Click. The key stays in the lock.,Click. The key stays in the lock.,Klick. Nyckeln sitter kvar i låset.
+Close,Close,Stäng
+Cold.,Cold.,Kall.
+Crate,Crate,Låda
+Cupboard,Cupboard,Skåp
+Default,Default,Standard
+"Desktop: WASD to walk, mouse to look, E to use, Esc for settings.
+Touch: tap to walk or select, drag to look.
+VR: point and pull the trigger, thumbstick to move.
+Behind you: a locked cellar. Find the key, or something stronger.","Desktop: WASD to walk, mouse to look, E to use, Esc for settings.
+Touch: tap to walk or select, drag to look.
+VR: point and pull the trigger, thumbstick to move.
+Behind you: a locked cellar. Find the key, or something stronger.","Dator: WASD för att gå, musen för att titta, E för att använda, Esc för inställningar.
+Pekskärm: tryck för att gå eller välja, dra för att titta.
+VR: peka och tryck på avtryckaren, styrspaken för att röra dig.
+Bakom dig: en låst källare. Hitta nyckeln, eller något starkare."
+Door,Door,Dörr
+Explosives,Explosives,Sprängämnen
+Fantasy,Fantasy,Fantasy
+Fireplace,Fireplace,Brasa
+First person,First person,Förstaperson
+First person aims at the screen centre; third person shows the body and reaches what is in front of it.,First person aims at the screen centre; third person shows the body and reaches what is in front of it.,Förstaperson siktar på skärmens mitt; tredjeperson visar kroppen och når det som är framför den.
+Good night.,Good night.,God natt.
+Guide,Guide,Guiden
+Handle with care.,Handle with care.,Hanteras varsamt.
+Hardcore mode,Hardcore mode,Hardcore-läge
+I need something burning to light it with.,I need something burning to light it with.,Jag behöver något som brinner att tända den med.
+I need something burning to light the fuse.,I need something burning to light the fuse.,Jag behöver något som brinner för att tända stubinen.
+Interface skin,Interface skin,Gränssnittets utseende
+"It's locked. There must be a key somewhere, or another way in.","It's locked. There must be a key somewhere, or another way in.","Den är låst. Det måste finnas en nyckel någonstans, eller en annan väg in."
+Key,Key,Nyckel
+Knows the house.,Knows the house.,Känner till huset.
+Lamp,Lamp,Lampa
+Light candle,Light candle,Tänd ljuset
+Light fire,Light fire,Tänd brasan
+Light fuse,Light fuse,Tänd stubinen
+Light stove,Light stove,Tänd spisen
+"Locked, but not very sturdy.","Locked, but not very sturdy.","Låst, men inte särskilt stadig."
+Locked.,Locked.,Låst.
+London detective,London detective,Londondetektiv
+Needs a lit candle.,Needs a lit candle.,Behöver ett tänt ljus.
+Note,Note,Lapp
+Notice,Notice,Anslag
+Old and heavy.,Old and heavy.,Gammal och tung.
+Open,Open,Öppna
+Opens a lock it fits.,Opens a lock it fits.,Öppnar ett lås den passar i.
+Opens inwards.,Opens inwards.,Öppnas inåt.
+"Pick it up, light it, and use it on the fireplace.","Pick it up, light it, and use it on the fireplace.","Plocka upp det, tänd det och använd det på brasan."
+Place explosives,Place explosives,Placera sprängämnen
+Put out stove,Put out stove,Släck spisen
+Read,Read,Läs
+Read it.,Read it.,Läs den.
+Read sign,Read sign,Läs skylten
+Sign,Sign,Skylt
+Sleep,Sleep,Sov
+"Solid oak, with a big keyhole.","Solid oak, with a big keyhole.","Massiv ek, med ett stort nyckelhål."
+Stove,Stove,Spis
+The fuse is burning…,The fuse is burning…,Stubinen brinner…
+"The look of the HUD and this menu: the kit's UiTheme skins, switched live through UiTheme.Current.","The look of the HUD and this menu: the kit's UiTheme skins, switched live through UiTheme.Current.","Utseendet på HUD:en och den här menyn: paketets UiTheme-utseenden, bytta direkt genom UiTheme.Current."
+"The notice, the cupboard and the stove have no interaction scripts: each is a ConfigurableInteractable composed from small condition and action classes.","The notice, the cupboard and the stove have no interaction scripts: each is a ConfigurableInteractable composed from small condition and action classes.","Anslaget, skåpet och spisen har inga interaktionsskript: var och en är en ConfigurableInteractable byggd av små villkors- och handlingsklasser."
+Third person,Third person,Tredjeperson
+Turn off,Turn off,Släck
+Turn on,Turn on,Tänd
+Unlock door,Unlock door,Lås upp dörren
+Warm.,Warm.,Varm.
+What a beautiful morning!,What a beautiful morning!,Vilken vacker morgon!
+"You got in. The key's Unlock entry and the explosives' Place entry live on the items, and work on whatever lock or destructible they are pointed at.","You got in. The key's Unlock entry and the explosives' Place entry live on the items, and work on whatever lock or destructible they are pointed at.","Du kom in. Nyckelns Lås upp och sprängämnenas Placera ligger på föremålen, och fungerar på vilket lås eller förstörbart föremål de riktas mot."
+guide.ask-bye,Goodbye.,Hej då.
+guide.ask-cellar,How do I get into the cellar?,Hur kommer jag in i källaren?
+guide.ask-language,Can you speak another language?,Kan du prata ett annat språk?
+guide.ask-place,What is this place?,Vad är det här för ställe?
+guide.bye,Take care!,Ha det bra!
+guide.cellar,"Use the key on its lock, or blow the door open. The explosives are by the pillar.","Använd nyckeln i låset, eller spräng upp dörren. Sprängämnena ligger vid pelaren."
+guide.greeting,Hello! Ask me anything about this house.,Hej! Fråga mig vad du vill om huset.
+guide.language,"Open the menu and pick a language under Language. I speak English, Swedish and Chinese.","Öppna menyn och välj ett språk under Språk. Jag pratar engelska, svenska och kinesiska."
+guide.place,"A test house for the starter kit. Most things here can be picked up, opened or lit.","Ett testhus för startpaketet. Det mesta här går att plocka upp, öppna eller tända."
+speaker.guide,Guide,Guiden
+speaker.you,You,Du

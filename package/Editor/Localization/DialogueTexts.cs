@@ -64,7 +64,7 @@ namespace Lotec.StarterKit.Editor {
                 foreach (string path in guids.Select(AssetDatabase.GUIDToAssetPath).Distinct().OrderBy(p => p, StringComparer.Ordinal)) {
                     if (path.EndsWith(".unity")) continue;
                     foreach (Object asset in AssetDatabase.LoadAllAssetsAtPath(path)) {
-                        if (asset is Component or ScriptableObject && asset is not StringTable && asset is not LocalizationSettings) {
+                        if (asset is Component or ScriptableObject && asset is not LocalizationSettings) {
                             Scan(asset, path, found);
                         }
                     }
@@ -203,10 +203,11 @@ namespace Lotec.StarterKit.Editor {
 
         static void CopyTranslations(LocalizationSettings settings, string from, string to, string source) {
             if (settings == null || string.IsNullOrEmpty(from)) return;
-            foreach (StringTable table in settings.Tables) {
+            foreach (TextAsset file in settings.Tables) {
+                StringTable table = StringTable.Of(file);
                 if (table == null || !table.TryGet(from, out StringTable.Entry entry) || table.TryGet(to, out _)) continue;
                 table.Set(to, string.IsNullOrEmpty(entry.Source) ? source : entry.Source, entry.Text);
-                EditorUtility.SetDirty(table);
+                SaveTable(file, table);
             }
         }
 
@@ -228,7 +229,8 @@ namespace Lotec.StarterKit.Editor {
                 if (!seen.Add(usage.Key)) continue;
                 rows.Add(Row(usage.Key, usage.Where, usage.Speaker, usage.Source));
             }
-            foreach (StringTable table in settings.Tables) {
+            foreach (TextAsset file in settings.Tables) {
+                StringTable table = StringTable.Of(file);
                 if (table == null) continue;
                 foreach (StringTable.Entry entry in table.Entries) {
                     if (string.IsNullOrEmpty(entry.Key) || !seen.Add(entry.Key)) continue;
@@ -270,12 +272,13 @@ namespace Lotec.StarterKit.Editor {
             int keyColumn = header.FindIndex(h => h.Trim().Equals("key", StringComparison.OrdinalIgnoreCase));
             int sourceColumn = header.FindIndex(h => Localization.IsSource(h.Trim()));
             if (sourceColumn < 0) throw new FormatException($"The CSV has no \"{Localization.SourceLanguage}\" column with the English text.");
-            var columns = new List<(int Column, StringTable Table)>();
+            var columns = new List<(int Column, TextAsset File, StringTable Table)>();
             for (int c = 0; c < header.Count; c++) {
                 string code = header[c].Trim();
                 LanguageInfo language = settings.Languages.FirstOrDefault(l => string.Equals(l.Code, code, StringComparison.OrdinalIgnoreCase));
                 if (language == null || Localization.IsSource(language.Code)) continue;
-                columns.Add((c, TableFor(settings, language.Code)));
+                TextAsset file = TableFor(settings, language.Code);
+                columns.Add((c, file, StringTable.Of(file)));
             }
             int written = 0;
             for (int r = 1; r < rows.Count; r++) {
@@ -284,7 +287,7 @@ namespace Lotec.StarterKit.Editor {
                 if (string.IsNullOrEmpty(source)) continue;
                 string key = Cell(row, keyColumn);
                 if (string.IsNullOrEmpty(key)) key = source;
-                foreach ((int column, StringTable table) in columns) {
+                foreach ((int column, TextAsset _, StringTable table) in columns) {
                     string text = Cell(row, column);
                     if (string.IsNullOrEmpty(text)) continue;
                     if (table.TryGet(key, out StringTable.Entry entry) && entry.Text == text && entry.Source == source) continue;
@@ -292,11 +295,7 @@ namespace Lotec.StarterKit.Editor {
                     written++;
                 }
             }
-            foreach ((int _, StringTable table) in columns) {
-                table.Sort();
-                EditorUtility.SetDirty(table);
-            }
-            AssetDatabase.SaveAssets();
+            foreach ((int _, TextAsset file, StringTable table) in columns) SaveTable(file, table);
             return written;
         }
 
@@ -317,23 +316,41 @@ namespace Lotec.StarterKit.Editor {
 
         static StringTable.Entry LookupIn(LocalizationSettings settings, string language, string key) {
             if (settings == null) return null;
-            foreach (StringTable table in settings.Tables) {
+            foreach (TextAsset file in settings.Tables) {
+                StringTable table = StringTable.Of(file);
                 if (table != null && string.Equals(table.Language, language, StringComparison.OrdinalIgnoreCase) && table.TryGet(key, out StringTable.Entry entry)) return entry;
             }
             return null;
         }
 
-        /// <summary>The first table of <paramref name="language"/> in <paramref name="settings"/>, made beside it when there is none.</summary>
-        public static StringTable TableFor(LocalizationSettings settings, string language) {
-            StringTable table = settings.Tables.FirstOrDefault(t => t != null && string.Equals(t.Language, language, StringComparison.OrdinalIgnoreCase));
-            if (table != null) return table;
-            string folder = System.IO.Path.GetDirectoryName(AssetDatabase.GetAssetPath(settings))?.Replace('\\', '/');
-            table = ScriptableObject.CreateInstance<StringTable>();
-            table.Language = language;
-            AssetDatabase.CreateAsset(table, AssetDatabase.GenerateUniqueAssetPath($"{folder}/{settings.name}.{language}.asset"));
-            settings.Tables.Add(table);
+        /// <summary>
+        /// The first table file of <paramref name="language"/> in <paramref name="settings"/>; when
+        /// there is none, a new <c>&lt;settings&gt;.&lt;language&gt;.csv</c> beside the settings, listed in them.
+        /// </summary>
+        public static TextAsset TableFor(LocalizationSettings settings, string language) {
+            TextAsset file = settings.Tables.FirstOrDefault(t => t != null && string.Equals(StringTable.Of(t).Language, language, StringComparison.OrdinalIgnoreCase));
+            if (file != null) return file;
+            string folder = Path.GetDirectoryName(AssetDatabase.GetAssetPath(settings))?.Replace('\\', '/');
+            string path = AssetDatabase.GenerateUniqueAssetPath($"{folder}/{settings.name}.{language}.csv");
+            WriteFile(path, new StringTable(language).ToCsv());
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            file = AssetDatabase.LoadAssetAtPath<TextAsset>(path);
+            settings.Tables.Add(file);
             EditorUtility.SetDirty(settings);
-            return table;
+            AssetDatabase.SaveAssetIfDirty(settings);
+            return file;
+        }
+
+        /// <summary>Writes <paramref name="table"/> back to its CSV <paramref name="file"/> and reimports it.</summary>
+        public static void SaveTable(TextAsset file, StringTable table) {
+            string path = AssetDatabase.GetAssetPath(file);
+            if (string.IsNullOrEmpty(path)) throw new ArgumentException($"{file} is not a file in the project.", nameof(file));
+            string csv = table.ToCsv();
+            // A file that is already up to date is left alone, so it keeps its date and diffs.
+            if (File.Exists(path) && File.ReadAllText(path) == csv) return;
+            WriteFile(path, csv);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            Localization.NotifyTablesChanged();
         }
 
         // Voice

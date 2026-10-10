@@ -36,7 +36,6 @@ namespace Lotec.StarterKit.Tests {
     public class DialogueTests {
         ISettingsStore _previousStore;
         LocalizationSettings _settings;
-        StringTable _swedish;
         GameObject _runnerObject;
         DialogueRunner _runner;
         FakeDialogueView _view;
@@ -54,14 +53,15 @@ namespace Lotec.StarterKit.Tests {
             Localization.EditorLanguage = null;
 #endif
 
-            _swedish = Create<StringTable>();
-            _swedish.Language = "sv";
-            _swedish.Set("hello.line.abcd", "Hello there.", "Hej där.");
+            var swedish = new StringTable("sv");
+            swedish.Set("hello.line.abcd", "Hello there.", "Hej där.");
             _settings = Create<LocalizationSettings>();
             _settings.DefaultLanguage = "en";
             _settings.Languages.Add(new LanguageInfo("sv", "Svenska"));
             _settings.Languages.Add(new LanguageInfo("zh-Hans", "简体中文") { ReadingTime = 3f });
-            _settings.Tables.Add(_swedish);
+            var swedishFile = new TextAsset(swedish.ToCsv()) { name = "Test.sv" };
+            _created.Add(swedishFile);
+            _settings.Tables.Add(swedishFile);
             Localization.Use(_settings);
 
             _speaker = Create<Speaker>();

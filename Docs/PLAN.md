@@ -114,8 +114,9 @@ Decisions worth keeping in mind:
 - **Text is written in English and translated by the kit, not Unity's Localization package.** That
   package needs Addressables (a build step, asynchronous loading, WebGL and CI work) and has
   designers edit key tables. A `LocalizedText` keeps its English where it is used and an id that
-  survives edits; translations are per-language `StringTable` assets, exchanged with translators as
-  CSV. Code strings are translated by their English. Details in [Plans/dialogue.md](Plans/dialogue.md).
+  survives edits; translations are per-language CSV files (key, English, translation), read as
+  `StringTable`s, and exchanged with translators as CSV. Code strings are translated by their
+  English. Details in [Plans/dialogue.md](Plans/dialogue.md).
 - **Dialogue is a step list on a component, not a node graph.** A `Conversation` reads top to
   bottom like a screenplay, with choices nesting their own steps, and reuses the interaction
   conditions and actions; cutscene code plays single `SpokenLine`s with `Dialogue.Say`.

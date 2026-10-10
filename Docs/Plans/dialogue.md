@@ -12,8 +12,9 @@ subtitle UI) is replaced by the kit's.
   translation, and the game starts in Swedish by default.
 - **The kit's own lightweight localization, not Unity's Localization package.** That package needs
   Addressables (a build step, WebGL and CI work, loading that is asynchronous) and has designers
-  edit key tables instead of the line where it is used. Translations live in per-language tables
-  in the kit's own format.
+  edit key tables instead of the line where it is used. Translations live in per-language tables:
+  plain CSV files, which a spreadsheet or text editor opens and which diff well, not assets only
+  the Inspector can edit.
 - **Source text stays where it is used.** A `LocalizedText` field holds the English text and an id;
   the designer types the line in the Inspector as before. Translations are looked up by the id,
   or by the English text itself when there is none (the kit's code strings).
@@ -34,9 +35,12 @@ subtitle UI) is replaced by the kit's.
   language, falling back to English; `Format(args)` fills `{0}` placeholders, so word order can
   differ per language. A text without an id is looked up by its English text, which is how the
   kit's code strings (`Localization.Tr("Volume")`) are translated.
-- `StringTable` asset: one language's translations, each entry the key, the English text it was
-  translated from, and the translation. A changed English line no longer matches its entry's
-  English, so the translation counts as **outdated** and the English is shown until it is fixed.
+- `StringTable`: one language's translations, read from a CSV `TextAsset` whose header row is
+  `key,en,sv` (the last column names the language), each row after it the key, the English text it
+  was translated from, and the translation. Parsed once per file and read again when Unity imports
+  a CSV. The Editor writes it back sorted by key. A changed English line no longer matches its
+  entry's English, so the translation counts as **outdated** and the English is shown until it is
+  fixed.
 - `LocalizationSettings` asset (the game's in `Resources/LocalizationSettings`, else the kit's):
   the languages offered (code, native name, reading speed, fonts) with their tables and voice
   banks, and the default language. The kit's own tables are always loaded under the game's, so a

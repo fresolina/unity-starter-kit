@@ -1,0 +1,87 @@
+﻿key,en,zh-Hans
+A Door prefab with its own model.,A Door prefab with its own model.,一个带有自己模型的 Door 预制体。
+"An example of a game's own setting: listed and saved like the kit's, but nothing in the sample reads it.","An example of a game's own setting: listed and saved like the kit's, but nothing in the sample reads it.",游戏自定义设置的示例：和工具包的设置一样列出并保存，但示例中没有任何地方读取它。
+Bed,Bed,床
+Blow out candle,Blow out candle,吹灭蜡烛
+Camera view,Camera view,镜头视角
+Candle,Candle,蜡烛
+Cellar door,Cellar door,地下室的门
+Cellar key,Cellar key,地下室钥匙
+Click. The key stays in the lock.,Click. The key stays in the lock.,咔哒一声。钥匙留在了锁里。
+Close,Close,关上
+Cold.,Cold.,冷冰冰的。
+Crate,Crate,箱子
+Cupboard,Cupboard,橱柜
+Default,Default,默认
+"Desktop: WASD to walk, mouse to look, E to use, Esc for settings.
+Touch: tap to walk or select, drag to look.
+VR: point and pull the trigger, thumbstick to move.
+Behind you: a locked cellar. Find the key, or something stronger.","Desktop: WASD to walk, mouse to look, E to use, Esc for settings.
+Touch: tap to walk or select, drag to look.
+VR: point and pull the trigger, thumbstick to move.
+Behind you: a locked cellar. Find the key, or something stronger.","电脑：WASD 行走，鼠标看向四周，E 使用，Esc 打开设置。
+触屏：点击行走或选择，拖动看向四周。
+VR：指向并扣动扳机，用摇杆移动。
+你身后：一个上锁的地下室。找到钥匙，或者更有力的东西。"
+Door,Door,门
+Explosives,Explosives,炸药
+Fantasy,Fantasy,奇幻
+Fireplace,Fireplace,壁炉
+First person,First person,第一人称
+First person aims at the screen centre; third person shows the body and reaches what is in front of it.,First person aims at the screen centre; third person shows the body and reaches what is in front of it.,第一人称瞄准屏幕中央；第三人称显示身体，并与身前的物体交互。
+Good night.,Good night.,晚安。
+Guide,Guide,向导
+Handle with care.,Handle with care.,小心轻放。
+Hardcore mode,Hardcore mode,硬核模式
+I need something burning to light it with.,I need something burning to light it with.,我需要点燃的东西来生火。
+I need something burning to light the fuse.,I need something burning to light the fuse.,我需要点燃的东西来点引信。
+Interface skin,Interface skin,界面外观
+"It's locked. There must be a key somewhere, or another way in.","It's locked. There must be a key somewhere, or another way in.",门锁着。附近一定有钥匙，或者别的办法进去。
+Key,Key,钥匙
+Knows the house.,Knows the house.,熟悉这座房子。
+Lamp,Lamp,台灯
+Light candle,Light candle,点燃蜡烛
+Light fire,Light fire,生火
+Light fuse,Light fuse,点燃引信
+Light stove,Light stove,点燃炉子
+"Locked, but not very sturdy.","Locked, but not very sturdy.",锁着，但不太结实。
+Locked.,Locked.,锁着。
+London detective,London detective,伦敦侦探
+Needs a lit candle.,Needs a lit candle.,需要一支点燃的蜡烛。
+Note,Note,纸条
+Notice,Notice,告示
+Old and heavy.,Old and heavy.,又旧又沉。
+Open,Open,打开
+Opens a lock it fits.,Opens a lock it fits.,能打开与之匹配的锁。
+Opens inwards.,Opens inwards.,向内开。
+"Pick it up, light it, and use it on the fireplace.","Pick it up, light it, and use it on the fireplace.",拿起来点燃，再用在壁炉上。
+Place explosives,Place explosives,安放炸药
+Put out stove,Put out stove,熄灭炉子
+Read,Read,阅读
+Read it.,Read it.,读一读。
+Read sign,Read sign,阅读标牌
+Sign,Sign,标牌
+Sleep,Sleep,睡觉
+"Solid oak, with a big keyhole.","Solid oak, with a big keyhole.",实心橡木，带着一个大锁孔。
+Stove,Stove,炉子
+The fuse is burning…,The fuse is burning…,引信正在燃烧……
+"The look of the HUD and this menu: the kit's UiTheme skins, switched live through UiTheme.Current.","The look of the HUD and this menu: the kit's UiTheme skins, switched live through UiTheme.Current.",HUD 和此菜单的外观：工具包的 UiTheme 外观，通过 UiTheme.Current 实时切换。
+"The notice, the cupboard and the stove have no interaction scripts: each is a ConfigurableInteractable composed from small condition and action classes.","The notice, the cupboard and the stove have no interaction scripts: each is a ConfigurableInteractable composed from small condition and action classes.",告示、橱柜和炉子都没有交互脚本：每一个都是由小型条件类和动作类组合而成的 ConfigurableInteractable。
+Third person,Third person,第三人称
+Turn off,Turn off,关掉
+Turn on,Turn on,打开
+Unlock door,Unlock door,开锁
+Warm.,Warm.,暖洋洋的。
+What a beautiful morning!,What a beautiful morning!,多么美好的早晨！
+"You got in. The key's Unlock entry and the explosives' Place entry live on the items, and work on whatever lock or destructible they are pointed at.","You got in. The key's Unlock entry and the explosives' Place entry live on the items, and work on whatever lock or destructible they are pointed at.",你进来了。钥匙的“开锁”和炸药的“安放”都在物品上，对准哪个锁或可破坏物就作用在哪个上。
+guide.ask-bye,Goodbye.,再见。
+guide.ask-cellar,How do I get into the cellar?,我怎么进地下室？
+guide.ask-language,Can you speak another language?,你会说别的语言吗？
+guide.ask-place,What is this place?,这是什么地方？
+guide.bye,Take care!,保重！
+guide.cellar,"Use the key on its lock, or blow the door open. The explosives are by the pillar.",用钥匙开锁，或者把门炸开。炸药在柱子旁边。
+guide.greeting,Hello! Ask me anything about this house.,你好！关于这座房子，有什么都可以问我。
+guide.language,"Open the menu and pick a language under Language. I speak English, Swedish and Chinese.",打开菜单，在“语言”中选择一种语言。我会说英语、瑞典语和中文。
+guide.place,"A test house for the starter kit. Most things here can be picked up, opened or lit.",这是入门工具包的测试房子。这里大多数东西都可以拿起、打开或点燃。
+speaker.guide,Guide,向导
+speaker.you,You,你

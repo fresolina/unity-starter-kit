@@ -1,0 +1,73 @@
+﻿key,en,zh-Hans
+Audio,Audio,音频
+Automatic,Automatic,自动
+"Automatic picks VR when a headset is running, point and click on touch devices, and mouse and keyboard otherwise. Only the modes this device can use are listed.","Automatic picks VR when a headset is running, point and click on touch devices, and mouse and keyboard otherwise. Only the modes this device can use are listed.",自动：头显运行时使用 VR，触屏设备上使用点击操作，其他情况使用鼠标和键盘。只列出此设备可用的方式。
+Control mode,Control mode,控制方式
+Controls,Controls,控制
+Degrees turned by dragging across the full height of the screen.,Degrees turned by dragging across the full height of the screen.,在屏幕上从上到下拖动一次视角转动的度数。
+Degrees turned per pixel of mouse movement.,Degrees turned per pixel of mouse movement.,鼠标每移动一个像素视角转动的度数。
+Drag look speed,Drag look speed,拖动视角速度
+Drop,Drop,放下
+Drop {0},Drop {0},放下{0}
+Field of view,Field of view,视野
+Fullscreen,Fullscreen,全屏
+Game loaded.,Game loaded.,游戏已读取。
+Game saved.,Game saved.,游戏已保存。
+Gamepad look speed,Gamepad look speed,手柄视角速度
+Gameplay,Gameplay,游戏
+Graphics,Graphics,图形
+"How loud characters speak, relative to the volume.","How loud characters speak, relative to the volume.",角色说话的音量，相对于总音量。
+Invert look up/down,Invert look up/down,反转上下视角
+L Grip,L Grip,左握把
+L Trigger,L Trigger,左扳机
+Language,Language,语言
+Left,Left,左手
+List an action even when something it needs is missing; choosing it says what. Off: only actions that will work are listed.,List an action even when something it needs is missing; choosing it says what. Off: only actions that will work are listed.,即使缺少所需条件也列出操作，选择后会说明缺少什么。关闭：只列出能执行的操作。
+Load,Load,读取
+Menu,Menu,菜单
+Mouse and keyboard,Mouse and keyboard,鼠标和键盘
+Mouse sensitivity,Mouse sensitivity,鼠标灵敏度
+Movement,Movement,移动方式
+Off,Off,关
+On,On,开
+Pick up {0},Pick up {0},拿起{0}
+Point and click,Point and click,点击操作
+Pointing hand,Pointing hand,指向用手
+Quality,Quality,画质
+Quit,Quit,退出
+R Grip,R Grip,右握把
+R Trigger,R Trigger,右扳机
+Renders fewer or more pixels than the screen has. Lower it for speed on phones and headsets.,Renders fewer or more pixels than the screen has. Lower it for speed on phones and headsets.,渲染比屏幕更少或更多的像素。在手机和头显上调低可提高流畅度。
+Reset,Reset,重置
+Resolution scale,Resolution scale,分辨率缩放
+Resume,Resume,继续
+Right,Right,右手
+Same as text,Same as text,与文字相同
+Save,Save,保存
+Settings,Settings,设置
+Show actions you cannot do yet,Show actions you cannot do yet,显示暂时无法执行的操作
+Show what characters say. Lines without recorded voice are always shown.,Show what characters say. Lines without recorded voice are always shown.,显示角色所说的话。没有录音的台词总会显示。
+Smooth,Smooth,平滑
+Snap,Snap,分段
+Snap turn angle,Snap turn angle,分段转向角度
+Subtitle size,Subtitle size,字幕大小
+Subtitles,Subtitles,字幕
+Talk to {0},Talk to {0},与{0}交谈
+Teleport,Teleport,传送
+"Teleport: push the thumbstick forward to aim, release to jump. Smooth: walk with the left thumbstick.","Teleport: push the thumbstick forward to aim, release to jump. Smooth: walk with the left thumbstick.",传送：向前推摇杆瞄准，松开即传送。平滑：用左摇杆行走。
+The game could not be saved.,The game could not be saved.,无法保存游戏。
+The hand that points at menus.,The hand that points at menus.,用来指向菜单的手。
+"The language characters speak in, when it differs from the text.","The language characters speak in, when it differs from the text.",角色说话的语言，可与文字语言不同。
+The language of all text.,The language of all text.,所有文字的语言。
+The saved game could not be loaded.,The saved game could not be loaded.,无法读取存档。
+There is no saved game yet.,There is no saved game yet.,还没有存档。
+Turn speed,Turn speed,转向速度
+Turning,Turning,转向
+Use,Use,使用
+V-sync,V-sync,垂直同步
+VR,VR,VR
+Vertical field of view of the flat-screen camera.,Vertical field of view of the flat-screen camera.,平面屏幕摄像机的垂直视野。
+Voice language,Voice language,语音语言
+Voice volume,Voice volume,语音音量
+Volume,Volume,音量
+Walk speed,Walk speed,行走速度

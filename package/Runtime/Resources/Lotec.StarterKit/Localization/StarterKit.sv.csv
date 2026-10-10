@@ -1,0 +1,73 @@
+﻿key,en,sv
+Audio,Audio,Ljud
+Automatic,Automatic,Automatiskt
+"Automatic picks VR when a headset is running, point and click on touch devices, and mouse and keyboard otherwise. Only the modes this device can use are listed.","Automatic picks VR when a headset is running, point and click on touch devices, and mouse and keyboard otherwise. Only the modes this device can use are listed.","Automatiskt väljer VR när ett headset är igång, peka och klicka på pekskärmar och annars mus och tangentbord. Bara de sätt som den här enheten klarar visas."
+Control mode,Control mode,Styrsätt
+Controls,Controls,Kontroller
+Degrees turned by dragging across the full height of the screen.,Degrees turned by dragging across the full height of the screen.,Grader som vyn vrids när du drar över hela skärmens höjd.
+Degrees turned per pixel of mouse movement.,Degrees turned per pixel of mouse movement.,Grader som vyn vrids per pixel musrörelse.
+Drag look speed,Drag look speed,Draghastighet för vyn
+Drop,Drop,Släpp
+Drop {0},Drop {0},Släpp {0}
+Field of view,Field of view,Synfält
+Fullscreen,Fullscreen,Helskärm
+Game loaded.,Game loaded.,Spelet är laddat.
+Game saved.,Game saved.,Spelet är sparat.
+Gamepad look speed,Gamepad look speed,Handkontrollens vridhastighet
+Gameplay,Gameplay,Spel
+Graphics,Graphics,Grafik
+"How loud characters speak, relative to the volume.","How loud characters speak, relative to the volume.","Hur högt figurerna pratar, i förhållande till volymen."
+Invert look up/down,Invert look up/down,Invertera upp/ner
+L Grip,L Grip,V grepp
+L Trigger,L Trigger,V avtryckare
+Language,Language,Språk
+Left,Left,Vänster
+List an action even when something it needs is missing; choosing it says what. Off: only actions that will work are listed.,List an action even when something it needs is missing; choosing it says what. Off: only actions that will work are listed.,Visa en handling även när något den behöver saknas; väljer du den får du veta vad. Av: bara handlingar som fungerar visas.
+Load,Load,Ladda
+Menu,Menu,Meny
+Mouse and keyboard,Mouse and keyboard,Mus och tangentbord
+Mouse sensitivity,Mouse sensitivity,Muskänslighet
+Movement,Movement,Förflyttning
+Off,Off,Av
+On,On,På
+Pick up {0},Pick up {0},Ta {0}
+Point and click,Point and click,Peka och klicka
+Pointing hand,Pointing hand,Pekande hand
+Quality,Quality,Kvalitet
+Quit,Quit,Avsluta
+R Grip,R Grip,H grepp
+R Trigger,R Trigger,H avtryckare
+Renders fewer or more pixels than the screen has. Lower it for speed on phones and headsets.,Renders fewer or more pixels than the screen has. Lower it for speed on phones and headsets.,Ritar färre eller fler pixlar än skärmen har. Sänk den för bättre fart på telefoner och headset.
+Reset,Reset,Återställ
+Resolution scale,Resolution scale,Upplösningsskala
+Resume,Resume,Fortsätt
+Right,Right,Höger
+Same as text,Same as text,Samma som texten
+Save,Save,Spara
+Settings,Settings,Inställningar
+Show actions you cannot do yet,Show actions you cannot do yet,Visa handlingar du inte kan göra än
+Show what characters say. Lines without recorded voice are always shown.,Show what characters say. Lines without recorded voice are always shown.,Visa vad figurerna säger. Repliker utan inspelad röst visas alltid.
+Smooth,Smooth,Mjuk
+Snap,Snap,Steg
+Snap turn angle,Snap turn angle,Vinkel per steg
+Subtitle size,Subtitle size,Undertextstorlek
+Subtitles,Subtitles,Undertexter
+Talk to {0},Talk to {0},Prata med {0}
+Teleport,Teleport,Teleport
+"Teleport: push the thumbstick forward to aim, release to jump. Smooth: walk with the left thumbstick.","Teleport: push the thumbstick forward to aim, release to jump. Smooth: walk with the left thumbstick.","Teleport: tryck styrspaken framåt för att sikta, släpp för att hoppa. Mjuk: gå med vänster styrspak."
+The game could not be saved.,The game could not be saved.,Spelet kunde inte sparas.
+The hand that points at menus.,The hand that points at menus.,Handen som pekar på menyer.
+"The language characters speak in, when it differs from the text.","The language characters speak in, when it differs from the text.","Språket figurerna pratar, när det skiljer sig från texten."
+The language of all text.,The language of all text.,Språket för all text.
+The saved game could not be loaded.,The saved game could not be loaded.,Det sparade spelet kunde inte laddas.
+There is no saved game yet.,There is no saved game yet.,Det finns inget sparat spel än.
+Turn speed,Turn speed,Vridhastighet
+Turning,Turning,Vridning
+Use,Use,Använd
+V-sync,V-sync,V-sync
+VR,VR,VR
+Vertical field of view of the flat-screen camera.,Vertical field of view of the flat-screen camera.,Den platta skärmens kameras vertikala synfält.
+Voice language,Voice language,Röstspråk
+Voice volume,Voice volume,Röstvolym
+Volume,Volume,Volym
+Walk speed,Walk speed,Gånghastighet

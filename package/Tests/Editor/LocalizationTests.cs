@@ -6,8 +6,6 @@ namespace Lotec.StarterKit.Tests {
     public class LocalizationTests {
         ISettingsStore _previousStore;
         LocalizationSettings _settings;
-        StringTable _swedish;
-        StringTable _chinese;
         readonly List<Object> _created = new();
 
         [SetUp]
@@ -20,20 +18,12 @@ namespace Lotec.StarterKit.Tests {
             Localization.EditorLanguage = null;
 #endif
 
-            _swedish = Create<StringTable>();
-            _swedish.Language = "sv";
-            _swedish.Set("goran.thanks.abcd", "Thank you, doctor!", "Tack, doktorn!");
-            _swedish.Set("Volume", "Volume", "Volym");
-            _chinese = Create<StringTable>();
-            _chinese.Language = "zh-Hans";
-            _chinese.Set("goran.thanks.abcd", "Thank you, doctor!", "谢谢你，医生！");
-
             _settings = Create<LocalizationSettings>();
             _settings.DefaultLanguage = "en";
             _settings.Languages.Add(new LanguageInfo("sv", "Svenska"));
             _settings.Languages.Add(new LanguageInfo("zh-Hans", "简体中文") { ReadingTime = 3f });
-            _settings.Tables.Add(_swedish);
-            _settings.Tables.Add(_chinese);
+            AddTable("sv", ("goran.thanks.abcd", "Thank you, doctor!", "Tack, doktorn!"), ("Volume", "Volume", "Volym"));
+            AddTable("zh-Hans", ("goran.thanks.abcd", "Thank you, doctor!", "谢谢你，医生！"));
             Localization.Use(_settings);
         }
 
@@ -51,6 +41,17 @@ namespace Lotec.StarterKit.Tests {
             var instance = ScriptableObject.CreateInstance<T>();
             _created.Add(instance);
             return instance;
+        }
+
+        /// <summary>A table file of <paramref name="language"/>, as CSV, listed last in the settings.</summary>
+        TextAsset AddTable(string language, params (string Key, string Source, string Text)[] entries) {
+            var table = new StringTable(language);
+            foreach ((string key, string source, string text) in entries) table.Set(key, source, text);
+            var file = new TextAsset(table.ToCsv()) { name = $"Test.{language}" };
+            _created.Add(file);
+            _settings.Tables.Add(file);
+            Localization.Use(_settings);
+            return file;
         }
 
         [Test]
@@ -95,16 +96,42 @@ namespace Lotec.StarterKit.Tests {
 
         [Test]
         public void LineEndingsDoNotMakeATranslationOutdated() {
-            _swedish.Set("two.lines.abcd", "One\r\nTwo", "Ett\nTvå");
+            AddTable("sv", ("two.lines.abcd", "One\r\nTwo", "Ett\nTvå"));
             var text = new LocalizedText("two.lines.abcd", "One\nTwo");
             Assert.That(Localization.GetState(text, "sv"), Is.EqualTo(TranslationState.Translated));
         }
 
         [Test]
+        public void ATableSurvivesItsCsv() {
+            var table = new StringTable("sv");
+            table.Set("b.quote", "Say \"hi\", then go.", "Säg \"hej\", gå sen.");
+            table.Set("a.lines", "One\r\nTwo", "Ett\nTvå");
+            table.Set("c.empty", "Not yet", "");
+            string csv = table.ToCsv();
+            Assert.That(csv, Does.StartWith("key,en,sv\r\na.lines,"), "Sorted by key, after a header naming the language.");
+            StringTable read = StringTable.Parse(csv);
+            Assert.That(read.Language, Is.EqualTo("sv"));
+            Assert.That(read.Entries.Count, Is.EqualTo(3));
+            Assert.That(read.TryGet("b.quote", out StringTable.Entry quote), Is.True);
+            Assert.That(quote.Source, Is.EqualTo("Say \"hi\", then go."));
+            Assert.That(quote.Text, Is.EqualTo("Säg \"hej\", gå sen."));
+            Assert.That(read.TryGet("a.lines", out StringTable.Entry lines) && lines.Text == "Ett\nTvå", Is.True);
+            Assert.That(read.ToCsv(), Is.EqualTo(csv));
+        }
+
+        [Test]
+        public void ATablesColumnsAreFoundByTheirNames() {
+            StringTable read = StringTable.Parse("﻿zh-Hans,key,en\r\n你好,hello,Hello\r\n");
+            Assert.That(read.Language, Is.EqualTo("zh-Hans"));
+            Assert.That(read.TryGet("hello", out StringTable.Entry entry), Is.True);
+            Assert.That(entry.Source, Is.EqualTo("Hello"));
+            Assert.That(entry.Text, Is.EqualTo("你好"));
+        }
+
+        [Test]
         public void TheFirstTableWithAnEntryWins() {
-            StringTable game = Create<StringTable>();
-            game.Language = "sv";
-            game.Set("Volume", "Volume", "Ljudnivå");
+            TextAsset game = AddTable("sv", ("Volume", "Volume", "Ljudnivå"));
+            _settings.Tables.Remove(game);
             _settings.Tables.Insert(0, game);
             Localization.Use(_settings);
             Localization.Current = "sv";
@@ -169,7 +196,7 @@ namespace Lotec.StarterKit.Tests {
 
         [Test]
         public void PlaceholdersAreFilledInAndABrokenOneIsShownAsItIs() {
-            _swedish.Set("Pick up {0}", "Pick up {0}", "Ta {0}");
+            AddTable("sv", ("Pick up {0}", "Pick up {0}", "Ta {0}"));
             Localization.Current = "sv";
             Assert.That(Localization.Tr("Pick up {0}", "nyckeln"), Is.EqualTo("Ta nyckeln"));
             UnityEngine.TestTools.LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("placeholders"));
