@@ -96,19 +96,24 @@ namespace Lotec.StarterKit.Editor {
             EditorGUI.LabelField(statusLine, new GUIContent(status, tip), EditorStyles.miniLabel);
         }
 
-        /// <summary>
-        /// Whether a text just edited needs a new id: it has none, or it is in a prefab instance or
-        /// variant and its id is still the prefab's. Edited there, it is no longer the prefab's text,
-        /// so it gets a translation and a recording of its own instead of sharing the prefab's.
-        /// </summary>
         /// <summary>Whether <paramref name="field"/>, or its text input inside it, has the keyboard focus.</summary>
         static bool IsTypedIn(TextField field) =>
             field.panel?.focusController?.focusedElement is VisualElement focused && (focused == field || field.Contains(focused));
 
+        /// <summary>
+        /// Whether a text just edited needs a new id: it has none, or it is in a prefab instance or
+        /// variant and its id is the same as the prefab's. Edited there, it is no longer the prefab's
+        /// text, so it gets a translation and a recording of its own instead of sharing the prefab's.
+        /// An id of its own, set in the instance or variant before, is kept.
+        /// </summary>
         internal static bool NeedsOwnId(SerializedProperty id) {
             if (string.IsNullOrEmpty(id.stringValue)) return true;
             Object target = id.serializedObject.targetObject;
-            return target != null && !id.prefabOverride && PrefabUtility.GetCorrespondingObjectFromSource(target) != null;
+            Object source = target != null ? PrefabUtility.GetCorrespondingObjectFromSource(target) : null;
+            if (source == null) return false;
+            // The prefab's own id at the same place; a text the prefab does not have shares nothing.
+            SerializedProperty sourceId = new SerializedObject(source).FindProperty(id.propertyPath);
+            return sourceId != null && sourceId.propertyType == SerializedPropertyType.String && sourceId.stringValue == id.stringValue;
         }
 
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label) => EditorGUIUtility.singleLineHeight * 2f + 2f;
