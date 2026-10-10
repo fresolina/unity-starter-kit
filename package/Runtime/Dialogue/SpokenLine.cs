@@ -11,7 +11,7 @@ namespace Lotec.StarterKit {
     public class SpokenLine {
         [SerializeField, Tooltip("Who says it. Empty: whoever plays the line, such as the character a conversation is on.")]
         Speaker _speaker;
-        [SerializeField, TextArea] LocalizedText _text = new();
+        [SerializeField, LongText] LocalizedText _text = new();
         [SerializeField, Tooltip("Handed to the speaker's talk animation: Yell, Wave, Pain. Empty: plain talking.")]
         string _gesture;
 

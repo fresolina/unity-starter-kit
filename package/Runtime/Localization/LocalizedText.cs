@@ -74,4 +74,12 @@ namespace Lotec.StarterKit {
             legacy = null;
         }
     }
+
+    /// <summary>
+    /// Gives a <see cref="LocalizedText"/> field a taller text box in the Inspector, as
+    /// <c>[TextArea]</c> does for a string. Not <c>[TextArea]</c> itself: Unity then draws the field
+    /// with its own string-only drawer, which shows "Use TextAreaDrawer with a string." instead.
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Field)]
+    public sealed class LongTextAttribute : Attribute { }
 }

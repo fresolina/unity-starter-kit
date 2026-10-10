@@ -17,7 +17,7 @@ namespace Lotec.StarterKit {
     [DisallowMultipleComponent]
     public class Interactable : MonoBehaviour, ISerializationCallbackReceiver {
         [SerializeField] LocalizedText _displayName = new();
-        [SerializeField, TextArea] LocalizedText _description = new();
+        [SerializeField, LongText] LocalizedText _description = new();
         // Strings before the kit was translated; moved into the texts above as they load.
         [SerializeField, HideInInspector, FormerlySerializedAs("_displayName")] string _legacyDisplayName;
         [SerializeField, HideInInspector, FormerlySerializedAs("_description")] string _legacyDescription;

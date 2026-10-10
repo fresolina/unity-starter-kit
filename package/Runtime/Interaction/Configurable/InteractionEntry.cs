@@ -33,7 +33,7 @@ namespace Lotec.StarterKit {
         List<IInteractionCondition> _conditions = new();
         [SerializeReference, TypePicker, Tooltip("All must hold for the entry to run. A missing one shows the hint, if any.")]
         List<IInteractionCondition> _requirements = new();
-        [SerializeField, TextArea, Tooltip("Shown when a requirement is missing. Empty: the entry is hidden until the requirements hold.")]
+        [SerializeField, LongText, Tooltip("Shown when a requirement is missing. Empty: the entry is hidden until the requirements hold.")]
         LocalizedText _hint = new();
         [SerializeReference, TypePicker] List<IInteractionAction> _actions = new();
         // Strings before the kit was translated; moved into the texts above as they load.

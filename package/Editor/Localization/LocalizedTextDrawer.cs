@@ -17,7 +17,7 @@ namespace Lotec.StarterKit.Editor {
         public override VisualElement CreatePropertyGUI(SerializedProperty property) {
             SerializedProperty text = property.FindPropertyRelative("_text");
             SerializedProperty id = property.FindPropertyRelative("_id");
-            bool multiline = fieldInfo != null && (fieldInfo.IsDefined(typeof(TextAreaAttribute), true) || fieldInfo.IsDefined(typeof(MultilineAttribute), true));
+            bool multiline = fieldInfo != null && fieldInfo.IsDefined(typeof(LongTextAttribute), true);
 
             var root = new VisualElement();
             root.AddToClassList(StyleClass);

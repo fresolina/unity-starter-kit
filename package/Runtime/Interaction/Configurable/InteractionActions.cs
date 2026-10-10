@@ -11,7 +11,7 @@ namespace Lotec.StarterKit {
     /// <summary>Shows a line of text to the player through <see cref="PlayerMessages"/>.</summary>
     [Serializable, TypePickerMenu("Feedback/Show message")]
     public class ShowMessage : IInteractionAction, ISummarized, ISerializationCallbackReceiver {
-        [SerializeField, TextArea] LocalizedText _text = new();
+        [SerializeField, LongText] LocalizedText _text = new();
         [SerializeField, Min(0.5f)] float _duration = 4f;
         // The string before the kit was translated; moved into the text above as it loads.
         [SerializeField, HideInInspector, FormerlySerializedAs("_text")] string _legacyText;
@@ -39,7 +39,7 @@ namespace Lotec.StarterKit {
     /// <summary>Changes an interactable's description: a fireplace that reads "Warm." once lit.</summary>
     [Serializable, TypePickerMenu("Interactable/Set description")]
     public class SetDescription : ComponentAction<Interactable>, ISummarized, ISerializationCallbackReceiver {
-        [SerializeField, TextArea] LocalizedText _description = new();
+        [SerializeField, LongText] LocalizedText _description = new();
         // The string before the kit was translated; moved into the text above as it loads.
         [SerializeField, HideInInspector, FormerlySerializedAs("_description")] string _legacyDescription;
 

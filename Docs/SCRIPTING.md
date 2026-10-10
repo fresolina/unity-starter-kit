@@ -197,7 +197,9 @@ Every text a player reads is written in English and translated through `Localiza
 
 - **Text in a component**: a `LocalizedText` field where a `string` would be, read through `.Text`
   (the current language) or `.Format(args)` for `{0}` placeholders. The Inspector gives it an id;
-  translations are filed under the id, so editing the English keeps them, marked outdated.
+  translations are filed under the id, so editing the English keeps them, marked outdated. For a
+  taller box mark it `[LongText]`, never `[TextArea]`: Unity's string-only drawer then takes over
+  the field and shows an error in place of the text.
 - **Text in code**: `Localization.Tr("Volume")` or `Localization.Tr("Pick up {0}", name)`, looked up
   by the English itself. Add the English to a table like any other text. The kit's settings menu,
   HUD key names and `PlayerMessages.Show` already pass what they show through `Tr`, so a setting's
