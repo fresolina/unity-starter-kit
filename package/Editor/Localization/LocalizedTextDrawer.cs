@@ -61,7 +61,10 @@ namespace Lotec.StarterKit.Editor {
             }
 
             field.RegisterValueChangedCallback(e => {
-                if (string.IsNullOrEmpty(e.newValue)) return;
+                // The binding fills the field too, whenever the Inspector shows it and on undo; only
+                // typing in it is an edit. Without this, merely looking at a prefab variant gave
+                // every text it inherits a new id.
+                if (string.IsNullOrEmpty(e.newValue) || !IsTypedIn(field)) return;
                 serializedObject.Update();
                 SerializedProperty idNow = serializedObject.FindProperty(idPath);
                 if (idNow != null && NeedsOwnId(idNow)) {
@@ -98,6 +101,10 @@ namespace Lotec.StarterKit.Editor {
         /// variant and its id is still the prefab's. Edited there, it is no longer the prefab's text,
         /// so it gets a translation and a recording of its own instead of sharing the prefab's.
         /// </summary>
+        /// <summary>Whether <paramref name="field"/>, or its text input inside it, has the keyboard focus.</summary>
+        static bool IsTypedIn(TextField field) =>
+            field.panel?.focusController?.focusedElement is VisualElement focused && (focused == field || field.Contains(focused));
+
         internal static bool NeedsOwnId(SerializedProperty id) {
             if (string.IsNullOrEmpty(id.stringValue)) return true;
             Object target = id.serializedObject.targetObject;
