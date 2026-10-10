@@ -67,7 +67,7 @@ namespace Lotec.StarterKit {
         /// <summary>Whether the player is picking an option.</summary>
         public bool IsChoosing => _pick != null;
 
-        /// <summary>Raised when a line starts, with its text in the current language.</summary>
+        /// <summary>Raised when a line starts, with its text as shown: in the current language, without its speech tags.</summary>
         public event Action<SpokenLine, string> LineStarted;
         public event Action<SpokenLine> LineEnded;
 
@@ -176,7 +176,7 @@ namespace Lotec.StarterKit {
             Speaker speaker = line.Speaker != null ? line.Speaker : actor != null ? actor.Speaker : null;
             DialogueActor speaking = actor != null && (line.Speaker == null || actor.Speaker == line.Speaker) ? actor : DialogueActor.Find(speaker);
             if (speaking != null && !speaking.isActiveAndEnabled) speaking = null;
-            string text = line.Text.Text;
+            string text = SpeechTags.Strip(line.Text.Text);
             AudioClip clip = Localization.GetVoice(line.Text.Key, Localization.VoiceLanguage);
 
             var active = new ActiveLine {
@@ -222,7 +222,7 @@ namespace Lotec.StarterKit {
         }
 
         void OnLanguageChanged() {
-            if (_line != null && !_line.Done) _view.ShowLine(ViewOf(_line, _line.Line.Text.Text));
+            if (_line != null && !_line.Done) _view.ShowLine(ViewOf(_line, SpeechTags.Strip(_line.Line.Text.Text)));
             if (IsChoosing && _choiceLabels != null) {
                 _choices = _choiceLabels();
                 _view.ShowChoices(_choices, Pick);

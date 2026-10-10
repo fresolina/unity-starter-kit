@@ -24,7 +24,7 @@ namespace Lotec.StarterKit {
         public static IEnumerator Choose(IReadOnlyList<LocalizedText> options, Action<int> chosen) =>
             DialogueRunner.Instance.Choose(() => {
                 var views = new List<DialogueChoiceView>(options.Count);
-                foreach (LocalizedText option in options) views.Add(new DialogueChoiceView(option?.Text, false));
+                foreach (LocalizedText option in options) views.Add(new DialogueChoiceView(SpeechTags.Strip(option?.Text), false));
                 return views;
             }, chosen);
 

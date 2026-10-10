@@ -434,6 +434,11 @@ and a ▶ that plays its voice, then the text. An empty speaker means whoever pl
 character a conversation is on. Under the text are its id and how far each language is translated
 (see [Languages](#languages)).
 
+Directions for the voice go in the text in square brackets: `[sighs] Fine.`, `Ha! [laughs]`. A
+text-to-speech voice reads them from the recording script; subtitles and options leave them out.
+Write `\[` and `\]` for brackets that should show (`Press \[E\]`). Keep the tags in English in
+translations.
+
 ### Conversations
 
 Add a **Conversation** and a **Talk** next to the Dialogue Actor. Talk offers *Talk to Guide* on

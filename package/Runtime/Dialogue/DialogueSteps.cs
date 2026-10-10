@@ -142,7 +142,7 @@ namespace Lotec.StarterKit {
             var views = new List<DialogueChoiceView>(offered.Count);
             foreach (ChoiceOption option in offered) {
                 bool dimmed = option.OnceChosen == ChosenOption.Dim && context.Conversation.WasChosen(option.Key);
-                views.Add(new DialogueChoiceView(option.Label.Text, dimmed));
+                views.Add(new DialogueChoiceView(SpeechTags.Strip(option.Label.Text), dimmed));
             }
             return views;
         }

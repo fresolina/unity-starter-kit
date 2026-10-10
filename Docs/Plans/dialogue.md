@@ -66,6 +66,10 @@ subtitle UI) is replaced by the kit's.
   narrator or the player's own character in first person, speaks through a flat 2D source.
 - `SpokenLine` (`[Serializable]`): the speaker (empty: whoever plays it), a `LocalizedText`, and a
   gesture tag for the talk animation (Yell, Wave, Pain).
+- Speech tags: directions for a text-to-speech voice in square brackets in a line's text
+  (`[laughs]`, `[whispers]`), the most common form among TTS models. `SpeechTags.Strip` leaves them
+  out of subtitles, options and the reading time, closing up the spaces around them; `\[` and `\]`
+  show a bracket. The recording script keeps them.
 - `VoiceBank` asset: one language's voice clips by line key, filled from its folder by file name
   (`goran.thanks.wav`).
 - `Dialogue.Say(line, actor)` shows the subtitle, plays the voice and the talk animation, and waits:

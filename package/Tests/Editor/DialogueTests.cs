@@ -172,6 +172,14 @@ namespace Lotec.StarterKit.Tests {
         }
 
         [Test]
+        public void SpeechTagsAreLeftOutOfTheShownLineAndItsReadingTime() {
+            IEnumerator say = _runner.Say(Line("[sighs] Hello there."));
+            Assert.That(say.MoveNext(), Is.True);
+            Assert.That(_view.Shown?.Text, Is.EqualTo("Hello there."));
+            Assert.That(Run(say, 0.05f), Is.EqualTo(_runner.ReadingTime("Hello there.")).Within(0.11f));
+        }
+
+        [Test]
         public void ChoosingBlocksGameplayAndReturnsThePick() {
             int picked = -1;
             IEnumerator choose = _runner.Choose(() => new[] { new DialogueChoiceView("One", false), new DialogueChoiceView("Two", true) }, i => picked = i);
