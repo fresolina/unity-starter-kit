@@ -9,6 +9,8 @@ namespace Lotec.StarterKit.Editor {
     /// A <see cref="LocalizedText"/> in the Inspector: the English text, as a plain text field, and
     /// under it the text's id and how far each language is translated. The first edit of a text
     /// without an id gives it one, so translations and voice stay attached when it is edited later.
+    /// So does the first edit of a text a prefab instance or variant inherits with its id: it then
+    /// says something else than the prefab, in its own words and its own speaker's voice.
     /// </summary>
     [CustomPropertyDrawer(typeof(LocalizedText))]
     public class LocalizedTextDrawer : PropertyDrawer {
@@ -62,7 +64,7 @@ namespace Lotec.StarterKit.Editor {
                 if (string.IsNullOrEmpty(e.newValue)) return;
                 serializedObject.Update();
                 SerializedProperty idNow = serializedObject.FindProperty(idPath);
-                if (idNow != null && string.IsNullOrEmpty(idNow.stringValue)) {
+                if (idNow != null && NeedsOwnId(idNow)) {
                     idNow.stringValue = LocalizedTextIds.Create(serializedObject.FindProperty(property.propertyPath));
                     serializedObject.ApplyModifiedProperties();
                 }
@@ -84,11 +86,22 @@ namespace Lotec.StarterKit.Editor {
             string value = EditorGUI.TextField(line, label, text.stringValue);
             if (EditorGUI.EndChangeCheck()) {
                 text.stringValue = value;
-                if (string.IsNullOrEmpty(id.stringValue) && !string.IsNullOrEmpty(value)) id.stringValue = LocalizedTextIds.Create(property);
+                if (!string.IsNullOrEmpty(value) && NeedsOwnId(id)) id.stringValue = LocalizedTextIds.Create(property);
             }
             Rect statusLine = EditorGUI.IndentedRect(new Rect(position.x + EditorGUIUtility.labelWidth, line.yMax, position.width - EditorGUIUtility.labelWidth, EditorGUIUtility.singleLineHeight));
             (string status, string tip) = Describe(id.stringValue, text.stringValue);
             EditorGUI.LabelField(statusLine, new GUIContent(status, tip), EditorStyles.miniLabel);
+        }
+
+        /// <summary>
+        /// Whether a text just edited needs a new id: it has none, or it is in a prefab instance or
+        /// variant and its id is still the prefab's. Edited there, it is no longer the prefab's text,
+        /// so it gets a translation and a recording of its own instead of sharing the prefab's.
+        /// </summary>
+        internal static bool NeedsOwnId(SerializedProperty id) {
+            if (string.IsNullOrEmpty(id.stringValue)) return true;
+            Object target = id.serializedObject.targetObject;
+            return target != null && !id.prefabOverride && PrefabUtility.GetCorrespondingObjectFromSource(target) != null;
         }
 
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label) => EditorGUIUtility.singleLineHeight * 2f + 2f;

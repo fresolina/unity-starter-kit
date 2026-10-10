@@ -490,6 +490,10 @@ Unity imports the file. The player picks the language under *Language* in the se
 - **Ids.** A text gets an id the first time it is edited in the Inspector (`guide.greeting.k3f9`).
   The id keeps translations and voice attached when the English is edited later; the
   translation then shows as *outdated* until it is redone, and English is shown meanwhile.
+  Editing a text that a prefab variant or instance inherits gives it an id of its own, since it
+  now says something else than the prefab. A text that two speakers say (two variants of one
+  character, each with its own voice) needs an id each too: the Dialogue window counts ids
+  shared by different texts or speakers after a *Scan*, and *Tools > Give ids* splits them.
 - **Translating**: open **Window > Lotec Starter Kit > Dialogue**, pick the settings and press
   *Scan*. Every text is listed with its translations; filter for the untranslated, outdated or
   unvoiced. *Export > Texts for translation* writes a CSV a translator fills in a spreadsheet;

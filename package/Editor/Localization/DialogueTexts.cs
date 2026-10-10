@@ -162,18 +162,24 @@ namespace Lotec.StarterKit.Editor {
 
         /// <summary>
         /// Gives every text in <paramref name="usages"/> without an id one, and every text sharing an
-        /// id with a different English text (a copy edited since) its own. A translation filed under
-        /// the old key is copied to the new one in <paramref name="settings"/>' tables. Saves what it
-        /// changed; returns how many texts changed.
+        /// id with a different English text (a copy edited since) its own. So does a line sharing an
+        /// id with the same line said by another speaker, such as two prefab variants of one
+        /// character, as each needs its own recording. A translation filed under the old key is
+        /// copied to the new one in <paramref name="settings"/>' tables. Saves what it changed;
+        /// returns how many texts changed.
         /// </summary>
         public static int GiveIds(List<Usage> usages, LocalizationSettings settings) {
             var firstSource = new Dictionary<string, string>();
+            var firstSpeaker = new Dictionary<string, string>();
             int changed = 0;
             var scenes = new HashSet<Scene>();
             foreach (Usage usage in usages) {
-                bool conflict = !string.IsNullOrEmpty(usage.Id) && firstSource.TryGetValue(usage.Id, out string first) && first != usage.Source;
+                bool conflict = !string.IsNullOrEmpty(usage.Id)
+                    && (firstSource.TryGetValue(usage.Id, out string first) && first != usage.Source
+                        || SaidByAnother(firstSpeaker, usage));
                 if (!string.IsNullOrEmpty(usage.Id) && !conflict) {
                     firstSource.TryAdd(usage.Id, usage.Source);
+                    if (usage.Spoken && !string.IsNullOrEmpty(usage.SpeakerId)) firstSpeaker.TryAdd(usage.Id, usage.SpeakerId);
                     continue;
                 }
                 Object target = GlobalObjectId.GlobalObjectIdentifierToObjectSlow(usage.Object);
@@ -183,11 +189,11 @@ namespace Lotec.StarterKit.Editor {
                 if (id == null) continue;
                 string oldKey = usage.Key;
                 string owner = target is Component component ? component.gameObject.name : target.name;
-                string field = usage.PropertyPath.Split('.').LastOrDefault(p => p != "Array" && !p.StartsWith("data[")) ?? "text";
-                id.stringValue = LocalizedTextIds.Create(owner, field);
+                id.stringValue = LocalizedTextIds.Create(owner, LocalizedTextIds.FieldName(usage.PropertyPath));
                 serializedObject.ApplyModifiedPropertiesWithoutUndo();
                 usage.Id = id.stringValue;
                 firstSource[usage.Id] = usage.Source;
+                if (usage.Spoken && !string.IsNullOrEmpty(usage.SpeakerId)) firstSpeaker[usage.Id] = usage.SpeakerId;
                 CopyTranslations(settings, oldKey, usage.Key, usage.Source);
                 if (target is Component c && c.gameObject.scene.IsValid() && !EditorUtility.IsPersistent(c)) scenes.Add(c.gameObject.scene);
                 else EditorUtility.SetDirty(target);
@@ -200,6 +206,11 @@ namespace Lotec.StarterKit.Editor {
             AssetDatabase.SaveAssets();
             return changed;
         }
+
+        /// <summary>Whether <paramref name="usage"/> is a line whose id an earlier one with another speaker has.</summary>
+        static bool SaidByAnother(Dictionary<string, string> firstSpeaker, Usage usage) =>
+            usage.Spoken && !string.IsNullOrEmpty(usage.SpeakerId)
+            && firstSpeaker.TryGetValue(usage.Id, out string speaker) && speaker != usage.SpeakerId;
 
         static void CopyTranslations(LocalizationSettings settings, string from, string to, string source) {
             if (settings == null || string.IsNullOrEmpty(from)) return;

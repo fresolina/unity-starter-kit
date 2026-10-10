@@ -68,7 +68,7 @@ namespace Lotec.StarterKit.Editor {
             toolbar.Add(export);
             toolbar.Add(new ToolbarButton(ImportTranslations) { text = "Import…", tooltip = "Read a translated CSV into the string tables." });
             var tools = new ToolbarMenu { text = "Tools" };
-            tools.menu.AppendAction("Give ids to texts without one", _ => GiveIds());
+            tools.menu.AppendAction("Give ids to texts without one or sharing one", _ => GiveIds());
             tools.menu.AppendAction("Fill voice banks from their folders", _ => FillVoice());
             toolbar.Add(tools);
             toolbar.Add(new ToolbarSpacer { flex = true });
@@ -164,7 +164,8 @@ namespace Lotec.StarterKit.Editor {
         void Refresh() {
             if (_list == null) return;
             _sharedIds = new HashSet<string>(_usages.Where(u => !string.IsNullOrEmpty(u.Id))
-                .GroupBy(u => u.Id).Where(g => g.Select(u => u.Source).Distinct().Count() > 1).Select(g => g.Key));
+                .GroupBy(u => u.Id).Where(g => g.Select(u => u.Source).Distinct().Count() > 1
+                    || g.Where(u => u.Spoken && !string.IsNullOrEmpty(u.SpeakerId)).Select(u => u.SpeakerId).Distinct().Count() > 1).Select(g => g.Key));
             _shown.Clear();
             List<LanguageInfo> languages = _settings != null ? DialogueTexts.Translated(_settings) : new List<LanguageInfo>();
             foreach (DialogueTexts.Usage usage in _usages) {
@@ -183,7 +184,7 @@ namespace Lotec.StarterKit.Editor {
             _list.RefreshItems();
             int untranslated = _usages.Count(u => languages.Any(l => Localization.GetState(u.Id, u.Source, l.Code) != TranslationState.Translated));
             _status.text = _usages.Count == 0 ? "Press Scan to find the texts." :
-                $"{_usages.Count} texts, {_shown.Count} shown. {untranslated} not fully translated. {_sharedIds.Count} ids shared by different texts.";
+                $"{_usages.Count} texts, {_shown.Count} shown. {untranslated} not fully translated. {_sharedIds.Count} ids shared by different texts or speakers (Tools gives them their own).";
         }
 
         static bool Matches(DialogueTexts.Usage usage, string search) =>
