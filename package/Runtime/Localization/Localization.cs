@@ -313,6 +313,10 @@ namespace Lotec.StarterKit {
                 s_languages.Remove(english);
                 s_languages.Insert(0, english);
             }
+            // Reading the settings loads their tables, and in the Editor a table's OnValidate on load
+            // marks the index stale. Nothing changed, so keep it: a stale mark would rebuild
+            // s_languages under a caller still looping over it.
+            s_indexed = true;
         }
 
         static void AddLanguage(LanguageInfo language) {
