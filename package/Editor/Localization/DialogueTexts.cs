@@ -120,7 +120,10 @@ namespace Lotec.StarterKit.Editor {
                 // A SpokenLine's text: its speaker and gesture are beside it.
                 if (Sibling(serializedObject, property.propertyPath, "._text", "_speaker") is { } speaker) {
                     usage.Spoken = true;
-                    SetSpeaker(usage, speaker.objectReferenceValue as Speaker);
+                    // No speaker: whoever plays it, which is the character it is on when it is on one,
+                    // as for a conversation's lines. A line played on someone else stays without.
+                    SetSpeaker(usage, speaker.objectReferenceValue as Speaker
+                        ?? (target as Component)?.GetComponentInParent<DialogueActor>(true)?.Speaker);
                     if (Sibling(serializedObject, property.propertyPath, "._text", "_gesture") is { } gesture) usage.Gesture = gesture.stringValue;
                 }
                 // An option's label, said by the conversation's player speaker unless it is only shown.
