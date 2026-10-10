@@ -172,7 +172,7 @@ namespace Lotec.StarterKit.Editor {
                 bool keep = _filter switch {
                     Filter.Untranslated => languages.Any(l => Localization.GetState(usage.Id, usage.Source, l.Code) == TranslationState.Missing),
                     Filter.Outdated => languages.Any(l => Localization.GetState(usage.Id, usage.Source, l.Code) == TranslationState.Outdated),
-                    Filter.Unvoiced => usage.PropertyPath.EndsWith("._text") && Localization.GetVoice(usage.Key, Localization.SourceLanguage) == null
+                    Filter.Unvoiced => usage.Spoken && Localization.GetVoice(usage.Key, Localization.SourceLanguage) == null
                         && languages.All(l => Localization.GetVoice(usage.Key, l.Code) == null),
                     Filter.WithoutId => string.IsNullOrEmpty(usage.Id),
                     Filter.SharedId => _sharedIds.Contains(usage.Id ?? ""),
@@ -219,7 +219,7 @@ namespace Lotec.StarterKit.Editor {
             string path = EditorUtility.SaveFilePanel($"Export the recording script ({language})", "", $"Recording script.{language}.csv", "csv");
             if (string.IsNullOrEmpty(path)) return;
             DialogueTexts.WriteFile(path, DialogueTexts.ExportRecordingScript(_usages, language));
-            Debug.Log($"[Dialogue] Exported the {language} recording script to {path}. Name each recording after its file column.");
+            Debug.Log($"[Dialogue] Exported the {language} recording script to {path}. Name each recording after its key column.");
         }
 
         void ImportTranslations() {

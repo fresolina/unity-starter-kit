@@ -105,7 +105,8 @@ rays on a `VrPanelSurface`. A game can replace it through `IDialogueView`.
 - **Dialogue window** (Window > Lotec Starter Kit > Dialogue): every text in the build scenes,
   prefabs and assets with its translations and voice; filters for missing, outdated and
   unvoiced; ids for texts that lack one; CSV export and import for translators; a recording script
-  per speaker for voice actors; voice banks filled from their folders.
+  (key, speaker asset name, line, gesture; only lines said aloud) for voice actors and
+  text-to-speech; voice banks filled from their folders.
 - A preview language for play mode in the Editor.
 
 ## Doktor Joakim

@@ -496,8 +496,9 @@ Settings** asset. The player picks the language under *Language* in the settings
 - **Voice**: make a **Voice Bank** per language (**Assets > Create > Lotec Starter Kit >
   Localization > Voice Bank**), list it under the settings' *Voice Banks*, and put the recordings
   in its folder named after their lines' ids (`guide.greeting.k3f9.wav`). *Export > Recording
-  script* lists every line with its id, speaker, gesture and the line before it, for the voice
-  actor. Press *Fill from folder* on the bank, or *Tools > Fill voice banks* in the window. Players
+  script* lists every line said aloud with its key (the recording's file name), speaker asset,
+  text and gesture, for a voice actor or a text-to-speech generator. Options the player says are
+  credited to the conversation's *Player Speaker*; a line with no speaker is left blank. Press *Fill from folder* on the bank, or *Tools > Fill voice banks* in the window. Players
   can hear one language's voices under another's subtitles with *Voice language*.
 - **A level's own lines**: a **Localization Source** in a scene adds the tables of another
   Localization Settings while that scene is loaded, as the sample does.

@@ -18,7 +18,12 @@ namespace Lotec.StarterKit.Editor {
         public sealed class Usage {
             public string Id;
             public string Source;
+            /// <summary>Whether it is said aloud: a spoken line, or an option the player says.</summary>
+            public bool Spoken;
+            /// <summary>The speaker's name in the current language.</summary>
             public string Speaker;
+            /// <summary>The speaker's asset name, the same in every language.</summary>
+            public string SpeakerId;
             public string Gesture;
             /// <summary>The asset or scene it is in.</summary>
             public string Path;
@@ -113,13 +118,30 @@ namespace Lotec.StarterKit.Editor {
                     Object = GlobalObjectId.GetGlobalObjectIdSlow(target),
                 };
                 // A SpokenLine's text: its speaker and gesture are beside it.
-                if (property.propertyPath.EndsWith("._text")) {
-                    string line = property.propertyPath.Substring(0, property.propertyPath.Length - "._text".Length);
-                    if (serializedObject.FindProperty(line + "._speaker") is { } speaker && speaker.objectReferenceValue is Speaker s) usage.Speaker = s.Name;
-                    if (serializedObject.FindProperty(line + "._gesture") is { } gesture) usage.Gesture = gesture.stringValue;
+                if (Sibling(serializedObject, property.propertyPath, "._text", "_speaker") is { } speaker) {
+                    usage.Spoken = true;
+                    SetSpeaker(usage, speaker.objectReferenceValue as Speaker);
+                    if (Sibling(serializedObject, property.propertyPath, "._text", "_gesture") is { } gesture) usage.Gesture = gesture.stringValue;
+                }
+                // An option's label, said by the conversation's player speaker unless it is only shown.
+                else if (Sibling(serializedObject, property.propertyPath, "._label", "_playerSaysIt") is { } says && says.boolValue) {
+                    usage.Spoken = true;
+                    SetSpeaker(usage, serializedObject.FindProperty("_playerSpeaker")?.objectReferenceValue as Speaker);
                 }
                 found.Add(usage);
             }
+        }
+
+        /// <summary>The field <paramref name="name"/> beside the one at <paramref name="propertyPath"/>, which ends in <paramref name="field"/>; or null.</summary>
+        static SerializedProperty Sibling(SerializedObject serializedObject, string propertyPath, string field, string name) {
+            if (!propertyPath.EndsWith(field)) return null;
+            return serializedObject.FindProperty(propertyPath.Substring(0, propertyPath.Length - field.Length) + "." + name);
+        }
+
+        static void SetSpeaker(Usage usage, Speaker speaker) {
+            if (speaker == null) return;
+            usage.Speaker = speaker.Name;
+            usage.SpeakerId = speaker.name;
         }
 
         static string Describe(Object target, string propertyPath) {
@@ -314,21 +336,18 @@ namespace Lotec.StarterKit.Editor {
         // Voice
 
         /// <summary>
-        /// A recording script for voice actors: for each line of <paramref name="speaker"/> (every
-        /// speaker when empty), its key, which the file must be named after, the speaker, the line in
-        /// <paramref name="language"/>, its gesture, the line before it, and where it is used.
+        /// A recording script for voice actors and text-to-speech: for each spoken line of
+        /// <paramref name="speaker"/> (a speaker's asset name; every speaker when empty), its key,
+        /// which the recording must be named after, the speaker's asset name (empty: whoever plays
+        /// the line), the line in <paramref name="language"/> with its speech tags, and its gesture.
         /// </summary>
         public static string ExportRecordingScript(List<Usage> usages, string language, string speaker = null) {
-            var rows = new List<IReadOnlyList<string>> { new[] { "file", "speaker", "line", "gesture", "previous line", "where" } };
+            var rows = new List<IReadOnlyList<string>> { new[] { "key", "speaker", "line", "gesture" } };
             var seen = new HashSet<string>();
-            Usage previous = null;
             foreach (Usage usage in usages) {
-                bool spoken = usage.PropertyPath.EndsWith("._text") || usage.PropertyPath.EndsWith("_label");
-                if (spoken && (string.IsNullOrEmpty(speaker) || usage.Speaker == speaker) && seen.Add(usage.Key)) {
-                    string previousLine = previous != null && previous.Path == usage.Path ? Localization.Get(previous.Id, previous.Source, language) : "";
-                    rows.Add(new[] { usage.Key, usage.Speaker ?? "", Localization.Get(usage.Id, usage.Source, language), usage.Gesture ?? "", previousLine, usage.Where });
+                if (usage.Spoken && (string.IsNullOrEmpty(speaker) || usage.SpeakerId == speaker) && seen.Add(usage.Key)) {
+                    rows.Add(new[] { usage.Key, usage.SpeakerId ?? "", Localization.Get(usage.Id, usage.Source, language), usage.Gesture ?? "" });
                 }
-                previous = usage;
             }
             return Csv.Write(rows);
         }
