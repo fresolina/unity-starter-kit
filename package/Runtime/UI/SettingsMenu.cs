@@ -4,6 +4,11 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
+// Fields that were strings are texts under their old names, and the old string is read into a
+// hidden field through [FormerlySerializedAs] with that same name. The analyzer flags the shared
+// name, which here is what moves the value over.
+#pragma warning disable UAC1018
+
 namespace Lotec.StarterKit {
     /// <summary>
     /// A pause and settings menu in UI Toolkit, generated from <see cref="SettingsRegistry"/>: a tab
@@ -25,8 +30,10 @@ namespace Lotec.StarterKit {
     /// <see cref="UiTheme"/>.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
-    public class SettingsMenu : MonoBehaviour {
-        [SerializeField] string _title = "Settings";
+    public class SettingsMenu : MonoBehaviour, ISerializationCallbackReceiver {
+        [SerializeField] LocalizedText _title = new("Settings");
+        // The string before the kit was translated; moved into the title as it loads.
+        [SerializeField, HideInInspector, UnityEngine.Serialization.FormerlySerializedAs("_title")] string _legacyTitle;
         [SerializeField, Tooltip("Skin for this menu. Empty follows UiTheme.Current.")]
         UiTheme _theme;
         [SerializeField] InputActionProperty _toggle = new(InputActionFactory.Button("Toggle Menu",
@@ -69,7 +76,9 @@ namespace Lotec.StarterKit {
             public readonly List<Row> Rows = new();
         }
 
-        readonly List<(string label, Action action)> _extraButtons = new();
+        readonly List<(LocalizedText label, Action action)> _extraButtons = new();
+        Label _titleLabel;
+        bool _relabel;
         readonly List<Page> _pages = new();
         readonly Dictionary<Setting, Row> _rows = new();
         readonly List<string> _choiceLabels = new();
@@ -105,6 +114,7 @@ namespace Lotec.StarterKit {
             // The menu changes its panel per mode, so it works on a copy of any assigned settings asset.
             _panelSettings = _document.panelSettings != null ? Instantiate(_document.panelSettings) : CreatePanelSettings();
             _panelSettings.hideFlags = HideFlags.DontSave;
+            LocalizationFonts.Apply(_panelSettings);
             _document.panelSettings = _panelSettings;
             Build();
         }
@@ -112,6 +122,7 @@ namespace Lotec.StarterKit {
         void OnEnable() {
             InputActionFactory.Enable(_toggle, _previousTab, _nextTab);
             SettingsRegistry.SettingChanged += OnSettingChanged;
+            Localization.Changed += OnLanguageChanged;
             DesktopInput.CursorLockLost += OnCursorLockLost;
             UiTheme.CurrentChanged += OnCurrentThemeChanged;
             PlayerRigSwitcher.InstanceChanged += BindRigs;
@@ -122,6 +133,7 @@ namespace Lotec.StarterKit {
         void OnDisable() {
             InputActionFactory.Disable(_toggle, _previousTab, _nextTab);
             SettingsRegistry.SettingChanged -= OnSettingChanged;
+            Localization.Changed -= OnLanguageChanged;
             DesktopInput.CursorLockLost -= OnCursorLockLost;
             UiTheme.CurrentChanged -= OnCurrentThemeChanged;
             PlayerRigSwitcher.InstanceChanged -= BindRigs;
@@ -135,6 +147,7 @@ namespace Lotec.StarterKit {
         }
 
         void Update() {
+            if (_relabel) Relabel();
             if (_toggle.action != null && _toggle.action.WasPressedThisFrame()) {
                 if (IsOpen) Close();
                 else Open();
@@ -160,9 +173,34 @@ namespace Lotec.StarterKit {
         /// Adds a button to the footer, left of Resume, for game actions such as "Restart level".
         /// It closes the menu before running <paramref name="onClick"/>.
         /// </summary>
-        public void AddButton(string label, Action onClick) {
+        public void AddButton(string label, Action onClick) => AddButton(new LocalizedText(label), onClick);
+
+        /// <summary>Adds a footer button whose label is a text, translated with the rest of the menu.</summary>
+        public void AddButton(LocalizedText label, Action onClick) {
             _extraButtons.Add((label, onClick));
             BuildFooter();
+        }
+
+        void ISerializationCallbackReceiver.OnBeforeSerialize() { }
+        void ISerializationCallbackReceiver.OnAfterDeserialize() => LocalizedText.Upgrade(ref _legacyTitle, ref _title);
+
+        // A language picked in the menu changes it from inside a dropdown's callback, so the menu is
+        // relabelled on the next frame rather than torn down under it.
+        void OnLanguageChanged() => _relabel = true;
+
+        /// <summary>Puts every text of the menu in the current language.</summary>
+        void Relabel() {
+            _relabel = false;
+            _titleLabel.text = _title?.Text;
+            _menuButton.text = Localization.Tr("Menu");
+            BuildFooter();
+            _builtSettingCount = -1;
+            if (!IsOpen) return;
+            BuildPages();
+            RefreshAll();
+            UpdateVisibility();
+            ShowPage(_current != null ? _current : FirstVisiblePage());
+            _focusFrames = 10;
         }
 
         public void Open() {
@@ -231,9 +269,9 @@ namespace Lotec.StarterKit {
                 _vr = vr;
                 _menu.EnableInClassList(Menu + "--world", vr);
                 if (vr) {
-                    // Over the HUD (draw order 0), as a layer and as a quad.
+                    // Over the HUD (draw order 0) and the dialogue (1), as a layer and as a quad.
                     if (_vrSurface == null) {
-                        _vrSurface = VrPanelSurface.Create("Settings Menu Surface (VR)", transform, _vrResolution, _vrWidth, drawOrder: 1, interactive: true);
+                        _vrSurface = VrPanelSurface.Create("Settings Menu Surface (VR)", transform, _vrResolution, _vrWidth, drawOrder: 2, interactive: true);
                         _vrSurface.SetPanelLookup(() => _menu.panel);
                     }
                     _vrSurface.Attach(_panelSettings);
@@ -323,7 +361,7 @@ namespace Lotec.StarterKit {
         // Building
 
         void Build() {
-            _menuButton = new Button(Open) { text = "Menu" };
+            _menuButton = new Button(Open) { text = Localization.Tr("Menu") };
             _menuButton.AddToClassList("lsk-menu-open");
             _menuButton.style.display = DisplayStyle.None;
 
@@ -332,7 +370,7 @@ namespace Lotec.StarterKit {
             _menu.style.display = DisplayStyle.None;
 
             var card = Add(new VisualElement(), Menu + "__card", _menu);
-            Add(new Label(_title), Menu + "__title", card);
+            _titleLabel = Add(new Label(_title?.Text), Menu + "__title", card);
             _tabBar = Add(new VisualElement(), Menu + "__tabs", card);
             _pageHost = Add(new VisualElement(), Menu + "__pages", card);
             _hint = Add(new Label(), Menu + "__hint", card);
@@ -343,21 +381,21 @@ namespace Lotec.StarterKit {
         void BuildFooter() {
             if (_footer == null) return;
             _footer.Clear();
-            AddButton("Reset", () => {
+            AddButton(Localization.Tr("Reset"), () => {
                 if (_current == null) return;
                 SettingsRegistry.ResetToDefaults(_current.Category);
                 RefreshAll();
                 UpdateVisibility();
             }, Menu + "__button--secondary");
             Add(new VisualElement(), Menu + "__spacer", _footer);
-            foreach ((string label, Action action) in _extraButtons) {
-                AddButton(label, () => {
+            foreach ((LocalizedText label, Action action) in _extraButtons) {
+                AddButton(label?.Text, () => {
                     Close();
                     action?.Invoke();
                 });
             }
-            if (_showQuitButton && CanQuit()) AddButton("Quit", Quit);
-            AddButton("Resume", Close, Menu + "__button--primary");
+            if (_showQuitButton && CanQuit()) AddButton(Localization.Tr("Quit"), Quit);
+            AddButton(Localization.Tr("Resume"), Close, Menu + "__button--primary");
 
             void AddButton(string text, Action onClick, string extraClass = null) {
                 Button button = Add(new Button(onClick) { text = text }, Menu + "__button", _footer);
@@ -377,7 +415,7 @@ namespace Lotec.StarterKit {
 
             foreach (string category in SettingsRegistry.GetCategories(visibleOnly: false)) {
                 var page = new Page { Category = category };
-                page.Tab = Add(new Button(() => ShowPage(page)) { text = category }, Menu + "__tab", _tabBar);
+                page.Tab = Add(new Button(() => ShowPage(page)) { text = Localization.Tr(category) }, Menu + "__tab", _tabBar);
                 page.View = Add(new ScrollView(ScrollViewMode.Vertical), Menu + "__page", _pageHost);
                 page.View.style.display = DisplayStyle.None;
                 foreach (Setting setting in SettingsRegistry.GetSettings(category, visibleOnly: false)) {
@@ -394,7 +432,7 @@ namespace Lotec.StarterKit {
         Row CreateRow(Setting setting) {
             var row = new Row { Setting = setting, Root = new VisualElement() };
             row.Root.AddToClassList(Menu + "__row");
-            Add(new Label(setting.Label), Menu + "__label", row.Root);
+            Add(new Label(Localization.Tr(setting.Label)), Menu + "__label", row.Root);
             VisualElement control = Add(new VisualElement(), Menu + "__control", row.Root);
 
             switch (setting) {
@@ -445,7 +483,7 @@ namespace Lotec.StarterKit {
             indices.Clear();
             for (int i = 0; i < options.Length; i++) {
                 if (i != current && !choice.IsOptionAvailable(i)) continue;
-                _choiceLabels.Add(options[i]);
+                _choiceLabels.Add(Localization.Tr(options[i]));
                 indices.Add(i);
             }
             if (!SameChoices(dropdown.choices, _choiceLabels)) dropdown.choices = new List<string>(_choiceLabels);
@@ -550,7 +588,7 @@ namespace Lotec.StarterKit {
             SetDisplayed(_menuButton, show);
         }
 
-        void ShowHint(Setting setting) => _hint.text = setting.Tooltip ?? string.Empty;
+        void ShowHint(Setting setting) => _hint.text = string.IsNullOrEmpty(setting.Tooltip) ? string.Empty : Localization.Tr(setting.Tooltip);
 
         static void SetDisplayed(VisualElement element, bool displayed) {
             DisplayStyle display = displayed ? DisplayStyle.Flex : DisplayStyle.None;

@@ -1,0 +1,148 @@
+/*
+ * Dialogue: the subtitle of the line being spoken, and the options to choose from. Colours are the
+ * shared variables of Common.uss; restyle through a UiTheme style sheet. Sizes are in panel pixels
+ * at 1920x1080. The subtitle size setting scales the subtitle and the options from code.
+ */
+
+.lsk-dialogue {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    color: var(--lsk-text);
+    text-shadow: 0 1px 3px var(--lsk-text-shadow);
+}
+
+/* Subtitle, at the bottom, under the HUD's prompt. */
+
+.lsk-dialogue__subtitle {
+    position: absolute;
+    left: 18%;
+    right: 18%;
+    bottom: 64px;
+    flex-direction: row;
+    align-items: flex-start;
+    padding: 18px 28px 20px 28px;
+    background-color: var(--lsk-panel);
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: var(--lsk-panel-border);
+    transform-origin: 50% 100%;
+}
+
+.lsk-dialogue__portrait {
+    width: 96px;
+    height: 96px;
+    margin-right: 20px;
+    border-radius: 10px;
+    -unity-background-scale-mode: scale-and-crop;
+    flex-shrink: 0;
+}
+
+.lsk-dialogue__body {
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+.lsk-dialogue__name {
+    font-size: 30px;
+    -unity-font-style: bold;
+    margin-bottom: 4px;
+    padding: 0;
+}
+
+.lsk-dialogue__line {
+    font-size: 36px;
+    white-space: normal;
+    padding: 0;
+}
+
+/* A small triangle while the game waits for the line: the player may skip on. */
+.lsk-dialogue__continue {
+    position: absolute;
+    right: 18px;
+    bottom: 12px;
+    width: 0;
+    height: 0;
+    border-left-width: 9px;
+    border-right-width: 9px;
+    border-top-width: 11px;
+    border-left-color: rgba(0, 0, 0, 0);
+    border-right-color: rgba(0, 0, 0, 0);
+    border-top-color: var(--lsk-text-dim);
+}
+
+/* Options, to the right of the centre, so the speaker stays in view. */
+
+.lsk-dialogue__choices {
+    position: absolute;
+    right: 80px;
+    top: 28%;
+    width: 760px;
+    padding: 14px 16px;
+    background-color: var(--lsk-panel);
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: var(--lsk-panel-border);
+    transform-origin: 100% 0;
+}
+
+.lsk-dialogue__choice {
+    flex-direction: row;
+    align-items: center;
+    margin: 4px 0;
+    padding: 10px 16px;
+    border-width: 0;
+    border-radius: 8px;
+    background-color: var(--lsk-row);
+    color: var(--lsk-text);
+    -unity-text-align: middle-left;
+}
+
+.lsk-dialogue__choice:hover,
+.lsk-dialogue__choice:focus {
+    background-color: var(--lsk-accent-soft);
+}
+
+.lsk-dialogue__choice:active {
+    background-color: var(--lsk-accent-strong);
+}
+
+.lsk-dialogue__choice--dimmed .lsk-dialogue__choice-text {
+    color: var(--lsk-text-dim);
+}
+
+.lsk-dialogue__key {
+    min-width: 38px;
+    margin-right: 14px;
+    padding: 2px 8px;
+    font-size: 24px;
+    -unity-text-align: middle-center;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: var(--lsk-key-border);
+    background-color: var(--lsk-key);
+}
+
+.lsk-dialogue__choice-text {
+    flex-shrink: 1;
+    font-size: 32px;
+    white-space: normal;
+    padding: 0;
+}
+
+/* VR: the panel is the dialogue's own, so both fill its width. */
+
+.lsk-dialogue--vr .lsk-dialogue__subtitle {
+    left: 4%;
+    right: 4%;
+    bottom: 24px;
+}
+
+.lsk-dialogue--vr .lsk-dialogue__choices {
+    left: 10%;
+    right: 10%;
+    top: 6%;
+    width: auto;
+}

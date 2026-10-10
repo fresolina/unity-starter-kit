@@ -109,7 +109,7 @@ namespace Lotec.StarterKit {
         public BoolSetting(string key, string label, string category, bool defaultValue)
             : base(key, label, category, defaultValue) { }
 
-        protected override string Format(bool value) => value ? "On" : "Off";
+        protected override string Format(bool value) => Localization.Tr(value ? "On" : "Off");
         protected override bool Read(ISettingsStore store, string key, bool fallback) => store.GetInt(key, fallback ? 1 : 0) != 0;
         protected override void Write(ISettingsStore store, string key, bool value) => store.SetInt(key, value ? 1 : 0);
     }

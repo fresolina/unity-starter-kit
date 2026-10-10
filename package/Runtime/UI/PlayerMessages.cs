@@ -32,6 +32,8 @@ namespace Lotec.StarterKit {
         /// </summary>
         public static void Show(string text, float duration = 3f, string tag = null) {
             if (string.IsNullOrEmpty(text)) return;
+            // A code string ("Good night.") is translated by its English; translated text is left as it is.
+            text = Localization.Tr(text);
             Shown?.Invoke(new Message(text, duration, tag));
         }
 

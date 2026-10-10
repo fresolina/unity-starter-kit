@@ -59,10 +59,16 @@ namespace Lotec.StarterKit {
             }
         }
 
-        public override string DisplayName => $"Pick up {Interactable.DisplayName}";
+        static readonly LocalizedText s_pickUp = new("Pick up {0}");
+        static readonly LocalizedText s_drop = new("Drop {0}");
+
+        /// <summary>"Pick up key", in the player's language; a Display Name set in the Inspector may hold {0} for the item's name.</summary>
+        public override string DisplayName => HasDisplayName
+            ? Localization.Format(base.DisplayName, Interactable.DisplayName)
+            : s_pickUp.Format(Interactable.DisplayName);
 
         /// <summary>The name of the Drop action offered while this item is held.</summary>
-        public virtual string DropDisplayName => $"Drop {Interactable.DisplayName}";
+        public virtual string DropDisplayName => s_drop.Format(Interactable.DisplayName);
 
         public override bool IsAvailable(Interactor interactor) =>
             interactor.Grabber != null && !interactor.Grabber.IsHolding

@@ -608,7 +608,7 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 6879886983065502278, guid: 4ab151e69099fa847ae2833caabe6323, type: 3}
-      propertyPath: _description
+      propertyPath: _description._text
       value: Locked, but not very sturdy.
       objectReference: {fileID: 0}
     m_RemovedComponents: []

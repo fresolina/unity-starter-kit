@@ -174,26 +174,48 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ddfa35d4e4667e44faf8104a9ce376e3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ConfigurableInteractable
-  _displayName: Door
-  _description: 
+  _displayName:
+    _id: 
+    _text: Door
+  _description:
+    _id: 
+    _text: 
+  _legacyDisplayName: 
+  _legacyDescription: 
   _entries:
-  - _label: Open
+  - _label:
+      _id: 
+      _text: Open
+    _button: 0
+    _runOnTouch: 0
     _conditions:
     - rid: 8371307756798345479
     - rid: 8371307756798345480
     _requirements:
     - rid: 8371307756798345481
-    _hint: It's locked. There must be a key somewhere, or another way in.
+    _hint:
+      _id: 
+      _text: It's locked. There must be a key somewhere, or another way in.
     _actions:
     - rid: 8371307756798345482
-  - _label: Close
+    _legacyLabel: 
+    _legacyHint: 
+  - _label:
+      _id: 
+      _text: Close
+    _button: 0
+    _runOnTouch: 0
     _conditions:
     - rid: 8371307756798345483
     - rid: 8371307756798345484
     _requirements: []
-    _hint: 
+    _hint:
+      _id: 
+      _text: 
     _actions:
     - rid: 8371307756798345485
+    _legacyLabel: 
+    _legacyHint: 
   references:
     version: 2
     RefIds:
@@ -259,6 +281,9 @@ MonoBehaviour:
   references:
     version: 2
     RefIds:
+    - rid: 2356041481485520710
+      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      data: 
     - rid: 5016429568760514386
       type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
       data:
@@ -268,6 +293,3 @@ MonoBehaviour:
       data:
         _local: 0
         _velocity: 0
-    - rid: 2356041481485520710
-      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
-      data: 

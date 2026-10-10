@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1cd7dab4dfaf894189fb1de1316d4ce, type: 3}
+  m_Name: LocalizationSettings
+  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.LocalizationSettings
+  _languages:
+  - Code: en
+    NativeName: English
+    ReadingTime: 1
+    Fonts: []
+    SystemFonts: []
+    SystemLanguage: 10
+  - Code: sv
+    NativeName: Svenska
+    ReadingTime: 1
+    Fonts: []
+    SystemFonts: []
+    SystemLanguage: 35
+  - Code: zh-Hans
+    NativeName: "\u7B80\u4F53\u4E2D\u6587"
+    ReadingTime: 2.5
+    Fonts: []
+    SystemFonts:
+    - Microsoft YaHei
+    - PingFang SC
+    - Hiragino Sans GB
+    - Noto Sans CJK SC
+    - Source Han Sans SC
+    - WenQuanYi Micro Hei
+    SystemLanguage: 40
+  _defaultLanguage: 
+  _tables:
+  - {fileID: 11400000, guid: a74eac7d54a07334aa4e1db48880152f, type: 2}
+  - {fileID: 11400000, guid: 733637e39de649848896d41fa27a76b2, type: 2}
+  _voiceBanks: []

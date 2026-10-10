@@ -106,6 +106,7 @@ namespace Lotec.StarterKit {
             // The HUD changes its panel per mode, so it works on a copy of any assigned settings asset.
             _panelSettings = _document.panelSettings != null ? Instantiate(_document.panelSettings) : CreatePanelSettings();
             _panelSettings.hideFlags = HideFlags.DontSave;
+            LocalizationFonts.Apply(_panelSettings);
             _document.panelSettings = _panelSettings;
             Build();
         }
@@ -201,7 +202,7 @@ namespace Lotec.StarterKit {
             bool vr = rig != null && rig.Mode == PlayerMode.VR;
             _root.EnableInClassList(Hud + "--vr", vr);
             if (vr) {
-                // Under the settings menu (draw order 1), which must cover it.
+                // Under the dialogue (draw order 1) and the settings menu (2), which must cover it.
                 if (_vrSurface == null) _vrSurface = VrPanelSurface.Create("HUD Surface (VR)", transform, _vrResolution, _vrWidth, drawOrder: 0, interactive: false);
                 _vrSurface.Attach(_panelSettings);
                 _panelSettings.match = 1f;
@@ -304,7 +305,8 @@ namespace Lotec.StarterKit {
                 if (!used) continue;
 
                 (int binding, int i) = prompt.Order[r];
-                string key = binding != int.MaxValue ? input.GetBindingLabel(binding) : string.Empty;
+                // Key names that are words ("Space", "R Trigger") are translated; letters stay as they are.
+                string key = binding != int.MaxValue ? Localization.Tr(input.GetBindingLabel(binding)) : string.Empty;
                 row.Key.text = key;
                 SetDisplayed(row.Key, !string.IsNullOrEmpty(key));
                 row.Label.text = available[i].DisplayName;

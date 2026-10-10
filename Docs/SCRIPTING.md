@@ -191,6 +191,69 @@ cross-references that are easy to break by hand.
 - Duplicating a list element in the Inspector shares its parts with the original in Unity 6.6;
   `OnValidate` gives the copy its own.
 
+## Text and languages
+
+Every text a player reads is written in English and translated through `Localization`.
+
+- **Text in a component**: a `LocalizedText` field where a `string` would be, read through `.Text`
+  (the current language) or `.Format(args)` for `{0}` placeholders. The Inspector gives it an id;
+  translations are filed under the id, so editing the English keeps them, marked outdated. For a
+  taller box mark it `[LongText]`, never `[TextArea]`: Unity's string-only drawer then takes over
+  the field and shows an error in place of the text.
+- **Text in code**: `Localization.Tr("Volume")` or `Localization.Tr("Pick up {0}", name)`, looked up
+  by the English itself. Add the English to a table like any other text. The kit's settings menu,
+  HUD key names and `PlayerMessages.Show` already pass what they show through `Tr`, so a setting's
+  label, a category and a message are translated by their English with no further code.
+- **Refreshing**: `Localization.Changed` is raised when the player picks another language. Text
+  read each time it is shown (the HUD's names) needs nothing; text set once into UI must be set
+  again.
+- **A field that was a `string`** keeps its saved values: name the new `LocalizedText` field as the
+  old one, add the old one back as a hidden string with `[FormerlySerializedAs]`, and move it over in
+  `ISerializationCallbackReceiver.OnAfterDeserialize` with `LocalizedText.Upgrade`. The kit's own
+  fields do this (`Interactable`); then run *Upgrade Texts* so prefab overrides follow.
+- **Saving text**: save the `LocalizedText` (it is serializable), not the string it shows, so a save
+  loads in the player's language at the time.
+- **Fonts for a game's own panels**: `LocalizationFonts.Apply(panelSettings)` gives them the
+  current language's fallback fonts, as the kit's panels have.
+
+## Dialogue
+
+Start from `Dialogue.Say(line)` in a coroutine, with a `SpokenLine` field the level designer
+fills in:
+
+```csharp
+[SerializeField] SpokenLine _greeting;
+
+IEnumerator Arrive() {
+    yield return walker.WalkTo(desk);
+    yield return Dialogue.Say(_greeting);           // waits until heard, read or skipped
+    Dialogue.Bark(_ouch, patientActor);             // does not wait; the next line cuts it off
+}
+```
+
+- **Who speaks**: the line's `Speaker`, through the enabled `DialogueActor` that has it; a line
+  without a speaker is said by the actor passed in. A speaker with no actor speaks flat (2D).
+- **Talk animation**: implement `ITalkAnimator` on a component next to the `DialogueActor`.
+  `BeginTalking(gesture)` comes with the line's gesture, `EndTalking` when it ends or is cut off.
+- **Waiting for a line from an action**: actions are instant, so start the line on the runner,
+  `DialogueRunner.Instance.StartCoroutine(Dialogue.Say(line))`, as *Dialogue/Say line* does.
+- **Choices from code**: `Dialogue.Choose(options, i => picked = i)`; or build a `Conversation`.
+- **A conversation step of the game's own** is a `[Serializable]` class with a `TypePickerMenu`,
+  implementing `IDialogueStep.Run(DialogueContext)` as a coroutine. For a step on a component,
+  derive from `ComponentStep<T>`, which finds the component on its target as `ComponentAction<T>`
+  does:
+
+  ```csharp
+  [Serializable, TypePickerMenu("Patient/Lie down")]
+  public class LieDown : ComponentStep<Patient> {
+      protected override IEnumerator Run(Patient patient, DialogueContext context) => patient.LieDown();
+  }
+  ```
+
+  `ISummarized` gives a step a one-line summary in the Inspector's list.
+- **Another look**: implement `IDialogueView` on a component on the `DialogueRunner`'s object, and
+  the runner shows lines and choices through it instead of the kit's view.
+
 ## Saving
 
 A `Saveable` on an object's root (see the level designer guide) saves whether the object exists

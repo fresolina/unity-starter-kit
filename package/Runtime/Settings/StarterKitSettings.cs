@@ -31,6 +31,7 @@ namespace Lotec.StarterKit {
         public const string GraphicsCategory = "Graphics";
         public const string AudioCategory = "Audio";
         public const string GameplayCategory = "Gameplay";
+        public const string LanguageCategory = "Language";
 
         // Controls
 
@@ -139,6 +140,39 @@ namespace Lotec.StarterKit {
 
         public static readonly FloatSetting MasterVolume = SettingsRegistry.Register(
             new FloatSetting("starterkit.masterVolume", "Volume", AudioCategory, 1f, 0f, 1f, 0.05f, "0%"));
+
+        public static readonly FloatSetting VoiceVolume = SettingsRegistry.Register(
+            new FloatSetting("starterkit.voiceVolume", "Voice volume", AudioCategory, 1f, 0f, 1f, 0.05f, "0%") {
+                Tooltip = "How loud characters speak, relative to the volume.",
+            });
+
+        // Language
+
+        public static readonly LanguageSetting TextLanguage = SettingsRegistry.Register(
+            new LanguageSetting("starterkit.language", "Language", LanguageCategory) {
+                Tooltip = "The language of all text.",
+            });
+
+        public static readonly LanguageSetting VoiceLanguage = SettingsRegistry.Register(
+            new LanguageSetting("starterkit.voiceLanguage", "Voice language", LanguageCategory, "Same as text", voice: true) {
+                Tooltip = "The language characters speak in, when it differs from the text.",
+                IsVisible = AnyVoice,
+            });
+
+        public static readonly BoolSetting Subtitles = SettingsRegistry.Register(
+            new BoolSetting("starterkit.subtitles", "Subtitles", LanguageCategory, true) {
+                Tooltip = "Show what characters say. Lines without recorded voice are always shown.",
+            });
+
+        public static readonly FloatSetting SubtitleSize = SettingsRegistry.Register(
+            new FloatSetting("starterkit.subtitleSize", "Subtitle size", LanguageCategory, 1f, 0.75f, 1.5f, 0.05f, "0%"));
+
+        static bool AnyVoice() {
+            foreach (LanguageInfo language in Localization.Languages) {
+                if (Localization.HasVoice(language.Code)) return true;
+            }
+            return false;
+        }
 
         static bool s_canScaleRendering;
         static bool s_initialized;
