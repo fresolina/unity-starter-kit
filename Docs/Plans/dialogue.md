@@ -65,7 +65,8 @@ subtitle UI) is replaced by the kit's.
 
 - `Speaker` asset: a translatable name, a name colour, an optional portrait.
 - `DialogueActor` on a character's root: which speaker it is, its `Voice` audio source (spatial, at
-  the head, so in VR the voice comes from the mouth), and any `ITalkAnimator` on it, told when a
+  the head, so in VR the voice comes from the mouth; no distance rolloff, so a line is as loud
+  from a far camera as up close), and any `ITalkAnimator` on it, told when a
   line starts (with the line's gesture) and ends. A speaker with no active actor in the scene, a
   narrator or the player's own character in first person, speaks through a flat 2D source.
 - `SpokenLine` (`[Serializable]`): the speaker (empty: whoever plays it), a `LocalizedText`, and a
