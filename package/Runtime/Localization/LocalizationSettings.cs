@@ -49,8 +49,8 @@ namespace Lotec.StarterKit {
         List<LanguageInfo> _languages = new() { new LanguageInfo(Localization.SourceLanguage, "English", SystemLanguage.English) };
         [SerializeField, Tooltip("The language the game starts in until the player picks one. Empty: the system's language when offered, otherwise English.")]
         string _defaultLanguage;
-        [SerializeField, Tooltip("Translations, one table per language or several.")]
-        List<StringTable> _tables = new();
+        [SerializeField, Tooltip("Translations: CSV files (key,en,sv), one per language or several.")]
+        List<TextAsset> _tables = new();
         [SerializeField, Tooltip("Recorded voice, one bank per language or several.")]
         List<VoiceBank> _voiceBanks = new();
 
@@ -59,7 +59,8 @@ namespace Lotec.StarterKit {
             get => _defaultLanguage;
             set => _defaultLanguage = value;
         }
-        public List<StringTable> Tables => _tables;
+        /// <summary>The translation files; read each with <see cref="StringTable.Of"/>.</summary>
+        public List<TextAsset> Tables => _tables;
         public List<VoiceBank> VoiceBanks => _voiceBanks;
 
         void OnValidate() => Localization.NotifyTablesChanged();

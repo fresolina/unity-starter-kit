@@ -17,7 +17,7 @@ namespace Lotec.StarterKit {
 
     /// <summary>
     /// The player's language and the translations of every <see cref="LocalizedText"/>. Every text is
-    /// written in English; the translations come from the <see cref="StringTable"/>s of the game's
+    /// written in English; the translations come from the string tables (CSV files) of the game's
     /// <see cref="LocalizationSettings"/>, over the kit's own. The language is the player's
     /// <see cref="StarterKitSettings.TextLanguage"/> setting; <see cref="Changed"/> tells the UI to
     /// show the new one.
@@ -280,7 +280,10 @@ namespace Lotec.StarterKit {
         // Loading
 
         /// <summary>Tables or settings were edited: look them up again.</summary>
-        internal static void NotifyTablesChanged() => s_indexed = false;
+        internal static void NotifyTablesChanged() {
+            s_indexed = false;
+            StringTable.ClearCache();
+        }
 
         static void Load() {
             if (s_loaded) return;
@@ -326,7 +329,8 @@ namespace Lotec.StarterKit {
         }
 
         static void AddSources(LocalizationSettings settings) {
-            foreach (StringTable table in settings.Tables) {
+            foreach (TextAsset file in settings.Tables) {
+                StringTable table = StringTable.Of(file);
                 if (table == null || string.IsNullOrEmpty(table.Language)) continue;
                 if (!s_tables.TryGetValue(table.Language, out List<StringTable> list)) s_tables[table.Language] = list = new List<StringTable>();
                 if (!list.Contains(table)) list.Add(table);

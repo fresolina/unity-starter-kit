@@ -169,3 +169,7 @@ Packages/packages-lock.json linguist-generated
 
 # Exceptions for .asset files such as lightning pre-baking
 LightingData.asset     binary
+
+# String tables and recording scripts are written by the Editor; keep their bytes exactly,
+# line breaks inside quoted texts included.
+*.csv                  -text

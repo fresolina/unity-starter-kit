@@ -29,7 +29,7 @@ namespace Lotec.StarterKit.Editor {
         }
 
         /// <summary>The last named field on the path: "_arrival.Yell" to "Yell", "_questions.Array.data[2].Answer" to "Answer".</summary>
-        static string FieldName(string path) {
+        internal static string FieldName(string path) {
             string[] parts = path.Split('.');
             for (int i = parts.Length - 1; i >= 0; i--) {
                 string part = parts[i];

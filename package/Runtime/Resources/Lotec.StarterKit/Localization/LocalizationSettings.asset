@@ -39,6 +39,6 @@ MonoBehaviour:
     SystemLanguage: 40
   _defaultLanguage: 
   _tables:
-  - {fileID: 11400000, guid: a74eac7d54a07334aa4e1db48880152f, type: 2}
-  - {fileID: 11400000, guid: 733637e39de649848896d41fa27a76b2, type: 2}
+  - {fileID: 4900000, guid: f93f41b4b82e9ed4a8c12fe8634ddd79, type: 3}
+  - {fileID: 4900000, guid: 1e64cef02a16b334baf8905bf854442e, type: 3}
   _voiceBanks: []
