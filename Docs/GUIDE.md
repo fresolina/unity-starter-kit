@@ -418,8 +418,9 @@ example in three languages.
    Speaker**): the *Display Name* over their subtitles, its *Name Color*, an optional *Portrait*.
    Make one for the player's own character too: it says the options the player picks.
 2. On the character's root add a **Dialogue Actor** and set its *Speaker*. The voice plays from a
-   *Voice* child it makes at *Head Height*, so it comes from where the character stands; set your
-   own audio source on *Voice* to tune distance and rolloff.
+   *Voice* child it makes at *Head Height*, so it comes from where the character stands, at the
+   same volume however far away the listener is; set your own audio source on *Voice* for a voice
+   that fades with distance.
 3. For a talk animation, add a component that animates the mouth or body while lines play (the
    sample's **Talk Bob** bobs the model; a rigged character plays a clip). A line's *Gesture*
    (Yell, Wave) is handed to it.

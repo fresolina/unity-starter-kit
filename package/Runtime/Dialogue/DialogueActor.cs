@@ -14,7 +14,8 @@ namespace Lotec.StarterKit {
 
     /// <summary>
     /// A character who speaks: which <see cref="Speaker"/> it is, and the voice its lines play from,
-    /// a 3D audio source at its head, so the voice comes from where it stands (from the mouth, in VR).
+    /// a 3D audio source at its head, so the voice comes from where it stands (from the mouth, in VR)
+    /// at the same volume however far away it is.
     /// Any <see cref="ITalkAnimator"/> on the same object is told when it talks. Lines of its speaker
     /// are spoken by it while it is enabled; with none enabled, the speaker speaks with a flat voice.
     /// Put it on the character's root.
@@ -82,8 +83,10 @@ namespace Lotec.StarterKit {
             var source = go.AddComponent<AudioSource>();
             source.playOnAwake = false;
             source.spatialBlend = 1f;
-            source.rolloffMode = AudioRolloffMode.Logarithmic;
-            source.minDistance = 1.5f;
+            // Panned to where the character stands, but as loud from across the room as up close:
+            // a cutscene camera far from the speakers must not make every line quieter.
+            source.rolloffMode = AudioRolloffMode.Custom;
+            source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, AnimationCurve.Constant(0f, 1f, 1f));
             source.maxDistance = 30f;
             return source;
         }
