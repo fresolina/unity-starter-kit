@@ -50,6 +50,8 @@ namespace Lotec.StarterKit {
         LocalizedText _label = new();
         [SerializeField, Tooltip("The player says the label before the option's steps, as the conversation's Player Speaker.")]
         bool _playerSaysIt = true;
+        [SerializeField, Tooltip("Escape picks this option while it is offered, as the number keys pick an option. Put it on the option that leaves the conversation: one per choice.")]
+        bool _escapePicksIt;
         [SerializeReference, TypePicker, Tooltip("All must hold for the option to be offered.")]
         List<IInteractionCondition> _conditions = new();
         [SerializeField, Tooltip("What happens to the option once picked.")]
@@ -69,6 +71,10 @@ namespace Lotec.StarterKit {
         public bool PlayerSaysIt {
             get => _playerSaysIt;
             set => _playerSaysIt = value;
+        }
+        public bool EscapePicksIt {
+            get => _escapePicksIt;
+            set => _escapePicksIt = value;
         }
         public List<IInteractionCondition> Conditions => _conditions;
         public ChosenOption OnceChosen {
@@ -110,7 +116,8 @@ namespace Lotec.StarterKit {
                 if (offered.Count == 0) yield break;
 
                 int picked = -1;
-                yield return DialogueRunner.Instance.Choose(() => Views(offered, context), i => picked = i);
+                int escape = offered.FindIndex(option => option.EscapePicksIt);
+                yield return DialogueRunner.Instance.Choose(() => Views(offered, context), i => picked = i, escape);
                 // Cut short (the runner went away): the conversation is over.
                 if (picked < 0 || picked >= offered.Count) {
                     context.End();
