@@ -139,7 +139,8 @@ guide); the head then sits at a fixed 1.6 m, which is enough to check UI placeme
 ## Settings menu
 
 Opens with Escape, the gamepad's Start, the left controller's menu button, or the Menu button in
-the corner in point-and-click mode. On the **Settings Menu**:
+the corner in point-and-click mode. Escape does not open it while a choice offers an option marked
+*Escape Picks It*: that option is picked instead. On the **Settings Menu**:
 
 - *Title*, and whether the Quit and corner Menu buttons show.
 - *Pause While Open*: untick for multiplayer games.
@@ -449,9 +450,10 @@ to start, and *Steps* run in order, each picked from the **Dialogue** menu:
 
 - **Say**: a line.
 - **Choice**: options for the player. Each has a *Label*, whether the player says it (*Player Says
-  It*), *Conditions* to be offered, what happens once chosen (*Keep*, *Dim* so the player sees
-  what they asked, *Hide*), its own *Steps*, and *Then*: *Back to the choice* (a list of
-  questions), *Continue*, or *End the conversation*.
+  It*), whether Escape picks it (*Escape Picks It*: put it on the option that leaves the
+  conversation, one per choice), *Conditions* to be offered, what happens once chosen (*Keep*,
+  *Dim* so the player sees what they asked, *Hide*), its own *Steps*, and *Then*: *Back to the
+  choice* (a list of questions), *Continue*, or *End the conversation*.
 - **If**: steps that run only while conditions hold, and *Else* steps otherwise.
 - **Do**: interaction actions, at once: switch an object, change a description.
 - **Wait** and **End**.
@@ -470,7 +472,9 @@ lasts as long as its clip; one without voice lasts as long as it takes to read. 
 a **Dialogue Runner** to the scene: *Base Duration*, *Seconds Per Character* (scaled per language by
 its *Reading Time*), *Voice Tail*, the *Advance* binding that skips a line (click, Space, Enter, the
 gamepad's South button, a VR trigger), and *Free Cursor For Choices* on desktop. Choices are picked
-with the number keys, a gamepad, the mouse, a tap, or in VR the controller rays. Players set
+with the number keys, a gamepad, the mouse, a tap, or in VR the controller rays, and Escape picks
+the option marked *Escape Picks It* (web builds: the browser's Escape frees the cursor, which does
+the same). Players set
 *Subtitles*, *Subtitle size* and *Voice volume* in the settings menu.
 
 ## Languages

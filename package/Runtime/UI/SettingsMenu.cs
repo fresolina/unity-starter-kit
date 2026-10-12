@@ -148,7 +148,8 @@ namespace Lotec.StarterKit {
 
         void Update() {
             if (_relabel) Relabel();
-            if (_toggle.action != null && _toggle.action.WasPressedThisFrame()) {
+            // While a choice offers Escape (DialogueRunner.Choose), Escape picks that option instead.
+            if (_toggle.action != null && _toggle.action.WasPressedThisFrame() && !DialogueRunner.EscapePicksOffered) {
                 if (IsOpen) Close();
                 else Open();
             }
@@ -241,7 +242,7 @@ namespace Lotec.StarterKit {
         }
 
         void OnCursorLockLost() {
-            if (_openWhenCursorFreed && Application.platform == RuntimePlatform.WebGLPlayer) Open();
+            if (_openWhenCursorFreed && Application.platform == RuntimePlatform.WebGLPlayer && !DialogueRunner.EscapePicksOffered) Open();
         }
 
         void OnCurrentThemeChanged(UiTheme _) => _styledPanel = null;

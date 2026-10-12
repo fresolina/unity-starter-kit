@@ -51,6 +51,8 @@ namespace Lotec.StarterKit {
         Func<IReadOnlyList<DialogueChoiceView>> _choiceLabels;
         Action<int> _pick;
         int _choiceTick;
+        int _escapeIndex = -1;
+        bool _cursorLostThisFrame;
         int _ticks;
 
         /// <summary>The runner in the scene, made when there is none.</summary>
@@ -66,6 +68,8 @@ namespace Lotec.StarterKit {
         public bool IsSpeaking => _line != null && !_line.Done;
         /// <summary>Whether the player is picking an option.</summary>
         public bool IsChoosing => _pick != null;
+        /// <summary>Whether Escape picks an option of the choice on show, so the settings menu does not open.</summary>
+        public static bool EscapePicksOffered => s_instance != null && s_instance.EscapeOffered;
 
         /// <summary>Raised when a line starts, with its text as shown: in the current language, without its speech tags.</summary>
         public event Action<SpokenLine, string> LineStarted;
@@ -104,11 +108,13 @@ namespace Lotec.StarterKit {
         void OnEnable() {
             InputActionFactory.Enable(_advance);
             Localization.Changed += OnLanguageChanged;
+            DesktopInput.CursorLockLost += OnCursorLockLost;
         }
 
         void OnDisable() {
             InputActionFactory.Disable(_advance);
             Localization.Changed -= OnLanguageChanged;
+            DesktopInput.CursorLockLost -= OnCursorLockLost;
             if (_line != null) Finish(_line);
             if (IsChoosing) EndChoice(-1);
         }
@@ -233,16 +239,19 @@ namespace Lotec.StarterKit {
 
         /// <summary>
         /// Shows options and waits until the player picks one; <paramref name="chosen"/> gets its
-        /// index. Gameplay input is blocked meanwhile. <paramref name="labels"/> is asked again when
+        /// index. Escape picks option <paramref name="escapeIndex"/>, when it is 0 or more, as the number
+        /// keys pick one. On web builds the browser takes Escape and frees the cursor instead, which picks
+        /// it too. Gameplay input is blocked meanwhile. <paramref name="labels"/> is asked again when
         /// the language changes.
         /// </summary>
-        public IEnumerator Choose(Func<IReadOnlyList<DialogueChoiceView>> labels, Action<int> chosen) {
+        public IEnumerator Choose(Func<IReadOnlyList<DialogueChoiceView>> labels, Action<int> chosen, int escapeIndex = -1) {
             Initialize();
             if (IsChoosing) EndChoice(-1);
             int result = -1;
             bool done = false;
             _choiceLabels = labels;
             _choices = labels();
+            _escapeIndex = escapeIndex;
             _pick = i => {
                 result = i;
                 done = true;
@@ -254,9 +263,25 @@ namespace Lotec.StarterKit {
             chosen?.Invoke(result);
         }
 
+        bool EscapeOffered => _pick != null && _escapeIndex >= 0 && _escapeIndex < _choices.Count;
+
+        // Web builds: the browser takes the Escape key and frees the cursor, which DesktopInput reports here.
+        void OnCursorLockLost() {
+            if (Application.platform == RuntimePlatform.WebGLPlayer && EscapeOffered) _cursorLostThisFrame = true;
+        }
+
         void LateUpdate() {
-            if (!IsChoosing) return;
+            if (!IsChoosing) {
+                _cursorLostThisFrame = false;
+                return;
+            }
             Keyboard keyboard = Keyboard.current;
+            bool escape = _cursorLostThisFrame || (keyboard != null && keyboard.escapeKey.wasPressedThisFrame);
+            _cursorLostThisFrame = false;
+            if (escape && EscapeOffered) {
+                Pick(_escapeIndex);
+                return;
+            }
             if (keyboard == null) return;
             for (int i = 0; i < _choices.Count && i < 9; i++) {
                 if (keyboard[Key.Digit1 + i].wasPressedThisFrame || keyboard[Key.Numpad1 + i].wasPressedThisFrame) {
@@ -275,6 +300,7 @@ namespace Lotec.StarterKit {
             Action<int> pick = _pick;
             _pick = null;
             _choiceLabels = null;
+            _escapeIndex = -1;
             _choiceTick = _ticks;
             _view.HideChoices();
             GameplayInput.Unblock(this);
