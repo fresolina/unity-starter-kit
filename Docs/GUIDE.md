@@ -610,6 +610,46 @@ The **Flicker Light** child is a point light. Its **Flame Flicker** sets *Base I
 move together. A candle's light must stay dim (the candle's is 0.15) or it blooms the wax white;
 light a room with a separate light.
 
+### Anime shading
+
+A cel-shaded look: a hard line between light and shade instead of a smooth gradient, a dark
+outline as wide on screen at any distance, and a thin lighter rim on the lit side. Make a material
+with the shader **Lotec Starter Kit/Anime**, set its *Base Color* (and a *Base Map* if the model
+has a texture) and put it on the renderer. It draws opaque surfaces only; glass and other
+see-through surfaces need a material of their own, such as URP Lit.
+
+Give the model **smooth normals**: *Normals* in the model's import settings, or smooth shading in
+the modelling tool. On a flat-shaded mesh the shade boundary steps along every facet.
+
+No light makes a surface brighter than its *Base Color*, and a surface takes the strongest light
+that reaches it rather than the sum, so near a lamp, or under two, it still shows its colour
+instead of washing out to white. A light's *Intensity* therefore does not brighten what is near
+the lamp: it sets how far out the full light reaches before it falls off (about the square root of
+the intensity, in metres). A light that something stands in front of does not reach at all: a lamp
+behind a wall does not light the far side of it. What is in shade or in shadow shows the ambient
+light, tinted by *Shade Color*; set it in **Lighting > Environment > Environment Lighting**, where
+brighter colours make shadows lighter.
+
+On the material:
+
+- **Base Color** is the colour in light. **Shade Color** multiplies it in shade and in the ambient
+  light that fills shadows; a slightly blue or purple shade reads more "anime" than plain grey.
+- **Shade Threshold** moves the light/shade boundary (higher means more of the model in shade),
+  **Shade Softness** blurs it.
+- **Shadow Offset** moves the shadow lookup off the surface along its normal, in metres (0 turns it
+  off). Raise it a little if dark dashes show along a character's seams as it moves; too much
+  lifts shadows off the floor.
+- **Highlight Color** adds a hard specular spot (black turns it off); **Highlight Threshold**
+  sets its size.
+- **Rim Color** and **Rim Power** set the edge glow (black turns it off).
+- **Outline Color**, **Outline Width** (pixels at 1080p, the same on screen at any distance) and
+  **Outline Tinted by Base** (0 = plain outline colour, 1 = outline colour times base colour).
+  Width 0 draws no outline at all. A one-sided surface that the camera sees from behind (a cutaway
+  wall or ceiling, where the camera looks in through the back) needs width 0: the outline is drawn
+  from back faces, so any width would show them as a solid sheet.
+- **Smoothness** is only used by the default look, which a game can switch every material to for
+  comparing (see the [scripting guide](SCRIPTING.md#anime-shading)).
+
 ## Screen fade
 
 **Screen Fader** on the Player fades to a colour and back, in every mode: VR teleport blinks and

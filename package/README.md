@@ -68,7 +68,8 @@ See the [level designer guide](../Docs/GUIDE.md) for setting each part up in the
 - `Runtime/` — runtime code, assembly `Lotec.StarterKit`, namespace `Lotec.StarterKit`.
 - `Editor/` — editor-only code, assembly `Lotec.StarterKit.Editor`, namespace
   `Lotec.StarterKit.Editor`. References the runtime assembly.
-- `Shaders/` — URP shaders: `Acurati/Flame Volume`, a volumetric flame, with its noise texture.
+- `Shaders/` — URP shaders: `Acurati/Flame Volume`, a volumetric flame, with its noise texture, and
+  `Lotec Starter Kit/Anime`, a cel-shaded look with an outline.
 - `Tests/Editor/` — EditMode tests, assembly `Lotec.StarterKit.Tests.Editor`.
 - `Samples~/Usage samples/` — sample scene, Player prefab and sample interactions, importable from
   the Package Manager window. Unity ignores a folder whose name ends in `~`, so nothing here is
