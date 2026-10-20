@@ -343,3 +343,14 @@ Start from `SaveGame.Save(slot)`, `Load(slot)` and `HasSave(slot)`.
 
 `ScreenFader.Instance` fades the view with the `FadeOut`, `FadeIn` and `FadeTo` coroutines. It
 covers both eyes in VR; flat-screen overlay UI stays visible above it.
+
+## Anime shading
+
+`Lotec Starter Kit/Anime` has a global shader keyword, `ANIME_SHADING_OFF`, that makes every
+material using it draw with URP Lit's lighting and no outline, to compare the look with the default
+one. Switch it with `Shader.SetKeyword(GlobalKeyword.Create("ANIME_SHADING_OFF"), true)`; it
+changes no asset, so it works in play mode.
+
+- **The kit never sets it.** A game that wants a switch adds one, an Editor menu item for example.
+- **It lasts for the session.** A global keyword is not saved, so a game that keeps the choice sets
+  it again when it starts.
