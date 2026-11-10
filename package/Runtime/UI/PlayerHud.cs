@@ -56,6 +56,7 @@ namespace Lotec.StarterKit {
 
         sealed class ActionRow {
             public VisualElement Root;
+            public VisualElement Mouse;
             public Label Key;
             public Label Label;
             public Button Button;
@@ -296,6 +297,7 @@ namespace Lotec.StarterKit {
                 prompt.Order.Add((binding >= 0 ? binding : int.MaxValue, i));
             }
             prompt.Order.Sort();
+            int click = input != null && input.UsesMouse ? prompt.Interactor.MouseClickIndex?.Invoke() ?? -1 : -1;
 
             while (prompt.Rows.Count < available.Count) prompt.Rows.Add(CreateRow(prompt));
             for (int r = 0; r < prompt.Rows.Count; r++) {
@@ -309,6 +311,7 @@ namespace Lotec.StarterKit {
                 string key = binding != int.MaxValue ? Localization.Tr(input.GetBindingLabel(binding)) : string.Empty;
                 row.Key.text = key;
                 SetDisplayed(row.Key, !string.IsNullOrEmpty(key));
+                SetDisplayed(row.Mouse, i == click);
                 row.Label.text = available[i].DisplayName;
                 bool blocked = IsBlocked(prompt, available[i]);
                 row.Root.EnableInClassList(Hud + "__action--blocked", blocked);
@@ -334,6 +337,10 @@ namespace Lotec.StarterKit {
 
         static ActionRow CreateRow(Prompt prompt) {
             var row = new ActionRow { Root = Element(Hud + "__action", prompt.Actions) };
+            // A mouse drawn from two boxes: the outline, and its left button filled.
+            row.Mouse = Element(Hud + "__mouse", row.Root);
+            Element(Hud + "__mouse-left", row.Mouse);
+            SetDisplayed(row.Mouse, false);
             row.Key = Text(Hud + "__key", row.Root);
             row.Label = Text(Hud + "__label", row.Root);
             return row;

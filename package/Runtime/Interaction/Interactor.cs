@@ -54,6 +54,11 @@ namespace Lotec.StarterKit {
         /// </summary>
         public IReadOnlyList<InteractionButton> Buttons => _buttons;
         public Grabber Grabber => _grabber;
+        /// <summary>
+        /// Set by a game that runs one interaction on the left mouse button: gives the index in
+        /// <see cref="Available"/> a click runs now, or -1. The HUD marks that action with a mouse icon.
+        /// </summary>
+        public Func<int> MouseClickIndex { get; set; }
         public PlayerRig Rig => _rigs != null ? _rigs.ActiveRig : null;
         public float Reach { get => _reach; set => _reach = Mathf.Max(0f, value); }
 
