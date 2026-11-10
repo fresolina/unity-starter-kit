@@ -147,6 +147,31 @@
     opacity: 0.45;
 }
 
+/* The left mouse button: a mouse outline with its left button filled. */
+
+.lsk-hud__mouse {
+    width: 24px;
+    height: 36px;
+    margin-right: 8px;
+    border-width: 2px;
+    border-color: var(--lsk-key-border);
+    border-radius: 12px;
+}
+
+.lsk-hud__mouse-left {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 10px;
+    height: 14px;
+    background-color: var(--lsk-key-border);
+    border-top-left-radius: 10px;
+}
+
+.lsk-hud__action--blocked .lsk-hud__mouse {
+    opacity: 0.45;
+}
+
 /* Point and click: the actions are buttons to tap. */
 
 .lsk-hud__buttons {

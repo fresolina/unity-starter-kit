@@ -168,6 +168,15 @@ namespace Lotec.StarterKit {
             return string.Empty;
         }
 
+        /// <summary>Whether the player is on keyboard and mouse now (not a gamepad or a headset).</summary>
+        public bool UsesMouse {
+            get {
+                PlayerRig rig = _interactor != null ? _interactor.Rig : null;
+                if (rig != null && rig.Mode == PlayerMode.VR) return false;
+                return PreferredDevice() is Keyboard or Mouse;
+            }
+        }
+
         InputDevice PreferredDevice() {
             if (_lastDevice != null && _lastDevice.added) return _lastDevice;
             if (Gamepad.current != null && Gamepad.current.lastUpdateTime > (Keyboard.current?.lastUpdateTime ?? 0)) return Gamepad.current;
