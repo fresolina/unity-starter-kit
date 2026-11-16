@@ -23,7 +23,7 @@ namespace Lotec.StarterKit.Tests {
         /// </summary>
         [Test]
         public void SimulationGivesTheSameResultAsTheServer() {
-            Assert.That(NetworkClient.DeterminismCheck(600), Is.EqualTo(0x60ab1a58u));
+            Assert.That(NetworkClient.DeterminismCheck(600), Is.EqualTo(0xe966a844u));
         }
 
         [Test]

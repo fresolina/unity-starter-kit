@@ -712,8 +712,14 @@ The demo's **Network Demo Hud** shows what the netcode is doing:
 
 - *Round trip* is the delay to the server and back; *input lead* how many ticks early the server
   gets this player's input (it settles around 2).
-- *Corrections* counts the snapshots that disagreed with what this client had predicted. Alone on
-  the server it stays at 0. With others it rises when somebody changes direction near you; a count
-  that climbs while nobody moves would mean client and server disagree about the physics.
+- *Server tick* is how far this client has followed the server's account of what happened; the
+  tick above it is what you see, a few ticks ahead.
+- *Corrections* counts the times that account differed from what this client had predicted, so it
+  replayed from that tick. Alone on the server it stays at 0. With others it rises whenever
+  somebody changes direction.
+- *Keyframes* counts the snapshots of the whole world the server has sent: one when you join, and
+  one each time somebody else does. One at any other time means the server found a client whose
+  world differed from its own and put everyone back on its state; that should not happen, and the
+  server logs it.
 - *Determinism check* is a hash of a scripted run of the simulation. The server prints the same
   number for `lsk-server --selftest 600` when both compute the same physics.

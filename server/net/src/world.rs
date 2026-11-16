@@ -397,6 +397,9 @@ impl World {
 /// Runs a fixed script of two players charging around for `ticks` ticks and returns a hash of the
 /// exact result. Every build of this code, on any platform, must return the same number for the
 /// same `ticks`; the server prints it with `--selftest` and the Unity client can show its own.
+///
+/// Half way through, the world is rebuilt from a snapshot and then copied, as a keyframe and a
+/// replay do, so the number also covers the two operations the netcode relies on being exact.
 pub fn determinism_check(ticks: u32) -> u32 {
     let script = |tick: u32, slot: u32| {
         let phase = (tick / 60 + slot) % 4;
@@ -411,6 +414,9 @@ pub fn determinism_check(ticks: u32) -> u32 {
     world.set_player_active(0, true);
     world.set_player_active(5, true);
     for tick in 0..ticks {
+        if tick == ticks / 2 {
+            world = World::from_state(&world.capture()).clone();
+        }
         world.set_input(0, script(tick, 0));
         world.set_input(5, script(tick, 5));
         world.step();
@@ -471,6 +477,14 @@ mod tests {
             world.step();
         }
         world
+    }
+
+    /// The number every build must produce: Linux, Windows and WebAssembly alike. The Unity
+    /// package's EditMode tests pin the same value for the plugin binary. If the simulation was
+    /// changed on purpose, update both and bump the protocol version.
+    #[test]
+    fn the_determinism_check_gives_the_pinned_hash() {
+        assert_eq!(determinism_check(600), 0xe966_a844);
     }
 
     #[test]
