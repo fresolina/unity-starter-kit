@@ -17,7 +17,8 @@ namespace Lotec.StarterKit {
     /// <summary>
     /// Connection to the kit's Rust game server (<c>server/</c> in the repository). Runs the same
     /// Rapier simulation as the server, a few ticks ahead of it, so the local player's input shows
-    /// at once; snapshots from the server correct it when another player did something unforeseen.
+    /// at once. The server sends what happened (whose input changed when) rather than where things
+    /// are, and the client replays from the tick in question when that differs from what it assumed.
     /// <para>
     /// Feed it input with <see cref="SetInput"/> (or add a <see cref="NetworkPlayerInput"/>), and
     /// read <see cref="Bodies"/> to draw the world (or add a <see cref="NetworkWorldView"/>).

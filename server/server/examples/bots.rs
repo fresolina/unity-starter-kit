@@ -82,11 +82,12 @@ fn main() -> Result<(), String> {
     for (index, bot) in bots.iter_mut().enumerate() {
         let stats = bot.client.stats();
         println!(
-            "bot {index}: {:?} slot {} tick {} snapshots {} corrections {} ({} ticks replayed) round trip {:.0} ms, {:.0} B/s down {:.0} B/s up",
+            "bot {index}: {:?} slot {} tick {} packets {} keyframes {} corrections {} ({} ticks replayed) round trip {:.0} ms, {:.0} B/s down {:.0} B/s up",
             bot.client.state(),
             bot.client.slot(),
             stats.tick,
-            stats.snapshots,
+            stats.packets,
+            stats.keyframes,
             stats.corrections,
             stats.replayed_ticks,
             stats.round_trip_ms,

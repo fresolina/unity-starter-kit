@@ -40,8 +40,9 @@ pub struct LskBody {
 #[repr(C)]
 pub struct LskStats {
     pub tick: u32,
-    pub last_snapshot_tick: u32,
-    pub snapshots: u32,
+    pub confirmed_tick: u32,
+    pub packets: u32,
+    pub keyframes: u32,
     pub corrections: u32,
     pub replayed_ticks: u32,
     pub lead: i32,
@@ -51,7 +52,7 @@ pub struct LskStats {
 /// Bumped when a struct or function here changes shape, so C# can refuse a stale library.
 #[unsafe(no_mangle)]
 pub extern "C" fn lsk_abi_version() -> u32 {
-    1
+    2
 }
 
 #[unsafe(no_mangle)]
@@ -186,8 +187,9 @@ pub unsafe extern "C" fn lsk_client_stats(client: *const ClientCore, stats: *mut
     let stats = client.stats();
     *out = LskStats {
         tick: stats.tick,
-        last_snapshot_tick: stats.last_snapshot_tick,
-        snapshots: stats.snapshots,
+        confirmed_tick: stats.confirmed_tick,
+        packets: stats.packets,
+        keyframes: stats.keyframes,
         corrections: stats.corrections,
         replayed_ticks: stats.replayed_ticks,
         lead: stats.lead,

@@ -65,6 +65,35 @@ pub struct World {
     tick: u32,
 }
 
+impl Clone for World {
+    /// An exact copy: stepping it gives bit-identical results to stepping the original. Rapier's
+    /// pipelines hold only scratch memory, so the copy gets fresh ones.
+    fn clone(&self) -> Self {
+        let p = &self.physics;
+        Self {
+            physics: PhysicsWorld {
+                gravity: p.gravity,
+                integration_parameters: p.integration_parameters,
+                islands: p.islands.clone(),
+                broad_phase: p.broad_phase.clone(),
+                narrow_phase: p.narrow_phase.clone(),
+                bodies: p.bodies.clone(),
+                colliders: p.colliders.clone(),
+                impulse_joints: p.impulse_joints.clone(),
+                multibody_joints: p.multibody_joints.clone(),
+                soft_bodies: p.soft_bodies.clone(),
+                ccd_solver: p.ccd_solver.clone(),
+                ..PhysicsWorld::new()
+            },
+            bodies: self.bodies.clone(),
+            inputs: self.inputs,
+            active: self.active,
+            grounded: self.grounded,
+            tick: self.tick,
+        }
+    }
+}
+
 impl Default for World {
     fn default() -> Self {
         Self::new()
@@ -293,44 +322,30 @@ impl World {
         }
     }
 
-    /// Makes this world the given state: the client's rollback target.
+    /// Builds a world from a snapshot: what every peer does with a keyframe, the server included.
     ///
-    /// Sleep is not forced. Rapier puts whole islands to sleep, and a single body slept by hand
-    /// inside an awake island stops colliding while it is still integrated, so it sinks through
-    /// whatever holds it up. A body the server has asleep is placed at rest and left to fall
-    /// asleep here by itself, which takes a second or two.
-    pub fn apply(&mut self, state: &WorldState) {
-        self.tick = state.tick;
-        self.active = state.active;
-        self.grounded = state.grounded;
-        self.inputs = state.inputs;
+    /// Starting from a fresh world rather than adjusting a running one is the point. A snapshot
+    /// holds each body's position and velocity but none of Rapier's internal state (contact
+    /// caches, islands, sleep timers), so a world adjusted to it would still depend on its own
+    /// past. Built this way, the result depends on the snapshot alone, and two peers that build
+    /// from the same bytes hold bit-identical worlds from then on.
+    ///
+    /// Bodies the snapshot has asleep start awake and at rest, and fall asleep again by
+    /// themselves within a couple of seconds.
+    pub fn from_state(state: &WorldState) -> Self {
+        let mut world = Self::new();
+        world.tick = state.tick;
+        world.active = state.active;
+        world.grounded = state.grounded;
+        world.inputs = state.inputs;
         for (id, q) in state.bodies.iter().enumerate() {
-            let handle = self.bodies[id].handle;
-            let body = &mut self.physics.bodies[handle];
-            let was_enabled = body.is_enabled();
-            if id < MAX_PLAYERS {
-                let active = state.active & (1 << id) != 0;
-                body.set_enabled(active);
-                if !active {
+            let body = &mut world.physics.bodies[world.bodies[id].handle];
+            let rotation = if id < MAX_PLAYERS {
+                if state.active & (1 << id) == 0 {
                     continue;
                 }
-            }
-            let resting = q.flags & FLAG_SLEEPING != 0;
-            if resting && was_enabled && quantised(body).agrees_with(q) {
-                // Already at rest where the server has it. Moving it onto the server's rounded
-                // position would only disturb it and whatever rests on it.
-                continue;
-            }
-            if !was_enabled {
-                // Not in any island yet; the next step registers it awake.
+                body.set_enabled(true);
                 body.wake_up(true);
-            } else if body.is_sleeping() {
-                // Through the island manager: waking the body alone would leave an awake body in
-                // a sleeping island.
-                self.physics.wake_up(handle, false);
-            }
-            let body = &mut self.physics.bodies[handle];
-            let rotation = if id < MAX_PLAYERS {
                 Rotation::IDENTITY
             } else {
                 quant::unpack_rotation(q.rot)
@@ -342,6 +357,18 @@ impl World {
             body.set_linvel(quant::unpack_vector(q.lin, quant::LIN_SCALE), false);
             body.set_angvel(quant::unpack_vector(q.ang, quant::ANG_SCALE), false);
         }
+        world
+    }
+
+    /// A hash of everything that decides the world's future: the bodies, who is playing, and the
+    /// controls held. Two peers with the same number at the same tick are in sync.
+    pub fn sync_hash(&self) -> u32 {
+        let mut hash = self.state_hash() ^ ((self.active as u64) << 16 | self.grounded as u64);
+        for input in &self.inputs {
+            let bits = (input.move_x as u8 as u64) << 16 | (input.move_z as u8 as u64) << 8 | input.buttons as u64;
+            hash = (hash ^ bits).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        (hash ^ (hash >> 32)) as u32
     }
 
     /// FNV-1a over the exact bits of every body's state: equal on two machines only if they
@@ -476,29 +503,70 @@ mod tests {
     }
 
     #[test]
-    fn a_world_set_to_a_captured_state_tracks_the_original() {
-        // What a client does on a rewind: take the server's quantised state and simulate on. Over
-        // the ten ticks or so a rewind replays, the copy must stay within the comparison
-        // tolerance, or every correction would cause the next. (Over seconds the two do part:
-        // a millimetre decides whether a player clips the edge of a crate.)
+    fn worlds_built_from_one_snapshot_are_identical_and_close_to_the_original() {
         for start in [100, 300, 500, 700, 900] {
             let mut original = run(start);
-            let mut copy = World::new();
-            copy.apply(&original.capture());
-            for tick in start..start + 10 {
-                for world in [&mut original, &mut copy] {
+            let state = original.capture();
+            let mut first = World::from_state(&state);
+            let mut second = World::from_state(&state);
+            for tick in start..start + 300 {
+                for world in [&mut original, &mut first, &mut second] {
                     world.set_input(0, scripted_input(tick, 0));
                     world.set_input(5, scripted_input(tick, 5));
                     world.step();
                 }
-            }
-            for id in (0..original.bodies().len()).filter(|id| *id >= MAX_PLAYERS || original.is_active(*id)) {
-                let gap = original.pose(id).0.distance(copy.pose(id).0);
-                assert!(
-                    gap < 0.015,
-                    "from tick {start}, body {id} is {gap} m off after ten ticks"
+                assert_eq!(
+                    first.sync_hash(),
+                    second.sync_hash(),
+                    "from tick {start}, diverged at {tick}"
                 );
+                // The rebuilt world replaces the running one on every peer; nothing may visibly
+                // jump when it does. (Over seconds the two part ways: a millimetre decides
+                // whether a player clips the edge of a crate.)
+                if tick == start + 10 {
+                    for id in (0..original.bodies().len()).filter(|id| *id >= MAX_PLAYERS || original.is_active(*id)) {
+                        let gap = original.pose(id).0.distance(first.pose(id).0);
+                        assert!(
+                            gap < 0.015,
+                            "from tick {start}, body {id} is {gap} m off after ten ticks"
+                        );
+                    }
+                }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod clone_tests {
+    use super::*;
+
+    #[test]
+    fn a_clone_steps_exactly_like_the_original() {
+        let script = |tick: u32, slot: u32| {
+            let phase = (tick / 37 + slot) % 4;
+            let (move_x, move_z) = [(0, -127), (127, -60), (-127, 0), (40, 127)][phase as usize];
+            Input {
+                move_x,
+                move_z,
+                buttons: if tick % 45 < 3 { BUTTON_JUMP } else { 0 },
+            }
+        };
+        let mut original = World::new();
+        original.set_player_active(0, true);
+        original.set_player_active(5, true);
+        let mut copy = original.clone();
+        for tick in 0..1500 {
+            // Re-clone at awkward moments: mid-air, mid-collision, with bodies asleep.
+            if tick % 97 == 50 {
+                copy = original.clone();
+            }
+            for world in [&mut original, &mut copy] {
+                world.set_input(0, script(tick, 0));
+                world.set_input(5, script(tick, 5));
+                world.step();
+            }
+            assert_eq!(original.state_hash(), copy.state_hash(), "diverged at tick {tick}");
         }
     }
 }

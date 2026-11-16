@@ -38,6 +38,7 @@ is a single static binary in an empty base image, about 4 MB.
 | `--max-players <n>` | 16 | Player slots, 1 to 16. |
 | `--cert <file>` `--key <file>` | | TLS certificate chain and private key for WebTransport, PEM. |
 | `--host <name>` | | Extra name or address for the self-signed certificate. Repeatable. |
+| `--keyframe-interval <seconds>` | 0 | Send every client a snapshot of the whole world this often, on top of the ones sent when needed. 0 for only when needed. |
 | `--selftest <ticks>` | | Print the determinism hash for that many ticks and exit. |
 
 ### Browsers and certificates
@@ -70,26 +71,38 @@ The container runs as user 65534, which must be able to read those files.
   only exact floating-point operations, so the same state and inputs give bit-identical results on
   all three. `lsk-server --selftest 600` and the hash on the demo's HUD show the same number when
   they do.
-- **Fixed ticks.** 60 simulation steps a second. A client stamps each input with the tick it is
-  for and sends its last three inputs in every packet, so a lost packet costs nothing.
-- **Prediction.** The client simulates a few ticks ahead of the server, far enough that its inputs
-  arrive just before the server needs them. Each snapshot reports how early they came, and the
-  client nudges its clock to hold that at two ticks.
-- **Reconciliation.** The server sends a snapshot 20 times a second. The client compares it with
-  what it predicted for that tick. Alone on the server they always agree. When another player did
-  something unforeseen they differ, and the client rewinds to the snapshot, replays its own inputs
-  since, and blends the visible difference out over a few frames.
-- **Small snapshots.** State is quantised (positions to a millimetre, rotations to 32 bits) and
-  sent as a delta against the last snapshot the client acknowledged, so bodies at rest cost
-  nothing. Measured in the tests: about 1.6 kB/s down and 1.1 kB/s up per client with two players
-  knocking crates about, under 0.5 kB/s down at rest.
+- **Inputs travel, positions do not.** The server tells its clients what happened: at this tick
+  this player's controls changed to that. Every client applies those events to its own copy of
+  the simulation and gets the server's world exactly. How many crates are flying makes no
+  difference to the bandwidth.
+- **The server is the truth and never rewinds.** An input that arrives late takes effect at the
+  tick the server is on, and that is the tick everyone is told.
+- **Prediction.** A client draws a second copy of the world that runs a few ticks ahead of the
+  server and applies its own input at once. Each server packet reports how early the client's
+  updates arrive, and the client nudges its clock to hold that at two ticks.
+- **Replay.** When the server's account reaches a tick, the client compares it with what it had
+  predicted there, by hash. Alone on the server they always match. When another player did
+  something unforeseen, or news of an earlier tick arrives late, the client copies the server's
+  world afresh and simulates the ticks since again with its own inputs, blending the visible
+  difference out over a few frames.
+- **Snapshots when needed.** A *keyframe* is the whole world in about a kilobyte. The server
+  takes one when a player joins, rebuilds its own world from it, and has every client do the same,
+  so all of them continue from identical state. Clients report a hash of their world once a
+  second; if one is ever wrong the server takes a new keyframe. `--keyframe-interval` adds them on
+  a schedule as well.
+- **Nothing is retransmitted on a timer.** Each side says in every packet how far it has got, and
+  the other repeats everything after that point until the number moves. Lost, duplicated and
+  reordered datagrams cost a little delay and nothing else.
+- **Quiet when nothing happens.** A client sends when its input changes; otherwise both sides
+  send four small packets a second. Measured in the tests, per client: about 50 B/s each way at
+  rest, about 150 B/s each way with two players knocking crates about.
 - **Two transports, one protocol.** The same datagrams travel over plain UDP and over WebTransport
   datagrams. A UDP client has to echo a token before it gets a slot, so a forged source address
   can neither occupy one nor make the server send more than it received.
 
 The message layouts are documented at the top of `net/src/protocol.rs`. Bump `VERSION` there on
 any change to the messages, the arena (`scene.rs`) or the simulation rules (`world.rs`): a client
-on another version is turned away instead of fighting the server over every snapshot.
+on another version is turned away instead of being resynchronised for ever.
 
 ## Changing the game
 

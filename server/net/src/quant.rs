@@ -28,29 +28,6 @@ impl QBody {
     pub fn is_moving(&self) -> bool {
         self.lin != [0; 3] || self.ang != [0; 3]
     }
-
-    /// True when this predicted state matches the server's within what quantisation and a
-    /// different solver history can explain. Anything further apart is a misprediction.
-    ///
-    /// A body the server has put to sleep only has to be in the same place and nearly still:
-    /// ours may still be settling the last millimetre, and rewinding it for that would only make
-    /// it settle again.
-    pub fn agrees_with(&self, server: &QBody) -> bool {
-        const POS_TOLERANCE: i32 = 16; // 1.6 cm
-        const LIN_TOLERANCE: i32 = 40; // 0.16 m/s
-        const ANG_TOLERANCE: i32 = 160; // 0.16 rad/s
-        const ROT_MIN_DOT: f32 = 0.9998; // about 2 degrees
-        const SETTLING: i32 = 4;
-        let within = |a: &[i16; 3], b: &[i16; 3], tolerance: i32| {
-            a.iter().zip(b).all(|(a, b)| (*a as i32 - *b as i32).abs() <= tolerance)
-        };
-        let slack = if server.flags & FLAG_SLEEPING != 0 { SETTLING } else { 1 };
-        within(&self.pos, &server.pos, POS_TOLERANCE)
-            && within(&self.lin, &server.lin, LIN_TOLERANCE * slack)
-            && within(&self.ang, &server.ang, ANG_TOLERANCE * slack)
-            && (self.rot == server.rot
-                || unpack_rotation(self.rot).dot(unpack_rotation(server.rot)).abs() >= ROT_MIN_DOT)
-    }
 }
 
 fn quantise(value: f32, scale: f32) -> i16 {

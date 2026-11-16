@@ -1,31 +1,46 @@
-//! The client end, without any I/O: prediction, reconciliation and the pose to draw.
+//! The client end, without any I/O: following the server, predicting ahead of it, and the pose
+//! to draw.
 //!
-//! The client runs the same [`World`] as the server, a few ticks ahead of it, so its own input
-//! takes effect at once. Every snapshot is compared with what the client had predicted for that
-//! tick. Because the simulation is deterministic the two normally agree and nothing happens; when
-//! they do not (another player did something unforeseen), the client rewinds to the snapshot and
-//! replays its inputs since.
+//! The client keeps two copies of the simulation:
+//!
+//! - The **confirmed** world only ever applies what the server said happened, at the ticks the
+//!   server said. It is the server's world exactly, a little in the past.
+//! - The **predicted** world is what is drawn. It runs a few ticks ahead of the server, applying
+//!   the local player's input at once and assuming everyone else carries on as they were.
+//!
+//! Each time the confirmed world advances, it is compared with what the predicted world held at
+//! that tick. They normally match bit for bit and nothing happens. When they do not (another
+//! player did something, or one of our inputs reached the server late), the predicted world is
+//! thrown away, copied afresh from the confirmed one, and the ticks since are replayed with our
+//! inputs. The same thing happens whenever news of an earlier tick arrives late or out of order:
+//! the confirmed world moves forward from where it was, and the prediction is rebuilt on top.
 
-use crate::protocol::{self, INPUT_REDUNDANCY, Reader};
+use crate::protocol::{self, Event, NO_WORLD, Reader, Update};
+use crate::server::{HASH_INTERVAL, LEAD_UNKNOWN};
 use crate::world::{Input, World, WorldState};
 use crate::{MAX_PLAYERS, TICK_DT};
 use rapier3d::prelude::{Rotation, Vector};
 use std::collections::VecDeque;
 
-/// Ticks of inputs and predicted states kept: how far back a snapshot can rewind (2 s).
+/// Ticks of inputs and predicted hashes kept: how far ahead of the confirmed world the
+/// prediction may run before it is simply restarted (2 s).
 const WINDOW: usize = 128;
-/// Server snapshots kept as delta baselines. Matches the server's history.
-const RECEIVED: usize = 32;
 /// How many ticks ahead of the server our newest input should arrive: the jitter buffer.
 const TARGET_LEAD: i32 = 2;
 const HELLO_INTERVAL: f32 = 0.25;
 const TIMEOUT: f32 = 5.0;
 /// Never simulate more than this much time in one update, however long the frame took.
 const MAX_CATCH_UP: f32 = 0.25;
+/// With nothing to say, the server still hears from us this often (in ticks).
+const KEEPALIVE_TICKS: u32 = 15;
+/// An input change the server has not confirmed is repeated this often (in ticks).
+const RESEND_TICKS: u32 = 3;
 /// A correction is blended out by this factor per tick (half gone in about four ticks).
 const OFFSET_DECAY: f32 = 0.85;
 /// A correction larger than this is shown at once: the body really is somewhere else.
 const MAX_OFFSET: f32 = 2.0;
+/// Packets we could not use in a row before asking the server for a keyframe.
+const GAPS_BEFORE_ASKING: u32 = 20;
 
 /// The numbers are part of the plugin's C interface.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -44,18 +59,22 @@ pub enum ClientState {
 
 #[derive(Clone, Copy, Default, Debug)]
 pub struct ClientStats {
-    /// Ticks simulated, replays not counted.
+    /// The predicted world's tick.
     pub tick: u32,
-    pub last_snapshot_tick: u32,
-    /// Snapshots that disagreed with the prediction and caused a rewind.
+    /// The confirmed world's tick: how far the server's account has been followed.
+    pub confirmed_tick: u32,
+    /// Event packets received.
+    pub packets: u32,
+    /// Whole-world snapshots received.
+    pub keyframes: u32,
+    /// Times the prediction turned out wrong and was rebuilt.
     pub corrections: u32,
-    /// Ticks re-simulated by those rewinds.
+    /// Ticks re-simulated by those rebuilds.
     pub replayed_ticks: u32,
-    /// The server's latest report of how early our inputs arrive, in ticks.
+    /// The server's latest report of how early our updates arrive, in ticks.
     pub lead: i32,
-    /// Round trip estimate in milliseconds, from how far ahead of the snapshots we run.
+    /// Round trip estimate in milliseconds, from how far ahead of the confirmed world we run.
     pub round_trip_ms: f32,
-    pub snapshots: u32,
 }
 
 /// A body's pose for drawing: interpolated between ticks, with corrections blended in.
@@ -72,23 +91,33 @@ pub struct ClientCore {
     hello_timer: f32,
     silence: f32,
     slot: usize,
-    world: World,
+    /// The server's world as far as we have been told. None until the first keyframe.
+    confirmed: Option<World>,
+    predicted: World,
+    /// False until the prediction has been started from a confirmed world.
+    synced: bool,
     accumulator: f32,
     time_scale: f32,
-    /// False until the first snapshot has told us what tick it is.
-    synced: bool,
     /// Ticks to hold still, when we got too far ahead of the server.
     stall: u32,
     /// Ticks until the next lead report is acted on by jumping; reports already in flight
     /// describe the time before the last jump.
     lead_cooldown: u32,
     current_input: Input,
+    /// Our input for each recent tick, to replay.
     inputs: Vec<(u32, Input)>,
-    /// Our predicted state for each recent tick.
-    predicted: Vec<Option<WorldState>>,
-    received: VecDeque<WorldState>,
+    /// The predicted world's hash at each recent tick, to compare the confirmed world against.
+    hashes: Vec<(u32, u32)>,
+    /// Input changes the server has not confirmed receiving, oldest first.
+    changes: VecDeque<(u32, Input)>,
+    last_sent_input: Input,
+    ticks_since_send: u32,
+    /// The server sent something worth confirming at once.
+    ack_due: bool,
+    hash_report: Option<(u32, u32)>,
+    unusable_packets: u32,
+    wants_keyframe: bool,
     blank: WorldState,
-    last_snapshot: Option<u32>,
     previous: Vec<(Vector, Rotation)>,
     offsets: Vec<Vector>,
     outgoing: VecDeque<Vec<u8>>,
@@ -115,17 +144,23 @@ impl ClientCore {
             blank: world.capture(),
             previous: (0..count).map(|id| world.pose(id)).collect(),
             offsets: vec![Vector::ZERO; count],
-            world,
+            confirmed: None,
+            predicted: world,
+            synced: false,
             accumulator: 0.0,
             time_scale: 1.0,
-            synced: false,
             stall: 0,
             lead_cooldown: 0,
             current_input: Input::default(),
             inputs: vec![(u32::MAX, Input::default()); WINDOW],
-            predicted: vec![None; WINDOW],
-            received: VecDeque::with_capacity(RECEIVED),
-            last_snapshot: None,
+            hashes: vec![(u32::MAX, 0); WINDOW],
+            changes: VecDeque::new(),
+            last_sent_input: Input::default(),
+            ticks_since_send: 0,
+            ack_due: false,
+            hash_report: None,
+            unusable_packets: 0,
+            wants_keyframe: false,
             outgoing: VecDeque::new(),
             stats: ClientStats::default(),
         }
@@ -140,8 +175,20 @@ impl ClientCore {
         self.slot
     }
 
+    /// The world as drawn: the prediction.
     pub fn world(&self) -> &World {
-        &self.world
+        &self.predicted
+    }
+
+    /// For tests of what happens when a client's world goes wrong.
+    #[doc(hidden)]
+    pub fn confirmed_world_mut(&mut self) -> Option<&mut World> {
+        self.confirmed.as_mut()
+    }
+
+    /// The server's world as far as it is known here.
+    pub fn confirmed_world(&self) -> Option<&World> {
+        self.confirmed.as_ref()
     }
 
     pub fn stats(&self) -> ClientStats {
@@ -208,6 +255,12 @@ impl ClientCore {
                     return 0;
                 }
                 if !self.synced {
+                    // No world yet. Keep saying so, which also keeps the server from timing us out.
+                    self.hello_timer += dt;
+                    if self.hello_timer >= HELLO_INTERVAL {
+                        self.hello_timer = 0.0;
+                        self.send_update();
+                    }
                     return 0;
                 }
                 self.accumulator = (self.accumulator + dt * self.time_scale).min(MAX_CATCH_UP);
@@ -216,10 +269,12 @@ impl ClientCore {
                     self.accumulator -= TICK_DT;
                     if self.stall > 0 {
                         self.stall -= 1;
-                        continue;
+                        self.ticks_since_send += 1;
+                    } else {
+                        self.predict_tick();
+                        ticks += 1;
                     }
-                    self.predict_tick();
-                    ticks += 1;
+                    self.send_if_due();
                 }
                 ticks
             }
@@ -227,44 +282,59 @@ impl ClientCore {
         }
     }
 
-    /// Simulates one new tick with the current input and tells the server about it.
+    /// Simulates one new tick with the current input.
     fn predict_tick(&mut self) {
-        let tick = self.world.tick();
+        let tick = self.predicted.tick();
         self.inputs[tick as usize % WINDOW] = (tick, self.current_input);
+        if self.current_input != self.last_sent_input {
+            self.last_sent_input = self.current_input;
+            self.changes.push_back((tick, self.current_input));
+            // The sooner the server has it, the less likely it applies it late.
+            self.ack_due = true;
+        }
         self.step_recorded(self.current_input);
         for offset in &mut self.offsets {
             *offset *= OFFSET_DECAY;
         }
         self.lead_cooldown = self.lead_cooldown.saturating_sub(1);
-        self.stats.tick = self.world.tick();
-
-        let mut recent = [Input::default(); INPUT_REDUNDANCY];
-        let mut count = 0;
-        for age in 0..INPUT_REDUNDANCY as u32 {
-            let Some(label) = tick.checked_sub(age) else {
-                break;
-            };
-            let (stored, input) = self.inputs[label as usize % WINDOW];
-            if stored != label {
-                break;
-            }
-            recent[count] = input;
-            count += 1;
-        }
-        let mut packet = Vec::with_capacity(10 + 3 * count);
-        protocol::encode_input(&mut packet, self.last_snapshot.unwrap_or(0), tick, &recent[..count]);
-        self.outgoing.push_back(packet);
+        self.ticks_since_send += 1;
+        self.stats.tick = self.predicted.tick();
     }
 
-    /// Steps the world with our input and remembers the result as the prediction for that tick.
+    /// Steps the prediction with our input and remembers its hash for that tick.
     fn step_recorded(&mut self, input: Input) {
         for (id, pose) in self.previous.iter_mut().enumerate() {
-            *pose = self.world.pose(id);
+            *pose = self.predicted.pose(id);
         }
-        self.world.set_input(self.slot, input);
-        self.world.step();
-        let tick = self.world.tick();
-        self.predicted[tick as usize % WINDOW] = Some(self.world.capture());
+        self.predicted.set_input(self.slot, input);
+        self.predicted.step();
+        let tick = self.predicted.tick();
+        self.hashes[tick as usize % WINDOW] = (tick, self.predicted.sync_hash());
+    }
+
+    /// Talks to the server only when there is something to say: a new input, an input it has not
+    /// confirmed, events of its own to confirm, or a long enough silence.
+    fn send_if_due(&mut self) {
+        let resend = !self.changes.is_empty() && self.ticks_since_send >= RESEND_TICKS;
+        if self.ack_due || resend || self.ticks_since_send >= KEEPALIVE_TICKS {
+            self.send_update();
+        }
+    }
+
+    fn send_update(&mut self) {
+        let update = Update {
+            // The newest tick an input was simulated for.
+            now: self.predicted.tick().saturating_sub(1),
+            ack: self.confirmed.as_ref().map_or(NO_WORLD, |world| world.tick()),
+            hash: self.hash_report.take(),
+            wants_keyframe: std::mem::take(&mut self.wants_keyframe),
+            changes: self.changes.iter().copied().collect(),
+        };
+        let mut packet = Vec::new();
+        protocol::encode_update(&mut packet, &update);
+        self.outgoing.push_back(packet);
+        self.ticks_since_send = 0;
+        self.ack_due = false;
     }
 
     /// Handles one datagram from the server.
@@ -287,9 +357,7 @@ impl ClientCore {
                 if reader.u32() != Some(self.nonce) {
                     return;
                 }
-                let (Some(slot), Some(rate), Some(_interval), Some(_tick)) =
-                    (reader.u8(), reader.u8(), reader.u8(), reader.u32())
-                else {
+                let (Some(slot), Some(rate)) = (reader.u8(), reader.u8()) else {
                     return;
                 };
                 if slot as usize >= MAX_PLAYERS || rate as u32 != crate::TICK_HZ {
@@ -299,6 +367,8 @@ impl ClientCore {
                 self.slot = slot as usize;
                 self.state = ClientState::Connected;
                 self.silence = 0.0;
+                // Ask for the world at once.
+                self.hello_timer = HELLO_INTERVAL;
             }
             (protocol::DENIED, ClientState::Connecting) => {
                 if reader.u32() == Some(self.nonce) {
@@ -308,122 +378,150 @@ impl ClientCore {
                     };
                 }
             }
-            (protocol::SNAPSHOT, ClientState::Connected) => self.receive_snapshot(&mut reader),
+            (protocol::EVENTS, ClientState::Connected) => {
+                if let Some(events) = protocol::decode_events(&mut reader, &self.blank) {
+                    self.receive_events(events);
+                }
+            }
             _ => {}
         }
     }
 
-    fn receive_snapshot(&mut self, reader: &mut Reader) {
-        let Some(header) = protocol::decode_snapshot_header(reader) else {
-            return;
-        };
-        if self.last_snapshot.is_some_and(|last| header.tick <= last) {
-            return; // Out of order or a duplicate.
-        }
-        let baseline = match header.baseline {
-            Some(tick) => match self.received.iter().find(|s| s.tick == tick) {
-                Some(baseline) => baseline,
-                // We no longer hold what this is a delta against. Our next input still acks what
-                // we do hold, and the server falls back to a full snapshot when that is too old.
-                None => return,
-            },
-            None => &self.blank,
-        };
-        let Some(snapshot) = protocol::decode_snapshot_body(reader, &header, baseline) else {
-            return;
-        };
-
+    fn receive_events(&mut self, message: protocol::Events) {
         self.silence = 0.0;
-        self.last_snapshot = Some(snapshot.tick);
-        self.stats.snapshots += 1;
-        self.stats.last_snapshot_tick = snapshot.tick;
-        self.stats.lead = header.lead as i32;
-        if self.received.len() == RECEIVED {
-            self.received.pop_front();
+        self.stats.packets += 1;
+        while self.changes.front().is_some_and(|(tick, _)| *tick <= message.input_ack) {
+            self.changes.pop_front();
         }
-        self.received.push_back(snapshot);
-        let snapshot = self.received.back().expect("just pushed").clone();
 
-        let now = self.world.tick();
+        let mut events = message.events.into_iter().peekable();
+        // A keyframe at the start of a packet we are not past yet replaces whatever we have: this
+        // is how we get our first world, and how the server puts us back on its own.
+        let behind = self.confirmed.as_ref().is_none_or(|world| world.tick() <= message.from);
+        if behind
+            && let Some((_, Event::Keyframe(state))) =
+                events.next_if(|(tick, event)| *tick == message.from && matches!(event, Event::Keyframe(_)))
+        {
+            self.confirmed = Some(World::from_state(&state));
+            self.stats.keyframes += 1;
+        }
+        let Some(world) = self.confirmed.as_mut() else {
+            return; // Still waiting for a keyframe.
+        };
+        if message.to <= world.tick() {
+            return; // Old news: a duplicate, or a packet overtaken by a later one.
+        }
+        if message.from > world.tick() {
+            // It starts after where we are, so we cannot tell what happened in between. The
+            // server repeats from what we acknowledge, so this should sort itself out.
+            self.unusable_packets += 1;
+            if self.unusable_packets >= GAPS_BEFORE_ASKING {
+                self.unusable_packets = 0;
+                self.wants_keyframe = true;
+                self.ack_due = true;
+            }
+            return;
+        }
+        self.unusable_packets = 0;
 
-        if !self.synced || snapshot.tick > now || now - snapshot.tick >= WINDOW as u32 {
-            self.resynchronise(&snapshot);
+        // Events from before where we are have been applied already.
+        let start = world.tick();
+        while events.next_if(|(tick, _)| *tick < start).is_some() {}
+
+        // Follow the server: its events at its ticks, nothing else.
+        let mut had_events = false;
+        while world.tick() < message.to {
+            let tick = world.tick();
+            while let Some((_, event)) = events.next_if(|(event_tick, _)| *event_tick == tick) {
+                had_events = true;
+                match event {
+                    Event::Input(slot, input) => world.set_input(slot as usize, input),
+                    Event::Leave(slot) => world.set_player_active(slot as usize, false),
+                    Event::Keyframe(state) => {
+                        *world = World::from_state(&state);
+                        self.stats.keyframes += 1;
+                    }
+                }
+            }
+            world.step();
+            if world.tick().is_multiple_of(HASH_INTERVAL) {
+                self.hash_report = Some((world.tick(), world.sync_hash()));
+            }
+        }
+        // Let the server stop repeating what we now have.
+        self.ack_due |= had_events;
+        self.stats.confirmed_tick = world.tick();
+        self.reconcile(message.lead);
+    }
+
+    /// Brings the prediction in line with a confirmed world that has just moved forward.
+    fn reconcile(&mut self, lead: i8) {
+        let Some(confirmed) = self.confirmed.as_ref() else {
+            return;
+        };
+        let base = confirmed.tick();
+        let now = self.predicted.tick();
+        if !self.synced || base > now || now - base >= WINDOW as u32 {
+            self.resynchronise();
             return;
         }
 
-        self.stats.round_trip_ms = ((now - snapshot.tick) as i32 - header.lead as i32).max(0) as f32 * TICK_DT * 1000.0;
-        self.steer_clock(header.lead as i32);
-        // Steering may have simulated ahead.
-        let now = self.world.tick();
+        if lead != LEAD_UNKNOWN {
+            self.stats.lead = lead as i32;
+            self.stats.round_trip_ms = ((now - base) as i32 - lead as i32).max(0) as f32 * TICK_DT * 1000.0;
+        }
+        let (tick, hash) = self.hashes[base as usize % WINDOW];
+        if tick != base || hash != confirmed.sync_hash() {
+            // The prediction was wrong at this tick. Start again from the truth and replay our
+            // inputs since.
+            let before: Vec<Vector> = (0..self.offsets.len())
+                .map(|id| self.predicted.pose(id).0 + self.offsets[id])
+                .collect();
+            self.predicted = confirmed.clone();
+            for tick in base..now {
+                let (label, stored) = self.inputs[tick as usize % WINDOW];
+                self.step_recorded(if label == tick { stored } else { self.current_input });
+            }
+            self.stats.corrections += 1;
+            self.stats.replayed_ticks += now - base;
+            // Keep drawing each body where it was and let the difference fade, instead of popping.
+            for (id, offset) in self.offsets.iter_mut().enumerate() {
+                let jump = before[id] - self.predicted.pose(id).0;
+                *offset = if jump.length() <= MAX_OFFSET {
+                    jump
+                } else {
+                    Vector::ZERO
+                };
+            }
+        }
+        if lead != LEAD_UNKNOWN {
+            self.steer_clock(lead as i32);
+        }
+    }
 
-        let agrees = self.predicted[snapshot.tick as usize % WINDOW]
-            .as_ref()
-            .is_some_and(|predicted| self.agrees(predicted, &snapshot));
-        if agrees {
+    /// Starts the prediction from the confirmed world: on the first keyframe, and whenever the
+    /// two are too far apart in time to replay.
+    fn resynchronise(&mut self) {
+        let Some(confirmed) = self.confirmed.as_ref() else {
             return;
-        }
-
-        // Rewind to the server's state and replay our inputs since.
-        let before: Vec<Vector> = (0..self.offsets.len())
-            .map(|id| self.world.pose(id).0 + self.offsets[id])
-            .collect();
-        self.world.apply(&snapshot);
-        for tick in snapshot.tick..now {
-            let (label, stored) = self.inputs[tick as usize % WINDOW];
-            let input = if label == tick { stored } else { self.current_input };
-            self.step_recorded(input);
-        }
-        self.stats.corrections += 1;
-        self.stats.replayed_ticks += now - snapshot.tick;
-        // Keep drawing each body where it was and let the difference fade, instead of popping.
-        for (id, offset) in self.offsets.iter_mut().enumerate() {
-            let jump = before[id] - self.world.pose(id).0;
-            *offset = if jump.length() <= MAX_OFFSET {
-                jump
-            } else {
-                Vector::ZERO
-            };
-        }
-    }
-
-    /// Whether the state we predicted for a tick matches the server's for the same tick.
-    fn agrees(&self, predicted: &WorldState, snapshot: &WorldState) -> bool {
-        if predicted.active != snapshot.active || predicted.grounded != snapshot.grounded {
-            return false;
-        }
-        for id in 0..snapshot.bodies.len() {
-            if id < MAX_PLAYERS {
-                if snapshot.active & (1 << id) == 0 {
-                    continue;
-                }
-                // Another player's input is the one thing we cannot predict. If it changed, what
-                // we simulated after this tick is wrong even though this tick still matches.
-                if id != self.slot && predicted.inputs[id] != snapshot.inputs[id] {
-                    return false;
-                }
-            }
-            if !predicted.bodies[id].agrees_with(&snapshot.bodies[id]) {
-                return false;
-            }
-        }
-        true
-    }
-
-    /// Jumps to the server's time: on the first snapshot, and after a stall too long to replay.
-    fn resynchronise(&mut self, snapshot: &WorldState) {
-        self.world.apply(snapshot);
-        self.predicted.iter_mut().for_each(|p| *p = None);
+        };
+        self.predicted = confirmed.clone();
         self.synced = true;
         self.stall = 0;
         self.accumulator = 0.0;
         self.time_scale = 1.0;
+        self.changes.clear();
+        // The server holds our input as the confirmed world has it; anything else is a change.
+        self.last_sent_input = confirmed.input(self.slot);
+        self.hashes.iter_mut().for_each(|entry| *entry = (u32::MAX, 0));
         // Start a little ahead. The server's lead reports pull us the rest of the way, which
         // depends on the round trip we do not know yet.
         self.advance(TARGET_LEAD as u32 + 2);
         for (id, pose) in self.previous.iter_mut().enumerate() {
-            *pose = self.world.pose(id);
+            *pose = self.predicted.pose(id);
         }
         self.offsets.iter_mut().for_each(|o| *o = Vector::ZERO);
+        self.ack_due = true;
     }
 
     /// Simulates `ticks` extra ticks right now, to get further ahead of the server.
@@ -432,6 +530,7 @@ impl ClientCore {
             self.predict_tick();
         }
         self.lead_cooldown = 30;
+        self.ack_due = true;
     }
 
     /// Keeps our inputs arriving [`TARGET_LEAD`] ticks before the server needs them: small errors
@@ -454,7 +553,7 @@ impl ClientCore {
     pub fn view_pose(&self, id: usize) -> ViewPose {
         let alpha = (self.accumulator / TICK_DT).clamp(0.0, 1.0);
         let (from_position, from_rotation) = self.previous[id];
-        let (to_position, to_rotation) = self.world.pose(id);
+        let (to_position, to_rotation) = self.predicted.pose(id);
         ViewPose {
             position: from_position.lerp(to_position, alpha) + self.offsets[id],
             rotation: from_rotation.slerp(to_rotation, alpha),

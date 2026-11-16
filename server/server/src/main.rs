@@ -28,6 +28,9 @@ Options:
   --cert <file>         TLS certificate chain for WebTransport, PEM
   --key <file>          Its private key, PEM
   --host <name>         Extra name or address for the self-signed certificate (repeatable)
+  --keyframe-interval <seconds>
+                        Send every client a snapshot of the whole world this often, on top
+                        of the ones sent when needed (default 0: only when needed)
   --selftest <ticks>    Run the scripted determinism check and print its hash, then exit
   --help                Show this text
 
@@ -43,6 +46,7 @@ struct Options {
     key: Option<String>,
     hosts: Vec<String>,
     selftest: Option<u32>,
+    keyframe_interval: u32,
 }
 
 fn parse_options() -> Result<Option<Options>, String> {
@@ -54,6 +58,7 @@ fn parse_options() -> Result<Option<Options>, String> {
         key: None,
         hosts: vec!["localhost".into(), "127.0.0.1".into(), "::1".into()],
         selftest: None,
+        keyframe_interval: 0,
     };
     let mut args = std::env::args().skip(1);
     while let Some(name) = args.next() {
@@ -79,6 +84,7 @@ fn parse_options() -> Result<Option<Options>, String> {
             "--key" => options.key = Some(value),
             "--host" => options.hosts.push(value),
             "--selftest" => options.selftest = Some(number()? as u32),
+            "--keyframe-interval" => options.keyframe_interval = number()? as u32,
             _ => return Err(format!("unknown option {name}")),
         }
     }
@@ -179,6 +185,8 @@ async fn run(options: Options) -> Result<(), String> {
     }
 
     let mut server = ServerCore::<Peer>::new(options.max_players);
+    server.set_keyframe_interval(options.keyframe_interval * TICK_HZ);
+    let mut desyncs = 0;
     let mut sessions: HashMap<u64, Connection> = HashMap::new();
     let mut players = 0;
     let mut ticker = tokio::time::interval(Duration::from_secs_f64(1.0 / TICK_HZ as f64));
@@ -239,6 +247,15 @@ async fn run(options: Options) -> Result<(), String> {
             }
             println!("Players: {now}");
             players = now;
+        }
+        let stats = server.stats();
+        if stats.desyncs != desyncs {
+            // Should never happen: the clients run this same code. Worth knowing when it does.
+            println!(
+                "A client's world differed from ours; keyframe sent ({} so far)",
+                stats.desyncs
+            );
+            desyncs = stats.desyncs;
         }
     }
 }

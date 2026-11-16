@@ -16,11 +16,12 @@ pub mod world;
 pub const TICK_HZ: u32 = 60;
 /// Seconds per simulation step.
 pub const TICK_DT: f32 = 1.0 / TICK_HZ as f32;
-/// The server sends a snapshot every this many ticks (20 Hz).
-pub const SNAPSHOT_INTERVAL: u32 = 3;
+/// The server reports events at most every this many ticks (20 times a second), so a busy moment
+/// costs a handful of packets rather than one per tick.
+pub const REPORT_INTERVAL: u32 = 3;
 /// Player slots. The world always holds this many player bodies and enables the ones in use, so
 /// its structure never depends on who joined when.
 pub const MAX_PLAYERS: usize = 16;
 /// Largest datagram either end sends. Below the 1200-byte QUIC minimum MTU less its overhead, so
-/// a snapshot fits one WebTransport datagram as well as one UDP packet.
+/// a keyframe fits one WebTransport datagram as well as one UDP packet.
 pub const MAX_DATAGRAM: usize = 1100;

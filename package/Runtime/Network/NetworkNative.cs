@@ -46,15 +46,22 @@ namespace Lotec.StarterKit {
     /// <summary>Counters from the client's netcode. The layout matches <c>LskStats</c>.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct NetworkStats {
-        /// <summary>The client's simulation tick; it runs a little ahead of the server.</summary>
+        /// <summary>The tick of the world that is drawn: the prediction, a little ahead of the server.</summary>
         public uint Tick;
-        public uint LastSnapshotTick;
-        public uint Snapshots;
-        /// <summary>Snapshots that disagreed with the prediction and caused a rewind.</summary>
+        /// <summary>How far the server's account of events has been followed.</summary>
+        public uint ConfirmedTick;
+        /// <summary>Event packets received.</summary>
+        public uint Packets;
+        /// <summary>
+        /// Snapshots of the whole world received: one on joining, and one whenever somebody else
+        /// joins or the server puts everyone back on its own state.
+        /// </summary>
+        public uint Keyframes;
+        /// <summary>Times the prediction turned out wrong and was rebuilt from the server's account.</summary>
         public uint Corrections;
-        /// <summary>Ticks simulated again by those rewinds.</summary>
+        /// <summary>Ticks simulated again by those rebuilds.</summary>
         public uint ReplayedTicks;
-        /// <summary>How many ticks early the server last received our input.</summary>
+        /// <summary>How many ticks early the server last heard from us.</summary>
         public int Lead;
         public float RoundTripMs;
     }
@@ -71,7 +78,7 @@ namespace Lotec.StarterKit {
 #endif
 
         /// <summary>What <see cref="lsk_abi_version"/> must return for this C# code.</summary>
-        public const uint AbiVersion = 1;
+        public const uint AbiVersion = 2;
 
         [DllImport(Library)] public static extern uint lsk_abi_version();
         [DllImport(Library)] public static extern uint lsk_tick_rate();
