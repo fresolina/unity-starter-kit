@@ -38,7 +38,7 @@ is a single static binary in an empty base image, about 4 MB.
 | `--max-players <n>` | 16 | Player slots, 1 to 16. |
 | `--cert <file>` `--key <file>` | | TLS certificate chain and private key for WebTransport, PEM. |
 | `--host <name>` | | Extra name or address for the self-signed certificate. Repeatable. |
-| `--keyframe-interval <seconds>` | 0 | Send every client a snapshot of the whole world this often, on top of the ones sent when needed. 0 for only when needed. |
+| `--keyframe-interval <seconds>` | 0 | Put the server and every client on one common snapshot of the world this often. 0 for never; nothing in normal play needs it. |
 | `--selftest <ticks>` | | Print the determinism hash for that many ticks and exit. |
 
 ### Browsers and certificates
@@ -85,11 +85,17 @@ The container runs as user 65534, which must be able to read those files.
   something unforeseen, or news of an earlier tick arrives late, the client copies the server's
   world afresh and simulates the ticks since again with its own inputs, blending the visible
   difference out over a few frames.
-- **Snapshots when needed.** A *keyframe* is the whole world in about a kilobyte. The server
-  takes one when a player joins, rebuilds its own world from it, and has every client do the same,
-  so all of them continue from identical state. Clients report a hash of their world once a
-  second; if one is ever wrong the server takes a new keyframe. `--keyframe-interval` adds them on
-  a schedule as well.
+- **A joining player is sent the world; nobody else is sent anything.** The server serialises its
+  complete simulation state, Rapier's internals included (about 20 kB compressed), and sends it to
+  the newcomer in chunks. A world loaded from it steps bit-identically to the server's. The players
+  already there are told that a player joined, which costs them about a hundred bytes.
+- **A client that goes wrong is replaced, alone.** Clients report a hash of their world once a
+  second. If one ever differs from the server's, that client is sent the state again, the server
+  logs it, and the others notice nothing.
+- **Keyframes on demand.** A *keyframe* is a second, smaller kind of snapshot: about a kilobyte of
+  positions and velocities that the server and every client rebuild their worlds from at the same
+  tick. It puts everyone on one common state at once. Normal play never needs it;
+  `--keyframe-interval` takes one on a schedule, and resting bodies stir and settle when it does.
 - **Nothing is retransmitted on a timer.** Each side says in every packet how far it has got, and
   the other repeats everything after that point until the number moves. Lost, duplicated and
   reordered datagrams cost a little delay and nothing else.

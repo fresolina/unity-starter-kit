@@ -15,7 +15,7 @@
 //! inputs. The same thing happens whenever news of an earlier tick arrives late or out of order:
 //! the confirmed world moves forward from where it was, and the prediction is rebuilt on top.
 
-use crate::protocol::{self, Event, NO_WORLD, Reader, Update};
+use crate::protocol::{self, Event, NO_WORLD, Reader, StateChunk, Update};
 use crate::server::{HASH_INTERVAL, LEAD_UNKNOWN};
 use crate::world::{Input, World, WorldState};
 use crate::{MAX_PLAYERS, TICK_DT};
@@ -39,7 +39,7 @@ const RESEND_TICKS: u32 = 3;
 const OFFSET_DECAY: f32 = 0.85;
 /// A correction larger than this is shown at once: the body really is somewhere else.
 const MAX_OFFSET: f32 = 2.0;
-/// Packets we could not use in a row before asking the server for a keyframe.
+/// Packets we could not use in a row before asking the server for the state again.
 const GAPS_BEFORE_ASKING: u32 = 20;
 
 /// The numbers are part of the plugin's C interface.
@@ -65,8 +65,8 @@ pub struct ClientStats {
     pub confirmed_tick: u32,
     /// Event packets received.
     pub packets: u32,
-    /// Whole-world snapshots received.
-    pub keyframes: u32,
+    /// Whole worlds received: the state we joined with, and any sent since to replace ours.
+    pub snapshots: u32,
     /// Times the prediction turned out wrong and was rebuilt.
     pub corrections: u32,
     /// Ticks re-simulated by those rebuilds.
@@ -82,6 +82,13 @@ pub struct ClientStats {
 pub struct ViewPose {
     pub position: Vector,
     pub rotation: Rotation,
+}
+
+struct Loading {
+    epoch: u8,
+    chunks: Vec<Option<Vec<u8>>>,
+    /// Chunks received without a gap.
+    have: usize,
 }
 
 pub struct ClientCore {
@@ -116,7 +123,11 @@ pub struct ClientCore {
     ack_due: bool,
     hash_report: Option<(u32, u32)>,
     unusable_packets: u32,
-    wants_keyframe: bool,
+    /// Which state transfer our confirmed world came from; 0 before the first.
+    epoch: u8,
+    /// A state arriving in chunks.
+    loading: Option<Loading>,
+    wants_state: bool,
     blank: WorldState,
     previous: Vec<(Vector, Rotation)>,
     offsets: Vec<Vector>,
@@ -160,7 +171,9 @@ impl ClientCore {
             ack_due: false,
             hash_report: None,
             unusable_packets: 0,
-            wants_keyframe: false,
+            epoch: 0,
+            loading: None,
+            wants_state: false,
             outgoing: VecDeque::new(),
             stats: ClientStats::default(),
         }
@@ -255,9 +268,10 @@ impl ClientCore {
                     return 0;
                 }
                 if !self.synced {
-                    // No world yet. Keep saying so, which also keeps the server from timing us out.
+                    // No world yet. Report what has arrived of it, and otherwise keep in touch so
+                    // the server does not time us out.
                     self.hello_timer += dt;
-                    if self.hello_timer >= HELLO_INTERVAL {
+                    if self.ack_due || self.hello_timer >= HELLO_INTERVAL {
                         self.hello_timer = 0.0;
                         self.send_update();
                     }
@@ -326,8 +340,13 @@ impl ClientCore {
             // The newest tick an input was simulated for.
             now: self.predicted.tick().saturating_sub(1),
             ack: self.confirmed.as_ref().map_or(NO_WORLD, |world| world.tick()),
+            epoch: self.epoch,
+            loading: self
+                .loading
+                .as_ref()
+                .map(|loading| (loading.epoch, loading.have as u16)),
             hash: self.hash_report.take(),
-            wants_keyframe: std::mem::take(&mut self.wants_keyframe),
+            wants_state: std::mem::take(&mut self.wants_state),
             changes: self.changes.iter().copied().collect(),
         };
         let mut packet = Vec::new();
@@ -378,12 +397,67 @@ impl ClientCore {
                     };
                 }
             }
+            (protocol::STATE, ClientState::Connected) => {
+                if let Some(chunk) = protocol::decode_state_chunk(&mut reader) {
+                    self.receive_chunk(chunk);
+                }
+            }
             (protocol::EVENTS, ClientState::Connected) => {
                 if let Some(events) = protocol::decode_events(&mut reader, &self.blank) {
                     self.receive_events(events);
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Collects a complete world state the server is sending us: the one we join with, or a
+    /// replacement for one that went wrong. Until the last chunk is in, whatever we have carries on.
+    fn receive_chunk(&mut self, chunk: StateChunk) {
+        self.silence = 0.0;
+        let current = self.loading.as_ref().map_or(self.epoch, |loading| loading.epoch);
+        if chunk.epoch != current || self.loading.is_none() {
+            // Only a transfer started after the one we know of is news; a straggler from an
+            // earlier one, or from the one we have already loaded, is not.
+            if (chunk.epoch.wrapping_sub(current) as i8) <= 0 {
+                return;
+            }
+            self.loading = Some(Loading {
+                epoch: chunk.epoch,
+                chunks: vec![None; chunk.total as usize],
+                have: 0,
+            });
+        }
+        let loading = self.loading.as_mut().expect("just made sure");
+        let Some(slot) = loading.chunks.get_mut(chunk.index as usize) else {
+            return;
+        };
+        if slot.is_none() {
+            *slot = Some(chunk.data.to_vec());
+        }
+        while loading.chunks.get(loading.have).is_some_and(|chunk| chunk.is_some()) {
+            loading.have += 1;
+        }
+        // Tell the server how far we are, so it sends the rest and nothing twice.
+        self.ack_due = true;
+        if loading.have < loading.chunks.len() {
+            return;
+        }
+
+        let loading = self.loading.take().expect("still there");
+        let bytes: Vec<u8> = loading.chunks.into_iter().flatten().flatten().collect();
+        match World::from_bytes(&bytes) {
+            Some(world) => {
+                self.stats.confirmed_tick = world.tick();
+                self.stats.snapshots += 1;
+                self.confirmed = Some(world);
+                self.epoch = loading.epoch;
+                self.hash_report = None;
+                self.unusable_packets = 0;
+                self.resynchronise();
+            }
+            // Not a world. The server cannot know; ask it to start over.
+            None => self.wants_state = true,
         }
     }
 
@@ -403,10 +477,10 @@ impl ClientCore {
                 events.next_if(|(tick, event)| *tick == message.from && matches!(event, Event::Keyframe(_)))
         {
             self.confirmed = Some(World::from_state(&state));
-            self.stats.keyframes += 1;
+            self.stats.snapshots += 1;
         }
         let Some(world) = self.confirmed.as_mut() else {
-            return; // Still waiting for a keyframe.
+            return; // Still waiting for the world.
         };
         if message.to <= world.tick() {
             return; // Old news: a duplicate, or a packet overtaken by a later one.
@@ -417,7 +491,7 @@ impl ClientCore {
             self.unusable_packets += 1;
             if self.unusable_packets >= GAPS_BEFORE_ASKING {
                 self.unusable_packets = 0;
-                self.wants_keyframe = true;
+                self.wants_state = true;
                 self.ack_due = true;
             }
             return;
@@ -437,9 +511,10 @@ impl ClientCore {
                 match event {
                     Event::Input(slot, input) => world.set_input(slot as usize, input),
                     Event::Leave(slot) => world.set_player_active(slot as usize, false),
+                    Event::Join(slot) => world.set_player_active(slot as usize, true),
                     Event::Keyframe(state) => {
                         *world = World::from_state(&state);
-                        self.stats.keyframes += 1;
+                        self.stats.snapshots += 1;
                     }
                 }
             }

@@ -53,10 +53,11 @@ namespace Lotec.StarterKit {
         /// <summary>Event packets received.</summary>
         public uint Packets;
         /// <summary>
-        /// Snapshots of the whole world received: one on joining, and one whenever somebody else
-        /// joins or the server puts everyone back on its own state.
+        /// Whole worlds received from the server: the state this client joined with, which makes
+        /// it 1. More means the server replaced this client's world because it had gone wrong.
+        /// Other players joining do not count: they cost this client one small event.
         /// </summary>
-        public uint Keyframes;
+        public uint Snapshots;
         /// <summary>Times the prediction turned out wrong and was rebuilt from the server's account.</summary>
         public uint Corrections;
         /// <summary>Ticks simulated again by those rebuilds.</summary>

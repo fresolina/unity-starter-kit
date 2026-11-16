@@ -29,8 +29,8 @@ Options:
   --key <file>          Its private key, PEM
   --host <name>         Extra name or address for the self-signed certificate (repeatable)
   --keyframe-interval <seconds>
-                        Send every client a snapshot of the whole world this often, on top
-                        of the ones sent when needed (default 0: only when needed)
+                        Put the server and every client on one common snapshot of the
+                        world this often (default 0: never; nothing in normal play needs it)
   --selftest <ticks>    Run the scripted determinism check and print its hash, then exit
   --help                Show this text
 
@@ -252,7 +252,7 @@ async fn run(options: Options) -> Result<(), String> {
         if stats.desyncs != desyncs {
             // Should never happen: the clients run this same code. Worth knowing when it does.
             println!(
-                "A client's world differed from ours; keyframe sent ({} so far)",
+                "A client's world differed from ours; it was sent the state again ({} so far)",
                 stats.desyncs
             );
             desyncs = stats.desyncs;

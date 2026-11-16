@@ -11,7 +11,7 @@ use crate::{MAX_PLAYERS, TICK_DT};
 use rapier3d::prelude::*;
 
 /// One player's controls for one tick.
-#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Input {
     /// Wish direction on the ground plane, -127..127 per axis, in world space.
     pub move_x: i8,
@@ -360,6 +360,38 @@ impl World {
         world
     }
 
+    /// The complete simulation state, Rapier's internals included, compressed: about 20 kB.
+    /// A world made from these bytes with [`from_bytes`](Self::from_bytes) is not merely close to
+    /// this one, it steps bit-identically to it. This is what a joining player is sent, so that
+    /// nobody else has to change anything.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let header = (self.tick, self.active, self.grounded, self.inputs);
+        let raw = postcard::to_stdvec(&(header, &self.physics)).expect("the world serialises");
+        miniz_oxide::deflate::compress_to_vec(&raw, 6)
+    }
+
+    /// Rebuilds a world from [`to_bytes`](Self::to_bytes). None if the bytes are not one.
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        /// Far above any real state; a bound on what a corrupt length can make us allocate.
+        const MAX_RAW: usize = 8 << 20;
+        let raw = miniz_oxide::inflate::decompress_to_vec_with_limit(bytes, MAX_RAW).ok()?;
+        type Header = (u32, u16, u16, [Input; MAX_PLAYERS]);
+        let ((tick, active, grounded, inputs), physics): (Header, PhysicsWorld) = postcard::from_bytes(&raw).ok()?;
+        // The body table is the same in every world: bodies are created in a fixed order.
+        let mut world = Self::new();
+        if physics.bodies.len() != world.physics.bodies.len()
+            || physics.colliders.len() != world.physics.colliders.len()
+        {
+            return None;
+        }
+        world.physics = physics;
+        world.tick = tick;
+        world.active = active;
+        world.grounded = grounded;
+        world.inputs = inputs;
+        Some(world)
+    }
+
     /// A hash of everything that decides the world's future: the bodies, who is playing, and the
     /// controls held. Two peers with the same number at the same tick are in sync.
     pub fn sync_hash(&self) -> u32 {
@@ -582,5 +614,61 @@ mod clone_tests {
             }
             assert_eq!(original.state_hash(), copy.state_hash(), "diverged at tick {tick}");
         }
+    }
+}
+
+#[cfg(test)]
+mod transfer_tests {
+    use super::*;
+
+    #[test]
+    fn a_world_sent_as_bytes_steps_exactly_like_the_original() {
+        let script = |tick: u32, slot: u32| {
+            let phase = (tick / 37 + slot) % 4;
+            let (move_x, move_z) = [(0, -127), (127, -60), (-127, 0), (40, 127)][phase as usize];
+            Input {
+                move_x,
+                move_z,
+                buttons: if tick % 45 < 3 { BUTTON_JUMP } else { 0 },
+            }
+        };
+        let mut original = World::new();
+        original.set_player_active(0, true);
+        original.set_player_active(5, true);
+        // Fresh, mid-air, mid-collision, and with bodies asleep.
+        for start in [0, 150, 400, 900] {
+            while original.tick() < start {
+                let tick = original.tick();
+                original.set_input(0, script(tick, 0));
+                original.set_input(5, script(tick, 5));
+                original.step();
+            }
+            let bytes = original.to_bytes();
+            assert!(bytes.len() < 40_000, "{} bytes at tick {start}", bytes.len());
+            let mut copy = World::from_bytes(&bytes).expect("the bytes are a world");
+            let mut reference = original.clone();
+            assert_eq!(copy.sync_hash(), reference.sync_hash());
+            for tick in start..start + 400 {
+                for world in [&mut reference, &mut copy] {
+                    world.set_input(0, script(tick, 0));
+                    world.set_input(5, script(tick, 5));
+                    world.step();
+                }
+                assert_eq!(
+                    reference.sync_hash(),
+                    copy.sync_hash(),
+                    "from {start}, diverged at {tick}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn damaged_bytes_are_refused() {
+        let mut bytes = World::new().to_bytes();
+        assert!(World::from_bytes(&bytes[..bytes.len() / 2]).is_none());
+        bytes.reverse();
+        assert!(World::from_bytes(&bytes).is_none());
+        assert!(World::from_bytes(&[]).is_none());
     }
 }

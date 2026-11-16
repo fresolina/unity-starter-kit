@@ -60,7 +60,7 @@ namespace Lotec.StarterKit.Samples {
                 GUILayout.Label(
                     $"Player {_client.LocalBodyId}   tick {stats.Tick}\n" +
                     $"Round trip {stats.RoundTripMs:0} ms   input lead {stats.Lead} ticks\n" +
-                    $"Server tick {stats.ConfirmedTick}   keyframes {stats.Keyframes}\n" +
+                    $"Server tick {stats.ConfirmedTick}   snapshots {stats.Snapshots}\n" +
                     $"Corrections {stats.Corrections} ({stats.ReplayedTicks} ticks replayed)\n" +
                     $"Down {_client.BytesReceivedPerSecond} B/s   up {_client.BytesSentPerSecond} B/s",
                     _label);

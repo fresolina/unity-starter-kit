@@ -51,6 +51,8 @@ struct Harness {
     bytes_up: usize,
     packets_down: usize,
     packets_up: usize,
+    /// Payload bytes the server has sent each client.
+    bytes_to: HashMap<usize, usize>,
     /// The server's hash at every tick, to check clients against.
     truth: HashMap<u32, u32>,
 }
@@ -69,6 +71,7 @@ impl Harness {
             bytes_up: 0,
             packets_down: 0,
             packets_up: 0,
+            bytes_to: HashMap::new(),
             truth: HashMap::new(),
         };
         for _ in 0..clients {
@@ -118,6 +121,7 @@ impl Harness {
             .insert(self.server.world().tick(), self.server.world().sync_hash());
         for (to, bytes) in replies {
             self.bytes_down += bytes.len();
+            *self.bytes_to.entry(to).or_default() += bytes.len();
             self.packets_down += 1;
             for at in self.arrivals() {
                 self.to_client.push((at, to, bytes.clone()));
@@ -198,7 +202,7 @@ fn a_client_connects_through_the_challenge() {
     assert_eq!(harness.clients[0].state(), ClientState::Connected);
     assert_eq!(harness.server.player_count(), 1);
     assert!(harness.server.world().is_active(harness.clients[0].slot()));
-    assert_eq!(harness.clients[0].stats().keyframes, 1);
+    assert_eq!(harness.clients[0].stats().snapshots, 1);
     harness.assert_in_sync(0);
 }
 
@@ -212,7 +216,7 @@ fn a_lone_client_predicts_the_server_exactly() {
     harness.run(900, busy);
     let stats = harness.clients[0].stats();
     assert_eq!(stats.corrections - settled, 0, "mispredicted while alone: {stats:?}");
-    assert_eq!(stats.keyframes, 1);
+    assert_eq!(stats.snapshots, 1);
     harness.assert_in_sync(0);
 
     // The server is a few ticks behind the client; let both come to rest and compare.
@@ -224,7 +228,7 @@ fn a_lone_client_predicts_the_server_exactly() {
 fn clients_follow_the_server_exactly_over_a_bad_link() {
     // 10 % loss, packets overtaking each other and arriving twice. Whatever the network does to
     // the datagrams, every client's confirmed world must be the server's, bit for bit, and one
-    // keyframe each (the one it joined with) must be all the state ever sent.
+    // state each (the one it joined with) must be all the state ever sent.
     let mut harness = Harness::new(
         3,
         Link {
@@ -234,6 +238,8 @@ fn clients_follow_the_server_exactly_over_a_bad_link() {
             duplication: 0.1,
         },
     );
+    // Three handshakes and three state transfers over a link that loses one packet in ten.
+    harness.run(120, idle);
     for _ in 0..30 {
         harness.run(40, busy);
         for index in 0..3 {
@@ -242,7 +248,11 @@ fn clients_follow_the_server_exactly_over_a_bad_link() {
         }
     }
     assert_eq!(harness.server.stats().desyncs, 0);
-    assert_eq!(harness.server.stats().keyframes, 3);
+    // The only state ever sent is the one each client joined with, to that client alone.
+    assert_eq!(
+        (harness.server.stats().transfers, harness.server.stats().keyframes),
+        (3, 0)
+    );
 
     harness.run(400, idle);
     for index in 0..3 {
@@ -288,16 +298,39 @@ fn late_news_of_an_earlier_tick_rewinds_the_prediction() {
 }
 
 #[test]
-fn a_late_joiner_gets_the_world_in_one_keyframe() {
-    // One player knocks the crates about; then a second joins. The server snapshots the world,
-    // rebuilds itself from that snapshot, and both clients follow.
+fn a_late_joiner_is_sent_the_world_and_nobody_else_is() {
+    // One player knocks the crates about; then a second joins. The newcomer gets the server's
+    // complete state. The player already there is told a player joined, and nothing more: its
+    // world is not replaced, rebuilt or resent.
     let mut harness = Harness::new(1, Link::clean(2));
     harness.run(600, busy);
+    harness.run(120, idle);
+    let before = harness.bytes_to[&0];
     let joiner = harness.join();
-    harness.run(120, busy);
+    harness.run(120, idle);
     assert_eq!(harness.clients[joiner].state(), ClientState::Connected);
-    assert_eq!(harness.clients[joiner].stats().keyframes, 1);
-    assert_eq!(harness.clients[0].stats().keyframes, 2);
+    assert_eq!(harness.clients[joiner].stats().snapshots, 1);
+    assert_eq!(
+        harness.clients[0].stats().snapshots,
+        1,
+        "the player already there was sent a world again"
+    );
+    let slot = harness.clients[joiner].slot();
+    assert!(
+        harness.clients[0].world().is_active(slot),
+        "the player already there does not see the newcomer"
+    );
+    // Two seconds of keep-alives and one join event.
+    let cost = harness.bytes_to[&0] - before;
+    assert!(cost < 150, "the join cost the other player {cost} bytes");
+    let state = harness.bytes_to[&joiner];
+    println!("joining cost the newcomer {state} bytes and the other player {cost}");
+    assert!(state < 40_000, "{state} bytes to join");
+    assert_eq!(
+        (harness.server.stats().transfers, harness.server.stats().keyframes),
+        (2, 0)
+    );
+
     harness.run(600, busy);
     harness.run(300, idle);
     for index in 0..2 {
@@ -308,7 +341,30 @@ fn a_late_joiner_gets_the_world_in_one_keyframe() {
 }
 
 #[test]
-fn a_client_whose_world_goes_wrong_is_put_right_by_a_keyframe() {
+fn joining_survives_a_link_that_loses_a_third_of_everything() {
+    let mut harness = Harness::new(
+        1,
+        Link {
+            delay: 4,
+            jitter: 6,
+            loss: 0.33,
+            duplication: 0.1,
+        },
+    );
+    harness.run(900, busy);
+    let joiner = harness.join();
+    harness.run(600, busy);
+    assert_eq!(harness.clients[joiner].state(), ClientState::Connected);
+    assert_eq!(harness.clients[joiner].stats().snapshots, 1);
+    harness.run(300, idle);
+    for index in 0..2 {
+        harness.assert_in_sync(index);
+    }
+    assert_eq!(harness.server.stats().desyncs, 0);
+}
+
+#[test]
+fn a_client_whose_world_goes_wrong_is_sent_a_new_one_and_nobody_else_is() {
     let mut harness = Harness::new(2, Link::clean(2));
     harness.run(200, busy);
     // Something the server never said: client 0's copy of the world now disagrees with it.
@@ -325,7 +381,17 @@ fn a_client_whose_world_goes_wrong_is_put_right_by_a_keyframe() {
     world.step();
     harness.run(300, busy);
     assert!(harness.server.stats().desyncs >= 1, "the server did not notice");
-    assert!(harness.clients[0].stats().keyframes >= 2);
+    assert_eq!(harness.server.stats().keyframes, 0);
+    assert_eq!(
+        harness.clients[0].stats().snapshots,
+        2,
+        "the broken client was not sent a new world"
+    );
+    assert_eq!(
+        harness.clients[1].stats().snapshots,
+        1,
+        "the healthy client was disturbed"
+    );
     harness.run(200, idle);
     for index in 0..2 {
         harness.assert_in_sync(index);
@@ -344,13 +410,13 @@ fn the_server_can_send_snapshots_on_request_and_on_a_schedule() {
         },
     );
     harness.run(300, busy);
-    // Both joined by now; how many keyframes that took depends on whether they arrived together.
+    // Joining takes no keyframes; these are the first.
     let joined = harness.server.stats().keyframes;
-    let seen = harness.clients[0].stats().keyframes;
+    let seen = harness.clients[0].stats().snapshots;
     harness.server.request_keyframe();
     harness.run(120, busy);
     assert_eq!(harness.server.stats().keyframes, joined + 1);
-    assert_eq!(harness.clients[0].stats().keyframes, seen + 1);
+    assert_eq!(harness.clients[0].stats().snapshots, seen + 1);
 
     harness.server.set_keyframe_interval(120);
     harness.run(600, busy);

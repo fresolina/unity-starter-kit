@@ -26,9 +26,10 @@ the server only has to say what happened, not where everything is. A sub-plan of
 ## How a session runs
 
 1. **Joining.** The client asks for a slot (over UDP it first echoes a token). At its next tick
-   the server puts the player in the world and takes a *keyframe*: a snapshot of every body,
-   quantised, about a kilobyte. The server rebuilds its own world from that snapshot and sends it
-   to everyone, who do the same. All peers now hold bit-identical worlds.
+   the server serialises its complete simulation state, Rapier's internals included (about 20 kB
+   compressed), and sends it to that client alone, in chunks. Then it puts the player in the
+   world. The newcomer loads the state and holds the server's world exactly; everyone already
+   playing is told "a player joined in slot S" and nothing else.
 2. **Following.** From then on the server sends *events*: at tick T the player in slot S holds
    these controls; at tick T the player in slot S left. Each client keeps a **confirmed** world
    that applies exactly those events at exactly those ticks. It is the server's world, a little
@@ -42,8 +43,8 @@ the server only has to say what happened, not where everything is. A sub-plan of
    the confirmed one and the ticks since are simulated again with our inputs. What is on screen
    keeps its place and the difference is blended out over a few frames.
 5. **Checking.** Once a second each client reports the hash of its confirmed world. If one ever
-   differs from the server's own for that tick, the server takes a new keyframe and everyone
-   rebuilds from it.
+   differs from the server's own for that tick, the server sends that client, and only that
+   client, the complete state again.
 
 ## Decisions
 
@@ -62,13 +63,27 @@ the server only has to say what happened, not where everything is. A sub-plan of
   the tick the server is on, and that tick is what every client is told, the sender included. The
   sender predicted it earlier, finds its confirmed world disagreeing, and replays. The server's
   world is therefore never revised, and is the one account everyone converges on.
-- **A keyframe rebuilds every world from scratch, the server's too.** A snapshot holds positions
-  and velocities but none of Rapier's internal state (contact caches, islands, sleep timers), so a
-  running world adjusted to it would still depend on its own past. A world created fresh and set
-  to the snapshot depends on the snapshot alone. The server does that to itself at the tick it
-  takes the keyframe, so the newcomer, the old hands and the server continue from identical state
-  without a single internal byte being sent. The price: resting bodies wake and settle again for a
-  second or two, moving less than the 1.5 cm a test allows, at each join.
+- **A joining player is sent the complete state, and nobody else is sent anything.** Following
+  the server by events only works from a world identical to the server's down to Rapier's contact
+  caches, islands and sleep timers, so that is what the newcomer gets: the whole simulation,
+  serialised and compressed, about 20 kB in twenty chunks. A world loaded from it steps
+  bit-identically to the server's (tested from four awkward moments, and from a state written on
+  Windows and loaded in WebAssembly and on Linux). The server's world and everyone else's are not
+  touched. An earlier version instead had every peer, the server included, rebuild from a small
+  quantised snapshot at each join; that cost a kilobyte to everyone and made resting bodies stir.
+- **State chunks are confirmed in order, with a window.** The server sends four chunks a tick, up
+  to 48 beyond the last one the client has confirmed in an unbroken run, and sends that window
+  again if the confirmation stalls. A join completes in a fraction of a second on a clean link and
+  survives one that loses a third of its packets. Each transfer to a client has a number, and a
+  client's reports about its world only count when they name the current one, so an
+  acknowledgement still in flight from a world being replaced is not taken for progress in the
+  new one.
+- **Keyframes remain as a separate tool.** A keyframe is the other kind of snapshot: about a
+  kilobyte of quantised positions and velocities, from which every peer, the server included,
+  rebuilds its world from scratch (a snapshot without Rapier's internals can only be made exact by
+  everyone starting fresh from it). It puts all peers on one state at once. Nothing in normal play
+  uses it; it is there on request (`ServerCore::request_keyframe`) and on a schedule
+  (`--keyframe-interval`). Resting bodies stir and settle again when one is taken.
 - **Two worlds per client, and an exact copy between them.** Rapier's sets clone, and its
   pipelines hold only scratch memory, so a copied world steps bit-identically to its original (a
   test re-copies mid-collision for 1500 ticks). That lets the prediction be thrown away and
@@ -88,15 +103,11 @@ the server only has to say what happened, not where everything is. A sub-plan of
   depend on who joined when.
 - **State a rule reads is state the world carries.** Whether a player stands on the ground
   decides acceleration and jumping. It is computed from the contacts after each step and kept as
-  part of the world state, so it is in the keyframe and in the hash rather than re-derived from
+  part of the world state, so it is in every snapshot and in the hash rather than re-derived from
   contacts a rebuilt world does not have yet.
 - **Sleep is never forced.** Rapier puts whole islands to sleep. A single body slept by hand in an
   awake island stops colliding while still being integrated, and sinks through what holds it up.
   So a keyframe's sleeping bodies start awake and at rest.
-- **Snapshots stay available as a tool.** The server takes a keyframe when someone joins, when a
-  client's hash is wrong, when a client says it cannot follow, on request
-  (`ServerCore::request_keyframe`), and optionally on a schedule (`--keyframe-interval`). Only the
-  first is expected in normal play.
 - **UDP for desktop, WebTransport for browsers, one format for both.** Plain UDP has no
   handshake, encryption or congestion control to pay for, and Unity can use it without a library.
   A browser cannot open a UDP socket; WebTransport datagrams are the closest thing it has
@@ -132,8 +143,9 @@ of IP and UDP headers.
 | CPU | none while empty; a few percent of one core with 16 bots pushing crates |
 | At rest | 44 B/s down, 52 B/s up, in 4 packets a second each way |
 | Two players shoving crates | about 150 B/s each way, in 7 to 10 packets a second |
-| Sixteen bots in the crate pile | about 320 B/s down, 115 B/s up |
-| A keyframe | up to about 1 kB, once per join |
+| Sixteen bots in the crate pile | about 330 B/s down, 145 B/s up |
+| Joining | about 20 kB to the newcomer, once; about 100 bytes to each player already there |
+| A keyframe | up to about 1 kB to every client; not used in normal play |
 
 The first version of the protocol sent state: per client about 1.1 kB/s up at all times and 0.4
 to 7 kB/s down depending on how much moved, in 80 packets a second.
@@ -146,18 +158,23 @@ whatever it runs into. The arena is data (`server/net/src/scene.rs`).
 
 ## Verified
 
-- Rust tests: the world (determinism, sleeping, exact copies, worlds rebuilt from one snapshot),
-  the protocol (round trips, sizes, cutting at tick boundaries), and a server with clients over a
-  simulated network with delay, loss, duplication and packets overtaking each other. The clients'
-  confirmed worlds are compared with the server's by hash throughout: handshake, exact prediction
-  when alone, late news rewinding the prediction, late joiners, recovery of a client whose world
-  was tampered with, keyframes on request and on a schedule, a full server, timeouts, bandwidth.
+- Rust tests: the world (determinism, sleeping, exact copies, exact reloads from serialised
+  state, worlds rebuilt from one keyframe), the protocol (round trips, sizes, cutting at tick
+  boundaries), and a server with clients over a simulated network with delay, loss, duplication
+  and packets overtaking each other. The clients' confirmed worlds are compared with the server's
+  by hash throughout: handshake, exact prediction when alone, late news rewinding the prediction,
+  a late joiner being sent the state while the player already there receives 105 bytes, joining
+  over a link that loses a third of its packets, a client whose world was tampered with being
+  sent a new one while the others are left alone, keyframes on request and on a schedule, a full
+  server, timeouts, bandwidth.
 - The same determinism hash from the Windows build and the Linux container. The self-check
-  rebuilds the world from a snapshot and copies it half way through, so the hash covers both.
+  rebuilds the world from a keyframe and copies it half way through, so the hash covers both.
 - The whole Rust test suite compiled to WebAssembly (`wasm32-wasip1`) and run under Node, with the
   same pinned hash.
-- Headless bots (`cargo run -p lsk-server --example bots`) against the server in Docker over UDP:
-  sixteen at once, no client ever out of sync.
+- A serialised state written by the Windows build, loaded and continued for 300 ticks to the same
+  hash in WebAssembly and in the Linux container (`net/tests/cross_platform.rs`).
+- Headless bots (`cargo run -p lsk-server --example bots`) against the server over UDP: twelve
+  joining four that were already playing, nobody resent a state and nobody out of sync.
 - The first, state-sending version of the protocol was also run as a WebGL build in a browser
   over WebTransport against the server in Docker. The plugin has been rebuilt since; the browser
   run has not been repeated with the input-only protocol.

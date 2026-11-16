@@ -2,9 +2,10 @@
 //! The same bytes travel over UDP (desktop) and WebTransport datagrams (browser).
 //!
 //! The server does not send where things are. It sends what happened: which player's input
-//! changed at which tick, who left, and now and then a snapshot of the whole world (a
-//! *keyframe*). A client that applies the same events at the same ticks to the same simulation
-//! has the server's world exactly.
+//! changed at which tick, who joined, who left. A client that joins is sent the server's complete
+//! simulation state once, in chunks; from then on it applies the same events at the same ticks to
+//! the same simulation and so has the server's world exactly. Nobody else is sent anything when a
+//! player joins but the fact.
 //!
 //! Nothing is retransmitted on a timer. Each side says in every packet how far it has got, and
 //! the other side repeats everything after that point until the number moves. A lost, repeated
@@ -27,6 +28,7 @@
 //! | 0x82 | Welcome   | nonce u32, slot u8, tick rate u8                             |
 //! | 0x83 | Events    | see [`encode_events`]                                        |
 //! | 0x84 | Denied    | nonce u32, reason u8                                         |
+//! | 0x85 | State     | see [`encode_state_chunk`]                                   |
 
 use crate::quant::FLAG_SLEEPING;
 use crate::world::{Input, WorldState};
@@ -34,7 +36,7 @@ use crate::{MAX_DATAGRAM, MAX_PLAYERS};
 
 pub const MAGIC: u32 = u32::from_le_bytes(*b"LSK1");
 /// Bump on any change to the messages, the scene or the simulation rules.
-pub const VERSION: u8 = 2;
+pub const VERSION: u8 = 3;
 
 pub const HELLO: u8 = 0x01;
 pub const CONNECT: u8 = 0x02;
@@ -44,6 +46,7 @@ pub const CHALLENGE: u8 = 0x81;
 pub const WELCOME: u8 = 0x82;
 pub const EVENTS: u8 = 0x83;
 pub const DENIED: u8 = 0x84;
+pub const STATE: u8 = 0x85;
 
 pub const DENIED_VERSION: u8 = 1;
 pub const DENIED_FULL: u8 = 2;
@@ -52,13 +55,15 @@ pub const DENIED_FULL: u8 = 2;
 /// connection in all but name.
 pub const MAX_INPUT_CHANGES: usize = 32;
 
-/// In an update's `ack`: the client has no world yet and needs a keyframe.
+/// In an update's `ack`: the client has no world yet.
 pub const NO_WORLD: u32 = u32::MAX;
 
 const UPDATE_HAS_HASH: u8 = 1;
-const UPDATE_WANTS_KEYFRAME: u8 = 2;
+const UPDATE_WANTS_STATE: u8 = 2;
+const UPDATE_LOADING: u8 = 4;
 
 const EVENT_LEAVE: u8 = 0x10;
+const EVENT_JOIN: u8 = 0x20;
 const EVENT_KEYFRAME: u8 = 0xFF;
 
 /// Bytes of an events message before its first event.
@@ -75,8 +80,11 @@ pub enum Event {
     Input(u8, Input),
     /// The player in this slot is gone.
     Leave(u8),
-    /// The world is this, exactly: every peer rebuilds its simulation from it. Sent when a player
-    /// joins, when a client's world has drifted from the server's, or when asked for.
+    /// A player has taken this slot and appears at its spawn point.
+    Join(u8),
+    /// The world is this, exactly: every peer, the server included, rebuilds its simulation from
+    /// this quantised snapshot. A way to put everyone on one state at once; not used for joins,
+    /// which send the newcomer alone the complete state instead (see [`StateChunk`]).
     Keyframe(Box<WorldState>),
 }
 
@@ -196,12 +204,18 @@ pub struct Update {
     /// this one follow from `changes` and what the server already has.
     pub now: u32,
     /// The client holds the server's world as of this tick, with every event before it applied.
-    /// [`NO_WORLD`] before the first keyframe.
+    /// [`NO_WORLD`] while it has none.
     pub ack: u32,
+    /// Which state transfer that world came from. An `ack` only means something to the server
+    /// together with this: after the server starts sending a client a new state, acknowledgements
+    /// still in flight from its old world must not be mistaken for progress in the new one.
+    pub epoch: u8,
     /// A hash of that world at some earlier tick, for the server to check against its own.
     pub hash: Option<(u32, u32)>,
-    /// The client cannot go on from what it has and asks for a snapshot.
-    pub wants_keyframe: bool,
+    /// The client cannot go on from what it has and asks to be sent the state again.
+    pub wants_state: bool,
+    /// A state transfer in progress: its epoch, and how many chunks have arrived without a gap.
+    pub loading: Option<(u8, u16)>,
     /// Ticks at which the controls changed, oldest first: everything the server has not yet
     /// confirmed receiving.
     pub changes: Vec<(u32, Input)>,
@@ -211,8 +225,10 @@ pub struct Update {
 /// u8  0x03
 /// u32 now
 /// u32 ack
-/// u8  flags: 1 a hash follows, 2 a keyframe is wanted
+/// u8  epoch
+/// u8  flags: 1 a hash follows, 2 the state is wanted again, 4 loading progress follows
 /// [u32 hash tick, u32 hash]
+/// [u8 epoch being loaded, u16 chunks received in a row]
 /// u8  change count
 /// per change: u16 ticks before `now`, 3 bytes of input
 /// ```
@@ -221,17 +237,25 @@ pub fn encode_update(out: &mut Vec<u8>, update: &Update) {
     out.push(UPDATE);
     put_u32(out, update.now);
     put_u32(out, update.ack);
+    out.push(update.epoch);
     let mut flags = 0;
     if update.hash.is_some() {
         flags |= UPDATE_HAS_HASH;
     }
-    if update.wants_keyframe {
-        flags |= UPDATE_WANTS_KEYFRAME;
+    if update.wants_state {
+        flags |= UPDATE_WANTS_STATE;
+    }
+    if update.loading.is_some() {
+        flags |= UPDATE_LOADING;
     }
     out.push(flags);
     if let Some((tick, hash)) = update.hash {
         put_u32(out, tick);
         put_u32(out, hash);
+    }
+    if let Some((epoch, have)) = update.loading {
+        out.push(epoch);
+        put_u16(out, have);
     }
     // Keep the newest: the oldest are the ones most likely to have arrived already.
     let skip = update.changes.len().saturating_sub(MAX_INPUT_CHANGES);
@@ -247,9 +271,15 @@ pub fn encode_update(out: &mut Vec<u8>, update: &Update) {
 pub fn decode_update(reader: &mut Reader) -> Option<Update> {
     let now = reader.u32()?;
     let ack = reader.u32()?;
+    let epoch = reader.u8()?;
     let flags = reader.u8()?;
     let hash = if flags & UPDATE_HAS_HASH != 0 {
         Some((reader.u32()?, reader.u32()?))
+    } else {
+        None
+    };
+    let loading = if flags & UPDATE_LOADING != 0 {
+        Some((reader.u8()?, reader.u16()?))
     } else {
         None
     };
@@ -265,9 +295,58 @@ pub fn decode_update(reader: &mut Reader) -> Option<Update> {
     Some(Update {
         now,
         ack,
+        epoch,
         hash,
-        wants_keyframe: flags & UPDATE_WANTS_KEYFRAME != 0,
+        wants_state: flags & UPDATE_WANTS_STATE != 0,
+        loading,
         changes,
+    })
+}
+
+/// Bytes of state one chunk carries.
+pub const STATE_CHUNK_SIZE: usize = 1000;
+/// More chunks than this is not a state this protocol sends (4 MB).
+pub const MAX_STATE_CHUNKS: usize = 4096;
+
+/// One piece of a complete world state ([`World::to_bytes`](crate::world::World::to_bytes)), sent
+/// to a single client: one that is joining, or one whose world has to be replaced.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StateChunk<'a> {
+    /// Tells this transfer from any earlier one to the same client.
+    pub epoch: u8,
+    pub total: u16,
+    pub index: u16,
+    pub data: &'a [u8],
+}
+
+/// ```text
+/// u8  0x85
+/// u8  epoch
+/// u16 chunk count
+/// u16 chunk index
+/// the chunk's bytes
+/// ```
+pub fn encode_state_chunk(out: &mut Vec<u8>, chunk: &StateChunk) {
+    out.clear();
+    out.push(STATE);
+    out.push(chunk.epoch);
+    put_u16(out, chunk.total);
+    put_u16(out, chunk.index);
+    out.extend_from_slice(chunk.data);
+}
+
+/// Decodes a state chunk after its type byte.
+pub fn decode_state_chunk<'a>(reader: &mut Reader<'a>) -> Option<StateChunk<'a>> {
+    let epoch = reader.u8()?;
+    let total = reader.u16()?;
+    let index = reader.u16()?;
+    let data = reader.data;
+    let valid = total > 0 && (total as usize) <= MAX_STATE_CHUNKS && index < total && data.len() <= STATE_CHUNK_SIZE;
+    valid.then_some(StateChunk {
+        epoch,
+        total,
+        index,
+        data,
     })
 }
 
@@ -297,6 +376,7 @@ pub struct Events {
 /// per event: u16 tick - from, u8 code, body
 ///   code 0x00..0x0F  input of that player slot: 3 bytes
 ///   code 0x10..0x1F  the player in slot (code - 0x10) left
+///   code 0x20..0x2F  a player joined in slot (code - 0x20)
 ///   code 0xFF        keyframe: see `encode_world`
 /// ```
 ///
@@ -331,6 +411,7 @@ pub fn encode_events<'a>(
                 put_input(out, *input);
             }
             Event::Leave(slot) => out.push(EVENT_LEAVE + *slot),
+            Event::Join(slot) => out.push(EVENT_JOIN + *slot),
             Event::Keyframe(state) => {
                 out.push(EVENT_KEYFRAME);
                 encode_world(out, state);
@@ -370,6 +451,7 @@ pub fn decode_events(reader: &mut Reader, blank: &WorldState) -> Option<Events> 
         let event = match reader.u8()? {
             slot if (slot as usize) < MAX_PLAYERS => Event::Input(slot, reader.input()?),
             code if (EVENT_LEAVE..EVENT_LEAVE + MAX_PLAYERS as u8).contains(&code) => Event::Leave(code - EVENT_LEAVE),
+            code if (EVENT_JOIN..EVENT_JOIN + MAX_PLAYERS as u8).contains(&code) => Event::Join(code - EVENT_JOIN),
             EVENT_KEYFRAME => Event::Keyframe(Box::new(decode_world(reader, tick, blank)?)),
             _ => return None,
         };
@@ -503,6 +585,7 @@ mod tests {
                 ),
             ),
             (41, Event::Leave(9)),
+            (41, Event::Join(11)),
             (300, Event::Input(15, Input::default())),
         ];
         let (decoded, _, complete) = round_trip(40, 400, &events);
@@ -511,7 +594,7 @@ mod tests {
             (decoded.from, decoded.to, decoded.lead, decoded.input_ack),
             (40, 400, -3, 405)
         );
-        assert_eq!(decoded.events.len(), 4);
+        assert_eq!(decoded.events.len(), 5);
         assert_eq!(decoded.events[1..], events[1..]);
         // A keyframe carries no state for player slots nobody is in.
         let (tick, Event::Keyframe(state)) = &decoded.events[0] else {
@@ -572,12 +655,43 @@ mod tests {
     }
 
     #[test]
+    fn state_chunks_round_trip_and_fit_a_datagram() {
+        let data = vec![7u8; STATE_CHUNK_SIZE];
+        let chunk = StateChunk {
+            epoch: 9,
+            total: 21,
+            index: 20,
+            data: &data,
+        };
+        let mut out = Vec::new();
+        encode_state_chunk(&mut out, &chunk);
+        assert!(out.len() <= MAX_DATAGRAM);
+        let mut reader = Reader::new(&out);
+        assert_eq!(reader.u8(), Some(STATE));
+        assert_eq!(decode_state_chunk(&mut reader), Some(chunk));
+
+        // An index past the end is not a chunk.
+        encode_state_chunk(
+            &mut out,
+            &StateChunk {
+                epoch: 9,
+                total: 21,
+                index: 21,
+                data: &data,
+            },
+        );
+        assert_eq!(decode_state_chunk(&mut Reader::new(&out[1..])), None);
+    }
+
+    #[test]
     fn updates_round_trip() {
         let update = Update {
             now: 5000,
             ack: 4990,
+            epoch: 3,
             hash: Some((4980, 0xDEADBEEF)),
-            wants_keyframe: true,
+            wants_state: true,
+            loading: Some((4, 17)),
             changes: vec![
                 (
                     4995,
@@ -604,6 +718,6 @@ mod tests {
                 ..Update::default()
             },
         );
-        assert_eq!(out.len(), 11);
+        assert_eq!(out.len(), 12);
     }
 }
