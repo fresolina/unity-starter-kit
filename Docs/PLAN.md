@@ -37,6 +37,13 @@ in all three languages, Chinese through a system font, and the menu relabels liv
 checked: the dialogue in VR and point and click, and Chinese in a WebGL build (it needs a bundled
 font). The design is in [Plans/dialogue.md](Plans/dialogue.md).
 
+Networking (a Rust game server and a Unity client that runs the same Rapier simulation for
+prediction) was added on 2026-11-16, with a demo scene. The netcode has its own Rust tests, run
+over a simulated bad network; the Linux container and the Windows build produce the same
+determinism hash; and two clients were run in the Editor against the server. Not yet checked: a
+real network, and the server on its target host. The design is in
+[Plans/networking.md](Plans/networking.md).
+
 The components were extracted from The Cabin (desktop + Meta VR) and generalised. How that game
 moves onto the kit, and what was left behind, is in [Plans/the-cabin-migration.md](Plans/the-cabin-migration.md).
 
@@ -47,6 +54,7 @@ moves onto the kit, and what was left behind, is in [Plans/the-cabin-migration.m
 | `package/` | The UPM package. `Runtime/` and `Editor/` each hold an assembly definition; `Shaders/` holds shaders and the textures they default to; `Tests/Editor/` the EditMode tests; `Samples~/Usage samples/` holds importable sample content. |
 | `project-demo/` | The Unity project that consumes the package through `file:../../package`. Based on the `main` branch of `unity-template-empty`. Lists the package under `testables` so its tests run there. |
 | `.github/workflows/` | `release-please.yml` keeps the release pull request current; `webgl-release.yml` builds and publishes the demo when that pull request is merged, through the reusable `webgl-pages.yml`. |
+| `server/` | The game server and the client netcode, a Rust workspace: `net/` (the shared simulation and protocol), `server/` (the server binary), `plugin/` (the C interface Unity loads), a `Dockerfile`, and `build-plugin.ps1`, which builds the plugin into `package/Runtime/Network/Plugins`. Not part of the UPM package. |
 
 Decisions worth keeping in mind:
 
@@ -120,6 +128,12 @@ Decisions worth keeping in mind:
 - **Dialogue is a step list on a component, not a node graph.** A `Conversation` reads top to
   bottom like a screenplay, with choices nesting their own steps, and reuses the interaction
   conditions and actions; cutscene code plays single `SpokenLine`s with `Dialogue.Say`.
+- **Networked physics is one Rust codebase on both ends.** The game server (`server/`) simulates
+  with Rapier, built for cross-platform determinism; the Unity client loads the same crate as a
+  native plugin and predicts with it, so client and server cannot disagree about the physics, only
+  about what other players are about to do. The server stays the authority and corrects that
+  through snapshots. Unity's own physics is not involved: networked bodies have no Unity
+  colliders. The reasoning is in [Plans/networking.md](Plans/networking.md).
 
 ## Components
 
@@ -140,6 +154,7 @@ Decisions worth keeping in mind:
 | Shading | `Lotec Starter Kit/Anime` shader (`Shaders/Anime.shader`, `Shaders/AnimeInput.hlsl`) | URP, opaque, one base map. Cel shading: the surface normal against each light gives a hard light/shade band (*Shade Threshold*, with a narrow *Shade Softness* edge), where the shade side shows the base colour times *Shade Color*. A light's colour times its falloff is capped at full brightness by its largest channel (hue kept), and a surface takes its strongest light, main or additional, rather than the sum, so in full light it shows exactly its base colour and never washes out. The ambient light is the light probe's average (one flat colour, no gradient across the form) times *Shade Color*, a floor under the direct light rather than added to it. A light blocked by a shadow does not reach at all, so a lamp behind a wall does not light the far side of it. The shadow lookup starts *Shadow Offset* metres off the surface along the normal, so a smooth-normalled seam is not shadowed by its own triangle. A hard specular highlight (a threshold on N·H) and a rim, a thin edge on the lit side of any light, are off when their colours are black. The outline is a second pass, an inverted hull (front faces culled) whose back faces are pushed out along the screen-space normal by a width in pixels at 1080p, scaled with the screen height, so it is as wide on screen at any distance; it is *Outline Color* times the base colour by *Outline Tinted by Base*, and width 0 draws none (a one-sided face seen from behind, such as a cutaway wall, needs that). The shadow caster, depth and depth-normals passes are URP's own, and one `UnityPerMaterial` buffer keeps it SRP Batcher compatible. It needs smooth normals: on a flat-shaded mesh the band follows every facet. The global keyword `ANIME_SHADING_OFF` makes every material draw with URP Lit's lighting (*Smoothness*) and no outline, for comparing; the kit never sets it, a game does ([SCRIPTING.md](SCRIPTING.md#anime-shading)). Extracted from Doctor Joakim, which now uses it from the kit (same shader GUID). |
 | Saving | `SaveGame`, `Saveable`, `ISavePart` (`SaveChildrenActive`, `SavePosition`, `SaveFields`, `SaveDescription`, `SaveDisplayName`), `SaveRecord`, `SavedAttribute`, `ISaveCallbacks`, `ISaveStorage` (`FileSaveStorage`, `PlayerPrefsSaveStorage`, `MemorySaveStorage`), `PlayerSaveState`, `SaveMenuButtons` | A `Saveable` on an object's root saves whether it exists and is switched on, and runs its list of save parts for the rest, picked per object: by default which children are switched on, where it is, and the `[Saved]` fields of the components below it (down to the next Saveable). `[Saved]` is for a game's own classes; the kit's are saved through parts. `ISaveCallbacks` act on loaded values. Ids are hierarchy paths unless typed. Only objects in a scene when it loads are saved. `SaveGame.Save`/`Load` per slot, JSON through `JsonUtility`, a file per slot (PlayerPrefs on WebGL). Load reloads the active scene and applies the save in `sceneLoaded`, before any Start; `OnAfterLoad` runs at the Saveable's Start. The player's feet, heading and held item (`PlayerSaveState`); Save and Load in the settings menu (`SaveMenuButtons`). Details in [Plans/save-games.md](Plans/save-games.md). |
 | Other | `ScreenFader`, `AdditiveSceneLoader` | Fader: a quad in front of the active camera, unscaled time. Loader: bootstrap scene loads a level additively and makes it active. |
+| Network | `NetworkClient`, `NetworkState`, `NetworkStats`, `NetworkBody`, `INetworkTransport` (`UdpTransport`, `WebTransportTransport`), `NetworkPlayerInput`, `NetworkWorldView`, `NetworkFollowCamera`; native: `lsk_plugin` | Client for the Rust game server in `server/`. The plugin is the server's own simulation and protocol code, so the client predicts with the same physics (Rapier) and is corrected only for what other players did. 60 ticks a second, snapshots at 20. UDP on desktop and in the Editor, WebTransport datagrams on WebGL. Plugin binaries for Windows x64 and WebGL. Details in [Plans/networking.md](Plans/networking.md). |
 | Editor | `PlayerFactory`, `TypePickerDrawer` | GameObject > Lotec Starter Kit > Player / Settings Menu. The player gets a Saveable with only *Saved fields* and a `PlayerSaveState`; the menu buttons are left to the game. The type picker lists interaction parts and save parts, each placed in its menu by `TypePickerMenu`. |
 
 ## Sample and demo
@@ -193,6 +208,15 @@ The settings menu has Save and Load (`SaveMenuButtons` in the Player prefab). Th
 `Saveable` (the fireplace's with *Description*), so lights, fires, doors, the used key, the blown door, where things are and what the
 player holds survive a save, a restart and a load.
 
+`Scenes/NetworkDemo.unity` is the network demo, separate from the rest of the sample: a
+`Network` object (`NetworkClient`, `NetworkPlayerInput`, `NetworkWorldView`, and the sample's
+`NetworkDemoHud`), a camera with `NetworkFollowCamera`, and a light. Everything else in view is
+created in play mode from the simulation's description of the arena. It connects to a server on
+this machine; the HUD shows the connection, the netcode's counters (round trip, corrections,
+bytes per second) and the determinism hash, and has a field to connect elsewhere. In a browser the
+server and its certificate hash can be given in the page address (`?server=…&cert=…`). It is not
+in the build scene list.
+
 The demo's `Assets/Scenes/Bootstrap.unity` holds only an `AdditiveSceneLoader` that loads the
 sample; the build scene list is Bootstrap, then the sample.
 
@@ -211,3 +235,5 @@ sample; the build scene list is Bootstrap, then the sample.
 5. Dialogue: check it in VR and point and click; bundle a Chinese font (an OFL one such as Noto
    Sans SC, subset to the glyphs the tables use) so Chinese shows in web builds; record the guide's
    voice; then the later items in [Plans/dialogue.md](Plans/dialogue.md).
+6. Networking: a real network and the target host; then the plugin for more client platforms and
+   the kit's own player rig on a networked body. See [Plans/networking.md](Plans/networking.md).

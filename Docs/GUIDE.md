@@ -654,3 +654,66 @@ On the material:
 
 **Screen Fader** on the Player fades to a colour and back, in every mode: VR teleport blinks and
 the sample's bed cutscene use it. Set the fade *Color* there.
+
+## Network play
+
+The kit has a client for its own game server (the `server/` folder of the repository): players
+share an arena and push the same crates about, each seeing their own movement at once. The server
+and the client run the same physics, so this is a separate world from the rest of the kit:
+networked bodies are not Unity rigidbodies and have no Unity colliders.
+
+`Usage samples/Scenes/NetworkDemo.unity` is the working example. To try it, start the server
+(`cargo run --release -p lsk-server` in `server/`, or its Docker image; see `server/README.md`),
+open the scene and press Play. For a second player, run a build of the scene next to the Editor.
+
+### Setting up a scene
+
+One object carries the logic, as in the demo's `Network` object:
+
+- **Network Client** connects and runs the simulation. *Host* is the server's name or address;
+  *Udp Port* is used by desktop players and the Editor, *Web Port* by WebGL players. Untick
+  *Connect On Start* to connect from a menu instead.
+- **Network Player Input** steers the local player: *Move* and *Jump* come with keyboard and
+  gamepad bindings and can be pointed at an input actions asset. Movement is relative to the
+  *Viewpoint*, normally the camera.
+- **Network World View** draws the world. It creates the arena, the props and the players in play
+  mode, so the scene looks empty in the Editor until then.
+
+Add **Network Follow Camera** to the camera and point it at the world view: it follows the local
+player, and orbits with the right mouse button held or the right stick. *Distance*, *Height* and
+*Pitch* frame the shot.
+
+### Changing how it looks
+
+Everything is on **Network World View**:
+
+- The *Materials* are for the arena, the boxes, the balls, the other players and the local player.
+  *Sleeping Material*, if set, is shown on props that have come to rest; it is there to watch the
+  simulation fall asleep and wake, and a game would leave it empty.
+- The *Models* replace the primitives. Each body is an empty object that follows the simulation
+  with a `Model` child under it, so a prefab here is only the visible part. Model the player
+  prefab like Unity's capsule (2 m tall, 1 m wide, centred), a box as a 1 m cube and a ball 1 m
+  across; they are scaled to the size the simulation gives each body.
+
+What is in the arena, how big it is and how the player moves are the simulation's, not the
+scene's: they are changed in the server's code and need the plugin rebuilt (`server/README.md`).
+
+### Browsers
+
+A WebGL build connects over WebTransport, which needs a certificate on the server. With a real
+certificate only *Host* matters. A development server makes its own certificate and prints its
+hash when it starts: paste that into *Certificate Hash*, or leave the field empty and put it in
+the page address, which the demo's HUD reads: `…/index.html?server=127.0.0.1&cert=<hash>`. The
+hash changes every time that server starts.
+
+### Reading the HUD
+
+The demo's **Network Demo Hud** shows what the netcode is doing:
+
+- *Round trip* is the delay to the server and back; *input lead* how many ticks early the server
+  gets this player's input (it settles around 2).
+- *Corrections* counts the snapshots that disagreed with what this client had predicted. Alone on
+  the server it stays at 0. With others it rises when somebody changes direction near you; a count
+  that climbs while nobody moves would mean client and server disagree about the physics.
+- *Determinism check* is a hash of a scripted run of the simulation. The server prints the same
+  number for `lsk-server --selftest 600` when both compute the same physics.
