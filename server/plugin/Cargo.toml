@@ -1,0 +1,11 @@
+[package]
+name = "lsk-plugin"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+lsk-net = { version = "0.1.0", path = "../net" }
+
+[lib]
+name = "lsk_plugin"
+crate-type = ["cdylib", "staticlib"]

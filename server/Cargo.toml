@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = ["net", "server", "plugin"]
+
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Rapier is unusably slow unoptimised, and the Unity plugin is built in release anyway.
+[profile.dev.package."*"]
+opt-level = 3
