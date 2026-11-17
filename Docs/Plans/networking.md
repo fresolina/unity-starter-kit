@@ -161,7 +161,7 @@ of IP and UDP headers.
 | Sixteen bots in the crate pile | about 330 B/s down, 145 B/s up |
 | Joining | about 20 kB to the newcomer, once; about 100 bytes to each player already there |
 | A keyframe | up to about 1 kB to every client; not used in normal play |
-| Client CPU | about 45 us per tick for each of its two worlds (four players, 18 bodies awake), under 1 % of a frame. A 13-tick replay, at 180 ms round trip, takes about 0.7 ms |
+| Client CPU | about 45 us per tick for each of its two worlds in play (four players, 18 bodies awake; 5 us with the memory warm, which a once-a-frame step is not), under 1 % of a frame. A 13-tick replay, at 180 ms round trip, takes about 0.7 ms |
 
 The first version of the protocol sent state: per client about 1.1 kB/s up at all times and 0.4
 to 7 kB/s down depending on how much moved, in 80 packets a second.

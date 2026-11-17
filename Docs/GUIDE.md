@@ -741,9 +741,11 @@ connection and the netcode are doing. Add it to any scene with a Network Client 
   that took, with the slowest so far. A replay is as long as the round trip plus the two ticks of
   input lead, so at 100 ms it is about eight ticks. That is a matter of distance, not of
   tuning, and it costs well under a millisecond.
-- *Step cost* is what one tick of simulation costs this client in each of its two worlds (the
-  server's account, and the prediction), and the share of the sixtieth of a second a tick has. It
-  reads "not measured" in a WebGL build, which gives the plugin no clock.
+- *Step cost* is what one tick of simulation costs this client in its two worlds, the server's
+  account first and the prediction second, and the two together as a share of the sixtieth of a
+  second a tick has. The prediction usually reads several times higher: it steps once a frame,
+  between Unity's own work, so its memory is cold, while the server's account steps a few ticks
+  at a time. It reads "not measured" in a WebGL build, which gives the plugin no clock.
 - *Unconfirmed inputs* are changes of control the server has not acknowledged yet; more than a
   few for long means packets are being lost on the way up.
 - *Snapshots* counts the whole worlds the server has sent this client. It is 1: the state you

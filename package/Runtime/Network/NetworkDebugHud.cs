@@ -326,7 +326,7 @@ namespace Lotec.StarterKit {
             // What each world costs per tick against the sixtieth of a second a tick has to spend.
             float stepCost = stats.ConfirmedStepMicroseconds + stats.PredictedStepMicroseconds;
             Set("Step cost", connected && stepCost > 0f
-                ? Inv($"server world {Micro(stats.ConfirmedStepMicroseconds)} + predicted {Micro(stats.PredictedStepMicroseconds)} = {100f * stepCost / TickMicroseconds:0.0} % of a tick")
+                ? Inv($"{Micro(stats.ConfirmedStepMicroseconds)} + {Micro(stats.PredictedStepMicroseconds)}, {100f * stepCost / TickMicroseconds:0.0} % of a tick")
                 : "not measured");
             Set("Unconfirmed inputs", stats.PendingInputs.ToString());
             Set("Snapshots", stats.Snapshots.ToString());
