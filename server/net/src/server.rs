@@ -31,6 +31,8 @@ const STATE_COOLDOWN: u64 = TICK_HZ as u64;
 /// Input changes further ahead of the server than this are not believed.
 const MAX_INPUT_LEAD: u32 = 2 * TICK_HZ;
 const MAX_PENDING_INPUTS: usize = 256;
+/// Ticks between the server-info messages each client gets: once a second.
+const INFO_INTERVAL: u64 = TICK_HZ as u64;
 /// In an events message's lead: the server has not heard the client's clock yet.
 pub const LEAD_UNKNOWN: i8 = i8::MIN;
 /// State chunks sent to a loading client per tick: 240 kB/s, so a join takes a fraction of a
@@ -69,6 +71,8 @@ struct Client<P> {
     /// To be sent the world at the next tick: it joined, or the world it has is wrong.
     needs_state: bool,
     last_state: u64,
+    /// The client is showing debug information: send it server info until this time.
+    info_until: u64,
     transfer: Option<Transfer>,
     /// Counts the states sent to this client. What it reports about its world only counts when
     /// it names the current one.
@@ -113,6 +117,8 @@ pub struct ServerCore<P> {
     /// Counts every call to `tick`, including the idle ones. Used for timeouts.
     clock: u64,
     stats: ServerStats,
+    /// Microseconds a tick takes, as measured by whoever drives the server.
+    tick_cost: u16,
     scratch: Vec<u8>,
 }
 
@@ -132,6 +138,7 @@ impl<P: Copy + Eq + Hash> ServerCore<P> {
             secret: RandomState::new(),
             clock: 0,
             stats: ServerStats::default(),
+            tick_cost: 0,
             scratch: Vec::with_capacity(crate::MAX_DATAGRAM),
         }
     }
@@ -224,6 +231,9 @@ impl<P: Copy + Eq + Hash> ServerCore<P> {
         let tick = self.world.tick();
         let client = self.clients[slot].as_mut().expect("by_peer points at a client");
         client.last_heard = self.clock;
+        if update.wants_info {
+            client.info_until = self.clock + 2 * INFO_INTERVAL;
+        }
 
         if let (Some((epoch, have)), Some(transfer)) = (update.loading, client.transfer.as_mut())
             && epoch == client.epoch
@@ -311,6 +321,7 @@ impl<P: Copy + Eq + Hash> ServerCore<P> {
             joining: true,
             needs_state: true,
             last_state: 0,
+            info_until: 0,
             transfer: None,
             epoch: 0,
             pending: VecDeque::new(),
@@ -340,19 +351,40 @@ impl<P: Copy + Eq + Hash> ServerCore<P> {
             }
         }
         if self.by_peer.is_empty() {
-            // Nobody is watching: start the next session from a fresh arena, and spend nothing
-            // until then.
-            self.world = World::new();
+            // Nobody is watching. The world stays exactly as it was left, for whoever connects
+            // next; time in it simply stops until then. Only what was kept for the clients' sake
+            // goes: there is nobody to send the log to, and the last player's leaving needs no
+            // announcing.
+            for slot in self.leaving.drain(..) {
+                self.world.set_player_active(slot as usize, false);
+            }
             self.log.clear();
-            self.hashes.clear();
-            self.leaving.clear();
-            self.last_keyframe = 0;
             self.keyframe_wanted = false;
         }
     }
 
-    /// Advances the world one tick and tells the clients what happened. Does nothing while the
-    /// server is empty.
+    /// Tells the server how long its ticks take, for the clients' debug displays. The server
+    /// core reads no clock itself, so whoever drives it measures.
+    pub fn set_tick_cost(&mut self, microseconds: u32) {
+        self.tick_cost = microseconds.min(u16::MAX as u32) as u16;
+    }
+
+    fn info(&self) -> protocol::ServerInfo {
+        protocol::ServerInfo {
+            players: self.by_peer.len() as u8,
+            max_players: self.max_players as u8,
+            awake_bodies: self.world.awake_count() as u8,
+            tick_cost: self.tick_cost,
+            uptime: (self.clock / TICK_HZ as u64).min(u32::MAX as u64) as u32,
+            transfers: self.stats.transfers.min(u16::MAX as u32) as u16,
+            keyframes: self.stats.keyframes.min(u16::MAX as u32) as u16,
+            desyncs: self.stats.desyncs.min(u16::MAX as u32) as u16,
+            log_length: self.log.len().min(u16::MAX as usize) as u16,
+        }
+    }
+
+    /// Advances the world one tick and tells the clients what happened. While the server is
+    /// empty the world stands still.
     pub fn tick(&mut self, send: &mut impl FnMut(&P, &[u8])) {
         self.clock += 1;
         for slot in 0..MAX_PLAYERS {
@@ -445,8 +477,18 @@ impl<P: Copy + Eq + Hash> ServerCore<P> {
             self.hashes.push_back((tick, self.world.sync_hash()));
         }
 
+        let info = self.info();
         let mut oldest_needed = tick;
-        for client in self.clients.iter_mut().flatten() {
+        for (slot, client) in self.clients.iter_mut().enumerate() {
+            let Some(client) = client else {
+                continue;
+            };
+            // Once a second to whoever is looking, staggered so they are not all told in the
+            // same tick.
+            if self.clock < client.info_until && (self.clock + slot as u64).is_multiple_of(INFO_INTERVAL) {
+                protocol::encode_info(&mut self.scratch, &info);
+                send(&client.peer, &self.scratch);
+            }
             // Where this client's account of events starts: what it has confirmed, or the state
             // it is loading, and never before the last keyframe, which replaces everything.
             let base = client

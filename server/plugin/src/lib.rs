@@ -47,12 +47,18 @@ pub struct LskStats {
     pub replayed_ticks: u32,
     pub lead: i32,
     pub round_trip_ms: f32,
+    pub time_scale: f32,
+    pub awake_bodies: u32,
+    pub players: u32,
+    pub pending_inputs: u32,
+    pub loading_have: u32,
+    pub loading_total: u32,
 }
 
 /// Bumped when a struct or function here changes shape, so C# can refuse a stale library.
 #[unsafe(no_mangle)]
 pub extern "C" fn lsk_abi_version() -> u32 {
-    2
+    3
 }
 
 #[unsafe(no_mangle)]
@@ -194,7 +200,66 @@ pub unsafe extern "C" fn lsk_client_stats(client: *const ClientCore, stats: *mut
         replayed_ticks: stats.replayed_ticks,
         lead: stats.lead,
         round_trip_ms: stats.round_trip_ms,
+        time_scale: stats.time_scale,
+        awake_bodies: stats.awake_bodies,
+        players: stats.players,
+        pending_inputs: stats.pending_inputs,
+        loading_have: stats.loading_have,
+        loading_total: stats.loading_total,
     };
+}
+
+/// Matches `NetworkServerInfo` in C#.
+#[repr(C)]
+pub struct LskServerInfo {
+    pub players: u32,
+    pub max_players: u32,
+    pub awake_bodies: u32,
+    /// Microseconds per server tick; 0 if the server does not measure it.
+    pub tick_cost: u32,
+    pub uptime_seconds: u32,
+    pub transfers: u32,
+    pub keyframes: u32,
+    pub desyncs: u32,
+    pub log_length: u32,
+}
+
+/// Asks the server to report on itself once a second (`debug` non-zero) or to stop. Meant for
+/// while a debug display is visible.
+///
+/// # Safety
+/// See the module documentation.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lsk_client_set_debug(client: *mut ClientCore, debug: u32) {
+    if let Some(client) = unsafe { client.as_mut() } {
+        client.set_wants_info(debug != 0);
+    }
+}
+
+/// Writes the server's latest report on itself and returns 1, or returns 0 if there is none yet.
+///
+/// # Safety
+/// `info` must point at a writable `LskServerInfo`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lsk_client_server_info(client: *const ClientCore, info: *mut LskServerInfo) -> u32 {
+    let (Some(client), Some(out)) = (unsafe { client.as_ref() }, unsafe { info.as_mut() }) else {
+        return 0;
+    };
+    let Some(info) = client.server_info() else {
+        return 0;
+    };
+    *out = LskServerInfo {
+        players: info.players as u32,
+        max_players: info.max_players as u32,
+        awake_bodies: info.awake_bodies as u32,
+        tick_cost: info.tick_cost as u32,
+        uptime_seconds: info.uptime,
+        transfers: info.transfers as u32,
+        keyframes: info.keyframes as u32,
+        desyncs: info.desyncs as u32,
+        log_length: info.log_length as u32,
+    };
+    1
 }
 
 /// Number of moving bodies: the player slots first, then the props. Constant.

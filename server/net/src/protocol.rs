@@ -29,6 +29,7 @@
 //! | 0x83 | Events    | see [`encode_events`]                                        |
 //! | 0x84 | Denied    | nonce u32, reason u8                                         |
 //! | 0x85 | State     | see [`encode_state_chunk`]                                   |
+//! | 0x86 | Info      | see [`encode_info`]                                          |
 
 use crate::quant::FLAG_SLEEPING;
 use crate::world::{Input, WorldState};
@@ -36,7 +37,7 @@ use crate::{MAX_DATAGRAM, MAX_PLAYERS};
 
 pub const MAGIC: u32 = u32::from_le_bytes(*b"LSK1");
 /// Bump on any change to the messages, the scene or the simulation rules.
-pub const VERSION: u8 = 3;
+pub const VERSION: u8 = 4;
 
 pub const HELLO: u8 = 0x01;
 pub const CONNECT: u8 = 0x02;
@@ -47,6 +48,7 @@ pub const WELCOME: u8 = 0x82;
 pub const EVENTS: u8 = 0x83;
 pub const DENIED: u8 = 0x84;
 pub const STATE: u8 = 0x85;
+pub const INFO: u8 = 0x86;
 
 pub const DENIED_VERSION: u8 = 1;
 pub const DENIED_FULL: u8 = 2;
@@ -61,6 +63,7 @@ pub const NO_WORLD: u32 = u32::MAX;
 const UPDATE_HAS_HASH: u8 = 1;
 const UPDATE_WANTS_STATE: u8 = 2;
 const UPDATE_LOADING: u8 = 4;
+const UPDATE_WANTS_INFO: u8 = 8;
 
 const EVENT_LEAVE: u8 = 0x10;
 const EVENT_JOIN: u8 = 0x20;
@@ -214,6 +217,8 @@ pub struct Update {
     pub hash: Option<(u32, u32)>,
     /// The client cannot go on from what it has and asks to be sent the state again.
     pub wants_state: bool,
+    /// Somebody is looking at a debug display: keep the server-info messages coming.
+    pub wants_info: bool,
     /// A state transfer in progress: its epoch, and how many chunks have arrived without a gap.
     pub loading: Option<(u8, u16)>,
     /// Ticks at which the controls changed, oldest first: everything the server has not yet
@@ -226,7 +231,8 @@ pub struct Update {
 /// u32 now
 /// u32 ack
 /// u8  epoch
-/// u8  flags: 1 a hash follows, 2 the state is wanted again, 4 loading progress follows
+/// u8  flags: 1 a hash follows, 2 the state is wanted again, 4 loading progress follows,
+///            8 server info is wanted
 /// [u32 hash tick, u32 hash]
 /// [u8 epoch being loaded, u16 chunks received in a row]
 /// u8  change count
@@ -244,6 +250,9 @@ pub fn encode_update(out: &mut Vec<u8>, update: &Update) {
     }
     if update.wants_state {
         flags |= UPDATE_WANTS_STATE;
+    }
+    if update.wants_info {
+        flags |= UPDATE_WANTS_INFO;
     }
     if update.loading.is_some() {
         flags |= UPDATE_LOADING;
@@ -298,8 +307,63 @@ pub fn decode_update(reader: &mut Reader) -> Option<Update> {
         epoch,
         hash,
         wants_state: flags & UPDATE_WANTS_STATE != 0,
+        wants_info: flags & UPDATE_WANTS_INFO != 0,
         loading,
         changes,
+    })
+}
+
+/// How the server is doing, sent once a second to each client that asks for it. Nothing in the
+/// netcode depends on it; it is there to be shown.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ServerInfo {
+    pub players: u8,
+    pub max_players: u8,
+    /// Bodies the server's simulation has awake.
+    pub awake_bodies: u8,
+    /// Microseconds one tick takes on the server, everything included; 0 if not measured.
+    pub tick_cost: u16,
+    /// Seconds the server has spent with at least one player connected.
+    pub uptime: u32,
+    /// Complete states sent to single clients: one per join, plus repairs.
+    pub transfers: u16,
+    /// Snapshots forced on everyone at once.
+    pub keyframes: u16,
+    /// Times a client's world was found to differ from the server's.
+    pub desyncs: u16,
+    /// Events the server is holding until every client has confirmed them.
+    pub log_length: u16,
+}
+
+/// ```text
+/// u8  0x86
+/// u8  players, u8 player slots, u8 bodies awake
+/// u16 microseconds per tick
+/// u32 seconds of uptime
+/// u16 states sent, u16 keyframes, u16 worlds found wrong, u16 events held
+/// ```
+pub fn encode_info(out: &mut Vec<u8>, info: &ServerInfo) {
+    out.clear();
+    out.extend_from_slice(&[INFO, info.players, info.max_players, info.awake_bodies]);
+    put_u16(out, info.tick_cost);
+    put_u32(out, info.uptime);
+    for value in [info.transfers, info.keyframes, info.desyncs, info.log_length] {
+        put_u16(out, value);
+    }
+}
+
+/// Decodes a server-info message after its type byte.
+pub fn decode_info(reader: &mut Reader) -> Option<ServerInfo> {
+    Some(ServerInfo {
+        players: reader.u8()?,
+        max_players: reader.u8()?,
+        awake_bodies: reader.u8()?,
+        tick_cost: reader.u16()?,
+        uptime: reader.u32()?,
+        transfers: reader.u16()?,
+        keyframes: reader.u16()?,
+        desyncs: reader.u16()?,
+        log_length: reader.u16()?,
     })
 }
 
@@ -691,6 +755,7 @@ mod tests {
             epoch: 3,
             hash: Some((4980, 0xDEADBEEF)),
             wants_state: true,
+            wants_info: true,
             loading: Some((4, 17)),
             changes: vec![
                 (

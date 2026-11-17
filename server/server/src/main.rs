@@ -2,7 +2,8 @@
 //!
 //! One thread does everything. Desktop clients talk plain UDP; browsers talk WebTransport
 //! datagrams, which carry the same bytes. While nobody is connected the simulation does not run
-//! at all, so an empty server costs nothing but its memory.
+//! at all, so an empty server costs nothing but its memory; the world is kept as it was left, and
+//! whoever connects next finds it that way.
 
 use lsk_net::server::ServerCore;
 use lsk_net::{MAX_DATAGRAM, MAX_PLAYERS, TICK_HZ};
@@ -187,6 +188,7 @@ async fn run(options: Options) -> Result<(), String> {
     let mut server = ServerCore::<Peer>::new(options.max_players);
     server.set_keyframe_interval(options.keyframe_interval * TICK_HZ);
     let mut desyncs = 0;
+    let mut tick_cost = 0.0f32;
     let mut sessions: HashMap<u64, Connection> = HashMap::new();
     let mut players = 0;
     let mut ticker = tokio::time::interval(Duration::from_secs_f64(1.0 / TICK_HZ as f64));
@@ -232,7 +234,13 @@ async fn run(options: Options) -> Result<(), String> {
                     sessions.remove(&id);
                 }
             },
-            _ = ticker.tick(), if players > 0 => server.tick(&mut send),
+            _ = ticker.tick(), if players > 0 => {
+                let started = std::time::Instant::now();
+                server.tick(&mut send);
+                // Smoothed, so one slow tick does not flicker on the clients' debug displays.
+                tick_cost += (started.elapsed().as_micros() as f32 - tick_cost) * 0.05;
+                server.set_tick_cost(tick_cost as u32);
+            }
             _ = tokio::signal::ctrl_c() => {
                 println!("Shutting down");
                 return Ok(());

@@ -55,8 +55,9 @@ the `Certificate Hash` field of the Network Client component, or to the demo in 
 ### Deploying
 
 Any host that runs a container and lets two UDP ports through. The server is one thread, steps the
-world only while somebody is connected, and resets the arena when the last player leaves, so an
-idle server uses no CPU. For the certificate, mount the PEM files and pass their paths:
+world only while somebody is connected, and keeps it as it was left when the last player leaves, so an
+idle server uses no CPU and a returning player finds the same arena. Restart the process to start
+over. For the certificate, mount the PEM files and pass their paths:
 
 ```bash
 docker run -d --restart unless-stopped -p 7777:7777/udp -p 7778:7778/udp -v /etc/letsencrypt/live/play.example.com:/cert:ro lsk-server --cert /cert/fullchain.pem --key /cert/privkey.pem
@@ -69,7 +70,7 @@ The container runs as user 65534, which must be able to read those files.
 - **One simulation, three builds.** `lsk-net` is compiled into the Linux server, the Windows
   plugin and the WebGL plugin. Rapier is built with `enhanced-determinism`, and the game rules use
   only exact floating-point operations, so the same state and inputs give bit-identical results on
-  all three. `lsk-server --selftest 600` and the hash on the demo's HUD show the same number when
+  all three. `lsk-server --selftest 600` and the hash on the demo's debug panel show the same number when
   they do.
 - **Inputs travel, positions do not.** The server tells its clients what happened: at this tick
   this player's controls changed to that. Every client applies those events to its own copy of

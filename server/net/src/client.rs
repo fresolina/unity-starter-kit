@@ -75,6 +75,16 @@ pub struct ClientStats {
     pub lead: i32,
     /// Round trip estimate in milliseconds, from how far ahead of the confirmed world we run.
     pub round_trip_ms: f32,
+    /// How fast our clock is being run to keep the lead on target: 1 is real time.
+    pub time_scale: f32,
+    /// Bodies awake in the world we draw, and player slots in use.
+    pub awake_bodies: u32,
+    pub players: u32,
+    /// Input changes the server has not confirmed yet.
+    pub pending_inputs: u32,
+    /// A world state being received: chunks in, and chunks in all (0 when none is).
+    pub loading_have: u32,
+    pub loading_total: u32,
 }
 
 /// A body's pose for drawing: interpolated between ticks, with corrections blended in.
@@ -133,6 +143,8 @@ pub struct ClientCore {
     offsets: Vec<Vector>,
     outgoing: VecDeque<Vec<u8>>,
     stats: ClientStats,
+    server_info: Option<protocol::ServerInfo>,
+    wants_info: bool,
 }
 
 impl Default for ClientCore {
@@ -176,6 +188,8 @@ impl ClientCore {
             wants_state: false,
             outgoing: VecDeque::new(),
             stats: ClientStats::default(),
+            server_info: None,
+            wants_info: false,
         }
     }
 
@@ -205,13 +219,41 @@ impl ClientCore {
     }
 
     pub fn stats(&self) -> ClientStats {
-        self.stats
+        let world = &self.predicted;
+        ClientStats {
+            time_scale: self.time_scale,
+            awake_bodies: world.awake_count() as u32,
+            players: world.active_mask().count_ones(),
+            pending_inputs: self.changes.len() as u32,
+            loading_have: self.loading.as_ref().map_or(0, |loading| loading.have as u32),
+            loading_total: self.loading.as_ref().map_or(0, |loading| loading.chunks.len() as u32),
+            ..self.stats
+        }
+    }
+
+    /// Asks the server to keep telling us how it is doing, about 20 bytes a second, while a debug
+    /// display is up. Off by default, and it survives reconnecting.
+    pub fn set_wants_info(&mut self, wants: bool) {
+        if wants && !self.wants_info {
+            self.ack_due = true;
+        }
+        self.wants_info = wants;
+        if !wants {
+            self.server_info = None;
+        }
+    }
+
+    /// What the server last said about itself; None until it has. For display only.
+    pub fn server_info(&self) -> Option<protocol::ServerInfo> {
+        self.server_info
     }
 
     /// Starts connecting. `nonce` should be random: it tells this session's replies from those
     /// meant for an earlier one on the same address.
     pub fn connect(&mut self, nonce: u32) {
+        let wants_info = self.wants_info;
         *self = Self::new();
+        self.wants_info = wants_info;
         self.nonce = nonce;
         self.state = ClientState::Connecting;
         self.hello_timer = HELLO_INTERVAL;
@@ -347,6 +389,7 @@ impl ClientCore {
                 .map(|loading| (loading.epoch, loading.have as u16)),
             hash: self.hash_report.take(),
             wants_state: std::mem::take(&mut self.wants_state),
+            wants_info: self.wants_info,
             changes: self.changes.iter().copied().collect(),
         };
         let mut packet = Vec::new();
@@ -395,6 +438,11 @@ impl ClientCore {
                         Some(protocol::DENIED_FULL) => ClientState::DeniedFull,
                         _ => ClientState::DeniedVersion,
                     };
+                }
+            }
+            (protocol::INFO, ClientState::Connected) => {
+                if let Some(info) = protocol::decode_info(&mut reader) {
+                    self.server_info = Some(info);
                 }
             }
             (protocol::STATE, ClientState::Connected) => {

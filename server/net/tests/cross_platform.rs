@@ -20,7 +20,11 @@ fn path() -> String {
 fn script(tick: u32, slot: u32) -> Input {
     let phase = (tick / 37 + slot) % 4;
     let (move_x, move_z) = [(0, -127), (127, -60), (-127, 0), (40, 127)][phase as usize];
-    Input { move_x, move_z, buttons: if tick % 45 < 3 { BUTTON_JUMP } else { 0 } }
+    Input {
+        move_x,
+        move_z,
+        buttons: if tick % 45 < 3 { BUTTON_JUMP } else { 0 },
+    }
 }
 
 fn run_on(world: &mut World) -> u32 {
@@ -58,5 +62,9 @@ fn read() {
     let (state, hash) = bytes.split_at(bytes.len() - 4);
     let expected = u32::from_le_bytes(hash.try_into().unwrap());
     let mut world = World::from_bytes(state).expect("the other platform's bytes are a world");
-    assert_eq!(run_on(&mut world), expected, "this platform continued differently from the one that wrote the state");
+    assert_eq!(
+        run_on(&mut world),
+        expected,
+        "this platform continued differently from the one that wrote the state"
+    );
 }

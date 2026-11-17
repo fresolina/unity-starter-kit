@@ -202,6 +202,13 @@ impl World {
         (body.translation(), *body.rotation())
     }
 
+    /// Bodies in the world that are not asleep: what the simulation is spending its time on.
+    pub fn awake_count(&self) -> usize {
+        (0..self.bodies.len())
+            .filter(|id| (*id >= MAX_PLAYERS || self.is_active(*id)) && !self.is_sleeping(*id))
+            .count()
+    }
+
     pub fn is_sleeping(&self, id: usize) -> bool {
         self.physics.bodies[self.bodies[id].handle].is_sleeping()
     }

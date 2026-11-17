@@ -3,7 +3,7 @@
 
 use lsk_net::client::{ClientCore, ClientState};
 use lsk_net::server::ServerCore;
-use lsk_net::world::{BUTTON_JUMP, Input};
+use lsk_net::world::{BUTTON_JUMP, Input, World};
 use lsk_net::{MAX_PLAYERS, TICK_DT};
 use std::collections::HashMap;
 
@@ -486,16 +486,63 @@ fn a_full_server_turns_clients_away() {
 }
 
 #[test]
-fn a_silent_client_is_dropped_and_the_empty_server_resets() {
+fn an_empty_server_keeps_its_world_for_whoever_connects_next() {
     let mut harness = Harness::new(1, Link::clean(1));
-    harness.run(200, busy);
-    assert_eq!(harness.server.player_count(), 1);
+    harness.run(600, busy);
+    let slot = harness.clients[0].slot();
     // The client vanishes without a word.
     harness.clients.clear();
     harness.to_client.clear();
     harness.run(400, idle);
     assert_eq!(harness.server.player_count(), 0);
-    assert_eq!(harness.server.world().tick(), 0);
+    assert!(
+        !harness.server.world().is_active(slot),
+        "the player who left is still standing there"
+    );
+
+    // Time stops while nobody is there, and nothing is put back.
+    let tick = harness.server.world().tick();
+    assert!(tick > 600);
+    let fresh = World::new();
+    let knocked_about = |world: &World| {
+        (MAX_PLAYERS..world.bodies().len())
+            .filter(|id| world.pose(*id).0.distance(fresh.pose(*id).0) > 0.25)
+            .count()
+    };
+    let moved = knocked_about(harness.server.world());
+    assert!(moved > 0, "the test did not disturb anything");
+    harness.run(300, idle);
+    assert_eq!(harness.server.world().tick(), tick);
+
+    // Somebody connects: they find the arena as it was left.
+    let newcomer = harness.join();
+    harness.run(200, idle);
+    assert_eq!(harness.clients[newcomer].state(), ClientState::Connected);
+    harness.assert_in_sync(newcomer);
+    assert_eq!(harness.worst_gap(newcomer), 0.0);
+    assert_eq!(knocked_about(harness.clients[newcomer].world()), moved);
+}
+
+#[test]
+fn clients_are_told_how_the_server_is_doing() {
+    let mut harness = Harness::new(2, Link::clean(2));
+    harness.server.set_tick_cost(250);
+    for client in &mut harness.clients {
+        client.set_wants_info(true);
+    }
+    harness.run(180, busy);
+    for client in &harness.clients {
+        let info = client.server_info().expect("no server info after three seconds");
+        assert_eq!(
+            (info.players, info.max_players as usize, info.tick_cost),
+            (2, MAX_PLAYERS, 250)
+        );
+        assert_eq!((info.transfers, info.keyframes, info.desyncs), (2, 0, 0));
+        assert!(info.uptime >= 1 && info.awake_bodies > 0);
+        let stats = client.stats();
+        assert_eq!((stats.players, stats.snapshots, stats.loading_total), (2, 1, 0));
+        assert!(stats.awake_bodies > 0);
+    }
 }
 
 #[test]
