@@ -76,6 +76,19 @@ namespace Lotec.StarterKit {
         /// <summary>Chunks received of a world state on its way, and chunks in all; both 0 when none is.</summary>
         public uint LoadingHave;
         public uint LoadingTotal;
+        /// <summary>
+        /// Microseconds to step the server's world (the confirmed one) by one tick, averaged. The
+        /// timings in this struct are 0 where the platform gives the plugin no clock (WebGL).
+        /// </summary>
+        public float ConfirmedStepMicroseconds;
+        /// <summary>Microseconds to step the predicted world by one tick, averaged; includes its hash.</summary>
+        public float PredictedStepMicroseconds;
+        /// <summary>Ticks the latest rebuild of the prediction replayed.</summary>
+        public uint LastReplayTicks;
+        /// <summary>Microseconds that rebuild took, copying the confirmed world included.</summary>
+        public float LastReplayMicroseconds;
+        /// <summary>The slowest rebuild since connecting.</summary>
+        public float WorstReplayMicroseconds;
     }
 
     /// <summary>
@@ -114,7 +127,7 @@ namespace Lotec.StarterKit {
 #endif
 
         /// <summary>What <see cref="lsk_abi_version"/> must return for this C# code.</summary>
-        public const uint AbiVersion = 3;
+        public const uint AbiVersion = 4;
 
         [DllImport(Library)] public static extern uint lsk_abi_version();
         [DllImport(Library)] public static extern uint lsk_tick_rate();

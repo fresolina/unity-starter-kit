@@ -85,6 +85,53 @@ pub struct ClientStats {
     /// A world state being received: chunks in, and chunks in all (0 when none is).
     pub loading_have: u32,
     pub loading_total: u32,
+    /// Microseconds to step the confirmed world by one tick (a running average). Like the other
+    /// timings, 0 where there is no clock to measure with (WebGL).
+    pub confirmed_step_us: f32,
+    /// Microseconds to step the predicted world by one tick, including recording its hash (a
+    /// running average).
+    pub predicted_step_us: f32,
+    /// The latest rebuild of the prediction: ticks replayed, and microseconds it took, the copy
+    /// of the confirmed world included.
+    pub last_replay_ticks: u32,
+    pub last_replay_us: f32,
+    /// The slowest rebuild so far.
+    pub worst_replay_us: f32,
+}
+
+/// Nanoseconds from some fixed moment, for timing. Supplied by the platform.
+pub type Clock = fn() -> u64;
+
+/// The clock to time with, where the platform has one. Not available to the browser build:
+/// `Instant::now` panics on `wasm32-unknown-unknown`.
+fn platform_clock() -> Option<Clock> {
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    {
+        use std::sync::OnceLock;
+        use std::time::Instant;
+        static START: OnceLock<Instant> = OnceLock::new();
+        return Some(|| START.get_or_init(Instant::now).elapsed().as_nanos() as u64);
+    }
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    None
+}
+
+fn now_ns(clock: Option<Clock>) -> u64 {
+    clock.map_or(0, |clock| clock())
+}
+
+/// Microseconds since `started`, a value from [`now_ns`].
+fn elapsed_us(clock: Option<Clock>, started: u64) -> f32 {
+    now_ns(clock).saturating_sub(started) as f32 / 1000.0
+}
+
+/// Moves a running average a little towards a new sample.
+fn average(value: &mut f32, sample: f32) {
+    *value = if *value == 0.0 {
+        sample
+    } else {
+        *value + (sample - *value) * 0.05
+    };
 }
 
 /// A body's pose for drawing: interpolated between ticks, with corrections blended in.
@@ -145,6 +192,7 @@ pub struct ClientCore {
     stats: ClientStats,
     server_info: Option<protocol::ServerInfo>,
     wants_info: bool,
+    clock: Option<Clock>,
 }
 
 impl Default for ClientCore {
@@ -190,7 +238,14 @@ impl ClientCore {
             stats: ClientStats::default(),
             server_info: None,
             wants_info: false,
+            clock: platform_clock(),
         }
+    }
+
+    /// Replaces the clock the timings in [`stats`](Self::stats) are measured with; None stops
+    /// measuring.
+    pub fn set_clock(&mut self, clock: Option<Clock>) {
+        self.clock = clock;
     }
 
     pub fn state(&self) -> ClientState {
@@ -252,8 +307,10 @@ impl ClientCore {
     /// meant for an earlier one on the same address.
     pub fn connect(&mut self, nonce: u32) {
         let wants_info = self.wants_info;
+        let clock = self.clock;
         *self = Self::new();
         self.wants_info = wants_info;
+        self.clock = clock;
         self.nonce = nonce;
         self.state = ClientState::Connecting;
         self.hello_timer = HELLO_INTERVAL;
@@ -348,7 +405,9 @@ impl ClientCore {
             // The sooner the server has it, the less likely it applies it late.
             self.ack_due = true;
         }
+        let started = now_ns(self.clock);
         self.step_recorded(self.current_input);
+        average(&mut self.stats.predicted_step_us, elapsed_us(self.clock, started));
         for offset in &mut self.offsets {
             *offset *= OFFSET_DECAY;
         }
@@ -531,6 +590,7 @@ impl ClientCore {
             self.confirmed = Some(World::from_state(&state));
             self.stats.snapshots += 1;
         }
+        let clock = self.clock;
         let Some(world) = self.confirmed.as_mut() else {
             return; // Still waiting for the world.
         };
@@ -570,7 +630,9 @@ impl ClientCore {
                     }
                 }
             }
+            let started = now_ns(clock);
             world.step();
+            average(&mut self.stats.confirmed_step_us, elapsed_us(clock, started));
             if world.tick().is_multiple_of(HASH_INTERVAL) {
                 self.hash_report = Some((world.tick(), world.sync_hash()));
             }
@@ -604,13 +666,18 @@ impl ClientCore {
             let before: Vec<Vector> = (0..self.offsets.len())
                 .map(|id| self.predicted.pose(id).0 + self.offsets[id])
                 .collect();
+            let started = now_ns(self.clock);
             self.predicted = confirmed.clone();
             for tick in base..now {
                 let (label, stored) = self.inputs[tick as usize % WINDOW];
                 self.step_recorded(if label == tick { stored } else { self.current_input });
             }
+            let took = elapsed_us(self.clock, started);
             self.stats.corrections += 1;
             self.stats.replayed_ticks += now - base;
+            self.stats.last_replay_ticks = now - base;
+            self.stats.last_replay_us = took;
+            self.stats.worst_replay_us = self.stats.worst_replay_us.max(took);
             // Keep drawing each body where it was and let the difference fade, instead of popping.
             for (id, offset) in self.offsets.iter_mut().enumerate() {
                 let jump = before[id] - self.predicted.pose(id).0;

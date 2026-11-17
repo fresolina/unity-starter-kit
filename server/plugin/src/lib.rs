@@ -53,12 +53,17 @@ pub struct LskStats {
     pub pending_inputs: u32,
     pub loading_have: u32,
     pub loading_total: u32,
+    pub confirmed_step_us: f32,
+    pub predicted_step_us: f32,
+    pub last_replay_ticks: u32,
+    pub last_replay_us: f32,
+    pub worst_replay_us: f32,
 }
 
 /// Bumped when a struct or function here changes shape, so C# can refuse a stale library.
 #[unsafe(no_mangle)]
 pub extern "C" fn lsk_abi_version() -> u32 {
-    3
+    4
 }
 
 #[unsafe(no_mangle)]
@@ -206,6 +211,11 @@ pub unsafe extern "C" fn lsk_client_stats(client: *const ClientCore, stats: *mut
         pending_inputs: stats.pending_inputs,
         loading_have: stats.loading_have,
         loading_total: stats.loading_total,
+        confirmed_step_us: stats.confirmed_step_us,
+        predicted_step_us: stats.predicted_step_us,
+        last_replay_ticks: stats.last_replay_ticks,
+        last_replay_us: stats.last_replay_us,
+        worst_replay_us: stats.worst_replay_us,
     };
 }
 

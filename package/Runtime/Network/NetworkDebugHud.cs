@@ -150,6 +150,8 @@ namespace Lotec.StarterKit {
             VisualElement simulation = AddSection("Simulation");
             AddRow(simulation, "Tick");
             AddRow(simulation, "Corrections");
+            AddRow(simulation, "Last replay");
+            AddRow(simulation, "Step cost");
             AddRow(simulation, "Unconfirmed inputs");
             AddRow(simulation, "Snapshots");
             AddRow(simulation, "Bodies");
@@ -318,6 +320,14 @@ namespace Lotec.StarterKit {
                 ? Inv($"{stats.Tick}, server {stats.ConfirmedTick} ({(long)stats.Tick - stats.ConfirmedTick} behind)")
                 : "-");
             Set("Corrections", Inv($"{stats.Corrections} ({stats.ReplayedTicks} ticks replayed)"));
+            Set("Last replay", stats.LastReplayTicks == 0
+                ? "-"
+                : Inv($"{stats.LastReplayTicks} ticks in {Micro(stats.LastReplayMicroseconds)}, worst {Micro(stats.WorstReplayMicroseconds)}"));
+            // What each world costs per tick against the sixtieth of a second a tick has to spend.
+            float stepCost = stats.ConfirmedStepMicroseconds + stats.PredictedStepMicroseconds;
+            Set("Step cost", connected && stepCost > 0f
+                ? Inv($"server world {Micro(stats.ConfirmedStepMicroseconds)} + predicted {Micro(stats.PredictedStepMicroseconds)} = {100f * stepCost / TickMicroseconds:0.0} % of a tick")
+                : "not measured");
             Set("Unconfirmed inputs", stats.PendingInputs.ToString());
             Set("Snapshots", stats.Snapshots.ToString());
             Set("Bodies", Inv($"{stats.AwakeBodies} awake of {InWorld(_client.Bodies)}"));
@@ -327,10 +337,8 @@ namespace Lotec.StarterKit {
             _serverSection.style.display = info.HasValue ? DisplayStyle.Flex : DisplayStyle.None;
             if (info is { } server) {
                 Set("Players online", $"{server.Players} of {server.MaxPlayers}");
-                // A tick has a sixtieth of a second to spend.
-                float budget = 1e6f / 60f;
                 Set("Tick cost", server.TickCostMicroseconds > 0
-                    ? Inv($"{server.TickCostMicroseconds / 1000f:0.00} ms, {100f * server.TickCostMicroseconds / budget:0.0} % of a tick")
+                    ? Inv($"{Micro(server.TickCostMicroseconds)}, {100f * server.TickCostMicroseconds / TickMicroseconds:0.0} % of a tick")
                     : "not measured");
                 Set("Bodies awake", server.AwakeBodies.ToString());
                 Set("States sent", server.StatesSent.ToString());
@@ -350,6 +358,12 @@ namespace Lotec.StarterKit {
 
         // A debug readout: the same digits whatever the system's language, to compare with logs.
         static string Inv(FormattableString text) => FormattableString.Invariant(text);
+
+        /// <summary>A tick has a sixtieth of a second to spend.</summary>
+        const float TickMicroseconds = 1e6f / 60f;
+
+        static string Micro(float microseconds) =>
+            microseconds < 1000f ? Inv($"{microseconds:0} µs") : Inv($"{microseconds / 1000f:0.00} ms");
 
         static string Rate(float bytesPerSecond) =>
             bytesPerSecond < 1000f ? Inv($"{bytesPerSecond:0} B/s") : Inv($"{bytesPerSecond / 1000f:0.0} kB/s");

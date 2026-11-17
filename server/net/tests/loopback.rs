@@ -557,3 +557,36 @@ fn leaving_frees_the_slot_and_the_others_see_it() {
     assert!(!harness.clients[0].world().is_active(slot));
     harness.assert_in_sync(0);
 }
+
+#[test]
+fn a_replay_is_as_long_as_the_round_trip_and_is_timed() {
+    // How far the prediction runs ahead of the server's account is the round trip plus the lead
+    // (the jitter buffer), and a rebuild replays exactly that: nothing in how often the server
+    // reports changes it. 6 ticks each way here, so about 12 + 2.
+    let mut harness = Harness::new(2, Link::clean(6));
+    harness.run(240, idle);
+    let before = harness.clients[0].stats();
+    harness.run(60, |client, _| if client == 1 { busy(1, 0) } else { Input::default() });
+    harness.run(120, idle);
+    let after = harness.clients[0].stats();
+    let corrections = after.corrections - before.corrections;
+    assert!(corrections > 0, "the other player's move went unnoticed");
+    let per_replay = (after.replayed_ticks - before.replayed_ticks) / corrections;
+    assert!(
+        (11..=16).contains(&per_replay),
+        "{per_replay} ticks per replay: {after:?}"
+    );
+
+    // The timings are measured wherever the platform has a clock (not in the browser build).
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    {
+        assert!(
+            after.confirmed_step_us > 0.0 && after.predicted_step_us > 0.0,
+            "{after:?}"
+        );
+        assert!(
+            after.last_replay_us > 0.0 && after.worst_replay_us >= after.last_replay_us,
+            "{after:?}"
+        );
+    }
+}

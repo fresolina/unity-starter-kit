@@ -132,6 +132,16 @@ the server only has to say what happened, not where everything is. A sub-plan of
   counters go to a client once a second while that client says somebody is looking (the debug
   panel, unfolded). A hidden panel costs no bandwidth.
 
+- **A replay is as long as the round trip plus the lead.** The prediction runs ahead of the
+  server's account by that much, and a rebuild copies the account and replays up to the
+  prediction, so nothing in how often the server reports shortens it. Reporting a new event at
+  once, instead of every third tick, was tried: the replay stayed the same and the packets
+  increased. What shortens the wait is a closer server; what bounds the cost is that a tick is
+  cheap (below).
+- **The client times itself with a clock the platform supplies.** `ClientCore` has no I/O, so the
+  timings in its stats (each world's step, the latest and worst replay) use `Instant` where it
+  exists and report 0 where it does not: `wasm32-unknown-unknown` panics on `Instant::now`.
+
 ## Numbers
 
 Fixed by the protocol (`server/net/src/lib.rs`): 60 ticks a second, events reported at most every
@@ -151,6 +161,7 @@ of IP and UDP headers.
 | Sixteen bots in the crate pile | about 330 B/s down, 145 B/s up |
 | Joining | about 20 kB to the newcomer, once; about 100 bytes to each player already there |
 | A keyframe | up to about 1 kB to every client; not used in normal play |
+| Client CPU | about 45 us per tick for each of its two worlds (four players, 18 bodies awake), under 1 % of a frame. A 13-tick replay, at 180 ms round trip, takes about 0.7 ms |
 
 The first version of the protocol sent state: per client about 1.1 kB/s up at all times and 0.4
 to 7 kB/s down depending on how much moved, in 80 packets a second.
