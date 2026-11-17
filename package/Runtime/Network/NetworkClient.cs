@@ -122,7 +122,7 @@ namespace Lotec.StarterKit {
         }
 
         /// <summary>The server's latest report on itself; null until one arrives, and while <see cref="DebugInfo"/> is off.</summary>
-        public NetworkServerInfo? ServerInfo => _hasServerInfo ? _serverInfo : null;
+        public NetworkServerInfo? ServerInfo => _hasServerInfo && _debugInfo ? _serverInfo : null;
 
         /// <summary>Index into <see cref="Bodies"/> of the body this client controls, or -1 while not connected.</summary>
         public int LocalBodyId => _state == NetworkState.Connected ? (int)NetworkNative.lsk_client_slot(_client) : -1;

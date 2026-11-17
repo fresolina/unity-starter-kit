@@ -105,7 +105,13 @@ namespace Lotec.StarterKit {
             _summary = AddLabel(header, "summary", "");
             _hint = AddLabel(header, "key", "");
 
-            _body = Add(_root, "body");
+            // Scrolls when the window is too short for all of it.
+            var scroll = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
+            scroll.AddToClassList(Hud + "__body");
+            _root.Add(scroll);
+            _body = scroll;
+            _root.RegisterCallback<GeometryChangedEvent>(_ => FitToPanel());
+            _document.rootVisualElement.RegisterCallback<GeometryChangedEvent>(_ => FitToPanel());
 
             VisualElement connectRow = Add(_body, "connect");
             _host = new TextField { value = _client != null ? _client.Host : "", isDelayed = false };
@@ -289,7 +295,7 @@ namespace Lotec.StarterKit {
             };
             SetState(connected && !loading ? "ok" : busy ? "busy" : state == NetworkState.Idle ? "idle" : "bad");
             _summary.text = connected
-                ? $"{stats.RoundTripMs:0} ms   {Rate(_client.BytesReceivedPerSecond)} down   {Rate(_client.BytesSentPerSecond)} up"
+                ? Inv($"{stats.RoundTripMs:0} ms, {Rate(_client.BytesReceivedPerSecond)} down, {Rate(_client.BytesSentPerSecond)} up")
                 : "";
             if (!_expanded) return;
 
@@ -301,21 +307,21 @@ namespace Lotec.StarterKit {
             _progressFill.style.width = Length.Percent(loading ? 100f * stats.LoadingHave / stats.LoadingTotal : 0f);
 
             Set("Server", _client.ServerAddress);
-            Set("Round trip", connected ? $"{stats.RoundTripMs:0} ms" : "-");
-            Set("Input lead", connected ? $"{stats.Lead} ticks early   clock x{stats.TimeScale:0.00}" : "-");
-            Set("Down", $"{Rate(_client.BytesReceivedPerSecond)}   {_client.PacketsReceivedPerSecond} packets/s");
-            Set("Up", $"{Rate(_client.BytesSentPerSecond)}   {_client.PacketsSentPerSecond} packets/s");
-            Set("Total", $"{Size(_client.TotalBytesReceived)} down   {Size(_client.TotalBytesSent)} up");
+            Set("Round trip", connected ? Inv($"{stats.RoundTripMs:0} ms") : "-");
+            Set("Input lead", connected ? Inv($"{stats.Lead} ticks early, clock x{stats.TimeScale:0.00}") : "-");
+            Set("Down", Inv($"{Rate(_client.BytesReceivedPerSecond)} in {_client.PacketsReceivedPerSecond} packets"));
+            Set("Up", Inv($"{Rate(_client.BytesSentPerSecond)} in {_client.PacketsSentPerSecond} packets"));
+            Set("Total", $"{Size(_client.TotalBytesReceived)} down, {Size(_client.TotalBytesSent)} up");
             Set("Graph scale", $"last {GraphSeconds} s, peak {Rate(_graph.Peak)}");
 
             Set("Tick", connected
-                ? $"{stats.Tick}   server {stats.ConfirmedTick}   {(long)stats.Tick - stats.ConfirmedTick} ahead"
+                ? Inv($"{stats.Tick}, server {stats.ConfirmedTick} ({(long)stats.Tick - stats.ConfirmedTick} behind)")
                 : "-");
-            Set("Corrections", $"{stats.Corrections}   {stats.ReplayedTicks} ticks replayed");
+            Set("Corrections", Inv($"{stats.Corrections} ({stats.ReplayedTicks} ticks replayed)"));
             Set("Unconfirmed inputs", stats.PendingInputs.ToString());
             Set("Snapshots", stats.Snapshots.ToString());
-            Set("Bodies", $"{stats.AwakeBodies} awake of {_client.Bodies.Length}");
-            Set("Players", connected ? $"{stats.Players}   you are player {_client.LocalBodyId}" : "-");
+            Set("Bodies", Inv($"{stats.AwakeBodies} awake of {InWorld(_client.Bodies)}"));
+            Set("Players", connected ? Inv($"{stats.Players}, you are player {_client.LocalBodyId}") : "-");
 
             NetworkServerInfo? info = _client.ServerInfo;
             _serverSection.style.display = info.HasValue ? DisplayStyle.Flex : DisplayStyle.None;
@@ -324,7 +330,7 @@ namespace Lotec.StarterKit {
                 // A tick has a sixtieth of a second to spend.
                 float budget = 1e6f / 60f;
                 Set("Tick cost", server.TickCostMicroseconds > 0
-                    ? $"{server.TickCostMicroseconds / 1000f:0.00} ms   {100f * server.TickCostMicroseconds / budget:0.0} % of a tick"
+                    ? Inv($"{server.TickCostMicroseconds / 1000f:0.00} ms, {100f * server.TickCostMicroseconds / budget:0.0} % of a tick")
                     : "not measured");
                 Set("Bodies awake", server.AwakeBodies.ToString());
                 Set("States sent", server.StatesSent.ToString());
@@ -342,13 +348,32 @@ namespace Lotec.StarterKit {
 
         static readonly string[] s_states = { "ok", "busy", "idle", "bad" };
 
+        // A debug readout: the same digits whatever the system's language, to compare with logs.
+        static string Inv(FormattableString text) => FormattableString.Invariant(text);
+
         static string Rate(float bytesPerSecond) =>
-            bytesPerSecond < 1000f ? $"{bytesPerSecond:0} B/s" : $"{bytesPerSecond / 1000f:0.0} kB/s";
+            bytesPerSecond < 1000f ? Inv($"{bytesPerSecond:0} B/s") : Inv($"{bytesPerSecond / 1000f:0.0} kB/s");
+
+        /// <summary>Bodies that are in the world: the props, and the player slots in use.</summary>
+        static int InWorld(ReadOnlySpan<NetworkBody> bodies) {
+            int count = 0;
+            foreach (NetworkBody body in bodies) {
+                if (body.Has(NetworkBodyFlags.Active)) count++;
+            }
+            return count;
+        }
+
+        /// <summary>Keeps the panel inside a window too short for it; its body then scrolls.</summary>
+        void FitToPanel() {
+            float available = _document.rootVisualElement.resolvedStyle.height;
+            if (float.IsNaN(available) || available <= 0f) return;
+            _root.style.maxHeight = available - 2f * _root.resolvedStyle.top;
+        }
 
         static string Size(long bytes) => bytes switch {
             < 1000 => $"{bytes} B",
-            < 1_000_000 => $"{bytes / 1e3:0.0} kB",
-            _ => $"{bytes / 1e6:0.00} MB",
+            < 1_000_000 => Inv($"{bytes / 1e3:0.0} kB"),
+            _ => Inv($"{bytes / 1e6:0.00} MB"),
         };
 
         static string Duration(uint seconds) {

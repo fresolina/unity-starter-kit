@@ -441,7 +441,11 @@ impl ClientCore {
                 }
             }
             (protocol::INFO, ClientState::Connected) => {
-                if let Some(info) = protocol::decode_info(&mut reader) {
+                // The server goes on reporting for a moment after we stop asking; a report that
+                // arrives then would be shown, stale, the next time somebody looks.
+                if self.wants_info
+                    && let Some(info) = protocol::decode_info(&mut reader)
+                {
                     self.server_info = Some(info);
                 }
             }
