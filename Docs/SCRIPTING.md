@@ -380,6 +380,10 @@ packet.
 - **Do not move what `NetworkWorldView` creates.** It sets each body's root every frame. Attach
   effects to the root (`NetworkWorldView.LocalPlayer` is the local player's) or swap the `Model`
   through the view's prefab fields.
+- **Numbers for a readout.** `Stats`, the per-second byte and packet counts and `ServerAddress`
+  are always there. `ServerInfo` is the server's report on itself and is null unless `DebugInfo`
+  is on, which asks the server to send it once a second: switch it on while your display is
+  visible and off again after, as `NetworkDebugHud` does.
 - **`StateChanged` for flow.** It fires on connecting, connected, and the three ways it ends:
   `Disconnected`, `ServerFull`, `VersionMismatch`. `Connect()` may be called again from any state.
 - **Another transport** implements `INetworkTransport`: unreliable, unordered datagrams, polled

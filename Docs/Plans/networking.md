@@ -124,8 +124,13 @@ the server only has to say what happened, not where everything is. A sub-plan of
 - **The world is drawn from the simulation's own description.** `NetworkWorldView` builds the
   arena and the bodies from what the plugin reports, so the visuals cannot drift from the
   colliders, and changing the arena needs no scene work.
-- **An empty server sleeps.** The game loop only ticks while a client is connected, and the arena
-  is reset when the last one leaves.
+- **An empty server stands still, and keeps its world.** The game loop only ticks while a client
+  is connected. When the last one leaves, the world stays exactly as it was and time in it stops,
+  so whoever connects next, or reconnects, finds the arena as it was left. Restarting the server
+  process is what resets it.
+- **The server reports on itself only when asked.** Its tick cost, player count, awake bodies and
+  counters go to a client once a second while that client says somebody is looking (the debug
+  panel, unfolded). A hidden panel costs no bandwidth.
 
 ## Numbers
 

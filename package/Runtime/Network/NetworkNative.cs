@@ -65,6 +65,41 @@ namespace Lotec.StarterKit {
         /// <summary>How many ticks early the server last heard from us.</summary>
         public int Lead;
         public float RoundTripMs;
+        /// <summary>How fast the client's clock is run to keep <see cref="Lead"/> on target; 1 is real time.</summary>
+        public float TimeScale;
+        /// <summary>Bodies the simulation has awake in the world that is drawn.</summary>
+        public uint AwakeBodies;
+        /// <summary>Player slots in use.</summary>
+        public uint Players;
+        /// <summary>Input changes the server has not confirmed receiving yet.</summary>
+        public uint PendingInputs;
+        /// <summary>Chunks received of a world state on its way, and chunks in all; both 0 when none is.</summary>
+        public uint LoadingHave;
+        public uint LoadingTotal;
+    }
+
+    /// <summary>
+    /// The server's report on itself, sent once a second while <see cref="NetworkClient.DebugInfo"/>
+    /// is on. For display only. The layout matches <c>LskServerInfo</c>.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct NetworkServerInfo {
+        public uint Players;
+        public uint MaxPlayers;
+        /// <summary>Bodies the server's simulation has awake.</summary>
+        public uint AwakeBodies;
+        /// <summary>Microseconds one tick takes on the server; 0 if it does not measure.</summary>
+        public uint TickCostMicroseconds;
+        /// <summary>Seconds the server has spent with at least one player connected.</summary>
+        public uint UptimeSeconds;
+        /// <summary>Complete world states sent to single clients: one per join, plus any repairs.</summary>
+        public uint StatesSent;
+        /// <summary>Snapshots the server forced on everyone at once.</summary>
+        public uint Keyframes;
+        /// <summary>Times a client's world was found to differ from the server's.</summary>
+        public uint Mismatches;
+        /// <summary>Events the server is holding until every client has confirmed them.</summary>
+        public uint EventsHeld;
     }
 
     /// <summary>
@@ -79,7 +114,7 @@ namespace Lotec.StarterKit {
 #endif
 
         /// <summary>What <see cref="lsk_abi_version"/> must return for this C# code.</summary>
-        public const uint AbiVersion = 2;
+        public const uint AbiVersion = 3;
 
         [DllImport(Library)] public static extern uint lsk_abi_version();
         [DllImport(Library)] public static extern uint lsk_tick_rate();
@@ -97,6 +132,8 @@ namespace Lotec.StarterKit {
         [DllImport(Library)] public static extern void lsk_client_receive(IntPtr client, byte[] data, uint length);
         [DllImport(Library)] public static extern uint lsk_client_poll_send(IntPtr client, byte[] buffer, uint capacity);
         [DllImport(Library)] public static extern void lsk_client_stats(IntPtr client, out NetworkStats stats);
+        [DllImport(Library)] public static extern void lsk_client_set_debug(IntPtr client, uint debug);
+        [DllImport(Library)] public static extern uint lsk_client_server_info(IntPtr client, out NetworkServerInfo info);
 
         [DllImport(Library)] public static extern uint lsk_body_count();
         [DllImport(Library)] public static extern uint lsk_client_read_bodies(IntPtr client, [Out] NetworkBody[] bodies, uint capacity);

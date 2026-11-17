@@ -703,23 +703,56 @@ scene's: they are changed in the server's code and need the plugin rebuilt (`ser
 A WebGL build connects over WebTransport, which needs a certificate on the server. With a real
 certificate only *Host* matters. A development server makes its own certificate and prints its
 hash when it starts: paste that into *Certificate Hash*, or leave the field empty and put it in
-the page address, which the demo's HUD reads: `…/index.html?server=127.0.0.1&cert=<hash>`. The
+the page address, which the debug panel reads: `…/index.html?server=127.0.0.1&cert=<hash>`. The
 hash changes every time that server starts.
 
-### Reading the HUD
+### The debug panel
 
-The demo's **Network Demo Hud** shows what the netcode is doing:
+**Network Debug Hud** (on the demo's `Debug Panel` object, next to a UI Document) shows what the
+connection and the netcode are doing. Add it to any scene with a Network Client and point
+*Client* at it.
 
-- *Round trip* is the delay to the server and back; *input lead* how many ticks early the server
-  gets this player's input (it settles around 2).
-- *Server tick* is how far this client has followed the server's account of what happened; the
-  tick above it is what you see, a few ticks ahead.
+- **F3** folds it down to one line (status, round trip, traffic) and back. *Toggle* rebinds the
+  key; untick *Start Expanded* to begin folded.
+- The address field and button at the top connect somewhere else, or reconnect. The server keeps
+  its world when everybody leaves, so reconnecting finds the arena as it was left.
+- It takes its colours from the kit's skin (*Theme*, or `UiTheme.Current`), like the HUD and the
+  menu.
+- While it is unfolded the server sends this client a short report on itself once a second (about
+  20 bytes); folded or absent, it costs nothing.
+
+**Connection**
+
+- *Round trip* is the delay to the server and back. *Input lead* is how many ticks early the
+  server hears from this client (it settles around 2), and the clock figure how much the client is
+  speeding up or slowing down to keep it there.
+- *Down* and *Up* are payload per second, and the graph their last minute. At rest both sit near
+  50 B/s in four packets; the top of the graph never stands for less than 500 B/s, so a quiet
+  connection looks quiet.
+
+**Simulation**
+
+- *Tick* is what you see; *server* is how far this client has followed the server's account of
+  what happened, a few ticks behind.
 - *Corrections* counts the times that account differed from what this client had predicted, so it
   replayed from that tick. Alone on the server it stays at 0. With others it rises whenever
   somebody changes direction.
+- *Unconfirmed inputs* are changes of control the server has not acknowledged yet; more than a
+  few for long means packets are being lost on the way up.
 - *Snapshots* counts the whole worlds the server has sent this client. It is 1: the state you
   joined with. Other players joining do not change it. More than 1 means the server found this
   client's world differing from its own and sent a new one; that should not happen, and the
   server logs it.
-- *Determinism check* is a hash of a scripted run of the simulation. The server prints the same
-  number for `lsk-server --selftest 600` when both compute the same physics.
+- *Bodies* is how many the simulation has awake; everything at rest is asleep and costs nothing.
+- *Determinism* is a hash of a scripted run of the simulation. The server prints the same number
+  for `lsk-server --selftest 600` when both compute the same physics.
+
+**Server**
+
+- *Tick cost* is how long one simulation step takes on the server, and what share that is of the
+  sixtieth of a second it has.
+- *States sent* counts complete worlds sent to single clients: one per join. *World mismatches*
+  counts clients found out of step, and turns red if there has ever been one.
+- *Events held* is what the server is keeping until every client has confirmed it; it should hover
+  near 0.
+- *Uptime* counts only time with somebody connected: an empty server stands still.

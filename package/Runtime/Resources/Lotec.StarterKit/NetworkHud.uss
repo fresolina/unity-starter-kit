@@ -1,0 +1,246 @@
+/*
+ * The network debug panel (NetworkDebugHud). Colours come from the variables Common.uss defines
+ * on .lsk-ui, so a skin recolours it with the rest of the kit's UI. Sizes are in pixels and small
+ * on purpose: this is a readout to glance at beside the game, not a menu.
+ */
+
+.lsk-nethud {
+    --lsk-nethud-down: var(--lsk-accent);
+    --lsk-nethud-up: rgb(255, 184, 92);
+    --lsk-nethud-ok: rgb(98, 214, 132);
+    --lsk-nethud-busy: rgb(255, 196, 84);
+    --lsk-nethud-bad: rgb(255, 104, 104);
+
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    width: 332px;
+    padding: 10px 12px;
+    background-color: var(--lsk-panel);
+    border-width: 1px;
+    border-color: var(--lsk-panel-border);
+    border-radius: 8px;
+    font-size: 12px;
+    color: var(--lsk-text);
+}
+
+.lsk-nethud--folded {
+    width: auto;
+    min-width: 200px;
+}
+
+/* Header: a status light, what the connection is doing, and the figures worth a glance. */
+.lsk-nethud__header {
+    flex-direction: row;
+    align-items: center;
+}
+
+.lsk-nethud__dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 5px;
+    margin-right: 8px;
+    background-color: var(--lsk-text-dim);
+    flex-shrink: 0;
+}
+
+.lsk-nethud__dot--ok {
+    background-color: var(--lsk-nethud-ok);
+}
+
+.lsk-nethud__dot--busy {
+    background-color: var(--lsk-nethud-busy);
+}
+
+.lsk-nethud__dot--bad {
+    background-color: var(--lsk-nethud-bad);
+}
+
+.lsk-nethud__status {
+    font-size: 14px;
+    -unity-font-style: bold;
+    margin: 0;
+    padding: 0;
+    flex-shrink: 0;
+}
+
+.lsk-nethud__summary {
+    display: none;
+    flex-grow: 1;
+    margin: 0 8px;
+    padding: 0;
+    color: var(--lsk-text-dim);
+    -unity-text-align: middle-right;
+    white-space: nowrap;
+}
+
+/* Only when folded: unfolded, the same figures are in the rows below. */
+.lsk-nethud--folded .lsk-nethud__summary {
+    display: flex;
+}
+
+.lsk-nethud__key {
+    margin: 0 0 0 auto;
+    padding: 1px 6px;
+    font-size: 10px;
+    color: var(--lsk-text-dim);
+    background-color: var(--lsk-key);
+    border-width: 1px;
+    border-color: var(--lsk-key-border);
+    border-radius: 4px;
+    flex-shrink: 0;
+}
+
+.lsk-nethud__body {
+    margin-top: 8px;
+}
+
+/* Where to connect. */
+.lsk-nethud__connect {
+    flex-direction: row;
+    align-items: center;
+}
+
+.lsk-nethud__host {
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin: 0 6px 0 0;
+}
+
+.lsk-nethud__host > .unity-text-field__input {
+    padding: 3px 6px;
+    font-size: 12px;
+    color: var(--lsk-text);
+    background-color: var(--lsk-control);
+    border-width: 1px;
+    border-color: var(--lsk-control-border);
+    border-radius: 4px;
+}
+
+.lsk-nethud__host:focus > .unity-text-field__input {
+    border-color: var(--lsk-accent-strong);
+}
+
+.lsk-nethud__host:disabled {
+    opacity: 0.6;
+}
+
+.lsk-nethud__button {
+    margin: 0;
+    padding: 3px 12px;
+    font-size: 12px;
+    color: var(--lsk-text);
+    background-color: var(--lsk-control);
+    border-width: 1px;
+    border-color: var(--lsk-control-border);
+    border-radius: 4px;
+}
+
+.lsk-nethud__button:hover {
+    background-color: var(--lsk-control-hover);
+}
+
+.lsk-nethud__button:active {
+    background-color: var(--lsk-accent-soft);
+}
+
+/* The world arriving in chunks; empty while only the handshake is under way. */
+.lsk-nethud__progress {
+    height: 3px;
+    margin-top: 6px;
+    background-color: var(--lsk-control);
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.lsk-nethud__progress-fill {
+    height: 100%;
+    background-color: var(--lsk-accent);
+}
+
+.lsk-nethud__section {
+    margin-top: 10px;
+}
+
+.lsk-nethud__section-title {
+    margin: 0 0 3px 0;
+    padding: 0 0 2px 0;
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: var(--lsk-accent);
+    border-bottom-width: 1px;
+    border-bottom-color: var(--lsk-divider);
+    -unity-font-style: bold;
+}
+
+.lsk-nethud__row {
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 1px 0;
+}
+
+.lsk-nethud__name {
+    margin: 0;
+    padding: 0;
+    color: var(--lsk-text-dim);
+    flex-shrink: 0;
+}
+
+.lsk-nethud__value {
+    margin: 0;
+    padding: 0 0 0 8px;
+    flex-shrink: 1;
+    -unity-text-align: upper-right;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.lsk-nethud__value--bad {
+    color: var(--lsk-nethud-bad);
+    -unity-font-style: bold;
+}
+
+.lsk-nethud__graph {
+    height: 44px;
+    margin-top: 5px;
+    background-color: var(--lsk-row);
+    border-radius: 3px;
+}
+
+.lsk-nethud__legend {
+    flex-direction: row;
+    margin-top: 2px;
+}
+
+.lsk-nethud__legend-down,
+.lsk-nethud__legend-up,
+.lsk-nethud__legend-scale {
+    margin: 0;
+    padding: 0;
+    font-size: 10px;
+}
+
+.lsk-nethud__legend-down {
+    color: var(--lsk-nethud-down);
+    margin-right: 10px;
+}
+
+.lsk-nethud__legend-up {
+    color: var(--lsk-nethud-up);
+}
+
+.lsk-nethud__legend-scale {
+    flex-grow: 1;
+    color: var(--lsk-text-dim);
+    -unity-text-align: upper-right;
+}
+
+.lsk-nethud__help {
+    margin: 10px 0 0 0;
+    padding: 6px 0 0 0;
+    font-size: 11px;
+    color: var(--lsk-text-dim);
+    border-top-width: 1px;
+    border-top-color: var(--lsk-divider);
+    white-space: normal;
+}

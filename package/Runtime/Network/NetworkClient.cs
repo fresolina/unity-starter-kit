@@ -48,7 +48,9 @@ namespace Lotec.StarterKit {
         NetworkState _state;
         NetworkStats _stats;
         float _rateWindow;
-        int _sentInWindow, _receivedInWindow;
+        int _sentInWindow, _receivedInWindow, _packetsSentInWindow, _packetsReceivedInWindow;
+        NetworkServerInfo _serverInfo;
+        bool _hasServerInfo, _debugInfo;
 
         public string Host {
             get => _host;
@@ -86,6 +88,41 @@ namespace Lotec.StarterKit {
         /// <summary>Payload bytes per second over the last second, without UDP or QUIC overhead.</summary>
         public int BytesSentPerSecond { get; private set; }
         public int BytesReceivedPerSecond { get; private set; }
+
+        /// <summary>Datagrams per second over the last second.</summary>
+        public int PacketsSentPerSecond { get; private set; }
+        public int PacketsReceivedPerSecond { get; private set; }
+
+        /// <summary>Payload bytes since the last <see cref="Connect"/>.</summary>
+        public long TotalBytesSent { get; private set; }
+        public long TotalBytesReceived { get; private set; }
+
+        /// <summary>How this client reaches the server: "UDP" or "WebTransport", with the address.</summary>
+        public string ServerAddress {
+            get {
+#if UNITY_WEBGL && !UNITY_EDITOR
+                return $"{_host}:{_webPort} (WebTransport)";
+#else
+                return $"{_host}:{_udpPort} (UDP)";
+#endif
+            }
+        }
+
+        /// <summary>
+        /// Asks the server to report on itself once a second, for a debug display. Costs about 20
+        /// bytes a second while on, so leave it off unless something is showing
+        /// <see cref="ServerInfo"/>.
+        /// </summary>
+        public bool DebugInfo {
+            get => _debugInfo;
+            set {
+                _debugInfo = value;
+                if (_client != IntPtr.Zero) NetworkNative.lsk_client_set_debug(_client, value ? 1u : 0u);
+            }
+        }
+
+        /// <summary>The server's latest report on itself; null until one arrives, and while <see cref="DebugInfo"/> is off.</summary>
+        public NetworkServerInfo? ServerInfo => _hasServerInfo ? _serverInfo : null;
 
         /// <summary>Index into <see cref="Bodies"/> of the body this client controls, or -1 while not connected.</summary>
         public int LocalBodyId => _state == NetworkState.Connected ? (int)NetworkNative.lsk_client_slot(_client) : -1;
@@ -128,6 +165,7 @@ namespace Lotec.StarterKit {
             _client = NetworkNative.lsk_client_new();
             _buffer = new byte[NetworkNative.lsk_max_datagram()];
             _bodies = new NetworkBody[NetworkNative.lsk_body_count()];
+            if (_debugInfo) NetworkNative.lsk_client_set_debug(_client, 1);
         }
 
         void Start() {
@@ -144,6 +182,7 @@ namespace Lotec.StarterKit {
             _transport = new UdpTransport(_host, _udpPort);
 #endif
             // The nonce tells this session's replies from those meant for an earlier one.
+            TotalBytesSent = TotalBytesReceived = 0;
             NetworkNative.lsk_client_connect(_client, (uint)Guid.NewGuid().GetHashCode());
             RefreshState();
         }
@@ -173,6 +212,8 @@ namespace Lotec.StarterKit {
                 int length;
                 while ((length = _transport.Receive(_buffer)) > 0) {
                     _receivedInWindow += length;
+                    _packetsReceivedInWindow++;
+                    TotalBytesReceived += length;
                     NetworkNative.lsk_client_receive(_client, _buffer, (uint)length);
                 }
             }
@@ -188,13 +229,16 @@ namespace Lotec.StarterKit {
 
             _bodyCount = (int)NetworkNative.lsk_client_read_bodies(_client, _bodies, (uint)_bodies.Length);
             NetworkNative.lsk_client_stats(_client, out _stats);
+            _hasServerInfo = _state == NetworkState.Connected && NetworkNative.lsk_client_server_info(_client, out _serverInfo) != 0;
 
             _rateWindow += Time.unscaledDeltaTime;
             if (_rateWindow >= 1f) {
                 BytesSentPerSecond = Mathf.RoundToInt(_sentInWindow / _rateWindow);
                 BytesReceivedPerSecond = Mathf.RoundToInt(_receivedInWindow / _rateWindow);
+                PacketsSentPerSecond = Mathf.RoundToInt(_packetsSentInWindow / _rateWindow);
+                PacketsReceivedPerSecond = Mathf.RoundToInt(_packetsReceivedInWindow / _rateWindow);
                 _rateWindow = 0f;
-                _sentInWindow = _receivedInWindow = 0;
+                _sentInWindow = _receivedInWindow = _packetsSentInWindow = _packetsReceivedInWindow = 0;
             }
         }
 
@@ -203,6 +247,8 @@ namespace Lotec.StarterKit {
             while ((length = NetworkNative.lsk_client_poll_send(_client, _buffer, (uint)_buffer.Length)) > 0) {
                 if (_transport == null) continue;
                 _sentInWindow += (int)length;
+                _packetsSentInWindow++;
+                TotalBytesSent += length;
                 _transport.Send(_buffer, (int)length);
             }
         }
