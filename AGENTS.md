@@ -12,10 +12,17 @@ Unity to run the demo. The package code is meant to be imported via Package Mana
 
 ## Repository layout
 
-- `package/Runtime/` — runtime code, assembly `Acurati.SimpleGi`.
+- `package/Runtime/` — runtime code, assembly `Acurati.SimpleGi`; its `Resources/SimpleGi/` holds the
+  compute shader and the debug view's shader.
+- `package/ShaderLibrary/` — HLSL shared by the shaders. `SimpleGiBoxes.hlsl` mirrors `GpuBox.cs` and
+  `BoxRay.cs`: change them together.
 - `package/Editor/` — editor-only code, assembly `Acurati.SimpleGi.Editor`.
 - `package/Tests/Editor/` — EditMode tests, assembly `Acurati.SimpleGi.Tests.Editor`; the demo
-  lists the package under `testables`.
+  lists the package under `testables`. The GPU tests need a graphics device, so run them in the open
+  Editor (`unity command "test run" --mode editor --filter Acurati.SimpleGi --filter-type Assembly`).
+  `FaceCachePerformanceTests` is explicit: add `--include-explicit true` to measure.
+- `docs/design.md` — the design, its rules and the current state with measured costs. Update it with
+  any change to the design or a new measurement.
 - `package/Samples~/Usage samples/` — the demo content (scenes, UI, sample scripts).
 - `project-demo/` — the Unity project that consumes the package, via `file:../../package`.
 - `.github/workflows/` — release-please, and the WebGL build published to the preview site.

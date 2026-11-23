@@ -1,0 +1,177 @@
+// Updates the face cache: for a batch of faces, trace rays from each face over its hemisphere and
+// blend the result into the face's stored indirect irradiance. See docs/design.md, "Light cache".
+
+#pragma kernel CSTraceFaces
+#pragma kernel CSApplyFaces
+#pragma kernel CSShortenHistory
+#pragma kernel CSTraceTest
+
+#include "Packages/com.acurati.simple-gi/ShaderLibrary/SimpleGiTrace.hlsl"
+
+// One thread group per face: its threads all start on that face, so their rays stay coherent.
+// Must match SimpleGiSystem.GroupSize.
+#define SG_GROUP_SIZE 64u
+
+StructuredBuffer<uint2> _SgBoxSurfaces; // per box: albedo (rgb) as halves
+RWStructuredBuffer<uint2> _SgFaceCache; // per face: indirect irradiance and update count (SgPackFace)
+RWStructuredBuffer<float4> _SgFaceBatch; // per face in this frame's batch: the new estimate
+StructuredBuffer<uint> _SgChangedBoxes; // boxes that moved or were switched on since the last update
+
+uint _SgFaceCount;
+uint _SgBatchStart;
+uint _SgBatchSize;
+uint _SgRaysPerThread;
+uint _SgFrame;
+uint _SgHistoryLength;
+uint _SgChangedCount;
+uint _SgHistoryAfterChange;
+float _SgRayOffset;
+float _SgMaxDistance;
+float4 _SgSunDirection; // xyz: unit vector towards the sun
+float4 _SgSunColor;     // rgb: the sun's light as URP lights with it; zero when there is no sun
+float4 _SgSky[7];       // the ambient probe, laid out as unity_SHAr, SHAg, SHAb, SHBr, SHBg, SHBb, SHC
+
+// The sky's light from direction n. Unity's ambient probe is stored convolved for diffuse lighting,
+// so this is a blurred version of the sky's radiance: good enough for light that is averaged again
+// over a hemisphere.
+float3 SgSkyRadiance(float3 n) {
+    float4 v = float4(n, 1.0);
+    float3 l01 = float3(dot(_SgSky[0], v), dot(_SgSky[1], v), dot(_SgSky[2], v));
+    float4 vb = n.xyzz * n.yzzx;
+    float3 l2 = float3(dot(_SgSky[3], vb), dot(_SgSky[4], vb), dot(_SgSky[5], vb))
+        + _SgSky[6].rgb * (n.x * n.x - n.y * n.y);
+    return max(0.0, l01 + l2);
+}
+
+// The light leaving the hit point towards the ray's origin, in Unity's units (albedo times the light
+// arriving there). Direct sunlight is computed fresh with a shadow ray; the indirect part is the hit
+// face's cached value, so each update adds one more bounce.
+float3 SgHitRadiance(float3 origin, float3 direction, SgHit hit) {
+    if (hit.box == SG_NO_BOX) {
+        return SgSkyRadiance(direction);
+    }
+    if (hit.face == SG_FACE_INSIDE) {
+        return 0.0;
+    }
+    SgBox b = _SgBoxes[hit.box];
+    float3 albedo = SgUnpackHalf4(_SgBoxSurfaces[hit.box]).rgb;
+    float3 indirect = SgFaceIrradiance(_SgFaceCache[hit.box * SG_FACES_PER_BOX + hit.face]);
+    float3 normal = SgFaceNormal(b, hit.face);
+    float3 direct = 0.0;
+    float nDotL = dot(normal, _SgSunDirection.xyz);
+    if (nDotL > 0.0 && any(_SgSunColor.rgb > 0.0)) {
+        float3 hitPoint = origin + direction * hit.t + normal * _SgRayOffset;
+        if (!SgOccluded(hitPoint, _SgSunDirection.xyz, _SgMaxDistance)) {
+            direct = _SgSunColor.rgb * nDotL;
+        }
+    }
+    return albedo * (direct + indirect);
+}
+
+groupshared float3 gs_Sum[SG_GROUP_SIZE];
+
+// One group per face in the batch. Each thread traces _SgRaysPerThread rays from random points on the
+// face in cosine-weighted directions, so the mean radiance of the rays is the face's irradiance in
+// Unity's units.
+[numthreads(SG_GROUP_SIZE, 1, 1)]
+void CSTraceFaces(uint3 groupId : SV_GroupID, uint threadIndex : SV_GroupIndex) {
+    uint batchIndex = groupId.x;
+    uint face = (_SgBatchStart + batchIndex) % _SgFaceCount;
+    uint boxIndex = face / SG_FACES_PER_BOX;
+    uint faceInBox = face - boxIndex * SG_FACES_PER_BOX;
+    SgBox b = _SgBoxes[boxIndex];
+
+    float3 sum = 0.0;
+    if (SgBoxEnabled(b)) {
+        uint axis = faceInBox >> 1;
+        uint axisA = (axis + 1u) % 3u;
+        uint axisB = (axis + 2u) % 3u;
+        float3 normal = SgFaceNormal(b, faceInBox);
+        float3 tangentA = SgBoxAxis(b, axisA);
+        float3 tangentB = SgBoxAxis(b, axisB);
+        float3 faceCenter = SgBoxCenter(b) + normal * SgComponent(b.halfSize.xyz, axis);
+        float halfA = SgComponent(b.halfSize.xyz, axisA);
+        float halfB = SgComponent(b.halfSize.xyz, axisB);
+        uint state = SgHash(face * 0x9E3779B9u ^ SgHash(threadIndex + _SgFrame * SG_GROUP_SIZE));
+
+        for (uint r = 0u; r < _SgRaysPerThread; r++) {
+            float2 position = float2(SgRandom01(state), SgRandom01(state)) * 2.0 - 1.0;
+            float3 origin = faceCenter + tangentA * (position.x * halfA) + tangentB * (position.y * halfB)
+                + normal * _SgRayOffset;
+            float u1 = SgRandom01(state);
+            float u2 = SgRandom01(state);
+            float radius = sqrt(u1);
+            float angle = 6.28318530718 * u2;
+            float3 direction = tangentA * (radius * cos(angle)) + tangentB * (radius * sin(angle))
+                + normal * sqrt(max(0.0, 1.0 - u1));
+            SgHit hit = SgTraceRay(origin, direction, _SgMaxDistance);
+            sum += SgHitRadiance(origin, direction, hit);
+        }
+    }
+
+    gs_Sum[threadIndex] = sum;
+    GroupMemoryBarrierWithGroupSync();
+    [unroll]
+    for (uint stride = SG_GROUP_SIZE / 2u; stride > 0u; stride >>= 1u) {
+        if (threadIndex < stride) {
+            gs_Sum[threadIndex] += gs_Sum[threadIndex + stride];
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+    if (threadIndex == 0u) {
+        _SgFaceBatch[batchIndex] = float4(gs_Sum[0] / (float)(SG_GROUP_SIZE * _SgRaysPerThread), 1.0);
+    }
+}
+
+// Blends this frame's estimates into the cache. A separate dispatch from the tracing, so no face reads
+// a neighbour that has already been updated this frame and the result does not depend on scheduling.
+[numthreads(SG_GROUP_SIZE, 1, 1)]
+void CSApplyFaces(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= _SgBatchSize) {
+        return;
+    }
+    uint face = (_SgBatchStart + id.x) % _SgFaceCount;
+    uint2 packed = _SgFaceCache[face];
+    float3 previous = SgFaceIrradiance(packed);
+    uint updateCount = SgFaceUpdateCount(packed);
+    float3 estimate = _SgFaceBatch[id.x].rgb;
+    // A running mean until the history is full, then an exponential average over about
+    // _SgHistoryLength updates: fast to start, smooth afterwards.
+    uint weight = min(updateCount + 1u, max(_SgHistoryLength, 1u));
+    float3 value = previous + (estimate - previous) / (float)weight;
+    _SgFaceCache[face] = SgPackFace(value, updateCount + 1u);
+}
+
+// Shortens the history of every face of the listed boxes (moved, switched on) to at most
+// _SgHistoryAfterChange updates, so their light catches up within a few updates. Not to zero: a box that
+// moves every frame would then show only its latest, noisy estimate.
+[numthreads(SG_GROUP_SIZE, 1, 1)]
+void CSShortenHistory(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= _SgChangedCount * SG_FACES_PER_BOX) {
+        return;
+    }
+    uint box = _SgChangedBoxes[id.x / SG_FACES_PER_BOX];
+    uint face = box * SG_FACES_PER_BOX + id.x % SG_FACES_PER_BOX;
+    uint2 packed = _SgFaceCache[face];
+    _SgFaceCache[face] = SgPackFace(SgFaceIrradiance(packed), min(SgFaceUpdateCount(packed), _SgHistoryAfterChange));
+}
+
+// For tests: traces the given rays with SgTraceRay so the result can be compared with BoxRay.Trace.
+struct SgTestRay {
+    float4 originAndTMax;
+    float4 direction;
+};
+
+StructuredBuffer<SgTestRay> _SgTestRays;
+RWStructuredBuffer<float4> _SgTestHits; // x: t, y: box index or -1, z: face
+uint _SgTestRayCount;
+
+[numthreads(SG_GROUP_SIZE, 1, 1)]
+void CSTraceTest(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= _SgTestRayCount) {
+        return;
+    }
+    SgTestRay ray = _SgTestRays[id.x];
+    SgHit hit = SgTraceRay(ray.originAndTMax.xyz, ray.direction.xyz, ray.originAndTMax.w);
+    _SgTestHits[id.x] = float4(hit.t, hit.box == SG_NO_BOX ? -1.0 : (float)hit.box, (float)hit.face, 0.0);
+}

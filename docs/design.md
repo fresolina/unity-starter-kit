@@ -1,7 +1,8 @@
 # Simple GI: design notes
 
-Status: design only, nothing built yet. Items marked **(unverified)** were read from docs, forum posts
-or package source and have not been tested here.
+Status: milestone 1 is built (the scene as boxes, the compute tracer, the face cache and a debug
+view); URP Lit does not read the cache yet. See [Current state](#current-state). Items marked
+**(unverified)** were read from docs, forum posts or package source and have not been tested here.
 
 ## Goal
 
@@ -65,6 +66,13 @@ are defaults; deviate only with a measurement that says otherwise, and record it
 10. **Store in half precision, accumulate in full.** Irradiance and albedo are fp16 packed into
     `uint2` (not `StructuredBuffer<half>`, which is patchy on some APIs). Sums are fp32.
 11. **Budget bytes per box and per face texel**, and keep a table of them here as the layout settles.
+
+    | Data | Bytes | Per |
+    |---|---|---|
+    | Box as the ray test reads it (`GpuBox`) | 64 | box |
+    | Surface: albedo as halves | 8 | box |
+    | Face cache: irradiance as halves + update count, 6 faces | 48 | box |
+    | This frame's estimates | 16 | face updated per frame |
 
 **GPU execution**
 
@@ -207,6 +215,45 @@ For boxes alone the hardware backend gains little: the compute path is already c
 hundred or thousand boxes. Its real gain is that a box can be swapped for the mesh's lowest LOD in
 triangles, for more accurate hits. The face cache still works, because a hit position projects
 onto that object's box faces.
+
+## Current state
+
+Milestone 1 is built: the scene as boxes, the compute tracer, the face cache and a debug view. URP
+Lit does not read the cache yet; that is milestone 2.
+
+- `SimpleGiSystem`, one per scene, turns every mesh renderer on its layers into one box fitted to the
+  mesh bounds. It uploads only boxes that moved and stops updating once nothing has changed for
+  `ConvergedPasses` full passes. `FaceCache` holds the GPU side, so tests drive it with boxes
+  placed by hand.
+- Light is in Unity's units: the value Lit multiplies by albedo. Tests check it against answers
+  worked out on paper: under a uniform sky of 1, every face of a lone box reads 1; over a floor of
+  albedo 0.5, a box reads 1 on top, 0.5 underneath and 0.75 on its sides; a sunlit floor's cached
+  light stays 0 (rule 2).
+- Rule 5 is `HistoryAfterChange`: a moved box's faces keep at most that many updates of history
+  (default 4). Resetting them to zero made a box that moves every frame show only its latest
+  64 rays.
+- Albedo is the material's base colour; textures are not read yet.
+- The sky is Unity's ambient probe, which is stored convolved for diffuse light, so face rays see a
+  blurred sky.
+- New objects are found only by `Rebuild()`; moved, scaled and switched objects are noticed
+  automatically.
+- Only the sun bounces so far: point and spot lights add nothing at ray hits yet, and emission is
+  not read.
+- Each face holds one value; texels per face come later.
+
+Measured on the dev PC's AMD Radeon integrated GPU (Direct3D 12), one update of every face at 64
+rays each (`FaceCachePerformanceTests`, explicit):
+
+| Boxes | Faces | ms per full update |
+|---|---|---|
+| 64 | 384 | 0.38 |
+| 256 | 1,536 | 3.6 |
+| 1,024 | 6,144 | 27 |
+
+The 6-box demo costs about 0.03 ms of GPU per frame with every face updating every frame (Profiler
+capture in Play Mode: trace 0.015 ms, shorten 0.012 ms, apply 0.003 ms). Every ray tests every box,
+so the cost grows faster than the box count: the grid over boxes is next for larger scenes, and
+`FacesPerFrame` caps the cost per frame meanwhile. Not measured on Quest yet.
 
 ## Open questions
 
