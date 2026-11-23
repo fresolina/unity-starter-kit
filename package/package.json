@@ -4,7 +4,9 @@
     "displayName": "Simple GI",
     "description": "Dynamic global illumination for URP that scales from PC to Meta Quest with a single quality setting: rays traced against one box per mesh, cached in probes, no baking.",
     "unity": "6000.6",
-    "dependencies": {},
+    "dependencies": {
+        "com.unity.render-pipelines.universal": "17.6.0"
+    },
     "keywords": [
         "GI",
         "Global Illumination",

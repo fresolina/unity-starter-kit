@@ -1,7 +1,10 @@
 {
     "name": "Acurati.SimpleGi",
     "rootNamespace": "Acurati.SimpleGi",
-    "references": [],
+    "references": [
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Core.Runtime"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
