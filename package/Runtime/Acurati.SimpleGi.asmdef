@@ -1,6 +1,6 @@
 {
-    "name": "Company.PackageName",
-    "rootNamespace": "Company.PackageName",
+    "name": "Acurati.SimpleGi",
+    "rootNamespace": "Acurati.SimpleGi",
     "references": [],
     "includePlatforms": [],
     "excludePlatforms": [],

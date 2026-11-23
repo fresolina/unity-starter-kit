@@ -1,12 +1,15 @@
 {
-    "name": "com.company.package-name",
-    "version": "1.0.0",
-    "displayName": "Package Name",
-    "description": "Template package: replace this description with what the package does.",
+    "name": "com.acurati.simple-gi",
+    "version": "0.0.0",
+    "displayName": "Simple GI",
+    "description": "Dynamic global illumination for URP that scales from PC to Meta Quest with a single quality setting: rays traced against one box per mesh, cached in probes, no baking.",
     "unity": "6000.6",
     "dependencies": {},
     "keywords": [
-        "Template"
+        "GI",
+        "Global Illumination",
+        "URP",
+        "Quest"
     ],
     "samples": [
         {
@@ -16,8 +19,6 @@
         }
     ],
     "author": {
-        "name": "Your Name",
-        "email": "your-name@company.com",
-        "url": "https://company.com/unity/package-name"
+        "name": "Acurati"
     }
 }

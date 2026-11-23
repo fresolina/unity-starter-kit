@@ -1,18 +1,19 @@
-# Package Name
+# Simple GI
 
-`com.company.package-name`
+`com.acurati.simple-gi`
 
-Replace this with what the package does.
+Dynamic global illumination for URP, scalable from PC to Meta Quest with one quality setting.
+Work in progress: see the repository's `docs/design.md`.
 
 ## Install
 
 Add it to a project's `Packages/manifest.json`:
 
 ```json
-"com.company.package-name": "https://github.com/your-name/your-repo.git?path=/package"
+"com.acurati.simple-gi": "https://github.com/fresolina/simple-gi.git?path=/package"
 ```
 
-Pin a release by appending `#<version>`, for example `...?path=/package#1.0.0`.
+Pin a release by appending `#<version>`, for example `...?path=/package#0.1.0`.
 
 Requires Unity 6000.6.
 
@@ -22,10 +23,10 @@ Import the **Usage samples** from the Package Manager window for working example
 
 ## Layout
 
-- `Runtime/` — runtime code, assembly `Company.PackageName`, namespace `Company.PackageName`.
-- `Editor/` — editor-only code, assembly `Company.PackageName.Editor`, namespace
-  `Company.PackageName.Editor`. References the runtime assembly.
-- `Tests/Editor/` — EditMode tests, assembly `Company.PackageName.Tests.Editor`.
+- `Runtime/` — runtime code, assembly `Acurati.SimpleGi`, namespace `Acurati.SimpleGi`.
+- `Editor/` — editor-only code, assembly `Acurati.SimpleGi.Editor`, namespace
+  `Acurati.SimpleGi.Editor`. References the runtime assembly.
+- `Tests/Editor/` — EditMode tests, assembly `Acurati.SimpleGi.Tests.Editor`.
 - `Samples~/Usage samples/` — samples importable from the Package Manager window. Unity ignores a
   folder whose name ends in `~`, so nothing here is compiled as part of the package.
 

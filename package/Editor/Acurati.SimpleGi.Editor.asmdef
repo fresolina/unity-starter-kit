@@ -1,6 +1,6 @@
 {
-    "name": "Company.PackageName.Editor",
-    "rootNamespace": "Company.PackageName.Editor",
+    "name": "Acurati.SimpleGi.Editor",
+    "rootNamespace": "Acurati.SimpleGi.Editor",
     "references": [
         "GUID:bb073f04c31e173ae3cca6680be2c6d3"
     ],

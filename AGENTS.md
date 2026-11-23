@@ -1,6 +1,6 @@
-# Agent instructions (unity-package-template)
+# Agent instructions (simple-gi)
 
-This repo is a **Unity Package Manager (UPM) package** (`com.company.package-name`) in the
+This repo is a **Unity Package Manager (UPM) package** (`com.acurati.simple-gi`) in the
 directory `package`, and a demo project in the directory `project-demo`. Open `project-demo` in
 Unity to run the demo. The package code is meant to be imported via Package Manager.
 
@@ -12,9 +12,9 @@ Unity to run the demo. The package code is meant to be imported via Package Mana
 
 ## Repository layout
 
-- `package/Runtime/` — runtime code, assembly `Company.PackageName`.
-- `package/Editor/` — editor-only code, assembly `Company.PackageName.Editor`.
-- `package/Tests/Editor/` — EditMode tests, assembly `Company.PackageName.Tests.Editor`; the demo
+- `package/Runtime/` — runtime code, assembly `Acurati.SimpleGi`.
+- `package/Editor/` — editor-only code, assembly `Acurati.SimpleGi.Editor`.
+- `package/Tests/Editor/` — EditMode tests, assembly `Acurati.SimpleGi.Tests.Editor`; the demo
   lists the package under `testables`.
 - `package/Samples~/Usage samples/` — the demo content (scenes, UI, sample scripts).
 - `project-demo/` — the Unity project that consumes the package, via `file:../../package`.
@@ -28,7 +28,7 @@ not committed. Edit sample scripts/UI/scenes through the **package** path
 
 ## Namespaces & style
 
-- Use namespace `Company.PackageName` for runtime code, `Company.PackageName.Editor` for editor
+- Use namespace `Acurati.SimpleGi` for runtime code, `Acurati.SimpleGi.Editor` for editor
   code.
 - Never name classes with two leading uppercase letters (e.g. use `SdfVolume`, not `SDFVolume`),
   except for enums and structs.

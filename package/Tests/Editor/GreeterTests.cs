@@ -1,6 +1,6 @@
 using NUnit.Framework;
 
-namespace Company.PackageName.Tests {
+namespace Acurati.SimpleGi.Tests {
     public class GreeterTests {
         [Test]
         public void GreetIncludesTheName() {

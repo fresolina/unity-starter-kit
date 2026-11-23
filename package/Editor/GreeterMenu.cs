@@ -1,10 +1,10 @@
 using UnityEditor;
 using UnityEngine;
 
-namespace Company.PackageName.Editor {
+namespace Acurati.SimpleGi.Editor {
     /// <summary>Placeholder editor-only code: a menu item that calls into the runtime assembly.</summary>
     static class GreeterMenu {
-        [MenuItem("Tools/Package Name/Say Hello")]
+        [MenuItem("Tools/Simple GI/Say Hello")]
         static void SayHello() => Debug.Log(Greeter.Greet("Editor"));
     }
 }

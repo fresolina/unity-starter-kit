@@ -1,4 +1,4 @@
 using System.Runtime.CompilerServices;
 
-[assembly: InternalsVisibleTo("Company.PackageName.Tests.Editor")]
-[assembly: InternalsVisibleTo("Company.PackageName.Editor")]
+[assembly: InternalsVisibleTo("Acurati.SimpleGi.Tests.Editor")]
+[assembly: InternalsVisibleTo("Acurati.SimpleGi.Editor")]

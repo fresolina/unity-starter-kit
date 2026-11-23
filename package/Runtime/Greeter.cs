@@ -1,4 +1,4 @@
-namespace Company.PackageName {
+namespace Acurati.SimpleGi {
     /// <summary>
     /// Placeholder runtime API, so the template compiles, tests and demos something end to end.
     /// Replace it with the package's own code.

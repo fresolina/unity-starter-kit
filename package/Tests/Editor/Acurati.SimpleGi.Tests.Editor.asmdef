@@ -1,8 +1,8 @@
 {
-    "name": "Company.PackageName.Tests.Editor",
-    "rootNamespace": "Company.PackageName.Tests",
+    "name": "Acurati.SimpleGi.Tests.Editor",
+    "rootNamespace": "Acurati.SimpleGi.Tests",
     "references": [
-        "Company.PackageName",
+        "Acurati.SimpleGi",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

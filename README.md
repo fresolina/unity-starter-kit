@@ -1,7 +1,11 @@
-# Unity package template
+# Simple GI
 
-A template repository for a Unity Package Manager package, plus a minimal Unity project that
-demos it.
+Dynamic global illumination for URP that runs from PC down to Meta Quest, with one quality setting
+as the only difference between them. No lightmaps, no baked probes: the scene is described by one
+box per mesh, rays are traced against those boxes, and the result is cached in probes that URP Lit
+reads. See [docs/design.md](docs/design.md).
+
+This is a Unity Package Manager package plus a minimal Unity project that demos it.
 
 - `package/` — the package itself. See [package/README.md](package/README.md).
 - `project-demo/` — the Unity project that consumes the package. Open this one in Unity; the
@@ -14,23 +18,6 @@ demos it.
 - `scripts/` — one-off developer setup.
 
 Unity 6000.6 (Unity 6.6).
-
-## Using this template
-
-1. Click **Use this template** on GitHub and create the new repository.
-2. Rename the placeholders everywhere, file and folder names included:
-   - `com.company.package-name` — the package name, in `package/package.json` and
-     `project-demo/Packages/manifest.json` (dependency and `testables`);
-   - `Company.PackageName` — assembly names, namespaces, the `.asmdef` files and
-     `package/Runtime/AssemblyInfo.cs`;
-   - `Package Name` — the display name in `package/package.json`, the READMEs and the
-     **Tools** menu item;
-   - the author in `package/package.json`, the install URL in `package/README.md`, and the
-     copyright holder in `LICENSE` and `package/LICENSE.md`.
-3. Reset the release history: set `.release-please-manifest.json` to `"0.0.0"`,
-   `version` in `package/package.json` to `0.0.0`, and empty `package/CHANGELOG.md`.
-4. Replace the placeholder `Greeter` code, its test and its sample with the package's own.
-5. Rewrite this README and `AGENTS.md` for the new package.
 
 ## Getting started
 
@@ -59,8 +46,8 @@ once or use **Edit > Preferences > External Tools > Regenerate project files**.
 
 ## Development
 
-Two assemblies: `Company.PackageName` (`package/Runtime/`, all platforms) and
-`Company.PackageName.Editor` (`package/Editor/`, Editor only). Editor-only code goes in the Editor
+Two assemblies: `Acurati.SimpleGi` (`package/Runtime/`, all platforms) and
+`Acurati.SimpleGi.Editor` (`package/Editor/`, Editor only). Editor-only code goes in the Editor
 assembly, not behind `#if UNITY_EDITOR` in `Runtime/`, which drags editor types into player builds'
 dependency graph.
 
@@ -84,7 +71,7 @@ Merging that pull request:
 Consumers pin a release by tag:
 
 ```json
-"com.company.package-name": "https://github.com/your-name/your-repo.git?path=/package#1.0.0"
+"com.acurati.simple-gi": "https://github.com/fresolina/simple-gi.git?path=/package#0.1.0"
 ```
 
 ### CI setup

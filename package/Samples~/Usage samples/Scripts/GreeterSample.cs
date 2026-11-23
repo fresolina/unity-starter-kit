@@ -1,4 +1,4 @@
-using Company.PackageName;
+using Acurati.SimpleGi;
 using UnityEngine;
 
 /// <summary>Sample component: logs a greeting from the package when the scene starts.</summary>
