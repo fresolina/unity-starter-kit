@@ -3,6 +3,7 @@
     "rootNamespace": "Acurati.SimpleGi.Tests",
     "references": [
         "Acurati.SimpleGi",
+        "Acurati.SimpleGi.Editor",
         "Unity.RenderPipelines.Core.Runtime",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

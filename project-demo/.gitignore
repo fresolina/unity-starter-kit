@@ -34,6 +34,9 @@
 # Recordings can get excessive in size
 /[Rr]ecordings/
 
+# Images rendered by Simple GI's visual checks (Visual Check Set > Render)
+/[Vv]isual[Cc]hecks/
+
 # Uncomment this line if you wish to ignore the asset store tools plugin
 # /[Aa]ssets/AssetStoreTools*
 

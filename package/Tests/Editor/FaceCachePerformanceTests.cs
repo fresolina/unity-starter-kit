@@ -13,10 +13,14 @@ namespace Acurati.SimpleGi.Tests {
     public class FaceCachePerformanceTests {
         const int Updates = 20;
 
-        [TestCase(64)]
-        [TestCase(256)]
-        [TestCase(1024)]
-        public void MeasureUpdateCost(int boxCount) {
+        [TestCase(64, 0f, 64)]
+        [TestCase(64, 0.5f, 64)]
+        [TestCase(64, 0.5f, 1)]
+        [TestCase(256, 0f, 64)]
+        [TestCase(256, 0.5f, 64)]
+        [TestCase(256, 0.5f, 1)]
+        [TestCase(1024, 0f, 64)]
+        public void MeasureUpdateCost(int boxCount, float texelSize, int raysPerUpdate) {
             if (!SystemInfo.supportsComputeShaders) {
                 Assert.Ignore("This platform has no compute shaders.");
             }
@@ -32,13 +36,18 @@ namespace Acurati.SimpleGi.Tests {
                 surfaces[i] = PackedHalf4.From(new Vector4(0.5f, 0.5f, 0.5f, 1f));
             }
 
-            using var cache = new FaceCache(compute, boxCount);
+            // Texel size 0: one texel per face; otherwise texels of that size, at most 8 per side.
+            var counts = new Vector3Int[boxCount];
+            for (int i = 0; i < boxCount; i++) {
+                counts[i] = texelSize > 0f ? FaceTexels.Counts(boxes[i].HalfSize, texelSize, 8) : Vector3Int.one;
+            }
+            using var cache = new FaceCache(compute, counts);
             using var commands = new CommandBuffer();
             cache.SetBoxes(boxes, 0, boxCount);
             cache.SetSurfaces(surfaces, 0, boxCount);
             var settings = new FaceCache.Settings {
-                RayGroupsPerUpdate = 1,
-                FacesPerUpdate = cache.FaceCount,
+                RaysPerUpdate = raysPerUpdate,
+                TexelsPerUpdate = cache.TexelCount,
                 HistoryLength = 16,
                 HistoryAfterChange = 4,
                 RayOffset = 0.002f,
@@ -69,7 +78,7 @@ namespace Acurati.SimpleGi.Tests {
             watch.Stop();
 
             double milliseconds = watch.Elapsed.TotalMilliseconds / Updates;
-            string report = $"Simple GI: {boxCount} boxes, {cache.FaceCount} faces x 64 rays: {milliseconds:F3} ms per full update " +
+            string report = $"Simple GI: {boxCount} boxes, {cache.FaceCount} faces, {cache.TexelCount} texels x {raysPerUpdate} rays: {milliseconds:F3} ms per full update " +
                 $"({SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsDeviceType})";
             Debug.Log(report);
             TestContext.WriteLine(report);

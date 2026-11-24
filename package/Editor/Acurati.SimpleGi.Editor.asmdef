@@ -2,7 +2,9 @@
     "name": "Acurati.SimpleGi.Editor",
     "rootNamespace": "Acurati.SimpleGi.Editor",
     "references": [
-        "GUID:bb073f04c31e173ae3cca6680be2c6d3"
+        "GUID:bb073f04c31e173ae3cca6680be2c6d3",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Core.Runtime"
     ],
     "includePlatforms": [
         "Editor"

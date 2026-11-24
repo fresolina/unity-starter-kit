@@ -5,6 +5,7 @@
     "com.unity.inputsystem": "1.20.1",
     "com.unity.pipeline": "1.0.0",
     "com.unity.render-pipelines.universal": "17.6.0",
+    "com.unity.sponza-urp": "https://github.com/alexmalyutindev/sponza-unity-urp.git",
     "com.unity.test-framework": "1.8.0"
   },
   "testables": [

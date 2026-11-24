@@ -1,0 +1,34 @@
+// Packs a face's drawn depths (SimpleGiCoverageDraw.shader) into its coverage: per cell, the depth of the
+// nearest surface in any of its pixels as a byte (0..254), or 255 when the cell has none. See BoxCoverage.cs and
+// SgCoverageCell in SimpleGiBoxes.hlsl.
+
+#pragma kernel CSPackCoverage
+
+#define SG_COVERAGE_CELLS 32u          // must match BoxCoverage.Cells
+#define SG_COVERAGE_PIXELS_PER_CELL 4u // BoxCoverage.CaptureSize / Cells
+#define SG_COVERAGE_EMPTY 255u
+#define SG_COVERAGE_DEEPEST 254.0
+
+Texture2D<float> _SgCoverageCapture; // CaptureSize x CaptureSize; row 0 is the face's v = 0 edge; 1 = no surface
+RWStructuredBuffer<uint> _SgBoxCoverage;
+uint _SgCoverageOffset;             // the face's first word: (box * 6 + face) * cells * cells / 4
+
+// One thread per word: four cells of a row.
+[numthreads(64, 1, 1)]
+void CSPackCoverage(uint3 id : SV_DispatchThreadID) {
+    uint row = id.x / (SG_COVERAGE_CELLS / 4u);
+    uint firstCell = (id.x % (SG_COVERAGE_CELLS / 4u)) * 4u;
+    uint word = 0u;
+    for (uint i = 0u; i < 4u; i++) {
+        float nearest = 1.0;
+        for (uint y = 0u; y < SG_COVERAGE_PIXELS_PER_CELL; y++) {
+            for (uint x = 0u; x < SG_COVERAGE_PIXELS_PER_CELL; x++) {
+                uint2 pixel = uint2(firstCell + i, row) * SG_COVERAGE_PIXELS_PER_CELL + uint2(x, y);
+                nearest = min(nearest, _SgCoverageCapture[pixel]);
+            }
+        }
+        uint depth = nearest >= 0.9999 ? SG_COVERAGE_EMPTY : (uint)round(nearest * SG_COVERAGE_DEEPEST);
+        word |= depth << (8u * i);
+    }
+    _SgBoxCoverage[_SgCoverageOffset + id.x] = word;
+}

@@ -98,10 +98,14 @@ namespace Acurati.SimpleGi.Tests {
             var boxBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, BoxCount, GpuBox.Stride);
             var rayBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, RayCount, Marshal.SizeOf<TestRay>());
             var hitBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, RayCount, 16);
+            // Closed boxes only, as BoxRay mirrors: a cache with no open box supplies the texel and coverage buffers.
+            using var closed = new FaceCache(compute, BoxCount);
             try {
                 boxBuffer.SetData(boxes);
                 rayBuffer.SetData(rays);
                 compute.SetBuffer(kernel, "_SgBoxes", boxBuffer);
+                compute.SetBuffer(kernel, "_SgBoxTexels", closed.BoxTexelBuffer);
+                compute.SetBuffer(kernel, "_SgBoxCoverage", closed.CoverageBuffer);
                 compute.SetBuffer(kernel, "_SgTestRays", rayBuffer);
                 compute.SetBuffer(kernel, "_SgTestHits", hitBuffer);
                 compute.SetInt("_SgBoxCount", BoxCount);

@@ -13,7 +13,10 @@ Unity to run the demo. The package code is meant to be imported via Package Mana
 ## Repository layout
 
 - `package/Runtime/` — runtime code, assembly `Acurati.SimpleGi`; its `Resources/SimpleGi/` holds the
-  compute shader and the debug view's shader.
+  compute shaders, the debug view's shader and the auto exposure's shaders.
+- `package/Shaders/` — `SimpleGiLit.shader`, a copy of URP Lit (17.6) with Simple GI's light as its ambient
+  light. Keep its diff from URP's `Lit.shader` to the lines marked `Simple GI`, and redo the copy on a URP upgrade,
+  together with the copy of URP's nine-argument `GlobalIllumination` in `ShaderLibrary/SimpleGiLit.hlsl`.
 - `package/ShaderLibrary/` — HLSL shared by the shaders. `SimpleGiBoxes.hlsl` mirrors `GpuBox.cs` and
   `BoxRay.cs`: change them together.
 - `package/Editor/` — editor-only code, assembly `Acurati.SimpleGi.Editor`.
@@ -27,6 +30,13 @@ Unity to run the demo. The package code is meant to be imported via Package Mana
 - `project-demo/` — the Unity project that consumes the package, via `file:../../package`.
 - `.github/workflows/` — release-please, and the WebGL build published to the preview site.
 - `scripts/` — developer setup.
+
+**Judging a lighting change:** render the Sponza demo's visual checks and read the contact sheet, a row per sun
+(the scene's, sunrise, low across) and a column per view, before and after the change:
+`unity command "script eval" --code 'return Acurati.SimpleGi.Editor.VisualChecks.Render("Assets/Sponza/Sponza Visual Checks.asset");'`
+writes `project-demo/VisualChecks/Sponza Visual Checks/Contact sheet.png` and an image per sun and view (about 15 s).
+It opens Sponza first, and refuses while another scene has unsaved changes. Captures for HDR or exposure must use an
+HDR target: URP renders a camera whose target is an 8-bit render texture in 8 bits throughout.
 
 **Samples link (important):** `project-demo/Assets/_Samples` links to
 `../../package/Samples~`, created by `scripts/setup-samples-link.sh` (or the `.cmd` on Windows) and

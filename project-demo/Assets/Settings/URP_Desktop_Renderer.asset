@@ -24,8 +24,9 @@ MonoBehaviour:
     probeSamplingDebugMesh: {fileID: 0}
     probeSamplingDebugTexture: {fileID: 0}
     probeVolumeBlendStatesCS: {fileID: 0}
-  m_RendererFeatures: []
-  m_RendererFeatureMap: 
+  m_RendererFeatures:
+  - {fileID: 2931527587179845217}
+  m_RendererFeatureMap: 61d61c03cfe0ae28l
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
   m_AssetVersion: 3
   m_PrepassLayerMask:
@@ -53,3 +54,24 @@ MonoBehaviour:
   m_AccurateGbufferNormals: 0
   m_IntermediateTextureMode: 0
   m_TileOnlyMode: 0
+--- !u!114 &2931527587179845217
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 71ab0ea0424dc0e4a96d4b3f496e297d, type: 3}
+  m_Name: Simple Auto Exposure
+  m_EditorClassIdentifier: Acurati.SimpleGi::Acurati.SimpleGi.SimpleAutoExposureFeature
+  m_Active: 1
+  _middleGrey: 0.18
+  _compensation: 0
+  _minExposure: -2
+  _maxExposure: 6
+  _brightenSpeed: 1
+  _darkenSpeed: 1
+  _ignoreDarkest: 0.3
+  _ignoreBrightest: 0.3
