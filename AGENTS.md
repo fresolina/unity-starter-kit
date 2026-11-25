@@ -27,7 +27,9 @@ Unity to run the demo. The package code is meant to be imported via Package Mana
 - `docs/design.md` — the design, its rules and the current state with measured costs. Update it with
   any change to the design or a new measurement.
 - `package/Samples~/Usage samples/` — the demo content (scenes, UI, sample scripts).
-- `project-demo/` — the Unity project that consumes the package, via `file:../../package`.
+- `project-demo/` — the Unity project that consumes the package, via `file:../../package`. It is in linear colour
+  space: material and light colours are sRGB and converted to linear for lighting, so code that reads a colour for
+  lighting converts it with `.linear` when `QualitySettings.activeColorSpace` is linear, as URP does.
 - `.github/workflows/` — release-please, and the WebGL build published to the preview site.
 - `scripts/` — developer setup.
 
@@ -42,6 +44,24 @@ HDR target: URP renders a camera whose target is an 8-bit render texture in 8 bi
 `../../package/Samples~`, created by `scripts/setup-samples-link.sh` (or the `.cmd` on Windows) and
 not committed. Edit sample scripts/UI/scenes through the **package** path
 (`package/Samples~/...`), not the demo copy.
+
+## Precomputed radiosity (`radiosity/`)
+
+A second package, `com.acurati.precomputed-radiosity`, kept in a folder of its own to move to its own repository
+later: nothing in it refers to Simple GI, and nothing in Simple GI to it. Keep it that way.
+
+- `radiosity/package/` — the package: `Runtime/`, `Shaders/`, `ShaderLibrary/`, `Editor/`, `Tests/Editor/` and the
+  `Samples~/Cabin` sample, namespaces `Acurati.Radiosity` and `Acurati.Radiosity.Editor`. `Shaders/RadiosityLit.shader`
+  is a copy of URP Lit (17.6) whose changes are marked `Precomputed Radiosity`: redo it on a URP upgrade.
+  `ShaderLibrary/RadiosityCommon.hlsl` mirrors `RadiosityData.cs` and `HemiOct.cs`: change them together.
+- `radiosity/docs/design.md` — its design, current state and measurements. Update it with any change to the design
+  or a new measurement.
+- The demo references it as `file:../../radiosity/package` and lists it under `testables`. Run its tests with
+  `unity command "test run" --mode editor --filter Acurati.Radiosity --filter-type Assembly`.
+- `project-demo/Assets/_SamplesRadiosity` links to `radiosity/package/Samples~`, made by the same setup scripts. Edit
+  the cabin through the package path.
+- Baked data (`*.radiosity.bytes`) is in Git LFS (`radiosity/.gitattributes`). After a change to the bake, rebake the
+  cabin: open `Assets/_SamplesRadiosity/Cabin/Cabin.unity`, press **Bake** on its Radiosity Volume, save the scene.
 
 ## Namespaces & style
 

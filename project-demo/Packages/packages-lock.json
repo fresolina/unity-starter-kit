@@ -1,5 +1,13 @@
 {
   "dependencies": {
+    "com.acurati.precomputed-radiosity": {
+      "version": "file:../../radiosity/package",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "com.unity.render-pipelines.universal": "17.6.0"
+      }
+    },
     "com.acurati.simple-gi": {
       "version": "file:../../package",
       "depth": 0,

@@ -1,0 +1,27 @@
+{
+    "name": "com.acurati.precomputed-radiosity",
+    "version": "0.0.0",
+    "displayName": "Precomputed Radiosity",
+    "description": "Diffuse global illumination for static interiors lit by fully dynamic lights, for URP: the bake stores how surfaces see each other, and the light bounces between them on the GPU every frame, cheap enough for Meta Quest.",
+    "unity": "6000.6",
+    "dependencies": {
+        "com.unity.render-pipelines.universal": "17.6.0"
+    },
+    "keywords": [
+        "GI",
+        "Global Illumination",
+        "Radiosity",
+        "URP",
+        "Quest"
+    ],
+    "samples": [
+        {
+            "displayName": "Cabin",
+            "description": "A cabin at night: moonlight through a window, a fireplace, a candle.",
+            "path": "Samples~/Cabin"
+        }
+    ],
+    "author": {
+        "name": "Acurati"
+    }
+}

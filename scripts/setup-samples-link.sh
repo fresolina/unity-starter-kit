@@ -1,24 +1,30 @@
 #!/usr/bin/env bash
 #
-# Links project-demo/Assets/_Samples to package/Samples~ so the demo project sees the package's
-# samples while Unity still ignores the ~-suffixed folder inside the package.
+# Links the packages' samples into the demo project, so it sees them while Unity still ignores the ~-suffixed
+# folders inside the packages:
+#   project-demo/Assets/_Samples          -> package/Samples~           (Simple GI)
+#   project-demo/Assets/_SamplesRadiosity -> radiosity/package/Samples~ (Precomputed Radiosity)
 #
-# The link is not committed; run this once after cloning. On Windows use setup-samples-link.cmd.
+# The links are not committed; run this once after cloning. On Windows use setup-samples-link.cmd.
 
 set -eu
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-samples_link="$repo_root/project-demo/Assets/_Samples"
-samples_target="../../package/Samples~"
 
 if [ ! -d "$repo_root/project-demo/Assets" ]; then
     echo "error: $repo_root/project-demo/Assets not found." >&2
     exit 1
 fi
 
-if [ -e "$samples_link" ] || [ -L "$samples_link" ]; then
-    rm -rf "$samples_link"
-fi
+link() {
+    local name="$1" target="$2"
+    local path="$repo_root/project-demo/Assets/$name"
+    if [ -e "$path" ] || [ -L "$path" ]; then
+        rm -rf "$path"
+    fi
+    ln -s "$target" "$path"
+    echo "Linked project-demo/Assets/$name -> $target"
+}
 
-ln -s "$samples_target" "$samples_link"
-echo "Linked project-demo/Assets/_Samples -> $samples_target"
+link _Samples "../../package/Samples~"
+link _SamplesRadiosity "../../radiosity/package/Samples~"

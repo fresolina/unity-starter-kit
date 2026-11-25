@@ -264,8 +264,11 @@ stays internal, so a newer Unity does not open the hook either.
 ### Exposure
 
 GI makes light levels vary far more than URP's flat ambient light does: a sunlit courtyard and the
-shaded arcade beside it differ by four or five stops, so one fixed exposure leaves one of them black or
-white. URP has no auto exposure, so the package brings one, **Simple Auto Exposure**
+shaded arcade beside it differ by four or five stops (measured while the demo was in gamma colour
+space), so one fixed exposure leaves one of them black or white. In linear colour space, where a bounce
+off a mid-grey wall keeps about a fifth of the light rather than half, Sponza's rooms lit only by bounces
+under a low sun needed more than the demo's +6 EV and came out nearly black, so the demo now allows
++10. URP has no auto exposure, so the package brings one, **Simple Auto Exposure**
 (`SimpleAutoExposureFeature`), a renderer feature to pair with a Tonemapping override:
 
 - **Metering** (`SimpleGiExposure.compute`, one 256-thread group per camera per frame): a histogram of

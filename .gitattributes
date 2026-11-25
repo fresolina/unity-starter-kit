@@ -14,6 +14,9 @@
 # Optionally collapse Unity YAML files on GitHub diffs
 # [attr]unity-yaml        merge=unityyamlmerge text linguist-language=yaml linguist-generated
 
+# Windows scripts: cmd.exe can misread labels in a file with LF line endings.
+*.cmd                   text eol=crlf
+
 # Unity source files
 *.cginc                 text
 *.compute               text linguist-language=hlsl

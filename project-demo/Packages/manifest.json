@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "com.acurati.precomputed-radiosity": "file:../../radiosity/package",
     "com.acurati.simple-gi": "file:../../package",
     "com.unity.ide.visualstudio": "2.0.28",
     "com.unity.inputsystem": "1.20.1",
@@ -9,6 +10,7 @@
     "com.unity.test-framework": "1.8.0"
   },
   "testables": [
+    "com.acurati.precomputed-radiosity",
     "com.acurati.simple-gi"
   ]
 }
