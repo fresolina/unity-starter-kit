@@ -1,0 +1,4 @@
+# Built traced GI data is binary and changes as a whole on every build. Written out in full: the lfs macro of the
+# repository's top-level .gitattributes does not work in a nested one, and this folder is to become a repository of
+# its own.
+*.tracedgi.bytes        filter=lfs diff=lfs merge=lfs -text

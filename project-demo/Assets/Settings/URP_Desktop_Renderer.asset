@@ -70,7 +70,7 @@ MonoBehaviour:
   _middleGrey: 0.18
   _compensation: 0
   _minExposure: -2
-  _maxExposure: 10
+  _maxExposure: 2
   _brightenSpeed: 1
   _darkenSpeed: 1
   _ignoreDarkest: 0.3

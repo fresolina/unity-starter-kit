@@ -3,6 +3,7 @@ rem Links the packages' samples into the demo project, so it sees them while Uni
 rem ~-suffixed folders inside the packages:
 rem   project-demo\Assets\_Samples          -> package\Samples~           (Simple GI)
 rem   project-demo\Assets\_SamplesRadiosity -> radiosity\package\Samples~ (Precomputed Radiosity)
+rem   project-demo\Assets\_SamplesTracedGi  -> traced-surface-gi\package\Samples~ (Traced Surface GI)
 rem
 rem The links are not committed; run this once after cloning.
 rem
@@ -21,6 +22,7 @@ if not exist "%ASSETS_DIR%" (
 
 call :link _Samples "%REPO_ROOT%\package\Samples~" || exit /b 1
 call :link _SamplesRadiosity "%REPO_ROOT%\radiosity\package\Samples~" || exit /b 1
+call :link _SamplesTracedGi "%REPO_ROOT%\traced-surface-gi\package\Samples~" || exit /b 1
 exit /b 0
 
 :link

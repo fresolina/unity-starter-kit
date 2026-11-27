@@ -1,0 +1,828 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
+
+namespace Acurati.TracedGi {
+    /// <summary>
+    /// The GPU side of a loaded volume (docs/design.md, Frame): its data in buffers, the light texture, and each frame's
+    /// dispatches in TracedGiUpdate.compute. Layer 0 is the sky and emission, layers 1 .. 8 a light each, at unit
+    /// strength; their incoming light, times each layer's multiplier, is the light texture. A layer whose light moves is
+    /// cleared and traced again until its records have <see cref="RaysToConverge"/> rays each; then it stops tracing,
+    /// and switching, dimming or recolouring its light only composes again.
+    /// </summary>
+    sealed class TracedGiRuntime : IDisposable {
+        public const string ComputeResourcePath = "TracedGi/TracedGiUpdate";
+        /// <summary>Rays per record in which each frame replaces the estimate, so the bounces settle (TracedGiUpdate.compute, BOUNCE_RAYS).</summary>
+        public const int BounceRays = 2048;
+        /// <summary>Averaged rays per record at runtime unless set otherwise; a bake takes more (TracedGiVolume).</summary>
+        public const int DefaultAveragedRays = 4096;
+        /// <summary>The most averaged rays a record's history holds (TracedGiUpdate.compute, MAX_HISTORY).</summary>
+        public const int MaxAveragedRays = 65536;
+        /// <summary>
+        /// Averaged rays per record after its bounces before it stops tracing (it goes on while its noise is over the
+        /// ceiling, up to <see cref="MaxAveragedRays"/>). More rays, less noise: a bake takes more than runtime does.
+        /// </summary>
+        public int AveragedRays {
+            get => _averagedRays;
+            set => _averagedRays = Mathf.Clamp(value, GroupSize, MaxAveragedRays);
+        }
+        int _averagedRays = DefaultAveragedRays;
+        /// <summary>Rays per record before it stops tracing: its bounces, then <see cref="AveragedRays"/>.</summary>
+        public int RaysToConverge => BounceRays + _averagedRays;
+        /// <summary>Rays a record traces at a time: a thread group's (TracedGiUpdate.compute, GROUP_SIZE).</summary>
+        public const int GroupSize = 64;
+        /// <summary>Hits kept per record for the re-gather (TracedGiUpdate.compute, HIT_CACHE).</summary>
+        const int HitCache = 16;
+        /// <summary>Frames after a light moves during which its layer is re-gathered.</summary>
+        const uint RegatherFrames = 30;
+        const int Layers = TracedGiLights.Layers;
+
+        readonly ComputeShader _compute;
+        readonly int _directKernel;
+        readonly int _traceKernel;
+        readonly int _scheduleKernel;
+        readonly int _argsKernel;
+        readonly int _composeKernel;
+        readonly int _padKernel;
+        readonly int _refineKernel;
+        readonly int _clearKernel;
+        readonly int _cutKernel;
+        readonly int _regatherKernel;
+        readonly int _fadeKernel;
+        readonly GraphicsBuffer _fade;
+        // Frames a level takes to fade in all the way (TracedGiUpdate.compute, FADE_STEP), and how many compose still has.
+        const int FadeFrames = 17;
+        int _fadeFramesLeft;
+        readonly int _probeTraceKernel;
+        readonly int _readersKernel;
+        /// <summary>The most probe readers a volume serves.</summary>
+        public const int MaxReaders = 256;
+        readonly GraphicsBuffer _probePositions, _probeGrid, _probeSH, _probeSamples, _readerCentres;
+        readonly Vector4 _probeOrigin;
+        readonly int[] _probeDims;
+        readonly Vector4[] _readerCentreData = new Vector4[MaxReaders];
+        int _readerCount;
+        bool _readersMoved;
+        readonly List<GraphicsBuffer> _buffers = new List<GraphicsBuffer>();
+        readonly GraphicsBuffer _recordPlace, _recordAlbedo, _recordEmission, _recordParent;
+        readonly GraphicsBuffer _texelPixels, _texelSampleCount, _samplePositions, _sampleNormals;
+        readonly GraphicsBuffer _recordRanges, _recordMembers, _lists, _listCounts, _arguments, _texelCells, _recordNeighbours;
+        readonly GraphicsBuffer _triangleChart, _triangleGrid, _charts, _blocks, _tileTexels;
+        readonly GraphicsBuffer _bvhNodes, _bvhTriangles;
+        // Cells (docs/design.md, Cells): per cell its hierarchy's node range, per texel its cell; a single dummy each without.
+        readonly GraphicsBuffer _cellNodes, _texelCell;
+        // The data whose coarse grid gives a light's cell, and the lights as uploaded, each with its cell.
+        readonly TracedGiData _cellData;
+        Vector4[] _lightsWithCells = Array.Empty<Vector4>();
+
+        // The lights' data with each point or spot light's cell in its fourth vector's y (docs/design.md, Cells): a shadow
+        // ray from that cell traces only it. -1 for a directional light, or one in no certain cell.
+        Vector4[] WithCells(Vector4[] lights) {
+            if (CellCount == 0) {
+                return lights;
+            }
+            if (_lightsWithCells.Length != lights.Length) {
+                _lightsWithCells = new Vector4[lights.Length];
+            }
+            Array.Copy(lights, _lightsWithCells, lights.Length);
+            for (int i = 0; i + 3 < lights.Length; i += 4) {
+                Vector4 a = lights[i];
+                _lightsWithCells[i + 3].y = a.w == 0f ? -1f : _cellData.CellAt(new Vector3(a.x, a.y, a.z));
+            }
+            return _lightsWithCells;
+        }
+        /// <summary>The volume's cells, a room each, or 0 when it is not split into rooms.</summary>
+        public int CellCount { get; }
+        readonly GraphicsBuffer _direct, _incoming, _samples, _padding, _hitCache;
+        // The pixels of refined charts and their texels (TracedGiData.Refined), and per texel the value compose made, which
+        // the refine pass blends into them (docs/design.md, Charts that run under a wall).
+        readonly GraphicsBuffer _refined, _shown;
+        // The light the texels send out, in two buffers used in turn: compose writes one while the rays read the other,
+        // and the re-gather compares them (docs/design.md, Data, Composed outgoing light).
+        readonly GraphicsBuffer[] _outgoingBuffers = new GraphicsBuffer[2];
+        int _outgoingNewest;
+        readonly uint[] _lastMove = new uint[Layers];
+        static readonly uint[] s_zeros = new uint[TracedGiData.Levels];
+        uint _lastChange;
+        uint _occupied;
+        bool _settled;
+        readonly Vector4[] _sky = new Vector4[3];
+        bool _cleared;
+        uint _frame;
+
+        public RenderTexture LightTexture { get; }
+        /// <summary>Contact occlusion: per light texture pixel an index word, and the blocks it points to (<see cref="ContactOcclusion"/>).</summary>
+        public GraphicsBuffer AoIndex { get; private set; }
+        public GraphicsBuffer AoBlocks { get; private set; }
+        public int TexelCount { get; }
+        public int RecordCount { get; }
+        public int TileCount { get; }
+        public int PaddingCount { get; }
+        /// <summary>Pixels of the charts that run under a wall, filled by the refine pass.</summary>
+        public int RefinedCount { get; }
+        /// <summary>Top records: a chart's coarsest, one per island.</summary>
+        public int TopCount { get; }
+        /// <summary>Records traced at most per frame, 64 rays each: the frame's ray budget (docs/design.md, Frame step 4).</summary>
+        public int Budget { get; set; } = 4096;
+        /// <summary>A record's light is shown fully once its standard error is under this share of it.</summary>
+        public float NoiseCeiling { get; set; } = 0.02f;
+        /// <summary>
+        /// When true, a record starts tracing only once its parent has all its <see cref="RaysToConverge"/> rays, so each
+        /// level starts from a converged coarser one; when false, once its parent's bounces have settled, so levels overlap.
+        /// </summary>
+        public bool WaitForParents { get; set; }
+        /// <summary>Nodes of the hierarchy rays are traced against (docs/design.md, Data).</summary>
+        public int BvhNodeCount { get; }
+        public int TriangleCount { get; }
+        /// <summary>Probes, for renderers that read light from them (docs/design.md, Frame step 8).</summary>
+        public int ProbeCount { get; }
+        /// <summary>Per probe reader, three float4: its light as SH L1 (xyz) and L0 (w) per colour, convolved; read by Traced Surface GI/Lit.</summary>
+        public GraphicsBuffer ReaderSH { get; }
+
+        /// <summary>Per layer and texel, direct light at unit strength (layer * TexelCount + texel); for tests.</summary>
+        internal GraphicsBuffer DirectBuffer => _direct;
+        /// <summary>Per layer and record, incoming light (rgb) and second moment (w); for tests.</summary>
+        internal GraphicsBuffer IncomingBuffer => _incoming;
+        /// <summary>Per layer and texel, the light it sends out; for tests.</summary>
+        internal GraphicsBuffer OutgoingBuffer => _outgoingBuffers[_outgoingNewest];
+        /// <summary>Per layer and record, rays accumulated; for tests.</summary>
+        internal GraphicsBuffer SamplesBuffer => _samples;
+        /// <summary>Per layer and probe, three float4 of SH; for tests.</summary>
+        internal GraphicsBuffer ProbeSHBuffer => _probeSH;
+
+        // Baked layers to load after their layer is cleared (docs/design.md, Baked lights).
+        readonly Dictionary<int, TracedGiBake.Layer> _bakedPending = new Dictionary<int, TracedGiBake.Layer>();
+
+        /// <summary>
+        /// Loads a baked layer into a layer that starts empty in the next <see cref="Record"/> (one of its fresh layers, or
+        /// any on the runtime's first): its records' light as converged, with all their rays and shown fully, its direct
+        /// light and its probes'. Nothing traces it unless its light moves, which then goes on from it as from any light.
+        /// </summary>
+        public void LoadBaked(int layer, TracedGiBake.Layer baked) {
+            if (baked.Incoming.Length != RecordCount || baked.Direct.Length != TexelCount || baked.ProbeSH.Length != ProbeCount * 3) {
+                throw new ArgumentException("The baked layer was baked on other built data.", nameof(baked));
+            }
+            _bakedPending[layer] = baked;
+        }
+
+        // Uploads the pending baked layers that this frame clears, after the clear; returns them.
+        uint UploadBaked(CommandBuffer commands, uint fresh) {
+            uint loaded = 0u;
+            foreach (KeyValuePair<int, TracedGiBake.Layer> entry in _bakedPending) {
+                int layer = entry.Key;
+                if ((fresh & (1u << layer)) == 0u) {
+                    continue;
+                }
+                TracedGiBake.Layer baked = entry.Value;
+                var incoming = new Vector4[RecordCount];
+                for (int r = 0; r < RecordCount; r++) {
+                    Vector3 c = baked.Incoming[r];
+                    float l = 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z;
+                    incoming[r] = new Vector4(c.x, c.y, c.z, l * l); // no spread: as converged as can be
+                }
+                var samples = new uint[Mathf.Max(RecordCount, ProbeCount)];
+                Array.Fill(samples, (uint)RaysToConverge);
+                var shown = new float[RecordCount];
+                Array.Fill(shown, 1f);
+                commands.SetBufferData(_incoming, incoming, 0, layer * RecordCount, RecordCount);
+                commands.SetBufferData(_samples, samples, 0, layer * RecordCount, RecordCount);
+                commands.SetBufferData(_fade, shown, 0, layer * RecordCount, RecordCount);
+                commands.SetBufferData(_direct, baked.Direct, 0, layer * TexelCount, TexelCount);
+                if (ProbeCount > 0) {
+                    commands.SetBufferData(_probeSH, baked.ProbeSH, 0, layer * ProbeCount * 3, ProbeCount * 3);
+                    commands.SetBufferData(_probeSamples, samples, 0, layer * ProbeCount, ProbeCount);
+                }
+                loaded |= 1u << layer;
+            }
+            _bakedPending.Clear();
+            return loaded;
+        }
+        /// <summary>Per texel, the light-texture value compose made (rgb), whatever pixels show it; for tests.</summary>
+        internal GraphicsBuffer ShownBuffer => _shown;
+
+        /// <summary>GPU memory held: every buffer (the contact occlusion's too) and the light texture, in bytes.</summary>
+        public long GpuBytes {
+            get {
+                long bytes = 0;
+                foreach (GraphicsBuffer buffer in _buffers) {
+                    bytes += (long)buffer.count * buffer.stride;
+                }
+                return bytes + (long)LightTexture.width * LightTexture.height * (LightTexture.graphicsFormat == GraphicsFormat.B10G11R11_UFloatPack32 ? 4 : 8);
+            }
+        }
+
+        /// <summary>Frames recorded since the runtime was made: one per update while anything is left to do.</summary>
+        public uint Frame { get; private set; }
+        /// <summary>Records each level's list held in the last frame read back (a few frames late), 25 cm first.</summary>
+        public int[] LastListCounts { get; } = new int[TracedGiData.Levels];
+        /// <summary>True once a frame after the last change scheduled nothing: the light no longer changes.</summary>
+        public bool Settled => _settled;
+
+        /// <summary>The layers still tracing: a bit per layer.</summary>
+        public uint Converging { get; private set; }
+
+        /// <summary>
+        /// Rays cast since the runtime was made: the records' (64 per record traced, counted as the lists' counts are read
+        /// back, a few frames late), the probes' (64 per probe a frame) and the direct light's shadow rays (one per sample
+        /// point and moved light, at most: a point facing away from the light or out of its range casts none). Not counted:
+        /// the second ray a hit on a texel that lost sample points traces to check it sees the texel.
+        /// </summary>
+        public long RecordRays { get; private set; }
+        public long ProbeRays { get; private set; }
+        public long ShadowRays { get; private set; }
+        /// <summary>Rays the records cast in the last frame read back.</summary>
+        public int LastRecordRays { get; private set; }
+        readonly int _samplePointCount;
+
+        public TracedGiRuntime(ComputeShader compute, TracedGiData data) {
+            _compute = compute;
+            _directKernel = compute.FindKernel("Direct");
+            _traceKernel = compute.FindKernel("Trace");
+            _scheduleKernel = compute.FindKernel("Schedule");
+            _argsKernel = compute.FindKernel("Args");
+            _composeKernel = compute.FindKernel("Compose");
+            _padKernel = compute.FindKernel("Pad");
+            _refineKernel = compute.FindKernel("Refine");
+            _clearKernel = compute.FindKernel("Clear");
+            _cutKernel = compute.FindKernel("Cut");
+            _regatherKernel = compute.FindKernel("Regather");
+            _fadeKernel = compute.FindKernel("Fade");
+            _probeTraceKernel = compute.FindKernel("ProbeTrace");
+            _readersKernel = compute.FindKernel("Readers");
+            TexelCount = data.TexelCount;
+            RecordCount = data.RecordCount;
+            TileCount = data.TileCount;
+            PaddingCount = data.Padding.Length / 2;
+            RefinedCount = data.Refined.Length / TracedGiData.RefinedStride;
+            BvhNodeCount = data.SceneNodes;
+            TriangleCount = data.SceneTriangles;
+            CellCount = data.CellNodes.Length / 2;
+
+            _recordPlace = Buffer(4, data.RecordPlace);
+            _recordAlbedo = Buffer(8, data.RecordAlbedo, data.RecordCount);
+            _recordEmission = Buffer(8, data.RecordEmission, data.RecordCount);
+            _recordParent = Buffer(4, Array.ConvertAll(data.RecordParent, p => (uint)p));
+            _texelPixels = Buffer(4, data.TexelPixels);
+            _texelSampleCount = Buffer(4, Array.ConvertAll(data.TexelSampleCount, c => (uint)c));
+            foreach (int count in data.TexelSampleCount) {
+                _samplePointCount += count;
+            }
+            _samplePositions = Buffer(16, Array.ConvertAll(data.SamplePositions, p => (Vector4)p));
+            _sampleNormals = Buffer(16, Array.ConvertAll(data.SampleNormals, n => (Vector4)n));
+
+            // Per record, its texels: a texel itself, a coarse record its island's, found by walking each texel's parents.
+            var members = new List<uint>[data.RecordCount];
+            for (int t = 0; t < data.TexelCount; t++) {
+                for (int record = t; record != TracedGiData.NoRecord; record = data.RecordParent[record]) {
+                    (members[record] ??= new List<uint>()).Add((uint)t);
+                }
+            }
+            var ranges = new Vector2Int[data.RecordCount];
+            var flat = new List<uint>();
+            for (int r = 0; r < data.RecordCount; r++) {
+                List<uint> list = members[r] ?? new List<uint>();
+                ranges[r] = new Vector2Int(flat.Count, list.Count);
+                flat.AddRange(list);
+                if (data.RecordParent[r] == TracedGiData.NoRecord) {
+                    TopCount++;
+                }
+            }
+            _recordRanges = Buffer(8, ranges);
+            _recordMembers = Buffer(4, flat.ToArray());
+            _texelCells = Buffer(4, data.TexelCells);
+            _recordNeighbours = Buffer(4, Array.ConvertAll(data.RecordNeighbours, n => (uint)n));
+            _lists = Empty(TracedGiData.Levels * Mathf.Max(1, RecordCount), 4);
+            _listCounts = Empty(TracedGiData.Levels, 4);
+            _arguments = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments | GraphicsBuffer.Target.Structured, TracedGiData.Levels * 3, 4);
+            _buffers.Add(_arguments);
+
+            _triangleChart = Buffer(4, Array.ConvertAll(data.TriangleChart, c => (uint)c));
+            _triangleGrid = Buffer(8, data.TriangleGrid);
+            _charts = Buffer(16, Array.ConvertAll(data.Charts, c => new Vector4Int(c.FirstBlock, c.BlocksX, c.Width, c.Height)));
+            _blocks = Buffer(4, data.Blocks);
+            _tileTexels = Buffer(4, data.TileTexels);
+            _bvhNodes = Buffer(16, data.BvhNodes, data.BvhNodes.Length / 4);
+            _bvhTriangles = Buffer(16, data.BvhTriangles);
+            _cellNodes = Buffer(8, CellCount > 0 ? data.CellNodes : new uint[2], Mathf.Max(1, CellCount));
+            _texelCell = Buffer(4, CellCount > 0 ? Array.ConvertAll(data.TexelCell, c => (uint)c) : new uint[1]);
+            _padding = Buffer(8, data.Padding, PaddingCount);
+            _refined = Buffer(4, data.Refined);
+            _shown = Empty(Mathf.Max(1, TexelCount), 16);
+
+            _direct = Empty(Layers * Mathf.Max(1, TexelCount), 4);
+            _outgoingBuffers[0] = Empty(Layers * Mathf.Max(1, TexelCount), 16);
+            _outgoingBuffers[1] = Empty(Layers * Mathf.Max(1, TexelCount), 16);
+            var noHits = new uint[Mathf.Max(1, RecordCount) * HitCache];
+            Array.Fill(noHits, 0xFFFFFFFFu);
+            _hitCache = Buffer(4, noHits);
+            ProbeCount = data.ProbePositions.Length;
+            // A probe's cell in w (docs/design.md, Cells), -1 for none.
+            _probePositions = Buffer(16, data.ProbePositions.Select((p, i) => new Vector4(p.x, p.y, p.z,
+                i < data.ProbeCell.Length ? data.ProbeCell[i] : -1)).ToArray());
+            _cellData = data;
+            _probeGrid = Buffer(4, Array.ConvertAll(data.ProbeGrid, g => (uint)g));
+            _probeSH = Empty(Layers * Mathf.Max(1, ProbeCount) * 3, 16);
+            _probeSamples = Empty(Layers * Mathf.Max(1, ProbeCount), 4);
+            _probeOrigin = new Vector4(data.ProbeOrigin.x, data.ProbeOrigin.y, data.ProbeOrigin.z, data.ProbeSpacing);
+            _probeDims = new[] { data.ProbeDims.x, data.ProbeDims.y, data.ProbeDims.z, 0 };
+            _readerCentres = Empty(MaxReaders, 16);
+            ReaderSH = Empty(MaxReaders * 3, 16);
+            _incoming = Empty(Layers * Mathf.Max(1, RecordCount), 16);
+            _samples = Empty(Layers * Mathf.Max(1, RecordCount), 4);
+            _fade = Empty(Layers * Mathf.Max(1, RecordCount), 4);
+
+            LightTexture = new RenderTexture(new RenderTextureDescriptor(Mathf.Max(1, data.AtlasWidth), Mathf.Max(1, data.AtlasHeight),
+                LightFormat(), GraphicsFormat.None) { enableRandomWrite = true, useMipMap = false, autoGenerateMips = false }) {
+                name = "Traced GI Light",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.DontSave,
+            };
+            LightTexture.Create();
+            ContactOcclusion(data);
+        }
+
+        /// <summary>
+        /// Contact occlusion (docs/design.md, Contact occlusion), sparse: the built blocks, slot 0 an open one, AoSide rows
+        /// of AoSide bytes each, a row to a word (x in the low byte); and per light texture pixel, row by row, an index
+        /// word: its block's slot in the low 28 bits, and in the top four how a padding pixel stretches its texel's block
+        /// outward, per axis (bits 28-29 for x, 30-31 for y): 0 as it is, 1 its first column or row, 2 its last. A pixel
+        /// without a block of its own, or whose texel has none, reads slot 0. A refined chart's pixels have blocks of
+        /// their own (TracedGiData.AoPixels), after the texels'.
+        /// </summary>
+        void ContactOcclusion(TracedGiData data) {
+            const int side = TracedGiData.AoSide;
+            int width = Mathf.Max(1, data.AtlasWidth), height = Mathf.Max(1, data.AtlasHeight);
+            int texelBlocks = data.AoTexels.Length;
+            int blockCount = texelBlocks + data.AoPixels.Length;
+            if (blockCount >= 1 << 28) {
+                throw new System.IO.InvalidDataException($"The traced GI data has {blockCount} contact occlusion blocks, more than an index holds.");
+            }
+            var blocks = new uint[(blockCount + 1) * side];
+            for (int row = 0; row < side; row++) {
+                blocks[row] = 0xFFFFFFFFu;
+            }
+            for (int b = 0; b < blockCount; b++) {
+                byte[] source = b < texelBlocks ? data.AoBlocks : data.AoPixelBlocks;
+                int first = b < texelBlocks ? b : b - texelBlocks;
+                for (int row = 0; row < side; row++) {
+                    int at = (first * side + row) * side;
+                    blocks[(b + 1) * side + row] = source[at] | ((uint)source[at + 1] << 8)
+                        | ((uint)source[at + 2] << 16) | ((uint)source[at + 3] << 24);
+                }
+            }
+            var slotOf = new uint[data.TexelCount];
+            for (int b = 0; b < texelBlocks; b++) {
+                slotOf[data.AoTexels[b]] = (uint)(b + 1);
+            }
+            var index = new uint[width * height];
+            for (int t = 0; t < data.TexelCount; t++) {
+                uint pixel = data.TexelPixels[t];
+                if ((pixel & TracedGiData.RefinedTexel) != 0u) {
+                    continue;
+                }
+                index[TracedGiData.PixelY(pixel) * width + TracedGiData.PixelX(pixel)] = slotOf[t];
+            }
+            for (int p = 0; p < data.AoPixels.Length; p++) {
+                uint pixel = data.AoPixels[p];
+                index[TracedGiData.PixelY(pixel) * width + TracedGiData.PixelX(pixel)] = (uint)(texelBlocks + p + 1);
+            }
+            for (int p = 0; p + 1 < data.Padding.Length; p += 2) {
+                uint pixel = data.Padding[p], texel = data.Padding[p + 1];
+                if (texel >= slotOf.Length || slotOf[texel] == 0u) {
+                    continue;
+                }
+                uint source = data.TexelPixels[texel];
+                int dx = (int)(source & 0xFFFFu) - (int)(pixel & 0xFFFFu), dy = (int)(source >> 16) - (int)(pixel >> 16);
+                uint stretch = (dx > 0 ? 1u : dx < 0 ? 2u : 0u) | ((dy > 0 ? 1u : dy < 0 ? 2u : 0u) << 2);
+                index[(pixel >> 16) * width + (pixel & 0xFFFFu)] = slotOf[texel] | (stretch << 28);
+            }
+            AoIndex = Buffer(4, index);
+            AoBlocks = Buffer(4, blocks);
+        }
+
+        /// <summary>
+        /// R11G11B10 float: half the bytes of RGBA half, enough for HDR indirect light. Compute writes it, so it must be a
+        /// storage format where it runs; RGBA half where it is not (docs/design.md, Data).
+        /// </summary>
+        public static GraphicsFormat LightFormat() =>
+            SystemInfo.IsFormatSupported(GraphicsFormat.B10G11R11_UFloatPack32, GraphicsFormatUsage.LoadStore)
+                ? GraphicsFormat.B10G11R11_UFloatPack32
+                : GraphicsFormat.R16G16B16A16_SFloat;
+
+        struct Vector4Int {
+            public int X, Y, Z, W;
+            public Vector4Int(int x, int y, int z, int w) {
+                X = x;
+                Y = y;
+                Z = z;
+                W = w;
+            }
+        }
+
+        // A buffer of count elements (all of data by default; data holds count of them, or count * stride / its stride).
+        GraphicsBuffer Buffer<T>(int stride, T[] data, int count = -1) where T : struct {
+            count = count < 0 ? data.Length : count;
+            var buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Mathf.Max(1, count), stride);
+            if (count > 0) {
+                buffer.SetData(data);
+            }
+            _buffers.Add(buffer);
+            return buffer;
+        }
+
+        GraphicsBuffer Empty(int count, int stride) {
+            var buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, count, stride);
+            _buffers.Add(buffer);
+            return buffer;
+        }
+
+        void BindProbes(CommandBuffer commands, int kernel) {
+            commands.SetComputeBufferParam(_compute, kernel, Ids.ProbePositions, _probePositions);
+            commands.SetComputeBufferParam(_compute, kernel, Ids.ProbeGrid, _probeGrid);
+            commands.SetComputeVectorParam(_compute, Ids.ProbeOrigin, _probeOrigin);
+            commands.SetComputeIntParams(_compute, Ids.ProbeDims, _probeDims);
+            commands.SetComputeIntParam(_compute, Ids.ProbeCount, ProbeCount);
+        }
+
+        /// <summary>
+        /// The probe readers' bounds' centres, in reader order (each reader's index in ReaderSH). Their light is blended
+        /// again in the next recorded frame when one moved, or whenever the light changes.
+        /// </summary>
+        public void SetReaders(IReadOnlyList<Vector3> centres) {
+            int count = Mathf.Min(centres.Count, MaxReaders);
+            bool moved = count != _readerCount;
+            for (int i = 0; i < count; i++) {
+                var centre = (Vector4)centres[i];
+                moved |= _readerCentreData[i] != centre;
+                _readerCentreData[i] = centre;
+            }
+            _readerCount = count;
+            _readersMoved |= moved;
+        }
+
+        /// <summary>Binds the hierarchy for a kernel that includes TracedGiTrace.hlsl.</summary>
+        public void BindTrace(CommandBuffer commands, ComputeShader compute, int kernel) {
+            commands.SetComputeBufferParam(compute, kernel, Ids.BvhNodes, _bvhNodes);
+            commands.SetComputeBufferParam(compute, kernel, Ids.BvhTriangles, _bvhTriangles);
+            commands.SetComputeIntParam(compute, Ids.BvhNodeCount, BvhNodeCount);
+            commands.SetComputeBufferParam(compute, kernel, Ids.CellNodes, _cellNodes);
+            commands.SetComputeIntParam(compute, Ids.CellCount, CellCount);
+        }
+
+        /// <summary>
+        /// Records a frame: clears the layers in <paramref name="moved"/> and computes their lights' direct light; while
+        /// any record of a layer in <paramref name="occupied"/> still needs rays, schedules them on the GPU and traces the
+        /// frame's budget of them, coarsest first; and composes when anything changed or <paramref name="composeNeeded"/>.
+        /// Whether records still need rays comes back from the GPU a few frames late (an asynchronous readback of the work
+        /// lists' counts), so tracing stops by itself once everything has converged. Returns whether anything was recorded.
+        /// </summary>
+        public bool Record(CommandBuffer commands, TracedGiView view, int level, uint occupied, uint moved, uint fresh,
+            Vector4[] lights, Vector4[] multipliers, SHCoefficients sky, bool composeNeeded) {
+            if (!_cleared) {
+                // Pixels between the atlas's charts belong to no chart and are never written: black, once. Every layer
+                // starts empty: new buffers hold whatever the memory held.
+                commands.SetRenderTarget(LightTexture);
+                commands.ClearRenderTarget(false, true, Color.clear);
+                fresh = (1u << Layers) - 1u;
+                _cleared = true;
+            }
+            moved &= ~fresh;
+            uint frame = _frame++;
+            if (moved != 0u || fresh != 0u || (occupied & ~_occupied) != 0u) {
+                _lastChange = frame;
+                _settled = false;
+            }
+            uint regather = 0u;
+            for (int layer = 0; layer < Layers; layer++) {
+                if ((fresh & (1u << layer)) != 0u) {
+                    _lastMove[layer] = 0u;
+                } else if ((moved & (1u << layer)) != 0u) {
+                    _lastMove[layer] = frame + 1u;
+                }
+                if (_lastMove[layer] != 0u && frame + 1u - _lastMove[layer] < RegatherFrames) {
+                    regather |= 1u << layer;
+                }
+            }
+            _occupied = occupied;
+            uint trace = _settled ? 0u : occupied;
+            Frame = frame;
+            regather &= occupied;
+            Converging = trace;
+            // Compose keeps running a little after the last change, until every fade has arrived (FADE_STEP).
+            if (moved != 0u || fresh != 0u || trace != 0u) {
+                _fadeFramesLeft = FadeFrames;
+            }
+            if (moved == 0u && fresh == 0u && trace == 0u && !composeNeeded && !_readersMoved && _fadeFramesLeft <= 0) {
+                return false;
+            }
+            _fadeFramesLeft--;
+            GraphicsBuffer outgoingRead = _outgoingBuffers[_outgoingNewest];
+            GraphicsBuffer outgoingWrite = _outgoingBuffers[1 - _outgoingNewest];
+            _sky[0] = sky.SHAr;
+            _sky[1] = sky.SHAg;
+            _sky[2] = sky.SHAb;
+            commands.SetComputeIntParam(_compute, Ids.TexelCount, TexelCount);
+            commands.SetComputeIntParam(_compute, Ids.RecordCount, RecordCount);
+            commands.SetComputeIntParam(_compute, Ids.PaddingCount, PaddingCount);
+            commands.SetComputeIntParam(_compute, Ids.Frame, (int)frame);
+            commands.SetComputeIntParam(_compute, Ids.View, (int)view);
+            commands.SetComputeIntParam(_compute, Ids.Level, Mathf.Clamp(level, 0, TracedGiData.Levels - 1));
+            commands.SetComputeIntParam(_compute, Ids.ClearLayers, (int)fresh);
+            commands.SetComputeIntParam(_compute, Ids.CutLayers, (int)moved);
+            commands.SetComputeIntParam(_compute, Ids.RegatherLayers, (int)regather);
+            // A baked layer loaded this frame brings its direct light.
+            uint baking = 0u;
+            foreach (int layer in _bakedPending.Keys) {
+                baking |= (fresh & (1u << layer));
+            }
+            uint direct = (moved | fresh) & ~baking & ~1u;
+            commands.SetComputeIntParam(_compute, Ids.DirectLayers, (int)direct);
+            commands.SetComputeIntParam(_compute, Ids.TraceLayers, (int)trace);
+            commands.SetComputeIntParam(_compute, Ids.Budget, Budget);
+            commands.SetComputeIntParam(_compute, Ids.RaysToConverge, RaysToConverge);
+            commands.SetComputeIntParam(_compute, Ids.WaitForParents, WaitForParents ? 1 : 0);
+            commands.SetComputeFloatParam(_compute, Ids.NoiseCeiling, NoiseCeiling);
+            commands.SetComputeVectorArrayParam(_compute, Ids.Lights, WithCells(lights));
+            commands.SetComputeVectorArrayParam(_compute, Ids.Multipliers, multipliers);
+            commands.SetComputeVectorArrayParam(_compute, Ids.Sky, _sky);
+
+            int recordGroups = CeilDiv(Mathf.Max(1, RecordCount), GroupSize);
+            if (fresh != 0u) {
+                commands.SetComputeBufferParam(_compute, _clearKernel, Ids.Incoming, _incoming);
+                commands.SetComputeBufferParam(_compute, _clearKernel, Ids.Samples, _samples);
+                commands.SetComputeBufferParam(_compute, _clearKernel, Ids.Fade, _fade);
+                commands.SetComputeBufferParam(_compute, _clearKernel, Ids.Direct, _direct);
+                commands.SetComputeBufferParam(_compute, _clearKernel, Ids.Outgoing, outgoingWrite);
+                commands.SetComputeBufferParam(_compute, _clearKernel, Ids.OutgoingOther, outgoingRead);
+                commands.SetComputeBufferParam(_compute, _clearKernel, Ids.ProbeSH, _probeSH);
+                commands.SetComputeBufferParam(_compute, _clearKernel, Ids.ProbeSamples, _probeSamples);
+                commands.SetComputeIntParam(_compute, Ids.ProbeCount, ProbeCount);
+                commands.DispatchCompute(_compute, _clearKernel, CeilDiv(Mathf.Max(1, Mathf.Max(RecordCount, TexelCount)), GroupSize), 1, 1);
+                UploadBaked(commands, fresh);
+            }
+            if (moved != 0u) {
+                commands.SetComputeBufferParam(_compute, _cutKernel, Ids.Samples, _samples);
+                commands.SetComputeBufferParam(_compute, _cutKernel, Ids.ProbeSamples, _probeSamples);
+                commands.SetComputeIntParam(_compute, Ids.ProbeCount, ProbeCount);
+                commands.DispatchCompute(_compute, _cutKernel, CeilDiv(Mathf.Max(1, Mathf.Max(RecordCount, ProbeCount)), GroupSize), 1, 1);
+            }
+            if (direct != 0u && TexelCount > 0) {
+                BindTrace(commands, _compute, _directKernel);
+                commands.SetComputeBufferParam(_compute, _directKernel, Ids.TexelSampleCount, _texelSampleCount);
+            commands.SetComputeBufferParam(_compute, _directKernel, Ids.TexelCell, _texelCell);
+                commands.SetComputeBufferParam(_compute, _directKernel, Ids.SamplePositions, _samplePositions);
+                commands.SetComputeBufferParam(_compute, _directKernel, Ids.SampleNormals, _sampleNormals);
+                commands.SetComputeBufferParam(_compute, _directKernel, Ids.Direct, _direct);
+                commands.DispatchCompute(_compute, _directKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+                ShadowRays += (long)_samplePointCount * BitCount(direct & occupied);
+            }
+            if (regather != 0u && RecordCount > 0) {
+                // The light sent out last frame against the frame before: the buffer compose writes this frame still holds
+                // the frame before's.
+                commands.SetComputeBufferParam(_compute, _regatherKernel, Ids.HitCacheRead, _hitCache);
+                commands.SetComputeBufferParam(_compute, _regatherKernel, Ids.OutgoingRead, outgoingRead);
+                commands.SetComputeBufferParam(_compute, _regatherKernel, Ids.OutgoingPrev, outgoingWrite);
+                commands.SetComputeBufferParam(_compute, _regatherKernel, Ids.Incoming, _incoming);
+                commands.SetComputeBufferParam(_compute, _regatherKernel, Ids.Samples, _samples);
+                commands.DispatchCompute(_compute, _regatherKernel, recordGroups, 1, 1);
+            }
+            if (trace != 0u && RecordCount > 0) {
+                commands.SetBufferData(_listCounts, s_zeros);
+                commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.RecordPlace, _recordPlace);
+                commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.RecordParent, _recordParent);
+                commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.Samples, _samples);
+                commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.IncomingRead, _incoming);
+                commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.Lists, _lists);
+                commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.ListCounts, _listCounts);
+                commands.DispatchCompute(_compute, _scheduleKernel, CeilDiv(RecordCount, GroupSize), 1, 1);
+                commands.SetComputeBufferParam(_compute, _argsKernel, Ids.ListCounts, _listCounts);
+                commands.SetComputeBufferParam(_compute, _argsKernel, Ids.Arguments, _arguments);
+                commands.DispatchCompute(_compute, _argsKernel, 1, 1, 1);
+                // Settled once a frame after the last change scheduled nothing.
+                uint asked = frame;
+                commands.RequestAsyncReadback(_listCounts, request => {
+                    if (request.hasError) {
+                        return;
+                    }
+                    var counts = request.GetData<uint>();
+                    // The records traced: the lists cut to the budget, coarsest level first, as Args cuts them.
+                    int left = Budget;
+                    for (int l = LastListCounts.Length - 1; l >= 0; l--) {
+                        LastListCounts[l] = (int)counts[l];
+                        left -= Mathf.Min(LastListCounts[l], left);
+                    }
+                    LastRecordRays = (Budget - left) * GroupSize;
+                    RecordRays += LastRecordRays;
+                    if (asked >= _lastChange && asked - _lastChange >= RaysToConverge / GroupSize && counts.ToArray().Sum(c => (long)c) == 0) {
+                        _settled = true;
+                    }
+                });
+
+                BindTrace(commands, _compute, _traceKernel);
+                commands.SetComputeBufferParam(_compute, _traceKernel, Ids.RecordPlace, _recordPlace);
+                commands.SetComputeBufferParam(_compute, _traceKernel, Ids.TexelSampleCount, _texelSampleCount);
+            commands.SetComputeBufferParam(_compute, _traceKernel, Ids.TexelCell, _texelCell);
+                commands.SetComputeBufferParam(_compute, _traceKernel, Ids.SamplePositions, _samplePositions);
+                commands.SetComputeBufferParam(_compute, _traceKernel, Ids.SampleNormals, _sampleNormals);
+                commands.SetComputeBufferParam(_compute, _traceKernel, Ids.RecordRanges, _recordRanges);
+                commands.SetComputeBufferParam(_compute, _traceKernel, Ids.RecordMembers, _recordMembers);
+                commands.SetComputeBufferParam(_compute, _traceKernel, Ids.ListsRead, _lists);
+                commands.SetComputeBufferParam(_compute, _traceKernel, Ids.TriangleChart, _triangleChart);
+                commands.SetComputeBufferParam(_compute, _traceKernel, Ids.TriangleGrid, _triangleGrid);
+                commands.SetComputeBufferParam(_compute, _traceKernel, Ids.Charts, _charts);
+                commands.SetComputeBufferParam(_compute, _traceKernel, Ids.Blocks, _blocks);
+                commands.SetComputeBufferParam(_compute, _traceKernel, Ids.TileTexels, _tileTexels);
+                commands.SetComputeBufferParam(_compute, _traceKernel, Ids.OutgoingRead, outgoingRead);
+                commands.SetComputeBufferParam(_compute, _traceKernel, Ids.HitCache, _hitCache);
+                commands.SetComputeBufferParam(_compute, _traceKernel, Ids.Incoming, _incoming);
+                commands.SetComputeBufferParam(_compute, _traceKernel, Ids.Samples, _samples);
+                for (int l = TracedGiData.Levels - 1; l >= 0; l--) {
+                    commands.SetComputeIntParam(_compute, Ids.ListOffset, l * RecordCount);
+                    commands.DispatchCompute(_compute, _traceKernel, _arguments, (uint)(l * 3 * sizeof(uint)));
+                }
+                if (ProbeCount > 0) {
+                    BindTrace(commands, _compute, _probeTraceKernel);
+                    BindProbes(commands, _probeTraceKernel);
+                    commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.TriangleChart, _triangleChart);
+                    commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.TriangleGrid, _triangleGrid);
+                    commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.Charts, _charts);
+                    commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.Blocks, _blocks);
+                    commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.TileTexels, _tileTexels);
+                    commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.OutgoingRead, outgoingRead);
+                    commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.ProbeSH, _probeSH);
+                    commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.ProbeSamples, _probeSamples);
+                    commands.DispatchCompute(_compute, _probeTraceKernel, ProbeCount, 1, 1);
+                    ProbeRays += (long)ProbeCount * GroupSize;
+                }
+            }
+            if (_readerCount > 0 && ProbeCount > 0) {
+                commands.SetBufferData(_readerCentres, _readerCentreData, 0, 0, _readerCount);
+                BindTrace(commands, _compute, _readersKernel);
+                BindProbes(commands, _readersKernel);
+                commands.SetComputeBufferParam(_compute, _readersKernel, Ids.ProbeSHRead, _probeSH);
+                commands.SetComputeBufferParam(_compute, _readersKernel, Ids.ReaderCentres, _readerCentres);
+                commands.SetComputeBufferParam(_compute, _readersKernel, Ids.ReaderSH, ReaderSH);
+                commands.SetComputeIntParam(_compute, Ids.ReaderCount, _readerCount);
+                commands.DispatchCompute(_compute, _readersKernel, CeilDiv(_readerCount, GroupSize), 1, 1);
+                _readersMoved = false;
+            }
+            // The fades first: each record eased a step toward the weight it should have.
+            commands.SetComputeBufferParam(_compute, _fadeKernel, Ids.Fade, _fade);
+            commands.SetComputeBufferParam(_compute, _fadeKernel, Ids.SamplesRead, _samples);
+            commands.SetComputeBufferParam(_compute, _fadeKernel, Ids.IncomingRead, _incoming);
+            commands.SetComputeBufferParam(_compute, _fadeKernel, Ids.RecordParent, _recordParent);
+            commands.DispatchCompute(_compute, _fadeKernel, CeilDiv(Mathf.Max(1, RecordCount), GroupSize), 1, 1);
+            foreach (int kernel in new[] { _composeKernel, _padKernel }) {
+                commands.SetComputeBufferParam(_compute, kernel, Ids.RecordAlbedo, _recordAlbedo);
+                commands.SetComputeBufferParam(_compute, kernel, Ids.RecordEmission, _recordEmission);
+                commands.SetComputeBufferParam(_compute, kernel, Ids.RecordParent, _recordParent);
+                commands.SetComputeBufferParam(_compute, kernel, Ids.TexelPixels, _texelPixels);
+                commands.SetComputeBufferParam(_compute, kernel, Ids.DirectRead, _direct);
+                commands.SetComputeBufferParam(_compute, kernel, Ids.IncomingRead, _incoming);
+                commands.SetComputeBufferParam(_compute, kernel, Ids.SamplesRead, _samples);
+                commands.SetComputeBufferParam(_compute, kernel, Ids.FadeRead, _fade);
+                commands.SetComputeBufferParam(_compute, kernel, Ids.TexelCells, _texelCells);
+                commands.SetComputeBufferParam(_compute, kernel, Ids.RecordNeighbours, _recordNeighbours);
+                commands.SetComputeBufferParam(_compute, kernel, Ids.Outgoing, outgoingWrite);
+                commands.SetComputeBufferParam(_compute, kernel, Ids.Padding, _padding);
+                commands.SetComputeTextureParam(_compute, kernel, Ids.Light, LightTexture);
+            }
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.Shown, _shown);
+            if (TexelCount > 0) {
+                commands.DispatchCompute(_compute, _composeKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+            }
+            if (PaddingCount > 0) {
+                commands.DispatchCompute(_compute, _padKernel, CeilDiv(PaddingCount, GroupSize), 1, 1);
+            }
+            if (RefinedCount > 0) {
+                commands.SetComputeIntParam(_compute, Ids.RefinedCount, RefinedCount);
+                commands.SetComputeBufferParam(_compute, _refineKernel, Ids.Refined, _refined);
+                commands.SetComputeBufferParam(_compute, _refineKernel, Ids.ShownRead, _shown);
+                commands.SetComputeTextureParam(_compute, _refineKernel, Ids.Light, LightTexture);
+                commands.DispatchCompute(_compute, _refineKernel, CeilDiv(RefinedCount, GroupSize), 1, 1);
+            }
+            // Compose wrote the other buffer: it is now the newest, which next frame's rays read.
+            _outgoingNewest = 1 - _outgoingNewest;
+            return true;
+        }
+
+        static int CeilDiv(int value, int divisor) => (value + divisor - 1) / divisor;
+
+        static int BitCount(uint mask) {
+            int count = 0;
+            for (; mask != 0u; mask &= mask - 1u) {
+                count++;
+            }
+            return count;
+        }
+
+        public void Dispose() {
+            foreach (GraphicsBuffer buffer in _buffers) {
+                buffer.Release();
+            }
+            _buffers.Clear();
+            if (LightTexture != null) {
+                LightTexture.Release();
+                if (Application.isPlaying) {
+                    UnityEngine.Object.Destroy(LightTexture);
+                } else {
+                    UnityEngine.Object.DestroyImmediate(LightTexture);
+                }
+            }
+        }
+
+        static class Ids {
+            public static readonly int RecordPlace = Shader.PropertyToID("_RecordPlace");
+            public static readonly int RecordAlbedo = Shader.PropertyToID("_RecordAlbedo");
+            public static readonly int RecordEmission = Shader.PropertyToID("_RecordEmission");
+            public static readonly int RecordParent = Shader.PropertyToID("_RecordParent");
+            public static readonly int RecordCount = Shader.PropertyToID("_RecordCount");
+            public static readonly int TexelPixels = Shader.PropertyToID("_TexelPixels");
+            public static readonly int TexelSampleCount = Shader.PropertyToID("_TexelSampleCount");
+            public static readonly int SamplePositions = Shader.PropertyToID("_SamplePositions");
+            public static readonly int SampleNormals = Shader.PropertyToID("_SampleNormals");
+            public static readonly int TexelCount = Shader.PropertyToID("_TexelCount");
+            public static readonly int RecordRanges = Shader.PropertyToID("_RecordRanges");
+            public static readonly int RecordMembers = Shader.PropertyToID("_RecordMembers");
+            public static readonly int Lists = Shader.PropertyToID("_Lists");
+            public static readonly int ListsRead = Shader.PropertyToID("_ListsRead");
+            public static readonly int ListCounts = Shader.PropertyToID("_ListCounts");
+            public static readonly int Arguments = Shader.PropertyToID("_Arguments");
+            public static readonly int ListOffset = Shader.PropertyToID("_ListOffset");
+            public static readonly int Budget = Shader.PropertyToID("_Budget");
+            public static readonly int RaysToConverge = Shader.PropertyToID("_RaysToConverge");
+            public static readonly int WaitForParents = Shader.PropertyToID("_WaitForParents");
+            public static readonly int NoiseCeiling = Shader.PropertyToID("_NoiseCeiling");
+            public static readonly int SamplesRead = Shader.PropertyToID("_SamplesRead");
+            public static readonly int Fade = Shader.PropertyToID("_Fade");
+            public static readonly int FadeRead = Shader.PropertyToID("_FadeRead");
+            public static readonly int TexelCells = Shader.PropertyToID("_TexelCells");
+            public static readonly int RecordNeighbours = Shader.PropertyToID("_RecordNeighbours");
+            public static readonly int TriangleChart = Shader.PropertyToID("_TriangleChart");
+            public static readonly int TriangleGrid = Shader.PropertyToID("_TriangleGrid");
+            public static readonly int Charts = Shader.PropertyToID("_Charts");
+            public static readonly int ProbePositions = Shader.PropertyToID("_ProbePositions");
+            public static readonly int ProbeSH = Shader.PropertyToID("_ProbeSH");
+            public static readonly int ProbeSHRead = Shader.PropertyToID("_ProbeSHRead");
+            public static readonly int ProbeSamples = Shader.PropertyToID("_ProbeSamples");
+            public static readonly int ProbeGrid = Shader.PropertyToID("_ProbeGrid");
+            public static readonly int ProbeOrigin = Shader.PropertyToID("_ProbeOrigin");
+            public static readonly int ProbeDims = Shader.PropertyToID("_ProbeDims");
+            public static readonly int ProbeCount = Shader.PropertyToID("_ProbeCount");
+            public static readonly int ReaderCentres = Shader.PropertyToID("_ReaderCentres");
+            public static readonly int ReaderSH = Shader.PropertyToID("_ReaderSH");
+            public static readonly int ReaderCount = Shader.PropertyToID("_ReaderCount");
+            public static readonly int Blocks = Shader.PropertyToID("_Blocks");
+            public static readonly int TileTexels = Shader.PropertyToID("_TileTexels");
+            public static readonly int Direct = Shader.PropertyToID("_Direct");
+            public static readonly int DirectRead = Shader.PropertyToID("_DirectRead");
+            public static readonly int Incoming = Shader.PropertyToID("_Incoming");
+            public static readonly int IncomingRead = Shader.PropertyToID("_IncomingRead");
+            public static readonly int Samples = Shader.PropertyToID("_Samples");
+            public static readonly int Outgoing = Shader.PropertyToID("_Outgoing");
+            public static readonly int OutgoingRead = Shader.PropertyToID("_OutgoingRead");
+            public static readonly int Padding = Shader.PropertyToID("_Padding");
+            public static readonly int PaddingCount = Shader.PropertyToID("_PaddingCount");
+            public static readonly int Refined = Shader.PropertyToID("_Refined");
+            public static readonly int RefinedCount = Shader.PropertyToID("_RefinedCount");
+            public static readonly int Shown = Shader.PropertyToID("_Shown");
+            public static readonly int ShownRead = Shader.PropertyToID("_ShownRead");
+            public static readonly int Light = Shader.PropertyToID("_Light");
+            public static readonly int Lights = Shader.PropertyToID("_Lights");
+            public static readonly int Multipliers = Shader.PropertyToID("_Multipliers");
+            public static readonly int Sky = Shader.PropertyToID("_Sky");
+            public static readonly int DirectLayers = Shader.PropertyToID("_DirectLayers");
+            public static readonly int TraceLayers = Shader.PropertyToID("_TraceLayers");
+            public static readonly int ClearLayers = Shader.PropertyToID("_ClearLayers");
+            public static readonly int CutLayers = Shader.PropertyToID("_CutLayers");
+            public static readonly int RegatherLayers = Shader.PropertyToID("_RegatherLayers");
+            public static readonly int HitCache = Shader.PropertyToID("_HitCache");
+            public static readonly int HitCacheRead = Shader.PropertyToID("_HitCacheRead");
+            public static readonly int OutgoingPrev = Shader.PropertyToID("_OutgoingPrev");
+            public static readonly int OutgoingOther = Shader.PropertyToID("_OutgoingOther");
+            public static readonly int Frame = Shader.PropertyToID("_Frame");
+            public static readonly int View = Shader.PropertyToID("_View");
+            public static readonly int Level = Shader.PropertyToID("_Level");
+            public static readonly int BvhNodes = Shader.PropertyToID("_TracedGiBvhNodes");
+            public static readonly int BvhTriangles = Shader.PropertyToID("_TracedGiBvhTriangles");
+            public static readonly int BvhNodeCount = Shader.PropertyToID("_TracedGiBvhNodeCount");
+            public static readonly int CellNodes = Shader.PropertyToID("_TracedGiCellNodes");
+            public static readonly int CellCount = Shader.PropertyToID("_TracedGiCellCount");
+            public static readonly int TexelCell = Shader.PropertyToID("_TexelCell");
+        }
+    }
+
+    /// <summary>What the light texture shows: the light, or a debug view of the texel layout.</summary>
+    public enum TracedGiView {
+        /// <summary>The traced indirect light, the sum of every layer times its multiplier.</summary>
+        Light = 0,
+        /// <summary>Each texel's albedo at the chosen level, area-averaged over its island, as if it were the light.</summary>
+        Albedo = 1,
+        /// <summary>A colour per record at the chosen level: the texels each coarse record, and so each island, holds.</summary>
+        Records = 2,
+    }
+}

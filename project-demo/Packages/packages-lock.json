@@ -16,6 +16,14 @@
         "com.unity.render-pipelines.universal": "17.6.0"
       }
     },
+    "com.acurati.traced-surface-gi": {
+      "version": "file:../../traced-surface-gi/package",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "com.unity.render-pipelines.universal": "17.6.0"
+      }
+    },
     "com.unity.burst": {
       "version": "2.0.0",
       "depth": 2,

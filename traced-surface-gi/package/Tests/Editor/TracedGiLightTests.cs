@@ -1,0 +1,334 @@
+using System.Linq;
+using Acurati.TracedGi.Editor;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Acurati.TracedGi.Tests {
+    /// <summary>
+    /// The light (step 3 of the plan): direct light with shadow rays, indirect rays with feedback through the light the
+    /// surfaces send out, the sky, and a layer per light. Checked where the answer can be worked out on paper, in a closed
+    /// room of 10 cm slabs. Needs a graphics device.
+    /// </summary>
+    sealed class TracedGiLightTests : TracedGiTestScene {
+        // A closed room, 4 m x 2.5 m x 4 m inside, of 10 cm slabs, its floor at y = 0.
+        void ClosedRoom(Color? colour = null) {
+            Box("Floor", new Vector3(0f, -0.05f, 0f), new Vector3(4.2f, 0.1f, 4.2f), colour);
+            Box("Ceiling", new Vector3(0f, 2.55f, 0f), new Vector3(4.2f, 0.1f, 4.2f), colour);
+            Box("North", new Vector3(0f, 1.25f, 2.05f), new Vector3(4.2f, 2.5f, 0.1f), colour);
+            Box("South", new Vector3(0f, 1.25f, -2.05f), new Vector3(4.2f, 2.5f, 0.1f), colour);
+            Box("West", new Vector3(-2.05f, 1.25f, 0f), new Vector3(0.1f, 2.5f, 4f), colour);
+            Box("East", new Vector3(2.05f, 1.25f, 0f), new Vector3(0.1f, 2.5f, 4f), colour);
+        }
+
+        // Runs frames until every layer has converged, and returns the light texture's value at each texel.
+        static Color[] Converge(TracedGiRuntime runtime, TracedGiData data, TracedGiLights lights, SHCoefficients sky) {
+            for (int frame = 0; frame < 3000; frame++) {
+                uint moved = lights.Update(out bool changed, out uint fresh);
+                var commands = new CommandBuffer();
+                runtime.Record(commands, TracedGiView.Light, 0, lights.Occupied, moved, fresh, lights.Data, lights.Multipliers, sky, changed);
+                Graphics.ExecuteCommandBuffer(commands);
+                AsyncGPUReadback.WaitAllRequests(); // the work lists' counts, which tell the runtime it has settled
+                commands.Release();
+                if (frame > 0 && runtime.Converging == 0u) {
+                    break;
+                }
+            }
+            Assert.That(runtime.Converging, Is.Zero, "every layer converged");
+            return Read(runtime, data);
+        }
+
+        // Each texel's composed light: what compose writes into its pixel, or in a refined chart blends into its pixels.
+        static Color[] Read(TracedGiRuntime runtime, TracedGiData data) {
+            AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(runtime.ShownBuffer);
+            request.WaitForCompletion();
+            Vector4[] shown = request.GetData<Vector4>().ToArray();
+            return Enumerable.Range(0, data.TexelCount).Select(t => new Color(shown[t].x, shown[t].y, shown[t].z, 1f)).ToArray();
+        }
+
+        static TracedGiRuntime Runtime(TracedGiData data) =>
+            new TracedGiRuntime(Resources.Load<ComputeShader>(TracedGiRuntime.ComputeResourcePath), data);
+
+        // A texel, its top record, and the bounds of every texel under that record: where an island leaks.
+        static string Describe(TracedGiData data, int texel) {
+            if (texel < 0) {
+                return "none";
+            }
+            int Top(int t) {
+                int r = t;
+                while (data.RecordParent[r] != TracedGiData.NoRecord) {
+                    r = data.RecordParent[r];
+                }
+                return r;
+            }
+            int top = Top(texel);
+            var bounds = new Bounds(Centre(data, texel), Vector3.zero);
+            int members = 0;
+            for (int t = 0; t < data.TexelCount; t++) {
+                if (Top(t) == top) {
+                    bounds.Encapsulate(Centre(data, t));
+                    members++;
+                }
+            }
+            uint place = data.RecordPlace[top];
+            return $"texel {texel} at {Centre(data, texel)} (chart {data.RecordChart[texel]}, {data.TexelSampleCount[texel]} points); " +
+                $"top record {top}, level {TracedGiData.PlaceLevel(place)}, island {TracedGiData.PlaceIsland(place)}, {members} texels in {bounds.min} .. {bounds.max}";
+        }
+
+        static Vector3 Centre(TracedGiData data, int texel) {
+            Vector3 sum = Vector3.zero;
+            for (int s = 0; s < data.TexelSampleCount[texel]; s++) {
+                sum += data.SamplePositions[texel * 4 + s];
+            }
+            return sum / Mathf.Max(1, data.TexelSampleCount[texel]);
+        }
+
+        // Every surface glowing with emission E and albedo a, no light, a black sky: inside, the light arriving settles at
+        // the light leaving, B = E + a B, so B = E / (1 - a).
+        [Test]
+        public void GlowingRoomSettlesAtEmissionOverOneMinusAlbedo() {
+            const float emission = 0.1f, albedo = 0.5f;
+            ClosedRoom(new Color(Mathf.LinearToGammaSpace(albedo), Mathf.LinearToGammaSpace(albedo), Mathf.LinearToGammaSpace(albedo)));
+            foreach (MeshRenderer renderer in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude)) {
+                Material material = renderer.sharedMaterial;
+                material.EnableKeyword("_EMISSION");
+                float e = QualitySettings.activeColorSpace == ColorSpace.Linear ? Mathf.LinearToGammaSpace(emission) : emission;
+                material.SetColor("_EmissionColor", new Color(e, e, e));
+            }
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(6f, 6f, 6f))).Data;
+            using TracedGiRuntime runtime = Runtime(data);
+            Color[] light = Converge(runtime, data, new TracedGiLights(), default);
+
+            float expected = emission / (1f - albedo);
+            int inside = 0;
+            for (int t = 0; t < data.TexelCount; t++) {
+                Vector3 c = Centre(data, t);
+                if (Mathf.Abs(c.x) > 1.999f || Mathf.Abs(c.z) > 1.999f || c.y < -0.001f || c.y > 2.501f) {
+                    continue; // an outer face
+                }
+                inside++;
+                Assert.That(light[t].r, Is.EqualTo(expected).Within(expected * 0.06f), $"texel {t} at {c}");
+            }
+            Assert.That(inside, Is.GreaterThan(500));
+        }
+
+        // A lamp that moves 1 m in a converged room: its layer keeps its light while it converges again, never dropping to
+        // less than half, and ends where a room lit from the new place from scratch ends.
+        [Test]
+        public void AMovedLightKeepsItsLightAndConvergesAgain() {
+            ClosedRoom(Color.white);
+            GameObject lamp = Track(new GameObject("Lamp"));
+            lamp.transform.position = new Vector3(-1f, 1.2f, -0.5f);
+            var light = lamp.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.range = 10f;
+            light.bounceIntensity = 1f;
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(6f, 6f, 6f))).Data;
+
+            float Mean(Color[] values) {
+                float sum = 0f;
+                int count = 0;
+                for (int t = 0; t < data.TexelCount; t++) {
+                    Vector3 c = Centre(data, t);
+                    if (Mathf.Abs(c.x) < 1.99f && Mathf.Abs(c.z) < 1.99f && c.y > -0.001f && c.y < 2.501f) {
+                        sum += values[t].r;
+                        count++;
+                    }
+                }
+                return sum / count;
+            }
+
+            using TracedGiRuntime runtime = Runtime(data);
+            var lights = new TracedGiLights();
+            float before = Mean(Converge(runtime, data, lights, default));
+
+            lamp.transform.position = new Vector3(0.5f, 1.4f, 0.8f);
+            float lowest = float.MaxValue;
+            for (int frame = 0; frame < 3000; frame++) {
+                uint moved = lights.Update(out bool changed, out uint fresh);
+                if (frame == 0) {
+                    Assert.That(moved, Is.Not.Zero, "the lamp moved");
+                    Assert.That(fresh, Is.Zero, "a moved light is not a new one");
+                }
+                var commands = new CommandBuffer();
+                runtime.Record(commands, TracedGiView.Light, 0, lights.Occupied, moved, fresh, lights.Data, lights.Multipliers, default, changed);
+                Graphics.ExecuteCommandBuffer(commands);
+                AsyncGPUReadback.WaitAllRequests();
+                commands.Release();
+                if (frame < 40) {
+                    lowest = Mathf.Min(lowest, Mean(Read(runtime, data)));
+                }
+                if (frame > 0 && runtime.Converging == 0u) {
+                    break;
+                }
+            }
+            Assert.That(runtime.Converging, Is.Zero, "converged again");
+            float after = Mean(Read(runtime, data));
+
+            using TracedGiRuntime fromScratch = Runtime(data);
+            float expected = Mean(Converge(fromScratch, data, new TracedGiLights(), default));
+            Assert.That(after, Is.EqualTo(expected).Within(expected * 0.03f), "ends where a fresh start ends");
+            Assert.That(lowest, Is.GreaterThan(0.5f * Mathf.Min(before, expected)), "never drops to less than half while it converges");
+        }
+
+        // A lamp baked: its layer and the sky's converged as a bake converges them (more rays), read back, through the bake's
+        // bytes and loaded into a fresh runtime, which then traces nothing and shows the same light; moved afterwards, the
+        // lamp converges again as any light does, to where a fresh start ends.
+        [Test]
+        public void ABakedLightStartsSolvedAndStillMoves() {
+            ClosedRoom(Color.white);
+            GameObject lamp = Track(new GameObject("Lamp"));
+            lamp.transform.position = new Vector3(-1f, 1.2f, -0.5f);
+            var light = lamp.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.range = 10f;
+            light.bounceIntensity = 1f;
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(6f, 6f, 6f))).Data;
+
+            float Mean(Color[] values) {
+                float sum = 0f;
+                int count = 0;
+                for (int t = 0; t < data.TexelCount; t++) {
+                    Vector3 c = Centre(data, t);
+                    if (Mathf.Abs(c.x) < 1.99f && Mathf.Abs(c.z) < 1.99f && c.y > -0.001f && c.y < 2.501f) {
+                        sum += values[t].r;
+                        count++;
+                    }
+                }
+                return sum / count;
+            }
+
+            // Only this lamp: the tests build in the open scene, whose own lights are no part of this bake.
+            using TracedGiRuntime baking = Runtime(data);
+            baking.AveragedRays = 4 * TracedGiRuntime.DefaultAveragedRays;
+            var bakeLights = new TracedGiLights(l => l == light);
+            float baked = Mean(Converge(baking, data, bakeLights, default));
+            var bake = TracedGiBake.FromBytes(new TracedGiBake {
+                RecordCount = data.RecordCount, TexelCount = data.TexelCount, ProbeCount = data.ProbePositions.Length,
+                Layers = TracedGiBaker.ReadLayers(baking, bakeLights, new[] { light }),
+            }.ToBytes());
+            Assert.That(bake.Layers.Length, Is.EqualTo(2), "the sky's layer and the lamp's");
+
+            using TracedGiRuntime runtime = Runtime(data);
+            var lights = new TracedGiLights(l => l == light);
+            uint frames = 0;
+            for (; frames < 400 && !runtime.Settled; frames++) {
+                uint moved = lights.Update(out bool changed, out uint fresh);
+                if (frames == 0) {
+                    foreach (TracedGiBake.Layer layer in bake.Layers) {
+                        int index = layer.Sky ? 0 : Enumerable.Range(1, TracedGiLights.Layers - 1).First(l => lights.LightOf(l) == light);
+                        runtime.LoadBaked(index, layer);
+                    }
+                }
+                var commands = new CommandBuffer();
+                runtime.Record(commands, TracedGiView.Light, 0, lights.Occupied, moved, fresh, lights.Data, lights.Multipliers, default, changed);
+                Graphics.ExecuteCommandBuffer(commands);
+                AsyncGPUReadback.WaitAllRequests();
+                commands.Release();
+            }
+            Assert.That(runtime.Settled, Is.True, "settled");
+            Assert.That(runtime.RecordRays, Is.Zero, "nothing was traced");
+            float loaded = Mean(Read(runtime, data));
+            Assert.That(loaded, Is.EqualTo(baked).Within(baked * 0.02f), "the loaded light is the baked light");
+
+            lamp.transform.position = new Vector3(0.5f, 1.4f, 0.8f);
+            Converge(runtime, data, lights, default);
+            float after = Mean(Read(runtime, data));
+            using TracedGiRuntime fromScratch = Runtime(data);
+            float expected = Mean(Converge(fromScratch, data, new TracedGiLights(l => l == light), default));
+            Assert.That(after, Is.EqualTo(expected).Within(expected * 0.03f), "moved, it ends where a fresh start ends");
+        }
+
+        // A lamp low in a corner of a closed room: every 25 cm texel is refined to its full count of rays, and the light
+        // shown is its own estimate, which varies within a 2 m record, not its parent's.
+        [Test]
+        public void EveryTexelIsRefinedAndShowsItsOwnLight() {
+            ClosedRoom(Color.white);
+            GameObject lamp = Track(new GameObject("Lamp"));
+            lamp.transform.position = new Vector3(-1.6f, 0.4f, -1.6f);
+            var light = lamp.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.range = 10f;
+            light.bounceIntensity = 1f;
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(6f, 6f, 6f))).Data;
+            using TracedGiRuntime runtime = Runtime(data);
+            var lights = new TracedGiLights();
+            Color[] shown = Converge(runtime, data, lights, default);
+
+            var incoming = new Vector4[runtime.IncomingBuffer.count];
+            runtime.IncomingBuffer.GetData(incoming);
+            var samples = new uint[incoming.Length];
+            runtime.SamplesBuffer.GetData(samples);
+            Vector4[] multipliers = lights.Multipliers;
+            float least = float.MaxValue, most = 0f;
+            for (int t = 0; t < data.TexelCount; t++) {
+                float own = 0f;
+                for (int layer = 0; layer < TracedGiLights.Layers; layer++) {
+                    if (multipliers[layer].x > 0f) {
+                        Assert.That(samples[layer * data.RecordCount + t], Is.GreaterThanOrEqualTo((uint)runtime.RaysToConverge), $"texel {t} refined");
+                        own += multipliers[layer].x * incoming[layer * data.RecordCount + t].x;
+                    }
+                }
+                Assert.That(shown[t].r, Is.EqualTo(own).Within(own * 0.04f + 1e-5f), $"texel {t} shows its own light");
+                Vector3 c = Centre(data, t);
+                if (Mathf.Abs(c.y) < 0.01f && c.x < 0f && c.z < 0f && c.x > -1.99f && c.z > -1.99f) {
+                    least = Mathf.Min(least, own); // the floor's quarter by the lamp, one 2 m record
+                    most = Mathf.Max(most, own);
+                }
+            }
+            Assert.That(most, Is.GreaterThan(least * 1.2f), "the light varies within a 2 m record");
+        }
+
+        // A point light inside a closed room: the ground outside stays dark, every layer of it; switching the light off
+        // leaves only the sky's light, in the same frame.
+        [Test]
+        public void LightInsideLeavesTheGroundOutsideDarkAndSwitchesOffAtOnce() {
+            ClosedRoom(Color.white);
+            Box("Ground", new Vector3(0f, -0.15f, 0f), new Vector3(10f, 0.1f, 10f), Color.white);
+            GameObject lamp = Track(new GameObject("Lamp"));
+            lamp.transform.position = new Vector3(0.5f, 1.5f, 0.3f);
+            var light = lamp.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.range = 10f;
+            light.intensity = 2f;
+            light.bounceIntensity = 1f;
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(12f, 6f, 12f))).Data;
+            using TracedGiRuntime runtime = Runtime(data);
+            var lights = new TracedGiLights();
+            Color[] lit = Converge(runtime, data, lights, default);
+
+            float insideMean = 0f, outsideMost = 0f;
+            int brightest = -1;
+            int inside = 0, outside = 0;
+            for (int t = 0; t < data.TexelCount; t++) {
+                Vector3 c = Centre(data, t);
+                if (Mathf.Abs(c.y + 0.1f) < 0.01f && (Mathf.Abs(c.x) > 2.2f || Mathf.Abs(c.z) > 2.2f)) {
+                    outside++; // the ground's top, outside the room
+                    if (lit[t].maxColorComponent > outsideMost) {
+                        outsideMost = lit[t].maxColorComponent;
+                        brightest = t;
+                    }
+                } else if (Mathf.Abs(c.x) < 1.99f && Mathf.Abs(c.z) < 1.99f && c.y > -0.001f && c.y < 2.501f) {
+                    inside++;
+                    insideMean += lit[t].maxColorComponent;
+                }
+            }
+            insideMean /= inside;
+            Assert.That(outside, Is.GreaterThan(100));
+            Assert.That(insideMean, Is.GreaterThan(0.01f), "the light bounces inside");
+            Assert.That(outsideMost, Is.LessThan(insideMean * 1e-6f), $"the ground outside stays dark: {Describe(data, brightest)}");
+
+            light.enabled = false;
+            uint moved = lights.Update(out bool changed, out uint fresh);
+            Assert.That(moved, Is.Zero, "switching a light off is not moving it");
+            Assert.That(changed, Is.True);
+            var commands = new CommandBuffer();
+            runtime.Record(commands, TracedGiView.Light, 0, lights.Occupied, moved, fresh, lights.Data, lights.Multipliers, default, changed);
+            Graphics.ExecuteCommandBuffer(commands);
+            commands.Release();
+            Assert.That(runtime.Converging, Is.Zero, "nothing traces again");
+            Color[] off = Read(runtime, data);
+            Assert.That(off.Max(c => c.maxColorComponent), Is.LessThan(1e-6f), "with a black sky and the light off, nothing is lit");
+        }
+    }
+}

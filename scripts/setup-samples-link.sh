@@ -4,6 +4,7 @@
 # folders inside the packages:
 #   project-demo/Assets/_Samples          -> package/Samples~           (Simple GI)
 #   project-demo/Assets/_SamplesRadiosity -> radiosity/package/Samples~ (Precomputed Radiosity)
+#   project-demo/Assets/_SamplesTracedGi  -> traced-surface-gi/package/Samples~ (Traced Surface GI)
 #
 # The links are not committed; run this once after cloning. On Windows use setup-samples-link.cmd.
 
@@ -28,3 +29,4 @@ link() {
 
 link _Samples "../../package/Samples~"
 link _SamplesRadiosity "../../radiosity/package/Samples~"
+link _SamplesTracedGi "../../traced-surface-gi/package/Samples~"

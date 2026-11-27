@@ -1,0 +1,808 @@
+// Traced surface GI: one frame's light (docs/design.md, Frame). Mirrors TracedGiRuntime.cs.
+//
+// Layers (docs/design.md, Layers): layer 0 is the sky and emission, layers 1 .. 8 a light each at unit strength.
+// Per layer, per record, the incoming light is accumulated; per layer, per 25 cm texel, its direct light and the light it
+// sends out. The light texture is the layers' incoming light times their multipliers, summed.
+//
+//   Direct:   per 25 cm texel, for each light layer flagged in _DirectLayers: the light's falloff and N.L as URP's Lit
+//             computes them, times a shadow ray from each sample point, averaged. Cached until the light moves.
+//   Schedule: per record, whether it needs rays this frame: fewer than _RaysToConverge in a converging layer, and its
+//             parent past its bounces and some averaging (or, waiting for parents, with all its rays). Appends it to its
+//             level's list (one atomic add each).
+//   Args:     one thread: the frame's budget of records, coarsest level first, as indirect dispatch arguments.
+//   Trace:    per listed record, a thread group of 64 rays, one per lane, from its island's sample points, shared by every
+//             converging layer; the group sums them in shared memory and writes each layer's incoming light once.
+//   Compose:  per 25 cm texel, per layer, the light shown: its chain of records from its top down, each faded in as its
+//             own noise falls under the noise ceiling; the light it sends out, for the next frame's rays; and the light
+//             texture's pixel, or for a refined chart's texel only _Shown. Pad copies texels into padding pixels; Refine
+//             blends _Shown into the pixels of refined charts (docs/design.md, Charts that run under a wall).
+//   Clear:    zeroes the layers flagged in _ClearLayers, whose light appeared or went away.
+//   Cut:      for the layers in _CutLayers, whose light moved: each record keeps its light, and its history is cut to
+//             CUT_HISTORY averaged rays, so it traces again and new rays soon outweigh the old light.
+//   Probes:   ProbeTrace, per probe a group of 64 rays over the sphere, SH L1 per layer; Readers, per probe reader its
+//             light from the probes around it, without those behind something.
+//   Regather: for the layers in _RegatherLayers, moved in the last frames: per record, the change in the light its
+//             cached hits send out, last frame against the frame before, added to its incoming light. No tracing.
+//
+// Within a dispatch a light resource is only read or only written: Trace reads the outgoing light and writes the
+// incoming, Compose reads the incoming and writes the outgoing. The light texture is only written, never read. The
+// lists' counters are the only atomics.
+
+#pragma kernel Direct
+#pragma kernel Schedule
+#pragma kernel Args
+#pragma kernel Trace
+#pragma kernel Compose
+#pragma kernel Pad
+#pragma kernel Refine
+#pragma kernel Clear
+#pragma kernel Cut
+#pragma kernel Regather
+#pragma kernel ProbeTrace
+#pragma kernel Readers
+#pragma kernel Fade
+
+#include "Packages/com.acurati.traced-surface-gi/ShaderLibrary/TracedGiTrace.hlsl"
+
+#define NO_RECORD 0xFFFFFFFFu
+#define LAYERS 9
+#define LEVELS 4
+#define MAX_SAMPLE_POINTS 4
+#define GROUP_SIZE 64
+// The averaging phase's history: a running mean, then an exponential moving average over this many rays. Long, so a
+// noisy record's error keeps falling while it traces; a light that moves cuts it (Cut).
+#define MAX_HISTORY 65536.0
+// A record whose noise is still over the ceiling after _RaysToConverge rays keeps tracing, up to this many.
+#define MAX_RAYS (BOUNCE_RAYS + 65536u)
+// Averaged rays a record needs before it is shown for differing from its parent (ShownWeight).
+#define DIFFERS_RAYS 1024.0
+// The most a record's fade moves in a frame: a level takes at least 16 frames to fade in or out.
+#define FADE_STEP (1.0 / 16.0)
+// Rays per record in the bounce phase: each frame's rays replace the estimate, so the bounces settle at 1 - albedo a
+// frame (a running average would slow them by its history: at albedo 0.5 and a 512-ray history, a 16th a frame).
+#define BOUNCE_RAYS 2048u
+// A record's children start once it has this many rays: its bounces settled and a first average.
+#define PARENT_READY (BOUNCE_RAYS + 1024u)
+// Rays per record whose hits are kept for the re-gather (docs/design.md, Hit cache).
+#define HIT_CACHE 16u
+// The averaged history a record keeps when its light moves: new rays outweigh the old light within a few frames.
+#define CUT_HISTORY 256u
+
+// Per record: its place (x | y << 3 | level << 6 | island << 8 | flags << 16), albedo and emission (rgb halves in two
+// words), and the record of the level above holding it.
+StructuredBuffer<uint> _RecordPlace;
+StructuredBuffer<uint2> _RecordAlbedo;
+StructuredBuffer<uint2> _RecordEmission;
+StructuredBuffer<uint> _RecordParent;
+uint _RecordCount;
+
+// Per 25 cm texel: its pixel (x | y << 16), its sample point count, its sample points (MAX_SAMPLE_POINTS slots of
+// position and normal, xyz).
+StructuredBuffer<uint> _TexelPixels;
+StructuredBuffer<uint> _TexelSampleCount;
+StructuredBuffer<float4> _SamplePositions;
+StructuredBuffer<float4> _SampleNormals;
+uint _TexelCount;
+
+// Per record: the first and number of its texels in _RecordMembers (a texel's is itself; a coarse record's, its island).
+StructuredBuffer<uint2> _RecordRanges;
+StructuredBuffer<uint> _RecordMembers;
+// Per texel, its cell (docs/design.md, Cells), or NO_RECORD; read only when _TracedGiCellCount is above 0.
+StructuredBuffer<uint> _TexelCell;
+
+// The work lists: per level, _RecordCount slots of records to trace this frame (level * _RecordCount + slot); per level
+// how many were listed; and per level the indirect arguments of its Trace dispatch, cut to the budget.
+RWStructuredBuffer<uint> _Lists;
+StructuredBuffer<uint> _ListsRead;
+RWStructuredBuffer<uint> _ListCounts;
+RWStructuredBuffer<uint> _Arguments;
+uint _ListOffset;
+uint _Budget;
+uint _RaysToConverge;
+// 1: a record waits until its parent has all its _RaysToConverge rays, so each level starts from a converged coarser one;
+// 0: from PARENT_READY, so the levels overlap.
+uint _WaitForParents;
+float _NoiseCeiling;
+
+// For a hit to find its texel: per triangle its chart (NO_RECORD for an occluder) and its vertices' places in that
+// chart's grid; per chart (first block, blocks to a row, width, height); per block its tile and place (tile << 6 |
+// y << 3 | x); per tile, 64 slots, the texel there.
+StructuredBuffer<uint> _TriangleChart;
+StructuredBuffer<float2> _TriangleGrid;
+StructuredBuffer<uint4> _Charts;
+StructuredBuffer<uint> _Blocks;
+StructuredBuffer<uint> _TileTexels;
+
+// Per layer and texel (layer * _TexelCount + texel): direct light at unit strength.
+RWStructuredBuffer<float> _Direct;
+StructuredBuffer<float> _DirectRead;
+// Per layer and record (layer * _RecordCount + record): incoming light (rgb) and its luminance's second moment (w).
+RWStructuredBuffer<float4> _Incoming;
+StructuredBuffer<float4> _IncomingRead;
+// Per layer and record: rays accumulated.
+RWStructuredBuffer<uint> _Samples;
+// Per layer and texel: the light it sends out, as shown (rgb).
+RWStructuredBuffer<float4> _Outgoing;
+StructuredBuffer<float4> _OutgoingRead;
+// The light sent out the frame before last, for the re-gather; and the second outgoing buffer, for Clear.
+StructuredBuffer<float4> _OutgoingPrev;
+RWStructuredBuffer<float4> _OutgoingOther;
+// Per record, HIT_CACHE slots: the 25 cm texel its latest rays hit, or NO_RECORD for a miss, a back face or an occluder.
+RWStructuredBuffer<uint> _HitCache;
+StructuredBuffer<uint> _HitCacheRead;
+// Per padding pixel: (pixel, texel it copies).
+StructuredBuffer<uint2> _Padding;
+uint _PaddingCount;
+// Per pixel of a refined chart, REFINED_STRIDE words: the pixel, four texels (NO_RECORD for none) and their weights, a byte
+// each summing to 255 (TracedGiData.Refined).
+StructuredBuffer<uint> _Refined;
+uint _RefinedCount;
+#define REFINED_STRIDE 6u
+// Per texel: the light-texture value Compose made, for Refine.
+RWStructuredBuffer<float4> _Shown;
+StructuredBuffer<float4> _ShownRead;
+// In a texel's pixel (_TexelPixels): its chart is refined, so Refine writes its pixels.
+#define REFINED_TEXEL 0x8000u
+RWTexture2D<float4> _Light;
+
+// Per light layer (1 .. 8, at layer - 1), four vectors: see TracedGiLights.Pack.
+float4 _Lights[32];
+// Per layer: colour × intensity × Indirect Multiplier, layer 0 (1, 1, 1).
+float4 _Multipliers[LAYERS];
+// The sky as URP's ambient probe holds it, per colour: L1 (xyz) and L0 (w), convolved for diffuse light.
+float4 _Sky[3];
+uint _DirectLayers;
+uint _TraceLayers;
+uint _ClearLayers;
+uint _CutLayers;
+uint _RegatherLayers;
+
+// Probes: per probe its position; per layer and probe ((layer * _ProbeCount + probe) * 3 + colour) its SH L1 (xyz) and
+// L0 (w), convolved; per layer and probe its rays. The grid (x fastest) holds each point's probe or NO_RECORD; its origin
+// (xyz) and spacing (w); its points along x, y and z.
+StructuredBuffer<float4> _ProbePositions;
+RWStructuredBuffer<float4> _ProbeSH;
+StructuredBuffer<float4> _ProbeSHRead;
+RWStructuredBuffer<uint> _ProbeSamples;
+StructuredBuffer<uint> _ProbeGrid;
+float4 _ProbeOrigin;
+uint4 _ProbeDims;
+uint _ProbeCount;
+// Probe readers: per reader its bounds' centre (xyz), and its light, as _ProbeSH without layers.
+StructuredBuffer<float4> _ReaderCentres;
+RWStructuredBuffer<float4> _ReaderSH;
+uint _ReaderCount;
+uint _Frame;
+uint _View;
+uint _Level;
+
+uint Hash(uint x) {
+    x ^= x >> 16;
+    x *= 0x7FEB352Du;
+    x ^= x >> 15;
+    x *= 0x846CA68Bu;
+    x ^= x >> 16;
+    return x;
+}
+
+float Unit(uint h) {
+    return (h >> 8) * (1.0 / 16777216.0);
+}
+
+float3 UnpackHalf3(uint2 words) {
+    return float3(f16tof32(words.x), f16tof32(words.x >> 16), f16tof32(words.y));
+}
+
+float Luminance(float3 c) {
+    return dot(c, float3(0.2126, 0.7152, 0.0722));
+}
+
+float3 CosineDirection(float2 u, float3 n) {
+    float r = sqrt(u.x), phi = 6.2831853 * u.y;
+    float3 tangent = abs(n.y) < 0.99 ? normalize(cross(float3(0.0, 1.0, 0.0), n)) : normalize(float3(1.0, 0.0, 0.0) - n * n.x);
+    float3 bitangent = cross(n, tangent);
+    return normalize(tangent * (r * cos(phi)) + bitangent * (r * sin(phi)) + n * sqrt(max(0.0, 1.0 - u.x)));
+}
+
+// The sky's radiance in a direction, in the units URP multiplies by albedo: the ambient probe is stored convolved for
+// diffuse light, so its radiance in SH L1 is L0 + 1.5 * L1 . direction (a cosine-weighted average gives back L0 + L1 . n).
+float3 SkyRadiance(float3 d) {
+    return max(0.0, float3(_Sky[0].w + 1.5 * dot(_Sky[0].xyz, d), _Sky[1].w + 1.5 * dot(_Sky[1].xyz, d), _Sky[2].w + 1.5 * dot(_Sky[2].xyz, d)));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Direct
+
+// A light's falloff and N.L at a point, at unit strength, as URP's Lit computes them before shadows; the direction to
+// it and how far a shadow ray goes.
+float LightAt(uint light, float3 p, float3 n, out float3 l, out float distance) {
+    float4 a = _Lights[light * 4];
+    if (a.w == 0.0) {
+        l = a.xyz;
+        distance = 1e4;
+        return saturate(dot(n, l));
+    }
+    float4 b = _Lights[light * 4 + 1];
+    float3 toLight = a.xyz - p;
+    float distanceSqr = max(dot(toLight, toLight), 1e-6);
+    distance = sqrt(distanceSqr);
+    l = toLight / distance;
+    float factor = distanceSqr * b.x;
+    float smooth = saturate(1.0 - factor * factor);
+    float attenuation = smooth * smooth / distanceSqr;
+    if (a.w == 2.0) {
+        float4 spot = _Lights[light * 4 + 2];
+        float s = saturate(dot(spot.xyz, l) * spot.w + _Lights[light * 4 + 3].x);
+        attenuation *= s * s;
+    }
+    return attenuation * saturate(dot(n, l));
+}
+
+[numthreads(GROUP_SIZE, 1, 1)]
+void Direct(uint3 id : SV_DispatchThreadID) {
+    uint texel = id.x;
+    if (texel >= _TexelCount) {
+        return;
+    }
+    uint count = _TexelSampleCount[texel];
+    uint cell = _TracedGiCellCount > 0u ? _TexelCell[texel] : NO_RECORD;
+    for (uint layer = 1; layer < LAYERS; layer++) {
+        if ((_DirectLayers & (1u << layer)) == 0u) {
+            continue;
+        }
+        float sum = 0.0;
+        for (uint s = 0; s < count; s++) {
+            float3 p = _SamplePositions[texel * MAX_SAMPLE_POINTS + s].xyz;
+            float3 n = _SampleNormals[texel * MAX_SAMPLE_POINTS + s].xyz;
+            float3 l;
+            float distance;
+            float light = LightAt(layer - 1, p, n, l, distance);
+            // The cheap tests first: out of range, outside the cone or facing away costs no ray.
+            if (light > 0.0) {
+                float3 origin = TracedGiOffsetRayOrigin(p, n);
+                // From the texel's cell first, which ends the ray when the light is in the same room (docs/design.md, Cells).
+                int lightCell = (int)_Lights[(layer - 1) * 4 + 3].y;
+                if (!TracedGiTraceAnyFromCell(cell, lightCell >= 0 ? (uint)lightCell : NO_RECORD, origin, l, distance - 1e-3)) {
+                    sum += light;
+                }
+            }
+        }
+        _Direct[layer * _TexelCount + texel] = count > 0u ? sum / count : 0.0;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Trace
+
+// The 25 cm texel a hit lands on, or NO_RECORD where its chart has none (outside it, or buried).
+uint HitTexel(TracedGiHit hit) {
+    uint chart = _TriangleChart[hit.tri];
+    if (chart == NO_RECORD) {
+        return NO_RECORD;
+    }
+    float2 g = _TriangleGrid[hit.tri * 3] * (1.0 - hit.u - hit.v) + _TriangleGrid[hit.tri * 3 + 1] * hit.u + _TriangleGrid[hit.tri * 3 + 2] * hit.v;
+    uint4 c = _Charts[chart];
+    uint2 cell = uint2(clamp(int2(floor(g)), int2(0, 0), int2(c.zw) - 1));
+    uint block = _Blocks[c.x + (cell.y >> 3) * c.y + (cell.x >> 3)];
+    uint x = (block & 7u) + (cell.x & 7u), y = ((block >> 3) & 7u) + (cell.y & 7u);
+    return _TileTexels[(block >> 6) * 64u + y * 8u + x];
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Schedule and Args
+
+// A record's noise: the standard error of its mean against its own light. Before its bounces settle, as noisy as can be.
+float OwnError(uint slot) {
+    uint n = _Samples[slot];
+    if (n <= BOUNCE_RAYS) {
+        return 1.0;
+    }
+    float averaged = min((float)(n - BOUNCE_RAYS), MAX_HISTORY);
+    float4 incoming = _IncomingRead[slot];
+    float lum = Luminance(incoming.rgb);
+    return sqrt(max(incoming.w - lum * lum, 0.0) / averaged) / max(lum, 1e-5);
+}
+
+[numthreads(GROUP_SIZE, 1, 1)]
+void Schedule(uint3 id : SV_DispatchThreadID) {
+    uint record = id.x;
+    if (record >= _RecordCount) {
+        return;
+    }
+    uint parent = _RecordParent[record];
+    bool needed = false;
+    for (uint layer = 0; layer < LAYERS; layer++) {
+        if ((_TraceLayers & (1u << layer)) == 0u) {
+            continue;
+        }
+        // Coarse first: a record starts once its parent's bounces have settled and it has a first average, or, waiting for
+        // parents, once its parent has all its rays.
+        bool parentReady = parent == NO_RECORD
+            || _Samples[layer * _RecordCount + parent] >= (_WaitForParents != 0u ? _RaysToConverge : PARENT_READY);
+        uint slot = layer * _RecordCount + record;
+        uint rays = _Samples[slot];
+        // Its rays, and then more while its noise is over the ceiling, up to MAX_RAYS.
+        bool wanting = rays < _RaysToConverge || (rays < MAX_RAYS && OwnError(slot) > _NoiseCeiling);
+        needed = needed || (parentReady && wanting);
+    }
+    if (needed) {
+        uint level = (_RecordPlace[record] >> 6) & 3u;
+        uint slot;
+        InterlockedAdd(_ListCounts[level], 1u, slot);
+        _Lists[level * _RecordCount + slot] = record;
+    }
+}
+
+// The frame's budget of records, coarsest level first: each level's Trace dispatch gets what is left.
+[numthreads(1, 1, 1)]
+void Args(uint3 id : SV_DispatchThreadID) {
+    uint left = _Budget;
+    for (int level = LEVELS - 1; level >= 0; level--) {
+        uint groups = min(_ListCounts[level], left);
+        left -= groups;
+        _Arguments[level * 3] = groups;
+        _Arguments[level * 3 + 1] = 1u;
+        _Arguments[level * 3 + 2] = 1u;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Trace
+
+groupshared float4 s_sum[GROUP_SIZE];
+
+[numthreads(GROUP_SIZE, 1, 1)]
+void Trace(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
+    uint record = _ListsRead[_ListOffset + group.x];
+    uint2 range = _RecordRanges[record];
+    uint seed = Hash(record * 9781u + _Frame * 6271u + lane * 26699u);
+
+    // A sample point of the island, and a direction: R2 low-discrepancy over the record's rays so far, rotated per record.
+    uint texel = _RecordMembers[range.x + Hash(seed) % range.y];
+    uint count = max(1u, _TexelSampleCount[texel]);
+    uint s = Hash(seed + 1u) % count;
+    float3 p = _SamplePositions[texel * MAX_SAMPLE_POINTS + s].xyz;
+    float3 n = _SampleNormals[texel * MAX_SAMPLE_POINTS + s].xyz;
+    // Indexed by the rays the record has had in its first traced layer, so each frame continues the sequence.
+    uint index = _Samples[firstbitlow(_TraceLayers) * _RecordCount + record] + lane;
+    float2 rotation = float2(Unit(Hash(record * 2u + 17u)), Unit(Hash(record * 2u + 18u)));
+    float2 u = frac(float2(0.7548776662, 0.5698402910) * index + rotation);
+    float3 direction = CosineDirection(u, n);
+
+    TracedGiHit hit;
+    // From the texel's cell first: the room it lies in, then the whole scene beyond its openings (docs/design.md, Cells).
+    uint cell = _TracedGiCellCount > 0u ? _TexelCell[texel] : NO_RECORD;
+    bool found = TracedGiTraceNearestFromCell(cell, TracedGiOffsetRayOrigin(p, n), direction, 1e4, hit);
+    uint target = NO_RECORD;
+    if (found && !hit.backFace) {
+        target = HitTexel(hit);
+        // A texel that lost sample points under geometry can lie across a wall from the hit: take it only if the hit
+        // sees its first sample point (docs/design.md, Why it does not leak).
+        if (target != NO_RECORD && ((_RecordPlace[target] >> 16) & 1u) != 0u) {
+            float3 hitPoint = p + direction * hit.t;
+            float3 toTexel = _SamplePositions[target * MAX_SAMPLE_POINTS].xyz + _SampleNormals[target * MAX_SAMPLE_POINTS].xyz * 0.02 - hitPoint;
+            float gap = sqrt(dot(toTexel, toTexel));
+            if (gap > 1e-4 && TracedGiTraceAny(hitPoint - direction * 1e-3, toTexel / gap, gap)) {
+                target = NO_RECORD;
+            }
+        }
+    }
+    // The hit cache: the texels the record's latest rays hit, for the re-gather after its light moves.
+    if (lane < HIT_CACHE) {
+        _HitCache[record * HIT_CACHE + lane] = found && !hit.backFace ? target : NO_RECORD;
+    }
+
+    for (uint layer = 0; layer < LAYERS; layer++) {
+        if ((_TraceLayers & (1u << layer)) == 0u) {
+            continue;
+        }
+        // A back face, an occluder or a buried texel reads black; a miss reads the sky, in layer 0 only.
+        float3 value = !found ? (layer == 0u ? SkyRadiance(direction) : 0.0)
+            : target != NO_RECORD ? _OutgoingRead[layer * _TexelCount + target].rgb : 0.0;
+        float l = Luminance(value);
+        s_sum[lane] = float4(value, l * l);
+        GroupMemoryBarrierWithGroupSync();
+        for (uint stride = GROUP_SIZE / 2; stride > 0; stride >>= 1) {
+            if (lane < stride) {
+                s_sum[lane] += s_sum[lane + stride];
+            }
+            GroupMemoryBarrierWithGroupSync();
+        }
+        if (lane == 0) {
+            // Two phases. Bounces: each frame replaces the estimate, until BOUNCE_RAYS. Averaging: from there a fresh running
+            // mean, then an exponential moving average over MAX_HISTORY rays, of light that has settled. A layer that has
+            // converged for this record keeps its value.
+            uint slot = layer * _RecordCount + record;
+            uint n0 = _Samples[slot];
+            if (n0 < MAX_RAYS) {
+                float total = n0 < BOUNCE_RAYS ? GROUP_SIZE : min((float)(n0 - BOUNCE_RAYS) + GROUP_SIZE, MAX_HISTORY);
+                float weight = GROUP_SIZE / total;
+                float4 mean = s_sum[0] / GROUP_SIZE;
+                _Incoming[slot] = lerp(_Incoming[slot], mean, weight);
+                _Samples[slot] = n0 + GROUP_SIZE;
+            }
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Compose
+
+StructuredBuffer<uint> _SamplesRead;
+// Per layer and record (layer * _RecordCount + record): how much of the record is shown, eased toward its weight a step a
+// frame by the Fade kernel, so a level fades in over frames rather than switching as its noise estimate jitters.
+RWStructuredBuffer<float> _Fade;
+StructuredBuffer<float> _FadeRead;
+// Per texel its cell in its chart's 25 cm grid (i | j << 16); per coarse record (record - _TexelCount) nine slots, the
+// records of the cells around it at its level on its own side of anything standing on the surface ((dy + 1) * 3 + dx + 1).
+StructuredBuffer<uint> _TexelCells;
+StructuredBuffer<uint> _RecordNeighbours;
+
+// A record's light at a texel: for a coarse record, its level interpolated bilinearly at the texel's centre between it and
+// the records of the cells beside it on its own side (docs/design.md, Frame step 6), so a coarse level shows as a
+// gradient, not in blocks; a neighbour on the other side of a wall's foot, or not traced yet, is left out and the rest
+// weighed up. Before its bounces settle, only a top record's neighbours count: their light is all there is.
+float3 Interpolated(uint base, uint record, uint level, uint2 cell) {
+    float3 own = _IncomingRead[base + record].rgb;
+    if (level == 0u || record < _TexelCount) {
+        return own;
+    }
+    uint size = 1u << level;
+    float2 f = (float2(cell & (size - 1u)) + 0.5) / size - 0.5;
+    int2 d = int2(f.x < 0.0 ? -1 : 1, f.y < 0.0 ? -1 : 1);
+    float2 a = abs(f);
+    uint slots = (record - _TexelCount) * 9u;
+    bool top = _RecordParent[record] == NO_RECORD;
+    float3 sum = own * (1.0 - a.x) * (1.0 - a.y);
+    float total = (1.0 - a.x) * (1.0 - a.y);
+    int3 offsets = int3(d.x, 3 * d.y, 3 * d.y + d.x);
+    float3 weights = float3(a.x * (1.0 - a.y), (1.0 - a.x) * a.y, a.x * a.y);
+    for (uint k = 0; k < 3; k++) {
+        uint neighbour = _RecordNeighbours[slots + (uint)(4 + offsets[k])];
+        if (neighbour == NO_RECORD) {
+            continue;
+        }
+        uint rays = _SamplesRead[base + neighbour];
+        if (rays == 0u || (!top && rays <= BOUNCE_RAYS)) {
+            continue;
+        }
+        sum += _IncomingRead[base + neighbour].rgb * weights[k];
+        total += weights[k];
+    }
+    return sum / total;
+}
+
+uint ShownRecord(uint texel) {
+    uint record = texel;
+    for (uint level = 0; level < _Level; level++) {
+        uint parent = _RecordParent[record];
+        if (parent == NO_RECORD) {
+            break;
+        }
+        record = parent;
+    }
+    return record;
+}
+
+// How much of a record's own estimate to show, by its noise alone: none during its bounces, then more as the standard
+// error of its mean falls, all of it once that is under the noise ceiling (docs/design.md, No visible noise). The error
+// is taken against the brighter of its own light and refLum, the light shown otherwise: a dark texel beside a doorway,
+// whose rays now and then see a bright room, is noisy against its own small light, but far more wrong as its parent's
+// average, which takes in the bright room through the doorway; 2 % of its parent's light is the noise shown.
+float QuietWeight(uint slot, float refLum) {
+    uint n = _SamplesRead[slot];
+    if (n <= BOUNCE_RAYS) {
+        return 0.0;
+    }
+    float averaged = min((float)(n - BOUNCE_RAYS), MAX_HISTORY);
+    float4 incoming = _IncomingRead[slot];
+    float lum = Luminance(incoming.rgb);
+    float error = sqrt(max(incoming.w - lum * lum, 0.0) / averaged) / max(max(lum, refLum), 1e-5);
+    return saturate((2.0 * _NoiseCeiling - error) / _NoiseCeiling);
+}
+
+// How much of a record's own estimate is shown over its parent's: by its noise (QuietWeight), or at once when it differs
+// from what is shown otherwise by more than three of its standard errors, a parent clearly wrong being worse than a
+// noisy child; but only once its averaged rays are enough for their spread to mean something: with a few batches, rare
+// bright rays (a fire seen now and then) make the mean and the spread both chance, and a patch flashed.
+float ShownWeight(uint slot, float shownLum) {
+    float quiet = QuietWeight(slot, shownLum);
+    uint n = _SamplesRead[slot];
+    float averaged = n > BOUNCE_RAYS ? min((float)(n - BOUNCE_RAYS), MAX_HISTORY) : 0.0;
+    if (averaged < DIFFERS_RAYS) {
+        return quiet;
+    }
+    float4 incoming = _IncomingRead[slot];
+    float lum = Luminance(incoming.rgb);
+    float spread = sqrt(max(incoming.w - lum * lum, 0.0) / averaged);
+    return max(quiet, saturate(abs(lum - shownLum) / max(spread, 1e-7) - 2.0));
+}
+
+// Per record and layer, its fade: eased toward the weight it should have, a top record's by its noise alone, a finer
+// one's against its parent's light (ShownWeight), by at most FADE_STEP a frame. A record with no rays (its layer cleared)
+// shows nothing at once. Runs before Compose, which reads the fades.
+[numthreads(GROUP_SIZE, 1, 1)]
+void Fade(uint3 id : SV_DispatchThreadID) {
+    uint record = id.x;
+    if (record >= _RecordCount) {
+        return;
+    }
+    uint parent = _RecordParent[record];
+    for (uint layer = 0; layer < LAYERS; layer++) {
+        uint slot = layer * _RecordCount + record;
+        float fade = _Fade[slot];
+        if (_SamplesRead[slot] == 0u) {
+            fade = 0.0;
+        } else {
+            float target = parent == NO_RECORD ? QuietWeight(slot, 0.0)
+                : ShownWeight(slot, Luminance(_IncomingRead[layer * _RecordCount + parent].rgb));
+            fade = clamp(target, fade - FADE_STEP, fade + FADE_STEP);
+        }
+        _Fade[slot] = fade;
+    }
+}
+
+// The light texture's value for a texel, and per layer the light it sends out (written by Compose only). Per layer the
+// light shown starts from its top record's and fades down its chain to the texel's own.
+// One exit, the result set on every branch: FXC inlines a function with returns inside branches and then warns that
+// its value may be used uninitialized.
+float3 Shown(uint texel, bool writeOutgoing) {
+    float3 result = 0.0;
+    if (_View == 1u) {
+        result = UnpackHalf3(_RecordAlbedo[ShownRecord(texel)]);
+    } else if (_View == 2u) {
+        uint h = Hash(ShownRecord(texel) + 1u);
+        result = float3(h & 0xFFu, (h >> 8) & 0xFFu, (h >> 16) & 0xFFu) / 255.0 * 0.8 + 0.1;
+    } else {
+        uint chain[LEVELS] = { texel, texel, texel, texel };
+        uint2 cell = uint2(_TexelCells[texel] & 0xFFFFu, _TexelCells[texel] >> 16);
+        uint depth = 0;
+        for (uint r = texel; r != NO_RECORD && depth < LEVELS; r = _RecordParent[r]) {
+            chain[depth++] = r;
+        }
+        float3 albedo = UnpackHalf3(_RecordAlbedo[texel]);
+        for (uint layer = 0; layer < LAYERS; layer++) {
+            uint base = layer * _RecordCount;
+            // Two values down the chain: the light the surfaces send out, which feeds the bounces and starts from the top
+            // record's estimate as it is; and the light shown, in which the top record fades in by its own noise as well,
+            // from no light: during its bounces each frame replaces its estimate with 64 fresh rays, and a frame in which
+            // a few of them reached a bright fire flashed a metre of wall.
+            uint top = chain[depth - 1];
+            float3 incoming = Interpolated(base, top, depth - 1, cell);
+            float3 shown = incoming * _FadeRead[base + top];
+            for (int i = (int)depth - 2; i >= 0; i--) {
+                float3 own = Interpolated(base, chain[i], i, cell);
+                float fade = _FadeRead[base + chain[i]];
+                incoming = lerp(incoming, own, fade);
+                shown = lerp(shown, own, fade);
+            }
+            result += _Multipliers[layer].rgb * shown;
+            if (writeOutgoing) {
+                float3 emission = layer == 0u ? UnpackHalf3(_RecordEmission[texel]) : 0.0;
+                _Outgoing[layer * _TexelCount + texel] = float4(emission + albedo * (_DirectRead[layer * _TexelCount + texel] + incoming), 0.0);
+            }
+        }
+    }
+    return result;
+}
+
+uint2 Pixel(uint packed) {
+    return uint2(packed & 0x7FFFu, packed >> 16);
+}
+
+[numthreads(GROUP_SIZE, 1, 1)]
+void Compose(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= _TexelCount) {
+        return;
+    }
+    float3 shown = Shown(id.x, true);
+    _Shown[id.x] = float4(shown, 0.0);
+    uint pixel = _TexelPixels[id.x];
+    if ((pixel & REFINED_TEXEL) == 0u) {
+        _Light[Pixel(pixel)] = float4(shown, 1.0);
+    }
+}
+
+// A pixel of a refined chart: its texels' composed light, weighed (docs/design.md, Charts that run under a wall).
+[numthreads(GROUP_SIZE, 1, 1)]
+void Refine(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= _RefinedCount) {
+        return;
+    }
+    uint at = id.x * REFINED_STRIDE;
+    uint weights = _Refined[at + 5u];
+    float3 light = 0.0;
+    for (uint k = 0; k < 4; k++) {
+        uint texel = _Refined[at + 1u + k];
+        if (texel != NO_RECORD) {
+            light += _ShownRead[texel].rgb * (float)((weights >> (8u * k)) & 0xFFu);
+        }
+    }
+    _Light[Pixel(_Refined[at])] = float4(light / 255.0, 1.0);
+}
+
+[numthreads(GROUP_SIZE, 1, 1)]
+void Pad(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= _PaddingCount) {
+        return;
+    }
+    uint2 entry = _Padding[id.x];
+    _Light[Pixel(entry.x)] = float4(Shown(entry.y, false), 1.0);
+}
+
+[numthreads(GROUP_SIZE, 1, 1)]
+void Clear(uint3 id : SV_DispatchThreadID) {
+    for (uint layer = 0; layer < LAYERS; layer++) {
+        if ((_ClearLayers & (1u << layer)) == 0u) {
+            continue;
+        }
+        if (id.x < _RecordCount) {
+            _Incoming[layer * _RecordCount + id.x] = 0.0;
+            _Samples[layer * _RecordCount + id.x] = 0u;
+            _Fade[layer * _RecordCount + id.x] = 0.0;
+        }
+        if (id.x < _TexelCount) {
+            _Direct[layer * _TexelCount + id.x] = 0.0;
+            _Outgoing[layer * _TexelCount + id.x] = 0.0;
+            _OutgoingOther[layer * _TexelCount + id.x] = 0.0;
+        }
+        if (id.x < _ProbeCount) {
+            uint slot = layer * _ProbeCount + id.x;
+            _ProbeSH[slot * 3] = 0.0;
+            _ProbeSH[slot * 3 + 1] = 0.0;
+            _ProbeSH[slot * 3 + 2] = 0.0;
+            _ProbeSamples[slot] = 0u;
+        }
+    }
+}
+
+[numthreads(GROUP_SIZE, 1, 1)]
+void Cut(uint3 id : SV_DispatchThreadID) {
+    for (uint layer = 0; layer < LAYERS; layer++) {
+        if ((_CutLayers & (1u << layer)) == 0u) {
+            continue;
+        }
+        uint slot = layer * _RecordCount + id.x;
+        if (id.x < _RecordCount && _Samples[slot] > BOUNCE_RAYS + CUT_HISTORY) {
+            _Samples[slot] = BOUNCE_RAYS + CUT_HISTORY;
+        }
+        uint probe = layer * _ProbeCount + id.x;
+        if (id.x < _ProbeCount && _ProbeSamples[probe] > BOUNCE_RAYS + CUT_HISTORY) {
+            _ProbeSamples[probe] = BOUNCE_RAYS + CUT_HISTORY;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Probes and probe readers (docs/design.md, Frame step 8)
+
+groupshared float4 s_probe[3][GROUP_SIZE];
+
+// Per probe, a group of 64 rays over the whole sphere, as Trace reads the light the surfaces send out. Accumulated per
+// layer as SH L1 in the form URP's ambient probe takes, convolved for diffuse light: per colour, the light a surface
+// facing n receives is w + xyz . n, with w the mean radiance and xyz twice the mean of radiance times direction.
+[numthreads(GROUP_SIZE, 1, 1)]
+void ProbeTrace(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
+    uint probe = group.x;
+    float3 p = _ProbePositions[probe].xyz;
+    uint index = _ProbeSamples[firstbitlow(_TraceLayers) * _ProbeCount + probe] + lane;
+    float2 rotation = float2(Unit(Hash(probe * 2u + 101u)), Unit(Hash(probe * 2u + 102u)));
+    float2 u = frac(float2(0.7548776662, 0.5698402910) * index + rotation);
+    float z = 1.0 - 2.0 * u.x, r = sqrt(max(0.0, 1.0 - z * z)), phi = 6.2831853 * u.y;
+    float3 direction = float3(r * cos(phi), r * sin(phi), z);
+
+    TracedGiHit hit;
+    // From the probe's cell first (w; docs/design.md, Cells).
+    int probeCell = (int)_ProbePositions[probe].w;
+    bool found = TracedGiTraceNearestFromCell(probeCell >= 0 ? (uint)probeCell : NO_RECORD, p, direction, 1e4, hit);
+    uint target = found && !hit.backFace ? HitTexel(hit) : NO_RECORD;
+
+    for (uint layer = 0; layer < LAYERS; layer++) {
+        if ((_TraceLayers & (1u << layer)) == 0u) {
+            continue;
+        }
+        float3 value = !found ? (layer == 0u ? SkyRadiance(direction) : 0.0)
+            : target != NO_RECORD ? _OutgoingRead[layer * _TexelCount + target].rgb : 0.0;
+        s_probe[0][lane] = float4(value.r * direction, value.r);
+        s_probe[1][lane] = float4(value.g * direction, value.g);
+        s_probe[2][lane] = float4(value.b * direction, value.b);
+        GroupMemoryBarrierWithGroupSync();
+        for (uint stride = GROUP_SIZE / 2; stride > 0; stride >>= 1) {
+            if (lane < stride) {
+                s_probe[0][lane] += s_probe[0][lane + stride];
+                s_probe[1][lane] += s_probe[1][lane + stride];
+                s_probe[2][lane] += s_probe[2][lane + stride];
+            }
+            GroupMemoryBarrierWithGroupSync();
+        }
+        if (lane == 0) {
+            uint slot = layer * _ProbeCount + probe;
+            uint n0 = _ProbeSamples[slot];
+            if (n0 < _RaysToConverge) {
+                float total = n0 < BOUNCE_RAYS ? GROUP_SIZE : min((float)(n0 - BOUNCE_RAYS) + GROUP_SIZE, MAX_HISTORY);
+                float weight = GROUP_SIZE / total;
+                for (uint c = 0; c < 3; c++) {
+                    float4 mean = s_probe[c][0] / GROUP_SIZE;
+                    _ProbeSH[slot * 3 + c] = lerp(_ProbeSH[slot * 3 + c], float4(2.0 * mean.xyz, mean.w), weight);
+                }
+                _ProbeSamples[slot] = n0 + GROUP_SIZE;
+            }
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+}
+
+// Per probe reader, its light: the eight probes around its centre, trilinearly, without any that a ray from the centre
+// shows to be behind something (a probe outside a wall is never used inside), each layer times its multiplier.
+[numthreads(GROUP_SIZE, 1, 1)]
+void Readers(uint3 id : SV_DispatchThreadID) {
+    uint reader = id.x;
+    if (reader >= _ReaderCount) {
+        return;
+    }
+    float3 centre = _ReaderCentres[reader].xyz;
+    float3 cell = (centre - _ProbeOrigin.xyz) / _ProbeOrigin.w;
+    int3 dims = (int3)_ProbeDims.xyz;
+    int3 base = clamp((int3)floor(cell), 0, max(dims - 2, 0));
+    float3 f = saturate(cell - base);
+    float4 sh[3] = { float4(0.0, 0.0, 0.0, 0.0), float4(0.0, 0.0, 0.0, 0.0), float4(0.0, 0.0, 0.0, 0.0) };
+    float total = 0.0;
+    for (uint attempt = 0; attempt < 2 && total <= 0.0; attempt++) {
+        // The second attempt, only if every probe around was hidden, takes them all: some light rather than none.
+        for (uint corner = 0; corner < 8; corner++) {
+            int3 o = int3(corner & 1u, (corner >> 1) & 1u, (corner >> 2) & 1u);
+            int3 g = min(base + o, dims - 1);
+            uint probe = _ProbeGrid[(g.z * dims.y + g.y) * dims.x + g.x];
+            if (probe == NO_RECORD) {
+                continue;
+            }
+            float3 w3 = lerp(1.0 - f, f, (float3)o);
+            float w = w3.x * w3.y * w3.z;
+            float3 toProbe = _ProbePositions[probe].xyz - centre;
+            float distance = length(toProbe);
+            if (w <= 0.0 || (attempt == 0 && distance > 1e-3 && TracedGiTraceAny(centre, toProbe / distance, distance))) {
+                continue;
+            }
+            for (uint layer = 0; layer < LAYERS; layer++) {
+                uint slot = (layer * _ProbeCount + probe) * 3;
+                float3 m = _Multipliers[layer].rgb;
+                sh[0] += w * m.r * _ProbeSHRead[slot];
+                sh[1] += w * m.g * _ProbeSHRead[slot + 1];
+                sh[2] += w * m.b * _ProbeSHRead[slot + 2];
+            }
+            total += w;
+        }
+    }
+    float scale = total > 0.0 ? 1.0 / total : 0.0;
+    _ReaderSH[reader * 3] = sh[0] * scale;
+    _ReaderSH[reader * 3 + 1] = sh[1] * scale;
+    _ReaderSH[reader * 3 + 2] = sh[2] * scale;
+}
+
+// The re-gather (docs/design.md, Frame step 5): the cached hits are a random sample of the record's rays, so the mean
+// change in the light they send out is the change in the light it receives, right on average, with the noise of 16
+// rays times the size of the change. Misses and back faces stay as they were.
+[numthreads(GROUP_SIZE, 1, 1)]
+void Regather(uint3 id : SV_DispatchThreadID) {
+    uint record = id.x;
+    if (record >= _RecordCount) {
+        return;
+    }
+    for (uint layer = 0; layer < LAYERS; layer++) {
+        uint slot = layer * _RecordCount + record;
+        if ((_RegatherLayers & (1u << layer)) == 0u || _Samples[slot] == 0u) {
+            continue;
+        }
+        float3 change = 0.0;
+        for (uint i = 0; i < HIT_CACHE; i++) {
+            uint texel = _HitCacheRead[record * HIT_CACHE + i];
+            if (texel != NO_RECORD) {
+                change += _OutgoingRead[layer * _TexelCount + texel].rgb - _OutgoingPrev[layer * _TexelCount + texel].rgb;
+            }
+        }
+        float4 incoming = _Incoming[slot];
+        incoming.rgb = max(incoming.rgb + change / HIT_CACHE, 0.0);
+        _Incoming[slot] = incoming;
+    }
+}

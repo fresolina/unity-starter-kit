@@ -63,6 +63,25 @@ later: nothing in it refers to Simple GI, and nothing in Simple GI to it. Keep i
 - Baked data (`*.radiosity.bytes`) is in Git LFS (`radiosity/.gitattributes`). After a change to the bake, rebake the
   cabin: open `Assets/_SamplesRadiosity/Cabin/Cabin.unity`, press **Bake** on its Radiosity Volume, save the scene.
 
+## Traced surface GI (`traced-surface-gi/`)
+
+A third package, `com.acurati.traced-surface-gi`, kept apart the same way: nothing in it refers to Simple GI or the
+radiosity package, nor they to it.
+
+- `traced-surface-gi/package/` — `Runtime/`, `Shaders/`, `ShaderLibrary/`, `Editor/`, `Tests/Editor/` and the
+  `Samples~/Rooms` sample, namespaces `Acurati.TracedGi` and `Acurati.TracedGi.Editor`. `Shaders/TracedGiLit.shader`
+  is a copy of URP Lit (17.6) whose changes are marked `Traced Surface GI`: redo it on a URP upgrade, together with
+  the copy of URP's nine-argument `GlobalIllumination` in `ShaderLibrary/TracedGiLit.hlsl` and its wrappers of URP's
+  `MainLightShadow` and `AdditionalLightShadow`, which must keep their signatures.
+  `Runtime/Resources/TracedGi/TracedGiCompose.compute` mirrors `TracedGiRuntime.cs`.
+- `traced-surface-gi/docs/design.md` — its design, plan, current state and measurements. Update it with any change.
+- The demo references it as `file:../../traced-surface-gi/package` and lists it under `testables`. Run its tests with
+  `unity command "test run" --mode editor --filter Acurati.TracedGi --filter-type Assembly`.
+- `project-demo/Assets/_SamplesTracedGi` links to `traced-surface-gi/package/Samples~`, made by the same setup
+  scripts. Edit the Rooms sample through the package path.
+- Built data (`*.tracedgi.bytes`) is in Git LFS (`traced-surface-gi/.gitattributes`). After a change to the build,
+  rebuild the sample: open `Assets/_SamplesTracedGi/Rooms/Rooms.unity`, press **Build Geometry** on its volume, save the scene.
+
 ## Namespaces & style
 
 - Use namespace `Acurati.SimpleGi` for runtime code, `Acurati.SimpleGi.Editor` for editor
