@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
@@ -14,6 +15,9 @@ namespace Acurati.TracedGi.Editor {
     /// written and handed to the volume at the end. Shown in Unity's background tasks and in the volume's inspector, and
     /// cancellable from both. One build at a time.
     /// </summary>
+    // Editor-only build state, not play state: a build runs from EditorApplication.update and must not lose s_job under it,
+    // and the last summary is shown again after play mode.
+    [NoAutoStaticsCleanup]
     public static class TracedGiBuildJob {
         // Time spent tracing contact occlusion per Editor update, in milliseconds.
         const int SliceMilliseconds = 100;

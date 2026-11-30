@@ -8,8 +8,9 @@ using UnityEngine.Rendering;
 namespace Acurati.TracedGi {
     /// <summary>
     /// The GPU side of a loaded volume (docs/design.md, Frame): its data in buffers, the light texture, and each frame's
-    /// dispatches in TracedGiUpdate.compute. Layer 0 is the sky and emission, layers 1 .. 8 a light each, at unit
-    /// strength; their incoming light, times each layer's multiplier, is the light texture. A layer whose light moves is
+    /// dispatches in TracedGiUpdate.compute. Layer 0 is emission, layers 1 .. 8 a light each, at unit strength, and
+    /// layers 9 .. 12 the sky under its four patterns (SkyMultipliers); their incoming light, times each layer's
+    /// multiplier, is the light texture. A layer whose light moves is
     /// cleared and traced again until its records have <see cref="RaysToConverge"/> rays each; then it stops tracing,
     /// and switching, dimming or recolouring its light only composes again.
     /// </summary>
@@ -109,14 +110,52 @@ namespace Acurati.TracedGi {
         uint _lastChange;
         uint _occupied;
         bool _settled;
-        readonly Vector4[] _sky = new Vector4[3];
+        // Every layer's multiplier this frame: the lights' as given, the sky's from its SH (SkyMultipliers).
+        readonly Vector4[] _multipliers = new Vector4[Layers];
         bool _cleared;
+
+        /// <summary>
+        /// The sky's layers' multipliers for an ambient probe (docs/design.md, Layers). URP's probe is stored convolved for
+        /// diffuse light, so the sky's radiance in a direction d is, per colour, L0 + 1.5 L1 . d (a cosine-weighted average
+        /// gives back L0 + L1 . n). Its layers hold the light under the patterns 1, 1 + x, 1 + y and 1 + z, all
+        /// non-negative so that their light is too, as the noise estimates need; any such radiance is a sum of them:
+        /// a0 + ax (1 + x) + ay (1 + y) + az (1 + z), with ax = 1.5 L1x and so on, and a0 = L0 - ax - ay - az. The
+        /// multipliers may be negative; what they compose is the sky's light. Returns whether they changed.
+        /// </summary>
+        static bool SkyMultipliers(SHCoefficients sky, Vector4[] multipliers) {
+            Vector4 r = sky.SHAr, g = sky.SHAg, b = sky.SHAb;
+            Vector3 L0 = new Vector3(r.w, g.w, b.w);
+            Vector3 ax = 1.5f * new Vector3(r.x, g.x, b.x), ay = 1.5f * new Vector3(r.y, g.y, b.y), az = 1.5f * new Vector3(r.z, g.z, b.z);
+            Vector3 a0 = L0 - ax - ay - az;
+            int k = TracedGiLights.SkyFirst;
+            bool changed = false;
+            foreach (Vector3 m in new[] { a0, ax, ay, az }) {
+                var v = new Vector4(m.x, m.y, m.z, 0f);
+                if (multipliers[k] != v) {
+                    multipliers[k] = v;
+                    changed = true;
+                }
+                k++;
+            }
+            return changed;
+        }
         uint _frame;
 
         public RenderTexture LightTexture { get; }
-        /// <summary>Contact occlusion: per light texture pixel an index word, and the blocks it points to (<see cref="ContactOcclusion"/>).</summary>
-        public GraphicsBuffer AoIndex { get; private set; }
-        public GraphicsBuffer AoBlocks { get; private set; }
+        /// <summary>
+        /// Per flicker slot, its light's layer at unit strength, laid out as <see cref="LightTexture"/>, which leaves it out
+        /// (docs/design.md, Flickering lights). Black for a slot with no light.
+        /// </summary>
+        public RenderTexture[] FlickerTextures { get; }
+        /// <summary>
+        /// The flickering light layers to compose apart, one per slot (0 for none), as TracedGiLights.Flickering gives them.
+        /// A change composes everything again on the next <see cref="Record"/>.
+        /// </summary>
+        public int[] FlickerLayers { get; } = new int[TracedGiLights.FlickerSlots];
+        /// <summary>The flicker layers the light textures hold now: those of the last compose.</summary>
+        public int[] ComposedFlickerLayers { get; } = new int[TracedGiLights.FlickerSlots];
+        /// <summary>Contact occlusion: R8, AoSide texels to a light texture pixel per axis, filtered (<see cref="ContactOcclusion"/>).</summary>
+        public Texture2D AoTexture { get; private set; }
         public int TexelCount { get; }
         public int RecordCount { get; }
         public int TileCount { get; }
@@ -210,7 +249,10 @@ namespace Acurati.TracedGi {
                 foreach (GraphicsBuffer buffer in _buffers) {
                     bytes += (long)buffer.count * buffer.stride;
                 }
-                return bytes + (long)LightTexture.width * LightTexture.height * (LightTexture.graphicsFormat == GraphicsFormat.B10G11R11_UFloatPack32 ? 4 : 8);
+                // The light texture and the flicker slots' textures, alike.
+                return bytes + (1L + FlickerTextures.Length) * LightTexture.width * LightTexture.height
+                    * (LightTexture.graphicsFormat == GraphicsFormat.B10G11R11_UFloatPack32 ? 4 : 8)
+                    + (AoTexture != null ? (long)AoTexture.width * AoTexture.height : 0);
             }
         }
 
@@ -310,7 +352,8 @@ namespace Acurati.TracedGi {
             _texelCell = Buffer(4, CellCount > 0 ? Array.ConvertAll(data.TexelCell, c => (uint)c) : new uint[1]);
             _padding = Buffer(8, data.Padding, PaddingCount);
             _refined = Buffer(4, data.Refined);
-            _shown = Empty(Mathf.Max(1, TexelCount), 16);
+            // The composed light per texel, then each flicker slot's (TracedGiUpdate.compute, _Shown).
+            _shown = Empty(Mathf.Max(1, TexelCount) * (1 + TracedGiLights.FlickerSlots), 16);
 
             _direct = Empty(Layers * Mathf.Max(1, TexelCount), 4);
             _outgoingBuffers[0] = Empty(Layers * Mathf.Max(1, TexelCount), 16);
@@ -329,7 +372,8 @@ namespace Acurati.TracedGi {
             _probeOrigin = new Vector4(data.ProbeOrigin.x, data.ProbeOrigin.y, data.ProbeOrigin.z, data.ProbeSpacing);
             _probeDims = new[] { data.ProbeDims.x, data.ProbeDims.y, data.ProbeDims.z, 0 };
             _readerCentres = Empty(MaxReaders, 16);
-            ReaderSH = Empty(MaxReaders * 3, 16);
+            // The readers' light, then each flicker slot's at unit strength (TracedGiUpdate.compute, Readers).
+            ReaderSH = Empty(MaxReaders * 3 * (1 + TracedGiLights.FlickerSlots), 16);
             _incoming = Empty(Layers * Mathf.Max(1, RecordCount), 16);
             _samples = Empty(Layers * Mathf.Max(1, RecordCount), 4);
             _fade = Empty(Layers * Mathf.Max(1, RecordCount), 4);
@@ -342,38 +386,37 @@ namespace Acurati.TracedGi {
                 hideFlags = HideFlags.DontSave,
             };
             LightTexture.Create();
+            FlickerTextures = new RenderTexture[TracedGiLights.FlickerSlots];
+            for (int slot = 0; slot < FlickerTextures.Length; slot++) {
+                FlickerTextures[slot] = new RenderTexture(LightTexture.descriptor) {
+                    name = $"Traced GI Flicker Light {slot}",
+                    filterMode = FilterMode.Bilinear,
+                    wrapMode = TextureWrapMode.Clamp,
+                    hideFlags = HideFlags.DontSave,
+                };
+                FlickerTextures[slot].Create();
+            }
             ContactOcclusion(data);
         }
 
         /// <summary>
-        /// Contact occlusion (docs/design.md, Contact occlusion), sparse: the built blocks, slot 0 an open one, AoSide rows
-        /// of AoSide bytes each, a row to a word (x in the low byte); and per light texture pixel, row by row, an index
-        /// word: its block's slot in the low 28 bits, and in the top four how a padding pixel stretches its texel's block
-        /// outward, per axis (bits 28-29 for x, 30-31 for y): 0 as it is, 1 its first column or row, 2 its last. A pixel
-        /// without a block of its own, or whose texel has none, reads slot 0. A refined chart's pixels have blocks of
-        /// their own (TracedGiData.AoPixels), after the texels'.
+        /// Contact occlusion (docs/design.md, Contact occlusion), dense: one R8 texture of AoSide x AoSide texels to a light
+        /// texture pixel, so the shader reads it with one filtered fetch. Each pixel's square is its block: a texel's
+        /// (TracedGiData.AoTexels), or a refined chart pixel's own (TracedGiData.AoPixels). A padding pixel takes its
+        /// texel's block stretched outward, per axis: its first column or row repeated when the texel lies after it, its
+        /// last when before, so filtering across a chart's edge does not reach into the open. A pixel without a block, or
+        /// whose texel has none, is open (255).
         /// </summary>
         void ContactOcclusion(TracedGiData data) {
             const int side = TracedGiData.AoSide;
             int width = Mathf.Max(1, data.AtlasWidth), height = Mathf.Max(1, data.AtlasHeight);
             int texelBlocks = data.AoTexels.Length;
-            int blockCount = texelBlocks + data.AoPixels.Length;
-            if (blockCount >= 1 << 28) {
-                throw new System.IO.InvalidDataException($"The traced GI data has {blockCount} contact occlusion blocks, more than an index holds.");
+            if (Mathf.Max(width, height) * side > SystemInfo.maxTextureSize) {
+                throw new System.IO.InvalidDataException(
+                    $"The traced GI atlas ({width} x {height}) needs a {width * side} x {height * side} contact occlusion texture, more than this GPU's {SystemInfo.maxTextureSize}.");
             }
-            var blocks = new uint[(blockCount + 1) * side];
-            for (int row = 0; row < side; row++) {
-                blocks[row] = 0xFFFFFFFFu;
-            }
-            for (int b = 0; b < blockCount; b++) {
-                byte[] source = b < texelBlocks ? data.AoBlocks : data.AoPixelBlocks;
-                int first = b < texelBlocks ? b : b - texelBlocks;
-                for (int row = 0; row < side; row++) {
-                    int at = (first * side + row) * side;
-                    blocks[(b + 1) * side + row] = source[at] | ((uint)source[at + 1] << 8)
-                        | ((uint)source[at + 2] << 16) | ((uint)source[at + 3] << 24);
-                }
-            }
+            // Per light texture pixel: its block's slot (0 none, then the texels' blocks, then the refined pixels'), and in
+            // the top four bits how a padding pixel stretches it, per axis (bits 28-29 x, 30-31 y): 1 first, 2 last.
             var slotOf = new uint[data.TexelCount];
             for (int b = 0; b < texelBlocks; b++) {
                 slotOf[data.AoTexels[b]] = (uint)(b + 1);
@@ -400,8 +443,33 @@ namespace Acurati.TracedGi {
                 uint stretch = (dx > 0 ? 1u : dx < 0 ? 2u : 0u) | ((dy > 0 ? 1u : dy < 0 ? 2u : 0u) << 2);
                 index[(pixel >> 16) * width + (pixel & 0xFFFFu)] = slotOf[texel] | (stretch << 28);
             }
-            AoIndex = Buffer(4, index);
-            AoBlocks = Buffer(4, blocks);
+            int denseWidth = width * side;
+            var dense = new byte[denseWidth * height * side];
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    uint entry = index[y * width + x];
+                    int slot = (int)(entry & 0x0FFFFFFFu);
+                    uint stretchX = (entry >> 28) & 3u, stretchY = entry >> 30;
+                    byte[] source = slot <= texelBlocks ? data.AoBlocks : data.AoPixelBlocks;
+                    int first = (slot <= texelBlocks ? slot - 1 : slot - 1 - texelBlocks) * side * side;
+                    for (int ly = 0; ly < side; ly++) {
+                        int sy = stretchY == 1u ? 0 : stretchY == 2u ? side - 1 : ly;
+                        int at = (y * side + ly) * denseWidth + x * side;
+                        for (int lx = 0; lx < side; lx++) {
+                            int sx = stretchX == 1u ? 0 : stretchX == 2u ? side - 1 : lx;
+                            dense[at + lx] = slot == 0 ? (byte)255 : source[first + sy * side + sx];
+                        }
+                    }
+                }
+            }
+            AoTexture = new Texture2D(denseWidth, height * side, GraphicsFormat.R8_UNorm, TextureCreationFlags.None) {
+                name = "Traced GI Contact Occlusion",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.DontSave,
+            };
+            AoTexture.SetPixelData(dense, 0);
+            AoTexture.Apply(false, true);
         }
 
         /// <summary>
@@ -482,11 +550,27 @@ namespace Acurati.TracedGi {
         /// </summary>
         public bool Record(CommandBuffer commands, TracedGiView view, int level, uint occupied, uint moved, uint fresh,
             Vector4[] lights, Vector4[] multipliers, SHCoefficients sky, bool composeNeeded) {
+            // The sky's layers are always there to trace, and a sky that changed recomposes them at once.
+            occupied |= TracedGiLights.SkyMask;
+            for (int layer = 0; layer < TracedGiLights.SkyFirst; layer++) {
+                _multipliers[layer] = layer < multipliers.Length ? multipliers[layer] : Vector4.zero;
+            }
+            if (SkyMultipliers(sky, _multipliers)) {
+                composeNeeded = true;
+            }
+            // Another light flickering, or one that stopped: its layer moves between the light texture and its own.
+            if (!FlickerLayers.SequenceEqual(ComposedFlickerLayers)) {
+                composeNeeded = true;
+            }
             if (!_cleared) {
                 // Pixels between the atlas's charts belong to no chart and are never written: black, once. Every layer
                 // starts empty: new buffers hold whatever the memory held.
                 commands.SetRenderTarget(LightTexture);
                 commands.ClearRenderTarget(false, true, Color.clear);
+                foreach (RenderTexture flicker in FlickerTextures) {
+                    commands.SetRenderTarget(flicker);
+                    commands.ClearRenderTarget(false, true, Color.clear);
+                }
                 fresh = (1u << Layers) - 1u;
                 _cleared = true;
             }
@@ -522,14 +606,13 @@ namespace Acurati.TracedGi {
             _fadeFramesLeft--;
             GraphicsBuffer outgoingRead = _outgoingBuffers[_outgoingNewest];
             GraphicsBuffer outgoingWrite = _outgoingBuffers[1 - _outgoingNewest];
-            _sky[0] = sky.SHAr;
-            _sky[1] = sky.SHAg;
-            _sky[2] = sky.SHAb;
             commands.SetComputeIntParam(_compute, Ids.TexelCount, TexelCount);
             commands.SetComputeIntParam(_compute, Ids.RecordCount, RecordCount);
             commands.SetComputeIntParam(_compute, Ids.PaddingCount, PaddingCount);
             commands.SetComputeIntParam(_compute, Ids.Frame, (int)frame);
             commands.SetComputeIntParam(_compute, Ids.View, (int)view);
+            commands.SetComputeIntParam(_compute, Ids.FlickerLayer0, FlickerLayers[0]);
+            commands.SetComputeIntParam(_compute, Ids.FlickerLayer1, FlickerLayers[1]);
             commands.SetComputeIntParam(_compute, Ids.Level, Mathf.Clamp(level, 0, TracedGiData.Levels - 1));
             commands.SetComputeIntParam(_compute, Ids.ClearLayers, (int)fresh);
             commands.SetComputeIntParam(_compute, Ids.CutLayers, (int)moved);
@@ -539,7 +622,7 @@ namespace Acurati.TracedGi {
             foreach (int layer in _bakedPending.Keys) {
                 baking |= (fresh & (1u << layer));
             }
-            uint direct = (moved | fresh) & ~baking & ~1u;
+            uint direct = (moved | fresh) & ~baking & ~1u & ~TracedGiLights.SkyMask;
             commands.SetComputeIntParam(_compute, Ids.DirectLayers, (int)direct);
             commands.SetComputeIntParam(_compute, Ids.TraceLayers, (int)trace);
             commands.SetComputeIntParam(_compute, Ids.Budget, Budget);
@@ -547,8 +630,7 @@ namespace Acurati.TracedGi {
             commands.SetComputeIntParam(_compute, Ids.WaitForParents, WaitForParents ? 1 : 0);
             commands.SetComputeFloatParam(_compute, Ids.NoiseCeiling, NoiseCeiling);
             commands.SetComputeVectorArrayParam(_compute, Ids.Lights, WithCells(lights));
-            commands.SetComputeVectorArrayParam(_compute, Ids.Multipliers, multipliers);
-            commands.SetComputeVectorArrayParam(_compute, Ids.Sky, _sky);
+            commands.SetComputeVectorArrayParam(_compute, Ids.Multipliers, _multipliers);
 
             int recordGroups = CeilDiv(Mathf.Max(1, RecordCount), GroupSize);
             if (fresh != 0u) {
@@ -561,14 +643,18 @@ namespace Acurati.TracedGi {
                 commands.SetComputeBufferParam(_compute, _clearKernel, Ids.ProbeSH, _probeSH);
                 commands.SetComputeBufferParam(_compute, _clearKernel, Ids.ProbeSamples, _probeSamples);
                 commands.SetComputeIntParam(_compute, Ids.ProbeCount, ProbeCount);
+                TracedGiProfiling.Clear.Begin(commands);
                 commands.DispatchCompute(_compute, _clearKernel, CeilDiv(Mathf.Max(1, Mathf.Max(RecordCount, TexelCount)), GroupSize), 1, 1);
                 UploadBaked(commands, fresh);
+                TracedGiProfiling.Clear.End(commands);
             }
             if (moved != 0u) {
                 commands.SetComputeBufferParam(_compute, _cutKernel, Ids.Samples, _samples);
                 commands.SetComputeBufferParam(_compute, _cutKernel, Ids.ProbeSamples, _probeSamples);
                 commands.SetComputeIntParam(_compute, Ids.ProbeCount, ProbeCount);
+                TracedGiProfiling.Cut.Begin(commands);
                 commands.DispatchCompute(_compute, _cutKernel, CeilDiv(Mathf.Max(1, Mathf.Max(RecordCount, ProbeCount)), GroupSize), 1, 1);
+                TracedGiProfiling.Cut.End(commands);
             }
             if (direct != 0u && TexelCount > 0) {
                 BindTrace(commands, _compute, _directKernel);
@@ -577,7 +663,9 @@ namespace Acurati.TracedGi {
                 commands.SetComputeBufferParam(_compute, _directKernel, Ids.SamplePositions, _samplePositions);
                 commands.SetComputeBufferParam(_compute, _directKernel, Ids.SampleNormals, _sampleNormals);
                 commands.SetComputeBufferParam(_compute, _directKernel, Ids.Direct, _direct);
+                TracedGiProfiling.Direct.Begin(commands);
                 commands.DispatchCompute(_compute, _directKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+                TracedGiProfiling.Direct.End(commands);
                 ShadowRays += (long)_samplePointCount * BitCount(direct & occupied);
             }
             if (regather != 0u && RecordCount > 0) {
@@ -588,9 +676,12 @@ namespace Acurati.TracedGi {
                 commands.SetComputeBufferParam(_compute, _regatherKernel, Ids.OutgoingPrev, outgoingWrite);
                 commands.SetComputeBufferParam(_compute, _regatherKernel, Ids.Incoming, _incoming);
                 commands.SetComputeBufferParam(_compute, _regatherKernel, Ids.Samples, _samples);
+                TracedGiProfiling.Regather.Begin(commands);
                 commands.DispatchCompute(_compute, _regatherKernel, recordGroups, 1, 1);
+                TracedGiProfiling.Regather.End(commands);
             }
             if (trace != 0u && RecordCount > 0) {
+                TracedGiProfiling.Schedule.Begin(commands);
                 commands.SetBufferData(_listCounts, s_zeros);
                 commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.RecordPlace, _recordPlace);
                 commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.RecordParent, _recordParent);
@@ -602,6 +693,7 @@ namespace Acurati.TracedGi {
                 commands.SetComputeBufferParam(_compute, _argsKernel, Ids.ListCounts, _listCounts);
                 commands.SetComputeBufferParam(_compute, _argsKernel, Ids.Arguments, _arguments);
                 commands.DispatchCompute(_compute, _argsKernel, 1, 1, 1);
+                TracedGiProfiling.Schedule.End(commands);
                 // Settled once a frame after the last change scheduled nothing.
                 uint asked = frame;
                 commands.RequestAsyncReadback(_listCounts, request => {
@@ -640,10 +732,12 @@ namespace Acurati.TracedGi {
                 commands.SetComputeBufferParam(_compute, _traceKernel, Ids.HitCache, _hitCache);
                 commands.SetComputeBufferParam(_compute, _traceKernel, Ids.Incoming, _incoming);
                 commands.SetComputeBufferParam(_compute, _traceKernel, Ids.Samples, _samples);
+                TracedGiProfiling.Trace.Begin(commands);
                 for (int l = TracedGiData.Levels - 1; l >= 0; l--) {
                     commands.SetComputeIntParam(_compute, Ids.ListOffset, l * RecordCount);
                     commands.DispatchCompute(_compute, _traceKernel, _arguments, (uint)(l * 3 * sizeof(uint)));
                 }
+                TracedGiProfiling.Trace.End(commands);
                 if (ProbeCount > 0) {
                     BindTrace(commands, _compute, _probeTraceKernel);
                     BindProbes(commands, _probeTraceKernel);
@@ -655,7 +749,9 @@ namespace Acurati.TracedGi {
                     commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.OutgoingRead, outgoingRead);
                     commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.ProbeSH, _probeSH);
                     commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.ProbeSamples, _probeSamples);
+                    TracedGiProfiling.ProbeTrace.Begin(commands);
                     commands.DispatchCompute(_compute, _probeTraceKernel, ProbeCount, 1, 1);
+                    TracedGiProfiling.ProbeTrace.End(commands);
                     ProbeRays += (long)ProbeCount * GroupSize;
                 }
             }
@@ -667,7 +763,9 @@ namespace Acurati.TracedGi {
                 commands.SetComputeBufferParam(_compute, _readersKernel, Ids.ReaderCentres, _readerCentres);
                 commands.SetComputeBufferParam(_compute, _readersKernel, Ids.ReaderSH, ReaderSH);
                 commands.SetComputeIntParam(_compute, Ids.ReaderCount, _readerCount);
+                TracedGiProfiling.Readers.Begin(commands);
                 commands.DispatchCompute(_compute, _readersKernel, CeilDiv(_readerCount, GroupSize), 1, 1);
+                TracedGiProfiling.Readers.End(commands);
                 _readersMoved = false;
             }
             // The fades first: each record eased a step toward the weight it should have.
@@ -675,7 +773,9 @@ namespace Acurati.TracedGi {
             commands.SetComputeBufferParam(_compute, _fadeKernel, Ids.SamplesRead, _samples);
             commands.SetComputeBufferParam(_compute, _fadeKernel, Ids.IncomingRead, _incoming);
             commands.SetComputeBufferParam(_compute, _fadeKernel, Ids.RecordParent, _recordParent);
+            TracedGiProfiling.Fade.Begin(commands);
             commands.DispatchCompute(_compute, _fadeKernel, CeilDiv(Mathf.Max(1, RecordCount), GroupSize), 1, 1);
+            TracedGiProfiling.Fade.End(commands);
             foreach (int kernel in new[] { _composeKernel, _padKernel }) {
                 commands.SetComputeBufferParam(_compute, kernel, Ids.RecordAlbedo, _recordAlbedo);
                 commands.SetComputeBufferParam(_compute, kernel, Ids.RecordEmission, _recordEmission);
@@ -690,23 +790,34 @@ namespace Acurati.TracedGi {
                 commands.SetComputeBufferParam(_compute, kernel, Ids.Outgoing, outgoingWrite);
                 commands.SetComputeBufferParam(_compute, kernel, Ids.Padding, _padding);
                 commands.SetComputeTextureParam(_compute, kernel, Ids.Light, LightTexture);
+                commands.SetComputeTextureParam(_compute, kernel, Ids.FlickerLight0, FlickerTextures[0]);
+                commands.SetComputeTextureParam(_compute, kernel, Ids.FlickerLight1, FlickerTextures[1]);
             }
             commands.SetComputeBufferParam(_compute, _composeKernel, Ids.Shown, _shown);
             if (TexelCount > 0) {
+                TracedGiProfiling.Compose.Begin(commands);
                 commands.DispatchCompute(_compute, _composeKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+                TracedGiProfiling.Compose.End(commands);
             }
             if (PaddingCount > 0) {
+                TracedGiProfiling.Pad.Begin(commands);
                 commands.DispatchCompute(_compute, _padKernel, CeilDiv(PaddingCount, GroupSize), 1, 1);
+                TracedGiProfiling.Pad.End(commands);
             }
             if (RefinedCount > 0) {
                 commands.SetComputeIntParam(_compute, Ids.RefinedCount, RefinedCount);
                 commands.SetComputeBufferParam(_compute, _refineKernel, Ids.Refined, _refined);
                 commands.SetComputeBufferParam(_compute, _refineKernel, Ids.ShownRead, _shown);
                 commands.SetComputeTextureParam(_compute, _refineKernel, Ids.Light, LightTexture);
+                commands.SetComputeTextureParam(_compute, _refineKernel, Ids.FlickerLight0, FlickerTextures[0]);
+                commands.SetComputeTextureParam(_compute, _refineKernel, Ids.FlickerLight1, FlickerTextures[1]);
+                TracedGiProfiling.Refine.Begin(commands);
                 commands.DispatchCompute(_compute, _refineKernel, CeilDiv(RefinedCount, GroupSize), 1, 1);
+                TracedGiProfiling.Refine.End(commands);
             }
             // Compose wrote the other buffer: it is now the newest, which next frame's rays read.
             _outgoingNewest = 1 - _outgoingNewest;
+            FlickerLayers.CopyTo(ComposedFlickerLayers, 0);
             return true;
         }
 
@@ -732,6 +843,25 @@ namespace Acurati.TracedGi {
                 } else {
                     UnityEngine.Object.DestroyImmediate(LightTexture);
                 }
+            }
+            foreach (RenderTexture flicker in FlickerTextures ?? Array.Empty<RenderTexture>()) {
+                if (flicker == null) {
+                    continue;
+                }
+                flicker.Release();
+                if (Application.isPlaying) {
+                    UnityEngine.Object.Destroy(flicker);
+                } else {
+                    UnityEngine.Object.DestroyImmediate(flicker);
+                }
+            }
+            if (AoTexture != null) {
+                if (Application.isPlaying) {
+                    UnityEngine.Object.Destroy(AoTexture);
+                } else {
+                    UnityEngine.Object.DestroyImmediate(AoTexture);
+                }
+                AoTexture = null;
             }
         }
 
@@ -792,9 +922,12 @@ namespace Acurati.TracedGi {
             public static readonly int Shown = Shader.PropertyToID("_Shown");
             public static readonly int ShownRead = Shader.PropertyToID("_ShownRead");
             public static readonly int Light = Shader.PropertyToID("_Light");
+            public static readonly int FlickerLight0 = Shader.PropertyToID("_FlickerLight0");
+            public static readonly int FlickerLight1 = Shader.PropertyToID("_FlickerLight1");
+            public static readonly int FlickerLayer0 = Shader.PropertyToID("_FlickerLayer0");
+            public static readonly int FlickerLayer1 = Shader.PropertyToID("_FlickerLayer1");
             public static readonly int Lights = Shader.PropertyToID("_Lights");
             public static readonly int Multipliers = Shader.PropertyToID("_Multipliers");
-            public static readonly int Sky = Shader.PropertyToID("_Sky");
             public static readonly int DirectLayers = Shader.PropertyToID("_DirectLayers");
             public static readonly int TraceLayers = Shader.PropertyToID("_TraceLayers");
             public static readonly int ClearLayers = Shader.PropertyToID("_ClearLayers");

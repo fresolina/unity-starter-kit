@@ -104,10 +104,21 @@ emission scale (an emissive renderer). A layer depends only on where its source 
 on how bright it is.
 
 - **What changes a layer:** its light moving (position, direction, range, spot angles). Switching it on or off,
-  dimming, recolouring or flickering change only its multiplier: exact in the same frame, at no cost but a compose.
-- **Sources:** each light in the GI; the sky, as one layer scaled by a tint, or four (one per SH L1 basis function,
-  each multiplied by the sky's coefficients) so that any change of the ambient SH, a time of day's sky included, is
-  exact; and each renderer whose emission is scaled at runtime (embers, a lampshade switched on).
+  dimming, recolouring or flickering change only its multiplier: exact in the same frame, at no cost but a compose
+  (none for a light that flickers: [Flickering lights](#flickering-lights)).
+- **Sources:** each light in the GI; the sky; and emission. Built: layer 0 is emission, layers 1 to 8 the lights,
+  and layers 9 to 12 the sky, traced under the patterns 1, 1 + x, 1 + y and 1 + z (a ray that escapes reads the
+  pattern in its direction, in white). URP's ambient probe gives the sky's radiance as L0 + 1.5 L1 . d per colour, and
+  any such radiance is a0 + ax (1 + x) + ay (1 + y) + az (1 + z), with ax = 1.5 L1x and so on and a0 = L0 - ax - ay -
+  az: those are the four layers' multipliers, read from the ambient probe every frame. So any change of the sky, a
+  lighting scenario's day and night or a time of day, is exact in the same frame, at the cost of a compose, and a bake
+  of the sky holds for every sky. The patterns are non-negative, so each layer's light is too, as the noise estimates
+  need; the multipliers may be negative (a sky brighter below than above), the sum is not. The sky's L2 band is left
+  out, as before. Not built: a renderer whose emission is scaled at runtime (embers, a lampshade switched on) as a
+  layer of its own.
+  Measured in The Cabin's playground: the day sky (about 10,000 nits from above, from the cubemap as Unity's ambient
+  probe takes it) through two small windows raised the room's metered light from 0.69 to 4.2 nits by day; a slab
+  under one sky switched to another showed the new sky's light in the same frame, with no ray traced (a test).
 - **Constant layer:** sources marked as never changing (a light, the sky, fixed emission) share one layer, which
   saves the memory of theirs. The default is a layer of its own per light, which never needs to be undone.
 - **Lifetime.** A layer whose light has not moved since it converged traces nothing, but keeps its working set: its
@@ -123,7 +134,7 @@ on how bright it is.
   traversal, the dear part, is paid once; each layer adds a fetch and its own sums.
 - **Noise.** Each layer is brought under the noise ceiling relative to its own light, since its light may be the only
   one on. Errors of different layers are independent, so their sum is no noisier than each.
-- **Limits:** at most 8 lights in the GI, as before, plus the sky and emission layers: 16 layers in all.
+- **Limits:** at most 8 lights in the GI, plus emission's layer and the sky's four: 13 layers in all.
 
 ## Scenarios
 
@@ -226,7 +237,7 @@ by construction: texels connected under a 50 cm texel are connected under its 1 
 | Data | Bytes | Notes |
 |---|---|---|
 | Sample points | 64 | 4 × (position fp32, normal oct-encoded); buried ones dropped. Coarse texels have none: their rays start from their island's 25 cm sample points |
-| Albedo, emission | 16 | 2 × RGB half, packed as `uint2`; from the material's Meta pass, linear in a linear project, albedo clamped to 0.95 |
+| Albedo, emission | 16 | 2 × RGB half, packed as `uint2`; per material, its base colour times its base map's mean colour (the Meta pass, per texel, is not built), linear in a linear project, albedo clamped to 0.95 |
 | Flags | 4 | island; bits: partly buried, invalid |
 | Parent record | 4 | |
 
@@ -315,6 +326,11 @@ fetch blends across islands only within a pixel that lies over the hidden top of
   a straight line, as padding does. Its light is the 25 cm texels around its centre, interpolated bilinearly as the
   fetch would, among those on its own side only (its own texel and its neighbours by `FindNeighbours`), weighed up.
   So a pixel shows the same gradient a pixel per texel showed, except that nothing comes from the other side.
+  When no pixel of a chart belongs to a texel, there is none to copy: each pixel then takes the nearest valid texel of
+  its chart. Left out, such pixels were never written and showed black: in The Cabin's playground, the underside of a
+  log, a strip 4.6 cm high in one row of 25 cm texels, whose sample points all lay on the strip below it in the seam
+  between two logs, out of sight of every point on the strip, drew a black line along two walls. Its data grew from
+  4,572 to 4,884 KB.
 - **Data.** Per refined chart its scale per axis; per fine pixel up to four texels and their weights. Compose also
   writes each texel's light to a buffer, and a pass over the fine pixels blends it into the light texture.
 - **Contact occlusion.** A fine pixel gets a contact occlusion block of its own, its 4 x 4 values taken from its
@@ -468,6 +484,17 @@ Simple GI's scenes share). Rendered with direct light only (no GI, ambient or re
 - A mesh with no far side (a plane, a single-sided mesh) casts nothing: give its renderer Cast Shadows Two Sided, which
   turns culling off in the pass. Two Sided also turns the back-face culling off for a solid, so the samples' renderers
   cast one-sided.
+- A surface whose geometry faces away from a light is its own object's far side: it compares against itself and reads
+  as unshadowed. Its N.L normally hides that, but a normal map tilts some of its texels toward the light. In The
+  Cabin's playground, whose walls are two open shells of logs, the moon (22.5° high, both biases 0) lit the bark on
+  the logs' room side in patches shaped by the shadow map, whether or not the GI ran; URP's own shadow caster pass
+  did not, and neither did this one with the normal map off. Two Sided casting on the outer shell hid it, but with no
+  bias the outer logs and the roof then showed acne. So the forward pass gates every light's direct light by the
+  interpolated vertex normal: a smoothstep from N.L -0.1 to 0, on the dark side only, so a surface facing the light
+  keeps all of its normal-mapped shading. The wall's room side then rendered as with URP's own pass, and two renders
+  of the moonlit outside before and after differed no more than two renders after (4% of pixels by over 2 levels,
+  the GI's own frame-to-frame change). The gate is in the wrappers of URP's `MainLightShadow` and
+  `AdditionalLightShadow`, in every variant; the GBuffer pass sets no normal and has none.
 
 ### Reflections
 
@@ -479,8 +506,15 @@ capped at 64 times. A texel receiver compares at its normal, the only direction 
 along its reflection, from its SH. The reflection keeps its detail and takes the brightness and colour of the light that
 reaches the surface: dark in a closed room, warm by a fire. Since the scale compares with whatever the probes hold, a
 reflection probe placed in a room (which already sees that room's light) is scaled by about 1 and stays as it is. One
-extra blurry cubemap fetch per pixel. It is a copy of URP's nine-argument `GlobalIllumination`, in `TracedGiLit.hlsl`,
+extra blurry cubemap fetch per pixel. It is a copy of URP's eleven-argument `GlobalIllumination`, in `TracedGiLit.hlsl`,
 as Simple GI's is: redo it on a URP upgrade. Screen-space reflections, where on, are scaled with the probes'.
+
+The scale is only as right as the traced light. In The Cabin's playground, whose materials are white with dark
+textures, the albedo was the base colour alone (0.95 after the clamp) until the base map's mean was taken into it, and
+the traced light came out about ten times what the room renders (0.3 on the walls against a capture averaging 0.044).
+The scale then sat at its cap of 64 over most of the room, and a smooth floor at a grazing angle mirrored the room
+far brighter than the room itself. With the logs at 0.11 and the floor at 0.03, the traced light fell to a tenth and
+the floor's reflection to the brightness of what it reflects.
 
 ### Contact occlusion
 
@@ -508,13 +542,14 @@ or two walls meet. The build adds it, from the static geometry alone, so it cost
   on a wall standing into a slab.
 - Only the texels with some value under 250 of 255 keep a block of 16 bytes: at a 12 cm radius, in Rooms 832 of 5,050
   texels, in the cabin 1,525 of 5,139. Rooms builds in 1.9 s with it, the cabin in 5.1 s.
-- At load it becomes two buffers, sparse: the blocks, slot 0 an open one, a row of four bytes to a word; and per light
-  texture pixel an index word, its block's slot in 28 bits and, for a padding pixel, which of its texel's edges to
-  stretch outward per axis in the other 4, so the gutter needs no blocks of its own (in the cabin, 7,202 gutter pixels
-  copy a texel with a block, four times the blocks). Receivers filter it bilinearly by hand, four taps each through the
-  index, at their light texture UV, and multiply their indirect light by it, and so their reflection (the reflection's
-  scale compares the occluded light).
-- The volume's **Ambient Occlusion** switches it: off, the shader skips the taps (a width of 0).
+- On disk it stays sparse. At load it is expanded into one dense R8 texture at four times the light texture's
+  resolution, each light texture pixel's 4 x 4 square its block: a padding pixel takes its texel's block stretched
+  outward per axis (its edge column or row repeated), so filtering across a chart's edge does not reach the open; a
+  pixel without a block is open (255). Receivers read it with one hardware bilinear fetch at their light texture UV and
+  multiply their indirect light by it, and so their reflection (the reflection's scale compares the occluded light).
+  In the cabin (512 x 276 light texture) it is 2048 x 1104, 2.2 MB; an atlas wider than a quarter of the GPU's largest
+  texture fails to load with a message saying so.
+- The volume's **Ambient Occlusion** switches it: off, the shader skips the fetch.
 - How it looks is set on the volume, the last two without building again:
   - **Occlusion Radius**, at build time: how wide the shading along a corner is. At first rays ran a texel's size,
     25 cm, and the walls' corners showed a broad grey band.
@@ -540,43 +575,136 @@ was at first.
 Eight buffer loads per receiver pixel. Compressing the blocks to 4 bits a value, or a 16-bit index where the blocks
 number fewer than 4,096, would cut it further if Quest needs it. It does not darken probe readers (they have no texels).
 
+### Exposure
+
+GI makes light levels vary far more than URP's flat ambient light, and real-world levels vary by eighteen stops
+between sun and moon, so a fixed exposure fits neither. `TracedGiAutoExposure` models the parts of human vision a
+display needs: the eye's adaptation, how far it goes in the dark, where the eye looks, and rod vision at night. It
+drives URP 6.7's pre-exposure: the Exposure volume's fixed EV, with Use Exposure on in the Graphics settings. URP then
+shows a pixel times 2^-EV, multiplied in by each shader into its own lighting, which it sums in full float, so a sun
+at 31,800 does not overflow half floats, and there is no full-screen pass of its own (Quest).
+
+- **Units.** A light's intensity is its illuminance in lux divided by pi, so a white surface renders at its luminance
+  in nits (URP's Lit has no 1/pi in its diffuse term): sun 31,831 (100,000 lux), full moon 0.080 (0.25 lux), a candle
+  0.32 (1 cd), a fireplace fire about 32 (100 cd; 100-300 cd for a lively one). Skies by their luminance: a clear
+  day's about 6,000 nits on average, a moonlit night's about 0.003, and the ambient probe taken from such a skybox is
+  the sky's light. Emissive things are in nits too: a flame's core is about 10,000.
+- **Tonemapping.** The eye compresses highlights; a display clips them. Without a tonemapper everything above 1 after
+  exposure clips to white: a window ten stops brighter than the room, a moonlit patch the exposure has lifted, the
+  flame in front of the fireplace's bricks. Pair the component with AgX in the scene's volume (about 16 stops; its
+  contrast 0.9 rather than 1.19 keeps a little more of the highlights), HDR on in the URP asset, and post-processing
+  on for the camera. LDR colour grading is enough: URP tonemaps the HDR colour in the uber pass before the LUT. Check
+  that the renderer has post-processing at all: a URP renderer without post-process data runs none, silently (The
+  Cabin's mobile renderer, so the tonemapping never ran on its Quest). On a tile-based GPU (Quest) use URP 17.7's
+  On-Tile Post Processing renderer feature with Tile-Only mode instead of URP's post-processing: it reads the colour
+  in the same render pass and resolves MSAA in the shader, covering tonemapping, the grading LUT with its curves,
+  colour adjustments, vignette and film grain. Measured in The Cabin on a Quest 3: no cost against the final copy
+  the frame makes anyway.
+- **Metering.** Every 8 frames (Meter Interval) a hidden camera renders the main camera's view (its pose, field of
+  view, culling and renderer) into a 64 x 64 HDR target of its own, already pre-exposed, which is read back
+  asynchronously. It used to downsample the frame itself after transparents; on a Quest that read broke the render
+  pass and wrote the 4x multisampled image out to memory to resolve it, 0.7 ms a frame, and Tile-Only mode forbids
+  it. The camera costs the scene's draw calls and shadow map once more per measurement: 0.03 ms a frame measured on
+  the Quest. The weighted log-average of the pixels between the 30th
+  and 98th percentile of weight, ordered by luminance, times 2^EV, is the scene's: a plain log-average was ruled by a
+  moonlit room's black pixels and pinned the exposure at its limit. The weight favours the middle of the view, where
+  the eye looks (a Gaussian 0.12 of the view's width wide, mixed 85% with an even weight), so the eye adapts to a window or
+  a fire it looks at rather than only to the room. In VR the camera's pose is the centre eye's.
+- **Adaptation.** The target EV puts the average at middle grey (0.18), plus up to 2.5 EV darker below a scene EV of
+  2 down to -2, so that night stays dark; it moves at 1.5 EV a second while brightening and 3 while darkening, faster
+  the further it is, between EV -2.5 and 16. The lower limit is how much the dark-adapted eye makes up for darkness,
+  not how dark the eye can see: at -2.5 a moonlit white surface (0.06 nits) shows as a dim grey. At -8, its first
+  value, the exposure multiplied moonlight 256 times, and a moonlit table looked sunlit.
+- **Rod vision.** Below about 0.04 nits the eye sees with its rods: no colour, a shift towards blue. The share of rods
+  at a luminance L is 0.04 / (0.04 + L) (Krawczyk et al. 2005), per pixel: the component's hidden volume carries Color
+  Curves whose Lum vs Sat curve takes that share of the colour away and whose red, green and blue curves then tint
+  the grey that is left by the same share. A display value x is a luminance of about x * 2^EV (the tonemapper's toe
+  is close to linear), so the curves are rebuilt whenever the EV moves by 0.05. A moonlit room is grey-blue while the
+  part the fire lights keeps its colour; by day nothing visible changes. Built for LDR colour grading, where the
+  curves see display values.
+- **Not modelled.** Local adaptation: the eye adapts to each part of the view, so from across a sunny room it sees
+  both the room and, through the window, the outside. A global exposure must choose; the centre weighting adapts to
+  the window once the eye is on it and it fills the middle of the view, and a local tonemapping pass would be the
+  next step, at the cost of a full-screen pass. Nor glare, or the loss of acuity at night.
+- **Against Simple GI's.** `SimpleAutoExposureFeature` (Simple GI) predates URP's exposure: it scales the finished HDR
+  image in a full-screen pass, needs an HDR target, and stops at EV ±8, too narrow for the sun, whose sun-lit image
+  can overflow half floats before it is scaled. It meters on the GPU with no readback, which this one does not.
+- Measured in The Cabin's playground, in the Editor: night by moonlight EV -2.5 (its limit; scene average 1e-6 nits),
+  by the fire about 0 (0.03 nits), by day 6 to 7.6 (13 to 35 nits, the sky's light through two small windows
+  included).
+
 ## Lights
 
 - Up to 8 lights, directional, point and spot, at colour × intensity × Indirect Multiplier.
 - Each has a layer of its own (see [Layers](#layers)) and is **fixed** (the default), **constant** or **moving** for
   the GI (see [Scenarios](#scenarios)).
 - **Switching, dimming, recolouring and flicker are free and exact:** its layer times this frame's colour ×
-  intensity × Indirect Multiplier. A flickering fire's bounce flickers with its flame, at the cost of a compose a
-  frame.
+  intensity × Indirect Multiplier. A flickering fire's bounce flickers with its flame; see
+  [Flickering lights](#flickering-lights) for how that costs no compose.
 - A moving light (a carried candle, the moon over the night) converges its layer again: coarse direct light
   estimated every frame and the re-gather of its texels' cached hits for its bounce; the 25 cm direct light catches up
   when it stops, and the layer settles again.
 
+### Flickering lights
+
+A multiplier that changes every frame (a fire's flicker) used to compose the light texture every frame, and with it
+pad, refine, fade and the probe readers: on the Quest 3, about 1.0 ms of compute a frame, and 1.8 ms of GPU time
+with the wait between the compute and the eye pass, though nothing had moved and no ray was traced. So a light that
+flickers gets a light map of its own:
+
+- **Which lights.** A light whose multiplier changed in at least 6 of the last 8 frames takes one of two flicker
+  slots, and keeps it until its multiplier has not changed for 32 frames (half a second at 72 Hz). TracedGiLights
+  finds them; the volume's **Flicker Maps** switches it.
+- **Composing.** Compose leaves the slots' layers out of the light texture and writes each at unit strength into its
+  slot's map (same size and format), and the probe readers' SH likewise, after their own. A light taking or leaving a
+  slot composes once.
+- **Reading.** The Lit copy adds each slot's map times its multiplier, set every frame (`_TracedGiFlicker0`, `1`), and
+  the readers' SH likewise. So a flicker changes two shader values and composes nothing: the bounce stays exact, as
+  the light is linear in each layer's multiplier.
+- **Only while used.** The extra reads are compiled in under the `_TRACED_GI_FLICKER` keyword, which the volume sets
+  while a slot holds a light. Compiled in but unused, they still cost the eye pass about 0.15 ms on the Quest
+  (registers it reserves for them).
+- **Cost.** Two more light-sized textures (1.1 MB in the cabin); one more filtered read per receiver pixel and slot
+  in use.
+- **Measured** on the Quest 3 (CPU and GPU level 3, The Cabin's benchmark, two runs): the cabin with its fire lit
+  went from 10.10–10.15 ms of GPU time a frame to 9.47–9.56 ms, with Traced GI recording in no frame where it had
+  recorded in every one; at night and by day, with no light flickering, 7.77–7.98 ms against 7.72–7.91 before.
+
 ### Baked lights
 
-A light that stays put need not converge at every load. The volume's **Bake** converges the sky and emission's layer
-and the layers of the lights whose Mode is **Mixed** (Unity's own meaning: real-time direct light, baked indirect
+A light that stays put need not converge at every load. The volume's **Bake** converges emission's layer, the sky's
+four and the layers of the lights whose Mode is **Mixed** (Unity's own meaning: real-time direct light, baked indirect
 light), and saves them next to the built data, so they start solved.
 
 - **No frame to keep.** A bake runs a runtime of its own on Editor updates, a slice of time each, with the whole
   volume as each frame's budget, in the background (Unity's background tasks, cancellable), and with **Bake Rays Per
   Texel** averaged rays per record (16,384 by default) against **Rays Per Texel** at runtime (4,096): a quarter of
   the noise's variance.
-- **What it saves,** per layer: per record its incoming light, per texel its direct light, per probe its SH; the sky's
-  layer also the ambient probe it was baked with, a light's layer its placement. Tied to the built data by a hash of
-  it, and by its counts.
-- **Loading is setting solved.** When a layer starts (the sky's on the runtime's first frame, a light's when it gets a
-  layer), its baked light is uploaded after the layer is cleared: every record with all its rays, no spread, shown
-  fully, its direct light and its probes' SH. Nothing traces it; its direct light is not computed again.
-- **What still converges:** a light placed otherwise than when it was baked, or a sky whose ambient probe changed,
-  converges at runtime from nothing, and the inspector says which. A baked light moved while running is cut and
+- **What it saves,** per layer: per record its incoming light, per texel its direct light, per probe its SH; a light's
+  layer also its placement. The sky's layers hold for any sky, so no ambient probe is kept (version 2 of the format;
+  a version 1 bake is refused and asks to be baked again). Tied to the built data by a hash of it, and by its counts.
+- **Loading is setting solved.** When a layer starts (emission's and the sky's on the runtime's first frame, a light's
+  when it gets a layer), its baked light is uploaded after the layer is cleared: every record with all its rays, no
+  spread, shown fully, its direct light and its probes' SH. Nothing traces it; its direct light is not computed again.
+- **What still converges:** a light placed otherwise than when it was baked converges at runtime from nothing, and
+  the inspector says which. A baked light moved while running is cut and
   converges like any light that moves, from its baked light. Colour, intensity and the Indirect Multiplier are
   multipliers, so a baked light can be dimmed, switched and recoloured.
 - **Out of date.** The inspector compares the bake with what a bake would hold now and warns with each reason, the
   button then reading Bake Again: built again since (a hash of the built data, kept while its file is unchanged), a
-  baked light moved (or its range or spot angles changed), a baked light no longer static (disabled, set back to
-  Realtime, its Indirect Multiplier 0, deleted), a static light not in the bake, the sky's ambient probe changed. A
-  light's colour, intensity and Indirect Multiplier are not part of a bake. Checked on Rooms, one change at a time.
+  baked light moved (or its range or spot angles changed), a baked light no longer static (its component disabled, set
+  back to Realtime, its Indirect Multiplier 0, deleted), a static light not in the bake. A light's colour, intensity
+  and Indirect Multiplier are not part of a bake, nor the sky. Checked on Rooms, one change at a time.
+- **Lighting scenarios.** A static light is one whose component is enabled, whatever its GameObject: a scenario that
+  switches its sun or moon by activating a parent (day and night) still has it baked. The bake finds lights under
+  inactive GameObjects too and traces their layers at unit strength like any other (their multiplier stays 0, which only
+  composing reads). At runtime a light whose GameObject is inactive takes no layer; activated, it is found at the next
+  search for lights (30 frames at most) and its baked layer loads, and deactivated again it keeps its layer at 0.
+  In The Cabin's traced GI playground, sun, moon and fire baked together in 3.7 s; then, with the moon at load, the
+  fire lit, a switch to day and back to night, every layer loaded baked and no ray was traced at runtime. A test bakes
+  a lamp under an inactive parent and finds its direct light and bounce as baked active. The sky follows the
+  scenario through its layers (see [Layers](#layers)): each scenario keeps its own ambient probe, and switching it
+  recomposes the sky's light.
 - A change to an emissive material's emission is part of the build, not the bake: it marks the build out of date
   (see [Static geometry and charts](#static-geometry-and-charts)), and building again marks the bake out of date.
 - The lights a bake holds are kept on the volume (a build cannot read a light's Mode), so lights renamed or deleted
@@ -650,6 +778,24 @@ built.
 Against the precomputed radiosity on the same house: no bake (its CPU bake takes minutes) and no 25 MB of baked
 occlusion, but a ray budget while anything changes and fine detail that lags moving lights by seconds.
 
+### Profiling
+
+Every frame's GPU work sits inside profiling samplers (`TracedGiProfiling`): **Traced Surface GI** around the whole
+update, and inside it one per stage, in the order a frame runs them: Clear (with loading baked layers), Cut, Direct,
+Regather, Schedule (with the trace's arguments), Trace (all levels), Probe Trace, Readers, Fade, Compose, Pad and
+Refine. A frame with nothing to do records none. The C# side of a frame (the lights' changes, the readers,
+recording the commands) is the CPU marker **Traced Surface GI.Record**. The names show in the Profiler, the Frame
+Debugger and GPU captures in every build, for the cost of a begin and end marker each.
+
+Timings are measured only while `TracedGiProfiling.Recording` is on, since that adds GPU timestamp queries around
+each stage: then each sampler's `gpuElapsedTime` and `cpuElapsedTime` hold the last frame's milliseconds, in a
+player too. That is what a benchmark reads on Quest. The stages' sum is less than the whole update's time; the rest
+is the gaps between dispatches.
+
+First reading, The Cabin's playground in the Editor on a GTX 1080, at night with the fire just lit (a baked light, so
+its layer loads converged and nothing is traced): the update 0.57 ms, of which Compose 0.10, Readers 0.08, Pad 0.08,
+Fade 0.02, Refine 0.01.
+
 ## Limits
 
 - Static geometry blocks and holds light; moving objects read probes and don't block.
@@ -660,7 +806,7 @@ occlusion, but a ray budget while anything changes and fine detail that lags mov
 - No visible noise, at the price of time: until a texel's own estimate is under the noise ceiling it shows its
   parent's light, so detail arrives softly rather than noisily, and is soft for a while after a large change.
 - 25 cm is the finest level; detail below it comes from occlusion maps and SSAO.
-- Up to 8 lights in the GI, each a layer; 16 layers in all with the sky and emission.
+- Up to 8 lights in the GI, each a layer; 13 layers in all with emission's and the sky's four.
 
 ## Current state
 
@@ -759,8 +905,9 @@ the same answer for any hit, for all but rays grazing an edge two triangles shar
 
 ### Step 3: the light
 
-`Runtime/Resources/TracedGi/TracedGiUpdate.compute`, driven by `TracedGiRuntime` and `TracedGiLights`. Layer 0 is the
-sky and emission; layers 1 to 8 a light each, at unit strength, kept while the light exists. Each frame:
+`Runtime/Resources/TracedGi/TracedGiUpdate.compute`, driven by `TracedGiRuntime` and `TracedGiLights`. Layer 0 is
+emission; layers 1 to 8 a light each, at unit strength, kept while the light exists; layers 9 to 12 the sky's patterns
+(see [Layers](#layers)). Each frame:
 
 - **Lights** (`TracedGiLights`): a light whose position, direction, range or spot angles moved beyond a threshold
   (1 cm, 0.25°) clears its layer; one that changed colour or intensity, or was switched off, changes only its
@@ -769,8 +916,8 @@ sky and emission; layers 1 to 8 a light each, at unit strength, kept while the l
   times a shadow ray from each sample point, averaged. Every texel at once: the budget is step 4's.
 - **Trace:** a thread group per top record (a chart's coarsest, per island), 64 rays a frame, one per lane, from its
   island's sample points, cosine-weighted, R2 low-discrepancy over the record's rays and rotated per record. Each ray
-  serves every converging layer: a hit reads its 25 cm texel's composed outgoing light in each, a miss the ambient probe
-  as radiance (layer 0 only), a back face or an occluder black. A hit on a texel that lost sample points takes it only
+  serves every converging layer: a hit reads its 25 cm texel's composed outgoing light in each, a miss the sky's pattern
+  (the sky's layers only), a back face or an occluder black. A hit on a texel that lost sample points takes it only
   if a short ray reaches its sample point. The group sums the rays in shared memory and writes each layer once.
 - **Two phases:** for the first 2,048 rays a record's estimate is replaced each frame, so the bounces settle at
   1 − albedo a frame; then a fresh running mean, capped at 512 rays. A single running average from the start slowed
@@ -1124,6 +1271,76 @@ Tests, as for the radiosity package:
 
 ## Open questions
 
+- **Next: a test scene for the lighting itself (2026-11-30).** In The Cabin it is hard to tell what is Traced GI's
+  fault and what the scene's (see the next item). A scene in the demo project, or the Rooms sample reworked, that keeps
+  the scene out of the question:
+  - *Known materials:* walls of 0.18 albedo, one red and one green (Cornell-box style), all matte but one glossy test
+    object, so light levels and colour bleeding can be checked against numbers.
+  - *A consistent outdoors:* a sky and a sun that describe the same conditions (a sun's illuminance that fits its
+    elevation and the sky's clouds), real ground outside the windows, and the ambient probe taken from that sky.
+  - *Both unit setups side by side:* Unity-style values (sun 1 to 3, no exposure, LDR is fine) and physical values
+    (exposure, HDR, tonemapping). A fault in both is the GI; one only in the physical setup is the exposure and
+    tonemapping chain.
+  - *Measured checks:* a few points reporting their luminance (a wall facing the window, the ceiling, a corner) against
+    what the scene should give, as the build tests already do on simple geometry.
+- **What The Cabin's scene got wrong (2026-11-30), and what it worked around.** Found looking at its day and night
+  lighting; each is a scene problem, not Traced GI's, but each looked like one:
+  - *The sky's lower half is as bright as the sky.* Its cubemap (a cloudy morning) holds about 9,000 nits below the
+    horizon against 10,300 above (the day scenario's ambient probe, evaluated down and up), and nothing outside hides
+    it: the cabin's Ground renderer is off. Real ground of albedo 0.2 under this sun and sky would be about 3,700
+    nits. So the room gets far too much light from below through the windows, onto the ceiling (its bright patches),
+    in Traced GI's sky layers too, which take the ambient probe. To do: a skybox that blends below the horizon to
+    ground lit by its sun and sky (albedo x illuminance / pi), or real ground outside, then the scenarios' ambient
+    probes and the reflection probes captured again.
+  - *Sun and sky do not describe the same day.* A cloudy morning sky with a 100,000 lux sun (31,831) only 15 degrees
+    up: at 15 degrees the real sun gives roughly 30,000 to 60,000 lux and is orange (3,500 to 4,500 K), less behind
+    morning clouds. Unity does not tie a skybox to the sun: its brightness is the cubemap times the material's
+    Exposure (105 here, set for a sky of about 10,000 nits; 3,000 to 8,000 is usual for a cloudy one).
+  - *A white window from the room by day.* The sky (10,000 nits) is about 11 stops brighter than the room: more than
+    one exposure and a tonemapper show, so the window clips or the room goes black. The eye adapts each part of the
+    view on its own; games dim the sky they draw. The Cabin's SkyViewDimming draws the visible sky 3 stops darker
+    while a Game or Scene view camera renders, leaving the lighting and probe captures the real sky: the window then
+    shows sky from the room, and near it both. Tried and dropped: holding the exposure down by the brightest few
+    percent of the view (no visible effect in the test).
+  - *White edges on the logs.* Their reflection of the probe at grazing angles (Fresnel), on rough wood (smoothness
+    0.24): the probe, captured in the middle of the room, sees the bright windows, and nothing dims a reflection in a
+    gap between logs or facing the floor. Worked around by turning environment reflections off on the logs. To do in
+    the Lit copy: contact occlusion on the reflection always (it applies only through Reflections Follow Light now),
+    and a horizon term for reflections that point below the surface.
+  - *A white fire.* The firelit stone inside the fireplace (tens of nits, against a room near 1) and the flame (a few
+    thousand) are far above white at the room's exposure (EV 0.7, where about 30 nits is white), and AgX fades bright
+    colours to white by design: the fire's orange becomes white. Neutral and ACES keep its hue; the eye sees it orange.
+    Cones compress each on its own (per-channel, as ACES roughly does), and the eye adapts locally, which no global
+    tonemapper does. The Cabin's volume is on ACES for now.
+  - *A black night.* Min EV -2.5 stops the exposure long before the room (about 0.00002 nits on average, through two
+    small windows by moonlight) needs it, about EV -11; at -11 with Night Darkening 2.5 and rod vision the room shows
+    as a dim blue-grey. The Cabin is trying Min EV -6. At such exposures the light texture's R11G11B10 holds values
+    below its smallest normal (about 0.00006): no banding seen in the editor, to check on Quest.
+- **The lighting chain's requirements are not checked.** Traced GI itself does not care about units: light transport
+  is linear, and the light texture is HDR (R11G11B10) whatever the camera does, so Unity-style values work without
+  exposure, HDR or tonemapping, as a lightmap would. Physical values need three things: URP's pre-exposure (Use
+  Exposure, driven by TracedGiAutoExposure), without which nearly everything clips; an HDR colour target, without which
+  everything above 1 after exposure is cut at 1 (LDR still shows the mid-tones right, with flat white highlights); and
+  tonemapping, so post-processing on for the camera and a renderer that runs it. Nothing warns when one is missing (a
+  renderer without post-process data ran no tonemapping on The Cabin's Quest, silently). To do: warnings on
+  TracedGiAutoExposure, in the Inspector and once in the console, for Use Exposure off, an LDR camera or URP asset, and
+  a camera or renderer without post-processing. Related, from The Cabin: a Tile-Only renderer made the default fails
+  every frame on cameras without post-processing, the exposure meter's included, which then stops measuring.
+- **Reflections Follow Light's cost on Quest.** It costs 0.62 ms of a 8.40 ms frame on the Quest 3 (the cabin at night
+  by the window), so the cabin turns it off (a static scene's baked probes will do). The GPU's counters
+  (ovrgpuprofiler, on against off) put it all in the per-pixel work: 10 more ALU and 1.8 more EFU instructions and 0.4
+  more texture fetches per fragment, on a GPU busy with ALU. That is the second probe evaluation (URP's
+  `GlossyEnvironmentReflection`, a cubemap sample at the blurriest mip and its HDR decode, `exp2` and `pow` in float
+  with exposure on) and the per-colour divide. Tried and slower: the probe light per vertex (8.61 ms; the extra
+  interpolator costs about 0.1 ms even when off). Not usable: a per-texel probe light texture (the Quest's renderer has
+  probe blending off, so each object reads its own probe, not one weighted by position). Not yet tried:
+  - the divisor from SH L1 per reflection probe, projected once from its blurriest mip in compute (when a probe's
+    texture changes), each texel receiver given its probe's index (`Renderer.GetClosestReflectionProbes`) beside its
+    user value: no cubemap sample or decode per pixel; the divisor a few percent smoother, up to about 15 % where a
+    probe's light changes sharply;
+  - half precision: URP's light sums in half in the Lit copy (`URP_LIGHT_ACCUM3`) saved 0.19 ms (8.21 ms) in a test
+    build, but direct sun on a glossy surface overflows half (31,831 × a specular term near 290 × 0.04, about 370,000)
+    before exposure scales it, so it needs a clamp per light before the sum.
 - Directional light per texel (SH L1, or an ambient cube of six colours) for curved surfaces and normal maps: 4–6× the
   light storage.
 - Scheduler priorities and thresholds: the priority buckets, how fast to cut children's samples after a change, how
@@ -1188,10 +1405,10 @@ Tests, as for the radiosity package:
   - **Not tried: variant stripping.** The project's Lightmap Modes are Automatic, which per Unity's documentation strips
     `LIGHTMAP_ON` from a build with no baked lightmaps; set them to Custom, keeping Baked Non-Directional. To check
     with a build.
-  - **Not tried: Shader Graph, Simple Lit, deferred.** They read lightmaps through the same `SAMPLE_GI` path as Lit.
+  - **Not tried: Shader Graph, Simple Lit, deferred.** They read lightmaps through the same `InitializeBakedGI` path as Lit.
 
   **What only the Lit copy can do** (each a change to Lit's own code, which no setting reaches):
-  - **Contact occlusion**, on the indirect and the direct light: it is sampled from the volume's sparse buffers, four
+  - **Contact occlusion**, on the indirect and the direct light: it is sampled from the volume's occlusion texture, four
     times finer than the texels. Multiplied into the lightmap it would be at texel resolution and lose what it is for.
     Stock URP's nearest equivalent is its SSAO renderer feature.
   - **Reflections scaled by the traced light.** Stock Lit reflects the reflection probes as they are, by default the
@@ -1205,25 +1422,15 @@ Tests, as for the radiosity package:
   So the light itself can be handed to any URP shader that supports lightmaps, and probe readers too at the cost of a
   readback and the SRP Batcher; contact occlusion, the reflection scale and the shadow fix stay with the Lit copy. A
   volume could support both: a lightmap for every receiver, and the Lit copy reading the light texture as now.
-- **Contact occlusion's loads per pixel.** The shader filters four of its values by hand, each an index word and a row
-  word: eight loads, against one fetch for the light. Measured on the dev PC (integrated AMD Radeon, Direct3D 12, in
-  the Editor), Rooms' camera rendered into an RGBA half target with occlusion on and off, switched run by run, ten
-  rounds of 20 frames, waiting for the GPU after each: on costs 0.08 ms more at 960 × 540 (of 1.8 ms), about 0.5 ms
-  at 1920 × 1080 (of 4.4 ms, some 12 %) and 0.3 to 0.6 ms at 3840 × 2160 (of 11 to 13 ms). The same harness with
-  occlusion on in both slots differs by under 0.1 ms. The cost does not grow with the pixel count from 1080p to 4K,
-  so how much of it is the loads is not clear; not measured on Quest. A best case, timed the same way with a
-  temporary switch to a single load (the pixel's index word, wrong values) interleaved with off and the 8 loads, three
-  runs of twelve rounds: at 1080p the 8 loads cost 0.2 to 0.44 ms over off and the one load 0.1 to 0.2 ms; at 4K
-  0.67 to 0.72 ms against 0.48 to 1.15 ms. Going from eight loads to one saves at most about 0.1 to 0.2 ms here, near
-  the harness's noise: most of what occlusion costs is not the loads. Not worth reducing on this GPU; to measure again on
-  Quest, where loads cost more. Two ways to fewer:
-  - *deduplicate:* the four values lie in one light texture pixel 56 % of the time (a 2 x 2 footprint crosses a
-    pixel's edge at one of four places per axis), so one index word serves them, and two values in a row share a row
-    word: about three loads on average, eight only at pixel corners. Memory unchanged; a few lines in `TracedGiAo`;
-  - *a dense texture:* the values in a texture at four times the light texture's resolution, R8 or BC4, read with one
-    hardware bilinear fetch, no index and no buffer: the cheapest shader, but some 440 KB for Rooms at R8 (220 KB as
-    BC4) against about 70 KB sparse, and refined charts multiply it again.
-  The first keeps the memory; the second the shader.
+- **Contact occlusion's loads per pixel: done, a dense texture (2026-11-29).** The shader used to filter four of its
+  values by hand from the sparse buffers, each an index word and a row word: eight dependent loads against one fetch for
+  the light. On the dev PC (integrated AMD Radeon, Direct3D 12) that measured within the harness's noise of a single
+  load, but on the Quest 3 (Adreno 740, Vulkan, CPU and GPU level 3, the cabin at night by the window, The Cabin's
+  benchmark) occlusion cost 1.41 ms of a 9.47 ms frame. The two ways to fewer loads were to deduplicate them (about
+  three on average, memory unchanged) or a dense texture read with one hardware bilinear fetch; the second was taken,
+  expanded at load from the sparse data on disk. Occlusion now costs 0.29 ms (8.40 ms against 8.11 ms off), and the
+  frame fell from 9.47 to 8.40 ms. The price is memory: 2.2 MB in the cabin at R8 against 0.59 MB sparse (mostly its index); BC4 would
+  halve it, at a block-compression step at load.
 - **Cells: a volume per room** (for large areas and many houses; [Finding rooms](#finding-rooms-analysis) and
   [a hierarchy per room](#cells-first-step-a-hierarchy-per-room) are its first steps). Light inside a room depends on the outside only through its openings, and not on the outside's detail. So:
   - a cell per room (or house), with a BVH of only its own geometry, its shell included, and texels at 25 cm, built and

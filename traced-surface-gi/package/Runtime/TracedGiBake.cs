@@ -5,24 +5,25 @@ using UnityEngine.Rendering;
 
 namespace Acurati.TracedGi {
     /// <summary>
-    /// Baked light (docs/design.md, Baked lights): the converged layers of a volume's static lights and of its sky and
-    /// emission, as the runtime holds them, so a volume starts with them solved. Per layer, what it was baked for (the
-    /// sky as the ambient probe held it, or a light's placement), and its light: per record the incoming light, per texel
-    /// the direct light, per probe its SH. Tied to the built data it was baked on by a hash of it. Written by the Editor
-    /// into a <c>.tracedgi.bytes</c> asset next to the built data, little-endian.
+    /// Baked light (docs/design.md, Baked lights): the converged layers of a volume's static lights, its emission and
+    /// its sky's patterns, as the runtime holds them, so a volume starts with them solved. Per layer, what it was baked
+    /// for (a light's placement; the emission and sky layers hold for any sky), and its light: per record the incoming
+    /// light, per texel the direct light, per probe its SH. Tied to the built data it was baked on by a hash of it.
+    /// Written by the Editor into a <c>.tracedgi.bytes</c> asset next to the built data, little-endian.
     /// </summary>
     sealed class TracedGiBake {
         const uint Magic = 0x4B424754; // "TGBK"
-        const int Version = 1;
+        // 2: the sky in four pattern layers after the lights', emission alone in layer 0, no ambient probe kept.
+        const int Version = 2;
 
         public sealed class Layer {
-            /// <summary>The sky and emission's layer (0); otherwise a light's, <see cref="LightIndex"/> into the volume's baked lights.</summary>
-            public bool Sky;
+            /// <summary>The runtime layer of an emission or sky layer (0, or TracedGiLights.SkyFirst on); -1 for a light's.</summary>
+            public int Index = -1;
+            /// <summary>Whether it is a light's layer, <see cref="LightIndex"/> into the volume's baked lights.</summary>
+            public bool IsLight => Index < 0;
             public int LightIndex;
             /// <summary>A light's placement when it was baked; a light placed otherwise since is not loaded.</summary>
             public TracedGiLights.Placement Placement;
-            /// <summary>The ambient probe the sky's layer was baked with, 27 values (colour * 9 + coefficient).</summary>
-            public float[] SkyProbe = Array.Empty<float>();
             /// <summary>Per record, its incoming light.</summary>
             public Vector3[] Incoming = Array.Empty<Vector3>();
             /// <summary>Per texel, its direct light at unit strength.</summary>
@@ -46,30 +47,6 @@ namespace Acurati.TracedGi {
             return hash;
         }
 
-        public static float[] ProbeValues(SphericalHarmonicsL2 probe) {
-            var values = new float[27];
-            for (int c = 0; c < 3; c++) {
-                for (int k = 0; k < 9; k++) {
-                    values[c * 9 + k] = probe[c, k];
-                }
-            }
-            return values;
-        }
-
-        /// <summary>Whether the ambient probe is still the one a sky layer was baked with, within a thousandth of its largest value.</summary>
-        public static bool SameProbe(float[] baked, SphericalHarmonicsL2 probe) {
-            float[] now = ProbeValues(probe);
-            if (baked.Length != now.Length) {
-                return false;
-            }
-            float largest = 1e-6f, difference = 0f;
-            for (int i = 0; i < now.Length; i++) {
-                largest = Mathf.Max(largest, Mathf.Abs(baked[i]), Mathf.Abs(now[i]));
-                difference = Mathf.Max(difference, Mathf.Abs(baked[i] - now[i]));
-            }
-            return difference <= largest * 1e-3f;
-        }
-
         public byte[] ToBytes() {
             using var stream = new MemoryStream();
             using (var writer = new BinaryWriter(stream)) {
@@ -81,7 +58,7 @@ namespace Acurati.TracedGi {
                 writer.Write(ProbeCount);
                 writer.Write(Layers.Length);
                 foreach (Layer layer in Layers) {
-                    writer.Write(layer.Sky);
+                    writer.Write(layer.Index);
                     writer.Write(layer.LightIndex);
                     TracedGiLights.Placement p = layer.Placement;
                     writer.Write((int)p.Type);
@@ -90,10 +67,6 @@ namespace Acurati.TracedGi {
                     writer.Write(p.Range);
                     writer.Write(p.SpotAngle);
                     writer.Write(p.InnerSpotAngle);
-                    writer.Write(layer.SkyProbe.Length);
-                    foreach (float value in layer.SkyProbe) {
-                        writer.Write(value);
-                    }
                     foreach (Vector3 value in layer.Incoming) {
                         Write(writer, value);
                     }
@@ -128,7 +101,7 @@ namespace Acurati.TracedGi {
                 bake.Layers = new Layer[reader.ReadInt32()];
                 for (int i = 0; i < bake.Layers.Length; i++) {
                     var layer = new Layer {
-                        Sky = reader.ReadBoolean(),
+                        Index = reader.ReadInt32(),
                         LightIndex = reader.ReadInt32(),
                         Placement = new TracedGiLights.Placement {
                             Type = (LightType)reader.ReadInt32(),
@@ -139,10 +112,6 @@ namespace Acurati.TracedGi {
                             InnerSpotAngle = reader.ReadSingle(),
                         },
                     };
-                    layer.SkyProbe = new float[reader.ReadInt32()];
-                    for (int k = 0; k < layer.SkyProbe.Length; k++) {
-                        layer.SkyProbe[k] = reader.ReadSingle();
-                    }
                     layer.Incoming = new Vector3[bake.RecordCount];
                     for (int r = 0; r < bake.RecordCount; r++) {
                         layer.Incoming[r] = ReadVector3(reader);

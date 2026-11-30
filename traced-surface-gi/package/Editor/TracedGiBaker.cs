@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -15,6 +16,9 @@ namespace Acurati.TracedGi.Editor {
     /// Mode is Mixed, converged with the volume's Bake Rays Per Texel and no frame budget, in the background on Editor
     /// updates, a slice of time each. Writes them next to the built data and hands them to the volume.
     /// </summary>
+    // Editor-only bake state, not play state: a bake runs from EditorApplication.update and must not lose s_job under its Tick,
+    // and the file caches stay valid across play mode.
+    [NoAutoStaticsCleanup]
     public static class TracedGiBaker {
         // Time spent per Editor update, in milliseconds: frames are recorded and run until it is used up.
         const int SliceMilliseconds = 100;
@@ -47,10 +51,17 @@ namespace Acurati.TracedGi.Editor {
         public static TracedGiVolume Volume => s_job?.Volume;
         public static float Progress => s_job?.Progress ?? 0f;
 
-        /// <summary>The lights a bake of this scene holds: enabled lights in the GI whose Mode is Mixed, at most eight.</summary>
-        public static Light[] StaticLights() => Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude)
-            .Where(l => l.isActiveAndEnabled && TracedGiLights.InGi(l) && l.lightmapBakeType == LightmapBakeType.Mixed)
+        /// <summary>
+        /// The lights a bake of this scene holds: lights in the GI whose Mode is Mixed and whose component is enabled, at
+        /// most eight. Their GameObject may be inactive: a lighting scenario switches its sun or moon on by activating it,
+        /// and its layer then loads baked like any other (docs/design.md, Baked lights).
+        /// </summary>
+        public static Light[] StaticLights() => Object.FindObjectsByType<Light>(FindObjectsInactive.Include)
+            .Where(IsStatic)
             .OrderBy(l => l.name, StringComparer.Ordinal).Take(TracedGiLights.MaxLights).ToArray();
+
+        static bool IsStatic(Light light) =>
+            light.enabled && TracedGiLights.InGi(light) && light.lightmapBakeType == LightmapBakeType.Mixed;
 
         // The last bake read and the last built data hashed, kept while their files are unchanged: the inspector asks
         // every time it draws, and a megabyte of built data is not hashed again each time.
@@ -59,8 +70,8 @@ namespace Acurati.TracedGi.Editor {
 
         /// <summary>
         /// Why a volume's bake no longer holds what it would bake now, one reason each, or none: built again since, a
-        /// baked light moved or no longer static, a static light not in it, the sky changed (docs/design.md, Baked
-        /// lights). A light's colour, intensity and Indirect Multiplier are not part of a bake.
+        /// baked light moved or no longer static, a static light not in it (docs/design.md, Baked lights). A light's colour,
+        /// intensity and Indirect Multiplier are not part of a bake, nor the sky: its layers hold for any sky.
         /// </summary>
         public static List<string> StaleReasons(TracedGiVolume volume) {
             var reasons = new List<string>();
@@ -79,11 +90,8 @@ namespace Acurati.TracedGi.Editor {
             }
             var baked = new HashSet<Light>();
             foreach (TracedGiBake.Layer layer in bake.Layers) {
-                if (layer.Sky) {
-                    if (!TracedGiBake.SameProbe(layer.SkyProbe, RenderSettings.ambientProbe)) {
-                        reasons.Add("the sky (the ambient probe) has changed");
-                    }
-                    continue;
+                if (!layer.IsLight) {
+                    continue; // emission and the sky's patterns hold for any sky
                 }
                 Light light = layer.LightIndex >= 0 && layer.LightIndex < volume.BakedLights.Count ? volume.BakedLights[layer.LightIndex] : null;
                 if (light == null) {
@@ -91,8 +99,8 @@ namespace Acurati.TracedGi.Editor {
                     continue;
                 }
                 baked.Add(light);
-                if (!light.isActiveAndEnabled || !TracedGiLights.InGi(light) || light.lightmapBakeType != LightmapBakeType.Mixed) {
-                    reasons.Add($"{light.name} is no longer a static light in the GI (enabled, Mode Mixed, Indirect Multiplier above 0)");
+                if (!IsStatic(light)) {
+                    reasons.Add($"{light.name} is no longer a static light in the GI (component enabled, Mode Mixed, Indirect Multiplier above 0)");
                 } else if (TracedGiLights.Moved(layer.Placement, TracedGiLights.Place(light))) {
                     reasons.Add($"{light.name} has moved, or its range or spot angles changed");
                 }
@@ -141,7 +149,7 @@ namespace Acurati.TracedGi.Editor {
             var job = new Job {
                 Volume = volume, Data = data, Baked = baked,
                 Runtime = new TracedGiRuntime(compute, data) { AveragedRays = volume.BakeRaysPerTexel, Budget = FirstBudget },
-                Lights = new TracedGiLights(set.Contains),
+                Lights = new TracedGiLights(set.Contains, includeInactive: true),
                 Clock = Stopwatch.StartNew(),
             };
             job.ProgressId = UnityEditor.Progress.Start($"Baking traced GI: {volume.name}",
@@ -229,8 +237,8 @@ namespace Acurati.TracedGi.Editor {
         }
 
         /// <summary>
-        /// A converged runtime's layers as baked layers: the sky's (layer 0) and each light's in <paramref name="lights"/>,
-        /// with its index in <paramref name="baked"/> and its placement now.
+        /// A converged runtime's layers as baked layers: emission's (layer 0), the sky's patterns (TracedGiLights.SkyFirst
+        /// on) and each light's in <paramref name="lights"/>, with its index in <paramref name="baked"/> and its placement now.
         /// </summary>
         internal static TracedGiBake.Layer[] ReadLayers(TracedGiRuntime runtime, TracedGiLights lights, Light[] baked) {
             int records = runtime.RecordCount, texels = runtime.TexelCount, probes = runtime.ProbeCount;
@@ -241,16 +249,17 @@ namespace Acurati.TracedGi.Editor {
             var probeSH = new Vector4[runtime.ProbeSHBuffer.count];
             runtime.ProbeSHBuffer.GetData(probeSH);
             var layers = new List<TracedGiBake.Layer>();
+            uint occupied = lights.Occupied | TracedGiLights.SkyMask;
             for (int layer = 0; layer < TracedGiLights.Layers; layer++) {
-                if ((lights.Occupied & (1u << layer)) == 0u) {
+                if ((occupied & (1u << layer)) == 0u) {
                     continue;
                 }
                 Light light = lights.LightOf(layer);
+                bool isLight = light != null;
                 var layerBake = new TracedGiBake.Layer {
-                    Sky = layer == 0,
-                    LightIndex = layer == 0 ? -1 : Array.IndexOf(baked, light),
-                    Placement = light != null ? TracedGiLights.Place(light) : default,
-                    SkyProbe = layer == 0 ? TracedGiBake.ProbeValues(RenderSettings.ambientProbe) : Array.Empty<float>(),
+                    Index = isLight ? -1 : layer,
+                    LightIndex = isLight ? Array.IndexOf(baked, light) : -1,
+                    Placement = isLight ? TracedGiLights.Place(light) : default,
                     Incoming = new Vector3[records],
                     Direct = new float[texels],
                     ProbeSH = new Vector4[probes * 3],

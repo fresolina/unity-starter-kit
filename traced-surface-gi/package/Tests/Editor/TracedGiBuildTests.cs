@@ -34,7 +34,7 @@ namespace Acurati.TracedGi.Tests {
             Assert.That(TracedGiBuilder.StaticallyBatched(volume).Select(r => r.name), Is.EqualTo(new[] { "Inside" }));
             Assert.That(TracedGiBuilder.StopStaticBatching(volume), Is.EqualTo(1));
             Assert.That(GameObjectUtility.GetStaticEditorFlags(inside), Is.EqualTo(StaticEditorFlags.ContributeGI));
-            Assert.That(GameObjectUtility.AreStaticEditorFlagsSet(outside, StaticEditorFlags.BatchingStatic), Is.True, "out of the box");
+            Assert.That(GameObjectUtility.AnyStaticEditorFlagsSet(outside, StaticEditorFlags.BatchingStatic), Is.True, "out of the box");
             Assert.That(TracedGiBuilder.StaticallyBatched(volume), Is.Empty);
         }
 
@@ -513,6 +513,32 @@ namespace Acurati.TracedGi.Tests {
             Assert.That(wall.Max(), Is.LessThan(225), "the wall at the floor is darkened");
             Assert.That(Mathf.Abs((float)floor.Average() - (float)wall.Average()), Is.LessThan(40f),
                 $"both sides of the seam alike: floor {floor.Average():F0}, wall {wall.Average():F0}");
+        }
+
+        // A material's albedo is its base colour times its base map's mean colour, both as the shader reads them (linear
+        // in a linear project): a white material with a dark texture bounces dark, not white. Needs a graphics device.
+        [Test]
+        public void AlbedoIsTheBaseColourTimesTheBaseMapsMean() {
+            var texture = Track(new Texture2D(4, 4, TextureFormat.RGBA32, true));
+            var texels = new Color[16];
+            for (int i = 0; i < texels.Length; i++) {
+                texels[i] = i % 2 == 0 ? new Color(0.2f, 0.4f, 0.6f) : new Color(0.4f, 0.2f, 0.6f);
+            }
+            texture.SetPixels(texels);
+            texture.Apply(true);
+            var material = Track(new Material(Shader.Find("Universal Render Pipeline/Lit")));
+            var baseColour = new Color(1f, 0.5f, 1f);
+            material.SetColor("_BaseColor", baseColour);
+            material.SetTexture("_BaseMap", texture);
+
+            bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            Color Read(Color c) => linear ? c.linear : c;
+            // The texture's mean as the GPU samples it: each texel converted from sRGB before averaging.
+            Color mean = (Read(texels[0]) + Read(texels[1])) * 0.5f;
+            AssertColour(TracedGiBuilder.Albedo(material), Read(baseColour) * mean, "base colour times the texture's mean");
+
+            material.SetTexture("_BaseMap", null);
+            AssertColour(TracedGiBuilder.Albedo(material), new Color(0.95f, Read(baseColour).g, 0.95f), "no texture: the base colour, clamped to 0.95");
         }
 
         // The compose pass writes each texel's albedo into its pixel and its chart's gutter, in linear colour, and

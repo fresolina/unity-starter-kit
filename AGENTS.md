@@ -4,7 +4,7 @@ This repo is a **Unity Package Manager (UPM) package** (`com.acurati.simple-gi`)
 directory `package`, and a demo project in the directory `project-demo`. Open `project-demo` in
 Unity to run the demo. The package code is meant to be imported via Package Manager.
 
-- **Unity**: 6000.6.0f1 (Unity 6.6). The demo project starts as only `Packages/manifest.json`,
+- **Unity**: 6000.7.0b11 (Unity 6.7), URP 17.7. The demo project starts as only `Packages/manifest.json`,
   `ProjectSettings/ProjectVersion.txt` and a `Bootstrap` scene in the build settings; add to it
   only what the demo needs.
 
@@ -14,9 +14,10 @@ Unity to run the demo. The package code is meant to be imported via Package Mana
 
 - `package/Runtime/` — runtime code, assembly `Acurati.SimpleGi`; its `Resources/SimpleGi/` holds the
   compute shaders, the debug view's shader and the auto exposure's shaders.
-- `package/Shaders/` — `SimpleGiLit.shader`, a copy of URP Lit (17.6) with Simple GI's light as its ambient
+- `package/Shaders/` — `SimpleGiLit.shader`, a copy of URP Lit (17.7) with Simple GI's light as its ambient
   light. Keep its diff from URP's `Lit.shader` to the lines marked `Simple GI`, and redo the copy on a URP upgrade,
-  together with the copy of URP's nine-argument `GlobalIllumination` in `ShaderLibrary/SimpleGiLit.hlsl`.
+  together with the copy of URP's eleven-argument `GlobalIllumination` in `ShaderLibrary/SimpleGiLit.hlsl` and its
+  replacement of URP's `InitializeBakedGI`, which must keep its signature.
 - `package/ShaderLibrary/` — HLSL shared by the shaders. `SimpleGiBoxes.hlsl` mirrors `GpuBox.cs` and
   `BoxRay.cs`: change them together.
 - `package/Editor/` — editor-only code, assembly `Acurati.SimpleGi.Editor`.
@@ -52,7 +53,9 @@ later: nothing in it refers to Simple GI, and nothing in Simple GI to it. Keep i
 
 - `radiosity/package/` — the package: `Runtime/`, `Shaders/`, `ShaderLibrary/`, `Editor/`, `Tests/Editor/` and the
   `Samples~/Cabin` sample, namespaces `Acurati.Radiosity` and `Acurati.Radiosity.Editor`. `Shaders/RadiosityLit.shader`
-  is a copy of URP Lit (17.6) whose changes are marked `Precomputed Radiosity`: redo it on a URP upgrade.
+  is a copy of URP Lit (17.7) whose changes are marked `Precomputed Radiosity`: redo it on a URP upgrade, together
+  with `ShaderLibrary/RadiosityLit.hlsl`'s replacements of URP's `InitializeBakedGI` and `TransformLightmapUV`, which
+  must keep their signatures.
   `ShaderLibrary/RadiosityCommon.hlsl` mirrors `RadiosityData.cs` and `HemiOct.cs`: change them together.
 - `radiosity/docs/design.md` — its design, current state and measurements. Update it with any change to the design
   or a new measurement.
@@ -70,9 +73,10 @@ radiosity package, nor they to it.
 
 - `traced-surface-gi/package/` — `Runtime/`, `Shaders/`, `ShaderLibrary/`, `Editor/`, `Tests/Editor/` and the
   `Samples~/Rooms` sample, namespaces `Acurati.TracedGi` and `Acurati.TracedGi.Editor`. `Shaders/TracedGiLit.shader`
-  is a copy of URP Lit (17.6) whose changes are marked `Traced Surface GI`: redo it on a URP upgrade, together with
-  the copy of URP's nine-argument `GlobalIllumination` in `ShaderLibrary/TracedGiLit.hlsl` and its wrappers of URP's
-  `MainLightShadow` and `AdditionalLightShadow`, which must keep their signatures.
+  is a copy of URP Lit (17.7) whose changes are marked `Traced Surface GI`: redo it on a URP upgrade, together with
+  the copy of URP's eleven-argument `GlobalIllumination` in `ShaderLibrary/TracedGiLit.hlsl`, its replacements of
+  URP's `InitializeBakedGI` and `TransformLightmapUV`, and its wrappers of URP's `MainLightShadow` and
+  `AdditionalLightShadow`, which must keep their signatures.
   `Runtime/Resources/TracedGi/TracedGiCompose.compute` mirrors `TracedGiRuntime.cs`.
 - `traced-surface-gi/docs/design.md` — its design, plan, current state and measurements. Update it with any change.
 - The demo references it as `file:../../traced-surface-gi/package` and lists it under `testables`. Run its tests with

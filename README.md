@@ -17,7 +17,7 @@ This is a Unity Package Manager package plus a minimal Unity project that demos 
   from that (the settings you change, `Packages/packages-lock.json`).
 - `scripts/` — one-off developer setup.
 
-Unity 6000.6 (Unity 6.6).
+Unity 6000.7 (Unity 6.7).
 
 ## Getting started
 

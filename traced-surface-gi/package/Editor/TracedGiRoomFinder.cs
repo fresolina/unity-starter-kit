@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using Unity.Collections;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
@@ -18,6 +19,8 @@ namespace Acurati.TracedGi.Editor {
     /// open-plan room, the space either side of a table) they merge. Space connected to the volume's boundary is the
     /// exterior. Runs on a worker thread after reading the meshes on the main thread.
     /// </summary>
+    // Editor-only: a room search runs from EditorApplication.update and its results are kept for the inspector, not play state.
+    [NoAutoStaticsCleanup]
     public static class TracedGiRoomFinder {
         /// <summary>The finest voxel, in metres; coarser when the volume would need more than <see cref="MaxVoxels"/>.</summary>
         public const float FinestVoxel = 0.1f;

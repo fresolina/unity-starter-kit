@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Unity.Collections;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -23,6 +24,8 @@ namespace Acurati.TracedGi.Editor {
     /// a place of its own in the light texture's atlas, with a gutter, and each receiver its UV1 remapped into it. No
     /// light. Writes the data next to the scene and hands it to the volume.
     /// </summary>
+    // Editor-only: the build's parallelism options, scale constants and data and texture caches, none of them play state.
+    [NoAutoStaticsCleanup]
     public static class TracedGiBuilder {
         /// <summary>Pixels around each chart's grid in the light texture, copies of its own edge texels.</summary>
         public const int Gutter = 2;
@@ -245,7 +248,7 @@ namespace Acurati.TracedGi.Editor {
         /// combined mesh's, so the build would look out of date in play mode (docs/design.md, Atlas).
         /// </summary>
         internal static List<MeshRenderer> StaticallyBatched(TracedGiVolume volume) =>
-            StaticRenderers(volume).Where(r => GameObjectUtility.AreStaticEditorFlagsSet(r.gameObject, StaticEditorFlags.BatchingStatic)).ToList();
+            StaticRenderers(volume).Where(r => GameObjectUtility.AnyStaticEditorFlagsSet(r.gameObject, StaticEditorFlags.BatchingStatic)).ToList();
 
         /// <summary>Turns Batching Static off on the renderers a build takes (<see cref="StaticallyBatched"/>), with undo. Returns how many had it.</summary>
         internal static int StopStaticBatching(TracedGiVolume volume) {
@@ -527,7 +530,7 @@ namespace Acurati.TracedGi.Editor {
             Bounds box = volume.Bounds;
             List<(MeshRenderer renderer, int[] path)> ordered = Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude)
                 .Where(r => r.gameObject.scene == volume.gameObject.scene && r.enabled
-                    && GameObjectUtility.AreStaticEditorFlagsSet(r.gameObject, StaticEditorFlags.ContributeGI)
+                    && GameObjectUtility.AnyStaticEditorFlagsSet(r.gameObject, StaticEditorFlags.ContributeGI)
                     && r.TryGetComponent(out MeshFilter filter) && filter.sharedMesh != null
                     && r.bounds.Intersects(box))
                 .Select(r => (r, HierarchyPath(r.transform)))
@@ -1767,18 +1770,47 @@ namespace Acurati.TracedGi.Editor {
                 for (int p = 0; p < w * h; p++) {
                     RefinedPixel pixel = pixels[p];
                     if (pixel == null) {
-                        if (source[p] < 0) {
-                            continue;
+                        if (source[p] >= 0) {
+                            RefinedPixel from = pixels[source[p]];
+                            pixel = new RefinedPixel { Chart = c, X = p % w - Gutter, Y = p / w - Gutter, Owner = from.Owner };
+                            Array.Copy(from.Taps, pixel.Taps, 4);
+                            Array.Copy(from.Weights, pixel.Weights, 4);
+                        } else {
+                            // No pixel of the chart belongs to a texel, so there is none to copy. Left out, the pixel is
+                            // never written and shows black: in The Cabin's playground a log's underside, a strip 4.6 cm
+                            // high in one row of 25 cm texels, whose sample points all lay on the strip below it in the
+                            // seam between two logs, out of sight of every point on the strip itself. It takes the
+                            // nearest valid texel of its chart instead.
+                            Texel nearestTexel = NearestValidTexel(chart, new Vector2((p % w - Gutter + 0.5f) / chart.ScaleX, (p / w - Gutter + 0.5f) / chart.ScaleY));
+                            if (nearestTexel == null) {
+                                continue;
+                            }
+                            pixel = new RefinedPixel { Chart = c, X = p % w - Gutter, Y = p / w - Gutter, Owner = nearestTexel };
+                            pixel.Taps[0] = nearestTexel;
+                            pixel.Weights[0] = 1f;
                         }
-                        RefinedPixel from = pixels[source[p]];
-                        pixel = new RefinedPixel { Chart = c, X = p % w - Gutter, Y = p / w - Gutter, Owner = from.Owner };
-                        Array.Copy(from.Taps, pixel.Taps, 4);
-                        Array.Copy(from.Weights, pixel.Weights, 4);
                     }
                     all.Add(pixel);
                 }
             }
             return all;
+        }
+
+        // The valid texel of a chart whose cell centre is nearest g (in its grid), or null when it has none.
+        static Texel NearestValidTexel(Chart chart, Vector2 g) {
+            Texel best = null;
+            float bestDistance = float.MaxValue;
+            foreach (Texel texel in chart.Grid) {
+                if (texel == null || !texel.Valid) {
+                    continue;
+                }
+                float d = (new Vector2(texel.I + 0.5f, texel.J + 0.5f) - g).sqrMagnitude;
+                if (d < bestDistance) {
+                    bestDistance = d;
+                    best = texel;
+                }
+            }
+            return best;
         }
 
         // A pixel's taps: the four texels around its centre g (in its chart's grid) with bilinear weights, keeping its
@@ -2346,17 +2378,64 @@ namespace Acurati.TracedGi.Editor {
             material != null && (material.renderQueue >= (int)RenderQueue.Transparent - 500
                 || (material.HasProperty("_Surface") && material.GetFloat("_Surface") > 0.5f));
 
-        // A material's albedo: its base colour, linear, clamped below 1 so light bouncing back and forth fades out.
-        // Textures are not read yet; the Meta pass will (docs/design.md, Load).
-        static Color Albedo(Material material) {
+        // A material's albedo: its base colour times its base map's mean colour, linear, clamped below 1 so light bouncing
+        // back and forth fades out. One colour per material: a texel takes the texture's mean, not the texels it covers,
+        // which the Meta pass would give (docs/design.md, Load). The base colour alone was not enough: The Cabin's
+        // materials are white with dark textures (logs, floorboards, books), and bounced as near-white surfaces, at 0.95
+        // a bounce instead of a fifth or less, which lit the room several times brighter than it renders.
+        internal static Color Albedo(Material material) {
             Color colour = material == null ? Color.gray
                 : material.HasProperty("_BaseColor") ? material.GetColor("_BaseColor")
                 : material.HasProperty("_Color") ? material.GetColor("_Color")
                 : Color.gray;
-            if (QualitySettings.activeColorSpace == ColorSpace.Linear) {
+            bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            if (linear) {
                 colour = colour.linear;
             }
+            Texture map = material == null ? null
+                : material.HasProperty("_BaseMap") ? material.GetTexture("_BaseMap")
+                : material.HasProperty("_MainTex") ? material.GetTexture("_MainTex")
+                : null;
+            if (map != null) {
+                colour *= TextureMean(map);
+            }
             return new Color(Mathf.Min(colour.r, MaxAlbedo), Mathf.Min(colour.g, MaxAlbedo), Mathf.Min(colour.b, MaxAlbedo), 1f);
+        }
+
+        // Each texture's mean colour, kept while the texture is unchanged: the inspector hashes the materials on every
+        // repaint to tell whether the build is out of date (Inputs).
+        static readonly Dictionary<Texture, (uint updateCount, Color mean)> s_textureMeans = new Dictionary<Texture, (uint, Color)>();
+
+        // A 2D texture's mean colour, as the shader samples it (linear in a linear project): drawn into 16 x 16 pixels, the
+        // GPU picking the mip that fits, then averaged. Textures are usually compressed and not readable on the CPU, so
+        // the GPU reads them. Other shapes count as white.
+        static Color TextureMean(Texture texture) {
+            if (texture.dimension != TextureDimension.Tex2D) {
+                return Color.white;
+            }
+            if (s_textureMeans.TryGetValue(texture, out var cached) && cached.updateCount == texture.updateCount) {
+                return cached.mean;
+            }
+            const int Size = 16;
+            RenderTexture target = RenderTexture.GetTemporary(Size, Size, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+            Color mean = Color.white;
+            try {
+                Graphics.Blit(texture, target);
+                AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(target, 0, TextureFormat.RGBAFloat);
+                request.WaitForCompletion();
+                if (!request.hasError) {
+                    var sum = Vector3.zero;
+                    foreach (Color c in request.GetData<Color>()) {
+                        sum += new Vector3(c.r, c.g, c.b);
+                    }
+                    sum /= Size * Size;
+                    mean = new Color(sum.x, sum.y, sum.z, 1f);
+                }
+            } finally {
+                RenderTexture.ReleaseTemporary(target);
+            }
+            s_textureMeans[texture] = (texture.updateCount, mean);
+            return mean;
         }
 
         static Color Emission(Material material) {

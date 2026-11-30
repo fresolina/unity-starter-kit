@@ -15,7 +15,7 @@ Add it to a project's `Packages/manifest.json`:
 "com.acurati.traced-surface-gi": "https://github.com/fresolina/simple-gi.git?path=/traced-surface-gi/package"
 ```
 
-Requires Unity 6000.6, URP 17.6 and a platform with compute shaders.
+Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
 
 ## Quick start
 
@@ -46,6 +46,8 @@ Requires Unity 6000.6, URP 17.6 and a platform with compute shaders.
    `<volume name> Bake.tracedgi.bytes` next to the built data. Those layers then load converged and trace nothing;
    Realtime lights still converge at runtime. A baked light can still be switched, dimmed and recoloured, and one
    that moves converges again from its baked light. The inspector warns when the bake is out of date and says why.
+   A Mixed light under an inactive GameObject is baked too, so lighting scenarios that switch a sun and a moon by
+   activating them (day and night) load each one converged when it comes on.
 7. **Rooms (analysis).** **Find Rooms** on the volume finds the rooms in the static geometry, the openings between them
    and to the outside, and the hidden cavities (the inside of a hollow wall, the space under the terrain), and shows
    them in the inspector and, while the volume is selected, as boxes in the Scene view. **Split Into Rooms**
@@ -54,6 +56,16 @@ Requires Unity 6000.6, URP 17.6 and a platform with compute shaders.
 8. **Debug.** The volume's **View** shows, in place of the light, each texel's albedo or a colour per record, at the
    chosen **Level** (25 cm, 50 cm, 1 m or 2 m): the coarse levels split into islands where something stands on a
    surface, such as a wall on a floor that runs on under it.
+9. **Exposure.** For light at real-world levels (a light's intensity its illuminance in lux divided by pi: the sun
+   about 31,800, the full moon about 0.08), turn on **Use Exposure** in the Graphics settings (URP 6.7's pre-exposure)
+   and add **Rendering > Traced Surface GI Auto Exposure** to the scene. It meters the main camera's frame, favouring
+   the middle of the view, and sets the exposure, adapting like an eye between its EV limits, with dark scenes kept a
+   little dark; below about 0.04 nits it fades colour to the bluish grey of rod vision (**Rod Vision**, through the
+   volume's Color Curves). Every URP Lit and Unlit shader, the skybox and Traced Surface GI/Lit apply the exposure
+   themselves. Also add a volume with **Tonemapping** set to **AgX**, turn on HDR in the URP asset and post-processing
+   on the camera: the eye compresses highlights, and without a tonemapper a window ten stops brighter than the room
+   clips to white. The sky's light is the ambient probe, so a physically bright skybox gives physically bright sky
+   light.
 
 The **Rooms** sample is two rooms on one floor slab, with a wall and a doorway between them, and some furniture. The
 **Cabin** sample is the precomputed radiosity package's cabin, the same meshes, lights and camera, lit by traced

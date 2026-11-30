@@ -2394,6 +2394,9 @@ MonoBehaviour:
   blendDistance: 0
   weight: 1
   sharedProfile: {fileID: 11400000, guid: b2d1798d91238127d7a50e402441a285, type: 2}
+  m_SceneObjectReference:
+    m_OverrideState: 0
+    m_Value: {fileID: 0}
 --- !u!4 &911845113
 Transform:
   m_ObjectHideFlags: 0

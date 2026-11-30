@@ -3,9 +3,9 @@
     "version": "0.0.0",
     "displayName": "Traced Surface GI",
     "description": "Diffuse global illumination for static scenes lit by dynamic lights, for URP: light stored on the static surfaces in texels laid out by their lightmap UVs, with rays traced at runtime against the static triangles. No light leaks through walls, from PC down to Meta Quest.",
-    "unity": "6000.6",
+    "unity": "6000.7",
     "dependencies": {
-        "com.unity.render-pipelines.universal": "17.6.0"
+        "com.unity.render-pipelines.universal": "17.7.0"
     },
     "keywords": [
         "GI",

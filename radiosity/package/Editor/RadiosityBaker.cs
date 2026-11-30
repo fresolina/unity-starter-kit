@@ -225,7 +225,7 @@ namespace Acurati.Radiosity.Editor {
             ordered.Sort((a, b) => CompareHierarchy(a.path, b.path));
             foreach ((MeshRenderer renderer, _) in ordered) {
                 if (!renderer.enabled
-                    || !GameObjectUtility.AreStaticEditorFlagsSet(renderer.gameObject, StaticEditorFlags.ContributeGI)
+                    || !GameObjectUtility.AnyStaticEditorFlagsSet(renderer.gameObject, StaticEditorFlags.ContributeGI)
                     || !renderer.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null
                     || !renderer.bounds.Intersects(box)) {
                     continue;

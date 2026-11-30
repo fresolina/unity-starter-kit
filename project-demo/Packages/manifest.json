@@ -3,12 +3,15 @@
     "com.acurati.precomputed-radiosity": "file:../../radiosity/package",
     "com.acurati.simple-gi": "file:../../package",
     "com.acurati.traced-surface-gi": "file:../../traced-surface-gi/package",
-    "com.unity.ide.visualstudio": "2.0.28",
-    "com.unity.inputsystem": "1.20.1",
+    "com.unity.ide.visualstudio": "2.0.29",
+    "com.unity.inputsystem": "6.7.0",
     "com.unity.pipeline": "1.0.0",
-    "com.unity.render-pipelines.universal": "17.6.0",
+    "com.unity.render-pipelines.universal": "17.7.0",
     "com.unity.sponza-urp": "https://github.com/alexmalyutindev/sponza-unity-urp.git",
-    "com.unity.test-framework": "1.8.0"
+    "com.unity.test-framework": "1.9.0",
+    "com.unity.modules.localizationruntime": "1.0.0",
+    "com.unity.modules.smartstrings": "1.0.0",
+    "com.unity.modules.spritemask": "1.0.0"
   },
   "testables": [
     "com.acurati.precomputed-radiosity",

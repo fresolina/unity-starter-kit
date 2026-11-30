@@ -51,17 +51,20 @@ float TracedGiIntersect(uint tri, float3 origin, float3 direction, float tMax, o
     u = 0.0;
     v = 0.0;
     backFace = det < 0.0;
-    if (abs(det) < 1e-12) {
-        return -1.0;
+    // One exit: FXC inlines a function with returns inside branches and then warns that its value may be used
+    // uninitialized.
+    float hit = -1.0;
+    if (abs(det) >= 1e-12) {
+        float inverseDet = 1.0 / det;
+        float3 s = origin - v0;
+        u = dot(s, p) * inverseDet;
+        float3 q = cross(s, e1);
+        v = dot(direction, q) * inverseDet;
+        float t = dot(e2, q) * inverseDet;
+        bool inside = u >= 0.0 && v >= 0.0 && u + v <= 1.0 && t > 0.0 && t < tMax;
+        hit = inside ? t : -1.0;
     }
-    float inverseDet = 1.0 / det;
-    float3 s = origin - v0;
-    u = dot(s, p) * inverseDet;
-    float3 q = cross(s, e1);
-    v = dot(direction, q) * inverseDet;
-    float t = dot(e2, q) * inverseDet;
-    bool inside = u >= 0.0 && v >= 0.0 && u + v <= 1.0 && t > 0.0 && t < tMax;
-    return inside ? t : -1.0;
+    return hit;
 }
 
 float3 TracedGiInverse(float3 direction) {

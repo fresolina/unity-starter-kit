@@ -15,7 +15,7 @@ Add it to a project's `Packages/manifest.json`:
 
 Pin a release by appending `#<version>`, for example `...?path=/package#0.1.0`.
 
-Requires Unity 6000.6, URP and a platform with compute shaders.
+Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
 
 ## Quick start
 

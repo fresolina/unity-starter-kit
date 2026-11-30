@@ -15,7 +15,7 @@ Add it to a project's `Packages/manifest.json`:
 "com.acurati.precomputed-radiosity": "https://github.com/fresolina/simple-gi.git?path=/radiosity/package"
 ```
 
-Requires Unity 6000.6, URP 17.6 and a platform with compute shaders.
+Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
 
 ## Quick start
 

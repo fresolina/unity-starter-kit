@@ -207,7 +207,7 @@ namespace Acurati.TracedGi.Tests {
                 RecordCount = data.RecordCount, TexelCount = data.TexelCount, ProbeCount = data.ProbePositions.Length,
                 Layers = TracedGiBaker.ReadLayers(baking, bakeLights, new[] { light }),
             }.ToBytes());
-            Assert.That(bake.Layers.Length, Is.EqualTo(2), "the sky's layer and the lamp's");
+            Assert.That(bake.Layers.Length, Is.EqualTo(2 + TracedGiLights.SkyLayers), "emission's layer, the sky's and the lamp's");
 
             using TracedGiRuntime runtime = Runtime(data);
             var lights = new TracedGiLights(l => l == light);
@@ -216,7 +216,7 @@ namespace Acurati.TracedGi.Tests {
                 uint moved = lights.Update(out bool changed, out uint fresh);
                 if (frames == 0) {
                     foreach (TracedGiBake.Layer layer in bake.Layers) {
-                        int index = layer.Sky ? 0 : Enumerable.Range(1, TracedGiLights.Layers - 1).First(l => lights.LightOf(l) == light);
+                        int index = !layer.IsLight ? layer.Index : Enumerable.Range(1, TracedGiLights.MaxLights).First(l => lights.LightOf(l) == light);
                         runtime.LoadBaked(index, layer);
                     }
                 }
@@ -237,6 +237,117 @@ namespace Acurati.TracedGi.Tests {
             using TracedGiRuntime fromScratch = Runtime(data);
             float expected = Mean(Converge(fromScratch, data, new TracedGiLights(l => l == light), default));
             Assert.That(after, Is.EqualTo(expected).Within(expected * 0.03f), "moved, it ends where a fresh start ends");
+        }
+
+        // A lighting scenario's sun, switched off by deactivating its parent: still one of the bake's static lights, and its
+        // layer baked inactive holds the light it holds baked active, so the scenario switched on loads it solved.
+        [Test]
+        public void ALightInAnInactiveScenarioIsBaked() {
+            ClosedRoom(Color.white);
+            GameObject scenario = Track(new GameObject("Day"));
+            GameObject lamp = new GameObject("Lamp");
+            lamp.transform.SetParent(scenario.transform);
+            lamp.transform.position = new Vector3(-1f, 1.2f, -0.5f);
+            var light = lamp.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.range = 10f;
+            light.bounceIntensity = 1f;
+            light.lightmapBakeType = LightmapBakeType.Mixed;
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(6f, 6f, 6f))).Data;
+
+            float Mean(Color[] values) {
+                float sum = 0f;
+                int count = 0;
+                for (int t = 0; t < data.TexelCount; t++) {
+                    Vector3 c = Centre(data, t);
+                    if (Mathf.Abs(c.x) < 1.99f && Mathf.Abs(c.z) < 1.99f && c.y > -0.001f && c.y < 2.501f) {
+                        sum += values[t].r;
+                        count++;
+                    }
+                }
+                return sum / count;
+            }
+
+            // The layer's own light, not what is shown: an inactive light's multiplier is 0, so its layer composes to black.
+            // Its direct light summed over the texels, and the light its records receive (the bounce) summed over them.
+            (float direct, float incoming) LayerSums(TracedGiRuntime runtime, TracedGiLights lights) {
+                TracedGiBake.Layer layer = TracedGiBaker.ReadLayers(runtime, lights, new[] { light }).Single(l => l.IsLight);
+                return (layer.Direct.Sum(), layer.Incoming.Sum(v => v.x));
+            }
+
+            scenario.SetActive(false);
+            Assert.That(TracedGiBaker.StaticLights(), Does.Contain(light), "a static light though its scenario is off");
+            var runtimeLights = new TracedGiLights(l => l == light);
+            runtimeLights.Update(out _, out _);
+            Assert.That(runtimeLights.Occupied, Is.EqualTo(1u), "at runtime an inactive light takes no layer");
+
+            using TracedGiRuntime inactive = Runtime(data);
+            var inactiveLights = new TracedGiLights(l => l == light, includeInactive: true);
+            Color[] shown = Converge(inactive, data, inactiveLights, default);
+            Assert.That(inactiveLights.Occupied, Is.EqualTo(0b11u), "baking, the sky's layer and the lamp's");
+            Assert.That(Mean(shown), Is.Zero, "switched off, it lights nothing");
+
+            scenario.SetActive(true);
+            using TracedGiRuntime active = Runtime(data);
+            var activeLights = new TracedGiLights(l => l == light);
+            Converge(active, data, activeLights, default);
+            (float direct, float incoming) expected = LayerSums(active, activeLights);
+            (float direct, float incoming) baked = LayerSums(inactive, inactiveLights);
+            Assert.That(expected.direct, Is.GreaterThan(0f));
+            Assert.That(expected.incoming, Is.GreaterThan(0f));
+            Assert.That(baked.direct, Is.EqualTo(expected.direct).Within(expected.direct * 0.001f), "the same direct light");
+            Assert.That(baked.incoming, Is.EqualTo(expected.incoming).Within(expected.incoming * 0.03f), "the same bounce");
+        }
+
+        // A slab open to the sky: its top gets the sky's light, L0 + L1 . up per colour (the ambient probe is stored
+        // convolved for diffuse light), and when the sky changes to another, the slab shows the new sky's light at once,
+        // with no ray traced: the sky's layers hold its patterns, which any sky's SH multiplies.
+        [Test]
+        public void TheSkyChangesWithoutTracingAgain() {
+            Box("Slab", new Vector3(0f, -0.05f, 0f), new Vector3(4f, 0.1f, 4f), Color.white);
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(6f, 6f, 6f))).Data;
+
+            SHCoefficients Sky(Color ambient, Color fromAbove) {
+                var sh = new SphericalHarmonicsL2();
+                sh.AddAmbientLight(ambient);
+                sh.AddDirectionalLight(Vector3.up, fromAbove, 1f);
+                return new SHCoefficients(sh);
+            }
+            Color Expected(SHCoefficients s) => new Color(s.SHAr.w + s.SHAr.y, s.SHAg.w + s.SHAg.y, s.SHAb.w + s.SHAb.y);
+            Color Top(Color[] light) {
+                var sum = Color.clear;
+                int n = 0;
+                for (int t = 0; t < data.TexelCount; t++) {
+                    Vector3 c = Centre(data, t);
+                    if (c.y > -0.001f && Mathf.Abs(c.x) < 1.5f && Mathf.Abs(c.z) < 1.5f) {
+                        sum += light[t];
+                        n++;
+                    }
+                }
+                Assert.That(n, Is.GreaterThan(50));
+                return sum / n;
+            }
+            void AssertNear(Color actual, Color expected, string what) {
+                Assert.That(actual.r, Is.EqualTo(expected.r).Within(expected.r * 0.03f), what + " (red)");
+                Assert.That(actual.g, Is.EqualTo(expected.g).Within(expected.g * 0.03f), what + " (green)");
+                Assert.That(actual.b, Is.EqualTo(expected.b).Within(expected.b * 0.03f), what + " (blue)");
+            }
+
+            SHCoefficients grey = Sky(new Color(0.5f, 0.5f, 0.5f), new Color(0.3f, 0.3f, 0.3f));
+            SHCoefficients dusk = Sky(new Color(0.1f, 0.3f, 0.6f), new Color(0.8f, 0.3f, 0.1f));
+            using TracedGiRuntime runtime = Runtime(data);
+            var lights = new TracedGiLights(l => false);
+            AssertNear(Top(Converge(runtime, data, lights, grey)), Expected(grey), "under the grey sky");
+
+            long rays = runtime.RecordRays;
+            var commands = new CommandBuffer();
+            uint moved = lights.Update(out bool changed, out uint fresh);
+            runtime.Record(commands, TracedGiView.Light, 0, lights.Occupied, moved, fresh, lights.Data, lights.Multipliers, dusk, changed);
+            Graphics.ExecuteCommandBuffer(commands);
+            AsyncGPUReadback.WaitAllRequests();
+            commands.Release();
+            Assert.That(runtime.RecordRays, Is.EqualTo(rays), "nothing traced");
+            AssertNear(Top(Read(runtime, data)), Expected(dusk), "the dusk sky, in the same frame");
         }
 
         // A lamp low in a corner of a closed room: every 25 cm texel is refined to its full count of rays, and the light

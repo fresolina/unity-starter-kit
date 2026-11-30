@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Unity.Profiling;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -13,6 +15,9 @@ namespace Acurati.TracedGi {
     /// as their ambient light. The light is traced on the GPU, a layer per light, and the sky, emission and Mixed lights
     /// can be baked in the Editor and loaded converged. <see cref="View"/> shows the texel layout instead, for debugging.
     /// </summary>
+    // Kept on entering play mode: s_volumes is kept by OnEnable/OnDisable, also in edit mode, and with scene reload off
+    // the volumes stay enabled into play mode, so clearing it would lose them. Ids are shader property IDs, fixed for the process.
+    [NoAutoStaticsCleanup]
     [ExecuteAlways]
     [DisallowMultipleComponent]
     [AddComponentMenu("Rendering/Traced Surface GI Volume")]
@@ -21,6 +26,8 @@ namespace Acurati.TracedGi {
         public const string Keyword = "_TRACED_SURFACE_GI";
 
         static readonly List<TracedGiVolume> s_volumes = new List<TracedGiVolume>();
+        // The CPU side of a frame's update: the lights' changes, the readers, recording the commands.
+        static readonly ProfilerMarker s_recordMarker = new ProfilerMarker("Traced Surface GI.Record");
 
         [Header("Build")]
         [Tooltip("The size of the box, centred on this object and aligned with the world's axes, whose static geometry " +
@@ -68,6 +75,16 @@ namespace Acurati.TracedGi {
             "Forward and Forward+ only.")]
         [SerializeField, Range(0f, 1f)] float _occlusionOnDirect = 0.5f;
 
+        [Tooltip("Scale the reflections to the traced light, so a closed room does not mirror the bright sky (docs/design.md, " +
+            "Reflections). It evaluates the reflection probes a second time per pixel; off, the reflections are the probes' " +
+            "as they are.")]
+        [SerializeField] bool _reflectionsFollowLight = true;
+
+        [Tooltip("Give a light whose brightness changes nearly every frame, such as a flickering fire, a light map of its own, " +
+            "at most two of them (docs/design.md, Flickering lights). Its flicker then changes a shader value instead of " +
+            "composing the light again every frame, for one more texture read per pixel while it flickers.")]
+        [SerializeField] bool _flickerMaps = true;
+
         [Header("Solving")]
         [Tooltip("Rays each texel and coarse record averages at runtime, after the rays in which its bounces settle, before it " +
             "stops tracing (it goes on while its noise is over the ceiling). More rays, less noise, and longer to converge.")]
@@ -105,8 +122,9 @@ namespace Acurati.TracedGi {
         readonly List<Vector3> _readerCentres = new List<Vector3>();
         int _sinceReaderSearch = ReaderSearchInterval;
         bool _composeNeeded;
-        // The bake as loaded with the built data, null when there is none or it does not fit; whether the sky's layer is
-        // still to be loaded (on the runtime's first frame); and what became of each baked layer, for the inspector.
+        // The bake as loaded with the built data, null when there is none or it does not fit; whether its emission and sky
+        // layers are still to be loaded (on the runtime's first frame); and what became of each baked layer, for the
+        // inspector.
         TracedGiBake _bakeData;
         bool _skyPending;
         string _bakeStatus = "";
@@ -165,6 +183,23 @@ namespace Acurati.TracedGi {
         public bool ResolveInEditor {
             get => _resolveInEditor;
             set => _resolveInEditor = value;
+        }
+
+        /// <summary>Whether the reflections are scaled to the traced light (a second probe evaluation per pixel).</summary>
+        public bool ReflectionsFollowLight {
+            get => _reflectionsFollowLight;
+            set {
+                _reflectionsFollowLight = value;
+                if (_runtime != null) {
+                    BindGlobals();
+                }
+            }
+        }
+
+        /// <summary>Whether flickering lights get light maps of their own, so their flicker composes nothing.</summary>
+        public bool FlickerMaps {
+            get => _flickerMaps;
+            set => _flickerMaps = value;
         }
 
         /// <summary>Whether contact occlusion darkens the indirect light and reflections.</summary>
@@ -326,28 +361,25 @@ namespace Acurati.TracedGi {
             _skyPending = true;
         }
 
-        // The baked layers for the layers starting this frame: the sky's on the runtime's first, and a baked light's when
-        // it gets its layer. A light placed otherwise than when it was baked, or a sky changed, converges as at runtime.
+        // The baked layers for the layers starting this frame: the emission and sky layers on the runtime's first (they
+        // hold for any sky), and a baked light's when it gets its layer. A light placed otherwise than when it was baked
+        // converges as at runtime.
         void HandBakedLayers(uint fresh) {
             if (_bakeData == null) {
                 return;
             }
             var notes = new List<string>();
+            bool skyLoaded = false;
             foreach (TracedGiBake.Layer baked in _bakeData.Layers) {
-                if (baked.Sky) {
-                    if (!_skyPending) {
-                        continue;
-                    }
-                    if (TracedGiBake.SameProbe(baked.SkyProbe, RenderSettings.ambientProbe)) {
-                        _runtime.LoadBaked(0, baked);
-                        notes.Add("sky: baked");
-                    } else {
-                        notes.Add("sky: changed since the bake, converging");
+                if (!baked.IsLight) {
+                    if (_skyPending && baked.Index >= 0 && baked.Index < TracedGiLights.Layers) {
+                        _runtime.LoadBaked(baked.Index, baked);
+                        skyLoaded = true;
                     }
                     continue;
                 }
                 Light light = baked.LightIndex >= 0 && baked.LightIndex < _bakedLights.Length ? _bakedLights[baked.LightIndex] : null;
-                for (int layer = 1; layer < TracedGiLights.Layers; layer++) {
+                for (int layer = 1; layer < TracedGiLights.LightLayers; layer++) {
                     if ((fresh & (1u << layer)) == 0u || light == null || _lights.LightOf(layer) != light) {
                         continue;
                     }
@@ -358,6 +390,9 @@ namespace Acurati.TracedGi {
                         notes.Add($"{light.name}: baked");
                     }
                 }
+            }
+            if (skyLoaded) {
+                notes.Insert(0, "sky and emission: baked");
             }
             _skyPending = false;
             if (notes.Count > 0) {
@@ -431,15 +466,18 @@ namespace Acurati.TracedGi {
             TracedGiVolume active = Active;
             if (active == null) {
                 Shader.DisableKeyword(Keyword);
+                Shader.SetKeyword(FlickerKeywordId, false);
                 return;
             }
             Shader.SetGlobalTexture(Ids.Light, active._runtime.LightTexture);
-            Shader.SetGlobalBuffer(Ids.AoIndex, active._runtime.AoIndex);
-            Shader.SetGlobalBuffer(Ids.AoBlocks, active._runtime.AoBlocks);
-            Shader.SetGlobalInteger(Ids.AoWidth, active._ambientOcclusion ? Mathf.Max(1, active._runtime.LightTexture.width) : 0);
-            Shader.SetGlobalInteger(Ids.AoHeight, Mathf.Max(1, active._runtime.LightTexture.height));
+            Shader.SetGlobalTexture(Ids.FlickerLight0, active._runtime.FlickerTextures[0]);
+            Shader.SetGlobalTexture(Ids.FlickerLight1, active._runtime.FlickerTextures[1]);
+            active.SetFlickerMultipliers();
+            Shader.SetGlobalTexture(Ids.Ao, active._runtime.AoTexture);
+            Shader.SetGlobalInteger(Ids.AoOn, active._ambientOcclusion ? 1 : 0);
             Shader.SetGlobalFloat(Ids.AoStrength, active._occlusionStrength);
             Shader.SetGlobalFloat(Ids.AoDirect, active._occlusionOnDirect);
+            Shader.SetGlobalInteger(Ids.ReflectionsFollowLight, active._reflectionsFollowLight ? 1 : 0);
             Shader.SetGlobalBuffer(Ids.ReaderSH, active._runtime.ReaderSH);
             Shader.SetGlobalInteger(Ids.ReaderCount, active._readers.Count);
             Shader.EnableKeyword(Keyword);
@@ -456,18 +494,33 @@ namespace Acurati.TracedGi {
             if (editing && !_resolveInEditor) {
                 return;
             }
+            s_recordMarker.Begin();
             FindReaders();
-            uint moved = _lights.Update(out bool multipliersChanged, out uint fresh);
+            uint moved = _lights.Update(out bool _, out uint fresh);
             HandBakedLayers(fresh);
+            // A flickering light's own changes need no compose: the shader multiplies its map (SetFlickerMultipliers).
+            for (int slot = 0; slot < TracedGiLights.FlickerSlots; slot++) {
+                _runtime.FlickerLayers[slot] = _flickerMaps ? _lights.Flickering[slot] : 0;
+            }
+            uint flickering = 0u;
+            foreach (int layer in _runtime.FlickerLayers) {
+                flickering |= layer > 0 ? 1u << layer : 0u;
+            }
+            bool multipliersChanged = (_lights.ChangedMultipliers & ~flickering) != 0u;
             _commands.Clear();
             _runtime.WaitForParents = _waitForParents;
             _runtime.AveragedRays = _raysPerTexel;
+            TracedGiProfiling.Update.Begin(_commands);
             bool recorded = _runtime.Record(_commands, _view, _level, _lights.Occupied, moved, fresh, _lights.Data, _lights.Multipliers,
                 new SHCoefficients(RenderSettings.ambientProbe), _composeNeeded || multipliersChanged);
+            TracedGiProfiling.Update.End(_commands);
+            s_recordMarker.End();
             if (recorded) {
                 context.ExecuteCommandBuffer(_commands);
+                TracedGiProfiling.LastUpdateFrame = Time.frameCount;
             }
             _composeNeeded = false;
+            SetFlickerMultipliers();
 #if UNITY_EDITOR
             // The Editor draws only when something changes: while a layer converges, ask for the next frame.
             if (_runtime.Converging != 0u && editing) {
@@ -475,6 +528,32 @@ namespace Acurati.TracedGi {
                 UnityEditor.SceneView.RepaintAll();
             }
 #endif
+        }
+
+        // Each flicker slot's multiplier as its light has it now, for the slots the light textures hold (zero for an empty
+        // slot): what the Lit copy multiplies the slot's map and readers' SH by. Set every frame, as the flicker changes it.
+        void SetFlickerMultipliers() {
+            int[] composed = _runtime.ComposedFlickerLayers;
+            Vector4[] multipliers = _lights?.Multipliers;
+            Shader.SetGlobalVector(Ids.Flicker0, composed[0] > 0 && multipliers != null ? multipliers[composed[0]] : Vector4.zero);
+            Shader.SetGlobalVector(Ids.Flicker1, composed[1] > 0 && multipliers != null ? multipliers[composed[1]] : Vector4.zero);
+            // The maps' reads are compiled in only while a slot holds a light: unused, they still cost the shader speed.
+            Shader.SetKeyword(FlickerKeywordId, composed[0] > 0 || composed[1] > 0);
+        }
+
+        /// <summary>The keyword that compiles the flickering lights' maps into Traced Surface GI/Lit.</summary>
+        public const string FlickerKeyword = "_TRACED_GI_FLICKER";
+        // Made on first use: Unity refuses GlobalKeyword.Create from a MonoBehaviour's field initializers.
+        static GlobalKeyword s_flickerKeyword;
+        static bool s_flickerKeywordMade;
+        static GlobalKeyword FlickerKeywordId {
+            get {
+                if (!s_flickerKeywordMade) {
+                    s_flickerKeyword = GlobalKeyword.Create(FlickerKeyword);
+                    s_flickerKeywordMade = true;
+                }
+                return s_flickerKeyword;
+            }
         }
 
         // The probe readers: every so many frames, the renderers in the box with Traced Surface GI/Lit that are not texel
@@ -520,12 +599,15 @@ namespace Acurati.TracedGi {
 
         static class Ids {
             public static readonly int Light = Shader.PropertyToID("_TracedGiLight");
-            public static readonly int AoIndex = Shader.PropertyToID("_TracedGiAoIndex");
-            public static readonly int AoBlocks = Shader.PropertyToID("_TracedGiAoBlocks");
-            public static readonly int AoWidth = Shader.PropertyToID("_TracedGiAoWidth");
-            public static readonly int AoHeight = Shader.PropertyToID("_TracedGiAoHeight");
+            public static readonly int FlickerLight0 = Shader.PropertyToID("_TracedGiFlickerLight0");
+            public static readonly int FlickerLight1 = Shader.PropertyToID("_TracedGiFlickerLight1");
+            public static readonly int Flicker0 = Shader.PropertyToID("_TracedGiFlicker0");
+            public static readonly int Flicker1 = Shader.PropertyToID("_TracedGiFlicker1");
+            public static readonly int Ao = Shader.PropertyToID("_TracedGiAo");
+            public static readonly int AoOn = Shader.PropertyToID("_TracedGiAoOn");
             public static readonly int AoStrength = Shader.PropertyToID("_TracedGiAoStrength");
             public static readonly int AoDirect = Shader.PropertyToID("_TracedGiAoDirect");
+            public static readonly int ReflectionsFollowLight = Shader.PropertyToID("_TracedGiReflectionsFollowLight");
             public static readonly int ReaderSH = Shader.PropertyToID("_TracedGiReaderSH");
             public static readonly int ReaderCount = Shader.PropertyToID("_TracedGiReaderCount");
         }

@@ -232,11 +232,12 @@ properties, keywords, passes and material inspector, so a material switches by c
 few marked lines, re-applied on each URP upgrade:
 
 - In ForwardLit and GBuffer, the keyword `_SIMPLE_GI` replaces URP's `_SCREEN_SPACE_IRRADIANCE`, and
-  defines it as a plain `#define`. That turns on URP's irradiance path, where `InitializeBakedGIData`
-  reads Lit's ambient light through a three-argument `SAMPLE_GI(texture, positionCS.xy, normalWS)`.
-- `ShaderLibrary/SimpleGiLit.hlsl`, included before the pass code, redefines that macro to read the
-  renderer's box. It also includes the first files of URP's `Lighting.hlsl` itself and then points
-  Lit's nine-argument `GlobalIllumination` call (in `UniversalFragmentPBR` and the GBuffer pass) at a
+  defines it as a plain `#define`. That turns on URP's irradiance path, where `InitializeBakedGI`
+  (called from the passes' `InitializeBakedGIData`) would read Lit's ambient light from URP's screen texture.
+- `ShaderLibrary/SimpleGiLit.hlsl`, included before the pass code, points the passes' `InitializeBakedGI`
+  call at a function that reads the renderer's box instead (URP 17.6 had a `SAMPLE_GI` macro there, which
+  17.7's Lit no longer calls). It also includes the first files of URP's `Lighting.hlsl` itself and then points
+  Lit's eleven-argument `GlobalIllumination` call (in `UniversalFragmentPBR` and the GBuffer pass) at a
   copy of URP's function that scales the reflection; the copy's one change is marked `Simple GI`. The
   rest is URP's own code, unchanged. Scaling the reflection through URP's occlusion instead (one factor
   for both indirect terms, with the diffuse light divided back) lost the diffuse light where the factor
