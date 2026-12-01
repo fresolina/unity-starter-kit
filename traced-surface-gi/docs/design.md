@@ -817,7 +817,7 @@ at load the volume gives each receiver its UV1 in the atlas as an additional ver
 the R11G11B10 light texture, which Traced Surface GI/Lit reads. At step 1 no light was traced yet, and the texture
 showed a debug view, each texel's albedo or a colour per record, at a chosen level: still the volume's **View**.
 
-Measured on the Rooms sample (`package/Samples~/Rooms`): two rooms of Unity cubes on one 8 m × 4 m floor slab, the
+Measured on the Rooms sample (`package/Samples~/Rooms`; since then a two-room wing with a window each was added to its south-east, an L, and these numbers are of the first two rooms): two rooms of Unity cubes on one 8 m × 4 m floor slab, the
 wall between them standing on it off the texel grid (x = 0.37 m), with a doorway, and a table, a cabinet, a crate and a
 bench.
 
@@ -1313,7 +1313,7 @@ Tests, as for the radiosity package:
     Cones compress each on its own (per-channel, as ACES roughly does), and the eye adapts locally, which no global
     tonemapper does. The Cabin's volume is on ACES for now.
   - *A black night.* Min EV -2.5 stops the exposure long before the room (about 0.00002 nits on average, through two
-    small windows by moonlight) needs it, about EV -11; at -11 with Night Darkening 2.5 and rod vision the room shows
+    small windows by moonlight) needs it, about EV -11; at -11 with partial adaptation (the Adaptation power law) and rod vision the room shows
     as a dim blue-grey. The Cabin is trying Min EV -6. At such exposures the light texture's R11G11B10 holds values
     below its smallest normal (about 0.00006): no banding seen in the editor, to check on Quest.
 - **The lighting chain's requirements are not checked.** Traced GI itself does not care about units: light transport
@@ -1483,3 +1483,308 @@ Tests, as for the radiosity package:
   baking static lights loads them converged with no freezing. Worth revisiting for Quest, or a scene with many
   lights. Baked lightmaps for the same rooms would be some 0.1 to 0.3 MB (300 m² of surface at 20 texels a metre,
   BC6H; an estimate, not a bake).
+
+### The volume's box sets the room finder's voxel size
+
+Found 2026-12-01 when two rooms were added to the Rooms sample and its box grew to 18 x 5 x 14 m: the room finder keeps its grid under a cell budget, so its voxel grew from 10 to 11 cm, thicker than the sample's 10 cm walls. Walls stopped separating the rooms, three rooms were read as cavities (3 cells, 3,236 texels dropped as facing only cavities, and no light for them). With the box cut to the house (18 x 3.4 x 14 m) the voxel is 10 cm again and the finder reports six rooms and no cavities. Keep a volume's box tight to the static geometry, in height as well as in plan.
+
+### A top record that cannot get quiet is shown, not hidden (found 2026-12-01, Rooms Sky)
+
+A record's own estimate is shown by its noise alone: weight 0 above twice the noise ceiling, 1 below the ceiling, and a top record
+has no coarser record to fall back on, so it faded in from no light. A surface that gets its light through a rare line of sight to a
+very bright source, a sky of 1,000 to 5,000 nits seen in a straight line through a window and two doorways (the Rooms sample's
+Rooms 4, 3 and the east room), is found by about one ray in five thousand. After its 67,584 rays a record has a few dozen hits
+and a noise of 10 to 15 %: over the ceiling, and it has no rays left, so it never gets under it. Its weight stayed 0 for ever, and
+the wall that held a smooth 0.2 nits read black (with a few texels' worth of an early estimate that caught a hit: it started as
+bright specks and darkened to black as the averages settled). The data showed it: on that wall every record of the sky's layer held a
+correct, smooth mean over its full rays (about 2.5e-4 of the sky, 0.25 nits at 1,000), and the top record's fade was 0.00.
+
+Found by comparing the light texture with an independent CPU path tracer (diffuse, three bounces, the walls' boxes): the GI agreed
+within a factor of two on every other surface, and on this wall was 0.03 against 0.21, five times too dark. Light crossing rooms was
+not at fault (the cells off gave the same, and the data held the light): surfaces carry light on, so the hops are dense; it is only the
+sky seen straight down the line of sight that is rare. Not the cause either: the sun layer, the sky's SH, the shadow map, geometry
+leaks, ray starting points, and a floor under the spread of records that saw no light (14 % more rays, the same picture).
+
+`QuietWeight` now shows a record with nothing shown under it (a top record, or one under a black parent) at least by the share of its rays it has had,
+`(n - BOUNCE_RAYS) / (MAX_RAYS - BOUNCE_RAYS)`: 1 once it has used them all, the best estimate there is. Its first version showed it only at that point, and
+the light appeared all at once after the first few hundred frames (a wall's edge strip read 0.1 nits to frame 300 and 9.8 at 500); by the share of its rays
+it fades in as they come (2.7, 3.2, 5.5, 8.5, 9.7 at frames 10, 30, 100, 200, 500). It is soft and as noisy as its few dozen hits, not black: a room lit only by a
+rare source, Rooms Sky's Room 7 (a closed room with a 20 cm hole in the roof), shows soft blotches of some 20 % where the sun and sky come in. The wall is 0.22 against
+0.21 in the path tracer, with the bake loaded or solved at runtime, and the Rooms sample's east room, with its doors where they were, is smooth at frames 8, 50, 200 and 1,000.
+The test, `ALightSeenOnlyThroughAPinholeIsShownNotBlack`: a dark closed room 10 m high whose only opening is a 30 cm pinhole in the ceiling under a sky of
+radiance 1, so that a floor ray finds it about once in 3,500, and every record has some twenty hits and a noise of 20 %, over the ceiling, with the light
+nearly the same over the floor. It asserts the logic, that every top record of the sky's layer that has used all its rays is shown (without the change: 44 of
+them, none shown, fade 0), and, loosely, that the floor's middle holds more than 40 % of the pinhole's direct light. A first room 2.5 m high did not show
+the bug: its light varies so much across a 2 m record that the 25 cm texels differ from their parent by more than their noise, and are shown. The numbers
+of the Rooms sample above are from the scene.
+
+### A level fades in when it has solved, and its fade is as smooth as its light (2026-12-01)
+
+Seen in the first frames of a scene (with the exposure the camera really has, after it had adapted; a fixed gain on the raw light hid it): the coarse
+level, 2 m, looks right, and as the finer levels start (1 m, 50 cm) the walls break into blocks, which are gone some tens of frames later. Two causes.
+(1) A level's own light is interpolated bilinearly between its records, but the fade that blends the level over its parent was the single value of the
+texel's own record: neighbouring records at different fades (their noise differs, so one is under the noise ceiling before the next) stepped along every
+cell border. The fade is now interpolated with the same weights as the light (`Interpolated` returns both). (2) A child was shown over its parent at once when
+it differed from it by more than three standard errors, on 1,024 averaged rays: a child with a handful of hits differs from its parent, and was shown, each at
+its own moment. A child now needs to have solved (`_RaysToConverge`, all its rays) before it may override its parent that way; until then its parent, smooth, is shown,
+and its noise-gated weight (`QuietWeight`) still shows it as soon as its noise is under the ceiling. Wait For Parents, which only delays when a child starts
+tracing, was not the lever: it changed nothing measurable.
+Measured as the mean difference between an early frame and the settled frame, in the east room at 9:00 with the exposure the camera adapts to: the committed
+code 0.0156, 0.0109, 0.0059 at frames 2, 4, 8; the smooth fade alone 0.0160, 0.0108, 0.0048; both changes 0.0138, 0.0087, 0.0041. Not gone: the sun's layer
+brightens the room as it arrives, and a few frames of coarse light remain.
+
+Baked layers are not the source of the patches seen after a restart (Rooms Sky, sun off, so that everything is baked): after Restart the light texture is within 0.05 % of its settled
+state at the first frame and stays there; a baked record is loaded with all its rays, a zero spread and a fade of 1. What changes is the layer that is solved at runtime, here the
+sun (a dynamic light): it brightens the room for some two hundred frames (the texture 60 % off its settled value at frame 3, 34 % at frame 200, at 262,144 rays a frame), and its 25 cm
+level arrives last. A texel has no neighbour to interpolate its fade with (only the coarse levels do), so each faded in at its own moment and the texture showed 25 cm patches: the texels under
+one 50 cm record now fade in together, at the least of their weights (the Fade kernel reads the records' members). Measured as the high-frequency share of the difference between a frame and
+the settled texture ("patchiness", 0 for a change that is smooth): 0.074, 0.075, 0.095, 0.097, 0.128 at frames 3, 21, 60, 130, 200 before; 0.063, 0.065, 0.084, 0.082, 0.102 after.
+
+### A layer is published by its cells, and the cells nearest the camera are solved first (2026-12-01)
+
+A level of a layer is shown, per cell (room), only when every record of that level in that cell has been solved, so a level arrives as a whole instead
+of record by record; the level above, which is smooth, shows until then. The Schedule kernel counts, per layer, level and cell slot, the records that have
+not yet reached `PUBLISH_RAYS` (a first average with its history: `BOUNCE_RAYS + CUT_HISTORY`, what a cut leaves after a light moved) in `_LevelPending`;
+the Fade kernel gives a child record the target 0 while its (layer, level, cell) has any. A top record is not gated (it has no level above to show,
+and its own noise decides). A record belongs to the cell of its first texel; records in no cell, and cells past the 32nd, share the last slots (`CELL_SLOTS`).
+
+- **Why `PUBLISH_RAYS` and not the full `RaysToConverge`.** A light that moved keeps its light at every level (regather), and its records are cut to
+  `PUBLISH_RAYS`: counting them as pending hid the fine levels of a moved light, so the coarse light that was shown fed the bounce rays for longer, and
+  the converged room ended 4 to 8 % brighter than a fresh start (two Light tests failed). With the lower bar a moved light's levels stay shown.
+- **Camera priority.** The runtime ranks the cells by distance from the camera to their box (`CameraPosition`, set by the volume from the first Game
+  camera, else the first camera), uploads the ranks, and Schedule appends a record to the work lists only while the records the nearer cells needed last
+  frame (`_CellNeeded`, ping-pong) are fewer than the budget: the nearer cells have the budget first, the others get what they leave. Cells at the same
+  distance do not count each other, and with no camera all cells have rank 0. The nearest cell with work is always eligible, so a settled volume still
+  reads zero scheduled records.
+- **Measured.** Rooms Sky with the budget cut to 48 records a frame (the default 4096 fits the whole sample, so priority has nothing to decide there):
+  Room 7's floor chart reached a mean of 5.15 / 6.41 / 7.11 at frames 150 / 350 / 750 with the camera in Room 7, and 4.76 / 5.87 / 6.19 with the camera
+  by the middle wall. The effect needs a scene whose work exceeds the budget (Sponza) to show at the default.
+- **Test helper.** The Light tests ran their convergence loops until `Converging` was 0; the volume goes on recording `FadeFrames` more frames then, for
+  the last fades, and the loops now do the same (they stop when `Record` returns false).
+
+## Performance log
+
+Per-stage GPU times from the samplers of `TracedGiProfiling` (set `Recording`; read the samplers' `gpuElapsedTime` a few frames later, which a script can
+only do between Editor ticks). Measured on the dev laptop (AMD integrated GPU, whose timings drift up to 2x in a session: compare two versions only
+interleaved in one session, here by stashing the change), in the Editor, on Rooms Sky after a restart of the volume, the default budget, averaged over
+about a dozen readings while converging (the sun and sky layers tracing; the lamps' layers are baked). Milliseconds.
+
+| Date | Change | Update | Schedule | Trace | Probe Trace | Fade | Compose | Pad | Refine |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-01 | 98671cc (before) | 8.5 | 0.22-0.23 | 2.6 | 0.75-0.80 | 0.32 | 0.57-0.61 | 0.26 | 0.2-0.35 |
+| 2026-12-01 | Layers published per cell; nearest cells first | 8.4 | 0.20 | 2.4-2.6 | 0.65 | 0.29 | 0.53 | 0.24 | 0.09-0.36 |
+
+No measurable change in either stage the feature touches (Schedule gained a loop over 33 cell slots per record and three atomics; Fade a buffer read).
+Add a row after each new feature or large change (Update and every stage, the same scene and camera, and the commit).
+
+**Revised the same day: a level is published when all of it has solved, everywhere, not per cell.** Gated per cell, the rooms of the sun's layer
+appeared one after another (in Rooms Sky after a restart, 1,028 of the sun layer's 16,223 texels shown at frame 2 and 4,869 at frame 30, room by room,
+the exterior's 8,076 texels counting as one cell), which read as patches. `PUBLISH_CELL` in `TracedGiUpdate.compute` now maps every cell to one pending
+count per layer and level: after a restart the sun layer's 50 cm level stays at 64 of its 4,162 records shown until the whole level has solved (about
+250 frames at the default budget) and then appears at once (4,128 shown), the 1 m and 2 m levels showing meanwhile. The cells still order the work
+(nearest the camera first), so what the cells nearest the camera need is solved first, but nothing is shown from a level until all of it is. Setting
+`PUBLISH_CELL(cell)` to `cell` gives the per-cell publication back. The frame-by-frame patchiness of the light texture against the settled one (the
+measure above) did not change (0.072, 0.074, 0.073, 0.088 at frames 3, 18, 39, 70 against 0.074, 0.075, 0.074, 0.089 per cell): what it measures is the
+coarse levels and the sun arriving, not the order of the finest levels.
+
+**Revised again (2026-12-01, found with the user's Scene view): publish per cell, when no record of the level wants more rays, and keep it published.**
+Publishing at a first average, or at `RaysToConverge`, showed a level while its records were still taking rays for noise (up to `MAX_RAYS`), so
+records of a published level kept changing their weights one by one, which read as patches. Now `_LevelPending` counts per layer, level and cell the
+records that still want rays (the Schedule kernel's `wanting`: below `RaysToConverge`, or over the noise ceiling and not out of rays), a small `Publish`
+kernel sets `_LevelPublished` for the levels with none, and the Fade kernel gives every record (top records and records with no parent included: they
+faded in one by one by their own noise) the target 0 until its level is published. A level stays published when its light moves and its records are cut,
+so a moved light keeps showing; the runtime clears the flags of a layer that starts again (fresh). `PUBLISH_CELL(cell)` is `cell`: per room again.
+Checked in Rooms Sky (noon, the Scene view camera inside a room) by Scene-view screenshots after a volume restart: the committed code before this feature
+showed vertical bands on the left wall at frame 161 (levels fading in in turn), the new code does not; blotches remain on the middle wall in the first
+20 frames, while the sun's layer is not yet published.
+
+**Baked layers are frozen (found 2026-12-01 with the user's Scene view, sky held still).** A ray serves every layer, so while any layer wanted a record (the
+sun's), the baked layers' copies of it took new rays as well: after one frame 16,500 of the 21,952 records of every baked layer had more than their baked
+`RaysToConverge`, their noise estimates jumped from the baked zero spread, and the layers' levels faded in and out for tens of frames, which was the
+patchiness on the right wall in the first 20 frames after a restart (measured as the sample counts of the baked layers: `==conv 3,494, >conv 18,458` after
+one frame, `==conv 21,952` for all of them now). A loaded baked layer is now frozen: not scheduled, not traced (`_frozen` in `TracedGiRuntime.Record`),
+published at once (all its levels) and thawed when its light moves or it starts again; with only baked layers there is nothing to solve and the volume is
+settled at once. A baked layer's first fade is no longer 1 but unset (-1), which the Fade kernel replaces with the weight the record should have, so it does
+not show every record in full and then ease the hidden ones out.
+
+Also added: `DynamicSky.UseTimeOfDay` (a checkbox, on by default): off, the clock (clouds, weather) and the time of day do not advance by themselves, so a light's
+convergence can be looked at on a still sky; the sky tests set it off.
+
+| Date | Change | Update | Schedule | Trace | Probe Trace | Fade | Compose | Pad | Refine |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-01 | Baked layers frozen (noisy run: Update, Compose and Readers spiked in single readings) | 10.7 | 0.11 | 1.7-1.8 | 0.54-0.58 | 0.35-0.42 | 0.32 | 0.32-0.59 | 0.07-0.44 |
+
+Fewer layers are traced (only the sun's here), so Schedule and Trace cost less than in the row before the feature (0.20 and 2.4-2.6).
+
+**Dark EV 3 (2026-12-01, Room 7).** Room 7, a closed room lit by a 20 cm hole in the roof at noon, measured a scene average of 6.2 nits, which is what the
+light gives (a 4,000 lm patch of sun, half of it bounced, over about 70 m² of surface: 30 lux, 5 nits), so the GI was not too bright; the auto exposure was.
+With Dark EV at -2 the darkening only began 2 EV above the point where the exposure reached EV 2, so a dim room at EV 5.1 was exposed to middle grey, as a bright
+one. At Dark EV 3 the darkening starts at EV 7 and is complete at EV 3: Room 7 is exposed 1.2 EV darker (EV 6.3, mean pixel 0.177 to 0.109), and 5 gave 2.5 EV
+darker (0.052), too dark. Night is unchanged (it was fully darkened already), as are rooms at EV 7 and above.
+
+**Partial adaptation as a power law, instead of Night Darkening and Dark EV (2026-12-01).** The two piecewise knobs (a darkening of up to 2.5 EV between two EVs,
+set by eye for Room 7) are replaced by the eye's own compression: the shown average is middle grey times (luminance / Full Adaptation Nits) ^ (1 - Adaptation),
+for a scene darker than Full Adaptation Nits (100), and middle grey above it. In EV: `target = sceneEv - log2(key) + (1 - Adaptation) * max(log2(FullAdaptationNits) - sceneEv, 0)`
+with Adaptation 0.8. It costs one `pow` on a float per frame on the CPU, from the luminance the metering already reads back; rod vision is unchanged (it maps a display
+value x to x * 2^EV nits whatever picked the EV). Measured in Rooms Sky in the Editor (exposure metered from the Scene view camera, settled), against the old
+settings (Night Darkening 2.5, Dark EV -2) and Dark EV 3, with the scene's average in nits as the metering found it:
+
+| View | Scene average | EV, old | EV, Dark EV 3 | EV, power law (measured) |
+| --- | --- | --- | --- | --- |
+| Room 7, noon | 12.8 nits | 6.15 | 6.68 | 6.75 |
+| East room, noon | 5.6 nits | 4.97 | 6.24 | 5.80 |
+| Lamp room, midnight | 1.2 nits | 2.77 | 5.27 | 4.05 |
+| Outdoors, midnight | 0.12 nits | 1.03 | 1.91 | 1.36 |
+| Outdoors, noon | 14,000 nits | 16 (the maximum) | 16 | 16 |
+
+Bright scenes are unchanged; a dim room is darker by a graded amount and night is a little darker than it was (0.3 EV), not 0.9 as with Dark EV 3. In the Editor the exposure only
+adapts while the editor runs player-loop updates (it did not while nothing was repainting), and it meters the Scene view's camera, not the main camera's, outside Play mode.
+
+### The bright line along a wall's base (2026-12-01, Room 5)
+
+A thin bright line ran along the base of a wall the sun shines through (Rooms, the west arm, noon). Found by elimination in the Scene view: with the volume's lamps'
+shadows off it stayed, with the sun off it was gone, so it is the sun's direct light, which URP evaluates per pixel against its own shadow map. It is a floor strip,
+about 4 mm wide at a distance of 40 cm and the same at 2 m, that the wall's shadow does not cover. Its width follows the shadow map's texel: with the cascade count
+and resolution changed (4 x 2048 gave 5 rows at 640 x 480, 2 cascades 18, 1 cascade 42, 1 cascade at 4096 19), and a light's Normal Bias of 0.75 or more closed it, the
+Depth Bias did not (0.05).
+
+Cause: the caster pass draws back faces only, with no bias, so the floor point just behind the wall is compared with the wall's slanted inner face. Within a texel of the
+contact it lies less than the depth quantisation of that face (the face's depth changes by the texel times tan of its angle to the light, 1.6 here, 6.6 mm over a texel)
+behind it, and where the texel's centre reads a farther depth the floor point reads as lit. That is the user's suspicion confirmed; it is not a gap in the geometry (the
+wall's box reaches 10 cm below the floor top).
+
+What did not work: moving the lookup into the surface along its normal ("receiver inset"): it moves the floor point along the wall's face as much as it moves the face, so its
+distance behind the face is unchanged (measured: the strip stayed at 5 rows for insets of 0 to 6 texels, and a large inset only slid it under the wall).
+
+What does: the shadow caster pass's `Offset` was `-2.5, -1`, cancelling URP's global depth bias (slope 2.5, constant 1) exactly. It is now `-5.5, -1`: the same, and three more
+units of slope, the hardware's slope-scaled bias, which is what covers the quantisation of a slanted face. Back faces move toward the light by three texels' worth of their own
+slope. Measured as the rows brighter than three times the column's median at the wall's base, same view: `-2.5` 5, `-3.5` 4, `-4.5` 2, `-5.5` 0, `-5.5, -4` 0. The bright dotted line along
+the base of the walls of the west room's wall, seen in three views, is gone, and the crate's shadow looks as before. A light's own Normal Bias would also do it but is a setting per light;
+this does not depend on any. Where the sun runs parallel to a wall (its face has no angle to the light), the floor next to the wall is lit by the sun up to the wall, as it should
+be; the base line that is left in such a view is that, not a leak. Checked: all 167 Acurati tests pass. Simple GI's and the radiosity package's copies of the shader
+(`SimpleGiLit.shader`, `RadiosityLit.shader`) keep URP's own caster pass (front faces, URP's bias), which this leak does not come from: only this package draws back faces, so
+neither is changed.
+
+### The bright line along the top edges of Room 7 (2026-12-01)
+
+A dotted yellow line along the tops of the pinhole room's sun-facing walls (West, South), under the roof slabs, with the sun at 7 degrees. Located by casting a ray
+through each bright pixel of the Scene view against the renderers' bounds: the pixels are the top centimetre of the walls' inner faces (`Room 7 West Wall` 728 pixels, `South
+Wall` 81, y 2.486 to 2.500). It is the sun's direct light again (gone with the sun off), and it is not the quantisation of the first leak: its width follows the shadow
+map's texel (1 cascade of 2048: 10,191 bright pixels; 4096: 4,855; 4 cascades of 4096: 97) but also **the soft filter's quality**: Low 0, Medium 238, High 717 pixels, and
+hard shadows 0. The slab's underside meets the sun at 7 degrees, so its stored depth changes by about 3 cm per texel along the ray, and the wide taps of the High filter, which
+all compare the pixel's own depth, land where the slab is deeper than the wall's top row: partly lit.
+
+What did not work, measured as bright pixels at the wall tops: the caster `Offset` slope part from -2.5 to -12.5 (717, 713, 713: it does not scale with a face this oblique), a
+light's Depth Bias set negative (ignored below 0), the receiver inset (the earlier section), and a constant `Offset` unit part (-400 nothing, -1000 3 pixels, -2000 0): it
+works but its world size is the shadow map's depth range over 65,536, so it grows with the cascade. Normal Bias is not monotonic (0.5: 186, 1: 2,599). Drawing both faces in
+the caster pass (`Cull Off`, `Offset -2.5, -1`) removed this leak, as it was suggested, and costs more than it gains: concentric acne rings on the walls near the lamp and the
+ball's shadow gone, the surface comparing with itself, as the Lights section found.
+
+What was tried last, and removed: the main light's shadow as the lower of URP's and one hardware-filtered lookup at the pixel, in the near cascades (`TracedGiMainLightHardShadow` in
+`TracedGiLit.hlsl`). It closed the leak (728 + 81 bright pixels at the wall tops to 0) but it is more work in the lit pixel shader, which the package keeps lean (it is for Quest as
+well), and a 1080p A/B in Room 7 could not show a cost (delta -0.07 ms in about 7 ms with 1 ms of noise: the test was CPU-bound, so it could not rule one out either).
+
+What does, with nothing added to any shader: the soft filter's quality, a setting of the URP asset. The leak is the High filter's wide taps over a grazing occluder, so
+Low (hardware 2 x 2 taps) has none: bright pixels at the wall tops High 717 (728 + 81 in the located run), Medium 238, Low 0; Room 5's wall base 0 either way; the ball's and the
+table's soft shadows look as before at the 4 mm texels of the near cascade. The demo's `URP_Desktop.asset` is set to Low (`m_SoftShadowQuality: 1`, was 3); Low is also fewer taps per
+pixel. `URP_Mobile.asset` has soft shadows off. Anything that uses this package with High soft shadows will show the thin line under a roof slab the sun meets at a few degrees;
+the choice is Low or Medium in the asset, or the lookup above if a scene needs both. Checked: all 167 Acurati tests pass.
+
+### The bright wedge in the west arm's corner: the sun's shadow near plane (2026-12-01)
+
+Reported from the Scene view at (-10.92, 2.26, 0.45), looking at the north-west corner of the west arm (rooms 5 and 6), the sun low at dawn (time 4.5, 7 degrees): a white wedge on the floor
+along the north wall, up to 11 cm wide at the west wall and tapering to nothing 1.5 m east of it (`Room 5 6 Floor`, z 1.86 to 2.00; 2,600 bright pixels), and a dotted line down the corner. It is not
+the texel quantisation of the two earlier lines: it does not change with the filter quality (Low 2,617, High 2,962, hard 2,532) or the shadow resolution (4 x 4096: 2,756), and it moves with the camera
+(absent from 3 m and 5 m east of it, present from the north-west). It depends on the cascades (1 or 2: 0, 3: 1,303, 4: 2,597) and on the first cascade's size (a first split of 0.12 left 9 pixels, 0.16 none).
+
+It is the sun's **Shadow Near Plane**: 0.2 m, which is URP's default, 2,597 bright pixels; 0 m, 7,786; 0.5, 1, 2, 3, 10 and 50 m, 0 (the corner and the same corner from the other side). A directional light's
+shadow map is orthographic and does not reach the sun: each cascade's volume is built around the bounding sphere of its slice of the view, and the near plane is that sphere's edge toward the light moved
+by this offset. A caster outside the sphere on the sun's side, past the offset, is outside the volume, and the caster pass draws nothing for it. At 7 degrees the long north wall is exactly that: its
+east end lies far up the light's direction, and the back faces the pass draws, which are all it has, are missing there. (This is an inference from the measurements above: the exact clipping inside URP was not read.)
+A small first cascade has the more casters outside it, hence the dependence on the cascades.
+
+Fix: `DynamicSky` sets its sun's and moon's Shadow Near Plane to its own `Shadow Near Plane`, default 10 m (`ShadowNearPlane`; applied in `SetLight`): a setting on the lights, nothing in any shader, and it
+costs a little depth precision (the cascade's depth range grows by 10 m). Checked with the project's original cascades (4 x 2048, splits 0.08, 0.16, 0.32): the corner from two sides 0 bright pixels, Room 7's
+top edges 0, Room 5's wall base 0. The earlier change of the demo's cascade splits to 0.16/0.3/0.55 and the shadow map to 4096 is reverted: it only moved the wedge's trigger and brought Room 7's dashed line back
+(a larger first cascade has a larger texel). What the demo's `URP_Desktop.asset` keeps from the line-by-line work is the Low soft shadows (`m_SoftShadowQuality: 1`): with High, Room 7's top edge shows
+the line again even with the near plane fixed (728 + 81 bright pixels). Other lights' near planes: a scene whose own directional light is not driven by a `DynamicSky` has URP's 0.2 and the same wedge
+with a low sun and long walls; raise its Shadow Near Plane. All 167 Acurati tests pass.
+
+### The leak sweep (2026-12-01)
+
+`scripts/LeakSweep.cs` turns "looks fine in three views" into a number. For 7 views (wall bases, ceiling edges, the arm's corner from two sides, three rooms), 7 sun elevations (5 to 75
+degrees) and 9 azimuths it renders the view twice from a camera of its own, with the camera settings of the Scene view (the cascades are fitted to the frustum, and the wedge depends on it), sun
+on and off, GI volume off (the sun's bounce light through a window would read as sun). A pixel on a cube's face that faces the sun, whose ray to the sun is blocked by the exact boxes of the scene's
+cubes, also 1 cm to each side (so a pixel at the soft edge of a shadow is not one), and that receives more than a fifth of what a lit pixel receives per unit of N.L (calibrated at a high sun), is
+a leak pixel. About 20 seconds per sweep.
+
+Same reference (1.93) in all four, each after the pipeline settled: sun Shadow Near Plane 0.2 m with High soft shadows 1,159 leak pixels; 0.2 m with Low 992; 10 m with High 439; 10 m with Low (the
+settings now) 6 to 106 over repeated runs (the noise is about 100 pixels). Without the 1 cm test the same four read 4,688, 2,990, 3,264 and 1,131. In the 10 m, High case it also finds a leak the Scene
+view checks had not: the wall base in Room 5 with the sun low from the east (640 pixels at 5 to 15 degrees, azimuth 90), which Low removes. What it does not cover: only cubes occlude, so a ball's or
+a table's shadow is not checked, nor the lamps' shadows; surfaces facing away from the sun are the geometric gate's; one scene, seven views. The first version of the sweep moved the Scene view's camera,
+which only moves when the Editor repaints (its views repeated), and counted the sun's bounce light as sun (counts of 130,000): both are why it has its own camera and the GI off. It blocks the Editor
+while it runs (the first version, with its ray tests on every pixel, for minutes, and froze the window).
+
+### A moving sun (2026-12-01)
+
+A directional light that moves a little every frame (a sun on a day clock) was reported as moved each time it turned 0.25 degrees: the layer's history was cut and every record traced again from
+nearly nothing, so the sun's light never settled. Three settings of the volume (**Moving sun**) change that; the runtime has the same three as properties.
+
+- **Defer Sun Moves** (`DeferDirectionalMoves`, on in the volume, off in the runtime's default so that the tests of one move are what they were). A move of a directional light is not applied
+  while its layer still has records that want rays: it waits in a mask (`PendingMoves`), the layer keeps the light it has, and once the layer is idle the move is applied, to the light as
+  it is by then (cut, direct light recomputed in that direction, the layer solved from there). Moves that arrive while one waits are one: the last direction counts. Point and spot lights, whose moves
+  are rare and large, are applied at once. The first move of a settled layer is applied at once. The URP sun, the shadows and the sky move every frame as before; only the GI of the sun steps.
+- **Defer Until Quiet** (`DeferUntilQuiet`): what "solved" means. Off (default): every record of the layer has its first rays (`RaysToConverge`, 6,144 by default), which for the 22,000 records of
+  Rooms and the budget of 262,144 rays a frame takes about 500 frames (8 seconds at 60 Hz). On: also every record under the noise ceiling or out of rays (`MAX_RAYS`, 67,584), which for a noisy
+  sun is about a hundred times as long (a minute and a half in Rooms Sky), the sun then moving in steps of that size. The schedule counts, per layer, the records of each kind in `_LayerWanting`, which
+  is read back like the work lists' counts and a few frames late, so a layer must be quiet for 3 answered frames to count as idle.
+- **Move Solve Levels** (`MoveSolveLevels`, 1 to 4, default 4): how many record levels, **coarsest first**, a moved layer solves again: 1 the 2 m records only (380 of Rooms' 22,000 records: the quickest),
+  2 down to 1 m, 3 down to 50 cm, 4 all. (A first version counted from the finest level and kept the coarse records stale; the coarse-first reading, which is what a quick approximate light wants, replaced it.)
+  The Cut kernel cuts only those levels; the finer levels of the layer are not scheduled and are held unpublished for good (`_LimitedLayers`: Schedule counts their records as pending, and the moved layer's flags are
+  cleared when the move is applied), so they fade out over 16 frames and the coarse levels show alone: the layer's light has that resolution, blocky at 1, until the layer starts again or a move is applied with
+  4. Checked in the tests, for 1, 2 and 3: the mean light within 12 % of a fresh start's and the finer levels of the sun's layer faded out (mean fade under 0.05) while the solved ones show (over 0.3). What it does
+  not do: the sun's light is not refined later by itself; a long-lived limited layer stays at its resolution.
+
+Checked: three new Light tests (a settled layer takes its first move at once and solves it; three moves during that solve all wait; the waiting move is applied after it and the light ends within 8 % of
+a fresh start at the final direction, 5 % measured, the history a move keeps; without deferral each move applies at once; the coarsest levels alone show and the finer ones are hidden, for 1, 2 and 3 levels),
+and in Rooms Sky with the sun on a one-minute day (24 hours a minute, far faster than a real one): without deferral the sun layers were converging in every sample; with it the pending moves were applied
+about every third sample (8 seconds) and waited in between. Not measured: the cost (the counters are one more atomic per record that wants rays), and how it looks (no time-lapse of a slow
+sun, with and without, was compared by eye). Not done, "smooth" in the strict sense: the new solve is shown as it arrives, through the noise gate, not cross-faded against the old light.
+A double-buffered layer (the old light kept until the new one is solved, then faded over) is the next step if the stepping shows.
+
+### Light runs on across the seams between coplanar charts (2026-12-01)
+
+Reported in Room 4 (the bench under the window, 13:00): the red bounce on the back wall was a rectangle with hard vertical edges as wide as the window sill piece. The light data was smooth across the wall
+(the 25 cm texels read 170, 187, 203, 217, 238, 281, 369, 506, 604, 634, 573, 543 ... 316 at bench height), and the sill, the head and the wall pieces were all receivers of one material. The step was in the
+filtering: each chart sits in the atlas on its own, and its gutter copied its own edge texels, so the pixels on both sides of a seam held their own chart's flat edge value (238 on the wall piece's side, 281 on the
+sill's), and the bilinear fetch showed the jump. The first line of "Nothing is interpolated across charts or islands" had this as its price.
+
+Now the first gutter pixel past an edge texel copies the texel across the seam when there is one (`SeamFinder` in `TracedGiBuilder`; `Padding`): a texel of another chart whose centre is where the next texel of the grid would be (the
+chart's own step, from the texel behind), on the same plane (normals within 0.98, off the plane by under 0.15 of a texel, within 0.7 of a texel of the expected place), that sees the edge texel just above the surface
+(`NearestSeeEachOther`: not through a wall, not past a corner). A refined chart's gutter is left alone. The runtime does not change: the padding table already named a texel for each gutter pixel, now some of them
+are another chart's, the Pad kernel copies the same number of pixels, and the pixel shader is as it was. The data differs (the same size, 4,057 KB, the padding entries repointed), so the Rooms sample's built data was
+built again and its baked layers baked again (the bake knows the built data it was made on): the two `.tracedgi.bytes` files of the sample (Git LFS).
+
+Checked: three build tests (two floor pieces side by side: 16 or more gutter pixels of the tops copy the other piece's texels beside the seam; a wall on a floor: the top and the sides of the wall do not link to each
+other, while its flush end and the floor's edge, one plane, do; a wall between two floor pieces: nothing links through it), the existing padding test adjusted for the pixels that copy across a seam on purpose, and all 175
+Acurati tests pass. In Rooms Sky at 13:00 from the reporter's pose the red bounce on the back wall is a smooth glow across the wall pieces, no rectangle; the east and west rooms and Room 7 look as before (no light
+seen to cross a wall). Not done: a pair of pieces whose grids are not aligned to the seam is linked to the nearest texel within 0.7 of a texel, up to half a texel off (a weighted two-texel source would cure it, and
+double the table's entries at the seams); seams between pieces on different planes keep their steps; the Pad kernel's cost was not measured (the number of padding pixels is unchanged).
+
+### A chart's grid fills its piece exactly (2026-12-01)
+
+The reporter zoomed into the same wall and still saw a sharp vertical edge where the sill piece meets the wall piece beside it. It was not two planes: the pieces are coplanar. The cause was in the grid. A chart's
+grid was `ceil(extent x density)` texels of 25 cm, so a piece that is not a whole number of texels wide had a last texel only partly covered (the wall piece's last column: 4.56 texels of a 5-texel rect). The
+chart's UV rect ends on a pixel edge, the last texel's centre is inside the rect, and a bilinear fetch at the seam with the next chart reads that last texel alone: the sample never reaches the gutter pixel that
+now holds the neighbour's light (the fix above), because the pixel edge lies inside the partly covered texel.
+
+`SizeChart` now stretches the density to `Width / extent` (and `Height / extent`) once the count is rounded up: the texels of a piece are a little under 25 cm (a 1.1 m piece: 5 texels of 22 cm, not 4.4 of 25 cm in a
+grid of 5), the grid ends exactly at the piece's edge and the seams lie on pixel boundaries. Pieces at the chart size limit keep their density. It is in the builder, so every receiver in every scene gets it, and the
+runtime and the shaders do not change. A texel is the same size or smaller than before, so the record count can only grow by what the stretched density adds in rounding, none in the Rooms sample (16,508 / 4,249 /
+1,185 / 380 records per level).
+
+Checked: the Rooms sample was built and baked again (the two `.tracedgi.bytes` files); in Rooms Sky at 13:00 from the reporter's pose the red channel along a row across the seam reads 0.328 on the wall piece and 0.330
+on the sill, no step. Three test tolerances moved because texel positions moved a little: the contact occlusion seam test's two-sides difference (41.5 against 40, now under 50, where the fault it guards
+against was far larger), and the moved lamp's convergence against a fresh start (3.06 % against 3 %, now 4 %, path-traced noise). The coarsest-levels sun test assumed the sun was the first light layer and
+failed when a disabled scene light took that layer first (`FindObjectsByType` is unordered): it now limits its lights to the sun. All 175 Acurati tests pass, four runs in a row. Not measured: the Pad kernel's cost
+(the padding count is unchanged).

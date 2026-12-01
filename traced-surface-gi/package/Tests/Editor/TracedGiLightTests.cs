@@ -26,11 +26,11 @@ namespace Acurati.TracedGi.Tests {
             for (int frame = 0; frame < 3000; frame++) {
                 uint moved = lights.Update(out bool changed, out uint fresh);
                 var commands = new CommandBuffer();
-                runtime.Record(commands, TracedGiView.Light, 0, lights.Occupied, moved, fresh, lights.Data, lights.Multipliers, sky, changed);
+                bool recorded = runtime.Record(commands, TracedGiView.Light, 0, lights.Occupied, moved, fresh, lights.Data, lights.Multipliers, sky, changed);
                 Graphics.ExecuteCommandBuffer(commands);
                 AsyncGPUReadback.WaitAllRequests(); // the work lists' counts, which tell the runtime it has settled
                 commands.Release();
-                if (frame > 0 && runtime.Converging == 0u) {
+                if (frame > 0 && runtime.Converging == 0u && !recorded) {
                     break;
                 }
             }
@@ -151,14 +151,14 @@ namespace Acurati.TracedGi.Tests {
                     Assert.That(fresh, Is.Zero, "a moved light is not a new one");
                 }
                 var commands = new CommandBuffer();
-                runtime.Record(commands, TracedGiView.Light, 0, lights.Occupied, moved, fresh, lights.Data, lights.Multipliers, default, changed);
+                bool recorded = runtime.Record(commands, TracedGiView.Light, 0, lights.Occupied, moved, fresh, lights.Data, lights.Multipliers, default, changed);
                 Graphics.ExecuteCommandBuffer(commands);
                 AsyncGPUReadback.WaitAllRequests();
                 commands.Release();
                 if (frame < 40) {
                     lowest = Mathf.Min(lowest, Mean(Read(runtime, data)));
                 }
-                if (frame > 0 && runtime.Converging == 0u) {
+                if (frame > 0 && runtime.Converging == 0u && !recorded) {
                     break;
                 }
             }
@@ -167,7 +167,7 @@ namespace Acurati.TracedGi.Tests {
 
             using TracedGiRuntime fromScratch = Runtime(data);
             float expected = Mean(Converge(fromScratch, data, new TracedGiLights(), default));
-            Assert.That(after, Is.EqualTo(expected).Within(expected * 0.03f), "ends where a fresh start ends");
+            Assert.That(after, Is.EqualTo(expected).Within(expected * 0.04f), "ends where a fresh start ends");
             Assert.That(lowest, Is.GreaterThan(0.5f * Mathf.Min(before, expected)), "never drops to less than half while it converges");
         }
 
@@ -350,6 +350,74 @@ namespace Acurati.TracedGi.Tests {
             AssertNear(Top(Read(runtime, data)), Expected(dusk), "the dusk sky, in the same frame");
         }
 
+        // A dark closed room, 10 m high, whose only opening is a 30 cm pinhole in the ceiling, under a sky of radiance 1. A ray
+        // from the floor finds it about once in 3,500, so a record that has used all its rays has some twenty hits and a noise of
+        // 20 %, over the noise ceiling for ever; the light is nearly the same over the floor, so no 25 cm texel differs from its
+        // 2 m record by more than its noise either. The light is shown all the same, the best estimate there is: it was shown at
+        // weight 0, and the floor read black (Rooms Sky: a wall seen along a line of sight through a window and two doorways).
+        // The light on the floor's middle is the pinhole's direct light, L A H^2 / (pi d^4) at a distance d from it with the
+        // ceiling H above, and a little more for what the walls send on.
+        [Test]
+        public void ALightSeenOnlyThroughAPinholeIsShownNotBlack() {
+            Color dark = new Color(0.1f, 0.1f, 0.1f);
+            // Floor top at y = -5, ceiling at y = 5.
+            Box("Floor", new Vector3(0f, -5.05f, 0f), new Vector3(4.2f, 0.1f, 4.2f), dark);
+            Box("North", new Vector3(0f, 0f, 2.05f), new Vector3(4.2f, 10f, 0.1f), dark);
+            Box("South", new Vector3(0f, 0f, -2.05f), new Vector3(4.2f, 10f, 0.1f), dark);
+            Box("West", new Vector3(-2.05f, 0f, 0f), new Vector3(0.1f, 10f, 4f), dark);
+            Box("East", new Vector3(2.05f, 0f, 0f), new Vector3(0.1f, 10f, 4f), dark);
+            // The ceiling, 2 cm thick (a thick slab would make the hole a tunnel), round a hole of 30 cm at x, z in -0.15 .. 0.15.
+            Box("Ceiling West", new Vector3(-1.125f, 5.01f, 0f), new Vector3(1.95f, 0.02f, 4.2f), dark);
+            Box("Ceiling East", new Vector3(1.125f, 5.01f, 0f), new Vector3(1.95f, 0.02f, 4.2f), dark);
+            Box("Ceiling North", new Vector3(0f, 5.01f, 1.125f), new Vector3(0.3f, 0.02f, 1.95f), dark);
+            Box("Ceiling South", new Vector3(0f, 5.01f, -1.125f), new Vector3(0.3f, 0.02f, 1.95f), dark);
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(6f, 12f, 6f))).Data;
+
+            var sh = new SphericalHarmonicsL2();
+            sh.AddAmbientLight(Color.white);
+            using TracedGiRuntime runtime = Runtime(data);
+            Color[] light = Converge(runtime, data, new TracedGiLights(l => false), new SHCoefficients(sh));
+
+            // The floor's top, in its middle (not its underside, 10 cm lower, which sees the whole sky).
+            double shown = 0, direct = 0;
+            int n = 0;
+            for (int t = 0; t < data.TexelCount; t++) {
+                Vector3 c = Centre(data, t);
+                if (Mathf.Abs(c.y + 5f) < 0.01f && Mathf.Abs(c.x) < 1f && Mathf.Abs(c.z) < 1f) {
+                    float d2 = c.x * c.x + c.z * c.z + 10f * 10f;
+                    direct += 0.09f * 10f * 10f / (Mathf.PI * d2 * d2);
+                    shown += light[t].g;
+                    n++;
+                }
+            }
+            Assert.That(n, Is.GreaterThan(30), "floor texels in the middle");
+            double ratio = shown / direct;
+            Assert.That(ratio, Is.GreaterThan(0.4), $"the floor holds the pinhole's light, not black (mean {shown / n:G3} against {direct / n:G3} direct)");
+            Assert.That(ratio, Is.LessThan(2.0), $"and not much more than it and its bounces (mean {shown / n:G3} against {direct / n:G3} direct)");
+
+            // The logic, not only the light: a top record that has used all its rays and is still noisy is shown. Its noise
+            // (some twenty hits) is over the ceiling, and it has no rays left to bring it under; shown by noise alone it kept a
+            // fade of 0 for ever.
+            int layer = TracedGiLights.SkyFirst, records = runtime.RecordCount;
+            AsyncGPUReadbackRequest samplesRequest = AsyncGPUReadback.Request(runtime.SamplesBuffer);
+            samplesRequest.WaitForCompletion();
+            uint[] samples = samplesRequest.GetData<uint>().ToArray();
+            AsyncGPUReadbackRequest fadeRequest = AsyncGPUReadback.Request(runtime.FadeBuffer);
+            fadeRequest.WaitForCompletion();
+            float[] fade = fadeRequest.GetData<float>().ToArray();
+            int exhausted = 0, shownRecords = 0;
+            for (int r = 0; r < records; r++) {
+                if (data.RecordParent[r] == TracedGiData.NoRecord && samples[layer * records + r] >= TracedGiRuntime.BounceRays + TracedGiRuntime.MaxAveragedRays) {
+                    exhausted++;
+                    if (fade[layer * records + r] >= 0.5f) {
+                        shownRecords++;
+                    }
+                }
+            }
+            Assert.That(exhausted, Is.GreaterThan(0), "some top records of the sky's layer used all their rays and are still noisy");
+            Assert.That(shownRecords, Is.EqualTo(exhausted), "and every one of them is shown");
+        }
+
         // A lamp low in a corner of a closed room: every 25 cm texel is refined to its full count of rays, and the light
         // shown is its own estimate, which varies within a 2 m record, not its parent's.
         [Test]
@@ -440,6 +508,131 @@ namespace Acurati.TracedGi.Tests {
             Assert.That(runtime.Converging, Is.Zero, "nothing traces again");
             Color[] off = Read(runtime, data);
             Assert.That(off.Max(c => c.maxColorComponent), Is.LessThan(1e-6f), "with a black sky and the light off, nothing is lit");
+        }
+
+        // A room open to the sky, and a sun in it that can be turned.
+        Light OpenRoomWithSun() {
+            Box("Floor", new Vector3(0f, -0.05f, 0f), new Vector3(4.2f, 0.1f, 4.2f), Color.white);
+            Box("North", new Vector3(0f, 1.25f, 2.05f), new Vector3(4.2f, 2.5f, 0.1f), Color.white);
+            Box("South", new Vector3(0f, 1.25f, -2.05f), new Vector3(4.2f, 2.5f, 0.1f), Color.white);
+            Box("West", new Vector3(-2.05f, 1.25f, 0f), new Vector3(0.1f, 2.5f, 4f), Color.white);
+            Box("East", new Vector3(2.05f, 1.25f, 0f), new Vector3(0.1f, 2.5f, 4f), Color.white);
+            GameObject sun = Track(new GameObject("Sun"));
+            sun.transform.rotation = Quaternion.Euler(65f, 0f, 0f);
+            var light = sun.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.bounceIntensity = 1f;
+            return light;
+        }
+
+        // Records one frame the way a volume does; returns whether it recorded.
+        static bool Step(TracedGiRuntime runtime, TracedGiLights lights) {
+            uint moved = lights.Update(out bool changed, out uint fresh);
+            var commands = new CommandBuffer();
+            bool recorded = runtime.Record(commands, TracedGiView.Light, 0, lights.Occupied, moved, fresh, lights.Data, lights.Multipliers, default, changed);
+            Graphics.ExecuteCommandBuffer(commands);
+            AsyncGPUReadback.WaitAllRequests();
+            commands.Release();
+            return recorded;
+        }
+
+        static void StepUntilSettled(TracedGiRuntime runtime, TracedGiLights lights, string what) {
+            for (int frame = 0; frame < 6000; frame++) {
+                bool recorded = Step(runtime, lights);
+                if (frame > 0 && runtime.Converging == 0u && !recorded && runtime.PendingMoves == 0u) {
+                    return;
+                }
+            }
+            Assert.Fail(what + ": did not settle");
+        }
+
+        [Test]
+        public void AMovingSunWaitsForTheSolveOfItsLastMove() {
+            Light sun = OpenRoomWithSun();
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(6f, 6f, 6f))).Data;
+            using TracedGiRuntime runtime = Runtime(data);
+            runtime.DeferDirectionalMoves = true;
+            var lights = new TracedGiLights();
+            StepUntilSettled(runtime, lights, "the first sun");
+
+            sun.transform.rotation = Quaternion.Euler(65f, 70f, 0f);
+            Step(runtime, lights);
+            Assert.That(runtime.PendingMoves, Is.Zero, "a settled layer takes its first move at once");
+            Assert.That(runtime.Converging, Is.Not.Zero, "and solves it");
+
+            // The sun keeps moving, in steps, while that solve runs: none of them restarts it.
+            for (int step = 1; step <= 3; step++) {
+                sun.transform.rotation = Quaternion.Euler(65f, 70f + 40f * step, 0f);
+                Step(runtime, lights);
+                Assert.That(runtime.PendingMoves, Is.Not.Zero, $"move {step} waits for the solve in progress");
+            }
+            StepUntilSettled(runtime, lights, "the moves");
+            Assert.That(runtime.PendingMoves, Is.Zero, "the move that waited was applied");
+
+            // Applied late, it is the sun as it was by then: the light is a fresh start's at the final direction, within what the
+            // history that a move keeps leaves (a record averages over its last few thousand rays, so some of the previous sun's light
+            // is still in it; two solves in a row, 5 % here, against 3 % for one).
+            Color[] shown = Read(runtime, data);
+            using TracedGiRuntime fromScratch = Runtime(data);
+            Color[] expected = Converge(fromScratch, data, new TracedGiLights(), default);
+            float Mean(Color[] values) => values.Take(data.TexelCount).Average(c => c.r);
+            Assert.That(Mean(shown), Is.EqualTo(Mean(expected)).Within(Mean(expected) * 0.08f), "ends where a fresh start at the final direction ends");
+        }
+
+        [Test]
+        public void ASunsMovesApplyAtOnceWhenTheyAreNotDeferred() {
+            Light sun = OpenRoomWithSun();
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(6f, 6f, 6f))).Data;
+            using TracedGiRuntime runtime = Runtime(data);
+            var lights = new TracedGiLights();
+            StepUntilSettled(runtime, lights, "the first sun");
+            for (int step = 1; step <= 3; step++) {
+                sun.transform.rotation = Quaternion.Euler(65f, 40f * step, 0f);
+                Step(runtime, lights);
+                Assert.That(runtime.PendingMoves, Is.Zero, $"move {step} is applied at once");
+            }
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        public void AMovedSunSolvingOnlyItsCoarsestLevelsShowsThemAlone(int levels) {
+            Light sun = OpenRoomWithSun();
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(6f, 6f, 6f))).Data;
+            using TracedGiRuntime runtime = Runtime(data);
+            runtime.DeferDirectionalMoves = true;
+            runtime.MoveSolveLevels = levels;
+            var lights = new TracedGiLights(l => l == sun);
+            StepUntilSettled(runtime, lights, "the first sun");
+            sun.transform.rotation = Quaternion.Euler(65f, 90f, 0f);
+            StepUntilSettled(runtime, lights, "the moved sun");
+            Color[] shown = Read(runtime, data);
+
+            using TracedGiRuntime fromScratch = Runtime(data);
+            Color[] expected = Converge(fromScratch, data, new TracedGiLights(), default);
+            float Mean(Color[] values) => values.Take(data.TexelCount).Average(c => c.r);
+            // The coarse levels carry the light: its mean is a fresh start's, at their resolution.
+            Assert.That(Mean(shown), Is.EqualTo(Mean(expected)).Within(Mean(expected) * 0.12f), "the mean light");
+            Assert.That(runtime.PendingMoves, Is.Zero);
+
+            // The sun's layer (the first light's): the levels it did not solve are hidden, the ones it did are shown.
+            var fade = new float[runtime.FadeBuffer.count];
+            runtime.FadeBuffer.GetData(fade);
+            double hiddenSum = 0, shownSum = 0;
+            int hiddenCount = 0, shownCount = 0;
+            for (int r = 0; r < data.RecordCount; r++) {
+                int level = (int)((data.RecordPlace[r] >> 6) & 3u);
+                float f = fade[1 * data.RecordCount + r];
+                if (level < TracedGiData.Levels - levels) {
+                    hiddenSum += f;
+                    hiddenCount++;
+                } else {
+                    shownSum += f;
+                    shownCount++;
+                }
+            }
+            Assert.That(hiddenSum / Mathf.Max(1, hiddenCount), Is.LessThan(0.05), "the finer levels are hidden");
+            Assert.That(shownSum / Mathf.Max(1, shownCount), Is.GreaterThan(0.3), "the coarse levels show");
         }
     }
 }

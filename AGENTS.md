@@ -86,6 +86,21 @@ radiosity package, nor they to it.
 - Built data (`*.tracedgi.bytes`) is in Git LFS (`traced-surface-gi/.gitattributes`). After a change to the build,
   rebuild the sample: open `Assets/_SamplesTracedGi/Rooms/Rooms.unity`, press **Build Geometry** on its volume, save the scene.
 
+## Dynamic sky (`sky/`)
+
+A fourth package, `com.acurati.dynamic-sky`, kept apart the same way: nothing in it refers to the other packages nor
+they to it. It meets the GI packages in `RenderSettings.ambientProbe` and in ordinary lights.
+
+- `sky/package/` — `Runtime/` (`DynamicSky` and its parts; `Resources/DynamicSky/` holds the three shaders), `ShaderLibrary/`,
+  `Tests/Editor/`, namespace `Acurati.DynamicSky`. `ShaderLibrary/SkyCommon.hlsl` mirrors `SkyLuts.cs`' `SkyAtlasLayout` and
+  `SkyRandom.cs`' hash; `SkyRender.hlsl`'s cloud shapes mirror `SkyClouds.cs`: change them together.
+- `sky/docs/design.md` — its design, caches, determinism and measurements. Update it with any change.
+- The demo references it as `file:../../sky/package` and lists it under `testables`. Run its tests with
+  `unity command "test run" --mode editor --filter Acurati.DynamicSky --filter-type Assembly`.
+- `project-demo/Assets/RoomsSky/Rooms Sky.unity` is the Traced GI Rooms sample copied (it reuses the sample's built and baked
+  data by GUID) with a Dynamic Sky, auto exposure and a tonemapper added, for light through the windows. It does not follow
+  changes to the Rooms sample's geometry: copy the scene again then.
+
 ## Namespaces & style
 
 - Use namespace `Acurati.SimpleGi` for runtime code, `Acurati.SimpleGi.Editor` for editor
@@ -101,3 +116,19 @@ radiosity package, nor they to it.
 Conventional commits drive the release: `feat:` bumps the minor version, `fix:` the patch version,
 anything else neither; `change:` is listed under "Changed". The changelog is generated from these
 messages, so write them for a reader of the release notes.
+
+## Performance checks
+
+After every new feature or large change to a package's runtime, measure its per-stage GPU cost and add a row to the package's
+performance log (`traced-surface-gi/docs/design.md`, Performance log), against the commit before it. GPU timings on the dev laptop
+drift up to 2x within a session: compare versions interleaved in one session (stash the change, measure, restore).
+
+## Shadow leak sweep
+
+`scripts/LeakSweep.cs` measures the sun's shadow leaks in the Rooms Sky scene: after any change to shadows (the caster pass, a light's
+or the sky's shadow settings, the URP asset's cascades, resolution or soft shadow quality) run it and compare the total, in the open Editor:
+`unity command "script run" --file C:/path/to/scripts/LeakSweep.cs --entry LeakSweep.RunWithReference --args "[1.93]" --timeout 900`
+(`Run` calibrates its own reference and prints it; give the same reference to compare two settings; `RunOne` takes a view, an elevation
+and an azimuth). Tick the Editor (`set_auto_tick`) and let it settle for a few seconds after changing the pipeline asset, and expect about
++-100 pixels of noise in the total. It takes about 20 seconds and blocks the Editor meanwhile. How it works: its header and docs/design.md,
+The bright line along a wall's base.

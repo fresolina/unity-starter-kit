@@ -67,6 +67,6 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
    clips to white. The sky's light is the ambient probe, so a physically bright skybox gives physically bright sky
    light.
 
-The **Rooms** sample is two rooms on one floor slab, with a wall and a doorway between them, and some furniture. The
+The **Rooms** sample is an L-shaped house of six rooms, and Room 7 on one floor slab, with doorways between them and some furniture, for lighting from the inside and from the sun: the west room, Room 5 and the far-west Room 6 have a lamp and no window (inside light only), Rooms 3 and 4 a window and no lamp (sun only). Room 7 is a closed room with a 20 cm hole in its roof and no lamp, lit only through it. Each room has a number drawn in the Scene view (`RoomLabel`). The
 **Cabin** sample is the precomputed radiosity package's cabin, the same meshes, lights and camera, lit by traced
 surface GI instead, to compare the two. Both samples' lights are Mixed and baked.

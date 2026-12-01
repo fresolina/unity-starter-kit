@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "com.acurati.dynamic-sky": "file:../../sky/package",
     "com.acurati.precomputed-radiosity": "file:../../radiosity/package",
     "com.acurati.simple-gi": "file:../../package",
     "com.acurati.traced-surface-gi": "file:../../traced-surface-gi/package",
@@ -14,6 +15,7 @@
     "com.unity.modules.spritemask": "1.0.0"
   },
   "testables": [
+    "com.acurati.dynamic-sky",
     "com.acurati.precomputed-radiosity",
     "com.acurati.simple-gi",
     "com.acurati.traced-surface-gi"

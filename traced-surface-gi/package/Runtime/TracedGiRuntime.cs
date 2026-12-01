@@ -107,8 +107,52 @@ namespace Acurati.TracedGi {
         int _outgoingNewest;
         readonly uint[] _lastMove = new uint[Layers];
         static readonly uint[] s_zeros = new uint[TracedGiData.Levels];
+        // Cells are scheduled nearest the camera first, and a level of a layer is shown per cell once solved
+        // (TracedGiUpdate.compute, CELL_SLOTS). Cell slot 32 holds the records in no cell, and cells past 31 share slot 31.
+        const int CellSlots = 33;
+        const int NoCellSlot = CellSlots - 1;
+        static readonly uint[] s_zeroCells = new uint[CellSlots];
+        static readonly uint[] s_zeroLayers = new uint[2 * TracedGiLights.Layers];
+        readonly GraphicsBuffer _layerWanting;
+        readonly uint[] _zeroPending = new uint[Layers * TracedGiData.Levels * CellSlots];
+        readonly uint[] _cellRanks = new uint[CellSlots];
+        readonly float[] _cellDistances = new float[CellSlots];
+        // Per record its cell slot, per cell slot its rank by distance from the camera (0 nearest), the records each cell
+        // needed (written by this frame's schedule, read by the next one's, in turn), and per layer, level and cell slot the
+        // records still without their rays.
+        readonly GraphicsBuffer _recordCell, _cellRank, _levelPending, _levelPublished;
+        readonly int _publishKernel;
+        readonly GraphicsBuffer[] _cellNeeded = new GraphicsBuffer[2];
+        int _cellNeededWrite;
+        /// <summary>The camera's position, to solve the cells nearest it first; null when there is none, and the cells take
+        /// the budget alike.</summary>
+        public Vector3? CameraPosition { get; set; }
+
+        // Each cell's rank: how many cells are nearer the camera than it (a camera inside a cell's box is at distance 0).
+        void RankCells() {
+            Array.Clear(_cellRanks, 0, CellSlots);
+            if (CameraPosition is Vector3 camera && CellCount > 1) {
+                int slots = Mathf.Min(CellCount, NoCellSlot);
+                for (int c = 0; c < slots; c++) {
+                    Vector3 min = _cellData.CellBoxes[c * 2], max = _cellData.CellBoxes[c * 2 + 1];
+                    Vector3 outside = Vector3.Max(Vector3.Max(min - camera, camera - max), Vector3.zero);
+                    _cellDistances[c] = outside.sqrMagnitude;
+                }
+                for (int c = 0; c < slots; c++) {
+                    for (int other = 0; other < slots; other++) {
+                        if (_cellDistances[other] < _cellDistances[c]) {
+                            _cellRanks[c]++;
+                        }
+                    }
+                }
+            }
+            _cellRank.SetData(_cellRanks);
+        }
         uint _lastChange;
         uint _occupied;
+        // The baked layers, loaded and not moved since (see Record).
+        uint _frozen;
+        readonly uint[] _publishedOnes = Enumerable.Repeat(1u, TracedGiData.Levels * CellSlots).ToArray();
         bool _settled;
         // Every layer's multiplier this frame: the lights' as given, the sky's from its SH (SkyMultipliers).
         readonly Vector4[] _multipliers = new Vector4[Layers];
@@ -189,6 +233,10 @@ namespace Acurati.TracedGi {
         internal GraphicsBuffer OutgoingBuffer => _outgoingBuffers[_outgoingNewest];
         /// <summary>Per layer and record, rays accumulated; for tests.</summary>
         internal GraphicsBuffer SamplesBuffer => _samples;
+        /// <summary>Per layer and record, how much of its own estimate is shown over its parent's; for tests.</summary>
+        internal GraphicsBuffer FadeBuffer => _fade;
+        internal GraphicsBuffer LevelPendingBuffer => _levelPending;
+        internal GraphicsBuffer LevelPublishedBuffer => _levelPublished;
         /// <summary>Per layer and probe, three float4 of SH; for tests.</summary>
         internal GraphicsBuffer ProbeSHBuffer => _probeSH;
 
@@ -225,10 +273,14 @@ namespace Acurati.TracedGi {
                 var samples = new uint[Mathf.Max(RecordCount, ProbeCount)];
                 Array.Fill(samples, (uint)RaysToConverge);
                 var shown = new float[RecordCount];
-                Array.Fill(shown, 1f);
+                // Not yet set (-1): the first Fade takes the weight a record should have at once, so a baked layer does not show every
+                // record in full and then ease the hidden ones out over FadeFrames, as patches.
+                Array.Fill(shown, -1f);
                 commands.SetBufferData(_incoming, incoming, 0, layer * RecordCount, RecordCount);
                 commands.SetBufferData(_samples, samples, 0, layer * RecordCount, RecordCount);
                 commands.SetBufferData(_fade, shown, 0, layer * RecordCount, RecordCount);
+                // Every level of a baked layer is solved: published, with no schedule to say so (a frozen layer is not scheduled).
+                commands.SetBufferData(_levelPublished, _publishedOnes, 0, layer * TracedGiData.Levels * CellSlots, TracedGiData.Levels * CellSlots);
                 commands.SetBufferData(_direct, baked.Direct, 0, layer * TexelCount, TexelCount);
                 if (ProbeCount > 0) {
                     commands.SetBufferData(_probeSH, baked.ProbeSH, 0, layer * ProbeCount * 3, ProbeCount * 3);
@@ -292,6 +344,7 @@ namespace Acurati.TracedGi {
             _cutKernel = compute.FindKernel("Cut");
             _regatherKernel = compute.FindKernel("Regather");
             _fadeKernel = compute.FindKernel("Fade");
+            _publishKernel = compute.FindKernel("Publish");
             _probeTraceKernel = compute.FindKernel("ProbeTrace");
             _readersKernel = compute.FindKernel("Readers");
             TexelCount = data.TexelCount;
@@ -336,6 +389,20 @@ namespace Acurati.TracedGi {
             _recordMembers = Buffer(4, flat.ToArray());
             _texelCells = Buffer(4, data.TexelCells);
             _recordNeighbours = Buffer(4, Array.ConvertAll(data.RecordNeighbours, n => (uint)n));
+            // A record's cell: its first texel's (a coarse record's texels share a room but for those at a wall).
+            var recordCell = new uint[Mathf.Max(1, data.RecordCount)];
+            for (int r = 0; r < data.RecordCount; r++) {
+                int cell = ranges[r].y > 0 && CellCount > 0 ? data.TexelCell[flat[ranges[r].x]] : -1;
+                recordCell[r] = cell < 0 ? (uint)NoCellSlot : (uint)Mathf.Min(cell, NoCellSlot - 1);
+            }
+            _recordCell = Buffer(4, recordCell);
+            _cellRank = Empty(CellSlots, 4);
+            _cellNeeded[0] = Empty(CellSlots, 4);
+            _cellNeeded[1] = Empty(CellSlots, 4);
+            _layerWanting = Empty(2 * Layers, 4);
+            _levelPending = Empty(Layers * TracedGiData.Levels * CellSlots, 4);
+            _levelPublished = Empty(Layers * TracedGiData.Levels * CellSlots, 4);
+            _levelPublished.SetData(_zeroPending);
             _lists = Empty(TracedGiData.Levels * Mathf.Max(1, RecordCount), 4);
             _listCounts = Empty(TracedGiData.Levels, 4);
             _arguments = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments | GraphicsBuffer.Target.Structured, TracedGiData.Levels * 3, 4);
@@ -542,6 +609,80 @@ namespace Acurati.TracedGi {
         }
 
         /// <summary>
+        /// Whether a directional light's move (a sun that moves a little every frame) waits for its layer to finish solving the
+        /// light's last one, instead of cutting the layer's history at once: the layer keeps its solved light, and the move that
+        /// is waiting is applied, to the light as it is by then, when no record of the layer wants rays (docs/design.md, A moving
+        /// sun). Other lights, whose moves are rare and large, are always applied at once.
+        /// </summary>
+        public bool DeferDirectionalMoves { get; set; }
+
+        /// <summary>
+        /// What "solved" means for the move that waits: off, every record of the layer has its rays (the light's first solve, a few
+        /// seconds); on, every record is also under the noise ceiling or out of rays, which for a noisy sun takes about a hundred times as
+        /// long. The records go on getting rays for their noise either way: a move that is applied cuts them anyway.
+        /// </summary>
+        public bool DeferUntilQuiet { get; set; }
+
+        /// <summary>
+        /// How many levels, coarsest first (1 the 2 m records only, the quickest; 4 all of them: the default), a layer whose move is applied
+        /// solves again. The finer levels of such a layer are not solved and not shown: its light has that resolution, until it starts
+        /// again or a move is applied with all four.
+        /// </summary>
+        public int MoveSolveLevels { get; set; } = TracedGiData.Levels;
+
+        /// <summary>The layers whose light moved and whose solve of the move before has not finished (bit per layer).</summary>
+        public uint PendingMoves => _pendingMoves;
+
+        // Frames a layer must have wanted nothing, as the readbacks of the schedule answer, to be idle: the readbacks come back a few
+        // frames late, and the frame a move is applied counts as wanting.
+        const uint IdleFrames = 3;
+        uint _pendingMoves;
+        uint _limitedLayers;
+        uint _answeredFrame;
+        readonly uint[] _wantedAt = new uint[Layers];
+
+        // The moves to apply this frame: all of them with deferral off; with it on, a directional light's wait in _pendingMoves until
+        // its layer is idle, which a settled volume's layers all are.
+        uint DeferMoves(uint moved, uint fresh, Vector4[] lights, uint frame) {
+            _pendingMoves &= ~fresh;
+            for (int layer = 0; layer < Layers; layer++) {
+                if ((fresh & (1u << layer)) != 0u) {
+                    _wantedAt[layer] = frame;
+                }
+            }
+            if (DeferDirectionalMoves) {
+                uint directional = 0u;
+                for (int layer = 1; layer < TracedGiLights.LightLayers; layer++) {
+                    int i = (layer - 1) * TracedGiLights.VectorsPerLight;
+                    if (i < lights.Length && lights[i].w == 0f) {
+                        directional |= 1u << layer;
+                    }
+                }
+                _pendingMoves |= moved & directional;
+                moved &= ~directional;
+                uint idle = 0u;
+                for (int layer = 1; layer < TracedGiLights.LightLayers; layer++) {
+                    if (_settled || (_answeredFrame >= _wantedAt[layer] && _answeredFrame - _wantedAt[layer] >= IdleFrames)) {
+                        idle |= 1u << layer;
+                    }
+                }
+                uint apply = _pendingMoves & idle;
+                _pendingMoves &= ~apply;
+                moved |= apply;
+            } else {
+                _pendingMoves = 0u;
+            }
+            for (int layer = 0; layer < Layers; layer++) {
+                if ((moved & (1u << layer)) != 0u) {
+                    _wantedAt[layer] = frame;
+                }
+            }
+            // A layer moved with fewer than all levels is limited from now on; one moved with all of them, or started again, is not.
+            _limitedLayers = MoveSolveLevels < TracedGiData.Levels ? (_limitedLayers | moved) & ~fresh : _limitedLayers & ~moved & ~fresh;
+            return moved;
+        }
+
+        /// <summary>
         /// Records a frame: clears the layers in <paramref name="moved"/> and computes their lights' direct light; while
         /// any record of a layer in <paramref name="occupied"/> still needs rays, schedules them on the GPU and traces the
         /// frame's budget of them, coarsest first; and composes when anything changed or <paramref name="composeNeeded"/>.
@@ -576,9 +717,19 @@ namespace Acurati.TracedGi {
             }
             moved &= ~fresh;
             uint frame = _frame++;
+            moved = DeferMoves(moved, fresh, lights, frame);
             if (moved != 0u || fresh != 0u || (occupied & ~_occupied) != 0u) {
                 _lastChange = frame;
                 _settled = false;
+            }
+            // A baked layer is frozen: it is neither scheduled nor given rays. A ray serves every layer, so while any other layer wanted
+            // a record (the sun, say), the baked layers' copies of it took new rays too, their noise estimates jumped from the baked
+            // zero spread, and their levels faded in and out as patches. A moved or restarted layer thaws.
+            _frozen &= ~(moved | fresh);
+            foreach (int layer in _bakedPending.Keys) {
+                if ((fresh & (1u << layer)) != 0u) {
+                    _frozen |= 1u << layer;
+                }
             }
             uint regather = 0u;
             for (int layer = 0; layer < Layers; layer++) {
@@ -592,7 +743,10 @@ namespace Acurati.TracedGi {
                 }
             }
             _occupied = occupied;
-            uint trace = _settled ? 0u : occupied;
+            if ((occupied & ~_frozen) == 0u) {
+                _settled = true; // nothing but baked layers: nothing to solve
+            }
+            uint trace = _settled ? 0u : occupied & ~_frozen;
             Frame = frame;
             regather &= occupied;
             Converging = trace;
@@ -616,6 +770,16 @@ namespace Acurati.TracedGi {
             commands.SetComputeIntParam(_compute, Ids.Level, Mathf.Clamp(level, 0, TracedGiData.Levels - 1));
             commands.SetComputeIntParam(_compute, Ids.ClearLayers, (int)fresh);
             commands.SetComputeIntParam(_compute, Ids.CutLayers, (int)moved);
+            commands.SetComputeIntParam(_compute, Ids.MoveSolveLevels, Mathf.Clamp(MoveSolveLevels, 1, TracedGiData.Levels));
+            commands.SetComputeIntParam(_compute, Ids.LimitedLayers, (int)_limitedLayers);
+            // The levels a limited layer does not solve were published: they are not any more, and fade out.
+            for (int layer = 0; layer < Layers; layer++) {
+                if ((moved & _limitedLayers & (1u << layer)) != 0u) {
+                    for (int l = 0; l < TracedGiData.Levels - Mathf.Clamp(MoveSolveLevels, 1, TracedGiData.Levels); l++) {
+                        commands.SetBufferData(_levelPublished, _zeroPending, 0, (layer * TracedGiData.Levels + l) * CellSlots, CellSlots);
+                    }
+                }
+            }
             commands.SetComputeIntParam(_compute, Ids.RegatherLayers, (int)regather);
             // A baked layer loaded this frame brings its direct light.
             uint baking = 0u;
@@ -645,11 +809,18 @@ namespace Acurati.TracedGi {
                 commands.SetComputeIntParam(_compute, Ids.ProbeCount, ProbeCount);
                 TracedGiProfiling.Clear.Begin(commands);
                 commands.DispatchCompute(_compute, _clearKernel, CeilDiv(Mathf.Max(1, Mathf.Max(RecordCount, TexelCount)), GroupSize), 1, 1);
+                // A layer that starts again publishes its levels again as each has solved.
+                for (int layer = 0; layer < Layers; layer++) {
+                    if ((fresh & (1u << layer)) != 0u) {
+                        commands.SetBufferData(_levelPublished, _zeroPending, 0, layer * TracedGiData.Levels * CellSlots, TracedGiData.Levels * CellSlots);
+                    }
+                }
                 UploadBaked(commands, fresh);
                 TracedGiProfiling.Clear.End(commands);
             }
             if (moved != 0u) {
                 commands.SetComputeBufferParam(_compute, _cutKernel, Ids.Samples, _samples);
+                commands.SetComputeBufferParam(_compute, _cutKernel, Ids.RecordPlace, _recordPlace);
                 commands.SetComputeBufferParam(_compute, _cutKernel, Ids.ProbeSamples, _probeSamples);
                 commands.SetComputeIntParam(_compute, Ids.ProbeCount, ProbeCount);
                 TracedGiProfiling.Cut.Begin(commands);
@@ -683,6 +854,19 @@ namespace Acurati.TracedGi {
             if (trace != 0u && RecordCount > 0) {
                 TracedGiProfiling.Schedule.Begin(commands);
                 commands.SetBufferData(_listCounts, s_zeros);
+                // The cells nearest the camera have the budget first; this frame's needs are counted for the next.
+                RankCells();
+                GraphicsBuffer neededWrite = _cellNeeded[_cellNeededWrite], neededPrev = _cellNeeded[_cellNeededWrite ^ 1];
+                _cellNeededWrite ^= 1;
+                commands.SetBufferData(neededWrite, s_zeroCells);
+                commands.SetBufferData(_levelPending, _zeroPending);
+                commands.SetBufferData(_layerWanting, s_zeroLayers);
+                commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.LayerWanting, _layerWanting);
+                commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.RecordCell, _recordCell);
+                commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.CellRank, _cellRank);
+                commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.CellNeededPrev, neededPrev);
+                commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.CellNeeded, neededWrite);
+                commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.LevelPending, _levelPending);
                 commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.RecordPlace, _recordPlace);
                 commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.RecordParent, _recordParent);
                 commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.Samples, _samples);
@@ -693,9 +877,30 @@ namespace Acurati.TracedGi {
                 commands.SetComputeBufferParam(_compute, _argsKernel, Ids.ListCounts, _listCounts);
                 commands.SetComputeBufferParam(_compute, _argsKernel, Ids.Arguments, _arguments);
                 commands.DispatchCompute(_compute, _argsKernel, 1, 1, 1);
+                // The levels whose records all have their rays are published, and stay so.
+                commands.SetComputeBufferParam(_compute, _publishKernel, Ids.LevelPending, _levelPending);
+                commands.SetComputeBufferParam(_compute, _publishKernel, Ids.LevelPublished, _levelPublished);
+                commands.DispatchCompute(_compute, _publishKernel, CeilDiv(Layers * TracedGiData.Levels * CellSlots, GroupSize), 1, 1);
                 TracedGiProfiling.Schedule.End(commands);
                 // Settled once a frame after the last change scheduled nothing.
                 uint asked = frame;
+                // Which layers still wanted rays, for the moves that wait (DeferDirectionalMoves).
+                commands.RequestAsyncReadback(_layerWanting, request => {
+                    if (request.hasError) {
+                        return;
+                    }
+                    var wanting = request.GetData<uint>();
+                    for (int layer = 0; layer < Layers; layer++) {
+                        // Every record having its rays, or also being quiet (or out of rays): see DeferUntilQuiet.
+                        uint count = DeferUntilQuiet ? wanting[layer] : wanting[Layers + layer];
+                        if (count != 0u && asked > _wantedAt[layer]) {
+                            _wantedAt[layer] = asked;
+                        }
+                    }
+                    if (asked > _answeredFrame) {
+                        _answeredFrame = asked;
+                    }
+                });
                 commands.RequestAsyncReadback(_listCounts, request => {
                     if (request.hasError) {
                         return;
@@ -773,6 +978,11 @@ namespace Acurati.TracedGi {
             commands.SetComputeBufferParam(_compute, _fadeKernel, Ids.SamplesRead, _samples);
             commands.SetComputeBufferParam(_compute, _fadeKernel, Ids.IncomingRead, _incoming);
             commands.SetComputeBufferParam(_compute, _fadeKernel, Ids.RecordParent, _recordParent);
+            commands.SetComputeBufferParam(_compute, _fadeKernel, Ids.RecordRanges, _recordRanges);
+            commands.SetComputeBufferParam(_compute, _fadeKernel, Ids.RecordMembers, _recordMembers);
+            commands.SetComputeBufferParam(_compute, _fadeKernel, Ids.RecordPlace, _recordPlace);
+            commands.SetComputeBufferParam(_compute, _fadeKernel, Ids.RecordCell, _recordCell);
+            commands.SetComputeBufferParam(_compute, _fadeKernel, Ids.LevelPublishedRead, _levelPublished);
             TracedGiProfiling.Fade.Begin(commands);
             commands.DispatchCompute(_compute, _fadeKernel, CeilDiv(Mathf.Max(1, RecordCount), GroupSize), 1, 1);
             TracedGiProfiling.Fade.End(commands);
@@ -881,6 +1091,16 @@ namespace Acurati.TracedGi {
             public static readonly int Lists = Shader.PropertyToID("_Lists");
             public static readonly int ListsRead = Shader.PropertyToID("_ListsRead");
             public static readonly int ListCounts = Shader.PropertyToID("_ListCounts");
+            public static readonly int RecordCell = Shader.PropertyToID("_RecordCell");
+            public static readonly int LayerWanting = Shader.PropertyToID("_LayerWanting");
+            public static readonly int MoveSolveLevels = Shader.PropertyToID("_MoveSolveLevels");
+            public static readonly int LimitedLayers = Shader.PropertyToID("_LimitedLayers");
+            public static readonly int CellRank = Shader.PropertyToID("_CellRank");
+            public static readonly int CellNeededPrev = Shader.PropertyToID("_CellNeededPrev");
+            public static readonly int CellNeeded = Shader.PropertyToID("_CellNeeded");
+            public static readonly int LevelPending = Shader.PropertyToID("_LevelPending");
+            public static readonly int LevelPublished = Shader.PropertyToID("_LevelPublished");
+            public static readonly int LevelPublishedRead = Shader.PropertyToID("_LevelPublishedRead");
             public static readonly int Arguments = Shader.PropertyToID("_Arguments");
             public static readonly int ListOffset = Shader.PropertyToID("_ListOffset");
             public static readonly int Budget = Shader.PropertyToID("_Budget");

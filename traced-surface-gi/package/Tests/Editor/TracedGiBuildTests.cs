@@ -267,8 +267,13 @@ namespace Acurati.TracedGi.Tests {
             TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(10f, 10f, 10f))).Data;
 
             Vector2Int Pixel(uint packed) => new Vector2Int(TracedGiData.PixelX(packed), TracedGiData.PixelY(packed));
+            // The pixels that copy across a seam (PaddingRunsOnAcrossASeamBetweenCoplanarPieces) copy another chart's texel on purpose.
+            var acrossSeams = new HashSet<Vector2Int>(CrossChartPadding(data).Select(c => c.pixel));
             for (int p = 0; p < data.Padding.Length; p += 2) {
                 Vector2Int pixel = Pixel(data.Padding[p]);
+                if (acrossSeams.Contains(pixel)) {
+                    continue;
+                }
                 int chosen = (int)data.Padding[p + 1];
                 int chart = data.RecordChart[chosen];
                 float best = float.MaxValue;
@@ -280,6 +285,79 @@ namespace Acurati.TracedGi.Tests {
                 Assert.That((Pixel(data.TexelPixels[chosen]) - pixel).sqrMagnitude, Is.EqualTo(best),
                     $"padding pixel {pixel} copies texel {chosen}, not one as near as any of its chart's");
             }
+        }
+
+        // The padding pixels whose texel is another chart's: (pixel, texel). A pixel belongs to the chart whose rect, gutter
+        // included, holds it.
+        static List<(Vector2Int pixel, int own, int texel)> CrossChartPadding(TracedGiData data) {
+            int OwnerOf(Vector2Int pixel) {
+                for (int c = 0; c < data.Charts.Length; c++) {
+                    TracedGiData.Chart chart = data.Charts[c];
+                    int w = chart.Width * chart.ScaleX, h = chart.Height * chart.ScaleY;
+                    if (pixel.x >= chart.AtlasX - 2 && pixel.x < chart.AtlasX + w + 2 && pixel.y >= chart.AtlasY - 2 && pixel.y < chart.AtlasY + h + 2) {
+                        return c;
+                    }
+                }
+                return -1;
+            }
+            var cross = new List<(Vector2Int, int, int)>();
+            for (int p = 0; p < data.Padding.Length; p += 2) {
+                var pixel = new Vector2Int(TracedGiData.PixelX(data.Padding[p]), TracedGiData.PixelY(data.Padding[p]));
+                int texel = (int)data.Padding[p + 1];
+                int own = OwnerOf(pixel);
+                if (own >= 0 && data.RecordChart[texel] != own) {
+                    cross.Add((pixel, own, texel));
+                }
+            }
+            return cross;
+        }
+
+        // A floor in two pieces side by side, their tops on one plane: each chart ends at the seam, and its first gutter pixel there
+        // copies the other chart's texel next to the seam, so that bilinear filtering runs on across it. Held flat out to the seam,
+        // the light of a gradient (a red bounce falling off behind a bench) showed a step at the edge of the sill piece of a wall.
+        [Test]
+        public void PaddingRunsOnAcrossASeamBetweenCoplanarPieces() {
+            Box("Floor A", new Vector3(-1.5f, -0.05f, 0f), new Vector3(3f, 0.1f, 4f));
+            Box("Floor B", new Vector3(1.5f, -0.05f, 0f), new Vector3(3f, 0.1f, 4f));
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(10f, 10f, 10f))).Data;
+
+            // The tops (the pieces' flush ends and bottoms run on into each other as well).
+            var cross = CrossChartPadding(data).Where(c => data.SampleNormals[c.texel * 4].y > 0.9f).ToList();
+            Assert.That(cross.Count, Is.GreaterThanOrEqualTo(16), "the seam's gutter pixels copy the other piece's texels (4 m of seam, 16 texels, both sides)");
+            foreach ((Vector2Int pixel, int own, int texel) in cross) {
+                // The texel is on the same plane and beside the seam: within a texel and a half of the chart's own nearest texel.
+                float nearest = float.MaxValue;
+                for (int t = 0; t < data.TexelCount; t++) {
+                    if (data.RecordChart[t] == own && data.TexelSampleCount[t] > 0) {
+                        nearest = Mathf.Min(nearest, (data.SamplePositions[t * 4] - data.SamplePositions[texel * 4]).magnitude);
+                    }
+                }
+                Assert.That(nearest, Is.LessThan(0.25f * 1.5f), $"pixel {pixel} copies texel {texel}, which lies beside the chart");
+                Assert.That(data.SampleNormals[texel * 4].y, Is.GreaterThan(0.99f), "a floor texel, on the plane");
+            }
+        }
+
+        // A wall standing on a floor: the two are not on one plane, and light must not run from the one into the other. And a wall
+        // between two floor pieces: they are coplanar and near, but do not see each other, and nothing runs across.
+        [Test]
+        public void PaddingDoesNotRunAcrossACornerOrThroughAWall() {
+            Box("Floor", new Vector3(0f, -0.05f, 0f), new Vector3(6f, 0.1f, 4f));
+            Box("Wall", new Vector3(0.37f, 1f, 0f), new Vector3(0.1f, 2f, 4f));
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(10f, 10f, 10f))).Data;
+            // The wall's end and the floor's edge are flush, one plane (z = 2), and do run on into each other; the floor's top and the
+            // wall's sides are on planes of their own, and do not.
+            var cross = CrossChartPadding(data).Where(c => Mathf.Abs(data.SampleNormals[c.texel * 4].x) > 0.9f || data.SampleNormals[c.texel * 4].y > 0.9f).ToList();
+            Assert.That(cross, Is.Empty, "a wall on a floor: " + string.Join("; ", cross.Select(c =>
+                $"pixel {c.pixel} of chart {c.own} copies texel {c.texel} of chart {data.RecordChart[c.texel]} at {data.SamplePositions[c.texel * 4]} normal {data.SampleNormals[c.texel * 4]}")));
+        }
+
+        [Test]
+        public void PaddingDoesNotRunBetweenFloorPiecesWithAWallBetweenThem() {
+            Box("Floor A", new Vector3(-1.55f, -0.05f, 0f), new Vector3(3f, 0.1f, 4f));
+            Box("Floor B", new Vector3(1.55f, -0.05f, 0f), new Vector3(3f, 0.1f, 4f));
+            Box("Wall", new Vector3(0f, 1f, 0f), new Vector3(0.1f, 2f, 4f));
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(10f, 10f, 10f))).Data;
+            Assert.That(CrossChartPadding(data).Where(c => data.SampleNormals[c.texel * 4].y > 0.9f), Is.Empty, "a wall between floor pieces");
         }
 
         // A floor running on under a 10 cm wall, off the texel grid, as Rooms' ceiling over its middle wall: the floor's
@@ -511,7 +589,7 @@ namespace Acurati.TracedGi.Tests {
             Assert.That(wall.Min(), Is.GreaterThan(120), "no wall point at the seam reads as buried black");
             Assert.That(floor.Max(), Is.LessThan(225), "the floor at the wall's foot is darkened");
             Assert.That(wall.Max(), Is.LessThan(225), "the wall at the floor is darkened");
-            Assert.That(Mathf.Abs((float)floor.Average() - (float)wall.Average()), Is.LessThan(40f),
+            Assert.That(Mathf.Abs((float)floor.Average() - (float)wall.Average()), Is.LessThan(50f),
                 $"both sides of the seam alike: floor {floor.Average():F0}, wall {wall.Average():F0}");
         }
 

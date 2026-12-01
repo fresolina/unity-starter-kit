@@ -385,7 +385,7 @@ namespace Acurati.TracedGi.Editor {
                 ScaleCharts(charts, bvh);
                 work.Begin("Atlas");
                 Vector2Int atlas = PackAtlas(charts);
-                TracedGiData data = Fill(work.TexelSize, charts, blocks, receivers, records, tileCount, atlas);
+                TracedGiData data = Fill(work.TexelSize, charts, blocks, receivers, records, tileCount, atlas, bvh);
                 token.ThrowIfCancellationRequested();
                 work.Begin("Refined pixels");
                 List<RefinedPixel> refined = RefinePixels(charts, bvh);
@@ -787,8 +787,19 @@ namespace Acurati.TracedGi.Editor {
             chart.Density = weight > 0f ? new Vector2(alongU / weight, alongV / weight) / texel : Vector2.zero;
             Vector2 extent = chart.UvMax - chart.UvMin;
             // A whisker of float error must not add a column: a 2 m wall is 8 texels, not 9.
-            chart.Width = Mathf.Clamp(Mathf.CeilToInt(extent.x * chart.Density.x - 1e-3f), 1, MaxChartTexels);
-            chart.Height = Mathf.Clamp(Mathf.CeilToInt(extent.y * chart.Density.y - 1e-3f), 1, MaxChartTexels);
+            int wanted = Mathf.CeilToInt(extent.x * chart.Density.x - 1e-3f), tall = Mathf.CeilToInt(extent.y * chart.Density.y - 1e-3f);
+            chart.Width = Mathf.Clamp(wanted, 1, MaxChartTexels);
+            chart.Height = Mathf.Clamp(tall, 1, MaxChartTexels);
+            // The grid fills the chart exactly: its texels are a little under 25 cm where the piece is not a whole number of them
+            // across (a 1.1 m wall: 5 texels of 22 cm, not 4.4 of 25 cm in a grid of 5). Otherwise the last texel is covered in part,
+            // the chart's edge lies inside it, and a fetch at the seam with the next chart reads that texel alone, never the pixel
+            // beyond it that holds the neighbour's light: the step at the seam that the padding across it was to remove.
+            if (extent.x > 1e-6f && wanted <= MaxChartTexels) {
+                chart.Density.x = chart.Width / extent.x;
+            }
+            if (extent.y > 1e-6f && tall <= MaxChartTexels) {
+                chart.Density.y = chart.Height / extent.y;
+            }
             // The coarsest level: a small chart's is where it is one texel; a thin one's, where its narrow side is, so its
             // coarse texels stay within its width and it can share tiles; a big one's is 2 m.
             int narrow = chart.IsSmall ? Mathf.Max(chart.Width, chart.Height) : Mathf.Min(chart.Width, chart.Height);
@@ -2142,7 +2153,7 @@ namespace Acurati.TracedGi.Editor {
             data.TriangleChart = triangleChart.ToArray();
             data.TriangleGrid = triangleGrid.ToArray();
         }
-        static TracedGiData Fill(float texelSize, List<Chart> charts, List<int> blocks, List<Receiver> receivers, List<Record> records, int tileCount, Vector2Int atlas) {
+        static TracedGiData Fill(float texelSize, List<Chart> charts, List<int> blocks, List<Receiver> receivers, List<Record> records, int tileCount, Vector2Int atlas, TriangleBvh bvh) {
             int texelCount = records.Count(r => r.Level == 0);
             var data = new TracedGiData {
                 TexelSize = texelSize,
@@ -2209,7 +2220,7 @@ namespace Acurati.TracedGi.Editor {
             }).ToArray();
             data.Blocks = blocks.ToArray();
             data.RecordNeighbours = CoarseNeighbours(charts, records, data.TexelCount);
-            data.Padding = Padding(charts);
+            data.Padding = Padding(charts, texelSize, bvh);
             return data;
         }
 
@@ -2247,12 +2258,105 @@ namespace Acurati.TracedGi.Editor {
             return neighbours;
         }
 
+        static readonly (int dx, int dy)[] SeamDirections = { (-1, 0), (1, 0), (0, -1), (0, 1) };
+
+        // Finds, for a texel at the edge of its chart's grid, the texel across the seam: one of another chart on the same plane
+        // whose centre lies where the next texel of the grid would, and that sees the edge texel just above the surface (so
+        // not through a wall, and not past a corner: a perpendicular surface is not on the same plane).
+        sealed class SeamFinder {
+            readonly Dictionary<Vector3Int, List<Texel>> _cells = new Dictionary<Vector3Int, List<Texel>>();
+            readonly float _texelSize;
+            readonly TriangleBvh _bvh;
+            readonly List<Chart> _charts;
+
+            public SeamFinder(List<Chart> charts, float texelSize, TriangleBvh bvh) {
+                _charts = charts;
+                _texelSize = texelSize;
+                _bvh = bvh;
+                foreach (Chart chart in charts) {
+                    foreach (Texel texel in chart.Grid) {
+                        if (texel != null && texel.Valid) {
+                            Vector3Int key = Key(Centre(texel));
+                            if (!_cells.TryGetValue(key, out List<Texel> list)) {
+                                _cells[key] = list = new List<Texel>();
+                            }
+                            list.Add(texel);
+                        }
+                    }
+                }
+            }
+
+            Vector3Int Key(Vector3 p) => new Vector3Int(Mathf.FloorToInt(p.x / _texelSize), Mathf.FloorToInt(p.y / _texelSize), Mathf.FloorToInt(p.z / _texelSize));
+
+            static Vector3 Centre(Texel texel) {
+                Vector3 sum = Vector3.zero;
+                foreach (Vector3 p in texel.SamplePositions) {
+                    sum += p;
+                }
+                return sum / Mathf.Max(1, texel.SamplePositions.Count);
+            }
+
+            static Vector3 NormalOf(Texel texel) {
+                Vector3 sum = Vector3.zero;
+                foreach (Vector3 n in texel.SampleNormals) {
+                    sum += n;
+                }
+                return sum.normalized;
+            }
+
+            /// <summary>The texel across the seam from <paramref name="texel"/> in direction (dx, dy) of its chart's grid, or null.</summary>
+            public Texel Across(Chart chart, Texel texel, int dx, int dy) {
+                // The step of the grid in the world, from the texel opposite: the chart's own spacing there.
+                int bx = texel.I - dx, by = texel.J - dy;
+                if (bx < 0 || by < 0 || bx >= chart.Width || by >= chart.Height) {
+                    return null;
+                }
+                Texel behind = chart.Grid[by * chart.Width + bx];
+                if (behind == null || !behind.Valid) {
+                    return null;
+                }
+                Vector3 centre = Centre(texel), normal = NormalOf(texel);
+                Vector3 step = centre - Centre(behind);
+                if (step.magnitude < 0.5f * _texelSize || step.magnitude > 1.5f * _texelSize) {
+                    return null;
+                }
+                Vector3 expected = centre + step;
+                Texel best = null;
+                float bestDistance = 0.7f * _texelSize;
+                Vector3Int at = Key(expected);
+                for (int x = -1; x <= 1; x++) {
+                    for (int y = -1; y <= 1; y++) {
+                        for (int z = -1; z <= 1; z++) {
+                            if (!_cells.TryGetValue(at + new Vector3Int(x, y, z), out List<Texel> list)) {
+                                continue;
+                            }
+                            foreach (Texel other in list) {
+                                if (other.Chart == texel.Chart) {
+                                    continue;
+                                }
+                                Vector3 offset = Centre(other) - expected;
+                                if (Vector3.Dot(NormalOf(other), normal) < 0.98f || Mathf.Abs(Vector3.Dot(offset, normal)) > 0.15f * _texelSize || offset.magnitude >= bestDistance) {
+                                    continue;
+                                }
+                                if (NearestSeeEachOther(texel, other, _bvh)) {
+                                    best = other;
+                                    bestDistance = offset.magnitude;
+                                }
+                            }
+                        }
+                    }
+                }
+                return best;
+            }
+        }
+
         // The padding: every pixel of a chart's rect, gutter included, that holds no valid texel copies the nearest one
         // of its own chart, the nearest in a straight line, so bilinear filtering at the chart's edges and over its
         // buried texels reads its own light. A chart without a valid texel stays black. A refined chart's pixels are all
         // RefinePixels'.
-        static uint[] Padding(List<Chart> charts) {
+        static uint[] Padding(List<Chart> charts, float texelSize, TriangleBvh bvh) {
             var padding = new List<uint>();
+            var seam = new SeamFinder(charts, texelSize, bvh);
             foreach (Chart chart in charts) {
                 if (chart.Refined) {
                     continue;
@@ -2299,6 +2403,28 @@ namespace Acurati.TracedGi.Editor {
                                 nearest[ny * w + nx] = from;
                                 source[ny * w + nx] = source[from];
                                 queue.Enqueue(ny * w + nx);
+                            }
+                        }
+                    }
+                }
+                // Where the chart ends against another chart's coplanar edge (a wall in several pieces, a sill beside the wall
+                // above it), the first gutter pixel copies the texel across the seam, not its own edge texel: bilinear
+                // filtering then runs on from one chart into the next, as it does within a chart. Without it each chart's light
+                // is held flat out to the seam, and a gradient shows as a step there.
+                for (int j = 0; j < chart.Height; j++) {
+                    for (int i = 0; i < chart.Width; i++) {
+                        Texel texel = chart.Grid[j * chart.Width + i];
+                        if (texel == null || !texel.Valid) {
+                            continue;
+                        }
+                        foreach ((int dx, int dy) in SeamDirections) {
+                            int gx = i + dx + Gutter, gy = j + dy + Gutter;
+                            if (own[gy * w + gx] || (i + dx >= 0 && i + dx < chart.Width && j + dy >= 0 && j + dy < chart.Height)) {
+                                continue;
+                            }
+                            Texel across = seam.Across(chart, texel, dx, dy);
+                            if (across != null) {
+                                source[gy * w + gx] = across.Records[0];
                             }
                         }
                     }

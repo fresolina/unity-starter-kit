@@ -38,11 +38,13 @@ namespace Acurati.TracedGi {
             "dark-adapted eye. Much lower and moonlight looks like daylight.")]
         float _minEv = -2.5f;
         [SerializeField] float _maxEv = 16f;
-        [SerializeField, Tooltip("How much darker than middle grey a dark scene stays, in EV, reached at Dark EV and below, " +
-            "so that night still looks like night: the eye adapts, but not all the way.")]
-        float _nightDarkening = 2.5f;
-        [SerializeField, Tooltip("The scene EV at which the darkening is complete. It starts at 4 EV above this.")]
-        float _darkEv = -2f;
+        [SerializeField, Range(0.3f, 1f), Tooltip("How far the eye adapts to a scene darker than Full Adaptation Nits: 1 is all the way (every " +
+            "scene averages middle grey), less leaves a dark scene darker. The shown average is middle grey times (luminance / " +
+            "Full Adaptation Nits) ^ (1 - Adaptation), a power law like the eye's own brightness response.")]
+        float _adaptation = 0.8f;
+        [SerializeField, Min(0.01f), Tooltip("The scene luminance, in nits, from which the eye is fully adapted: brighter scenes average middle grey. " +
+            "Below it the scene is shown darker (see Adaptation). About 100 is a well lit room.")]
+        float _fullAdaptationNits = 100f;
         [SerializeField, Range(0f, 1f), Tooltip("How much the metering favours the middle of the view, where the eye looks: " +
             "look out of a window and it adapts to the outside, as the eye does, instead of to the room around it. 0 meters " +
             "the whole view evenly.")]
@@ -169,8 +171,10 @@ namespace Acurati.TracedGi {
                 float sceneEv = _measuredLog2 + _measuredAtEv; // log2 of the scene's average luminance
                 // The EV that shows the average at the key, darker in dark scenes.
                 float target = sceneEv - Mathf.Log(_key, 2f);
-                float dark = Mathf.InverseLerp(_darkEv + 4f, _darkEv, target);
-                target = Mathf.Clamp(target + dark * _nightDarkening, _minEv, _maxEv);
+                // Partial adaptation: below the full-adaptation luminance the shown average falls as a power law of the scene's, so
+                // a dim room and a moonlit night stay darker than middle grey. Above it, the average is middle grey.
+                float darker = Mathf.Max(Mathf.Log(_fullAdaptationNits, 2f) - sceneEv, 0f);
+                target = Mathf.Clamp(target + (1f - _adaptation) * darker, _minEv, _maxEv);
                 float speed = target < _ev ? _speedUp : _speedDown;
                 _ev = Mathf.MoveTowards(_ev, target, speed * Mathf.Max(Time.unscaledDeltaTime, 0f) * Mathf.Max(1f, Mathf.Abs(target - _ev)));
             }

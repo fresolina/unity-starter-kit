@@ -98,6 +98,19 @@ namespace Acurati.TracedGi {
             "levels overlap and the fine ones arrive sooner. Changing it starts the light again from nothing.")]
         [SerializeField] bool _waitForParents;
 
+        [Header("Moving sun")]
+        [Tooltip("A directional light (a sun or a moon) that keeps moving does not make its layer solve again every frame: its layer keeps " +
+            "the light it has solved, and the move that is waiting is applied, to the light as it is by then, once no record of the layer " +
+            "wants rays. A slow sun then changes the light in steps, each solved in full, instead of never settling. Point and spot " +
+            "lights, whose moves are rare, always solve at once.")]
+        [SerializeField] bool _deferSunMoves = true;
+        [Tooltip("How many record levels, coarsest first, a layer solves again when its move is applied: 1 the 2 m records only (the " +
+            "quickest), 2 down to 1 m, 3 down to 50 cm, 4 all of them. The finer levels of such a layer are not solved and not shown: " +
+            "its light has that resolution (blocky at 1) until it starts again or a move is applied with 4.")]
+        [SerializeField, Range(1, 4)] int _moveSolveLevels = 4;
+        [Tooltip("When a moved directional light's layer counts as solved, for the next move to be applied: off, when every record has its rays (a few seconds); on, when every record is also quiet, which takes about a hundred times as long for a noisy sun.")]
+        [SerializeField] bool _deferUntilQuiet;
+
         [Header("Editor")]
         [Tooltip("Solve the light in the Editor outside Play mode, as it converges and when lights change. Off, the light texture " +
             "keeps what it last held; in Play mode the light is always solved.")]
@@ -229,6 +242,24 @@ namespace Acurati.TracedGi {
         public bool WaitForParents {
             get => _waitForParents;
             set => _waitForParents = value;
+        }
+
+        /// <summary>Whether a moving directional light's layer finishes solving the light's last move before it takes the next.</summary>
+        public bool DeferSunMoves {
+            get => _deferSunMoves;
+            set => _deferSunMoves = value;
+        }
+
+        /// <summary>Whether a waiting move waits for every record to be quiet, and not only to have its rays.</summary>
+        public bool DeferUntilQuiet {
+            get => _deferUntilQuiet;
+            set => _deferUntilQuiet = value;
+        }
+
+        /// <summary>How many record levels, coarsest first, a layer solves again when its move is applied (1 the 2 m records, 4 all).</summary>
+        public int MoveSolveLevels {
+            get => _moveSolveLevels;
+            set => _moveSolveLevels = Mathf.Clamp(value, 1, 4);
         }
 
         /// <summary>
@@ -509,6 +540,17 @@ namespace Acurati.TracedGi {
             bool multipliersChanged = (_lights.ChangedMultipliers & ~flickering) != 0u;
             _commands.Clear();
             _runtime.WaitForParents = _waitForParents;
+            _runtime.DeferDirectionalMoves = _deferSunMoves;
+            _runtime.MoveSolveLevels = _moveSolveLevels;
+            _runtime.DeferUntilQuiet = _deferUntilQuiet;
+            // The cells nearest a camera are solved first: a game camera's, else the first camera's (the Scene view's).
+            Camera nearest = null;
+            foreach (Camera camera in cameras) {
+                if (camera != null && (nearest == null || (camera.cameraType == CameraType.Game && nearest.cameraType != CameraType.Game))) {
+                    nearest = camera;
+                }
+            }
+            _runtime.CameraPosition = nearest != null ? nearest.transform.position : (Vector3?)null;
             _runtime.AveragedRays = _raysPerTexel;
             TracedGiProfiling.Update.Begin(_commands);
             bool recorded = _runtime.Record(_commands, _view, _level, _lights.Occupied, moved, fresh, _lights.Data, _lights.Multipliers,

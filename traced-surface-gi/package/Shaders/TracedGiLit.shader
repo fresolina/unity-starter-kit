@@ -237,8 +237,11 @@ Shader "Traced Surface GI/Lit" // Traced Surface GI
             // SetGlobalDepthBias(1, 2.5): slope 2.5, constant 1, in no setting), which adds to a pass's own Offset. Its
             // slope part pushed faces a light grazes away from it, so a contact shadow started inside its caster, in
             // steps. What bias remains is the lights' own Depth Bias and Normal Bias (URP gives point lights no normal
-            // bias).
-            Offset -2.5, -1
+            // bias). The slope part is cancelled and then 3 more taken off (-5.5 = -2.5 - 3): back faces move toward the
+            // light by three texels of their own slope. Without it a thin bright line ran along the base of a wall the sun
+            // shines through, a floor strip a texel wide that sits less than the quantisation of the wall's slanted back
+            // face behind it in the shadow map (docs/design.md, The bright line along a wall's base).
+            Offset -5.5, -1
 
             HLSLPROGRAM
             #pragma target 2.0

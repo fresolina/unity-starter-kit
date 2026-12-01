@@ -1,0 +1,194 @@
+using System;
+using System.Threading.Tasks;
+using UnityEngine;
+
+namespace Acurati.DynamicSky {
+    /// <summary>
+    /// The cloud noise: one tileable RGBA texture that every cloud layer, the clouds' shadows and the moon's seas read,
+    /// four noises packed into its channels so a cloud costs a fetch, not four. Generated on the CPU from a seed with
+    /// integer hashes, so the same seed always gives the same bytes, once per seed (it is cached): a tenth of a second
+    /// at 256 x 256, in parallel rows.
+    ///
+    /// R is a smooth map of where the clouds are, Perlin noise at the largest scale (read at a scale of its own, several
+    /// tiles to one); G the shape of the clouds, Perlin noise filled out with Worley noise (Schneider's Perlin-Worley); B
+    /// the billows eroding their edges, Worley noise at 8, 16 and 32 cells; A streaks stretched along u for cirrus. Each
+    /// channel is stretched to a mean of 0.5 (R to a standard deviation of 0.22, the others 0.16), so that a cloud
+    /// coverage means the same share of sky for any seed.
+    /// </summary>
+    public sealed class SkyNoise {
+        public const int DefaultSize = 256;
+
+        public readonly int Seed;
+        public readonly int Size;
+        public readonly Color32[] Pixels;
+        Texture2D _texture;
+
+        /// <summary>How many noises were generated in this session: the cache's tell, for tests.</summary>
+        public static int Generations { get; private set; }
+        static SkyNoise s_cache;
+
+        SkyNoise(int seed, int size) {
+            Seed = seed;
+            Size = size;
+            Pixels = new Color32[size * size];
+        }
+
+        /// <summary>The noise of a seed, generated on first use and kept: the last one asked for.</summary>
+        public static SkyNoise Get(int seed, int size = DefaultSize) {
+            if (s_cache != null && s_cache.Seed == seed && s_cache.Size == size) {
+                return s_cache;
+            }
+            s_cache?.Release();
+            s_cache = Generate(seed, size);
+            return s_cache;
+        }
+
+        /// <summary>The texture of the noise: repeating, trilinear, built on first use.</summary>
+        public Texture2D Texture {
+            get {
+                if (_texture == null) {
+                    _texture = new Texture2D(Size, Size, TextureFormat.RGBA32, true, true) {
+                        name = "Dynamic Sky Noise", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear,
+                        anisoLevel = 4, hideFlags = HideFlags.HideAndDontSave,
+                    };
+                    _texture.SetPixelData(Pixels, 0);
+                    _texture.Apply(true, false);
+                }
+                return _texture;
+            }
+        }
+
+        void Release() {
+            if (_texture != null) {
+                if (Application.isPlaying) {
+                    UnityEngine.Object.Destroy(_texture);
+                } else {
+                    UnityEngine.Object.DestroyImmediate(_texture);
+                }
+                _texture = null;
+            }
+        }
+
+        /// <summary>A hash of the pixels, to compare two noises.</summary>
+        public int ContentHash() {
+            unchecked {
+                int h = 17;
+                for (int i = 0; i < Pixels.Length; i++) {
+                    Color32 c = Pixels[i];
+                    h = h * 31 + (c.r | c.g << 8 | c.b << 16 | c.a << 24);
+                }
+                return h;
+            }
+        }
+
+        /// <summary>The noise at a position in texture coordinates (repeating), sampled bilinearly, as the GPU does at mip 0.</summary>
+        public Vector4 Sample(float u, float v) {
+            float x = u * Size - 0.5f, y = v * Size - 0.5f;
+            int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
+            float fx = x - x0, fy = y - y0;
+            Vector4 a = Texel(x0, y0), b = Texel(x0 + 1, y0), c = Texel(x0, y0 + 1), d = Texel(x0 + 1, y0 + 1);
+            return Vector4.Lerp(Vector4.Lerp(a, b, fx), Vector4.Lerp(c, d, fx), fy);
+        }
+
+        Vector4 Texel(int x, int y) {
+            Color32 c = Pixels[(((y % Size) + Size) % Size) * Size + (((x % Size) + Size) % Size)];
+            return new Vector4(c.r, c.g, c.b, c.a) * (1f / 255f);
+        }
+
+        static SkyNoise Generate(int seed, int size) {
+            Generations++;
+            var noise = new SkyNoise(seed, size);
+            uint s = unchecked((uint)seed);
+            var r = new float[size * size];
+            var g = new float[size * size];
+            var b = new float[size * size];
+            var a = new float[size * size];
+            Parallel.For(0, size, y => {
+                for (int x = 0; x < size; x++) {
+                    float u = (x + 0.5f) / size, v = (y + 0.5f) / size;
+                    int i = y * size + x;
+                    float perlin = 0.5f + 0.5f * Fbm(u, v, 4, 4, 4, s ^ 0x1111u);
+                    float worley = 1f - (0.625f * Worley(u, v, 6, s ^ 0x2222u) + 0.375f * Worley(u, v, 12, s ^ 0x3333u));
+                    // R: where the clouds are, a smooth map at the largest scale; G: their shape; B: billows eroding their edges.
+                    r[i] = 0.5f + 0.5f * Fbm(u, v, 3, 3, 3, s ^ 0x9999u);
+                    g[i] = perlin * 0.55f + worley * 0.45f;
+                    b[i] = 1f - (0.6f * Worley(u, v, 8, s ^ 0x4444u) + 0.3f * Worley(u, v, 16, s ^ 0x5555u) + 0.1f * Worley(u, v, 32, s ^ 0x6666u));
+                    a[i] = 0.5f + 0.5f * Fbm(u, v, 3, 2, 16, s ^ 0x8888u);
+                }
+            });
+            Stretch(r, 0.22f);
+            Stretch(g, 0.16f);
+            Stretch(b, 0.16f);
+            Stretch(a, 0.16f);
+            for (int i = 0; i < r.Length; i++) {
+                noise.Pixels[i] = new Color32(ToByte(r[i]), ToByte(g[i]), ToByte(b[i]), ToByte(a[i]));
+            }
+            return noise;
+        }
+
+        static byte ToByte(float v) => (byte)Mathf.Clamp(Mathf.RoundToInt(v * 255f), 0, 255);
+
+        // Maps a channel to a mean of 0.5 and the given standard deviation, so the thresholds that give a cloud coverage
+        // mean the same for any seed.
+        static void Stretch(float[] values, float wantedStd) {
+            double mean = 0;
+            for (int i = 0; i < values.Length; i++) mean += values[i];
+            mean /= values.Length;
+            double var = 0;
+            for (int i = 0; i < values.Length; i++) var += (values[i] - mean) * (values[i] - mean);
+            float std = (float)Math.Sqrt(var / values.Length);
+            float scale = wantedStd / Mathf.Max(std, 1e-6f);
+            for (int i = 0; i < values.Length; i++) values[i] = (values[i] - (float)mean) * scale + 0.5f;
+        }
+
+        // Tileable gradient noise in [-1, 1], with px x py cells over the unit square.
+        static float Perlin(float u, float v, int px, int py, uint seed) {
+            float x = u * px, y = v * py;
+            int ix = Mathf.FloorToInt(x), iy = Mathf.FloorToInt(y);
+            float fx = x - ix, fy = y - iy;
+            float n00 = GradDot(ix, iy, fx, fy, px, py, seed);
+            float n10 = GradDot(ix + 1, iy, fx - 1f, fy, px, py, seed);
+            float n01 = GradDot(ix, iy + 1, fx, fy - 1f, px, py, seed);
+            float n11 = GradDot(ix + 1, iy + 1, fx - 1f, fy - 1f, px, py, seed);
+            float sx = Fade(fx), sy = Fade(fy);
+            return Mathf.Lerp(Mathf.Lerp(n00, n10, sx), Mathf.Lerp(n01, n11, sx), sy) * 1.41421356f;
+        }
+
+        static float Fade(float t) => t * t * t * (t * (t * 6f - 15f) + 10f);
+
+        static float GradDot(int ix, int iy, float dx, float dy, int px, int py, uint seed) {
+            uint h = SkyRandom.Hash(seed, (uint)(((ix % px) + px) % px), (uint)(((iy % py) + py) % py));
+            float angle = SkyRandom.ToUnit(h) * 2f * Mathf.PI;
+            return Mathf.Cos(angle) * dx + Mathf.Sin(angle) * dy;
+        }
+
+        // Fractal Perlin noise in about [-1, 1]: octaves from px x py cells, each twice as fine.
+        static float Fbm(float u, float v, int octaves, int px, int py, uint seed) {
+            float sum = 0f, amp = 0.5f, norm = 0f;
+            for (int o = 0; o < octaves; o++) {
+                sum += amp * Perlin(u, v, px << o, py << o, seed + (uint)o * 977u);
+                norm += amp;
+                amp *= 0.5f;
+            }
+            return sum / norm;
+        }
+
+        // Tileable Worley noise: the distance to the nearest of one hashed point per cell, with n x n cells, in [0, 1].
+        static float Worley(float u, float v, int n, uint seed) {
+            float x = u * n, y = v * n;
+            int ix = Mathf.FloorToInt(x), iy = Mathf.FloorToInt(y);
+            float best = 4f;
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    int cx = ix + dx, cy = iy + dy;
+                    uint wx = (uint)(((cx % n) + n) % n), wy = (uint)(((cy % n) + n) % n);
+                    float px = cx + SkyRandom.Value(seed, wx, wy * 2u);
+                    float py = cy + SkyRandom.Value(seed, wx, wy * 2u + 1u);
+                    float d2 = (px - x) * (px - x) + (py - y) * (py - y);
+                    if (d2 < best) best = d2;
+                }
+            }
+            return Mathf.Clamp01(Mathf.Sqrt(best));
+        }
+    }
+}

@@ -1,0 +1,596 @@
+using System;
+using Unity.Scripting.LifecycleManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Acurati.DynamicSky {
+    /// <summary>How the weather is chosen.</summary>
+    public enum SkyWeatherMode {
+        /// <summary>The weather set in <see cref="DynamicSky.Weather"/>.</summary>
+        Manual,
+        /// <summary>Made up from the seed and the clock (<see cref="SkyWeatherGenerator"/>): the same at the same time, always.</summary>
+        Procedural,
+    }
+
+    /// <summary>
+    /// A dynamic sky (docs/design.md): an atmosphere cached in an atlas of look-up tables, two layers of moving clouds, the
+    /// sun, the moon with its phase and moonlight, and stars, all a function of a clock, a place and a seed. Put one in the
+    /// scene. It makes the skybox, drives a sun and a moon light (colour and intensity from the air the light has crossed
+    /// and the clouds in front of it, in nits: intensity is illuminance in lux over pi, so a white surface renders at
+    /// its luminance), and sets the ambient light from the sky as a spherical-harmonics probe, so that renderers that
+    /// read <see cref="RenderSettings.ambientProbe"/> (URP's Lit, Simple GI, Traced Surface GI) light a room through its
+    /// window with the real sky of the moment. Pair it with auto exposure: the sky spans eighteen stops.
+    ///
+    /// Everything random takes <see cref="Seed"/>, and everything that moves is a function of the time of day, the day
+    /// and <see cref="ClockSeconds"/>: setting them gives the same sky on any frame rate. One sky per scene: it sets the
+    /// global shader values the sky reads.
+    /// </summary>
+    // Kept on entering play mode: the statics are shader property IDs.
+    [NoAutoStaticsCleanup]
+    [ExecuteAlways, DisallowMultipleComponent]
+    [AddComponentMenu("Rendering/Dynamic Sky")]
+    public sealed class DynamicSky : MonoBehaviour {
+        public const float SunAngularRadius = 0.00465f;
+        public const float MoonAngularRadius = 0.0045f;
+
+        [Header("Seed")]
+        [SerializeField, Tooltip("Every random thing in the sky: the clouds' shapes, the stars, the made-up weather. The same seed and the same time give the same sky.")]
+        int _seed = 1234;
+
+        [Header("Time")]
+        [SerializeField, Range(0f, 24f), Tooltip("Local solar time in hours: 12 is noon, the sun at its highest.")]
+        float _timeOfDay = 10f;
+        [SerializeField, Range(1, 365), Tooltip("1 is January 1. The sun's height at noon and the length of the day follow it.")]
+        int _dayOfYear = 172;
+        [SerializeField, Range(-90f, 90f), Tooltip("Degrees north.")]
+        float _latitude = 55f;
+        [SerializeField, Min(0f), Tooltip("Minutes a day lasts while the scene runs; 0 holds the time still. Changing the time of day by hand works either way.")]
+        float _dayLengthMinutes;
+        [SerializeField, Tooltip("The moon's age in days at the start of the year (0 new, 14.8 full). It ages a day a day.")]
+        float _moonAgeAtYearStart = 5f;
+        [SerializeField, Min(0f), Tooltip("Seconds on the clock the clouds and the made-up weather run on. It advances in play mode by Clock Speed; set it for a repeatable cloud pattern.")]
+        double _clockSeconds;
+        [SerializeField, Min(0f), Tooltip("Clock seconds per second: how fast clouds drift and weather changes.")]
+        float _clockSpeed = 1f;
+        [SerializeField, Tooltip("Let time pass: the clock (clouds, weather) and the time of day advance by themselves. Off, the sky stands still and changes only when set by hand; use it to look at a light's convergence, or in tests.")]
+        bool _useTimeOfDay = true;
+        [SerializeField, Tooltip("Also advance time in Edit mode (the Editor repaints the Scene view while it runs).")]
+        bool _animateInEditMode;
+
+        [Header("Weather")]
+        [SerializeField] SkyWeatherMode _weatherMode = SkyWeatherMode.Manual;
+        [SerializeField] SkyWeather _weather = SkyWeather.Fair;
+        [SerializeField, Min(1f), Tooltip("Seconds of clock the made-up weather takes to change to the next.")]
+        float _weatherPeriodSeconds = 600f;
+
+        [Header("Atmosphere")]
+        [SerializeField] SkyAtmosphere _atmosphere = SkyAtmosphere.Default;
+        [SerializeField, Min(0f), Tooltip("The sun's illuminance outside the atmosphere in lux; about 100,000 reach the ground at noon.")]
+        float _sunIlluminance = 120000f;
+        [SerializeField, Min(0f), Tooltip("The full moon's illuminance on the ground in lux; scaled by the phase.")]
+        float _moonIlluminance = 0.25f;
+        [SerializeField, Min(0.1f), Tooltip("The sun disc's size against the real sun's, 0.53 degrees. Eyes and cameras add glare, so a true-size disc looks small; its brightness follows its size, so the light does not change.")]
+        float _sunSize = 3f;
+        [SerializeField, Min(0.1f), Tooltip("The moon's size against the real moon's, 0.5 degrees: larger is easier to see.")]
+        float _moonSize = 2f;
+        [SerializeField, Min(0f), Tooltip("The sky's airglow with no sun or moon, in nits.")]
+        Vector3 _nightSky = new Vector3(0.0004f, 0.0006f, 0.0012f);
+        [SerializeField, Min(1f), Tooltip("The brightest a sun disc is drawn, in nits. The real one is 1.6 billion, which no exposure range holds.")]
+        float _sunDiscMaxRadiance = 4e6f;
+
+        [Header("Clouds")]
+        [SerializeField, Range(0f, 1f), Tooltip("How much the seed changes the character of the clouds: their size and the size of the masses they come in (the zones). 0 gives every seed the same sizes and only moves them.")]
+        float _cloudVariety = 1f;
+        [SerializeField, Min(1f), Tooltip("Kilometres one repeat of the cumulus noise covers: larger makes larger clouds.")]
+        float _cloudTileKm = 10f;
+        [SerializeField, Min(0.2f)] float _cloudAltitudeKm = 2.5f;
+        [SerializeField, Min(0.2f)] float _cirrusAltitudeKm = 8f;
+        [SerializeField, Range(0f, 360f), Tooltip("The direction the wind blows towards, compass degrees.")]
+        float _windDirection = 70f;
+        [SerializeField, Min(0f), Tooltip("Wind speed at the clouds in km/h (their apparent speed follows it and their altitude).")]
+        float _windSpeedKmh = 40f;
+        [SerializeField, Range(0f, 2f), Tooltip("How much of the sky's light the clouds' undersides get.")]
+        float _cloudAmbient = 0.9f;
+        [SerializeField, Range(0.2f, 1f)] float _cloudAlbedo = 0.9f;
+
+        [Header("Stars")]
+        [SerializeField, Min(0f), Tooltip("The radiance of a bright star's pixel in nits; 0 turns the stars off.")]
+        float _starBrightness = 2.5f;
+        [SerializeField, Range(0f, 1f), Tooltip("The share of the star field's cells that hold a star.")]
+        float _starDensity = 0.12f;
+        [SerializeField, Range(0f, 1f)] float _twinkle = 0.2f;
+
+        [Header("Lights")]
+        [SerializeField, Tooltip("The sun's light; made as a child if left empty.")] Light _sun;
+        [SerializeField, Tooltip("The moon's light; made as a child if left empty.")] Light _moon;
+        [SerializeField, Min(0f), Tooltip("The lights' Shadow Near Plane, in metres: how far each shadow cascade reaches toward the light past the part of the view it covers. " +
+            "URP's 0.2 cuts off a long or tall caster that lies outside the cascade on the sun's side, which a low sun makes common: a wall's far end stops " +
+            "shadowing and a bright wedge shows on the floor beside it. Larger costs a little depth precision. Applied to the sun and the moon.")]
+        float _shadowNearPlane = 10f;
+        [SerializeField, Tooltip("Dim the sun and moon by the clouds in front of them: a cloud drifting over the sun darkens the scene.")]
+        bool _cloudShadows = true;
+        [SerializeField, Tooltip("Set the ambient light from the sky.")]
+        bool _driveAmbient = true;
+        [SerializeField, Tooltip("Refresh the reflection probe from the sky now and then (a few milliseconds); off, reflections stay as they are.")]
+        bool _driveReflections = true;
+
+        [Header("Quality and cost")]
+        [SerializeField, Range(0.01f, 1f), Tooltip("Degrees a light must move before its sky-view table is drawn again.")]
+        float _elevationStep = 0.1f;
+        [SerializeField, Range(8, 40), Tooltip("Ray-march steps per sky-view texel.")]
+        int _skyViewSteps = 24;
+        [SerializeField, Min(0.05f), Tooltip("Seconds between ambient probe renders when the sky changes.")]
+        float _ambientInterval = 0.25f;
+        [SerializeField, Min(0.5f), Tooltip("Seconds between reflection refreshes.")]
+        float _reflectionInterval = 2f;
+
+        SkyLuts _luts;
+        SkyNoise _noise;
+        Material _skyMaterial;
+        Material _probeMaterial;
+        RenderTexture _probeTexture;
+        CommandBuffer _probeCommands;
+        bool _probePending;
+        float _lastProbeTime = -100f;
+        float _lastReflectionTime = -100f;
+        Vector4 _probeSignature = new Vector4(float.NaN, 0, 0, 0);
+        Vector4 _probeSignature2;
+        Color _ambientUp;
+        bool _dirty = true;
+        bool _restoreValid;
+        Material _oldSkybox;
+        AmbientMode _oldAmbientMode;
+        Light _oldSun;
+        SkyBodies _bodies;
+        SkyWeather _currentWeather;
+        SkyCloudState _clouds;
+        float _sunCloud = 1f, _moonCloud = 1f;
+        float _groundSunSin, _groundMoonLux;
+
+        public int Seed { get => _seed; set { _seed = value; _dirty = true; } }
+        /// <summary>Local solar time in hours.</summary>
+        public float TimeOfDay { get => _timeOfDay; set { _timeOfDay = Mathf.Repeat(value, 24f); _dirty = true; } }
+        public int DayOfYear { get => _dayOfYear; set { _dayOfYear = Mathf.Clamp(value, 1, 365); _dirty = true; } }
+        public float Latitude { get => _latitude; set { _latitude = value; _dirty = true; } }
+        public float DayLengthMinutes { get => _dayLengthMinutes; set => _dayLengthMinutes = Mathf.Max(0f, value); }
+        public double ClockSeconds { get => _clockSeconds; set { _clockSeconds = Math.Max(0.0, value); _dirty = true; } }
+        public float ClockSpeed { get => _clockSpeed; set => _clockSpeed = Mathf.Max(0f, value); }
+        /// <summary>Whether time passes by itself (the clock and the time of day advance in Update). Off, the sky changes only when set.</summary>
+        public bool UseTimeOfDay { get => _useTimeOfDay; set => _useTimeOfDay = value; }
+        public SkyWeatherMode WeatherMode { get => _weatherMode; set { _weatherMode = value; _dirty = true; } }
+        /// <summary>The weather used in <see cref="SkyWeatherMode.Manual"/> mode.</summary>
+        public SkyWeather Weather { get => _weather; set { _weather = value; _dirty = true; } }
+        public SkyAtmosphere Atmosphere { get => _atmosphere; set { _atmosphere = value; _dirty = true; } }
+        public float WindDirection { get => _windDirection; set { _windDirection = value; _dirty = true; } }
+        public float WindSpeedKmh { get => _windSpeedKmh; set { _windSpeedKmh = value; _dirty = true; } }
+        public float MoonAgeAtYearStart { get => _moonAgeAtYearStart; set { _moonAgeAtYearStart = value; _dirty = true; } }
+        public bool DriveAmbient { get => _driveAmbient; set => _driveAmbient = value; }
+        public bool DriveReflections { get => _driveReflections; set => _driveReflections = value; }
+        public bool CloudShadows { get => _cloudShadows; set { _cloudShadows = value; _dirty = true; } }
+        /// <summary>The sun's and the moon's Shadow Near Plane, in metres.</summary>
+        public float ShadowNearPlane { get => _shadowNearPlane; set { _shadowNearPlane = Mathf.Max(0f, value); _dirty = true; } }
+
+        /// <summary>The weather of this frame, after the mode and the clock.</summary>
+        public SkyWeather CurrentWeather => _currentWeather;
+        public SkyBodies Bodies => _bodies;
+        public SkyCloudState Clouds => _clouds;
+        /// <summary>The share of the sun's and the moon's light the clouds let through this frame.</summary>
+        public float SunCloudTransmittance => _sunCloud;
+        public float MoonCloudTransmittance => _moonCloud;
+        public Light SunLight => _sun;
+        public Light MoonLight => _moon;
+        public Material SkyMaterial => _skyMaterial;
+        public RenderTexture Atlas => _luts?.Atlas;
+        public SkyNoise Noise => _noise;
+        /// <summary>The ambient light's upward radiance of the last probe, in nits.</summary>
+        public Color AmbientUp => _ambientUp;
+
+        // What the caches did: for tests, and to see the sky is not working when nothing changed.
+        public int AtmosphereBuilds => _luts?.AtmosphereBuilds ?? 0;
+        public int SunViewBuilds => _luts?.SunViewBuilds ?? 0;
+        public int MoonViewBuilds => _luts?.MoonViewBuilds ?? 0;
+        public int AmbientRenders { get; private set; }
+
+        static class Ids {
+            public static readonly int Sun = Shader.PropertyToID("_DSky_Sun");
+            public static readonly int SunE = Shader.PropertyToID("_DSky_SunE");
+            public static readonly int Moon = Shader.PropertyToID("_DSky_Moon");
+            public static readonly int MoonE = Shader.PropertyToID("_DSky_MoonE");
+            public static readonly int MoonT = Shader.PropertyToID("_DSky_MoonT");
+            public static readonly int MoonB = Shader.PropertyToID("_DSky_MoonB");
+            public static readonly int MoonSun = Shader.PropertyToID("_DSky_MoonSun");
+            public static readonly int Flags = Shader.PropertyToID("_DSky_Flags");
+            public static readonly int Ground = Shader.PropertyToID("_DSky_Ground");
+            public static readonly int NightSky = Shader.PropertyToID("_DSky_NightSky");
+            public static readonly int Cloud0 = Shader.PropertyToID("_DSky_Cloud0");
+            public static readonly int Cloud1 = Shader.PropertyToID("_DSky_Cloud1");
+            public static readonly int CloudWind = Shader.PropertyToID("_DSky_CloudWind");
+            public static readonly int CloudZone = Shader.PropertyToID("_DSky_CloudZone");
+            public static readonly int CloudLight = Shader.PropertyToID("_DSky_CloudLight");
+            public static readonly int Stars = Shader.PropertyToID("_DSky_Stars");
+            public static readonly int Stars2 = Shader.PropertyToID("_DSky_Stars2");
+            public static readonly int StarRot0 = Shader.PropertyToID("_DSky_StarRot0");
+            public static readonly int StarRot1 = Shader.PropertyToID("_DSky_StarRot1");
+            public static readonly int StarRot2 = Shader.PropertyToID("_DSky_StarRot2");
+            public static readonly int Noise = Shader.PropertyToID("_DSky_Noise");
+            public static readonly int PassSize = Shader.PropertyToID("_DSky_PassSize");
+        }
+
+        void OnEnable() {
+            _probeCommands = new CommandBuffer { name = "Dynamic Sky Ambient" };
+            _luts = new SkyLuts();
+            _skyMaterial = new Material(LoadShader("DynamicSkybox")) { name = "Dynamic Skybox", hideFlags = HideFlags.HideAndDontSave };
+            _probeMaterial = new Material(LoadShader("DynamicSkyProbe")) { hideFlags = HideFlags.HideAndDontSave };
+            _probeTexture = new RenderTexture(SkyAmbient.Resolution, SkyAmbient.Resolution, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear) {
+                name = "Dynamic Sky Probe", filterMode = FilterMode.Point, hideFlags = HideFlags.HideAndDontSave,
+            };
+            _probeTexture.Create();
+            if (_sun == null) {
+                _sun = FindOrCreateLight("Sun");
+            }
+            if (_moon == null) {
+                _moon = FindOrCreateLight("Moon");
+            }
+            _oldSkybox = RenderSettings.skybox;
+            _oldAmbientMode = RenderSettings.ambientMode;
+            _oldSun = RenderSettings.sun;
+            _restoreValid = true;
+            RenderSettings.skybox = _skyMaterial;
+            _probeSignature = new Vector4(float.NaN, 0, 0, 0);
+            _dirty = true;
+            Evaluate();
+        }
+
+        void OnDisable() {
+            if (_restoreValid) {
+                RenderSettings.skybox = _oldSkybox;
+                if (_driveAmbient) {
+                    RenderSettings.ambientMode = _oldAmbientMode;
+                }
+                RenderSettings.sun = _oldSun;
+                _restoreValid = false;
+            }
+            _luts?.Dispose();
+            _luts = null;
+            DestroyUnityObject(_skyMaterial);
+            DestroyUnityObject(_probeMaterial);
+            if (_probeTexture != null) {
+                _probeTexture.Release();
+            }
+            DestroyUnityObject(_probeTexture);
+            _skyMaterial = null;
+            _probeMaterial = null;
+            _probeTexture = null;
+            _probeCommands?.Release();
+            _probeCommands = null;
+        }
+
+        void OnValidate() {
+            _dirty = true;
+        }
+
+        void Update() {
+            bool animate = _useTimeOfDay && (Application.isPlaying || _animateInEditMode);
+            if (animate) {
+                Advance(Time.deltaTime);
+            }
+            if (_dirty || animate) {
+                Evaluate();
+            }
+        }
+
+        /// <summary>Advances the clock and the time of day by real seconds (what Update does in Play mode).</summary>
+        public void Advance(float seconds) {
+            _clockSeconds += seconds * _clockSpeed;
+            if (_dayLengthMinutes > 0f) {
+                _timeOfDay += seconds * 24f / (_dayLengthMinutes * 60f);
+                while (_timeOfDay >= 24f) {
+                    _timeOfDay -= 24f;
+                    _dayOfYear = _dayOfYear % 365 + 1;
+                }
+            }
+            _dirty = true;
+        }
+
+        static Shader LoadShader(string name) {
+            Shader shader = Resources.Load<Shader>("DynamicSky/" + name);
+            if (shader == null) {
+                throw new InvalidOperationException($"The shader DynamicSky/{name} is missing: is the package's Resources folder intact?");
+            }
+            return shader;
+        }
+
+        static void DestroyUnityObject(UnityEngine.Object o) {
+            if (o == null) {
+                return;
+            }
+            if (Application.isPlaying) {
+                Destroy(o);
+            } else {
+                DestroyImmediate(o);
+            }
+        }
+
+        Light FindOrCreateLight(string childName) {
+            Transform child = transform.Find(childName);
+            GameObject go = child != null ? child.gameObject : new GameObject(childName);
+            go.transform.SetParent(transform, false);
+            Light light = go.GetComponent<Light>();
+            if (light == null) {
+                light = go.AddComponent<Light>();
+                light.type = LightType.Directional;
+                light.shadows = LightShadows.Soft;
+            }
+            return light;
+        }
+
+        /// <summary>
+        /// Brings everything up to date with the settings and the clock: the bodies, the weather, the tables that changed,
+        /// the shader values, the lights, and, now and then, the ambient light. A frame in which nothing moved draws
+        /// nothing.
+        /// </summary>
+        public void Evaluate() {
+            if (_luts == null) {
+                return;
+            }
+            _dirty = false;
+            _noise = SkyNoise.Get(_seed);
+            Shader.SetGlobalTexture(Ids.Noise, _noise.Texture);
+
+            _bodies = SkyCalendar.Compute(_dayOfYear, _timeOfDay, _latitude, _moonAgeAtYearStart);
+            _currentWeather = _weatherMode == SkyWeatherMode.Procedural
+                ? SkyWeatherGenerator.At(_seed, _clockSeconds, _weatherPeriodSeconds)
+                : _weather;
+            _clouds = BuildClouds(_currentWeather);
+
+            float haze = _currentWeather.Haze;
+            _luts.UpdateAtmosphere(_atmosphere, haze);
+            _atmosphere.Apply(haze);
+
+            float sunSin = _bodies.SunDirection.y;
+            float moonSin = _bodies.MoonDirection.y;
+            bool sunTile = sunSin > Mathf.Sin(-20f * Mathf.Deg2Rad);
+            float moonPhaseLight = Mathf.Pow(_bodies.MoonIllumination, 3f);
+            float moonLux = _moonIlluminance * moonPhaseLight;
+            bool moonTile = moonSin > Mathf.Sin(-5f * Mathf.Deg2Rad) && moonLux > 1e-5f;
+            float step = _elevationStep * Mathf.Deg2Rad;
+            if (sunTile) {
+                _luts.UpdateSkyView(false, Mathf.Asin(Mathf.Clamp(sunSin, -1f, 1f)), step, _skyViewSteps);
+            }
+            if (moonTile) {
+                _luts.UpdateSkyView(true, Mathf.Asin(Mathf.Clamp(moonSin, -1f, 1f)), step, _skyViewSteps);
+            }
+
+            _sunCloud = _cloudShadows ? SkyClouds.Transmittance(_noise, _bodies.SunDirection, _clouds) : 1f;
+            _moonCloud = _cloudShadows ? SkyClouds.Transmittance(_noise, _bodies.MoonDirection, _clouds) : 1f;
+
+            UpdateLights(sunSin, moonSin, moonLux, haze);
+            SetUniforms(sunTile, moonTile, moonLux, sunSin);
+            UpdateRenderSettings();
+            UpdateAmbient(sunSin, moonSin);
+        }
+
+        SkyCloudState BuildClouds(SkyWeather w) {
+            float windRad = _windDirection * Mathf.Deg2Rad;
+            Vector2 wind = new Vector2(Mathf.Sin(windRad), Mathf.Cos(windRad));
+            float kmPerSecond = _windSpeedKmh / 3600f;
+            double travel = kmPerSecond * _clockSeconds;
+            // A fixed starting pattern per seed, so that a seed also picks where the clouds start.
+            Vector2 phase = new Vector2(SkyRandom.Value(unchecked((uint)_seed), 11u), SkyRandom.Value(unchecked((uint)_seed), 12u));
+            // What the seed makes of the clouds beyond where they are: how big they are and how big the masses they come in.
+            uint seed = unchecked((uint)_seed);
+            float sizeMul = Mathf.Lerp(1f, Mathf.Lerp(0.6f, 1.7f, SkyRandom.Value(seed, 21u)), _cloudVariety);
+            float zoneSize = Mathf.Lerp(3f, Mathf.Lerp(1.8f, 5.5f, SkyRandom.Value(seed, 22u)), _cloudVariety);
+            float tile = _cloudTileKm * sizeMul;
+            Vector2 zonePhase = new Vector2(SkyRandom.Value(seed, 13u), SkyRandom.Value(seed, 14u));
+            var s = new SkyCloudState {
+                Coverage = w.CloudCoverage,
+                Opacity = Mathf.Lerp(3f, 10f, w.CloudDensity),
+                Altitude = _cloudAltitudeKm,
+                TileKm = tile,
+                ZoneSize = zoneSize,
+                CirrusCoverage = w.Cirrus,
+                CirrusOpacity = 0.5f,
+                CirrusAltitude = _cirrusAltitudeKm,
+                CirrusTileKm = tile * 3f,
+                CirrusAngle = Mathf.Atan2(wind.y, wind.x),
+                EdgeFade = 0.2f,
+            };
+            s.Offset = phase - wind * (float)((travel / tile) % 1024.0);
+            s.ZoneOffset = zonePhase - wind * (float)((travel / (tile * zoneSize)) % 1024.0);
+            s.CirrusOffset = new Vector2(phase.y - (float)((travel * 1.6 / s.CirrusTileKm) % 1024.0), phase.x);
+            return s;
+        }
+
+        void UpdateLights(float sunSin, float moonSin, float moonLux, float haze) {
+            if (_sun != null) {
+                Vector3 t = _atmosphere.Transmittance(sunSin, haze);
+                float fade = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.02f, 0.01f, sunSin));
+                SetLight(_sun, _bodies.SunDirection, t * (_sunIlluminance * _sunCloud * fade), Vector3.one);
+            }
+            if (_moon != null) {
+                Vector3 t = _atmosphere.Transmittance(Mathf.Max(moonSin, 0f), haze);
+                float fade = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.02f, 0.01f, moonSin));
+                // The moon's light is the sun's, reflected: warm.
+                SetLight(_moon, _bodies.MoonDirection, t * (moonLux * _moonCloud * fade), new Vector3(1f, 0.94f, 0.84f));
+            }
+        }
+
+        // A directional light of the given illuminance per colour (lux): intensity is its brightest colour over pi (the
+        // project's units: a white surface renders at its luminance), colour the rest.
+        void SetLight(Light light, Vector3 direction, Vector3 lux, Vector3 tint) {
+            lux = Vector3.Scale(lux, tint);
+            float peak = Mathf.Max(lux.x, Mathf.Max(lux.y, lux.z));
+            bool on = peak > 1e-6f;
+            if (light.enabled != on) {
+                light.enabled = on;
+            }
+            if (!Mathf.Approximately(light.shadowNearPlane, _shadowNearPlane)) {
+                light.shadowNearPlane = _shadowNearPlane;
+            }
+            if (!on) {
+                return;
+            }
+            var linear = new Color(lux.x / peak, lux.y / peak, lux.z / peak, 1f);
+            Color c = QualitySettings.activeColorSpace == ColorSpace.Linear ? linear.gamma : linear;
+            if (light.color != c) {
+                light.color = c;
+            }
+            float intensity = peak / Mathf.PI;
+            if (!Mathf.Approximately(light.intensity, intensity)) {
+                light.intensity = intensity;
+            }
+            Quaternion rotation = Quaternion.LookRotation(-direction);
+            if (Quaternion.Angle(light.transform.rotation, rotation) > 1e-3f) {
+                light.transform.rotation = rotation;
+            }
+        }
+
+        void SetUniforms(bool sunTile, bool moonTile, float moonLux, float sunSin) {
+            SkyBodies b = _bodies;
+            Shader.SetGlobalVector(Ids.Sun, new Vector4(b.SunDirection.x, b.SunDirection.y, b.SunDirection.z, SunAngularRadius * _sunSize));
+            Shader.SetGlobalVector(Ids.SunE, new Vector4(_sunIlluminance, _sunIlluminance, _sunIlluminance, _sunDiscMaxRadiance));
+            float moonRadius = MoonAngularRadius * _moonSize;
+            Shader.SetGlobalVector(Ids.Moon, new Vector4(b.MoonDirection.x, b.MoonDirection.y, b.MoonDirection.z, moonRadius));
+            Shader.SetGlobalVector(Ids.MoonE, new Vector4(moonLux, moonLux, moonLux, 1f));
+
+            Vector3 tAxis = Vector3.Cross(Vector3.up, b.MoonDirection);
+            tAxis = tAxis.sqrMagnitude > 1e-6f ? tAxis.normalized : Vector3.right;
+            Vector3 bAxis = Vector3.Cross(b.MoonDirection, tAxis);
+            Vector3 toViewer = -b.MoonDirection;
+            Shader.SetGlobalVector(Ids.MoonT, new Vector4(tAxis.x, tAxis.y, tAxis.z, 0.12f));
+            Shader.SetGlobalVector(Ids.MoonB, new Vector4(bAxis.x, bAxis.y, bAxis.z, 0f));
+            Shader.SetGlobalVector(Ids.MoonSun, new Vector4(Vector3.Dot(b.SunDirection, tAxis), Vector3.Dot(b.SunDirection, bAxis),
+                Vector3.Dot(b.SunDirection, toViewer), 0.012f));
+
+            bool stars = _starBrightness > 0f && sunSin < 0.1f;
+            bool clouds = _clouds.Coverage > 0.01f || _clouds.CirrusCoverage > 0.02f;
+            Shader.SetGlobalVector(Ids.Flags, new Vector4(sunTile ? 1f : 0f, moonTile ? 1f : 0f, stars ? 1f : 0f, clouds ? 1f : 0f));
+
+            _groundSunSin = sunSin;
+            _groundMoonLux = moonLux;
+            UpdateGround();
+            Shader.SetGlobalVector(Ids.NightSky, new Vector4(_nightSky.x, _nightSky.y, _nightSky.z, 0f));
+
+            SkyCloudState c = _clouds;
+            Shader.SetGlobalVector(Ids.Cloud0, new Vector4(1f / c.TileKm, c.Coverage, c.Opacity, c.Altitude));
+            Shader.SetGlobalVector(Ids.Cloud1, new Vector4(1f / c.CirrusTileKm, c.CirrusCoverage, c.CirrusOpacity, c.CirrusAltitude));
+            Shader.SetGlobalVector(Ids.CloudWind, new Vector4(c.Offset.x, c.Offset.y, c.CirrusOffset.x, c.CirrusOffset.y));
+            Shader.SetGlobalVector(Ids.CloudZone, new Vector4(1f / c.ZoneSize, c.ZoneOffset.x, c.ZoneOffset.y, 0f));
+            Shader.SetGlobalVector(Ids.CloudLight, new Vector4(c.EdgeFade, c.CirrusAngle, _cloudAmbient, _cloudAlbedo));
+
+            double time = Application.isPlaying ? Time.timeAsDouble : _clockSeconds;
+            Shader.SetGlobalVector(Ids.Stars, new Vector4(_starBrightness, 0.3f, _twinkle, (float)(time % 3600.0)));
+            Shader.SetGlobalVector(Ids.Stars2, new Vector4(unchecked((uint)_seed) & 0xFFFFFFu, _starDensity, 0f, 0f));
+            Matrix4x4 toEq = b.EquatorialToWorld.transpose;
+            Shader.SetGlobalVector(Ids.StarRot0, toEq.GetRow(0));
+            Shader.SetGlobalVector(Ids.StarRot1, toEq.GetRow(1));
+            Shader.SetGlobalVector(Ids.StarRot2, toEq.GetRow(2));
+        }
+
+
+        // The ground lit by the sun, the moon and the sky: the sky's part is the last ambient probe's upward light, so it
+        // follows the sky a probe behind.
+        void UpdateGround() {
+            Vector3 sunT = _atmosphere.Transmittance(Mathf.Max(_groundSunSin, 0f), _currentWeather.Haze);
+            float sunOn = _groundSunSin > 0f ? 1f : 0f;
+            Vector3 ground = sunT * (_sunIlluminance * Mathf.Max(_groundSunSin, 0f) * _sunCloud * sunOn / Mathf.PI);
+            ground += Vector3.one * (_groundMoonLux * Mathf.Max(_bodies.MoonDirection.y, 0f) * _moonCloud / Mathf.PI);
+            ground += new Vector3(_ambientUp.r, _ambientUp.g, _ambientUp.b);
+            ground *= _atmosphere.GroundAlbedo;
+            Shader.SetGlobalVector(Ids.Ground, new Vector4(ground.x, ground.y, ground.z, 0f));
+        }
+
+        void UpdateRenderSettings() {
+            if (RenderSettings.skybox != _skyMaterial) {
+                RenderSettings.skybox = _skyMaterial;
+            }
+            Light main = _bodies.SunDirection.y > -0.05f ? _sun : _moon;
+            if (RenderSettings.sun != main) {
+                RenderSettings.sun = main;
+            }
+            if (_driveAmbient && RenderSettings.ambientMode != AmbientMode.Custom) {
+                RenderSettings.ambientMode = AmbientMode.Custom;
+            }
+        }
+
+        // The sky signature the ambient probe depends on, to its resolution: the probe is drawn again when it changes by
+        // more than that and the interval has passed, or every few seconds while clouds drift.
+        void UpdateAmbient(float sunSin, float moonSin) {
+            if (!_driveAmbient || _probePending) {
+                return;
+            }
+            var sig = new Vector4(sunSin, Mathf.Max(moonSin, 0f) * _bodies.MoonIllumination, _currentWeather.CloudCoverage * _currentWeather.CloudDensity + _currentWeather.Cirrus * 0.2f, _currentWeather.Haze);
+            var sig2 = new Vector4(_sunCloud, _moonCloud, 0f, 0f);
+            float now = Time.realtimeSinceStartup;
+            bool first = float.IsNaN(_probeSignature.x);
+            bool changed = first || Mathf.Abs(sig.x - _probeSignature.x) > 0.01f || Mathf.Abs(sig.y - _probeSignature.y) > 0.02f
+                || Mathf.Abs(sig.z - _probeSignature.z) > 0.03f || Mathf.Abs(sig.w - _probeSignature.w) > 0.1f
+                || Mathf.Abs(sig2.x - _probeSignature2.x) > 0.05f;
+            bool stale = now - _lastProbeTime > 5f && _clouds.Coverage > 0.01f;
+            if (!(changed || stale) || (now - _lastProbeTime < _ambientInterval && !first)) {
+                return;
+            }
+            _probeSignature = sig;
+            _probeSignature2 = sig2;
+            _lastProbeTime = now;
+            RenderProbe();
+            _probePending = true;
+            AmbientRenders++;
+            AsyncGPUReadback.Request(_probeTexture, 0, TextureFormat.RGBAFloat, OnProbeRead);
+        }
+
+        void RenderProbe() {
+            _probeCommands.Clear();
+            _probeCommands.SetGlobalVector(Ids.PassSize, new Vector4(SkyAmbient.Resolution, SkyAmbient.Resolution, 0f, 0f));
+            _probeCommands.SetRenderTarget(_probeTexture);
+            _probeCommands.DrawProcedural(Matrix4x4.identity, _probeMaterial, 0, MeshTopology.Triangles, 3);
+            Graphics.ExecuteCommandBuffer(_probeCommands);
+        }
+
+        void OnProbeRead(AsyncGPUReadbackRequest request) {
+            _probePending = false;
+            if (request.hasError || this == null || !isActiveAndEnabled) {
+                return;
+            }
+            ApplyProbe(request.GetData<float>());
+        }
+
+        void ApplyProbe(Unity.Collections.NativeArray<float> data) {
+            var rgba = data.ToArray();
+            SphericalHarmonicsL2 probe = SkyAmbient.Project(rgba);
+            _ambientUp = SkyAmbient.Evaluate(probe, Vector3.up);
+            if (_driveAmbient) {
+                RenderSettings.ambientMode = AmbientMode.Custom;
+                RenderSettings.ambientProbe = probe;
+            }
+            float now = Time.realtimeSinceStartup;
+            if (_driveReflections && RenderSettings.defaultReflectionMode == DefaultReflectionMode.Skybox && now - _lastReflectionTime >= _reflectionInterval) {
+                _lastReflectionTime = now;
+                DynamicGI.UpdateEnvironment();
+            }
+        }
+
+        /// <summary>
+        /// Draws the ambient probe and applies it at once, waiting for the GPU: for tests and tools that need the ambient
+        /// light of the sky right now. In normal running it arrives a few frames after the sky changes, without a stall.
+        /// </summary>
+        public void UpdateAmbientNow() {
+            if (_luts == null) {
+                return;
+            }
+            // Twice: the ground's light is the first probe's.
+            for (int pass = 0; pass < 2; pass++) {
+                RenderProbe();
+                AmbientRenders++;
+                AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(_probeTexture, 0, TextureFormat.RGBAFloat);
+                request.WaitForCompletion();
+                if (request.hasError) {
+                    return;
+                }
+                ApplyProbe(request.GetData<float>());
+                UpdateGround();
+            }
+        }
+    }
+}
