@@ -119,7 +119,7 @@ InitTestScene*.unity*
 /[Pp]roject[Ss]ettings/PackageManagerSettings.asset
 /[Pp]roject[Ss]ettings/ProjectAuditorSettings.asset
 
-# Samples imported through the Package Manager, and the local link to package/Samples~ that
+# Samples imported through the Package Manager, and the local links to the packages' Samples~ that
 # scripts/setup-samples-link.sh creates. Edit samples through the package path, not through these.
 /[Aa]ssets/Samples*
 /[Aa]ssets/_Samples*

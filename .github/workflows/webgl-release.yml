@@ -44,7 +44,7 @@ jobs:
           MERGED_AT: ${{ github.event.pull_request.merged_at }}
         run: |
           set -eu
-          version="$(sed -nE 's/^[[:space:]]*"\."[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' .release-please-manifest.json | head -n 1)"
+          version="$(sed -nE 's/^[[:space:]]*"packages\/starter-kit"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' .release-please-manifest.json | head -n 1)"
           if [ -z "$version" ]; then
               echo "No version found in .release-please-manifest.json" >&2
               exit 1

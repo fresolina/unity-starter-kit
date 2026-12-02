@@ -135,6 +135,10 @@ Packages/packages-lock.json linguist-generated
 *.tiff                  lfs
 *.webp                  lfs
 
+# Baked GI data, which changes as a whole on every bake
+*.radiosity.bytes       lfs
+*.tracedgi.bytes        lfs
+
 # Compressed Archive
 *.7z                    lfs
 *.bz2                   lfs

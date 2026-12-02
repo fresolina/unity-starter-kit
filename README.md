@@ -3,10 +3,11 @@
 A Unity Package Manager package, `com.acurati.starter-kit`, plus the Unity project that
 demos it.
 
-- `package/` — the package itself. See [package/README.md](package/README.md).
+- `packages/starter-kit/` — the package itself. See
+  [packages/starter-kit/README.md](packages/starter-kit/README.md).
 - `project-demo/` — the Unity project that consumes the package, based on
   [unity-template-empty](https://github.com/fresolina/unity-template-empty). Open this one in
-  Unity; the package is referenced with `file:../../package`, so edits to the package show up in
+  Unity; the package is referenced with `file:../../packages/starter-kit`, so edits to the package show up in
   the open Editor straight away.
 - `server/` — the Rust game server for the network demo, and the client netcode the package loads
   as a native plugin. See [server/README.md](server/README.md).
@@ -25,9 +26,9 @@ scripts/setup-samples-link.sh
 On Windows run `scripts\setup-samples-link.cmd` instead — it makes a directory junction, so it
 needs neither Developer Mode nor an elevated shell.
 
-That links `project-demo/Assets/_Samples` to `package/Samples~`, so the demo project sees the
+That links `project-demo/Assets/_Samples/<package>` to each package's `Samples~`, so the demo project sees the
 package's samples while Unity keeps ignoring the `~`-suffixed folder inside the package. **Edit
-samples through `package/Samples~/...`, never through the demo copy.** The link is not committed;
+samples through `packages/<package>/Samples~/...`, never through the demo copy.** The link is not committed;
 CI copies the same content in instead.
 
 Then open `project-demo/` in Unity.
@@ -43,12 +44,12 @@ once or use **Edit > Preferences > External Tools > Regenerate project files**.
 
 ## Development
 
-Two assemblies: `Acurati.StarterKit` (`package/Runtime/`, all platforms) and
-`Acurati.StarterKit.Editor` (`package/Editor/`, Editor only). Editor-only code goes in the Editor
+Two assemblies: `Acurati.StarterKit` (`packages/starter-kit/Runtime/`, all platforms) and
+`Acurati.StarterKit.Editor` (`packages/starter-kit/Editor/`, Editor only). Editor-only code goes in the Editor
 assembly, not behind `#if UNITY_EDITOR` in `Runtime/`, which drags editor types into player builds'
 dependency graph.
 
-EditMode tests are in `package/Tests/Editor/`; the demo lists the package under `testables`, so
+EditMode tests are in `packages/starter-kit/Tests/Editor/`; the demo lists the package under `testables`, so
 the Test Runner shows them. Settings tests swap in a `MemorySettingsStore` and never touch
 PlayerPrefs. A component attached in a test must come from a runtime assembly — Unity refuses to
 attach a MonoBehaviour defined in an Editor assembly — so the interaction tests use the kit's
@@ -62,8 +63,8 @@ commit messages (`feat:`, `fix:`, ...) since the last release — and its change
 that pull request:
 
 1. tags the release `<version>` and creates the GitHub release;
-2. bumps `version` in `package/package.json` and writes
-   [package/CHANGELOG.md](package/CHANGELOG.md);
+2. bumps `version` in `packages/starter-kit/package.json` and writes
+   [its changelog](packages/starter-kit/CHANGELOG.md);
 3. builds the demo for WebGL and publishes it to the preview site, under `versions/<version>/` and
    `latest/`;
 4. adds the play links to the GitHub release.
@@ -71,7 +72,7 @@ that pull request:
 Consumers pin a release by tag:
 
 ```json
-"com.acurati.starter-kit": "https://github.com/fresolina/unity-starter-kit.git?path=/package#0.1.0"
+"com.acurati.starter-kit": "https://github.com/fresolina/unity-starter-kit.git?path=/packages/starter-kit#1.2.0"
 ```
 
 ### CI setup

@@ -1,7 +1,7 @@
 # Agent instructions (unity-starter-kit)
 
 This repo is a **Unity Package Manager (UPM) package** (`com.acurati.starter-kit`) in the
-directory `package`, and a demo project in the directory `project-demo`. Open `project-demo` in
+directory `packages/starter-kit`, and a demo project in the directory `project-demo`. Open `project-demo` in
 Unity to run the demo. The package code is meant to be imported via Package Manager.
 
 - **Unity**: 6000.6.0f1 (Unity 6.6), URP.
@@ -23,24 +23,24 @@ doc comment.
 
 ## Repository layout
 
-- `package/Runtime/` — runtime code, assembly `Acurati.StarterKit`.
-- `package/Editor/` — editor-only code, assembly `Acurati.StarterKit.Editor`.
-- `package/Tests/Editor/` — EditMode tests, assembly `Acurati.StarterKit.Tests.Editor`; the demo lists the
+- `packages/starter-kit/Runtime/` — runtime code, assembly `Acurati.StarterKit`.
+- `packages/starter-kit/Editor/` — editor-only code, assembly `Acurati.StarterKit.Editor`.
+- `packages/starter-kit/Tests/Editor/` — EditMode tests, assembly `Acurati.StarterKit.Tests.Editor`; the demo lists the
   package under `testables`.
-- `package/Samples~/Usage samples/` — the demo content (scenes, UI, sample scripts).
-- `project-demo/` — the Unity project that consumes the package, via `file:../../package`.
+- `packages/starter-kit/Samples~/Usage samples/` — the demo content (scenes, UI, sample scripts).
+- `project-demo/` — the Unity project that consumes the package, via `file:../../packages/starter-kit`.
 - `.github/workflows/` — release-please, and the WebGL build published to the preview site.
 - `scripts/` — developer setup; `Docs/` — plan and guide.
 - `server/` — the network game server and the client netcode, in Rust (`cargo test` and
   `cargo build --release` there). `server/build-plugin.ps1` builds the Unity plugin into
-  `package/Runtime/Network/Plugins`; rebuild and commit it whenever `server/net` or
+  `packages/starter-kit/Runtime/Network/Plugins`; rebuild and commit it whenever `server/net` or
   `server/plugin` changes, and bump `VERSION` in `server/net/src/protocol.rs` when the messages,
   the arena or the simulation rules change. See `server/README.md`.
 
-**Samples link (important):** `project-demo/Assets/_Samples` links to
-`../../package/Samples~`, created by `scripts/setup-samples-link.sh` (or the `.cmd` on Windows) and
+**Samples link (important):** `project-demo/Assets/_Samples/<package>` links to
+`packages/<package>/Samples~`, created by `scripts/setup-samples-link.sh` (or the `.cmd` on Windows) and
 not committed. Edit sample scripts/UI/scenes through the **package** path
-(`package/Samples~/...`), not the demo copy.
+(`packages/starter-kit/Samples~/...`), not the demo copy.
 
 ## Namespaces & style
 

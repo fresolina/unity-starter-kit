@@ -51,18 +51,18 @@ moves onto the kit, and what was left behind, is in [Plans/the-cabin-migration.m
 
 | Path | What it is |
 | --- | --- |
-| `package/` | The UPM package. `Runtime/` and `Editor/` each hold an assembly definition; `Shaders/` holds shaders and the textures they default to; `Tests/Editor/` the EditMode tests; `Samples~/Usage samples/` holds importable sample content. |
-| `project-demo/` | The Unity project that consumes the package through `file:../../package`. Based on the `main` branch of `unity-template-empty`. Lists the package under `testables` so its tests run there. |
+| `packages/starter-kit/` | The UPM package. `Runtime/` and `Editor/` each hold an assembly definition; `Shaders/` holds shaders and the textures they default to; `Tests/Editor/` the EditMode tests; `Samples~/Usage samples/` holds importable sample content. |
+| `project-demo/` | The Unity project that consumes the package through `file:../../packages/starter-kit`. Based on the `main` branch of `unity-template-empty`. Lists the package under `testables` so its tests run there. |
 | `.github/workflows/` | `release-please.yml` keeps the release pull request current; `webgl-release.yml` builds and publishes the demo when that pull request is merged, through the reusable `webgl-pages.yml`. |
-| `server/` | The game server and the client netcode, a Rust workspace: `net/` (the shared simulation and protocol), `server/` (the server binary), `plugin/` (the C interface Unity loads), a `Dockerfile`, and `build-plugin.ps1`, which builds the plugin into `package/Runtime/Network/Plugins`. Not part of the UPM package. |
+| `server/` | The game server and the client netcode, a Rust workspace: `net/` (the shared simulation and protocol), `server/` (the server binary), `plugin/` (the C interface Unity loads), a `Dockerfile`, and `build-plugin.ps1`, which builds the plugin into `packages/starter-kit/Runtime/Network/Plugins`. Not part of the UPM package. |
 
 Decisions worth keeping in mind:
 
 - The package folder is a plain directory, not a Unity project. Only `project-demo` opens in Unity.
-- `project-demo/Assets/_Samples` is a local symlink to `package/Samples~`, so sample content has
+- `project-demo/Assets/_Samples/<package>` is a local link to each package's `Samples~`, so sample content has
   exactly one copy. CI copies it in rather than relying on the link.
-- Versions are driven by conventional commits. release-please owns `package/package.json`'s
-  `version` field and `package/CHANGELOG.md`; neither is edited by hand.
+- Versions are driven by conventional commits. release-please owns each package's `package.json`
+  `version` field and `CHANGELOG.md`; neither is edited by hand.
 
 ## Architecture decisions
 

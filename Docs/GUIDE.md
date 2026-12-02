@@ -5,7 +5,7 @@ which Inspector fields to turn for the things people actually want to change. It
 Editor and the Inspector; anything that needs code is in the [scripting guide](SCRIPTING.md).
 
 The sample scene (`Usage samples/Scenes/PlayerDemo.unity`, imported from the Package Manager, or
-under `Assets/_Samples` in the demo project) has a working example of everything below. When in
+under `Assets/_Samples/starter-kit` in the demo project) has a working example of everything below. When in
 doubt, copy what it does.
 
 ## Setting up a scene

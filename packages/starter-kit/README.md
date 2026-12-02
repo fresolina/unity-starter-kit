@@ -40,10 +40,10 @@ its XR loader (OpenXR for Quest, Index, and the rest).
 Add it to a project's `Packages/manifest.json`:
 
 ```json
-"com.acurati.starter-kit": "https://github.com/fresolina/unity-starter-kit.git?path=/package"
+"com.acurati.starter-kit": "https://github.com/fresolina/unity-starter-kit.git?path=/packages/starter-kit"
 ```
 
-Pin a release by appending `#<version>`, for example `...?path=/package#0.1.0`.
+Pin a release by appending `#<version>`, for example `...?path=/packages/starter-kit#1.2.0`.
 
 The skins' fonts are stored with Git LFS, so the machine installing from git needs
 [Git LFS](https://git-lfs.com) (`git lfs install` once). Without it the Package Manager fetches

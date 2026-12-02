@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "com.acurati.starter-kit": "file:../../package",
+    "com.acurati.starter-kit": "file:../../packages/starter-kit",
     "com.unity.ai.navigation": "2.0.14",
     "com.unity.collab-proxy": "2.13.6",
     "com.unity.ide.visualstudio": "2.0.28",

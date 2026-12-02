@@ -8,7 +8,7 @@ with exactly the simulation the server runs.
 | --- | --- |
 | `net/` (`lsk-net`) | The deterministic [Rapier](https://rapier.rs) world, the wire protocol, and both ends of it (`ServerCore`, `ClientCore`). No I/O and no clock, so the tests run a server and clients in one process. |
 | `server/` (`lsk-server`) | The server binary: UDP and WebTransport sockets around `ServerCore`. |
-| `plugin/` (`lsk-plugin`) | A C interface over `ClientCore` for Unity (`package/Runtime/Network`). |
+| `plugin/` (`lsk-plugin`) | A C interface over `ClientCore` for Unity (`packages/starter-kit/Runtime/Network`). |
 
 ## Running it
 
@@ -126,7 +126,7 @@ cargo test
 ```
 
 `build-plugin.ps1` builds the plugin for Windows and WebGL and copies it into
-`package/Runtime/Network/Plugins`. Close the Unity Editor first: it keeps the DLL loaded once play
+`packages/starter-kit/Runtime/Network/Plugins`. Close the Unity Editor first: it keeps the DLL loaded once play
 mode has used it. Keep the simulation to `+ - * /` and `sqrt` on `f32`; functions like `sin` come
 from each platform's own maths library and would break the determinism.
 

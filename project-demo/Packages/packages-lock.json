@@ -1,7 +1,7 @@
 {
   "dependencies": {
     "com.acurati.starter-kit": {
-      "version": "file:../../package",
+      "version": "file:../../packages/starter-kit",
       "depth": 0,
       "source": "local",
       "dependencies": {

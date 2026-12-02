@@ -105,11 +105,18 @@ jobs:
           lfs: true
           fetch-depth: 0
 
-      # Locally project-demo/Assets/_Samples is a link made by scripts/setup-samples-link.*, and
+      # Locally project-demo/Assets/_Samples holds a link per package, made by
+      # scripts/setup-samples-link.*, and
       # that link is not committed. Copy the samples in so the demo builds the same content in CI.
       - name: Import demo samples
         shell: bash
-        run: rsync -a --delete "package/Samples~/" "$PROJECT_PATH/Assets/_Samples/"
+        run: |
+          set -eu
+          for samples in packages/*/Samples~; do
+              name="$(basename "$(dirname "$samples")")"
+              mkdir -p "$PROJECT_PATH/Assets/_Samples/$name"
+              rsync -a --delete "$samples/" "$PROJECT_PATH/Assets/_Samples/$name/"
+          done
 
       - name: Resolve publication target
         id: publish_target
@@ -191,9 +198,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ env.PROJECT_PATH }}/Library
-          # package/** is part of the key: the demo consumes it through a file: reference, so a
+          # packages/** is part of the key: the demo consumes them through file: references, so a
           # change there changes what gets imported.
-          key: Library-${{ env.LIBRARY_CACHE_SALT }}-${{ runner.os }}-WebGL-${{ steps.unity_version.outputs.unity_version }}-${{ hashFiles('project-demo/Assets/**', 'project-demo/Packages/**', 'project-demo/ProjectSettings/**', 'package/**') }}
+          key: Library-${{ env.LIBRARY_CACHE_SALT }}-${{ runner.os }}-WebGL-${{ steps.unity_version.outputs.unity_version }}-${{ hashFiles('project-demo/Assets/**', 'project-demo/Packages/**', 'project-demo/ProjectSettings/**', 'packages/**') }}
           restore-keys: |
             Library-${{ env.LIBRARY_CACHE_SALT }}-${{ runner.os }}-WebGL-${{ steps.unity_version.outputs.unity_version }}-
 
