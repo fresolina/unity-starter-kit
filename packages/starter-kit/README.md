@@ -43,15 +43,31 @@ Add it to a project's `Packages/manifest.json`:
 "com.acurati.starter-kit": "https://github.com/fresolina/unity-starter-kit.git?path=/packages/starter-kit"
 ```
 
-Pin a release by appending `#<version>`, for example `...?path=/packages/starter-kit#1.2.0`.
+Pin a release by appending `#<version>`, for example `...?path=/packages/starter-kit#2.0.0`.
 
 The skins' fonts are stored with Git LFS, so the machine installing from git needs
 [Git LFS](https://git-lfs.com) (`git lfs install` once). Without it the Package Manager fetches
 pointer files instead of the fonts, and the Fantasy and detective skins log font errors.
 
-Requires Unity 6000.6, the Input System (active input handling set to the Input System or Both)
+Requires Unity 6000.7, the Input System (active input handling set to the Input System or Both)
 and uGUI; the XR Interaction Toolkit comes with the package. URP is optional; it adds the resolution
 scale setting. VR additionally needs XR Plug-in Management with a loader such as OpenXR.
+
+## Upgrading from 1.1
+
+The company behind the kit is now called Acurati, and the kit shares its repository with other packages. In a project that uses it:
+
+1. In `Packages/manifest.json`, replace `com.lotecsoftware.starter-kit` with the line above: the package's name and its path in the
+   repository have both changed.
+2. In the project's code, replace the namespace `Lotec.StarterKit` with `Acurati.StarterKit`, and the same in the references of its
+   assembly definitions.
+3. Samples imported earlier are the project's own copies: make the same replacements in `Assets/Samples/Lotec Starter Kit`, or
+   delete them and import them again.
+4. Anything loaded from the kit's `Resources` by name is now under `Acurati.StarterKit/`, and the Anime shader is
+   `Acurati Starter Kit/Anime`.
+
+Scenes, prefabs and materials keep working: the assets' GUIDs are the same. Saved games from 1.1 lose what the kit's own components
+saved, as a save names them by their full type name.
 
 ## Quick start
 
@@ -60,8 +76,8 @@ scale setting. VR additionally needs XR Plug-in Management with a loader such as
 3. Make something interactive: add `Interactable` and an `Interaction` subclass to an object with a
    collider. Import the **Usage samples** from the Package Manager for working examples.
 
-See the [level designer guide](../Docs/GUIDE.md) for setting each part up in the Editor, and the
-[scripting guide](../Docs/SCRIPTING.md) for using and extending it from code.
+See the [level designer guide](../../Docs/GUIDE.md) for setting each part up in the Editor, and the
+[scripting guide](../../Docs/SCRIPTING.md) for using and extending it from code.
 
 ## Layout
 
@@ -86,4 +102,4 @@ skins.
 ## Development
 
 The demo project in `project-demo/` consumes this package through a `file:` reference, so an edit
-here is picked up by the open Editor straight away. See the [repository README](../README.md).
+here is picked up by the open Editor straight away. See the [repository README](../../README.md).

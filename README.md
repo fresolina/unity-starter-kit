@@ -102,7 +102,7 @@ A build rewrites a few pipeline and XR settings files in `project-demo`: discard
 the conventional commit messages (`feat:`, `fix:`, ...) that touched its folder since its last release — and its
 changelog entry. Merging that pull request:
 
-1. tags the releases and creates the GitHub releases: the starter kit's tag is its bare version (`1.2.0`), the others'
+1. tags the releases and creates the GitHub releases: the starter kit's tag is its bare version (`2.0.0`), the others'
    have the package's name in front (`dynamic-sky-0.1.0`);
 2. bumps `version` in each package's `package.json` and writes its `CHANGELOG.md`;
 3. when the starter kit is among them, builds the demo for the web and publishes it to the preview site, under
@@ -113,7 +113,7 @@ changelog entry. Merging that pull request:
 Consumers pin a release by tag:
 
 ```json
-"com.acurati.starter-kit": "https://github.com/fresolina/unity-starter-kit.git?path=/packages/starter-kit#1.2.0",
+"com.acurati.starter-kit": "https://github.com/fresolina/unity-starter-kit.git?path=/packages/starter-kit#2.0.0",
 "com.acurati.dynamic-sky": "https://github.com/fresolina/unity-starter-kit.git?path=/packages/dynamic-sky#dynamic-sky-0.1.0"
 ```
 
