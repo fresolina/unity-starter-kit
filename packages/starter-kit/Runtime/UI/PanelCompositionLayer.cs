@@ -1,4 +1,5 @@
 #if STARTERKIT_COMPOSITION_LAYERS
+using System.Collections.Generic;
 using Unity.XR.CompositionLayers;
 using Unity.XR.CompositionLayers.Extensions;
 using Unity.XR.CompositionLayers.Layers;
@@ -13,8 +14,16 @@ namespace Acurati.StarterKit {
     /// Layers package (<c>com.unity.xr.compositionlayers</c>); <see cref="VrPanelSurface"/> falls
     /// back to its in-scene quad when the package is missing or no compositor provider is running
     /// (OpenXR's "Composition Layers Support" off, or no headset).
+    /// <para>
+    /// Layers live outside the scenes and are reused: a panel that goes with its scene gives its layer back, and the next
+    /// scene's panel takes it over. Destroying them had two costs. The package's manager stops itself when no layer is
+    /// left, and OpenXR only connects to it when its session begins, so the next scene's panels were drawn as quads for the
+    /// rest of the session. And Unity (6000.7.0b11, Direct3D 12) keeps a destroyed headset texture's entry, and logs an error when
+    /// a later resource gets its address: "External Gfx Allocation has already been registered".
+    /// </para>
     /// </summary>
-    static class PanelCompositionLayer {
+    [AddComponentMenu("")]
+    class PanelCompositionLayer : MonoBehaviour {
         /// <summary>Whether a compositor provider (OpenXR with Composition Layers Support) is drawing layers now.</summary>
         public static bool IsAvailable => CompositionLayerManager.Instance != null && CompositionLayerManager.Instance.LayerProvider != null;
 
@@ -74,29 +83,99 @@ namespace Acurati.StarterKit {
         }
 #endif
 
+        // Layers without a panel, waiting for the next one like it.
+        static readonly List<PanelCompositionLayer> s_free = new();
+
+        Transform _panel;
+        RenderTexture _texture;
+        int _order;
+        // Whether the package, and the headset's compositor with it, has seen this layer.
+        bool _known;
+
+        /// <summary>The texture the layer shows.</summary>
+        public RenderTexture Texture => _texture;
+
         /// <summary>
-        /// A quad overlay of <paramref name="width"/> by <paramref name="height"/> metres under
-        /// <paramref name="parent"/>, showing <paramref name="texture"/>, drawn over overlays with a
-        /// lower <paramref name="order"/> (the first free order from it is used). Starts inactive.
+        /// A quad overlay of <paramref name="width"/> by <paramref name="height"/> metres that follows
+        /// <paramref name="panel"/>, drawn over overlays with a lower <paramref name="order"/> (the first free order from it
+        /// is used). It is hidden until <see cref="Show"/>. Give it back with <see cref="Return"/>.
         /// </summary>
-        public static GameObject Create(Transform parent, Texture texture, float width, float height, int order) {
-            var go = new GameObject("Composition Layer");
+        public static PanelCompositionLayer Take(Transform panel, Vector2Int resolution, float width, float height, int order) {
+            s_free.RemoveAll(free => free == null);
+            PanelCompositionLayer layer = s_free.Find(free => free._order == order && free._texture.width == resolution.x && free._texture.height == resolution.y);
+            if (layer != null) s_free.Remove(layer);
+            else layer = Create(resolution, order);
+            layer.name = panel.name + " Composition Layer";
+            layer._panel = panel;
+            ((QuadLayerData)layer.GetComponent<CompositionLayer>().LayerData).Size = new Vector2(width, height);
+            return layer;
+        }
+
+        static PanelCompositionLayer Create(Vector2Int resolution, int order) {
+            var go = new GameObject();
             go.SetActive(false);
-            go.transform.SetParent(parent, false);
+            DontDestroyOnLoad(go);
+            var panelLayer = go.AddComponent<PanelCompositionLayer>();
+            panelLayer._order = order;
+            panelLayer._texture = VrPanelSurface.CreateTexture("VR Panel", resolution);
 
             var layer = go.AddComponent<CompositionLayer>();
             layer.ChangeLayerDataType(typeof(QuadLayerData));
-            var quad = (QuadLayerData)layer.LayerData;
-            quad.Size = new Vector2(width, height);
             // UI Toolkit writes premultiplied alpha into the texture.
-            quad.BlendType = BlendType.Premultiply;
+            ((QuadLayerData)layer.LayerData).BlendType = BlendType.Premultiply;
             // Positive orders are overlays, drawn over the scene, higher ones over lower ones.
             layer.Order = CompositionLayerManager.GetNextUnusedLayer(order, true);
 
             var textures = go.AddComponent<TexturesExtension>();
             textures.TargetEye = TexturesExtension.TargetEyeEnum.Both;
-            textures.LeftTexture = texture;
-            return go;
+            textures.LeftTexture = panelLayer._texture;
+            return panelLayer;
+        }
+
+        /// <summary>Shows or hides the layer.</summary>
+        public void Show(bool show) {
+            if (gameObject.activeSelf == show) return;
+            if (show) Follow();
+            gameObject.SetActive(show);
+#if UNITY_EDITOR
+            // The first layer to be switched on starts the package's manager, and its emulation with it.
+            if (show) RemoveEmulation();
+#endif
+        }
+
+        /// <summary>Hides the layer and keeps it, with its texture, for the next panel of its size and order.</summary>
+        public void Return() {
+            Show(false);
+            _panel = null;
+            if (_known) {
+                s_free.Add(this);
+            } else {
+                // Never shown, so there is nothing in the headset to keep, and Unity will not call OnDestroy.
+                ReleaseTexture();
+                Destroy(gameObject);
+            }
+        }
+
+        void Awake() => _known = true;
+
+        void OnEnable() => Application.onBeforeRender += Follow;
+
+        void OnDisable() => Application.onBeforeRender -= Follow;
+
+        void OnDestroy() => ReleaseTexture();
+
+        void ReleaseTexture() {
+            if (_texture == null) return;
+            _texture.Release();
+            Destroy(_texture);
+        }
+
+        // Before OpenXR reads the layer's place, which it does at order 0.
+        [BeforeRenderOrder(-1)]
+        void Follow() {
+            if (_panel == null) return;
+            transform.SetPositionAndRotation(_panel.position, _panel.rotation);
+            transform.localScale = _panel.lossyScale;
         }
     }
 }

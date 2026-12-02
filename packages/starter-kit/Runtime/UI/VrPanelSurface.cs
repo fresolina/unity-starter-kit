@@ -27,7 +27,9 @@ namespace Acurati.StarterKit {
         Mesh _mesh;
         MeshRenderer _quad;
         BoxCollider _collider;
-        GameObject _layer;
+#if STARTERKIT_COMPOSITION_LAYERS
+        PanelCompositionLayer _layer;
+#endif
         PanelSettings _panel;
         float _width;
         float _height;
@@ -73,10 +75,12 @@ namespace Acurati.StarterKit {
         void Build(Vector2Int resolution, float width, int drawOrder, bool interactive) {
             _width = width;
             _height = width * resolution.y / resolution.x;
-            _texture = new RenderTexture(resolution.x, resolution.y, 0, RenderTextureFormat.ARGB32) {
-                name = name,
-                hideFlags = HideFlags.DontSave,
-            };
+#if STARTERKIT_COMPOSITION_LAYERS
+            _layer = PanelCompositionLayer.Take(transform, resolution, _width, _height, LayerOrderBase + drawOrder);
+            _texture = _layer.Texture;
+#else
+            _texture = CreateTexture(name, resolution);
+#endif
 
             _material = ModeAwareCanvas.CreateOnTopMaterial(name);
             _material.mainTexture = _texture;
@@ -97,10 +101,10 @@ namespace Acurati.StarterKit {
                 _collider = gameObject.AddComponent<BoxCollider>();
                 _collider.size = new Vector3(_width, _height, 0.01f);
             }
-#if STARTERKIT_COMPOSITION_LAYERS
-            _layer = PanelCompositionLayer.Create(transform, _texture, _width, _height, LayerOrderBase + drawOrder);
-#endif
         }
+
+        internal static RenderTexture CreateTexture(string name, Vector2Int resolution) =>
+            new(resolution.x, resolution.y, 0, RenderTextureFormat.ARGB32) { name = name, hideFlags = HideFlags.DontSave };
 
         /// <summary>
         /// Moves the surface to <paramref name="pose"/>. An interactive surface also moves its
@@ -136,6 +140,10 @@ namespace Acurati.StarterKit {
         void OnDisable() {
             ReleasePointer();
             if (Interactive) FocusRays(false);
+#if STARTERKIT_COMPOSITION_LAYERS
+            // Gone already when play ends.
+            if (_layer != null) _layer.Show(false);
+#endif
         }
 
         /// <summary>
@@ -168,6 +176,13 @@ namespace Acurati.StarterKit {
 
         void OnDestroy() {
             if (_panel != null && _panel.targetTexture == _texture) _panel.targetTexture = null;
+#if STARTERKIT_COMPOSITION_LAYERS
+            // The texture is the layer's, and the next panel's after this one.
+            if (_layer != null) {
+                _layer.Return();
+                _texture = null;
+            }
+#endif
             if (_texture != null) {
                 _texture.Release();
                 Destroy(_texture);
@@ -200,13 +215,7 @@ namespace Acurati.StarterKit {
                 layer = PanelCompositionLayer.PlacesRelativeTo(rigCamera);
                 reason = layer ? null : "XR Composition Layers places layers relative to another camera than the VR rig's and would misplace the layer; start play with the headset running";
             }
-            if (_layer != null && _layer.activeSelf != layer) {
-                _layer.SetActive(layer);
-#if UNITY_EDITOR
-                // The first layer to be switched on starts the package's manager, and its emulation with it.
-                if (layer) PanelCompositionLayer.RemoveEmulation();
-#endif
-            }
+            if (_layer != null) _layer.Show(layer);
 #else
             reason = "the XR Composition Layers package is not installed";
 #endif
