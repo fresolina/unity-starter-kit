@@ -232,8 +232,8 @@ web, `?scene=Rooms`. The build scene list is Bootstrap, then the catalogue's sce
 
 1. Verify on hardware: a Quest through OpenXR (the demo already has OpenXR, its loader and XR
    Composition Layers set up), a phone browser, and the WebGL build from CI.
-2. Lower `"unity"` in `package.json` once the code is checked on the oldest editor wanted
-   (The Cabin is on 6000.5).
+2. `"unity"` in `package.json` is 6000.7, the version of the demo that tests it; lower it only with a project on the older
+   Editor to check it in.
 3. Settle `ConfigurableInteractable` (on trial in the sample). Leaning: keep both, entries for
    one-off behaviour and `Interaction` components for patterns that recur (`Grab` for picking up);
    then convert the sample's remaining class-based props and The Cabin to that split.
@@ -245,6 +245,4 @@ web, `?scene=Rooms`. The build scene list is Bootstrap, then the catalogue's sce
    voice; then the later items in [Plans/dialogue.md](Plans/dialogue.md).
 6. Networking: a real network and the target host; then the plugin for more client platforms and
    the kit's own player rig on a networked body. See [Plans/networking.md](Plans/networking.md).
-7. One repository: bring the GI and sky packages here, with one demo project on Unity 6.7 for desktop,
-   Quest and WebGPU, in the phases of [Plans/monorepo.md](Plans/monorepo.md). It also settles step 2:
-   the packages being moved in need 6000.7.
+7. The shared demo on a Quest, and publishing its web build: see what is left in [Plans/monorepo.md](Plans/monorepo.md).

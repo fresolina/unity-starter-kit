@@ -1,6 +1,31 @@
 # One repository for all packages
 
-Status: planned, not started. Written 2026-12-02.
+Status: carried out on 2026-12-02 on local branches, one per phase, each on top of the last: `monorepo-1-layout` to
+`monorepo-7-finish`. Not pushed. The Cabin's side is on its branches `rename-to-acurati`, `fix-mobile-default-renderer`,
+`monorepo` and `utils-module`, also stacked.
+
+**Left to do:**
+
+- Merge the starter kit's open release pull request (1.1.0) *before* phase 1. Afterwards release-please counts commits by
+  the new folder, and everything since 1.0.0 would be missing from the changelog.
+- Merge phase 2 with a merge commit, not a squash.
+- Run `scripts/quest-smoke.ps1` with the headset unlocked and charged. The demo is built for the Quest but has not run on one:
+  the headset showed its lock screen.
+- Archive `simple-gi`, with a pointer here.
+- Publishing the web build: CI has no image for Unity 6.7, and there is no `PAGES_DEPLOY_KEY`. The build is 95 MB, its data file 86 MB;
+  GitHub refuses files over 100 MB.
+
+**What turned out differently from the plan below:**
+
+- *Quality levels instead of extra renderers.* The GI scenes keep their old pipeline assets, as the levels "GI Mobile" and "GI PC". MSAA
+  and shadow map sizes are the asset's, not the renderer's, so extra renderers could not have kept the look. Opening a scene in the
+  Editor switches to its level.
+- *Traced Surface GI has a second obstacle on WebGPU*: its compute shader does not compile there, as a barrier
+  (`workgroupBarrier`) is not in uniform control flow. Packing the buffers is not enough.
+- *Android had no XR at all in this demo*; OpenXR was set up for Windows only.
+- *Lotec.Utils went to The Cabin, not to the starter kit.* The kit uses none of it and The Cabin was its only user. It also held two shaders
+  that 14 of the game's materials use, which the plan had missed.
+- *The menu leaves out what a device cannot run*, and its tooltip gives the reason, rather than greying it out.
 
 Move the packages of `simple-gi` (Simple GI, Precomputed Radiosity, Traced Surface GI, Dynamic Sky) into
 this repository, next to the starter kit, with one demo project that tests them all on desktop, Quest 3

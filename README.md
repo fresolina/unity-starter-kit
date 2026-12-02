@@ -24,6 +24,18 @@ No package needs another. The three GI packages are alternatives: use one at a t
 - `Docs/` — the [implementation plan](Docs/PLAN.md), the starter kit's [level designer guide](Docs/GUIDE.md)
   and [scripting guide](Docs/SCRIPTING.md), and a design document for each GI package and the sky.
 
+## Verified
+
+As of 2026-12-02, on Unity 6000.7.0b11. The network demo's scene was opened without a server.
+
+| Package | Windows Editor | Web (WebGPU, Chrome) | Quest 3 |
+| --- | --- | --- | --- |
+| Starter kit | tests, played | played | not yet |
+| Dynamic Sky | tests, played | not checked: the only scene with it also needs Traced Surface GI | not yet |
+| Simple GI | tests, played, looks as before the move | played | not yet |
+| Precomputed Radiosity | tests, played, looks as before the move | played | not yet |
+| Traced Surface GI | tests, played, looks as before the move | does not run: too many storage buffers, and a barrier WebGPU refuses | measured in The Cabin, not in this demo |
+
 ## Getting started
 
 ```bash
@@ -61,6 +73,23 @@ the Test Runner shows them. The starter kit's settings tests swap in a `MemorySe
 PlayerPrefs. A component attached in a test must come from a runtime assembly — Unity refuses to
 attach a MonoBehaviour defined in an Editor assembly — so the interaction tests use the kit's
 `Grab`.
+
+## Building the demo
+
+```powershell
+scripts\build-web.ps1 -Serve
+```
+
+builds the web version and serves it on http://localhost:8080. A scene can be asked for in the address: `?scene=Sponza,+Simple+GI`.
+
+```powershell
+scripts\quest-smoke.ps1
+```
+
+builds for the Quest, lets the demo visit every scene on a connected headset, and saves screenshots, frame times and the log. Without
+a headset it says so and succeeds. Close the Editor before either.
+
+A build rewrites a few pipeline and XR settings files in `project-demo`: discard those changes.
 
 ## Releases
 
