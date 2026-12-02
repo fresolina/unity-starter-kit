@@ -10,7 +10,7 @@
 
 $ErrorActionPreference = 'Stop'
 $server = $PSScriptRoot
-$plugins = Join-Path $server '..\package\Runtime\Network\Plugins'
+$plugins = Join-Path $server '..\packages\starter-kit\Runtime\Network\Plugins'
 
 Push-Location $server
 try {

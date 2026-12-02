@@ -1,0 +1,11 @@
+{
+    "name": "Acurati.Demo.Editor",
+    "rootNamespace": "Acurati.Demo.Editor",
+    "references": [
+        "Acurati.Demo"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "autoReferenced": false
+}

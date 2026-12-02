@@ -19,8 +19,8 @@ the server only has to say what happened, not where everything is. A sub-plan of
 | --- | --- | --- |
 | Shared netcode | `server/net` (Rust, `lsk-net`) | The Rapier world, the game rules, the wire protocol, `ServerCore` and `ClientCore`. No I/O, no clock. |
 | Server | `server/server` (Rust, `lsk-server`) | Sockets around `ServerCore`: UDP and WebTransport. A Dockerfile builds it into an empty image. |
-| Client plugin | `server/plugin` (Rust, `lsk-plugin`) | C interface over `ClientCore`. Built as a Windows DLL and a WebGL static library into `package/Runtime/Network/Plugins`. |
-| Unity client | `package/Runtime/Network` | `NetworkClient` (socket and frame loop around the plugin), `NetworkPlayerInput`, `NetworkWorldView`, `NetworkFollowCamera`. |
+| Client plugin | `server/plugin` (Rust, `lsk-plugin`) | C interface over `ClientCore`. Built as a Windows DLL and a WebGL static library into `packages/starter-kit/Runtime/Network/Plugins`. |
+| Unity client | `packages/starter-kit/Runtime/Network` | `NetworkClient` (socket and frame loop around the plugin), `NetworkPlayerInput`, `NetworkWorldView`, `NetworkFollowCamera`. |
 | Demo | `Samples~/Usage samples/Scenes/NetworkDemo.unity` | An arena with crates and balls to push around, a HUD with the netcode's counters. |
 
 ## How a session runs

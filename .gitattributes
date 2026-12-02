@@ -70,6 +70,9 @@
 Assets/Plugins/**           linguist-generated
 Packages/packages-lock.json linguist-generated
 
+# Windows scripts: cmd.exe can misread labels in a file with LF line endings.
+*.cmd                   text eol=crlf
+
 # Unity LFS
 *.cubemap               lfs
 *.unitypackage          lfs
@@ -134,6 +137,10 @@ Packages/packages-lock.json linguist-generated
 *.tif                   lfs
 *.tiff                  lfs
 *.webp                  lfs
+
+# Baked GI data, which changes as a whole on every bake
+*.radiosity.bytes       lfs
+*.tracedgi.bytes        lfs
 
 # Compressed Archive
 *.7z                    lfs

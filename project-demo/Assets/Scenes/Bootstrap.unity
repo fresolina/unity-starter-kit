@@ -128,28 +128,14 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1077683947}
-  - component: {fileID: 1077683946}
+  - component: {fileID: 1077683948}
   m_Layer: 0
-  m_Name: Scene Loader
+  m_Name: Demo Scenes
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1077683946
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1077683945}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 05bd59ed122d6f743a523c679bd09259, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.AdditiveSceneLoader
-  _scene: Assets/_Samples/Usage samples/Scenes/PlayerDemo.unity
-  _skipIfOtherSceneOpen: 1
 --- !u!4 &1077683947
 Transform:
   m_ObjectHideFlags: 0
@@ -165,6 +151,20 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1077683948
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1077683945}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 892244726f0a5bd43b32534e30809515, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Acurati.Demo::Acurati.Demo.DemoSceneSelector
+  _catalog: {fileID: 11400000, guid: bd347df869c867f4aa0d04ecaa219d0c, type: 2}
+  _playerPrefab: {fileID: 7300202821001739552, guid: 7965c97889ac0ef45a7ddfc6b6f2abe9, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

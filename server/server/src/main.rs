@@ -20,7 +20,7 @@ use wtransport::tls::Sha256DigestFmt;
 use wtransport::{Connection, Endpoint, Identity};
 
 const USAGE: &str = "\
-lsk-server: authoritative game server for the Lotec Starter Kit network demo
+lsk-server: authoritative game server for the Acurati Starter Kit network demo
 
 Options:
   --udp-port <port>     UDP port for desktop clients (default 7777, 0 to disable)

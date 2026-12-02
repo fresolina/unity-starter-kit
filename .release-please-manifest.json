@@ -1,3 +1,7 @@
 {
-    ".": "1.1.0"
+    "packages/starter-kit": "1.1.0",
+    "packages/dynamic-sky": "0.0.0",
+    "packages/precomputed-radiosity": "0.0.0",
+    "packages/simple-gi": "0.0.0",
+    "packages/traced-surface-gi": "0.0.0"
 }

@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1cd7dab4dfaf894189fb1de1316d4ce, type: 3}
+  m_Name: SampleLocalization
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.LocalizationSettings
+  _languages:
+  - Code: en
+    NativeName: English
+    ReadingTime: 1
+    Fonts: []
+    SystemFonts: []
+    SystemLanguage: 10
+  - Code: sv
+    NativeName: Svenska
+    ReadingTime: 1
+    Fonts: []
+    SystemFonts: []
+    SystemLanguage: 35
+  - Code: zh-Hans
+    NativeName: "\u7B80\u4F53\u4E2D\u6587"
+    ReadingTime: 1
+    Fonts: []
+    SystemFonts: []
+    SystemLanguage: 40
+  _defaultLanguage: 
+  _tables:
+  - {fileID: 4900000, guid: ab4839d6f4ecdc840b24af3dca65ed0f, type: 3}
+  - {fileID: 4900000, guid: fb7c4da443943d0479b367d563afe32b, type: 3}
+  _voiceBanks: []

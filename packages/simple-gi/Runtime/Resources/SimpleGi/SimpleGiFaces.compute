@@ -1,0 +1,279 @@
+// Updates the face cache: for a batch of texels, trace rays from each texel's surface in its patch of its
+// face over the hemisphere and blend the result into the texel's stored indirect irradiance. See
+// Docs/simple-gi/design.md, "Light cache". Texels are laid out as in SimpleGiSurfaces.hlsl.
+
+#pragma kernel CSTraceFaces
+#pragma kernel CSTraceTexels
+#pragma kernel CSApplyFaces
+#pragma kernel CSShortenHistory
+#pragma kernel CSCopyTexels
+#pragma kernel CSTraceTest
+
+#include "Packages/com.acurati.simple-gi/ShaderLibrary/SimpleGiTrace.hlsl"
+#include "Packages/com.acurati.simple-gi/ShaderLibrary/SimpleGiSky.hlsl"
+
+// One thread group per texel: its threads all start on that patch of a face, so their rays stay coherent.
+// Must match FaceCache.GroupSize.
+#define SG_GROUP_SIZE 64u
+
+StructuredBuffer<uint2> _SgBoxSurfaces;  // per box: albedo (rgb) as halves
+// The face cache, per texel: indirect irradiance and update count (SgPackFace). The tracing kernels only read it, at
+// their rays' hits, so they bind it read-only and its reads can be cached; the kernels that write it (apply, shorten,
+// copy) bind the same buffer read-write, each thread touching only its own texels.
+StructuredBuffer<uint2> _SgFaceCache;
+RWStructuredBuffer<uint2> _SgWritableFaceCache;
+// Per texel in this update's batch: its new estimate, as halves (SgPackHalf4). Written by the tracing kernels, read by
+// the apply kernel, which binds it read-only.
+RWStructuredBuffer<uint2> _SgWritableFaceBatch;
+StructuredBuffer<uint2> _SgFaceBatch;
+StructuredBuffer<uint> _SgChangedBoxes;  // boxes that moved or were switched on since the last update
+
+StructuredBuffer<uint2> _SgBatchRanges; // this update's texels: per range, its first entry in the batch (x) and first texel (y)
+uint _SgRangeCount;
+uint _SgBatchSize;
+uint _SgRaysPerThread;
+uint _SgFrame;
+uint _SgHistoryLength;
+uint _SgChangedCount;
+uint _SgHistoryAfterChange;
+float _SgRayOffset;
+float _SgMaxDistance;
+float4 _SgSunDirection; // xyz: unit vector towards the sun
+float4 _SgSunColor;     // rgb: the sun's light as URP lights with it; zero when there is no sun
+
+// The light leaving the hit point towards the ray's origin, in Unity's units (albedo times the light
+// arriving there). Direct sunlight is computed fresh with a shadow ray; the indirect part is the cached
+// value of the texel the ray hit (the surface it hit, in the cell it was found in), so each update adds
+// one more bounce. A face hit from inside an open box faces into it: its normal is reversed and its light
+// is the face's inside.
+float3 SgHitRadiance(float3 origin, float3 direction, SgHit hit) {
+    if (hit.box == SG_NO_BOX) {
+        return SgSky(direction);
+    }
+    if (hit.face == SG_FACE_INSIDE) {
+        return 0.0;
+    }
+    SgBox b = _SgBoxes[hit.box];
+    uint2 boxTexels = _SgBoxTexels[hit.box];
+    float3 hitPoint = origin + direction * hit.t;
+    float3 albedo = SgUnpackHalf4(_SgBoxSurfaces[hit.box]).rgb;
+    uint texel = hit.inside
+        ? SgInsideTexelAt(hit.box, boxTexels, hit.face, SgToBox(b, hitPoint), b.halfSize.xyz)
+        : SgOutsideTexel(hit.box, boxTexels, hit.face, hit.cell);
+    float3 indirect = SgFaceIrradiance(_SgFaceCache[texel]);
+    float3 normal = SgFaceNormal(b, hit.face) * (hit.inside ? -1.0 : 1.0);
+    float3 direct = 0.0;
+    float nDotL = dot(normal, _SgSunDirection.xyz);
+    if (nDotL > 0.0 && any(_SgSunColor.rgb > 0.0)) {
+        if (!SgOccluded(hitPoint + normal * _SgRayOffset, _SgSunDirection.xyz, _SgMaxDistance)) {
+            direct = _SgSunColor.rgb * nDotL;
+        }
+    }
+    return albedo * (direct + indirect);
+}
+
+// The texel of an entry in this update's batch: the batch is the ranges of texels the dirty tracking chose
+// (DirtyBoxes.Next), one after another.
+uint SgBatchTexel(uint batchIndex) {
+    uint low = 0u;
+    uint high = _SgRangeCount - 1u;
+    while (low < high) {
+        uint middle = (low + high + 1u) / 2u;
+        if (_SgBatchRanges[middle].x <= batchIndex) {
+            low = middle;
+        } else {
+            high = middle - 1u;
+        }
+    }
+    uint2 range = _SgBatchRanges[low];
+    return range.y + (batchIndex - range.x);
+}
+
+groupshared float3 gs_Sum[SG_GROUP_SIZE];
+
+float3 SgTraceTexel(uint texel, uint seed, uint rays);
+
+// One group per texel in the batch. Each thread traces _SgRaysPerThread rays from random points on the
+// texel's patch of its face in cosine-weighted directions, so the mean radiance of the rays is the
+// texel's irradiance in Unity's units.
+[numthreads(SG_GROUP_SIZE, 1, 1)]
+void CSTraceFaces(uint3 groupId : SV_GroupID, uint threadIndex : SV_GroupIndex) {
+    uint batchIndex = groupId.x;
+    uint texel = SgBatchTexel(batchIndex);
+    float3 sum = SgTraceTexel(texel, SgHash(threadIndex + _SgFrame * SG_GROUP_SIZE), _SgRaysPerThread);
+
+    gs_Sum[threadIndex] = sum;
+    GroupMemoryBarrierWithGroupSync();
+    [unroll]
+    for (uint stride = SG_GROUP_SIZE / 2u; stride > 0u; stride >>= 1u) {
+        if (threadIndex < stride) {
+            gs_Sum[threadIndex] += gs_Sum[threadIndex + stride];
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+    if (threadIndex == 0u) {
+        _SgWritableFaceBatch[batchIndex] = SgPackHalf4(float4(gs_Sum[0] / (float)(SG_GROUP_SIZE * _SgRaysPerThread), 1.0));
+    }
+}
+
+// One thread per texel in the batch, for updates of fewer rays than a group has threads: each thread
+// traces _SgRaysPerThread rays for its own texel. Neighbouring threads are neighbouring texels, mostly
+// on the same face, so their rays still start close together.
+[numthreads(SG_GROUP_SIZE, 1, 1)]
+void CSTraceTexels(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= _SgBatchSize) {
+        return;
+    }
+    uint texel = SgBatchTexel(id.x);
+    float3 sum = SgTraceTexel(texel, SgHash(_SgFrame), _SgRaysPerThread);
+    _SgWritableFaceBatch[id.x] = SgPackHalf4(float4(sum / (float)_SgRaysPerThread, 1.0));
+}
+
+// How many random cells of its patch a texel's ray tries for one of its own surface's before it starts at the texel's
+// seed cell instead: a surface that fills a sixteenth of its patch finds one 98 % of the time.
+#define SG_SURFACE_TRIES 64u
+
+// Where a ray of a texel starts across its face, as -1..1 along u and v. An inside texel starts anywhere on its patch of
+// the face. An outside texel starts in a cell of its own surface in its patch: a random cell of the patch, tried until one
+// is its surface's, or else its seed cell; then a random point in that cell.
+float2 SgTexelOrigin(uint box, uint face, uint info, uint seedCell, uint2 grid, inout uint state) {
+    uint2 patch = SgTexelPatch(info);
+    if (SgTexelInside(info)) {
+        return ((float2(patch) + float2(SgRandom01(state), SgRandom01(state))) / float2(grid)) * 2.0 - 1.0;
+    }
+    uint2 first = uint2(SgFirstCellOfPatch(patch.x, grid.x), SgFirstCellOfPatch(patch.y, grid.y));
+    uint2 size = uint2(SgFirstCellOfPatch(patch.x + 1u, grid.x), SgFirstCellOfPatch(patch.y + 1u, grid.y)) - first;
+    uint surface = SgTexelSurface(info);
+    uint2 cell = uint2(seedCell & 0xFFu, (seedCell >> 8) & 0xFFu);
+    for (uint t = 0u; t < SG_SURFACE_TRIES; t++) {
+        uint2 candidate = first + min((uint2)(float2(SgRandom01(state), SgRandom01(state)) * float2(size)), size - 1u);
+        if (SgCellSurface(box, face, candidate) == surface) {
+            cell = candidate;
+            break;
+        }
+    }
+    return ((float2(cell) + float2(SgRandom01(state), SgRandom01(state))) / (float)SG_COVERAGE_CELLS) * 2.0 - 1.0;
+}
+
+// The summed radiance of rays from random points on a texel's surface in its patch of its face (or anywhere on the
+// patch, for the inside of an open box's face), in cosine-weighted directions; zero for a switched-off box. An inside
+// texel traces into the box. seed separates the threads and frames sharing a texel.
+float3 SgTraceTexel(uint texel, uint seed, uint rays) {
+    uint2 info = _SgTexelInfo[texel];
+    uint boxIndex = SgTexelBox(info.y);
+    uint2 boxTexels = _SgBoxTexels[boxIndex];
+    uint faceInBox = SgTexelFace(info.x);
+    bool inside = SgTexelInside(info.x);
+    bool open = SgBoxOpen(boxTexels);
+    uint2 grid = SgFaceGrid(SgTexelCounts(boxTexels), faceInBox);
+    SgBox b = _SgBoxes[boxIndex];
+
+    float3 sum = 0.0;
+    if (SgBoxEnabled(b)) {
+        uint axis = faceInBox >> 1;
+        uint axisA = (axis + 1u) % 3u;
+        uint axisB = (axis + 2u) % 3u;
+        float3 outward = SgFaceNormal(b, faceInBox);
+        float3 normal = inside ? -outward : outward;
+        float3 tangentA = SgBoxAxis(b, axisA);
+        float3 tangentB = SgBoxAxis(b, axisB);
+        float3 faceCenter = SgBoxCenter(b) + outward * SgComponent(b.halfSize.xyz, axis);
+        float halfA = SgComponent(b.halfSize.xyz, axisA);
+        float halfB = SgComponent(b.halfSize.xyz, axisB);
+        uint state = SgHash(texel * 0x9E3779B9u ^ seed);
+
+        for (uint r = 0u; r < rays; r++) {
+            float2 position = SgTexelOrigin(boxIndex, faceInBox, info.x, info.y, grid, state);
+            float3 origin = faceCenter + tangentA * (position.x * halfA) + tangentB * (position.y * halfB);
+            if (open && !inside) {
+                // Start on the surface this face sees there, rather than on the face (a courtyard's ground, not
+                // the air at the top of the box).
+                uint depth = SgCoverageDepth(boxIndex, faceInBox, SgToBox(b, origin), b.halfSize.xyz);
+                if (depth != SG_COVERAGE_EMPTY) {
+                    origin -= outward * (2.0 * SgComponent(b.halfSize.xyz, axis) * (float)depth / SG_COVERAGE_DEEPEST);
+                }
+            }
+            origin += normal * _SgRayOffset;
+            float u1 = SgRandom01(state);
+            float u2 = SgRandom01(state);
+            float radius = sqrt(u1);
+            float angle = 6.28318530718 * u2;
+            float3 direction = tangentA * (radius * cos(angle)) + tangentB * (radius * sin(angle))
+                + normal * sqrt(max(0.0, 1.0 - u1));
+            SgHit hit = SgTraceRay(origin, direction, _SgMaxDistance);
+            sum += SgHitRadiance(origin, direction, hit);
+        }
+    }
+    return sum;
+}
+
+// Blends this frame's estimates into the cache. A separate dispatch from the tracing, so no texel reads
+// a neighbour that has already been updated this frame and the result does not depend on scheduling.
+[numthreads(SG_GROUP_SIZE, 1, 1)]
+void CSApplyFaces(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= _SgBatchSize) {
+        return;
+    }
+    uint texel = SgBatchTexel(id.x);
+    uint2 packed = _SgWritableFaceCache[texel];
+    float3 previous = SgFaceIrradiance(packed);
+    uint updateCount = SgFaceUpdateCount(packed);
+    float3 estimate = SgUnpackHalf4(_SgFaceBatch[id.x]).rgb;
+    // A running mean until the history is full, then an exponential average over about
+    // _SgHistoryLength updates: fast to start, smooth afterwards.
+    uint weight = min(updateCount + 1u, max(_SgHistoryLength, 1u));
+    float3 value = previous + (estimate - previous) / (float)weight;
+    // With a long history the step is smaller than half precision can hold: round stochastically.
+    uint state = SgHash(texel ^ SgHash(_SgFrame ^ 0x5bd1e995u));
+    float3 u = float3(SgRandom01(state), SgRandom01(state), SgRandom01(state));
+    _SgWritableFaceCache[texel] = SgPackFaceStochastic(value, updateCount + 1u, u);
+}
+
+// Shortens the history of every texel of the listed boxes (moved, switched on) to at most
+// _SgHistoryAfterChange updates, so their light catches up within a few updates. Not to zero: a box that
+// moves every frame would then show only its latest, noisy estimate. One group per changed box.
+[numthreads(SG_GROUP_SIZE, 1, 1)]
+void CSShortenHistory(uint3 groupId : SV_GroupID, uint threadIndex : SV_GroupIndex) {
+    uint box = _SgChangedBoxes[groupId.x];
+    uint2 boxTexels = _SgBoxTexels[box];
+    uint texelsInBox = SgBoxTexelCount(box, boxTexels);
+    for (uint i = threadIndex; i < texelsInBox; i += SG_GROUP_SIZE) {
+        uint texel = boxTexels.x + i;
+        uint2 packed = _SgWritableFaceCache[texel];
+        _SgWritableFaceCache[texel] = SgPackFace(SgFaceIrradiance(packed), min(SgFaceUpdateCount(packed), _SgHistoryAfterChange));
+    }
+}
+
+// Copies the light of boxes kept from the previous face cache when boxes are added or removed (FaceCache.CopyLightFrom),
+// so it carries on where it was. One group per range of at most 1024 texels.
+StructuredBuffer<uint2> _SgPreviousFaceCache;
+StructuredBuffer<uint4> _SgCopyRanges; // per range: its first texel in the previous cache (x), in this one (y), and its texel count (z)
+uint _SgCopyRangeOffset;
+
+[numthreads(SG_GROUP_SIZE, 1, 1)]
+void CSCopyTexels(uint3 groupId : SV_GroupID, uint threadIndex : SV_GroupIndex) {
+    uint4 range = _SgCopyRanges[_SgCopyRangeOffset + groupId.x];
+    for (uint i = threadIndex; i < range.z; i += SG_GROUP_SIZE) {
+        _SgWritableFaceCache[range.y + i] = _SgPreviousFaceCache[range.x + i];
+    }
+}
+
+// For tests: traces the given rays with SgTraceRay so the result can be compared with BoxRay.Trace.
+struct SgTestRay {
+    float4 originAndTMax;
+    float4 direction;
+};
+
+StructuredBuffer<SgTestRay> _SgTestRays;
+RWStructuredBuffer<float4> _SgTestHits; // x: t, y: box index or -1, z: face
+uint _SgTestRayCount;
+
+[numthreads(SG_GROUP_SIZE, 1, 1)]
+void CSTraceTest(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= _SgTestRayCount) {
+        return;
+    }
+    SgTestRay ray = _SgTestRays[id.x];
+    SgHit hit = SgTraceRay(ray.originAndTMax.xyz, ray.direction.xyz, ray.originAndTMax.w);
+    _SgTestHits[id.x] = float4(hit.t, hit.box == SG_NO_BOX ? -1.0 : (float)hit.box, (float)hit.face, 0.0);
+}

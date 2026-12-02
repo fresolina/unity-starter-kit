@@ -1,0 +1,87 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0f3213338a5dd0d4492eb727eda29e10, type: 3}
+  m_Name: Demo Catalog
+  m_EditorClassIdentifier: Acurati.Demo::Acurati.Demo.DemoCatalog
+  _scenes:
+  - Label: Starter kit
+    Scene: Assets/_Samples/starter-kit/Usage samples/Scenes/PlayerDemo.unity
+    Player: 0
+    HasStart: 0
+    Start: {x: 0, y: 0, z: 0}
+    GiQuality: 0
+    StorageBuffers: 0
+    NeedsNetworkPlugin: 0
+  - Label: Network
+    Scene: Assets/_Samples/starter-kit/Usage samples/Scenes/NetworkDemo.unity
+    Player: 2
+    HasStart: 0
+    Start: {x: 0, y: 0, z: 0}
+    GiQuality: 0
+    StorageBuffers: 0
+    NeedsNetworkPlugin: 1
+  - Label: Rooms with sky
+    Scene: Assets/Gi/RoomsSky/Rooms Sky.unity
+    Player: 1
+    HasStart: 0
+    Start: {x: 0, y: 0, z: 0}
+    GiQuality: 1
+    StorageBuffers: 20
+    NeedsNetworkPlugin: 0
+  - Label: Rooms
+    Scene: Assets/_Samples/traced-surface-gi/Rooms/Rooms.unity
+    Player: 1
+    HasStart: 0
+    Start: {x: 0, y: 0, z: 0}
+    GiQuality: 1
+    StorageBuffers: 20
+    NeedsNetworkPlugin: 0
+  - Label: Cabin, traced
+    Scene: Assets/_Samples/traced-surface-gi/Cabin/Cabin.unity
+    Player: 1
+    HasStart: 0
+    Start: {x: 0, y: 0, z: 0}
+    GiQuality: 1
+    StorageBuffers: 20
+    NeedsNetworkPlugin: 0
+  - Label: Cabin, radiosity
+    Scene: Assets/_Samples/precomputed-radiosity/Cabin/Cabin.unity
+    Player: 1
+    HasStart: 0
+    Start: {x: 0, y: 0, z: 0}
+    GiQuality: 1
+    StorageBuffers: 8
+    NeedsNetworkPlugin: 0
+  - Label: Sponza, Simple GI
+    Scene: Assets/Gi/Sponza/Sponza.unity
+    Player: 1
+    HasStart: 0
+    Start: {x: 0, y: 0, z: 0}
+    GiQuality: 1
+    StorageBuffers: 11
+    NeedsNetworkPlugin: 0
+  - Label: Box room, Simple GI
+    Scene: Assets/_Samples/simple-gi/Usage samples/Scenes/SimpleGiDemo.unity
+    Player: 1
+    HasStart: 1
+    Start: {x: 0, y: 0.02, z: -4}
+    GiQuality: 1
+    StorageBuffers: 11
+    NeedsNetworkPlugin: 0
+  - Label: Textured room, Simple GI
+    Scene: Assets/_Samples/simple-gi/Usage samples/Scenes/SimpleGiTexturedRoom.unity
+    Player: 1
+    HasStart: 1
+    Start: {x: 0, y: 0.02, z: -4}
+    GiQuality: 1
+    StorageBuffers: 11
+    NeedsNetworkPlugin: 0

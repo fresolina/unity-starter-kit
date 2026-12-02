@@ -5,18 +5,18 @@ which Inspector fields to turn for the things people actually want to change. It
 Editor and the Inspector; anything that needs code is in the [scripting guide](SCRIPTING.md).
 
 The sample scene (`Usage samples/Scenes/PlayerDemo.unity`, imported from the Package Manager, or
-under `Assets/_Samples` in the demo project) has a working example of everything below. When in
+under `Assets/_Samples/starter-kit` in the demo project) has a working example of everything below. When in
 doubt, copy what it does.
 
 ## Setting up a scene
 
 1. Build the level from objects with colliders: a floor to stand on, walls to stop the player.
-2. Add a player with **GameObject > Lotec Starter Kit > Player**, or drag in the sample's
+2. Add a player with **GameObject > Acurati Starter Kit > Player**, or drag in the sample's
    `Prefabs/Player`. Place it where the player should start.
 3. Press Play: WASD and the mouse on desktop, Escape for the settings menu.
 
 A scene that needs the settings menu without a player (a title screen) gets one from
-**GameObject > Lotec Starter Kit > Settings Menu**.
+**GameObject > Acurati Starter Kit > Settings Menu**.
 
 **Bootstrap scene.** To keep one scene loaded while levels load next to it, put an
 **Additive Scene Loader** in a bootstrap scene and set its *Scene* to the level (as listed in the
@@ -175,7 +175,7 @@ and why, when it appears — check the Console if the HUD looks blurrier than ex
 ## Skins
 
 The HUD and the menu are skinned together by a **UI Theme** asset. Two come with the kit, in
-the package's `Runtime/Resources/Lotec.StarterKit/Skins`:
+the package's `Runtime/Resources/Acurati.StarterKit/Skins`:
 
 - **Fantasy**: dark carved wood, parchment text, gold frames, storybook fonts.
 - **London detective** (1880s): cream paper, black ink, oxblood and brass, old-print fonts.
@@ -184,7 +184,7 @@ Assign a theme to the *Theme* field on the HUD and the Settings Menu; left empty
 game's current skin. The sample's Graphics tab has an *Interface skin* setting that switches
 between them live.
 
-To make your own: **Assets > Create > Lotec Starter Kit > UI Theme**, give it a style sheet, and
+To make your own: **Assets > Create > Acurati Starter Kit > UI Theme**, give it a style sheet, and
 optionally a font. Most reskins only change colours, with one rule in the sheet:
 
 ```css
@@ -415,7 +415,7 @@ example in three languages.
 
 ### A character who speaks
 
-1. Make a **Speaker** asset per character (**Assets > Create > Lotec Starter Kit > Dialogue >
+1. Make a **Speaker** asset per character (**Assets > Create > Acurati Starter Kit > Dialogue >
    Speaker**): the *Display Name* over their subtitles, its *Name Color*, an optional *Portrait*.
    Make one for the player's own character too: it says the options the player picks.
 2. On the character's root add a **Dialogue Actor** and set its *Speaker*. The voice plays from a
@@ -486,7 +486,7 @@ language), and each row after it a text's key, the English it was translated fro
 translation. Open one in a spreadsheet or any text editor; the game reads the change as soon as
 Unity imports the file. The player picks the language under *Language* in the settings menu.
 
-- **Your game's languages**: make a Localization Settings asset (**Assets > Create > Lotec Starter
+- **Your game's languages**: make a Localization Settings asset (**Assets > Create > Acurati Starter
   Kit > Localization > Localization Settings**) named `LocalizationSettings` in a `Resources`
   folder. List the *Languages* (code such as `sv` or `zh-Hans`, the name in the language itself,
   its *Reading Time*), and set *Default Language* to start in one; empty starts in the system's
@@ -499,14 +499,14 @@ Unity imports the file. The player picks the language under *Language* in the se
   now says something else than the prefab. A text that two speakers say (two variants of one
   character, each with its own voice) needs an id each too: the Dialogue window counts ids
   shared by different texts or speakers after a *Scan*, and *Tools > Give ids* splits them.
-- **Translating**: open **Window > Lotec Starter Kit > Dialogue**, pick the settings and press
+- **Translating**: open **Window > Acurati Starter Kit > Dialogue**, pick the settings and press
   *Scan*. Every text is listed with its translations; filter for the untranslated, outdated or
   unvoiced. *Export > Texts for translation* writes a CSV a translator fills in a spreadsheet;
   *Import* reads it back into the tables (making a `<settings>.<language>.csv` beside the settings
   for a language that has none).
 - **Previewing**: the window's *Preview* menu shows a language in the Editor and in play mode
   without changing the player's setting.
-- **Voice**: make a **Voice Bank** per language (**Assets > Create > Lotec Starter Kit >
+- **Voice**: make a **Voice Bank** per language (**Assets > Create > Acurati Starter Kit >
   Localization > Voice Bank**), list it under the settings' *Voice Banks*, and put the recordings
   in its folder named after their lines' ids (`guide.greeting.k3f9.wav`). *Export > Recording
   script* lists every line said aloud with its key (the recording's file name), speaker asset,
@@ -521,7 +521,7 @@ Unity imports the file. The player picks the language under *Language* in the se
 - **Fonts**: a language's *Fonts* are used for letters the UI's font lacks. Chinese falls back to
   the system's fonts (*System Fonts*), which web builds do not have: a web game that ships Chinese
   must bundle a font there.
-- **Upgrading a project** whose texts were plain strings in an older kit: run **Tools > Lotec
+- **Upgrading a project** whose texts were plain strings in an older kit: run **Tools > Acurati
   Starter Kit > Upgrade Texts** once, after committing, so prefab overrides of those fields are
   kept.
 
@@ -617,7 +617,7 @@ light a room with a separate light.
 
 A cel-shaded look: a hard line between light and shade instead of a smooth gradient, a dark
 outline as wide on screen at any distance, and a thin lighter rim on the lit side. Make a material
-with the shader **Lotec Starter Kit/Anime**, set its *Base Color* (and a *Base Map* if the model
+with the shader **Acurati Starter Kit/Anime**, set its *Base Color* (and a *Base Map* if the model
 has a texture) and put it on the renderer. It draws opaque surfaces only; glass and other
 see-through surfaces need a material of their own, such as URP Lit.
 

@@ -1,0 +1,662 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Unity.Profiling;
+using Unity.Scripting.LifecycleManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Acurati.TracedGi {
+    /// <summary>
+    /// Traced surface GI for the static geometry in a box (Docs/traced-surface-gi/design.md). In the Editor, Build Geometry derives everything the
+    /// static geometry alone decides: the charts and their texel grids at four levels, the tiles, the islands, the sample
+    /// points, the atlas of the light texture, the probes, contact occlusion and the BVH. At load, each receiver gets its
+    /// UV1 in that atlas as an additional vertex stream, and materials using Traced Surface GI/Lit read the light texture
+    /// as their ambient light. The light is traced on the GPU, a layer per light, and the sky, emission and Mixed lights
+    /// can be baked in the Editor and loaded converged. <see cref="View"/> shows the texel layout instead, for debugging.
+    /// </summary>
+    // Kept on entering play mode: s_volumes is kept by OnEnable/OnDisable, also in edit mode, and with scene reload off
+    // the volumes stay enabled into play mode, so clearing it would lose them. Ids are shader property IDs, fixed for the process.
+    [NoAutoStaticsCleanup]
+    [ExecuteAlways]
+    [DisallowMultipleComponent]
+    [AddComponentMenu("Rendering/Traced Surface GI Volume")]
+    public sealed class TracedGiVolume : MonoBehaviour {
+        /// <summary>The global keyword that makes Traced Surface GI/Lit read the light texture.</summary>
+        public const string Keyword = "_TRACED_SURFACE_GI";
+
+        static readonly List<TracedGiVolume> s_volumes = new List<TracedGiVolume>();
+        // The CPU side of a frame's update: the lights' changes, the readers, recording the commands.
+        static readonly ProfilerMarker s_recordMarker = new ProfilerMarker("Traced Surface GI.Record");
+
+        [Header("Build")]
+        [Tooltip("The size of the box, centred on this object and aligned with the world's axes, whose static geometry " +
+            "(renderers with Contribute Global Illumination) is built.")]
+        [SerializeField] Vector3 _size = new Vector3(10f, 5f, 10f);
+
+        [Tooltip("The size of the finest texel on a surface, in metres; the coarser levels are 2, 4 and 8 times it. " +
+            "Each renderer's Scale In Lightmap scales it.")]
+        [SerializeField, Min(0.05f)] float _texelSize = 0.25f;
+
+        [Tooltip("How far contact occlusion reaches from where surfaces meet, in metres: how wide the shading along a corner " +
+            "is. Short, it stays a line at the seam; long, it spreads into a broad band. Build again after changing it.")]
+        [SerializeField, Range(0.02f, 1f)] float _occlusionRadius = 0.12f;
+
+        [Tooltip("Split the volume into cells, one per room the build finds (Docs/traced-surface-gi/design.md, Cells): each with a hierarchy of " +
+            "only the geometry bordering it, which a ray traces first, going on into the whole scene only when it leaves the " +
+            "room through an opening. Experimental; build again after changing it.")]
+        [SerializeField] bool _splitIntoRooms;
+
+        [Header("Built")]
+        [Tooltip("What Build derived from the static geometry: texels, tiles, islands and the atlas. It holds no light.")]
+        [SerializeField] TextAsset _builtData;
+
+        [SerializeField, HideInInspector] MeshRenderer[] _receivers = Array.Empty<MeshRenderer>();
+
+        [Header("Baked")]
+        [Tooltip("The baked light (Docs/traced-surface-gi/design.md, Baked lights): the sky and emission, and the lights whose Mode is Mixed, " +
+            "converged in the Editor by Bake. They start solved; a light moved since, or a sky changed, converges as at runtime.")]
+        [SerializeField] TextAsset _bake;
+
+        [SerializeField, HideInInspector] Light[] _bakedLights = Array.Empty<Light>();
+
+        [Header("Shading")]
+        [Tooltip("Darken the indirect light and reflections where surfaces meet, in the corners and gaps finer than the texels: " +
+            "contact occlusion, traced at build time four times finer than the texels, within Occlusion Radius. Off, the " +
+            "texels' light is shown as it is.")]
+        [SerializeField] bool _ambientOcclusion = true;
+
+        [Tooltip("How dark contact occlusion is: the traced value raised to this power. 1 is as traced; above 1 deepens it, " +
+            "most where it is already dark, at a seam or the foot of a thin leg; below 1 softens it.")]
+        [SerializeField, Range(0f, 4f)] float _occlusionStrength = 2f;
+
+        [Tooltip("How much contact occlusion also darkens the direct light, as URP's SSAO does by its Direct Lighting Strength: " +
+            "0 leaves it to the lights' own shadows, 1 darkens it fully. Lit surfaces show contact shading only through it. " +
+            "Forward and Forward+ only.")]
+        [SerializeField, Range(0f, 1f)] float _occlusionOnDirect = 0.5f;
+
+        [Tooltip("Scale the reflections to the traced light, so a closed room does not mirror the bright sky (Docs/traced-surface-gi/design.md, " +
+            "Reflections). It evaluates the reflection probes a second time per pixel; off, the reflections are the probes' " +
+            "as they are.")]
+        [SerializeField] bool _reflectionsFollowLight = true;
+
+        [Tooltip("Give a light whose brightness changes nearly every frame, such as a flickering fire, a light map of its own, " +
+            "at most two of them (Docs/traced-surface-gi/design.md, Flickering lights). Its flicker then changes a shader value instead of " +
+            "composing the light again every frame, for one more texture read per pixel while it flickers.")]
+        [SerializeField] bool _flickerMaps = true;
+
+        [Header("Solving")]
+        [Tooltip("Rays each texel and coarse record averages at runtime, after the rays in which its bounces settle, before it " +
+            "stops tracing (it goes on while its noise is over the ceiling). More rays, less noise, and longer to converge.")]
+        [SerializeField, Range(TracedGiRuntime.GroupSize, TracedGiRuntime.MaxAveragedRays)] int _raysPerTexel = TracedGiRuntime.DefaultAveragedRays;
+
+        [Tooltip("Rays each texel and coarse record averages in a bake: more than at runtime, since a bake has no frame to keep.")]
+        [SerializeField, Range(TracedGiRuntime.GroupSize, TracedGiRuntime.MaxAveragedRays)] int _bakeRaysPerTexel = 4 * TracedGiRuntime.DefaultAveragedRays;
+
+        [Tooltip("A record starts tracing only once its coarser parent has all its rays, so each level starts from a converged " +
+            "one: 2 m first, then 1 m, 50 cm and 25 cm. Off, a record starts once its parent's bounces have settled, so the " +
+            "levels overlap and the fine ones arrive sooner. Changing it starts the light again from nothing.")]
+        [SerializeField] bool _waitForParents;
+
+        [Header("Moving sun")]
+        [Tooltip("A directional light (a sun or a moon) that keeps moving does not make its layer solve again every frame: its layer keeps " +
+            "the light it has solved, and the move that is waiting is applied, to the light as it is by then, once no record of the layer " +
+            "wants rays. A slow sun then changes the light in steps, each solved in full, instead of never settling. Point and spot " +
+            "lights, whose moves are rare, always solve at once.")]
+        [SerializeField] bool _deferSunMoves = true;
+        [Tooltip("How many record levels, coarsest first, a layer solves again when its move is applied: 1 the 2 m records only (the " +
+            "quickest), 2 down to 1 m, 3 down to 50 cm, 4 all of them. The finer levels of such a layer are not solved and not shown: " +
+            "its light has that resolution (blocky at 1) until it starts again or a move is applied with 4.")]
+        [SerializeField, Range(1, 4)] int _moveSolveLevels = 4;
+        [Tooltip("When a moved directional light's layer counts as solved, for the next move to be applied: off, when every record has its rays (a few seconds); on, when every record is also quiet, which takes about a hundred times as long for a noisy sun.")]
+        [SerializeField] bool _deferUntilQuiet;
+
+        [Header("Editor")]
+        [Tooltip("Solve the light in the Editor outside Play mode, as it converges and when lights change. Off, the light texture " +
+            "keeps what it last held; in Play mode the light is always solved.")]
+        [SerializeField] bool _resolveInEditor = true;
+
+        [Header("Debug")]
+        [Tooltip("What the light texture shows: the traced light, or a debug view of the texel layout, each texel's albedo or a " +
+            "colour per record, at the chosen level.")]
+        [SerializeField] TracedGiView _view = TracedGiView.Light;
+
+        [Tooltip("The level the debug views show: 0 is 25 cm, 1 is 50 cm, 2 is 1 m, 3 is 2 m (at the default texel size).")]
+        [SerializeField, Range(0, TracedGiData.Levels - 1)] int _level;
+
+        TracedGiRuntime _runtime;
+        CommandBuffer _commands;
+        TracedGiLights _lights;
+        Mesh[] _streams = Array.Empty<Mesh>();
+        // Probe readers (Docs/traced-surface-gi/design.md, Frame step 8): renderers with Traced Surface GI/Lit in the box that are not texel
+        // receivers, small or moving objects. Searched for again every so many frames; their centres are sent each frame.
+        const int ReaderSearchInterval = 30;
+        readonly List<MeshRenderer> _readers = new List<MeshRenderer>();
+        readonly List<Vector3> _readerCentres = new List<Vector3>();
+        int _sinceReaderSearch = ReaderSearchInterval;
+        bool _composeNeeded;
+        // The bake as loaded with the built data, null when there is none or it does not fit; whether its emission and sky
+        // layers are still to be loaded (on the runtime's first frame); and what became of each baked layer, for the
+        // inspector.
+        TracedGiBake _bakeData;
+        bool _skyPending;
+        string _bakeStatus = "";
+
+        /// <summary>The box whose static geometry is built, in world space.</summary>
+        public Bounds Bounds => new Bounds(transform.position, _size);
+        public float TexelSize => _texelSize;
+        /// <summary>How far contact occlusion reaches, in metres (build time).</summary>
+        public float OcclusionRadius => _occlusionRadius;
+        /// <summary>Whether the build splits the volume into a cell per room (build time).</summary>
+        public bool SplitIntoRooms {
+            get => _splitIntoRooms;
+            set => _splitIntoRooms = value;
+        }
+
+        /// <summary>How much contact occlusion darkens the direct light, 0 to 1.</summary>
+        public float OcclusionOnDirect {
+            get => _occlusionOnDirect;
+            set {
+                _occlusionOnDirect = value;
+                if (_runtime != null) {
+                    BindGlobals();
+                }
+            }
+        }
+
+        /// <summary>The power contact occlusion is raised to when shown.</summary>
+        public float OcclusionStrength {
+            get => _occlusionStrength;
+            set {
+                _occlusionStrength = value;
+                if (_runtime != null) {
+                    BindGlobals();
+                }
+            }
+        }
+
+        public TextAsset BuiltData => _builtData;
+        /// <summary>The baked light, or null.</summary>
+        public TextAsset Bake => _bake;
+        internal IReadOnlyList<Light> BakedLights => _bakedLights;
+        /// <summary>What became of the baked light at the last load: loaded, out of date, or why it was not.</summary>
+        public string BakeStatus => _bakeStatus;
+
+        /// <summary>Replaces the baked light and the lights it holds, and starts the light again with it. Called by a bake.</summary>
+        internal void SetBake(TextAsset bake, Light[] lights) {
+            _bake = bake;
+            _bakedLights = lights ?? Array.Empty<Light>();
+            Restart();
+        }
+        /// <summary>True when built data is loaded and the light texture is bound.</summary>
+        public bool IsRunning => _runtime != null;
+        internal TracedGiRuntime Runtime => _runtime;
+
+        /// <summary>Whether the light is solved in the Editor outside Play mode; in Play mode it always is.</summary>
+        public bool ResolveInEditor {
+            get => _resolveInEditor;
+            set => _resolveInEditor = value;
+        }
+
+        /// <summary>Whether the reflections are scaled to the traced light (a second probe evaluation per pixel).</summary>
+        public bool ReflectionsFollowLight {
+            get => _reflectionsFollowLight;
+            set {
+                _reflectionsFollowLight = value;
+                if (_runtime != null) {
+                    BindGlobals();
+                }
+            }
+        }
+
+        /// <summary>Whether flickering lights get light maps of their own, so their flicker composes nothing.</summary>
+        public bool FlickerMaps {
+            get => _flickerMaps;
+            set => _flickerMaps = value;
+        }
+
+        /// <summary>Whether contact occlusion darkens the indirect light and reflections.</summary>
+        public bool AmbientOcclusion {
+            get => _ambientOcclusion;
+            set {
+                _ambientOcclusion = value;
+                if (_runtime != null) {
+                    BindGlobals();
+                }
+            }
+        }
+
+        /// <summary>Averaged rays per record at runtime (<see cref="TracedGiRuntime.AveragedRays"/>).</summary>
+        public int RaysPerTexel {
+            get => _raysPerTexel;
+            set => _raysPerTexel = Mathf.Clamp(value, TracedGiRuntime.GroupSize, TracedGiRuntime.MaxAveragedRays);
+        }
+
+        /// <summary>Averaged rays per record in a bake.</summary>
+        public int BakeRaysPerTexel {
+            get => _bakeRaysPerTexel;
+            set => _bakeRaysPerTexel = Mathf.Clamp(value, TracedGiRuntime.GroupSize, TracedGiRuntime.MaxAveragedRays);
+        }
+
+        /// <summary>Whether a record waits for its parent to have all its rays before it starts tracing.</summary>
+        public bool WaitForParents {
+            get => _waitForParents;
+            set => _waitForParents = value;
+        }
+
+        /// <summary>Whether a moving directional light's layer finishes solving the light's last move before it takes the next.</summary>
+        public bool DeferSunMoves {
+            get => _deferSunMoves;
+            set => _deferSunMoves = value;
+        }
+
+        /// <summary>Whether a waiting move waits for every record to be quiet, and not only to have its rays.</summary>
+        public bool DeferUntilQuiet {
+            get => _deferUntilQuiet;
+            set => _deferUntilQuiet = value;
+        }
+
+        /// <summary>How many record levels, coarsest first, a layer solves again when its move is applied (1 the 2 m records, 4 all).</summary>
+        public int MoveSolveLevels {
+            get => _moveSolveLevels;
+            set => _moveSolveLevels = Mathf.Clamp(value, 1, 4);
+        }
+
+        /// <summary>
+        /// Starts the light again from nothing: the built data loaded anew, every layer converging from its first frame.
+        /// Unlike switching the component off and on, it leaves the scene unmodified.
+        /// </summary>
+        public void Restart() {
+            Unload();
+            Load();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.QueuePlayerLoopUpdate();
+            UnityEditor.SceneView.RepaintAll();
+#endif
+        }
+        internal IReadOnlyList<MeshRenderer> Receivers => _receivers;
+
+        public TracedGiView View {
+            get => _view;
+            set {
+                _view = value;
+                _composeNeeded = true;
+            }
+        }
+
+        public int Level {
+            get => _level;
+            set {
+                _level = Mathf.Clamp(value, 0, TracedGiData.Levels - 1);
+                _composeNeeded = true;
+            }
+        }
+
+        /// <summary>The volume Traced Surface GI/Lit reads: the first enabled one with its data loaded, or null.</summary>
+        internal static TracedGiVolume Active {
+            get {
+                foreach (TracedGiVolume volume in s_volumes) {
+                    if (volume._runtime != null) {
+                        return volume;
+                    }
+                }
+                return null;
+            }
+        }
+
+        /// <summary>Replaces the built data and the renderers that read it, and loads them. Called by the build.</summary>
+        internal void SetBuilt(TextAsset data, MeshRenderer[] receivers) {
+            Unload();
+            _builtData = data;
+            _receivers = receivers;
+            if (isActiveAndEnabled) {
+                Load();
+            }
+        }
+
+        void OnEnable() {
+            s_volumes.Add(this);
+            RenderPipelineManager.beginContextRendering += OnBeginContextRendering;
+            Load();
+        }
+
+        void OnDisable() {
+            RenderPipelineManager.beginContextRendering -= OnBeginContextRendering;
+            s_volumes.Remove(this);
+            Unload();
+        }
+
+        void OnValidate() {
+            _composeNeeded = true;
+            if (_runtime != null) {
+                BindGlobals();
+            }
+        }
+
+        void Load() {
+            if (_builtData == null) {
+                return;
+            }
+            if (!SystemInfo.supportsComputeShaders) {
+                Debug.LogWarning("Traced surface GI needs compute shaders, which this platform does not support.", this);
+                return;
+            }
+            if (SystemInfo.maxComputeBufferInputsCompute < TracedGiRuntime.StorageBuffers) {
+                Debug.LogWarning($"Traced surface GI needs {TracedGiRuntime.StorageBuffers} storage buffers in a compute shader, and this "
+                    + $"device has {SystemInfo.maxComputeBufferInputsCompute}. It stays off.", this);
+                return;
+            }
+            var compute = Resources.Load<ComputeShader>(TracedGiRuntime.ComputeResourcePath);
+            if (compute == null) {
+                Debug.LogError("Traced surface GI could not load its compute shader from Resources/TracedGi.", this);
+                return;
+            }
+            TracedGiData data;
+            try {
+                data = TracedGiData.FromBytes(_builtData.bytes);
+            } catch (InvalidDataException e) {
+                Debug.LogError($"{name}: {e.Message}", this);
+                return;
+            }
+            if (data.ReceiverUv.Length != _receivers.Length) {
+                Debug.LogError($"{name}: the built data has {data.ReceiverUv.Length} receivers and the volume lists " +
+                    $"{_receivers.Length}: build it again.", this);
+                return;
+            }
+            _runtime = new TracedGiRuntime(compute, data);
+            _commands = new CommandBuffer { name = "Traced Surface GI" };
+            _lights = new TracedGiLights();
+            AttachStreams(data);
+            LoadBake(data);
+            _composeNeeded = true;
+            BindGlobals();
+        }
+
+        // The bake, if it was baked on this built data; its layers are handed to the runtime as their layers start.
+        void LoadBake(TracedGiData data) {
+            _bakeData = null;
+            _skyPending = false;
+            _bakeStatus = "";
+            if (_bake == null) {
+                return;
+            }
+            try {
+                _bakeData = TracedGiBake.FromBytes(_bake.bytes);
+            } catch (InvalidDataException e) {
+                _bakeStatus = e.Message;
+                Debug.LogWarning($"{name}: {e.Message}", this);
+                return;
+            }
+            if (_bakeData.DataHash != TracedGiBake.Hash(_builtData.bytes) || _bakeData.RecordCount != data.RecordCount
+                || _bakeData.TexelCount != data.TexelCount || _bakeData.ProbeCount != data.ProbePositions.Length) {
+                _bakeData = null;
+                _bakeStatus = "Baked on other built data: bake again. The light converges at runtime until then.";
+                Debug.LogWarning($"{name}: the baked light was baked on other built data: bake again.", this);
+                return;
+            }
+            _skyPending = true;
+        }
+
+        // The baked layers for the layers starting this frame: the emission and sky layers on the runtime's first (they
+        // hold for any sky), and a baked light's when it gets its layer. A light placed otherwise than when it was baked
+        // converges as at runtime.
+        void HandBakedLayers(uint fresh) {
+            if (_bakeData == null) {
+                return;
+            }
+            var notes = new List<string>();
+            bool skyLoaded = false;
+            foreach (TracedGiBake.Layer baked in _bakeData.Layers) {
+                if (!baked.IsLight) {
+                    if (_skyPending && baked.Index >= 0 && baked.Index < TracedGiLights.Layers) {
+                        _runtime.LoadBaked(baked.Index, baked);
+                        skyLoaded = true;
+                    }
+                    continue;
+                }
+                Light light = baked.LightIndex >= 0 && baked.LightIndex < _bakedLights.Length ? _bakedLights[baked.LightIndex] : null;
+                for (int layer = 1; layer < TracedGiLights.LightLayers; layer++) {
+                    if ((fresh & (1u << layer)) == 0u || light == null || _lights.LightOf(layer) != light) {
+                        continue;
+                    }
+                    if (TracedGiLights.Moved(baked.Placement, TracedGiLights.Place(light))) {
+                        notes.Add($"{light.name}: moved since the bake, converging");
+                    } else {
+                        _runtime.LoadBaked(layer, baked);
+                        notes.Add($"{light.name}: baked");
+                    }
+                }
+            }
+            if (skyLoaded) {
+                notes.Insert(0, "sky and emission: baked");
+            }
+            _skyPending = false;
+            if (notes.Count > 0) {
+                _bakeStatus = string.Join("; ", notes) + ".";
+            }
+        }
+
+        // Each receiver's UV1 in the atlas, as an additional vertex stream that overrides the mesh's own UV1 without
+        // changing the mesh asset (Docs/traced-surface-gi/design.md, Atlas). The streams are not saved with the scene: they are made at
+        // every load from the built data.
+        void AttachStreams(TracedGiData data) {
+            _streams = new Mesh[_receivers.Length];
+            for (int r = 0; r < _receivers.Length; r++) {
+                MeshRenderer receiver = _receivers[r];
+                if (receiver == null || !receiver.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null) {
+                    continue;
+                }
+                Vector2[] uvs = data.ReceiverUv[r];
+                if (receiver.isPartOfStaticBatch) {
+                    Debug.LogWarning($"{receiver.name} is statically batched, which drops its traced GI light: turn off its " +
+                        "Batching Static (building the traced GI does). It keeps URP's ambient light until then.", receiver);
+                    continue;
+                }
+                if (filter.sharedMesh.vertexCount != uvs.Length) {
+                    Debug.LogWarning($"{receiver.name}'s mesh has changed since the traced GI was built: build it again. " +
+                        "It keeps URP's ambient light until then.", receiver);
+                    continue;
+                }
+                var stream = new Mesh { name = $"{receiver.name} (traced GI UV1)", hideFlags = HideFlags.DontSave };
+                stream.SetVertexBufferParams(uvs.Length, new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 2));
+                stream.SetVertexBufferData(uvs, 0, 0, uvs.Length);
+                stream.UploadMeshData(true);
+                receiver.additionalVertexStreams = stream;
+                receiver.SetShaderUserValue(1u);
+                _streams[r] = stream;
+            }
+        }
+
+        void Unload() {
+            for (int r = 0; r < _streams.Length; r++) {
+                if (_streams[r] == null) {
+                    continue;
+                }
+                if (r < _receivers.Length && _receivers[r] != null) {
+                    _receivers[r].additionalVertexStreams = null;
+                    _receivers[r].SetShaderUserValue(0u);
+                }
+                if (Application.isPlaying) {
+                    Destroy(_streams[r]);
+                } else {
+                    DestroyImmediate(_streams[r]);
+                }
+            }
+            _streams = Array.Empty<Mesh>();
+            foreach (MeshRenderer reader in _readers) {
+                if (reader != null) {
+                    reader.SetShaderUserValue(0u);
+                }
+            }
+            _readers.Clear();
+            _sinceReaderSearch = ReaderSearchInterval;
+            _runtime?.Dispose();
+            _runtime = null;
+            _commands?.Release();
+            _commands = null;
+            BindGlobals();
+        }
+
+        /// <summary>Points Traced Surface GI/Lit at the active volume's light texture, or turns its keyword off when there is none.</summary>
+        static void BindGlobals() {
+            TracedGiVolume active = Active;
+            if (active == null) {
+                Shader.DisableKeyword(Keyword);
+                Shader.SetKeyword(FlickerKeywordId, false);
+                return;
+            }
+            Shader.SetGlobalTexture(Ids.Light, active._runtime.LightTexture);
+            Shader.SetGlobalTexture(Ids.FlickerLight0, active._runtime.FlickerTextures[0]);
+            Shader.SetGlobalTexture(Ids.FlickerLight1, active._runtime.FlickerTextures[1]);
+            active.SetFlickerMultipliers();
+            Shader.SetGlobalTexture(Ids.Ao, active._runtime.AoTexture);
+            Shader.SetGlobalInteger(Ids.AoOn, active._ambientOcclusion ? 1 : 0);
+            Shader.SetGlobalFloat(Ids.AoStrength, active._occlusionStrength);
+            Shader.SetGlobalFloat(Ids.AoDirect, active._occlusionOnDirect);
+            Shader.SetGlobalInteger(Ids.ReflectionsFollowLight, active._reflectionsFollowLight ? 1 : 0);
+            Shader.SetGlobalBuffer(Ids.ReaderSH, active._runtime.ReaderSH);
+            Shader.SetGlobalInteger(Ids.ReaderCount, active._readers.Count);
+            Shader.EnableKeyword(Keyword);
+        }
+
+        // Before any camera renders: the light doesn't depend on the view, so it is updated once for every camera and both
+        // eyes, and only while something is left to do: a layer converging, or a multiplier or the view changed.
+        void OnBeginContextRendering(ScriptableRenderContext context, List<Camera> cameras) {
+            if (_runtime == null || Active != this) {
+                return;
+            }
+            // In the Editor, outside Play mode: only when resolving there is on.
+            bool editing = !Application.isPlaying;
+            if (editing && !_resolveInEditor) {
+                return;
+            }
+            s_recordMarker.Begin();
+            FindReaders();
+            uint moved = _lights.Update(out bool _, out uint fresh);
+            HandBakedLayers(fresh);
+            // A flickering light's own changes need no compose: the shader multiplies its map (SetFlickerMultipliers).
+            for (int slot = 0; slot < TracedGiLights.FlickerSlots; slot++) {
+                _runtime.FlickerLayers[slot] = _flickerMaps ? _lights.Flickering[slot] : 0;
+            }
+            uint flickering = 0u;
+            foreach (int layer in _runtime.FlickerLayers) {
+                flickering |= layer > 0 ? 1u << layer : 0u;
+            }
+            bool multipliersChanged = (_lights.ChangedMultipliers & ~flickering) != 0u;
+            _commands.Clear();
+            _runtime.WaitForParents = _waitForParents;
+            _runtime.DeferDirectionalMoves = _deferSunMoves;
+            _runtime.MoveSolveLevels = _moveSolveLevels;
+            _runtime.DeferUntilQuiet = _deferUntilQuiet;
+            // The cells nearest a camera are solved first: a game camera's, else the first camera's (the Scene view's).
+            Camera nearest = null;
+            foreach (Camera camera in cameras) {
+                if (camera != null && (nearest == null || (camera.cameraType == CameraType.Game && nearest.cameraType != CameraType.Game))) {
+                    nearest = camera;
+                }
+            }
+            _runtime.CameraPosition = nearest != null ? nearest.transform.position : (Vector3?)null;
+            _runtime.AveragedRays = _raysPerTexel;
+            TracedGiProfiling.Update.Begin(_commands);
+            bool recorded = _runtime.Record(_commands, _view, _level, _lights.Occupied, moved, fresh, _lights.Data, _lights.Multipliers,
+                new SHCoefficients(RenderSettings.ambientProbe), _composeNeeded || multipliersChanged);
+            TracedGiProfiling.Update.End(_commands);
+            s_recordMarker.End();
+            if (recorded) {
+                context.ExecuteCommandBuffer(_commands);
+                TracedGiProfiling.LastUpdateFrame = Time.frameCount;
+            }
+            _composeNeeded = false;
+            SetFlickerMultipliers();
+#if UNITY_EDITOR
+            // The Editor draws only when something changes: while a layer converges, ask for the next frame.
+            if (_runtime.Converging != 0u && editing) {
+                UnityEditor.EditorApplication.QueuePlayerLoopUpdate();
+                UnityEditor.SceneView.RepaintAll();
+            }
+#endif
+        }
+
+        // Each flicker slot's multiplier as its light has it now, for the slots the light textures hold (zero for an empty
+        // slot): what the Lit copy multiplies the slot's map and readers' SH by. Set every frame, as the flicker changes it.
+        void SetFlickerMultipliers() {
+            int[] composed = _runtime.ComposedFlickerLayers;
+            Vector4[] multipliers = _lights?.Multipliers;
+            Shader.SetGlobalVector(Ids.Flicker0, composed[0] > 0 && multipliers != null ? multipliers[composed[0]] : Vector4.zero);
+            Shader.SetGlobalVector(Ids.Flicker1, composed[1] > 0 && multipliers != null ? multipliers[composed[1]] : Vector4.zero);
+            // The maps' reads are compiled in only while a slot holds a light: unused, they still cost the shader speed.
+            Shader.SetKeyword(FlickerKeywordId, composed[0] > 0 || composed[1] > 0);
+        }
+
+        /// <summary>The keyword that compiles the flickering lights' maps into Traced Surface GI/Lit.</summary>
+        public const string FlickerKeyword = "_TRACED_GI_FLICKER";
+        // Made on first use: Unity refuses GlobalKeyword.Create from a MonoBehaviour's field initializers.
+        static GlobalKeyword s_flickerKeyword;
+        static bool s_flickerKeywordMade;
+        static GlobalKeyword FlickerKeywordId {
+            get {
+                if (!s_flickerKeywordMade) {
+                    s_flickerKeyword = GlobalKeyword.Create(FlickerKeyword);
+                    s_flickerKeywordMade = true;
+                }
+                return s_flickerKeyword;
+            }
+        }
+
+        // The probe readers: every so many frames, the renderers in the box with Traced Surface GI/Lit that are not texel
+        // receivers, each given its index (user value 2 + index) into the readers' light; every frame, their centres.
+        void FindReaders() {
+            if (++_sinceReaderSearch >= ReaderSearchInterval) {
+                _sinceReaderSearch = 0;
+                foreach (MeshRenderer reader in _readers) {
+                    if (reader != null) {
+                        reader.SetShaderUserValue(0u);
+                    }
+                }
+                _readers.Clear();
+                var receivers = new HashSet<MeshRenderer>(_receivers);
+                Bounds box = Bounds;
+                foreach (MeshRenderer renderer in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude)) {
+                    if (_readers.Count == TracedGiRuntime.MaxReaders) {
+                        break;
+                    }
+                    if (receivers.Contains(renderer) || !renderer.enabled || !box.Contains(renderer.bounds.center)
+                        || !Array.Exists(renderer.sharedMaterials, m => m != null && m.shader != null && m.shader.name == LitShaderName)) {
+                        continue;
+                    }
+                    renderer.SetShaderUserValue(2u + (uint)_readers.Count);
+                    _readers.Add(renderer);
+                }
+                Shader.SetGlobalInteger(Ids.ReaderCount, _readers.Count);
+            }
+            _readerCentres.Clear();
+            foreach (MeshRenderer reader in _readers) {
+                _readerCentres.Add(reader != null ? reader.bounds.center : Vector3.zero);
+            }
+            _runtime.SetReaders(_readerCentres);
+        }
+
+        /// <summary>The shader that reads the traced light: texel receivers through the light texture, readers from probes.</summary>
+        public const string LitShaderName = "Traced Surface GI/Lit";
+
+        void OnDrawGizmosSelected() {
+            Gizmos.color = new Color(0.4f, 0.8f, 1f, 0.8f);
+            Gizmos.DrawWireCube(transform.position, _size);
+        }
+
+        static class Ids {
+            public static readonly int Light = Shader.PropertyToID("_TracedGiLight");
+            public static readonly int FlickerLight0 = Shader.PropertyToID("_TracedGiFlickerLight0");
+            public static readonly int FlickerLight1 = Shader.PropertyToID("_TracedGiFlickerLight1");
+            public static readonly int Flicker0 = Shader.PropertyToID("_TracedGiFlicker0");
+            public static readonly int Flicker1 = Shader.PropertyToID("_TracedGiFlicker1");
+            public static readonly int Ao = Shader.PropertyToID("_TracedGiAo");
+            public static readonly int AoOn = Shader.PropertyToID("_TracedGiAoOn");
+            public static readonly int AoStrength = Shader.PropertyToID("_TracedGiAoStrength");
+            public static readonly int AoDirect = Shader.PropertyToID("_TracedGiAoDirect");
+            public static readonly int ReflectionsFollowLight = Shader.PropertyToID("_TracedGiReflectionsFollowLight");
+            public static readonly int ReaderSH = Shader.PropertyToID("_TracedGiReaderSH");
+            public static readonly int ReaderCount = Shader.PropertyToID("_TracedGiReaderCount");
+        }
+    }
+}

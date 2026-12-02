@@ -119,10 +119,17 @@ InitTestScene*.unity*
 /[Pp]roject[Ss]ettings/PackageManagerSettings.asset
 /[Pp]roject[Ss]ettings/ProjectAuditorSettings.asset
 
-# Samples imported through the Package Manager, and the local link to package/Samples~ that
+# Samples imported through the Package Manager, and the local links to the packages' Samples~ that
 # scripts/setup-samples-link.sh creates. Edit samples through the package path, not through these.
 /[Aa]ssets/Samples*
 /[Aa]ssets/_Samples*
+
+# Written by web and Android builds
+/[Dd]ata/
+/[Pp]roject[Ss]ettings/Packages/com.unity.dedicated-server/
+
+# Images rendered by Simple GI's visual checks (Visual Check Set > Render)
+/[Vv]isual[Cc]hecks/
 
 # Unity's Visual Studio package regenerates this; the workspace config is the repo-root .vscode/.
 /.vscode/

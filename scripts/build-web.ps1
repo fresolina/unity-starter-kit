@@ -1,0 +1,27 @@
+# Builds the demo for the web (WebGPU) into project-demo/Builds/Web.
+#
+#   scripts\build-web.ps1
+#   scripts\build-web.ps1 -Serve        then serves it on http://localhost:8080
+#
+# CI cannot build the demo's Unity version yet (Docs/Plans/monorepo.md), so this is how the web version is made.
+# Close the Editor first: a project opens in one Editor at a time. Needs the Editor's Web Build Support module.
+
+param(
+    [switch]$Serve,
+    [switch]$NoBuild,
+    [int]$Port = 8080
+)
+
+$ErrorActionPreference = 'Stop'
+$project = (Resolve-Path (Join-Path $PSScriptRoot '..\project-demo')).Path
+$output = Join-Path $project 'Builds\Web'
+
+if (-not $NoBuild) {
+    . (Join-Path $PSScriptRoot 'unity-batch.ps1')
+    Invoke-UnityBatch -Project $project -Target 'WebGL' -Method 'Acurati.Demo.Editor.DemoBuild.Web' -Output $output
+}
+
+if ($Serve) {
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Serving needs Node.js.' }
+    node (Join-Path $PSScriptRoot 'serve-web.js') $output $Port
+}

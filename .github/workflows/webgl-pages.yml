@@ -2,8 +2,9 @@ name: webgl-pages
 
 # Builds the game for WebGL and publishes it to the gh-pages branch of the public preview repository
 # (PAGES_REPOSITORY below) under versions/<name>/, updates latest/, and re-renders the index page
-# listing every published build. Called by webgl-release.yml when a release pull request is merged;
-# can also be run by hand from the Actions tab for an unreleased build.
+# listing every published build with its release notes, from the starter kit's changelog. Called by
+# release-please.yml when a release pull request is merged; can also be run by hand from the Actions
+# tab for an unreleased build.
 
 on:
   workflow_call:
@@ -105,11 +106,18 @@ jobs:
           lfs: true
           fetch-depth: 0
 
-      # Locally project-demo/Assets/_Samples is a link made by scripts/setup-samples-link.*, and
+      # Locally project-demo/Assets/_Samples holds a link per package, made by
+      # scripts/setup-samples-link.*, and
       # that link is not committed. Copy the samples in so the demo builds the same content in CI.
       - name: Import demo samples
         shell: bash
-        run: rsync -a --delete "package/Samples~/" "$PROJECT_PATH/Assets/_Samples/"
+        run: |
+          set -eu
+          for samples in packages/*/Samples~; do
+              name="$(basename "$(dirname "$samples")")"
+              mkdir -p "$PROJECT_PATH/Assets/_Samples/$name"
+              rsync -a --delete "$samples/" "$PROJECT_PATH/Assets/_Samples/$name/"
+          done
 
       - name: Resolve publication target
         id: publish_target
@@ -125,7 +133,8 @@ jobs:
               echo "PAGES_REPOSITORY must be owner/repo, got '$pages_repository'" >&2
               exit 1
           fi
-          site_title="${SITE_TITLE_OVERRIDE:-$(printf '%s' "$repo_name" | tr '-_' '  ')}"
+          # '_-', not '-_': a set starting with '-' is read by tr as an option.
+          site_title="${SITE_TITLE_OVERRIDE:-$(printf '%s' "$repo_name" | tr '_-' '  ')}"
           {
               echo "PAGES_REPOSITORY=${pages_repository}"
               echo "SITE_TITLE=${site_title}"
@@ -191,9 +200,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ env.PROJECT_PATH }}/Library
-          # package/** is part of the key: the demo consumes it through a file: reference, so a
+          # packages/** is part of the key: the demo consumes them through file: references, so a
           # change there changes what gets imported.
-          key: Library-${{ env.LIBRARY_CACHE_SALT }}-${{ runner.os }}-WebGL-${{ steps.unity_version.outputs.unity_version }}-${{ hashFiles('project-demo/Assets/**', 'project-demo/Packages/**', 'project-demo/ProjectSettings/**', 'package/**') }}
+          key: Library-${{ env.LIBRARY_CACHE_SALT }}-${{ runner.os }}-WebGL-${{ steps.unity_version.outputs.unity_version }}-${{ hashFiles('project-demo/Assets/**', 'project-demo/Packages/**', 'project-demo/ProjectSettings/**', 'packages/**') }}
           restore-keys: |
             Library-${{ env.LIBRARY_CACHE_SALT }}-${{ runner.os }}-WebGL-${{ steps.unity_version.outputs.unity_version }}-
 
@@ -217,6 +226,8 @@ jobs:
         env:
           PUBLISH_PATH: ${{ steps.publish_target.outputs.publish_path }}
           VERSION_LABEL_FILE: ${{ runner.temp }}/version-label
+          # release-please writes the changelogs into the packages, not the demo project.
+          CHANGELOG_PATH: packages/starter-kit/CHANGELOG.md
         run: |
           bash .github/scripts/prepare-pages-site.sh
 

@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Acurati.Radiosity {
+    /// <summary>
+    /// Precomputed radiosity for the static geometry in a box: diffuse light that bounces between surfaces, from lights
+    /// that can all move and change. Bake it in the Editor (the Bake button): the bake stores how the surfaces see each
+    /// other and the sky, never light. At runtime the lights are injected and the light is gathered once per frame on
+    /// the GPU, and materials using Precomputed Radiosity/Lit read it as their ambient light. See Docs/precomputed-radiosity/design.md.
+    /// </summary>
+    [ExecuteAlways]
+    [DisallowMultipleComponent]
+    [AddComponentMenu("Rendering/Precomputed Radiosity Volume")]
+    public sealed class RadiosityVolume : MonoBehaviour {
+        /// <summary>The global keyword that makes Precomputed Radiosity/Lit read the light texture.</summary>
+        public const string Keyword = "_PRECOMPUTED_RADIOSITY";
+
+        static readonly List<RadiosityVolume> s_volumes = new List<RadiosityVolume>();
+
+        [Header("Bake")]
+        [Tooltip("The size of the box, centred on this object and aligned with the world's axes, whose static geometry " +
+            "(renderers with Contribute Global Illumination) is baked.")]
+        [SerializeField] Vector3 _size = new Vector3(10f, 5f, 10f);
+
+        [Tooltip("The size of a light texel on a surface, in metres. Each renderer's Scale In Lightmap scales it.")]
+        [SerializeField, Min(0.05f)] float _texelSize = 0.25f;
+
+        [Tooltip("Rays traced from each texel at bake time. More gives less noise in how surfaces see each other and a " +
+            "slower bake.")]
+        [SerializeField, Range(64, 4096)] int _raysPerTexel = 1024;
+
+        [Header("Baked")]
+        [Tooltip("The baked occlusion and materials, written by Bake. It holds no light.")]
+        [SerializeField] TextAsset _bakedData;
+
+        [SerializeField, HideInInspector] MeshRenderer[] _receivers = Array.Empty<MeshRenderer>();
+        [SerializeField, HideInInspector] Vector4[] _receiverRects = Array.Empty<Vector4>();
+
+        RadiosityRuntime _runtime;
+        RadiosityLights _lights;
+        CommandBuffer _commands;
+        GraphicsBuffer _rects;
+
+        /// <summary>The box whose static geometry is baked, in world space.</summary>
+        public Bounds Bounds => new Bounds(transform.position, _size);
+        public float TexelSize => _texelSize;
+        public int RaysPerTexel => _raysPerTexel;
+        public TextAsset BakedData => _bakedData;
+        /// <summary>True when baked data is loaded and the light is being updated.</summary>
+        public bool IsRunning => _runtime != null;
+        internal RadiosityRuntime Runtime => _runtime;
+        internal IReadOnlyList<MeshRenderer> Receivers => _receivers;
+
+        /// <summary>The volume Precomputed Radiosity/Lit reads: the first enabled one with its data loaded, or null.</summary>
+        internal static RadiosityVolume Active {
+            get {
+                foreach (RadiosityVolume volume in s_volumes) {
+                    if (volume._runtime != null) {
+                        return volume;
+                    }
+                }
+                return null;
+            }
+        }
+
+        /// <summary>Replaces the baked data and the renderers that read it, and loads them. Called by the bake.</summary>
+        internal void SetBaked(TextAsset data, MeshRenderer[] receivers, Vector4[] rects) {
+            Unload();
+            _bakedData = data;
+            _receivers = receivers;
+            _receiverRects = rects;
+            if (isActiveAndEnabled) {
+                Load();
+            }
+        }
+
+        void OnEnable() {
+            s_volumes.Add(this);
+            RenderPipelineManager.beginContextRendering += OnBeginContextRendering;
+            Load();
+        }
+
+        void OnDisable() {
+            RenderPipelineManager.beginContextRendering -= OnBeginContextRendering;
+            s_volumes.Remove(this);
+            Unload();
+        }
+
+        void Load() {
+            if (_bakedData == null) {
+                return;
+            }
+            if (!SystemInfo.supportsComputeShaders) {
+                Debug.LogWarning("Precomputed radiosity needs compute shaders, which this platform does not support.", this);
+                return;
+            }
+            if (SystemInfo.maxComputeBufferInputsCompute < RadiosityRuntime.StorageBuffers) {
+                Debug.LogWarning($"Precomputed radiosity needs {RadiosityRuntime.StorageBuffers} storage buffers in a compute shader, and "
+                    + $"this device has {SystemInfo.maxComputeBufferInputsCompute}. It stays off.", this);
+                return;
+            }
+            var compute = Resources.Load<ComputeShader>(RadiosityRuntime.ComputeResourcePath);
+            if (compute == null) {
+                Debug.LogError("Precomputed radiosity could not load its compute shader from Resources/Radiosity.", this);
+                return;
+            }
+            RadiosityData data;
+            try {
+                data = RadiosityData.FromBytes(_bakedData.bytes);
+            } catch (InvalidDataException e) {
+                Debug.LogError($"{name}: {e.Message}", this);
+                return;
+            }
+            _runtime = new RadiosityRuntime(compute, data);
+            _lights = new RadiosityLights();
+            _commands = new CommandBuffer { name = "Precomputed Radiosity" };
+
+            // Index 0 is no rect, so a renderer whose user value Unity left at 0 keeps URP's ambient light.
+            var rects = new Vector4[_receivers.Length + 1];
+            for (int i = 0; i < _receivers.Length && i < _receiverRects.Length; i++) {
+                rects[i + 1] = _receiverRects[i];
+                if (_receivers[i] != null) {
+                    _receivers[i].SetShaderUserValue((uint)i + 1u);
+                }
+            }
+            _rects = new GraphicsBuffer(GraphicsBuffer.Target.Structured, rects.Length, 16);
+            _rects.SetData(rects);
+            BindGlobals();
+        }
+
+        void Unload() {
+            foreach (MeshRenderer receiver in _receivers) {
+                if (receiver != null) {
+                    receiver.SetShaderUserValue(0u);
+                }
+            }
+            _runtime?.Dispose();
+            _runtime = null;
+            _rects?.Release();
+            _rects = null;
+            _commands?.Release();
+            _commands = null;
+            BindGlobals();
+        }
+
+        /// <summary>Points Precomputed Radiosity/Lit at the active volume's light, or turns its keyword off when there is none.</summary>
+        static void BindGlobals() {
+            RadiosityVolume active = Active;
+            if (active == null) {
+                Shader.DisableKeyword(Keyword);
+                return;
+            }
+            Shader.SetGlobalTexture(Ids.Light, active._runtime.LightTexture);
+            Shader.SetGlobalBuffer(Ids.Rects, active._rects);
+            Shader.SetGlobalInteger(Ids.RectCount, active._rects.count);
+            Shader.EnableKeyword(Keyword);
+        }
+
+        // Once per frame, before any camera renders: the light doesn't depend on the view, so it is updated once for
+        // every camera and both eyes.
+        void OnBeginContextRendering(ScriptableRenderContext context, List<Camera> cameras) {
+            if (_runtime == null || Active != this) {
+                return;
+            }
+            int lightCount = _lights.Update();
+            _commands.Clear();
+            _runtime.Record(_commands, _lights.Data, lightCount, new SHCoefficients(RenderSettings.ambientProbe));
+            context.ExecuteCommandBuffer(_commands);
+        }
+
+        void OnDrawGizmosSelected() {
+            Gizmos.color = new Color(1f, 0.8f, 0.3f, 0.8f);
+            Gizmos.DrawWireCube(transform.position, _size);
+        }
+
+        static class Ids {
+            public static readonly int Light = Shader.PropertyToID("_RadiosityLight");
+            public static readonly int Rects = Shader.PropertyToID("_RadiosityRects");
+            public static readonly int RectCount = Shader.PropertyToID("_RadiosityRectCount");
+        }
+    }
+}

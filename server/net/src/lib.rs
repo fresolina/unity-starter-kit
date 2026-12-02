@@ -1,4 +1,4 @@
-//! Shared netcode for the Lotec Starter Kit: the deterministic Rapier world, the wire protocol,
+//! Shared netcode for the Acurati Starter Kit: the deterministic Rapier world, the wire protocol,
 //! and both ends of it. The server binary and the Unity plugin are thin shells around this crate,
 //! so client and server run the same simulation code by construction.
 //!
