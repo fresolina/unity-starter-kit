@@ -2,7 +2,10 @@
 // and moves each camera's exposure towards middle grey, on the GPU. SimpleGiExposureApply.shader then multiplies
 // the image by it.
 
-#pragma kernel CSMeasure
+// In VR a camera's image is an array with a layer per eye, which needs a kernel of its own. It measures the left eye: the
+// right one sees nearly the same, and both get one exposure.
+#pragma kernel CSMeasure MEASURE=CSMeasure
+#pragma kernel CSMeasureLeftEye MEASURE=CSMeasureLeftEye SG_EYES
 
 #define SG_GRID 64u          // samples along each side of the image
 #define SG_THREADS_SIDE 16u  // threads along each side; each samples a 4 x 4 block of the grid
@@ -13,7 +16,11 @@
 #define SG_EV_STEPS 64.0     // EV is summed in 1/64ths: 32 EV x 64 x weight 64 x 4096 samples fits a uint
 #define SG_CENTRE_SIGMA 0.3  // the centre weighting's falloff, in image widths and heights
 
+#ifdef SG_EYES
+Texture2DArray<float4> _SgExposureSourceEyes;
+#else
 Texture2D<float4> _SgExposureSource;
+#endif
 RWStructuredBuffer<float> _SgExposure; // [0]: the exposure multiplier; [1]: 1 once it has been set
 float4 _SgExposureSize;     // xy: the image's size in pixels
 float4 _SgExposureTarget;   // x: middle grey, y: smallest multiplier, z: largest multiplier, w: compensation multiplier
@@ -24,7 +31,7 @@ groupshared uint gs_Weight[SG_BINS]; // per bin: its samples' summed weights
 groupshared uint gs_EvSum[SG_BINS];  // per bin: its samples' EV above SG_MIN_EV in SG_EV_STEPS, times their weights
 
 [numthreads(SG_THREADS_SIDE, SG_THREADS_SIDE, 1)]
-void CSMeasure(uint3 thread : SV_GroupThreadID, uint index : SV_GroupIndex) {
+void MEASURE(uint3 thread : SV_GroupThreadID, uint index : SV_GroupIndex) {
     if (index < SG_BINS) {
         gs_Weight[index] = 0u;
         gs_EvSum[index] = 0u;
@@ -38,7 +45,11 @@ void CSMeasure(uint3 thread : SV_GroupThreadID, uint index : SV_GroupIndex) {
         for (uint x = 0u; x < block; x++) {
             float2 grid = (float2(thread.xy * block + uint2(x, y)) + 0.5) / SG_GRID;
             uint2 pixel = min((uint2)(grid * _SgExposureSize.xy), (uint2)_SgExposureSize.xy - 1u);
+#ifdef SG_EYES
+            float3 color = _SgExposureSourceEyes[uint3(pixel, 0u)].rgb;
+#else
             float3 color = _SgExposureSource[pixel].rgb;
+#endif
             float ev = clamp(log2(max(dot(color, float3(0.2126, 0.7152, 0.0722)), 1e-6)), SG_MIN_EV, SG_MAX_EV);
             uint bin = min((uint)((ev - SG_MIN_EV) / (SG_MAX_EV - SG_MIN_EV) * SG_BINS), SG_BINS - 1u);
             float2 offset = grid - 0.5;

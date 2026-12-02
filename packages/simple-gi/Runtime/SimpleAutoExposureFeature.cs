@@ -97,6 +97,7 @@ namespace Acurati.SimpleGi {
             readonly ComputeShader _compute;
             readonly Shader _shader;
             readonly int _kernel;
+            readonly int _leftEyeKernel;
             // One exposure per camera: the Game and Scene views adapt separately.
             readonly Dictionary<Camera, CameraState> _cameras = new Dictionary<Camera, CameraState>();
 
@@ -108,6 +109,7 @@ namespace Acurati.SimpleGi {
                 _compute = compute;
                 _shader = shader;
                 _kernel = compute.FindKernel("CSMeasure");
+                _leftEyeKernel = compute.FindKernel("CSMeasureLeftEye");
                 requiresIntermediateTexture = true;
                 profilingSampler = new ProfilingSampler(MeasureName);
             }
@@ -124,6 +126,7 @@ namespace Acurati.SimpleGi {
             sealed class MeasureData {
                 public ComputeShader Compute;
                 public int Kernel;
+                public int SourceId;
                 public TextureHandle Source;
                 public BufferHandle Exposure;
                 public Vector4 Size;
@@ -150,7 +153,10 @@ namespace Acurati.SimpleGi {
 
                 using (var builder = renderGraph.AddComputePass(MeasureName, out MeasureData data, profilingSampler)) {
                     data.Compute = _compute;
-                    data.Kernel = _kernel;
+                    // In single-pass VR the image is an array, a layer per eye.
+                    bool eyes = desc.dimension == TextureDimension.Tex2DArray;
+                    data.Kernel = eyes ? _leftEyeKernel : _kernel;
+                    data.SourceId = eyes ? Ids.SourceEyes : Ids.Source;
                     data.Source = source;
                     data.Exposure = renderGraph.ImportBuffer(state.Exposure);
                     data.Size = new Vector4(desc.width, desc.height, 0f, 0f);
@@ -165,7 +171,7 @@ namespace Acurati.SimpleGi {
                     builder.AllowPassCulling(false);
                     builder.SetRenderFunc(static (MeasureData pass, ComputeGraphContext context) => {
                         ComputeCommandBuffer cmd = context.cmd;
-                        cmd.SetComputeTextureParam(pass.Compute, pass.Kernel, Ids.Source, pass.Source);
+                        cmd.SetComputeTextureParam(pass.Compute, pass.Kernel, pass.SourceId, pass.Source);
                         cmd.SetComputeBufferParam(pass.Compute, pass.Kernel, Ids.Exposure, pass.Exposure);
                         cmd.SetComputeVectorParam(pass.Compute, Ids.Size, pass.Size);
                         cmd.SetComputeVectorParam(pass.Compute, Ids.Target, pass.Target);
@@ -212,6 +218,7 @@ namespace Acurati.SimpleGi {
 
         static class Ids {
             public static readonly int Source = Shader.PropertyToID("_SgExposureSource");
+            public static readonly int SourceEyes = Shader.PropertyToID("_SgExposureSourceEyes");
             public static readonly int Exposure = Shader.PropertyToID("_SgExposure");
             public static readonly int Size = Shader.PropertyToID("_SgExposureSize");
             public static readonly int Target = Shader.PropertyToID("_SgExposureTarget");

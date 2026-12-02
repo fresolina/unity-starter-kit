@@ -69,6 +69,28 @@ namespace Acurati.SimpleGi.Tests {
             Assert.That(Measure(0.001f, seconds: 0.016f, maxMultiplier: 16f), Is.EqualTo(16f).Within(1e-3f));
         }
 
+        [Test]
+        public void InVrTheLeftEyeSetsTheExposure() {
+            // A layer per eye, as a camera's image is in single-pass VR.
+            Assert.That(MeasureEyes(0.5f, 2f), Is.EqualTo(MiddleGrey / 0.5f).Within(1e-3f));
+        }
+
+        float MeasureEyes(float left, float right) {
+            var image = new Texture2DArray(Side, Side, 2, TextureFormat.RGBAHalf, false, true);
+            for (int eye = 0; eye < 2; eye++) {
+                var pixels = new Color[Side * Side];
+                float luminance = eye == 0 ? left : right;
+                System.Array.Fill(pixels, new Color(luminance, luminance, luminance, 1f));
+                image.SetPixels(pixels, eye);
+            }
+            image.Apply();
+            try {
+                return Dispatch("CSMeasureLeftEye", "_SgExposureSourceEyes", image, seconds: 0.016f, maxMultiplier: 256f);
+            } finally {
+                Object.DestroyImmediate(image);
+            }
+        }
+
         float Measure(float luminance, float seconds, float maxMultiplier = 256f) {
             var image = new float[Side * Side];
             System.Array.Fill(image, luminance);
@@ -105,20 +127,24 @@ namespace Acurati.SimpleGi.Tests {
             image.SetPixels(pixels);
             image.Apply();
             try {
-                int kernel = _compute.FindKernel("CSMeasure");
-                _compute.SetTexture(kernel, "_SgExposureSource", image);
-                _compute.SetBuffer(kernel, "_SgExposure", _exposure);
-                _compute.SetVector("_SgExposureSize", new Vector4(Side, Side, 0f, 0f));
-                _compute.SetVector("_SgExposureTarget", new Vector4(MiddleGrey, 1f / 256f, maxMultiplier, 1f));
-                _compute.SetVector("_SgExposureSpeed", new Vector4(1.5f, 3f, seconds, 0f));
-                _compute.SetVector("_SgExposureMetering", new Vector4(0.3f, 0.3f, 0f, 0f));
-                _compute.Dispatch(kernel, 1, 1, 1);
-                var result = new float[2];
-                _exposure.GetData(result);
-                return result[0];
+                return Dispatch("CSMeasure", "_SgExposureSource", image, seconds, maxMultiplier);
             } finally {
                 Object.DestroyImmediate(image);
             }
+        }
+
+        float Dispatch(string kernelName, string source, Texture image, float seconds, float maxMultiplier) {
+            int kernel = _compute.FindKernel(kernelName);
+            _compute.SetTexture(kernel, source, image);
+            _compute.SetBuffer(kernel, "_SgExposure", _exposure);
+            _compute.SetVector("_SgExposureSize", new Vector4(Side, Side, 0f, 0f));
+            _compute.SetVector("_SgExposureTarget", new Vector4(MiddleGrey, 1f / 256f, maxMultiplier, 1f));
+            _compute.SetVector("_SgExposureSpeed", new Vector4(1.5f, 3f, seconds, 0f));
+            _compute.SetVector("_SgExposureMetering", new Vector4(0.3f, 0.3f, 0f, 0f));
+            _compute.Dispatch(kernel, 1, 1, 1);
+            var result = new float[2];
+            _exposure.GetData(result);
+            return result[0];
         }
     }
 }
