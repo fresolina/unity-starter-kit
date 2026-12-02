@@ -25,21 +25,27 @@ Shader "Acurati/Dynamic Skybox" {
 
             struct Attributes {
                 float4 positionOS : POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings {
                 float4 positionCS : SV_POSITION;
                 float3 dir : TEXCOORD0;
+                UNITY_VERTEX_OUTPUT_STEREO
             };
 
             Varyings Vert(Attributes input) {
                 Varyings output;
+                // In VR both eyes are drawn at once, an instance each: without these every instance went to the left eye.
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
                 output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
                 output.dir = input.positionOS.xyz;
                 return output;
             }
 
             float4 Frag(Varyings input) : SV_Target {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 float3 colour = DSkyRadiance(input.dir, true, true);
                 colour *= GetPreExposureMultiplier();
                 return float4(min(colour, 60000.0), 1.0);
