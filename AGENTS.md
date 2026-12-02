@@ -123,7 +123,8 @@ Render the Sponza scene's visual checks and read the contact sheet, a row per su
 before and after the change:
 `unity command "script eval" --code 'return Acurati.SimpleGi.Editor.VisualChecks.Render("Assets/Gi/Sponza/Sponza Visual Checks.asset");'`
 writes `project-demo/VisualChecks/Sponza Visual Checks/Contact sheet.png` and an image per sun and view (about 15 s).
-It opens Sponza first, and refuses while another scene has unsaved changes. Captures for HDR or exposure must use an
+It opens Sponza first, and refuses while another scene has unsaved changes. Identical code gives identical images only from the same
+start: switch to the "GI PC" quality level and open an empty scene before each render, or they differ by up to 1 %. Captures for HDR or exposure must use an
 HDR target: URP renders a camera whose target is an 8-bit render texture in 8 bits throughout.
 
 ### Performance checks
