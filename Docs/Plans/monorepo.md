@@ -9,8 +9,9 @@ Status: carried out on 2026-12-02 on local branches, one per phase, each on top 
 - Merge the starter kit's open release pull request (1.1.0) *before* phase 1. Afterwards release-please counts commits by
   the new folder, and everything since 1.0.0 would be missing from the changelog.
 - Merge phase 2 with a merge commit, not a squash.
-- Run `scripts/quest-smoke.ps1` with the headset unlocked and charged. The demo is built for the Quest but has not run on one:
-  the headset showed its lock screen.
+- Try the demo with the headset on: walking, the controllers and the menu. The smoke test ran all eight scenes on a Quest 3 without
+  errors (README, Verified), but only looked at them from one place.
+- Simple GI is too slow for the Quest: see its design document.
 - Archive `simple-gi`, with a pointer here.
 - Publishing the web build: CI has no image for Unity 6.7, and there is no `PAGES_DEPLOY_KEY`. The build is 95 MB, its data file 86 MB;
   GitHub refuses files over 100 MB.

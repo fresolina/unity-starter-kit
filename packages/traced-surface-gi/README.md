@@ -5,7 +5,7 @@
 Diffuse global illumination for static scenes lit by dynamic lights, for URP. Light lives on the static surfaces, in
 texels laid out by their lightmap UVs, and rays are traced at runtime against the static triangles: no light leaks
 through walls, and lights can move. Static lights can also be baked in the Editor in seconds, and load converged.
-Work in progress, not yet profiled on Quest: see [its design document](../../Docs/traced-surface-gi/design.md).
+Work in progress: see [its design document](../../Docs/traced-surface-gi/design.md).
 
 ## Install
 

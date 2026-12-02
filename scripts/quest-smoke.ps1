@@ -73,6 +73,9 @@ if ($activity -notmatch '/') { throw "The app has no activity to start: $activit
 
 Assert-Unlocked
 & $adb -s $serial logcat -c
+# Recorded from the start: the headset's own buffer holds only a minute or two.
+$log = Join-Path $results 'log.txt'
+$recorder = Start-Process $adb -ArgumentList "-s $serial logcat" -RedirectStandardOutput $log -WindowStyle Hidden -PassThru
 & $adb -s $serial shell am force-stop $package
 # The inner quotes are for the device's shell: the arguments reach Unity as one string extra.
 & $adb -s $serial shell "am start -n '$activity' -e unity '-demoTour $Seconds'" | Out-Null
@@ -113,13 +116,31 @@ while (-not $done -and (Get-Date) -lt $deadline) {
     }
 }
 
-$log = Join-Path $results 'log.txt'
-& $adb -s $serial logcat -d | Out-File -FilePath $log -Encoding utf8
+Start-Sleep -Seconds 2
+Stop-Process -Id $recorder.Id -Force -Confirm:$false
 & $adb -s $serial shell rm -f /sdcard/demo-smoke.png
 & $adb -s $serial shell am force-stop $package
 
 $problems = Select-String -Path $log -Pattern ' E Unity ', 'FATAL EXCEPTION', 'Fatal signal' |
     Where-Object { $_.Line -match '\S' } | Select-Object -First 20
 foreach ($problem in $problems) { Write-Host "  $($problem.Line)" }
+
+# The frame rate stops at the display's; the headset's own GPU time says how much is left. It logs one line a second.
+$gpu = @()
+$summary = foreach ($line in [IO.File]::ReadLines($log)) {
+    if ($line -match 'VrApi.*App=([\d.]+)ms') {
+        $gpu += [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture)
+    } elseif ($line -match '\[DemoTour\] (.+?): ([\d.]+) ms a frame') {
+        $name = $Matches[1]
+        $frame = $Matches[2]
+        $measured = @($gpu | Select-Object -Last ([Math]::Max(1, [int]($Seconds / 2) - 1)) | Sort-Object)
+        $median = if ($measured) { $measured[[int][Math]::Floor($measured.Count / 2)].ToString('F1', [Globalization.CultureInfo]::InvariantCulture) } else { '-' }
+        '{0,-26} {1,7} ms a frame, GPU {2,6} ms' -f $name, $frame, $median
+        $gpu = @()
+    }
+}
+$summary | Out-File -FilePath (Join-Path $results 'summary.txt') -Encoding utf8
+$summary | ForEach-Object { Write-Host $_ }
+Write-Host "Unity errors in the log: $(@(Select-String -Path $log -Pattern ' E Unity ').Count), warnings: $(@(Select-String -Path $log -Pattern ' W Unity ').Count)"
 Write-Host "Results in $results"
 if (-not $done) { throw "The tour did not finish. See $log" }

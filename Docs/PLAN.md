@@ -24,7 +24,8 @@ plus a settings menu that works in all of those, and a look-and-interact system.
 Player rigs, settings, settings menu, interaction (with configurable interactables on trial), HUD,
 UI skins, screen fader, scene loader, a volumetric flame shader and a cel-shading (anime) shader are in place, with EditMode
 tests, an Editor menu item that builds the player, and a usage sample the demo boots into. Verified in the Editor in all three modes (VR forced without a headset) and by
-a Windows player build. Not yet verified: a real headset, a phone, and a WebGL build.
+a Windows player build. The sample also runs in a WebGPU build in Chrome and on a Quest 3 (2026-12-02). Not yet
+verified: the controllers and the menu on a real headset, and a phone.
 
 Saved games (Save and Load in the sample's menu) were added on 2026-10-06 without an Editor at
 hand: the code compiles against Unity 6's assemblies and the codec and file storage were run
@@ -230,8 +231,8 @@ web, `?scene=Rooms`. The build scene list is Bootstrap, then the catalogue's sce
 
 ## Next steps
 
-1. Verify on hardware: a Quest through OpenXR (the demo already has OpenXR, its loader and XR
-   Composition Layers set up), a phone browser, and the WebGL build from CI.
+1. Verify on hardware: the controllers, walking and the menu on a Quest (the sample scene runs there, seen from one
+   place), and a phone browser.
 2. `"unity"` in `package.json` is 6000.7, the version of the demo that tests it; lower it only with a project on the older
    Editor to check it in.
 3. Settle `ConfigurableInteractable` (on trial in the sample). Leaning: keep both, entries for

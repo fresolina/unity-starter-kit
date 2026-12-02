@@ -490,12 +490,17 @@ measurement, within run-to-run noise). A texel costs about the same as a face di
 frame is capped by `TexelsPerFrame` (4096 by default, about 2.5 ms per frame at 64 boxes on this GPU
 while the light is settling, and nothing once it has settled). The demo rooms have 784 and 806 texels.
 Every ray tests every box, so the cost grows faster than the box count: the grid over boxes is next
-for larger scenes. Not measured on Quest yet.
+for larger scenes.
+
+On a Quest 3 (2026-12-02, `scripts/quest-smoke.ps1`, quality level GI Mobile, the headset's own GPU time at the clocks it chose, standing
+still, light settled or settling): 16.3 ms in the box room, 16.2 ms in the textured room and 87.6 ms in Sponza, where a frame at 72 Hz is
+13.9 ms. For comparison in the same run: 6.1 ms for the radiosity cabin, 6.0 ms for Traced Surface GI's Rooms. How much of it is the
+lookup per pixel and how much the face update has not been separated.
 
 ## Open questions
 
-- Cost on Quest 3 of the face update and of Simple GI/Lit's lookup, measured over a 10-minute run for
-  heat. Tools: OVR Metrics, Perfetto.
+- Cost on Quest 3 of the face update and of Simple GI/Lit's lookup, apart from each other, measured over a 10-minute run for
+  heat. Together they are over the budget (above). Tools: OVR Metrics, Perfetto.
 - Shader Graph materials: a Custom Function node can call the same lookup, but Shader Graph's Lit
   target has no way to replace its ambient light.
 - Whether Meta's Vulkan driver exposes ray queries on Quest 3. Not confirmed. Adreno hardware ray
