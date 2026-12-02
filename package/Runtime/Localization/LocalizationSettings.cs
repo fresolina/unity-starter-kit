@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>A language a game is offered in.</summary>
     [Serializable]
     public class LanguageInfo {
@@ -36,14 +36,14 @@ namespace Lotec.StarterKit {
     /// without one the kit's own is used, with English, Swedish and Chinese. The kit's tables are
     /// always loaded under the game's, so the kit's own menus and prompts are translated in every
     /// language it ships, and a game's table can change any of them.
-    /// Create one with Assets > Create > Lotec Starter Kit > Localization > Localization Settings.
+    /// Create one with Assets > Create > Acurati Starter Kit > Localization > Localization Settings.
     /// </summary>
-    [CreateAssetMenu(menuName = "Lotec Starter Kit/Localization/Localization Settings", fileName = "LocalizationSettings")]
+    [CreateAssetMenu(menuName = "Acurati Starter Kit/Localization/Localization Settings", fileName = "LocalizationSettings")]
     public class LocalizationSettings : ScriptableObject {
         /// <summary>The resource a game's settings are loaded from.</summary>
         public const string GameResource = "LocalizationSettings";
         /// <summary>The resource of the kit's own settings and tables.</summary>
-        public const string KitResource = "Lotec.StarterKit/Localization/LocalizationSettings";
+        public const string KitResource = "Acurati.StarterKit/Localization/LocalizationSettings";
 
         [SerializeField, Tooltip("The languages offered, in menu order. English, the language every text is written in, is always offered first, whether listed or not.")]
         List<LanguageInfo> _languages = new() { new LanguageInfo(Localization.SourceLanguage, "English", SystemLanguage.English) };

@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Shows a UI Toolkit panel in VR, where screen overlays are not drawn. The panel renders into a
     /// texture, which is shown as an XR composition layer over the scene when the headset's

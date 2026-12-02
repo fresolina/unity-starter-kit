@@ -1,7 +1,7 @@
 using System.Collections;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// One way of embodying the player: a flat-screen character or a VR rig. A
     /// <see cref="PlayerRigSwitcher"/> keeps exactly one rig active and moves the player between

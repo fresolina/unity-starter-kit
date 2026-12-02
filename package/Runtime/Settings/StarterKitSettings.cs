@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.Rendering.Universal;
 #endif
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     public enum VrLocomotion {
         Teleport,
         Smooth,
@@ -263,8 +263,8 @@ namespace Lotec.StarterKit {
         /// </summary>
         static class RenderScaleRestore {
 #if STARTERKIT_URP && UNITY_EDITOR
-            const string AssetsKey = "Lotec.StarterKit.RenderScaleRestore.Assets";
-            const string ValuePrefix = "Lotec.StarterKit.RenderScaleRestore:";
+            const string AssetsKey = "Acurati.StarterKit.RenderScaleRestore.Assets";
+            const string ValuePrefix = "Acurati.StarterKit.RenderScaleRestore:";
 
             [UnityEditor.InitializeOnLoadMethod]
             static void Hook() {

@@ -2,7 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// One step of a <see cref="Conversation"/>: a line, a choice, a wait, anything that takes time.
     /// Write one as a small <c>[Serializable]</c> class with a <see cref="TypePickerMenuAttribute"/>;

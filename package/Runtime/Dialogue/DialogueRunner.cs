@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Plays lines and choices: shows them through the view on its object (the kit's
     /// <see cref="DialogueView"/> unless there is another <see cref="IDialogueView"/>), plays the

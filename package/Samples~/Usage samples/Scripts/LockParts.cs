@@ -1,6 +1,6 @@
 using System;
 
-namespace Lotec.StarterKit.Samples {
+namespace Acurati.StarterKit.Samples {
     // Conditions and actions on a Lock. The key's parts default to the Aimed target: an entry on
     // the key in hand works on the lock it is pointed at.
 

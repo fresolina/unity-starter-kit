@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace Lotec.StarterKit.Samples {
+namespace Acurati.StarterKit.Samples {
     /// <summary>
     /// Something that can be broken: swaps its intact model for its broken one. With the model's
     /// collider on the intact model, a broken door no longer blocks the way. Whether it is broken is

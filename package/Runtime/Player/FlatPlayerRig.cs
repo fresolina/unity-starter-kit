@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     public enum FlatCameraView {
         /// <summary>The camera in the eyes; the player acts on what is at the screen centre.</summary>
         FirstPerson,

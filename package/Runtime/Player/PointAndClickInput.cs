@@ -4,7 +4,7 @@ using UnityEngine.AI;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Tap or click control of a <see cref="CharacterMotor"/>, for web and mobile: tap the floor to
     /// walk there, tap an <see cref="Interactable"/> to walk up to it and select it, drag to look.

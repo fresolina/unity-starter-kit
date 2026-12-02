@@ -3,7 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>A line: who says it and what.</summary>
     [Serializable, TypePickerMenu("Dialogue/Say")]
     public class SayStep : IDialogueStep, ISummarized {

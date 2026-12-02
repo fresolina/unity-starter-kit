@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace Lotec.StarterKit.Samples {
+namespace Acurati.StarterKit.Samples {
     /// <summary>
     /// A game's own settings: registered once, they appear under their category in the settings
     /// menu next to the kit's built-in ones, and are saved with them.
@@ -14,7 +14,7 @@ namespace Lotec.StarterKit.Samples {
                 Tooltip = "An example of a game's own setting: listed and saved like the kit's, but nothing in the sample reads it.",
             });
 
-        // The kit's skins, as UiTheme assets in Resources/Lotec.StarterKit/Skins. Null: the default look.
+        // The kit's skins, as UiTheme assets in Resources/Acurati.StarterKit/Skins. Null: the default look.
         static readonly string[] s_skins = { null, "FantasyTheme", "DetectiveTheme" };
 
         /// <summary>
@@ -61,7 +61,7 @@ namespace Lotec.StarterKit.Samples {
 
         static void ApplySkin(Setting _) {
             string skin = s_skins[Mathf.Clamp(InterfaceSkin.Value, 0, s_skins.Length - 1)];
-            UiTheme.Current = skin == null ? null : Resources.Load<UiTheme>("Lotec.StarterKit/Skins/" + skin);
+            UiTheme.Current = skin == null ? null : Resources.Load<UiTheme>("Acurati.StarterKit/Skins/" + skin);
         }
     }
 }

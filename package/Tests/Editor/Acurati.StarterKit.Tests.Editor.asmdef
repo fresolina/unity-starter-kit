@@ -1,8 +1,8 @@
 {
-    "name": "Lotec.StarterKit.Tests.Editor",
-    "rootNamespace": "Lotec.StarterKit.Tests",
+    "name": "Acurati.StarterKit.Tests.Editor",
+    "rootNamespace": "Acurati.StarterKit.Tests",
     "references": [
-        "Lotec.StarterKit",
+        "Acurati.StarterKit",
         "Unity.InputSystem",
         "Unity.XR.CoreUtils",
         "Unity.XR.Interaction.Toolkit",

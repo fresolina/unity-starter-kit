@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>The actor holds something, or a particular item.</summary>
     [Serializable, TypePickerMenu("Held item/Is holding")]
     public class IsHolding : IInteractionCondition {

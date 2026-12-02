@@ -8,9 +8,9 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
 
-namespace Lotec.StarterKit.Editor {
+namespace Acurati.StarterKit.Editor {
     /// <summary>
-    /// Every text of the game in one table, with its translations and voice: Window > Lotec Starter
+    /// Every text of the game in one table, with its translations and voice: Window > Acurati Starter
     /// Kit > Dialogue. Exports the texts as CSV for translators and imports their work into the
     /// string tables, exports recording scripts for voice actors, fills the voice banks from their
     /// folders, gives texts ids, and sets the language the Editor previews in.
@@ -36,7 +36,7 @@ namespace Lotec.StarterKit.Editor {
         MultiColumnListView _list;
         Label _status;
 
-        [MenuItem("Window/Lotec Starter Kit/Dialogue")]
+        [MenuItem("Window/Acurati Starter Kit/Dialogue")]
         public static void Open() => GetWindow<DialogueWindow>("Dialogue");
 
         void OnEnable() {
@@ -214,7 +214,7 @@ namespace Lotec.StarterKit.Editor {
             Debug.Log($"[Dialogue] Exported the texts to {path}.");
         }
 
-        const string RecordingScriptFolder = "Lotec.StarterKit.Dialogue.RecordingScriptFolder";
+        const string RecordingScriptFolder = "Acurati.StarterKit.Dialogue.RecordingScriptFolder";
 
         void ExportRecordingScript() {
             if (NeedsScan()) return;

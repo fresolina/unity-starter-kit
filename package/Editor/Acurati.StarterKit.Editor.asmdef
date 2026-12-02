@@ -1,6 +1,6 @@
 {
-    "name": "Lotec.StarterKit.Editor",
-    "rootNamespace": "Lotec.StarterKit.Editor",
+    "name": "Acurati.StarterKit.Editor",
+    "rootNamespace": "Acurati.StarterKit.Editor",
     "references": [
         "GUID:a5f16b458ddf73bd1a831593a378bf28",
         "Unity.InputSystem",

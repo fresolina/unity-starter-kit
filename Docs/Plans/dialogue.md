@@ -107,7 +107,7 @@ rays on a `VrPanelSurface`. A game can replace it through `IDialogueView`.
 - `LocalizedText` field: the text, the id, and per language whether it is translated, outdated or
   missing. `SpokenLine` on one row with a play button for its voice. Steps are labelled with a
   summary ("Göran: Hi, I need help…").
-- **Dialogue window** (Window > Lotec Starter Kit > Dialogue): every text in the build scenes,
+- **Dialogue window** (Window > Acurati Starter Kit > Dialogue): every text in the build scenes,
   prefabs and assets with its translations and voice; filters for missing, outdated and
   unvoiced; ids for texts that lack one; CSV export and import for translators; a recording script
   (key, speaker asset name, line, gesture; only lines said aloud) for voice actors and
@@ -142,7 +142,7 @@ Default language Swedish; Swedish voice can later play under English subtitles.
   title, the save buttons) are `LocalizedText`s under their old names; the old string stays as a
   hidden `[FormerlySerializedAs]` field, moved over on load. The old string always wins: the text
   holds only its default (an entry's "Use") in a file saved before the change. Prefab overrides of
-  those fields still name the string, and Unity drops them on the next save, so *Tools > Lotec
+  those fields still name the string, and Unity drops them on the next save, so *Tools > Acurati
   Starter Kit > Upgrade Texts* points them at `._text` before saving every prefab, scene and asset
   that holds texts.
 - `LocalizationSource` adds a scene's own tables (the sample's) between the game's and the kit's.

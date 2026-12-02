@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 #endif
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Carries datagrams between a <see cref="NetworkClient"/> and the server. Unreliable and
     /// unordered by contract: the protocol above expects loss.

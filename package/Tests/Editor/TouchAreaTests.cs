@@ -4,7 +4,7 @@ using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
-namespace Lotec.StarterKit.Tests {
+namespace Acurati.StarterKit.Tests {
     public class TouchAreaTests {
         [Serializable]
         class CountAction : IInteractionAction {

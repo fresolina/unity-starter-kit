@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// A text the player sees, written in English and shown in the player's language: a line, a
     /// name, a hint. Put one where a <c>string</c> would go and read <see cref="Text"/>.

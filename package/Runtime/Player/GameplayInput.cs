@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Pauses player control while something else owns the input, such as an open menu or a
     /// cutscene. Each owner blocks and unblocks for itself, so two overlapping blockers do not

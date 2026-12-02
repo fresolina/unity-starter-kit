@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// A debug panel for a <see cref="NetworkClient"/>: the connection, what the netcode is doing,
     /// how the server is doing, a traffic graph, and a field to connect somewhere else. Built in

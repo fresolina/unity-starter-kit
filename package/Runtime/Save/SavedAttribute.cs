@@ -1,6 +1,6 @@
 using System;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Marks a field whose value is part of a saved game. It works on any field, private or public,
     /// of a component on a <see cref="Saveable"/>'s object or its children, and on an auto-property

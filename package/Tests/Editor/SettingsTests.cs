@@ -1,6 +1,6 @@
 using NUnit.Framework;
 
-namespace Lotec.StarterKit.Tests {
+namespace Acurati.StarterKit.Tests {
     public class SettingsTests {
         enum Speed { Slow, VeryFast }
 

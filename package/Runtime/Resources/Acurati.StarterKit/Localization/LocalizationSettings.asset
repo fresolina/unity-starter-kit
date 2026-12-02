@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d1cd7dab4dfaf894189fb1de1316d4ce, type: 3}
   m_Name: LocalizationSettings
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.LocalizationSettings
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.LocalizationSettings
   _languages:
   - Code: en
     NativeName: English

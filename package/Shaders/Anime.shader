@@ -2,7 +2,7 @@
 // of a smooth gradient, an optional hard specular highlight, a light-side rim, and an
 // inverted-hull ink outline whose colour follows the base colour.
 // Smooth normals matter: on flat-shaded meshes the shade boundary follows every facet.
-Shader "Lotec Starter Kit/Anime"
+Shader "Acurati Starter Kit/Anime"
 {
     Properties
     {

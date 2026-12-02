@@ -346,7 +346,7 @@ covers both eyes in VR; flat-screen overlay UI stays visible above it.
 
 ## Anime shading
 
-`Lotec Starter Kit/Anime` has a global shader keyword, `ANIME_SHADING_OFF`, that makes every
+`Acurati Starter Kit/Anime` has a global shader keyword, `ANIME_SHADING_OFF`, that makes every
 material using it draw with URP Lit's lighting and no outline, to compare the look with the default
 one. Switch it with `Shader.SetKeyword(GlobalKeyword.Create("ANIME_SHADING_OFF"), true)`; it
 changes no asset, so it works in play mode.

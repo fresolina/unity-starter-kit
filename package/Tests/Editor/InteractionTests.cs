@@ -3,7 +3,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 
-namespace Lotec.StarterKit.Tests {
+namespace Acurati.StarterKit.Tests {
     public class InteractionTests {
         GameObject _player;
         GameObject _item;

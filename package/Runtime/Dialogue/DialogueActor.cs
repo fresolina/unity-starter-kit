@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// What a character's mouth does while a line is spoken: start a talk animation, a gesture, and
     /// go back to idle. Put a component implementing it next to the <see cref="DialogueActor"/>.

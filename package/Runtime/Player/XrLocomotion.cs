@@ -8,7 +8,7 @@ using UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Turning;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Drives the XR Interaction Toolkit's locomotion from the kit's VR settings: teleport or smooth
     /// walking, snap or smooth turning, speeds and angles. Providers that are switched off in the

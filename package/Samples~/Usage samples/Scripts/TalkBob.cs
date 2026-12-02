@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace Lotec.StarterKit.Samples {
+namespace Acurati.StarterKit.Samples {
     /// <summary>
     /// A talk animation for a character without an animated model: its model bobs while it speaks,
     /// and hops on a "Yell" gesture. Put it next to the <see cref="DialogueActor"/>; a rigged character

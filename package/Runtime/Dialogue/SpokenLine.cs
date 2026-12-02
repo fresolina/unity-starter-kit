@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// A line someone says: who, what, and how. Put one where a cutscene or an action needs a line
     /// and play it with <see cref="Dialogue.Say"/>; its voice is found by its text's key in the voice

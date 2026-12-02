@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>Materials the kit creates at run time, so the package ships no material assets.</summary>
     static class KitMaterials {
         static Material s_line;

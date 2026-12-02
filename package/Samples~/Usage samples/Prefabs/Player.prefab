@@ -351,7 +351,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7f09f26af8d13ae43b99a49f3a4e91fc, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.SettingsMenu
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.SettingsMenu
   _title:
     _id: 
     _text: Settings
@@ -455,7 +455,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0a528ed795b940f6bcfd352a47485ef1, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.SaveMenuButtons
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.SaveMenuButtons
   _slot: save
   _saveLabel:
     _id: 
@@ -539,7 +539,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7c92ff093e5c5d94db4d6f30712522a4, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.PlayerRigSwitcher
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.PlayerRigSwitcher
   _rigs:
   - {fileID: 313992994277753800}
   - {fileID: 2539883504524582523}
@@ -556,7 +556,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: dcaedcf65c54d3644a1db47734fd370b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Interactor
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.Interactor
   _rigs: {fileID: 0}
   _grabber: {fileID: 0}
   _hand: 1
@@ -576,7 +576,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 047668b7933df474691d2e383a9c8b50, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.InteractorInput
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.InteractorInput
   _interactor: {fileID: 0}
   _bindings:
   - _button: 1
@@ -766,7 +766,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 9e2236d037296a044a8323e66dfcb0c4, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grabber
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.Grabber
   _rigs: {fileID: 0}
   _dropSpeed: 1
 --- !u!114 &4031315280810876513
@@ -780,7 +780,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3947010d968fc0641a39f2e4dc97c31c, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ScreenFader
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.ScreenFader
   _color: {r: 0, g: 0, b: 0, a: 1}
   _rigs: {fileID: 0}
 --- !u!114 &2523941241278124261
@@ -794,7 +794,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2f51a7d5afcc4a2ea1012616f50b2a68, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.Saveable
   _id: 
   _parts:
   - rid: 8562049105934917422
@@ -802,7 +802,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: 8562049105934917422
-      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: SaveFields, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data: 
 --- !u!114 &2889693673172722624
 MonoBehaviour:
@@ -815,7 +815,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 445039cb02074571886895bc9106c11a, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.PlayerSaveState
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.PlayerSaveState
   _rigs: {fileID: 0}
   _grabber: {fileID: 0}
 --- !u!1 &4199386638184868978
@@ -893,7 +893,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: dcaedcf65c54d3644a1db47734fd370b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Interactor
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.Interactor
   _rigs: {fileID: 0}
   _grabber: {fileID: 0}
   _hand: 0
@@ -913,7 +913,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 047668b7933df474691d2e383a9c8b50, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.InteractorInput
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.InteractorInput
   _interactor: {fileID: 0}
   _bindings:
   - _button: 1
@@ -2841,7 +2841,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e8796694cca73854ba6369a725817d74, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.XrPlayerRig
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.XrPlayerRig
   _leftHand: {fileID: 3411275792555886760}
   _rightHand: {fileID: 1744916663727493761}
   _holdAnchor: {fileID: 0}
@@ -2859,7 +2859,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 474a6d6fd1abc634499a4f8e7c68eaef, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.XrLocomotion
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.XrLocomotion
   _move: {fileID: 0}
   _snapTurn: {fileID: 0}
   _smoothTurn: {fileID: 0}
@@ -3773,7 +3773,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b91a1e54e15722545b1f37cb3f5da7fc, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.PlayerHud
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.PlayerHud
   _interactor: {fileID: 4585448004062939010}
   _input: {fileID: 2440696403754475632}
   _leftHand: {fileID: 4756297854667515441}
@@ -4028,7 +4028,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e9a1bddf93bd3f34e913299a4e36d5c6, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.XrTeleportSurfaces
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.XrTeleportSurfaces
   _layers:
     serializedVersion: 2
     m_Bits: 4294967295
@@ -4197,7 +4197,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 1d443932bba36bb48b80991086c08262, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.CharacterMotor
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.CharacterMotor
   _head: {fileID: 358972200145648964}
   _walkSpeed: 3.5
   _sprintMultiplier: 1.7
@@ -4219,7 +4219,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: cd5d645ab0eee8d4d8e10a81516412b7, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.DesktopInput
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.DesktopInput
   _motor: {fileID: 2360922159050358120}
   _move:
     m_UseReference: 0
@@ -4472,7 +4472,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e7a8bd52c2268dc489897de06f72f47d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.PointAndClickInput
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.PointAndClickInput
   _motor: {fileID: 2360922159050358120}
   _interactor: {fileID: 4585448004062939010}
   _point:
@@ -4538,7 +4538,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 435ac9b278ffba041bc8fce46702b4ad, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.FlatPlayerRig
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.FlatPlayerRig
   _camera: {fileID: 783748637510159746}
   _holdAnchor: {fileID: 9133811241882838834}
   _desktopInput: {fileID: 6006402383547864297}

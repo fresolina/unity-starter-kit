@@ -9,7 +9,7 @@ using UnityEngine;
 using UnityEngine.Serialization;
 using UnityEngine.TestTools;
 
-namespace Lotec.StarterKit.Tests {
+namespace Acurati.StarterKit.Tests {
     public class SaveGameTests {
         enum Mood { Calm, Angry }
         // The same names in another order, as after members were inserted or moved.

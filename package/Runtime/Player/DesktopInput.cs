@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Mouse and keyboard or gamepad control of a <see cref="CharacterMotor"/>: move, look, sprint,
     /// crouch and jump. Locks the cursor while playing, and while input is blocked by something

@@ -158,7 +158,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 766af52694e610a438d1db112e7f05ff, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.Door
+  m_EditorClassIdentifier: Acurati.StarterKit.Samples::Acurati.StarterKit.Samples.Door
   _hinge: {fileID: 0}
   _openAngle: 100
   _duration: 0.6
@@ -173,7 +173,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ddfa35d4e4667e44faf8104a9ce376e3, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ConfigurableInteractable
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.ConfigurableInteractable
   _displayName:
     _id: 
     _text: Door
@@ -220,43 +220,43 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: 8371307756798345479
-      type: {class: DoorIsOpen, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      type: {class: DoorIsOpen, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
       data:
         _target: 0
         _specific: {fileID: 0}
         _expected: 0
     - rid: 8371307756798345480
-      type: {class: DoorIsMoving, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      type: {class: DoorIsMoving, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
       data:
         _target: 0
         _specific: {fileID: 0}
         _expected: 0
     - rid: 8371307756798345481
-      type: {class: LockIsLocked, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      type: {class: LockIsLocked, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
       data:
         _target: 0
         _specific: {fileID: 0}
         _expected: 0
     - rid: 8371307756798345482
-      type: {class: SetDoorOpen, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      type: {class: SetDoorOpen, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
       data:
         _target: 0
         _specific: {fileID: 0}
         _open: 1
     - rid: 8371307756798345483
-      type: {class: DoorIsOpen, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      type: {class: DoorIsOpen, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
       data:
         _target: 0
         _specific: {fileID: 0}
         _expected: 1
     - rid: 8371307756798345484
-      type: {class: DoorIsMoving, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      type: {class: DoorIsMoving, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
       data:
         _target: 0
         _specific: {fileID: 0}
         _expected: 0
     - rid: 8371307756798345485
-      type: {class: SetDoorOpen, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      type: {class: SetDoorOpen, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
       data:
         _target: 0
         _specific: {fileID: 0}
@@ -272,7 +272,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2f51a7d5afcc4a2ea1012616f50b2a68, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.Saveable
   _id: 
   _parts:
   - rid: 5016429568760514386
@@ -282,14 +282,14 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: 2356041481485520710
-      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: SaveFields, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data: 
     - rid: 5016429568760514386
-      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: SaveChildrenActive, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data:
         _only: []
     - rid: 7364755465191537155
-      type: {class: SavePosition, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: SavePosition, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data:
         _local: 0
         _velocity: 0

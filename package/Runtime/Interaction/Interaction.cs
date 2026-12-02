@@ -5,7 +5,7 @@ using UnityEngine;
 // name, which here is what moves the value over.
 #pragma warning disable UAC1018
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Which of the player's buttons runs an interaction. Each button stands for one kind of action,
     /// so a key keeps its meaning wherever the player is: <see cref="Interact"/> acts on what the

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// One of the player's hands at interacting. Finds its target: on a flat screen the
     /// <see cref="Interactable"/> at the screen centre, or the one tapped in point and click; where the

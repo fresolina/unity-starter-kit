@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>Which object a condition or action works on: its target.</summary>
     /// <remarks>Saved by value; add new members at the end.</remarks>
     public enum InteractionTarget {

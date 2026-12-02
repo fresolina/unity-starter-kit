@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>Where a <see cref="NetworkClient"/> is with its server. The values match the plugin's.</summary>
     public enum NetworkState {
         Idle = 0,

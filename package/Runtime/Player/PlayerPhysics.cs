@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Raycasts that ignore the player's own colliders. The eyes sit inside the body capsule, so a
     /// ray looking steeply down can report the player's own body as the first hit.

@@ -1,6 +1,6 @@
 using NUnit.Framework;
 
-namespace Lotec.StarterKit.Tests {
+namespace Acurati.StarterKit.Tests {
     public class SpeechTagsTests {
         [TestCase("Hello there.", "Hello there.")]
         [TestCase("[sighs] Fine.", "Fine.")]

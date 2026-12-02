@@ -2,7 +2,7 @@ using System.Text;
 using UnityEditor;
 using UnityEngine;
 
-namespace Lotec.StarterKit.Editor {
+namespace Acurati.StarterKit.Editor {
     /// <summary>
     /// Makes the ids of <see cref="LocalizedText"/>s: short and readable from where the text is,
     /// "goran.thanks.k3f9", the object's name, the field's, and four random letters so two texts

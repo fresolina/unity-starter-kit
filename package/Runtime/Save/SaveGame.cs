@@ -4,7 +4,7 @@ using System.Globalization;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Saves and loads the game: the state of every <see cref="Saveable"/> in the open scenes, kept in
     /// a slot of <see cref="Storage"/> (a file, or PlayerPrefs in WebGL builds).

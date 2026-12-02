@@ -3,7 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// A check before an entry is offered or run: "the door is open", "holding a lit candle".
     /// Write one as a small <c>[Serializable]</c> class; its serialized fields are its settings.

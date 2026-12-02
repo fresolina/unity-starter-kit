@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 67682d18794a0da409f28ea7096fec1c, type: 3}
   m_Name: You
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Speaker
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.Speaker
   _displayName:
     _id: speaker.you
     _text: You

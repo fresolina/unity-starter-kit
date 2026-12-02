@@ -1,6 +1,6 @@
 # Unity Starter Kit
 
-A Unity Package Manager package, `com.lotecsoftware.starter-kit`, plus the Unity project that
+A Unity Package Manager package, `com.acurati.starter-kit`, plus the Unity project that
 demos it.
 
 - `package/` — the package itself. See [package/README.md](package/README.md).
@@ -43,8 +43,8 @@ once or use **Edit > Preferences > External Tools > Regenerate project files**.
 
 ## Development
 
-Two assemblies: `Lotec.StarterKit` (`package/Runtime/`, all platforms) and
-`Lotec.StarterKit.Editor` (`package/Editor/`, Editor only). Editor-only code goes in the Editor
+Two assemblies: `Acurati.StarterKit` (`package/Runtime/`, all platforms) and
+`Acurati.StarterKit.Editor` (`package/Editor/`, Editor only). Editor-only code goes in the Editor
 assembly, not behind `#if UNITY_EDITOR` in `Runtime/`, which drags editor types into player builds'
 dependency graph.
 
@@ -71,7 +71,7 @@ that pull request:
 Consumers pin a release by tag:
 
 ```json
-"com.lotecsoftware.starter-kit": "https://github.com/fresolina/unity-starter-kit.git?path=/package#0.1.0"
+"com.acurati.starter-kit": "https://github.com/fresolina/unity-starter-kit.git?path=/package#0.1.0"
 ```
 
 ### CI setup

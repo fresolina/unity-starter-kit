@@ -1,6 +1,6 @@
 using System;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// A user-facing setting, stored in <see cref="SettingsRegistry.Store"/> under <see cref="Key"/>.
     /// Register it with <see cref="SettingsRegistry.Register{T}"/> to have it listed in the

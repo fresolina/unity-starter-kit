@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Short lines of text for the player: thoughts ("I need something to light it with"), hints,
     /// subtitles. The <see cref="PlayerHud"/> shows them in every mode; anything else can listen too,

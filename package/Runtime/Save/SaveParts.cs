@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// One thing a <see cref="Saveable"/> saves about its object: where it is, which children are
     /// switched on, its components' saved fields. A Saveable lists its parts in the Inspector, so each

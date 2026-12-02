@@ -1,8 +1,8 @@
 {
-    "name": "Lotec.StarterKit.Samples",
-    "rootNamespace": "Lotec.StarterKit.Samples",
+    "name": "Acurati.StarterKit.Samples",
+    "rootNamespace": "Acurati.StarterKit.Samples",
     "references": [
-        "Lotec.StarterKit"
+        "Acurati.StarterKit"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

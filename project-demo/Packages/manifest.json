@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "com.lotecsoftware.starter-kit": "file:../../package",
+    "com.acurati.starter-kit": "file:../../package",
     "com.unity.ai.navigation": "2.0.14",
     "com.unity.collab-proxy": "2.13.6",
     "com.unity.ide.visualstudio": "2.0.28",
@@ -51,6 +51,6 @@
     "com.unity.modules.xr": "1.0.0"
   },
   "testables": [
-    "com.lotecsoftware.starter-kit"
+    "com.acurati.starter-kit"
   ]
 }

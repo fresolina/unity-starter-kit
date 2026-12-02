@@ -5,7 +5,7 @@ using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-namespace Lotec.StarterKit.Editor {
+namespace Acurati.StarterKit.Editor {
     /// <summary>
     /// A <see cref="SpokenLine"/> in two rows: who says it, the gesture and a button that plays its
     /// voice, then the text with its translations.

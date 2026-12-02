@@ -13,13 +13,13 @@ using UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Turning;
 
-namespace Lotec.StarterKit.Editor {
+namespace Acurati.StarterKit.Editor {
     /// <summary>
-    /// GameObject > Lotec Starter Kit menu items that add a ready-to-play player to the open scene:
+    /// GameObject > Acurati Starter Kit menu items that add a ready-to-play player to the open scene:
     /// a flat-screen rig, an SDK-free VR rig, interaction, HUD, settings menu and event system.
     /// </summary>
     public static class PlayerFactory {
-        const string MenuRoot = "GameObject/Lotec Starter Kit/";
+        const string MenuRoot = "GameObject/Acurati Starter Kit/";
 
         [MenuItem(MenuRoot + "Player", priority = 10)]
         static void CreatePlayerMenu(MenuCommand command) {

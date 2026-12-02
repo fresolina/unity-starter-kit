@@ -219,7 +219,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: def93171389c83345aea9164d9d27b68, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.Key
+  m_EditorClassIdentifier: Acurati.StarterKit.Samples::Acurati.StarterKit.Samples.Key
 --- !u!114 &2747270496497136105
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -231,7 +231,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ddfa35d4e4667e44faf8104a9ce376e3, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ConfigurableInteractable
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.ConfigurableInteractable
   _displayName:
     _id: 
     _text: Key
@@ -263,22 +263,22 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: 8371307756798345489
-      type: {class: IsHeld, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: IsHeld, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data:
         _expected: 1
     - rid: 8371307756798345490
-      type: {class: HeldKeyFits, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      type: {class: HeldKeyFits, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
       data:
         _target: 4
         _specific: {fileID: 0}
         _expected: 1
     - rid: 8371307756798345491
-      type: {class: UnlockLock, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      type: {class: UnlockLock, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
       data:
         _target: 4
         _specific: {fileID: 0}
     - rid: 8371307756798345492
-      type: {class: ShowMessage, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: ShowMessage, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data:
         _text:
           _id: 
@@ -286,7 +286,7 @@ MonoBehaviour:
         _duration: 3
         _legacyText: 
     - rid: 8371307756798345493
-      type: {class: UseUpHeld, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: UseUpHeld, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data: 
 --- !u!114 &8804957087900199375
 MonoBehaviour:
@@ -299,7 +299,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2a3281439d812ed4bb925ffd73945e8c, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.Grab
   _displayName:
     _id: 
     _text: 
@@ -317,7 +317,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2f51a7d5afcc4a2ea1012616f50b2a68, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.Saveable
   _id: 
   _parts:
   - rid: 6295547737918304655
@@ -327,14 +327,14 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: 6295547737918304655
-      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: SaveChildrenActive, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data:
         _only: []
     - rid: 6426158473926270248
-      type: {class: SavePosition, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: SavePosition, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data:
         _local: 0
         _velocity: 0
     - rid: 7740833560151151840
-      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: SaveFields, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data: 

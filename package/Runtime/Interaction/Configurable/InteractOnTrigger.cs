@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Runs actions when something enters this trigger: a pressure plate that opens a door, a
     /// doorway that lights a lamp. Uses the same condition and action classes as

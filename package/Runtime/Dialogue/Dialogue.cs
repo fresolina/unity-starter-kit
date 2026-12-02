@@ -2,7 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Speaks lines from code: <c>yield return Dialogue.Say(line);</c> in a cutscene. Goes through the
     /// scene's <see cref="DialogueRunner"/>, made on first use.

@@ -1,7 +1,7 @@
 using System.Collections;
 using UnityEngine;
 
-namespace Lotec.StarterKit.Samples {
+namespace Acurati.StarterKit.Samples {
     /// <summary>
     /// A door's behaviour and nothing else: it knows whether it is open and how to swing. Who opens
     /// it — the player through a <see cref="ConfigurableInteractable"/> entry, a pressure plate, a

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Text;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Comma-separated values as spreadsheets write them (RFC 4180): a field with a comma, a quote or
     /// a line break is quoted, and a quote inside one is doubled. For the translation tables a

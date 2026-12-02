@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Object = UnityEngine.Object;
 
-namespace Lotec.StarterKit.Tests {
+namespace Acurati.StarterKit.Tests {
     /// <summary>Each VR hand has its own interactor, held item and buttons.</summary>
     public class HandsTests {
         [Serializable]

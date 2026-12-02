@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// A spot on an object where touching it with an item counts: a fireplace's fire bed, a
     /// keyhole. When an item the player holds enters it, the entries ticked

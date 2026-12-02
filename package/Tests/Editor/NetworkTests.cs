@@ -1,7 +1,7 @@
 using System;
 using NUnit.Framework;
 
-namespace Lotec.StarterKit.Tests {
+namespace Acurati.StarterKit.Tests {
     /// <summary>
     /// The native plugin as the Editor loads it. The netcode's own behaviour is tested in Rust
     /// (<c>cargo test</c> in <c>server/</c>); these check that the binary in the package is the

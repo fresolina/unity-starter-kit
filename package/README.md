@@ -1,6 +1,6 @@
-# Lotec Starter Kit
+# Acurati Starter Kit
 
-`com.lotecsoftware.starter-kit`
+`com.acurati.starter-kit`
 
 The pieces a new Unity game needs on day one, playable on desktop, in VR, and with point and click
 on the web and on phones, from one player prefab:
@@ -40,7 +40,7 @@ its XR loader (OpenXR for Quest, Index, and the rest).
 Add it to a project's `Packages/manifest.json`:
 
 ```json
-"com.lotecsoftware.starter-kit": "https://github.com/fresolina/unity-starter-kit.git?path=/package"
+"com.acurati.starter-kit": "https://github.com/fresolina/unity-starter-kit.git?path=/package"
 ```
 
 Pin a release by appending `#<version>`, for example `...?path=/package#0.1.0`.
@@ -55,7 +55,7 @@ scale setting. VR additionally needs XR Plug-in Management with a loader such as
 
 ## Quick start
 
-1. **GameObject > Lotec Starter Kit > Player** in a scene with a floor.
+1. **GameObject > Acurati Starter Kit > Player** in a scene with a floor.
 2. Press Play. WASD and the mouse on desktop; Escape for the settings menu.
 3. Make something interactive: add `Interactable` and an `Interaction` subclass to an object with a
    collider. Import the **Usage samples** from the Package Manager for working examples.
@@ -65,19 +65,19 @@ See the [level designer guide](../Docs/GUIDE.md) for setting each part up in the
 
 ## Layout
 
-- `Runtime/` — runtime code, assembly `Lotec.StarterKit`, namespace `Lotec.StarterKit`.
-- `Editor/` — editor-only code, assembly `Lotec.StarterKit.Editor`, namespace
-  `Lotec.StarterKit.Editor`. References the runtime assembly.
+- `Runtime/` — runtime code, assembly `Acurati.StarterKit`, namespace `Acurati.StarterKit`.
+- `Editor/` — editor-only code, assembly `Acurati.StarterKit.Editor`, namespace
+  `Acurati.StarterKit.Editor`. References the runtime assembly.
 - `Shaders/` — URP shaders: `Acurati/Flame Volume`, a volumetric flame, with its noise texture, and
-  `Lotec Starter Kit/Anime`, a cel-shaded look with an outline.
-- `Tests/Editor/` — EditMode tests, assembly `Lotec.StarterKit.Tests.Editor`.
+  `Acurati Starter Kit/Anime`, a cel-shaded look with an outline.
+- `Tests/Editor/` — EditMode tests, assembly `Acurati.StarterKit.Tests.Editor`.
 - `Samples~/Usage samples/` — sample scene, Player prefab and sample interactions, importable from
   the Package Manager window. Unity ignores a folder whose name ends in `~`, so nothing here is
   compiled as part of the package.
 
 ## Third-party fonts
 
-The UI skins in `Runtime/Resources/Lotec.StarterKit/Skins/Fonts` use fonts licensed under the SIL
+The UI skins in `Runtime/Resources/Acurati.StarterKit/Skins/Fonts` use fonts licensed under the SIL
 Open Font License 1.1, each with its `OFL.txt`: Alegreya (The Alegreya Project Authors), Cinzel
 (The Cinzel Project Authors), Libre Caslon Text (The Libre Caslon Text Project Authors) and IM FELL
 English SC (Igino Marini). Keep the licence files with the fonts when shipping a game that uses the

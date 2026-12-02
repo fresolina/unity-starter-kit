@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace Lotec.StarterKit.Samples {
+namespace Acurati.StarterKit.Samples {
     /// <summary>
     /// Flickers a realtime light so the surroundings get light that moves with the flame. Sits on
     /// the FlameVolume prefab's light; keep its speed near the material's Sway Speed.

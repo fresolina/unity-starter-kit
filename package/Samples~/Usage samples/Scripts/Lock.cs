@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace Lotec.StarterKit.Samples {
+namespace Acurati.StarterKit.Samples {
     /// <summary>
     /// Keeps something shut until it is unlocked. Knows nothing about doors: put it next to a
     /// <see cref="Door"/>, a chest or a gate, and let the interactions check <see cref="IsLocked"/>.

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// An <see cref="Interactable"/> whose interactions are a list of <see cref="InteractionEntry"/>,
     /// each composed from small condition and action classes. The object's behaviour lives in a

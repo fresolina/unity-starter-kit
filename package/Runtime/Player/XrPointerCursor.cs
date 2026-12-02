@@ -3,7 +3,7 @@ using UnityEngine.UIElements;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.Interactors.Visuals;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// A cursor at the end of an XRI pointer ray, like the Quest's own: a bright dot where the ray
     /// meets a menu (a world-space UI Toolkit panel) or something it can grab, so the player sees

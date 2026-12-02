@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace Lotec.StarterKit.Samples {
+namespace Acurati.StarterKit.Samples {
     // Conditions and actions on a Flame, for ConfigurableInteractable entries.
 
     [Serializable, TypePickerMenu("Flame/Is lit")]

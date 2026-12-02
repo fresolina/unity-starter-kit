@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// A language picked from the ones the game offers (<see cref="Localization.Languages"/>), stored
     /// by its code so adding a language keeps what players picked. The empty value is the automatic

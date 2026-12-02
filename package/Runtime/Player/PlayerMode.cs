@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>How the player is controlling the game right now.</summary>
     public enum PlayerMode {
         /// <summary>Flat screen, mouse and keyboard or gamepad, first person.</summary>

@@ -3,7 +3,7 @@ using UnityEngine.XR.Interaction.Toolkit.Inputs.Readers;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.Interactors.Visuals;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Fills in what XRI's interactors on a controller leave unset, so the rig works without XRI's
     /// Starter Assets: a near grab around the hand (an <see cref="XRDirectInteractor"/> that takes

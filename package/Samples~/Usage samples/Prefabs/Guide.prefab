@@ -254,7 +254,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f437739045d058e449515cb46d2b4a05, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Interactable
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.Interactable
   _displayName:
     _id: 
     _text: Guide
@@ -274,7 +274,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2fd06edd7ebc07d41a7e80ad2694d72f, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.DialogueActor
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.DialogueActor
   _speaker: {fileID: 11400000, guid: 20c26f378da1b154fa5ef4a3f006e482, type: 2}
   _voice: {fileID: 0}
   _headHeight: 1.6
@@ -289,7 +289,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 511f5b1b44a432b4c9bbf6daa59ea790, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.TalkBob
+  m_EditorClassIdentifier: Acurati.StarterKit.Samples::Acurati.StarterKit.Samples.TalkBob
   _model: {fileID: 0}
   _height: 0.03
   _speed: 7
@@ -304,7 +304,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ff1efe0f162b52f4a978e0f13e553857, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Conversation
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.Conversation
   _actor: {fileID: 0}
   _playerSpeaker: {fileID: 11400000, guid: cf4936b69bab68643a3535b5d5e06c8a, type: 2}
   _conditions: []
@@ -316,7 +316,7 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: 8371307912580825183
-      type: {class: SayStep, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: SayStep, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data:
         _line:
           _speaker: {fileID: 0}
@@ -325,7 +325,7 @@ MonoBehaviour:
             _text: Hello! Ask me anything about this house.
           _gesture: Wave
     - rid: 8371307912580825184
-      type: {class: ChoiceStep, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: ChoiceStep, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data:
         _options:
         - _label:
@@ -365,7 +365,7 @@ MonoBehaviour:
           - rid: 8371307912580825188
           _then: 2
     - rid: 8371307912580825185
-      type: {class: SayStep, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: SayStep, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data:
         _line:
           _speaker: {fileID: 0}
@@ -374,7 +374,7 @@ MonoBehaviour:
             _text: A test house for the starter kit. Most things here can be picked up, opened or lit.
           _gesture: 
     - rid: 8371307912580825186
-      type: {class: SayStep, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: SayStep, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data:
         _line:
           _speaker: {fileID: 0}
@@ -383,7 +383,7 @@ MonoBehaviour:
             _text: Use the key on its lock, or blow the door open. The explosives are by the pillar.
           _gesture: 
     - rid: 8371307912580825187
-      type: {class: SayStep, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: SayStep, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data:
         _line:
           _speaker: {fileID: 0}
@@ -392,7 +392,7 @@ MonoBehaviour:
             _text: Open the menu and pick a language under Language. I speak English, Swedish and Chinese.
           _gesture: 
     - rid: 8371307912580825188
-      type: {class: SayStep, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: SayStep, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data:
         _line:
           _speaker: {fileID: 0}
@@ -411,7 +411,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: cfcf1a69e3c25fe408e5fd37e99d9086, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Talk
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.Talk
   _displayName:
     _id: 
     _text: 
@@ -429,7 +429,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2f51a7d5afcc4a2ea1012616f50b2a68, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.Saveable
   _id: 
   _parts:
   - rid: 8371307912580825189
@@ -439,14 +439,14 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: 8371307912580825189
-      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: SaveChildrenActive, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data:
         _only: []
     - rid: 8371307912580825190
-      type: {class: SavePosition, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: SavePosition, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data:
         _local: 0
         _velocity: 0
     - rid: 8371307912580825191
-      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: SaveFields, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data: 

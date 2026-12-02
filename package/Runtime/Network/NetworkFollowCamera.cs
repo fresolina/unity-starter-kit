@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Third-person camera for the local player of a <see cref="NetworkWorldView"/>: orbits with
     /// the mouse while the right button is held, or with the right stick. Until there is a player

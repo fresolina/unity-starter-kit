@@ -7,7 +7,7 @@ using UnityEngine.Serialization;
 // name, which here is what moves the value over.
 #pragma warning disable UAC1018
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>Shows a line of text to the player through <see cref="PlayerMessages"/>.</summary>
     [Serializable, TypePickerMenu("Feedback/Show message")]
     public class ShowMessage : IInteractionAction, ISummarized, ISerializationCallbackReceiver {

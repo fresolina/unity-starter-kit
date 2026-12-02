@@ -4,7 +4,7 @@ using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-namespace Lotec.StarterKit.Editor {
+namespace Acurati.StarterKit.Editor {
     /// <summary>
     /// A <see cref="LocalizedText"/> in the Inspector: the English text, as a plain text field, and
     /// under it the text's id and how far each language is translated. The first edit of a text
@@ -135,7 +135,7 @@ namespace Lotec.StarterKit.Editor {
                 }
             }
             if (Localization.GetVoice(string.IsNullOrEmpty(id) ? source : id, Localization.SourceLanguage) != null) status.Append("   en ♪");
-            return (status.ToString(), tip.Length > 0 ? tip.ToString().TrimEnd() : "Not translated yet. Window > Lotec Starter Kit > Dialogue exports the texts for translation.");
+            return (status.ToString(), tip.Length > 0 ? tip.ToString().TrimEnd() : "Not translated yet. Window > Acurati Starter Kit > Dialogue exports the texts for translation.");
         }
 
         static string Mark(TranslationState state) => state switch {

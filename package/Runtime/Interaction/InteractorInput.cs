@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Buttons for the <see cref="Interactor"/>. Each binding presses one <see cref="InteractionButton"/>
     /// and runs the interaction on it: Interact (E) acts on what the player aims at, Use (R) uses the

@@ -1,6 +1,6 @@
 # Agent instructions (unity-starter-kit)
 
-This repo is a **Unity Package Manager (UPM) package** (`com.lotecsoftware.starter-kit`) in the
+This repo is a **Unity Package Manager (UPM) package** (`com.acurati.starter-kit`) in the
 directory `package`, and a demo project in the directory `project-demo`. Open `project-demo` in
 Unity to run the demo. The package code is meant to be imported via Package Manager.
 
@@ -23,9 +23,9 @@ doc comment.
 
 ## Repository layout
 
-- `package/Runtime/` — runtime code, assembly `Lotec.StarterKit`.
-- `package/Editor/` — editor-only code, assembly `Lotec.StarterKit.Editor`.
-- `package/Tests/Editor/` — EditMode tests, assembly `Lotec.StarterKit.Tests.Editor`; the demo lists the
+- `package/Runtime/` — runtime code, assembly `Acurati.StarterKit`.
+- `package/Editor/` — editor-only code, assembly `Acurati.StarterKit.Editor`.
+- `package/Tests/Editor/` — EditMode tests, assembly `Acurati.StarterKit.Tests.Editor`; the demo lists the
   package under `testables`.
 - `package/Samples~/Usage samples/` — the demo content (scenes, UI, sample scripts).
 - `project-demo/` — the Unity project that consumes the package, via `file:../../package`.
@@ -44,7 +44,7 @@ not committed. Edit sample scripts/UI/scenes through the **package** path
 
 ## Namespaces & style
 
-- Use namespace `Lotec.StarterKit` for runtime code, `Lotec.StarterKit.Editor` for editor code.
+- Use namespace `Acurati.StarterKit` for runtime code, `Acurati.StarterKit.Editor` for editor code.
 - Never name classes with two leading uppercase letters (e.g. use `SdfVolume`, not `SDFVolume`),
   except for enums and structs.
 - Never write `private` on private methods or fields; it is implicit in C#.

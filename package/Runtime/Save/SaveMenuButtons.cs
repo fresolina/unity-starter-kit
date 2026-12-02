@@ -6,7 +6,7 @@ using UnityEngine.Serialization;
 // name, which here is what moves the value over.
 #pragma warning disable UAC1018
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Adds Save and Load buttons to the <see cref="SettingsMenu"/> on the same object, and tells the
     /// player how it went. Load starts the level over with the saved state in it, so its message comes

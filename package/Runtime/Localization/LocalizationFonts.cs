@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.TextCore.Text;
 using UnityEngine.UIElements;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Fonts for letters a panel's own font lacks, such as Chinese characters in a Latin skin. The
     /// kit's panels share one text settings whose fallback fonts follow the current language: its
@@ -29,7 +29,7 @@ namespace Lotec.StarterKit {
             get {
                 if (s_textSettings == null) {
                     s_textSettings = ScriptableObject.CreateInstance<PanelTextSettings>();
-                    s_textSettings.name = "Lotec Starter Kit Text Settings";
+                    s_textSettings.name = "Acurati Starter Kit Text Settings";
                     s_textSettings.hideFlags = HideFlags.DontSave;
                     s_textSettings.fallbackFontAssets = new List<FontAsset>();
                     s_appliedLanguage = null;

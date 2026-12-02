@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Saves the player: where they stand, which way they face, and what they hold. It sits on the
     /// Player next to a <see cref="Saveable"/> that saves neither position nor children, as the rigs

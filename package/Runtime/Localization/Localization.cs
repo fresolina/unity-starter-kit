@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>How far a text is translated into a language.</summary>
     public enum TranslationState {
         /// <summary>The language is English, the language every text is written in.</summary>

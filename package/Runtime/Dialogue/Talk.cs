@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// "Talk to Göran": starts the <see cref="Conversation"/> on the same object. Offered while the
     /// conversation can start and nobody else is talking. Its name is "Talk to" and the

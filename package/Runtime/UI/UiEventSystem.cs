@@ -4,7 +4,7 @@ using UnityEngine.InputSystem.UI;
 using UnityEngine.UIElements;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Makes sure the UI receives input in every mode. On flat screens the Input System's UI module
     /// takes the mouse, touch and gamepad navigation; in VR the XR Interaction Toolkit's

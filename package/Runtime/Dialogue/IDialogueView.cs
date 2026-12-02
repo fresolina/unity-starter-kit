@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>A line as a view shows it: who, in which colour, and what, in the current language.</summary>
     public readonly struct DialogueLineView {
         public DialogueLineView(Speaker speaker, string speakerName, Color nameColor, string text, bool waits, bool subtitled) {

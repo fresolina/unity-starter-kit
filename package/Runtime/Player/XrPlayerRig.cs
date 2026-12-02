@@ -2,7 +2,7 @@ using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// The VR player, built on Unity's XR Origin (the "XR Rig" of the XR Interaction Toolkit). The
     /// origin supplies the tracking space, the head camera and floor tracking; this class adds the
@@ -14,7 +14,7 @@ namespace Lotec.StarterKit {
     /// XRI's providers, configured by <see cref="XrLocomotion"/>. The kit's <see cref="Interactor"/>
     /// aims along the pointing hand's ray.
     /// </para>
-    /// GameObject > Lotec Starter Kit > Player builds the hierarchy: XR Origin, Camera Offset, Main
+    /// GameObject > Acurati Starter Kit > Player builds the hierarchy: XR Origin, Camera Offset, Main
     /// Camera and the two controllers with their interactors, a Locomotion child with the providers,
     /// and the Teleport Area.
     /// </summary>

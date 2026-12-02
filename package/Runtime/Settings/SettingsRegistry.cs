@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// The settings a game exposes to the player. The <see cref="SettingsMenu"/> lists every
     /// registered setting, grouped by <see cref="Setting.Category"/> in registration order.

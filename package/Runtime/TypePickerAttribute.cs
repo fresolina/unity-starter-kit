@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// On a <c>[SerializeReference]</c> field or list, shows a menu in the Inspector to pick which
     /// implementation of the field's type to create. Types are listed by their

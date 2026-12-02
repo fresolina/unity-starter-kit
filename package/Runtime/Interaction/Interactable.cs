@@ -7,7 +7,7 @@ using UnityEngine.Serialization;
 // name, which here is what moves the value over.
 #pragma warning disable UAC1018
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Marks an object the player can point at or tap, with a name and description for the HUD, both
     /// written in English and shown in the player's language. What can be done with it is defined by

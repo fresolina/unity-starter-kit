@@ -1,7 +1,7 @@
 using System.Collections;
 using UnityEngine;
 
-namespace Lotec.StarterKit.Samples {
+namespace Acurati.StarterKit.Samples {
     /// <summary>
     /// A charge with a fuse, used in two steps. <see cref="Stick"/> puts it on what it should break,
     /// where it stays, harmless, until it is pulled off again; <see cref="Arm"/> lights the fuse,

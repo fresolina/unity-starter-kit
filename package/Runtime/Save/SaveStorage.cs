@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>Where <see cref="SaveGame"/> keeps saved games, one text per slot.</summary>
     public interface ISaveStorage {
         bool Exists(string slot);

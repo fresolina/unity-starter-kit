@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>Key-value storage behind <see cref="SettingsRegistry"/>.</summary>
     public interface ISettingsStore {
         bool HasKey(string key);

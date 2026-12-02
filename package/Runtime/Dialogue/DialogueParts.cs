@@ -3,7 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>Starts the conversation on the target: a sign that reads itself out, a character that calls to the player.</summary>
     [Serializable, TypePickerMenu("Dialogue/Start conversation")]
     public class StartConversation : ComponentAction<Conversation> {

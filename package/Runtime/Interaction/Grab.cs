@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Makes the interactable something the player can pick up. On a flat screen it is an action,
     /// "Pick up key", that puts the item in the <see cref="Grabber"/>'s hold anchor. In VR it is

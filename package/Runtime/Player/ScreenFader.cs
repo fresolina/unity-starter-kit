@@ -1,7 +1,7 @@
 using System.Collections;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Fades the player's view to a colour and back: for cutscenes, scene changes, falling asleep,
     /// and as a comfort blink around VR teleports. Draws a quad just in front of the active rig's

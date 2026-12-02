@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 using UnityEngine.UI;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Shows a canvas the right way for the current <see cref="PlayerMode"/>: as a screen overlay
     /// on flat screens, and as a panel in the world in front of the player in VR, where overlays

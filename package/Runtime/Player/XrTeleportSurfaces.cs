@@ -4,7 +4,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Makes every walkable surface a teleport target, so scenes need no XRI teleportation areas
     /// set up by hand. Fills the <see cref="TeleportationArea"/> next to it with the colliders of the

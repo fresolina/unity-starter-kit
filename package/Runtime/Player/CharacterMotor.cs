@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// First-person body on a <see cref="CharacterController"/>: walks, sprints, crouches, jumps,
     /// falls, and turns. Yaw turns this transform; pitch tilts <see cref="Head"/>.

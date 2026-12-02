@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Placement of a VR panel in front of the eyes: level with the horizon, and lazily following
     /// the head once it has turned away far enough. Shared by <see cref="ModeAwareCanvas"/> and the

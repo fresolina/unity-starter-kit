@@ -6,17 +6,17 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
-namespace Lotec.StarterKit.Editor {
+namespace Acurati.StarterKit.Editor {
     /// <summary>
     /// Finishes moving a project onto <see cref="LocalizedText"/> after fields that were strings
     /// became texts (the kit's names, descriptions, labels and hints, or a game's own fields).
     /// The values themselves move as they load; what does not are a prefab instance's overrides of
     /// such a field, which still name the string (<c>_displayName</c>) and would be dropped on the
     /// next save. This points each at the text (<c>_displayName._text</c>), then saves every prefab,
-    /// scene and asset, so the files hold the new form: Tools > Lotec Starter Kit > Upgrade Texts.
+    /// scene and asset, so the files hold the new form: Tools > Acurati Starter Kit > Upgrade Texts.
     /// </summary>
     public static class LocalizedTextUpgrade {
-        [MenuItem("Tools/Lotec Starter Kit/Upgrade Texts")]
+        [MenuItem("Tools/Acurati Starter Kit/Upgrade Texts")]
         static void RunFromMenu() {
             if (!EditorUtility.DisplayDialog("Upgrade Texts",
                 "Rewrites every prefab, scene and asset under Assets (and in local packages) so fields that became texts keep their values and overrides. Commit or back up first.",

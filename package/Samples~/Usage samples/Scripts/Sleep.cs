@@ -1,7 +1,7 @@
 using System.Collections;
 using UnityEngine;
 
-namespace Lotec.StarterKit.Samples {
+namespace Acurati.StarterKit.Samples {
     /// <summary>
     /// A small cutscene through the <see cref="PlayerRig"/> API that works the same in every mode:
     /// take control away, lay the player's eyes on the pillow, wait, and stand them up beside the bed.

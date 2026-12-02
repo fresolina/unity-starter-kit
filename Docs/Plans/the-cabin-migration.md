@@ -42,7 +42,7 @@ lighting-scenario variants, `Cabin`, `GameManager`.
 
 1. Add the package and import the sample; play the sample in The Cabin's project to check URP
    settings and input.
-2. Replace the player in `Main.unity` with the kit's Player prefab (or GameObject > Lotec Starter
+2. Replace the player in `Main.unity` with the kit's Player prefab (or GameObject > Acurati Starter
    Kit > Player). Its VR Rig is an XR Origin; drop the Meta camera rig (see the last section).
 3. Port interactions: change base classes to the kit's `Interaction`, `Execute(Interactor)`
    instead of `OnStartInteraction`, `IsAvailable(Interactor)` instead of `IsValid`.

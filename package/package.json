@@ -1,7 +1,7 @@
 {
-    "name": "com.lotecsoftware.starter-kit",
+    "name": "com.acurati.starter-kit",
     "version": "1.0.0",
-    "displayName": "Lotec Starter Kit",
+    "displayName": "Acurati Starter Kit",
     "description": "Starter kit for Unity games: a player rig for desktop, VR and point-and-click (web and mobile), a settings system with a generated menu for every platform, and a look-and-interact system.",
     "unity": "6000.6",
     "dependencies": {
@@ -30,8 +30,6 @@
         }
     ],
     "author": {
-        "name": "Lotec Software",
-        "email": "contact@lotecsoftware.com",
-        "url": "https://lotecsoftware.com/"
+        "name": "Acurati"
     }
 }

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Adds the translations and voice of a <see cref="LocalizationSettings"/> while its scene is
     /// loaded, under the game's own: a level that brings its own lines, or the kit's sample. Works in

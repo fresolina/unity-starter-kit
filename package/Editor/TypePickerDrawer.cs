@@ -7,7 +7,7 @@ using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-namespace Lotec.StarterKit.Editor {
+namespace Acurati.StarterKit.Editor {
     /// <summary>
     /// Draws a <c>[SerializeReference, TypePicker]</c> field with a button that lists every concrete
     /// type assignable to it, so conditions and actions can be added without code.

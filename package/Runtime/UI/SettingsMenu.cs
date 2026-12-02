@@ -9,7 +9,7 @@ using UnityEngine.UIElements;
 // name, which here is what moves the value over.
 #pragma warning disable UAC1018
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// A pause and settings menu in UI Toolkit, generated from <see cref="SettingsRegistry"/>: a tab
     /// per category, a row per visible setting (a switch, a slider or a dropdown), a hint line for
@@ -26,7 +26,7 @@ namespace Lotec.StarterKit {
     /// </para>
     /// Opens with Escape, the gamepad's Start, the left VR controller's menu button, or the Menu
     /// button shown in the corner in point-and-click mode. The look is
-    /// <c>Resources/Lotec.StarterKit/Common.uss</c> and <c>SettingsMenu.uss</c>; restyle it with a
+    /// <c>Resources/Acurati.StarterKit/Common.uss</c> and <c>SettingsMenu.uss</c>; restyle it with a
     /// <see cref="UiTheme"/>.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]

@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Owns the player's rigs and keeps the one for the current <see cref="PlayerMode"/> active:
     /// VR while a headset is running, point and click on touch devices, desktop otherwise, unless

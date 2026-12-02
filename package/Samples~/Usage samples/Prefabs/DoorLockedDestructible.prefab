@@ -551,7 +551,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2b782bfb55b8ff74793907ed88609e29, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.TouchArea
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.TouchArea
   _interactable: {fileID: 0}
   _looseItems: 0
   _flatScreens: 0
@@ -641,7 +641,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f6b11ec54dbde4744886742f5d0eda95, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.Destructible
+  m_EditorClassIdentifier: Acurati.StarterKit.Samples::Acurati.StarterKit.Samples.Destructible
   _intact: {fileID: 8769491302452335415}
   _broken: {fileID: 2465886280760535583}
   _chargePoint: {fileID: 0}

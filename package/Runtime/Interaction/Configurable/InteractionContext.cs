@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Who is interacting with what. The player's <see cref="Interactor"/> fills one in, but anything
     /// can build one: a trigger zone, an NPC, a cutscene, a network message. Conditions and actions

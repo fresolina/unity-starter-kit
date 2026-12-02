@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Makes an object part of a saved game (<see cref="SaveGame"/>). Put it on the object's root. It
     /// always saves whether the object still exists and whether it is switched on; its

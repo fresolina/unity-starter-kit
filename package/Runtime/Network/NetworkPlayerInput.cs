@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Keyboard or gamepad control of the local player on a <see cref="NetworkClient"/>: move
     /// relative to where the camera looks, and jump. Each action comes with default bindings and

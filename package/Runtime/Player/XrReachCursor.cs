@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// A dot on what a VR hand reaches: the point of the target's surface nearest the hand, the same
     /// size on screen at any distance. Hands act on what they are near rather than what a ray points

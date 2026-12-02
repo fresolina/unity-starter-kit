@@ -5,7 +5,7 @@ using NUnit.Framework;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
-namespace Lotec.StarterKit.Tests {
+namespace Acurati.StarterKit.Tests {
     /// <summary>A view that records what it is asked to show.</summary>
     class FakeDialogueView : IDialogueView {
         public readonly List<string> Lines = new();

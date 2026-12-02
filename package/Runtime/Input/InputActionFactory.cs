@@ -1,6 +1,6 @@
 using UnityEngine.InputSystem;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Builds the default actions the kit's components embed in their
     /// <see cref="InputActionProperty"/> fields, and enables or disables a set of them. Embedded

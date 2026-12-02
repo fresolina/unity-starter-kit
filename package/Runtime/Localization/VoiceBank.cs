@@ -2,15 +2,15 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// One language's recorded voice: a clip per line, by the line's key (its id). Keep the clips in
     /// a folder beside the bank, named after their lines (<c>goran.thanks.wav</c>), and press
     /// <i>Fill from folder</i>, or let the Dialogue window do it for every bank. List the bank in a
     /// <see cref="LocalizationSettings"/>.
-    /// Create one with Assets > Create > Lotec Starter Kit > Localization > Voice Bank.
+    /// Create one with Assets > Create > Acurati Starter Kit > Localization > Voice Bank.
     /// </summary>
-    [CreateAssetMenu(menuName = "Lotec Starter Kit/Localization/Voice Bank", fileName = "VoiceBank")]
+    [CreateAssetMenu(menuName = "Acurati Starter Kit/Localization/Voice Bank", fileName = "VoiceBank")]
     public class VoiceBank : ScriptableObject {
         [Serializable]
         public class Entry {

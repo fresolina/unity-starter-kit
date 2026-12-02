@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Draws what a <see cref="NetworkClient"/> simulates: the arena, the props and the players.
     /// The objects are created in play mode from the simulation's own description of the world,

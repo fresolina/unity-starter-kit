@@ -5,7 +5,7 @@ using Unity.XR.CompositionLayers.Layers;
 using Unity.XR.CompositionLayers.Services;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// A VR panel's texture as an XR composition layer: a quad overlay that the headset's
     /// compositor draws over the scene at the display's own refresh rate and resolution, so it is

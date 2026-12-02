@@ -6,7 +6,7 @@ using System.Reflection;
 using UnityEngine;
 using UnityEngine.Serialization;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>The <see cref="SavedAttribute"/> fields of a type and the names they are saved under, found once per type.</summary>
     sealed class SavedFields {
         static readonly Dictionary<Type, SavedFields> s_byType = new();

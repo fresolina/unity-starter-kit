@@ -2,7 +2,7 @@ using NUnit.Framework;
 using Unity.XR.CoreUtils;
 using UnityEngine;
 
-namespace Lotec.StarterKit.Tests {
+namespace Acurati.StarterKit.Tests {
     public class PlayerTests {
         [TestCase(PlayerModePreference.Auto, false, false, PlayerMode.Desktop)]
         [TestCase(PlayerModePreference.Auto, false, true, PlayerMode.PointAndClick)]

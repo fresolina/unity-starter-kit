@@ -2,7 +2,7 @@ using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine.UIElements;
 
-namespace Lotec.StarterKit.Editor {
+namespace Acurati.StarterKit.Editor {
     /// <summary>A <see cref="ChoiceOption"/> as a foldout named after its label, so a list of options reads like the menu it makes.</summary>
     [CustomPropertyDrawer(typeof(ChoiceOption))]
     public class ChoiceOptionDrawer : PropertyDrawer {

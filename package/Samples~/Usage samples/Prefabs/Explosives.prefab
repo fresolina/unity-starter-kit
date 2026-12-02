@@ -266,7 +266,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8c7b85b2a4013e145a30a2562e53a642, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit.Samples::Lotec.StarterKit.Samples.Explosive
+  m_EditorClassIdentifier: Acurati.StarterKit.Samples::Acurati.StarterKit.Samples.Explosive
   _fuseSeconds: 3
   _fuseLight: {fileID: 6735321551839148820}
   _blast: {fileID: 1268410798685302078}
@@ -283,7 +283,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ddfa35d4e4667e44faf8104a9ce376e3, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.ConfigurableInteractable
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.ConfigurableInteractable
   _displayName:
     _id: 
     _text: Explosives
@@ -330,40 +330,40 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: 8371307756798345498
-      type: {class: IsHeld, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: IsHeld, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data:
         _expected: 1
     - rid: 8371307756798345499
-      type: {class: DestructibleIsIntact, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      type: {class: DestructibleIsIntact, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
       data:
         _target: 4
         _specific: {fileID: 0}
         _expected: 1
     - rid: 8371307756798345500
-      type: {class: PlaceHeldExplosive, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      type: {class: PlaceHeldExplosive, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
       data:
         _target: 4
         _specific: {fileID: 0}
     - rid: 8371307868089745549
-      type: {class: ExplosiveIsStuck, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      type: {class: ExplosiveIsStuck, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
       data:
         _target: 0
         _specific: {fileID: 0}
         _expected: 1
     - rid: 8371307868089745550
-      type: {class: ExplosiveIsArmed, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      type: {class: ExplosiveIsArmed, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
       data:
         _target: 0
         _specific: {fileID: 0}
         _expected: 0
     - rid: 8371307868089745551
-      type: {class: FlameIsLit, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      type: {class: FlameIsLit, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
       data:
         _target: 1
         _specific: {fileID: 0}
         _expected: 1
     - rid: 8371307868089745552
-      type: {class: LightExplosiveFuse, ns: Lotec.StarterKit.Samples, asm: Lotec.StarterKit.Samples}
+      type: {class: LightExplosiveFuse, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
       data:
         _target: 0
         _specific: {fileID: 0}
@@ -378,7 +378,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2a3281439d812ed4bb925ffd73945e8c, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Grab
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.Grab
   _displayName:
     _id: 
     _text: 
@@ -396,7 +396,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2f51a7d5afcc4a2ea1012616f50b2a68, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.Saveable
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.Saveable
   _id: 
   _parts:
   - rid: 1647427923002144032
@@ -406,16 +406,16 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: 1647427923002144032
-      type: {class: SaveChildrenActive, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: SaveChildrenActive, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data:
         _only: []
     - rid: 7300758475691462290
-      type: {class: SavePosition, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: SavePosition, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data:
         _local: 0
         _velocity: 0
     - rid: 8019901370425091424
-      type: {class: SaveFields, ns: Lotec.StarterKit, asm: Lotec.StarterKit}
+      type: {class: SaveFields, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
       data: 
 --- !u!1 &4299827062660944375
 GameObject:
@@ -684,7 +684,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2b782bfb55b8ff74793907ed88609e29, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.TouchArea
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.TouchArea
   _interactable: {fileID: 0}
   _looseItems: 1
   _flatScreens: 0

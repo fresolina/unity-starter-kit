@@ -1,4 +1,4 @@
 using System.Runtime.CompilerServices;
 
-[assembly: InternalsVisibleTo("Lotec.StarterKit.Tests.Editor")]
-[assembly: InternalsVisibleTo("Lotec.StarterKit.Editor")]
+[assembly: InternalsVisibleTo("Acurati.StarterKit.Tests.Editor")]
+[assembly: InternalsVisibleTo("Acurati.StarterKit.Editor")]

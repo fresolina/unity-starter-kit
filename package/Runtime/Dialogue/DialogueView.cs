@@ -3,12 +3,12 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// The kit's dialogue on screen, in UI Toolkit: the subtitle at the bottom (the speaker's name in
     /// their colour, their portrait, the line, and a mark while the game waits for it) and the
     /// options to choose from, numbered for the keyboard and tappable. The look is
-    /// <c>Resources/Lotec.StarterKit/Common.uss</c> and <c>Dialogue.uss</c>; restyle it with a
+    /// <c>Resources/Acurati.StarterKit/Common.uss</c> and <c>Dialogue.uss</c>; restyle it with a
     /// <see cref="UiTheme"/>. The player's <see cref="StarterKitSettings.SubtitleSize"/> scales it.
     /// <para>
     /// In VR it renders into a texture on a panel below the eyes that follows the head lazily, and

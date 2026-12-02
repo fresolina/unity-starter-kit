@@ -3,7 +3,7 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// The in-game overlay, in UI Toolkit: a crosshair on desktop that opens into a ring over
     /// something interactive, a card naming what the player aims at with each action and the key
@@ -11,7 +11,7 @@ namespace Lotec.StarterKit {
     /// click shows the actions as buttons to tap. Actions that are offered but not yet possible are
     /// dimmed (<see cref="IExplainedInteraction"/>); what they need is shown as a message once tried.
     /// <para>
-    /// The look is <c>Resources/Lotec.StarterKit/Common.uss</c> and <c>PlayerHud.uss</c>; restyle it
+    /// The look is <c>Resources/Acurati.StarterKit/Common.uss</c> and <c>PlayerHud.uss</c>; restyle it
     /// with a <see cref="UiTheme"/> (assigned, or <see cref="UiTheme.Current"/>). In VR, where
     /// screen overlays are not drawn, the same panel renders into a texture on a panel that floats
     /// in front of the player, follows the head lazily and draws over walls it reaches into.
@@ -19,7 +19,7 @@ namespace Lotec.StarterKit {
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
     public class PlayerHud : MonoBehaviour {
-        public const string ThemeResource = "Lotec.StarterKit/StarterKitTheme";
+        public const string ThemeResource = "Acurati.StarterKit/StarterKitTheme";
 
         [SerializeField, Tooltip("The right hand's interactor, the only one on flat screens. Defaults to the one in the scene.")]
         Interactor _interactor;

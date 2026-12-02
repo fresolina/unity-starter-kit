@@ -1,6 +1,6 @@
 {
-    "name": "Lotec.StarterKit",
-    "rootNamespace": "Lotec.StarterKit",
+    "name": "Acurati.StarterKit",
+    "rootNamespace": "Acurati.StarterKit",
     "references": [
         "Unity.InputSystem",
         "UnityEngine.UI",

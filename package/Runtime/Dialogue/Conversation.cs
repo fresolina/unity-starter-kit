@@ -3,7 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// A conversation with a character, built from steps in the Inspector: lines, choices with their
     /// own steps, conditions, actions. Put it on the character (next to its

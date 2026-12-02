@@ -2,7 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>Collider shape of a <see cref="NetworkBody"/>.</summary>
     public enum NetworkShape : uint {
         /// <summary><see cref="NetworkBody.Dimensions"/> are half extents.</summary>

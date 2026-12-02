@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Directions for a voice inside a line: <c>[laughs]</c>, <c>[whispers]</c>, <c>[sighs]</c>. They
     /// stay in the text, so a text-to-speech generator reads them, and are left out wherever the text

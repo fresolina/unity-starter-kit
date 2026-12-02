@@ -2,20 +2,20 @@ using System;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// A skin for the kit's UI Toolkit panels, the HUD and the settings menu: a style sheet added
-    /// after the kit's own (<c>Resources/Lotec.StarterKit/Common.uss</c>, <c>PlayerHud.uss</c>,
+    /// after the kit's own (<c>Resources/Acurati.StarterKit/Common.uss</c>, <c>PlayerHud.uss</c>,
     /// <c>SettingsMenu.uss</c>), and optionally a font. The sheet usually redefines the colour
     /// variables on <c>.lsk-ui</c> and restyles a few classes; see the Fantasy and Detective skins in
-    /// <c>Resources/Lotec.StarterKit/Skins</c>.
+    /// <c>Resources/Acurati.StarterKit/Skins</c>.
     /// <para>
     /// Assign one to a <see cref="PlayerHud"/> or <see cref="SettingsMenu"/>, or set
     /// <see cref="Current"/> to restyle every panel that has none assigned, at any time.
-    /// Create one with Assets > Create > Lotec Starter Kit > UI Theme.
+    /// Create one with Assets > Create > Acurati Starter Kit > UI Theme.
     /// </para>
     /// </summary>
-    [CreateAssetMenu(menuName = "Lotec Starter Kit/UI Theme", fileName = "UiTheme")]
+    [CreateAssetMenu(menuName = "Acurati Starter Kit/UI Theme", fileName = "UiTheme")]
     public class UiTheme : ScriptableObject {
         [Tooltip("Added after the kit's style sheets: redefine the --lsk-* variables on .lsk-ui, or override any lsk- class.")]
         public StyleSheet StyleSheet;
@@ -45,16 +45,16 @@ namespace Lotec.StarterKit {
 
         /// <summary>
         /// Styles <paramref name="root"/> with the kit's sheets (by resource name, from
-        /// <c>Resources/Lotec.StarterKit</c>) and then <paramref name="theme"/>'s, replacing whatever
+        /// <c>Resources/Acurati.StarterKit</c>) and then <paramref name="theme"/>'s, replacing whatever
         /// theme was applied before. Used by the HUD and the menu on their panel roots.
         /// </summary>
         internal static void Apply(VisualElement root, UiTheme theme, params string[] kitSheets) {
             root.styleSheets.Clear();
             root.AddToClassList("lsk-ui");
             foreach (string sheet in kitSheets) {
-                var styleSheet = Resources.Load<StyleSheet>("Lotec.StarterKit/" + sheet);
+                var styleSheet = Resources.Load<StyleSheet>("Acurati.StarterKit/" + sheet);
                 if (styleSheet != null) root.styleSheets.Add(styleSheet);
-                else Debug.LogError($"[StarterKit] Style sheet 'Lotec.StarterKit/{sheet}' is missing from Resources.");
+                else Debug.LogError($"[StarterKit] Style sheet 'Acurati.StarterKit/{sheet}' is missing from Resources.");
             }
             if (theme != null && theme.StyleSheet != null) root.styleSheets.Add(theme.StyleSheet);
             root.style.unityFontDefinition = theme != null && theme.Font != null

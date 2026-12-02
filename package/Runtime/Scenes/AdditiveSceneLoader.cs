@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Loads a level next to the scene this sits in, and makes it the active scene so that lighting
     /// and new objects belong to the level. Put it in a bootstrap scene holding what lives across

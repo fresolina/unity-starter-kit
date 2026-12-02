@@ -8,7 +8,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
-namespace Lotec.StarterKit.Editor {
+namespace Acurati.StarterKit.Editor {
     /// <summary>
     /// Finds every <see cref="LocalizedText"/> in a project, and moves translations between string
     /// tables and the CSV a translator works in. The Dialogue window is built on it.

@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "com.lotecsoftware.starter-kit": {
+    "com.acurati.starter-kit": {
       "version": "file:../../package",
       "depth": 0,
       "source": "local",

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// Markers at the end of XRI's rays, built in code with the kit's line material so the package
     /// needs no assets: the teleport landing marker (XRI's line visual shows it on a valid landing)

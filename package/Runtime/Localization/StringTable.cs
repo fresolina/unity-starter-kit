@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     /// <summary>
     /// One language's translations: for each text's key, the English it was translated from and the
     /// translation. Kept as a CSV file, which a spreadsheet or any text editor opens: a header row
     /// <c>key,en,sv</c> whose third column names the language, then a row per text. List the file in
-    /// a <see cref="LocalizationSettings"/>. Fill it from the Dialogue window (Window > Lotec Starter
+    /// a <see cref="LocalizationSettings"/>. Fill it from the Dialogue window (Window > Acurati Starter
     /// Kit > Dialogue) by importing a translator's CSV, or edit the file itself.
     /// </summary>
     public class StringTable {

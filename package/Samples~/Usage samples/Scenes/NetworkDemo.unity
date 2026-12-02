@@ -164,7 +164,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 663be0306bcfd27448059b8213a39f5d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.NetworkFollowCamera
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.NetworkFollowCamera
   _world: {fileID: 1589383701}
   _distance: 7
   _height: 1
@@ -338,7 +338,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 817bf2bd37a45834ba66701ed7f1f26c, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.NetworkDebugHud
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.NetworkDebugHud
   _client: {fileID: 1589383703}
   _theme: {fileID: 0}
   _startExpanded: 1
@@ -417,7 +417,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a858ed46607519642a46dd90f608812e, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.NetworkWorldView
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.NetworkWorldView
   _client: {fileID: 1589383703}
   _arenaMaterial: {fileID: 2100000, guid: 3c911d1064cc4ad4d9f17374c89cf355, type: 2}
   _boxMaterial: {fileID: 2100000, guid: 0106728e2345f3744a88ee7e17b0bc3c, type: 2}
@@ -439,7 +439,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 1c133bc36d3d8d348a86d0ceaca4b70f, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.NetworkPlayerInput
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.NetworkPlayerInput
   _client: {fileID: 1589383703}
   _viewpoint: {fileID: 759725609}
   _move:
@@ -583,7 +583,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f2b7332230510cc438bc08257f14fbae, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Lotec.StarterKit::Lotec.StarterKit.NetworkClient
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.NetworkClient
   _host: 127.0.0.1
   _udpPort: 7777
   _webPort: 7778

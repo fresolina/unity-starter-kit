@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Lotec.StarterKit {
+namespace Acurati.StarterKit {
     // The saved game as JsonUtility writes it. Field names are the file format: rename none.
 
     /// <summary>One save slot.</summary>
