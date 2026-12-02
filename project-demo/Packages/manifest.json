@@ -1,18 +1,23 @@
 {
   "dependencies": {
+    "com.acurati.dynamic-sky": "file:../../packages/dynamic-sky",
+    "com.acurati.precomputed-radiosity": "file:../../packages/precomputed-radiosity",
+    "com.acurati.simple-gi": "file:../../packages/simple-gi",
     "com.acurati.starter-kit": "file:../../packages/starter-kit",
-    "com.unity.ai.navigation": "2.0.14",
+    "com.acurati.traced-surface-gi": "file:../../packages/traced-surface-gi",
+    "com.unity.ai.navigation": "2.0.16",
     "com.unity.collab-proxy": "2.13.6",
-    "com.unity.ide.visualstudio": "2.0.28",
-    "com.unity.inputsystem": "1.20.0",
-    "com.unity.pipeline": "0.7.0-exp.1",
+    "com.unity.ide.visualstudio": "2.0.29",
+    "com.unity.inputsystem": "6.7.0",
+    "com.unity.pipeline": "1.0.1",
     "com.unity.render-pipelines.universal": "17.7.0",
-    "com.unity.test-framework": "1.8.0",
-    "com.unity.timeline": "6.6.0",
-    "com.unity.ugui": "2.6.0",
-    "com.unity.xr.compositionlayers": "2.5.0",
+    "com.unity.sponza-urp": "https://github.com/alexmalyutindev/sponza-unity-urp.git",
+    "com.unity.test-framework": "1.9.0",
+    "com.unity.timeline": "6.7.0",
+    "com.unity.ugui": "2.7.0",
+    "com.unity.xr.compositionlayers": "2.6.1",
     "com.unity.xr.management": "4.7.0",
-    "com.unity.xr.openxr": "1.18.0",
+    "com.unity.xr.openxr": "1.19.0",
     "com.unity.modules.accessibility": "1.0.0",
     "com.unity.modules.adaptiveperformance": "1.0.0",
     "com.unity.modules.ai": "1.0.0",
@@ -51,6 +56,10 @@
     "com.unity.modules.xr": "1.0.0"
   },
   "testables": [
-    "com.acurati.starter-kit"
+    "com.acurati.dynamic-sky",
+    "com.acurati.precomputed-radiosity",
+    "com.acurati.simple-gi",
+    "com.acurati.starter-kit",
+    "com.acurati.traced-surface-gi"
   ]
 }
