@@ -200,7 +200,13 @@ namespace Acurati.StarterKit {
                 layer = PanelCompositionLayer.PlacesRelativeTo(rigCamera);
                 reason = layer ? null : "XR Composition Layers places layers relative to another camera than the VR rig's and would misplace the layer; start play with the headset running";
             }
-            if (_layer != null && _layer.activeSelf != layer) _layer.SetActive(layer);
+            if (_layer != null && _layer.activeSelf != layer) {
+                _layer.SetActive(layer);
+#if UNITY_EDITOR
+                // The first layer to be switched on starts the package's manager, and its emulation with it.
+                if (layer) PanelCompositionLayer.RemoveEmulation();
+#endif
+            }
 #else
             reason = "the XR Composition Layers package is not installed";
 #endif

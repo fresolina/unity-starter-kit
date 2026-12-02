@@ -50,6 +50,27 @@ namespace Acurati.StarterKit {
                 return;
             }
             if ((bool)stopped.GetValue(null)) start.Invoke(null, null);
+            RemoveEmulation();
+        }
+
+        /// <summary>
+        /// In the Editor the package adds passes that imitate the compositor to every camera as soon as its manager starts,
+        /// with a headset or without. The kit never needs them: its panels are drawn by the real compositor or on their quad.
+        /// And they throw away the whole frame of a camera with both MSAA and post-processing ("Mismatch in number of MSAA
+        /// samples ... _CameraColorAfterPostProcessing"), as they pair the finished colour with the multisampled depth.
+        /// Builds do not have them. Call it whenever the manager may just have started.
+        /// </summary>
+        public static void RemoveEmulation() {
+            const string PassType = "Unity.XR.CompositionLayers.Emulation.EmulationLayerUniversalScriptableRendererPass";
+            var pass = typeof(CompositionLayerManager).Assembly.GetType(PassType);
+            // Without URP the package has no such pass.
+            if (pass == null) return;
+            var unregister = pass.GetMethod("UnregisterScriptableRendererPass", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            if (unregister == null) {
+                Debug.LogWarning("[StarterKit] XR Composition Layers changed: cannot take out its emulation in the Editor, which breaks cameras with both MSAA and post-processing.");
+                return;
+            }
+            unregister.Invoke(null, null);
         }
 #endif
 
