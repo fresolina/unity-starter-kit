@@ -43,7 +43,18 @@ foreach ($line in (& $adb devices)) {
     if ($model -match 'Quest') { $serial = $candidate; break }
 }
 if (-not $serial) { Write-Host 'skipped: no headset'; exit 0 }
-Write-Host "$model ($serial)"
+$battery = [regex]::Match((& $adb -s $serial shell dumpsys battery | Out-String), 'level: (\d+)').Groups[1].Value
+Write-Host "$model ($serial), battery $battery %"
+
+# A locked headset starts no app: it keeps the launch until it is unlocked. Said here, not after the build.
+function Assert-Unlocked {
+    & $adb -s $serial shell input keyevent KEYCODE_WAKEUP
+    Start-Sleep -Seconds 2
+    if ((& $adb -s $serial shell dumpsys deviceidle | Out-String) -match 'mScreenLocked=true') {
+        throw 'The headset shows its lock screen. Put it on, unlock it, and run this again (with -NoBuild if it is built).'
+    }
+}
+Assert-Unlocked
 
 if (-not $NoBuild) {
     . (Join-Path $PSScriptRoot 'unity-batch.ps1')
@@ -60,6 +71,7 @@ if ($install -notmatch 'Success') { throw "Installing failed: $install" }
 $activity = (& $adb -s $serial shell cmd package resolve-activity --brief $package | Select-Object -Last 1).Trim()
 if ($activity -notmatch '/') { throw "The app has no activity to start: $activity" }
 
+Assert-Unlocked
 & $adb -s $serial logcat -c
 & $adb -s $serial shell am force-stop $package
 # The inner quotes are for the device's shell: the arguments reach Unity as one string extra.
@@ -68,6 +80,8 @@ Write-Host "Started; $Seconds s a scene"
 
 $seen = @{}
 $done = $false
+$started = $false
+$startDeadline = (Get-Date).AddSeconds(30)
 $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
 while (-not $done -and (Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 1
@@ -87,8 +101,14 @@ while (-not $done -and (Get-Date) -lt $deadline) {
             & $adb -s $serial pull /sdcard/demo-smoke.png (Join-Path $results "$name.png") | Out-Null
         }
     }
-    if (-not $done -and -not (& $adb -s $serial shell pidof $package)) {
+    if ($done) { break }
+    if (& $adb -s $serial shell pidof $package) {
+        $started = $true
+    } elseif ($started) {
         Write-Host 'The app is not running any more.'
+        break
+    } elseif ((Get-Date) -gt $startDeadline) {
+        Write-Host 'The app did not start. The headset may be showing a dialog.'
         break
     }
 }
