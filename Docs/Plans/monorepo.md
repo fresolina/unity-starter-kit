@@ -14,8 +14,9 @@ tested on every platform. It is not one big package: a game still installs only 
 - **One repository and one demo project, separate packages.** No package refers to another. Unity
   cannot resolve a git dependency between packages, and a game that wants the sky should not get XRI
   and the netcode. Code that combines packages lives in the demo.
-- **Package names, namespaces and GUIDs stay**, including `com.acurati.*`. Shader includes use the
-  package name, and scenes the GUIDs, so nothing in the games changes except paths.
+- **Everything is Acurati.** Lotec Software is the same owner's old name. The kit becomes
+  `com.acurati.starter-kit` before the move (phase 0); the GI and sky packages have the name already.
+  After that, package names, namespaces and GUIDs stay, so the move itself changes only paths.
 - **Unity 6000.7**, which the GI and sky packages and The Cabin already need. The kit keeps
   `"unity": "6000.6"` only if it is still tested there; otherwise it becomes 6000.7 too.
 - **The web build uses WebGPU only**, so compute shaders work. No WebGL 2 fallback: it would double the
@@ -60,23 +61,55 @@ Not tried: play mode, how any scene looks, an Android or web build, and the head
 ### WebGPU limits
 
 WebGPU guarantees 8 storage buffers per shader stage. The browser on the development PC offers 16 (Chrome
-156, NVIDIA Pascal). Counted from what the C# code binds:
+156, NVIDIA Pascal). Counted from the shader source and what the C# code binds:
 
 | Package | Storage buffers, largest pass | On WebGPU |
 | --- | --- | --- |
 | Precomputed Radiosity | 8 (inject) | Fits |
 | Simple GI | 11 (trace) | Fits only where the browser offers more than 8 |
-| Traced Surface GI | 20 (trace), 12 (schedule) | Trace does not fit, even on the development PC |
+| Traced Surface GI | 20 (trace), 12 (schedule, compose, probe trace) | Trace does not fit, even on the development PC |
 | Dynamic Sky | none, fragment shaders only | Fits |
 
 The lit shaders' fragment stage has the same limit, shared with URP's own buffers. Count it from the
 compiled shaders in phase 5.
 
-Traced GI can get there by packing buffers that are always read together (the per-triangle, chart and
-block tables; the sample positions and normals) into fewer, larger ones. That touches the trace on
-every platform, so it needs the Quest 3 performance check, and is a project of its own. **It does not
-block the migration**: until then Traced GI must detect the limit, log one clear warning and stay off, and
-its scenes are left out of the web build.
+**Traced GI can reach 8, and it is mostly mechanical.** Its buffers are many because each table has its
+own, not because the passes need that much separate data. Three changes, in order:
+
+1. **One buffer for the static tables.** The record, texel, chart, block, tile and cell tables are written
+   once at load and only read after that. Put them one after the other in a single `uint` buffer, with an
+   offset each in the constants, behind accessor functions. A `float2` is read with `asfloat`.
+2. **One buffer for the static geometry.** The BVH nodes and triangles and the sample positions and
+   normals are all 16 bytes an element: one `uint4` buffer.
+3. **One buffer for Schedule's counters** (cells needed, layers wanting, levels pending, list counts), and
+   the 33 cell ranks as constants.
+
+| Pass | Now | After 1 | After 2 | After 3 |
+| --- | --- | --- | --- | --- |
+| Trace | 20 | 10 | 7 | 7 |
+| Schedule | 12 | 10 | 10 | 6 |
+| Compose | 12 | 7 | 7 | 7 |
+| Probe trace | 12 | 7 | 6 | 6 |
+| Fade | 9 | 5 | 5 | 5 |
+| Direct | 8 | 7 | 4 | 4 |
+
+Only Trace is over 16, so step 1 alone is enough for a browser that offers 16, and even for one that offers
+10. All three steps reach the 8 that every browser with WebGPU has.
+
+- Estimate: about a day for step 1, and two to four days for all three with tests and measurements.
+- The baked files keep their format: the packing happens when the buffers are filled at load.
+- Step 2 is the one that can cost speed, since the BVH walk is the hot loop. Measure it on the PC and the
+  Quest 3 against the commit before, and log it in the design document's performance log.
+- Step 3 touches what the runtime reads back and clears (`_layerWanting`, the list counts for the indirect
+  arguments), so it is the one that can go wrong in logic rather than in indexing.
+- A packed buffer must stay under WebGPU's default of 128 MB for one storage buffer binding. Check the size
+  for a large scene.
+- Not checked: whether the shaders compile for WebGPU, and whether the atomics and the light texture's
+  format work there.
+
+It is a project of its own and **does not block the migration**. Until then Traced GI must detect the limit,
+log one clear warning and stay off, and its scenes are left out of the web build. Simple GI's trace (11) can
+be brought to 8 the same way: five of its tables are `uint2` and can share a buffer.
 
 WebGPU also has no synchronous readback. Simple GI's `BoxCoverage.Capture` calls `GetData` when boxes are
 collected, so it needs an asynchronous path. `DynamicSky.UpdateAmbientNow` waits too, but is only for
@@ -85,10 +118,33 @@ tests and tools.
 ### CI cannot build 6.7 yet
 
 There is no GameCI image for any 6000.7 version (Docker Hub, 2026-12-02); 6000.6.0f1 has one. Moving the
-demo to 6.7 therefore stops `webgl-pages.yml` until an image exists. Until then, build the web version
-locally and publish it by hand.
+demo to 6.7 therefore stops `webgl-pages.yml` until there is another way to build it.
 
-The site cannot be published today in any case: the repository has no `PAGES_DEPLOY_KEY` secret.
+**Unity's own image, `unity/editor-base`** (public beta,
+[announcement](https://discussions.unity.com/t/build-unity-projects-in-docker-with-the-new-unity-editor-base-image-beta-now-available/1742375),
+[manual](https://docs.unity.com/en-us/engine/6000.7/manual/building-and-publishing/docker)) cannot replace
+GameCI here yet:
+
+| | What it gives | For this repository |
+| --- | --- | --- |
+| Versions | 6000.7 and later | Right. The manual's examples use 6000.7.0f1; beta Editors are not mentioned |
+| Platforms | Web, Android, Linux, and Windows and macOS with CoreCLR | Right |
+| Contents | Ubuntu and the Unity CLI; the Editor is installed when you build your own image | An image to build and store, 6 GB or more |
+| Licence | A floating licence server; the manual rules out named users and serials | **Blocks it.** The repository's secrets are a licence file and an account |
+| Runner | The manual covers self-hosted runners only, and asks for 8 cores and 16 GB | The workflow runs on GitHub's own runners |
+
+Unity staff say in the thread that Personal licences are fine with the image, but the question of how a
+Personal user gets a floating licence had no answer when this was written.
+
+What to do instead, in this order:
+
+1. **Build on the development PC for now.** It has the Editor and a working licence. A script builds the web
+   version and pushes it to the preview site. To start it by itself on a release, the same PC can be a
+   self-hosted GitHub runner.
+2. **When GameCI has a 6000.7 image**, go back to the present workflow; only the version changes.
+3. **Look at `unity/editor-base` again** when Unity documents it for licences without a licence server.
+
+The site cannot be published from CI today in any case: the repository has no `PAGES_DEPLOY_KEY` secret.
 
 ### Exposure is one setting for the whole project
 
@@ -118,10 +174,14 @@ Each phase is a pull request that leaves `main` working. Phases 5 to 7 are indep
 
 - Merge the open release pull request (1.1.0), so the kit's history up to here is released under the old
   layout.
-- Merge `baked-shadows-design` in `simple-gi` (one commit, a design proposal).
+- Merge `rename-to-acurati`, and change The Cabin with it: the package name in its manifest, and the
+  namespace in the scripts that use the kit. It points at this working folder, so it breaks as soon as the
+  rename is checked out here.
+- Leave `baked-shadows-design` in `simple-gi` unmerged. It is one commit that adds 84 lines to Traced GI's
+  design document, and can be picked up after phase 2 (below).
 - Start no new branches in `simple-gi` from here until phase 2 is merged.
 
-**Done when** neither repository has unmerged work that touches the folders to be moved.
+**Done when** neither repository has unmerged work that touches the folders to be moved, except that commit.
 
 ### 1. This repository, in its new shape
 
@@ -156,6 +216,11 @@ version and no old changes.
 6. Add the four packages to release-please as components with their name in the tag
    (`dynamic-sky-0.1.0`). Its commits are attributed by the paths they touch, so the imported history,
    which touches the old paths, should add nothing to the changelogs. Check that in the release pull request.
+
+**The baked shadows design** can come in at any later time. Fetch its branch from `simple-gi`, then
+`git cherry-pick fc314ba`: Git finds the document at its new path, since the import keeps the history. Tried
+on 2026-12-02 in a clone with the document moved, without conflicts. The old repository keeps the branch when
+it is archived.
 
 **Merge this pull request with a merge commit, not a squash**, or the history is lost. Keep the old
 repository: archive it with a pointer here once phase 4 is done.
@@ -256,8 +321,7 @@ If a package ever needs its own repository again, its folder can be split out wi
 
 ## To decide
 
-- **Licence holder.** The GI and sky packages say Acurati and the kit says Lotec Software, both MIT. Each
-  package keeps its own licence file. If the two are separate legal owners, confirm that they may share a
-  repository before phase 2.
 - **The repository's name.** `unity-starter-kit` becomes one of five packages. Renaming is optional; GitHub
   redirects the old address.
+- **The prefix `lsk`**, for Lotec Starter Kit, is still in the USS classes and variables (`.lsk-ui`), the
+  native plugin and the server's crates. Changing it breaks games' own skins and needs the plugin rebuilt.
