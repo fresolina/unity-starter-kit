@@ -6,7 +6,9 @@ function Invoke-UnityBatch {
 
     $versionFile = Join-Path $Project 'ProjectSettings\ProjectVersion.txt'
     $version = [regex]::Match([IO.File]::ReadAllText($versionFile), 'm_EditorVersion: (\S+)').Groups[1].Value
-    $editor = Join-Path $env:ProgramFiles "Unity\$version\Editor\Unity.exe"
+    # ProgramW6432: in a 32-bit shell ProgramFiles is the (x86) folder.
+    $programFiles = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
+    $editor = Join-Path $programFiles "Unity\$version\Editor\Unity.exe"
     if ($env:UNITY_EDITOR) { $editor = $env:UNITY_EDITOR }
     if (-not (Test-Path $editor)) { throw "Unity $version is not at $editor. Set UNITY_EDITOR to its path." }
 

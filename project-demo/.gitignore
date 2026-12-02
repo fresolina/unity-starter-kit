@@ -124,6 +124,10 @@ InitTestScene*.unity*
 /[Aa]ssets/Samples*
 /[Aa]ssets/_Samples*
 
+# Written by web and Android builds
+/[Dd]ata/
+/[Pp]roject[Ss]ettings/Packages/com.unity.dedicated-server/
+
 # Images rendered by Simple GI's visual checks (Visual Check Set > Render)
 /[Vv]isual[Cc]hecks/
 
