@@ -3,7 +3,7 @@
 
 #include "SkyCommon.hlsl"
 
-// What the sky looks like in a direction, in nits (docs/design.md, Rendering): the cached atmosphere, the clouds, the
+// What the sky looks like in a direction, in nits (Docs/dynamic-sky/design.md, Rendering): the cached atmosphere, the clouds, the
 // sun and moon discs and the stars. A fragment costs one or two atlas fetches for the air, up to four noise fetches
 // for the clouds, and arithmetic for the discs and stars; each part is skipped, by a branch on a uniform, when it
 // cannot be seen. The cloud shapes mirror SkyClouds.cs: change them together.

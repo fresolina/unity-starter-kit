@@ -12,7 +12,7 @@ using Object = UnityEngine.Object;
 
 namespace Acurati.TracedGi.Editor {
     /// <summary>
-    /// Bakes a volume's static light (docs/design.md, Baked lights): the sky and emission, and every light in the GI whose
+    /// Bakes a volume's static light (Docs/traced-surface-gi/design.md, Baked lights): the sky and emission, and every light in the GI whose
     /// Mode is Mixed, converged with the volume's Bake Rays Per Texel and no frame budget, in the background on Editor
     /// updates, a slice of time each. Writes them next to the built data and hands them to the volume.
     /// </summary>
@@ -54,7 +54,7 @@ namespace Acurati.TracedGi.Editor {
         /// <summary>
         /// The lights a bake of this scene holds: lights in the GI whose Mode is Mixed and whose component is enabled, at
         /// most eight. Their GameObject may be inactive: a lighting scenario switches its sun or moon on by activating it,
-        /// and its layer then loads baked like any other (docs/design.md, Baked lights).
+        /// and its layer then loads baked like any other (Docs/traced-surface-gi/design.md, Baked lights).
         /// </summary>
         public static Light[] StaticLights() => Object.FindObjectsByType<Light>(FindObjectsInactive.Include)
             .Where(IsStatic)
@@ -70,7 +70,7 @@ namespace Acurati.TracedGi.Editor {
 
         /// <summary>
         /// Why a volume's bake no longer holds what it would bake now, one reason each, or none: built again since, a
-        /// baked light moved or no longer static, a static light not in it (docs/design.md, Baked lights). A light's colour,
+        /// baked light moved or no longer static, a static light not in it (Docs/traced-surface-gi/design.md, Baked lights). A light's colour,
         /// intensity and Indirect Multiplier are not part of a bake, nor the sky: its layers hold for any sky.
         /// </summary>
         public static List<string> StaleReasons(TracedGiVolume volume) {

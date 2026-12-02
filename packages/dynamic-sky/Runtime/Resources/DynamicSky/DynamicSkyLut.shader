@@ -1,4 +1,4 @@
-// The atmosphere's look-up tables (docs/design.md, Atmosphere): transmittance, multiple scattering and the sky-view of a
+// The atmosphere's look-up tables (Docs/dynamic-sky/design.md, Atmosphere): transmittance, multiple scattering and the sky-view of a
 // light, each drawn with one full-screen triangle into a scratch target at its own size, then copied into its place in
 // the atlas (a pass reads the atlas, so it cannot draw into it). Fragment shaders only: it runs wherever the sky does,
 // WebGL and Quest included. A table is built again only when what it depends on changes (SkyLuts.cs).

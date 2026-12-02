@@ -14,7 +14,7 @@ namespace Acurati.TracedGi.Tests {
     /// Explicit: run with --include-explicit true. Needs the demo project's link to the samples.
     /// </summary>
     sealed class TracedGiProfileTests : TracedGiTestScene {
-        const string RoomsData = "Assets/_SamplesTracedGi/Rooms/Rooms/Traced GI Volume.tracedgi.bytes";
+        const string RoomsData = "Assets/_Samples/traced-surface-gi/Rooms/Rooms/Traced GI Volume.tracedgi.bytes";
 
         // One frame, timed on the CPU from submitting it to a 4-byte readback after it: the GPU's time plus a little.
         static double Frame(TracedGiRuntime runtime, TracedGiLights lights, GraphicsBuffer fence) {

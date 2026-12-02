@@ -1,17 +1,32 @@
 # Agent instructions (unity-starter-kit)
 
-This repo is a **Unity Package Manager (UPM) package** (`com.acurati.starter-kit`) in the
-directory `packages/starter-kit`, and a demo project in the directory `project-demo`. Open `project-demo` in
-Unity to run the demo. The package code is meant to be imported via Package Manager.
+This repo holds five **Unity Package Manager (UPM) packages** in `packages/` and one demo project,
+`project-demo`, that consumes them all. Open `project-demo` in Unity to run the demo. The packages are
+meant to be imported one by one via Package Manager.
 
-- **Unity**: 6000.6.0f1 (Unity 6.6), URP.
+| Package | Folder | Assembly and namespace |
+| --- | --- | --- |
+| `com.acurati.starter-kit` | `packages/starter-kit` | `Acurati.StarterKit` |
+| `com.acurati.simple-gi` | `packages/simple-gi` | `Acurati.SimpleGi` |
+| `com.acurati.precomputed-radiosity` | `packages/precomputed-radiosity` | `Acurati.Radiosity` |
+| `com.acurati.traced-surface-gi` | `packages/traced-surface-gi` | `Acurati.TracedGi` |
+| `com.acurati.dynamic-sky` | `packages/dynamic-sky` | `Acurati.DynamicSky` |
+
+**No package refers to another.** Keep it that way: the GI packages and the sky meet in
+`RenderSettings.ambientProbe` and in ordinary lights, and code that combines packages belongs in the demo.
+Only the starter kit may depend on XR packages.
 
 **To compile**: `dotnet build project-demo/project-demo.slnx`
 
-**Implementation plan**: [Docs/PLAN.md](Docs/PLAN.md) — keep it updated when adding or changing
-features; sub-plans go in `Docs/Plans/`.
+**To test**: in the open Editor, one package at a time:
+`unity command "test run" --mode editor --filter <assembly>.Tests.Editor --filter-type Assembly`. The GI and sky
+tests need a graphics device. Explicit performance tests need `--include-explicit true`.
 
-**Level designer guide**: [Docs/GUIDE.md](Docs/GUIDE.md) — organised by domain; explains how to
+**Implementation plan**: [Docs/PLAN.md](Docs/PLAN.md) — keep it updated when adding or changing
+features; sub-plans go in `Docs/Plans/`. How the packages came to share this repository:
+[Docs/Plans/monorepo.md](Docs/Plans/monorepo.md).
+
+**Level designer guide**: [Docs/GUIDE.md](Docs/GUIDE.md) — the starter kit's, organised by domain; explains how to
 set things up in the Unity Inspector and Editor at a high level. Keep it updated whenever a
 component is updated.
 
@@ -21,30 +36,34 @@ Not an API reference: what a member does goes in its XML doc comment. Update the
 entry point, an extension point or a cross-cutting rule changes; a member change needs only its
 doc comment.
 
+**Design documents** of the GI packages and the sky: `Docs/<package>/design.md` — each one's design, rules, current
+state and measured costs. Update it with any change to the design or a new measurement.
+
 ## Repository layout
 
-- `packages/starter-kit/Runtime/` — runtime code, assembly `Acurati.StarterKit`.
-- `packages/starter-kit/Editor/` — editor-only code, assembly `Acurati.StarterKit.Editor`.
-- `packages/starter-kit/Tests/Editor/` — EditMode tests, assembly `Acurati.StarterKit.Tests.Editor`; the demo lists the
-  package under `testables`.
-- `packages/starter-kit/Samples~/Usage samples/` — the demo content (scenes, UI, sample scripts).
-- `project-demo/` — the Unity project that consumes the package, via `file:../../packages/starter-kit`.
-- `.github/workflows/` — release-please, and the WebGL build published to the preview site.
-- `scripts/` — developer setup; `Docs/` — plan and guide.
+- `packages/<package>/Runtime/`, `Editor/`, `Tests/Editor/` — runtime code, editor-only code, EditMode tests;
+  the demo lists every package under `testables`.
+- `packages/<package>/Shaders/`, `ShaderLibrary/`, `Runtime/Resources/` — shaders, shared HLSL, and the compute
+  shaders and style sheets loaded by name.
+- `packages/<package>/Samples~/` — sample content (scenes, UI, sample scripts).
+- `project-demo/` — the Unity project that consumes the packages, via `file:../../packages/<package>`. Its own scenes
+  for the GI packages and the sky are in `Assets/Gi/`.
+- `.github/workflows/` — release-please, and the web build published to the preview site.
+- `scripts/` — developer setup and measuring scripts; `Docs/` — plans, guides and design documents.
 - `server/` — the network game server and the client netcode, in Rust (`cargo test` and
   `cargo build --release` there). `server/build-plugin.ps1` builds the Unity plugin into
   `packages/starter-kit/Runtime/Network/Plugins`; rebuild and commit it whenever `server/net` or
   `server/plugin` changes, and bump `VERSION` in `server/net/src/protocol.rs` when the messages,
   the arena or the simulation rules change. See `server/README.md`.
 
-**Samples link (important):** `project-demo/Assets/_Samples/<package>` links to
+**Samples links (important):** `project-demo/Assets/_Samples/<package>` links to
 `packages/<package>/Samples~`, created by `scripts/setup-samples-link.sh` (or the `.cmd` on Windows) and
 not committed. Edit sample scripts/UI/scenes through the **package** path
-(`packages/starter-kit/Samples~/...`), not the demo copy.
+(`packages/<package>/Samples~/...`), not the demo copy.
 
 ## Namespaces & style
 
-- Use namespace `Acurati.StarterKit` for runtime code, `Acurati.StarterKit.Editor` for editor code.
+- Use the package's namespace from the table for runtime code, and the same with `.Editor` for editor code.
 - Never name classes with two leading uppercase letters (e.g. use `SdfVolume`, not `SDFVolume`),
   except for enums and structs.
 - Never write `private` on private methods or fields; it is implicit in C#.
@@ -59,8 +78,67 @@ scripts, the `Rigidbody` and any trigger volume on the root (scale 1); `MeshFilt
 the Mesh Renderer and Box Collider, prototype primitives included. See the GUIDE's Interaction
 section for examples.
 
+## GI and sky packages
+
+**Copies of URP's Lit.** `SimpleGiLit.shader`, `RadiosityLit.shader` and `TracedGiLit.shader` are copies of URP Lit
+(17.7). Keep each one's diff from URP's `Lit.shader` to the lines marked with its package's name (`Simple GI`,
+`Precomputed Radiosity`, `Traced Surface GI`), and redo the copies on a URP upgrade, together with the replacements of
+URP functions in `ShaderLibrary/`, which must keep URP's signatures:
+
+- `SimpleGiLit.hlsl`: the eleven-argument `GlobalIllumination`, and `InitializeBakedGI`.
+- `RadiosityLit.hlsl`: `InitializeBakedGI` and `TransformLightmapUV`.
+- `TracedGiLit.hlsl`: the eleven-argument `GlobalIllumination`, `InitializeBakedGI`, `TransformLightmapUV`, and wrappers of
+  `MainLightShadow` and `AdditionalLightShadow`.
+
+**Files that mirror each other: change them together.**
+
+- Simple GI: `ShaderLibrary/SimpleGiBoxes.hlsl` and `GpuBox.cs`, `BoxRay.cs`.
+- Radiosity: `ShaderLibrary/RadiosityCommon.hlsl` and `RadiosityData.cs`, `HemiOct.cs`.
+- Traced GI: `Runtime/Resources/TracedGi/TracedGiUpdate.compute` and `TracedGiRuntime.cs`; `ShaderLibrary/TracedGiTrace.hlsl`
+  and `GpuBvh.cs`.
+- Sky: `ShaderLibrary/SkyCommon.hlsl` and `SkyLuts.cs`' `SkyAtlasLayout`, `SkyRandom.cs`' hash; `SkyRender.hlsl`'s cloud shapes
+  and `SkyClouds.cs`.
+
+**Colour.** The demo is in linear colour space: material and light colours are sRGB and converted to linear for lighting, so
+code that reads a colour for lighting converts it with `.linear` when `QualitySettings.activeColorSpace` is linear, as URP does.
+
+**Baked data** (`*.radiosity.bytes`, `*.tracedgi.bytes`) is in Git LFS, by the root `.gitattributes` (Git's `lfs` macro does not work in
+a nested one). After a change to the bake, rebake the samples: open `Assets/_Samples/precomputed-radiosity/Cabin/Cabin.unity` and
+press **Bake** on its Radiosity Volume, or `Assets/_Samples/traced-surface-gi/Rooms/Rooms.unity` and **Build Geometry** on its volume,
+and save the scene.
+
+**Rooms Sky** (`Assets/Gi/RoomsSky/Rooms Sky.unity`) is the Traced GI Rooms sample copied (it reuses the sample's built and baked data by
+GUID) with a Dynamic Sky, auto exposure and a tonemapper added. It does not follow changes to the Rooms sample's geometry: copy the
+scene again then.
+
+### Judging a lighting change
+
+Render the Sponza scene's visual checks and read the contact sheet, a row per sun (the scene's, sunrise, low across) and a column per view,
+before and after the change:
+`unity command "script eval" --code 'return Acurati.SimpleGi.Editor.VisualChecks.Render("Assets/Gi/Sponza/Sponza Visual Checks.asset");'`
+writes `project-demo/VisualChecks/Sponza Visual Checks/Contact sheet.png` and an image per sun and view (about 15 s).
+It opens Sponza first, and refuses while another scene has unsaved changes. Captures for HDR or exposure must use an
+HDR target: URP renders a camera whose target is an 8-bit render texture in 8 bits throughout.
+
+### Performance checks
+
+After every new feature or large change to a package's runtime, measure its per-stage GPU cost and add a row to the package's
+performance log (`Docs/traced-surface-gi/design.md`, Performance log), against the commit before it. GPU timings on the dev laptop
+drift up to 2x within a session: compare versions interleaved in one session (stash the change, measure, restore).
+
+### Shadow leak sweep
+
+`scripts/LeakSweep.cs` measures the sun's shadow leaks in the Rooms Sky scene: after any change to shadows (the caster pass, a light's
+or the sky's shadow settings, the URP asset's cascades, resolution or soft shadow quality) run it and compare the total, in the open Editor:
+`unity command "script run" --file C:/path/to/scripts/LeakSweep.cs --entry LeakSweep.RunWithReference --args "[1.93]" --timeout 900`
+(`Run` calibrates its own reference and prints it; give the same reference to compare two settings; `RunOne` takes a view, an elevation
+and an azimuth). Tick the Editor (`set_auto_tick`) and let it settle for a few seconds after changing the pipeline asset, and expect about
++-100 pixels of noise in the total. It takes about 20 seconds and blocks the Editor meanwhile. How it works: its header and
+`Docs/traced-surface-gi/design.md`, The bright line along a wall's base.
+
 ## Commits
 
-Conventional commits drive the release: `feat:` bumps the minor version, `fix:` the patch version,
-anything else neither. The changelog is generated from these messages, so write them for a reader
-of the release notes.
+Conventional commits drive the releases: `feat:` bumps the minor version, `fix:` the patch version,
+anything else neither; `change:` is listed under "Changed". **A commit counts for every package whose folder it
+touches**, so keep a change to one package in a commit of its own. The changelogs are generated from these
+messages, so write them for a reader of the release notes.

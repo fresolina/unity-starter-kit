@@ -7,14 +7,14 @@
 // pass turns on LIGHTMAP_ON, so URP's Varyings carry the mesh's UV1 to the fragment shader; this file points URP's two
 // lightmap functions at the light texture instead of Unity's lightmaps:
 //   - TransformLightmapUV, in the vertex shader, passes UV1 on as it is: a texel receiver's UV1 comes from the volume's
-//     additional vertex stream, already placed in the light texture's atlas (docs/design.md, Atlas);
+//     additional vertex stream, already placed in the light texture's atlas (Docs/traced-surface-gi/design.md, Atlas);
 //   - InitializeBakedGI, in the fragment shader, samples the light texture there: the indirect light the surface
 //     receives.
 // A probe reader (user value 2 + its index: a renderer with this shader that is not a texel receiver, a small or moving
 // object) takes its light from the probes around it, as SH L1 at the pixel's normal, from _TracedGiReaderSH. Any other
 // renderer (user value 0, the default) keeps URP's ambient probe: its UV1, if it has one, means nothing in the atlas.
 //
-// And it scales Lit's environment reflection by the traced light (docs/design.md, Reflections): URP reflects the
+// And it scales Lit's environment reflection by the traced light (Docs/traced-surface-gi/design.md, Reflections): URP reflects the
 // reflection probes, by default the sky's, which nothing occludes, so without it every smooth surface in a closed room
 // mirrors the bright sky, most at grazing angles where the Fresnel term is large.
 
@@ -26,7 +26,7 @@
 //   - Contact occlusion on the direct light (the volume's Occlusion On Direct Light, as URP's SSAO darkens direct light
 //     by its Direct Lighting Strength): tg_DirectOcclusion, which TracedGiIrradiance sets before the lights are
 //     evaluated, under _TRACED_SURFACE_GI only.
-//   - The geometric gate (docs/design.md, Reading the light): no direct light on a surface whose geometry faces away
+//   - The geometric gate (Docs/traced-surface-gi/design.md, Reading the light): no direct light on a surface whose geometry faces away
 //     from the light. The shadow caster pass draws back faces only, so such a surface is its own object's far side: it
 //     compares against itself in the shadow map and reads as unshadowed. Its N.L hides that, until a normal map tilts
 //     some of its texels toward the light and they light up, in patches shaped by the shadow map: on the cabin's walls,
@@ -82,7 +82,7 @@ half TracedGiAdditionalLightShadow(int lightIndex, float3 positionWS, half3 ligh
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GlobalIllumination.hlsl"
 
 TEXTURE2D(_TracedGiLight);
-// Flickering lights (docs/design.md, Flickering lights): up to two lights whose brightness changes nearly every frame are
+// Flickering lights (Docs/traced-surface-gi/design.md, Flickering lights): up to two lights whose brightness changes nearly every frame are
 // left out of _TracedGiLight, each composed at unit strength into a map of its own, which is added times its multiplier
 // (rgb; zero for an empty slot). A flicker changes only the multiplier. Compiled in only with _TRACED_GI_FLICKER, which
 // the volume sets while a light flickers: unused, the extra reads still cost registers and so speed (0.15 ms on Quest).
@@ -92,7 +92,7 @@ float4 _TracedGiFlicker0;
 float4 _TracedGiFlicker1;
 // TracedGiRuntime.MaxReaders: each flickering light's readers' SH follow the readers' own, this many readers apart.
 #define TRACED_GI_MAX_READERS 256u
-// Contact occlusion (docs/design.md, Contact occlusion): R8, 4 x 4 texels to a light texture pixel, so the hardware
+// Contact occlusion (Docs/traced-surface-gi/design.md, Contact occlusion): R8, 4 x 4 texels to a light texture pixel, so the hardware
 // filters it in one fetch. _TracedGiAoOn is 0 when it is off.
 TEXTURE2D(_TracedGiAo);
 uint _TracedGiAoOn;

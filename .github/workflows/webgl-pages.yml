@@ -2,8 +2,9 @@ name: webgl-pages
 
 # Builds the game for WebGL and publishes it to the gh-pages branch of the public preview repository
 # (PAGES_REPOSITORY below) under versions/<name>/, updates latest/, and re-renders the index page
-# listing every published build. Called by webgl-release.yml when a release pull request is merged;
-# can also be run by hand from the Actions tab for an unreleased build.
+# listing every published build with its release notes, from the starter kit's changelog. Called by
+# release-please.yml when a release pull request is merged; can also be run by hand from the Actions
+# tab for an unreleased build.
 
 on:
   workflow_call:
@@ -132,7 +133,8 @@ jobs:
               echo "PAGES_REPOSITORY must be owner/repo, got '$pages_repository'" >&2
               exit 1
           fi
-          site_title="${SITE_TITLE_OVERRIDE:-$(printf '%s' "$repo_name" | tr '-_' '  ')}"
+          # '_-', not '-_': a set starting with '-' is read by tr as an option.
+          site_title="${SITE_TITLE_OVERRIDE:-$(printf '%s' "$repo_name" | tr '_-' '  ')}"
           {
               echo "PAGES_REPOSITORY=${pages_repository}"
               echo "SITE_TITLE=${site_title}"
@@ -224,6 +226,8 @@ jobs:
         env:
           PUBLISH_PATH: ${{ steps.publish_target.outputs.publish_path }}
           VERSION_LABEL_FILE: ${{ runner.temp }}/version-label
+          # release-please writes the changelogs into the packages, not the demo project.
+          CHANGELOG_PATH: packages/starter-kit/CHANGELOG.md
         run: |
           bash .github/scripts/prepare-pages-site.sh
 

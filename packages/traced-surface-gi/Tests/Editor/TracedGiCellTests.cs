@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 
 namespace Acurati.TracedGi.Tests {
     /// <summary>
-    /// Cells (docs/design.md, Cells): two rooms joined by a doorway, split into rooms. Each room is a cell with a hierarchy
+    /// Cells (Docs/traced-surface-gi/design.md, Cells): two rooms joined by a doorway, split into rooms. Each room is a cell with a hierarchy
     /// of its own, its texels in it, and a ray from a texel tracing its cell first and the whole scene beyond the doorway:
     /// the light comes out as without cells, the room beyond the doorway lit through it. Needs a graphics device.
     /// </summary>

@@ -8,7 +8,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace Acurati.TracedGi {
     /// <summary>
-    /// Human vision for physically scaled light (docs/design.md, Exposure): meters the view and drives URP's pre-exposure
+    /// Human vision for physically scaled light (Docs/traced-surface-gi/design.md, Exposure): meters the view and drives URP's pre-exposure
     /// (the Exposure volume's fixed EV; turn on Use Exposure in the Graphics settings) so that what the eye looks at lands
     /// near middle grey, within the limits of the eye's adaptation, adapting over time; and, below about 0.04 nits, fades
     /// colour to the bluish grey of rod vision, pixel by pixel. URP shows a pixel times 2^-EV, applied by each shader to

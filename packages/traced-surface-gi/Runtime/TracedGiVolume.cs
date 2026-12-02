@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 
 namespace Acurati.TracedGi {
     /// <summary>
-    /// Traced surface GI for the static geometry in a box (docs/design.md). In the Editor, Build Geometry derives everything the
+    /// Traced surface GI for the static geometry in a box (Docs/traced-surface-gi/design.md). In the Editor, Build Geometry derives everything the
     /// static geometry alone decides: the charts and their texel grids at four levels, the tiles, the islands, the sample
     /// points, the atlas of the light texture, the probes, contact occlusion and the BVH. At load, each receiver gets its
     /// UV1 in that atlas as an additional vertex stream, and materials using Traced Surface GI/Lit read the light texture
@@ -42,7 +42,7 @@ namespace Acurati.TracedGi {
             "is. Short, it stays a line at the seam; long, it spreads into a broad band. Build again after changing it.")]
         [SerializeField, Range(0.02f, 1f)] float _occlusionRadius = 0.12f;
 
-        [Tooltip("Split the volume into cells, one per room the build finds (docs/design.md, Cells): each with a hierarchy of " +
+        [Tooltip("Split the volume into cells, one per room the build finds (Docs/traced-surface-gi/design.md, Cells): each with a hierarchy of " +
             "only the geometry bordering it, which a ray traces first, going on into the whole scene only when it leaves the " +
             "room through an opening. Experimental; build again after changing it.")]
         [SerializeField] bool _splitIntoRooms;
@@ -54,7 +54,7 @@ namespace Acurati.TracedGi {
         [SerializeField, HideInInspector] MeshRenderer[] _receivers = Array.Empty<MeshRenderer>();
 
         [Header("Baked")]
-        [Tooltip("The baked light (docs/design.md, Baked lights): the sky and emission, and the lights whose Mode is Mixed, " +
+        [Tooltip("The baked light (Docs/traced-surface-gi/design.md, Baked lights): the sky and emission, and the lights whose Mode is Mixed, " +
             "converged in the Editor by Bake. They start solved; a light moved since, or a sky changed, converges as at runtime.")]
         [SerializeField] TextAsset _bake;
 
@@ -75,13 +75,13 @@ namespace Acurati.TracedGi {
             "Forward and Forward+ only.")]
         [SerializeField, Range(0f, 1f)] float _occlusionOnDirect = 0.5f;
 
-        [Tooltip("Scale the reflections to the traced light, so a closed room does not mirror the bright sky (docs/design.md, " +
+        [Tooltip("Scale the reflections to the traced light, so a closed room does not mirror the bright sky (Docs/traced-surface-gi/design.md, " +
             "Reflections). It evaluates the reflection probes a second time per pixel; off, the reflections are the probes' " +
             "as they are.")]
         [SerializeField] bool _reflectionsFollowLight = true;
 
         [Tooltip("Give a light whose brightness changes nearly every frame, such as a flickering fire, a light map of its own, " +
-            "at most two of them (docs/design.md, Flickering lights). Its flicker then changes a shader value instead of " +
+            "at most two of them (Docs/traced-surface-gi/design.md, Flickering lights). Its flicker then changes a shader value instead of " +
             "composing the light again every frame, for one more texture read per pixel while it flickers.")]
         [SerializeField] bool _flickerMaps = true;
 
@@ -128,7 +128,7 @@ namespace Acurati.TracedGi {
         CommandBuffer _commands;
         TracedGiLights _lights;
         Mesh[] _streams = Array.Empty<Mesh>();
-        // Probe readers (docs/design.md, Frame step 8): renderers with Traced Surface GI/Lit in the box that are not texel
+        // Probe readers (Docs/traced-surface-gi/design.md, Frame step 8): renderers with Traced Surface GI/Lit in the box that are not texel
         // receivers, small or moving objects. Searched for again every so many frames; their centres are sent each frame.
         const int ReaderSearchInterval = 30;
         readonly List<MeshRenderer> _readers = new List<MeshRenderer>();
@@ -432,7 +432,7 @@ namespace Acurati.TracedGi {
         }
 
         // Each receiver's UV1 in the atlas, as an additional vertex stream that overrides the mesh's own UV1 without
-        // changing the mesh asset (docs/design.md, Atlas). The streams are not saved with the scene: they are made at
+        // changing the mesh asset (Docs/traced-surface-gi/design.md, Atlas). The streams are not saved with the scene: they are made at
         // every load from the built data.
         void AttachStreams(TracedGiData data) {
             _streams = new Mesh[_receivers.Length];

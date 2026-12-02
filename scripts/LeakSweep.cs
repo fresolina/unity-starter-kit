@@ -16,7 +16,7 @@
 // sun, the volume, the sky's clock).
 //
 // Only cube meshes occlude and are classified (a pixel whose nearest surface is another mesh is skipped), and only surfaces
-// facing the sun count: one facing away is the geometric gate's (docs/design.md, Reading the light).
+// facing the sun count: one facing away is the geometric gate's (Docs/traced-surface-gi/design.md, Reading the light).
 using System.Collections.Generic;
 using System.Text;
 using UnityEditor;

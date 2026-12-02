@@ -274,7 +274,7 @@ namespace Acurati.TracedGi.Editor {
 
         static string Megabytes(long bytes) => bytes >= 1024 * 1024 ? $"{bytes / (1024f * 1024f):F1} MB" : $"{bytes / 1024f:F0} KB";
 
-        // Baking the static light: the sky and emission and the lights whose Mode is Mixed (docs/design.md, Baked lights).
+        // Baking the static light: the sky and emission and the lights whose Mode is Mixed (Docs/traced-surface-gi/design.md, Baked lights).
         static void Baking(TracedGiVolume volume) {
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Baked Light", EditorStyles.boldLabel);

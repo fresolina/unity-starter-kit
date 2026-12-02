@@ -7,7 +7,7 @@ using UnityEngine.Rendering;
 
 namespace Acurati.TracedGi {
     /// <summary>
-    /// The GPU side of a loaded volume (docs/design.md, Frame): its data in buffers, the light texture, and each frame's
+    /// The GPU side of a loaded volume (Docs/traced-surface-gi/design.md, Frame): its data in buffers, the light texture, and each frame's
     /// dispatches in TracedGiUpdate.compute. Layer 0 is emission, layers 1 .. 8 a light each, at unit strength, and
     /// layers 9 .. 12 the sky under its four patterns (SkyMultipliers); their incoming light, times each layer's
     /// multiplier, is the light texture. A layer whose light moves is
@@ -73,13 +73,13 @@ namespace Acurati.TracedGi {
         readonly GraphicsBuffer _recordRanges, _recordMembers, _lists, _listCounts, _arguments, _texelCells, _recordNeighbours;
         readonly GraphicsBuffer _triangleChart, _triangleGrid, _charts, _blocks, _tileTexels;
         readonly GraphicsBuffer _bvhNodes, _bvhTriangles;
-        // Cells (docs/design.md, Cells): per cell its hierarchy's node range, per texel its cell; a single dummy each without.
+        // Cells (Docs/traced-surface-gi/design.md, Cells): per cell its hierarchy's node range, per texel its cell; a single dummy each without.
         readonly GraphicsBuffer _cellNodes, _texelCell;
         // The data whose coarse grid gives a light's cell, and the lights as uploaded, each with its cell.
         readonly TracedGiData _cellData;
         Vector4[] _lightsWithCells = Array.Empty<Vector4>();
 
-        // The lights' data with each point or spot light's cell in its fourth vector's y (docs/design.md, Cells): a shadow
+        // The lights' data with each point or spot light's cell in its fourth vector's y (Docs/traced-surface-gi/design.md, Cells): a shadow
         // ray from that cell traces only it. -1 for a directional light, or one in no certain cell.
         Vector4[] WithCells(Vector4[] lights) {
             if (CellCount == 0) {
@@ -99,10 +99,10 @@ namespace Acurati.TracedGi {
         public int CellCount { get; }
         readonly GraphicsBuffer _direct, _incoming, _samples, _padding, _hitCache;
         // The pixels of refined charts and their texels (TracedGiData.Refined), and per texel the value compose made, which
-        // the refine pass blends into them (docs/design.md, Charts that run under a wall).
+        // the refine pass blends into them (Docs/traced-surface-gi/design.md, Charts that run under a wall).
         readonly GraphicsBuffer _refined, _shown;
         // The light the texels send out, in two buffers used in turn: compose writes one while the rays read the other,
-        // and the re-gather compares them (docs/design.md, Data, Composed outgoing light).
+        // and the re-gather compares them (Docs/traced-surface-gi/design.md, Data, Composed outgoing light).
         readonly GraphicsBuffer[] _outgoingBuffers = new GraphicsBuffer[2];
         int _outgoingNewest;
         readonly uint[] _lastMove = new uint[Layers];
@@ -159,7 +159,7 @@ namespace Acurati.TracedGi {
         bool _cleared;
 
         /// <summary>
-        /// The sky's layers' multipliers for an ambient probe (docs/design.md, Layers). URP's probe is stored convolved for
+        /// The sky's layers' multipliers for an ambient probe (Docs/traced-surface-gi/design.md, Layers). URP's probe is stored convolved for
         /// diffuse light, so the sky's radiance in a direction d is, per colour, L0 + 1.5 L1 . d (a cosine-weighted average
         /// gives back L0 + L1 . n). Its layers hold the light under the patterns 1, 1 + x, 1 + y and 1 + z, all
         /// non-negative so that their light is too, as the noise estimates need; any such radiance is a sum of them:
@@ -188,7 +188,7 @@ namespace Acurati.TracedGi {
         public RenderTexture LightTexture { get; }
         /// <summary>
         /// Per flicker slot, its light's layer at unit strength, laid out as <see cref="LightTexture"/>, which leaves it out
-        /// (docs/design.md, Flickering lights). Black for a slot with no light.
+        /// (Docs/traced-surface-gi/design.md, Flickering lights). Black for a slot with no light.
         /// </summary>
         public RenderTexture[] FlickerTextures { get; }
         /// <summary>
@@ -208,7 +208,7 @@ namespace Acurati.TracedGi {
         public int RefinedCount { get; }
         /// <summary>Top records: a chart's coarsest, one per island.</summary>
         public int TopCount { get; }
-        /// <summary>Records traced at most per frame, 64 rays each: the frame's ray budget (docs/design.md, Frame step 4).</summary>
+        /// <summary>Records traced at most per frame, 64 rays each: the frame's ray budget (Docs/traced-surface-gi/design.md, Frame step 4).</summary>
         public int Budget { get; set; } = 4096;
         /// <summary>A record's light is shown fully once its standard error is under this share of it.</summary>
         public float NoiseCeiling { get; set; } = 0.02f;
@@ -217,10 +217,10 @@ namespace Acurati.TracedGi {
         /// level starts from a converged coarser one; when false, once its parent's bounces have settled, so levels overlap.
         /// </summary>
         public bool WaitForParents { get; set; }
-        /// <summary>Nodes of the hierarchy rays are traced against (docs/design.md, Data).</summary>
+        /// <summary>Nodes of the hierarchy rays are traced against (Docs/traced-surface-gi/design.md, Data).</summary>
         public int BvhNodeCount { get; }
         public int TriangleCount { get; }
-        /// <summary>Probes, for renderers that read light from them (docs/design.md, Frame step 8).</summary>
+        /// <summary>Probes, for renderers that read light from them (Docs/traced-surface-gi/design.md, Frame step 8).</summary>
         public int ProbeCount { get; }
         /// <summary>Per probe reader, three float4: its light as SH L1 (xyz) and L0 (w) per colour, convolved; read by Traced Surface GI/Lit.</summary>
         public GraphicsBuffer ReaderSH { get; }
@@ -240,7 +240,7 @@ namespace Acurati.TracedGi {
         /// <summary>Per layer and probe, three float4 of SH; for tests.</summary>
         internal GraphicsBuffer ProbeSHBuffer => _probeSH;
 
-        // Baked layers to load after their layer is cleared (docs/design.md, Baked lights).
+        // Baked layers to load after their layer is cleared (Docs/traced-surface-gi/design.md, Baked lights).
         readonly Dictionary<int, TracedGiBake.Layer> _bakedPending = new Dictionary<int, TracedGiBake.Layer>();
 
         /// <summary>
@@ -429,7 +429,7 @@ namespace Acurati.TracedGi {
             Array.Fill(noHits, 0xFFFFFFFFu);
             _hitCache = Buffer(4, noHits);
             ProbeCount = data.ProbePositions.Length;
-            // A probe's cell in w (docs/design.md, Cells), -1 for none.
+            // A probe's cell in w (Docs/traced-surface-gi/design.md, Cells), -1 for none.
             _probePositions = Buffer(16, data.ProbePositions.Select((p, i) => new Vector4(p.x, p.y, p.z,
                 i < data.ProbeCell.Length ? data.ProbeCell[i] : -1)).ToArray());
             _cellData = data;
@@ -467,7 +467,7 @@ namespace Acurati.TracedGi {
         }
 
         /// <summary>
-        /// Contact occlusion (docs/design.md, Contact occlusion), dense: one R8 texture of AoSide x AoSide texels to a light
+        /// Contact occlusion (Docs/traced-surface-gi/design.md, Contact occlusion), dense: one R8 texture of AoSide x AoSide texels to a light
         /// texture pixel, so the shader reads it with one filtered fetch. Each pixel's square is its block: a texel's
         /// (TracedGiData.AoTexels), or a refined chart pixel's own (TracedGiData.AoPixels). A padding pixel takes its
         /// texel's block stretched outward, per axis: its first column or row repeated when the texel lies after it, its
@@ -541,7 +541,7 @@ namespace Acurati.TracedGi {
 
         /// <summary>
         /// R11G11B10 float: half the bytes of RGBA half, enough for HDR indirect light. Compute writes it, so it must be a
-        /// storage format where it runs; RGBA half where it is not (docs/design.md, Data).
+        /// storage format where it runs; RGBA half where it is not (Docs/traced-surface-gi/design.md, Data).
         /// </summary>
         public static GraphicsFormat LightFormat() =>
             SystemInfo.IsFormatSupported(GraphicsFormat.B10G11R11_UFloatPack32, GraphicsFormatUsage.LoadStore)
@@ -611,7 +611,7 @@ namespace Acurati.TracedGi {
         /// <summary>
         /// Whether a directional light's move (a sun that moves a little every frame) waits for its layer to finish solving the
         /// light's last one, instead of cutting the layer's history at once: the layer keeps its solved light, and the move that
-        /// is waiting is applied, to the light as it is by then, when no record of the layer wants rays (docs/design.md, A moving
+        /// is waiting is applied, to the light as it is by then, when no record of the layer wants rays (Docs/traced-surface-gi/design.md, A moving
         /// sun). Other lights, whose moves are rare and large, are always applied at once.
         /// </summary>
         public bool DeferDirectionalMoves { get; set; }

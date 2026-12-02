@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 
 namespace Acurati.TracedGi {
     /// <summary>
-    /// The profiling samplers around Traced Surface GI's GPU work (docs/design.md, Profiling): one for a frame's whole update
+    /// The profiling samplers around Traced Surface GI's GPU work (Docs/traced-surface-gi/design.md, Profiling): one for a frame's whole update
     /// and one per stage. They name the work in the Profiler, the Frame Debugger and GPU captures in every build, at the
     /// cost of a marker each. Their timings are measured only while <see cref="Recording"/> is on: then each sampler's
     /// <see cref="ProfilingSampler.gpuElapsedTime"/> and <see cref="ProfilingSampler.cpuElapsedTime"/> give the last

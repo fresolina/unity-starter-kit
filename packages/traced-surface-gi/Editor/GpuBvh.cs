@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Acurati.TracedGi.Editor {
     /// <summary>
-    /// The bounding volume hierarchy the GPU traces (docs/design.md, Data and Frame step 4): binary, split by a binned
+    /// The bounding volume hierarchy the GPU traces (Docs/traced-surface-gi/design.md, Data and Frame step 4): binary, split by a binned
     /// surface area heuristic, its nodes in depth-first order with a skip link each, so a ray walks it without a stack
     /// (a per-thread stack spills to memory on Adreno). A node's skip link is the next node after its subtree: where a
     /// ray goes when it misses the node's box, or after testing a leaf. Mirrors ShaderLibrary/TracedGiTrace.hlsl.

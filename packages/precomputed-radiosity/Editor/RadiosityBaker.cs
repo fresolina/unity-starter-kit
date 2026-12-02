@@ -15,7 +15,7 @@ using Object = UnityEngine.Object;
 
 namespace Acurati.Radiosity.Editor {
     /// <summary>
-    /// Bakes a <see cref="RadiosityVolume"/> (docs/design.md, Bake): the texels of every static receiver laid out with its
+    /// Bakes a <see cref="RadiosityVolume"/> (Docs/precomputed-radiosity/design.md, Bake): the texels of every static receiver laid out with its
     /// lightmap UVs (UV1), their clusters, and rays from every texel against the static triangles, which give its links
     /// to the clusters it sees, its sky visibility and its visibility map. Nothing about any light is baked. Writes the
     /// data next to the scene and hands it to the volume.

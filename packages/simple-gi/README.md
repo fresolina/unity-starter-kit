@@ -3,17 +3,17 @@
 `com.acurati.simple-gi`
 
 Dynamic global illumination for URP, scalable from PC to Meta Quest with one quality setting.
-Work in progress: see the repository's `docs/design.md`.
+Work in progress: see [its design document](../../Docs/simple-gi/design.md).
 
 ## Install
 
 Add it to a project's `Packages/manifest.json`:
 
 ```json
-"com.acurati.simple-gi": "https://github.com/fresolina/simple-gi.git?path=/package"
+"com.acurati.simple-gi": "https://github.com/fresolina/unity-starter-kit.git?path=/packages/simple-gi"
 ```
 
-Pin a release by appending `#<version>`, for example `...?path=/package#0.1.0`.
+Pin a release by appending `#<version>`, for example `...?path=/packages/simple-gi#simple-gi-0.1.0`.
 
 Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
 
@@ -79,4 +79,4 @@ brick, plaster and wood with a table and a crate, to judge the light on textured
 ## Development
 
 The demo project in `project-demo/` consumes this package through a `file:` reference, so an edit
-here is picked up by the open Editor straight away. See the [repository README](../README.md).
+here is picked up by the open Editor straight away. See the [repository README](../../README.md).

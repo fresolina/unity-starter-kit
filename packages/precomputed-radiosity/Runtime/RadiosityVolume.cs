@@ -9,7 +9,7 @@ namespace Acurati.Radiosity {
     /// Precomputed radiosity for the static geometry in a box: diffuse light that bounces between surfaces, from lights
     /// that can all move and change. Bake it in the Editor (the Bake button): the bake stores how the surfaces see each
     /// other and the sky, never light. At runtime the lights are injected and the light is gathered once per frame on
-    /// the GPU, and materials using Precomputed Radiosity/Lit read it as their ambient light. See docs/design.md.
+    /// the GPU, and materials using Precomputed Radiosity/Lit read it as their ambient light. See Docs/precomputed-radiosity/design.md.
     /// </summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]

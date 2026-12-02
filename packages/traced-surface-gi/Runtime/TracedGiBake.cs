@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 
 namespace Acurati.TracedGi {
     /// <summary>
-    /// Baked light (docs/design.md, Baked lights): the converged layers of a volume's static lights, its emission and
+    /// Baked light (Docs/traced-surface-gi/design.md, Baked lights): the converged layers of a volume's static lights, its emission and
     /// its sky's patterns, as the runtime holds them, so a volume starts with them solved. Per layer, what it was baked
     /// for (a light's placement; the emission and sky layers hold for any sky), and its light: per record the incoming
     /// light, per texel the direct light, per probe its SH. Tied to the built data it was baked on by a hash of it.

@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 namespace Acurati.TracedGi {
     /// <summary>
-    /// The lights in the GI, each in a layer of its own (docs/design.md, Layers): enabled directional, point and spot
+    /// The lights in the GI, each in a layer of its own (Docs/traced-surface-gi/design.md, Layers): enabled directional, point and spot
     /// lights with an Indirect Multiplier above 0, at most <see cref="MaxLights"/>. Layer 0 is emission; light layers are
     /// 1 .. MaxLights, a light keeping its layer while it exists; the sky's <see cref="SkyLayers"/> layers follow them
     /// (<see cref="SkyFirst"/>, filled by TracedGiRuntime from the ambient probe). Each frame it packs where each light
@@ -28,7 +28,7 @@ namespace Acurati.TracedGi {
         // A light moved when its position moves this far, in metres, or its direction or spot angles this much, in degrees.
         const float MoveThreshold = 0.01f;
         const float TurnThreshold = 0.25f;
-        /// <summary>How many flickering lights get a light map of their own (docs/design.md, Flickering lights).</summary>
+        /// <summary>How many flickering lights get a light map of their own (Docs/traced-surface-gi/design.md, Flickering lights).</summary>
         public const int FlickerSlots = 2;
         // A light flickers once its multiplier changed in at least this many of the last 8 frames, and stops when it has
         // not changed for 32 frames (half a second at 72 Hz).

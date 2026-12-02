@@ -5,14 +5,14 @@
 Diffuse global illumination for static interiors lit by fully dynamic lights, for URP. The bake stores how the static
 surfaces see each other, the sky and every direction around them, and never any light. Every frame the GPU bounces the
 light between the surfaces, so every light can move, flicker, change colour or switch off. Work in progress: see
-`docs/design.md` beside this folder.
+[its design document](../../Docs/precomputed-radiosity/design.md).
 
 ## Install
 
 Add it to a project's `Packages/manifest.json`:
 
 ```json
-"com.acurati.precomputed-radiosity": "https://github.com/fresolina/simple-gi.git?path=/radiosity/package"
+"com.acurati.precomputed-radiosity": "https://github.com/fresolina/unity-starter-kit.git?path=/packages/precomputed-radiosity"
 ```
 
 Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.

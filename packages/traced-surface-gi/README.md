@@ -5,14 +5,14 @@
 Diffuse global illumination for static scenes lit by dynamic lights, for URP. Light lives on the static surfaces, in
 texels laid out by their lightmap UVs, and rays are traced at runtime against the static triangles: no light leaks
 through walls, and lights can move. Static lights can also be baked in the Editor in seconds, and load converged.
-Work in progress, not yet profiled on Quest: see `docs/design.md` beside this folder.
+Work in progress, not yet profiled on Quest: see [its design document](../../Docs/traced-surface-gi/design.md).
 
 ## Install
 
 Add it to a project's `Packages/manifest.json`:
 
 ```json
-"com.acurati.traced-surface-gi": "https://github.com/fresolina/simple-gi.git?path=/traced-surface-gi/package"
+"com.acurati.traced-surface-gi": "https://github.com/fresolina/unity-starter-kit.git?path=/packages/traced-surface-gi"
 ```
 
 Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.

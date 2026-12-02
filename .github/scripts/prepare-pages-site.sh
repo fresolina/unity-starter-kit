@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
-# Copies the WebGL build into the Pages site under $PUBLISH_PATH and latest/, then re-renders the index.
+# Copies the WebGL build into the Pages site under $PUBLISH_PATH and latest/, writes the release notes
+# of every release build, then re-renders the index.
 
 set -eu
 
@@ -46,4 +47,5 @@ if [ -n "${VERSION_LABEL_FILE:-}" ] && [ -f "$VERSION_LABEL_FILE" ]; then
     cp "$VERSION_LABEL_FILE" "$SITE_PATH/$PUBLISH_PATH/.version-label"
 fi
 
+bash .github/scripts/write-pages-changelogs.sh
 bash .github/scripts/render-pages-index.sh

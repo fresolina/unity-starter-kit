@@ -7,7 +7,7 @@ namespace Acurati.SimpleGi {
     /// Dynamic GI for URP. Turns every mesh renderer into a box, traces rays between the boxes on the GPU,
     /// and keeps the indirect light arriving at each box face in a cache that updates over a few frames and
     /// stops when nothing changes. Add one to a scene; turning it off stops all of its work.
-    /// See docs/design.md.
+    /// See Docs/simple-gi/design.md.
     /// </summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]

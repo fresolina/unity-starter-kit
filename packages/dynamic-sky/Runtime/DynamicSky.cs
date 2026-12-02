@@ -13,7 +13,7 @@ namespace Acurati.DynamicSky {
     }
 
     /// <summary>
-    /// A dynamic sky (docs/design.md): an atmosphere cached in an atlas of look-up tables, two layers of moving clouds, the
+    /// A dynamic sky (Docs/dynamic-sky/design.md): an atmosphere cached in an atlas of look-up tables, two layers of moving clouds, the
     /// sun, the moon with its phase and moonlight, and stars, all a function of a clock, a place and a seed. Put one in the
     /// scene. It makes the skybox, drives a sun and a moon light (colour and intensity from the air the light has crossed
     /// and the clouds in front of it, in nits: intensity is illuminance in lux over pi, so a white surface renders at

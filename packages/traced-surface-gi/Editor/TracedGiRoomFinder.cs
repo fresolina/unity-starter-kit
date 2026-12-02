@@ -11,7 +11,7 @@ using Debug = UnityEngine.Debug;
 
 namespace Acurati.TracedGi.Editor {
     /// <summary>
-    /// Finds the rooms in a volume's static geometry, and the openings between them and to the outside (docs/design.md,
+    /// Finds the rooms in a volume's static geometry, and the openings between them and to the outside (Docs/traced-surface-gi/design.md,
     /// Rooms): an analysis, which changes nothing the light uses. The empty space is voxelised, each empty voxel gets its
     /// distance to the nearest solid one, and a watershed grows a region from each room's middle (a local maximum of the
     /// distance) down towards the walls. Where two regions meet through a passage much narrower than the smaller of them

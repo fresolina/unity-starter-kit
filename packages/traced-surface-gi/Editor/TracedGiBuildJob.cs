@@ -9,7 +9,7 @@ using Debug = UnityEngine.Debug;
 
 namespace Acurati.TracedGi.Editor {
     /// <summary>
-    /// Builds a volume's geometry in the background (docs/design.md, Load), as <see cref="TracedGiBaker"/> bakes: the
+    /// Builds a volume's geometry in the background (Docs/traced-surface-gi/design.md, Load), as <see cref="TracedGiBaker"/> bakes: the
     /// scene is read on the main thread (<see cref="TracedGiBuilder.Gather"/>), the CPU stages run on a worker thread
     /// (<see cref="TracedGiBuilder.Prepare"/>), contact occlusion is traced a slice per Editor update, and the data is
     /// written and handed to the volume at the end. Shown in Unity's background tasks and in the volume's inspector, and

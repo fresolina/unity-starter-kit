@@ -1,6 +1,6 @@
 # Traced surface GI: design
 
-Status: steps 1 to 6 of the [plan](#plan) are implemented in `package/`, with the Rooms sample, and step 7 measured on the
+Status: steps 1 to 6 of the [plan](#plan) are implemented in `packages/traced-surface-gi/`, with the Rooms sample, and step 7 measured on the
 dev PC (not on Quest); where it differs from this
 design, and what has been measured, is under [Current state](#current-state). 2026-11-25.
 
@@ -8,9 +8,9 @@ design, and what has been measured, is under [Current state](#current-state). 20
 
 Diffuse global illumination for static scenes lit by dynamic lights, in URP, from PC down to Meta Quest 3, with no
 light leaking through walls and no precomputed light transport. A sibling of the precomputed radiosity package
-(`radiosity/`): the same light storage and the same per-pixel read, but rays traced at runtime instead of baked
-links, so there is no long bake and no per-texel occlusion data. Like the radiosity package, it is meant to become a
-package and repository of its own, and depends on neither Simple GI nor the radiosity package.
+(`packages/precomputed-radiosity/`): the same light storage and the same per-pixel read, but rays traced at runtime instead of baked
+links, so there is no long bake and no per-texel occlusion data. It is a package of its own and depends on neither
+Simple GI nor the radiosity package.
 
 What it trades against the radiosity: a per-frame ray budget instead of a bake, exact light visibility instead of
 visibility maps, and fine detail that converges over time instead of being current every frame.
@@ -198,7 +198,7 @@ slice waited for and sized by its time (about 100 ms), so that no submission kee
 reset it: a fixed slice of 64K points × 256 rays did that on Sponza. A bake's frame budget follows its frame time the
 same way. The summary gives each stage's time.
 
-Measured on Sponza (the demo project's `Assets/Sponza/Traced GI`, 217 renderers, 264,754 triangles, all with UV1; dev
+Measured on Sponza (the demo project's `Assets/Gi/Sponza/Traced GI`, 217 renderers, 264,754 triangles, all with UV1; dev
 PC): the build took 658 s and wrote 133 MB: 166,530 texels in 9,216 charts, 5,603 tiles, a 2048 × 1620 light texture.
 Two stages took nearly all of it, buried sample points (340 s, rays on the CPU's hierarchy) and refined pixels (240 s);
 contact occlusion on the GPU took 9 s. Charts under walls are the bulk of the data: 2.1 million refined pixels (48 MB)
@@ -1469,7 +1469,7 @@ Tests, as for the radiosity package:
   batches: every texel's sample points, then the partial texels' subsamples; the CPU keeps the decisions. The rays
   between subsamples, and the refined pixels' buried tests, can follow. The data should not change: check Rooms byte
   for byte.
-- **Sponza's traced GI scene** (`project-demo/Assets/Sponza/Traced GI`) is not committed: its data is 133 MB until the
+- **Sponza's traced GI scene** (`project-demo/Assets/Gi/Sponza/Traced GI`) is not committed: its data is 133 MB until the
   refinement is bounded. Build, bake and commit it after (its data and bake in Git LFS, which the demo project's
   `.gitattributes` does not yet cover for `*.tracedgi.bytes`).
 - **What a converged layer keeps.** Rooms holds 5.3 MB of GPU memory settled, nearly all of it nine layers' working

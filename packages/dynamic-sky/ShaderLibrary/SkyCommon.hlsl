@@ -1,7 +1,7 @@
 #ifndef ACURATI_DYNAMIC_SKY_COMMON
 #define ACURATI_DYNAMIC_SKY_COMMON
 
-// The atmosphere and the look-up table atlas of Dynamic Sky (docs/design.md). Plain HLSL, no pipeline includes.
+// The atmosphere and the look-up table atlas of Dynamic Sky (Docs/dynamic-sky/design.md). Plain HLSL, no pipeline includes.
 // The atlas layout mirrors SkyAtlasLayout.cs: change them together.
 
 #define DSKY_PI 3.14159265359

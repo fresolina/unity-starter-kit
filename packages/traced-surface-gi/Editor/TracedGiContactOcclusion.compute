@@ -1,4 +1,4 @@
-// Traced surface GI, at build time: contact occlusion (docs/design.md, Contact occlusion). Per point, finer than the
+// Traced surface GI, at build time: contact occlusion (Docs/traced-surface-gi/design.md, Contact occlusion). Per point, finer than the
 // texels, how open it is to its surroundings within _Radius: cosine-weighted rays, each blocking by how near it hits
 // (1 - t / _Radius). 1 is open, 0 shut. A point whose rays hit back faces more than BURIED_SHARE of the time lies under
 // or inside geometry, where nothing sees it: -1, and the build leaves it out of its part's mean. As black it

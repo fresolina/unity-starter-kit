@@ -1,6 +1,6 @@
 // Updates the face cache: for a batch of texels, trace rays from each texel's surface in its patch of its
 // face over the hemisphere and blend the result into the texel's stored indirect irradiance. See
-// docs/design.md, "Light cache". Texels are laid out as in SimpleGiSurfaces.hlsl.
+// Docs/simple-gi/design.md, "Light cache". Texels are laid out as in SimpleGiSurfaces.hlsl.
 
 #pragma kernel CSTraceFaces
 #pragma kernel CSTraceTexels

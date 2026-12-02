@@ -240,7 +240,7 @@ Shader "Traced Surface GI/Lit" // Traced Surface GI
             // bias). The slope part is cancelled and then 3 more taken off (-5.5 = -2.5 - 3): back faces move toward the
             // light by three texels of their own slope. Without it a thin bright line ran along the base of a wall the sun
             // shines through, a floor strip a texel wide that sits less than the quantisation of the wall's slanted back
-            // face behind it in the shadow map (docs/design.md, The bright line along a wall's base).
+            // face behind it in the shadow map (Docs/traced-surface-gi/design.md, The bright line along a wall's base).
             Offset -5.5, -1
 
             HLSLPROGRAM

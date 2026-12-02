@@ -3,7 +3,7 @@
 A dynamic sky for URP: a physically based atmosphere cached in an atlas of look-up tables, two layers of moving
 clouds, a sun, a moon with phases and moonlight, and stars, all a function of a clock, a place and a seed. It drives the sun
 and moon lights and the ambient light, in nits. Fragment shaders only, so it runs on WebGL and Quest. See
-[docs/design.md](../docs/design.md).
+[its design document](../../Docs/dynamic-sky/design.md).
 
 ## Use
 

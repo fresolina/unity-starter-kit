@@ -2,8 +2,19 @@ name: release-please
 
 # On every push to main, keeps a release pull request up to date: the next version, worked out from
 # the conventional commit messages (feat:, fix:, ...) since the last release, and its changelog.
-# Merging that pull request tags the release and creates the GitHub release; webgl-release.yml then
-# builds and publishes the WebGL game for it.
+# Merging that pull request tags the release and creates the GitHub release; the same run then builds
+# and publishes the demo for the web and adds the play links to the release.
+#
+# Every package in packages/ is released on its own, by the commits that touch its folder; one pull
+# request holds all of them. The site is built when the starter kit is among them, and is named after its
+# version.
+#
+# The build only runs when the repository variable BUILD_WEB_IN_CI is 'true': GameCI has no image for the
+# demo's Unity version yet (Docs/Plans/monorepo.md). Until then scripts/build-web.ps1 builds it locally.
+#
+# The build runs here, on the push to main, rather than on the release pull request's closed event:
+# a pull_request run can only write caches to the pull request's merge ref, which is gone once it is
+# merged, so the Unity Library cache was never saved from a release build.
 
 on:
   push:
@@ -20,9 +31,56 @@ env:
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs['packages/starter-kit--release_created'] }}
+      version: ${{ steps.release.outputs['packages/starter-kit--version'] }}
+      tag: ${{ steps.release.outputs['packages/starter-kit--tag_name'] }}
+      label: ${{ steps.label.outputs.label }}
     steps:
       - uses: googleapis/release-please-action@v5
+        id: release
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           config-file: .release-please-config.json
           manifest-file: .release-please-manifest.json
+
+      - name: Label the release
+        id: label
+        if: steps.release.outputs['packages/starter-kit--release_created'] == 'true'
+        shell: bash
+        env:
+          TAG: ${{ steps.release.outputs['packages/starter-kit--tag_name'] }}
+          COMMITTED_AT: ${{ github.event.head_commit.timestamp }}
+        run: |
+          set -eu
+          echo "label=${TAG}  ${COMMITTED_AT%%T*}" >> "$GITHUB_OUTPUT"
+
+  publish-webgl-pages:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true' && vars.BUILD_WEB_IN_CI == 'true'
+    uses: ./.github/workflows/webgl-pages.yml
+    with:
+      git_ref: ${{ github.sha }}
+      version_name: ${{ needs.release-please.outputs.tag }}
+      version_label: ${{ needs.release-please.outputs.label }}
+      app_version: ${{ needs.release-please.outputs.version }}
+    secrets: inherit
+
+  annotate-release:
+    needs: [release-please, publish-webgl-pages]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add the play links to the GitHub release
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.release-please.outputs.tag }}
+          PAGES_INDEX_URL: ${{ needs.publish-webgl-pages.outputs.pages_index_url }}
+          VERSION_URL: ${{ needs.publish-webgl-pages.outputs.version_url }}
+        run: |
+          set -eu
+          notes_file="$(mktemp)"
+          gh release view "$RELEASE_TAG" --json body --jq .body > "$notes_file"
+          printf '\n\nPlay in the browser:\n- This release: %s\n- All releases: %s\n' "$VERSION_URL" "$PAGES_INDEX_URL" >> "$notes_file"
+          gh release edit "$RELEASE_TAG" --notes-file "$notes_file"

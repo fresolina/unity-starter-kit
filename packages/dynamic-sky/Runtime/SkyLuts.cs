@@ -19,7 +19,7 @@ namespace Acurati.DynamicSky {
 
     /// <summary>
     /// The atmosphere's look-up tables in their atlas, and the cache that decides when each is drawn again
-    /// (docs/design.md, Caching). The transmittance and multiple-scattering tables depend on the air alone, so they are
+    /// (Docs/dynamic-sky/design.md, Caching). The transmittance and multiple-scattering tables depend on the air alone, so they are
     /// drawn once and again only when its <see cref="SkyAtmosphere.Signature"/> changes; a light's sky-view depends on the
     /// air and the light's elevation, so it is drawn again when the elevation has moved by a step (a tenth of a degree
     /// by default), not every frame, and not at all while the light is too far below the horizon to light the sky.

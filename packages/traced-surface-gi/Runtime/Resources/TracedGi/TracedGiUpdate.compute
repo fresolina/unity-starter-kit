@@ -1,6 +1,6 @@
-// Traced surface GI: one frame's light (docs/design.md, Frame). Mirrors TracedGiRuntime.cs.
+// Traced surface GI: one frame's light (Docs/traced-surface-gi/design.md, Frame). Mirrors TracedGiRuntime.cs.
 //
-// Layers (docs/design.md, Layers): layer 0 is emission, layers 1 .. 8 a light each at unit strength, and layers 9 .. 12
+// Layers (Docs/traced-surface-gi/design.md, Layers): layer 0 is emission, layers 1 .. 8 a light each at unit strength, and layers 9 .. 12
 // the sky under the patterns 1, 1 + x, 1 + y and 1 + z (SkyPattern), in white; their multipliers make any sky of it.
 // Per layer, per record, the incoming light is accumulated; per layer, per 25 cm texel, its direct light and the light it
 // sends out. The light texture is the layers' incoming light times their multipliers, summed.
@@ -16,8 +16,8 @@
 //   Compose:  per 25 cm texel, per layer, the light shown: its chain of records from its top down, each faded in as its
 //             own noise falls under the noise ceiling; the light it sends out, for the next frame's rays; and the light
 //             texture's pixel, or for a refined chart's texel only _Shown. Pad copies texels into padding pixels; Refine
-//             blends _Shown into the pixels of refined charts (docs/design.md, Charts that run under a wall). The
-//             flickering lights' layers go to maps of their own, at unit strength (docs/design.md, Flickering lights).
+//             blends _Shown into the pixels of refined charts (Docs/traced-surface-gi/design.md, Charts that run under a wall). The
+//             flickering lights' layers go to maps of their own, at unit strength (Docs/traced-surface-gi/design.md, Flickering lights).
 //   Clear:    zeroes the layers flagged in _ClearLayers, whose light appeared or went away.
 //   Cut:      for the layers in _CutLayers, whose light moved: each record keeps its light, and its history is cut to
 //             CUT_HISTORY averaged rays, so it traces again and new rays soon outweigh the old light.
@@ -65,7 +65,7 @@
 #define BOUNCE_RAYS 2048u
 // A record's children start once it has this many rays: its bounces settled and a first average.
 #define PARENT_READY (BOUNCE_RAYS + 1024u)
-// Rays per record whose hits are kept for the re-gather (docs/design.md, Hit cache).
+// Rays per record whose hits are kept for the re-gather (Docs/traced-surface-gi/design.md, Hit cache).
 #define HIT_CACHE 16u
 // The averaged history a record keeps when its light moves: new rays outweigh the old light within a few frames.
 #define CUT_HISTORY 256u
@@ -91,7 +91,7 @@ uint _TexelCount;
 // Per record: the first and number of its texels in _RecordMembers (a texel's is itself; a coarse record's, its island).
 StructuredBuffer<uint2> _RecordRanges;
 StructuredBuffer<uint> _RecordMembers;
-// Per texel, its cell (docs/design.md, Cells), or NO_RECORD; read only when _TracedGiCellCount is above 0.
+// Per texel, its cell (Docs/traced-surface-gi/design.md, Cells), or NO_RECORD; read only when _TracedGiCellCount is above 0.
 StructuredBuffer<uint> _TexelCell;
 
 // The work lists: per level, _RecordCount slots of records to trace this frame (level * _RecordCount + slot); per level
@@ -100,7 +100,7 @@ RWStructuredBuffer<uint> _Lists;
 StructuredBuffer<uint> _ListsRead;
 RWStructuredBuffer<uint> _ListCounts;
 // Cells (rooms) are scheduled nearest the camera first, and a level of a layer in a cell is shown once it has solved
-// (docs/design.md, A layer is published by its cells). A record's cell slot is CELL_SLOTS - 1 where it has none.
+// (Docs/traced-surface-gi/design.md, A layer is published by its cells). A record's cell slot is CELL_SLOTS - 1 where it has none.
 #define CELL_SLOTS 33
 StructuredBuffer<uint> _RecordCell;
 // Per cell slot, its distance rank from the camera (0 nearest), and how many records it needed last frame, and this one.
@@ -163,7 +163,7 @@ StructuredBuffer<float4> _ShownRead;
 // In a texel's pixel (_TexelPixels): its chart is refined, so Refine writes its pixels.
 #define REFINED_TEXEL 0x8000u
 RWTexture2D<float4> _Light;
-// Flickering lights (docs/design.md, Flickering lights): up to two light layers kept out of _Light and composed at unit
+// Flickering lights (Docs/traced-surface-gi/design.md, Flickering lights): up to two light layers kept out of _Light and composed at unit
 // strength into maps of their own, which the Lit copy adds times their multipliers, so a light whose brightness changes
 // every frame changes a shader value, not the composed light. 0 for a slot with no light.
 #define FLICKER_SLOTS 2
@@ -306,7 +306,7 @@ void Direct(uint3 id : SV_DispatchThreadID) {
             // The cheap tests first: out of range, outside the cone or facing away costs no ray.
             if (light > 0.0) {
                 float3 origin = TracedGiOffsetRayOrigin(p, n);
-                // From the texel's cell first, which ends the ray when the light is in the same room (docs/design.md, Cells).
+                // From the texel's cell first, which ends the ray when the light is in the same room (Docs/traced-surface-gi/design.md, Cells).
                 int lightCell = (int)_Lights[(layer - 1) * 4 + 3].y;
                 if (!TracedGiTraceAnyFromCell(cell, lightCell >= 0 ? (uint)lightCell : NO_RECORD, origin, l, distance - 1e-3)) {
                     sum += light;
@@ -450,14 +450,14 @@ void Trace(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
     float3 direction = CosineDirection(u, n);
 
     TracedGiHit hit;
-    // From the texel's cell first: the room it lies in, then the whole scene beyond its openings (docs/design.md, Cells).
+    // From the texel's cell first: the room it lies in, then the whole scene beyond its openings (Docs/traced-surface-gi/design.md, Cells).
     uint cell = _TracedGiCellCount > 0u ? _TexelCell[texel] : NO_RECORD;
     bool found = TracedGiTraceNearestFromCell(cell, TracedGiOffsetRayOrigin(p, n), direction, 1e4, hit);
     uint target = NO_RECORD;
     if (found && !hit.backFace) {
         target = HitTexel(hit);
         // A texel that lost sample points under geometry can lie across a wall from the hit: take it only if the hit
-        // sees its first sample point (docs/design.md, Why it does not leak).
+        // sees its first sample point (Docs/traced-surface-gi/design.md, Why it does not leak).
         if (target != NO_RECORD && ((_RecordPlace[target] >> 16) & 1u) != 0u) {
             float3 hitPoint = p + direction * hit.t;
             float3 toTexel = _SamplePositions[target * MAX_SAMPLE_POINTS].xyz + _SampleNormals[target * MAX_SAMPLE_POINTS].xyz * 0.02 - hitPoint;
@@ -520,7 +520,7 @@ StructuredBuffer<uint> _TexelCells;
 StructuredBuffer<uint> _RecordNeighbours;
 
 // A record's light at a texel: for a coarse record, its level interpolated bilinearly at the texel's centre between it and
-// the records of the cells beside it on its own side (docs/design.md, Frame step 6), so a coarse level shows as a
+// the records of the cells beside it on its own side (Docs/traced-surface-gi/design.md, Frame step 6), so a coarse level shows as a
 // gradient, not in blocks; a neighbour on the other side of a wall's foot, or not traced yet, is left out and the rest
 // weighed up. Before its bounces settle, only a top record's neighbours count: their light is all there is.
 // One exit, here and in the helpers below: FXC inlines a function with returns inside branches and then warns that its
@@ -572,7 +572,7 @@ uint ShownRecord(uint texel) {
 }
 
 // How much of a record's own estimate to show, by its noise alone: none during its bounces, then more as the standard
-// error of its mean falls, all of it once that is under the noise ceiling (docs/design.md, No visible noise). The error
+// error of its mean falls, all of it once that is under the noise ceiling (Docs/traced-surface-gi/design.md, No visible noise). The error
 // is taken against the brighter of its own light and refLum, the light shown otherwise: a dark texel beside a doorway,
 // whose rays now and then see a bright room, is noisy against its own small light, but far more wrong as its parent's
 // average, which takes in the bright room through the doorway; 2 % of its parent's light is the noise shown.
@@ -591,7 +591,7 @@ float QuietWeight(uint slot, float refLum) {
         // several thousand leaves a record at 10 to 15 % noise after 65,536 rays, a few dozen hits; gated by noise alone it
         // was shown at weight 0 for ever, and the wall that holds it read black. Shown only at the end it appeared all at once,
         // black for the first hundreds of frames; by the share of its rays it fades in as they come
-        // (docs/design.md, A top record that cannot get quiet is shown).
+        // (Docs/traced-surface-gi/design.md, A top record that cannot get quiet is shown).
         if (refLum <= 0.0) {
             weight = max(weight, saturate((float)(n - BOUNCE_RAYS) / (float)(MAX_RAYS - BOUNCE_RAYS)));
         }
@@ -751,7 +751,7 @@ void Compose(uint3 id : SV_DispatchThreadID) {
     }
 }
 
-// A pixel of a refined chart: its texels' composed light, weighed (docs/design.md, Charts that run under a wall).
+// A pixel of a refined chart: its texels' composed light, weighed (Docs/traced-surface-gi/design.md, Charts that run under a wall).
 [numthreads(GROUP_SIZE, 1, 1)]
 void Refine(uint3 id : SV_DispatchThreadID) {
     if (id.x >= _RefinedCount) {
@@ -822,7 +822,7 @@ void Cut(uint3 id : SV_DispatchThreadID) {
         }
         uint slot = layer * _RecordCount + id.x;
         // Only the coarsest _MoveSolveLevels levels are cut and solved again (1 the 2 m records, 4 all): the finer records are not
-        // solved and not shown for as long as the layer is limited (docs/design.md, A moving sun).
+        // solved and not shown for as long as the layer is limited (Docs/traced-surface-gi/design.md, A moving sun).
         bool coarseKept = id.x < _RecordCount && ((_RecordPlace[id.x] >> 6) & 3u) < (uint)LEVELS - _MoveSolveLevels;
         if (id.x < _RecordCount && !coarseKept && _Samples[slot] > BOUNCE_RAYS + CUT_HISTORY) {
             _Samples[slot] = BOUNCE_RAYS + CUT_HISTORY;
@@ -835,7 +835,7 @@ void Cut(uint3 id : SV_DispatchThreadID) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Probes and probe readers (docs/design.md, Frame step 8)
+// Probes and probe readers (Docs/traced-surface-gi/design.md, Frame step 8)
 
 groupshared float4 s_probe[3][GROUP_SIZE];
 
@@ -853,7 +853,7 @@ void ProbeTrace(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
     float3 direction = float3(r * cos(phi), r * sin(phi), z);
 
     TracedGiHit hit;
-    // From the probe's cell first (w; docs/design.md, Cells).
+    // From the probe's cell first (w; Docs/traced-surface-gi/design.md, Cells).
     int probeCell = (int)_ProbePositions[probe].w;
     bool found = TracedGiTraceNearestFromCell(probeCell >= 0 ? (uint)probeCell : NO_RECORD, p, direction, 1e4, hit);
     uint target = found && !hit.backFace ? HitTexel(hit) : NO_RECORD;
@@ -954,7 +954,7 @@ void Readers(uint3 id : SV_DispatchThreadID) {
     }
 }
 
-// The re-gather (docs/design.md, Frame step 5): the cached hits are a random sample of the record's rays, so the mean
+// The re-gather (Docs/traced-surface-gi/design.md, Frame step 5): the cached hits are a random sample of the record's rays, so the mean
 // change in the light they send out is the change in the light it receives, right on average, with the noise of 16
 // rays times the size of the change. Misses and back faces stay as they were.
 [numthreads(GROUP_SIZE, 1, 1)]

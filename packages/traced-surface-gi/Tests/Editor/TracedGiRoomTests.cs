@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Acurati.TracedGi.Tests {
     /// <summary>
-    /// Finding rooms (docs/design.md, Rooms): two rooms side by side on one floor slab, sealed, or joined by a doorway,
+    /// Finding rooms (Docs/traced-surface-gi/design.md, Rooms): two rooms side by side on one floor slab, sealed, or joined by a doorway,
     /// or with a window to the outside. The rooms, the exterior and the openings between them, at the finest voxel.
     /// </summary>
     sealed class TracedGiRoomTests : TracedGiTestScene {

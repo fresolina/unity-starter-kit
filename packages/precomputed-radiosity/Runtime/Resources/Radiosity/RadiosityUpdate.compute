@@ -1,4 +1,4 @@
-// One update of a radiosity volume's light (docs/design.md, Runtime): inject the lights and average each cluster's
+// One update of a radiosity volume's light (Docs/precomputed-radiosity/design.md, Runtime): inject the lights and average each cluster's
 // leaving light, gather every texel's incoming light from the clusters it links to, and fill the light texture's
 // padding. Each pass reads what it only reads through read-only bindings and writes its outputs, so no pass needs
 // atomics or a barrier inside it; `incoming` and `outgoing` swap roles between the first two.

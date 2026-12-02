@@ -1,6 +1,6 @@
 # Dynamic Sky: design
 
-Status: built in `package/` (runtime, shaders, tests) and shown in the demo project's `Assets/RoomsSky` scene. Measured on
+Status: built in `packages/dynamic-sky/` (runtime, shaders, tests) and shown in the demo project's `Assets/Gi/RoomsSky` scene. Measured on
 the dev PC in the Editor (Direct3D 12); not yet on Quest or WebGL. 2026-11-30.
 
 ## Goal

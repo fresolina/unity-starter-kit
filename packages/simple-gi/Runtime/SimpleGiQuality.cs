@@ -5,7 +5,7 @@ using UnityEngine.Serialization;
 namespace Acurati.SimpleGi {
     /// <summary>
     /// What one quality tier spends on GI. These are the only settings that differ between PC and Quest
-    /// (see docs/design.md, rule 4).
+    /// (see Docs/simple-gi/design.md, rule 4).
     /// </summary>
     [Serializable]
     public sealed class SimpleGiQuality {

@@ -1,4 +1,4 @@
-// The sky itself (docs/design.md, Rendering): URP draws it as the skybox, after the opaque objects, so only the pixels
+// The sky itself (Docs/dynamic-sky/design.md, Rendering): URP draws it as the skybox, after the opaque objects, so only the pixels
 // no surface covers are shaded. Everything it reads is global, set once a frame by DynamicSky.cs. Radiance is in nits,
 // times URP's pre-exposure when the pipeline uses it.
 Shader "Acurati/Dynamic Skybox" {

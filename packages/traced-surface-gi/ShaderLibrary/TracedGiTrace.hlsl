@@ -1,21 +1,21 @@
 #ifndef TRACED_SURFACE_GI_TRACE_INCLUDED
 #define TRACED_SURFACE_GI_TRACE_INCLUDED
 
-// Rays against the static triangles, in compute (docs/design.md, Frame step 4). Mirrors GpuBvh.cs: the hierarchy is
+// Rays against the static triangles, in compute (Docs/traced-surface-gi/design.md, Frame step 4). Mirrors GpuBvh.cs: the hierarchy is
 // depth-first, each node two uint4, (min.xyz, skip) and (max.xyz, leaf), floats as bits. A ray walks it without a
 // stack: into a node's first child (the next node) when it hits the node's box, to its skip link (the node after its
 // subtree) when it misses it or has tested a leaf's triangles. Each node is visited at most once, so the loop is bounded
 // by the node count. The nearest hit clips the ray as it goes; the first hit stops at any.
 //
 // No front-to-back order: a stackless walk visits the first child first, whichever is nearer. Ordered traversal, wide
-// nodes and quantised bounds are for later, measured (docs/design.md, Data).
+// nodes and quantised bounds are for later, measured (Docs/traced-surface-gi/design.md, Data).
 
 #define TRACED_GI_NO_TRIANGLE 0xFFFFFFFFu
 
 StructuredBuffer<uint4> _TracedGiBvhNodes;
 // Per triangle, three: its first vertex, its edge to the second, its edge to the third (xyz).
 StructuredBuffer<float4> _TracedGiBvhTriangles;
-// The whole scene's nodes: 0 to this. The cells' hierarchies follow (docs/design.md, Cells), each a range of nodes.
+// The whole scene's nodes: 0 to this. The cells' hierarchies follow (Docs/traced-surface-gi/design.md, Cells), each a range of nodes.
 uint _TracedGiBvhNodeCount;
 // Per cell, its first node and the node after its last; none when the volume is not split into rooms.
 StructuredBuffer<uint2> _TracedGiCellNodes;
@@ -116,7 +116,7 @@ bool TracedGiTraceNearest(float3 origin, float3 direction, float tMax, out Trace
     return TracedGiTraceNearestIn(0u, _TracedGiBvhNodeCount, origin, direction, tMax, hit);
 }
 
-// The nearest triangle for a ray from a surface in a cell (docs/design.md, Cells): first among the triangles bordering
+// The nearest triangle for a ray from a surface in a cell (Docs/traced-surface-gi/design.md, Cells): first among the triangles bordering
 // that cell's room; a ray that hits none there has left the room through an opening, and goes on into the whole scene,
 // where its first hit is whatever lies beyond the opening. A cell past _TracedGiCellCount (none) traces the whole scene.
 bool TracedGiTraceNearestFromCell(uint cell, float3 origin, float3 direction, float tMax, out TracedGiHit hit) {
@@ -163,7 +163,7 @@ bool TracedGiTraceAny(float3 origin, float3 direction, float tMax) {
     return TracedGiTraceAnyIn(0u, _TracedGiBvhNodeCount, origin, direction, tMax);
 }
 
-// A shadow ray from a surface in a cell towards a light in lightCell (docs/design.md, Cells): the triangles bordering the
+// A shadow ray from a surface in a cell towards a light in lightCell (Docs/traced-surface-gi/design.md, Cells): the triangles bordering the
 // surface's room first, any of which shades it; missing them all, it is lit when the light is in that room too, and else
 // has left through an opening and goes on into the whole scene. A cell past _TracedGiCellCount (none) traces the whole
 // scene.

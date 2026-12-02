@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 
 namespace Acurati.TracedGi.Tests {
     /// <summary>
-    /// The build's texel layout (docs/design.md, Data, Load and Atlas): chart grids at 25 cm, levels that stop at a
+    /// The build's texel layout (Docs/traced-surface-gi/design.md, Data, Load and Atlas): chart grids at 25 cm, levels that stop at a
     /// chart's top, small charts sharing tiles without overlapping, islands that never span a wall standing on a floor,
     /// and an atlas that keeps charts apart however close they are in a mesh's own UV1. Built from Unity's cube, whose
     /// UV1 has a chart per face.

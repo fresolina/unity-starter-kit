@@ -9,7 +9,7 @@ using Debug = UnityEngine.Debug;
 
 namespace Acurati.TracedGi.Tests {
     /// <summary>
-    /// What cells save (docs/design.md, Cells): a house of 4 x 3 rooms with doorways, each holding 25 high-poly spheres as
+    /// What cells save (Docs/traced-surface-gi/design.md, Cells): a house of 4 x 3 rooms with doorways, each holding 25 high-poly spheres as
     /// occluders, about 230,000 triangles, lit by three lamps; built without cells and with, and the two converged frame
     /// by frame in turn (this machine's GPU timings drift, so the two must share the session), then the frame a lamp moves
     /// timed in turn. Explicit: run with --include-explicit true.

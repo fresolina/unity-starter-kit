@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Acurati.TracedGi {
     /// <summary>
-    /// What a volume's build derives from its static geometry alone (docs/design.md, Load): the charts and their texel
+    /// What a volume's build derives from its static geometry alone (Docs/traced-surface-gi/design.md, Load): the charts and their texel
     /// grids at four levels, the tiles they are laid out in, the islands of the coarse levels, the 25 cm texels' sample
     /// points, the atlas of the light texture and each receiver's UV1 in it. Nothing about any light. Written by the
     /// Editor into a <c>.tracedgi.bytes</c> asset: a header, then the arrays in the order of the fields below,
@@ -48,7 +48,7 @@ namespace Acurati.TracedGi {
             public int AtlasY;
             /// <summary>
             /// Pixels per texel along x and y: 1, or 2, 4 or 8 along an axis on which the chart runs under a wall
-            /// (docs/design.md, Charts that run under a wall).
+            /// (Docs/traced-surface-gi/design.md, Charts that run under a wall).
             /// </summary>
             public int ScaleX;
             public int ScaleY;
@@ -124,7 +124,7 @@ namespace Acurati.TracedGi {
         public Vector2[] TriangleGrid = Array.Empty<Vector2>();
 
         /// <summary>
-        /// The probes (docs/design.md, Frame step 8): a grid from ProbeOrigin, ProbeSpacing apart, ProbeDims points along
+        /// The probes (Docs/traced-surface-gi/design.md, Frame step 8): a grid from ProbeOrigin, ProbeSpacing apart, ProbeDims points along
         /// x, y and z. Per grid point, x fastest, its probe, or <see cref="NoRecord"/> where the point lies inside geometry.
         /// </summary>
         public Vector3 ProbeOrigin;
@@ -138,7 +138,7 @@ namespace Acurati.TracedGi {
         public uint[] Padding = Array.Empty<uint>();
 
         /// <summary>
-        /// The pixels of refined charts, gutters included (docs/design.md, Charts that run under a wall), <see cref="RefinedStride"/>
+        /// The pixels of refined charts, gutters included (Docs/traced-surface-gi/design.md, Charts that run under a wall), <see cref="RefinedStride"/>
         /// words each: the pixel (x | y &lt;&lt; 16); four texels, or <see cref="NoRecord"/>; and their weights, a byte each
         /// (the first in the low byte), summing to 255. Its light is the texels' composed light so weighed.
         /// </summary>
@@ -146,7 +146,7 @@ namespace Acurati.TracedGi {
         public const int RefinedStride = 6;
 
         /// <summary>
-        /// Contact occlusion (docs/design.md, Contact occlusion): AoSide x AoSide values per 25 cm texel, finer than the
+        /// Contact occlusion (Docs/traced-surface-gi/design.md, Contact occlusion): AoSide x AoSide values per 25 cm texel, finer than the
         /// texels, of how open each point is to its surroundings within a texel's size. Stored only for the texels where
         /// some value is under <see cref="AoOpen"/>: their indices, and per texel AoSide * AoSide bytes, row by row (x along
         /// the light texture's x), 255 for open.
@@ -163,14 +163,14 @@ namespace Acurati.TracedGi {
         public byte[] AoPixelBlocks = Array.Empty<byte>();
 
         /// <summary>
-        /// What the build was made from (docs/design.md, Load): per input, a name (the volume's settings, or a renderer's
+        /// What the build was made from (Docs/traced-surface-gi/design.md, Load): per input, a name (the volume's settings, or a renderer's
         /// placement, mesh or materials) and a hash of it, so the Editor can say what changed since.
         /// </summary>
         public string[] InputNames = Array.Empty<string>();
         public ulong[] InputHashes = Array.Empty<ulong>();
 
         /// <summary>
-        /// Cells (docs/design.md, Cells): the rooms of the volume, each with a hierarchy of only the triangles bordering its
+        /// Cells (Docs/traced-surface-gi/design.md, Cells): the rooms of the volume, each with a hierarchy of only the triangles bordering its
         /// space, after the whole scene's in <see cref="BvhNodes"/> and <see cref="BvhTriangles"/> (its triangles copied,
         /// with their entries in <see cref="TriangleChart"/> and <see cref="TriangleGrid"/>). A ray traces its texel's cell
         /// first, and the whole scene when it leaves the cell. Empty when the volume is not split into rooms.
@@ -187,7 +187,7 @@ namespace Acurati.TracedGi {
         /// <summary>The whole scene's triangles: 0 to this in <see cref="BvhTriangles"/> (three each); 0 for all of them.</summary>
         public int SceneTriangleCount;
         /// <summary>
-        /// The cells at a coarse grid's points (docs/design.md, Cells), to find a light's cell at runtime: per point, x fastest,
+        /// The cells at a coarse grid's points (Docs/traced-surface-gi/design.md, Cells), to find a light's cell at runtime: per point, x fastest,
         /// the cell whose room holds all the empty space around it, or <see cref="NoCell"/> where that is not certain (beside
         /// a wall, in a doorway, in no room), so that a light there traces the whole scene.
         /// </summary>

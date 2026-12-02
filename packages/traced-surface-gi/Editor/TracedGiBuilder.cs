@@ -17,7 +17,7 @@ using Object = UnityEngine.Object;
 
 namespace Acurati.TracedGi.Editor {
     /// <summary>
-    /// Builds a <see cref="TracedGiVolume"/> (docs/design.md, Load and Atlas): everything the static geometry alone
+    /// Builds a <see cref="TracedGiVolume"/> (Docs/traced-surface-gi/design.md, Load and Atlas): everything the static geometry alone
     /// decides. Each receiver's UV1 charts get a texel grid at 25 cm and the levels above it, laid out in tiles of 8 x 8
     /// texels, small charts sharing tiles; each 25 cm texel gets up to four sample points, minus those buried in
     /// geometry; the coarse texels are split into islands where something stands on their surface; and every chart gets
@@ -245,7 +245,7 @@ namespace Acurati.TracedGi.Editor {
         /// <summary>
         /// The renderers a build takes that are marked Batching Static. Static batching draws them as one combined mesh,
         /// which drops each receiver's UV1 stream into the light texture, and swaps their meshes and placements for the
-        /// combined mesh's, so the build would look out of date in play mode (docs/design.md, Atlas).
+        /// combined mesh's, so the build would look out of date in play mode (Docs/traced-surface-gi/design.md, Atlas).
         /// </summary>
         internal static List<MeshRenderer> StaticallyBatched(TracedGiVolume volume) =>
             StaticRenderers(volume).Where(r => GameObjectUtility.AnyStaticEditorFlagsSet(r.gameObject, StaticEditorFlags.BatchingStatic)).ToList();
@@ -598,7 +598,7 @@ namespace Acurati.TracedGi.Editor {
 
         /// <summary>
         /// Why a volume's built data no longer matches its scene, one reason each, or none: the volume's settings changed,
-        /// a renderer moved or its mesh or materials changed, one added or taken out (docs/design.md, Load).
+        /// a renderer moved or its mesh or materials changed, one added or taken out (Docs/traced-surface-gi/design.md, Load).
         /// </summary>
         internal static List<string> StaleReasons(TracedGiData data, List<(string name, ulong hash)> now) {
             var reasons = new List<string>();
@@ -979,7 +979,7 @@ namespace Acurati.TracedGi.Editor {
         }
 
         /// <summary>
-        /// Contact occlusion being traced (docs/design.md, Contact occlusion): on the GPU against the built hierarchy, rays
+        /// Contact occlusion being traced (Docs/traced-surface-gi/design.md, Contact occlusion): on the GPU against the built hierarchy, rays
         /// as long as a texel, from each valid texel's subsamples, in slices (<see cref="StepOcclusion"/>) on the main thread.
         /// </summary>
         internal sealed class Occlusion : IDisposable {
@@ -1530,7 +1530,7 @@ namespace Acurati.TracedGi.Editor {
 
         // The atlas of the light texture: each chart's 25 cm grid in a rect of its own with a gutter of Gutter pixels,
         // packed in shelves, tallest first. Charts closer than a texel in a mesh's own UV1 (a wall's two faces) then
-        // never share pixels, so bilinear filtering never blends their light (docs/design.md, Atlas).
+        // never share pixels, so bilinear filtering never blends their light (Docs/traced-surface-gi/design.md, Atlas).
         static Vector2Int PackAtlas(List<Chart> charts) {
             long area = 0;
             int widest = 1;
@@ -1561,7 +1561,7 @@ namespace Acurati.TracedGi.Editor {
             return new Vector2Int(width, height);
         }
 
-        /// <summary>The scales a refined chart's axis takes, finest last (docs/design.md, Charts that run under a wall).</summary>
+        /// <summary>The scales a refined chart's axis takes, finest last (Docs/traced-surface-gi/design.md, Charts that run under a wall).</summary>
         static readonly int[] s_scales = { 2, 4, 8 };
 
         // Each chart's pixels per texel along x and y. A chart in which two valid texels side by side lie on different
@@ -1688,7 +1688,7 @@ namespace Acurati.TracedGi.Editor {
             public readonly float[] Weights = new float[4];
         }
 
-        // The pixels of the refined charts, gutters included (docs/design.md, Charts that run under a wall). A pixel whose
+        // The pixels of the refined charts, gutters included (Docs/traced-surface-gi/design.md, Charts that run under a wall). A pixel whose
         // point is open belongs to the texel there if it sees that texel just above the surface, else to the nearest
         // neighbouring texel it sees: a texel straddling a wall keeps one side, and the pixels on its other side belong
         // to the texel beside them. Its light is the texels around its centre interpolated bilinearly, as the shader's
@@ -1959,7 +1959,7 @@ namespace Acurati.TracedGi.Editor {
                 Vector2.Scale(uv1[owner.c] - c.UvMin, c.Density));
         }
 
-        // Drops the texels that face only cavities (docs/design.md, Cells): space nothing visible looks into, such as the
+        // Drops the texels that face only cavities (Docs/traced-surface-gi/design.md, Cells): space nothing visible looks into, such as the
         // inside of a hollow shell or the underside of terrain. A texel's sample points look a little way along their
         // normals; one that sees a cavity and never a room or the exterior is dropped as a buried texel is: no record, no
         // rays, its pixels copying a neighbour's. One whose points see only solid keeps what it had. Returns the count.
@@ -1995,7 +1995,7 @@ namespace Acurati.TracedGi.Editor {
             return dropped;
         }
 
-        // Cells (docs/design.md, Cells): the rooms the room finder sees in the build's own triangles, each a cell with a
+        // Cells (Docs/traced-surface-gi/design.md, Cells): the rooms the room finder sees in the build's own triangles, each a cell with a
         // hierarchy of only the triangles bordering its space, appended after the whole scene's; and per texel, the cell
         // its sample points look into. A ray traces its texel's cell first and the whole scene when it misses there,
         // having left the room through an opening. Only rooms are cells (not the exterior, nor cavities); none, or more than
@@ -2506,7 +2506,7 @@ namespace Acurati.TracedGi.Editor {
 
         // A material's albedo: its base colour times its base map's mean colour, linear, clamped below 1 so light bouncing
         // back and forth fades out. One colour per material: a texel takes the texture's mean, not the texels it covers,
-        // which the Meta pass would give (docs/design.md, Load). The base colour alone was not enough: The Cabin's
+        // which the Meta pass would give (Docs/traced-surface-gi/design.md, Load). The base colour alone was not enough: The Cabin's
         // materials are white with dark textures (logs, floorboards, books), and bounced as near-white surfaces, at 0.95
         // a bounce instead of a fifth or less, which lit the room several times brighter than it renders.
         internal static Color Albedo(Material material) {

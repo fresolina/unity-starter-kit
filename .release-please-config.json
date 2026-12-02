@@ -1,21 +1,47 @@
 {
     "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+    "release-type": "simple",
+    "include-v-in-tag": false,
+    "bump-minor-pre-major": true,
+    "bump-patch-for-minor-pre-major": false,
+    "changelog-path": "CHANGELOG.md",
+    "changelog-sections": [
+        {
+            "type": "feat",
+            "section": "Features"
+        },
+        {
+            "type": "fix",
+            "section": "Bug Fixes"
+        },
+        {
+            "type": "change",
+            "section": "Changed"
+        }
+    ],
+    "extra-files": [
+        {
+            "type": "json",
+            "path": "package.json",
+            "jsonpath": "$.version"
+        }
+    ],
     "packages": {
         "packages/starter-kit": {
-            "release-type": "simple",
             "component": "starter-kit",
-            "include-component-in-tag": false,
-            "include-v-in-tag": false,
-            "bump-minor-pre-major": true,
-            "bump-patch-for-minor-pre-major": false,
-            "changelog-path": "CHANGELOG.md",
-            "extra-files": [
-                {
-                    "type": "json",
-                    "path": "package.json",
-                    "jsonpath": "$.version"
-                }
-            ]
+            "include-component-in-tag": false
+        },
+        "packages/dynamic-sky": {
+            "component": "dynamic-sky"
+        },
+        "packages/precomputed-radiosity": {
+            "component": "precomputed-radiosity"
+        },
+        "packages/simple-gi": {
+            "component": "simple-gi"
+        },
+        "packages/traced-surface-gi": {
+            "component": "traced-surface-gi"
         }
     }
 }

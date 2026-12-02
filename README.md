@@ -1,21 +1,28 @@
 # Unity Starter Kit
 
-A Unity Package Manager package, `com.acurati.starter-kit`, plus the Unity project that
-demos it.
+Unity Package Manager packages for games, each installed on its own, and one Unity project that demos and tests
+them all on desktop, VR and the web.
 
-- `packages/starter-kit/` — the package itself. See
-  [packages/starter-kit/README.md](packages/starter-kit/README.md).
-- `project-demo/` — the Unity project that consumes the package, based on
+| Package | What it is |
+| --- | --- |
+| [`com.acurati.starter-kit`](packages/starter-kit/README.md) | A player for desktop, VR and point and click, settings with a generated menu, interaction, dialogue, saved games and networking |
+| [`com.acurati.simple-gi`](packages/simple-gi/README.md) | Dynamic global illumination traced against one box per mesh, without baking |
+| [`com.acurati.precomputed-radiosity`](packages/precomputed-radiosity/README.md) | Global illumination for static interiors with dynamic lights, from a bake of how surfaces see each other |
+| [`com.acurati.traced-surface-gi`](packages/traced-surface-gi/README.md) | Global illumination for static scenes with dynamic lights, traced against the triangles at runtime |
+| [`com.acurati.dynamic-sky`](packages/dynamic-sky/README.md) | A day and night sky with clouds, sun, moon and stars that lights the scene |
+
+No package needs another. The three GI packages are alternatives: use one at a time.
+
+- `packages/` — the packages.
+- `project-demo/` — the Unity project that consumes them, based on
   [unity-template-empty](https://github.com/fresolina/unity-template-empty). Open this one in
-  Unity; the package is referenced with `file:../../packages/starter-kit`, so edits to the package show up in
+  Unity; the packages are referenced with `file:` paths, so edits to a package show up in
   the open Editor straight away.
-- `server/` — the Rust game server for the network demo, and the client netcode the package loads
+- `server/` — the Rust game server for the network demo, and the client netcode the starter kit loads
   as a native plugin. See [server/README.md](server/README.md).
-- `scripts/` — one-off developer setup.
-- `Docs/` — the [implementation plan](Docs/PLAN.md), the [level designer guide](Docs/GUIDE.md)
-  and the [scripting guide](Docs/SCRIPTING.md).
-
-Unity 6000.6 (Unity 6.6), URP.
+- `scripts/` — developer setup and measuring scripts.
+- `Docs/` — the [implementation plan](Docs/PLAN.md), the starter kit's [level designer guide](Docs/GUIDE.md)
+  and [scripting guide](Docs/SCRIPTING.md), and a design document for each GI package and the sky.
 
 ## Getting started
 
@@ -44,13 +51,13 @@ once or use **Edit > Preferences > External Tools > Regenerate project files**.
 
 ## Development
 
-Two assemblies: `Acurati.StarterKit` (`packages/starter-kit/Runtime/`, all platforms) and
-`Acurati.StarterKit.Editor` (`packages/starter-kit/Editor/`, Editor only). Editor-only code goes in the Editor
+Each package has a runtime assembly (`Runtime/`, all platforms) and, where it needs one, an editor assembly
+(`Editor/`, Editor only). Editor-only code goes in the Editor
 assembly, not behind `#if UNITY_EDITOR` in `Runtime/`, which drags editor types into player builds'
 dependency graph.
 
-EditMode tests are in `packages/starter-kit/Tests/Editor/`; the demo lists the package under `testables`, so
-the Test Runner shows them. Settings tests swap in a `MemorySettingsStore` and never touch
+EditMode tests are in each package's `Tests/Editor/`; the demo lists the packages under `testables`, so
+the Test Runner shows them. The starter kit's settings tests swap in a `MemorySettingsStore` and never touch
 PlayerPrefs. A component attached in a test must come from a runtime assembly — Unity refuses to
 attach a MonoBehaviour defined in an Editor assembly — so the interaction tests use the kit's
 `Grab`.
@@ -58,21 +65,23 @@ attach a MonoBehaviour defined in an Editor assembly — so the interaction test
 ## Releases
 
 `main` is released by [release-please](https://github.com/googleapis/release-please). Every push to
-`main` refreshes a release pull request holding the next version — derived from the conventional
-commit messages (`feat:`, `fix:`, ...) since the last release — and its changelog entry. Merging
-that pull request:
+`main` refreshes a release pull request holding the next version of every package that changed — derived from
+the conventional commit messages (`feat:`, `fix:`, ...) that touched its folder since its last release — and its
+changelog entry. Merging that pull request:
 
-1. tags the release `<version>` and creates the GitHub release;
-2. bumps `version` in `packages/starter-kit/package.json` and writes
-   [its changelog](packages/starter-kit/CHANGELOG.md);
-3. builds the demo for WebGL and publishes it to the preview site, under `versions/<version>/` and
-   `latest/`;
-4. adds the play links to the GitHub release.
+1. tags the releases and creates the GitHub releases: the starter kit's tag is its bare version (`1.2.0`), the others'
+   have the package's name in front (`dynamic-sky-0.1.0`);
+2. bumps `version` in each package's `package.json` and writes its `CHANGELOG.md`;
+3. when the starter kit is among them, builds the demo for the web and publishes it to the preview site, under
+   `versions/<version>/` and `latest/`, with the release notes on the index page, and adds the play links to the GitHub
+   release. This step is off until the repository variable `BUILD_WEB_IN_CI` is `true`, as there is no build image for
+   the demo's Unity version yet.
 
 Consumers pin a release by tag:
 
 ```json
-"com.acurati.starter-kit": "https://github.com/fresolina/unity-starter-kit.git?path=/packages/starter-kit#1.2.0"
+"com.acurati.starter-kit": "https://github.com/fresolina/unity-starter-kit.git?path=/packages/starter-kit#1.2.0",
+"com.acurati.dynamic-sky": "https://github.com/fresolina/unity-starter-kit.git?path=/packages/dynamic-sky#dynamic-sky-0.1.0"
 ```
 
 ### CI setup
@@ -85,6 +94,7 @@ under **Settings > Secrets and variables > Actions**:
 | `UNITY_LICENSE`, `UNITY_EMAIL`, `UNITY_PASSWORD` | secrets | Unity build licence |
 | `PAGES_DEPLOY_KEY` | secret | SSH deploy key with write access on the site repository |
 | `PAGES_REPOSITORY` | variable | `owner/repo` of the site repository; defaults to `<owner>/<repo>-Preview` |
+| `BUILD_WEB_IN_CI` | variable | `true` to build and publish the web demo on a release |
 | `SITE_TITLE` | variable | Name on the index page; defaults to the repository name with dashes as spaces |
 
 `webgl-pages.yml` can also be run by hand from the Actions tab to publish an unreleased build. It

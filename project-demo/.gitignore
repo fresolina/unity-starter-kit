@@ -124,5 +124,8 @@ InitTestScene*.unity*
 /[Aa]ssets/Samples*
 /[Aa]ssets/_Samples*
 
+# Images rendered by Simple GI's visual checks (Visual Check Set > Render)
+/[Vv]isual[Cc]hecks/
+
 # Unity's Visual Studio package regenerates this; the workspace config is the repo-root .vscode/.
 /.vscode/
