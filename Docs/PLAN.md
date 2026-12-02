@@ -239,3 +239,6 @@ sample; the build scene list is Bootstrap, then the sample.
    voice; then the later items in [Plans/dialogue.md](Plans/dialogue.md).
 6. Networking: a real network and the target host; then the plugin for more client platforms and
    the kit's own player rig on a networked body. See [Plans/networking.md](Plans/networking.md).
+7. One repository: bring the GI and sky packages here, with one demo project on Unity 6.7 for desktop,
+   Quest and WebGPU, in the phases of [Plans/monorepo.md](Plans/monorepo.md). It also settles step 2:
+   the packages being moved in need 6000.7.
