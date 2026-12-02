@@ -246,4 +246,6 @@ web, `?scene=Rooms`. The build scene list is Bootstrap, then the catalogue's sce
    voice; then the later items in [Plans/dialogue.md](Plans/dialogue.md).
 6. Networking: a real network and the target host; then the plugin for more client platforms and
    the kit's own player rig on a networked body. See [Plans/networking.md](Plans/networking.md).
-7. The shared demo on a Quest, and publishing its web build: see what is left in [Plans/monorepo.md](Plans/monorepo.md).
+7. Traced Surface GI on WebGPU, and what else is left of the move to one repository: [Plans/monorepo.md](Plans/monorepo.md).
+8. Much later, once Unity 6.7.0 is released: building and publishing the web demo in CI, also in
+   [Plans/monorepo.md](Plans/monorepo.md).

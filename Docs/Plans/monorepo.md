@@ -1,20 +1,23 @@
 # One repository for all packages
 
-Status: carried out on 2026-12-02 on local branches, one per phase, each on top of the last: `monorepo-1-layout` to
-`monorepo-7-finish`. Not pushed. The Cabin's side is on its branches `rename-to-acurati`, `fix-mobile-default-renderer`,
-`monorepo` and `utils-module`, also stacked.
+Status: carried out on 2026-12-02 and merged into `main`, after the starter kit's release 1.1.0. The Cabin's side is merged into its
+branch `feature/gi-playgrounds`.
 
 **Left to do:**
 
-- Merge the starter kit's open release pull request (1.1.0) *before* phase 1. Afterwards release-please counts commits by
-  the new folder, and everything since 1.0.0 would be missing from the changelog.
-- Merge phase 2 with a merge commit, not a squash.
 - Try the demo with the headset on: walking, the controllers and the menu. The smoke test ran all eight scenes on a Quest 3 without
   errors (README, Verified), but only looked at them from one place.
-- Simple GI is too slow for the Quest: see its design document.
+- Traced Surface GI on WebGPU (below). The sky can then be checked on the web too.
+- Simple GI is too slow for the Quest: see its design document. Not a priority.
 - Archive `simple-gi`, with a pointer here.
-- Publishing the web build: CI has no image for Unity 6.7, and there is no `PAGES_DEPLOY_KEY`. The build is 95 MB, its data file 86 MB;
-  GitHub refuses files over 100 MB.
+
+**Much later: CI, once Unity 6.7.0 is released.** Nothing to do before that; `scripts/build-web.ps1` builds the web version meanwhile.
+
+- Check whether GameCI has an image for 6000.7.0f1 (`unityci/editor` on Docker Hub), or whether `unity/editor-base` works without a
+  floating licence server by then (CI cannot build 6.7 yet, below).
+- Move the demo and the packages to the release version.
+- Add the `PAGES_DEPLOY_KEY` secret and set the repository variable `BUILD_WEB_IN_CI` to `true`.
+- Make the web build smaller: its data file is 86 MB, and GitHub refuses files over 100 MB. Sponza is most of it.
 
 **What turned out differently from the plan below:**
 
