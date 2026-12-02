@@ -221,8 +221,12 @@ graph and the determinism hash, and has a field to connect elsewhere. In a brows
 server and its certificate hash can be given in the page address (`?server=…&cert=…`). It is not
 in the build scene list.
 
-The demo's `Assets/Scenes/Bootstrap.unity` holds only an `AdditiveSceneLoader` that loads the
-sample; the build scene list is Bootstrap, then the sample.
+The demo's `Assets/Scenes/Bootstrap.unity` holds only a `DemoSceneSelector` (`Assets/Demo`), which loads one of the scenes in
+`Demo Catalog.asset` next to it and switches between them from a Scenes tab in the settings menu. Scenes of the GI packages and the sky
+have no player: they get the kit's, without saving (`Demo Player.prefab`), where their camera stands, and mesh colliders as they are built
+or played, so the packages' samples need neither. Each scene says which quality level it is lit for and how many storage buffers it needs;
+the menu leaves out what the device cannot run and its tooltip says why. A scene can be asked for with `-demoScene "Rooms"` or, on the
+web, `?scene=Rooms`. The build scene list is Bootstrap, then the catalogue's scenes.
 
 ## Next steps
 

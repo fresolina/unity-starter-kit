@@ -61,6 +61,12 @@ state and measured costs. Update it with any change to the design or a new measu
 not committed. Edit sample scripts/UI/scenes through the **package** path
 (`packages/<package>/Samples~/...`), not the demo copy.
 
+**The demo's scenes** are listed in `project-demo/Assets/Demo/Demo Catalog.asset`: name, scene, who plays it, which quality level it is
+lit for, and what it needs of the device. A new demo scene is an entry there, then **Demo > Write Build Scene List**. Opening a listed
+scene in the Editor switches to its quality level ("PC" for the starter kit's scenes, "GI PC" for the GI packages'), so the Scene view
+shows the right look; never change a pipeline asset's default renderer for that. Closing the Editor puts the level back, so don't commit
+a changed `m_CurrentQuality`.
+
 ## Namespaces & style
 
 - Use the package's namespace from the table for runtime code, and the same with `.Editor` for editor code.

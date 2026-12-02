@@ -2214,7 +2214,7 @@ MonoBehaviour:
     ConvergedPasses: 64
   _debugView: 0
   _debugExposure: 1
-  _boxOutlines: 1
+  _boxOutlines: 0
 --- !u!4 &1287583113
 Transform:
   m_ObjectHideFlags: 0
