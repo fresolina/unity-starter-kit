@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.1.0](https://github.com/fresolina/unity-starter-kit/compare/1.0.0...1.1.0) (2026-12-02)
+
+
+### Features
+
+* Anime shader ([#18](https://github.com/fresolina/unity-starter-kit/issues/18)) ([59d65da](https://github.com/fresolina/unity-starter-kit/commit/59d65da5078492c78cf31815666152d8289e2bab))
+* Deterministic network system supporting WebTransport ([#20](https://github.com/fresolina/unity-starter-kit/issues/20)) ([b40c7b8](https://github.com/fresolina/unity-starter-kit/commit/b40c7b8cc548793b895e6bcd5dddf31e76285101))
+* Dialogue system and localization ([#13](https://github.com/fresolina/unity-starter-kit/issues/13)) ([c260081](https://github.com/fresolina/unity-starter-kit/commit/c260081d1915be39dc819e4e16d807d6a593f178))
+* Escape exits a dialogue ([#17](https://github.com/fresolina/unity-starter-kit/issues/17)) ([f23ed87](https://github.com/fresolina/unity-starter-kit/commit/f23ed8732f9ae0e65c2d421436a260ed5cab9303))
+* HUD marks the action a left click runs with a mouse icon ([#19](https://github.com/fresolina/unity-starter-kit/issues/19)) ([f91375c](https://github.com/fresolina/unity-starter-kit/commit/f91375c3371c627d1a80c6bf3a11fb6a0f4f1745))
+
 ## 1.0.0 (2026-10-08)
 
 
