@@ -3496,9 +3496,14 @@ MonoBehaviour:
   _ambientOcclusion: 1
   _occlusionStrength: 1
   _occlusionOnDirect: 0.5
+  _reflectionsFollowLight: 1
+  _flickerMaps: 1
   _raysPerTexel: 4096
   _bakeRaysPerTexel: 16384
   _waitForParents: 1
+  _deferSunMoves: 1
+  _moveSolveLevels: 4
+  _deferUntilQuiet: 0
   _resolveInEditor: 1
   _view: 0
   _level: 0
