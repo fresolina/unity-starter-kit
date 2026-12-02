@@ -63,9 +63,13 @@ Shader "Acurati Starter Kit/Anime"
             #pragma multi_compile_fog
             // Global switch for comparing against the default look: URP Lit's own PBR lighting, no outline.
             #pragma multi_compile_fragment _ ANIME_SHADING_OFF
+            // URP's pre-exposure (Use Exposure in the Graphics settings): every shader multiplies its own
+            // light by the exposure, and URP applies none afterwards.
+            #pragma multi_compile_fragment _ _EXPOSURE
             #pragma multi_compile_instancing
 
             #include "AnimeInput.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareExposureTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             struct Attributes
@@ -125,8 +129,9 @@ Shader "Acurati Starter Kit/Anime"
 
                 // Light colour includes the intensity. Capped at full brightness, keeping its hue,
                 // so close to a lamp a surface shows its base colour instead of washing out to
-                // white; further away it falls off as usual.
-                half3 radiance = light.color * light.distanceAttenuation;
+                // white; further away it falls off as usual. Full brightness is the screen's, so the
+                // light is exposed first; in float, as a light in physical units overflows a half.
+                float3 radiance = light.color * (light.distanceAttenuation * GetPreExposureMultiplier());
                 radiance /= max(1.0h, max(radiance.r, max(radiance.g, radiance.b)));
 
                 return (albedo * shade + _HighlightColor.rgb * highlight) * radiance;
@@ -174,7 +179,7 @@ Shader "Acurati Starter Kit/Anime"
                 // light rather than added to it: a surface in full light shows its base colour, as
                 // cel shading should, instead of base plus ambient (which blows bright walls out
                 // to white under a strong indoor ambient).
-                half3 ambient = albedo.rgb * SampleSH(half3(0, 0, 0)) * _ShadeColor.rgb;
+                half3 ambient = albedo.rgb * _ShadeColor.rgb * (SampleSH(half3(0, 0, 0)) * GetPreExposureMultiplier());
 
                 // Each surface takes its strongest light rather than the sum, so where two lamps
                 // reach, it still shows its base colour and not a washed-out white.

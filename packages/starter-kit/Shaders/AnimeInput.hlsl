@@ -2,7 +2,12 @@
 #define ANIME_INPUT_INCLUDED
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SurfaceInput.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SurfaceData.hlsl"
+// For UseNormalMap, which URP's DepthNormals pass asks; there is no normal map here, so it answers no.
+#include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/NormalMap.hlsl"
+
+TEXTURE2D(_BaseMap);
+SAMPLER(sampler_BaseMap);
 
 // One CBUFFER for every pass keeps the material SRP Batcher compatible. _BaseMap_ST, _BaseColor
 // and _Cutoff are the names URP's own ShadowCaster / DepthOnly / DepthNormals passes read.
