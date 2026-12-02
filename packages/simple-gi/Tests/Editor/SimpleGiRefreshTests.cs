@@ -74,6 +74,32 @@ namespace Acurati.SimpleGi.Tests {
         }
 
         [Test]
+        public void WhereTheGpuCannotBeWaitedForTheLightStartsOverOnceTheCoverageArrives() {
+            Dictionary<Vector3, Vector4[]> before = LightByBox();
+            BoxCoverage.ForceLater = true;
+            try {
+                Cube(new Vector3(2f, 0.5f, 0f), Vector3.one);
+                _system.Refresh();
+                Assert.That(_system.Cache, Is.Null, "no light until the coverage has been read");
+                // A second change before the first one's coverage arrives: only the last counts.
+                Cube(new Vector3(-2f, 0.5f, 0f), Vector3.one);
+                _system.Refresh();
+                AsyncGPUReadback.WaitAllRequests();
+            } finally {
+                BoxCoverage.ForceLater = false;
+            }
+
+            Assert.That(_system.BoxCount, Is.EqualTo(4));
+            Assert.That(_system.Cache, Is.Not.Null);
+            _system.Settle();
+            Dictionary<Vector3, Vector4[]> after = LightByBox();
+            Assert.That(after.Keys, Is.SupersetOf(before.Keys));
+            foreach (KeyValuePair<Vector3, Vector4[]> box in after) {
+                Assert.That(box.Value[0].x, Is.GreaterThan(0.1f), $"the box at {box.Key} has light");
+            }
+        }
+
+        [Test]
         public void ARemovedObjectLosesItsBoxAndTheOthersKeepTheirLight() {
             GameObject removed = Cube(new Vector3(-2f, 0.5f, 0f), Vector3.one);
             _system.Refresh();

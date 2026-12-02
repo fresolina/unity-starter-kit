@@ -68,6 +68,9 @@ namespace Acurati.SimpleGi {
         int _cursor;
         uint _frame;
 
+        /// <summary>The most storage buffers one of the compute passes uses (the trace). WebGPU guarantees only 8.</summary>
+        public const int StorageBuffers = 11;
+
         /// <summary>A cache with one texel per face.</summary>
         public FaceCache(ComputeShader compute, int boxCount) : this(compute, OneTexelPerFace(boxCount)) { }
 

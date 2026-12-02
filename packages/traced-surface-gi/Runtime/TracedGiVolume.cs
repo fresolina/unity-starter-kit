@@ -341,6 +341,11 @@ namespace Acurati.TracedGi {
                 Debug.LogWarning("Traced surface GI needs compute shaders, which this platform does not support.", this);
                 return;
             }
+            if (SystemInfo.maxComputeBufferInputsCompute < TracedGiRuntime.StorageBuffers) {
+                Debug.LogWarning($"Traced surface GI needs {TracedGiRuntime.StorageBuffers} storage buffers in a compute shader, and this "
+                    + $"device has {SystemInfo.maxComputeBufferInputsCompute}. It stays off.", this);
+                return;
+            }
             var compute = Resources.Load<ComputeShader>(TracedGiRuntime.ComputeResourcePath);
             if (compute == null) {
                 Debug.LogError("Traced surface GI could not load its compute shader from Resources/TracedGi.", this);

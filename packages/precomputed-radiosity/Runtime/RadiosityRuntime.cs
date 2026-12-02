@@ -11,6 +11,9 @@ namespace Acurati.Radiosity {
     /// can drive it with data built by hand.
     /// </summary>
     sealed class RadiosityRuntime : IDisposable {
+        /// <summary>The most storage buffers one of the compute passes uses (inject). WebGPU guarantees only 8.</summary>
+        public const int StorageBuffers = 8;
+
         public const string ComputeResourcePath = "Radiosity/RadiosityUpdate";
         public const string InjectSampleName = "Radiosity.Inject";
         public const string GatherSampleName = "Radiosity.Gather";

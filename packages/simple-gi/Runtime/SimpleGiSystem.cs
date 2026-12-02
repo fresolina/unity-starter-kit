@@ -82,6 +82,8 @@ namespace Acurati.SimpleGi {
         ComputeShader _coverageCompute;
         Material _coverageMaterial;
         FaceCache _cache;
+        // Counts up with every rebuild, so that coverage arriving for an earlier one is dropped.
+        int _partsRequest;
         CommandBuffer _commands;
         Material _debugMaterial;
         Material _outlineMaterial;
@@ -177,6 +179,20 @@ namespace Acurati.SimpleGi {
             _builtMaxTexelsPerSide = _quality.MaxTexelsPerSide;
             _fallbackSun = FindBrightestDirectionalLight();
 
+            int request = ++_partsRequest;
+            if (!BoxCoverage.MustReadLater) {
+                StartOver();
+                return;
+            }
+            // The boxes have changed under the cache in use, so there is no light until the new one's coverage arrives.
+            _cache?.Dispose();
+            _cache = null;
+            BindLitGlobals();
+            _scene.BuildPartsLater(_coverageMaterial, _coverageCompute, _builtTexelSize, _builtMaxTexelsPerSide,
+                () => request == _partsRequest, StartOver);
+        }
+
+        void StartOver() {
             FaceCache cache = CreateCache();
             _dirty = CreateDirtyBoxes(cache);
             _dirty.MarkAll(_quality.ConvergedPasses);
@@ -188,13 +204,14 @@ namespace Acurati.SimpleGi {
         /// materials, keeping the light of every other box. Only the new boxes' meshes are drawn and labelled, so its cost
         /// grows with what was added, not with the scene. The new boxes' light starts from nothing and settles over the
         /// next frames, and the boxes near an added, removed or restyled object are updated again, as when an object is
-        /// switched on or off. Moving, scaling and switching objects on and off is noticed without it.
+        /// switched on or off. Moving, scaling and switching objects on and off is noticed without it. Where the GPU cannot be
+        /// waited for (WebGPU), it is a <see cref="Rebuild"/>: the light starts over.
         /// </summary>
         public void Refresh() {
             if (_compute == null) {
                 return;
             }
-            if (_cache == null || LayoutSettingsChanged) {
+            if (_cache == null || LayoutSettingsChanged || BoxCoverage.MustReadLater) {
                 Rebuild();
                 return;
             }
@@ -280,6 +297,11 @@ namespace Acurati.SimpleGi {
                 Debug.LogWarning("Simple GI needs compute shaders, which this platform does not support. It stays off.", this);
                 return;
             }
+            if (SystemInfo.maxComputeBufferInputsCompute < FaceCache.StorageBuffers) {
+                Debug.LogWarning($"Simple GI needs {FaceCache.StorageBuffers} storage buffers in a compute shader, and this device has "
+                    + $"{SystemInfo.maxComputeBufferInputsCompute}. It stays off.", this);
+                return;
+            }
             _compute = Resources.Load<ComputeShader>(FaceCache.ComputeResourcePath);
             _albedoCompute = Resources.Load<ComputeShader>(SurfaceAlbedo.ComputeResourcePath);
             _coverageCompute = Resources.Load<ComputeShader>(BoxCoverage.ComputeResourcePath);
@@ -306,6 +328,7 @@ namespace Acurati.SimpleGi {
         }
 
         void OnDisable() {
+            _partsRequest++;
             RenderPipelineManager.beginCameraRendering -= DrawDebugView;
             s_active.Remove(this);
             _scene.ClearRendererValues();

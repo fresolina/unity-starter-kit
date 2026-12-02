@@ -144,25 +144,54 @@ namespace Acurati.SimpleGi {
         /// them), its texel counts from its size now, and its surfaces labelled. Boxes that have a part keep it.
         /// </summary>
         public void BuildParts(Material draw, ComputeShader pack, float texelSize, int maxPerSide) {
-            var missing = new List<int>();
+            if (FindMissingParts(out List<int> missing, out Renderer[] renderers, out int[] subMeshCounts, out GpuBox[] boxes)) {
+                SetParts(missing, boxes, BoxCoverage.Capture(renderers, subMeshCounts, boxes, draw, pack), texelSize, maxPerSide);
+            }
+        }
+
+        /// <summary>
+        /// <see cref="BuildParts"/> without waiting for the GPU. <paramref name="wanted"/> is asked when the coverage arrives:
+        /// false, when the boxes have been collected again since, drops it. <paramref name="done"/> follows once every box has its
+        /// part; boxes whose coverage could not be read are solid.
+        /// </summary>
+        public void BuildPartsLater(Material draw, ComputeShader pack, float texelSize, int maxPerSide, System.Func<bool> wanted,
+            System.Action done) {
+            if (!FindMissingParts(out List<int> missing, out Renderer[] renderers, out int[] subMeshCounts, out GpuBox[] boxes)) {
+                done();
+                return;
+            }
+            BoxCoverage.CaptureLater(renderers, subMeshCounts, boxes, draw, pack, coverage => {
+                if (!wanted()) {
+                    return;
+                }
+                if (coverage == null) {
+                    Debug.LogWarning("Simple GI could not read where the meshes cover their boxes, so every box is solid.");
+                }
+                SetParts(missing, boxes, coverage ?? BoxCoverage.AllCovered(boxes.Length), texelSize, maxPerSide);
+                done();
+            });
+        }
+
+        bool FindMissingParts(out List<int> missing, out Renderer[] renderers, out int[] subMeshCounts, out GpuBox[] boxes) {
+            missing = new List<int>();
             for (int i = 0; i < _sources.Count; i++) {
                 if (_sources[i].Part == null) {
                     missing.Add(i);
                 }
             }
-            if (missing.Count == 0) {
-                return;
-            }
-            var renderers = new Renderer[missing.Count];
-            var subMeshCounts = new int[missing.Count];
-            var boxes = new GpuBox[missing.Count];
+            renderers = new Renderer[missing.Count];
+            subMeshCounts = new int[missing.Count];
+            boxes = new GpuBox[missing.Count];
             for (int k = 0; k < missing.Count; k++) {
                 Source source = _sources[missing[k]];
                 renderers[k] = source.Renderer;
                 subMeshCounts[k] = source.Mesh != null ? source.Mesh.subMeshCount : 0;
                 boxes[k] = _boxes[missing[k]];
             }
-            uint[] coverage = BoxCoverage.Capture(renderers, subMeshCounts, boxes, draw, pack);
+            return missing.Count > 0;
+        }
+
+        void SetParts(List<int> missing, GpuBox[] boxes, uint[] coverage, float texelSize, int maxPerSide) {
             for (int k = 0; k < missing.Count; k++) {
                 Source source = _sources[missing[k]];
                 Vector3 halfSize = boxes[k].HalfSize;

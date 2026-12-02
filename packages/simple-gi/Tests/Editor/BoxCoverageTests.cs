@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Acurati.SimpleGi.Tests {
     /// <summary>
@@ -88,6 +89,19 @@ namespace Acurati.SimpleGi.Tests {
             uint[] words = Capture(Combine(Vector3.zero), out GpuBox _);
 
             Assert.That(BoxCoverage.IsOpen(words, 0), Is.False);
+        }
+
+        [Test]
+        public void CapturingWithoutWaitingGivesTheSameCoverage() {
+            Mesh mesh = Combine(new Vector3(-1f, 0f, 0f), new Vector3(1f, 0f, 0f));
+            uint[] waited = Capture(mesh, out GpuBox box);
+            var renderer = ((GameObject)_created[_created.Count - 1]).GetComponent<Renderer>();
+
+            uint[] later = null;
+            BoxCoverage.CaptureLater(new[] { renderer }, new[] { mesh.subMeshCount }, new[] { box }, _draw, _pack, words => later = words);
+            AsyncGPUReadback.WaitAllRequests();
+
+            Assert.That(later, Is.EqualTo(waited));
         }
 
         uint[] Capture(Mesh mesh, out GpuBox box) {

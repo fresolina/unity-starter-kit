@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -54,6 +55,12 @@ namespace Acurati.SimpleGi {
             return false;
         }
 
+        /// <summary>Tests set this to take the path of a platform that cannot wait for the GPU.</summary>
+        internal static bool ForceLater;
+
+        /// <summary>Whether the GPU cannot be waited for here (WebGPU), so that coverage must be captured with <see cref="CaptureLater"/>.</summary>
+        public static bool MustReadLater => ForceLater || SystemInfo.graphicsDeviceType == GraphicsDeviceType.WebGPU;
+
         /// <summary>
         /// Draws every switched-on box's renderer from each of its box's faces and returns the coverage of all boxes,
         /// <see cref="WordsPerBox"/> words each. Switched-off boxes and boxes without a renderer stay solid. Waits for
@@ -65,10 +72,40 @@ namespace Acurati.SimpleGi {
             if (boxes.Length == 0) {
                 return words;
             }
-            var buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, words.Length, sizeof(uint));
-            buffer.SetData(words);
+            GraphicsBuffer buffer = Draw(renderers, subMeshCounts, boxes, draw, pack);
+            buffer.GetData(words);
+            buffer.Release();
+            return words;
+        }
+
+        /// <summary>
+        /// The same as <see cref="Capture"/> without waiting: <paramref name="done"/> gets the coverage some frames later, or
+        /// null if it could not be read. With no boxes it is called at once.
+        /// </summary>
+        public static void CaptureLater(IReadOnlyList<Renderer> renderers, IReadOnlyList<int> subMeshCounts, GpuBox[] boxes,
+            Material draw, ComputeShader pack, Action<uint[]> done) {
+            if (boxes.Length == 0) {
+                done(AllCovered(0));
+                return;
+            }
+            GraphicsBuffer buffer = Draw(renderers, subMeshCounts, boxes, draw, pack);
+            AsyncGPUReadback.Request(buffer, request => {
+                uint[] words = request.hasError ? null : request.GetData<uint>().ToArray();
+                buffer.Release();
+                done(words);
+            });
+        }
+
+        /// <summary>Draws and packs the coverage on the GPU, into a buffer the caller reads and releases.</summary>
+        static GraphicsBuffer Draw(IReadOnlyList<Renderer> renderers, IReadOnlyList<int> subMeshCounts, GpuBox[] boxes,
+            Material draw, ComputeShader pack) {
+            var buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, boxes.Length * WordsPerBox, sizeof(uint));
+            buffer.SetData(AllCovered(boxes.Length));
+            // A browser may not draw to 16-bit normalised; a half is as good for a depth that ends up in a byte.
+            GraphicsFormat format = SystemInfo.IsFormatSupported(GraphicsFormat.R16_UNorm, GraphicsFormatUsage.Render)
+                ? GraphicsFormat.R16_UNorm : GraphicsFormat.R16_SFloat;
             RenderTexture target = RenderTexture.GetTemporary(
-                new RenderTextureDescriptor(CaptureSize, CaptureSize, GraphicsFormat.R16_UNorm, GraphicsFormat.D24_UNorm_S8_UInt));
+                new RenderTextureDescriptor(CaptureSize, CaptureSize, format, GraphicsFormat.D24_UNorm_S8_UInt));
             int kernel = pack.FindKernel("CSPackCoverage");
             var commands = new CommandBuffer { name = "Simple GI Coverage" };
             for (int box = 0; box < boxes.Length; box++) {
@@ -95,11 +132,9 @@ namespace Acurati.SimpleGi {
                 }
             }
             Graphics.ExecuteCommandBuffer(commands);
-            buffer.GetData(words);
             commands.Release();
             RenderTexture.ReleaseTemporary(target);
-            buffer.Release();
-            return words;
+            return buffer;
         }
 
         /// <summary>

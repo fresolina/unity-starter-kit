@@ -97,6 +97,11 @@ namespace Acurati.Radiosity {
                 Debug.LogWarning("Precomputed radiosity needs compute shaders, which this platform does not support.", this);
                 return;
             }
+            if (SystemInfo.maxComputeBufferInputsCompute < RadiosityRuntime.StorageBuffers) {
+                Debug.LogWarning($"Precomputed radiosity needs {RadiosityRuntime.StorageBuffers} storage buffers in a compute shader, and "
+                    + $"this device has {SystemInfo.maxComputeBufferInputsCompute}. It stays off.", this);
+                return;
+            }
             var compute = Resources.Load<ComputeShader>(RadiosityRuntime.ComputeResourcePath);
             if (compute == null) {
                 Debug.LogError("Precomputed radiosity could not load its compute shader from Resources/Radiosity.", this);

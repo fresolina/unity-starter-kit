@@ -15,6 +15,9 @@ namespace Acurati.TracedGi {
     /// and switching, dimming or recolouring its light only composes again.
     /// </summary>
     sealed class TracedGiRuntime : IDisposable {
+        /// <summary>The most storage buffers one of the compute passes uses (the trace). WebGPU guarantees only 8.</summary>
+        public const int StorageBuffers = 20;
+
         public const string ComputeResourcePath = "TracedGi/TracedGiUpdate";
         /// <summary>Rays per record in which each frame replaces the estimate, so the bounces settle (TracedGiUpdate.compute, BOUNCE_RAYS).</summary>
         public const int BounceRays = 2048;
