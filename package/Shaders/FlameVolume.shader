@@ -35,7 +35,10 @@ Shader "Acurati/Flame Volume"
         [HDR] _ColorBase ("Base (blue zone)", Color) = (0.05, 0.16, 1.0, 1)
         _BaseHeight ("Base Zone Height", Range(0.01, 0.6)) = 0.4
         _BaseBlend ("Base Zone Strength", Range(0, 1)) = 0
-        _Intensity ("Intensity", Range(0, 20)) = 1.6
+        // Not a slider: with physical light units (a light's intensity its lux / pi, URP's Use
+        // Exposure on) the flame is in nits, and a wood flame's core is about 10,000 - about 4,000
+        // here, times the core colour. Scenes lit on an arbitrary scale stay around 1-5.
+        _Intensity ("Intensity", Float) = 1.6
         _HeatGain ("Heat Gain", Range(0.2, 6)) = 0.9
         _CoolRate ("Cool With Height", Range(0, 2)) = 1.7
 
@@ -106,8 +109,14 @@ Shader "Acurati/Flame Volume"
             #pragma shader_feature_local_fragment _STEPS_LOW _STEPS_MEDIUM _STEPS_HIGH
             // Second noise tap. Doubles the texture cost per step, so it is off on mobile.
             #pragma shader_feature_local_fragment _DETAILNOISE_ON
+            // URP 6.7's pre-exposure (Use Exposure in the Graphics settings): every shader multiplies
+            // its own output by the exposure, and URP applies none afterwards. Without this the
+            // flame ignored the exposure and stayed the same brightness while the scene around it
+            // went from EV -3 to 6: white on white at night, dark against a day-lit room.
+            #pragma multi_compile_fragment _ _EXPOSURE
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareExposureTexture.hlsl"
 
             // The helpers below are copies of the Lotec Voxel Lighting package's Math.hlsl and
             // Tonemap.hlsl (same maths, Flame-prefixed names), so the kit does not depend on it.
@@ -381,6 +390,10 @@ Shader "Acurati/Flame Volume"
                 half alpha = 0.0h;  // occlusion, from the cool/smoky part only
                 half trans = 1.0h;
                 half stepH = (half)stepLen;
+                // Exposed before the march, in float: an unexposed physical flame (about 10,000
+                // nits) summed in half and multiplied afterwards would overflow at night's exposure.
+                // 1 without pre-exposure. Clamped to keep the sum in half range.
+                half intensity = (half)min(_Intensity * GetPreExposureMultiplier(), 20000.0);
 
                 [loop]
                 for (int i = 0; i < FLAME_STEPS; i++) {
@@ -415,7 +428,7 @@ Shader "Acurati/Flame Volume"
                         c = lerp(c, _ColorBase.rgb, baseZone);
 
                         half w = trans * a;
-                        acc += w * c * _Intensity;
+                        acc += w * c * intensity;
                         // Alpha tracks the SAME extinction the colour does - a fire is optically
                         // thick, and a core that wrote no alpha let a sunlit wall show straight
                         // through the brightest part of the flame and washed it out. Two
@@ -434,11 +447,13 @@ Shader "Acurati/Flame Volume"
                 }
 
                 #if !defined(TONEMAP_OFF)
-                    // AutoExposure publishes _ExposureLinear globally; a scene without that
-                    // component leaves the global at 0, which would black the flame out - so fall
-                    // back to 1. One scalar compare on a uniform, outside the loop.
-                    half exposure = _ExposureLinear > 0.0 ? (half)_ExposureLinear : 1.0h;
-                    acc *= exposure;
+                    #if !defined(_EXPOSURE) // pre-exposed above already
+                        // AutoExposure publishes _ExposureLinear globally; a scene without that
+                        // component leaves the global at 0, which would black the flame out - so fall
+                        // back to 1. One scalar compare on a uniform, outside the loop.
+                        half exposure = _ExposureLinear > 0.0 ? (half)_ExposureLinear : 1.0h;
+                        acc *= exposure;
+                    #endif
                     acc = FlameTonemap(acc);
                 #endif
 

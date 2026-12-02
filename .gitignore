@@ -23,3 +23,6 @@
 # OS cruft
 .DS_Store
 Thumbs.db
+
+# Rust build output of the network server and client plugin.
+/server/target/

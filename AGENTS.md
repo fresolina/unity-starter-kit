@@ -31,6 +31,11 @@ doc comment.
 - `project-demo/` — the Unity project that consumes the package, via `file:../../package`.
 - `.github/workflows/` — release-please, and the WebGL build published to the preview site.
 - `scripts/` — developer setup; `Docs/` — plan and guide.
+- `server/` — the network game server and the client netcode, in Rust (`cargo test` and
+  `cargo build --release` there). `server/build-plugin.ps1` builds the Unity plugin into
+  `package/Runtime/Network/Plugins`; rebuild and commit it whenever `server/net` or
+  `server/plugin` changes, and bump `VERSION` in `server/net/src/protocol.rs` when the messages,
+  the arena or the simulation rules change. See `server/README.md`.
 
 **Samples link (important):** `project-demo/Assets/_Samples` links to
 `../../package/Samples~`, created by `scripts/setup-samples-link.sh` (or the `.cmd` on Windows) and

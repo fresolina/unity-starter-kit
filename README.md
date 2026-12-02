@@ -8,6 +8,8 @@ demos it.
   [unity-template-empty](https://github.com/fresolina/unity-template-empty). Open this one in
   Unity; the package is referenced with `file:../../package`, so edits to the package show up in
   the open Editor straight away.
+- `server/` — the Rust game server for the network demo, and the client netcode the package loads
+  as a native plugin. See [server/README.md](server/README.md).
 - `scripts/` — one-off developer setup.
 - `Docs/` — the [implementation plan](Docs/PLAN.md), the [level designer guide](Docs/GUIDE.md)
   and the [scripting guide](Docs/SCRIPTING.md).

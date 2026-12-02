@@ -604,6 +604,9 @@ On the material:
   Strength* turns on a candle's blue root, *Base Zone Height* sets how high it reaches.
 - **Density**: *Extinction*, *Opacity*, *Core Additive* (glow or solid core), *Smoke Visibility*.
 - **Cost**: *Ray Steps* and *Detail Noise*. Use Low with detail off on Quest and phones.
+- **Physical light levels**: in a scene whose lights are in physical units (a light's intensity
+  its lux divided by pi) with URP's *Use Exposure* on, the flame is in nits too: set *Intensity*
+  to about 4,000 for a wood fire, whose core is about 10,000 nits. It follows the exposure itself.
 
 The **Flicker Light** child is a point light. Its **Flame Flicker** sets *Base Intensity*,
 *Flicker Amount* and *Speed*; keep the speed near the material's *Sway Speed* so light and flame
@@ -654,3 +657,114 @@ On the material:
 
 **Screen Fader** on the Player fades to a colour and back, in every mode: VR teleport blinks and
 the sample's bed cutscene use it. Set the fade *Color* there.
+
+## Network play
+
+The kit has a client for its own game server (the `server/` folder of the repository): players
+share an arena and push the same crates about, each seeing their own movement at once. The server
+and the client run the same physics, so this is a separate world from the rest of the kit:
+networked bodies are not Unity rigidbodies and have no Unity colliders.
+
+`Usage samples/Scenes/NetworkDemo.unity` is the working example. To try it, start the server
+(`cargo run --release -p lsk-server` in `server/`, or its Docker image; see `server/README.md`),
+open the scene and press Play. For a second player, run a build of the scene next to the Editor.
+
+### Setting up a scene
+
+One object carries the logic, as in the demo's `Network` object:
+
+- **Network Client** connects and runs the simulation. *Host* is the server's name or address;
+  *Udp Port* is used by desktop players and the Editor, *Web Port* by WebGL players. Untick
+  *Connect On Start* to connect from a menu instead.
+- **Network Player Input** steers the local player: *Move* and *Jump* come with keyboard and
+  gamepad bindings and can be pointed at an input actions asset. Movement is relative to the
+  *Viewpoint*, normally the camera.
+- **Network World View** draws the world. It creates the arena, the props and the players in play
+  mode, so the scene looks empty in the Editor until then.
+
+Add **Network Follow Camera** to the camera and point it at the world view: it follows the local
+player, and orbits with the right mouse button held or the right stick. *Distance*, *Height* and
+*Pitch* frame the shot.
+
+### Changing how it looks
+
+Everything is on **Network World View**:
+
+- The *Materials* are for the arena, the boxes, the balls, the other players and the local player.
+  *Sleeping Material*, if set, is shown on props that have come to rest; it is there to watch the
+  simulation fall asleep and wake, and a game would leave it empty.
+- The *Models* replace the primitives. Each body is an empty object that follows the simulation
+  with a `Model` child under it, so a prefab here is only the visible part. Model the player
+  prefab like Unity's capsule (2 m tall, 1 m wide, centred), a box as a 1 m cube and a ball 1 m
+  across; they are scaled to the size the simulation gives each body.
+
+What is in the arena, how big it is and how the player moves are the simulation's, not the
+scene's: they are changed in the server's code and need the plugin rebuilt (`server/README.md`).
+
+### Browsers
+
+A WebGL build connects over WebTransport, which needs a certificate on the server. With a real
+certificate only *Host* matters. A development server makes its own certificate and prints its
+hash when it starts: paste that into *Certificate Hash*, or leave the field empty and put it in
+the page address, which the debug panel reads: `…/index.html?server=127.0.0.1&cert=<hash>`. The
+hash changes every time that server starts.
+
+### The debug panel
+
+**Network Debug Hud** (on the demo's `Debug Panel` object, next to a UI Document) shows what the
+connection and the netcode are doing. Add it to any scene with a Network Client and point
+*Client* at it.
+
+- **F3** folds it down to one line (status, round trip, traffic) and back. *Toggle* rebinds the
+  key; untick *Start Expanded* to begin folded.
+- The address field and button at the top connect somewhere else, or reconnect. The server keeps
+  its world when everybody leaves, so reconnecting finds the arena as it was left.
+- It takes its colours from the kit's skin (*Theme*, or `UiTheme.Current`), like the HUD and the
+  menu.
+- While it is unfolded the server sends this client a short report on itself once a second (about
+  20 bytes); folded or absent, it costs nothing.
+
+**Connection**
+
+- *Round trip* is the delay to the server and back. *Input lead* is how many ticks early the
+  server hears from this client (it settles around 2), and the clock figure how much the client is
+  speeding up or slowing down to keep it there.
+- *Down* and *Up* are payload per second, and the graph their last minute. At rest both sit near
+  50 B/s in four packets; the top of the graph never stands for less than 500 B/s, so a quiet
+  connection looks quiet.
+
+**Simulation**
+
+- *Tick* is what you see; *server* is how far this client has followed the server's account of
+  what happened, a few ticks behind.
+- *Corrections* counts the times that account differed from what this client had predicted, so it
+  replayed from that tick. Alone on the server it stays at 0. With others it rises whenever
+  somebody changes direction.
+- *Last replay* is the latest rebuild of the prediction: how many ticks it replayed and how long
+  that took, with the slowest so far. A replay is as long as the round trip plus the two ticks of
+  input lead, so at 100 ms it is about eight ticks. That is a matter of distance, not of
+  tuning, and it costs well under a millisecond.
+- *Step cost* is what one tick of simulation costs this client in its two worlds, the server's
+  account first and the prediction second, and the two together as a share of the sixtieth of a
+  second a tick has. The prediction usually reads several times higher: it steps once a frame,
+  between Unity's own work, so its memory is cold, while the server's account steps a few ticks
+  at a time. It reads "not measured" in a WebGL build, which gives the plugin no clock.
+- *Unconfirmed inputs* are changes of control the server has not acknowledged yet; more than a
+  few for long means packets are being lost on the way up.
+- *Snapshots* counts the whole worlds the server has sent this client. It is 1: the state you
+  joined with. Other players joining do not change it. More than 1 means the server found this
+  client's world differing from its own and sent a new one; that should not happen, and the
+  server logs it.
+- *Bodies* is how many the simulation has awake; everything at rest is asleep and costs nothing.
+- *Determinism* is a hash of a scripted run of the simulation. The server prints the same number
+  for `lsk-server --selftest 600` when both compute the same physics.
+
+**Server**
+
+- *Tick cost* is how long one simulation step takes on the server, and what share that is of the
+  sixtieth of a second it has.
+- *States sent* counts complete worlds sent to single clients: one per join. *World mismatches*
+  counts clients found out of step, and turns red if there has ever been one.
+- *Events held* is what the server is keeping until every client has confirmed it; it should hover
+  near 0.
+- *Uptime* counts only time with somebody connected: an empty server stands still.

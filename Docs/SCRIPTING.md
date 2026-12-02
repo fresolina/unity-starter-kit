@@ -354,3 +354,40 @@ changes no asset, so it works in play mode.
 - **The kit never sets it.** A game that wants a switch adds one, an Editor menu item for example.
 - **It lasts for the session.** A global keyword is not saved, so a game that keeps the choice sets
   it again when it starts.
+
+## Networking
+
+`NetworkClient` is the entry point: one component that owns the connection to the game server
+and a local copy of its simulation. The simulation itself is native code (`lsk_plugin`, built from
+`server/` in the repository), the same code the server runs; C# never steps physics or parses a
+packet.
+
+- **Give it input, read back bodies.** Call `SetInput` with a world-space wish direction and the
+  held buttons whenever they change (`NetworkPlayerInput` does this from the Input System). Read
+  `Bodies` to draw: every body's pose for this frame, already interpolated between ticks and
+  smoothed after a correction. `NetworkWorldView` is a ready-made reader.
+- **Order within a frame.** `NetworkClient` updates at execution order -50. Set input before that
+  (`NetworkPlayerInput` runs at -60) or it applies a frame late; read `Bodies` in `LateUpdate`, or
+  from a script that runs after it.
+- **Bodies are indexed by id, and the list never changes length.** The first sixteen are the
+  player slots, used or not; check `NetworkBodyFlags.Active`. `LocalBodyId` is the local player's
+  index, -1 while not connected.
+- **Poses are in Unity's coordinates.** The plugin converts from the simulation's right-handed
+  space.
+- **Nothing here is a Unity physics object.** A networked body has no `Rigidbody` or collider, so
+  raycasts, triggers and the kit's `Interactor` do not see it. Game logic that depends on the
+  simulation belongs in the simulation (`server/net`), where the server runs it too.
+- **Do not move what `NetworkWorldView` creates.** It sets each body's root every frame. Attach
+  effects to the root (`NetworkWorldView.LocalPlayer` is the local player's) or swap the `Model`
+  through the view's prefab fields.
+- **Numbers for a readout.** `Stats`, the per-second byte and packet counts and `ServerAddress`
+  are always there. `ServerInfo` is the server's report on itself and is null unless `DebugInfo`
+  is on, which asks the server to send it once a second: switch it on while your display is
+  visible and off again after, as `NetworkDebugHud` does.
+- **`StateChanged` for flow.** It fires on connecting, connected, and the three ways it ends:
+  `Disconnected`, `ServerFull`, `VersionMismatch`. `Connect()` may be called again from any state.
+- **Another transport** implements `INetworkTransport`: unreliable, unordered datagrams, polled
+  from the main thread. The protocol assumes loss and never needs a reliable channel.
+- **A new platform needs the plugin built for it**, and `NetworkClient` disables itself with an
+  error where it is missing. Changing the arena or the movement rules means rebuilding it for
+  every platform and the server together; `server/README.md` has the steps.
