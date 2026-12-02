@@ -190,8 +190,8 @@ PlayerSettings:
     tvOS: 0
   overrideDefaultApplicationIdentifier: 1
   AndroidBundleVersionCode: 1
-  AndroidMinSdkVersion: 26
-  AndroidTargetSdkVersion: 0
+  AndroidMinSdkVersion: 32
+  AndroidTargetSdkVersion: 34
   AndroidCompileSdkVersion: 0
   AndroidPreferredInstallLocation: 1
   AndroidPreferredDataLocation: 1
@@ -520,8 +520,8 @@ PlayerSettings:
     m_UGKFlags: 00000000i
     m_Automatic: 1
   - m_BuildTarget: AndroidPlayer
-    m_APIs: 150000000b000000i
-    m_UGKFlags: 0000000000000000i
+    m_APIs: 15000000i
+    m_UGKFlags: 00000000i
     m_Automatic: 0
   - m_BuildTarget: WebGLSupport
     m_APIs: 1c000000i
