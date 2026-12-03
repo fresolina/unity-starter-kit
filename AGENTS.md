@@ -103,7 +103,8 @@ URP functions in `ShaderLibrary/`, which must keep URP's signatures:
 - Traced GI: `Runtime/Resources/TracedGi/TracedGiUpdate.compute` and `TracedGiRuntime.cs`; `ShaderLibrary/TracedGiTrace.hlsl`
   and `GpuBvh.cs`.
 - Sky: `ShaderLibrary/SkyCommon.hlsl` and `SkyLuts.cs`' `SkyAtlasLayout`, `SkyRandom.cs`' hash; `SkyRender.hlsl`'s cloud shapes
-  and `SkyClouds.cs`.
+  and `SkyClouds.cs`; `SkyCacheSample.hlsl`'s shift of the cloud layers, `SkyRender.hlsl`'s mapping of them and
+  `SkySnapshot.cs`' `ShiftTo`.
 
 **Colour.** The demo is in linear colour space: material and light colours are sRGB and converted to linear for lighting, so
 code that reads a colour for lighting converts it with `.linear` when `QualitySettings.activeColorSpace` is linear, as URP does.

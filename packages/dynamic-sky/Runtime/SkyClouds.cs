@@ -16,6 +16,8 @@ namespace Acurati.DynamicSky {
         public float CirrusCoverage, CirrusOpacity, CirrusAltitude, CirrusTileKm, CirrusAngle;
         public Vector2 CirrusOffset;
         public float EdgeFade;
+        /// <summary>A layer the sky leaves out.</summary>
+        public bool CumulusOff, CirrusOff;
     }
 
     /// <summary>
@@ -72,7 +74,7 @@ namespace Acurati.DynamicSky {
         public static Vector2 Densities(SkyNoise noise, Vector3 dir, in SkyCloudState s) {
             Vector2 cu = CirrusUv(dir, s);
             Vector4 c = noise.Sample(cu.x, cu.y);
-            return new Vector2(Cumulus(noise, dir, s), CirrusShape(c.w, s.CirrusCoverage));
+            return new Vector2(s.CumulusOff ? 0f : Cumulus(noise, dir, s), s.CirrusOff ? 0f : CirrusShape(c.w, s.CirrusCoverage));
         }
 
         /// <summary>

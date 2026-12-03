@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -268,6 +269,326 @@ namespace Acurati.DynamicSky.Tests {
             _sky.MoonAgeAtYearStart = AgeAtYearStartFor(0f, day, 0f);
             _sky.Evaluate();
             Assert.IsFalse(moon.enabled, "no moon, no moonlight");
+        }
+
+        [Test]
+        public void TheAirMapHoldsTheAirOfTheSkyViews() {
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>("Packages/com.acurati.dynamic-sky/Tests/Editor/SkyAirTest.shader");
+            var material = new Material(shader);
+            _garbage.Add(material);
+            var rt = new RenderTexture(256, 64, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+            _garbage.Add(rt);
+            foreach ((int day, float hour, SkyWeather weather, bool moon) in new[] {
+                (172, 12f, SkyWeather.Clear, false), (172, 19.9f, SkyWeather.Clear, false), (172, 12f, SkyWeather.Storm, false), (300, 0f, SkyWeather.Clear, true),
+            }) {
+                _sky.DayOfYear = day;
+                _sky.TimeOfDay = hour;
+                _sky.Weather = weather;
+                _sky.MoonAgeAtYearStart = AgeAtYearStartFor(moon ? SkyCalendar.SynodicMonth / 2f : 0f, day, hour);
+                _sky.Evaluate();
+                Color[] map = Air(material, rt, 0);
+                Color[] views = Air(material, rt, 1);
+                var errors = new List<float>();
+                double sum = 0, total = 0;
+                for (int i = 0; i < views.Length; i++) {
+                    float truth = views[i].r + views[i].g + views[i].b;
+                    float difference = Mathf.Abs(views[i].r - map[i].r) + Mathf.Abs(views[i].g - map[i].g) + Mathf.Abs(views[i].b - map[i].b);
+                    sum += difference;
+                    total += truth;
+                    errors.Add(difference / Mathf.Max(truth, 1e-6f));
+                    Assert.Less(map[i].maxColorComponent, 64999f, "the air fits in the half floats it is kept in");
+                }
+                errors.Sort();
+                string when = $"day {day}, {hour} h, haze {weather.Haze}";
+                Assert.Less(sum / total, 0.005, when);
+                Assert.Less(errors[errors.Count * 99 / 100], 0.025f, when);
+            }
+        }
+
+        Color[] Air(Material material, RenderTexture rt, int pass) {
+            var commands = new CommandBuffer();
+            commands.SetGlobalVector("_DSky_PassSize", new Vector4(rt.width, rt.height, 0f, 0f));
+            commands.SetRenderTarget(rt);
+            commands.DrawProcedural(Matrix4x4.identity, material, pass, MeshTopology.Triangles, 3);
+            Graphics.ExecuteCommandBuffer(commands);
+            commands.Release();
+            RenderTexture previous = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGBAFloat, false, true);
+            _garbage.Add(tex);
+            tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+            RenderTexture.active = previous;
+            return tex.GetPixels();
+        }
+
+        [Test]
+        public void TheAirMapIsDrawnAgainOnlyWhenTheSunMovesOrTheAirChanges() {
+            _sky.TimeOfDay = 10f;
+            _sky.Evaluate();
+            int builds = _sky.AirMapBuilds;
+            Assert.GreaterOrEqual(builds, 1);
+
+            _sky.Evaluate();
+            _sky.ClockSeconds = 500; // clouds do not touch the air
+            _sky.Evaluate();
+            _sky.TimeOfDay = 10.001f; // under a tenth of a degree
+            _sky.Evaluate();
+            Assert.AreEqual(builds, _sky.AirMapBuilds);
+
+            _sky.TimeOfDay = 10.02f; // 0.3 degrees round
+            _sky.Evaluate();
+            Assert.AreEqual(builds + 1, _sky.AirMapBuilds, "the sun has moved");
+
+            SkyWeather hazy = SkyWeather.Clear;
+            hazy.Haze = 2.5f;
+            _sky.Weather = hazy;
+            _sky.Evaluate();
+            Assert.AreEqual(builds + 2, _sky.AirMapBuilds, "other air, drawn once");
+        }
+
+        [Test]
+        public void TheSuperCheapSkyIsTheSameAirWithOnlyCumulus() {
+            _sky.DayOfYear = 172;
+            _sky.TimeOfDay = 13f;
+            SkyWeather none = SkyWeather.Clear;
+            none.CloudCoverage = 0f;
+            none.Cirrus = 0f;
+            _sky.Weather = none;
+            _sky.Evaluate();
+            Color[] full = RenderAll(new Vector3(-60f, 0f, 0f));
+            _sky.Quality = SkyQuality.SuperCheap;
+            _sky.Evaluate();
+            Assert.AreEqual(_sky.SkyMaterial, RenderSettings.skybox);
+            Assert.AreEqual("Acurati/Dynamic Skybox Cheap", RenderSettings.skybox.shader.name);
+            Color[] cheap = RenderAll(new Vector3(-60f, 0f, 0f));
+            Assert.Less(Diff(full, cheap), 0.01f, "without clouds the two draw the same air");
+
+            _sky.Weather = SkyWeather.Overcast;
+            _sky.Evaluate();
+            Assert.IsTrue(_sky.Clouds.CirrusOff, "no cirrus, for the light either");
+            Color[] clouded = RenderAll(new Vector3(-60f, 0f, 0f));
+            Assert.Greater(Diff(cheap, clouded), 0.05f, "the cumulus is there");
+            _sky.Quality = SkyQuality.Full;
+            _sky.Evaluate();
+            Color[] fullClouded = RenderAll(new Vector3(-60f, 0f, 0f));
+            double a = 0, b = 0;
+            for (int i = 0; i < clouded.Length; i++) {
+                a += fullClouded[i].g;
+                b += clouded[i].g;
+            }
+            Assert.AreEqual(1.0, b / a, 0.35, "about as bright as the full sky's clouds");
+            Assert.AreEqual("Acurati/Dynamic Skybox", RenderSettings.skybox.shader.name);
+        }
+
+        [Test]
+        public void EitherCloudLayerCanBeLeftOut() {
+            _sky.DayOfYear = 172;
+            _sky.TimeOfDay = 13f;
+            _sky.ClockSeconds = 100;
+            _sky.Weather = SkyWeather.Overcast;
+            _sky.Evaluate();
+            Color[] both = RenderAll(new Vector3(-60f, 0f, 0f));
+            _sky.CloudLayers = SkyCloudLayers.CumulusOnly;
+            _sky.Evaluate();
+            Color[] cumulus = RenderAll(new Vector3(-60f, 0f, 0f));
+            _sky.CloudLayers = SkyCloudLayers.CirrusOnly;
+            _sky.Evaluate();
+            Color[] cirrus = RenderAll(new Vector3(-60f, 0f, 0f));
+            Assert.Greater(Diff(both, cumulus), 0.002f, "without the cirrus");
+            Assert.Greater(Diff(both, cirrus), 0.02f, "without the cumulus");
+
+            // The cumulus alone, against a sky of no clouds: it is there.
+            SkyWeather clear = SkyWeather.Overcast;
+            clear.CloudCoverage = 0f;
+            clear.Cirrus = 0f;
+            _sky.Weather = clear;
+            _sky.CloudLayers = SkyCloudLayers.CirrusOnly;
+            _sky.Evaluate();
+            Color[] none = RenderAll(new Vector3(-60f, 0f, 0f));
+            _sky.Weather = SkyWeather.Overcast;
+            _sky.CloudLayers = SkyCloudLayers.CumulusOnly;
+            _sky.Evaluate();
+            Assert.Greater(Diff(none, RenderAll(new Vector3(-60f, 0f, 0f))), 0.02f);
+            _sky.CloudLayers = SkyCloudLayers.Both;
+            _sky.Evaluate();
+            Assert.AreEqual(0f, Diff(both, RenderAll(new Vector3(-60f, 0f, 0f))), 1e-6f, "both back, the same sky");
+        }
+
+        [Test]
+        public void TheSmallerProgramsDrawTheSameSky() {
+            const int day = 172;
+            _sky.DayOfYear = day;
+            _sky.TimeOfDay = 12f;
+            _sky.MoonAgeAtYearStart = AgeAtYearStartFor(SkyCalendar.SynodicMonth / 2f, day, 12f); // a full moon, down at noon
+            SkyWeather none = SkyWeather.Clear;
+            none.CloudCoverage = 0f;
+            none.Cirrus = 0f;
+            _sky.Weather = none;
+            _sky.Evaluate();
+            Material sky = _sky.SkyMaterial;
+            Assert.IsTrue(sky.IsKeywordEnabled("DSKY_NO_CLOUDS"));
+            Assert.IsTrue(sky.IsKeywordEnabled("DSKY_NO_MOON"));
+            Vector3 towardsTheSun = Quaternion.LookRotation(_sky.Bodies.SunDirection).eulerAngles;
+            Color[] small = RenderAll(towardsTheSun);
+            sky.DisableKeyword("DSKY_NO_CLOUDS");
+            sky.DisableKeyword("DSKY_NO_MOON");
+            Assert.Less(Diff(small, RenderAll(towardsTheSun)), 1e-4f, "the whole program, told by the flags to skip the same");
+
+            _sky.Quality = SkyQuality.SuperCheap;
+            _sky.Evaluate();
+            Material cheap = _sky.SkyMaterial;
+            Assert.IsTrue(cheap.IsKeywordEnabled("DSKY_NO_CLOUDS"), "the super cheap sky has a smaller program too");
+            small = RenderAll(towardsTheSun);
+            cheap.DisableKeyword("DSKY_NO_CLOUDS");
+            Assert.Less(Diff(small, RenderAll(towardsTheSun)), 1e-4f);
+            _sky.Quality = SkyQuality.Full;
+
+            _sky.Weather = SkyWeather.Overcast;
+            _sky.TimeOfDay = 0f;
+            _sky.Evaluate();
+            Assert.IsFalse(sky.IsKeywordEnabled("DSKY_NO_CLOUDS"), "the clouds are back");
+            Assert.IsFalse(sky.IsKeywordEnabled("DSKY_NO_MOON"), "and the moon");
+        }
+
+        [Test]
+        public void ASmallStepOfTheHazeIsDrawnATableAFrame() {
+            _sky.TimeOfDay = 10f;
+            SkyWeather weather = SkyWeather.Clear;
+            _sky.Weather = weather;
+            _sky.Evaluate();
+            int air = _sky.AtmosphereBuilds, sun = _sky.SunViewBuilds;
+            _sky.CachesByHand = true; // a frame's share at a time, as in play mode
+
+            weather.Haze += 0.06f;
+            _sky.Weather = weather;
+            _sky.Evaluate();
+            Assert.AreEqual(air, _sky.AtmosphereBuilds, "first the transmittance");
+            Assert.AreEqual(sun, _sky.SunViewBuilds);
+            _sky.Evaluate();
+            Assert.AreEqual(air + 1, _sky.AtmosphereBuilds, "then the multiple scattering");
+            Assert.AreEqual(sun, _sky.SunViewBuilds);
+            _sky.Evaluate();
+            Assert.AreEqual(sun + 1, _sky.SunViewBuilds, "then the sun's view");
+            _sky.Evaluate();
+            _sky.Evaluate();
+            Assert.AreEqual(air + 1, _sky.AtmosphereBuilds, "and no more");
+            Assert.AreEqual(sun + 1, _sky.SunViewBuilds);
+
+            Color overFrames = ReadAtlas(SkyAtlasLayout.SkyViewSun.x + 40, SkyAtlasLayout.SkyViewSun.y + 20);
+            _sky.CachesByHand = false;
+            _sky.enabled = false; // another start: every table drawn at once
+            _sky.enabled = true;
+            _sky.Evaluate();
+            Color atOnce = ReadAtlas(SkyAtlasLayout.SkyViewSun.x + 40, SkyAtlasLayout.SkyViewSun.y + 20);
+            Assert.AreEqual(atOnce.b, overFrames.b, atOnce.b * 0.002f, "the same tables");
+
+            _sky.CachesByHand = true;
+            air = _sky.AtmosphereBuilds;
+            weather.Haze += 1.5f;
+            _sky.Weather = weather;
+            _sky.Evaluate();
+            Assert.AreEqual(air + 1, _sky.AtmosphereBuilds, "a jump is drawn at once");
+        }
+
+        [Test]
+        public void TheStarsShowThroughAClearSkyOnly() {
+            _sky.DayOfYear = 355;
+            _sky.TimeOfDay = 1f;
+            _sky.MoonAgeAtYearStart = AgeAtYearStartFor(0f, 355, 1f);
+            SkyWeather none = SkyWeather.Clear;
+            none.CloudCoverage = 0f;
+            none.Cirrus = 0f;
+            _sky.Weather = none;
+            var up = new Vector3(-60f, 0f, 0f);
+            float clear = StarLight(up);
+            Assert.Greater(clear, 0f, "stars on a clear night");
+
+            _sky.Weather = SkyWeather.Overcast;
+            Assert.Less(StarLight(up), clear * 0.5f, "the clouds hide them");
+
+            _sky.Weather = none;
+            _sky.TimeOfDay = 12f;
+            Assert.AreEqual(0f, StarLight(up), 1e-6f, "none by day");
+
+            _sky.TimeOfDay = 1f;
+            _sky.Quality = SkyQuality.SuperCheap;
+            Assert.AreEqual(0f, StarLight(up), 1e-6f, "the super cheap sky has none");
+        }
+
+        // The light the stars add to what a camera sees: with them, less without.
+        float StarLight(Vector3 euler) {
+            return Sum(2.5f) - Sum(0f);
+
+            float Sum(float brightness) {
+                var serialized = new SerializedObject(_sky);
+                serialized.FindProperty("_starBrightness").floatValue = brightness;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                _sky.Evaluate();
+                float sum = 0f;
+                foreach (Color c in RenderAll(euler)) {
+                    sum += c.g;
+                }
+                return sum;
+            }
+        }
+
+        [Test]
+        public void TheSunsDiscIsDrawnOverBothSkiesAndHiddenByClouds() {
+            _sky.DayOfYear = 172;
+            _sky.TimeOfDay = 12f;
+            SkyWeather none = SkyWeather.Clear;
+            none.CloudCoverage = 0f;
+            none.Cirrus = 0f;
+            SkyWeather overcast = SkyWeather.Overcast;
+            overcast.CloudCoverage = 1f;
+            overcast.CloudDensity = 1f;
+            foreach (SkyQuality quality in new[] { SkyQuality.Full, SkyQuality.SuperCheap }) {
+                _sky.Quality = quality;
+                _sky.Weather = none;
+                float clear = DiscLight();
+                Assert.Greater(clear, 15000f, quality + ": the disc is there");
+
+                _sky.Weather = overcast;
+                // The clouds drift: somewhere in an hour one is thick in front of the sun.
+                float least = float.MaxValue;
+                for (int i = 0; i < 12; i++) {
+                    _sky.ClockSeconds = i * 300;
+                    least = Mathf.Min(least, DiscLight());
+                }
+                Assert.Less(least, clear * 0.2f, quality + ": a cloud covers it");
+            }
+        }
+
+        // What the sun's disc adds in the middle of a view towards it: with it, less without. The disc is capped low
+        // enough to fit the target, so that what a cloud takes from it shows.
+        float DiscLight() {
+            return Middle(30000f) - Middle(0f);
+
+            float Middle(float cap) {
+                var serialized = new SerializedObject(_sky);
+                serialized.FindProperty("_sunDiscMaxRadiance").floatValue = cap;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                _sky.Evaluate();
+                return Render(1f, Quaternion.LookRotation(_sky.Bodies.SunDirection).eulerAngles, out _).g;
+            }
+        }
+
+        [Test]
+        public void ALayerLeftOutDimsNoLight() {
+            _sky.DayOfYear = 172;
+            _sky.TimeOfDay = 12f;
+            _sky.Weather = SkyWeather.Overcast;
+            float both = 0f, cirrus = 0f;
+            for (int i = 0; i < 20; i++) {
+                _sky.ClockSeconds = i * 300;
+                _sky.CloudLayers = SkyCloudLayers.Both;
+                _sky.Evaluate();
+                both += _sky.SunCloudTransmittance;
+                _sky.CloudLayers = SkyCloudLayers.CirrusOnly;
+                _sky.Evaluate();
+                cirrus += _sky.SunCloudTransmittance;
+            }
+            Assert.Greater(cirrus, both * 1.5f, "the thin cirrus alone lets far more of the sun through");
         }
 
         [Test]

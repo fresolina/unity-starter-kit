@@ -1,7 +1,7 @@
-// The atmosphere's look-up tables (Docs/dynamic-sky/design.md, Atmosphere): transmittance, multiple scattering and the sky-view of a
-// light, each drawn with one full-screen triangle into a scratch target at its own size, then copied into its place in
-// the atlas (a pass reads the atlas, so it cannot draw into it). Fragment shaders only: it runs wherever the sky does,
-// WebGL and Quest included. A table is built again only when what it depends on changes (SkyLuts.cs).
+// The atmosphere's look-up tables (Docs/dynamic-sky/design.md, Atmosphere): transmittance, multiple scattering, the sky-view of a
+// light and the air map, each drawn with one full-screen triangle into a scratch target at its own size, then copied into
+// its place in the atlas (a pass reads the atlas, so it cannot draw into it). Fragment shaders only: it runs wherever the
+// sky does, WebGL and Quest included. A table is built again only when what it depends on changes (SkyLuts.cs).
 Shader "Hidden/Acurati/DynamicSkyLut" {
     SubShader {
         Cull Off ZWrite Off ZTest Always Blend Off
@@ -167,6 +167,20 @@ Shader "Hidden/Acurati/DynamicSkyLut" {
                     throughput *= stepT;
                 }
                 return float4(lum, 1.0);
+            }
+            ENDHLSL
+        }
+
+        // 3: the air map: the air towards every direction of the upper hemisphere, in nits, from the sun's and the moon's
+        // sky views and the night sky, laid out as DSkyAirMapUv says.
+        Pass {
+            HLSLPROGRAM
+            #pragma fragment FragAirMap
+            #include "Packages/com.acurati.dynamic-sky/ShaderLibrary/SkyRender.hlsl"
+
+            float4 FragAirMap(V2F i) : SV_Target {
+                // Below the largest a half float holds.
+                return float4(min(DSkyAirFromViews(DSkyAirMapDirection(TableUv(i.pos))), 65000.0), 1.0);
             }
             ENDHLSL
         }

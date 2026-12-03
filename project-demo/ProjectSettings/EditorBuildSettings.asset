@@ -15,6 +15,9 @@ EditorBuildSettings:
     path: Assets/_Samples/starter-kit/Usage samples/Scenes/NetworkDemo.unity
     guid: 10bc5b127ee75c44cbf341eeba754ccc
   - enabled: 1
+    path: Assets/_Samples/dynamic-sky/Sky/Sky.unity
+    guid: 2b72332531bbc71458e0dbdd1e1afd85
+  - enabled: 1
     path: Assets/Gi/RoomsSky/Rooms Sky.unity
     guid: 465340d27667ff74782f1fc622059b81
   - enabled: 1

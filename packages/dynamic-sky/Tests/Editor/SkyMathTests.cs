@@ -349,6 +349,31 @@ namespace Acurati.DynamicSky.Tests {
         }
 
         [Test]
+        public void TheProjectionAddsUpEveryTexelAsALight() {
+            int n = SkyAmbient.Resolution;
+            var map = new float[n * n * 4];
+            var lights = new SphericalHarmonicsL2();
+            var rng = new System.Random(11);
+            for (int y = 0; y < n; y++) {
+                for (int x = 0; x < n; x++) {
+                    int i = (y * n + x) * 4;
+                    map[i] = (float)rng.NextDouble() * 900f;
+                    map[i + 1] = (float)rng.NextDouble() * 900f;
+                    map[i + 2] = (float)rng.NextDouble() * 900f;
+                    lights.AddDirectionalLight(SkyAmbient.OctDecode(new Vector2((x + 0.5f) / n, (y + 0.5f) / n)), new Color(map[i], map[i + 1], map[i + 2]), 1f);
+                }
+            }
+            SphericalHarmonicsL2 probe = SkyAmbient.Project(map);
+            // One factor, the texels' solid angle and the calibration, for every coefficient of every colour.
+            float factor = probe[0, 0] / lights[0, 0];
+            for (int c = 0; c < 3; c++) {
+                for (int k = 0; k < 9; k++) {
+                    Assert.AreEqual(lights[c, k] * factor, probe[c, k], 1e-4f * Mathf.Abs(probe[0, 0]), $"colour {c}, coefficient {k}");
+                }
+            }
+        }
+
+        [Test]
         public void TheOctahedralMapRoundTrips() {
             var rng = new SkyRng(3);
             for (int i = 0; i < 200; i++) {

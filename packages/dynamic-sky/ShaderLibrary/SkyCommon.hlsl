@@ -11,6 +11,7 @@
 #define DSKY_RECT_MULTISCATTER float4(256.0, 0.0, 32.0, 32.0)
 #define DSKY_RECT_SKYVIEW_SUN float4(0.0, 64.0, 192.0, 96.0)
 #define DSKY_RECT_SKYVIEW_MOON float4(192.0, 64.0, 192.0, 96.0)
+#define DSKY_RECT_AIRMAP float4(384.0, 64.0, 128.0, 128.0)
 
 Texture2D _DSky_Atlas;
 SamplerState sampler_DSkyLinearClamp;
@@ -132,16 +133,48 @@ void DSkyViewUvToParams(float2 uv, out float elevation, out float azimuth) {
     elevation = uv.y * uv.y * 0.5 * DSKY_PI;
 }
 
+// acos of an x in [0, 1], to 0.0002 radians: a square root and a cubic. Right at 0, and in proportion near 1, where the
+// sky-view's table spends its texels.
+float DSkyAcos01(float x) {
+    return sqrt(1.0 - x) * (0.5 * DSKY_PI + x * (-0.2121144 + x * (0.0742610 - 0.0187293 * x)));
+}
+
 // The sky's radiance towards a direction from the tile of a light, per unit of the light's irradiance.
 float3 DSkyScatter(float4 rect, float3 lightDir, float3 dir) {
-    float elevation = asin(saturate(dir.y));
+    float elevation = 0.5 * DSKY_PI - DSkyAcos01(saturate(dir.y));
     float2 dh = dir.xz;
     float2 lh = lightDir.xz;
-    float ld = length(dh);
-    float ll = length(lh);
-    float cphi = (ld > 1e-4 && ll > 1e-4) ? dot(dh, lh) / (ld * ll) : 1.0;
-    float azimuth = acos(clamp(cphi, -1.0, 1.0));
+    float ld = dot(dh, dh);
+    float ll = dot(lh, lh);
+    float cphi = (ld > 1e-8 && ll > 1e-8) ? clamp(dot(dh, lh) * rsqrt(ld * ll), -1.0, 1.0) : 1.0;
+    float turn = DSkyAcos01(abs(cphi));
+    float azimuth = cphi >= 0.0 ? turn : DSKY_PI - turn;
     return DSkyFetch(rect, DSkyViewParamsToUv(elevation, azimuth)).rgb;
+}
+
+// The air map's layout: the upper hemisphere on a square, the zenith in the middle and the horizon round the edge, as
+// an octahedron's upper half, but with the height replaced by its square root, which spends the texels near the
+// horizon, where the air changes fastest. dir is of length one; below the horizon it reads the horizon's.
+float2 DSkyAirMapUv(float3 dir) {
+    float rise = sqrt(saturate(dir.y));
+    float2 p = dir.xz / max(abs(dir.x) + abs(dir.z) + rise, 1e-6);
+    return float2(p.x + p.y, p.x - p.y) * 0.5 + 0.5;
+}
+
+// The direction a point of the air map holds: DSkyAirMapUv turned round. The horizontal part is the square root of the
+// height times reach, and the two make a direction of length one.
+float3 DSkyAirMapDirection(float2 uv) {
+    float2 e = uv * 2.0 - 1.0;
+    float2 p = float2(e.x + e.y, e.x - e.y) * 0.5;
+    float along = length(p);
+    if (along < 1e-5) {
+        return float3(0.0, 1.0, 0.0);
+    }
+    float reach = along / max(1.0 - abs(p.x) - abs(p.y), 1e-6);
+    float k = reach * reach;
+    float y = 2.0 / (k + sqrt(k * k + 4.0));
+    float flat = sqrt(max(1.0 - y * y, 0.0));
+    return float3(p.x / along * flat, y, p.y / along * flat);
 }
 
 uint DSkyHash(uint x) {

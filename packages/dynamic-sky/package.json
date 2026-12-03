@@ -15,6 +15,13 @@
         "URP",
         "Quest"
     ],
+    "samples": [
+        {
+            "displayName": "Sky",
+            "description": "The sky over a flat ground, through a day of four minutes: to look at it, and to measure what it costs, headsets included.",
+            "path": "Samples~/Sky"
+        }
+    ],
     "author": {
         "name": "Acurati"
     }

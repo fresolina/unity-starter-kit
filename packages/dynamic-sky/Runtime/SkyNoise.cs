@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Acurati.DynamicSky {
@@ -15,6 +16,8 @@ namespace Acurati.DynamicSky {
     /// channel is stretched to a mean of 0.5 (R to a standard deviation of 0.22, the others 0.16), so that a cloud
     /// coverage means the same share of sky for any seed.
     /// </summary>
+    // Kept on entering play mode: a seed's noise is the same in every session, and its texture is made again if it is gone.
+    [NoAutoStaticsCleanup]
     public sealed class SkyNoise {
         public const int DefaultSize = 256;
 
@@ -103,17 +106,23 @@ namespace Acurati.DynamicSky {
             var g = new float[size * size];
             var b = new float[size * size];
             var a = new float[size * size];
+            // What each noise's cells hold, hashed once instead of in every texel that looks at them.
+            Lattice shapeNoise = Lattice.Gradients(4, 4, 4, s ^ 0x1111u);
+            Lattice zoneNoise = Lattice.Gradients(3, 3, 3, s ^ 0x9999u);
+            Lattice streakNoise = Lattice.Gradients(3, 2, 16, s ^ 0x8888u);
+            Vector2[] w6 = Points(6, s ^ 0x2222u), w12 = Points(12, s ^ 0x3333u);
+            Vector2[] w8 = Points(8, s ^ 0x4444u), w16 = Points(16, s ^ 0x5555u), w32 = Points(32, s ^ 0x6666u);
             Parallel.For(0, size, y => {
                 for (int x = 0; x < size; x++) {
                     float u = (x + 0.5f) / size, v = (y + 0.5f) / size;
                     int i = y * size + x;
-                    float perlin = 0.5f + 0.5f * Fbm(u, v, 4, 4, 4, s ^ 0x1111u);
-                    float worley = 1f - (0.625f * Worley(u, v, 6, s ^ 0x2222u) + 0.375f * Worley(u, v, 12, s ^ 0x3333u));
+                    float perlin = 0.5f + 0.5f * shapeNoise.Fbm(u, v);
+                    float worley = 1f - (0.625f * Worley(u, v, 6, w6) + 0.375f * Worley(u, v, 12, w12));
                     // R: where the clouds are, a smooth map at the largest scale; G: their shape; B: billows eroding their edges.
-                    r[i] = 0.5f + 0.5f * Fbm(u, v, 3, 3, 3, s ^ 0x9999u);
+                    r[i] = 0.5f + 0.5f * zoneNoise.Fbm(u, v);
                     g[i] = perlin * 0.55f + worley * 0.45f;
-                    b[i] = 1f - (0.6f * Worley(u, v, 8, s ^ 0x4444u) + 0.3f * Worley(u, v, 16, s ^ 0x5555u) + 0.1f * Worley(u, v, 32, s ^ 0x6666u));
-                    a[i] = 0.5f + 0.5f * Fbm(u, v, 3, 2, 16, s ^ 0x8888u);
+                    b[i] = 1f - (0.6f * Worley(u, v, 8, w8) + 0.3f * Worley(u, v, 16, w16) + 0.1f * Worley(u, v, 32, w32));
+                    a[i] = 0.5f + 0.5f * streakNoise.Fbm(u, v);
                 }
             });
             Stretch(r, 0.22f);
@@ -141,49 +150,89 @@ namespace Acurati.DynamicSky {
             for (int i = 0; i < values.Length; i++) values[i] = (values[i] - (float)mean) * scale + 0.5f;
         }
 
+        // The gradients of fractal Perlin noise: octaves from px x py cells over the unit square, each twice as fine.
+        sealed class Lattice {
+            readonly Vector2[][] _gradients;
+            readonly int _px, _py;
+
+            Lattice(int octaves, int px, int py) {
+                _gradients = new Vector2[octaves][];
+                _px = px;
+                _py = py;
+            }
+
+            public static Lattice Gradients(int octaves, int px, int py, uint seed) {
+                var lattice = new Lattice(octaves, px, py);
+                for (int o = 0; o < octaves; o++) {
+                    int w = px << o, h = py << o;
+                    var gradients = new Vector2[w * h];
+                    for (int y = 0; y < h; y++) {
+                        for (int x = 0; x < w; x++) {
+                            float angle = SkyRandom.ToUnit(SkyRandom.Hash(seed + (uint)o * 977u, (uint)x, (uint)y)) * 2f * Mathf.PI;
+                            gradients[y * w + x] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                        }
+                    }
+                    lattice._gradients[o] = gradients;
+                }
+                return lattice;
+            }
+
+            // The noise in about [-1, 1].
+            public float Fbm(float u, float v) {
+                float sum = 0f, amp = 0.5f, norm = 0f;
+                for (int o = 0; o < _gradients.Length; o++) {
+                    sum += amp * Perlin(u, v, _px << o, _py << o, _gradients[o]);
+                    norm += amp;
+                    amp *= 0.5f;
+                }
+                return sum / norm;
+            }
+        }
+
         // Tileable gradient noise in [-1, 1], with px x py cells over the unit square.
-        static float Perlin(float u, float v, int px, int py, uint seed) {
+        static float Perlin(float u, float v, int px, int py, Vector2[] gradients) {
             float x = u * px, y = v * py;
             int ix = Mathf.FloorToInt(x), iy = Mathf.FloorToInt(y);
             float fx = x - ix, fy = y - iy;
-            float n00 = GradDot(ix, iy, fx, fy, px, py, seed);
-            float n10 = GradDot(ix + 1, iy, fx - 1f, fy, px, py, seed);
-            float n01 = GradDot(ix, iy + 1, fx, fy - 1f, px, py, seed);
-            float n11 = GradDot(ix + 1, iy + 1, fx - 1f, fy - 1f, px, py, seed);
+            float n00 = GradDot(ix, iy, fx, fy, px, py, gradients);
+            float n10 = GradDot(ix + 1, iy, fx - 1f, fy, px, py, gradients);
+            float n01 = GradDot(ix, iy + 1, fx, fy - 1f, px, py, gradients);
+            float n11 = GradDot(ix + 1, iy + 1, fx - 1f, fy - 1f, px, py, gradients);
             float sx = Fade(fx), sy = Fade(fy);
             return Mathf.Lerp(Mathf.Lerp(n00, n10, sx), Mathf.Lerp(n01, n11, sx), sy) * 1.41421356f;
         }
 
         static float Fade(float t) => t * t * t * (t * (t * 6f - 15f) + 10f);
 
-        static float GradDot(int ix, int iy, float dx, float dy, int px, int py, uint seed) {
-            uint h = SkyRandom.Hash(seed, (uint)(((ix % px) + px) % px), (uint)(((iy % py) + py) % py));
-            float angle = SkyRandom.ToUnit(h) * 2f * Mathf.PI;
-            return Mathf.Cos(angle) * dx + Mathf.Sin(angle) * dy;
+        static float GradDot(int ix, int iy, float dx, float dy, int px, int py, Vector2[] gradients) {
+            Vector2 g = gradients[Wrap(iy, py) * px + Wrap(ix, px)];
+            return g.x * dx + g.y * dy;
         }
 
-        // Fractal Perlin noise in about [-1, 1]: octaves from px x py cells, each twice as fine.
-        static float Fbm(float u, float v, int octaves, int px, int py, uint seed) {
-            float sum = 0f, amp = 0.5f, norm = 0f;
-            for (int o = 0; o < octaves; o++) {
-                sum += amp * Perlin(u, v, px << o, py << o, seed + (uint)o * 977u);
-                norm += amp;
-                amp *= 0.5f;
+        static int Wrap(int i, int n) => ((i % n) + n) % n;
+
+        // Where the one hashed point of each of n x n cells sits in its cell.
+        static Vector2[] Points(int n, uint seed) {
+            var points = new Vector2[n * n];
+            for (int y = 0; y < n; y++) {
+                for (int x = 0; x < n; x++) {
+                    points[y * n + x] = new Vector2(SkyRandom.Value(seed, (uint)x, (uint)y * 2u), SkyRandom.Value(seed, (uint)x, (uint)y * 2u + 1u));
+                }
             }
-            return sum / norm;
+            return points;
         }
 
-        // Tileable Worley noise: the distance to the nearest of one hashed point per cell, with n x n cells, in [0, 1].
-        static float Worley(float u, float v, int n, uint seed) {
+        // Tileable Worley noise: the distance to the nearest of one point per cell, with n x n cells, in [0, 1].
+        static float Worley(float u, float v, int n, Vector2[] points) {
             float x = u * n, y = v * n;
             int ix = Mathf.FloorToInt(x), iy = Mathf.FloorToInt(y);
             float best = 4f;
             for (int dy = -1; dy <= 1; dy++) {
                 for (int dx = -1; dx <= 1; dx++) {
                     int cx = ix + dx, cy = iy + dy;
-                    uint wx = (uint)(((cx % n) + n) % n), wy = (uint)(((cy % n) + n) % n);
-                    float px = cx + SkyRandom.Value(seed, wx, wy * 2u);
-                    float py = cy + SkyRandom.Value(seed, wx, wy * 2u + 1u);
+                    Vector2 point = points[Wrap(cy, n) * n + Wrap(cx, n)];
+                    float px = cx + point.x;
+                    float py = cy + point.y;
                     float d2 = (px - x) * (px - x) + (py - y) * (py - y);
                     if (d2 < best) best = d2;
                 }

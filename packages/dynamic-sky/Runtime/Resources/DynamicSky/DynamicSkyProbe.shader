@@ -26,7 +26,7 @@ Shader "Hidden/Acurati/DynamicSkyProbe" {
 
             float4 FragOct(V2F i) : SV_Target {
                 float2 uv = i.pos.xy / _DSky_PassSize.xy;
-                return float4(DSkyRadiance(DSkyOctDecode(uv), false, false), 1.0);
+                return float4(DSkyRadiance(DSkyOctDecode(uv)), 1.0);
             }
             ENDHLSL
         }

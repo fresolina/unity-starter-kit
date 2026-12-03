@@ -29,6 +29,14 @@ MonoBehaviour:
     GiQuality: 0
     StorageBuffers: 0
     NeedsNetworkPlugin: 1
+  - Label: Sky
+    Scene: Assets/_Samples/dynamic-sky/Sky/Sky.unity
+    Player: 1
+    HasStart: 0
+    Start: {x: 0, y: 0, z: 0}
+    GiQuality: 1
+    StorageBuffers: 0
+    NeedsNetworkPlugin: 0
   - Label: Rooms with sky
     Scene: Assets/Gi/RoomsSky/Rooms Sky.unity
     Player: 1

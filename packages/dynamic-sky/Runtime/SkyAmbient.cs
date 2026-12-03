@@ -1,3 +1,4 @@
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -11,8 +12,13 @@ namespace Acurati.DynamicSky {
     /// Renderers that read the probe (URP's Lit, the traced and precomputed GI packages) pick it up from
     /// <see cref="RenderSettings.ambientProbe"/>.
     /// </summary>
+    // Kept on entering play mode: the statics are constants of the process, worked out once, and scratch.
+    [NoAutoStaticsCleanup]
     public static class SkyAmbient {
         static float s_calibration;
+        static float[] s_basis;
+        static readonly Color[] s_colors = new Color[1];
+        static readonly Vector3[] s_normals = new Vector3[1];
 
         // Unity's directional-light projection is not normalised to a Lambert surface's response: a uniform field of
         // radiance 1 evaluates to 1.88, not 1. This measures that once, with the same sampling, so that a uniform sky of
@@ -69,21 +75,48 @@ namespace Acurati.DynamicSky {
             return new Vector2(x * 0.5f + 0.5f, y * 0.5f + 0.5f);
         }
 
+        // What each texel adds to the nine coefficients per unit of its radiance, the same for each colour: Unity's
+        // AddDirectionalLight, called once a texel here, where calling it for every probe cost five times the sum below.
+        static float[] Basis {
+            get {
+                if (s_basis == null) {
+                    int n = Resolution;
+                    float weight = 4f * Mathf.PI / (n * n) / Mathf.PI;
+                    var basis = new float[n * n * 9];
+                    for (int y = 0; y < n; y++) {
+                        for (int x = 0; x < n; x++) {
+                            var texel = new SphericalHarmonicsL2();
+                            texel.AddDirectionalLight(OctDecode(new Vector2((x + 0.5f) / n, (y + 0.5f) / n)), Color.white, weight * Calibration);
+                            for (int k = 0; k < 9; k++) {
+                                basis[(y * n + x) * 9 + k] = texel[0, k];
+                            }
+                        }
+                    }
+                    s_basis = basis;
+                }
+                return s_basis;
+            }
+        }
+
         /// <summary>
         /// Projects the map into a probe. <paramref name="rgba"/> is <c>Resolution</c>^2 texels of four floats, row by row.
         /// Each texel stands for a patch of the sphere of the solid angle 4 pi / N^2 (the octahedral map is close to equal-area).
         /// </summary>
         public static SphericalHarmonicsL2 Project(float[] rgba) {
+            float[] basis = Basis;
+            int texels = Resolution * Resolution;
             var probe = new SphericalHarmonicsL2();
-            int n = Resolution;
-            float weight = 4f * Mathf.PI / (n * n) / Mathf.PI;
-            for (int y = 0; y < n; y++) {
-                for (int x = 0; x < n; x++) {
-                    int i = (y * n + x) * 4;
-                    var color = new Color(rgba[i], rgba[i + 1], rgba[i + 2], 1f);
-                    Vector3 dir = OctDecode(new Vector2((x + 0.5f) / n, (y + 0.5f) / n));
-                    probe.AddDirectionalLight(dir, color, weight * Calibration);
+            for (int k = 0; k < 9; k++) {
+                float red = 0f, green = 0f, blue = 0f;
+                for (int i = 0; i < texels; i++) {
+                    float weight = basis[i * 9 + k];
+                    red += rgba[i * 4] * weight;
+                    green += rgba[i * 4 + 1] * weight;
+                    blue += rgba[i * 4 + 2] * weight;
                 }
+                probe[0, k] = red;
+                probe[1, k] = green;
+                probe[2, k] = blue;
             }
             return probe;
         }
@@ -97,10 +130,9 @@ namespace Acurati.DynamicSky {
 
         /// <summary>The light a surface facing <paramref name="normal"/> shows.</summary>
         public static Color Evaluate(in SphericalHarmonicsL2 probe, Vector3 normal) {
-            var colors = new Color[1];
-            var normals = new Vector3[] { normal };
-            ((SphericalHarmonicsL2)probe).Evaluate(normals, colors);
-            return colors[0];
+            s_normals[0] = normal;
+            ((SphericalHarmonicsL2)probe).Evaluate(s_normals, s_colors);
+            return s_colors[0];
         }
     }
 }

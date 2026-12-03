@@ -25,8 +25,11 @@ function Find-Adb {
     if ($command) { return $command.Source }
     foreach ($programFiles in @($env:ProgramW6432, $env:ProgramFiles)) {
         if (-not $programFiles) { continue }
-        $path = Join-Path $programFiles 'Meta Quest Developer Hub\resources\bin\adb.exe'
-        if (Test-Path $path) { return $path }
+        # The hub's folder was renamed in an update.
+        foreach ($hub in 'Meta VR Developer Hub', 'Meta Quest Developer Hub') {
+            $path = Join-Path $programFiles "$hub\resources\bin\adb.exe"
+            if (Test-Path $path) { return $path }
+        }
     }
     return $null
 }
