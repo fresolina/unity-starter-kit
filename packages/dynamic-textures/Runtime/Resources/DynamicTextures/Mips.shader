@@ -12,7 +12,7 @@ Shader "Hidden/Dynamic Textures/Mips" {
         Texture2D<float4> _Source;      // what is averaged, or read
         Texture2D<float4> _Smooth;      // mip 0 of the colour, smoothness in alpha
         Texture2D<float4> _Moments;     // the mean normal, not unit length, and the mean smoothness
-        float _Mip;
+        float4 _Last;                   // the last texel of what is averaged, across and up
 
         float4 Vertex(uint id : SV_VertexID) : SV_Position {
             return float4(float2((id << 1) & 2, id & 2) * 2.0 - 1.0, 0.0, 1.0);
@@ -37,18 +37,17 @@ Shader "Hidden/Dynamic Textures/Mips" {
             ENDHLSL
         }
 
-        // 1: the mean of two by two texels of a mip.
+        // 1: the mean of two by two texels. The source's size comes from the script: asked of the texture itself
+        // (GetDimensions), this pass drew black on Vulkan, and so every mip after the first level.
         Pass {
             HLSLPROGRAM
             #pragma fragment Fragment
             float4 Fragment(float4 position : SV_Position) : SV_Target {
-                uint width, height, mips;
-                _Source.GetDimensions((uint)_Mip, width, height, mips);
-                int2 last = int2(width, height) - 1;
+                int2 last = (int2)_Last.xy;
                 int2 from = (int2)position.xy * 2;
                 float4 sum = 0.0;
                 [unroll] for (int i = 0; i < 4; i++) {
-                    sum += _Source.Load(int3(min(from + int2(i & 1, i >> 1), last), (int)_Mip));
+                    sum += _Source.Load(int3(min(from + int2(i & 1, i >> 1), last), 0));
                 }
                 return sum * 0.25;
             }
