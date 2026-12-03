@@ -454,7 +454,8 @@ not changed, so silhouettes and corners stay flat, and the surface casts no shad
   build has the shader variant. A game's template must have it too (any texture in its Height Map); otherwise its
   surfaces get no height map, and the log says so. The keyword is never switched on from code. The GI packages' copies of
   Lit have parallax as Lit does **(unverified:** not run with a height map).
-- **Ready type:** *Red Brick Relief*, *Red Brick* baked with a height map. It is not in the *Gallery*.
+- **Ready type:** *Red Brick Relief*, *Red Brick* baked with a height map. The *Gallery* shows it in the brick bay,
+  top right, beside the same brick baked without one.
 
 **Measured** 2026-12-03, dev laptop (AMD Radeon integrated), Editor, Direct3D 12, the "PC" pipeline, 1920 x 1080, 4 and
 24 coplanar quads, with and without interleaved in random order, median of 14 rounds, two runs. The absolute times

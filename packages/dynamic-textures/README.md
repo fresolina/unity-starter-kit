@@ -11,7 +11,7 @@ Quest; elsewhere they take four times the memory.
 1. Add the **Dynamic Surface** component (`Rendering/Dynamic Surface`) to an object's root, not to the GameObject with
    the Mesh Renderer.
 2. Pick a **Type** from the package (red, old, yellow, dark and white painted brick; pine, oak, dark varnished, white
-   painted and weathered wood; white, blue subway, terracotta and stone tiles; the *Gallery* scene of the sample shows each, per pixel and baked side by side), or your own from **Create > Dynamic Textures >
+   painted and weathered wood; white, blue subway, terracotta and stone tiles; the *Gallery* scene of the sample shows each, per pixel and baked side by side, and red brick baked without and with a height map), or your own from **Create > Dynamic Textures >
    Surface Type**.
 
 A building takes one component on its root: walls then run on across its objects, courses meet round it and bricks
