@@ -1,10 +1,14 @@
 # Measures what Dynamic Sky costs on a connected Quest: installs the demo, starts it in the Sky sample with its bench
 # (packages/dynamic-sky/Samples~/Sky/Scripts/SkyBench.cs), and reads the headset's own GPU time while each case shows.
-# The first case draws no sky; the others are reported as their difference to it. The headset has to be awake and
-# unlocked, worn or kept awake, for the whole run.
+# The first case draws no sky; the others are reported as their difference to it. Each case is also screenshot once, into
+# the results folder: look at them, since a wrong picture is measured as willingly as a right one. The headset has to be
+# awake and unlocked, worn or kept awake, for the whole run (about 20 minutes).
 #
 #   scripts\quest-sky-bench.ps1
 #   scripts\quest-sky-bench.ps1 -NoBuild -Seconds 12
+#   scripts\quest-sky-bench.ps1 -NoBuild -LooksOnly -Only 'sunset, air' -SunsetElevation -9
+#
+# -LooksOnly only takes the screenshots; -Only keeps the cases with the text in their name.
 #
 # Building needs the Editor closed: a project opens in one Editor at a time.
 
@@ -14,7 +18,10 @@ param(
     [int]$Seconds = 10,
     [int]$Settle = 4,
     [string]$Apk = '',
-    [int]$TimeoutMinutes = 15
+    [switch]$LooksOnly,
+    [string]$Only = '',
+    [string]$SunsetElevation = '',
+    [int]$TimeoutMinutes = 30
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,9 +32,11 @@ $results = Join-Path $project 'Builds\Quest\sky-bench'
 
 $adb = (Get-Command adb -ErrorAction SilentlyContinue).Source
 if (-not $adb) {
-    # The hub's folder was renamed in an update.
-    $adb = 'Meta VR Developer Hub', 'Meta Quest Developer Hub' |
-        ForEach-Object { Join-Path $env:ProgramFiles "$_\resources\bin\adb.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    # The hub's folder was renamed in an update. Under a 32-bit parent (an old Git Bash), ProgramFiles is the x86 folder.
+    $adb = @($env:ProgramW6432, $env:ProgramFiles) | Where-Object { $_ } | ForEach-Object {
+        Join-Path $_ 'Meta VR Developer Hub\resources\bin\adb.exe'
+        Join-Path $_ 'Meta Quest Developer Hub\resources\bin\adb.exe'
+    } | Where-Object { Test-Path $_ } | Select-Object -First 1
 }
 if (-not $adb) { throw 'adb was not found.' }
 $serial = $null
@@ -52,6 +61,7 @@ if (-not $NoBuild) {
     Invoke-UnityBatch -Project $project -Target 'Android' -Method 'Acurati.Demo.Editor.DemoBuild.Quest' -Output $Apk
 }
 if (-not (Test-Path $Apk)) { throw "There is no build at $Apk. Run without -NoBuild." }
+if (Test-Path $results) { Remove-Item -LiteralPath $results -Recurse -Force -Confirm:$false }
 New-Item -ItemType Directory -Force $results | Out-Null
 
 Write-Host 'Installing'
@@ -65,18 +75,38 @@ $log = Join-Path $results 'log.txt'
 $recorder = Start-Process $adb -ArgumentList "-s $serial logcat" -RedirectStandardOutput $log -WindowStyle Hidden -PassThru
 try {
     # The inner quotes are for the device's shell: the arguments reach Unity as one string extra.
-    & $adb -s $serial shell "am start -n '$activity' -e unity '-demoScene Sky -skyBench $Seconds'" | Out-Null
+    $arguments = "-demoScene Sky -skyBench $Seconds"
+    if ($LooksOnly) { $arguments += ' -skyLooksOnly' }
+    # Unity splits the string at spaces: the text travels with underscores for them.
+    if ($Only) { $arguments += " -skyOnly $($Only.Replace(' ', '_'))" }
+    if ($SunsetElevation) { $arguments += " -skySunset $SunsetElevation" }
+    & $adb -s $serial shell "am start -n '$activity' -e unity '$arguments'" | Out-Null
     Write-Host 'Started: keep the headset on, or awake, until it is done'
     $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
     $done = $false
+    $seen = @{}
     while (-not $done -and (Get-Date) -lt $deadline) {
-        Start-Sleep -Seconds 5
-        $done = [bool](& $adb -s $serial logcat -d -s Unity | Select-String -SimpleMatch '[SkyBench] Done')
+        Start-Sleep -Milliseconds 500
+        # From the recording, not the device's buffer: reading that out takes seconds, longer than a look lasts.
+        $lines = @(Get-Content $log -Tail 4000 -ErrorAction SilentlyContinue | Select-String -SimpleMatch '[SkyBench]')
+        $done = [bool]($lines | Select-String -SimpleMatch '[SkyBench] Done')
+        $look = $lines | Select-Object -Last 1
+        if ($look -and $look.Line -match '\[SkyBench\] look (.+?)\s*$' -and -not $seen[$Matches[1]]) {
+            $name = $Matches[1]
+            $seen[$name] = $true
+            Write-Host "  look: $name"
+            Start-Sleep -Milliseconds 4000
+            # Through a file on the device: PowerShell would damage the bytes of a redirected image.
+            & $adb -s $serial shell screencap -p /sdcard/sky-bench.png
+            $file = '{0:D2}-{1}.png' -f $seen.Count, ($name -replace '[^\w]+', '-')
+            & $adb -s $serial pull /sdcard/sky-bench.png (Join-Path $results $file) | Out-Null
+        }
     }
 } finally {
     Start-Sleep -Seconds 2
     Stop-Process -Id $recorder.Id -Force -Confirm:$false
     & $adb -s $serial shell am force-stop $package
+    & $adb -s $serial shell rm -f /sdcard/sky-bench.png
 }
 if (-not $done) { throw "The bench did not finish. See $log" }
 
@@ -98,7 +128,7 @@ foreach ($line in [IO.File]::ReadLines($log)) {
         $gpu = [double]::Parse($Matches[1], $invariant)
         if ($skip -gt 0) { $skip--; continue }
         $times[$case].Add($gpu)
-        if ($line -match 'CPU\d?/GPU=(\d+)/(\d+)') { $levels[$Matches[2]] = $true }
+        if ($line -match 'CPU\d?/GPU=\d+/(\d+),\d+/(\d+)MHz') { $levels["$($Matches[1]) at $($Matches[2]) MHz"] = $true }
     }
 }
 
@@ -116,7 +146,7 @@ $summary = foreach ($name in $times.Keys) {
     if ($null -eq $base) { $base = $median }
     [string]::Format($invariant, '{0,-48} GPU {1,6:F2} ms, over the first case {2,6:F2} ms ({3} samples)', $name, $median, ($median - $base), $times[$name].Count)
 }
-$summary = @($summary) + "GPU clock levels seen: $(($levels.Keys | Sort-Object) -join ', ')"
+$summary = @($summary) + "GPU levels and clocks seen: $(($levels.Keys | Sort-Object) -join ', ')"
 # A sky that is not drawn costs what no sky costs, and would pass as a very fast one.
 $flat = @($times.Keys | Select-Object -Skip 1 | Where-Object { (Get-Median $times[$_]) - $base -lt 0.05 })
 if ($flat.Count) { $summary += "WARNING: no cost over the first case, so probably no sky was drawn: $($flat -join '; ')" }

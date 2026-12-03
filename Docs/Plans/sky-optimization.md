@@ -6,22 +6,24 @@ Where the sky's cost stands, what could still make it cheaper, and what was trie
 
 ## Where it stands
 
-Quest 3, 4x MSAA, 72 fps, the view held 40 degrees up: GPU time over the same view with no sky (1.38 ms), of the 13.9 ms a
+Quest 3, 4x MSAA, 72 fps, the view held 40 degrees up: GPU time over the same view with no sky (1.39 ms), of the 13.9 ms a
 frame has.
 
 | | ms | at the start of 2026-12-03 |
 |---|---|---|
-| a skybox of one colour / Unity `Default-Skybox` | 0.40 / 0.41 | |
-| day: air only | 0.60 | 1.09 |
-| day: partly cloudy / overcast | 1.83 / 2.09 | 2.30 / 2.63 |
-| night: air and stars / partly cloudy | 0.68 / 1.95 | - / 3.36 |
-| Super Cheap: day air only / partly cloudy / overcast | 0.63 / 1.08 / 1.16 | 1.02 / 1.36 / 1.47 |
+| a skybox of one colour / Unity `Default-Skybox` | 0.41 / 0.40 | |
+| day: air only | 0.71 | 1.09 |
+| day: partly cloudy / overcast | 1.84 / 2.08 | 2.30 / 2.63 |
+| sunset: air and stars / partly cloudy | 0.79 / 1.72 | |
+| night: air and stars / partly cloudy | 0.76 / 1.96 | - / 3.36 |
+| Super Cheap: day air only / partly cloudy / overcast | 0.68 / 1.08 / 1.19 | 1.02 / 1.36 / 1.47 |
+| from the sky cache, any of these skies | 0.76 to 0.83 | |
 
 The run at the start of the day also had a half precision switch since taken out, which made the full sky about 0.1 ms
 slower.
 
-The clouds are the cost: the air is 0.2 ms over a plain colour, and the cloud code with hardly a cloud in the sky already
-takes a day from 0.60 to 1.58 ms.
+The clouds are the cost: the air is 0.3 ms over a plain colour, and the cloud code with hardly a cloud in the sky already
+takes a day from 0.71 to 1.62 ms.
 
 ## Done
 
@@ -41,6 +43,9 @@ takes a day from 0.60 to 1.58 ms.
 
 - **The noise off the main thread:** 25 ms on the dev PC for a new seed (longer on a headset, not measured there). Not done,
   because the sky would show without clouds until it is ready.
+- **The atlas read in half precision where that is safe:** about 0.1 ms where there are no clouds, if full precision is
+  what the sky got dearer by (not compared in one run). The tables stored scaled have to stay in full precision, or the
+  Quest's sky turns white ([design.md](../dynamic-sky/design.md), Atmosphere).
 - **Not looked into:** where the 0.2 ms of the air over a plain colour goes beyond the ground (0.05 ms), and variable rate
   shading for the sky alone.
 
@@ -50,7 +55,7 @@ takes a day from 0.60 to 1.58 ms.
 |---|---|---|
 | Super Cheap, there already | 0.75 ms, partly cloudy | no cirrus, no stars, clouds without their own shadow |
 | Cumulus only, there already (**Cloud Layers**) | 0.16 ms, partly cloudy | no cirrus |
-| The sky cache, there already (**Use Sky Cache**) | about 1.2 ms by day before the later changes; not measured since | soft clouds, stepped near the horizon, and 32 MB |
+| The sky cache, there already (**Use Sky Cache**) | 1.05 ms partly cloudy, 1.3 ms overcast, none without clouds | soft clouds, stepped near the horizon, and 32 MB |
 | Foveated rendering, or a lower render scale | not measured; helps the whole frame | sharpness towards the edges, or everywhere |
 | Cloud shape from one fetch instead of two in Super Cheap | not measured | clouds group differently |
 | The air in the vertices of a finer dome of our own | under 0.2 ms | a softer horizon and glow round the sun |
@@ -84,7 +89,8 @@ and reading the cloud noise without given gradients is among what paid off best 
 
 ## How to measure
 
-`scripts/quest-sky-bench.ps1` on a headset (worn or kept awake for the whole run), and `scripts/SkyCost.cs` on the PC.
+`scripts/quest-sky-bench.ps1` on a headset (worn or kept awake for the whole run, about 21 minutes), and
+`scripts/SkyCost.cs` on the PC. Look at the bench's screenshots before believing its times.
 Compare variants in one run: timings drift between runs, by about 0.1 ms on the Quest. To choose between ideas on the Quest,
 the bench's cases can show a copy of the sky's material with a keyword of the variant's on, so that one build compares them
 all.
