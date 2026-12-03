@@ -209,6 +209,124 @@
     border-color: var(--lsk-panel-border);
 }
 
+/*
+ * Virtual joystick: the stick, and bottom right jump, crouch and the action buttons. Their positions
+ * and sizes follow the screen and are set in code.
+ */
+
+.lsk-hud__touch {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.lsk-hud__stick {
+    position: absolute;
+    border-width: 3px;
+    border-color: var(--lsk-key-border);
+    background-color: var(--lsk-control);
+    opacity: 0.55;
+}
+
+.lsk-hud__stick--held {
+    opacity: 1;
+}
+
+.lsk-hud__stick--sprint {
+    border-color: var(--lsk-accent);
+}
+
+.lsk-hud__knob {
+    position: absolute;
+    background-color: var(--lsk-accent-strong);
+}
+
+.lsk-hud__touch-button {
+    position: absolute;
+    margin: 0;
+    padding: 0;
+    font-size: 24px;
+    -unity-text-align: middle-center;
+    background-color: var(--lsk-control);
+    border-width: 2px;
+    border-color: var(--lsk-key-border);
+    transition-property: background-color, scale;
+    transition-duration: 0.1s;
+}
+
+.lsk-hud__touch-button:active {
+    background-color: var(--lsk-accent-strong);
+    scale: 0.94 0.94;
+}
+
+.lsk-hud__touch-button--on {
+    background-color: var(--lsk-accent-soft);
+    border-color: var(--lsk-accent);
+}
+
+.lsk-hud__touch-button--main {
+    background-color: var(--lsk-accent-soft);
+    border-color: var(--lsk-accent);
+}
+
+.lsk-hud__icon {
+    position: absolute;
+    left: 20%;
+    top: 20%;
+    right: 20%;
+    bottom: 20%;
+    -unity-background-image-tint-color: var(--lsk-text);
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.lsk-hud__icon--pick-up {
+    background-image: url("Icons/pick-up.svg");
+}
+
+.lsk-hud__icon--interact {
+    background-image: url("Icons/interact.svg");
+}
+
+.lsk-hud__icon--use {
+    background-image: url("Icons/use.svg");
+}
+
+.lsk-hud__icon--drop {
+    background-image: url("Icons/drop.svg");
+}
+
+.lsk-hud__icon--other {
+    background-image: url("Icons/other.svg");
+}
+
+.lsk-hud__touch-number {
+    position: absolute;
+    right: 14%;
+    bottom: 6%;
+    font-size: 24px;
+    -unity-font-style: bold;
+}
+
+/* The same icon beside the action's name in the card. */
+
+.lsk-hud__row-icon {
+    width: 32px;
+    height: 32px;
+    margin-right: 12px;
+    -unity-background-image-tint-color: var(--lsk-text);
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.lsk-hud__action--blocked .lsk-hud__row-icon {
+    opacity: 0.45;
+}
+
+.lsk-hud__touch-button--blocked {
+    opacity: 0.5;
+}
+
 /* Messages, above the centre; the newest at the bottom of the stack. */
 
 .lsk-hud__messages {

@@ -1,7 +1,7 @@
 ﻿key,en,zh-Hans
 Audio,Audio,音频
 Automatic,Automatic,自动
-"Automatic picks VR when a headset is running, point and click on touch devices, and mouse and keyboard otherwise. Only the modes this device can use are listed.","Automatic picks VR when a headset is running, point and click on touch devices, and mouse and keyboard otherwise. Only the modes this device can use are listed.",自动：头显运行时使用 VR，触屏设备上使用点击操作，其他情况使用鼠标和键盘。只列出此设备可用的方式。
+"Automatic picks VR when a headset is running, the virtual joystick on touch devices, and mouse and keyboard otherwise. Only the modes this device can use are listed.","Automatic picks VR when a headset is running, the virtual joystick on touch devices, and mouse and keyboard otherwise. Only the modes this device can use are listed.",自动：头显运行时使用 VR，触屏设备上使用虚拟摇杆，其他情况使用鼠标和键盘。只列出此设备可用的方式。
 Control mode,Control mode,控制方式
 Controls,Controls,控制
 Degrees turned by dragging across the full height of the screen.,Degrees turned by dragging across the full height of the screen.,在屏幕上从上到下拖动一次视角转动的度数。
@@ -71,3 +71,6 @@ Voice language,Voice language,语音语言
 Voice volume,Voice volume,语音音量
 Volume,Volume,音量
 Walk speed,Walk speed,行走速度
+Virtual joystick,Virtual joystick,虚拟摇杆
+Jump,Jump,跳跃
+Crouch,Crouch,蹲下

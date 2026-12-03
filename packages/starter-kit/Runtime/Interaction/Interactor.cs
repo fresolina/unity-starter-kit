@@ -48,12 +48,16 @@ namespace Acurati.StarterKit {
         public Handedness Hand => _hand;
         /// <summary>The item in this hand, whose interactions this interactor offers.</summary>
         public Interactable Held => _grabber != null ? _grabber.HeldIn(_hand) : null;
-        /// <summary>What can be done now: the aimed object first, then the held item.</summary>
+        /// <summary>
+        /// What can be done now: the aimed object first, then the held item. On flat screens the
+        /// actions combining the two that are on Interact come before both.
+        /// </summary>
         public IReadOnlyList<IInteraction> Available => _available;
         /// <summary>
         /// The button each interaction in <see cref="Available"/> goes on, at the same index: the one it
         /// asks for, or for <see cref="InteractionButton.Auto"/>, Interact on the aimed object and Use
-        /// on the held item. Never Auto.
+        /// on the held item. On flat screens an Auto action that combines the two
+        /// (<see cref="ICombiningInteraction"/>) goes on Interact. Never Auto.
         /// </summary>
         public IReadOnlyList<InteractionButton> Buttons => _buttons;
         public Grabber Grabber => _grabber;
@@ -143,6 +147,8 @@ namespace Acurati.StarterKit {
             Interactable held = Held;
             if (aimed != null && aimed != held) Collect(aimed, InteractionButton.Interact);
             if (held != null) Collect(held, InteractionButton.Use);
+            // In VR the hands bring things together themselves, mostly by touch.
+            if (held != null && aimed != null && Rig.Mode != PlayerMode.VR) PutCombinedOnInteract(this, _available, _buttons);
             if (_grabber != null && _grabber.DropInteraction.IsAvailable(this)) Add(_grabber.DropInteraction, InteractionButton.Drop);
 
             if (aimedChanged || !SameInteractions()) Changed?.Invoke(this);
@@ -162,6 +168,26 @@ namespace Acurati.StarterKit {
 
         static InteractionButton ButtonOf(IInteraction interaction, InteractionButton auto) =>
             interaction.Button == InteractionButton.Auto ? auto : interaction.Button;
+
+        /// <summary>
+        /// Interact does the obvious thing with what the player aims at, using what is in hand: puts
+        /// the actions that combine the two (<see cref="ICombiningInteraction"/>) on Interact, unless
+        /// they ask for another button, and lists those on Interact first, so that they take its key
+        /// before the target's own actions.
+        /// </summary>
+        internal static void PutCombinedOnInteract(Interactor interactor, List<IInteraction> available, List<InteractionButton> buttons) {
+            int first = 0;
+            for (int i = 0; i < available.Count; i++) {
+                IInteraction interaction = available[i];
+                if (interaction is not ICombiningInteraction combining || !combining.Combines(interactor)) continue;
+                if (interaction.Button == InteractionButton.Auto) buttons[i] = InteractionButton.Interact;
+                if (buttons[i] != InteractionButton.Interact) continue;
+                available.RemoveAt(i);
+                buttons.RemoveAt(i);
+                available.Insert(first, interaction);
+                buttons.Insert(first++, InteractionButton.Interact);
+            }
+        }
 
         Interactable FindAimed() {
             PlayerRig rig = Rig;

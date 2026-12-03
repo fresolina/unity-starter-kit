@@ -2,7 +2,6 @@
 A Door prefab with its own model.,A Door prefab with its own model.,En Door-prefab med en egen modell.
 "An example of a game's own setting: listed and saved like the kit's, but nothing in the sample reads it.","An example of a game's own setting: listed and saved like the kit's, but nothing in the sample reads it.","Ett exempel på ett spels egen inställning: listas och sparas som paketets, men inget i exemplet läser den."
 Bed,Bed,Säng
-Blow out candle,Blow out candle,Blås ut ljuset
 Camera view,Camera view,Kameravy
 Candle,Candle,Ljus
 Cellar door,Cellar door,Källardörr
@@ -40,7 +39,6 @@ Interface skin,Interface skin,Gränssnittets utseende
 Key,Key,Nyckel
 Knows the house.,Knows the house.,Känner till huset.
 Lamp,Lamp,Lampa
-Light candle,Light candle,Tänd ljuset
 Light fire,Light fire,Tänd brasan
 Light fuse,Light fuse,Tänd stubinen
 Light stove,Light stove,Tänd spisen
@@ -54,7 +52,7 @@ Old and heavy.,Old and heavy.,Gammal och tung.
 Open,Open,Öppna
 Opens a lock it fits.,Opens a lock it fits.,Öppnar ett lås den passar i.
 Opens inwards.,Opens inwards.,Öppnas inåt.
-"Pick it up, light it, and use it on the fireplace.","Pick it up, light it, and use it on the fireplace.","Plocka upp det, tänd det och använd det på brasan."
+Pick it up and use it on the fireplace.,Pick it up and use it on the fireplace.,Plocka upp det och använd det på brasan.
 Place explosives,Place explosives,Placera sprängämnen
 Put out stove,Put out stove,Släck spisen
 Read,Read,Läs

@@ -1,7 +1,7 @@
 ﻿key,en,sv
 Audio,Audio,Ljud
 Automatic,Automatic,Automatiskt
-"Automatic picks VR when a headset is running, point and click on touch devices, and mouse and keyboard otherwise. Only the modes this device can use are listed.","Automatic picks VR when a headset is running, point and click on touch devices, and mouse and keyboard otherwise. Only the modes this device can use are listed.","Automatiskt väljer VR när ett headset är igång, peka och klicka på pekskärmar och annars mus och tangentbord. Bara de sätt som den här enheten klarar visas."
+"Automatic picks VR when a headset is running, the virtual joystick on touch devices, and mouse and keyboard otherwise. Only the modes this device can use are listed.","Automatic picks VR when a headset is running, the virtual joystick on touch devices, and mouse and keyboard otherwise. Only the modes this device can use are listed.","Automatiskt väljer VR när ett headset är igång, virtuell styrspak på pekskärmar och annars mus och tangentbord. Bara de sätt som den här enheten klarar visas."
 Control mode,Control mode,Styrsätt
 Controls,Controls,Kontroller
 Degrees turned by dragging across the full height of the screen.,Degrees turned by dragging across the full height of the screen.,Grader som vyn vrids när du drar över hela skärmens höjd.
@@ -71,3 +71,6 @@ Voice language,Voice language,Röstspråk
 Voice volume,Voice volume,Röstvolym
 Volume,Volume,Volym
 Walk speed,Walk speed,Gånghastighet
+Virtual joystick,Virtual joystick,Virtuell styrspak
+Jump,Jump,Hoppa
+Crouch,Crouch,Huka

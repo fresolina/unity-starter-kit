@@ -10,7 +10,7 @@ namespace Acurati.StarterKit {
     /// physical, through the XR Interaction Toolkit: the item gets an <see cref="XRGrabInteractable"/>
     /// (unless it already has one to tune in the Inspector) and is picked up with a controller's grip
     /// button. Either way the player's <see cref="Grabber"/> reports it as held, so the held item's
-    /// interactions ("Light candle", a key on a lock) work the same.
+    /// interactions (a lit fuse, a key on a lock) work the same.
     /// The item needs a <see cref="Rigidbody"/> to be grabbed in VR.
     /// <para>
     /// A grab anchor (a child transform) sets how the item sits in the hand: the anchor is placed on

@@ -96,77 +96,13 @@ MonoBehaviour:
     _text: Candle
   _description:
     _id: 
-    _text: Pick it up, light it, and use it on the fireplace.
+    _text: Pick it up and use it on the fireplace.
   _legacyDisplayName: 
   _legacyDescription: 
-  _entries:
-  - _label:
-      _id: 
-      _text: Light candle
-    _button: 0
-    _runOnTouch: 0
-    _conditions:
-    - rid: 8371307778725380168
-    - rid: 8371307778725380169
-    _requirements: []
-    _hint:
-      _id: 
-      _text: 
-    _actions:
-    - rid: 8371307778725380170
-    _legacyLabel: 
-    _legacyHint: 
-  - _label:
-      _id: 
-      _text: Blow out candle
-    _button: 0
-    _runOnTouch: 0
-    _conditions:
-    - rid: 8371307778725380171
-    - rid: 8371307778725380172
-    _requirements: []
-    _hint:
-      _id: 
-      _text: 
-    _actions:
-    - rid: 8371307778725380173
-    _legacyLabel: 
-    _legacyHint: 
+  _entries: []
   references:
     version: 2
-    RefIds:
-    - rid: 8371307778725380168
-      type: {class: IsHeld, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
-      data:
-        _expected: 1
-    - rid: 8371307778725380169
-      type: {class: FlameIsLit, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
-      data:
-        _target: 0
-        _specific: {fileID: 0}
-        _expected: 0
-    - rid: 8371307778725380170
-      type: {class: SetFlameLit, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
-      data:
-        _target: 0
-        _specific: {fileID: 0}
-        _lit: 1
-    - rid: 8371307778725380171
-      type: {class: IsHeld, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
-      data:
-        _expected: 1
-    - rid: 8371307778725380172
-      type: {class: FlameIsLit, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
-      data:
-        _target: 0
-        _specific: {fileID: 0}
-        _expected: 1
-    - rid: 8371307778725380173
-      type: {class: SetFlameLit, ns: Acurati.StarterKit.Samples, asm: Acurati.StarterKit.Samples}
-      data:
-        _target: 0
-        _specific: {fileID: 0}
-        _lit: 0
+    RefIds: []
 --- !u!114 &3399166067319164894
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -491,7 +427,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8467946567354791822, guid: 5a4b532b5f152bb4797c0278261d9c0d, type: 3}
       propertyPath: m_IsActive
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8467946567354791823, guid: 5a4b532b5f152bb4797c0278261d9c0d, type: 3}
       propertyPath: m_LocalPosition.x

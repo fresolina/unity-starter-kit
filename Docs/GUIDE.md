@@ -29,7 +29,7 @@ The Player prefab holds both rigs, the HUD and the settings menu:
 
 ```
 Player              rig switching, interacting, holding, screen fade, saving
-  Flat Rig          desktop and point-and-click body, first or third person
+  Flat Rig          flat-screen body (desktop, joystick, point and click), first or third person
     Model           the body, seen in third person
     Head
       Camera
@@ -43,8 +43,9 @@ Player              rig switching, interacting, holding, screen fade, saving
 Both rigs start inactive and the right one is switched on at run time, so leave them inactive in
 the prefab. Move the Player, not the rigs.
 
-**Which mode runs** is automatic: VR while a headset is running, point and click on phones and
-touch devices (mobile browsers included), desktop otherwise. Players can change it with the
+**Which mode runs** is automatic: VR while a headset is running, the virtual joystick on phones and
+touch devices (mobile browsers included), desktop otherwise. Players can change it, to point and
+click for instance, with the
 *Control mode* setting, which only lists modes the device can use. At start, the **Player Rig
 Switcher** waits up to *Xr Start Wait* (3 s) for a headset that is still starting, so a VR session
 does not open with a flash of the flat view.
@@ -72,13 +73,40 @@ person (the camera behind the body). In third person:
   Replace it with your character; it has no collider, as the Character Controller is the body.
 - *Third Person Offset* places the camera from the eyes (right, up, back), turning with the view;
   it comes in when a wall is in the way, keeping *Camera Radius* from it.
-- There is no crosshair: on the desktop the player acts on the object nearest in front of the
-  body, within *Third Person Reach* (0.9 m), rather than on the screen centre. Point and click
-  still taps.
+- There is no crosshair: on the desktop and with the virtual joystick the player acts on the
+  object nearest in front of the body, within *Third Person Reach* (0.9 m), rather than on the
+  screen centre. Point and click still taps.
 - Cutscenes that place the eyes, such as the bed, are seen from the eyes.
 
 The sample has a *Camera view* setting in the Controls tab to switch while playing. A game would
 usually pick one on the rig instead.
+
+### Virtual joystick (phones, tablets, mobile web)
+
+A thumb put down on the left of the screen becomes a stick that walks, and pushing it well past
+its ring sprints. A finger dragged anywhere else looks around (*Drag look speed* in the settings).
+The player aims with the crosshair. Bottom right the HUD shows jump and crouch, and above them the
+action buttons. They are the same buttons as on a keyboard or controller, so an action lands where
+the entry's *Button* and the **Interactor Input** put it: **interact** (a target, or **pick up**'s
+hand), **use** of the held item (A in VR), **drop**, and **other** (three dots, numbered from the
+second). With empty hands interact is by the thumb; with an item in hand use is there and drop
+beside it. The card under the crosshair names the actions, each with its button's icon; it has
+nothing to tap. Keep the **HUD** in the player.
+
+While something can be done with the held item on the target ("Light stove" with a lit candle, see
+[Buttons](#buttons)), the card shows only that, it takes the place by the thumb, and drop is the
+only other action button.
+
+On **Virtual Joystick Input** (Flat Rig): *Stick Radius* (pixels on a screen whose shorter side is
+1080), *Dead Zone*, *Sprint Distance* (in radii; 0 never sprints) and *Stick Area* (the part of the
+screen's width, from the left, that becomes the stick). A Flat Rig without the component gets one
+with the defaults at run time; add it to change them. *Jump Height* 0 on the **Character Motor**
+removes the jump button. The stick and buttons are styled by the `lsk-hud__stick`,
+`lsk-hud__knob` and `lsk-hud__touch-button` classes in a skin, and a skin swaps an icon by giving
+`lsk-hud__icon--pick-up`, `--interact`, `--use`, `--drop` or `--other` another `background-image`.
+
+To try it in the Editor, open the **Device Simulator** (the Game view's *Simulator* mode) and pick
+a phone.
 
 ### Point and click (web, mobile)
 
@@ -139,7 +167,7 @@ guide); the head then sits at a fixed 1.6 m, which is enough to check UI placeme
 ## Settings menu
 
 Opens with Escape, the gamepad's Start, the left controller's menu button, or the Menu button in
-the corner in point-and-click mode. Escape does not open it while a choice offers an option marked
+the corner with the virtual joystick and in point-and-click mode. Escape does not open it while a choice offers an option marked
 *Escape Picks It*: that option is picked instead. On the **Settings Menu**:
 
 - *Title*, and whether the Quit and corner Menu buttons show.
@@ -276,8 +304,8 @@ Each button does one kind of thing, so a key keeps its meaning wherever the play
 
 | Button | Keyboard | Gamepad | VR | Runs |
 | --- | --- | --- | --- | --- |
-| **Interact** | E, left click | West | that hand's trigger | an action on what the player aims at (in VR: what the hand is near): pick up, open, read |
-| **Use** | R | RB | A, X | an action of the held item (in VR: the item in that hand): light the candle, unlock with the key |
+| **Interact** | E, left click | West | that hand's trigger | an action on what the player aims at (in VR: what the hand is near): pick up, open, read, and with the held item on it: light the stove with the candle |
+| **Use** | R | RB | A, X | an action of the held item by itself (in VR: the item in that hand): eat the food |
 | **Drop** | Q | North | the grip | letting go of the held item |
 | **Other** | F | LB | B, Y | an action set to Other, or a second one whose button is taken |
 
@@ -289,6 +317,22 @@ player aims at, Use on the held item. An entry on an item that works both lying 
 moves between the two. A second action that wants a button already taken goes on Other, and a
 third gets no key. The HUD lists the actions in the order of the bindings below (E, F, R, Q),
 each with its key.
+
+**With the held item on the target** (flat screens): an action that can be done only because the
+player both holds the item and aims at the object goes on **Interact**, whichever of the two its
+entry is on, and takes it before the target's own actions, which move to Other meanwhile. With the
+candle in hand, E on the unlit stove is *Light stove*; with the key at the locked door, E is
+*Unlock door* and F the dimmed *Open*. What the held item does by itself stays on Use. There is
+nothing to tick: an entry counts when it works now and would not with empty hands (the target's
+entries) or without that target (the item's). So give such an entry a condition or requirement
+that says what it needs; one that works anywhere stays an ordinary action. While something is
+missing, the action stays dimmed on its usual button.
+
+When many items would do (any flame lights a fire), put the entry on the target; when the item is
+what is special (this key, these explosives), put it on the item.
+
+Set *Button* to keep a drastic action off Interact: the sample's *Place explosives* is set to Use,
+so E still opens a door with the explosives in hand.
 
 Set *Button* only to move an action off its usual button. A pickable note with a *Read* entry
 offers Read and Pick up, both on Interact; Read comes first, as entries come before components,
@@ -315,11 +359,11 @@ and the entries that happen on contact get **Run On Touch**:
    ("Unlock door" on the key).
 
 In VR such an entry is then touch only: it is no longer offered on a button, so pointing a lit
-candle at the fireplace offers nothing. On flat screens it keeps its button (E), as before. When
-a held item enters the area, its touch entries and the object's run as if the player had aimed
-at the object and pressed the button: the item is the *held item*, the object the *aimed object*.
-Conditions and requirements still decide, so a cold candle does nothing, and a touch that does
-not work shows no hint.
+candle at the fireplace offers nothing. On flat screens it stays on a button, Interact, as it takes
+the held item. When a held item enters the area, its touch entries and the object's run as if the
+player had aimed at the object and pressed the button: the item is the *held item*, the object the
+*aimed object*. Conditions and requirements still decide, so a cold candle does nothing, and a
+touch that does not work shows no hint.
 
 On the **Touch Area**:
 
@@ -341,8 +385,8 @@ The sample's fireplace and stove light from a burning candle held or thrown into
 ### Items that can be picked up
 
 Add **Grab** and a **Rigidbody** to the root. On flat screens the player picks it up with Interact
-(E) and lets go with Drop (Q), and while it is held its own actions are on Use (R); in VR they
-grip and let go. Turning the Grab component off makes an item unpickable (an armed charge does
+(E) and lets go with Drop (Q); while it is held, E uses it on the target and R by itself. In VR
+they grip and let go. Turning the Grab component off makes an item unpickable (an armed charge does
 this).
 
 **How it sits in the hand**: give it a child transform placed where the hand holds it, and assign
@@ -353,8 +397,8 @@ origin on flat screens, and where the hand took it in VR. To change the grip, mo
 anchor in the prefab.
 
 **Held or in the world** is a condition: an entry on a pickable item applies in both unless
-*Held item / This is held* says which. An entry on a held tool is on Use, and can act on what it
-is pointed at (the *aimed object* target).
+*Held item / This is held* says which. An entry on a held tool can act on what it is pointed at
+(the *aimed object* target); see [Buttons](#buttons) for the key it gets.
 
 ### Put tool actions on the tool
 
@@ -362,8 +406,8 @@ The sample's cellar door can be opened with a key or blown open, and the door kn
 door has a **Lock** and a **Destructible**, and one *Open* entry that requires "not locked" with
 the hint "It's locked". The **key** carries *Unlock door* (when held, and aimed at a lock it
 fits), the **explosives** carry *Place explosives* (when held, and aimed at something intact and
-destructible). With the key in hand at the door, E offers *Open* (dimmed, as it is locked) and R
-*Unlock door*. Any other door works with the same key and explosives, and a new tool never means
+destructible). With the key in hand at the door, E is *Unlock door* and F offers *Open* (dimmed, as
+it is locked). Any other door works with the same key and explosives, and a new tool never means
 editing doors.
 
 Blowing it open takes two steps, so that nothing drastic happens by accident:

@@ -13,6 +13,8 @@ namespace Acurati.StarterKit {
         PointAndClick,
         /// <summary>Head-mounted display with tracked controllers.</summary>
         VR,
+        /// <summary>Touchscreen, first or third person: a virtual joystick walks, dragging looks, actions are tapped.</summary>
+        VirtualJoystick,
     }
 
     /// <summary>The player's choice of mode; <see cref="Auto"/> picks from the hardware.</summary>
@@ -20,7 +22,17 @@ namespace Acurati.StarterKit {
         Auto,
         Desktop,
         PointAndClick,
+        VirtualJoystick,
         VR,
+    }
+
+    /// <summary>What modes have in common, for code that cares about that rather than the mode.</summary>
+    public static class PlayerModeTraits {
+        /// <summary>Whether actions are tapped on screen, with a menu button, rather than run by keys or controller buttons.</summary>
+        public static bool TapsActions(this PlayerMode mode) => mode is PlayerMode.PointAndClick or PlayerMode.VirtualJoystick;
+
+        /// <summary>Whether the player, in first person, acts on what is at the screen centre.</summary>
+        public static bool AimsWithScreenCentre(this PlayerMode mode) => mode is PlayerMode.Desktop or PlayerMode.VirtualJoystick;
     }
 
     [AutoStaticsCleanup]
@@ -58,13 +70,15 @@ namespace Acurati.StarterKit {
         /// <summary>
         /// Whether <paramref name="preference"/> can be played on this device right now: VR while a
         /// headset runs, mouse and keyboard on a device that is not touch-first and has a keyboard or
-        /// gamepad, point and click with a mouse or touchscreen. The settings menu offers only these,
+        /// gamepad, the virtual joystick with a touchscreen, point and click with a mouse or
+        /// touchscreen. The settings menu offers only these,
         /// so a player cannot switch to a mode they cannot use (and then not switch back).
         /// </summary>
         public static bool CanUse(PlayerModePreference preference) => preference switch {
             PlayerModePreference.VR => IsXrDisplayRunning(),
             PlayerModePreference.Desktop => !IsTouchPrimary() && (Keyboard.current != null || Gamepad.current != null),
             PlayerModePreference.PointAndClick => Mouse.current != null || Touchscreen.current != null,
+            PlayerModePreference.VirtualJoystick => Touchscreen.current != null,
             _ => true,
         };
 
@@ -76,10 +90,11 @@ namespace Acurati.StarterKit {
         /// mode the hardware suggests, so a saved "VR" never leaves a desktop player with a dead camera.
         /// </summary>
         public static PlayerMode Resolve(PlayerModePreference preference, bool xrRunning, bool touchPrimary) {
-            PlayerMode flat = touchPrimary ? PlayerMode.PointAndClick : PlayerMode.Desktop;
+            PlayerMode flat = touchPrimary ? PlayerMode.VirtualJoystick : PlayerMode.Desktop;
             return preference switch {
                 PlayerModePreference.Desktop => PlayerMode.Desktop,
                 PlayerModePreference.PointAndClick => PlayerMode.PointAndClick,
+                PlayerModePreference.VirtualJoystick => PlayerMode.VirtualJoystick,
                 _ => xrRunning ? PlayerMode.VR : flat, // Auto and VR
             };
         }

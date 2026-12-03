@@ -4,7 +4,8 @@ namespace Acurati.StarterKit {
     /// <summary>
     /// First-person body on a <see cref="CharacterController"/>: walks, sprints, crouches, jumps,
     /// falls, and turns. Yaw turns this transform; pitch tilts <see cref="Head"/>.
-    /// Input components drive it (<see cref="DesktopInput"/>, <see cref="PointAndClickInput"/>), so
+    /// Input components drive it (<see cref="DesktopInput"/>, <see cref="PointAndClickInput"/>,
+    /// <see cref="VirtualJoystickInput"/>), so
     /// the same body serves every flat-screen control scheme, and an AI or network driver can too.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
@@ -44,6 +45,7 @@ namespace Acurati.StarterKit {
         public CharacterController Controller => _controller;
         public bool IsGrounded => _controller.isGrounded;
         public bool IsCrouching { get; set; }
+        public bool CanJump => _jumpHeight > 0f;
         public float WalkSpeed { get => _walkSpeed; set => _walkSpeed = Mathf.Max(0f, value); }
         public float Pitch => _pitch;
         public float Yaw => transform.eulerAngles.y;
@@ -102,7 +104,7 @@ namespace Acurati.StarterKit {
         }
 
         public void Jump() {
-            if (_jumpHeight > 0f) _jumpRequested = true;
+            if (CanJump) _jumpRequested = true;
         }
 
         /// <summary>Places the body with its feet on <paramref name="feetPosition"/>.</summary>

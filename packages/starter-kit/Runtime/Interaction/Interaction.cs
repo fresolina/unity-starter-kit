@@ -9,7 +9,8 @@ namespace Acurati.StarterKit {
     /// <summary>
     /// Which of the player's buttons runs an interaction. Each button stands for one kind of action,
     /// so a key keeps its meaning wherever the player is: <see cref="Interact"/> acts on what the
-    /// player aims at, <see cref="Use"/> uses the held item, <see cref="Drop"/> lets go of it.
+    /// player aims at, with the held item if the two go together, <see cref="Use"/> uses the held
+    /// item, <see cref="Drop"/> lets go of it.
     /// <see cref="InteractorInput"/> binds them to keys, E, R, Q and F by default.
     /// </summary>
     /// <remarks>Saved by value; add new members at the end.</remarks>
@@ -17,12 +18,13 @@ namespace Acurati.StarterKit {
         /// <summary>
         /// By where the action is offered from: <see cref="Interact"/> on the aimed object,
         /// <see cref="Use"/> on the held item. An entry on an item that works both lying down and
-        /// in hand moves between the two.
+        /// in hand moves between the two. On flat screens an action that combines the held item and
+        /// the aimed object (<see cref="ICombiningInteraction"/>) goes on <see cref="Interact"/>.
         /// </summary>
         Auto,
-        /// <summary>Acts on what the player aims at: pick up, open, read.</summary>
+        /// <summary>Acts on what the player aims at: pick up, open, read, light the stove with the candle in hand.</summary>
         Interact,
-        /// <summary>Uses the held item: light the candle in hand, unlock the lock it is aimed at.</summary>
+        /// <summary>Uses the held item by itself: eat the food in hand.</summary>
         Use,
         /// <summary>Lets go of the held item.</summary>
         Drop,
@@ -31,7 +33,7 @@ namespace Acurati.StarterKit {
     }
 
     /// <summary>
-    /// Something the player can do: "Open door", "Light candle", "Drop". The interactor asks both
+    /// Something the player can do: "Open door", "Light stove", "Drop". The interactor asks both
     /// the object pointed at and the held item, so whether an action makes sense held, lying in the
     /// world or both is up to <see cref="IsAvailable"/>.
     /// </summary>
@@ -57,6 +59,18 @@ namespace Acurati.StarterKit {
     }
 
     /// <summary>
+    /// An interaction that can tell whether it brings the held item and the aimed object together
+    /// ("Light stove" with a lit candle). While one does on a flat screen, an
+    /// <see cref="InteractionButton.Auto"/> one goes on <see cref="InteractionButton.Interact"/>,
+    /// before the target's own actions, and the virtual joystick's HUD offers only such actions,
+    /// and dropping.
+    /// </summary>
+    public interface ICombiningInteraction : IInteraction {
+        /// <summary>Whether it can run now, and only because the player both holds the item and aims at the object.</summary>
+        bool Combines(Interactor interactor);
+    }
+
+    /// <summary>
     /// Base for interactions: put a subclass next to an <see cref="Interactable"/> and implement
     /// <see cref="Execute"/>. The display name defaults to the class name in words, so a class
     /// <c>LightFire</c> is offered as "Light fire".
@@ -65,7 +79,7 @@ namespace Acurati.StarterKit {
     public abstract class Interaction : MonoBehaviour, IInteraction, ISerializationCallbackReceiver {
         [SerializeField, Tooltip("Shown to the player. Empty uses the class name.")]
         LocalizedText _displayName = new();
-        [SerializeField, Tooltip("The button that runs it. Auto: Interact on the object the player aims at, Use on the held item.")]
+        [SerializeField, Tooltip("The button that runs it. Auto: Interact on the object the player aims at or with the held item on it, Use on the held item.")]
         InteractionButton _button;
         // The string before the kit was translated; moved into the text above as it loads.
         [SerializeField, HideInInspector, UnityEngine.Serialization.FormerlySerializedAs("_displayName")] string _legacyDisplayName;
@@ -97,7 +111,7 @@ namespace Acurati.StarterKit {
 
         /// <summary>
         /// Whether <paramref name="interactor"/> holds this interaction's object, for an action that only
-        /// makes sense in one role ("Light candle" in hand). The class counterpart of the
+        /// makes sense in one role ("Eat" in hand). The class counterpart of the
         /// <see cref="IsHeld"/> condition.
         /// </summary>
         protected bool IsHeld(Interactor interactor) =>

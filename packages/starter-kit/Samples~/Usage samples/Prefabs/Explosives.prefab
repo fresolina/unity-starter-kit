@@ -296,7 +296,7 @@ MonoBehaviour:
   - _label:
       _id: 
       _text: Place explosives
-    _button: 0
+    _button: 2
     _runOnTouch: 1
     _conditions:
     - rid: 8371307756798345498
