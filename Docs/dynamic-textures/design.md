@@ -1,8 +1,9 @@
 # Dynamic Textures: design
 
-Status: a design, nothing is built. A throwaway prototype of the two generators and of the compression was run on the dev
-PC to see whether the idea holds ([What has been tried](#what-has-been-tried)). Items marked **(unverified)** come from
-documentation, source code or reasoning and have not been tested here. 2026-12-03.
+Status: milestone 1 of the [plan](#plan) is built in `packages/dynamic-textures/`: bricks and wood, chosen per object, with
+each flat face fitted by itself and the textures kept uncompressed. What exists is under [Current state](#current-state);
+the rest of this document is the design. Items marked **(unverified)** come from documentation, source code or reasoning
+and have not been tested here. 2026-12-03.
 
 ## Goal
 
@@ -48,7 +49,7 @@ Scene view. So a house has one on its root set to bricks, and its floor, a child
 | --- | --- |
 | Type | The surface type, for everything below the component. |
 | Exceptions | Optional, a list of material and type: where a renderer had that material, it gets that type instead. An imported house in one piece gets bricks on its *Wall* material and wood on its *Floor* this way. |
-| Direction | Which way courses or boards run. Auto: courses are level; boards follow the face's longest side. |
+| Direction | Which way courses or boards run. Automatic: courses are level; boards follow the face's longest side. Or along the object's X, Y or Z. |
 | Template | The material to copy, which decides the shader: the package's URP Lit one, or one using a GI package's Lit. |
 
 ### Choosing a type
@@ -75,8 +76,8 @@ field filled from all subclasses of `SurfaceGenerator`, so a game's own generato
 ```csharp
 var surface = house.AddComponent<DynamicSurface>();
 surface.Type = pineFloor;       // a SurfaceType asset, or one made in code
-surface.Refresh();              // after changing the meshes below it
-await DynamicTextureCache.Ready; // everything asked for has been generated: a loading screen waits for this
+surface.Refresh();              // after changing meshes, scales or children below it
+await DynamicTextureCache.Ready; // not built yet (milestone 3): a loading screen waits for this
 ```
 
 ## Parts
@@ -108,29 +109,33 @@ this bricks?"; it reads the pattern.
 ```csharp
 [Serializable]
 public abstract class SurfaceGenerator {
+    public int Seed;
     /// <summary>Raise when the shader or the maths changes the result, so cached textures are made again.</summary>
     public abstract int Version { get; }
-    /// <summary>The parts an object of this type needs: wood has long grain and end grain, bricks one part.</summary>
-    public abstract void GetPatterns(List<SurfacePattern> patterns);
-    /// <summary>The generating shader's values for a part.</summary>
-    public abstract void SetProperties(int part, MaterialPropertyBlock properties);
-    /// <summary>Everything that changes the pixels, for the cache's key.</summary>
-    public abstract void AddToKey(ref Hash128 key);
+    /// <summary>The layout the fitter lays on meshes.</summary>
+    public abstract SurfacePattern Pattern { get; }
+    /// <summary>The generating shader in Resources: pass 0 draws the height, pass 1 colour and normal.</summary>
+    public abstract string ShaderResource { get; }
+    /// <summary>The shader's own values.</summary>
+    public abstract void SetProperties(Material material);
 }
 
 public struct SurfacePattern {
-    public Shader Shader;
     public Vector2 TileSize;      // metres covered by the texture before it repeats
     public Vector2Int TileTexels; // at full quality; a lower quality halves it
-    public Vector2 Step;          // metres: where the pattern may start or end, across and up
+    public Vector2 Step;          // metres: where the pattern may start or end, across and up; 0 anywhere
     public float Gap;             // metres: the joint between two pieces, centred on a step
-    public bool Alternates;       // every other row is shifted by one Step.x: bricks interlock at corners
+    public Vector2 Period;        // metres a random offset may move without changing the phase: a brick, two courses
     public Vector2 MaxStretch;    // how much a piece may be stretched to fit, per axis, e.g. 0.04
-    public CutRule Cut;           // what to do when it does not fit: CentreCuts, CutAtEnd, Free
-    public FaceSelection Faces;   // Sides, Ends, All: which faces get this part
+    public CutRule CutAcross;     // when it does not fit: Centre, AtEnd, Free
+    public CutRule CutUp;
     public PatternUp Up;          // Level (courses), AlongLongest (boards, beams)
 }
 ```
+
+The cache's key is the generator's class, `Version` and its serialized fields (`JsonUtility`), so a new setting cannot be
+forgotten in it. Milestone 2 adds to the pattern whether every other row is shifted (bricks interlock at corners), and
+milestone 5 several parts per generator, for end grain.
 
 How the two types, and later ones, fill it in:
 
@@ -138,7 +143,7 @@ How the two types, and later ones, fill it in:
 | --- | --- | --- | --- | --- | --- |
 | **Bricks**, running bond | half a brick (112.5 mm) x a course (75 mm) | 10 mm | yes | centred, equal at both ends | level |
 | **Wood**, boards | a board's width across; none along | 2 mm | no | centred across; cut at the end along | along the longest side |
-| **Wood**, solid (a beam, a table leg) | none | none | no | free: a random place in the texture | along the longest side |
+| **Wood**, solid (a beam, a table leg) | none | none | no | free: starts at a random board's edge | along the longest side |
 | Ceramic tiles (later) | a tile x a tile | 3 mm | no | centred | level |
 | Plaster, concrete (later) | none | none | no | free | level |
 
@@ -274,12 +279,14 @@ The texture repeats every 1.8 m. Two things hide it without a shader of our own:
   models already have their own vertices. Where two faces share vertices (a rounded model), the face cannot be
   fitted: the Inspector says so, and the object needs [Baked surfaces](#baked-surfaces).
 - **When:**
-  - *Editing:* live, on the open scene. The copies and the materials are not saved: the originals are put back before a scene or
-    prefab is saved and swapped in again after. **(unverified)**: that this leaves no change in a prefab instance's overrides is
-    the first thing to test.
+  - *Editing:* live, on the open scene. While the scene or a prefab is saved, and while Play mode starts or stops, the
+    originals are put back. The component also stores what it changed, so that a duplicate of the object can put the
+    originals back, and a prefab made from a surfaced object is repaired when it is imported. A saved scene with an
+    instance of a surfaced prefab has no overrides for it.
   - *Player and Play mode:* the fit of a scene's own objects is done when Unity processes the scene for the build or for Play
     mode (`OnProcessScene`), and stored in the built scene. A build then needs no readable meshes and no fitting at
-    load. **(unverified)**: that this runs before static batching.
+    load. **(unverified)**: that this runs before static batching. Milestone 2; until then Play mode and players fit at
+    load, which needs readable meshes.
   - *At runtime:* for objects created by code, `Refresh` fits them. Their meshes must be readable.
 
 ## Generating and caching
@@ -316,14 +323,15 @@ asset.
 
 ### Cache
 
-- **Key:** the generator's class and `Version`, its settings (`AddToKey`), the seed, the part, the size and the format. Two types with
+- **Key:** the generator's class and `Version`, its serialized fields (the seed among them), the size and, once there is
+  compression, the format. Two types with
   the same settings share a set. Materials are keyed by set and template.
 - **Lifetime:** in memory, counted by the Dynamic Surfaces using it. An unused set stays until the cache is over its memory
   budget, and then the longest unused goes first, so that reloading a scene generates nothing.
 - **Not on disk.** Generating is meant to be fast enough. If Quest's load times say otherwise, the compressed blocks can be written to
   `Application.persistentDataPath` under the same key: a cache that may be deleted, not content. Built only if measured to be needed.
-- **Statics:** the cache is static and reset between play sessions (`[AutoStaticsCleanup]`). Unity does not destroy the
-  objects a reset field refers to, so the cache releases its textures, materials and meshes itself.
+- **Statics:** the cache is static and is kept when Play mode starts and stops: it owns GPU objects, which resetting the
+  fields would leak. It clears itself before a script reload.
 - **A lost GPU device** loses textures that only the GPU has written. The cache must notice and generate again.
   **(unverified)**: how Unity reports it for a `Texture2D`.
 
@@ -372,6 +380,24 @@ pattern, and the grain runs through the object: a carved bowl, a log with its ri
 - A generator opts in with a second shader pass that takes a 3D position. Wood's trunk is one already; bricks have none.
 
 This comes last. It does not change the parts above: it is a second way to produce UVs and a texture set.
+
+## Current state
+
+Milestone 1, 2026-12-03, Unity 6000.7.0b11, Direct3D 12, in the Editor.
+
+- Built: `SurfaceType` with the Generator dropdown, `BrickGenerator` and `WoodGenerator` with their shaders,
+  `SurfaceFitter` for single faces, `DynamicTextureCache` with its budget, the `DynamicSurface` component, a URP Lit
+  template material, three types (*Red Brick*, *Pine Floor*, *Pine Beam*) and the *Surfaces* sample, which the demo lists.
+- Textures are RGBA8 with Unity's own mipmaps, generated all at once when first asked for: 43 MB for the bricks and 21 MB
+  for a wood. The three types of the sample take 85 MB.
+- Copies of meshes are shared between the renderers of one component, not between components.
+- Tests (EditMode, 23): the fitter, every generator's seams and seeds, the cache, and that saving, duplicating and making a
+  prefab keep the original meshes and materials.
+- Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
+  unchanged.
+- Not verified: a player build, Quest, the web, and the sample played with its player by a person.
+- Not built: runs across objects, corners that interlock, compression, our own mipmaps, generating within a budget with a
+  placeholder, end grain, detail variation, baked surfaces.
 
 ## What it costs
 
@@ -448,8 +474,8 @@ They meet in the material and the mesh, never in code. Read from their source; n
 - **Fitter** (no GPU): walls of many lengths end at a brick's edge; a corner interlocks; closed buildings come out even; a wall of four
   boxes equals one of one box; scaled cubes get true sizes; vertex count and order do not change.
 - **Every generator there is**, found as the dropdown finds them, so a new type is tested without writing a test: opposite edges of
-  the tile match; the same seed gives the same pixels and another does not; `AddToKey` changes when a field does; the mean colour is
-  the one stored.
+  the tile match; the same seed gives the same pixels and another does not; the key changes when a field does; and, once there is a
+  placeholder, the mean colour is the one stored.
 - **Cache:** two objects of one type generate once; changing the type from Bricks to Wood and back generates nothing the second time;
   everything is released at the end.
 - **Compression:** at least 38 dB against the uncompressed texture, per format and for every mip down to 16 x 16.
@@ -463,7 +489,7 @@ Each milestone ends with something to look at, and is measured.
 
 | # | Milestone | Done when |
 | --- | --- | --- |
-| 1 | **Two types to choose from.** The package, `SurfaceType` with the generator dropdown, Bricks and Wood, the cache uncompressed, the component with each face fitted by itself | In the demo, a cube of any size is switched between *Red Brick* and *Pine Floor* in the Inspector, at true scale and starting at its edges, and the scene file stays clean |
+| 1 (built) | **Two types to choose from.** The package, `SurfaceType` with the generator dropdown, Bricks and Wood, the cache uncompressed, the component with each face fitted by itself | In the demo, a cube of any size is switched between *Red Brick* and *Pine Floor* in the Inspector, at true scale and starting at its edges, and the scene file stays clean |
 | 2 | **Fit buildings.** Runs across objects, shared courses, corners, cut rules, the gizmo, the fit stored in builds | The brick house interlocks at every corner; a Windows build shows what the Editor shows |
 | 3 | **Compression, and Quest.** The encoders, first ASTC in Vulkan on a Quest 3; our own mipmaps; generating within a budget | The budgets above, measured on a headset. **If ASTC on the GPU fails, Quest takes the importer fallback** |
 | 4 | **Web**, through the CPU path, with the same fallback | The demo's WebGPU build shows the house |

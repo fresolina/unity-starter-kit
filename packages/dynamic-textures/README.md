@@ -1,0 +1,40 @@
+# Dynamic Textures
+
+Textures generated for objects instead of made by hand, for URP: give an object a surface type, such as bricks or wood,
+and its texture is drawn once on the GPU, with UVs laid out at true scale that start at the object's edges. No texture
+files and no UV mapping. See [its design document](../../Docs/dynamic-textures/design.md), which also says what is not
+built yet: each flat face is still fitted by itself, the textures are not compressed, and a build can only fit readable
+meshes.
+
+## Use
+
+1. Add the **Dynamic Surface** component (`Rendering/Dynamic Surface`) to an object's root, not to the GameObject with
+   the Mesh Renderer.
+2. Pick a **Type**: *Red Brick* or *Pine Floor* from the package, or your own from **Create > Dynamic Textures >
+   Surface Type**.
+
+It covers every Mesh Renderer below it, except those below another Dynamic Surface, and shows at once in the Scene view.
+The scene file keeps the objects' own meshes and materials.
+
+| Field | What it does |
+| --- | --- |
+| Type | The surface type. |
+| Exceptions | Optional: where a renderer has a given material, it gets another type. |
+| Direction | Which way courses or boards run. Automatic: courses are level, boards follow each face's longest side. |
+| Template | The material to copy, which decides the shader. Empty: URP Lit. A template needs **Normal Map** assigned and **Source** of the smoothness set to **Albedo Alpha**. |
+
+A surface type's **Generator** dropdown picks the kind of surface, and the Inspector shows its settings. All objects of
+a type share one texture. The same settings and **Seed** give the same texture.
+
+## Limits
+
+- Flat faces with vertices of their own, as on boxes and hard-edged models. Rounded shapes keep their own UVs, and the
+  Inspector says how many faces that is.
+- Statically batched renderers are skipped.
+- In Play mode and in players a mesh needs **Read/Write**; Unity's built-in cube has it.
+
+## Own kinds of surface
+
+Subclass `SurfaceGenerator`: its `Pattern` tells how the texture may be laid on a face, its shader draws it, and its
+serialized fields are its settings. It appears in the dropdown by itself. `BrickGenerator` and `WoodGenerator`, with
+their shaders in `Runtime/Resources/DynamicTextures/`, are the examples.

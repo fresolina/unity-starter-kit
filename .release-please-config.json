@@ -31,6 +31,9 @@
             "component": "starter-kit",
             "include-component-in-tag": false
         },
+        "packages/dynamic-textures": {
+            "component": "dynamic-textures"
+        },
         "packages/dynamic-sky": {
             "component": "dynamic-sky"
         },

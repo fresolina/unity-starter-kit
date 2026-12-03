@@ -1,7 +1,8 @@
 # Implementation plan
 
 The plan of record for `com.acurati.starter-kit`, the largest of the packages in this repository. The GI packages and
-the sky have design documents of their own, in `Docs/<package>/design.md`. It should be possible to recreate the
+the sky have design documents of their own, as does Dynamic Textures, in `Docs/<package>/design.md`.
+It should be possible to recreate the
 package and its demo by reading this document. Sub-plans live in [Plans/](Plans/) as separate
 markdown files; break a section out into one when it grows too large.
 
@@ -54,7 +55,7 @@ moves onto the kit, and what was left behind, is in [Plans/the-cabin-migration.m
 | Path | What it is |
 | --- | --- |
 | `packages/starter-kit/` | The UPM package. `Runtime/` and `Editor/` each hold an assembly definition; `Shaders/` holds shaders and the textures they default to; `Tests/Editor/` the EditMode tests; `Samples~/Usage samples/` holds importable sample content. |
-| `packages/simple-gi/`, `precomputed-radiosity/`, `traced-surface-gi/`, `dynamic-sky/` | The GI packages and the sky. No package refers to another, and only the starter kit may depend on XR packages. |
+| `packages/simple-gi/`, `precomputed-radiosity/`, `traced-surface-gi/`, `dynamic-sky/`, `dynamic-textures/` | The GI packages, the sky and the generated textures. No package refers to another, and only the starter kit may depend on XR packages. |
 | `project-demo/` | The Unity project that consumes the packages through `file:../../packages/<package>`. Based on the `main` branch of `unity-template-empty`. Lists the package under `testables` so its tests run there. |
 | `.github/workflows/` | `release-please.yml` keeps the release pull request current, and when it is merged builds and publishes the demo through the reusable `webgl-pages.yml`. |
 | `server/` | The game server and the client netcode, a Rust workspace: `net/` (the shared simulation and protocol), `server/` (the server binary), `plugin/` (the C interface Unity loads), a `Dockerfile`, and `build-plugin.ps1`, which builds the plugin into `packages/starter-kit/Runtime/Network/Plugins`. Not part of the UPM package. |

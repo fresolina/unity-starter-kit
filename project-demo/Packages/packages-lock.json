@@ -8,6 +8,14 @@
         "com.unity.render-pipelines.universal": "17.7.0"
       }
     },
+    "com.acurati.dynamic-textures": {
+      "version": "file:../../packages/dynamic-textures",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "com.unity.render-pipelines.universal": "17.7.0"
+      }
+    },
     "com.acurati.precomputed-radiosity": {
       "version": "file:../../packages/precomputed-radiosity",
       "depth": 0,
