@@ -77,14 +77,13 @@ namespace Acurati.StarterKit.Tests {
         }
 
         sealed class Offer : IExplainedInteraction, ICombiningInteraction {
-            public string Missing;
             public bool Combining;
             public bool Combines(Interactor interactor) => Combining;
             public string DisplayName => "Offer";
             public InteractionButton Asks;
             public InteractionButton Button => Asks;
             public bool IsAvailable(Interactor interactor) => true;
-            public string GetMissing(Interactor interactor) => Missing;
+            public string GetMissing(Interactor interactor) => null;
             public void Execute(Interactor interactor) { }
         }
 
