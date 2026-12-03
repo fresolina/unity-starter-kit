@@ -1,7 +1,7 @@
 # Dynamic Textures: design
 
 Status: milestones 1 and 2 of the [plan](#plan) are built in `packages/dynamic-textures/`: bricks and wood, chosen per object, with
-walls fitted together across objects, and baked textures compressed on Direct3D only (part of milestone 3). Bricks and wood can also be drawn [per pixel](#per-pixel),
+walls fitted together across objects, and baked textures compressed on Direct3D and on a Quest (part of milestone 3). Bricks and wood can also be drawn [per pixel](#per-pixel),
 which is their default. What exists is under [Current state](#current-state);
 the rest of this document is the design. Items marked **(unverified)** come from documentation, source code or reasoning
 and have not been tested here. 2026-12-03.
@@ -337,7 +337,7 @@ The texture repeats every 1.8 m. Two things hide it without a shader of our own:
 Two fetches per pixel, as an ordinary normal-mapped material. Smoothness in the colour's alpha is a stock URP Lit option
 (`_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A`). Without an occlusion map, a third of the occlusion is multiplied into the colour,
 which keeps the joints dark. A normal map is stored differently per platform; the pass that writes it tests the same shader
-defines as URP's `UnpackNormalScale`, which reads it. **(unverified)** on Quest.
+defines as URP's `UnpackNormalScale`, which reads it.
 
 ### Steps
 
@@ -380,10 +380,20 @@ Unity compresses textures when it imports them, not ones made while the game run
 works on the CPU with older formats. So the compressor (`TextureCompressor`) is our own: it draws each 4 x 4 block as
 one pixel of a 128-bit integer target and copies that into a compressed texture with `CopyTexture`.
 
-**Built for Direct3D 11 and 12** (tested on 12). Colour with smoothness is BC7, using one of its modes (6: one line
-through the block's colours and alpha, found by principal axis and one least-squares refit); normals are BC5. Mipmaps
+**Built for Direct3D 11 and 12** (tested on 12) **and for Vulkan devices that sample ASTC** (tested on a Quest 3). Mipmaps
 stop at the last that is a whole block across. Elsewhere textures stay RGBA8, and the log says so once.
 `DynamicTextureCache.Compression` switches it off.
+
+- **BC** (Direct3D): colour with smoothness is BC7, using one of its modes (6: one line through the block's colours and
+  alpha, found by principal axis and one least-squares refit); normals are BC5.
+- **ASTC 4x4** (Vulkan), our own encoder, one partition and a weight for every texel:
+  - Colour with smoothness: RGBA endpoints (mode 12) of 192 levels, eight steps between them, found as for BC7 with two
+    refits. The levels are coded as trits, which the shader looks up in two small tables made in C#.
+  - Normals, where the platform stores them in alpha and green (`UNITY_ASTC_NORMALMAP_ENCODING`): luminance and alpha
+    endpoints of 256 levels with two weight planes, so that each channel has its own, of four steps. Where a platform
+    stores normals otherwise, they are encoded as colour, which keeps any layout (not tried on a device).
+  - The tests decode its blocks with Unity's own ASTC decoder on the PC; that they can be copied into a texture is only
+    seen on a device.
 
 Measured 2026-12-03 on the dev laptop (AMD Radeon integrated), Editor, Direct3D 12:
 
@@ -403,15 +413,25 @@ Per platform:
 | | Format | Copy into the texture |
 | --- | --- | --- |
 | Windows | BC7, BC5 | `CopyTexture`: built, works on Direct3D 12 |
-| Quest (Vulkan) | ASTC 4x4 | `CopyTexture`: allowed by Vulkan between formats of equal block size **(unverified in Unity)** |
+| Quest (Vulkan) | ASTC 4x4 | `CopyTexture`: built, works on a Quest 3 |
 | Web (WebGPU) | BC7, or ASTC or ETC2 on phones | WebGPU does not copy between such formats. The blocks must go through the CPU: read back, then `SetPixelData` **(unverified)** |
 | Anything else | RGBA8 | none; at present full size, with a note in the log |
 
 - The CPU path cannot read an `RGBA32_UInt` target: Unity refuses that format for `AsyncGPUReadback` (tested). The blocks
   have to be in a format it accepts or in a buffer.
 - `Texture2D.Compress` is no way out: it takes about 100 ms of the main thread for one 2048 x 2048 texture without mipmaps.
-- Fast ASTC encoders for the GPU exist outside Unity. Which one to write or adapt, its licence, and what it costs on a Quest is the
-  largest open question here, and milestone 3's first task.
+
+Quality of ASTC against uncompressed, PSNR in dB, 2026-12-03. On the PC, from the tests: full size, decoded by Unity, with
+BC7 and BC5 on the same textures beside it. On a Quest 3: half size, sampled on the headset, by a check that is not kept.
+
+| | PC, colour: ASTC / BC7 | PC, normal: ASTC / BC5 | Quest, colour: mip 0 / lowest of mips 0 to 5 | Quest, normal: the same |
+| --- | --- | --- | --- | --- |
+| Red brick | 49.0 / 50.6 | 39.0 / 43.5 | 45.7 / 33.3 | 37.5 / 35.3 |
+| Wood (Quest: pine floor) | 47.4 / 50.0 | 45.8 / 50.3 | 47.3 / 44.2 | 48.0 / 47.2 |
+| Ceramic tiles | 50.1 / 51.2 | 48.9 / 53.9 | | |
+
+The PC columns are mip 0. The brick's normals fare worst: four steps a channel across an edge between brick and mortar.
+Five steps (a weight of a quint) would fit the block with the same endpoints, if it ever shows.
 
 ### Atlas
 
@@ -465,14 +485,13 @@ Wall.JPG*, and end grain close ups).
 Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6000.7.0b11, Direct3D 12.
 
 - Milestone 3: our own mipmaps and generating spread over frames. They add about 10 ms to generating the bricks
-  (101 ms compressed, 112 ms not, CPU time to a GPU fence). **Not done:** ASTC compression.
+  (101 ms compressed, 112 ms not, CPU time to a GPU fence). [ASTC compression](#compression) on a Quest 3.
 - Quest 3, 2026-12-03: both sample scenes run in the demo at the headset's 72 Hz, 5.4 ms of GPU time in the house
   (per pixel) and 3.7 ms in the gallery (half per pixel, half baked, floor baked; 6.2 ms when it was all per pixel and
   smaller), `scripts/quest-smoke.ps1`. Costs and load times are [measured](#on-a-quest-3).
   The first run found that **every baked mip after the first level was black on Vulkan**: the averaging pass asked its
   source for its size (`GetDimensions`) and then wrote black; the script now says the size. Direct3D never showed it, so
-  run the tests with `-force-vulkan` as well after touching a generating shader (62 pass there, the 3 compression tests
-  skip).
+  run the tests with `-force-vulkan` as well after touching a generating shader.
 
 - Milestone 2: runs across objects, shared courses, interlocking corners (inner and outer), hidden ends trimmed, the
   gizmo and the list of missed openings, fitting as scenes are built. The sample has a brick house of seven boxes with a
@@ -483,13 +502,13 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
   `SurfaceFitter`, `DynamicTextureCache` with its budget, the `DynamicSurface` component, a URP Lit
   template material, three types (*Red Brick*, *Pine Floor*, *Pine Beam*) and the *Surfaces* sample, which the demo lists.
 - Baked textures have Unity's own mipmaps, are generated all at once when first asked for, and are
-  [compressed](#compression) on Direct3D: 10.7 MB for the bricks and 5.3 MB for a wood. Elsewhere they are RGBA8, four
-  times that.
+  [compressed](#compression) on Direct3D and Vulkan with ASTC: at full size 10.7 MB for the bricks and 5.3 MB for a wood.
+  Elsewhere they are RGBA8, four times that.
 - Bricks and wood [per pixel](#per-pixel).
 - A surface type's **Resolution** halves or doubles its baked textures against the generator's size, before the
   platform's `DynamicTextureCache.Quality`: Double on a headset is the desktop's Full. It is the type's, not a surface's,
   so a type still has one texture set.
-- Tests (EditMode, 66): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
+- Tests (EditMode, 71): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.
@@ -497,7 +516,7 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
   three bays round the viewer (brick, wood, tiles), with signs that say what they are. Its `SurfaceGallery` script spreads
   the baking over frames (131,072 texels a frame) and gives the signs' text its font. The floor is baked.
 - Not verified: the web, and the samples walked through by a person, on the desktop or in the headset.
-- Not built: cutting at openings, compression for Quest and the web,
+- Not built: cutting at openings, compression for the web and for Android without Vulkan,
   weather and end grain for baked textures, baked surfaces.
 
 ## Per pixel
@@ -578,25 +597,47 @@ Quest.
 ### On a Quest 3
 
 2026-12-03, `scripts/quest-surface-bench.ps1`: the demo's development build, Vulkan, the "Mobile" quality level, textures
-at half size and uncompressed (RGBA8). A wall fills both eyes' views, 1.2 m or 4 m away; the headset's own GPU time,
+at half size. A wall fills both eyes' views, 1.2 m or 4 m away; the headset's own GPU time,
 median of 18 samples over three rounds, all at GPU level 3 (492 MHz). A frame at 72 Hz is 13.9 ms.
 
-| One view full of, ms of GPU time over URP Lit without textures (3.2 ms) | 1.2 m | 4 m |
+| One view full of, ms of GPU time over URP Lit without textures (3.1 to 3.2 ms) | 1.2 m | 4 m |
 | --- | --- | --- |
-| Red Brick, per pixel | 3.2 | 3.7 |
-| Red Brick, baked | 0.8 | 1.2 |
-| Oak Floor, per pixel | 6.0 | 6.3 |
-| Oak Floor, baked | 0.5 | 1.6 |
+| Red Brick, per pixel | 3.2 | 3.6 |
+| Red Brick, baked ASTC (uncompressed) | 0.8 (0.8) | 0.8 (1.2) |
+| Oak Floor, per pixel | 6.1 | 6.3 |
+| Oak Floor, baked ASTC (uncompressed) | 0.7 (0.5) | 1.2 (1.6) |
 | White Wall Tiles, per pixel | 2.1 | 2.5 |
-| White Wall Tiles, baked | 0.5 | 0.5 |
+| White Wall Tiles, baked ASTC (uncompressed) | 0.5 (0.5) | 0.7 (0.5) |
+
+The uncompressed figures are from an earlier run the same day, not interleaved with the compressed one. Compressed,
+the bricks and the wood at 4 m cost 0.4 ms less; the other differences are 0.2 ms or less, both ways.
 
 So on the headset per pixel costs far more than baked, unlike on the laptop: a view full of per pixel wood takes 9.2 ms
-of the 13.9. Baking takes 330 ms for the bricks, 250 ms for the wood and 265 ms for the tiles, when first asked for
-(all at once; CPU time to a GPU fence), and 10.7, 5.3 and 10.7 MB.
+of the 13.9. Baking compressed takes 38 ms for the bricks, 19 ms for the wood and 33 ms for the tiles, when first asked
+for (all at once; CPU time to a GPU fence), and 2.7, 1.3 and 2.7 MB. An earlier run read 250 to 330 ms uncompressed,
+before the bench waited for the gallery's own baking to end: do not use those.
 
 **How much it holds.** 2026-12-03, `scripts/quest-surface-memory.ps1`: the Dynamic textures scene, then one more red
-brick of its own seed every 3 s, baked at 2048 x 2048 (resolution "Double" on a headset), uncompressed, each on a small
-wall in view so that none is freed. The headset reports 7756 MB of memory.
+brick of its own seed every 3 s, baked at 2048 x 2048 (resolution "Double" on a headset), each on a small wall in view
+so that none is freed. The headset reports 7756 MB of memory.
+
+Compressed to ASTC, 60 sets, where the run was set to stop:
+
+| Sets of 2048 x 2048 | Textures, MB | The app, MB (total PSS) | Available on the device, MB |
+| --- | --- | --- | --- |
+| 0 | | 547 | 3268 |
+| 1 | 12 | 608 | 3208 |
+| 10 | 108 | 749 | 3039 |
+| 20 | 215 | 858 | 2861 |
+| 30 | 321 | 968 | 2779 |
+| 40 | 428 | 1077 | 2631 |
+| 50 | 535 | 1187 | 2398 |
+| 60 | 641 | 1334 | 2132 |
+
+A set is about 10.7 MB and took 96 to 101 ms (the first 302 ms; CPU time to a GPU fence). The headset drew 72 to 73
+frames a second at the end, 5.6 ms of GPU. How many it holds before it warns was not measured.
+
+Uncompressed, before there was an ASTC encoder:
 
 | Sets of 2048 x 2048 | Textures, MB | The app, MB (total PSS) | Available on the device, MB |
 | --- | --- | --- | --- |
@@ -612,8 +653,7 @@ wall in view so that none is freed. The headset reports 7756 MB of memory.
 - After set 57 the system killed nine background processes, then warned the app of low memory, where the run stopped.
   That is the ceiling of an app doing nothing else, not what a game should plan for.
 - A set is about 43 MB (colour and normal, with mipmaps) and took 110 to 133 ms each time (CPU time to a GPU fence),
-  one at a time. This is less than the 250 to 330 ms measured above for sets of a quarter of the texels; why is not
-  known.
+  one at a time.
 - The headset still drew 72 to 73 frames a second (5.8 ms of GPU) at the end, with the walls small in view: this says
   nothing about the cost of drawing large ones.
 

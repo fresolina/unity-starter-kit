@@ -3,7 +3,8 @@
 Textures generated for objects instead of made by hand, for URP: give an object a surface type, such as bricks, wood or tiles,
 and its texture is drawn once on the GPU, with UVs laid out at true scale that start at the object's edges. No texture
 files and no UV mapping. See [its design document](../../Docs/dynamic-textures/design.md), which also says what is not
-built yet: baked textures are compressed on Windows (Direct3D) only.
+built yet. Baked textures are compressed on Windows (Direct3D, BC7 and BC5) and on Vulkan devices with ASTC, such as
+Quest; elsewhere they take four times the memory.
 
 ## Use
 
