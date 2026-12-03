@@ -161,6 +161,19 @@ namespace Acurati.DynamicTextures.Tests {
         }
 
         [Test]
+        public void ATypesResolutionSizesItsBakedTextures() {
+            // The setup's quality is a quarter of the generator's size.
+            Texture full = DynamicTextureCache.Acquire(_bricks).mainTexture;
+            _bricks.Resolution = SurfaceResolution.Double;
+            Texture doubled = DynamicTextureCache.Acquire(_bricks).mainTexture;
+            _bricks.Resolution = SurfaceResolution.Half;
+            Texture half = DynamicTextureCache.Acquire(_bricks).mainTexture;
+            Assert.AreEqual(full.width * 2, doubled.width);
+            Assert.AreEqual(full.height * 2, doubled.height);
+            Assert.AreEqual(full.width / 2, half.width);
+        }
+
+        [Test]
         public void ThePerPixelShadersCompile([ValueSource(nameof(Generators))] Type generator) {
             string resource = ((SurfaceGenerator)Activator.CreateInstance(generator)).PixelShaderResource;
             if (resource == null) {

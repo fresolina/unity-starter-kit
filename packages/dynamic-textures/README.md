@@ -33,6 +33,9 @@ A surface type's **Generator** dropdown picks the kind of surface, and the Inspe
 without repeats, and one small shared texture (1.4 MB) instead of 11 MB a brick type. Wood costs about twice the GPU time of its baked textures. It uses the package's own lit shader, so a Dynamic
 Surface with a **Template** (a GI package's Lit, say) bakes instead.
 
+A surface type's **Resolution** (Double, Full, Half, Quarter) sizes its baked textures, and the Inspector says what that
+comes to in texels and memory. Phones and headsets halve it again, unless the game sets `DynamicTextureCache.Quality`.
+
 All objects of
 a baked type share one texture. The same settings and **Seed** give the same texture.
 

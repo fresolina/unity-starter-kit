@@ -35,12 +35,31 @@ namespace Acurati.DynamicTextures.Editor {
             if (current?.PixelShaderResource != null) {
                 EditorGUILayout.PropertyField(serializedObject.FindProperty("_perPixel"));
             }
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("_resolution"));
             serializedObject.ApplyModifiedProperties();
+
+            if (targets.Length == 1 && current != null) {
+                EditorGUILayout.HelpBox(Baked((SurfaceType)target), MessageType.None);
+            }
 
             if (current is BrickGenerator bricks && Mathf.Abs(bricks.Brick.x + bricks.Joint - 2f * (bricks.Brick.y + bricks.Joint)) > 0.001f) {
                 EditorGUILayout.HelpBox("Length + joint is not twice depth + joint, so these bricks cannot interlock at corners.",
                     MessageType.Warning);
             }
+        }
+
+        // What the chosen resolution comes to, on a desktop and where the quality is halved.
+        static string Baked(SurfaceType type) {
+            string Line(string where, int quality) {
+                Vector2Int texels = DynamicTextureCache.BakedTexels(type, quality);
+                float perMetre = texels.x / type.Generator.Pattern.TileSize.x;
+                return $"{where}: {texels.x} x {texels.y}, {perMetre:F0} texels a metre, " +
+                    $"{DynamicTextureCache.SetBytes(texels, true) / 1048576f:F1} MB compressed, " +
+                    $"{DynamicTextureCache.SetBytes(texels, false) / 1048576f:F1} MB where not";
+            }
+            string when = type.PerPixel && type.Generator.PixelShaderResource != null
+                ? "Baked only where a Dynamic Surface has a Template.\n" : "";
+            return when + Line("Desktop", 0) + "\n" + Line("Phones and headsets", 1);
         }
 
         static string Label(Type type) => ObjectNames.NicifyVariableName(type.Name.Replace("Generator", ""));
