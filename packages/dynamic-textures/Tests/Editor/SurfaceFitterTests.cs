@@ -256,6 +256,24 @@ namespace Acurati.DynamicTextures.Tests {
         }
 
         [Test]
+        public void TheEndsOfABeamAreMarkedAndItsSidesAreNot() {
+            Mesh cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            SurfaceFitter.Piece beam = Piece(cube.vertices, cube.triangles, s_boards,
+                Matrix4x4.Scale(new Vector3(3f, 0.12f, 0.14f)));
+            beam.Length = Vector3.right;
+            SurfaceFitter.Fit(new[] { beam }, Vector3.zero);
+            for (int v = 0; v < beam.Uvs.Length; v++) {
+                bool end = Mathf.Abs(cube.normals[v].x) > 0.9f;
+                Assert.AreEqual(end, beam.Uvs[v].y > SurfaceFitter.EndTiles / 2, $"vertex {v}");
+                if (end) {
+                    // True size on the end too.
+                    float height = (beam.Uvs[v].y - SurfaceFitter.EndTiles) * s_boards.TileSize.y;
+                    Assert.Less(Mathf.Abs(height), 0.2f);
+                }
+            }
+        }
+
+        [Test]
         public void ARunAxisTurnsTheBoards() {
             var corners = new[] { new Vector3(0f, 0f, 0f), new Vector3(0f, 0f, 1f), new Vector3(4f, 0f, 0f), new Vector3(4f, 0f, 1f) };
             Fitted floor = Fit(corners, new[] { 0, 1, 2, 1, 3, 2 }, s_boards, Matrix4x4.identity, Vector3.forward);

@@ -177,9 +177,11 @@ All noise repeats with the tile, so the texture has no seam.
   little along its length, with knots where branches pushed the rings aside. A board is a flat cut through it, at a
   random distance from the centre and a random place along it. The arches of a board cut near the middle of the trunk,
   the straight lines of one cut near its edge, and the rings bending round a knot all follow without being drawn.
-- **End grain from the same solid.** The end of a beam is the same trunk cut across, which gives rings. It is a part of its
-  own (`Faces = Ends`), so it costs a second material on the objects that show it; a setting turns it off, and Quest's
-  default is off.
+- **End grain from the same solid.** The end of a beam is the same trunk cut across, which gives rings round a pith just
+  beside the face, and pores; it is darker and duller than the long grain. An object much longer along one of its axes
+  than the others (1.8 times) has ends: the faces across that axis. The fitter marks them by laying their UVs 64 tiles
+  up, and the per pixel shader draws them, so they need no second material or draw call. A baked texture reads the same
+  there and shows the long grain. **End Grain** on the generator switches it.
 - **Layouts.** *Boards*: floors, panelled walls, doors, crates, with a gap between boards and end joints that are staggered or
   absent. *Solid*: one piece of wood, for beams, legs and frames: the same texture without gaps, where each face gets
   its own random place.
@@ -417,8 +419,23 @@ pattern, and the grain runs through the object: a carved bowl, a log with its ri
 
 This comes last. It does not change the parts above: it is a second way to produce UVs and a texture set.
 
-## Current state
+## Look
 
+2026-12-03: compared by eye with photographs on Wikimedia Commons (a public domain stretcher bond wall, *A Red Brick
+Wall.JPG*, and end grain close ups).
+
+- **Bricks:** the wall in the photograph has no two classes of brick: every brick has its own shade, and the dark ones
+  differ by degrees. So each brick now varies in brightness and a little in hue, burnt ones are burnt by 35 to 100 %,
+  and per pixel adds weather: patches some tens of centimetres across that darken bricks and mortar, scaled by **Wear**.
+  It costs one more fetch, which did not show in the timings (1.4 to 1.6 ms a screen, as before within their noise).
+- **Wood:** end grain (above).
+- **Ready types:** *Red Brick*, *Old Brick*, *Yellow Brick*, *Dark Brick*, *White Painted Brick*; *Pine Floor*, *Pine
+  Beam*, *Oak Floor*, *Dark Varnished Wood*, *White Painted Boards*, *Weathered Boards*. The *Gallery* scene of the
+  sample shows them side by side.
+- **Not done:** weather on baked textures and on wood, end grain baked, and anyone's judgement but the author's: this
+  milestone is done when the look is agreed.
+
+## Current state
 Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6000.7.0b11, Direct3D 12.
 
 - Milestone 3: our own mipmaps and generating spread over frames. They add about 10 ms to generating the bricks
@@ -437,13 +454,13 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
   [compressed](#compression) on Direct3D: 10.7 MB for the bricks and 5.3 MB for a wood. Elsewhere they are RGBA8, four
   times that.
 - Bricks and wood [per pixel](#per-pixel).
-- Tests (EditMode, 53): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
+- Tests (EditMode, 54): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.
 - Not verified: a player build, Quest, the web, and the sample played with its player by a person.
 - Not built: cutting at openings, compression for Quest and the web,
-  end grain, detail variation, baked surfaces.
+  weather and end grain for baked textures, baked surfaces.
 
 ## Per pixel
 
@@ -614,7 +631,7 @@ Each milestone ends with something to look at, and is measured.
 | 2 (built) | **Fit buildings.** Runs across objects, shared courses, corners, cut rules, the gizmo, the fit stored in builds | The brick house interlocks at every corner; a Windows build shows what the Editor shows |
 | 3 (partly) | **Compression, and Quest.** The encoders, first ASTC in Vulkan on a Quest 3; our own mipmaps; generating within a budget | The budgets above, measured on a headset. **If ASTC on the GPU fails, Quest takes the importer fallback** |
 | 4 | **Web**, through the CPU path, with the same fallback | The demo's WebGPU build shows the house |
-| 5 | **Look.** Both types next to photographs, the low-frequency variation, finishes, end grain, a set of ready types | Agreed by looking at it |
+| 5 (to be agreed) | **Look.** Both types next to photographs, the low-frequency variation, finishes, end grain, a set of ready types | Agreed by looking at it |
 | 6 | **A third type** (ceramic tiles or plaster) | Nothing outside its own generator and shader had to change |
 | 7 | **Baked surfaces** with the atlas, for wood first | A log and a carved prop without seams |
 

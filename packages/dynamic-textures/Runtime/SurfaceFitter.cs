@@ -20,6 +20,10 @@ namespace Acurati.DynamicTextures {
         // An opening's edge this far from a joint is worth telling about.
         const float Missed = 0.008f;
 
+        /// <summary>How many tiles up the UVs of an end face lie: whole tiles, so a baked texture reads the same there.
+        /// DT_END_TILES in DynamicTexturesWood.hlsl is half of it.</summary>
+        public const int EndTiles = 64;
+
         /// <summary>One submesh's triangles and the pattern to lay on them; no pattern leaves them as they are.</summary>
         public struct Part {
             public int[] Triangles;
@@ -34,6 +38,8 @@ namespace Acurati.DynamicTextures {
             public IReadOnlyList<Part> Parts;
             /// <summary>Object space to metres, up being +Y.</summary>
             public Matrix4x4 ToMetres;
+            /// <summary>The object's length, a unit vector in those metres, or zero when it has none to speak of.</summary>
+            public Vector3 Length;
             public Vector2[] Uvs;
             public Vector4[] Tangents;
         }
@@ -70,6 +76,8 @@ namespace Acurati.DynamicTextures {
             public Vector3 Normal;
             public readonly List<int> Corners = new List<int>();
             public bool SharesVertices;
+            // Across the object's length, on a pattern that has an end to show.
+            public bool IsEnd;
         }
 
         // Faces of one plane and group that touch: one wall or floor.
@@ -112,6 +120,9 @@ namespace Acurati.DynamicTextures {
                         FindFaces(p, points[p], part, Handedness(piece), own);
                     }
                 }
+                foreach (Face face in own) {
+                    face.IsEnd = face.Pattern.EndGrain && Mathf.Abs(Vector3.Dot(face.Normal, piece.Length)) > 0.95f;
+                }
                 report.Unfitted += LeaveShared(own);
                 faces.AddRange(own);
             }
@@ -131,7 +142,13 @@ namespace Acurati.DynamicTextures {
                 Run run = runs[r];
                 Axis u, v;
                 Vector2 origin;
-                if (run.IsWall) {
+                if (run.Faces[0].IsEnd) {
+                    // The end of one piece of wood: from a board's edge, so that it shows one trunk.
+                    SurfacePattern pattern = run.Pattern;
+                    u = FitAxis(0f, 0f, pattern.Gap, pattern.Period.x, 0f, CutRule.Free, pattern.TileSize.x, Random((uint)r * 2u));
+                    v = new Axis { Start = EndTiles * pattern.TileSize.y, Stretch = 1f };
+                    origin = run.Min;
+                } else if (run.IsWall) {
                     (float bottom, float stretch) = courses[run.Group];
                     u = Along(run, Random((uint)r * 2u));
                     v = new Axis { Start = run.Pattern.Gap / 2f, Stretch = stretch };
@@ -260,7 +277,7 @@ namespace Acurati.DynamicTextures {
                 bounds[f] = (min, max);
                 for (int o = 0; o < f; o++) {
                     Face other = faces[o];
-                    if (other.Group != face.Group || Vector3.Dot(n, other.Normal) < SamePlane
+                    if (other.Group != face.Group || face.IsEnd || other.IsEnd || Vector3.Dot(n, other.Normal) < SamePlane
                         || Mathf.Abs(Vector3.Dot(other.Normal, points[face.Piece][face.Corners[0]]
                             - points[other.Piece][other.Corners[0]])) > Near) {
                         continue;

@@ -32,7 +32,7 @@ namespace Acurati.DynamicTextures {
         [Range(0f, 1f), Tooltip("Chipped edges, pits, and how unevenly the bricks sit.")]
         public float Wear = 0.4f;
 
-        public override int Version => 2;
+        public override int Version => 3;
 
         public override string ShaderResource => "DynamicTextures/Bricks";
 
@@ -40,7 +40,7 @@ namespace Acurati.DynamicTextures {
 
         public override Color MeanColour {
             get {
-                Color brick = Color.Lerp(Color.Lerp(DarkBrick, LightBrick, 0.5f), BurntBrick, BurntShare);
+                Color brick = Color.Lerp(Color.Lerp(DarkBrick, LightBrick, 0.5f), BurntBrick, BurntShare * 0.67f);
                 float share = Brick.x / (Brick.x + Joint) * (Brick.z / (Brick.z + Joint));
                 return Color.Lerp(Mortar, brick, share);
             }

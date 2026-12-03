@@ -278,6 +278,7 @@ namespace Acurati.DynamicTextures {
                 pieces.Add(new SurfaceFitter.Piece {
                     Positions = mesh.vertices, Parts = parts, Uvs = uvs, Tangents = tangents,
                     ToMetres = Matrix4x4.Translate(-_origin) * target.Renderer.transform.localToWorldMatrix,
+                    Length = LengthOf(mesh, target.Renderer.transform),
                 });
                 _pieces.Add(target.Renderer);
             }
@@ -290,6 +291,20 @@ namespace Acurati.DynamicTextures {
                 copy.tangents = pieces[i].Tangents;
                 targets[i].Copy = copy;
             }
+        }
+
+        // Which way an object is long, as a beam or a board is: much longer along one of its own axes than the others.
+        static Vector3 LengthOf(Mesh mesh, Transform transform) {
+            Vector3 size = mesh.bounds.size;
+            Vector3 x = transform.TransformVector(size.x, 0f, 0f), y = transform.TransformVector(0f, size.y, 0f),
+                z = transform.TransformVector(0f, 0f, size.z);
+            if (x.magnitude < y.magnitude) {
+                (x, y) = (y, x);
+            }
+            if (x.magnitude < z.magnitude) {
+                (x, z) = (z, x);
+            }
+            return x.magnitude > 1.8f * Mathf.Max(y.magnitude, z.magnitude) ? x.normalized : Vector3.zero;
         }
 
         SurfaceType[] TypesFor(Material[] materials) {

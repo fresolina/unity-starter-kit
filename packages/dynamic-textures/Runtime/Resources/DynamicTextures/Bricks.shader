@@ -72,9 +72,11 @@ Shader "Hidden/Dynamic Textures/Bricks" {
                 float2 uv = DtUv(position);
                 float4 s = _Height.Load(int3(texel, 0));
 
-                float3 brick = lerp(_DarkBrick.rgb, _LightBrick.rgb, s.y);
+                float3 more = frac(s.y * float3(17.0, 61.0, 263.0));
+                float3 brick = lerp(_DarkBrick.rgb, _LightBrick.rgb, s.y) * (0.86 + 0.28 * more.x);
+                brick *= lerp(1.0, float3(0.94, 1.07, 1.03), more.y);
                 if (s.w < _Wear.y) {
-                    brick = _BurntBrick.rgb;
+                    brick = lerp(brick, _BurntBrick.rgb, 0.35 + 0.65 * more.z);
                 }
                 brick *= 1.0 + 0.45 * DtFbm(uv, DtCells(_Tile.xy, 0.02), 200, 4)
                     + 0.15 * DtNoise(uv, DtCells(_Tile.xy, 0.003), 205);

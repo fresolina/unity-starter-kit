@@ -37,6 +37,9 @@ namespace Acurati.DynamicTextures {
         public Vector2 Period;
         /// <summary>Whether every other row is shifted by one step across, so that pieces interlock at corners.</summary>
         public bool Alternates;
+        /// <summary>Whether the faces across an object's length show the pattern's end: marked by their UVs, which lie
+        /// <see cref="SurfaceFitter.EndTiles"/> tiles up, for a per pixel shader to tell.</summary>
+        public bool EndGrain;
         /// <summary>How much a piece may be stretched to fit, per axis, as a fraction.</summary>
         public Vector2 MaxStretch;
         public CutRule CutAcross;

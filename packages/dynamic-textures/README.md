@@ -9,7 +9,8 @@ built yet: baked textures are compressed on Windows (Direct3D) only.
 
 1. Add the **Dynamic Surface** component (`Rendering/Dynamic Surface`) to an object's root, not to the GameObject with
    the Mesh Renderer.
-2. Pick a **Type**: *Red Brick* or *Pine Floor* from the package, or your own from **Create > Dynamic Textures >
+2. Pick a **Type** from the package (red, old, yellow, dark and white painted brick; pine, oak, dark varnished, white
+   painted and weathered wood; the *Gallery* scene of the sample shows them), or your own from **Create > Dynamic Textures >
    Surface Type**.
 
 A building takes one component on its root: walls then run on across its objects, courses meet round it and bricks

@@ -35,6 +35,8 @@ namespace Acurati.DynamicTextures {
         [Tooltip("A board's length in metres.")]
         public float BoardLength = 2.24f;
         public WoodEndJoints EndJoints = WoodEndJoints.Staggered;
+        [Tooltip("The ends of long objects show rings, as cut wood does. Per pixel only: baked, they show the long grain.")]
+        public bool EndGrain = true;
         [Tooltip("Width of the gap between boards in metres.")]
         public float Gap = 0.002f;
         [Tooltip("Metres between two growth rings.")]
@@ -72,6 +74,7 @@ namespace Acurati.DynamicTextures {
                     CutAcross = boards ? CutRule.Centre : CutRule.Free,
                     CutUp = CutRule.Free,
                     Up = PatternUp.AlongLongest,
+                    EndGrain = EndGrain,
                 };
             }
         }

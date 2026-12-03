@@ -7,6 +7,37 @@
 #include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesSurface.hlsl"
 
 #define DT_LATE_MEAN 0.34   // the mean of the late wood's share over a ring
+#define DT_END_TILES 32     // UVs this many tiles up are an end face's: SurfaceFitter.EndTiles is twice it
+
+// The end of a piece: the same trunk cut across, which shows its rings as arcs round the pith, and its pores. It soaks
+// up more of its finish than the long grain, so it is darker and duller.
+void DtEndGrain(float2 m, float2 dx, float2 dy, out SurfaceData surface) {
+    float width = _Board.x;
+    int column = (int)floor(m.x / width);
+    float3 h = DtHash(int2(column, 0), 6);
+    float3 h2 = DtSpread(h.z);
+    // The pith lies just beside the face, so that the rings bend round it.
+    float2 c = float2((frac(m.x / width) - 0.5) * width + (h.x - 0.5) * 0.06, m.y + 0.008 + 0.035 * h.y);
+    float2 scale = 0.25 * DT_DETAIL_METRES;
+    float4 pores = SAMPLE_TEXTURE2D_GRAD(_Detail, sampler_Detail, m / scale, dx / scale, dy / scale);
+    float phase = length(c) / _Board.w + 0.5 * (pores.b - 0.5);
+    float perPixel = max(length(dx), length(dy)) / _Board.w;
+    float ring = frac(phase);
+    float late = smoothstep(0.4, 0.9, ring) * smoothstep(1.0, 0.95 - min(perPixel, 0.5), ring);
+    late = lerp(late, DT_LATE_MEAN, saturate(perPixel * 2.6 - 0.4));
+    float pore = saturate((pores.a - 0.6) * 4.0);
+    float3 colour = lerp(_EarlyWood.rgb, _LateWood.rgb * 0.8, saturate(late + 0.25 * pore))
+        * (0.8 + 0.4 * h2.y) * _Finish.y * 0.72 * (1.0 + 0.4 * (pores.a - 0.5));
+    if (_Finish.z > 0.5) {
+        colour = _Paint.rgb * (1.0 + 0.06 * (pores.b - 0.5));
+    }
+    surface = (SurfaceData)0;
+    surface.albedo = colour;
+    surface.smoothness = _Finish.z > 0.5 ? _Finish.x : 0.12;
+    surface.normalTS = normalize(float3((pores.rg * 2.0 - 1.0) * -0.35, 1.0));
+    surface.occlusion = 1.0;
+    surface.alpha = 1.0;
+}
 
 // Noise along a line, -1 to 1, with a cell per unit of x.
 float DtNoise1(float x, int lane, uint salt) {
@@ -20,6 +51,11 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
     float2 m = uv * _Tile.xy;               // x across the grain, y along it
     float2 dx = ddx(m), dy = ddy(m);
     float2 footprint = max(abs(dx) + abs(dy), 1e-6);
+    if (uv.y > DT_END_TILES) {
+        m.y -= 2 * DT_END_TILES * _Tile.y;
+        DtEndGrain(m, dx, dy, surface);
+        return;
+    }
     bool boards = _Cells.z > 0.5, joints = _Cells.w > 0.5;
     float width = _Board.x, boardLength = _Board.y;
 

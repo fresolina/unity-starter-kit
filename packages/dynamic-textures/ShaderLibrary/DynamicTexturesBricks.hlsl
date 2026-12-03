@@ -49,16 +49,25 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
         face = lerp(face, covered, far);
     }
 
-    float3 brick = lerp(_DarkBrick.rgb, _LightBrick.rgb, h3.x);
+    // Each brick its own shade, and those that were burnt, burnt by more or less.
+    float3 brick = lerp(_DarkBrick.rgb, _LightBrick.rgb, h3.x) * (0.86 + 0.28 * h2.x);
+    brick *= lerp(1.0, float3(0.94, 1.07, 1.03), h2.y);
     if (h3.y < _Wear.y) {
-        brick = _BurntBrick.rgb;
+        brick = lerp(brick, _BurntBrick.rgb, 0.35 + 0.65 * h2.z);
     }
     // Where a pixel holds more than a brick, the bricks' mean.
     float many = saturate(max(footprint.x, footprint.y) / _Brick.y - 0.4);
-    brick = lerp(brick, lerp(lerp(_DarkBrick.rgb, _LightBrick.rgb, 0.5), _BurntBrick.rgb, _Wear.y), many);
+    brick = lerp(brick, lerp(lerp(_DarkBrick.rgb, _LightBrick.rgb, 0.5), _BurntBrick.rgb, _Wear.y * 0.67), many);
     float pit = saturate((clay.a - 0.7) * 6.0) * wear;
     brick *= (1.0 + 0.7 * (clay.b - 0.5) + 0.25 * (clay.a - 0.5)) * (1.0 - 0.4 * pit);
     float3 mortar = _Mortar.rgb * (1.0 + 0.45 * (sand.b - 0.5) + 0.5 * (sand.a - 0.5));
+    // Weather, in patches a few tens of centimetres across, over bricks and mortar alike.
+    float4 age = SAMPLE_TEXTURE2D(_Detail, sampler_Detail, m / 3.1);
+    float stain = saturate((age.b - 0.5) * 2.2) * wear;
+    brick *= 1.0 + 0.3 * wear * (age.b - 0.5);
+    mortar *= 1.0 - 0.45 * stain;
+    brick = lerp(brick, dot(brick, 0.33) * float3(1.05, 1.0, 0.92), 0.35 * stain);
+
     // The joint lies in the shadow of the brick beside it.
     float shade = lerp(saturate(1.0 - d / 0.006), 0.4, far) * (1.0 - face);
 
