@@ -51,6 +51,11 @@ namespace Acurati.DynamicTextures {
 
         public override string ShaderResource => "DynamicTextures/Wood";
 
+        public override string PixelShaderResource => "DynamicTextures/Wood Lit";
+
+        public override Color MeanColour => Finish == WoodFinish.Painted ? Paint
+            : Color.Lerp(EarlyWood, LateWood, 0.34f) * (Finish == WoodFinish.Oiled ? 0.93f : 1f);
+
         Vector2 Size => new Vector2(BoardsAcross * BoardWidth, BoardsAlong * BoardLength);
 
         public override SurfacePattern Pattern {

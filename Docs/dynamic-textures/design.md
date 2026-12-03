@@ -1,7 +1,7 @@
 # Dynamic Textures: design
 
 Status: milestone 1 of the [plan](#plan) is built in `packages/dynamic-textures/`: bricks and wood, chosen per object, with
-each flat face fitted by itself and baked textures compressed on Direct3D only (part of milestone 3). Bricks can also be drawn [per pixel](#per-pixel),
+each flat face fitted by itself and baked textures compressed on Direct3D only (part of milestone 3). Bricks and wood can also be drawn [per pixel](#per-pixel),
 which is their default. What exists is under [Current state](#current-state);
 the rest of this document is the design. Items marked **(unverified)** come from documentation, source code or reasoning
 and have not been tested here. 2026-12-03.
@@ -413,7 +413,7 @@ Milestone 1, 2026-12-03, Unity 6000.7.0b11, Direct3D 12, in the Editor.
 - Baked textures have Unity's own mipmaps, are generated all at once when first asked for, and are
   [compressed](#compression) on Direct3D: 10.7 MB for the bricks and 5.3 MB for a wood. Elsewhere they are RGBA8, four
   times that.
-- Bricks [per pixel](#per-pixel).
+- Bricks and wood [per pixel](#per-pixel).
 - Copies of meshes are shared between the renderers of one component, not between components.
 - Tests (EditMode, 29): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
   prefab keep the original meshes and materials.
@@ -440,11 +440,16 @@ can instead be worked out in every pixel, much as a vector drawing is:
 
 A generator offers it with `PixelShaderResource`; the surface type's **Per Pixel** switches it (on by default). It is
 used only where the Dynamic Surface has no **Template**: a template, such as one of a GI package's Lit, gets baked
-textures. Bricks have it; wood does not yet.
+textures. Bricks and wood have it.
 
-**The shader** (`Dynamic Textures/Bricks Lit`) is URP's own forward, shadow and depth passes with the surface function
-replaced (`DynamicTexturesBricks.hlsl`), not a copy of Lit. Two things tie it to URP's version: its keyword list is
-copied from Lit, and its material values enter URP's material buffer by taking the place of
+**Wood** computes the board a point is in, its place in the trunk, the rings, knots and gaps. The trunk is the baked
+one's, with differences: the fibres, pores and the grain's small wanderings come from the detail texture drawn out along
+the board, its slower wanderings from noise along a line, and there are three places per piece where a knot may be, of
+which a pixel works out only the nearest third. Rings narrower than a pixel fade to their mean.
+
+**The shaders** (`Dynamic Textures/Bricks Lit` and `Wood Lit`) are URP's own forward, shadow and depth passes with the surface function
+replaced (`DynamicTexturesBricks.hlsl`, `DynamicTexturesWood.hlsl`), not copies of Lit. Two things tie them to URP's
+version: the keyword list is copied from Lit (`DynamicTexturesLitKeywords.hlsl`), and their material values enter URP's material buffer by taking the place of
 `UNITY_TEXTURE_STREAMING_DEBUG_VARS`, which keeps it in the SRP Batcher **(unverified:** the batcher was not inspected).
 
 **Not done:** the GI packages' lighting (their scenes bake), the bevels and grain in the depth-normals pass, dirt in
@@ -466,6 +471,17 @@ So per pixel costs a little more than compressed baked textures (0.2 ms a screen
 first measurement of this page timed the whole render of the sample scene (about 11 and 12.5 ms), which says nothing
 about the wall. Earlier, in a bare shader without lighting, over a flat colour, a hybrid like this took 0.5 ms and the
 uncompressed baked fetches 1.0 ms, and the baking generator itself run in every pixel 41 to 45 ms.
+
+**Wood**, measured the same way (compressed baked textures are half the bricks' size), three runs, then two after the
+knots were made cheaper:
+
+| One screen full of | ms | over URP Lit without textures |
+| --- | --- | --- |
+| Baked wood compressed | 1.1 to 1.2 | 0.4 |
+| Wood per pixel | 2.0 to 2.25 (2.3 to 2.45 before) | 1.3 to 1.5 |
+
+Wood costs about twice what its baked textures do, a screen: it is computing the rings, knots and wanderings, where
+bricks compute a rectangle.
 
 ## What it costs
 

@@ -4,18 +4,9 @@
 #ifndef DYNAMIC_TEXTURES_BRICKS_INCLUDED
 #define DYNAMIC_TEXTURES_BRICKS_INCLUDED
 
-#define DT_DETAIL_METRES 0.4    // DetailMetres in DynamicTextureCache.cs
+#include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesSurface.hlsl"
+
 #define DT_BEVEL 0.004          // metres over which a brick's edge rounds off into the joint
-
-TEXTURE2D(_Detail);
-SAMPLER(sampler_Detail);
-
-// The share of a footprint w wide round x that bricks cover, x and w in cells, a brick filling duty of each cell's middle.
-float DtCovered(float x, float duty, float w) {
-    float2 ends = x + float2(-0.5, 0.5) * w;
-    float2 sum = floor(ends) * duty + clamp(frac(ends) - 0.5 * (1.0 - duty), 0.0, duty);
-    return (sum.y - sum.x) / w;
-}
 
 void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
     float2 m = uv * _Tile.xy;

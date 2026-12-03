@@ -25,8 +25,8 @@ The scene file keeps the objects' own meshes and materials.
 
 A surface type's **Generator** dropdown picks the kind of surface, and the Inspector shows its settings.
 
-**Per Pixel** (bricks, on by default) works the bricks out in every pixel instead of baking a texture: sharp up close,
-without repeats, and one small shared texture instead of 11 MB a brick type. It uses the package's own lit shader, so a Dynamic
+**Per Pixel** (bricks and wood, on by default) works the surface out in every pixel instead of baking a texture: sharp up close,
+without repeats, and one small shared texture instead of 11 MB a brick type. Wood costs about twice the GPU time of its baked textures. It uses the package's own lit shader, so a Dynamic
 Surface with a **Template** (a GI package's Lit, say) bakes instead.
 
 All objects of
