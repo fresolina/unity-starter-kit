@@ -15,6 +15,9 @@ namespace Acurati.TracedGi.Samples {
         [SerializeField, Tooltip("What the room is lit by, written under its number.")]
         string _note = "";
 
+        public int Number => _number;
+        public string Note => _note;
+
 #if UNITY_EDITOR
         // Kept: the label style is the same in every session.
         [NoAutoStaticsCleanup]
