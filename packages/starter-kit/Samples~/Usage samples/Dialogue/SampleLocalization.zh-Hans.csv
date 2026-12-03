@@ -2,7 +2,6 @@
 A Door prefab with its own model.,A Door prefab with its own model.,一个带有自己模型的 Door 预制体。
 "An example of a game's own setting: listed and saved like the kit's, but nothing in the sample reads it.","An example of a game's own setting: listed and saved like the kit's, but nothing in the sample reads it.",游戏自定义设置的示例：和工具包的设置一样列出并保存，但示例中没有任何地方读取它。
 Bed,Bed,床
-Blow out candle,Blow out candle,吹灭蜡烛
 Camera view,Camera view,镜头视角
 Candle,Candle,蜡烛
 Cellar door,Cellar door,地下室的门
@@ -40,7 +39,6 @@ Interface skin,Interface skin,界面外观
 Key,Key,钥匙
 Knows the house.,Knows the house.,熟悉这座房子。
 Lamp,Lamp,台灯
-Light candle,Light candle,点燃蜡烛
 Light fire,Light fire,生火
 Light fuse,Light fuse,点燃引信
 Light stove,Light stove,点燃炉子
@@ -54,7 +52,7 @@ Old and heavy.,Old and heavy.,又旧又沉。
 Open,Open,打开
 Opens a lock it fits.,Opens a lock it fits.,能打开与之匹配的锁。
 Opens inwards.,Opens inwards.,向内开。
-"Pick it up, light it, and use it on the fireplace.","Pick it up, light it, and use it on the fireplace.",拿起来点燃，再用在壁炉上。
+Pick it up and use it on the fireplace.,Pick it up and use it on the fireplace.,拿起来，用在壁炉上。
 Place explosives,Place explosives,安放炸药
 Put out stove,Put out stove,熄灭炉子
 Read,Read,阅读

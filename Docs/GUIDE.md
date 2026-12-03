@@ -305,7 +305,7 @@ Each button does one kind of thing, so a key keeps its meaning wherever the play
 | Button | Keyboard | Gamepad | VR | Runs |
 | --- | --- | --- | --- | --- |
 | **Interact** | E, left click | West | that hand's trigger | an action on what the player aims at (in VR: what the hand is near): pick up, open, read |
-| **Use** | R | RB | A, X | using the held item (in VR: the item in that hand), on the target if it can: blow out the candle, light the stove with it, unlock with the key |
+| **Use** | R | RB | A, X | using the held item (in VR: the item in that hand), on the target if it can: light the stove with the candle, unlock with the key |
 | **Drop** | Q | North | the grip | letting go of the held item |
 | **Other** | F | LB | B, Y | an action set to Other, or a second one whose button is taken |
 
@@ -320,13 +320,13 @@ each with its key.
 
 **With the held item on the target** (flat screens): an action that can be done only because the
 player both holds the item and aims at the object goes on **Use**, whichever of the two its entry
-is on. With a lit candle, R on the unlit stove is *Light stove*; anywhere else it is *Blow out
-candle*, which is not offered while *Light stove* is. Interact keeps the target's own actions (E
-puts out a lit stove, or opens a door). There is nothing to tick: an entry counts when it works
-now and would not with empty hands (the target's entries) or without that target (the item's).
-So give such an entry a condition or requirement that says what it needs; one that works
-anywhere stays an ordinary action. While something is missing (the candle is not lit) the action
-stays dimmed on its usual button, and Use still lights the candle.
+is on. With the candle in hand, R on the unlit stove is *Light stove*. An action the item has by
+itself (an *Eat* entry on held food) is not offered while a combined one is. Interact keeps the
+target's own actions (E puts out a lit stove, or opens a door). There is nothing to tick: an entry
+counts when it works now and would not with empty hands (the target's entries) or without that
+target (the item's). So give such an entry a condition or requirement that says what it needs; one
+that works anywhere stays an ordinary action. While something is missing, the action stays dimmed
+on its usual button.
 
 When many items would do (any flame lights a fire), put the entry on the target; when the item is
 what is special (this key, these explosives), put it on the item.

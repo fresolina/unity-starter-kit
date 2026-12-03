@@ -24,7 +24,7 @@ namespace Acurati.StarterKit {
         Auto,
         /// <summary>Acts on what the player aims at: pick up, open, read.</summary>
         Interact,
-        /// <summary>Uses the held item: light the candle in hand, unlock the lock it is aimed at.</summary>
+        /// <summary>Uses the held item: light the stove with the candle, unlock the lock it is aimed at.</summary>
         Use,
         /// <summary>Lets go of the held item.</summary>
         Drop,
@@ -33,7 +33,7 @@ namespace Acurati.StarterKit {
     }
 
     /// <summary>
-    /// Something the player can do: "Open door", "Light candle", "Drop". The interactor asks both
+    /// Something the player can do: "Open door", "Light stove", "Drop". The interactor asks both
     /// the object pointed at and the held item, so whether an action makes sense held, lying in the
     /// world or both is up to <see cref="IsAvailable"/>.
     /// </summary>
@@ -111,7 +111,7 @@ namespace Acurati.StarterKit {
 
         /// <summary>
         /// Whether <paramref name="interactor"/> holds this interaction's object, for an action that only
-        /// makes sense in one role ("Light candle" in hand). The class counterpart of the
+        /// makes sense in one role ("Eat" in hand). The class counterpart of the
         /// <see cref="IsHeld"/> condition.
         /// </summary>
         protected bool IsHeld(Interactor interactor) =>

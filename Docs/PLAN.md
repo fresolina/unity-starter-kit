@@ -187,7 +187,7 @@ In the scene:
 - one class-based interaction, the bed's `Sleep` (a cutscene through the `PlayerRig` API), and
   crates picked up by the kit's `Grab` component;
 - configurable interactables for the rest: a lamp (its light object switched by *Set active*), a
-  sign, a candle that lights or blows out while held, upright by its grab anchor (its flame a
+  sign, a candle, burning from the start and held upright by its grab anchor (its flame a
   `CandleFlame` instance standing on the wax), a fireplace it lights (its description going from
   "Cold." to "Warm."; its fire a `FlameVolume` instance resting on top of the box; in VR only by
   holding or throwing the burning candle into its touch area, as for the stove; a candle thrown

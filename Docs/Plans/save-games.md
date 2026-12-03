@@ -1,6 +1,6 @@
 # Saving the game
 
-Saves what has changed in a level — a lit candle, an open or broken door, a used-up key, where the
+Saves what has changed in a level — a lit stove, an open or broken door, a used-up key, where the
 crates and the player are, what the player holds — and puts it back the next time the game runs.
 Asked for on 2026-10-06, with Save and Load buttons in the settings menu of the sample scene.
 
