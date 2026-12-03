@@ -44,14 +44,22 @@ namespace Acurati.StarterKit {
         /// there with empty hands; with an item in hand Use there and Drop beside it, Use's place kept
         /// even when it has nothing. An action no binding takes gets an "other" button of its own, so
         /// every action has one.
+        /// <para>
+        /// While an action brings the held item and the target together
+        /// (<see cref="ICombiningInteraction"/>), only those and Drop get buttons: the first on Use,
+        /// by the thumb.
+        /// </para>
         /// </summary>
         /// <param name="available">The actions on offer.</param>
         /// <param name="buttons">The button of each (<see cref="Interactor.Buttons"/>).</param>
         /// <param name="bindings">The button of each binding (<see cref="InteractorInput.Bindings"/>).</param>
         /// <param name="carrying">Whether an item is in the hand.</param>
-        public static void Place(IReadOnlyList<IInteraction> available, IReadOnlyList<InteractionButton> buttons,
-            IReadOnlyList<InteractionButton> bindings, bool carrying, List<TouchAction> places) {
+        /// <param name="interactor">Asked which actions combine.</param>
+        /// <returns>Whether some action combines, so that the card lists only the places other than Drop.</returns>
+        public static bool Place(IReadOnlyList<IInteraction> available, IReadOnlyList<InteractionButton> buttons,
+            IReadOnlyList<InteractionButton> bindings, bool carrying, Interactor interactor, List<TouchAction> places) {
             places.Clear();
+            if (carrying && PlaceCombining(available, buttons, interactor, places)) return true;
             var assigned = new int[bindings.Count];
             InteractorInput.Assign(buttons, bindings, assigned);
             int others = 0;
@@ -67,6 +75,7 @@ namespace Acurati.StarterKit {
             for (int i = 0; i < available.Count; i++) {
                 if (System.Array.IndexOf(assigned, i) < 0) Add(i, InteractionButton.Other);
             }
+            return false;
 
             void Add(int index, InteractionButton button) {
                 TouchIcon icon = available[index] is Grab ? TouchIcon.PickUp : button switch {
@@ -78,6 +87,22 @@ namespace Acurati.StarterKit {
                 int number = icon == TouchIcon.Other && ++others > 1 ? others : 0;
                 places.Add(new TouchAction(index, icon, number));
             }
+        }
+
+        static bool PlaceCombining(IReadOnlyList<IInteraction> available, IReadOnlyList<InteractionButton> buttons,
+            Interactor interactor, List<TouchAction> places) {
+            int drop = -1, others = 0;
+            for (int i = 0; i < available.Count; i++) {
+                if (buttons[i] == InteractionButton.Drop) {
+                    drop = i;
+                } else if (available[i] is ICombiningInteraction combining && combining.Combines(interactor)) {
+                    if (places.Count == 0) places.Add(new TouchAction(i, TouchIcon.Use));
+                    else places.Add(new TouchAction(i, TouchIcon.Other, ++others > 1 ? others : 0));
+                }
+            }
+            if (places.Count == 0) return false;
+            if (drop >= 0) places.Insert(1, new TouchAction(drop, TouchIcon.Drop));
+            return true;
         }
 
         /// <summary>Whether the action is offered but still misses something.</summary>

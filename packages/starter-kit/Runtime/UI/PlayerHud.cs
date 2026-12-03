@@ -278,9 +278,10 @@ namespace Acurati.StarterKit {
             // With the virtual joystick every action has a button beside the stick, and the card
             // names them. Flat screens act with the right hand.
             bool touch = prompt.Interactor == _interactor && _touch.IsInUse;
+            bool combining = false;
             if (prompt.Interactor == _interactor) {
                 _touchActions.Clear();
-                if (touch) TouchActions.Place(available, prompt.Interactor.Buttons, TouchBindings(), prompt.Interactor.Held != null, _touchActions);
+                if (touch) combining = TouchActions.Place(available, prompt.Interactor.Buttons, TouchBindings(), prompt.Interactor.Held != null, _interactor, _touchActions);
                 _touch.Show(_interactor, _touchActions);
             }
             bool show = !GameplayInput.IsBlocked && (target != null || available.Count > 0);
@@ -297,7 +298,7 @@ namespace Acurati.StarterKit {
             SetDisplayed(prompt.ButtonRow, tapToInteract && available.Count > 0);
             prompt.Actions.EnableInClassList(Hud + "__actions--below-title", target != null);
             if (tapToInteract) RefreshButtons(prompt, available);
-            else RefreshRows(prompt, available, touch ? _touchActions : null);
+            else RefreshRows(prompt, available, touch ? _touchActions : null, combining);
         }
 
         /// <summary>The buttons the keys and controller buttons stand for, which the virtual joystick's mirror.</summary>
@@ -316,7 +317,7 @@ namespace Acurati.StarterKit {
             else prompt.RemoveFromClassList(Hud + "__prompt" + Shown);
         }
 
-        void RefreshRows(Prompt prompt, IReadOnlyList<IInteraction> available, List<TouchAction> touch) {
+        void RefreshRows(Prompt prompt, IReadOnlyList<IInteraction> available, List<TouchAction> touch, bool combining) {
             // In the order of the bindings, so each key keeps its place in the list; an action no
             // binding runs comes last, without a key.
             // With the virtual joystick, in the order of its buttons, and without keys.
@@ -324,6 +325,9 @@ namespace Acurati.StarterKit {
             prompt.Order.Clear();
             for (int i = 0; i < available.Count; i++) {
                 int binding = input != null ? input.BindingOf(i) : touch != null ? touch.FindIndex(a => a.Index == i) : -1;
+                // While the held item and the target combine, only that is listed: not dropping,
+                // nor what has no button.
+                if (combining && (binding < 0 || touch[binding].Icon == TouchIcon.Drop)) continue;
                 prompt.Order.Add((binding >= 0 ? binding : int.MaxValue, i));
             }
             prompt.Order.Sort();
@@ -332,7 +336,7 @@ namespace Acurati.StarterKit {
             while (prompt.Rows.Count < available.Count) prompt.Rows.Add(CreateRow(prompt));
             for (int r = 0; r < prompt.Rows.Count; r++) {
                 ActionRow row = prompt.Rows[r];
-                bool used = r < available.Count;
+                bool used = r < prompt.Order.Count;
                 SetDisplayed(row.Root, used);
                 if (!used) continue;
 

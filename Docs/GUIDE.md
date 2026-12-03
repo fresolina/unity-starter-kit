@@ -93,6 +93,11 @@ second). With empty hands interact is by the thumb; with an item in hand use is 
 beside it. The card under the crosshair names the actions, each with its button's icon; it has
 nothing to tap. Keep the **HUD** in the player.
 
+While something can be done *with* the held item *on* the target ("Light stove" with a lit candle),
+the card shows only that, it takes the place by the thumb, and drop is the only other action button.
+An entry counts when it works now and would not with empty hands (the target's entries) or without
+that target (the item's), so give such an entry a condition or requirement that says what it needs.
+
 On **Virtual Joystick Input** (Flat Rig): *Stick Radius* (pixels on a screen whose shorter side is
 1080), *Dead Zone*, *Sprint Distance* (in radii; 0 never sprints) and *Stick Area* (the part of the
 screen's width, from the left, that becomes the stick). A Flat Rig without the component gets one

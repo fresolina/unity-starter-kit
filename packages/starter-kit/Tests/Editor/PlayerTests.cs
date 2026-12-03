@@ -75,8 +75,10 @@ namespace Acurati.StarterKit.Tests {
             }
         }
 
-        sealed class Offer : IExplainedInteraction {
+        sealed class Offer : IExplainedInteraction, ICombiningInteraction {
             public string Missing;
+            public bool Combining;
+            public bool Combines(Interactor interactor) => Combining;
             public string DisplayName => "Offer";
             public InteractionButton Button => InteractionButton.Auto;
             public bool IsAvailable(Interactor interactor) => true;
@@ -86,7 +88,7 @@ namespace Acurati.StarterKit.Tests {
 
         static (int, TouchIcon)[] Places(IInteraction[] offers, bool carrying, params InteractionButton[] buttons) {
             var places = new System.Collections.Generic.List<TouchAction>();
-            TouchActions.Place(offers, buttons, TouchActions.DefaultBindings, carrying, places);
+            TouchActions.Place(offers, buttons, TouchActions.DefaultBindings, carrying, null, places);
             return places.ConvertAll(p => (p.Index, p.Icon)).ToArray();
         }
 
@@ -97,6 +99,15 @@ namespace Acurati.StarterKit.Tests {
             var places = Places(offers, true, InteractionButton.Interact, InteractionButton.Use, InteractionButton.Drop);
 
             Assert.That(places, Is.EqualTo(new[] { (1, TouchIcon.Use), (2, TouchIcon.Drop), (0, TouchIcon.Interact) }));
+        }
+
+        [Test]
+        public void ACombiningActionLeavesOnlyItselfAndDrop() {
+            var offers = new IInteraction[] { new Offer { Combining = true }, new Offer(), new Offer() };
+
+            var places = Places(offers, true, InteractionButton.Interact, InteractionButton.Use, InteractionButton.Drop);
+
+            Assert.That(places, Is.EqualTo(new[] { (0, TouchIcon.Use), (2, TouchIcon.Drop) }));
         }
 
         [Test]

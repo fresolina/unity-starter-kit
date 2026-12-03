@@ -23,7 +23,7 @@ namespace Acurati.StarterKit {
     /// entries with opposite conditions ("Open" when closed, "Close" when open).
     /// </summary>
     [Serializable]
-    public class InteractionEntry : IExplainedInteraction, ISerializationCallbackReceiver {
+    public class InteractionEntry : IExplainedInteraction, ICombiningInteraction, ISerializationCallbackReceiver {
         [SerializeField] LocalizedText _label = new("Use");
         [SerializeField, Tooltip("The button that runs it. Auto: Interact on the object the player aims at, Use on the held item.")]
         InteractionButton _button;
@@ -97,7 +97,23 @@ namespace Acurati.StarterKit {
         public string GetMissing(Interactor interactor) =>
             InteractionParts.AllMet(_requirements, InteractionContext.ForPlayer(interactor, Owner)) ? null : _hint?.Text;
 
+        public bool Combines(Interactor interactor) => Combines(InteractionContext.ForPlayer(interactor, Owner));
+
         // The same for any actor: a trigger, an NPC.
+
+        /// <summary>
+        /// Whether the entry works now only with both: an entry of the aimed object that would not
+        /// with empty hands, or one of the held item that would not without that object.
+        /// </summary>
+        public bool Combines(in InteractionContext context) {
+            if (context.Held == null || context.Aimed == null || context.Aimed == context.Held || !Works(context)) return false;
+            bool ofHeld = context.SelfIsHeld;
+            return !Works(new InteractionContext(context.Self, context.Actor, ofHeld ? context.Held : null,
+                ofHeld ? null : context.Aimed, context.Interactor));
+        }
+
+        bool Works(in InteractionContext context) =>
+            InteractionParts.AllMet(_conditions, context) && InteractionParts.AllMet(_requirements, context);
 
         /// <summary>Whether the entry is offered: its conditions hold, and its requirements hold or it can explain what is missing.</summary>
         public bool IsOffered(in InteractionContext context) {

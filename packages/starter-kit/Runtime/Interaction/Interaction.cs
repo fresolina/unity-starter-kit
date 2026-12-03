@@ -57,6 +57,16 @@ namespace Acurati.StarterKit {
     }
 
     /// <summary>
+    /// An interaction that can tell whether it brings the held item and the aimed object together
+    /// ("Light stove" with a lit candle). While one does, the virtual joystick's HUD offers only
+    /// those, and dropping.
+    /// </summary>
+    public interface ICombiningInteraction : IInteraction {
+        /// <summary>Whether it can run now, and only because the player both holds the item and aims at the object.</summary>
+        bool Combines(Interactor interactor);
+    }
+
+    /// <summary>
     /// Base for interactions: put a subclass next to an <see cref="Interactable"/> and implement
     /// <see cref="Execute"/>. The display name defaults to the class name in words, so a class
     /// <c>LightFire</c> is offered as "Light fire".

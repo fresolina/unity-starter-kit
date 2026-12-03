@@ -198,6 +198,26 @@ namespace Acurati.StarterKit.Tests {
         }
 
         [Test]
+        public void CombinesOnlyWhenItTakesBothTheHeldItemAndTheTarget() {
+            var item = new GameObject("Item");
+            try {
+                var held = item.AddComponent<ConfigurableInteractable>();
+                InteractionEntry light = _interactable.AddEntry(new InteractionEntry("Light").Requires(new IsHolding()));
+                InteractionEntry open = _interactable.AddEntry(new InteractionEntry("Open"));
+                InteractionEntry blowOut = held.AddEntry(new InteractionEntry("Blow out"));
+                var atTarget = InteractionContext.ForActor(_interactable, null, held: held);
+                var inHand = InteractionContext.ForActor(held, null, held: held, aimed: _interactable);
+
+                Assert.That(light.Combines(atTarget), Is.True);
+                Assert.That(open.Combines(atTarget), Is.False, "works with empty hands too");
+                Assert.That(blowOut.Combines(inHand), Is.False, "works without the target too");
+                Assert.That(light.Combines(InteractionContext.ForActor(_interactable, null)), Is.False, "empty hands");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(item);
+            }
+        }
+
+        [Test]
         public void IsHeldTellsTheTwoRolesApart() {
             var lying = InteractionContext.ForActor(_interactable, null);
             var inHand = InteractionContext.ForActor(_interactable, null, held: _interactable);
