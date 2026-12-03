@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
@@ -12,8 +13,9 @@ namespace Acurati.StarterKit.Editor {
     /// Draws a <c>[SerializeReference, TypePicker]</c> field with a button that lists every concrete
     /// type assignable to it, so conditions and actions can be added without code.
     /// </summary>
+    [AutoStaticsCleanup]
     [CustomPropertyDrawer(typeof(TypePickerAttribute))]
-    public class TypePickerDrawer : PropertyDrawer {
+    public partial class TypePickerDrawer : PropertyDrawer {
         static readonly Dictionary<Type, Type[]> s_candidates = new();
 
         public override VisualElement CreatePropertyGUI(SerializedProperty property) {

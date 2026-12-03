@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.TextCore.Text;
 using UnityEngine.UIElements;
@@ -11,18 +12,17 @@ namespace Acurati.StarterKit {
     /// <see cref="LanguageInfo.SystemFonts"/> the system has. A game's own panels get the same with
     /// <see cref="Apply"/>.
     /// </summary>
-    public static class LocalizationFonts {
+    [AutoStaticsCleanup]
+    public static partial class LocalizationFonts {
+        // Kept: panels hold on to these text settings, and a reset would not destroy them or the fonts made below.
+        [NoAutoStaticsCleanup]
         static PanelTextSettings s_textSettings;
+        [NoAutoStaticsCleanup]
         static readonly Dictionary<Font, FontAsset> s_fromFonts = new();
+        [NoAutoStaticsCleanup]
         static readonly Dictionary<string, FontAsset> s_fromSystem = new();
         static string s_appliedLanguage;
         static HashSet<string> s_installed;
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() {
-            s_appliedLanguage = null;
-            Localization.Changed -= Refresh;
-        }
 
         /// <summary>The text settings the kit's panels use, with the current language's fallback fonts.</summary>
         public static PanelTextSettings TextSettings {

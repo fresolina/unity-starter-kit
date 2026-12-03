@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Acurati.StarterKit {
@@ -28,6 +29,8 @@ namespace Acurati.StarterKit {
         [SerializeField] LayerMask _layers = ~0;
         [SerializeField] QueryTriggerInteraction _triggers = QueryTriggerInteraction.Collide;
 
+        // Kept: a scratch buffer, filled anew by each query.
+        [NoAutoStaticsCleanup]
         static readonly Collider[] s_nearby = new Collider[32];
         readonly List<IInteraction> _available = new();
         readonly List<InteractionButton> _buttons = new();

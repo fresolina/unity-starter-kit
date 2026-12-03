@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -12,8 +13,9 @@ namespace Acurati.StarterKit {
     /// the text takes to read. The advance input skips the line. Code talks to it through
     /// <see cref="Dialogue"/>; one is made on first use, so put one in the scene only to tune it.
     /// </summary>
+    [AutoStaticsCleanup]
     [DisallowMultipleComponent]
-    public class DialogueRunner : MonoBehaviour {
+    public partial class DialogueRunner : MonoBehaviour {
         [Header("Timing")]
         [SerializeField, Tooltip("Seconds a line without voice stays up, before the time per character is added.")]
         float _baseDuration = 1.4f;
@@ -74,9 +76,6 @@ namespace Acurati.StarterKit {
         /// <summary>Raised when a line starts, with its text as shown: in the current language, without its speech tags.</summary>
         public event Action<SpokenLine, string> LineStarted;
         public event Action<SpokenLine> LineEnded;
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => s_instance = null;
 
         void Awake() {
             if (s_instance != null && s_instance != this) {

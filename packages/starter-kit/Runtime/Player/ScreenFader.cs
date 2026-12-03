@@ -1,4 +1,5 @@
 using System.Collections;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Acurati.StarterKit {
@@ -8,7 +9,8 @@ namespace Acurati.StarterKit {
     /// camera, so it works the same on flat screens and in both eyes of a headset, with no
     /// renderer feature to set up.
     /// </summary>
-    public class ScreenFader : MonoBehaviour {
+    [AutoStaticsCleanup]
+    public partial class ScreenFader : MonoBehaviour {
         [SerializeField] Color _color = Color.black;
         [SerializeField, Tooltip("Supplies the camera. Defaults to the one in the scene.")]
         PlayerRigSwitcher _rigs;

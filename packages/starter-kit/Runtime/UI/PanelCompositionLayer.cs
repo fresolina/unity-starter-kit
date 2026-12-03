@@ -1,5 +1,6 @@
 #if STARTERKIT_COMPOSITION_LAYERS
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using Unity.XR.CompositionLayers;
 using Unity.XR.CompositionLayers.Extensions;
 using Unity.XR.CompositionLayers.Layers;
@@ -22,8 +23,9 @@ namespace Acurati.StarterKit {
     /// a later resource gets its address: "External Gfx Allocation has already been registered".
     /// </para>
     /// </summary>
+    [AutoStaticsCleanup]
     [AddComponentMenu("")]
-    class PanelCompositionLayer : MonoBehaviour {
+    partial class PanelCompositionLayer : MonoBehaviour {
         /// <summary>Whether a compositor provider (OpenXR with Composition Layers Support) is drawing layers now.</summary>
         public static bool IsAvailable => CompositionLayerManager.Instance != null && CompositionLayerManager.Instance.LayerProvider != null;
 

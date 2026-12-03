@@ -1,4 +1,5 @@
 using System;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Acurati.StarterKit {
     /// <summary>
@@ -205,6 +206,8 @@ namespace Acurati.StarterKit {
     /// what a player picked.
     /// </summary>
     public class EnumSetting<TEnum> : Setting<TEnum>, IChoiceSetting where TEnum : struct, Enum {
+        // Kept: an enum's values only change with the code.
+        [NoAutoStaticsCleanup]
         static readonly TEnum[] s_values = (TEnum[])Enum.GetValues(typeof(TEnum));
         readonly string[] _labels;
 

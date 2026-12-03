@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
@@ -22,7 +23,8 @@ namespace Acurati.StarterKit {
         VR,
     }
 
-    public static class PlayerModeDetection {
+    [AutoStaticsCleanup]
+    public static partial class PlayerModeDetection {
         static readonly List<XRDisplaySubsystem> s_displays = new();
 
         /// <summary>

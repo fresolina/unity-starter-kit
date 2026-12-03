@@ -1,3 +1,4 @@
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
@@ -59,7 +60,11 @@ namespace Acurati.StarterKit {
             }
         }
 
+        // Kept: a constant.
+        [NoAutoStaticsCleanup]
         static readonly LocalizedText s_pickUp = new("Pick up {0}");
+        // Kept: a constant.
+        [NoAutoStaticsCleanup]
         static readonly LocalizedText s_drop = new("Drop {0}");
 
         /// <summary>"Pick up key", in the player's language; a Display Name set in the Inspector may hold {0} for the item's name.</summary>

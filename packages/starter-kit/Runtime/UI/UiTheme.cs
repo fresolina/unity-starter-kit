@@ -1,4 +1,5 @@
 using System;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -15,8 +16,9 @@ namespace Acurati.StarterKit {
     /// Create one with Assets > Create > Acurati Starter Kit > UI Theme.
     /// </para>
     /// </summary>
+    [AutoStaticsCleanup]
     [CreateAssetMenu(menuName = "Acurati Starter Kit/UI Theme", fileName = "UiTheme")]
-    public class UiTheme : ScriptableObject {
+    public partial class UiTheme : ScriptableObject {
         [Tooltip("Added after the kit's style sheets: redefine the --lsk-* variables on .lsk-ui, or override any lsk- class.")]
         public StyleSheet StyleSheet;
         [Tooltip("Font for all text. Empty keeps the default theme's font (or one the style sheet sets).")]
@@ -36,12 +38,6 @@ namespace Acurati.StarterKit {
 
         /// <summary>Raised when <see cref="Current"/> changes, with the new theme or null.</summary>
         public static event Action<UiTheme> CurrentChanged;
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() {
-            s_current = null;
-            CurrentChanged = null;
-        }
 
         /// <summary>
         /// Styles <paramref name="root"/> with the kit's sheets (by resource name, from

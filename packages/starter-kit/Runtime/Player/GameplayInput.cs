@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Acurati.StarterKit {
@@ -9,7 +10,8 @@ namespace Acurati.StarterKit {
     /// release each other. A blocker that needs the mouse pointer (a menu) frees the cursor; one
     /// that does not (a cutscene) keeps it locked and hidden.
     /// </summary>
-    public static class GameplayInput {
+    [AutoStaticsCleanup]
+    public static partial class GameplayInput {
         static readonly HashSet<object> s_blockers = new();
         static readonly HashSet<object> s_cursorUsers = new();
 
@@ -48,14 +50,6 @@ namespace Acurati.StarterKit {
             s_cursorUsers.Remove(owner);
             if (!IsBlocked) BlockedChanged?.Invoke(false);
             if (NeedsCursor != cursorWas) NeedsCursorChanged?.Invoke(NeedsCursor);
-        }
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() {
-            s_blockers.Clear();
-            s_cursorUsers.Clear();
-            BlockedChanged = null;
-            NeedsCursorChanged = null;
         }
     }
 }

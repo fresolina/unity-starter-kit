@@ -1,3 +1,4 @@
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Acurati.StarterKit {
@@ -5,7 +6,8 @@ namespace Acurati.StarterKit {
     /// Raycasts that ignore the player's own colliders. The eyes sit inside the body capsule, so a
     /// ray looking steeply down can report the player's own body as the first hit.
     /// </summary>
-    public static class PlayerPhysics {
+    [AutoStaticsCleanup]
+    public static partial class PlayerPhysics {
         static readonly RaycastHit[] s_hits = new RaycastHit[32];
         static readonly System.Collections.Generic.List<Collider> s_colliders = new();
 

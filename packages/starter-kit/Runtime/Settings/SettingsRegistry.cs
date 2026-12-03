@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Acurati.StarterKit {
@@ -10,14 +11,21 @@ namespace Acurati.StarterKit {
     /// <example>
     /// <code>
     /// public static class MyGameSettings {
+    ///     [NoAutoStaticsCleanup]    // registered once: not to be reset on entering play mode
     ///     public static readonly BoolSetting HardcoreMode = SettingsRegistry.Register(
     ///         new BoolSetting("mygame.hardcore", "Hardcore mode", "Gameplay", false));
     /// }
     /// </code>
     /// </example>
-    public static class SettingsRegistry {
+    [AutoStaticsCleanup]
+    public static partial class SettingsRegistry {
+        // Kept: settings are registered by static initialisers, which do not run again.
+        [NoAutoStaticsCleanup]
         static readonly List<Setting> s_settings = new();
+        // Kept with the settings, whose values were read from this store.
+        [NoAutoStaticsCleanup]
         static ISettingsStore s_store = new PlayerPrefsSettingsStore();
+        [NoAutoStaticsCleanup]
         static bool s_dirty;
 
         public static IReadOnlyList<Setting> All => s_settings;

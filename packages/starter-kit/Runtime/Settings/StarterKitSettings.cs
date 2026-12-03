@@ -1,3 +1,4 @@
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 #if STARTERKIT_URP
 using UnityEngine.Rendering.Universal;
@@ -25,7 +26,8 @@ namespace Acurati.StarterKit {
     /// fullscreen, ...) are applied here whenever they change.
     /// Games add their own settings with <see cref="SettingsRegistry.Register{T}"/>.
     /// </summary>
-    public static class StarterKitSettings {
+    [AutoStaticsCleanup]
+    public static partial class StarterKitSettings {
         public const string ControlsCategory = "Controls";
         public const string VrCategory = "VR";
         public const string GraphicsCategory = "Graphics";
@@ -35,6 +37,8 @@ namespace Acurati.StarterKit {
 
         // Controls
 
+        // The settings are kept: they stay registered, and their initialisers do not run again.
+        [NoAutoStaticsCleanup]
         public static readonly EnumSetting<PlayerModePreference> ControlMode = SettingsRegistry.Register(
             new EnumSetting<PlayerModePreference>("starterkit.controlMode", "Control mode", ControlsCategory,
                 PlayerModePreference.Auto, "Automatic", "Mouse and keyboard", "Point and click", "VR") {
@@ -42,22 +46,26 @@ namespace Acurati.StarterKit {
                 OptionAvailable = PlayerModeDetection.CanUse,
             });
 
+        [NoAutoStaticsCleanup]
         public static readonly FloatSetting MouseSensitivity = SettingsRegistry.Register(
             new FloatSetting("starterkit.mouseSensitivity", "Mouse sensitivity", ControlsCategory, 0.1f, 0.01f, 0.5f, 0.01f) {
                 Tooltip = "Degrees turned per pixel of mouse movement.",
                 IsVisible = () => CurrentMode == PlayerMode.Desktop,
             });
 
+        [NoAutoStaticsCleanup]
         public static readonly FloatSetting GamepadLookSpeed = SettingsRegistry.Register(
             new FloatSetting("starterkit.gamepadLookSpeed", "Gamepad look speed", ControlsCategory, 150f, 30f, 360f, 10f, "0°/s") {
                 IsVisible = () => CurrentMode == PlayerMode.Desktop,
             });
 
+        [NoAutoStaticsCleanup]
         public static readonly BoolSetting InvertY = SettingsRegistry.Register(
             new BoolSetting("starterkit.invertY", "Invert look up/down", ControlsCategory, false) {
                 IsVisible = () => CurrentMode != PlayerMode.VR,
             });
 
+        [NoAutoStaticsCleanup]
         public static readonly FloatSetting DragLookSpeed = SettingsRegistry.Register(
             new FloatSetting("starterkit.dragLookSpeed", "Drag look speed", ControlsCategory, 120f, 30f, 360f, 10f, "0°") {
                 Tooltip = "Degrees turned by dragging across the full height of the screen.",
@@ -66,32 +74,38 @@ namespace Acurati.StarterKit {
 
         // VR
 
+        [NoAutoStaticsCleanup]
         public static readonly EnumSetting<VrLocomotion> Locomotion = SettingsRegistry.Register(
             new EnumSetting<VrLocomotion>("starterkit.vr.locomotion", "Movement", VrCategory, VrLocomotion.Teleport) {
                 Tooltip = "Teleport: push the thumbstick forward to aim, release to jump. Smooth: walk with the left thumbstick.",
                 IsVisible = IsVr,
             });
 
+        [NoAutoStaticsCleanup]
         public static readonly FloatSetting VrMoveSpeed = SettingsRegistry.Register(
             new FloatSetting("starterkit.vr.moveSpeed", "Walk speed", VrCategory, 1.5f, 0.5f, 3f, 0.1f, "0.0 m/s") {
                 IsVisible = () => IsVr() && Locomotion.Value == VrLocomotion.Smooth,
             });
 
+        [NoAutoStaticsCleanup]
         public static readonly EnumSetting<VrTurnStyle> TurnStyle = SettingsRegistry.Register(
             new EnumSetting<VrTurnStyle>("starterkit.vr.turnStyle", "Turning", VrCategory, VrTurnStyle.Snap) {
                 IsVisible = IsVr,
             });
 
+        [NoAutoStaticsCleanup]
         public static readonly FloatSetting SnapTurnAngle = SettingsRegistry.Register(
             new FloatSetting("starterkit.vr.snapTurnAngle", "Snap turn angle", VrCategory, 45f, 15f, 90f, 15f, "0°") {
                 IsVisible = () => IsVr() && TurnStyle.Value == VrTurnStyle.Snap,
             });
 
+        [NoAutoStaticsCleanup]
         public static readonly FloatSetting SmoothTurnSpeed = SettingsRegistry.Register(
             new FloatSetting("starterkit.vr.smoothTurnSpeed", "Turn speed", VrCategory, 90f, 30f, 360f, 10f, "0°/s") {
                 IsVisible = () => IsVr() && TurnStyle.Value == VrTurnStyle.Smooth,
             });
 
+        [NoAutoStaticsCleanup]
         public static readonly EnumSetting<Handedness> DominantHand = SettingsRegistry.Register(
             new EnumSetting<Handedness>("starterkit.vr.dominantHand", "Pointing hand", VrCategory, Handedness.Right) {
                 Tooltip = "The hand that points at menus.",
@@ -100,21 +114,25 @@ namespace Acurati.StarterKit {
 
         // Graphics
 
+        [NoAutoStaticsCleanup]
         public static readonly ChoiceSetting Quality = SettingsRegistry.Register(
             new ChoiceSetting("starterkit.quality", "Quality", GraphicsCategory,
                 QualitySettings.GetQualityLevel(), () => QualitySettings.names));
 
+        [NoAutoStaticsCleanup]
         public static readonly FloatSetting RenderScale = SettingsRegistry.Register(
             new FloatSetting("starterkit.renderScale", "Resolution scale", GraphicsCategory, 1f, 0.5f, 1.5f, 0.05f, "0%") {
                 Tooltip = "Renders fewer or more pixels than the screen has. Lower it for speed on phones and headsets.",
                 IsVisible = () => s_canScaleRendering,
             });
 
+        [NoAutoStaticsCleanup]
         public static readonly BoolSetting Fullscreen = SettingsRegistry.Register(
             new BoolSetting("starterkit.fullscreen", "Fullscreen", GraphicsCategory, Screen.fullScreen) {
                 IsVisible = () => !Application.isMobilePlatform && CurrentMode != PlayerMode.VR,
             });
 
+        [NoAutoStaticsCleanup]
         public static readonly BoolSetting VSync = SettingsRegistry.Register(
             new BoolSetting("starterkit.vsync", "V-sync", GraphicsCategory, QualitySettings.vSyncCount > 0) {
                 // Browsers, phones and headsets pace frames themselves.
@@ -123,6 +141,7 @@ namespace Acurati.StarterKit {
                     or RuntimePlatform.LinuxEditor && CurrentMode != PlayerMode.VR,
             });
 
+        [NoAutoStaticsCleanup]
         public static readonly FloatSetting FieldOfView = SettingsRegistry.Register(
             new FloatSetting("starterkit.fieldOfView", "Field of view", GraphicsCategory, 70f, 50f, 110f, 1f, "0°") {
                 Tooltip = "Vertical field of view of the flat-screen camera.",
@@ -131,6 +150,7 @@ namespace Acurati.StarterKit {
 
         // Gameplay
 
+        [NoAutoStaticsCleanup]
         public static readonly BoolSetting ShowUnavailableActions = SettingsRegistry.Register(
             new BoolSetting("starterkit.showUnavailableActions", "Show actions you cannot do yet", GameplayCategory, true) {
                 Tooltip = "List an action even when something it needs is missing; choosing it says what. Off: only actions that will work are listed.",
@@ -138,9 +158,11 @@ namespace Acurati.StarterKit {
 
         // Audio
 
+        [NoAutoStaticsCleanup]
         public static readonly FloatSetting MasterVolume = SettingsRegistry.Register(
             new FloatSetting("starterkit.masterVolume", "Volume", AudioCategory, 1f, 0f, 1f, 0.05f, "0%"));
 
+        [NoAutoStaticsCleanup]
         public static readonly FloatSetting VoiceVolume = SettingsRegistry.Register(
             new FloatSetting("starterkit.voiceVolume", "Voice volume", AudioCategory, 1f, 0f, 1f, 0.05f, "0%") {
                 Tooltip = "How loud characters speak, relative to the volume.",
@@ -148,22 +170,26 @@ namespace Acurati.StarterKit {
 
         // Language
 
+        [NoAutoStaticsCleanup]
         public static readonly LanguageSetting TextLanguage = SettingsRegistry.Register(
             new LanguageSetting("starterkit.language", "Language", LanguageCategory) {
                 Tooltip = "The language of all text.",
             });
 
+        [NoAutoStaticsCleanup]
         public static readonly LanguageSetting VoiceLanguage = SettingsRegistry.Register(
             new LanguageSetting("starterkit.voiceLanguage", "Voice language", LanguageCategory, "Same as text", voice: true) {
                 Tooltip = "The language characters speak in, when it differs from the text.",
                 IsVisible = AnyVoice,
             });
 
+        [NoAutoStaticsCleanup]
         public static readonly BoolSetting Subtitles = SettingsRegistry.Register(
             new BoolSetting("starterkit.subtitles", "Subtitles", LanguageCategory, true) {
                 Tooltip = "Show what characters say. Lines without recorded voice are always shown.",
             });
 
+        [NoAutoStaticsCleanup]
         public static readonly FloatSetting SubtitleSize = SettingsRegistry.Register(
             new FloatSetting("starterkit.subtitleSize", "Subtitle size", LanguageCategory, 1f, 0.75f, 1.5f, 0.05f, "0%"));
 
@@ -212,8 +238,7 @@ namespace Acurati.StarterKit {
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() {
-            s_initialized = false;
+        static void RestoreRenderScale() {
             RenderScaleRestore.Reset();
         }
 

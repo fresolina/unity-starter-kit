@@ -1,3 +1,4 @@
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
@@ -17,8 +18,9 @@ namespace Acurati.StarterKit {
     /// panel, since a composition layer covers anything drawn in the scene.
     /// </para>
     /// </summary>
+    [AutoStaticsCleanup]
     [AddComponentMenu("")]
-    public class VrPanelSurface : MonoBehaviour {
+    public partial class VrPanelSurface : MonoBehaviour {
         const string CursorClass = "lsk-cursor";
         // Composition layer orders start here; each surface adds its draw order.
         const int LayerOrderBase = 10;
@@ -258,8 +260,7 @@ namespace Acurati.StarterKit {
 
         // With domain reload disabled, statics outlive a play session.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetQuitting() {
-            s_quitting = false;
+        static void HookQuitting() {
             Application.quitting -= OnQuitting;
             Application.quitting += OnQuitting;
         }

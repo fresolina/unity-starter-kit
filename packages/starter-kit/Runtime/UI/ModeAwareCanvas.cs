@@ -1,3 +1,4 @@
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 using UnityEngine.UI;
@@ -9,8 +10,9 @@ namespace Acurati.StarterKit {
     /// are not drawn at all. In VR the panel either follows the head lazily (a HUD) or stays where
     /// it was put (a menu, placed again by <see cref="Recenter"/>).
     /// </summary>
+    [AutoStaticsCleanup]
     [RequireComponent(typeof(Canvas))]
-    public class ModeAwareCanvas : MonoBehaviour {
+    public partial class ModeAwareCanvas : MonoBehaviour {
         public enum VrPlacement {
             /// <summary>Stays put; call <see cref="Recenter"/> to bring it in front of the player.</summary>
             Fixed,
@@ -40,6 +42,8 @@ namespace Acurati.StarterKit {
         bool _vrDrawOnTop = true;
 
         static readonly System.Collections.Generic.List<Graphic> s_graphics = new();
+        // Kept: a reset would drop the material without destroying it.
+        [NoAutoStaticsCleanup]
         static Material s_onTopMaterial;
 
         Canvas _canvas;

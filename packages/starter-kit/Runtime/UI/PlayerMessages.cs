@@ -1,4 +1,5 @@
 using System;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Acurati.StarterKit {
@@ -7,7 +8,8 @@ namespace Acurati.StarterKit {
     /// subtitles. The <see cref="PlayerHud"/> shows them in every mode; anything else can listen too,
     /// for example to play a voice line.
     /// </summary>
-    public static class PlayerMessages {
+    [AutoStaticsCleanup]
+    public static partial class PlayerMessages {
         public readonly struct Message {
             public Message(string text, float duration, string tag) {
                 Text = text;
@@ -38,11 +40,5 @@ namespace Acurati.StarterKit {
         }
 
         public static void Clear() => Cleared?.Invoke();
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() {
-            Shown = null;
-            Cleared = null;
-        }
     }
 }

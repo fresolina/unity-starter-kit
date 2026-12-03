@@ -1,3 +1,4 @@
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Acurati.StarterKit {
@@ -7,6 +8,8 @@ namespace Acurati.StarterKit {
     /// interactable's name unless the Display Name says otherwise.
     /// </summary>
     public class Talk : Interaction {
+        // Kept: a constant.
+        [NoAutoStaticsCleanup]
         static readonly LocalizedText s_defaultName = new("Talk to {0}");
 
         [SerializeField, Tooltip("The conversation to start. Empty: the one on this object.")]

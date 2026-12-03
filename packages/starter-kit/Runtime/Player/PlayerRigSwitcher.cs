@@ -1,4 +1,5 @@
 using System;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Acurati.StarterKit {
@@ -8,8 +9,9 @@ namespace Acurati.StarterKit {
     /// the control mode setting says differently. Switching carries the player's position over,
     /// so putting a headset on mid-game continues where the flat player stood.
     /// </summary>
+    [AutoStaticsCleanup]
     [DefaultExecutionOrder(-100)]
-    public class PlayerRigSwitcher : MonoBehaviour {
+    public partial class PlayerRigSwitcher : MonoBehaviour {
         [SerializeField, Tooltip("The rigs to choose from. Defaults to every PlayerRig below this object.")]
         PlayerRig[] _rigs;
         [SerializeField, Tooltip("Seconds between checks for a headset being connected or removed.")]
@@ -36,13 +38,6 @@ namespace Acurati.StarterKit {
         public static PlayerRigSwitcher For(Component component) {
             PlayerRigSwitcher parent = component != null ? component.GetComponentInParent<PlayerRigSwitcher>(true) : null;
             return parent != null ? parent : Instance;
-        }
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() {
-            // With domain reload disabled, statics outlive a play session.
-            Instance = null;
-            InstanceChanged = null;
         }
 
         public PlayerRig ActiveRig => _activeRig;
