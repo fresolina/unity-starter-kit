@@ -25,6 +25,16 @@ namespace Acurati.DynamicTextures {
         /// </summary>
         public abstract string ShaderResource { get; }
 
+        /// <summary>
+        /// A lit shader, in Resources, that works the pattern out in every pixel, with its fine grain from the shared detail
+        /// texture, or null when this kind of surface is only baked into textures. It gets the same values as the
+        /// generating shader, and _Detail. Its UVs are the same: in tiles of <see cref="SurfacePattern.TileSize"/>.
+        /// </summary>
+        public virtual string PixelShaderResource => null;
+
+        /// <summary>The surface's colour seen from afar, sRGB, for what reads a per pixel material's base colour.</summary>
+        public virtual Color MeanColour => Color.gray;
+
         /// <summary>Sets the generating shader's own values. The tile size, texel size and seed are set already.</summary>
         public abstract void SetProperties(Material material);
 

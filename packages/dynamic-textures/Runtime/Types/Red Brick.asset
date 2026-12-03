@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Acurati.DynamicTextures::Acurati.DynamicTextures.SurfaceType
   _generator:
     rid: 1903640638065475684
+  _perPixel: 1
   references:
     version: 2
     RefIds:

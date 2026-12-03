@@ -1,7 +1,8 @@
 # Dynamic Textures: design
 
 Status: milestone 1 of the [plan](#plan) is built in `packages/dynamic-textures/`: bricks and wood, chosen per object, with
-each flat face fitted by itself and the textures kept uncompressed. What exists is under [Current state](#current-state);
+each flat face fitted by itself and baked textures kept uncompressed. Bricks can also be drawn [per pixel](#per-pixel),
+which is their default. What exists is under [Current state](#current-state);
 the rest of this document is the design. Items marked **(unverified)** come from documentation, source code or reasoning
 and have not been tested here. 2026-12-03.
 
@@ -23,8 +24,9 @@ A package of its own: `com.acurati.dynamic-textures`, in `packages/dynamic-textu
 
 ## Decisions
 
-1. **The result is ordinary.** A mesh with UVs, and a material whose `_BaseMap` and `_BumpMap` are textures. So it works
+1. **A baked result is ordinary.** A mesh with UVs, and a material whose `_BaseMap` and `_BumpMap` are textures. So it works
    with URP Lit and with the three GI packages' copies of it, and no shader or package has to know about this one.
+   Patterns of separate pieces may also be drawn [per pixel](#per-pixel), with a shader of this package's own.
 2. **One repeating texture per type, shared by every object of that type.** The fitting is in the UVs, not in the texture:
    each wall shifts and slightly stretches the same texture until bricks meet its ends. A texture per wall would cost
    memory by the square metre; this costs nothing per wall.
@@ -388,16 +390,56 @@ Milestone 1, 2026-12-03, Unity 6000.7.0b11, Direct3D 12, in the Editor.
 - Built: `SurfaceType` with the Generator dropdown, `BrickGenerator` and `WoodGenerator` with their shaders,
   `SurfaceFitter` for single faces, `DynamicTextureCache` with its budget, the `DynamicSurface` component, a URP Lit
   template material, three types (*Red Brick*, *Pine Floor*, *Pine Beam*) and the *Surfaces* sample, which the demo lists.
-- Textures are RGBA8 with Unity's own mipmaps, generated all at once when first asked for: 43 MB for the bricks and 21 MB
-  for a wood. The three types of the sample take 85 MB.
+- Baked textures are RGBA8 with Unity's own mipmaps, generated all at once when first asked for: 43 MB for the bricks and
+  21 MB for a wood. The sample, with its bricks per pixel, takes 48 MB.
+- Bricks [per pixel](#per-pixel).
 - Copies of meshes are shared between the renderers of one component, not between components.
-- Tests (EditMode, 23): the fitter, every generator's seams and seeds, the cache, and that saving, duplicating and making a
+- Tests (EditMode, 27): the fitter, every generator's seams and seeds, the colours, the per pixel shader, the cache, and that saving, duplicating and making a
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.
 - Not verified: a player build, Quest, the web, and the sample played with its player by a person.
 - Not built: runs across objects, corners that interlock, compression, our own mipmaps, generating within a budget with a
   placeholder, end grain, detail variation, baked surfaces.
+
+## Per pixel
+
+A baked texture is soft up close: 1,138 texels per metre are stretched once the eye is closer than about 0.8 m at
+1080p, and the baked grain stops at about 3 mm, so a larger texture alone would not help. A pattern of separate pieces
+can instead be worked out in every pixel, much as a vector drawing is:
+
+- **The layout is computed:** which brick a point is in, its distance to the brick's edge, the brick's colour and tilt.
+  Joints, edges and bevels are sharp at any distance.
+- **The grain is read** from one small detail texture that all types share: 1024 x 1024 over 0.4 m (2,560 texels per
+  metre), 5.6 MB uncompressed, holding the slope of a rough surface and two noises. Each brick reads its own place of it.
+- **Far away the shapes fade by hand,** which mipmaps would otherwise do: a pixel wider than a joint shows the share of
+  itself that bricks cover, and one wider than a brick the bricks' mean colour.
+- **Nothing repeats:** every place on a wall has a brick of its own, where a baked texture comes round every 1.8 m.
+- **UVs are the baked ones,** in tiles, so the fitter does not know the difference.
+
+A generator offers it with `PixelShaderResource`; the surface type's **Per Pixel** switches it (on by default). It is
+used only where the Dynamic Surface has no **Template**: a template, such as one of a GI package's Lit, gets baked
+textures. Bricks have it; wood does not yet.
+
+**The shader** (`Dynamic Textures/Bricks Lit`) is URP's own forward, shadow and depth passes with the surface function
+replaced (`DynamicTexturesBricks.hlsl`), not a copy of Lit. Two things tie it to URP's version: its keyword list is
+copied from Lit, and its material values enter URP's material buffer by taking the place of
+`UNITY_TEXTURE_STREAMING_DEBUG_VARS`, which keeps it in the SRP Batcher **(unverified:** the batcher was not inspected).
+
+**Not done:** the GI packages' lighting (their scenes bake), the bevels and grain in the depth-normals pass, dirt in
+patches, and a measurement on Quest or the web.
+
+**Measured** 2026-12-03, dev laptop (AMD Radeon integrated), Editor, Direct3D 12, a brick wall filling 1920 x 1080 in the
+sample scene, CPU time of `Camera.Render` to a GPU fence, best of 6 rounds, the two interleaved:
+
+| | ms per render | texture memory |
+| --- | --- | --- |
+| Baked, URP Lit | 12.3 to 13.3 | 43 MB per brick type, uncompressed |
+| Per pixel | 10.6 to 11.0 | 5.6 MB, shared by all types |
+
+The whole render is in these times, so only the difference means something: per pixel was 1.7 to 2.3 ms cheaper. In a
+bare shader without lighting, over a flat colour, a hybrid like this took 0.5 ms and the baked fetches 1.0 ms, while
+running the baking generator itself in every pixel took 41 to 45 ms.
 
 ## What it costs
 
@@ -462,7 +504,7 @@ They meet in the material and the mesh, never in code. Read from their source; n
 
 | Alternative | Why not |
 | --- | --- |
-| Draw the pattern in the pixel shader every frame | The prototype's brick needs dozens of noise lookups per pixel, has no mipmaps and so flickers at a distance, and needs its own copy of every Lit shader |
+| Run the baking generator in the pixel shader | Dozens of noise lookups per pixel: 41 to 45 ms for a screen of it. [Per pixel](#per-pixel) computes only the layout |
 | Place textures in the shader by world position (triplanar) | No UVs needed, but up to three times the fetches, the pattern starts at the world's origin and not at the wall's end, and it slides over moving objects |
 | A texture of its own for every wall | Every brick could be unique, at about 3.5 MB per square metre of wall on PC. Streaming virtual textures would make it possible, as a far larger system |
 | Generate when importing: a custom importer turns the type into ordinary compressed textures in `Library` | The **fallback** if compressing or generating on Quest or the web fails. No textures in the project, offline quality, no load time, but they are in the build, and types cannot change at runtime. It would use the same generators and fitter |

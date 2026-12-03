@@ -16,6 +16,11 @@ namespace Acurati.DynamicTextures {
     [NoAutoStaticsCleanup]
     public static class DynamicTextureCache {
         const string TemplateResource = "DynamicTextures/Surface Template";
+        const string DetailResource = "DynamicTextures/Detail";
+        // DT_DETAIL_METRES in the per pixel shaders.
+        const float DetailMetres = 0.4f;
+        const int DetailTexels = 1024;
+        const long DetailBytes = (long)DetailTexels * DetailTexels * 4 * 4 / 3;
 
         class TextureSet {
             public string Key;
@@ -23,11 +28,13 @@ namespace Acurati.DynamicTextures {
             public long Bytes;
             public int Holders;
             public long LastUsed;
-            public readonly Dictionary<Material, Material> Materials = new Dictionary<Material, Material>();
+            // By what each was made from: a template material, or a per pixel shader.
+            public readonly Dictionary<UnityEngine.Object, Material> Materials = new Dictionary<UnityEngine.Object, Material>();
         }
 
         static readonly Dictionary<string, TextureSet> s_sets = new Dictionary<string, TextureSet>();
         static readonly Dictionary<Material, TextureSet> s_materials = new Dictionary<Material, TextureSet>();
+        static Texture s_detail;
         static long s_clock;
         static int s_generated;
 
@@ -45,38 +52,109 @@ namespace Acurati.DynamicTextures {
 
         internal static int Count => s_sets.Count;
 
-        /// <summary>The material showing a type, made from a template material (the package's own when none is given).</summary>
+        /// <summary>
+        /// The material showing a type. A per pixel type without a template gets its generator's own lit shader; otherwise
+        /// the textures are baked, into a copy of the template material (the package's URP Lit one when none is given).
+        /// </summary>
         public static Material Acquire(SurfaceType type, Material template = null) {
             if (type == null || type.Generator == null) {
                 throw new ArgumentException("A surface type with a generator is needed.", nameof(type));
             }
-            if (template == null) {
-                template = Resources.Load<Material>(TemplateResource);
-            }
             SurfaceGenerator generator = type.Generator;
-            Vector2Int texels = generator.Pattern.TileTexels;
-            texels = new Vector2Int(Mathf.Max(4, texels.x >> Quality), Mathf.Max(4, texels.y >> Quality));
-            string key = generator.KeyText() + ":" + texels.x + "x" + texels.y;
+            bool perPixel = template == null && type.PerPixel && generator.PixelShaderResource != null;
+            UnityEngine.Object source;
+            string key;
+            Vector2Int texels = default;
+            if (perPixel) {
+                source = Load<Shader>(generator.PixelShaderResource);
+                key = "pixel:" + generator.KeyText();
+            } else {
+                source = template != null ? template : Load<Material>(TemplateResource);
+                texels = generator.Pattern.TileTexels;
+                texels = new Vector2Int(Mathf.Max(4, texels.x >> Quality), Mathf.Max(4, texels.y >> Quality));
+                key = generator.KeyText() + ":" + texels.x + "x" + texels.y;
+            }
             if (!s_sets.TryGetValue(key, out TextureSet set)) {
-                set = Generate(generator, texels, type.name);
+                if (perPixel) {
+                    set = new TextureSet();
+                } else {
+                    set = Generate(generator, texels, type.name);
+                    s_generated++;
+                }
                 set.Key = key;
                 s_sets.Add(key, set);
                 Bytes += set.Bytes;
-                s_generated++;
             }
-            if (!set.Materials.TryGetValue(template, out Material material) || material == null) {
-                material = new Material(template) { name = type.name, hideFlags = HideFlags.HideAndDontSave };
-                material.SetTexture("_BaseMap", set.BaseMap);
-                material.SetTextureScale("_BaseMap", Vector2.one);
-                material.SetTextureOffset("_BaseMap", Vector2.zero);
-                material.SetTexture("_BumpMap", set.NormalMap);
-                set.Materials[template] = material;
+            if (!set.Materials.TryGetValue(source, out Material material) || material == null) {
+                if (perPixel) {
+                    material = PerPixelMaterial(generator, (Shader)source);
+                } else {
+                    material = new Material((Material)source);
+                    material.SetTexture("_BaseMap", set.BaseMap);
+                    material.SetTextureScale("_BaseMap", Vector2.one);
+                    material.SetTextureOffset("_BaseMap", Vector2.zero);
+                    material.SetTexture("_BumpMap", set.NormalMap);
+                }
+                material.name = type.name;
+                material.hideFlags = HideFlags.HideAndDontSave;
+                set.Materials[source] = material;
                 s_materials[material] = set;
             }
             set.Holders++;
             set.LastUsed = ++s_clock;
             Trim();
             return material;
+        }
+
+        static T Load<T>(string resource) where T : UnityEngine.Object {
+            T loaded = Resources.Load<T>(resource);
+            if (loaded == null) {
+                throw new InvalidOperationException($"No {typeof(T).Name} in Resources at '{resource}'.");
+            }
+            return loaded;
+        }
+
+        static Material PerPixelMaterial(SurfaceGenerator generator, Shader shader) {
+            var material = new Material(shader);
+            SetValues(material, generator, Vector2Int.one);
+            material.SetTexture("_Detail", Detail());
+            material.SetColor("_BaseColor", generator.MeanColour);
+            return material;
+        }
+
+        static void SetValues(Material material, SurfaceGenerator generator, Vector2Int texels) {
+            Vector2 tile = generator.Pattern.TileSize;
+            material.SetVector("_Tile", new Vector4(tile.x, tile.y, texels.x, texels.y));
+            material.SetFloat("_Seed", generator.Seed);
+            generator.SetProperties(material);
+        }
+
+        // The grain that the per pixel shaders share: one small texture, made when first needed and kept until Clear.
+        static Texture Detail() {
+            if (s_detail != null) {
+                return s_detail;
+            }
+            var material = new Material(Load<Shader>(DetailResource)) { hideFlags = HideFlags.HideAndDontSave };
+            var size = new Vector2Int(DetailTexels, DetailTexels);
+            material.SetVector("_Tile", new Vector4(DetailMetres, DetailMetres, size.x, size.y));
+            material.SetFloat("_Seed", 1f);
+            RenderTexture target = Target(size, GraphicsFormat.R8G8B8A8_UNorm, true);
+            using (var commands = new CommandBuffer { name = "Dynamic Textures Detail" }) {
+                commands.SetRenderTarget(target);
+                commands.DrawProcedural(Matrix4x4.identity, material, 0, MeshTopology.Triangles, 3);
+                commands.GenerateMips(target);
+                Execute(commands);
+            }
+            Destroy(material);
+            s_detail = Keep(target, "Surface Detail");
+            Bytes += DetailBytes;
+            return s_detail;
+        }
+
+        static void Execute(CommandBuffer commands) {
+            RenderTexture previous = RenderTexture.active;
+            Graphics.ExecuteCommandBuffer(commands);
+            RenderTexture.active = previous;
         }
 
         /// <summary>Gives back a material from <see cref="Acquire"/>. A material the cache no longer has is ignored.</summary>
@@ -94,6 +172,11 @@ namespace Acurati.DynamicTextures {
         public static void Clear() {
             foreach (TextureSet set in new List<TextureSet>(s_sets.Values)) {
                 Free(set);
+            }
+            if (s_detail != null) {
+                Destroy(s_detail);
+                s_detail = null;
+                Bytes -= DetailBytes;
             }
         }
 
@@ -117,22 +200,18 @@ namespace Acurati.DynamicTextures {
                 s_materials.Remove(material);
                 Destroy(material);
             }
-            Destroy(set.BaseMap);
-            Destroy(set.NormalMap);
+            // A per pixel set has no textures of its own.
+            if (set.BaseMap != null) {
+                Destroy(set.BaseMap);
+                Destroy(set.NormalMap);
+            }
             s_sets.Remove(set.Key);
             Bytes -= set.Bytes;
         }
 
         static TextureSet Generate(SurfaceGenerator generator, Vector2Int texels, string name) {
-            Shader shader = Resources.Load<Shader>(generator.ShaderResource);
-            if (shader == null) {
-                throw new InvalidOperationException($"No shader in Resources at '{generator.ShaderResource}'.");
-            }
-            SurfacePattern pattern = generator.Pattern;
-            var material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
-            material.SetVector("_Tile", new Vector4(pattern.TileSize.x, pattern.TileSize.y, texels.x, texels.y));
-            material.SetFloat("_Seed", generator.Seed);
-            generator.SetProperties(material);
+            var material = new Material(Load<Shader>(generator.ShaderResource)) { hideFlags = HideFlags.HideAndDontSave };
+            SetValues(material, generator, texels);
 
             RenderTexture height = Target(texels, GraphicsFormat.R16G16B16A16_SFloat, false);
             RenderTexture colour = Target(texels, GraphicsFormat.R8G8B8A8_SRGB, true);
@@ -147,9 +226,7 @@ namespace Acurati.DynamicTextures {
                 commands.DrawProcedural(Matrix4x4.identity, material, 1, MeshTopology.Triangles, 3, 1, surface);
                 commands.GenerateMips(colour);
                 commands.GenerateMips(normal);
-                RenderTexture previous = RenderTexture.active;
-                Graphics.ExecuteCommandBuffer(commands);
-                RenderTexture.active = previous;
+                Execute(commands);
             }
             Destroy(height);
             Destroy(material);

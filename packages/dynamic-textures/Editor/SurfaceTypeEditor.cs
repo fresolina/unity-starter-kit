@@ -32,6 +32,9 @@ namespace Acurati.DynamicTextures.Editor {
                     EditorGUILayout.PropertyField(field, true);
                 }
             }
+            if (current?.PixelShaderResource != null) {
+                EditorGUILayout.PropertyField(serializedObject.FindProperty("_perPixel"));
+            }
             serializedObject.ApplyModifiedProperties();
 
             if (current is BrickGenerator bricks && Mathf.Abs(bricks.Brick.x + bricks.Joint - 2f * (bricks.Brick.y + bricks.Joint)) > 0.001f) {

@@ -3,7 +3,7 @@
 Textures generated for objects instead of made by hand, for URP: give an object a surface type, such as bricks or wood,
 and its texture is drawn once on the GPU, with UVs laid out at true scale that start at the object's edges. No texture
 files and no UV mapping. See [its design document](../../Docs/dynamic-textures/design.md), which also says what is not
-built yet: each flat face is still fitted by itself, the textures are not compressed, and a build can only fit readable
+built yet: each flat face is still fitted by itself, baked textures are not compressed, and a build can only fit readable
 meshes.
 
 ## Use
@@ -23,8 +23,14 @@ The scene file keeps the objects' own meshes and materials.
 | Direction | Which way courses or boards run. Automatic: courses are level, boards follow each face's longest side. |
 | Template | The material to copy, which decides the shader. Empty: URP Lit. A template needs **Normal Map** assigned and **Source** of the smoothness set to **Albedo Alpha**. |
 
-A surface type's **Generator** dropdown picks the kind of surface, and the Inspector shows its settings. All objects of
-a type share one texture. The same settings and **Seed** give the same texture.
+A surface type's **Generator** dropdown picks the kind of surface, and the Inspector shows its settings.
+
+**Per Pixel** (bricks, on by default) works the bricks out in every pixel instead of baking a texture: sharp up close,
+without repeats, and one small shared texture instead of 43 MB. It uses the package's own lit shader, so a Dynamic
+Surface with a **Template** (a GI package's Lit, say) bakes instead.
+
+All objects of
+a baked type share one texture. The same settings and **Seed** give the same texture.
 
 ## Limits
 

@@ -1,6 +1,14 @@
 // Draws the textures of WoodGenerator: U across the grain, V along it. See DynamicTexturesDerive.hlsl for what the two
 // passes write.
 Shader "Hidden/Dynamic Textures/Wood" {
+    // The colours are declared as colours, so that their sRGB values arrive in the shader as linear ones.
+    Properties {
+        [HideInInspector] _EarlyWood("EarlyWood", Color) = (1, 1, 1, 1)
+        [HideInInspector] _LateWood("LateWood", Color) = (1, 1, 1, 1)
+        [HideInInspector] _Knot("Knot", Color) = (1, 1, 1, 1)
+        [HideInInspector] _Paint("Paint", Color) = (1, 1, 1, 1)
+    }
+
     SubShader {
         Cull Off ZWrite Off ZTest Always
 

@@ -3,7 +3,10 @@
 #ifndef DYNAMIC_TEXTURES_NOISE_INCLUDED
 #define DYNAMIC_TEXTURES_NOISE_INCLUDED
 
+// A material's shader declares it in its material buffer instead.
+#ifndef DYNAMIC_TEXTURES_SEED_DECLARED
 float _Seed;
+#endif
 
 uint3 DtPcg(uint3 v) {
     v = v * 1664525u + 1013904223u;

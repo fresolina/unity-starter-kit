@@ -46,6 +46,8 @@ namespace Acurati.DynamicTextures.Tests {
         static SurfaceType Make(SurfaceGenerator generator) {
             var type = ScriptableObject.CreateInstance<SurfaceType>();
             type.Generator = generator;
+            // Baked unless a test says otherwise.
+            type.PerPixel = false;
             return type;
         }
 
@@ -130,6 +132,55 @@ namespace Acurati.DynamicTextures.Tests {
             } finally {
                 DynamicTextureCache.BudgetBytes = budget;
             }
+        }
+
+        [Test]
+        public void APerPixelTypeBakesNothingUnlessATemplateAsksForTextures() {
+            _bricks.PerPixel = true;
+            int before = DynamicTextureCache.Generated;
+            Material perPixel = DynamicTextureCache.Acquire(_bricks);
+            Assert.AreEqual(before, DynamicTextureCache.Generated);
+            Assert.AreEqual(_bricks.Generator.PixelShaderResource, "DynamicTextures/Bricks Lit");
+            Assert.AreSame(Resources.Load<Shader>(_bricks.Generator.PixelShaderResource), perPixel.shader);
+            Assert.IsNotNull(perPixel.GetTexture("_Detail"));
+            Assert.AreSame(perPixel, DynamicTextureCache.Acquire(_bricks));
+
+            var template = new Material(Resources.Load<Material>("DynamicTextures/Surface Template"));
+            try {
+                Material baked = DynamicTextureCache.Acquire(_bricks, template);
+                Assert.AreEqual(before + 1, DynamicTextureCache.Generated);
+                Assert.AreSame(template.shader, baked.shader);
+                Assert.IsNotNull(baked.GetTexture("_BaseMap"));
+            } finally {
+                Object.DestroyImmediate(template);
+            }
+        }
+
+        [Test]
+        public void ThePerPixelShadersCompile([ValueSource(nameof(Generators))] Type generator) {
+            string resource = ((SurfaceGenerator)Activator.CreateInstance(generator)).PixelShaderResource;
+            if (resource == null) {
+                Assert.Pass("Only baked.");
+            }
+            var material = new Material(Resources.Load<Shader>(resource));
+            try {
+                for (int pass = 0; pass < material.passCount; pass++) {
+                    UnityEditor.ShaderUtil.CompilePass(material, pass, true);
+                }
+                Assert.IsFalse(UnityEditor.ShaderUtil.ShaderHasError(material.shader));
+            } finally {
+                Object.DestroyImmediate(material);
+            }
+        }
+
+        [Test]
+        public void TheBakedColoursAreTheOnesSet() {
+            var bricks = (BrickGenerator)_bricks.Generator;
+            // Everything one colour, so that the texture is that colour but for its shading and noise.
+            bricks.LightBrick = bricks.DarkBrick = bricks.BurntBrick = bricks.Mortar = new Color(0.5f, 0.3f, 0.2f);
+            Color32[] pixels = Pixels(DynamicTextureCache.Acquire(_bricks).mainTexture);
+            Assert.AreEqual(0.5, pixels.Average(p => p.r / 255.0), 0.06);
+            Assert.AreEqual(0.2, pixels.Average(p => p.b / 255.0), 0.04);
         }
 
         [Test]

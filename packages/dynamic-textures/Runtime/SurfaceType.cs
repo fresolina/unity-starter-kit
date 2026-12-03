@@ -7,6 +7,10 @@ namespace Acurati.DynamicTextures {
     public class SurfaceType : ScriptableObject {
         [SerializeReference] SurfaceGenerator _generator = new BrickGenerator();
 
+        [SerializeField, Tooltip("Work the pattern out in every pixel instead of baking it into textures: sharp at any distance. " +
+            "Only for generators that can, and only where the Dynamic Surface has no Template.")]
+        bool _perPixel = true;
+
         /// <summary>Raised when a type's settings change.</summary>
         public event Action Changed;
 
@@ -14,6 +18,14 @@ namespace Acurati.DynamicTextures {
             get => _generator;
             set {
                 _generator = value;
+                NotifyChanged();
+            }
+        }
+
+        public bool PerPixel {
+            get => _perPixel;
+            set {
+                _perPixel = value;
                 NotifyChanged();
             }
         }

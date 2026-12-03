@@ -1,5 +1,13 @@
 // Draws the textures of BrickGenerator. See DynamicTexturesDerive.hlsl for what the two passes write.
 Shader "Hidden/Dynamic Textures/Bricks" {
+    // The colours are declared as colours, so that their sRGB values arrive in the shader as linear ones.
+    Properties {
+        [HideInInspector] _LightBrick("LightBrick", Color) = (1, 1, 1, 1)
+        [HideInInspector] _DarkBrick("DarkBrick", Color) = (1, 1, 1, 1)
+        [HideInInspector] _BurntBrick("BurntBrick", Color) = (1, 1, 1, 1)
+        [HideInInspector] _Mortar("Mortar", Color) = (1, 1, 1, 1)
+    }
+
     SubShader {
         Cull Off ZWrite Off ZTest Always
 
