@@ -214,7 +214,8 @@ namespace Acurati.Demo {
             float.TryParse(Argument("-demoTour"), NumberStyles.Float, CultureInfo.InvariantCulture, out float seconds) ? seconds : 0f;
 
         static string Requested() {
-            string argument = Argument("-demoScene");
+            // Underscores stand for spaces: a headset's argument string is split at them.
+            string argument = Argument("-demoScene")?.Replace('_', ' ');
             if (argument != null) return argument;
             string url = Application.absoluteURL;
             int query = string.IsNullOrEmpty(url) ? -1 : url.IndexOf('?');

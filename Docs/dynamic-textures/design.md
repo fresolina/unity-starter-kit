@@ -465,8 +465,13 @@ Wall.JPG*, and end grain close ups).
 Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6000.7.0b11, Direct3D 12.
 
 - Milestone 3: our own mipmaps and generating spread over frames. They add about 10 ms to generating the bricks
-  (101 ms compressed, 112 ms not, CPU time to a GPU fence). **Not done:** ASTC compression, and any measurement on
-  Quest. This Unity install has no Android build module, and no `adb` or headset was found.
+  (101 ms compressed, 112 ms not, CPU time to a GPU fence). **Not done:** ASTC compression.
+- Quest 3, 2026-12-03: both sample scenes run in the demo at the headset's 72 Hz, 5.4 ms of GPU time in the house and
+  6.2 ms in the gallery (per pixel, `scripts/quest-smoke.ps1`). Costs and load times are [measured](#on-a-quest-3).
+  The first run found that **every baked mip after the first level was black on Vulkan**: the averaging pass asked its
+  source for its size (`GetDimensions`) and then wrote black; the script now says the size. Direct3D never showed it, so
+  run the tests with `-force-vulkan` as well after touching a generating shader (62 pass there, the 3 compression tests
+  skip).
 
 - Milestone 2: runs across objects, shared courses, interlocking corners (inner and outer), hidden ends trimmed, the
   gizmo and the list of missed openings, fitting as scenes are built. The sample has a brick house of seven boxes with a
@@ -484,7 +489,7 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.
-- Not verified: a player build, Quest, the web, and the sample played with its player by a person.
+- Not verified: the web, and the samples walked through by a person, on the desktop or in the headset.
 - Not built: cutting at openings, compression for Quest and the web,
   weather and end grain for baked textures, baked surfaces.
 
@@ -518,7 +523,7 @@ version: the keyword list is copied from Lit (`DynamicTexturesLitKeywords.hlsl`)
 `UNITY_TEXTURE_STREAMING_DEBUG_VARS`, which keeps it in the SRP Batcher **(unverified:** the batcher was not inspected).
 
 **Not done:** the GI packages' lighting (their scenes bake), the bevels and grain in the depth-normals pass, dirt in
-patches, and a measurement on Quest or the web.
+patches, and a measurement on the web.
 
 **Measured** 2026-12-03, dev laptop (AMD Radeon integrated), Editor, Direct3D 12, 1920 x 1080 without MSAA, the "PC"
 pipeline: 4 and 24 wall-filling quads on top of each other, the difference divided by 20. The time is the CPU's for
@@ -562,6 +567,27 @@ screen. In ms a screen:
 
 The hashes changed which tone each board has. Not tried: half precision, which a PC does not show, and anything on
 Quest.
+
+### On a Quest 3
+
+2026-12-03, `scripts/quest-surface-bench.ps1`: the demo's development build, Vulkan, the "Mobile" quality level, textures
+at half size and uncompressed (RGBA8). A wall fills both eyes' views, 1.2 m or 4 m away; the headset's own GPU time,
+median of 18 samples over three rounds, all at GPU level 3 (492 MHz). A frame at 72 Hz is 13.9 ms.
+
+| One view full of, ms of GPU time over URP Lit without textures (3.2 ms) | 1.2 m | 4 m |
+| --- | --- | --- |
+| Red Brick, per pixel | 3.2 | 3.7 |
+| Red Brick, baked | 0.8 | 1.2 |
+| Oak Floor, per pixel | 6.0 | 6.3 |
+| Oak Floor, baked | 0.5 | 1.6 |
+| White Wall Tiles, per pixel | 2.1 | 2.5 |
+| White Wall Tiles, baked | 0.5 | 0.5 |
+
+So on the headset per pixel costs far more than baked, unlike on the laptop: a view full of per pixel wood takes 9.2 ms
+of the 13.9. Baking takes 330 ms for the bricks, 250 ms for the wood and 265 ms for the tiles, when first asked for
+(all at once; CPU time to a GPU fence), and 10.7, 5.3 and 10.7 MB.
+
+**Open:** whether Quest should bake by default.
 
 ## What it costs
 
