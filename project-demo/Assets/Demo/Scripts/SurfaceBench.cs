@@ -65,6 +65,9 @@ namespace Acurati.Demo {
             // The player has landed and the shaders of the scene are compiled.
             yield return new WaitForSecondsRealtime(3f);
             foreach (Renderer renderer in FindObjectsByType<Renderer>()) renderer.enabled = false;
+            // The gallery bakes the same types: what it made is dropped, so that making them is timed here.
+            yield return new WaitWhile(() => DynamicTextureCache.Generating);
+            DynamicTextureCache.Clear();
 
             Debug.Log($"[SurfaceBench] device {SystemInfo.graphicsDeviceType}, quality {QualitySettings.names[QualitySettings.GetQualityLevel()]}, "
                 + $"texture quality {DynamicTextureCache.Quality}");

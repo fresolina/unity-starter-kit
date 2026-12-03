@@ -466,8 +466,9 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
 
 - Milestone 3: our own mipmaps and generating spread over frames. They add about 10 ms to generating the bricks
   (101 ms compressed, 112 ms not, CPU time to a GPU fence). **Not done:** ASTC compression.
-- Quest 3, 2026-12-03: both sample scenes run in the demo at the headset's 72 Hz, 5.4 ms of GPU time in the house and
-  6.2 ms in the gallery (per pixel, `scripts/quest-smoke.ps1`). Costs and load times are [measured](#on-a-quest-3).
+- Quest 3, 2026-12-03: both sample scenes run in the demo at the headset's 72 Hz, 5.4 ms of GPU time in the house
+  (per pixel) and 3.7 ms in the gallery (half per pixel, half baked, floor baked; 6.2 ms when it was all per pixel and
+  smaller), `scripts/quest-smoke.ps1`. Costs and load times are [measured](#on-a-quest-3).
   The first run found that **every baked mip after the first level was black on Vulkan**: the averaging pass asked its
   source for its size (`GetDimensions`) and then wrote black; the script now says the size. Direct3D never showed it, so
   run the tests with `-force-vulkan` as well after touching a generating shader (62 pass there, the 3 compression tests
@@ -489,6 +490,9 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.
+- The *Gallery* scene shows all 16 ready types, each per pixel and baked (by the package's own template) side by side, in
+  three bays round the viewer (brick, wood, tiles), with signs that say what they are. Its `SurfaceGallery` script spreads
+  the baking over frames (131,072 texels a frame) and gives the signs' text its font. The floor is baked.
 - Not verified: the web, and the samples walked through by a person, on the desktop or in the headset.
 - Not built: cutting at openings, compression for Quest and the web,
   weather and end grain for baked textures, baked surfaces.
