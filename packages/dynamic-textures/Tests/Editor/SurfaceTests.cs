@@ -23,6 +23,8 @@ namespace Acurati.DynamicTextures.Tests {
         public void SetUp() {
             DynamicTextureCache.Clear();
             DynamicTextureCache.Quality = 2;
+            // The generators are tested on what they draw, before compression.
+            DynamicTextureCache.Compression = false;
             _bricks = Make(new BrickGenerator { Seed = 5 });
             _wood = Make(new WoodGenerator { Seed = 5 });
             _root = new GameObject("Surface test");
@@ -41,6 +43,7 @@ namespace Acurati.DynamicTextures.Tests {
             Object.DestroyImmediate(_wood);
             DynamicTextureCache.Clear();
             DynamicTextureCache.Quality = 0;
+            DynamicTextureCache.Compression = true;
         }
 
         static SurfaceType Make(SurfaceGenerator generator) {
@@ -181,6 +184,77 @@ namespace Acurati.DynamicTextures.Tests {
             Color32[] pixels = Pixels(DynamicTextureCache.Acquire(_bricks).mainTexture);
             Assert.AreEqual(0.5, pixels.Average(p => p.r / 255.0), 0.06);
             Assert.AreEqual(0.2, pixels.Average(p => p.b / 255.0), 0.04);
+        }
+
+        // A mip as the shader samples it, colours sRGB encoded, whatever the texture's format.
+        static Color32[] Sampled(Texture texture, int mip) {
+            int width = texture.width >> mip, height = texture.height >> mip;
+            var material = new Material(Resources.Load<Shader>("DynamicTextures/Compress"));
+            var target = new RenderTexture(width, height, 0, UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm);
+            try {
+                target.Create();
+                var values = new MaterialPropertyBlock();
+                values.SetTexture("_Source", texture);
+                values.SetFloat("_Mip", mip);
+                values.SetFloat("_Srgb", UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsSRGBFormat(texture.graphicsFormat) ? 1f : 0f);
+                using (var commands = new CommandBuffer()) {
+                    commands.SetRenderTarget(target);
+                    commands.DrawProcedural(Matrix4x4.identity, material, TextureCompressor.ReadPass, MeshTopology.Triangles, 3, 1, values);
+                    Graphics.ExecuteCommandBuffer(commands);
+                }
+                return Pixels(target);
+            } finally {
+                Object.DestroyImmediate(target);
+                Object.DestroyImmediate(material);
+            }
+        }
+
+        static double Psnr(Color32[] a, Color32[] b, int channels) {
+            double squares = 0;
+            for (int i = 0; i < a.Length; i++) {
+                for (int c = 0; c < channels; c++) {
+                    double d = a[i][c] - b[i][c];
+                    squares += d * d;
+                }
+            }
+            return 10 * Math.Log10(255.0 * 255.0 * a.Length * channels / Math.Max(squares, 1e-9));
+        }
+
+        [Test]
+        public void CompressedTexturesLookAsTheUncompressedOnes([ValueSource(nameof(Generators))] Type generator) {
+            if (!TextureCompressor.Supported) {
+                Assert.Ignore("This device cannot compress.");
+            }
+            DynamicTextureCache.Quality = 0;
+            SurfaceType type = Make((SurfaceGenerator)Activator.CreateInstance(generator));
+            try {
+                Material plain = DynamicTextureCache.Acquire(type);
+                DynamicTextureCache.Compression = true;
+                Material packed = DynamicTextureCache.Acquire(type);
+                Assert.AreNotSame(plain, packed);
+                var report = new System.Text.StringBuilder();
+                double worstColour = 99, worstNormal = 99;
+                foreach (string map in new[] { "_BaseMap", "_BumpMap" }) {
+                    Texture a = plain.GetTexture(map), b = packed.GetTexture(map);
+                    bool normal = map == "_BumpMap";
+                    Assert.AreEqual(normal ? "RG_BC5_UNorm" : "RGBA_BC7_SRGB", b.graphicsFormat.ToString());
+                    for (int mip = 0; Math.Min(a.width, a.height) >> mip >= 16; mip++) {
+                        double psnr = Psnr(Sampled(a, mip), Sampled(b, mip), normal ? 2 : 4);
+                        report.Append($"{map} mip {mip}: {psnr:F1} dB; ");
+                        if (normal) {
+                            worstNormal = Math.Min(worstNormal, psnr);
+                        } else {
+                            worstColour = Math.Min(worstColour, psnr);
+                        }
+                    }
+                }
+                TestContext.WriteLine(report.ToString());
+                Debug.Log($"{generator.Name} compressed: {report}");
+                Assert.Greater(worstColour, 32, report.ToString());
+                Assert.Greater(worstNormal, 32, report.ToString());
+            } finally {
+                Object.DestroyImmediate(type);
+            }
         }
 
         [Test]

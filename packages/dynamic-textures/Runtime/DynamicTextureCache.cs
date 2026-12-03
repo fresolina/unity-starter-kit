@@ -41,6 +41,9 @@ namespace Acurati.DynamicTextures {
         /// <summary>0 for full size textures, 1 for half, and so on. Half on phones and headsets unless set.</summary>
         public static int Quality { get; set; } = Application.isMobilePlatform ? 1 : 0;
 
+        /// <summary>Whether baked textures are block compressed, where the device can. On unless set.</summary>
+        public static bool Compression { get; set; } = true;
+
         /// <summary>The texture memory above which sets that nobody holds are freed.</summary>
         public static long BudgetBytes { get; set; } = 256L << 20;
 
@@ -65,6 +68,7 @@ namespace Acurati.DynamicTextures {
             UnityEngine.Object source;
             string key;
             Vector2Int texels = default;
+            bool compress = false;
             if (perPixel) {
                 source = Load<Shader>(generator.PixelShaderResource);
                 key = "pixel:" + generator.KeyText();
@@ -72,13 +76,14 @@ namespace Acurati.DynamicTextures {
                 source = template != null ? template : Load<Material>(TemplateResource);
                 texels = generator.Pattern.TileTexels;
                 texels = new Vector2Int(Mathf.Max(4, texels.x >> Quality), Mathf.Max(4, texels.y >> Quality));
-                key = generator.KeyText() + ":" + texels.x + "x" + texels.y;
+                compress = Compression && TextureCompressor.Supported;
+                key = generator.KeyText() + ":" + texels.x + "x" + texels.y + (compress ? ":bc" : "");
             }
             if (!s_sets.TryGetValue(key, out TextureSet set)) {
                 if (perPixel) {
                     set = new TextureSet();
                 } else {
-                    set = Generate(generator, texels, type.name);
+                    set = Generate(generator, texels, compress, type.name);
                     s_generated++;
                 }
                 set.Key = key;
@@ -209,7 +214,7 @@ namespace Acurati.DynamicTextures {
             Bytes -= set.Bytes;
         }
 
-        static TextureSet Generate(SurfaceGenerator generator, Vector2Int texels, string name) {
+        static TextureSet Generate(SurfaceGenerator generator, Vector2Int texels, bool compress, string name) {
             var material = new Material(Load<Shader>(generator.ShaderResource)) { hideFlags = HideFlags.HideAndDontSave };
             SetValues(material, generator, texels);
 
@@ -231,13 +236,28 @@ namespace Acurati.DynamicTextures {
             Destroy(height);
             Destroy(material);
 
-            var set = new TextureSet {
-                BaseMap = Keep(colour, name + " Base"),
-                NormalMap = Keep(normal, name + " Normal"),
-                // Two RGBA8 textures, and a third more for their mipmaps.
-                Bytes = (long)texels.x * texels.y * 4 * 2 * 4 / 3,
+            long pixels = (long)texels.x * texels.y;
+            return new TextureSet {
+                BaseMap = compress ? Compressed(colour, TextureCompressor.Bc7Pass, name + " Base") : Keep(colour, name + " Base"),
+                NormalMap = compress ? Compressed(normal, TextureCompressor.Bc5Pass, name + " Normal") : Keep(normal, name + " Normal"),
+                // Two maps of one byte a texel compressed, four uncompressed, and a third more for their mipmaps.
+                Bytes = pixels * 2 * (compress ? 1 : 4) * 4 / 3,
             };
-            return set;
+        }
+
+        static Texture Compressed(RenderTexture source, int pass, string name) {
+            Texture2D result = TextureCompressor.Compress(source, pass);
+            Destroy(source);
+            Configure(result, name);
+            return result;
+        }
+
+        static void Configure(Texture texture, string name) {
+            texture.name = name;
+            texture.hideFlags = HideFlags.HideAndDontSave;
+            texture.wrapMode = TextureWrapMode.Repeat;
+            texture.filterMode = FilterMode.Trilinear;
+            texture.anisoLevel = 8;
         }
 
         static RenderTexture Target(Vector2Int size, GraphicsFormat format, bool mips) {
@@ -261,11 +281,7 @@ namespace Acurati.DynamicTextures {
                 Destroy(source);
                 result = texture;
             }
-            result.name = name;
-            result.hideFlags = HideFlags.HideAndDontSave;
-            result.wrapMode = TextureWrapMode.Repeat;
-            result.filterMode = FilterMode.Trilinear;
-            result.anisoLevel = 8;
+            Configure(result, name);
             return result;
         }
 

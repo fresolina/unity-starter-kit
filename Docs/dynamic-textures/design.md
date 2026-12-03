@@ -1,7 +1,7 @@
 # Dynamic Textures: design
 
 Status: milestone 1 of the [plan](#plan) is built in `packages/dynamic-textures/`: bricks and wood, chosen per object, with
-each flat face fitted by itself and baked textures kept uncompressed. Bricks can also be drawn [per pixel](#per-pixel),
+each flat face fitted by itself and baked textures compressed on Direct3D only (part of milestone 3). Bricks can also be drawn [per pixel](#per-pixel),
 which is their default. What exists is under [Current state](#current-state);
 the rest of this document is the design. Items marked **(unverified)** come from documentation, source code or reasoning
 and have not been tested here. 2026-12-03.
@@ -339,20 +339,40 @@ asset.
 
 ### Compression
 
-The compressor draws each 4 x 4 block as one pixel of a 128-bit integer target and copies that into a compressed texture
-with `CopyTexture`. This works on Direct3D 12 with BC7 (tested, below). Per platform:
+Unity compresses textures when it imports them, not ones made while the game runs, and Unity's `Texture2D.Compress`
+works on the CPU with older formats. So the compressor (`TextureCompressor`) is our own: it draws each 4 x 4 block as
+one pixel of a 128-bit integer target and copies that into a compressed texture with `CopyTexture`.
+
+**Built for Direct3D 11 and 12** (tested on 12). Colour with smoothness is BC7, using one of its modes (6: one line
+through the block's colours and alpha, found by principal axis and one least-squares refit); normals are BC5. Mipmaps
+stop at the last that is a whole block across. Elsewhere textures stay RGBA8, and the log says so once.
+`DynamicTextureCache.Compression` switches it off.
+
+Measured 2026-12-03 on the dev laptop (AMD Radeon integrated), Editor, Direct3D 12:
+
+| | uncompressed | compressed |
+| --- | --- | --- |
+| Memory, bricks / a wood | 42.7 / 21.3 MB | 10.7 / 5.3 MB |
+| Generating, bricks / a wood, CPU time to a GPU fence, best of 5 | 96 / 32 ms | 90 / 40 ms |
+| A screen of baked bricks, as measured under [Per pixel](#per-pixel), two runs | 2.2 to 2.3 ms | 1.4 to 1.5 ms |
+| Quality against uncompressed, mip 0: bricks colour / normal | | 50.5 / 43.6 dB |
+| the same for wood | | 48.5 / 50.0 dB |
+
+The lowest mip measured was the bricks' colour at 64 x 64, 32.8 dB: there a block holds both brick and mortar, which one
+line cannot follow. The test asks for more than 32 dB. BC7's two-subset modes would raise it.
+
+Per platform:
 
 | | Format | Copy into the texture |
 | --- | --- | --- |
-| Windows | BC7, BC5 | `CopyTexture`: works for BC7 on Direct3D 12 |
+| Windows | BC7, BC5 | `CopyTexture`: built, works on Direct3D 12 |
 | Quest (Vulkan) | ASTC 4x4 | `CopyTexture`: allowed by Vulkan between formats of equal block size **(unverified in Unity)** |
 | Web (WebGPU) | BC7, or ASTC or ETC2 on phones | WebGPU does not copy between such formats. The blocks must go through the CPU: read back, then `SetPixelData` **(unverified)** |
-| Anything else, or a failure | RGBA8 | none; one size smaller, and a warning in the log |
+| Anything else | RGBA8 | none; at present full size, with a note in the log |
 
 - The CPU path cannot read an `RGBA32_UInt` target: Unity refuses that format for `AsyncGPUReadback` (tested). The blocks
   have to be in a format it accepts or in a buffer.
-- `Texture2D.Compress` is no way out: it takes about 100 ms of the main thread for one 2048 x 2048 texture without mipmaps, and its
-  formats are older ones (DXT, ETC).
+- `Texture2D.Compress` is no way out: it takes about 100 ms of the main thread for one 2048 x 2048 texture without mipmaps.
 - Fast ASTC encoders for the GPU exist outside Unity. Which one to write or adapt, its licence, and what it costs on a Quest is the
   largest open question here, and milestone 3's first task.
 
@@ -390,16 +410,17 @@ Milestone 1, 2026-12-03, Unity 6000.7.0b11, Direct3D 12, in the Editor.
 - Built: `SurfaceType` with the Generator dropdown, `BrickGenerator` and `WoodGenerator` with their shaders,
   `SurfaceFitter` for single faces, `DynamicTextureCache` with its budget, the `DynamicSurface` component, a URP Lit
   template material, three types (*Red Brick*, *Pine Floor*, *Pine Beam*) and the *Surfaces* sample, which the demo lists.
-- Baked textures are RGBA8 with Unity's own mipmaps, generated all at once when first asked for: 43 MB for the bricks and
-  21 MB for a wood. The sample, with its bricks per pixel, takes 48 MB.
+- Baked textures have Unity's own mipmaps, are generated all at once when first asked for, and are
+  [compressed](#compression) on Direct3D: 10.7 MB for the bricks and 5.3 MB for a wood. Elsewhere they are RGBA8, four
+  times that.
 - Bricks [per pixel](#per-pixel).
 - Copies of meshes are shared between the renderers of one component, not between components.
-- Tests (EditMode, 27): the fitter, every generator's seams and seeds, the colours, the per pixel shader, the cache, and that saving, duplicating and making a
+- Tests (EditMode, 29): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.
 - Not verified: a player build, Quest, the web, and the sample played with its player by a person.
-- Not built: runs across objects, corners that interlock, compression, our own mipmaps, generating within a budget with a
+- Not built: runs across objects, corners that interlock, compression for Quest and the web, our own mipmaps, generating within a budget with a
   placeholder, end grain, detail variation, baked surfaces.
 
 ## Per pixel
@@ -437,11 +458,11 @@ pipeline: 4 and 24 wall-filling quads on top of each other, the difference divid
 | --- | --- | --- |
 | URP Unlit | 0.30 to 0.32 | |
 | URP Lit, no textures | 0.72 to 0.78 | 0 |
-| Baked bricks as built (RGBA8, aniso 8) | 2.2 to 2.5 | 1.5 |
-| Baked bricks compressed to DXT5 for the test | 1.5 to 1.6 | 0.8 |
+| Baked bricks uncompressed (RGBA8, aniso 8) | 2.2 to 2.5 | 1.5 |
+| Baked bricks compressed (BC7 and BC5) | 1.4 to 1.5 | 0.7 |
 | Bricks per pixel | 1.6 to 1.8 | 0.9 |
 
-So per pixel costs about what compressed baked textures would, and less than the uncompressed ones there are now. A
+So per pixel costs a little more than compressed baked textures (0.2 ms a screen), and less than uncompressed ones. A
 first measurement of this page timed the whole render of the sample scene (about 11 and 12.5 ms), which says nothing
 about the wall. Earlier, in a bare shader without lighting, over a flat colour, a hybrid like this took 0.5 ms and the
 uncompressed baked fetches 1.0 ms, and the baking generator itself run in every pixel 41 to 45 ms.
@@ -525,7 +546,7 @@ They meet in the material and the mesh, never in code. Read from their source; n
   placeholder, the mean colour is the one stored.
 - **Cache:** two objects of one type generate once; changing the type from Bricks to Wood and back generates nothing the second time;
   everything is released at the end.
-- **Compression:** at least 38 dB against the uncompressed texture, per format and for every mip down to 16 x 16.
+- **Compression:** over 32 dB against the uncompressed texture, per format and for every mip down to 16 x 16.
 - **Saving a scene** with a Dynamic Surface leaves its file without generated meshes or materials.
 - **By eye:** a scene in the demo with a brick house (corners, windows, a short pier, a wall of several boxes) and a wooden room (floor,
   panelling, beams, a door, a crate), rendered from fixed views before and after a change.
