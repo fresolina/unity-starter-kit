@@ -594,6 +594,29 @@ So on the headset per pixel costs far more than baked, unlike on the laptop: a v
 of the 13.9. Baking takes 330 ms for the bricks, 250 ms for the wood and 265 ms for the tiles, when first asked for
 (all at once; CPU time to a GPU fence), and 10.7, 5.3 and 10.7 MB.
 
+**How much it holds.** 2026-12-03, `scripts/quest-surface-memory.ps1`: the Dynamic textures scene, then one more red
+brick of its own seed every 3 s, baked at 2048 x 2048 (resolution "Double" on a headset), uncompressed, each on a small
+wall in view so that none is freed. The headset reports 7756 MB of memory.
+
+| Sets of 2048 x 2048 | Textures, MB | The app, MB (total PSS) | Available on the device, MB |
+| --- | --- | --- | --- |
+| 0 | | 558 | 3152 |
+| 1 | 48 | 620 | 3088 |
+| 10 | 432 | 1049 | 2603 |
+| 20 | 859 | 1479 | 2187 |
+| 30 | 1285 | 1907 | 1696 |
+| 40 | 1712 | 2293 | 1183 |
+| 50 | 2139 | 2719 | 1085 |
+| 57 | 2437 | 3006 | 789 |
+
+- After set 57 the system killed nine background processes, then warned the app of low memory, where the run stopped.
+  That is the ceiling of an app doing nothing else, not what a game should plan for.
+- A set is about 43 MB (colour and normal, with mipmaps) and took 110 to 133 ms each time (CPU time to a GPU fence),
+  one at a time. This is less than the 250 to 330 ms measured above for sets of a quarter of the texels; why is not
+  known.
+- The headset still drew 72 to 73 frames a second (5.8 ms of GPU) at the end, with the walls small in view: this says
+  nothing about the cost of drawing large ones.
+
 **Open:** whether Quest should bake by default.
 
 ## What it costs

@@ -96,7 +96,7 @@ builds for the Quest, lets the demo visit every scene on a connected headset, an
 a headset it says so and succeeds. Close the Editor before either.
 
 `scripts\quest-surface-bench.ps1` and `scripts\quest-sky-bench.ps1` measure on a connected headset what Dynamic Textures and Dynamic
-Sky cost.
+Sky cost, and `scripts\quest-surface-memory.ps1` how many large baked textures it holds.
 
 A build rewrites a few pipeline and XR settings files in `project-demo`: discard those changes.
 
