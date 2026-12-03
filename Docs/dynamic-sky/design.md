@@ -61,7 +61,11 @@ is one value for the tables (`ObserverAltitude`); the sky is drawn for a point o
 
 The planet's shadow is tested per sample, so twilight works: the sky is lit from above after the sun has set. The multiple
 scattering and the sky views are stored times 4096 (`DSKY_TABLE_SCALE`): per unit of the sun's irradiance a twilight is
-down at 1e-7, where half floats as they are stepped through a few red and purple colours in blocks.
+down at 1e-7, where half floats as they are stepped through a few red and purple colours in blocks. Whatever reads them
+must do so in full precision, so the atlas is declared `Texture2D<float4>`: read in a mobile GPU's half precision, the
+Quest 3's compiler multiplied a stored value by the sun's irradiance before taking the scale off, past the largest half
+float, which made the air map the largest value everywhere, the ambient probe NaN and, exposed by it, the view white.
+The PC's tests cannot show this: look at the headset (the bench's screenshots).
 
 **Atlas.** The tables and the air map sit in one 512 x 256 RGBA half texture (`SkyAtlasLayout`, mirrored by
 `SkyCommon.hlsl`); fetches take half a texel in from the tile's edge, so bilinear filtering never reaches the next tile.
