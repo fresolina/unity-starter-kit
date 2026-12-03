@@ -282,7 +282,7 @@ unexposed radiance):
 | night: partly cloudy | 0.243 | 0.210 | 0.202 |
 | night: moon's air and stars | 0.129 | 0.128 | 0.125 |
 
-2026-12-02, same machine, the changes of [the optimization plan](../Plans/sky-optimization.md) that leave the image as
+2026-12-02, same machine, the first round of the sky's optimizations: the changes that leave the image as
 it is, and the air map; old and new skybox shader interleaved in one run, best of 9:
 
 | 1920 x 1080 of sky | old ms | new ms |
@@ -500,8 +500,9 @@ bounce; the same view with the sun off keeps the sky's bounce alone.
 
 ## Known limits and next steps
 
-- **Optimizing:** [Docs/Plans/sky-optimization.md](../Plans/sky-optimization.md) lists what could make the sky cheaper
-  still, with what each idea measured on the dev PC.- **Twilight bands.** The sky-view tables hold radiance per unit of the light's irradiance in half floats: with the sun
+- **Optimizing:** [Docs/Plans/sky-optimization.md](../Plans/sky-optimization.md) says where the cost stands, what could
+  still make the sky cheaper and what was tried and dropped.
+- **Twilight bands.** The sky-view tables hold radiance per unit of the light's irradiance in half floats: with the sun
   about 11 degrees below the horizon the values are the smallest a half float has (6e-8), so the sky steps through a few
   colours. Storing the tables scaled up would fix it.
 - **Without URP's Use Exposure the sky is not usable**: it and its lights are in nits. With the camera's HDR off it works,
