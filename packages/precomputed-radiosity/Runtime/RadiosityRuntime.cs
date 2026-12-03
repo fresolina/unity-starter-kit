@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Profiling;
 using UnityEngine.Rendering;
@@ -10,7 +11,8 @@ namespace Acurati.Radiosity {
     /// pixels read, and the three dispatches of an update (RadiosityUpdate.compute). Knows nothing about scenes, so tests
     /// can drive it with data built by hand.
     /// </summary>
-    sealed class RadiosityRuntime : IDisposable {
+    [AutoStaticsCleanup]
+    sealed partial class RadiosityRuntime : IDisposable {
         /// <summary>The most storage buffers one of the compute passes uses (inject). WebGPU guarantees only 8.</summary>
         public const int StorageBuffers = 8;
 
