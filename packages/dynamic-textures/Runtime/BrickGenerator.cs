@@ -59,6 +59,7 @@ namespace Acurati.DynamicTextures {
                     Step = new Vector2(Bond == BrickBond.Running ? brick / 2f : brick, course),
                     Gap = Joint,
                     Period = new Vector2(brick, course * 2f),
+                    Alternates = Bond == BrickBond.Running,
                     MaxStretch = new Vector2(0.04f, 0.04f),
                     CutAcross = CutRule.Centre,
                     CutUp = CutRule.AtEnd,

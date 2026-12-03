@@ -3,8 +3,7 @@
 Textures generated for objects instead of made by hand, for URP: give an object a surface type, such as bricks or wood,
 and its texture is drawn once on the GPU, with UVs laid out at true scale that start at the object's edges. No texture
 files and no UV mapping. See [its design document](../../Docs/dynamic-textures/design.md), which also says what is not
-built yet: each flat face is still fitted by itself, baked textures are compressed on Windows (Direct3D) only, and a build can only fit readable
-meshes.
+built yet: baked textures are compressed on Windows (Direct3D) only.
 
 ## Use
 
@@ -12,6 +11,10 @@ meshes.
    the Mesh Renderer.
 2. Pick a **Type**: *Red Brick* or *Pine Floor* from the package, or your own from **Create > Dynamic Textures >
    Surface Type**.
+
+A building takes one component on its root: walls then run on across its objects, courses meet round it and bricks
+interlock at the corners. Selected, it draws its courses in the Scene view, and its Inspector lists window and door edges
+that cut through bricks.
 
 It covers every Mesh Renderer below it, except those below another Dynamic Surface, and shows at once in the Scene view.
 The scene file keeps the objects' own meshes and materials.
@@ -36,8 +39,8 @@ a baked type share one texture. The same settings and **Seed** give the same tex
 
 - Flat faces with vertices of their own, as on boxes and hard-edged models. Rounded shapes keep their own UVs, and the
   Inspector says how many faces that is.
-- Statically batched renderers are skipped.
-- In Play mode and in players a mesh needs **Read/Write**; Unity's built-in cube has it.
+- Objects must not be **Batching Static**: the Inspector says which are and turns it off.
+- Meshes made or loaded at runtime (code, instantiated prefabs) need **Read/Write**; a scene's own do not.
 
 ## Own kinds of surface
 

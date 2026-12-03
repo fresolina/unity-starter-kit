@@ -16,8 +16,9 @@ namespace Acurati.DynamicTextures {
 
     /// <summary>
     /// Gives every Mesh Renderer below it a surface type, except those below another Dynamic Surface. The renderers get
-    /// generated materials, and copies of their meshes with UVs that fit the type to each face. The scene keeps its own
-    /// meshes and materials: they are put back when this is disabled, and while the scene is saved.
+    /// generated materials, and copies of their meshes with UVs that fit the type to them all together: walls run on
+    /// across objects and bricks interlock at corners. The scene keeps its own meshes and materials: they are put back
+    /// when this is disabled, and while the scene is saved. A built scene is fitted as it is built.
     /// </summary>
     [ExecuteAlways, DisallowMultipleComponent]
     [AddComponentMenu("Rendering/Dynamic Surface")]
@@ -47,12 +48,17 @@ namespace Acurati.DynamicTextures {
         [SerializeField, Tooltip("The material to copy, which decides the shader. Empty: the package's URP Lit one.")]
         Material _template;
         [SerializeField, HideInInspector] List<Change> _changes = new List<Change>();
+        // The renderers whose meshes were fitted as the scene was built, or loaded for Play mode: they need materials only.
+        [SerializeField, HideInInspector] List<MeshRenderer> _fitted = new List<MeshRenderer>();
 
         readonly List<Material> _held = new List<Material>();
         readonly List<Mesh> _copies = new List<Mesh>();
         readonly List<SurfaceType> _watched = new List<SurfaceType>();
         bool _dirty, _suspended;
         int _signature;
+        SurfaceFitter.Report _report;
+        readonly List<MeshRenderer> _pieces = new List<MeshRenderer>();
+        Vector3 _origin;
 
         public SurfaceType Type {
             get => _type;
@@ -81,7 +87,18 @@ namespace Acurati.DynamicTextures {
         public List<MaterialException> Exceptions => _exceptions;
 
         /// <summary>Faces that kept their old UVs because they share vertices with other faces: rounded shapes.</summary>
-        public int UnfittedFaces { get; private set; }
+        public int UnfittedFaces => _report?.Unfitted ?? 0;
+
+        /// <summary>Edges inside walls, such as a window's sides, that cut through a brick, and by how much.</summary>
+        public IEnumerable<string> Misses => _report == null ? Enumerable.Empty<string>()
+            : _report.Misses.Where(m => _pieces[m.Piece] != null)
+                .Select(m => $"{Name(_pieces[m.Piece])}: {m.Metres * 1000f:F0} mm");
+
+        // A model child says little: its root's name does.
+        string Name(Renderer renderer) {
+            Transform t = renderer.transform;
+            return t.name == "Model" && t != transform && t.parent != null ? t.parent.name : t.name;
+        }
 
         void OnEnable() {
             _suspended = false;
@@ -141,18 +158,163 @@ namespace Acurati.DynamicTextures {
 #endif
         }
 
+        // One renderer to fit: what it has now, and the type of each of its materials.
+        class Target {
+            public MeshRenderer Renderer;
+            public MeshFilter Filter;
+            public Mesh Mesh, Copy;
+            public Material[] Materials;
+            public SurfaceType[] Types;
+        }
+
         void Apply() {
             Restore();
             _dirty = false;
+#if UNITY_EDITOR
+            // A scene that is being built is fitted by BakeFit, and gets its materials when it runs.
+            if (!Application.isPlaying && UnityEditor.BuildPipeline.isBuildingPlayer) {
+                return;
+            }
+#endif
             Watch(_type);
             foreach (MaterialException exception in _exceptions) {
                 Watch(exception.Type);
             }
-            var shared = new Dictionary<string, (Mesh copy, int unfitted)>();
-            foreach (MeshRenderer renderer in Covered()) {
-                Give(renderer, shared);
+            if (_fitted.Count > 0) {
+                foreach (MeshRenderer renderer in _fitted) {
+                    if (renderer != null) {
+                        Materials(renderer, null, null, renderer.sharedMaterials);
+                    }
+                }
+            } else {
+                List<Target> targets = Collect(Application.isPlaying);
+                FitMeshes(targets);
+                foreach (Target target in targets) {
+                    target.Copy.hideFlags = HideFlags.DontSave;
+                    _copies.Add(target.Copy);
+                    target.Filter.sharedMesh = target.Copy;
+                    Materials(target.Renderer, target.Filter, target, target.Materials);
+                }
             }
             _signature = Signature();
+        }
+
+        /// <summary>
+        /// Fits the meshes for good, in a scene that is being built or has been loaded for Play mode: the fitted meshes
+        /// become the scene's, so a player needs no readable meshes, and static batching sees them.
+        /// </summary>
+        internal void BakeFit() {
+            Restore();
+            _fitted.Clear();
+            List<Target> targets = Collect(false);
+            FitMeshes(targets);
+            foreach (Target target in targets) {
+                target.Filter.sharedMesh = target.Copy;
+                _fitted.Add(target.Renderer);
+            }
+            if (Application.isPlaying) {
+                Refresh();
+            }
+        }
+
+        List<Target> Collect(bool readableOnly) {
+            var targets = new List<Target>();
+            foreach (MeshRenderer renderer in Covered()) {
+                if (!renderer.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null) {
+                    continue;
+                }
+                Mesh mesh = filter.sharedMesh;
+                Material[] materials = renderer.sharedMaterials;
+                SurfaceType[] types = TypesFor(materials);
+                if (types.All(t => t == null)) {
+                    continue;
+                }
+                // A batched renderer's mesh is the whole batch, merged: a scene's own are fitted before it is made.
+                if (renderer.isPartOfStaticBatch || mesh.name.StartsWith("Combined Mesh")) {
+                    Debug.LogWarning($"{renderer.name} is statically batched, so its dynamic surface cannot give it UVs: " +
+                        "turn off its Batching Static.", renderer);
+                    continue;
+                }
+                // The Editor reads any mesh while not playing; a player only readable ones.
+                if (readableOnly && !mesh.isReadable) {
+                    Debug.LogWarning($"{renderer.name}'s mesh {mesh.name} is not readable, so its dynamic surface cannot " +
+                        "fit it: turn on Read/Write in the model's import settings.", renderer);
+                    continue;
+                }
+                targets.Add(new Target { Renderer = renderer, Filter = filter, Mesh = mesh, Materials = materials, Types = types });
+            }
+            return targets;
+        }
+
+        // Fits all targets together, and makes each its copy of its mesh.
+        void FitMeshes(List<Target> targets) {
+            _origin = transform.position;
+            var groups = new List<SurfaceType>();
+            var pieces = new List<SurfaceFitter.Piece>();
+            _pieces.Clear();
+            foreach (Target target in targets) {
+                Mesh mesh = target.Mesh;
+                Vector2[] uvs = mesh.uv;
+                if (uvs.Length != mesh.vertexCount) {
+                    uvs = new Vector2[mesh.vertexCount];
+                }
+                Vector4[] tangents = mesh.tangents;
+                if (tangents.Length != mesh.vertexCount) {
+                    tangents = new Vector4[mesh.vertexCount];
+                }
+                var parts = new List<SurfaceFitter.Part>();
+                for (int s = 0; s < mesh.subMeshCount && s < target.Types.Length; s++) {
+                    SurfaceType type = target.Types[s];
+                    if (type == null || mesh.GetTopology(s) != MeshTopology.Triangles) {
+                        continue;
+                    }
+                    if (!groups.Contains(type)) {
+                        groups.Add(type);
+                    }
+                    parts.Add(new SurfaceFitter.Part {
+                        Triangles = mesh.GetTriangles(s), Pattern = type.Generator.Pattern, Group = groups.IndexOf(type),
+                    });
+                }
+                pieces.Add(new SurfaceFitter.Piece {
+                    Positions = mesh.vertices, Parts = parts, Uvs = uvs, Tangents = tangents,
+                    ToMetres = Matrix4x4.Translate(-_origin) * target.Renderer.transform.localToWorldMatrix,
+                });
+                _pieces.Add(target.Renderer);
+            }
+            _report = SurfaceFitter.Fit(pieces, RunAxis());
+            for (int i = 0; i < targets.Count; i++) {
+                Mesh copy = Instantiate(targets[i].Mesh);
+                // The same name: other tools tell meshes apart by it.
+                copy.name = targets[i].Mesh.name;
+                copy.uv = pieces[i].Uvs;
+                copy.tangents = pieces[i].Tangents;
+                targets[i].Copy = copy;
+            }
+        }
+
+        SurfaceType[] TypesFor(Material[] materials) {
+            var types = new SurfaceType[materials.Length];
+            for (int i = 0; i < types.Length; i++) {
+                SurfaceType type = TypeFor(materials[i]);
+                types[i] = type != null && type.Generator != null ? type : null;
+            }
+            return types;
+        }
+
+        // Gives a renderer its generated materials, and notes what it had.
+        void Materials(MeshRenderer renderer, MeshFilter filter, Target target, Material[] materials) {
+            SurfaceType[] types = target != null ? target.Types : TypesFor(materials);
+            var given = (Material[])materials.Clone();
+            for (int i = 0; i < given.Length; i++) {
+                if (types[i] != null) {
+                    given[i] = DynamicTextureCache.Acquire(types[i], _template);
+                    _held.Add(given[i]);
+                }
+            }
+            _changes.Add(new Change {
+                Renderer = renderer, Filter = filter, Mesh = target?.Mesh, Copy = target?.Copy, Materials = materials, Given = given,
+            });
+            renderer.sharedMaterials = given;
         }
 
         void Restore() {
@@ -189,7 +351,7 @@ namespace Acurati.DynamicTextures {
                 type.Changed -= MarkDirty;
             }
             _watched.Clear();
-            UnfittedFaces = 0;
+            _report = null;
         }
 
         void Watch(SurfaceType type) {
@@ -199,7 +361,8 @@ namespace Acurati.DynamicTextures {
             }
         }
 
-        IEnumerable<MeshRenderer> Covered() {
+        /// <summary>The renderers this surface covers.</summary>
+        internal IEnumerable<MeshRenderer> Covered() {
             foreach (MeshRenderer renderer in GetComponentsInChildren<MeshRenderer>()) {
                 Transform t = renderer.transform;
                 while (t != transform && !(t.TryGetComponent(out DynamicSurface other) && other.enabled)) {
@@ -220,82 +383,6 @@ namespace Acurati.DynamicTextures {
             return _type;
         }
 
-        void Give(MeshRenderer renderer, Dictionary<string, (Mesh copy, int unfitted)> shared) {
-            if (!renderer.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null) {
-                return;
-            }
-            Mesh mesh = filter.sharedMesh;
-            Material[] materials = renderer.sharedMaterials;
-            var types = new SurfaceType[materials.Length];
-            for (int i = 0; i < types.Length; i++) {
-                SurfaceType type = TypeFor(materials[i]);
-                types[i] = type != null && type.Generator != null ? type : null;
-            }
-            if (types.All(t => t == null)) {
-                return;
-            }
-            if (renderer.isPartOfStaticBatch) {
-                Debug.LogWarning($"{renderer.name} is statically batched, so its dynamic surface cannot give it UVs: turn off " +
-                    "its Batching Static.", renderer);
-                return;
-            }
-            // The Editor reads any mesh while not playing; a player and Play mode only readable ones.
-            if (Application.isPlaying && !mesh.isReadable) {
-                Debug.LogWarning($"{renderer.name}'s mesh {mesh.name} is not readable, so its dynamic surface cannot fit it: " +
-                    "turn on Read/Write in the model's import settings.", renderer);
-                return;
-            }
-
-            Matrix4x4 toMetres = renderer.transform.localToWorldMatrix;
-            toMetres.SetColumn(3, new Vector4(0f, 0f, 0f, 1f));
-            Vector3 runAxis = RunAxis();
-            string key = mesh.GetEntityId() + "|" + toMetres.ToString("F4") + "|" + runAxis.ToString("F4") + "|"
-                + string.Join(",", types.Select(t => t != null ? t.GetEntityId().ToString() : ""));
-            if (!shared.TryGetValue(key, out (Mesh copy, int unfitted) fitted)) {
-                fitted = FitCopy(mesh, types, toMetres, runAxis);
-                shared.Add(key, fitted);
-                _copies.Add(fitted.copy);
-            }
-            UnfittedFaces += fitted.unfitted;
-
-            var given = (Material[])materials.Clone();
-            for (int i = 0; i < given.Length; i++) {
-                if (types[i] != null) {
-                    given[i] = DynamicTextureCache.Acquire(types[i], _template);
-                    _held.Add(given[i]);
-                }
-            }
-            _changes.Add(new Change {
-                Renderer = renderer, Filter = filter, Mesh = mesh, Copy = fitted.copy, Materials = materials, Given = given,
-            });
-            filter.sharedMesh = fitted.copy;
-            renderer.sharedMaterials = given;
-        }
-
-        static (Mesh, int) FitCopy(Mesh mesh, SurfaceType[] types, Matrix4x4 toMetres, Vector3 runAxis) {
-            Mesh copy = Instantiate(mesh);
-            // The same name: other tools tell meshes apart by it.
-            copy.name = mesh.name;
-            copy.hideFlags = HideFlags.DontSave;
-            Vector2[] uvs = mesh.uv;
-            if (uvs.Length != mesh.vertexCount) {
-                uvs = new Vector2[mesh.vertexCount];
-            }
-            Vector4[] tangents = mesh.tangents;
-            if (tangents.Length != mesh.vertexCount) {
-                tangents = new Vector4[mesh.vertexCount];
-            }
-            var parts = new List<SurfaceFitter.Part>();
-            for (int s = 0; s < mesh.subMeshCount && s < types.Length; s++) {
-                if (types[s] != null && mesh.GetTopology(s) == MeshTopology.Triangles) {
-                    parts.Add(new SurfaceFitter.Part { Triangles = mesh.GetTriangles(s), Pattern = types[s].Generator.Pattern });
-                }
-            }
-            int unfitted = SurfaceFitter.Fit(mesh.vertices, parts, toMetres, runAxis, uvs, tangents);
-            copy.uv = uvs;
-            copy.tangents = tangents;
-            return (copy, unfitted);
-        }
 
         Vector3 RunAxis() {
             switch (_direction) {
@@ -306,6 +393,29 @@ namespace Acurati.DynamicTextures {
             }
         }
 
+        // The fitted walls: their courses and where whole steps fall, and in red the edges that miss them.
+        void OnDrawGizmosSelected() {
+            if (_report == null) {
+                return;
+            }
+            Vector3 moved = transform.position;
+            Gizmos.color = new Color(0.3f, 0.9f, 1f, 0.6f);
+            foreach (SurfaceFitter.Wall wall in _report.Walls) {
+                Vector3 At(float across, float up) => moved + wall.Normal * (wall.Depth + 0.003f) + wall.Across * across + wall.Up * up;
+                for (float y = wall.Bottom; y <= wall.Top + 0.001f; y += wall.Course) {
+                    Gizmos.DrawLine(At(wall.From, y), At(wall.To, y));
+                }
+                for (float x = wall.FirstStep; x <= wall.To + 0.001f; x += wall.Step) {
+                    Gizmos.DrawLine(At(x, wall.Bottom), At(x, wall.Bottom + 0.05f));
+                    Gizmos.DrawLine(At(x, wall.Top - 0.05f), At(x, wall.Top));
+                }
+            }
+            Gizmos.color = Color.red;
+            foreach (SurfaceFitter.Miss miss in _report.Misses) {
+                Gizmos.DrawSphere(moved + miss.Position, 0.02f);
+            }
+        }
+
         // Changes in the covered renderers that call for fitting again, noticed while editing.
         int Signature() {
             var hash = new HashCode();
@@ -313,10 +423,12 @@ namespace Acurati.DynamicTextures {
             foreach (MeshRenderer renderer in Covered()) {
                 hash.Add(renderer.GetEntityId());
                 hash.Add(renderer.TryGetComponent(out MeshFilter filter) ? filter.sharedMesh : null);
-                Matrix4x4 m = renderer.transform.localToWorldMatrix;
+                // Relative to this object, so that moving it all fits nothing again.
+                Matrix4x4 m = Matrix4x4.Translate(-transform.position) * renderer.transform.localToWorldMatrix;
                 hash.Add((Vector3)m.GetColumn(0));
                 hash.Add((Vector3)m.GetColumn(1));
                 hash.Add((Vector3)m.GetColumn(2));
+                hash.Add((Vector3)m.GetColumn(3));
                 foreach (Material material in renderer.sharedMaterials) {
                     hash.Add(material);
                 }

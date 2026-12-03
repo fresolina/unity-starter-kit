@@ -4,76 +4,174 @@ using UnityEngine;
 
 namespace Acurati.DynamicTextures {
     /// <summary>
-    /// Lays patterns on a mesh: finds its flat faces and writes their UVs and tangents so that each pattern is at true
-    /// size and starts at the face's edges (Docs/dynamic-textures/design.md, Fitting). Each face is fitted by itself.
-    /// No GPU and no scene.
+    /// Lays patterns on meshes: finds their flat faces, joins those that make one wall or floor across objects, and
+    /// writes UVs and tangents so that each pattern is at true size, courses run level all round and bricks interlock at
+    /// the corners (Docs/dynamic-textures/design.md, Fitting). No GPU and no scene.
     /// </summary>
-    static class SurfaceFitter {
+    static partial class SurfaceFitter {
         // Positions closer than this, in metres, are one place, and a triangle this far off a face's plane is not in it.
         const float Weld = 0.001f;
+        const float Near = 0.003f;
         const float SamePlane = 0.999f;
         // A face is a floor or a ceiling when its normal is this close to straight up or down.
         const float Flat = 0.99f;
+        // A wall's end this far or less behind another wall that stands out from it is hidden in that wall.
+        const float HiddenEnd = 0.6f;
+        // An opening's edge this far from a joint is worth telling about.
+        const float Missed = 0.008f;
 
         /// <summary>One submesh's triangles and the pattern to lay on them; no pattern leaves them as they are.</summary>
         public struct Part {
             public int[] Triangles;
             public SurfacePattern? Pattern;
+            /// <summary>Faces join into runs only with faces of the same group: one surface type.</summary>
+            public int Group;
+        }
+
+        /// <summary>One mesh where it stands, and where its fitted UVs and tangents go.</summary>
+        public class Piece {
+            public Vector3[] Positions;
+            public IReadOnlyList<Part> Parts;
+            /// <summary>Object space to metres, up being +Y.</summary>
+            public Matrix4x4 ToMetres;
+            public Vector2[] Uvs;
+            public Vector4[] Tangents;
+        }
+
+        /// <summary>An edge inside a wall, such as a window's side, that cuts through a piece of the pattern.</summary>
+        public struct Miss {
+            public int Piece;
+            public Vector3 Position;
+            public float Metres;
+        }
+
+        /// <summary>A wall as it was fitted, for drawing: where its courses and steps lie, in the pieces' metres.</summary>
+        public struct Wall {
+            public Vector3 Normal, Across, Up;
+            /// <summary>The plane's distance along the normal, and the visible extent across and up.</summary>
+            public float Depth, From, To, Bottom, Top;
+            /// <summary>Whole steps across; 0 where the ends are cut.</summary>
+            public int Steps;
+            /// <summary>Metres between steps and between courses as drawn, and where the first step is.</summary>
+            public float Step, Course, FirstStep;
+        }
+
+        public class Report {
+            /// <summary>Faces that kept their old UVs because they share vertices with other faces.</summary>
+            public int Unfitted;
+            public readonly List<Wall> Walls = new List<Wall>();
+            public readonly List<Miss> Misses = new List<Miss>();
         }
 
         class Face {
+            public int Piece;
             public SurfacePattern Pattern;
+            public int Group;
             public Vector3 Normal;
             public readonly List<int> Corners = new List<int>();
             public bool SharesVertices;
         }
 
-        /// <summary>
-        /// Writes <paramref name="uvs"/> and <paramref name="tangents"/> for the vertices of the faces that have a
-        /// pattern, and returns how many faces could not be fitted because they share vertices with another face.
-        /// </summary>
-        /// <param name="toMetres">The renderer's rotation and scale: object space to metres, up being +Y.</param>
-        /// <param name="runAxis">The direction, in the same metres, that courses or boards run; zero for automatic.</param>
-        public static int Fit(Vector3[] positions, IReadOnlyList<Part> parts, Matrix4x4 toMetres, Vector3 runAxis,
-            Vector2[] uvs, Vector4[] tangents) {
-            var points = new Vector3[positions.Length];
-            for (int i = 0; i < points.Length; i++) {
-                points[i] = toMetres.MultiplyVector(positions[i]);
-            }
-            float handedness = toMetres.determinant < 0f ? -1f : 1f;
-            Matrix4x4 toObject = toMetres.inverse;
+        // Faces of one plane and group that touch: one wall or floor.
+        class Run {
+            public SurfacePattern Pattern;
+            public int Group;
+            public Vector3 Normal, Across, Up;
+            public float Depth;
+            public readonly List<Face> Faces = new List<Face>();
+            // The corners of all its triangles, in metres, in threes.
+            public readonly List<Vector3> Points = new List<Vector3>();
+            public Vector2 Min, Max;
 
-            var faces = new List<Face>();
-            foreach (Part part in parts) {
-                if (part.Pattern.HasValue) {
-                    FindFaces(points, part.Triangles, part.Pattern.Value, handedness, faces);
-                }
-            }
+            // Walls: level courses on an upright face.
+            public bool IsWall;
+            public float From, To;
+            public int EndFrom = -1, EndTo = -1;     // -1 a free end or outer corner, +1 an inner corner
+            public Run Left, Right;
+            public int Steps;
+            public bool Whole;
+            public int Phase;
+            public bool Done;
 
-            var owner = new Dictionary<int, Face>();
-            foreach (Face face in faces) {
-                foreach (int vertex in face.Corners) {
-                    if (owner.TryGetValue(vertex, out Face other) && other != face) {
-                        other.SharesVertices = face.SharesVertices = true;
-                    } else {
-                        owner[vertex] = face;
-                    }
-                }
-            }
-
-            int unfitted = 0;
-            for (int f = 0; f < faces.Count; f++) {
-                if (faces[f].SharesVertices) {
-                    unfitted++;
-                    continue;
-                }
-                FitFace(faces[f], (uint)f, points, toObject, handedness, runAxis, uvs, tangents);
-            }
-            return unfitted;
+            public float Alternation => Pattern.Alternates ? Pattern.Step.x : 0f;
         }
 
-        // Triangles that touch and lie in one plane make a face.
-        static void FindFaces(Vector3[] points, int[] triangles, SurfacePattern pattern, float handedness, List<Face> faces) {
+        public static Report Fit(IReadOnlyList<Piece> pieces, Vector3 runAxis) {
+            var report = new Report();
+            var points = new Vector3[pieces.Count][];
+            var faces = new List<Face>();
+            for (int p = 0; p < pieces.Count; p++) {
+                Piece piece = pieces[p];
+                points[p] = new Vector3[piece.Positions.Length];
+                for (int i = 0; i < points[p].Length; i++) {
+                    points[p][i] = piece.ToMetres.MultiplyPoint3x4(piece.Positions[i]);
+                }
+                var own = new List<Face>();
+                foreach (Part part in piece.Parts) {
+                    if (part.Pattern.HasValue) {
+                        FindFaces(p, points[p], part, Handedness(piece), own);
+                    }
+                }
+                report.Unfitted += LeaveShared(own);
+                faces.AddRange(own);
+            }
+
+            List<Run> runs = JoinRuns(faces, points);
+            foreach (Run run in runs) {
+                Measure(run, runAxis);
+            }
+            var walls = runs.FindAll(r => r.IsWall);
+            TrimHiddenEnds(walls);
+            ConnectCorners(walls);
+            CountSteps(walls);
+            Interlock(walls);
+            Dictionary<int, (float bottom, float stretch)> courses = Courses(walls);
+
+            for (int r = 0; r < runs.Count; r++) {
+                Run run = runs[r];
+                Axis u, v;
+                Vector2 origin;
+                if (run.IsWall) {
+                    (float bottom, float stretch) = courses[run.Group];
+                    u = Along(run, Random((uint)r * 2u));
+                    v = new Axis { Start = run.Pattern.Gap / 2f, Stretch = stretch };
+                    origin = new Vector2(run.From, bottom);
+                    Describe(run, u, v, bottom, pieces, points, report);
+                } else {
+                    Vector2 size = run.Max - run.Min;
+                    SurfacePattern pattern = run.Pattern;
+                    u = FitAxis(size.x, pattern.Step.x, pattern.Gap, pattern.Period.x, pattern.MaxStretch.x, pattern.CutAcross,
+                        pattern.TileSize.x, Random((uint)r * 2u));
+                    v = FitAxis(size.y, pattern.Step.y, pattern.Gap, pattern.Period.y, pattern.MaxStretch.y, pattern.CutUp,
+                        pattern.TileSize.y, Random((uint)r * 2u + 1u));
+                    origin = run.Min;
+                }
+                Write(run, u, v, origin, pieces, points);
+            }
+            return report;
+        }
+
+        static float Handedness(Piece piece) => piece.ToMetres.determinant < 0f ? -1f : 1f;
+
+        static void Write(Run run, Axis u, Axis v, Vector2 origin, IReadOnlyList<Piece> pieces, Vector3[][] points) {
+            foreach (Face face in run.Faces) {
+                Piece piece = pieces[face.Piece];
+                Vector3 tangent = piece.ToMetres.inverse.MultiplyVector(run.Across).normalized;
+                float handedness = Handedness(piece);
+                foreach (int vertex in face.Corners) {
+                    float x = Vector3.Dot(points[face.Piece][vertex], run.Across) - origin.x;
+                    float y = Vector3.Dot(points[face.Piece][vertex], run.Up) - origin.y;
+                    piece.Uvs[vertex] = new Vector2((u.Start + x / u.Stretch) / run.Pattern.TileSize.x,
+                        (v.Start + y / v.Stretch) / run.Pattern.TileSize.y);
+                    // The shader makes the bitangent as cross(normal, tangent) * w, turned over for a mirrored object.
+                    piece.Tangents[vertex] = new Vector4(tangent.x, tangent.y, tangent.z, -handedness);
+                }
+            }
+        }
+
+        // Triangles of one mesh that touch and lie in one plane make a face.
+        static void FindFaces(int piece, Vector3[] points, Part part, float handedness, List<Face> faces) {
+            int[] triangles = part.Triangles;
             int count = triangles.Length / 3;
             var normals = new Vector3[count];
             var parent = new int[count];
@@ -109,13 +207,30 @@ namespace Acurati.DynamicTextures {
                 }
                 int root = Root(parent, t);
                 if (!byRoot.TryGetValue(root, out Face face)) {
-                    byRoot.Add(root, face = new Face { Pattern = pattern, Normal = normals[root] });
+                    byRoot.Add(root, face = new Face {
+                        Piece = piece, Pattern = part.Pattern.Value, Group = part.Group, Normal = normals[root],
+                    });
                     faces.Add(face);
                 }
                 for (int c = 0; c < 3; c++) {
                     face.Corners.Add(triangles[t * 3 + c]);
                 }
             }
+        }
+
+        // Takes out the faces that share vertices with another face of the same mesh, and returns how many.
+        static int LeaveShared(List<Face> faces) {
+            var owner = new Dictionary<int, Face>();
+            foreach (Face face in faces) {
+                foreach (int vertex in face.Corners) {
+                    if (owner.TryGetValue(vertex, out Face other) && other != face) {
+                        other.SharesVertices = face.SharesVertices = true;
+                    } else {
+                        owner[vertex] = face;
+                    }
+                }
+            }
+            return faces.RemoveAll(f => f.SharesVertices);
         }
 
         static int Root(int[] parent, int i) {
@@ -125,76 +240,115 @@ namespace Acurati.DynamicTextures {
             return i;
         }
 
-        static void FitFace(Face face, uint index, Vector3[] points, Matrix4x4 toObject, float handedness, Vector3 runAxis,
-            Vector2[] uvs, Vector4[] tangents) {
-            SurfacePattern pattern = face.Pattern;
-            Directions(face, points, runAxis, out Vector3 across, out Vector3 up);
-            var min = new Vector2(float.MaxValue, float.MaxValue);
-            var max = -min;
-            foreach (int vertex in face.Corners) {
-                var p = new Vector2(Vector3.Dot(points[vertex], across), Vector3.Dot(points[vertex], up));
-                min = Vector2.Min(min, p);
-                max = Vector2.Max(max, p);
+        static List<Run> JoinRuns(List<Face> faces, Vector3[][] points) {
+            var parent = new int[faces.Count];
+            var bounds = new (Vector2 min, Vector2 max)[faces.Count];
+            for (int f = 0; f < faces.Count; f++) {
+                parent[f] = f;
+                Face face = faces[f];
+                // Axes of the plane that depend on its normal alone, level and upright on a wall.
+                Vector3 n = face.Normal;
+                Vector3 up = Mathf.Abs(n.y) < Flat ? (Vector3.up - n * n.y).normalized : Vector3.forward;
+                Vector3 across = Vector3.Cross(n, up).normalized;
+                var min = new Vector2(float.MaxValue, float.MaxValue);
+                var max = -min;
+                foreach (int vertex in face.Corners) {
+                    var p = new Vector2(Vector3.Dot(points[face.Piece][vertex], across), Vector3.Dot(points[face.Piece][vertex], up));
+                    min = Vector2.Min(min, p);
+                    max = Vector2.Max(max, p);
+                }
+                bounds[f] = (min, max);
+                for (int o = 0; o < f; o++) {
+                    Face other = faces[o];
+                    if (other.Group != face.Group || Vector3.Dot(n, other.Normal) < SamePlane
+                        || Mathf.Abs(Vector3.Dot(other.Normal, points[face.Piece][face.Corners[0]]
+                            - points[other.Piece][other.Corners[0]])) > Near) {
+                        continue;
+                    }
+                    // Touching along some length, not only at a corner.
+                    float x = Mathf.Min(max.x, bounds[o].max.x) - Mathf.Max(min.x, bounds[o].min.x);
+                    float y = Mathf.Min(max.y, bounds[o].max.y) - Mathf.Max(min.y, bounds[o].min.y);
+                    if (x > -Near && y > -Near && Mathf.Max(x, y) > Near) {
+                        parent[Root(parent, f)] = Root(parent, o);
+                    }
+                }
             }
-            Vector2 size = max - min;
-            Axis u = FitAxis(size.x, pattern.Step.x, pattern.Gap, pattern.Period.x, pattern.MaxStretch.x, pattern.CutAcross,
-                pattern.TileSize.x, Random(index * 2u));
-            Axis v = FitAxis(size.y, pattern.Step.y, pattern.Gap, pattern.Period.y, pattern.MaxStretch.y, pattern.CutUp,
-                pattern.TileSize.y, Random(index * 2u + 1u));
-
-            Vector3 tangent = toObject.MultiplyVector(across).normalized;
-            foreach (int vertex in face.Corners) {
-                float x = Vector3.Dot(points[vertex], across) - min.x;
-                float y = Vector3.Dot(points[vertex], up) - min.y;
-                uvs[vertex] = new Vector2((u.Start + x / u.Stretch) / pattern.TileSize.x,
-                    (v.Start + y / v.Stretch) / pattern.TileSize.y);
-                // The shader makes the bitangent as cross(normal, tangent) * w, turned over for a mirrored object.
-                tangents[vertex] = new Vector4(tangent.x, tangent.y, tangent.z, -handedness);
+            var runs = new List<Run>();
+            var byRoot = new Dictionary<int, Run>();
+            for (int f = 0; f < faces.Count; f++) {
+                Face face = faces[f];
+                int root = Root(parent, f);
+                if (!byRoot.TryGetValue(root, out Run run)) {
+                    byRoot.Add(root, run = new Run { Pattern = face.Pattern, Group = face.Group, Normal = face.Normal });
+                    runs.Add(run);
+                }
+                run.Faces.Add(face);
+                foreach (int vertex in face.Corners) {
+                    run.Points.Add(points[face.Piece][vertex]);
+                }
             }
+            return runs;
         }
 
-        /// <summary>The face's directions of the texture's U and V, unit vectors in its plane.</summary>
-        static void Directions(Face face, Vector3[] points, Vector3 runAxis, out Vector3 across, out Vector3 up) {
-            Vector3 n = face.Normal;
-            bool level = face.Pattern.Up == PatternUp.Level;
-            Vector3 run = runAxis - n * Vector3.Dot(runAxis, n);
-            if (runAxis != Vector3.zero && run.magnitude > 0.2f * runAxis.magnitude) {
-                run.Normalize();
+        // The run's directions, plane and extent.
+        static void Measure(Run run, Vector3 runAxis) {
+            Directions(run, runAxis);
+            run.Depth = Vector3.Dot(run.Points[0], run.Normal);
+            run.Min = new Vector2(float.MaxValue, float.MaxValue);
+            run.Max = -run.Min;
+            foreach (Vector3 point in run.Points) {
+                var p = new Vector2(Vector3.Dot(point, run.Across), Vector3.Dot(point, run.Up));
+                run.Min = Vector2.Min(run.Min, p);
+                run.Max = Vector2.Max(run.Max, p);
+            }
+            run.IsWall = run.Pattern.Up == PatternUp.Level && run.Pattern.Step.x > 0f && run.Pattern.Step.y > 0f
+                && Mathf.Abs(run.Normal.y) < 0.1f && run.Up.y > 0.99f;
+            run.From = run.Min.x;
+            run.To = run.Max.x;
+        }
+
+        /// <summary>The run's directions of the texture's U and V, unit vectors in its plane.</summary>
+        static void Directions(Run run, Vector3 runAxis) {
+            Vector3 n = run.Normal;
+            bool level = run.Pattern.Up == PatternUp.Level;
+            Vector3 along = runAxis - n * Vector3.Dot(runAxis, n);
+            if (runAxis != Vector3.zero && along.magnitude > 0.2f * runAxis.magnitude) {
+                along.Normalize();
             } else if (level && Mathf.Abs(n.y) < Flat) {
-                up = (Vector3.up - n * n.y).normalized;
-                across = Vector3.Cross(n, up).normalized;
+                run.Up = (Vector3.up - n * n.y).normalized;
+                run.Across = Vector3.Cross(n, run.Up).normalized;
                 return;
             } else {
-                run = LongestSide(face, points);
+                along = LongestSide(run);
             }
             if (level) {
                 // Courses run along it, the right way up.
-                across = run;
-                up = Vector3.Cross(across, n).normalized;
-                if (up.y < -0.01f) {
-                    across = -across;
-                    up = -up;
+                run.Across = along;
+                run.Up = Vector3.Cross(along, n).normalized;
+                if (run.Up.y < -0.01f) {
+                    run.Across = -run.Across;
+                    run.Up = -run.Up;
                 }
             } else {
-                up = run;
-                across = Vector3.Cross(n, up).normalized;
+                run.Up = along;
+                run.Across = Vector3.Cross(n, along).normalized;
             }
         }
 
-        // The longer side of the smallest rectangle round the face that has a side along one of its edges.
-        static Vector3 LongestSide(Face face, Vector3[] points) {
+        // The longer side of the smallest rectangle round the run that has a side along one of its edges.
+        static Vector3 LongestSide(Run run) {
             Vector3 best = Vector3.right;
             float bestArea = float.MaxValue, bestScore = 0f;
-            for (int c = 0; c < face.Corners.Count; c++) {
+            for (int c = 0; c < run.Points.Count; c++) {
                 int next = c % 3 == 2 ? c - 2 : c + 1;
-                Vector3 edge = points[face.Corners[next]] - points[face.Corners[c]];
-                edge -= face.Normal * Vector3.Dot(edge, face.Normal);
+                Vector3 edge = run.Points[next] - run.Points[c];
+                edge -= run.Normal * Vector3.Dot(edge, run.Normal);
                 if (edge.magnitude < Weld) {
                     continue;
                 }
                 Vector3 a = edge.normalized;
-                Vector3 b = Vector3.Cross(face.Normal, a).normalized;
-                float lengthA = Extent(face, points, a), lengthB = Extent(face, points, b);
+                Vector3 b = Vector3.Cross(run.Normal, a).normalized;
+                float lengthA = Extent(run.Points, a), lengthB = Extent(run.Points, b);
                 Vector3 longest = lengthA >= lengthB - Weld ? a : b;
                 float area = lengthA * lengthB;
                 // A square has two: prefer the one nearest X, then Z.
@@ -210,10 +364,10 @@ namespace Acurati.DynamicTextures {
             return sign < 0f ? -best : best;
         }
 
-        static float Extent(Face face, Vector3[] points, Vector3 direction) {
+        static float Extent(List<Vector3> points, Vector3 direction) {
             float min = float.MaxValue, max = float.MinValue;
-            foreach (int vertex in face.Corners) {
-                float d = Vector3.Dot(points[vertex], direction);
+            foreach (Vector3 point in points) {
+                float d = Vector3.Dot(point, direction);
                 min = Mathf.Min(min, d);
                 max = Mathf.Max(max, d);
             }
@@ -245,14 +399,19 @@ namespace Acurati.DynamicTextures {
             if (cut == CutRule.AtEnd) {
                 return new Axis { Start = shift + gap / 2f, Stretch = 1f };
             }
-            // A cut piece, a joint, whole steps, a joint and a cut piece of the same size.
+            return new Axis { Start = shift + CutStart(length, step, gap), Stretch = 1f };
+        }
+
+        // Where the pattern is at the start of a length laid out as a cut piece, a joint, whole steps, a joint and a cut
+        // piece of the same size.
+        static float CutStart(float length, float step, float gap) {
             int whole = Mathf.Max(0, Mathf.FloorToInt((length - gap) / step));
             float end = (length - whole * step - gap) / 2f;
             if (end < step / 4f && whole > 0) {
                 whole--;
                 end += step / 2f;
             }
-            return new Axis { Start = shift - gap / 2f - end, Stretch = 1f };
+            return -gap / 2f - end;
         }
 
         // 0 to 1, the same on every machine.

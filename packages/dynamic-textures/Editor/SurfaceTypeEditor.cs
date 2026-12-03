@@ -51,6 +51,24 @@ namespace Acurati.DynamicTextures.Editor {
     class DynamicSurfaceEditor : UnityEditor.Editor {
         public override void OnInspectorGUI() {
             DrawDefaultInspector();
+            GameObject[] batched = targets.Cast<DynamicSurface>().SelectMany(s => s.Covered()).Select(r => r.gameObject)
+                .Where(g => GameObjectUtility.AnyStaticEditorFlagsSet(g, StaticEditorFlags.BatchingStatic)).ToArray();
+            if (batched.Length > 0) {
+                EditorGUILayout.HelpBox($"{batched.Length} objects here are Batching Static. Static batching merges their meshes " +
+                    "before they can be fitted, so in Play mode and builds they would keep their own materials.", MessageType.Warning);
+                if (GUILayout.Button("Turn Off Batching Static")) {
+                    foreach (GameObject g in batched) {
+                        Undo.RecordObject(g, "Turn Off Batching Static");
+                        GameObjectUtility.SetStaticEditorFlags(g, GameObjectUtility.GetStaticEditorFlags(g) & ~StaticEditorFlags.BatchingStatic);
+                    }
+                }
+            }
+            string[] misses = targets.Cast<DynamicSurface>().SelectMany(s => s.Misses).ToArray();
+            if (misses.Length > 0) {
+                EditorGUILayout.HelpBox("Edges that cut through the pattern (red in the Scene view):\n" +
+                    string.Join("\n", misses.Take(12)) + (misses.Length > 12 ? $"\nand {misses.Length - 12} more" : ""),
+                    MessageType.Info);
+            }
             int unfitted = targets.Cast<DynamicSurface>().Sum(s => s.UnfittedFaces);
             if (unfitted > 0) {
                 EditorGUILayout.HelpBox($"{unfitted} faces share vertices with other faces, as on rounded shapes, and keep " +

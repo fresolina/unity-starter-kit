@@ -35,6 +35,8 @@ namespace Acurati.DynamicTextures {
         /// <summary>Metres after which a random offset repeats the phase of the pattern, per axis (a brick, two courses);
         /// 0 for any offset. A multiple of Step, and a whole part of TileSize.</summary>
         public Vector2 Period;
+        /// <summary>Whether every other row is shifted by one step across, so that pieces interlock at corners.</summary>
+        public bool Alternates;
         /// <summary>How much a piece may be stretched to fit, per axis, as a fraction.</summary>
         public Vector2 MaxStretch;
         public CutRule CutAcross;

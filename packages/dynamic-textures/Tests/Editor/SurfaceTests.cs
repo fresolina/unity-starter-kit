@@ -321,6 +321,28 @@ namespace Acurati.DynamicTextures.Tests {
         }
 
         [Test]
+        public void AFitForABuildBecomesTheScenesMeshAndNeedsOnlyMaterialsAfter() {
+            Mesh original = _filter.sharedMesh;
+            DynamicSurface surface = _root.AddComponent<DynamicSurface>();
+            surface.Type = _bricks;
+            surface.BakeFit();
+            Mesh built = _filter.sharedMesh;
+            try {
+                Assert.AreNotSame(original, built);
+                Assert.AreEqual(HideFlags.None, built.hideFlags, "saved with the built scene");
+                surface.Refresh();
+                Assert.AreSame(built, _filter.sharedMesh);
+                Assert.AreSame(DynamicTextureCache.Acquire(_bricks), _renderer.sharedMaterial);
+                surface.enabled = false;
+                Assert.AreSame(built, _filter.sharedMesh, "the fit stays");
+                Assert.AreNotSame(DynamicTextureCache.Acquire(_bricks), _renderer.sharedMaterial);
+            } finally {
+                _filter.sharedMesh = original;
+                Object.DestroyImmediate(built);
+            }
+        }
+
+        [Test]
         public void AResizedObjectIsFittedAgain() {
             DynamicSurface surface = _root.AddComponent<DynamicSurface>();
             surface.Type = _bricks;

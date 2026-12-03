@@ -15,13 +15,147 @@ namespace Acurati.DynamicTextures.Tests {
             public int Unfitted;
         }
 
-        static Fitted Fit(Vector3[] positions, int[] triangles, SurfacePattern pattern, Matrix4x4 toMetres, Vector3 runAxis = default) {
-            var result = new Fitted {
-                Positions = positions, Uvs = new Vector2[positions.Length], Tangents = new Vector4[positions.Length],
+        static SurfaceFitter.Piece Piece(Vector3[] positions, int[] triangles, SurfacePattern pattern, Matrix4x4 toMetres) =>
+            new SurfaceFitter.Piece {
+                Positions = positions, ToMetres = toMetres, Uvs = new Vector2[positions.Length], Tangents = new Vector4[positions.Length],
+                Parts = new[] { new SurfaceFitter.Part { Triangles = triangles, Pattern = pattern } },
             };
-            result.Unfitted = SurfaceFitter.Fit(positions, new[] { new SurfaceFitter.Part { Triangles = triangles, Pattern = pattern } },
-                toMetres, runAxis, result.Uvs, result.Tangents);
-            return result;
+
+        static Fitted Fit(Vector3[] positions, int[] triangles, SurfacePattern pattern, Matrix4x4 toMetres, Vector3 runAxis = default) {
+            SurfaceFitter.Piece piece = Piece(positions, triangles, pattern, toMetres);
+            SurfaceFitter.Report report = SurfaceFitter.Fit(new[] { piece }, runAxis);
+            return new Fitted { Positions = positions, Uvs = piece.Uvs, Tangents = piece.Tangents, Unfitted = report.Unfitted };
+        }
+
+        // A box of bricks between two corners.
+        static SurfaceFitter.Piece Box(Vector3 min, Vector3 max) {
+            Mesh cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            return Piece(cube.vertices, cube.triangles, s_bricks, Matrix4x4.TRS((min + max) / 2f, Quaternion.identity, max - min));
+        }
+
+        // Walls round a footprint, walked anticlockwise seen from above with X right and Z up, facing out.
+        static List<SurfaceFitter.Piece> Footprint(float height, params Vector2[] corners) {
+            var pieces = new List<SurfaceFitter.Piece>();
+            for (int i = 0; i < corners.Length; i++) {
+                var a = new Vector3(corners[i].x, 0f, corners[i].y);
+                Vector2 next = corners[(i + 1) % corners.Length];
+                var b = new Vector3(next.x, 0f, next.y);
+                pieces.Add(Piece(new[] { a, b, a + Vector3.up * height, b + Vector3.up * height }, new[] { 0, 2, 1, 2, 3, 1 },
+                    s_bricks, Matrix4x4.identity));
+            }
+            return pieces;
+        }
+
+        // 0 where a wall's end is a whole brick's end in the even courses, 1 where it is in the odd ones.
+        static int Parity(float jointCentre) {
+            float steps = jointCentre / s_bricks.Step.x;
+            Assert.AreEqual(Mathf.Round(steps), steps, 0.01f, "the end falls between pieces");
+            return (int)Mathf.Repeat(Mathf.Round(steps), 2f);
+        }
+
+        // Each wall of a footprint ends where the next starts: one ends a course whole where the next starts it with a half.
+        static void AssertInterlocked(List<SurfaceFitter.Piece> walls, SurfaceFitter.Report report) {
+            for (int i = 0; i < walls.Count; i++) {
+                SurfaceFitter.Piece a = walls[i], b = walls[(i + 1) % walls.Count];
+                bool inner = Vector3.Cross(a.Positions[1] - a.Positions[0], b.Positions[1] - b.Positions[0]).y > 0f;
+                float half = s_bricks.Gap / 2f * (inner ? 1f : -1f);
+                float end = a.Uvs[1].x * s_bricks.TileSize.x - half;
+                float start = b.Uvs[0].x * s_bricks.TileSize.x + half;
+                Assert.AreNotEqual(Parity(end), Parity(start), $"the corner after wall {i}");
+            }
+        }
+
+        [Test]
+        public void ARectangularHouseInterlocksAtEveryCorner([Values(3.5f, 4f, 4.07f, 5.33f)] float width,
+            [Values(3.1f, 3.86f, 6.02f)] float depth) {
+            List<SurfaceFitter.Piece> walls = Footprint(2.4f, new Vector2(0f, 0f), new Vector2(width, 0f),
+                new Vector2(width, depth), new Vector2(0f, depth));
+            AssertInterlocked(walls, SurfaceFitter.Fit(walls, Vector3.zero));
+        }
+
+        [Test]
+        public void AnLShapedHouseInterlocksWithItsInnerCorner([Values(3.9f, 4.02f, 4.13f, 4.24f)] float wing) {
+            List<SurfaceFitter.Piece> walls = Footprint(2.4f, new Vector2(0f, 0f), new Vector2(8f, 0f), new Vector2(8f, wing),
+                new Vector2(4f, wing), new Vector2(4f, 8f), new Vector2(0f, 8f));
+            SurfaceFitter.Report report = SurfaceFitter.Fit(walls, Vector3.zero);
+            AssertInterlocked(walls, report);
+            foreach (SurfaceFitter.Wall wall in report.Walls) {
+                float bricks = wall.Steps * s_bricks.Step.x;
+                Assert.AreEqual(1f, (wall.To - wall.From) / bricks, 0.045f, "no wall is stretched past the limit");
+            }
+        }
+
+        [Test]
+        public void CoursesMeetRoundTheCorners() {
+            List<SurfaceFitter.Piece> walls = Footprint(2.37f, new Vector2(0f, 0f), new Vector2(4f, 0f),
+                new Vector2(4f, 3f), new Vector2(0f, 3f));
+            // One wall stands on a plinth: its courses are still the others'.
+            walls[1].Positions[0].y = walls[1].Positions[1].y = 0.5f;
+            SurfaceFitter.Fit(walls, Vector3.zero);
+            float top = walls[0].Uvs[2].y;
+            foreach (SurfaceFitter.Piece wall in walls) {
+                Assert.AreEqual(top, wall.Uvs[2].y, 0.0001f, "the tops");
+            }
+            float perMetre = (top - walls[0].Uvs[0].y) / 2.37f;
+            Assert.AreEqual(walls[0].Uvs[0].y + 0.5f * perMetre, walls[1].Uvs[0].y, 0.0001f, "the plinth wall's foot");
+            float courses = (top * s_bricks.TileSize.y + s_bricks.Gap / 2f) / s_bricks.Step.y;
+            Assert.AreEqual(Mathf.Round(courses), courses, 0.01f, "a whole course at the top");
+        }
+
+        // A house of four boxes: the side walls stand between the front and back ones.
+        static List<SurfaceFitter.Piece> BoxHouse() => new List<SurfaceFitter.Piece> {
+            Box(new Vector3(0f, 0f, 0f), new Vector3(4f, 2.4f, 0.215f)),
+            Box(new Vector3(0f, 0f, 3.035f), new Vector3(4f, 2.4f, 3.25f)),
+            Box(new Vector3(0f, 0f, 0.215f), new Vector3(0.215f, 2.4f, 3.035f)),
+            Box(new Vector3(3.785f, 0f, 0.215f), new Vector3(4f, 2.4f, 3.035f)),
+        };
+
+        static SurfaceFitter.Wall WallAt(SurfaceFitter.Report report, Vector3 normal, float depth) =>
+            report.Walls.Find(w => Vector3.Dot(w.Normal, normal) > 0.99f && Mathf.Abs(w.Depth - depth) < 0.001f
+                && w.To - w.From > 1f);
+
+        [Test]
+        public void WallsRunOnAcrossBoxesAndEndWhereTheyAreSeenTo() {
+            SurfaceFitter.Report report = SurfaceFitter.Fit(BoxHouse(), Vector3.zero);
+            // Outside: the side wall's face and the ends of the front and back walls are one wall.
+            SurfaceFitter.Wall side = WallAt(report, Vector3.left, 0f);
+            Assert.AreEqual(3.25f, side.To - side.From, 0.001f);
+            // Inside: the front and back walls end at the side walls.
+            SurfaceFitter.Wall front = WallAt(report, Vector3.forward, 0.215f);
+            Assert.AreEqual(3.57f, front.To - front.From, 0.001f);
+            SurfaceFitter.Wall inside = WallAt(report, Vector3.right, 0.215f);
+            Assert.AreEqual(2.82f, inside.To - inside.From, 0.001f);
+        }
+
+        // The front wall of a house with a window, built of four boxes round it.
+        static List<SurfaceFitter.Piece> WindowWall(float windowFrom, float windowTo) => new List<SurfaceFitter.Piece> {
+            Box(new Vector3(0f, 0f, 0f), new Vector3(windowFrom, 2.4f, 0.215f)),
+            Box(new Vector3(windowTo, 0f, 0f), new Vector3(4f, 2.4f, 0.215f)),
+            Box(new Vector3(windowFrom, 0f, 0f), new Vector3(windowTo, 0.9f, 0.215f)),
+            Box(new Vector3(windowFrom, 2.1f, 0f), new Vector3(windowTo, 2.4f, 0.215f)),
+        };
+
+        [Test]
+        public void AWallOfBoxesRoundAWindowIsFittedAsOne() {
+            List<SurfaceFitter.Piece> pieces = WindowWall(1.3f, 2.6f);
+            List<SurfaceFitter.Piece> whole = new List<SurfaceFitter.Piece> { Box(Vector3.zero, new Vector3(4f, 2.4f, 0.215f)) };
+            SurfaceFitter.Wall one = WallAt(SurfaceFitter.Fit(whole, Vector3.zero), Vector3.back, 0f);
+            SurfaceFitter.Report report = SurfaceFitter.Fit(pieces, Vector3.zero);
+            Assert.AreEqual(1, report.Walls.FindAll(w => Vector3.Dot(w.Normal, Vector3.back) > 0.99f).Count);
+            SurfaceFitter.Wall built = WallAt(report, Vector3.back, 0f);
+            Assert.AreEqual(one.Steps, built.Steps);
+            Assert.AreEqual(one.Step, built.Step, 0.0001f);
+        }
+
+        [Test]
+        public void AWindowOffTheJointsIsToldOf() {
+            // The outer wall of 4 m has 36 steps of 4.01 / 36 m, less half a joint at the start.
+            float step = 4.01f / 36f;
+            SurfaceFitter.Report onJoints = SurfaceFitter.Fit(WindowWall(12f * step - 0.01f, 24f * step), Vector3.zero);
+            Assert.IsEmpty(onJoints.Misses);
+            SurfaceFitter.Report off = SurfaceFitter.Fit(WindowWall(12f * step + 0.04f, 24f * step), Vector3.zero);
+            Assert.IsNotEmpty(off.Misses);
+            Assert.AreEqual(0.04f, off.Misses[0].Metres, 0.012f);
         }
 
         static Fitted FitMesh(Mesh mesh, SurfacePattern pattern, Vector3 scale) {

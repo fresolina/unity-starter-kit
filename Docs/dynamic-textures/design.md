@@ -1,7 +1,7 @@
 # Dynamic Textures: design
 
-Status: milestone 1 of the [plan](#plan) is built in `packages/dynamic-textures/`: bricks and wood, chosen per object, with
-each flat face fitted by itself and baked textures compressed on Direct3D only (part of milestone 3). Bricks and wood can also be drawn [per pixel](#per-pixel),
+Status: milestones 1 and 2 of the [plan](#plan) are built in `packages/dynamic-textures/`: bricks and wood, chosen per object, with
+walls fitted together across objects, and baked textures compressed on Direct3D only (part of milestone 3). Bricks and wood can also be drawn [per pixel](#per-pixel),
 which is their default. What exists is under [Current state](#current-state);
 the rest of this document is the design. Items marked **(unverified)** come from documentation, source code or reasoning
 and have not been tested here. 2026-12-03.
@@ -199,13 +199,17 @@ Faces, characters, signs and labels are not surfaces of a material: they stay or
 
 The fitter runs per Dynamic Surface, on the CPU, in metres (the renderer's scale applied).
 
-1. **Faces.** Triangles that touch and lie in one plane make a face. A cube has six.
-2. **Directions.** Each face gets an "up" from the pattern: level courses for bricks, the longest side for boards. Floors
+1. **Faces.** Triangles of a mesh that touch and lie in one plane make a face. A cube has six.
+2. **Runs.** Faces of one type in one plane that touch, across objects, make a run: a wall built of four boxes round a
+   window is one run, so its pattern continues across the seams. (Touching is judged by the faces' bounding rectangles
+   in the plane.)
+3. **Directions.** Each run gets an "up" from the pattern: level courses for bricks, the longest side for boards. Floors
    and ceilings have no level, and use their longest side, or Direction.
-3. **Runs.** Faces in the same plane that touch are joined into one run, across objects. A wall built from four boxes round
-   a window is one run, so its pattern continues across the seams.
-4. **Fit** each run along both axes (below).
-5. **Write** UV0 and the tangents.
+4. **Walls** are upright runs with level courses. Where a wall's end lies up to 0.6 m behind another wall that stands
+   out from it and faces the rest of it, the visible wall ends there: boxes run into each other at inner corners. A
+   wall's right end that meets another's left end is a corner, inner or outer by which side the other comes out.
+5. **Fit** each wall along its visible length, and every other run along both axes (below).
+6. **Write** UV0 and the tangents.
 
 ### A wall that starts and ends with a brick
 
@@ -227,9 +231,9 @@ is drawn 1 % shorter. Nobody sees that.
   stretching alone.
 - **Shorter walls** may not fit. They keep true size and get a cut brick of the same size at both ends, as a bricklayer or a
   tiler does it, never one sliver.
-- **Upwards:** courses start at the lowest point of everything below the component and are shared by all of it, so they meet
-  at every corner. They are stretched to end with a whole course at the top where all walls have the same height
-  and the limit allows it, else the top course is cut.
+- **Upwards:** courses start at the foot of the lowest wall of that type below the component and are shared by all of it,
+  so they meet at every corner. They are stretched to end with a whole course at the top where all those walls reach the
+  same height and the limit allows it, else the top course is cut.
 
 ### Corners
 
@@ -256,17 +260,18 @@ Accepted: a texture per corner is what it would cost.
 
 ### Openings
 
-Windows and doors do not move the pattern: their edges cut bricks wherever they stand. Two aids, the second later:
+Windows and doors do not move the pattern: their edges cut bricks wherever they stand. Two aids:
 
-- The component's gizmo shows the fitted courses and steps, and the Inspector lists edges that miss them by how much
-  ("Window left: 34 mm"), so a designer can move the window to a joint, as an architect would.
-- Cutting the mesh at the openings' edges and fitting each piece between them separately.
+- Built: the component's gizmo draws each wall's courses and steps, with a red dot where an edge inside a wall cuts
+  through a brick, and the Inspector lists them by how much ("Front Left: 40 mm"), so a designer can move the window to
+  a joint, as an architect would. Edges within 0.3 m of a wall's end are not listed.
+- Later: cutting the mesh at the openings' edges and fitting each piece between them separately.
 
 ### Repetition
 
 The texture repeats every 1.8 m. Two things hide it without a shader of our own:
 
-- Each run starts at a random whole brick and course of the texture that has the right phase, so walls are not copies of each
+- Each run starts at a random whole brick of the texture that has the right phase, so walls are not copies of each
   other. This is free.
 - On PC, the template uses URP Lit's detail map (`_DETAIL_MULX2`) with a soft, neutral noise at a much lower frequency, so
   large walls are unevenly light and dark. It is one generated texture shared by all types. It costs three
@@ -274,22 +279,26 @@ The texture repeats every 1.8 m. Two things hide it without a shader of our own:
 
 ### Meshes
 
-- **The renderer gets a copy of its mesh with new UV0 and tangents.** Copies are shared: the same mesh, scale and fit gives the
-  same copy. Positions, normals, UV1 and the vertex order stay as they were, and so does the mesh's name.
+- **The renderer gets a copy of its mesh with new UV0 and tangents.** Each renderer has its own, since the fit depends on
+  where it stands. Positions, normals, UV1 and the vertex order stay as they were, and so does the mesh's name.
 - **Not `additionalVertexStreams`.** It would avoid the copy, but Traced Surface GI uses that slot for its UV1.
 - **Vertices are not split.** Traced Surface GI drops an object whose vertex count changed after its build. Faces of hard-edged
   models already have their own vertices. Where two faces share vertices (a rounded model), the face cannot be
   fitted: the Inspector says so, and the object needs [Baked surfaces](#baked-surfaces).
+- **Not Batching Static.** Static batching merges meshes before any scene processing runs, in Play mode and in builds,
+  whatever the callback's order (tried both ways). Fitting the merged mesh drew the house four times too large, so a
+  batched renderer is left alone with a warning, and the Inspector offers to turn Batching Static off. The SRP Batcher
+  draws the objects cheaply anyway.
 - **When:**
   - *Editing:* live, on the open scene. While the scene or a prefab is saved, and while Play mode starts or stops, the
     originals are put back. The component also stores what it changed, so that a duplicate of the object can put the
     originals back, and a prefab made from a surfaced object is repaired when it is imported. A saved scene with an
     instance of a surfaced prefab has no overrides for it.
-  - *Player and Play mode:* the fit of a scene's own objects is done when Unity processes the scene for the build or for Play
-    mode (`OnProcessScene`), and stored in the built scene. A build then needs no readable meshes and no fitting at
-    load. **(unverified)**: that this runs before static batching. Milestone 2; until then Play mode and players fit at
-    load, which needs readable meshes.
-  - *At runtime:* for objects created by code, `Refresh` fits them. Their meshes must be readable.
+  - *Player and Play mode:* a scene's own objects are fitted as Unity processes the scene for the build or for Play
+    mode (`OnProcessScene`), and the fitted meshes become the built scene's: no readable meshes and no fitting at load.
+    At load the component only makes the materials. Changing such a surface's type at runtime keeps the fit it was built
+    with.
+  - *At runtime:* for objects created by code or loaded from prefabs, `Refresh` fits them. Their meshes must be readable.
 
 ## Generating and caching
 
@@ -405,22 +414,26 @@ This comes last. It does not change the parts above: it is a second way to produ
 
 ## Current state
 
-Milestone 1, 2026-12-03, Unity 6000.7.0b11, Direct3D 12, in the Editor.
+Milestones 1 and 2, 2026-12-03, Unity 6000.7.0b11, Direct3D 12.
+
+- Milestone 2: runs across objects, shared courses, interlocking corners (inner and outer), hidden ends trimmed, the
+  gizmo and the list of missed openings, fitting as scenes are built. The sample has a brick house of seven boxes with a
+  window. A Windows build of the sample showed the house as the Editor does, and fitted a mesh without Read/Write.
+- Not verified: houses with walls that are not upright or square to each other, and non-box models with openings.
 
 - Built: `SurfaceType` with the Generator dropdown, `BrickGenerator` and `WoodGenerator` with their shaders,
-  `SurfaceFitter` for single faces, `DynamicTextureCache` with its budget, the `DynamicSurface` component, a URP Lit
+  `SurfaceFitter`, `DynamicTextureCache` with its budget, the `DynamicSurface` component, a URP Lit
   template material, three types (*Red Brick*, *Pine Floor*, *Pine Beam*) and the *Surfaces* sample, which the demo lists.
 - Baked textures have Unity's own mipmaps, are generated all at once when first asked for, and are
   [compressed](#compression) on Direct3D: 10.7 MB for the bricks and 5.3 MB for a wood. Elsewhere they are RGBA8, four
   times that.
 - Bricks and wood [per pixel](#per-pixel).
-- Copies of meshes are shared between the renderers of one component, not between components.
-- Tests (EditMode, 29): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
+- Tests (EditMode, 50): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.
 - Not verified: a player build, Quest, the web, and the sample played with its player by a person.
-- Not built: runs across objects, corners that interlock, compression for Quest and the web, our own mipmaps, generating within a budget with a
+- Not built: cutting at openings, compression for Quest and the web, our own mipmaps, generating within a budget with a
   placeholder, end grain, detail variation, baked surfaces.
 
 ## Per pixel
@@ -570,8 +583,8 @@ They meet in the material and the mesh, never in code. Read from their source; n
 
 ## Tests
 
-- **Fitter** (no GPU): walls of many lengths end at a brick's edge; a corner interlocks; closed buildings come out even; a wall of four
-  boxes equals one of one box; scaled cubes get true sizes; vertex count and order do not change.
+- **Fitter** (no GPU): walls of many lengths end at a brick's edge; rectangular and L-shaped houses interlock at every corner; courses
+  meet round them; walls of boxes end where they are seen to; a wall of four boxes equals one of one box; scaled cubes get true sizes.
 - **Every generator there is**, found as the dropdown finds them, so a new type is tested without writing a test: opposite edges of
   the tile match; the same seed gives the same pixels and another does not; the key changes when a field does; and, once there is a
   placeholder, the mean colour is the one stored.
@@ -589,7 +602,7 @@ Each milestone ends with something to look at, and is measured.
 | # | Milestone | Done when |
 | --- | --- | --- |
 | 1 (built) | **Two types to choose from.** The package, `SurfaceType` with the generator dropdown, Bricks and Wood, the cache uncompressed, the component with each face fitted by itself | In the demo, a cube of any size is switched between *Red Brick* and *Pine Floor* in the Inspector, at true scale and starting at its edges, and the scene file stays clean |
-| 2 | **Fit buildings.** Runs across objects, shared courses, corners, cut rules, the gizmo, the fit stored in builds | The brick house interlocks at every corner; a Windows build shows what the Editor shows |
+| 2 (built) | **Fit buildings.** Runs across objects, shared courses, corners, cut rules, the gizmo, the fit stored in builds | The brick house interlocks at every corner; a Windows build shows what the Editor shows |
 | 3 | **Compression, and Quest.** The encoders, first ASTC in Vulkan on a Quest 3; our own mipmaps; generating within a budget | The budgets above, measured on a headset. **If ASTC on the GPU fails, Quest takes the importer fallback** |
 | 4 | **Web**, through the CPU path, with the same fallback | The demo's WebGPU build shows the house |
 | 5 | **Look.** Both types next to photographs, the low-frequency variation, finishes, end grain, a set of ready types | Agreed by looking at it |
