@@ -9,8 +9,8 @@ namespace Acurati.StarterKit {
     /// <summary>
     /// Which of the player's buttons runs an interaction. Each button stands for one kind of action,
     /// so a key keeps its meaning wherever the player is: <see cref="Interact"/> acts on what the
-    /// player aims at, <see cref="Use"/> uses the held item, on the target if it can,
-    /// <see cref="Drop"/> lets go of it.
+    /// player aims at, with the held item if the two go together, <see cref="Use"/> uses the held
+    /// item, <see cref="Drop"/> lets go of it.
     /// <see cref="InteractorInput"/> binds them to keys, E, R, Q and F by default.
     /// </summary>
     /// <remarks>Saved by value; add new members at the end.</remarks>
@@ -19,12 +19,12 @@ namespace Acurati.StarterKit {
         /// By where the action is offered from: <see cref="Interact"/> on the aimed object,
         /// <see cref="Use"/> on the held item. An entry on an item that works both lying down and
         /// in hand moves between the two. On flat screens an action that combines the held item and
-        /// the aimed object (<see cref="ICombiningInteraction"/>) goes on <see cref="Use"/>.
+        /// the aimed object (<see cref="ICombiningInteraction"/>) goes on <see cref="Interact"/>.
         /// </summary>
         Auto,
-        /// <summary>Acts on what the player aims at: pick up, open, read.</summary>
+        /// <summary>Acts on what the player aims at: pick up, open, read, light the stove with the candle in hand.</summary>
         Interact,
-        /// <summary>Uses the held item: light the stove with the candle, unlock the lock it is aimed at.</summary>
+        /// <summary>Uses the held item by itself: eat the food in hand.</summary>
         Use,
         /// <summary>Lets go of the held item.</summary>
         Drop,
@@ -61,8 +61,8 @@ namespace Acurati.StarterKit {
     /// <summary>
     /// An interaction that can tell whether it brings the held item and the aimed object together
     /// ("Light stove" with a lit candle). While one does on a flat screen, an
-    /// <see cref="InteractionButton.Auto"/> one goes on <see cref="InteractionButton.Use"/> in place
-    /// of the item's other actions there, and the virtual joystick's HUD offers only such actions,
+    /// <see cref="InteractionButton.Auto"/> one goes on <see cref="InteractionButton.Interact"/>,
+    /// before the target's own actions, and the virtual joystick's HUD offers only such actions,
     /// and dropping.
     /// </summary>
     public interface ICombiningInteraction : IInteraction {
@@ -79,7 +79,7 @@ namespace Acurati.StarterKit {
     public abstract class Interaction : MonoBehaviour, IInteraction, ISerializationCallbackReceiver {
         [SerializeField, Tooltip("Shown to the player. Empty uses the class name.")]
         LocalizedText _displayName = new();
-        [SerializeField, Tooltip("The button that runs it. Auto: Interact on the object the player aims at, Use on the held item or with it on the target.")]
+        [SerializeField, Tooltip("The button that runs it. Auto: Interact on the object the player aims at or with the held item on it, Use on the held item.")]
         InteractionButton _button;
         // The string before the kit was translated; moved into the text above as it loads.
         [SerializeField, HideInInspector, UnityEngine.Serialization.FormerlySerializedAs("_displayName")] string _legacyDisplayName;

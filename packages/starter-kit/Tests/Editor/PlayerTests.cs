@@ -104,18 +104,17 @@ namespace Acurati.StarterKit.Tests {
         }
 
         [Test]
-        public void ACombiningActionTakesUseFromTheHeldItemsOwn() {
-            // "Light stove" on the stove aimed at; the candle's "Blow out" and a Use action in hand.
-            var lightStove = new Offer { Combining = true };
-            var putOut = new Offer();
-            var blowOut = new Offer();
-            var available = new List<IInteraction> { putOut, lightStove, blowOut };
-            var buttons = new List<InteractionButton> { InteractionButton.Interact, InteractionButton.Interact, InteractionButton.Use };
+        public void ACombiningActionTakesInteractBeforeTheTargetsOwn() {
+            // With the key at a locked door: the door's dimmed "Open", and "Unlock door" on the held key.
+            var open = new Offer();
+            var unlock = new Offer { Combining = true };
+            var available = new List<IInteraction> { open, unlock };
+            var buttons = new List<InteractionButton> { InteractionButton.Interact, InteractionButton.Use };
 
-            Interactor.GiveUseToCombined(null, available, buttons);
+            Interactor.PutCombinedOnInteract(null, available, buttons);
 
-            Assert.That(available, Is.EqualTo(new[] { putOut, lightStove }));
-            Assert.That(buttons, Is.EqualTo(new[] { InteractionButton.Interact, InteractionButton.Use }));
+            Assert.That(available, Is.EqualTo(new[] { unlock, open }));
+            Assert.That(buttons, Is.EqualTo(new[] { InteractionButton.Interact, InteractionButton.Interact }));
         }
 
         [Test]
@@ -123,21 +122,22 @@ namespace Acurati.StarterKit.Tests {
             var available = new List<IInteraction> { new Offer(), new Offer() };
             var buttons = new List<InteractionButton> { InteractionButton.Interact, InteractionButton.Use };
 
-            Interactor.GiveUseToCombined(null, available, buttons);
+            Interactor.PutCombinedOnInteract(null, available, buttons);
 
-            Assert.That(available.Count, Is.EqualTo(2));
             Assert.That(buttons, Is.EqualTo(new[] { InteractionButton.Interact, InteractionButton.Use }));
         }
 
         [Test]
         public void ACombiningActionKeepsAButtonItAsksFor() {
-            var available = new List<IInteraction> { new Offer { Combining = true, Asks = InteractionButton.Other }, new Offer() };
-            var buttons = new List<InteractionButton> { InteractionButton.Other, InteractionButton.Use };
+            var open = new Offer();
+            var place = new Offer { Combining = true, Asks = InteractionButton.Use };
+            var available = new List<IInteraction> { open, place };
+            var buttons = new List<InteractionButton> { InteractionButton.Interact, InteractionButton.Use };
 
-            Interactor.GiveUseToCombined(null, available, buttons);
+            Interactor.PutCombinedOnInteract(null, available, buttons);
 
-            Assert.That(available.Count, Is.EqualTo(2));
-            Assert.That(buttons, Is.EqualTo(new[] { InteractionButton.Other, InteractionButton.Use }));
+            Assert.That(available, Is.EqualTo(new[] { open, place }));
+            Assert.That(buttons, Is.EqualTo(new[] { InteractionButton.Interact, InteractionButton.Use }));
         }
 
         [Test]
@@ -146,7 +146,7 @@ namespace Acurati.StarterKit.Tests {
 
             var places = Places(offers, true, InteractionButton.Interact, InteractionButton.Use, InteractionButton.Drop);
 
-            Assert.That(places, Is.EqualTo(new[] { (0, TouchIcon.Use), (2, TouchIcon.Drop) }));
+            Assert.That(places, Is.EqualTo(new[] { (0, TouchIcon.Interact), (2, TouchIcon.Drop) }));
         }
 
         [Test]

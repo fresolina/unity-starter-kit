@@ -304,8 +304,8 @@ Each button does one kind of thing, so a key keeps its meaning wherever the play
 
 | Button | Keyboard | Gamepad | VR | Runs |
 | --- | --- | --- | --- | --- |
-| **Interact** | E, left click | West | that hand's trigger | an action on what the player aims at (in VR: what the hand is near): pick up, open, read |
-| **Use** | R | RB | A, X | using the held item (in VR: the item in that hand), on the target if it can: light the stove with the candle, unlock with the key |
+| **Interact** | E, left click | West | that hand's trigger | an action on what the player aims at (in VR: what the hand is near): pick up, open, read, and with the held item on it: light the stove with the candle |
+| **Use** | R | RB | A, X | an action of the held item by itself (in VR: the item in that hand): eat the food |
 | **Drop** | Q | North | the grip | letting go of the held item |
 | **Other** | F | LB | B, Y | an action set to Other, or a second one whose button is taken |
 
@@ -319,17 +319,20 @@ third gets no key. The HUD lists the actions in the order of the bindings below 
 each with its key.
 
 **With the held item on the target** (flat screens): an action that can be done only because the
-player both holds the item and aims at the object goes on **Use**, whichever of the two its entry
-is on. With the candle in hand, R on the unlit stove is *Light stove*. An action the item has by
-itself (an *Eat* entry on held food) is not offered while a combined one is. Interact keeps the
-target's own actions (E puts out a lit stove, or opens a door). There is nothing to tick: an entry
-counts when it works now and would not with empty hands (the target's entries) or without that
-target (the item's). So give such an entry a condition or requirement that says what it needs; one
-that works anywhere stays an ordinary action. While something is missing, the action stays dimmed
-on its usual button.
+player both holds the item and aims at the object goes on **Interact**, whichever of the two its
+entry is on, and takes it before the target's own actions, which move to Other meanwhile. With the
+candle in hand, E on the unlit stove is *Light stove*; with the key at the locked door, E is
+*Unlock door* and F the dimmed *Open*. What the held item does by itself stays on Use. There is
+nothing to tick: an entry counts when it works now and would not with empty hands (the target's
+entries) or without that target (the item's). So give such an entry a condition or requirement
+that says what it needs; one that works anywhere stays an ordinary action. While something is
+missing, the action stays dimmed on its usual button.
 
 When many items would do (any flame lights a fire), put the entry on the target; when the item is
 what is special (this key, these explosives), put it on the item.
+
+Set *Button* to keep a drastic action off Interact: the sample's *Place explosives* is set to Use,
+so E still opens a door with the explosives in hand.
 
 Set *Button* only to move an action off its usual button. A pickable note with a *Read* entry
 offers Read and Pick up, both on Interact; Read comes first, as entries come before components,
@@ -356,7 +359,7 @@ and the entries that happen on contact get **Run On Touch**:
    ("Unlock door" on the key).
 
 In VR such an entry is then touch only: it is no longer offered on a button, so pointing a lit
-candle at the fireplace offers nothing. On flat screens it stays on a button, Use, as it takes
+candle at the fireplace offers nothing. On flat screens it stays on a button, Interact, as it takes
 the held item. When a held item enters the area, its touch entries and the object's run as if the
 player had aimed at the object and pressed the button: the item is the *held item*, the object the
 *aimed object*. Conditions and requirements still decide, so a cold candle does nothing, and a
@@ -382,7 +385,7 @@ The sample's fireplace and stove light from a burning candle held or thrown into
 ### Items that can be picked up
 
 Add **Grab** and a **Rigidbody** to the root. On flat screens the player picks it up with Interact
-(E) and lets go with Drop (Q), and while it is held R uses it, by itself or on the target; in VR
+(E) and lets go with Drop (Q); while it is held, E uses it on the target and R by itself. In VR
 they grip and let go. Turning the Grab component off makes an item unpickable (an armed charge does
 this).
 
@@ -394,8 +397,8 @@ origin on flat screens, and where the hand took it in VR. To change the grip, mo
 anchor in the prefab.
 
 **Held or in the world** is a condition: an entry on a pickable item applies in both unless
-*Held item / This is held* says which. An entry on a held tool is on Use, and can act on what it
-is pointed at (the *aimed object* target).
+*Held item / This is held* says which. An entry on a held tool can act on what it is pointed at
+(the *aimed object* target); see [Buttons](#buttons) for the key it gets.
 
 ### Put tool actions on the tool
 
@@ -403,8 +406,8 @@ The sample's cellar door can be opened with a key or blown open, and the door kn
 door has a **Lock** and a **Destructible**, and one *Open* entry that requires "not locked" with
 the hint "It's locked". The **key** carries *Unlock door* (when held, and aimed at a lock it
 fits), the **explosives** carry *Place explosives* (when held, and aimed at something intact and
-destructible). With the key in hand at the door, E offers *Open* (dimmed, as it is locked) and R
-*Unlock door*. Any other door works with the same key and explosives, and a new tool never means
+destructible). With the key in hand at the door, E is *Unlock door* and F offers *Open* (dimmed, as
+it is locked). Any other door works with the same key and explosives, and a new tool never means
 editing doors.
 
 Blowing it open takes two steps, so that nothing drastic happens by accident:
@@ -414,7 +417,7 @@ Blowing it open takes two steps, so that nothing drastic happens by accident:
    is harmless; take it again to pull it off.
 2. **Light the fuse** with something burning: in VR, hold the lit candle to the fuse on top of the
    charge, or throw it there (its *Fuse* touch area takes loose items); on flat screens, aim at
-   the charge with the lit candle in hand and press R. A lit charge can no longer be taken.
+   the charge with the lit candle in hand and press E. A lit charge can no longer be taken.
 
 ### Doors, locks and explosives
 

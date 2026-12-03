@@ -46,8 +46,8 @@ namespace Acurati.StarterKit {
         /// every action has one.
         /// <para>
         /// While an action brings the held item and the target together
-        /// (<see cref="ICombiningInteraction"/>), only those and Drop get buttons: the first on Use,
-        /// by the thumb.
+        /// (<see cref="ICombiningInteraction"/>), only those and Drop get buttons: the first by the
+        /// thumb.
         /// </para>
         /// </summary>
         /// <param name="available">The actions on offer.</param>
@@ -96,7 +96,7 @@ namespace Acurati.StarterKit {
                 if (buttons[i] == InteractionButton.Drop) {
                     drop = i;
                 } else if (available[i] is ICombiningInteraction combining && combining.Combines(interactor)) {
-                    if (places.Count == 0) places.Add(new TouchAction(i, TouchIcon.Use));
+                    if (places.Count == 0) places.Add(new TouchAction(i, buttons[i] == InteractionButton.Use ? TouchIcon.Use : TouchIcon.Interact));
                     else places.Add(new TouchAction(i, TouchIcon.Other, ++others > 1 ? others : 0));
                 }
             }

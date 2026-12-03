@@ -25,7 +25,7 @@ namespace Acurati.StarterKit {
     [Serializable]
     public class InteractionEntry : IExplainedInteraction, ICombiningInteraction, ISerializationCallbackReceiver {
         [SerializeField] LocalizedText _label = new("Use");
-        [SerializeField, Tooltip("The button that runs it. Auto: Interact on the object the player aims at, Use on the held item or with it on the target.")]
+        [SerializeField, Tooltip("The button that runs it. Auto: Interact on the object the player aims at or with the held item on it, Use on the held item.")]
         InteractionButton _button;
         [SerializeField, Tooltip("Runs when an item touches a Touch Area of this object, or when this item touches one: a flame in the fire, a key in the keyhole. In VR that is the only way, as hands do not act at a distance; on flat screens it keeps its button too.")]
         bool _runOnTouch;
