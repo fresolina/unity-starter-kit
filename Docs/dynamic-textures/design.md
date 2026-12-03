@@ -442,8 +442,8 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.
 - Not verified: a player build, Quest, the web, and the sample played with its player by a person.
-- Not built: cutting at openings, compression for Quest and the web, generating within a budget with a
-  placeholder, end grain, detail variation, baked surfaces.
+- Not built: cutting at openings, compression for Quest and the web,
+  end grain, detail variation, baked surfaces.
 
 ## Per pixel
 
