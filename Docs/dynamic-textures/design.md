@@ -429,17 +429,22 @@ copied from Lit, and its material values enter URP's material buffer by taking t
 **Not done:** the GI packages' lighting (their scenes bake), the bevels and grain in the depth-normals pass, dirt in
 patches, and a measurement on Quest or the web.
 
-**Measured** 2026-12-03, dev laptop (AMD Radeon integrated), Editor, Direct3D 12, a brick wall filling 1920 x 1080 in the
-sample scene, CPU time of `Camera.Render` to a GPU fence, best of 6 rounds, the two interleaved:
+**Measured** 2026-12-03, dev laptop (AMD Radeon integrated), Editor, Direct3D 12, 1920 x 1080 without MSAA, the "PC"
+pipeline: 4 and 24 wall-filling quads on top of each other, the difference divided by 20. The time is the CPU's for
+`Camera.Render` to a GPU fence; cases in random order, median of 11 rounds, three runs (two for the compressed case):
 
-| | ms per render | texture memory |
+| One screen full of | ms | over URP Lit without textures |
 | --- | --- | --- |
-| Baked, URP Lit | 12.3 to 13.3 | 43 MB per brick type, uncompressed |
-| Per pixel | 10.6 to 11.0 | 5.6 MB, shared by all types |
+| URP Unlit | 0.30 to 0.32 | |
+| URP Lit, no textures | 0.72 to 0.78 | 0 |
+| Baked bricks as built (RGBA8, aniso 8) | 2.2 to 2.5 | 1.5 |
+| Baked bricks compressed to DXT5 for the test | 1.5 to 1.6 | 0.8 |
+| Bricks per pixel | 1.6 to 1.8 | 0.9 |
 
-The whole render is in these times, so only the difference means something: per pixel was 1.7 to 2.3 ms cheaper. In a
-bare shader without lighting, over a flat colour, a hybrid like this took 0.5 ms and the baked fetches 1.0 ms, while
-running the baking generator itself in every pixel took 41 to 45 ms.
+So per pixel costs about what compressed baked textures would, and less than the uncompressed ones there are now. A
+first measurement of this page timed the whole render of the sample scene (about 11 and 12.5 ms), which says nothing
+about the wall. Earlier, in a bare shader without lighting, over a flat colour, a hybrid like this took 0.5 ms and the
+uncompressed baked fetches 1.0 ms, and the baking generator itself run in every pixel 41 to 45 ms.
 
 ## What it costs
 
