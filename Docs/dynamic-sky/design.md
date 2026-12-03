@@ -376,6 +376,29 @@ Drawing the caches, CPU and GPU to a readback, medians over an empty wait of 0.1
 reflections (128) both drawn whole 1.3 ms; one frame's step of both while the clouds drift 0.31 ms. With the default
 interval of 1 s a drawing takes 16 frames.
 
+2026-12-03, Quest 3, same settings (4x MSAA, 72 fps, GPU clock level 3, 492 MHz on every line), with the atlas sampled
+in full precision (the fix of the white sky) and the bench measuring every sky with each setting that changes its cost;
+three rounds of 10 s. GPU time over the view with no sky (1.39 ms). The sunset is the sun 11 degrees down, seen towards
+it: stars above, the glow along the horizon. Every case is screenshot, and the pictures were looked at:
+
+| Quest 3, over no sky, ms | full | cumulus only | sky cache | Super Cheap |
+|---|---|---|---|---|
+| day: air only | 0.71 | | 0.76 | 0.68 |
+| day: partly cloudy | 1.84 | 1.66 | 0.79 | 1.08 |
+| day: overcast | 2.08 | 1.96 | 0.79 | 1.19 |
+| sunset: air and stars | 0.79 | | 0.81 | 0.71 |
+| sunset: partly cloudy | 1.72 | 1.53 | 0.83 | 1.05 |
+| night: air and stars | 0.76 | | 0.80 | 0.68 |
+| night: partly cloudy | 1.96 | 1.74 | 0.80 | 1.17 |
+
+- A skybox of one colour 0.41, Unity `Default-Skybox` 0.40, the cloud code with hardly a cloud in a day sky 1.62; a
+  partly cloudy day with the clouds drifting 1.85 live and 0.79 from the sky cache.
+- The sky cache costs the same whatever the sky, 0.76 to 0.83 ms: it saves 1.05 ms of a partly cloudy day and 1.3 ms of
+  an overcast one, and nothing where there are no clouds.
+- Where there are no clouds the sky is about 0.1 ms dearer than in the runs below (day 0.60 to 0.71, Super Cheap 0.63 to
+  0.68, night 0.68 to 0.76); with clouds it is within 0.03 ms. The same day's run with the atlas still read in half
+  precision had the day at 0.59, so full precision sampling is the likely cause; the two were not compared in one run.
+
 2026-12-03, Quest 3, same settings (4x MSAA, 72 fps, GPU clock level 3), with what the comparison below kept; three
 rounds of 8 s. GPU time over the view with no sky (1.38 ms). The first column is the sky before the day's smaller
 programs and quads (a run with the half precision code still in), the second before the changes of the comparison:
@@ -530,6 +553,10 @@ bounce; the same view with the sun off keeps the sky's bounce alone.
   since the shader applies the exposure itself, but what is over 1 clips before the tonemapper: the glow round a low sun
   turns yellow-grey. HDR display output is not tested.
 - The sky cache's cloud edges near the horizon (above).
+- A sky that stands still and jumps far, as from day to deep twilight, gets one ambient probe, drawn with the ground still
+  lit as before the jump: on the Quest the light from above, which the sample exposes by, stayed hundreds of times too
+  bright until the sky was evaluated again. Neither is a change made while a probe is being read asked for again.
+  `UpdateAmbientNow`, twice and a few frames after the change, settles it, as the bench does.
 
 - A thin bright line shows at the corners and the foot of the walls where the sun's shadow map meets them in the Rooms Sky
   scene (it goes with the sun light off; bias 0 on both lights as the GI samples set them). It is the shadow map's resolution
