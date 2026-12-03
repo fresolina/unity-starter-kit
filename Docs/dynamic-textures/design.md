@@ -173,13 +173,16 @@ All noise repeats with the tile, so the texture has no seam.
 
 ### Wood
 
-- **Cut from a trunk.** The grain is not drawn as lines. A trunk is a solid: growth rings round a centre line that wanders a
-  little along its length, with knots where branches pushed the rings aside. A board is a flat cut through it, at a
-  random distance from the centre and a random place along it. The arches of a board cut near the middle of the trunk,
-  the straight lines of one cut near its edge, and the rings bending round a knot all follow without being drawn.
+- **Cut from a trunk.** The grain is not drawn as lines. A trunk is a solid: growth rings round a pith, with knots where
+  branches pushed the rings aside. A board is a flat cut through it (`DtSawnCut`). About 45 % are cut from the trunk's
+  side and show nearly straight lines; the others near its middle. A trunk narrows, so along a board the cut comes
+  steadily closer to the pith or further from it, which draws arches that all open one way; only a slight wander is added,
+  and a piece of wood without ends swings slowly instead. Each board's rings are wider or narrower.
 - **End grain from the same solid.** The end of a beam is the same trunk cut across, which gives rings round a pith just
-  beside the face, and pores; it is darker and duller than the long grain. An object much longer along one of its axes
-  than the others (1.8 times) has ends: the faces across that axis. The fitter marks them by laying their UVs 64 tiles
+  beside the face, and pores; it is darker and duller than the long grain. The ends are the faces across the way the grain
+  runs: the Direction when set, else the object's own axis that it is clearly (1.15 times) longest on, as boards on its
+  largest face run; a cube or a square floor has none. Boards side by side on an end are fitted as on the sides, so their
+  gaps line up. The fitter marks them by laying their UVs 64 tiles
   up, and the per pixel shader draws them, so they need no second material or draw call. A baked texture reads the same
   there and shows the long grain. **End Grain** on the generator switches it.
 - **Layouts.** *Boards*: floors, panelled walls, doors, crates, with a gap between boards and end joints that are staggered or
@@ -428,7 +431,10 @@ Wall.JPG*, and end grain close ups).
   differ by degrees. So each brick now varies in brightness and a little in hue, burnt ones are burnt by 35 to 100 %,
   and per pixel adds weather: patches some tens of centimetres across that darken bricks and mortar, scaled by **Wear**.
   It costs one more fetch, which did not show in the timings (1.4 to 1.6 ms a screen, as before within their noise).
-- **Wood:** end grain (above).
+- **Wood:** end grain (above). A first version had strong closed ovals along most boards, since the cut wandered in and out
+  of the trunk. Compared with a photograph of flat sawn pine (Wikimedia Commons, *Pine plank fence 2019 G1*): many thin
+  lines, open arches pointing one way, rings round knots, moderate contrast. The cut now tapers steadily, many boards
+  are straight grained, late wood is narrower and fainter, and plank ends show end grain.
 - **Ready types:** *Red Brick*, *Old Brick*, *Yellow Brick*, *Dark Brick*, *White Painted Brick*; *Pine Floor*, *Pine
   Beam*, *Oak Floor*, *Dark Varnished Wood*, *White Painted Boards*, *Weathered Boards*. The *Gallery* scene of the
   sample shows them side by side.
@@ -454,7 +460,7 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
   [compressed](#compression) on Direct3D: 10.7 MB for the bricks and 5.3 MB for a wood. Elsewhere they are RGBA8, four
   times that.
 - Bricks and wood [per pixel](#per-pixel).
-- Tests (EditMode, 54): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
+- Tests (EditMode, 55): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.

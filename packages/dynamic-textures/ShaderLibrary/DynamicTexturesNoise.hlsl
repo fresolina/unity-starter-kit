@@ -71,6 +71,26 @@ int2 DtCells(float2 tile, float2 size) {
     return max((int2)round(tile / size), 1);
 }
 
+// How a board was sawn from its trunk: a point's place from the pith, x across the board and y deeper in, for a point x
+// across and along the board from the piece's middle. About half the boards are cut from the trunk's side, and show
+// nearly straight lines; the others near its middle. A trunk narrows towards its top, so along a board the cut comes
+// steadily closer to the pith or further from it, which draws arches that all open one way. h is the piece's random
+// values; ringScale widens or narrows its rings. A board without ends swings slowly in and out instead.
+float2 DtSawnCut(float x, float along, float pieceLength, bool ends, float3 h, out float ringScale) {
+    float3 k = frac(h.y * float3(37.0, 101.0, 419.0));
+    float side = h.x < 0.5 ? -1.0 : 1.0;
+    float across = x + (k.x < 0.45 ? side * (0.12 + 0.1 * k.y) : (h.x - 0.5) * 0.08);
+    float taper = (k.z < 0.5 ? -1.0 : 1.0) * (0.008 + 0.022 * frac(k.z * 2.0));
+    float travelled = ends ? along : sin(along / pieceLength * 6.2831853) * pieceLength / 6.2831853;
+    ringScale = 0.8 + 0.55 * frac(k.y * 7.0);
+    return float2(across, 0.022 + 0.035 * h.y + taper * travelled);
+}
+
+// The share of late wood at a place within a ring, 0 to 1: it builds up and ends sharply, soft by about soft.
+float DtLateWood(float ring, float soft) {
+    return smoothstep(0.5, 0.93, ring) * smoothstep(1.0, 0.96 - soft, ring);
+}
+
 // Distance to a rectangle with rounded corners, negative inside.
 float DtRoundedBox(float2 p, float2 halfSize, float radius) {
     float2 q = abs(p) - halfSize + radius;

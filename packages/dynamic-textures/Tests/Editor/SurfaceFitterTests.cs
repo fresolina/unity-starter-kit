@@ -260,7 +260,7 @@ namespace Acurati.DynamicTextures.Tests {
             Mesh cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
             SurfaceFitter.Piece beam = Piece(cube.vertices, cube.triangles, s_boards,
                 Matrix4x4.Scale(new Vector3(3f, 0.12f, 0.14f)));
-            beam.Length = Vector3.right;
+            beam.Grain = Vector3.right;
             SurfaceFitter.Fit(new[] { beam }, Vector3.zero);
             for (int v = 0; v < beam.Uvs.Length; v++) {
                 bool end = Mathf.Abs(cube.normals[v].x) > 0.9f;
@@ -271,6 +271,26 @@ namespace Acurati.DynamicTextures.Tests {
                     Assert.Less(Mathf.Abs(height), 0.2f);
                 }
             }
+        }
+
+        [Test]
+        public void TheEndOfAWallOfBoardsHasTheirGapsWhereTheirSidesDo() {
+            Mesh cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            SurfaceFitter.Piece panel = Piece(cube.vertices, cube.triangles, s_boards, Matrix4x4.Scale(new Vector3(1.8f, 1.1f, 0.05f)));
+            panel.Grain = Vector3.right;
+            SurfaceFitter.Fit(new[] { panel }, Vector3.zero);
+            float step = s_boards.Step.x, half = s_boards.Gap / 2f;
+            int ends = 0;
+            for (int v = 0; v < panel.Uvs.Length; v++) {
+                if (Mathf.Abs(cube.normals[v].x) < 0.9f) {
+                    continue;
+                }
+                ends++;
+                // The panel's top and bottom are board edges on its ends too.
+                float across = panel.Uvs[v].x * s_boards.TileSize.x;
+                Assert.AreEqual(0f, Mathf.Min(Mathf.Abs(Repeat(across - half, step)), Mathf.Abs(Repeat(across + half, step))), 0.0005f);
+            }
+            Assert.AreEqual(8, ends);
         }
 
         [Test]

@@ -35,7 +35,7 @@ namespace Acurati.DynamicTextures {
         [Tooltip("A board's length in metres.")]
         public float BoardLength = 2.24f;
         public WoodEndJoints EndJoints = WoodEndJoints.Staggered;
-        [Tooltip("The ends of long objects show rings, as cut wood does. Per pixel only: baked, they show the long grain.")]
+        [Tooltip("The faces across the way the boards run show rings, as cut wood does. Per pixel only: baked, they show the long grain.")]
         public bool EndGrain = true;
         [Tooltip("Width of the gap between boards in metres.")]
         public float Gap = 0.002f;
@@ -49,14 +49,14 @@ namespace Acurati.DynamicTextures {
         [Tooltip("The paint, when Finish is Painted.")]
         public Color Paint = new Color(0.85f, 0.85f, 0.82f);
 
-        public override int Version => 2;
+        public override int Version => 3;
 
         public override string ShaderResource => "DynamicTextures/Wood";
 
         public override string PixelShaderResource => "DynamicTextures/Wood Lit";
 
         public override Color MeanColour => Finish == WoodFinish.Painted ? Paint
-            : Color.Lerp(EarlyWood, LateWood, 0.34f) * (Finish == WoodFinish.Oiled ? 0.93f : 1f);
+            : Color.Lerp(EarlyWood, LateWood, 0.19f) * (Finish == WoodFinish.Oiled ? 0.93f : 1f);
 
         Vector2 Size => new Vector2(BoardsAcross * BoardWidth, BoardsAlong * BoardLength);
 

@@ -38,8 +38,8 @@ namespace Acurati.DynamicTextures {
             public IReadOnlyList<Part> Parts;
             /// <summary>Object space to metres, up being +Y.</summary>
             public Matrix4x4 ToMetres;
-            /// <summary>The object's length, a unit vector in those metres, or zero when it has none to speak of.</summary>
-            public Vector3 Length;
+            /// <summary>The way the grain runs through the object, a unit vector in those metres, or zero when it has none.</summary>
+            public Vector3 Grain;
             public Vector2[] Uvs;
             public Vector4[] Tangents;
         }
@@ -121,7 +121,7 @@ namespace Acurati.DynamicTextures {
                     }
                 }
                 foreach (Face face in own) {
-                    face.IsEnd = face.Pattern.EndGrain && Mathf.Abs(Vector3.Dot(face.Normal, piece.Length)) > 0.95f;
+                    face.IsEnd = face.Pattern.EndGrain && Mathf.Abs(Vector3.Dot(face.Normal, piece.Grain)) > 0.95f;
                 }
                 report.Unfitted += LeaveShared(own);
                 faces.AddRange(own);
@@ -143,9 +143,10 @@ namespace Acurati.DynamicTextures {
                 Axis u, v;
                 Vector2 origin;
                 if (run.Faces[0].IsEnd) {
-                    // The end of one piece of wood: from a board's edge, so that it shows one trunk.
+                    // The ends of boards side by side, or of one piece of wood: fitted across as their sides are.
                     SurfacePattern pattern = run.Pattern;
-                    u = FitAxis(0f, 0f, pattern.Gap, pattern.Period.x, 0f, CutRule.Free, pattern.TileSize.x, Random((uint)r * 2u));
+                    u = FitAxis(run.Max.x - run.Min.x, pattern.Step.x, pattern.Gap, pattern.Period.x, pattern.MaxStretch.x,
+                        pattern.CutAcross, pattern.TileSize.x, Random((uint)r * 2u));
                     v = new Axis { Start = EndTiles * pattern.TileSize.y, Stretch = 1f };
                     origin = run.Min;
                 } else if (run.IsWall) {
@@ -309,7 +310,13 @@ namespace Acurati.DynamicTextures {
 
         // The run's directions, plane and extent.
         static void Measure(Run run, Vector3 runAxis) {
-            Directions(run, runAxis);
+            if (run.Faces[0].IsEnd) {
+                // Boards stand side by side along an end's longer side, their thickness along the shorter.
+                run.Across = LongestSide(run);
+                run.Up = Vector3.Cross(run.Across, run.Normal).normalized;
+            } else {
+                Directions(run, runAxis);
+            }
             run.Depth = Vector3.Dot(run.Points[0], run.Normal);
             run.Min = new Vector2(float.MaxValue, float.MaxValue);
             run.Max = -run.Min;

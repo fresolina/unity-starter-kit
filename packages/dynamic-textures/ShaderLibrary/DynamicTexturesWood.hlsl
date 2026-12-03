@@ -6,7 +6,7 @@
 
 #include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesSurface.hlsl"
 
-#define DT_LATE_MEAN 0.34   // the mean of the late wood's share over a ring
+#define DT_LATE_MEAN 0.23   // the mean of the late wood's share over a ring
 #define DT_END_TILES 32     // UVs this many tiles up are an end face's: SurfaceFitter.EndTiles is twice it
 
 // The end of a piece: the same trunk cut across, which shows its rings as arcs round the pith, and its pores. It soaks
@@ -18,12 +18,16 @@ void DtEndGrain(float2 m, float2 dx, float2 dy, out SurfaceData surface) {
     float3 h2 = DtSpread(h.z);
     // The pith lies just beside the face, so that the rings bend round it.
     float2 c = float2((frac(m.x / width) - 0.5) * width + (h.x - 0.5) * 0.06, m.y + 0.008 + 0.035 * h.y);
+    float open = 0.0;
+    if (_Cells.z > 0.5) {
+        float edge = abs((frac(m.x / width) - 0.5) * width) - (width - _Board.z) * 0.5;
+        open = saturate(0.5 + edge / max(abs(dx.x) + abs(dy.x), 1e-6));
+    }
     float2 scale = 0.25 * DT_DETAIL_METRES;
     float4 pores = SAMPLE_TEXTURE2D_GRAD(_Detail, sampler_Detail, m / scale, dx / scale, dy / scale);
     float phase = length(c) / _Board.w + 0.5 * (pores.b - 0.5);
     float perPixel = max(length(dx), length(dy)) / _Board.w;
-    float ring = frac(phase);
-    float late = smoothstep(0.4, 0.9, ring) * smoothstep(1.0, 0.95 - min(perPixel, 0.5), ring);
+    float late = DtLateWood(frac(phase), min(perPixel, 0.5));
     late = lerp(late, DT_LATE_MEAN, saturate(perPixel * 2.6 - 0.4));
     float pore = saturate((pores.a - 0.6) * 4.0);
     float3 colour = lerp(_EarlyWood.rgb, _LateWood.rgb * 0.8, saturate(late + 0.25 * pore))
@@ -32,7 +36,7 @@ void DtEndGrain(float2 m, float2 dx, float2 dy, out SurfaceData surface) {
         colour = _Paint.rgb * (1.0 + 0.06 * (pores.b - 0.5));
     }
     surface = (SurfaceData)0;
-    surface.albedo = colour;
+    surface.albedo = colour * (1.0 - 0.85 * open);
     surface.smoothness = _Finish.z > 0.5 ? _Finish.x : 0.12;
     surface.normalTS = normalize(float3((pores.rg * 2.0 - 1.0) * -0.35, 1.0));
     surface.occlusion = 1.0;
@@ -75,10 +79,11 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
     scale = float2(3.0, 30.0) * DT_DETAIL_METRES;
     float4 tone = SAMPLE_TEXTURE2D_GRAD(_Detail, sampler_Detail, m / scale + h2.xz, dx / scale, dy / scale);
 
-    // A board is a flat cut through a trunk: c is a point's place from the pith, which wanders along the board.
-    float2 c = float2(local.x + (h.x - 0.5) * 0.10, 0.02 + 0.10 * h.y);
-    c.x += 0.016 * DtNoise1(m.y / 0.75, column, 80) + 0.005 * DtNoise1(m.y / 0.32, column, 90);
-    c.y += 0.032 * DtNoise1(m.y / 0.9, column, 100);
+    // A board is a flat cut through a trunk: c is a point's place from the pith, which wanders a little.
+    float ringScale;
+    float2 c = DtSawnCut(local.x, joints ? local.y : m.y, boardLength, joints, h, ringScale);
+    c.x += 0.006 * DtNoise1(m.y / 0.75, column, 80) + 0.0022 * DtNoise1(m.y / 0.32, column, 90);
+    c.y += 0.003 * DtNoise1(m.y / 0.9, column, 100);
     // Three places a knot may be, a third of the piece each, from one hash each. Only a pixel near one works it out.
     float knot = 0.0;
     int third = min((int)((local.y / boardLength + 0.5) * 3.0), 2);
@@ -95,10 +100,9 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
     }
 
     // Rings: late wood builds up through each and ends sharply. Where rings are narrower than pixels, their mean.
-    float phase = length(c) / _Board.w + 0.22 * (fibre.b - 0.5);
+    float phase = length(c) / (_Board.w * ringScale) + 0.2 * (fibre.b - 0.5);
     float perPixel = fwidth(phase);
-    float ring = frac(phase);
-    float late = smoothstep(0.35, 0.92, ring) * smoothstep(1.0, 0.96 - min(perPixel, 0.5), ring);
+    float late = DtLateWood(frac(phase), min(perPixel, 0.5));
     late = lerp(late, DT_LATE_MEAN, saturate(perPixel * 2.6 - 0.4));
     float pore = saturate((fibre.a - 0.62) * 4.0);
     float grain = saturate(late + 0.18 * pore + 0.18 * (fibre.a - 0.5));
@@ -126,7 +130,7 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
 
     // Where a pixel holds more than a board, the boards' mean.
     float many = saturate(footprint.x / width - 0.4);
-    float3 colour = lerp(_EarlyWood.rgb, _LateWood.rgb, lerp(grain, DT_LATE_MEAN, many)) * lerp(0.8 + 0.4 * h2.y, 1.0, many);
+    float3 colour = lerp(_EarlyWood.rgb, _LateWood.rgb, 0.9 * lerp(grain, DT_LATE_MEAN, many)) * lerp(0.84 + 0.32 * h2.y, 1.0, many);
     colour = lerp(colour, _Knot.rgb * 0.5, knot);
     colour *= (1.0 + 0.3 * (tone.b - 0.5)) * _Finish.y;
     float smoothness = _Finish.x * (1.0 - 0.35 * grain);

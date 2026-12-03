@@ -51,11 +51,12 @@ Shader "Hidden/Dynamic Textures/Wood" {
                     d = DtRoundedBox(local, float2(width * 0.5 - gap, joints ? length_ * 0.5 - gap : length_), 0.002);
                 }
 
-                // A board is a flat cut through a trunk: c is a point's place from the pith, which wanders along the board.
-                float2 c = float2(local.x + (h.x - 0.5) * 0.10, 0.02 + 0.10 * h.y);
-                c.x += 0.020 * DtNoise(uv, int2(boards, 6), 80 + id.x * 2 + id.y)
-                    + 0.006 * DtNoise(uv, int2(boards * 2, 14), 90);
-                c.y += 0.030 * DtNoise(uv, int2(boards, 4), 100 + id.x * 2 + id.y);
+                // A board is a flat cut through a trunk: c is a point's place from the pith, which wanders a little.
+                float ringScale;
+                float2 c = DtSawnCut(local.x, joints ? local.y : p.y, joints ? length_ : _Tile.y, joints, h, ringScale);
+                c.x += 0.007 * DtNoise(uv, int2(boards, 6), 80 + id.x * 2 + id.y)
+                    + 0.0025 * DtNoise(uv, int2(boards * 2, 14), 90);
+                c.y += 0.003 * DtNoise(uv, int2(boards, 4), 100 + id.x * 2 + id.y);
                 float knot = 0.0;
                 for (int k = 0; k < 3; k++) {
                     float3 hk = DtHash(id * 7 + k, 8), hk2 = DtHash(id * 7 + k, 9);
@@ -69,8 +70,8 @@ Shader "Hidden/Dynamic Textures/Wood" {
                     c.y += exp(-dot(q, q) / (radius * radius * 4.0)) * 0.03;
                     knot = max(knot, smoothstep(radius, radius * 0.7, length(q)));
                 }
-                float ring = frac(length(c) / _Board.w + 0.15 * DtNoise(uv, int2(boards * 24, 60), 120));
-                float late = smoothstep(0.35, 0.92, ring) * smoothstep(1.0, 0.96, ring);
+                float ring = frac(length(c) / (_Board.w * ringScale) + 0.12 * DtNoise(uv, int2(boards * 24, 60), 120));
+                float late = DtLateWood(ring, 0.0);
 
                 float fibre = DtNoise(uv, int2(DtCells(_Tile.xy, 0.0022).x, 96), 130) * 0.6
                     + DtNoise(uv, int2(DtCells(_Tile.xy, 0.0012).x, 180), 131) * 0.4;
@@ -96,7 +97,7 @@ Shader "Hidden/Dynamic Textures/Wood" {
                 float4 s = _Height.Load(int3(texel, 0));
                 float knot = saturate(s.z), grain = s.y;
 
-                float3 colour = lerp(_EarlyWood.rgb, _LateWood.rgb, grain) * (0.8 + 0.4 * s.w);
+                float3 colour = lerp(_EarlyWood.rgb, _LateWood.rgb, grain * 0.9) * (0.84 + 0.32 * s.w);
                 colour = lerp(colour, _Knot.rgb * 0.5, knot);
                 colour *= (1.0 + 0.25 * DtFbm(uv, DtCells(_Tile.xy, float2(0.07, 0.7)), 220, 3)) * _Finish.y;
                 float smoothness = _Finish.x * (1.0 - 0.35 * grain);
