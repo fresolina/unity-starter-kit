@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -5,11 +7,12 @@ namespace Acurati.StarterKit {
     /// <summary>
     /// The <see cref="PlayerHud"/>'s drawing of a <see cref="VirtualJoystickInput"/>: the stick,
     /// resting bottom left until a thumb comes down, the jump and crouch buttons bottom right, and
-    /// above them icon buttons to pick up, or to use and drop what is carried, with the name of what
-    /// Use does at the bottom centre (also a button). Placed and sized from the screen and its safe area, so they sit under the thumbs in portrait
+    /// above them an icon button for each action on offer (<see cref="TouchActions"/>), whose names
+    /// are in the HUD's card. Placed and sized from the screen and its safe area, so they sit under the thumbs in portrait
     /// and landscape alike and clear of notches.
     /// </summary>
-    class TouchControlsView {
+    [AutoStaticsCleanup]
+    partial class TouchControlsView {
         const string Hud = "lsk-hud";
 
         readonly VisualElement _root;
@@ -17,26 +20,33 @@ namespace Acurati.StarterKit {
         readonly VisualElement _knob;
         readonly Label _jump;
         readonly Label _crouch;
-        readonly ActionButton _pickUp;
-        readonly ActionButton _use;
-        readonly ActionButton _drop;
-        readonly ActionButton _useName;
-        readonly VisualElement _useNameSlot;
+        readonly List<ActionButton> _actions = new();
 
         /// <summary>A button that runs whichever action it was last given.</summary>
         sealed class ActionButton {
             public Label Element;
+            public VisualElement Icon;
+            public Label Number;
             public Interactor Interactor;
             public IInteraction Action;
 
-            public void Set(Interactor interactor, int index) {
+            public void Set(Interactor interactor, TouchAction action) {
                 Interactor = interactor;
-                Action = index >= 0 ? interactor.Available[index] : null;
+                Action = action.Index >= 0 ? interactor.Available[action.Index] : null;
                 Element.style.display = Action != null ? DisplayStyle.Flex : DisplayStyle.None;
-                if (Action != null) Element.EnableInClassList(Hud + "__touch-button--blocked", TouchActions.IsBlocked(Action, interactor));
+                if (Action == null) return;
+                foreach (TouchIcon icon in s_icons) {
+                    Icon.EnableInClassList(TouchActions.ClassOf(icon), icon == action.Icon);
+                }
+                Element.EnableInClassList(Hud + "__touch-button--main", action.Icon is TouchIcon.PickUp or TouchIcon.Interact or TouchIcon.Use);
+                Number.text = action.Number > 0 ? action.Number.ToString() : string.Empty;
+                Element.EnableInClassList(Hud + "__touch-button--blocked", TouchActions.IsBlocked(Action, interactor));
             }
         }
 
+        // Kept: an enum's values only change with the code.
+        [NoAutoStaticsCleanup]
+        static readonly TouchIcon[] s_icons = (TouchIcon[])System.Enum.GetValues(typeof(TouchIcon));
         /// <summary>The input to draw; null hides the controls.</summary>
         public VirtualJoystickInput Input { get; set; }
 
@@ -52,12 +62,7 @@ namespace Acurati.StarterKit {
             _knob = Element(Hud + "__knob", _stick);
             _jump = CreateButton(() => Input?.Jump());
             _crouch = CreateButton(() => Input?.ToggleCrouch());
-            _pickUp = CreateActionButton("pick-up");
-            _use = CreateActionButton("use");
-            _drop = CreateActionButton("drop");
-            _useNameSlot = Element(Hud + "__use-slot", _root);
-            _useName = CreateActionButton(null);
-            _useNameSlot.Add(_useName.Element);
+
             _root.style.display = DisplayStyle.None;
             Relabel();
         }
@@ -68,15 +73,13 @@ namespace Acurati.StarterKit {
             _crouch.text = Localization.Tr("Crouch");
         }
 
-        /// <summary>Gives the action buttons their actions; those without one are hidden.</summary>
-        public void Show(Interactor interactor, TouchActions actions) {
-            _pickUp.Set(interactor, actions.PickUp);
-            _use.Set(interactor, actions.Use);
-            _drop.Set(interactor, actions.Drop);
-            _useName.Set(interactor, actions.Use);
-            if (_useName.Action != null) _useName.Element.text = _useName.Action.DisplayName;
+        /// <summary>Gives the action buttons their actions, from the one by the thumb outwards; those without one are hidden.</summary>
+        public void Show(Interactor interactor, IReadOnlyList<TouchAction> actions) {
+            while (_actions.Count < actions.Count) _actions.Add(CreateActionButton());
+            for (int i = 0; i < _actions.Count; i++) {
+                _actions[i].Set(interactor, i < actions.Count ? actions[i] : TouchAction.Empty);
+            }
         }
-
         public void Update() {
             // The input is disabled while the player has no control, such as in a cutscene.
             bool show = IsInUse && !GameplayInput.IsBlocked && _root.panel != null;
@@ -104,49 +107,29 @@ namespace Acurati.StarterKit {
             Place(_crouch, corner + new Vector2(canJump ? -radius * 2.7f : -radius * 1.2f, radius * 0.95f), radius * 0.55f);
             _crouch.EnableInClassList(Hud + "__touch-button--on", Input.Motor != null && Input.Motor.IsCrouching);
 
-            // Above jump: pick up with empty hands, use in the same place with full ones, drop beside it.
-            Vector2 primary = corner + new Vector2(-radius * 1.2f, radius * 3.65f);
-            Place(_pickUp.Element, primary, radius * 0.65f);
-            Place(_use.Element, primary, radius * 0.65f);
-            Place(_drop.Element, corner + new Vector2(-radius * 2.8f, radius * 2.75f), radius * 0.5f);
-            PlaceUseName(safe, radius);
+            // Above jump, zigzagging upwards: the first by the thumb, the second towards the middle.
+            for (int i = 0; i < _actions.Count; i++) {
+                bool inner = i % 2 == 1;
+                float height = 3.65f + i / 2 * 1.6f - (inner ? 0.9f : 0f);
+                Place(_actions[i].Element, corner + new Vector2(radius * (inner ? -2.8f : -1.2f), radius * height), radius * (i == 0 ? 0.65f : 0.5f));
+            }
         }
-
-        // Between the stick and the buttons; a portrait screen has no room there, so above them.
-        void PlaceUseName(Rect safe, float radius) {
-            bool portrait = safe.height > safe.width;
-            float bottom = safe.yMin + radius * (portrait ? 4.6f : 0.45f);
-            float width = portrait ? safe.width * 0.6f : safe.width - radius * 6.8f;
-            Vector2 low = ToPanel(new Vector2(safe.center.x, bottom));
-            float half = (ToPanel(new Vector2(width, 0f)).x - ToPanel(Vector2.zero).x) * 0.5f;
-            IStyle style = _useNameSlot.style;
-            style.left = low.x - half;
-            style.width = half * 2f;
-            style.bottom = _root.layout.height - low.y;
-        }
-
         /// <summary>A screen position in panel units; screen positions count up from the bottom, panel positions down from the top.</summary>
         Vector2 ToPanel(Vector2 screen) => RuntimePanelUtils.ScreenToPanel(_root.panel, new Vector2(screen.x, Screen.height - screen.y));
 
-        /// <summary>An icon button, or with no icon the pill that spells out the Use action.</summary>
-        ActionButton CreateActionButton(string icon) {
+        ActionButton CreateActionButton() {
             var button = new ActionButton();
             // The action is read as the finger lands: the buttons are given others as the player aims.
             button.Element = CreateButton(() => {
                 if (button.Action != null) button.Interactor.Interact(button.Action);
             });
             button.Element.style.display = DisplayStyle.None;
-            if (icon == null) {
-                // The pill fills only as much of its slot as the text needs.
-                button.Element.RemoveFromClassList(Hud + "__touch-button");
-                button.Element.AddToClassList(Hud + "__use-name");
-            } else {
-                button.Element.AddToClassList(Hud + "__touch-button--" + icon);
-                Element(Hud + "__icon", button.Element).AddToClassList(Hud + "__icon--" + icon);
-            }
+            button.Icon = Element(Hud + "__icon", button.Element);
+            button.Number = new Label { pickingMode = PickingMode.Ignore };
+            button.Number.AddToClassList(Hud + "__touch-number");
+            button.Element.Add(button.Number);
             return button;
         }
-
         /// <summary>Centres a round element on a screen position; returns its radius in panel units.</summary>
         float Place(VisualElement element, Vector2 screenCenter, float screenRadius) {
             Vector2 center = ToPanel(screenCenter);

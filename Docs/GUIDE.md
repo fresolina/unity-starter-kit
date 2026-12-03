@@ -85,20 +85,21 @@ usually pick one on the rig instead.
 
 A thumb put down on the left of the screen becomes a stick that walks, and pushing it well past
 its ring sprints. A finger dragged anywhere else looks around (*Drag look speed* in the settings).
-The player aims with the crosshair. Bottom right the HUD shows jump and crouch, and above them an
-icon button to **pick up** what is aimed at, or with an item in hand **use** and **drop**. What Use
-does is spelled out at the bottom centre ("Light stove", "Blow out candle"), and that text is a
-button too: the first thing that can be done now, what the aimed object offers before what the held
-item does. Everything else on offer stays as buttons to tap under the crosshair. Keep the **HUD** in
-the player.
+The player aims with the crosshair. Bottom right the HUD shows jump and crouch, and above them the
+action buttons. They are the same buttons as on a keyboard or controller, so an action lands where
+the entry's *Button* and the **Interactor Input** put it: **interact** (a target, or **pick up**'s
+hand), **use** of the held item (A in VR), **drop**, and **other** (three dots, numbered from the
+second). With empty hands interact is by the thumb; with an item in hand use is there and drop
+beside it. The card under the crosshair names the actions, each with its button's icon; it has
+nothing to tap. Keep the **HUD** in the player.
 
 On **Virtual Joystick Input** (Flat Rig): *Stick Radius* (pixels on a screen whose shorter side is
 1080), *Dead Zone*, *Sprint Distance* (in radii; 0 never sprints) and *Stick Area* (the part of the
 screen's width, from the left, that becomes the stick). A Flat Rig without the component gets one
 with the defaults at run time; add it to change them. *Jump Height* 0 on the **Character Motor**
 removes the jump button. The stick and buttons are styled by the `lsk-hud__stick`,
-`lsk-hud__knob`, `lsk-hud__touch-button` and `lsk-hud__use-name` classes in a skin, and a skin
-swaps an icon by giving `lsk-hud__icon--pick-up`, `--use` or `--drop` another `background-image`.
+`lsk-hud__knob` and `lsk-hud__touch-button` classes in a skin, and a skin swaps an icon by giving
+`lsk-hud__icon--pick-up`, `--interact`, `--use`, `--drop` or `--other` another `background-image`.
 
 To try it in the Editor, open the **Device Simulator** (the Game view's *Simulator* mode) and pick
 a phone.

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -8,9 +9,9 @@ namespace Acurati.StarterKit {
     /// The in-game overlay, in UI Toolkit: a crosshair on desktop that opens into a ring over
     /// something interactive, a card naming what the player aims at with each action and the key
     /// that triggers it, and <see cref="PlayerMessages"/> as fading cards above the centre. Point and
-    /// click and the virtual joystick show the actions as buttons to tap; the latter also has a
-    /// crosshair, the stick of <see cref="VirtualJoystickInput"/> and jump and crouch buttons, and move
-    /// picking up, using and dropping to buttons of their own (<see cref="TouchActions"/>). Actions that are offered but not yet possible are
+    /// click shows the actions as buttons to tap. The virtual joystick has a crosshair, the stick of
+    /// <see cref="VirtualJoystickInput"/>, jump and crouch buttons and an icon button for each action
+    /// (<see cref="TouchActions"/>); its card names the actions, each with its button's icon. Actions that are offered but not yet possible are
     /// dimmed (<see cref="IExplainedInteraction"/>); what they need is shown as a message once tried.
     /// <para>
     /// The look is <c>Resources/Acurati.StarterKit/Common.uss</c> and <c>PlayerHud.uss</c>; restyle it
@@ -20,7 +21,8 @@ namespace Acurati.StarterKit {
     /// </para>
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
-    public class PlayerHud : MonoBehaviour {
+    [AutoStaticsCleanup]
+    public partial class PlayerHud : MonoBehaviour {
         public const string ThemeResource = "Acurati.StarterKit/StarterKitTheme";
 
         [SerializeField, Tooltip("The right hand's interactor, the only one on flat screens. Defaults to the one in the scene.")]
@@ -54,10 +56,14 @@ namespace Acurati.StarterKit {
 
         const string Hud = "lsk-hud";
         const string Shown = "--shown";
+        // Kept: an enum's values only change with the code.
+        [NoAutoStaticsCleanup]
+        static readonly TouchIcon[] s_icons = (TouchIcon[])System.Enum.GetValues(typeof(TouchIcon));
         static readonly Vector2Int ReferenceResolution = new(1920, 1080);
 
         sealed class ActionRow {
             public VisualElement Root;
+            public VisualElement Icon;
             public VisualElement Mouse;
             public Label Key;
             public Label Label;
@@ -97,6 +103,8 @@ namespace Acurati.StarterKit {
         VisualElement _crosshair;
         VisualElement _messageStack;
         TouchControlsView _touch;
+        readonly List<TouchAction> _touchActions = new();
+        readonly List<InteractionButton> _touchBindings = new();
 
         // VR: the panel renders into a texture shown in front of the player.
         VrPanelSurface _vrSurface;
@@ -267,33 +275,37 @@ namespace Acurati.StarterKit {
         void Refresh(Prompt prompt) {
             IReadOnlyList<IInteraction> available = prompt.Interactor.Available;
             Interactable target = prompt.Interactor.Aimed;
-            // With the virtual joystick the common actions have buttons of their own, and the card
-            // lists the rest. Flat screens act with the right hand.
-            TouchActions touch = TouchActions.None;
+            // With the virtual joystick every action has a button beside the stick, and the card
+            // names them. Flat screens act with the right hand.
+            bool touch = prompt.Interactor == _interactor && _touch.IsInUse;
             if (prompt.Interactor == _interactor) {
-                if (_touch.IsInUse) touch = TouchActions.Pick(available, prompt.Interactor.Buttons, prompt.Interactor.Held != null, _interactor);
-                _touch.Show(_interactor, touch);
+                _touchActions.Clear();
+                if (touch) TouchActions.Place(available, prompt.Interactor.Buttons, TouchBindings(), prompt.Interactor.Held != null, _touchActions);
+                _touch.Show(_interactor, _touchActions);
             }
-            int listed = available.Count;
-            for (int i = 0; i < available.Count; i++) {
-                if (touch.Has(i)) listed--;
-            }
-            bool show = !GameplayInput.IsBlocked && (target != null || listed > 0);
+            bool show = !GameplayInput.IsBlocked && (target != null || available.Count > 0);
             ShowPrompt(prompt.Root, show);
             if (!show) return;
-
             prompt.Name.text = target != null ? target.DisplayName : string.Empty;
             SetDisplayed(prompt.Name, target != null);
             string description = target != null && _showDescription ? target.Description : null;
             prompt.Description.text = description;
             SetDisplayed(prompt.Description, !string.IsNullOrEmpty(description));
 
-            bool tapToInteract = StarterKitSettings.CurrentMode.TapsActions();
-            SetDisplayed(prompt.Actions, !tapToInteract && listed > 0);
-            SetDisplayed(prompt.ButtonRow, tapToInteract && listed > 0);
+            bool tapToInteract = StarterKitSettings.CurrentMode == PlayerMode.PointAndClick;
+            SetDisplayed(prompt.Actions, !tapToInteract && available.Count > 0);
+            SetDisplayed(prompt.ButtonRow, tapToInteract && available.Count > 0);
             prompt.Actions.EnableInClassList(Hud + "__actions--below-title", target != null);
-            if (tapToInteract) RefreshButtons(prompt, available, touch);
-            else RefreshRows(prompt, available);
+            if (tapToInteract) RefreshButtons(prompt, available);
+            else RefreshRows(prompt, available, touch ? _touchActions : null);
+        }
+
+        /// <summary>The buttons the keys and controller buttons stand for, which the virtual joystick's mirror.</summary>
+        IReadOnlyList<InteractionButton> TouchBindings() {
+            if (_input == null) return TouchActions.DefaultBindings;
+            _touchBindings.Clear();
+            foreach (InteractorInput.Binding binding in _input.Bindings) _touchBindings.Add(binding.Button);
+            return _touchBindings;
         }
 
         static void ShowPrompt(VisualElement prompt, bool show) {
@@ -304,13 +316,14 @@ namespace Acurati.StarterKit {
             else prompt.RemoveFromClassList(Hud + "__prompt" + Shown);
         }
 
-        void RefreshRows(Prompt prompt, IReadOnlyList<IInteraction> available) {
+        void RefreshRows(Prompt prompt, IReadOnlyList<IInteraction> available, List<TouchAction> touch) {
             // In the order of the bindings, so each key keeps its place in the list; an action no
             // binding runs comes last, without a key.
-            InteractorInput input = prompt.Input;
+            // With the virtual joystick, in the order of its buttons, and without keys.
+            InteractorInput input = touch == null ? prompt.Input : null;
             prompt.Order.Clear();
             for (int i = 0; i < available.Count; i++) {
-                int binding = input != null ? input.BindingOf(i) : -1;
+                int binding = input != null ? input.BindingOf(i) : touch != null ? touch.FindIndex(a => a.Index == i) : -1;
                 prompt.Order.Add((binding >= 0 ? binding : int.MaxValue, i));
             }
             prompt.Order.Sort();
@@ -325,7 +338,11 @@ namespace Acurati.StarterKit {
 
                 (int binding, int i) = prompt.Order[r];
                 // Key names that are words ("Space", "R Trigger") are translated; letters stay as they are.
-                string key = binding != int.MaxValue ? Localization.Tr(input.GetBindingLabel(binding)) : string.Empty;
+                TouchAction? button = touch != null && binding != int.MaxValue ? touch[binding] : null;
+                SetDisplayed(row.Icon, button != null);
+                foreach (TouchIcon icon in s_icons) row.Icon.EnableInClassList(TouchActions.ClassOf(icon), button?.Icon == icon);
+                string key = input != null && binding != int.MaxValue ? Localization.Tr(input.GetBindingLabel(binding))
+                    : button?.Number > 0 ? button.Value.Number.ToString() : string.Empty;
                 row.Key.text = key;
                 SetDisplayed(row.Key, !string.IsNullOrEmpty(key));
                 SetDisplayed(row.Mouse, i == click);
@@ -335,11 +352,11 @@ namespace Acurati.StarterKit {
             }
         }
 
-        void RefreshButtons(Prompt prompt, IReadOnlyList<IInteraction> available, TouchActions elsewhere) {
+        void RefreshButtons(Prompt prompt, IReadOnlyList<IInteraction> available) {
             while (prompt.Buttons.Count < available.Count) prompt.Buttons.Add(CreateButton(prompt, prompt.Buttons.Count));
             for (int i = 0; i < prompt.Buttons.Count; i++) {
                 ActionRow button = prompt.Buttons[i];
-                bool used = i < available.Count && !elsewhere.Has(i);
+                bool used = i < available.Count;
                 SetDisplayed(button.Root, used);
                 if (!used) continue;
                 button.Button.text = available[i].DisplayName;
@@ -357,6 +374,8 @@ namespace Acurati.StarterKit {
             row.Mouse = Element(Hud + "__mouse", row.Root);
             Element(Hud + "__mouse-left", row.Mouse);
             SetDisplayed(row.Mouse, false);
+            row.Icon = Element(Hud + "__row-icon", row.Root);
+            SetDisplayed(row.Icon, false);
             row.Key = Text(Hud + "__key", row.Root);
             row.Label = Text(Hud + "__label", row.Root);
             return row;

@@ -84,35 +84,43 @@ namespace Acurati.StarterKit.Tests {
             public void Execute(Interactor interactor) { }
         }
 
-        [Test]
-        public void CarryingUsesTheFirstActionThatCanRun() {
-            var offers = new IInteraction[] { new Offer { Missing = "A flame" }, new Offer(), new Offer() };
-            var buttons = new[] { InteractionButton.Interact, InteractionButton.Use, InteractionButton.Drop };
-
-            TouchActions carrying = TouchActions.Pick(offers, buttons, true, null);
-            Assert.That((carrying.PickUp, carrying.Use, carrying.Drop), Is.EqualTo((-1, 1, 2)));
-
-            ((Offer)offers[1]).Missing = "Something";
-            Assert.That(TouchActions.Pick(offers, buttons, true, null).Use, Is.EqualTo(0), "all blocked: the first, to explain itself");
+        static (int, TouchIcon)[] Places(IInteraction[] offers, bool carrying, params InteractionButton[] buttons) {
+            var places = new System.Collections.Generic.List<TouchAction>();
+            TouchActions.Place(offers, buttons, TouchActions.DefaultBindings, carrying, places);
+            return places.ConvertAll(p => (p.Index, p.Icon)).ToArray();
         }
 
         [Test]
-        public void EmptyHandsGetPickUpOnly() {
+        public void CarryingPutsUseByTheThumbThenDropThenInteract() {
+            var offers = new IInteraction[] { new Offer(), new Offer(), new Offer() };
+
+            var places = Places(offers, true, InteractionButton.Interact, InteractionButton.Use, InteractionButton.Drop);
+
+            Assert.That(places, Is.EqualTo(new[] { (1, TouchIcon.Use), (2, TouchIcon.Drop), (0, TouchIcon.Interact) }));
+        }
+
+        [Test]
+        public void DropKeepsItsPlaceWithNothingToUse() {
+            var places = Places(new IInteraction[] { new Offer() }, true, InteractionButton.Drop);
+            Assert.That(places, Is.EqualTo(new[] { (-1, TouchIcon.Use), (0, TouchIcon.Drop) }));
+        }
+
+        [Test]
+        public void EveryActionGetsAButtonAsOnAController() {
             var item = new GameObject("Item");
             try {
                 var grab = item.AddComponent<Grab>();
-                var offers = new IInteraction[] { new Offer(), grab };
-                var buttons = new[] { InteractionButton.Interact, InteractionButton.Interact };
+                var offers = new IInteraction[] { grab, new Offer(), new Offer() };
+                var interact = InteractionButton.Interact;
 
-                TouchActions actions = TouchActions.Pick(offers, buttons, false, null);
+                // The second action on an object goes on Other; the third has no binding left.
+                var places = Places(offers, false, interact, interact, interact);
 
-                Assert.That((actions.PickUp, actions.Use, actions.Drop), Is.EqualTo((1, -1, -1)));
-                Assert.That(actions.Has(0), Is.False, "the rest stay in the card");
+                Assert.That(places, Is.EqualTo(new[] { (0, TouchIcon.PickUp), (1, TouchIcon.Other), (2, TouchIcon.Other) }));
             } finally {
                 Object.DestroyImmediate(item);
             }
         }
-
         static void SetMotor(VirtualJoystickInput joystick, CharacterMotor motor) {
             var serialized = new UnityEditor.SerializedObject(joystick);
             serialized.FindProperty("_motor").objectReferenceValue = motor;
