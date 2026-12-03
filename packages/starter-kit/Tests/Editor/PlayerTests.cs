@@ -75,6 +75,44 @@ namespace Acurati.StarterKit.Tests {
             }
         }
 
+        sealed class Offer : IExplainedInteraction {
+            public string Missing;
+            public string DisplayName => "Offer";
+            public InteractionButton Button => InteractionButton.Auto;
+            public bool IsAvailable(Interactor interactor) => true;
+            public string GetMissing(Interactor interactor) => Missing;
+            public void Execute(Interactor interactor) { }
+        }
+
+        [Test]
+        public void CarryingUsesTheFirstActionThatCanRun() {
+            var offers = new IInteraction[] { new Offer { Missing = "A flame" }, new Offer(), new Offer() };
+            var buttons = new[] { InteractionButton.Interact, InteractionButton.Use, InteractionButton.Drop };
+
+            TouchActions carrying = TouchActions.Pick(offers, buttons, true, null);
+            Assert.That((carrying.PickUp, carrying.Use, carrying.Drop), Is.EqualTo((-1, 1, 2)));
+
+            ((Offer)offers[1]).Missing = "Something";
+            Assert.That(TouchActions.Pick(offers, buttons, true, null).Use, Is.EqualTo(0), "all blocked: the first, to explain itself");
+        }
+
+        [Test]
+        public void EmptyHandsGetPickUpOnly() {
+            var item = new GameObject("Item");
+            try {
+                var grab = item.AddComponent<Grab>();
+                var offers = new IInteraction[] { new Offer(), grab };
+                var buttons = new[] { InteractionButton.Interact, InteractionButton.Interact };
+
+                TouchActions actions = TouchActions.Pick(offers, buttons, false, null);
+
+                Assert.That((actions.PickUp, actions.Use, actions.Drop), Is.EqualTo((1, -1, -1)));
+                Assert.That(actions.Has(0), Is.False, "the rest stay in the card");
+            } finally {
+                Object.DestroyImmediate(item);
+            }
+        }
+
         static void SetMotor(VirtualJoystickInput joystick, CharacterMotor motor) {
             var serialized = new UnityEditor.SerializedObject(joystick);
             serialized.FindProperty("_motor").objectReferenceValue = motor;

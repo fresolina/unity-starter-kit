@@ -9,7 +9,8 @@ namespace Acurati.StarterKit {
     /// something interactive, a card naming what the player aims at with each action and the key
     /// that triggers it, and <see cref="PlayerMessages"/> as fading cards above the centre. Point and
     /// click and the virtual joystick show the actions as buttons to tap; the latter also has a
-    /// crosshair, the stick of <see cref="VirtualJoystickInput"/> and jump and crouch buttons. Actions that are offered but not yet possible are
+    /// crosshair, the stick of <see cref="VirtualJoystickInput"/> and jump and crouch buttons, and move
+    /// picking up, using and dropping to buttons of their own (<see cref="TouchActions"/>). Actions that are offered but not yet possible are
     /// dimmed (<see cref="IExplainedInteraction"/>); what they need is shown as a message once tried.
     /// <para>
     /// The look is <c>Resources/Acurati.StarterKit/Common.uss</c> and <c>PlayerHud.uss</c>; restyle it
@@ -266,7 +267,18 @@ namespace Acurati.StarterKit {
         void Refresh(Prompt prompt) {
             IReadOnlyList<IInteraction> available = prompt.Interactor.Available;
             Interactable target = prompt.Interactor.Aimed;
-            bool show = !GameplayInput.IsBlocked && (target != null || available.Count > 0);
+            // With the virtual joystick the common actions have buttons of their own, and the card
+            // lists the rest. Flat screens act with the right hand.
+            TouchActions touch = TouchActions.None;
+            if (prompt.Interactor == _interactor) {
+                if (_touch.IsInUse) touch = TouchActions.Pick(available, prompt.Interactor.Buttons, prompt.Interactor.Held != null, _interactor);
+                _touch.Show(_interactor, touch);
+            }
+            int listed = available.Count;
+            for (int i = 0; i < available.Count; i++) {
+                if (touch.Has(i)) listed--;
+            }
+            bool show = !GameplayInput.IsBlocked && (target != null || listed > 0);
             ShowPrompt(prompt.Root, show);
             if (!show) return;
 
@@ -277,10 +289,10 @@ namespace Acurati.StarterKit {
             SetDisplayed(prompt.Description, !string.IsNullOrEmpty(description));
 
             bool tapToInteract = StarterKitSettings.CurrentMode.TapsActions();
-            SetDisplayed(prompt.Actions, !tapToInteract && available.Count > 0);
-            SetDisplayed(prompt.ButtonRow, tapToInteract && available.Count > 0);
+            SetDisplayed(prompt.Actions, !tapToInteract && listed > 0);
+            SetDisplayed(prompt.ButtonRow, tapToInteract && listed > 0);
             prompt.Actions.EnableInClassList(Hud + "__actions--below-title", target != null);
-            if (tapToInteract) RefreshButtons(prompt, available);
+            if (tapToInteract) RefreshButtons(prompt, available, touch);
             else RefreshRows(prompt, available);
         }
 
@@ -323,11 +335,11 @@ namespace Acurati.StarterKit {
             }
         }
 
-        void RefreshButtons(Prompt prompt, IReadOnlyList<IInteraction> available) {
+        void RefreshButtons(Prompt prompt, IReadOnlyList<IInteraction> available, TouchActions elsewhere) {
             while (prompt.Buttons.Count < available.Count) prompt.Buttons.Add(CreateButton(prompt, prompt.Buttons.Count));
             for (int i = 0; i < prompt.Buttons.Count; i++) {
                 ActionRow button = prompt.Buttons[i];
-                bool used = i < available.Count;
+                bool used = i < available.Count && !elsewhere.Has(i);
                 SetDisplayed(button.Root, used);
                 if (!used) continue;
                 button.Button.text = available[i].DisplayName;
@@ -337,8 +349,7 @@ namespace Acurati.StarterKit {
         }
 
         // The hint itself is not shown here: it appears as a message once the player tries the action.
-        static bool IsBlocked(Prompt prompt, IInteraction interaction) =>
-            interaction is IExplainedInteraction explained && explained.GetMissing(prompt.Interactor) != null;
+        static bool IsBlocked(Prompt prompt, IInteraction interaction) => TouchActions.IsBlocked(interaction, prompt.Interactor);
 
         static ActionRow CreateRow(Prompt prompt) {
             var row = new ActionRow { Root = Element(Hud + "__action", prompt.Actions) };

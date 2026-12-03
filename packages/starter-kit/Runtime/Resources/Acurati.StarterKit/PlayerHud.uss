@@ -210,8 +210,8 @@
 }
 
 /*
- * Virtual joystick: the stick, and jump and crouch bottom right. Their positions and sizes follow
- * the screen and are set in code.
+ * Virtual joystick: the stick, and bottom right jump, crouch, pick up, use and drop. Their positions
+ * and sizes follow the screen and are set in code.
  */
 
 .lsk-hud__touch {
@@ -264,6 +264,68 @@
 .lsk-hud__touch-button--on {
     background-color: var(--lsk-accent-soft);
     border-color: var(--lsk-accent);
+}
+
+.lsk-hud__touch-button--pick-up,
+.lsk-hud__touch-button--use {
+    background-color: var(--lsk-accent-soft);
+    border-color: var(--lsk-accent);
+}
+
+.lsk-hud__icon {
+    position: absolute;
+    left: 20%;
+    top: 20%;
+    right: 20%;
+    bottom: 20%;
+    -unity-background-image-tint-color: var(--lsk-text);
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.lsk-hud__icon--pick-up {
+    background-image: url("Icons/pick-up.svg");
+}
+
+.lsk-hud__icon--use {
+    background-image: url("Icons/use.svg");
+}
+
+.lsk-hud__icon--drop {
+    background-image: url("Icons/drop.svg");
+}
+
+/* What Use does, spelled out at the bottom centre: a pill in a slot that is placed in code. */
+
+.lsk-hud__use-slot {
+    position: absolute;
+    align-items: center;
+}
+
+.lsk-hud__use-name {
+    max-width: 100%;
+    margin: 0;
+    padding: 14px 30px;
+    font-size: 28px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    background-color: var(--lsk-panel);
+    border-width: 1px;
+    border-color: var(--lsk-accent);
+    border-radius: 30px;
+}
+
+.lsk-hud__use-name:active {
+    background-color: var(--lsk-accent-strong);
+}
+
+.lsk-hud__touch-button--blocked {
+    opacity: 0.5;
+}
+
+.lsk-hud__use-name.lsk-hud__touch-button--blocked {
+    color: var(--lsk-text-dim);
+    border-color: var(--lsk-panel-border);
+    opacity: 1;
 }
 
 /* Messages, above the centre; the newest at the bottom of the stack. */
