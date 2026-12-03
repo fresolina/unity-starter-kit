@@ -10,7 +10,7 @@ them all on desktop, VR and the web.
 | [`com.acurati.precomputed-radiosity`](packages/precomputed-radiosity/README.md) | Global illumination for static interiors with dynamic lights, from a bake of how surfaces see each other |
 | [`com.acurati.traced-surface-gi`](packages/traced-surface-gi/README.md) | Global illumination for static scenes with dynamic lights, traced against the triangles at runtime |
 | [`com.acurati.dynamic-sky`](packages/dynamic-sky/README.md) | A day and night sky with clouds, sun, moon and stars that lights the scene |
-| [`com.acurati.dynamic-textures`](packages/dynamic-textures/README.md) | Brick and wood textures generated for objects, with UVs laid out by themselves |
+| [`com.acurati.dynamic-textures`](packages/dynamic-textures/README.md) | Brick, wood and tile surfaces generated for objects, with UVs laid out by themselves |
 
 No package needs another. The three GI packages are alternatives: use one at a time.
 

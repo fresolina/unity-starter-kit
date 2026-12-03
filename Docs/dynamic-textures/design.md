@@ -148,7 +148,7 @@ How the two types, and later ones, fill it in:
 | **Bricks**, running bond | half a brick (112.5 mm) x a course (75 mm) | 10 mm | yes | centred, equal at both ends | level |
 | **Wood**, boards | a board's width across; none along | 2 mm | no | centred across; cut at the end along | along the longest side |
 | **Wood**, solid (a beam, a table leg) | none | none | no | free: starts at a random board's edge | along the longest side |
-| Ceramic tiles (later) | a tile x a tile | 3 mm | no | centred | level |
+| **Ceramic tiles** | a tile x a tile, or half a tile across | the grout, 3 mm | when offset | centred | level |
 | Plaster, concrete (later) | none | none | no | free | level |
 
 ## The two types
@@ -198,9 +198,22 @@ All noise repeats with the tile, so the texture has no seam.
 - **Colour and finish.** Early and late wood, knots, and a shift per board, from the species. Finish sets the smoothness and
   darkening: raw, oiled, varnished, painted (the paint covers the colour and leaves the height).
 
-### More types
+### Ceramic tiles
 
-Each of these is a generator and nothing else. Ceramic tiles, stone blocks, roof tiles, plaster, concrete, and metal sheet fit
+The third type (`TileGenerator`), added without touching the fitter, the cache or the component.
+
+- **Layout:** a grid, or every other row shifted half a tile, which interlocks at corners as bricks do. Tiles are centred
+  on a wall both ways, with equal cuts where they cannot be stretched by 4 %.
+- **Look:** a shade per tile between two colours, **Gloss** from unglazed clay to glaze, **Unevenness** (tilted tiles,
+  chipped edges), **Speckle** for clay and stone, and the grout's own colour and width.
+- **Per pixel and baked**, as the others.
+- **Ready types:** *White Wall Tiles*, *Blue Subway Tiles*, *Terracotta Floor Tiles*, *Dark Stone Tiles*, *Pale Stone
+  Tiles*.
+- **Measured** 2026-12-03, as under [Per pixel](#per-pixel), one run, a screen of white tiles: URP Lit without textures
+  0.76 ms, per pixel 1.17, baked compressed 1.40, baked uncompressed 3.29.
+
+### More types
+Each of these is a generator and nothing else. Stone blocks, roof tiles, plaster, concrete, and metal sheet fit
 the pattern above. Rock, bark and anything else on rounded shapes need [Baked surfaces](#baked-surfaces) as well.
 Faces, characters, signs and labels are not surfaces of a material: they stay ordinary textures.
 
@@ -467,7 +480,7 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
   [compressed](#compression) on Direct3D: 10.7 MB for the bricks and 5.3 MB for a wood. Elsewhere they are RGBA8, four
   times that.
 - Bricks and wood [per pixel](#per-pixel).
-- Tests (EditMode, 60): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
+- Tests (EditMode, 65): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.
@@ -645,7 +658,7 @@ Each milestone ends with something to look at, and is measured.
 | 3 (partly) | **Compression, and Quest.** The encoders, first ASTC in Vulkan on a Quest 3; our own mipmaps; generating within a budget | The budgets above, measured on a headset. **If ASTC on the GPU fails, Quest takes the importer fallback** |
 | 4 | **Web**, through the CPU path, with the same fallback | The demo's WebGPU build shows the house |
 | 5 (to be agreed) | **Look.** Both types next to photographs, the low-frequency variation, finishes, end grain, a set of ready types | Agreed by looking at it |
-| 6 | **A third type** (ceramic tiles or plaster) | Nothing outside its own generator and shader had to change |
+| 6 (built) | **A third type** (ceramic tiles or plaster) | Nothing outside its own generator and shader had to change |
 | 7 | **Baked surfaces** with the atlas, for wood first | A log and a carved prop without seams |
 
 Each milestone updates this document, as for the other packages. Milestone 1 also adds the package to the tables in `AGENTS.md`

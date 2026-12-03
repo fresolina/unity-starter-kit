@@ -2,7 +2,7 @@
     "name": "com.acurati.dynamic-textures",
     "version": "0.0.0",
     "displayName": "Dynamic Textures",
-    "description": "Textures generated for objects instead of made by hand, for URP: pick a surface type such as bricks or wood, and the texture is drawn once on the GPU and the UVs are laid out at true scale to start at the object's edges. No texture files and no UV mapping.",
+    "description": "Textures generated for objects instead of made by hand, for URP: pick a surface type such as bricks, wood or tiles, and the texture is drawn once on the GPU and the UVs are laid out at true scale to start at the object's edges. No texture files and no UV mapping.",
     "unity": "6000.7",
     "dependencies": {
         "com.unity.render-pipelines.universal": "17.7.0"

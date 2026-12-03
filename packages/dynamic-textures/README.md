@@ -1,6 +1,6 @@
 # Dynamic Textures
 
-Textures generated for objects instead of made by hand, for URP: give an object a surface type, such as bricks or wood,
+Textures generated for objects instead of made by hand, for URP: give an object a surface type, such as bricks, wood or tiles,
 and its texture is drawn once on the GPU, with UVs laid out at true scale that start at the object's edges. No texture
 files and no UV mapping. See [its design document](../../Docs/dynamic-textures/design.md), which also says what is not
 built yet: baked textures are compressed on Windows (Direct3D) only.
@@ -10,7 +10,7 @@ built yet: baked textures are compressed on Windows (Direct3D) only.
 1. Add the **Dynamic Surface** component (`Rendering/Dynamic Surface`) to an object's root, not to the GameObject with
    the Mesh Renderer.
 2. Pick a **Type** from the package (red, old, yellow, dark and white painted brick; pine, oak, dark varnished, white
-   painted and weathered wood; the *Gallery* scene of the sample shows them), or your own from **Create > Dynamic Textures >
+   painted and weathered wood; white, blue subway, terracotta and stone tiles; the *Gallery* scene of the sample shows them), or your own from **Create > Dynamic Textures >
    Surface Type**.
 
 A building takes one component on its root: walls then run on across its objects, courses meet round it and bricks
