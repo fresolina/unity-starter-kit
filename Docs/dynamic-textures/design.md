@@ -2,7 +2,7 @@
 
 Status: milestones 1 and 2 of the [plan](#plan) are built in `packages/dynamic-textures/`: bricks and wood, chosen per object, with
 walls fitted together across objects, and baked textures compressed on Direct3D and on a Quest (part of milestone 3). Bricks and wood can also be drawn [per pixel](#per-pixel),
-which is their default. What exists is under [Current state](#current-state);
+which is their default. Baked bricks can have a [height map](#height-map). What exists is under [Current state](#current-state);
 the rest of this document is the design. Items marked **(unverified)** come from documentation, source code or reasoning
 and have not been tested here. 2026-12-03.
 
@@ -333,6 +333,7 @@ The texture repeats every 1.8 m. Two things hide it without a shader of our own:
 | `_BaseMap` | colour, sRGB; smoothness in alpha | BC7 | ASTC 4x4 |
 | `_BumpMap` | normal | BC5 | ASTC 4x4 |
 | `_OcclusionMap`, only at the highest quality | occlusion | BC7 | not used |
+| `_ParallaxMap`, only where the type asks for a [height map](#height-map) | height, a quarter of the size each way | BC7 | ASTC 4x4 |
 
 Two fetches per pixel, as an ordinary normal-mapped material. Smoothness in the colour's alpha is a stock URP Lit option
 (`_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A`). Without an occlusion map, a third of the occlusion is multiplied into the colour,
@@ -433,6 +434,45 @@ BC7 and BC5 on the same textures beside it. On a Quest 3: half size, sampled on 
 The PC columns are mip 0. The brick's normals fare worst: four steps a channel across an edge between brick and mortar.
 Five steps (a weight of a quint) would fit the block with the same endpoints, if it ever shows.
 
+### Height map
+
+A surface type's **Height Map** (off by default) bakes the generator's height as a third texture, which URP Lit's parallax
+shifts the others by, according to the angle the surface is seen from: joints look sunk behind the bricks. The mesh is
+not changed, so silhouettes and corners stay flat, and the surface casts no shadows on itself.
+
+- **Off** per type (the field), or everywhere by `DynamicTextureCache.HeightMaps`, for a low quality setting. Without it
+  nothing is generated, stored or read.
+- **Generators** opt in with `HeightRange`, the heights that the map's black and white stand for. Bricks do. Wood's
+  and tiles' heights have not been given a range.
+- **The bricks' faces lie on the mesh** (2026-12-04): URP's parallax leaves mid grey where it is, so the bricks' range
+  has their nominal face in its middle, and only the mortar looks sunk, as in a wall whose surface is the brick. A first
+  version put the middle between face and mortar, and the faces seemed to stand out and slid with the view. The upper
+  half of the range holds only the bricks that stand out through wear.
+- **Softened, a quarter of the size** (`Height.shader`: a tent two of its texels wide on each side). URP's parallax
+  takes a single step, and with a full size map each brick's edge showed a second time, shifted into the face. Softened,
+  that does not show at a **Height Scale** of 1; at 3 faint smears show along the edges seen at a low angle.
+- **The effect is modest** at true depth: a joint is 6 mm deep. Height Scale exaggerates it. Deeper relief would take a
+  shader of our own that marches through the height map (parallax occlusion mapping).
+- **Per pixel surfaces have none**: the type must be baked (Per Pixel off, or a Template).
+- **Templates.** The package's own is a second one, *Surface Template Height*, with URP's `_PARALLAXMAP` on, so that a
+  build has the shader variant. A game's template must have it too (any texture in its Height Map); otherwise its
+  surfaces get no height map, and the log says so. The keyword is never switched on from code. The GI packages' copies of
+  Lit have parallax as Lit does **(unverified:** not run with a height map).
+- **Ready type:** *Red Brick Relief*, *Red Brick* baked with a height map. The *Gallery* shows it in the brick bay,
+  top right, beside the same brick baked without one.
+
+**Measured** 2026-12-03, dev laptop (AMD Radeon integrated), Editor, Direct3D 12, the "PC" pipeline, 1920 x 1080, 4 and
+24 coplanar quads, with and without interleaved in random order, median of 14 rounds, two runs. The absolute times
+differed between the runs, and from the table under [Per pixel](#per-pixel):
+
+| Baked red bricks, compressed | without | with a height map |
+| --- | --- | --- |
+| One screen full, ms | 1.02, 1.47 | 1.33, 1.60 |
+| Generating, ms, best of 5, CPU time until read back | 115, 114 | 148, 159 |
+| Textures, MB | 10.7 | 11.0 |
+
+Not measured or seen on a Quest.
+
 ### Atlas
 
 An atlas would put many types in one texture, to have fewer materials. For the repeating textures it is the wrong trade:
@@ -508,7 +548,8 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
 - A surface type's **Resolution** halves or doubles its baked textures against the generator's size, before the
   platform's `DynamicTextureCache.Quality`: Double on a headset is the desktop's Full. It is the type's, not a surface's,
   so a type still has one texture set.
-- Tests (EditMode, 71): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
+- A [height map](#height-map) for baked bricks, 2026-12-03.
+- Tests (EditMode, 76): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.

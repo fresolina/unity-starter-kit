@@ -7,6 +7,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
 namespace Acurati.DynamicTextures.Tests {
@@ -406,6 +407,62 @@ namespace Acurati.DynamicTextures.Tests {
             DynamicTextureCache.Clear();
             Assert.IsFalse(DynamicTextureCache.Generating);
             Assert.AreEqual(0, DynamicTextureCache.Count);
+        }
+
+        [Test]
+        public void AHeightMapIsBakedOnlyWhereATypeAsksForIt() {
+            Material flat = DynamicTextureCache.Acquire(_bricks);
+            Assert.IsFalse(flat.IsKeywordEnabled("_PARALLAXMAP"));
+            long without = DynamicTextureCache.Bytes;
+
+            _bricks.HeightMap = true;
+            Material relief = DynamicTextureCache.Acquire(_bricks);
+            Assert.AreNotSame(flat, relief);
+            Assert.IsTrue(relief.IsKeywordEnabled("_PARALLAXMAP"));
+            Assert.Greater(relief.GetFloat("_Parallax"), 0f);
+            Texture map = relief.GetTexture("_ParallaxMap");
+            Assert.AreEqual(relief.mainTexture.width / 4, map.width);
+            // Both sets, and a height map of a sixteenth of one of the second's two maps.
+            Assert.AreEqual(without * 2 + without / 32, DynamicTextureCache.Bytes, 4.0);
+
+            try {
+                DynamicTextureCache.HeightMaps = false;
+                Assert.AreSame(flat, DynamicTextureCache.Acquire(_bricks));
+            } finally {
+                DynamicTextureCache.HeightMaps = true;
+            }
+
+            _bricks.HeightScale = 2f;
+            Material deeper = DynamicTextureCache.Acquire(_bricks);
+            Assert.AreEqual(relief.GetFloat("_Parallax") * 2f, deeper.GetFloat("_Parallax"), 1e-6f);
+            Assert.AreSame(map, deeper.GetTexture("_ParallaxMap"), "the same textures, seen deeper");
+        }
+
+        [Test]
+        public void TheHeightMapKeepsTheBricksOnTheMeshAndSinksTheMortar([Values(0f, 0.4f, 1f)] float wear) {
+            ((BrickGenerator)_bricks.Generator).Wear = wear;
+            _bricks.HeightMap = true;
+            // At full size: a small map is blurred over more than a joint.
+            DynamicTextureCache.Quality = 0;
+            Color32[] pixels = Pixels(DynamicTextureCache.Acquire(_bricks).GetTexture("_ParallaxMap"));
+            int[] sorted = pixels.Select(p => (int)p.g).OrderBy(g => g).ToArray();
+            // Bricks cover most of the tile, so three quarters of the way up is on a face.
+            Assert.AreEqual(128, sorted[sorted.Length * 3 / 4], 16, "faces on the mesh");
+            Assert.Less(sorted[sorted.Length / 100], 40, "mortar well behind them");
+            Assert.Less(pixels.Count(p => p.g == 0 || p.g == 255), pixels.Length / 100, "clipped");
+        }
+
+        [Test]
+        public void ATemplateWithoutAHeightMapGetsNone() {
+            _bricks.HeightMap = true;
+            var template = new Material(Resources.Load<Material>("DynamicTextures/Surface Template")) { name = "Flat template" };
+            try {
+                LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Flat template has no height map"));
+                Assert.IsFalse(DynamicTextureCache.Acquire(_bricks, template).IsKeywordEnabled("_PARALLAXMAP"));
+                DynamicTextureCache.Acquire(_bricks, template);
+            } finally {
+                Object.DestroyImmediate(template);
+            }
         }
 
         [Test]

@@ -11,7 +11,7 @@ Quest; elsewhere they take four times the memory.
 1. Add the **Dynamic Surface** component (`Rendering/Dynamic Surface`) to an object's root, not to the GameObject with
    the Mesh Renderer.
 2. Pick a **Type** from the package (red, old, yellow, dark and white painted brick; pine, oak, dark varnished, white
-   painted and weathered wood; white, blue subway, terracotta and stone tiles; the *Gallery* scene of the sample shows each, per pixel and baked side by side), or your own from **Create > Dynamic Textures >
+   painted and weathered wood; white, blue subway, terracotta and stone tiles; the *Gallery* scene of the sample shows each, per pixel and baked side by side, and red brick baked without and with a height map), or your own from **Create > Dynamic Textures >
    Surface Type**.
 
 A building takes one component on its root: walls then run on across its objects, courses meet round it and bricks
@@ -36,6 +36,12 @@ Surface with a **Template** (a GI package's Lit, say) bakes instead.
 
 A surface type's **Resolution** (Double, Full, Half, Quarter) sizes its baked textures, and the Inspector says what that
 comes to in texels and memory. Phones and headsets halve it again, unless the game sets `DynamicTextureCache.Quality`.
+
+**Height Map** (bricks, off by default) also bakes the surface's height, which shifts the textures with the angle of view,
+so that joints look sunk in; the mesh stays flat. **Height Scale** exaggerates it; above 2 or so, edges start to smear. It
+needs baked textures: turn **Per Pixel** off, as the ready type *Red Brick Relief* has it. A **Template** of your own
+needs a texture in its **Height Map** slot, any one. `DynamicTextureCache.HeightMaps = false` turns height maps off
+everywhere, for materials acquired afterwards.
 
 All objects of
 a baked type share one texture. The same settings and **Seed** give the same texture.

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 
 namespace Acurati.StarterKit {
     /// <summary>The picture on a virtual joystick's action button, and beside its action in the card.</summary>
@@ -37,6 +38,8 @@ namespace Acurati.StarterKit {
         static readonly InteractionButton[] s_carrying = { InteractionButton.Use, InteractionButton.Drop, InteractionButton.Interact, InteractionButton.Other };
 
         /// <summary>The bindings assumed for a player without an <see cref="InteractorInput"/>: its defaults.</summary>
+        // Kept: a view of the readonly array above.
+        [NoAutoStaticsCleanup]
         public static readonly IReadOnlyList<InteractionButton> DefaultBindings = s_emptyHanded;
 
         /// <summary>
