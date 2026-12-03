@@ -97,7 +97,8 @@ float DtNoise1(float x, int lane, uint salt) {
 // The share of late wood, 0 to 1, at a phase counted in rings, soft by about soft. It builds up in each ring and ends
 // fairly sharply. No two years are alike: rings differ in width and in strength, or even grain looks like ridges.
 float DtLateWood(float phase, int lane, float soft) {
-    phase += 0.35 * DtNoise1(phase * 0.55, lane, 170);
+    // Runs of good years and bad: rings from about half to several times the mean width.
+    phase += 1.1 * DtNoise1(phase * 0.3, lane, 170);
     float ring = frac(phase);
     float strength = 0.35 + 0.85 * DtHash1(int2(lane, (int)floor(phase)), 171);
     return saturate(smoothstep(0.45, 0.9, ring) * smoothstep(1.0, 0.88 - soft, ring) * strength);

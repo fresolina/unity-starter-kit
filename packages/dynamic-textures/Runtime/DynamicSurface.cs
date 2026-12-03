@@ -276,10 +276,18 @@ namespace Acurati.DynamicTextures {
                         Triangles = mesh.GetTriangles(s), Pattern = type.Generator.Pattern, Group = groups.IndexOf(type),
                     });
                 }
+                Vector3[] solid = null;
+                foreach (SurfaceFitter.Part part in parts) {
+                    if (part.Pattern.Value.Solid && solid == null) {
+                        // Faces that cannot be fitted keep their UVs, and read the material by them.
+                        Vector2 tile = part.Pattern.Value.TileSize;
+                        solid = uvs.Select(uv => new Vector3(uv.x * tile.x, 0f, uv.y * tile.y)).ToArray();
+                    }
+                }
                 pieces.Add(new SurfaceFitter.Piece {
+                    Solid = solid,
                     Positions = mesh.vertices, Parts = parts, Uvs = uvs, Tangents = tangents,
                     ToMetres = Matrix4x4.Translate(-_origin) * target.Renderer.transform.localToWorldMatrix,
-                    Grain = runAxis != Vector3.zero ? runAxis.normalized : LengthOf(mesh, target.Renderer.transform),
                 });
                 _pieces.Add(target.Renderer);
             }
@@ -290,23 +298,12 @@ namespace Acurati.DynamicTextures {
                 copy.name = targets[i].Mesh.name;
                 copy.uv = pieces[i].Uvs;
                 copy.tangents = pieces[i].Tangents;
+                // Read by the per pixel shaders of solid materials. Not UV1, which lightmaps and GI use.
+                if (pieces[i].Solid != null) {
+                    copy.SetUVs(3, pieces[i].Solid);
+                }
                 targets[i].Copy = copy;
             }
-        }
-
-        // The way the grain runs through an object when Direction does not say: along the one of its own axes that it is
-        // clearly longest on, as boards on its largest face run. None for a cube or a square floor.
-        static Vector3 LengthOf(Mesh mesh, Transform transform) {
-            Vector3 size = mesh.bounds.size;
-            Vector3 x = transform.TransformVector(size.x, 0f, 0f), y = transform.TransformVector(0f, size.y, 0f),
-                z = transform.TransformVector(0f, 0f, size.z);
-            if (x.magnitude < y.magnitude) {
-                (x, y) = (y, x);
-            }
-            if (x.magnitude < z.magnitude) {
-                (x, z) = (z, x);
-            }
-            return x.magnitude > 1.15f * Mathf.Max(y.magnitude, z.magnitude) ? x.normalized : Vector3.zero;
         }
 
         SurfaceType[] TypesFor(Material[] materials) {

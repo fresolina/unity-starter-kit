@@ -133,12 +133,13 @@ public struct SurfacePattern {
     public CutRule CutAcross;     // when it does not fit: Centre, AtEnd, Free
     public CutRule CutUp;
     public PatternUp Up;          // Level (courses), AlongLongest (boards, beams)
+    public bool Alternates;       // every other row is shifted by one step: bricks interlock at corners
+    public bool Solid;            // the material goes through a thin object: its vertices get their place in it
 }
 ```
 
 The cache's key is the generator's class, `Version` and its serialized fields (`JsonUtility`), so a new setting cannot be
-forgotten in it. Milestone 2 adds to the pattern whether every other row is shifted (bricks interlock at corners), and
-milestone 5 several parts per generator, for end grain.
+forgotten in it.
 
 How the two types, and later ones, fill it in:
 
@@ -177,16 +178,16 @@ All noise repeats with the tile, so the texture has no seam.
   branches pushed the rings aside. A board is a flat cut through it (`DtSawnCut`). About 45 % are cut from the trunk's
   side and show nearly straight lines; the others near its middle. A trunk narrows, so along a board the cut comes
   steadily closer to the pith or further from it, which draws arches that all open one way. Only a slight wander is
-  added, and a piece of wood without ends swings slowly instead. Each board's rings are wider or narrower, and rings
-  differ in width and strength from year to year, or even grain looks like ridges.
-- **End grain from the same solid.** The end of a beam is the same trunk cut across, which gives rings round a pith just
-  beside the face, and pores; it is darker and duller than the long grain. The ends are the faces across the way the
-  grain runs: the Direction when set, else the object's own axis that it is clearly (1.15 times) longest on, as boards
-  on its largest face run; a cube or a square floor has none. A face thicker than 0.3 m is no end either: on a large box
-  it would show rings across half a metre of one trunk. Boards side by side on an end are fitted as on the sides, so
-  their gaps line up. The fitter marks ends by laying their UVs 64 tiles up, and the per pixel shader draws them, so they
-  need no second material or draw call. A baked texture reads the same there and shows the long grain. **End Grain** on
-  the generator switches it.
+  added, and a piece of wood without ends swings slowly instead. Each board's rings are wider or narrower.
+- **One solid through a thin object** (per pixel). An object no thicker than 0.3 m, a plank, a wall of planks, a floor or
+  a beam, is one piece of the trunk all through: the boards are laid on its broadest face, and every other face cuts
+  through the same boards. So a dark ring that reaches an edge goes on over it, as wide there as the ring is where that
+  face cuts it, and **ends show rings** because they are cuts across the boards, darker and duller, with pores. Each
+  vertex carries its place in the wood (across, deeper in, along) in **UV3**; UV1 stays free for lightmaps and GI. A
+  broader box is no single piece of wood: each of its faces is planked by itself. A long box shows many boards on one
+  face either way. A project that turns on *Optimize Mesh Data* might strip UV3 from built meshes **(unverified)**.
+  Baked textures have no inside: each face shows long grain of its own.
+- **Rings differ from year to year**, in strength, and in width from about half to several times the mean.
 - **Layouts.** *Boards*: floors, panelled walls, doors, crates, with a gap between boards and end joints that are staggered or
   absent. *Solid*: one piece of wood, for beams, legs and frames: the same texture without gaps, where each face gets
   its own random place.
@@ -435,7 +436,9 @@ Wall.JPG*, and end grain close ups).
   differ by degrees. So each brick now varies in brightness and a little in hue, burnt ones are burnt by 35 to 100 %,
   and per pixel adds weather: patches some tens of centimetres across that darken bricks and mortar, scaled by **Wear**.
   It costs one more fetch, which did not show in the timings (1.4 to 1.6 ms a screen, as before within their noise).
-- **Wood:** end grain (above). A first version had strong closed ovals along most boards, since the cut wandered in and out
+- **Wood:** end grain and one solid through a thin object (above). Making the wood solid cost nothing that showed: a
+  screen of it took 2.07 ms against 2.03 before at 2 m, and 2.47 against 2.53 at 8 m, the two interleaved. A Windows build
+  showed a beam as the Editor does. A first version had strong closed ovals along most boards, since the cut wandered in and out
   of the trunk. Compared with a photograph of flat sawn pine (Wikimedia Commons, *Pine plank fence 2019 G1*): many thin
   lines, open arches pointing one way, rings round knots, moderate contrast. The cut now tapers steadily, many boards
   are straight grained, late wood is narrower and fainter, and plank ends show end grain.
@@ -464,7 +467,7 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
   [compressed](#compression) on Direct3D: 10.7 MB for the bricks and 5.3 MB for a wood. Elsewhere they are RGBA8, four
   times that.
 - Bricks and wood [per pixel](#per-pixel).
-- Tests (EditMode, 59): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
+- Tests (EditMode, 60): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.

@@ -33,13 +33,14 @@ Shader "Dynamic Textures/Wood Lit" {
 
             HLSLPROGRAM
             #pragma target 3.5
-            #pragma vertex LitPassVertex
-            #pragma fragment LitPassFragment
+            #pragma vertex DtSolidVertex
+            #pragma fragment DtSolidFragment
 
             #include_with_pragmas "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesLitKeywords.hlsl"
 
             #include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesWood.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
+            #include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesSolidPass.hlsl"
             ENDHLSL
         }
 

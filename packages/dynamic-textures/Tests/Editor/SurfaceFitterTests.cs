@@ -255,42 +255,42 @@ namespace Acurati.DynamicTextures.Tests {
             Assert.AreEqual(4f, Mathf.Abs(tall.Uvs[2].y - tall.Uvs[0].y) * s_boards.TileSize.y, 0.001f);
         }
 
-        [Test]
-        public void TheEndsOfABeamAreMarkedAndItsSidesAreNot() {
+        // A box of wood, scaled, with room for each vertex's place in the wood.
+        static SurfaceFitter.Piece Timber(Vector3 size) {
             Mesh cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-            SurfaceFitter.Piece beam = Piece(cube.vertices, cube.triangles, s_boards,
-                Matrix4x4.Scale(new Vector3(3f, 0.12f, 0.14f)));
-            beam.Grain = Vector3.right;
-            SurfaceFitter.Fit(new[] { beam }, Vector3.zero);
-            for (int v = 0; v < beam.Uvs.Length; v++) {
-                bool end = Mathf.Abs(cube.normals[v].x) > 0.9f;
-                Assert.AreEqual(end, beam.Uvs[v].y > SurfaceFitter.EndTiles / 2, $"vertex {v}");
-                if (end) {
-                    // True size on the end too.
-                    float height = (beam.Uvs[v].y - SurfaceFitter.EndTiles) * s_boards.TileSize.y;
-                    Assert.Less(Mathf.Abs(height), 0.2f);
+            SurfaceFitter.Piece piece = Piece(cube.vertices, cube.triangles, s_boards, Matrix4x4.Scale(size));
+            piece.Solid = new Vector3[cube.vertexCount];
+            SurfaceFitter.Fit(new[] { piece }, Vector3.zero);
+            return piece;
+        }
+
+        [TestCase(0.9f, 0.13f, 0.13f)]
+        [TestCase(1.8f, 1.1f, 0.05f)]
+        [TestCase(0.13f, 0.14f, 3f)]
+        public void AllFacesOfAThinPieceCutThroughTheSameWood(float x, float y, float z) {
+            SurfaceFitter.Piece piece = Timber(new Vector3(x, y, z));
+            for (int a = 0; a < piece.Positions.Length; a++) {
+                for (int b = 0; b < a; b++) {
+                    // Where faces meet, at the same corner, the wood is the same.
+                    if (piece.Positions[a] == piece.Positions[b]) {
+                        Assert.AreEqual(0f, Vector3.Distance(piece.Solid[a], piece.Solid[b]), 0.0001f, $"corner {a} and {b}");
+                    }
                 }
+            }
+            // And in true size: any two corners are as far apart in the wood as in the world, but for fitting's stretch.
+            for (int a = 1; a < piece.Positions.Length; a++) {
+                float metres = Vector3.Scale(piece.Positions[a] - piece.Positions[0], new Vector3(x, y, z)).magnitude;
+                Assert.AreEqual(metres, Vector3.Distance(piece.Solid[a], piece.Solid[0]), metres * 0.2f + 0.001f);
             }
         }
 
         [Test]
-        public void TheEndOfAWallOfBoardsHasTheirGapsWhereTheirSidesDo() {
-            Mesh cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-            SurfaceFitter.Piece panel = Piece(cube.vertices, cube.triangles, s_boards, Matrix4x4.Scale(new Vector3(1.8f, 1.1f, 0.05f)));
-            panel.Grain = Vector3.right;
-            SurfaceFitter.Fit(new[] { panel }, Vector3.zero);
-            float step = s_boards.Step.x, half = s_boards.Gap / 2f;
-            int ends = 0;
-            for (int v = 0; v < panel.Uvs.Length; v++) {
-                if (Mathf.Abs(cube.normals[v].x) < 0.9f) {
-                    continue;
-                }
-                ends++;
-                // The panel's top and bottom are board edges on its ends too.
-                float across = panel.Uvs[v].x * s_boards.TileSize.x;
-                Assert.AreEqual(0f, Mathf.Min(Mathf.Abs(Repeat(across - half, step)), Mathf.Abs(Repeat(across + half, step))), 0.0005f);
+        public void ABroadBoxIsPlankedFaceByFace() {
+            SurfaceFitter.Piece piece = Timber(new Vector3(0.9f, 0.6f, 0.6f));
+            for (int v = 0; v < piece.Positions.Length; v++) {
+                Assert.AreEqual(0f, piece.Solid[v].y, "every face is the surface of its own boards");
+                Assert.AreEqual(piece.Uvs[v].x * s_boards.TileSize.x, piece.Solid[v].x, 0.0001f);
             }
-            Assert.AreEqual(8, ends);
         }
 
         [TestCase(0.13f)]
@@ -304,17 +304,6 @@ namespace Acurati.DynamicTextures.Tests {
             float board = Mathf.Floor(left / step) * step;
             Assert.GreaterOrEqual(left - board, half - 0.0001f);
             Assert.LessOrEqual(right - board, step - half + 0.0001f);
-        }
-
-        [Test]
-        public void ABroadFaceOfALongBoxShowsNoEndGrain() {
-            Mesh cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-            SurfaceFitter.Piece box = Piece(cube.vertices, cube.triangles, s_boards, Matrix4x4.Scale(new Vector3(0.9f, 0.6f, 0.6f)));
-            box.Grain = Vector3.right;
-            SurfaceFitter.Fit(new[] { box }, Vector3.zero);
-            foreach (Vector2 uv in box.Uvs) {
-                Assert.Less(uv.y, SurfaceFitter.EndTiles / 2);
-            }
         }
 
         [Test]

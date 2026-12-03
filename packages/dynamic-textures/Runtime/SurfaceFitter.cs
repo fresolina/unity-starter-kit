@@ -13,9 +13,9 @@ namespace Acurati.DynamicTextures {
         const float Weld = 0.001f;
         const float Near = 0.003f;
         const float SamePlane = 0.999f;
-        // A face across the grain is the end of a plank or a beam only when it is no thicker than this: a broader one,
-        // as on a large box, is no single piece of wood cut across, and shows the long grain.
-        const float ThickestEnd = 0.3f;
+        // An object is one solid through its thickness, a plank, a wall of planks or a beam, only when no thicker than
+        // this: a broader box is no single piece of wood, and each of its faces is planked by itself.
+        const float ThickestSolid = 0.3f;
         // A face is a floor or a ceiling when its normal is this close to straight up or down.
         const float Flat = 0.99f;
         // A wall's end this far or less behind another wall that stands out from it is hidden in that wall.
@@ -23,9 +23,6 @@ namespace Acurati.DynamicTextures {
         // An opening's edge this far from a joint is worth telling about.
         const float Missed = 0.008f;
 
-        /// <summary>How many tiles up the UVs of an end face lie: whole tiles, so a baked texture reads the same there.
-        /// DT_END_TILES in DynamicTexturesWood.hlsl is half of it.</summary>
-        public const int EndTiles = 64;
 
         /// <summary>One submesh's triangles and the pattern to lay on them; no pattern leaves them as they are.</summary>
         public struct Part {
@@ -41,8 +38,11 @@ namespace Acurati.DynamicTextures {
             public IReadOnlyList<Part> Parts;
             /// <summary>Object space to metres, up being +Y.</summary>
             public Matrix4x4 ToMetres;
-            /// <summary>The way the grain runs through the object, a unit vector in those metres, or zero when it has none.</summary>
-            public Vector3 Grain;
+            /// <summary>
+            /// For patterns that are <see cref="SurfacePattern.Solid"/>, each vertex's place in the material, in metres: across
+            /// the boards, deeper into them, and along them. Null when no pattern of the piece is solid.
+            /// </summary>
+            public Vector3[] Solid;
             public Vector2[] Uvs;
             public Vector4[] Tangents;
         }
@@ -79,8 +79,7 @@ namespace Acurati.DynamicTextures {
             public Vector3 Normal;
             public readonly List<int> Corners = new List<int>();
             public bool SharesVertices;
-            // Across the object's length, on a pattern that has an end to show.
-            public bool IsEnd;
+            public Run Run;
         }
 
         // Faces of one plane and group that touch: one wall or floor.
@@ -103,6 +102,9 @@ namespace Acurati.DynamicTextures {
             public bool Whole;
             public int Phase;
             public bool Done;
+            // How the pattern was laid: where it is at the origin across and up, and its stretch.
+            public Axis U, V;
+            public Vector2 Origin;
 
             public float Alternation => Pattern.Alternates ? Pattern.Step.x : 0f;
         }
@@ -123,9 +125,7 @@ namespace Acurati.DynamicTextures {
                         FindFaces(p, points[p], part, Handedness(piece), own);
                     }
                 }
-                foreach (Face face in own) {
-                    face.IsEnd = face.Pattern.EndGrain && Mathf.Abs(Vector3.Dot(face.Normal, piece.Grain)) > 0.95f;
-                }
+
                 report.Unfitted += LeaveShared(own);
                 faces.AddRange(own);
             }
@@ -145,13 +145,7 @@ namespace Acurati.DynamicTextures {
                 Run run = runs[r];
                 Axis u, v;
                 Vector2 origin;
-                if (run.Faces[0].IsEnd) {
-                    // The ends of boards side by side, or of one piece of wood: fitted across as their sides are.
-                    SurfacePattern pattern = run.Pattern;
-                    u = Across(pattern, run.Max.x - run.Min.x, Random((uint)r * 2u));
-                    v = new Axis { Start = EndTiles * pattern.TileSize.y, Stretch = 1f };
-                    origin = run.Min;
-                } else if (run.IsWall) {
+                if (run.IsWall) {
                     (float bottom, float stretch) = courses[run.Group];
                     u = Along(run, Random((uint)r * 2u));
                     v = new Axis { Start = run.Pattern.Gap / 2f, Stretch = stretch };
@@ -165,12 +159,55 @@ namespace Acurati.DynamicTextures {
                         pattern.TileSize.y, Random((uint)r * 2u + 1u));
                     origin = run.Min;
                 }
-                Write(run, u, v, origin, pieces, points);
+                (run.U, run.V, run.Origin) = (u, v, origin);                Write(run, u, v, origin, pieces, points);
             }
+            MakeSolid(faces, pieces, points);
             return report;
         }
 
         static float Handedness(Piece piece) => piece.ToMetres.determinant < 0f ? -1f : 1f;
+
+        // A thin object of a solid material is one piece of it: the boards are laid on its broadest face, and every other
+        // face of the object cuts through those same boards, so that what reaches an edge goes on round it.
+        static void MakeSolid(List<Face> faces, IReadOnlyList<Piece> pieces, Vector3[][] points) {
+            var broadest = new Dictionary<(int piece, int group), (Face face, float area)>();
+            foreach (Face face in faces) {
+                if (!face.Pattern.Solid || pieces[face.Piece].Solid == null) {
+                    continue;
+                }
+                Vector3[] at = points[face.Piece];
+                float area = 0f;
+                for (int c = 0; c < face.Corners.Count; c += 3) {
+                    Vector3 a = at[face.Corners[c]];
+                    area += Vector3.Cross(at[face.Corners[c + 1]] - a, at[face.Corners[c + 2]] - a).magnitude;
+                }
+                var key = (face.Piece, face.Group);
+                if (!broadest.TryGetValue(key, out (Face face, float area) best) || area > best.area * 1.001f) {
+                    broadest[key] = (face, area);
+                }
+            }
+            foreach (Face face in faces) {
+                if (!broadest.TryGetValue((face.Piece, face.Group), out (Face face, float area) best)) {
+                    continue;
+                }
+                Vector3[] at = points[face.Piece];
+                Vector3 normal = best.face.Normal;
+                float front = Vector3.Dot(at[best.face.Corners[0]], normal), back = front;
+                foreach (Vector3 point in at) {
+                    back = Mathf.Min(back, Vector3.Dot(point, normal));
+                }
+                if (front - back > ThickestSolid) {
+                    continue;
+                }
+                Run run = best.face.Run;
+                foreach (int vertex in face.Corners) {
+                    float x = Vector3.Dot(at[vertex], run.Across) - run.Origin.x;
+                    float y = Vector3.Dot(at[vertex], run.Up) - run.Origin.y;
+                    pieces[face.Piece].Solid[vertex] = new Vector3(run.U.Start + x / run.U.Stretch,
+                        front - Vector3.Dot(at[vertex], normal), run.V.Start + y / run.V.Stretch);
+                }
+            }
+        }
 
         static void Write(Run run, Axis u, Axis v, Vector2 origin, IReadOnlyList<Piece> pieces, Vector3[][] points) {
             foreach (Face face in run.Faces) {
@@ -180,8 +217,12 @@ namespace Acurati.DynamicTextures {
                 foreach (int vertex in face.Corners) {
                     float x = Vector3.Dot(points[face.Piece][vertex], run.Across) - origin.x;
                     float y = Vector3.Dot(points[face.Piece][vertex], run.Up) - origin.y;
-                    piece.Uvs[vertex] = new Vector2((u.Start + x / u.Stretch) / run.Pattern.TileSize.x,
-                        (v.Start + y / v.Stretch) / run.Pattern.TileSize.y);
+                    var at = new Vector2(u.Start + x / u.Stretch, v.Start + y / v.Stretch);
+                    piece.Uvs[vertex] = new Vector2(at.x / run.Pattern.TileSize.x, at.y / run.Pattern.TileSize.y);
+                    // Until MakeSolid says otherwise, each face lies at the surface of boards of its own.
+                    if (run.Pattern.Solid && piece.Solid != null) {
+                        piece.Solid[vertex] = new Vector3(at.x, 0f, at.y);
+                    }
                     // The shader makes the bitangent as cross(normal, tangent) * w, turned over for a mirrored object.
                     piece.Tangents[vertex] = new Vector4(tangent.x, tangent.y, tangent.z, -handedness);
                 }
@@ -279,7 +320,7 @@ namespace Acurati.DynamicTextures {
                 bounds[f] = (min, max);
                 for (int o = 0; o < f; o++) {
                     Face other = faces[o];
-                    if (other.Group != face.Group || face.IsEnd || other.IsEnd || Vector3.Dot(n, other.Normal) < SamePlane
+                    if (other.Group != face.Group || Vector3.Dot(n, other.Normal) < SamePlane
                         || Mathf.Abs(Vector3.Dot(other.Normal, points[face.Piece][face.Corners[0]]
                             - points[other.Piece][other.Corners[0]])) > Near) {
                         continue;
@@ -302,6 +343,7 @@ namespace Acurati.DynamicTextures {
                     runs.Add(run);
                 }
                 run.Faces.Add(face);
+                face.Run = run;
                 foreach (int vertex in face.Corners) {
                     run.Points.Add(points[face.Piece][vertex]);
                 }
@@ -311,16 +353,7 @@ namespace Acurati.DynamicTextures {
 
         // The run's directions, plane and extent.
         static void Measure(Run run, Vector3 runAxis) {
-            Face first = run.Faces[0];
-            if (first.IsEnd) {
-                // Boards stand side by side along an end's longer side, their thickness along the shorter.
-                run.Across = LongestSide(run);
-                run.Up = Vector3.Cross(run.Across, run.Normal).normalized;
-                first.IsEnd = Extent(run.Points, run.Up) <= ThickestEnd;
-            }
-            if (!first.IsEnd) {
-                Directions(run, runAxis);
-            }
+            Directions(run, runAxis);
             run.Depth = Vector3.Dot(run.Points[0], run.Normal);
             run.Min = new Vector2(float.MaxValue, float.MaxValue);
             run.Max = -run.Min;
