@@ -26,6 +26,19 @@ float3 DtHash(int2 cell, uint salt) {
     return (h >> 8) * (1.0 / 16777216.0);
 }
 
+// One value 0 to 1 for a cell and a salt: a third of the work of DtHash.
+float DtHash1(int2 cell, uint salt) {
+    uint x = (uint)(cell.x + 0x10000) * 1597334677u ^ (uint)(cell.y + 0x10000) * 3812015801u;
+    x = (x ^ (salt + (uint)_Seed * 7919u)) * 747796405u + 2891336453u;
+    x = ((x >> ((x >> 28) + 4)) ^ x) * 277803737u;
+    return (((x >> 22) ^ x) >> 8) * (1.0 / 16777216.0);
+}
+
+// More values 0 to 1 from one that was not used otherwise.
+float3 DtSpread(float value) {
+    return frac(value * float3(1.0, 17.0, 263.0));
+}
+
 int2 DtWrap(int2 cell, int2 count) {
     return ((cell % count) + count) % count;
 }

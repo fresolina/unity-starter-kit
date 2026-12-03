@@ -21,7 +21,8 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
     float x = m.x / cell.x + _Cells.z * ((int)row & 1);
     // Not wrapped to the tile, as the baked texture has to be: no two stretches of a wall are alike.
     int2 id = int2((int)floor(x), (int)row);
-    float3 h = DtHash(id, 1), h2 = DtHash(id, 2), h3 = DtHash(id, 3);
+    float3 h = DtHash(id, 1), h3 = DtHash(id, 3);
+    float3 h2 = DtSpread(h.z);
     float2 local = (float2(frac(x), m.y / cell.y - row) - 0.5) * cell - (h2.xy - 0.5) * float2(0.003, 0.002) * wear;
 
     // The mortar's grain runs on through the joints; each brick reads its own place, so no two look alike.
@@ -33,16 +34,20 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
     float radius = 0.002 + 0.004 * wear;
     float2 q = abs(local) - (_Brick.xy * 0.5 - h2.z * 0.0015 * wear) + radius;
     float2 outside = max(q, 0.0);
-    float d = length(outside) + min(max(q.x, q.y), 0.0) - radius;
-    float2 away = any(q > 0.0) ? outside / max(length(outside), 1e-6) : (q.x > q.y ? float2(1, 0) : float2(0, 1));
+    float corner = length(outside);
+    float d = corner + min(max(q.x, q.y), 0.0) - radius;
+    float2 away = corner > 0.0 ? outside / corner : (q.x > q.y ? float2(1, 0) : float2(0, 1));
     away *= sign(local);
     // From the coarse noise, with only a little of the fine: that one alone broke edges into loose crumbs.
     d += (clay.b - 0.5) * 0.006 * wear + saturate((clay.b - 0.66) * 4.0) * 0.007 * wear + (clay.a - 0.5) * 0.0012 * wear;
 
     float width = max(dot(abs(away), footprint), 1e-6);
-    float covered = DtCovered(m.x / cell.x + _Cells.z * ((int)row & 1), _Brick.x / cell.x, footprint.x / cell.x)
-        * DtCovered(m.y / cell.y, _Brick.y / cell.y, footprint.y / cell.y);
-    float face = lerp(saturate(0.5 - d / width), covered, far);
+    float face = saturate(0.5 - d / width);
+    [branch] if (far > 0.0) {
+        float covered = DtCovered(x, _Brick.x / cell.x, footprint.x / cell.x)
+            * DtCovered(m.y / cell.y, _Brick.y / cell.y, footprint.y / cell.y);
+        face = lerp(face, covered, far);
+    }
 
     float3 brick = lerp(_DarkBrick.rgb, _LightBrick.rgb, h3.x);
     if (h3.y < _Wear.y) {

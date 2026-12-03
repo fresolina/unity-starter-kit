@@ -20,7 +20,6 @@ namespace Acurati.DynamicTextures {
         // DT_DETAIL_METRES in the per pixel shaders.
         const float DetailMetres = 0.4f;
         const int DetailTexels = 1024;
-        const long DetailBytes = (long)DetailTexels * DetailTexels * 4 * 4 / 3;
 
         class TextureSet {
             public string Key;
@@ -35,6 +34,7 @@ namespace Acurati.DynamicTextures {
         static readonly Dictionary<string, TextureSet> s_sets = new Dictionary<string, TextureSet>();
         static readonly Dictionary<Material, TextureSet> s_materials = new Dictionary<Material, TextureSet>();
         static Texture s_detail;
+        static long s_detailBytes;
         static long s_clock;
         static int s_generated;
 
@@ -151,8 +151,10 @@ namespace Acurati.DynamicTextures {
                 Execute(commands);
             }
             Destroy(material);
-            s_detail = Keep(target, "Surface Detail");
-            Bytes += DetailBytes;
+            bool compress = Compression && TextureCompressor.Supported;
+            s_detail = compress ? Compressed(target, TextureCompressor.Bc7Pass, "Surface Detail") : Keep(target, "Surface Detail");
+            s_detailBytes = (long)DetailTexels * DetailTexels * (compress ? 1 : 4) * 4 / 3;
+            Bytes += s_detailBytes;
             return s_detail;
         }
 
@@ -181,7 +183,7 @@ namespace Acurati.DynamicTextures {
             if (s_detail != null) {
                 Destroy(s_detail);
                 s_detail = null;
-                Bytes -= DetailBytes;
+                Bytes -= s_detailBytes;
             }
         }
 

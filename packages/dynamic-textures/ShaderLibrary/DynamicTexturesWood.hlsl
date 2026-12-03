@@ -13,7 +13,7 @@ float DtNoise1(float x, int lane, uint salt) {
     int i = (int)floor(x);
     float f = x - i;
     f = f * f * (3.0 - 2.0 * f);
-    return lerp(DtHash(int2(lane, i), salt).x, DtHash(int2(lane, i + 1), salt).x, f) * 2.0 - 1.0;
+    return lerp(DtHash1(int2(lane, i), salt), DtHash1(int2(lane, i + 1), salt), f) * 2.0 - 1.0;
 }
 
 void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
@@ -25,11 +25,12 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
 
     float x = m.x / width;
     int column = (int)floor(x);
-    float along = m.y / boardLength + (joints ? DtHash(int2(column, 0), 5).x : 0.0);
+    float along = m.y / boardLength + (joints ? DtHash1(int2(column, 0), 5) : 0.0);
     int piece = (int)floor(along);
     // Without end joints a column is one long board; its knots are still placed a length at a time.
     int2 id = int2(column, joints ? piece : 0);
-    float3 h = DtHash(id, 6), h2 = DtHash(id, 7);
+    float3 h = DtHash(id, 6);
+    float3 h2 = DtSpread(h.z);
     float2 local = float2((frac(x) - 0.5) * width, (frac(along) - 0.5) * boardLength);
 
     // The detail's noise drawn out along the grain: fibres, and wider changes of tone.
@@ -75,9 +76,13 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
         float2 d = abs(float2(local.x, joints ? local.y : 0.0)) - halfSize;
         float2 sharp = saturate(0.5 - d / footprint);
         float far = saturate(footprint.x / (4.0 * gap) - 0.5);
-        float covered = DtCovered(x, 1.0 - gap / width, footprint.x / width)
-            * (joints ? DtCovered(along, 1.0 - gap / boardLength, footprint.y / boardLength) : 1.0);
-        open = 1.0 - lerp(sharp.x * sharp.y, covered, far);
+        float shown = sharp.x * sharp.y;
+        [branch] if (far > 0.0) {
+            float covered = DtCovered(x, 1.0 - gap / width, footprint.x / width)
+                * (joints ? DtCovered(along, 1.0 - gap / boardLength, footprint.y / boardLength) : 1.0);
+            shown = lerp(shown, covered, far);
+        }
+        open = 1.0 - shown;
         // The boards' rounded edges, as slopes down into the gap.
         edge = saturate(1.0 + d / 0.002) * (d < 0.0) * (1.0 - far) * sign(local);
         edge.y *= joints;

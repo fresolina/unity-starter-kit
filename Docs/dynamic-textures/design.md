@@ -432,7 +432,7 @@ can instead be worked out in every pixel, much as a vector drawing is:
 - **The layout is computed:** which brick a point is in, its distance to the brick's edge, the brick's colour and tilt.
   Joints, edges and bevels are sharp at any distance.
 - **The grain is read** from one small detail texture that all types share: 1024 x 1024 over 0.4 m (2,560 texels per
-  metre), 5.6 MB uncompressed, holding the slope of a rough surface and two noises. Each brick reads its own place of it.
+  metre), 1.4 MB compressed to BC7 (5.6 MB where it is not), holding the slope of a rough surface and two noises. Each brick reads its own place of it.
 - **Far away the shapes fade by hand,** which mipmaps would otherwise do: a pixel wider than a joint shows the share of
   itself that bricks cover, and one wider than a brick the bricks' mean colour.
 - **Nothing repeats:** every place on a wall has a brick of its own, where a baked texture comes round every 1.8 m.
@@ -482,6 +482,21 @@ knots were made cheaper:
 
 Wood costs about twice what its baked textures do, a screen: it is computing the rings, knots and wanderings, where
 bricks compute a rectangle.
+
+### Optimization pass
+
+2026-12-03, the same method, old and new shaders as cases of the same runs, a wall 2.1 m and 10.3 m wide filling the
+screen. In ms a screen:
+
+| Change | Bricks | Wood | Kept |
+| --- | --- | --- | --- |
+| Fewer and cheaper hashes (a value spread into three; a one-value hash for noise along a line), the far-away coverage only where far | none (within 0.1) | 2.05 to 1.81 close, none far | yes |
+| The detail texture compressed to BC7 | 0.2 close, none far | 0.1 to 0.2 | yes: also a quarter of the memory; pixels differ by 1.4 / 255 on bricks, 0.2 on wood |
+| Specular highlights and environment reflections off | 0.3 to 0.4 | 0.25 to 0.35 | **no**: it changes the look (3.5 / 255 head on, more at a low angle) |
+| Anisotropy 2 instead of 8 on the detail | nothing, head on | nothing, head on | no: head on says nothing about it |
+
+The hashes changed which tone each board has. Not tried: half precision, which a PC does not show, and anything on
+Quest.
 
 ## What it costs
 
