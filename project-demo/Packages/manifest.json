@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "com.acurati.dynamic-sky": "file:../../packages/dynamic-sky",
+    "com.acurati.dynamic-textures": "file:../../packages/dynamic-textures",
     "com.acurati.precomputed-radiosity": "file:../../packages/precomputed-radiosity",
     "com.acurati.simple-gi": "file:../../packages/simple-gi",
     "com.acurati.starter-kit": "file:../../packages/starter-kit",
@@ -57,6 +58,7 @@
   },
   "testables": [
     "com.acurati.dynamic-sky",
+    "com.acurati.dynamic-textures",
     "com.acurati.precomputed-radiosity",
     "com.acurati.simple-gi",
     "com.acurati.starter-kit",

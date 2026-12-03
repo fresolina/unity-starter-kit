@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 79b5d32a7847c0b4987440d03e59de60, type: 3}
+  m_Name: Pine Floor
+  m_EditorClassIdentifier: Acurati.DynamicTextures::Acurati.DynamicTextures.SurfaceType
+  _generator:
+    rid: 1903640638065475685
+  references:
+    version: 2
+    RefIds:
+    - rid: 1903640638065475685
+      type: {class: WoodGenerator, ns: Acurati.DynamicTextures, asm: Acurati.DynamicTextures}
+      data:
+        Seed: 1
+        Layout: 0
+        BoardWidth: 0.14
+        BoardLength: 2.24
+        EndJoints: 0
+        Gap: 0.002
+        RingWidth: 0.0045
+        EarlyWood: {r: 0.76, g: 0.61, b: 0.44, a: 1}
+        LateWood: {r: 0.56, g: 0.4, b: 0.26, a: 1}
+        Knot: {r: 0.35, g: 0.23, b: 0.15, a: 1}
+        Knots: 0.5
+        Finish: 1
+        Paint: {r: 0.85, g: 0.85, b: 0.82, a: 1}

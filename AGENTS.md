@@ -1,6 +1,6 @@
 # Agent instructions (unity-starter-kit)
 
-This repo holds five **Unity Package Manager (UPM) packages** in `packages/` and one demo project,
+This repo holds six **Unity Package Manager (UPM) packages** in `packages/` and one demo project,
 `project-demo`, that consumes them all. Open `project-demo` in Unity to run the demo. The packages are
 meant to be imported one by one via Package Manager.
 
@@ -11,6 +11,7 @@ meant to be imported one by one via Package Manager.
 | `com.acurati.precomputed-radiosity` | `packages/precomputed-radiosity` | `Acurati.Radiosity` |
 | `com.acurati.traced-surface-gi` | `packages/traced-surface-gi` | `Acurati.TracedGi` |
 | `com.acurati.dynamic-sky` | `packages/dynamic-sky` | `Acurati.DynamicSky` |
+| `com.acurati.dynamic-textures` | `packages/dynamic-textures` | `Acurati.DynamicTextures` |
 
 **No package refers to another.** Keep it that way: the GI packages and the sky meet in
 `RenderSettings.ambientProbe` and in ordinary lights, and code that combines packages belongs in the demo.

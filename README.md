@@ -10,6 +10,7 @@ them all on desktop, VR and the web.
 | [`com.acurati.precomputed-radiosity`](packages/precomputed-radiosity/README.md) | Global illumination for static interiors with dynamic lights, from a bake of how surfaces see each other |
 | [`com.acurati.traced-surface-gi`](packages/traced-surface-gi/README.md) | Global illumination for static scenes with dynamic lights, traced against the triangles at runtime |
 | [`com.acurati.dynamic-sky`](packages/dynamic-sky/README.md) | A day and night sky with clouds, sun, moon and stars that lights the scene |
+| [`com.acurati.dynamic-textures`](packages/dynamic-textures/README.md) | Brick, wood and tile surfaces generated for objects, with UVs laid out by themselves |
 
 No package needs another. The three GI packages are alternatives: use one at a time.
 
@@ -22,7 +23,7 @@ No package needs another. The three GI packages are alternatives: use one at a t
   as a native plugin. See [server/README.md](server/README.md).
 - `scripts/` — developer setup and measuring scripts.
 - `Docs/` — the [implementation plan](Docs/PLAN.md), the starter kit's [level designer guide](Docs/GUIDE.md)
-  and [scripting guide](Docs/SCRIPTING.md), and a design document for each GI package and the sky.
+  and [scripting guide](Docs/SCRIPTING.md), and a design document for each GI package, the sky and the dynamic textures.
 
 ## Verified
 

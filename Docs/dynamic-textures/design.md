@@ -1,0 +1,700 @@
+# Dynamic Textures: design
+
+Status: milestones 1 and 2 of the [plan](#plan) are built in `packages/dynamic-textures/`: bricks and wood, chosen per object, with
+walls fitted together across objects, and baked textures compressed on Direct3D only (part of milestone 3). Bricks and wood can also be drawn [per pixel](#per-pixel),
+which is their default. What exists is under [Current state](#current-state);
+the rest of this document is the design. Items marked **(unverified)** come from documentation, source code or reasoning
+and have not been tested here. 2026-12-03.
+
+## Goal
+
+A level designer gives an object a surface type, such as bricks or wood, and it looks right: the texture is generated,
+at the right scale, and laid out to fit the object. There are no texture files in the project and no UVs to make by hand.
+
+- **Fitted, not just tiled.** A brick wall starts with a brick at its end, not with a slice of one. Courses (the rows of
+  bricks) run level round the corner, and the bricks interlock there. Floorboards run along the room.
+- **Generated once, then read as any other texture.** The generator may be slow and detailed, because it runs once. The
+  game draws with ordinary compressed textures with mipmaps.
+- **The type is a choice.** Bricks and wood are built first, together, so that nothing is made for bricks alone. Adding a
+  third type must not touch the code that fits, caches or applies textures.
+- **PC, Quest 3 and the web (WebGPU)**, with texture size as the quality setting.
+
+A package of its own: `com.acurati.dynamic-textures`, in `packages/dynamic-textures`, assembly and namespace
+`Acurati.DynamicTextures`, depending only on URP. It refers to no other package here.
+
+## Decisions
+
+1. **A baked result is ordinary.** A mesh with UVs, and a material whose `_BaseMap` and `_BumpMap` are textures. So it works
+   with URP Lit and with the three GI packages' copies of it, and no shader or package has to know about this one.
+   Patterns of separate pieces may also be drawn [per pixel](#per-pixel), with a shader of this package's own.
+2. **One repeating texture per type, shared by every object of that type.** The fitting is in the UVs, not in the texture:
+   each wall shifts and slightly stretches the same texture until bricks meet its ends. A texture per wall would cost
+   memory by the square metre; this costs nothing per wall.
+3. **No atlas for repeating textures; one for what does not repeat.** See [Atlas](#atlas).
+4. **Compressed on the GPU after generating.** Uncompressed textures would take four times the memory, and on Quest the
+   memory traffic costs frame time too.
+5. **Everything is in metres.** A brick is 215 mm on any object, whatever the object's scale.
+6. **Deterministic.** The same type and seed give the same texture. Random numbers come from integer hashes, not from
+   `sin`, which differs between GPUs.
+
+## How it is used
+
+1. Add a **Dynamic Surface** component to the object's root (not to the GameObject with the Mesh Renderer, as everywhere
+   in this repository).
+2. Pick a **Type**: an asset, such as *Red Brick* or *Pine Floor*. The package ships a few, and a game makes its own with
+   **Create > Dynamic Textures > Surface Type**.
+
+It covers every Mesh Renderer below it, except those below another Dynamic Surface, and shows the result at once in the
+Scene view. So a house has one on its root set to bricks, and its floor, a child, has its own set to wood.
+
+| Field | What it does |
+| --- | --- |
+| Type | The surface type, for everything below the component. |
+| Exceptions | Optional, a list of material and type: where a renderer had that material, it gets that type instead. An imported house in one piece gets bricks on its *Wall* material and wood on its *Floor* this way. |
+| Direction | Which way courses or boards run. Automatic: courses are level; boards follow the face's longest side. Or along the object's X, Y or Z. |
+| Template | The material to copy, which decides the shader: the package's URP Lit one, or one using a GI package's Lit. |
+
+### Choosing a type
+
+A surface type asset holds one generator and its settings. The generator is picked from a dropdown of every generator
+there is, and the Inspector then shows that generator's fields:
+
+```
+Red Brick (Surface Type)                  Pine Floor (Surface Type)
+  Generator   [ Bricks      v ]             Generator   [ Wood        v ]
+  Seed        1                             Seed        1
+  Bond        Running                       Layout      Boards
+  Brick       215 x 102.5 x 65 mm           Board       140 mm wide, 2.24 m long
+  Joint       10 mm                         End Joints  Staggered
+  Colours     (gradient), Burnt 10 %        Species     Pine (rings, colours, knots)
+  Wear        0.3                           Finish      Oiled
+```
+
+Changing Generator from Bricks to Wood changes every object that uses the asset. The dropdown is a `[SerializeReference]`
+field filled from all subclasses of `SurfaceGenerator`, so a game's own generator appears in it without registration.
+
+### From code
+
+```csharp
+var surface = house.AddComponent<DynamicSurface>();
+surface.Type = pineFloor;       // a SurfaceType asset, or one made in code
+surface.Refresh();              // after changing meshes, scales or children below it
+DynamicTextureCache.TexelsPerFrame = 262144; // spread generating over frames, a placeholder until ready
+await DynamicTextureCache.Ready();         // everything asked for has been generated: a loading screen waits for this
+```
+
+## Parts
+
+```
+SurfaceType (asset) --> SurfaceGenerator (Bricks | Wood | ...)
+     |                        |  describes the pattern      |  draws it
+     v                        v                             v
+DynamicSurface -------> SurfaceFitter                DynamicTextureCache --> TextureCompressor
+(on the root)           (faces, runs, UVs)           (one set per type)      (BC7, ASTC, ...)
+     |                        |                             |
+     +------ the renderer gets a mesh with UVs and a shared material ------+
+```
+
+| Part | Job |
+| --- | --- |
+| `SurfaceType` | Asset: a generator and its settings. |
+| `SurfaceGenerator` | Abstract. What the pattern is (`SurfacePattern`) and how to draw it (a shader and its values). |
+| `DynamicSurface` | Component: which renderers get which type. |
+| `SurfaceFitter` | Meshes and a pattern in, UVs and tangents out. Pure C#, no GPU, tested without a scene. |
+| `DynamicTextureCache` | Generates each texture set once, keeps it while used, and hands out the shared materials. |
+| `TextureCompressor` | Turns a generated texture into a compressed one. |
+
+### What a generator provides
+
+This is the line between "a type" and the rest, and the reason to build two types at once. The fitter must never ask "is
+this bricks?"; it reads the pattern.
+
+```csharp
+[Serializable]
+public abstract class SurfaceGenerator {
+    public int Seed;
+    /// <summary>Raise when the shader or the maths changes the result, so cached textures are made again.</summary>
+    public abstract int Version { get; }
+    /// <summary>The layout the fitter lays on meshes.</summary>
+    public abstract SurfacePattern Pattern { get; }
+    /// <summary>The generating shader in Resources: pass 0 draws the height, pass 1 colour and normal.</summary>
+    public abstract string ShaderResource { get; }
+    /// <summary>The shader's own values.</summary>
+    public abstract void SetProperties(Material material);
+}
+
+public struct SurfacePattern {
+    public Vector2 TileSize;      // metres covered by the texture before it repeats
+    public Vector2Int TileTexels; // at full quality; a lower quality halves it
+    public Vector2 Step;          // metres: where the pattern may start or end, across and up; 0 anywhere
+    public float Gap;             // metres: the joint between two pieces, centred on a step
+    public Vector2 Period;        // metres a random offset may move without changing the phase: a brick, two courses
+    public Vector2 MaxStretch;    // how much a piece may be stretched to fit, per axis, e.g. 0.04
+    public CutRule CutAcross;     // when it does not fit: Centre, AtEnd, Free
+    public CutRule CutUp;
+    public PatternUp Up;          // Level (courses), AlongLongest (boards, beams)
+    public bool Alternates;       // every other row is shifted by one step: bricks interlock at corners
+    public bool Solid;            // the material goes through a thin object: its vertices get their place in it
+}
+```
+
+The cache's key is the generator's class, `Version` and its serialized fields (`JsonUtility`), so a new setting cannot be
+forgotten in it.
+
+How the two types, and later ones, fill it in:
+
+| Type | Step | Gap | Alternates | Cut | Up |
+| --- | --- | --- | --- | --- | --- |
+| **Bricks**, running bond | half a brick (112.5 mm) x a course (75 mm) | 10 mm | yes | centred, equal at both ends | level |
+| **Wood**, boards | a board's width across; none along | 2 mm | no | centred across; cut at the end along | along the longest side |
+| **Wood**, solid (a beam, a table leg) | none | none | no | free: starts at a random board's edge | along the longest side |
+| **Ceramic tiles** | a tile x a tile, or half a tile across | the grout, 3 mm | when offset | centred | level |
+| Plaster, concrete (later) | none | none | no | free | level |
+
+## The two types
+
+Both work the same way. The generator first draws a **height map**, in metres, with an id and a random value per piece.
+A second pass, shared by all types, turns the height into normals and occlusion; the colour and smoothness come from the
+height, the ids and more noise. Colour, dents and shadowed joints therefore always agree, as they do in a real surface.
+All noise repeats with the tile, so the texture has no seam.
+
+### Bricks
+
+- **Size.** The default is a common brick, 215 x 102.5 x 65 mm with 10 mm joints. Brick plus joint is 225 x 75 mm, and half
+  a brick plus its joint is exactly a brick's short side plus its joint (112.5 mm). That is why bricks interlock at a
+  corner, and the fitter depends on it. For other sizes, the Inspector warns when length + joint is not 2 x (width + joint).
+- **Tile.** 8 bricks x 24 courses is 1.8 x 1.8 m: 2048 x 2048 texels on PC (1,138 per metre, 0.9 mm each) and
+  1024 x 1024 on Quest (569 per metre).
+- **Layout.** Running bond first (every course shifted half a brick), and stack bond, which needs nothing more. English and
+  Flemish bond need different pieces at corners, and come later.
+- **Height.** Per brick: a rounded box, a little smaller, turned, tilted and pushed in or out at random; chipped edges;
+  fine grain and pits. Between them mortar, set back by an adjustable depth, with sand in it.
+- **Colour.** Per brick, from a gradient by its random value, with a share of burnt, darker ones; uneven within the
+  brick; the mortar its own colour. Dirt gathers in the joints.
+
+### Wood
+
+- **Cut from a trunk.** The grain is not drawn as lines. A trunk is a solid: growth rings round a pith, with knots where
+  branches pushed the rings aside. A board is a flat cut through it (`DtSawnCut`). About 45 % are cut from the trunk's
+  side and show nearly straight lines; the others near its middle. A trunk narrows, so along a board the cut comes
+  steadily closer to the pith or further from it, which draws arches that all open one way. Only a slight wander is
+  added, and a piece of wood without ends swings slowly instead. Each board's rings are wider or narrower.
+- **One solid through a thin object** (per pixel). An object no thicker than 0.3 m, a plank, a wall of planks, a floor or
+  a beam, is one piece of the trunk all through: the boards are laid on its broadest face, and every other face cuts
+  through the same boards. So a dark ring that reaches an edge goes on over it, as wide there as the ring is where that
+  face cuts it, and **ends show rings** because they are cuts across the boards, darker and duller, with pores. Each
+  vertex carries its place in the wood (across, deeper in, along) in **UV3**; UV1 stays free for lightmaps and GI. A
+  broader box is no single piece of wood: each of its faces is planked by itself. A long box shows many boards on one
+  face either way. A project that turns on *Optimize Mesh Data* might strip UV3 from built meshes **(unverified)**.
+  Baked textures have no inside: each face shows long grain of its own.
+- **Rings differ from year to year**, in strength, and in width from about half to several times the mean.
+- **Layouts.** *Boards*: floors, panelled walls, doors, crates, with a gap between boards and end joints that are staggered or
+  absent. *Solid*: one piece of wood, for beams, legs and frames: the same texture without gaps, where each face gets
+  its own random place.
+- **Tile.** 8 boards of 140 mm x 2 of 2.24 m is 1.12 x 4.48 m: 1024 x 2048 texels on PC (914 per metre across the grain, 457
+  along it, where wood changes slowly), 512 x 1024 on Quest.
+- **Height.** Rounded board edges, the harder late wood of each ring standing up slightly, pores and fibres along the
+  grain, boards a little uneven.
+- **Colour and finish.** Early and late wood, knots, and a shift per board, from the species. Finish sets the smoothness and
+  darkening: raw, oiled, varnished, painted (the paint covers the colour and leaves the height).
+
+### Ceramic tiles
+
+The third type (`TileGenerator`), added without touching the fitter, the cache or the component.
+
+- **Layout:** a grid, or every other row shifted half a tile, which interlocks at corners as bricks do. Tiles are centred
+  on a wall both ways, with equal cuts where they cannot be stretched by 4 %.
+- **Look:** a shade per tile between two colours, **Gloss** from unglazed clay to glaze, **Unevenness** (tilted tiles,
+  chipped edges), **Speckle** for clay and stone, and the grout's own colour and width.
+- **Per pixel and baked**, as the others.
+- **Ready types:** *White Wall Tiles*, *Blue Subway Tiles*, *Terracotta Floor Tiles*, *Dark Stone Tiles*, *Pale Stone
+  Tiles*.
+- **Measured** 2026-12-03, as under [Per pixel](#per-pixel), one run, a screen of white tiles: URP Lit without textures
+  0.76 ms, per pixel 1.17, baked compressed 1.40, baked uncompressed 3.29.
+
+### More types
+Each of these is a generator and nothing else. Stone blocks, roof tiles, plaster, concrete, and metal sheet fit
+the pattern above. Rock, bark and anything else on rounded shapes need [Baked surfaces](#baked-surfaces) as well.
+Faces, characters, signs and labels are not surfaces of a material: they stay ordinary textures.
+
+## Fitting: UVs without anyone making them
+
+The fitter runs per Dynamic Surface, on the CPU, in metres (the renderer's scale applied).
+
+1. **Faces.** Triangles of a mesh that touch and lie in one plane make a face. A cube has six.
+2. **Runs.** Faces of one type in one plane that touch, across objects, make a run: a wall built of four boxes round a
+   window is one run, so its pattern continues across the seams. (Touching is judged by the faces' bounding rectangles
+   in the plane.)
+3. **Directions.** Each run gets an "up" from the pattern: level courses for bricks, the longest side for boards. Floors
+   and ceilings have no level, and use their longest side, or Direction.
+4. **Walls** are upright runs with level courses. Where a wall's end lies up to 0.6 m behind another wall that stands
+   out from it and faces the rest of it, the visible wall ends there: boxes run into each other at inner corners. A
+   wall's right end that meets another's left end is a corner, inner or outer by which side the other comes out.
+5. **Fit** each wall along its visible length, and every other run along both axes (below).
+6. **Write** UV0 and the tangents.
+
+### A wall that starts and ends with a brick
+
+Say a run is `L` long, the step (half a brick) is `h` and the joint is `g`. A wall with a free end or an outer corner at
+both ends has one joint less than it has bricks; one between two inner corners has one joint more:
+
+```
+L = N x h + (a + b) x g / 2        a, b: -1 at a free end or outer corner, +1 at an inner corner
+```
+
+These are the bricklayer's own three cases (brick only, brick plus one joint, brick plus two joints). The fitter takes the
+nearest whole `N` and stretches the pattern to make it exact, with the texture placed so that the wall's edge falls at the
+brick's edge, not in the middle of the joint.
+
+*Example:* a 4.00 m wall with two outer corners. (4.00 + 0.01) / 0.1125 = 35.6, so N = 36, which is 4.04 m of bricks: each
+is drawn 1 % shorter. Nobody sees that.
+
+- **The stretch is at most half a step over the length**, 56 mm, so with a limit of 4 % every wall longer than 1.4 m fits by
+  stretching alone.
+- **Shorter walls** may not fit. They keep true size and get a cut brick of the same size at both ends, as a bricklayer or a
+  tiler does it, never one sliver.
+- **Upwards:** courses start at the foot of the lowest wall of that type below the component and are shared by all of it,
+  so they meet at every corner. They are stretched to end with a whole course at the top where all those walls reach the
+  same height and the limit allows it, else the top course is cut.
+
+### Corners
+
+In running bond the brick that ends a course on one wall shows its short side on the next. So where wall A's even courses
+end with a whole brick, wall B's even courses start with a half, and the other way round:
+
+```
+phase(B) = (phase(A) + N(A) + 1) mod 2     phase: 0 = the even courses start with a whole brick, 1 = with a half
+```
+
+The fitter walks from wall to wall round the building. Round a closed building with `k` corners this only comes out right
+when the sum of all `N` plus `k` is even. When it is odd, it gives one wall one step more or less: the one where that
+stretches least. A plain rectangular house always comes out right, as opposite walls are equal.
+
+The two visible sides of a corner brick come from different places in the texture, so they differ a little in colour.
+Accepted: a texture per corner is what it would cost.
+
+### Boards
+
+- **One piece:** a face narrower than a board shows the middle of one, and one up to 1.5 boards wide shows one, widened:
+  a post is not two slivers with a joint between them.
+- **Across:** a whole number of boards, stretched within 5 %, else the first and last are cut equally. *Example:* a 5 m wide room
+  takes 36 boards, each 0.8 % narrower.
+- **Along:** nothing is fitted. Boards start at the wall and the last is cut, as in a real floor.
+- **Doors, crates, table tops** use End Joints: None, so that no board ends in the middle of them.
+
+### Openings
+
+Windows and doors do not move the pattern: their edges cut bricks wherever they stand. Two aids:
+
+- Built: the component's gizmo draws each wall's courses and steps, with a red dot where an edge inside a wall cuts
+  through a brick, and the Inspector lists them by how much ("Front Left: 40 mm"), so a designer can move the window to
+  a joint, as an architect would. Edges within 0.3 m of a wall's end are not listed.
+- Later: cutting the mesh at the openings' edges and fitting each piece between them separately.
+
+### Repetition
+
+The texture repeats every 1.8 m. Two things hide it without a shader of our own:
+
+- Each run starts at a random whole brick of the texture that has the right phase, so walls are not copies of each
+  other. This is free.
+- On PC, the template uses URP Lit's detail map (`_DETAIL_MULX2`) with a soft, neutral noise at a much lower frequency, so
+  large walls are unevenly light and dark. It is one generated texture shared by all types. It costs three
+  more fetches (URP also reads the detail mask and the detail normal) and is off on Quest.
+
+### Meshes
+
+- **The renderer gets a copy of its mesh with new UV0 and tangents.** Each renderer has its own, since the fit depends on
+  where it stands. Positions, normals, UV1 and the vertex order stay as they were, and so does the mesh's name.
+- **Not `additionalVertexStreams`.** It would avoid the copy, but Traced Surface GI uses that slot for its UV1.
+- **Vertices are not split.** Traced Surface GI drops an object whose vertex count changed after its build. Faces of hard-edged
+  models already have their own vertices. Where two faces share vertices (a rounded model), the face cannot be
+  fitted: the Inspector says so, and the object needs [Baked surfaces](#baked-surfaces).
+- **Not Batching Static.** Static batching merges meshes before any scene processing runs, in Play mode and in builds,
+  whatever the callback's order (tried both ways). Fitting the merged mesh drew the house four times too large, so a
+  batched renderer is left alone with a warning, and the Inspector offers to turn Batching Static off. The SRP Batcher
+  draws the objects cheaply anyway.
+- **When:**
+  - *Editing:* live, on the open scene. While the scene or a prefab is saved, and while Play mode starts or stops, the
+    originals are put back. The component also stores what it changed, so that a duplicate of the object can put the
+    originals back, and a prefab made from a surfaced object is repaired when it is imported. A saved scene with an
+    instance of a surfaced prefab has no overrides for it.
+  - *Player and Play mode:* a scene's own objects are fitted as Unity processes the scene for the build or for Play
+    mode (`OnProcessScene`), and the fitted meshes become the built scene's: no readable meshes and no fitting at load.
+    At load the component only makes the materials. Changing such a surface's type at runtime keeps the fit it was built
+    with.
+  - *At runtime:* for objects created by code or loaded from prefabs, `Refresh` fits them. Their meshes must be readable.
+
+## Generating and caching
+
+### Textures of a set
+
+| Map | Content | PC | Quest, mobile web |
+| --- | --- | --- | --- |
+| `_BaseMap` | colour, sRGB; smoothness in alpha | BC7 | ASTC 4x4 |
+| `_BumpMap` | normal | BC5 | ASTC 4x4 |
+| `_OcclusionMap`, only at the highest quality | occlusion | BC7 | not used |
+
+Two fetches per pixel, as an ordinary normal-mapped material. Smoothness in the colour's alpha is a stock URP Lit option
+(`_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A`). Without an occlusion map, a third of the occlusion is multiplied into the colour,
+which keeps the joints dark. A normal map is stored differently per platform; the pass that writes it tests the same shader
+defines as URP's `UnpackNormalScale`, which reads it. **(unverified)** on Quest.
+
+### Steps
+
+1. Height and ids, into a half-float target.
+2. Colour with smoothness, and normal with occlusion, into two targets in one pass.
+3. Mipmaps, made by our own passes (`TextureMips`): colour is averaged as light; where the normals under a texel disagree,
+   the mean normal comes out short, and the smoothness goes down by as much (Toksvig), or distant bumps would glitter.
+4. Compression of every mip, and copying into the final `Texture2D`.
+5. The targets are released.
+
+All are fragment passes, not compute, as in Dynamic Sky, so they run on every platform.
+
+**Spread over frames:** with `DynamicTextureCache.TexelsPerFrame` set, steps 1 and 2 are drawn a strip of rows at a time,
+the height all before the surface, and mipmaps with compression take one frame more: 33 frames for a 2048 x 2048 set at
+262,144 texels a frame (seen in Play mode). The budget is in texels, not milliseconds, since the GPU's time cannot be
+read back without waiting for it. It is 0, everything at once, unless a game sets it; outside Play mode, spread work is
+finished at once.
+
+**Until a set is ready**, its material shows a 1 x 1 texture of the type's mean colour, worked out from its settings
+(`SurfaceGenerator.MeanColour`), and the template's flat normal map. So bounced light in a GI package, which reads a base
+map's mean, is about right and does not jump.
+
+### Cache
+
+- **Key:** the generator's class and `Version`, its serialized fields (the seed among them), the size and, once there is
+  compression, the format. Two types with
+  the same settings share a set. Materials are keyed by set and template.
+- **Lifetime:** in memory, counted by the Dynamic Surfaces using it. An unused set stays until the cache is over its memory
+  budget, and then the longest unused goes first, so that reloading a scene generates nothing.
+- **Not on disk.** Generating is meant to be fast enough. If Quest's load times say otherwise, the compressed blocks can be written to
+  `Application.persistentDataPath` under the same key: a cache that may be deleted, not content. Built only if measured to be needed.
+- **Statics:** the cache is static and is kept when Play mode starts and stops: it owns GPU objects, which resetting the
+  fields would leak. It clears itself before a script reload.
+- **A lost GPU device** loses textures that only the GPU has written. The cache must notice and generate again.
+  **(unverified)**: how Unity reports it for a `Texture2D`.
+
+### Compression
+
+Unity compresses textures when it imports them, not ones made while the game runs, and Unity's `Texture2D.Compress`
+works on the CPU with older formats. So the compressor (`TextureCompressor`) is our own: it draws each 4 x 4 block as
+one pixel of a 128-bit integer target and copies that into a compressed texture with `CopyTexture`.
+
+**Built for Direct3D 11 and 12** (tested on 12). Colour with smoothness is BC7, using one of its modes (6: one line
+through the block's colours and alpha, found by principal axis and one least-squares refit); normals are BC5. Mipmaps
+stop at the last that is a whole block across. Elsewhere textures stay RGBA8, and the log says so once.
+`DynamicTextureCache.Compression` switches it off.
+
+Measured 2026-12-03 on the dev laptop (AMD Radeon integrated), Editor, Direct3D 12:
+
+| | uncompressed | compressed |
+| --- | --- | --- |
+| Memory, bricks / a wood | 42.7 / 21.3 MB | 10.7 / 5.3 MB |
+| Generating, bricks / a wood, CPU time to a GPU fence, best of 5 | 96 / 32 ms | 90 / 40 ms |
+| A screen of baked bricks, as measured under [Per pixel](#per-pixel), two runs | 2.2 to 2.3 ms | 1.4 to 1.5 ms |
+| Quality against uncompressed, mip 0: bricks colour / normal | | 50.5 / 43.6 dB |
+| the same for wood | | 48.5 / 50.0 dB |
+
+The lowest mip measured was the bricks' colour at 64 x 64, 32.8 dB: there a block holds both brick and mortar, which one
+line cannot follow. The test asks for more than 32 dB. BC7's two-subset modes would raise it.
+
+Per platform:
+
+| | Format | Copy into the texture |
+| --- | --- | --- |
+| Windows | BC7, BC5 | `CopyTexture`: built, works on Direct3D 12 |
+| Quest (Vulkan) | ASTC 4x4 | `CopyTexture`: allowed by Vulkan between formats of equal block size **(unverified in Unity)** |
+| Web (WebGPU) | BC7, or ASTC or ETC2 on phones | WebGPU does not copy between such formats. The blocks must go through the CPU: read back, then `SetPixelData` **(unverified)** |
+| Anything else | RGBA8 | none; at present full size, with a note in the log |
+
+- The CPU path cannot read an `RGBA32_UInt` target: Unity refuses that format for `AsyncGPUReadback` (tested). The blocks
+  have to be in a format it accepts or in a buffer.
+- `Texture2D.Compress` is no way out: it takes about 100 ms of the main thread for one 2048 x 2048 texture without mipmaps.
+- Fast ASTC encoders for the GPU exist outside Unity. Which one to write or adapt, its licence, and what it costs on a Quest is the
+  largest open question here, and milestone 3's first task.
+
+### Atlas
+
+An atlas would put many types in one texture, to have fewer materials. For the repeating textures it is the wrong trade:
+
+- The hardware repeats a whole texture, not a region of one. Inside an atlas, repeating takes a `frac` in the shader, gradients
+  handed to every fetch, and padding for the mipmaps. That means our own copy of each Lit shader, and a slower read.
+- It would save little: URP's SRP Batcher already draws different materials of one shader cheaply.
+
+A **texture array** (equal-sized layers, each repeating by itself) has none of the filtering problems, and is the way to go if one
+mesh must mix types without a draw call for each, such as terrain. It needs a shader that reads arrays, and all types in one
+size and format. Not in the first version; the cache's key and the fitter's UVs would not change.
+
+**Baked surfaces do not repeat, and do go in an atlas.**
+
+### Baked surfaces
+
+For rounded or irregular shapes there is no face to lay a pattern on. Wood and rock are solids, though, so the generator can be
+asked for the material at a point in space: the mesh is drawn into its own unfolded UVs (UV1, the non-overlapping set
+Unity makes on import with Generate Lightmap UVs), and every texel gets the material where it lies on the object. No seams in the
+pattern, and the grain runs through the object: a carved bowl, a log with its rings, a boulder.
+
+- One bake per mesh and type, shared by all copies of the object, several in each 2048 x 2048 atlas page, which is one material.
+- It costs memory by area: 1 m2 at 512 texels per metre is 0.35 MB per map, compressed. For props, not for buildings.
+- A generator opts in with a second shader pass that takes a 3D position. Wood's trunk is one already; bricks have none.
+
+This comes last. It does not change the parts above: it is a second way to produce UVs and a texture set.
+
+## Look
+
+2026-12-03: compared by eye with photographs on Wikimedia Commons (a public domain stretcher bond wall, *A Red Brick
+Wall.JPG*, and end grain close ups).
+
+- **Bricks:** the wall in the photograph has no two classes of brick: every brick has its own shade, and the dark ones
+  differ by degrees. So each brick now varies in brightness and a little in hue, burnt ones are burnt by 35 to 100 %,
+  and per pixel adds weather: patches some tens of centimetres across that darken bricks and mortar, scaled by **Wear**.
+  It costs one more fetch, which did not show in the timings (1.4 to 1.6 ms a screen, as before within their noise).
+- **Wood:** end grain and one solid through a thin object (above). Making the wood solid cost nothing that showed: a
+  screen of it took 2.07 ms against 2.03 before at 2 m, and 2.47 against 2.53 at 8 m, the two interleaved. A Windows build
+  showed a beam as the Editor does. A first version had strong closed ovals along most boards, since the cut wandered in and out
+  of the trunk. Compared with a photograph of flat sawn pine (Wikimedia Commons, *Pine plank fence 2019 G1*): many thin
+  lines, open arches pointing one way, rings round knots, moderate contrast. The cut now tapers steadily, many boards
+  are straight grained, late wood is narrower and fainter, and plank ends show end grain.
+- **Ready types:** *Red Brick*, *Old Brick*, *Yellow Brick*, *Dark Brick*, *White Painted Brick*; *Pine Floor*, *Pine
+  Beam*, *Oak Floor*, *Dark Varnished Wood*, *White Painted Boards*, *Weathered Boards*. The *Gallery* scene of the
+  sample shows them side by side.
+- **Not done:** weather on baked textures and on wood, end grain baked, and anyone's judgement but the author's: this
+  milestone is done when the look is agreed.
+
+## Current state
+Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6000.7.0b11, Direct3D 12.
+
+- Milestone 3: our own mipmaps and generating spread over frames. They add about 10 ms to generating the bricks
+  (101 ms compressed, 112 ms not, CPU time to a GPU fence). **Not done:** ASTC compression, and any measurement on
+  Quest. This Unity install has no Android build module, and no `adb` or headset was found.
+
+- Milestone 2: runs across objects, shared courses, interlocking corners (inner and outer), hidden ends trimmed, the
+  gizmo and the list of missed openings, fitting as scenes are built. The sample has a brick house of seven boxes with a
+  window. A Windows build of the sample showed the house as the Editor does, and fitted a mesh without Read/Write.
+- Not verified: houses with walls that are not upright or square to each other, and non-box models with openings.
+
+- Built: `SurfaceType` with the Generator dropdown, `BrickGenerator` and `WoodGenerator` with their shaders,
+  `SurfaceFitter`, `DynamicTextureCache` with its budget, the `DynamicSurface` component, a URP Lit
+  template material, three types (*Red Brick*, *Pine Floor*, *Pine Beam*) and the *Surfaces* sample, which the demo lists.
+- Baked textures have Unity's own mipmaps, are generated all at once when first asked for, and are
+  [compressed](#compression) on Direct3D: 10.7 MB for the bricks and 5.3 MB for a wood. Elsewhere they are RGBA8, four
+  times that.
+- Bricks and wood [per pixel](#per-pixel).
+- Tests (EditMode, 65): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
+  prefab keep the original meshes and materials.
+- Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
+  unchanged.
+- Not verified: a player build, Quest, the web, and the sample played with its player by a person.
+- Not built: cutting at openings, compression for Quest and the web,
+  weather and end grain for baked textures, baked surfaces.
+
+## Per pixel
+
+A baked texture is soft up close: 1,138 texels per metre are stretched once the eye is closer than about 0.8 m at
+1080p, and the baked grain stops at about 3 mm, so a larger texture alone would not help. A pattern of separate pieces
+can instead be worked out in every pixel, much as a vector drawing is:
+
+- **The layout is computed:** which brick a point is in, its distance to the brick's edge, the brick's colour and tilt.
+  Joints, edges and bevels are sharp at any distance.
+- **The grain is read** from one small detail texture that all types share: 1024 x 1024 over 0.4 m (2,560 texels per
+  metre), 1.4 MB compressed to BC7 (5.6 MB where it is not), holding the slope of a rough surface and two noises. Each brick reads its own place of it.
+- **Far away the shapes fade by hand,** which mipmaps would otherwise do: a pixel wider than a joint shows the share of
+  itself that bricks cover, and one wider than a brick the bricks' mean colour.
+- **Nothing repeats:** every place on a wall has a brick of its own, where a baked texture comes round every 1.8 m.
+- **UVs are the baked ones,** in tiles, so the fitter does not know the difference.
+
+A generator offers it with `PixelShaderResource`; the surface type's **Per Pixel** switches it (on by default). It is
+used only where the Dynamic Surface has no **Template**: a template, such as one of a GI package's Lit, gets baked
+textures. Bricks and wood have it.
+
+**Wood** computes the board a point is in, its place in the trunk, the rings, knots and gaps. The trunk is the baked
+one's, with differences: the fibres, pores and the grain's small wanderings come from the detail texture drawn out along
+the board, its slower wanderings from noise along a line, and there are three places per piece where a knot may be, of
+which a pixel works out only the nearest third. Rings narrower than a pixel fade to their mean.
+
+**The shaders** (`Dynamic Textures/Bricks Lit` and `Wood Lit`) are URP's own forward, shadow and depth passes with the surface function
+replaced (`DynamicTexturesBricks.hlsl`, `DynamicTexturesWood.hlsl`), not copies of Lit. Two things tie them to URP's
+version: the keyword list is copied from Lit (`DynamicTexturesLitKeywords.hlsl`), and their material values enter URP's material buffer by taking the place of
+`UNITY_TEXTURE_STREAMING_DEBUG_VARS`, which keeps it in the SRP Batcher **(unverified:** the batcher was not inspected).
+
+**Not done:** the GI packages' lighting (their scenes bake), the bevels and grain in the depth-normals pass, dirt in
+patches, and a measurement on Quest or the web.
+
+**Measured** 2026-12-03, dev laptop (AMD Radeon integrated), Editor, Direct3D 12, 1920 x 1080 without MSAA, the "PC"
+pipeline: 4 and 24 wall-filling quads on top of each other, the difference divided by 20. The time is the CPU's for
+`Camera.Render` to a GPU fence; cases in random order, median of 11 rounds, three runs (two for the compressed case):
+
+| One screen full of | ms | over URP Lit without textures |
+| --- | --- | --- |
+| URP Unlit | 0.30 to 0.32 | |
+| URP Lit, no textures | 0.72 to 0.78 | 0 |
+| Baked bricks uncompressed (RGBA8, aniso 8) | 2.2 to 2.5 | 1.5 |
+| Baked bricks compressed (BC7 and BC5) | 1.4 to 1.5 | 0.7 |
+| Bricks per pixel | 1.6 to 1.8 | 0.9 |
+
+So per pixel costs a little more than compressed baked textures (0.2 ms a screen), and less than uncompressed ones. A
+first measurement of this page timed the whole render of the sample scene (about 11 and 12.5 ms), which says nothing
+about the wall. Earlier, in a bare shader without lighting, over a flat colour, a hybrid like this took 0.5 ms and the
+uncompressed baked fetches 1.0 ms, and the baking generator itself run in every pixel 41 to 45 ms.
+
+**Wood**, measured the same way (compressed baked textures are half the bricks' size), three runs, then two after the
+knots were made cheaper:
+
+| One screen full of | ms | over URP Lit without textures |
+| --- | --- | --- |
+| Baked wood compressed | 1.1 to 1.2 | 0.4 |
+| Wood per pixel | 2.0 to 2.25 (2.3 to 2.45 before) | 1.3 to 1.5 |
+
+Wood costs about twice what its baked textures do, a screen: it is computing the rings, knots and wanderings, where
+bricks compute a rectangle.
+
+### Optimization pass
+
+2026-12-03, the same method, old and new shaders as cases of the same runs, a wall 2.1 m and 10.3 m wide filling the
+screen. In ms a screen:
+
+| Change | Bricks | Wood | Kept |
+| --- | --- | --- | --- |
+| Fewer and cheaper hashes (a value spread into three; a one-value hash for noise along a line), the far-away coverage only where far | none (within 0.1) | 2.05 to 1.81 close, none far | yes |
+| The detail texture compressed to BC7 | 0.2 close, none far | 0.1 to 0.2 | yes: also a quarter of the memory; pixels differ by 1.4 / 255 on bricks, 0.2 on wood |
+| Specular highlights and environment reflections off | 0.3 to 0.4 | 0.25 to 0.35 | **no**: it changes the look (3.5 / 255 head on, more at a low angle) |
+| Anisotropy 2 instead of 8 on the detail | nothing, head on | nothing, head on | no: head on says nothing about it |
+
+The hashes changed which tone each board has. Not tried: half precision, which a PC does not show, and anything on
+Quest.
+
+## What it costs
+
+### What has been tried
+
+2026-12-03, dev laptop (AMD Radeon integrated graphics), Unity 6000.7.0b11, Direct3D 12, in the Editor, with shaders compiled from a
+string outside the project. One brick and one wood generator (boards) as described above, without the fitting, the caching, end grain or our own
+mipmaps. Times are the best of 7 rounds of 10 draws; two runs agreed within 3 %.
+
+| ms on the GPU | height | colour and normal | both |
+| --- | --- | --- | --- |
+| Bricks, 2048 x 2048 | 21.2 | 16.5 | 37.5 |
+| Wood, 1024 x 2048 | 4.5 | 6.7 | 11.3 |
+| Bricks, 1024 x 1024 | 5.2 | 4.0 | 9.1 |
+| Wood, 512 x 1024 | 1.1 | 1.7 | 2.7 |
+
+- **The generators draw the features described above**: interlocked bricks with chips, pits and burnt ones, and boards with arches and
+  knots from the trunk's rings. Nobody has judged them next to photographs.
+- **BC7 on the GPU works**, `RGBA32_UInt` target to `BC7` texture with `CopyTexture`: 1.3 ms for 2048 x 2048 with mipmaps, with the
+  simplest encoder possible (one mode, the colours' bounding box). Its quality was 34.8 dB at full size, which is
+  usable but not good, and 24.6 dB for the 256 x 256 mip, which is not; whether that is the encoder or the test was not
+  looked into. A proper encoder is part of milestone 3.
+- Twenty types like the bricks would take about 0.8 s at load on this laptop. Quest has not been measured.
+
+### Memory per type, with mipmaps
+
+| | uncompressed | compressed |
+| --- | --- | --- |
+| Bricks, PC | 43 MB | 11 MB |
+| Wood, PC | 21 MB | 5 MB |
+| Bricks, Quest | 11 MB | 2.7 MB |
+| Wood, Quest | 5 MB | 1.3 MB |
+
+While a 2048 x 2048 type is generated, its targets take about 80 MB more. One type is generated at a time, so this is once, not per type.
+
+### Budgets
+
+| | PC | Quest 3 |
+| --- | --- | --- |
+| Per pixel | as URP Lit with a base and a normal map | the same |
+| Per frame when nothing is generated | 0 | 0 |
+| Generating during play | 2 ms a frame | 1 ms a frame |
+| Loading 10 types | 0.5 s | 2 s |
+| Textures of 10 types | 100 MB | 25 MB |
+
+## With the other packages
+
+They meet in the material and the mesh, never in code. Read from their source; none of it has been run together.
+
+- **Template per lighting.** A material's keywords decide which shader variants are in a build, so a keyword switched on only by code at
+  runtime would be missing from the player. The template is therefore a material asset with its keywords on, and the code only sets
+  textures. This package ships one for URP Lit. The demo, which may know all packages, has one for each GI package's Lit.
+- **Simple GI** takes the base map's mean colour when it collects its boxes, so it needs the placeholder's mean to be right.
+- **Traced Surface GI** builds from the meshes, their UV1 and the materials' mean colour. Changing a type changes the colour, so it
+  will say the build is out of date, as with any material. So does giving an object its first type, which replaces its mesh by a
+  copy: build after that. Fitting again changes only UV0 and tangents, which it does not look at.
+  Splitting off end grain changes the triangle order, which it does.
+- **Precomputed Radiosity** reads only the material's base colour, not its texture, and would take every generated surface as
+  white. It has that gap with all textures. Until it reads the mean, as Traced Surface GI does, its scenes need a base colour set by hand.
+
+## Alternatives not chosen
+
+| Alternative | Why not |
+| --- | --- |
+| Run the baking generator in the pixel shader | Dozens of noise lookups per pixel: 41 to 45 ms for a screen of it. [Per pixel](#per-pixel) computes only the layout |
+| Place textures in the shader by world position (triplanar) | No UVs needed, but up to three times the fetches, the pattern starts at the world's origin and not at the wall's end, and it slides over moving objects |
+| A texture of its own for every wall | Every brick could be unique, at about 3.5 MB per square metre of wall on PC. Streaming virtual textures would make it possible, as a far larger system |
+| Generate when importing: a custom importer turns the type into ordinary compressed textures in `Library` | The **fallback** if compressing or generating on Quest or the web fails. No textures in the project, offline quality, no load time, but they are in the build, and types cannot change at runtime. It would use the same generators and fitter |
+| Custom Render Textures | Generate on the GPU too, but cannot be compressed |
+| Textures through `MaterialPropertyBlock`s | Takes the renderer out of the SRP Batcher |
+
+## Tests
+
+- **Fitter** (no GPU): walls of many lengths end at a brick's edge; rectangular and L-shaped houses interlock at every corner; courses
+  meet round them; walls of boxes end where they are seen to; a wall of four boxes equals one of one box; scaled cubes get true sizes.
+- **Every generator there is**, found as the dropdown finds them, so a new type is tested without writing a test: opposite edges of
+  the tile match; the same seed gives the same pixels and another does not; the key changes when a field does; and, once there is a
+  placeholder, the mean colour is the one stored.
+- **Cache:** two objects of one type generate once; changing the type from Bricks to Wood and back generates nothing the second time;
+  everything is released at the end.
+- **Compression:** over 32 dB against the uncompressed texture, per format and for every mip down to 16 x 16.
+- **Saving a scene** with a Dynamic Surface leaves its file without generated meshes or materials.
+- **By eye:** a scene in the demo with a brick house (corners, windows, a short pier, a wall of several boxes) and a wooden room (floor,
+  panelling, beams, a door, a crate), rendered from fixed views before and after a change.
+
+## Plan
+
+Each milestone ends with something to look at, and is measured.
+
+| # | Milestone | Done when |
+| --- | --- | --- |
+| 1 (built) | **Two types to choose from.** The package, `SurfaceType` with the generator dropdown, Bricks and Wood, the cache uncompressed, the component with each face fitted by itself | In the demo, a cube of any size is switched between *Red Brick* and *Pine Floor* in the Inspector, at true scale and starting at its edges, and the scene file stays clean |
+| 2 (built) | **Fit buildings.** Runs across objects, shared courses, corners, cut rules, the gizmo, the fit stored in builds | The brick house interlocks at every corner; a Windows build shows what the Editor shows |
+| 3 (partly) | **Compression, and Quest.** The encoders, first ASTC in Vulkan on a Quest 3; our own mipmaps; generating within a budget | The budgets above, measured on a headset. **If ASTC on the GPU fails, Quest takes the importer fallback** |
+| 4 | **Web**, through the CPU path, with the same fallback | The demo's WebGPU build shows the house |
+| 5 (to be agreed) | **Look.** Both types next to photographs, the low-frequency variation, finishes, end grain, a set of ready types | Agreed by looking at it |
+| 6 (built) | **A third type** (ceramic tiles or plaster) | Nothing outside its own generator and shader had to change |
+| 7 | **Baked surfaces** with the atlas, for wood first | A log and a carved prop without seams |
+
+Each milestone updates this document, as for the other packages. Milestone 1 also adds the package to the tables in `AGENTS.md`
+and the README, and to the demo's `testables`.
+
+## Open questions
+
+Each has a default, so none holds up milestone 1.
+
+1. **Are types in a build acceptable where generating at runtime does not work?** Default: yes, for Quest or the web only, by the
+   importer fallback. The project still has no texture files.
+2. **How much may bricks stretch?** Default 4 %. Less means more walls with cut bricks.
+3. **Should a wall's two sides have different types** (bricks outside, plaster inside) without being two objects? Default: not at first. It
+   would be a direction on each entry of the component, and a second material on the mesh.
+4. **Must generated textures be stored on disk, because a big scene cannot keep them all in memory?** Default: no.
+   - Texture memory grows with the number of **types** in use, not with the size of the scene: every wall of a type reads the
+     same set. A town of one brick costs what a hut of it does. Only the mesh copies grow with the objects.
+   - Compressed, a type with mipmaps takes 5 to 11 MB on PC and 1.3 to 2.7 MB on Quest
+     ([Memory per type](#memory-per-type-with-mipmaps)), so 30 types are about 250 MB and 60 MB. Uncompressed, as the first
+     milestone keeps them, it is four times that, which 30 types would not fit on Quest.
+   - A disk cache would not lower this: a texture read back from disk takes the same memory. It only saves generating it
+     again. What lowers memory is releasing sets nobody uses (the cache's budget), a smaller size, and loading small mips
+     first for far surfaces.
+   - So disk storage is worth building if generating again is too slow when sets come and go (a large world, a Quest), and
+     only after measuring that. It would be the cache described under [Cache](#cache), which can be deleted at any time.
+   - **Baked surfaces are different:** their memory grows with area, and a scene full of them may not fit. That milestone has
+     to answer this again, with streaming or a smaller size.
+
+## Sources
+
+- Brick sizes, and the three cases of setting out a wall: Brick Development Association,
+  [Designing to Brickwork Dimensions](https://www.taylormaxwell.co.uk/uploads/files/Designing-to-Brickwork-Dimensions.pdf).
+- Copying between formats: Unity's [Graphics.CopyTexture](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/graphics/copytexture),
+  which leaves formats of equal size to the graphics API.
+- Processing scenes for builds and Play mode: Unity's
+  [OnProcessScene](https://docs.unity.com/en-us/engine/6000.6/script-reference/unityeditor/build/iprocessscenewithreport/onprocessscene).
+- An example of block encoders as compute shaders: [Betsy](https://godotengine.org/article/betsy-gpu-texture-compressor/) (BC1, 3 to 6,
+  ETC1, ETC2 and EAC; not ASTC or BC7).
+- The material's inputs: URP 17.7's `LitInput.hlsl` and `Shaders/Utils/`, and the core package's `Packing.hlsl`.

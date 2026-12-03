@@ -1,0 +1,57 @@
+# Dynamic Textures
+
+Textures generated for objects instead of made by hand, for URP: give an object a surface type, such as bricks, wood or tiles,
+and its texture is drawn once on the GPU, with UVs laid out at true scale that start at the object's edges. No texture
+files and no UV mapping. See [its design document](../../Docs/dynamic-textures/design.md), which also says what is not
+built yet: baked textures are compressed on Windows (Direct3D) only.
+
+## Use
+
+1. Add the **Dynamic Surface** component (`Rendering/Dynamic Surface`) to an object's root, not to the GameObject with
+   the Mesh Renderer.
+2. Pick a **Type** from the package (red, old, yellow, dark and white painted brick; pine, oak, dark varnished, white
+   painted and weathered wood; white, blue subway, terracotta and stone tiles; the *Gallery* scene of the sample shows them), or your own from **Create > Dynamic Textures >
+   Surface Type**.
+
+A building takes one component on its root: walls then run on across its objects, courses meet round it and bricks
+interlock at the corners. Selected, it draws its courses in the Scene view, and its Inspector lists window and door edges
+that cut through bricks.
+
+It covers every Mesh Renderer below it, except those below another Dynamic Surface, and shows at once in the Scene view.
+The scene file keeps the objects' own meshes and materials.
+
+| Field | What it does |
+| --- | --- |
+| Type | The surface type. |
+| Exceptions | Optional: where a renderer has a given material, it gets another type. |
+| Direction | Which way courses or boards run. Automatic: courses are level, boards follow each face's longest side. |
+| Template | The material to copy, which decides the shader. Empty: URP Lit. A template needs **Normal Map** assigned and **Source** of the smoothness set to **Albedo Alpha**. |
+
+A surface type's **Generator** dropdown picks the kind of surface, and the Inspector shows its settings.
+
+**Per Pixel** (bricks and wood, on by default) works the surface out in every pixel instead of baking a texture: sharp up close,
+without repeats, and one small shared texture (1.4 MB) instead of 11 MB a brick type. Wood costs about twice the GPU time of its baked textures. It uses the package's own lit shader, so a Dynamic
+Surface with a **Template** (a GI package's Lit, say) bakes instead.
+
+All objects of
+a baked type share one texture. The same settings and **Seed** give the same texture.
+
+## From code
+
+```csharp
+DynamicTextureCache.TexelsPerFrame = 262144;  // generate baked textures over frames, a plain colour until ready
+await DynamicTextureCache.Ready();            // for a loading screen
+```
+
+## Limits
+
+- Flat faces with vertices of their own, as on boxes and hard-edged models. Rounded shapes keep their own UVs, and the
+  Inspector says how many faces that is.
+- Objects must not be **Batching Static**: the Inspector says which are and turns it off.
+- Meshes made or loaded at runtime (code, instantiated prefabs) need **Read/Write**; a scene's own do not.
+
+## Own kinds of surface
+
+Subclass `SurfaceGenerator`: its `Pattern` tells how the texture may be laid on a face, its shader draws it, and its
+serialized fields are its settings. It appears in the dropdown by itself. `BrickGenerator` and `WoodGenerator`, with
+their shaders in `Runtime/Resources/DynamicTextures/`, are the examples.

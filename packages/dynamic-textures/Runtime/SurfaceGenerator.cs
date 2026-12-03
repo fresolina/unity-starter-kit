@@ -1,0 +1,44 @@
+using System;
+using UnityEngine;
+
+namespace Acurati.DynamicTextures {
+    /// <summary>
+    /// One kind of surface: what its pattern is and how its texture is drawn. Every non-abstract subclass appears in a
+    /// surface type's Generator dropdown. All serialized fields are part of the texture cache's key, so everything that
+    /// changes the pixels must be a serialized field.
+    /// </summary>
+    [Serializable]
+    public abstract class SurfaceGenerator {
+        [Tooltip("The same settings and seed give the same texture.")]
+        public int Seed = 1;
+
+        /// <summary>Raise when the shader or the maths changes the result, so cached textures are made again.</summary>
+        public abstract int Version { get; }
+
+        /// <summary>The layout the fitter lays on meshes.</summary>
+        public abstract SurfacePattern Pattern { get; }
+
+        /// <summary>
+        /// The generating shader, loaded from Resources. Pass 0 draws the height in metres (r) and three per-piece values;
+        /// pass 1 reads that and writes colour with smoothness (target 0) and the normal (target 1), for which
+        /// DynamicTexturesDerive.hlsl has the shared parts.
+        /// </summary>
+        public abstract string ShaderResource { get; }
+
+        /// <summary>
+        /// A lit shader, in Resources, that works the pattern out in every pixel, with its fine grain from the shared detail
+        /// texture, or null when this kind of surface is only baked into textures. It gets the same values as the
+        /// generating shader, and _Detail. Its UVs are the same: in tiles of <see cref="SurfacePattern.TileSize"/>.
+        /// </summary>
+        public virtual string PixelShaderResource => null;
+
+        /// <summary>The surface's colour seen from afar, sRGB, for what reads a per pixel material's base colour.</summary>
+        public virtual Color MeanColour => Color.gray;
+
+        /// <summary>Sets the generating shader's own values. The tile size, texel size and seed are set already.</summary>
+        public abstract void SetProperties(Material material);
+
+        /// <summary>A copy of the settings, as the cache's key.</summary>
+        internal string KeyText() => GetType().FullName + ":" + Version + ":" + JsonUtility.ToJson(this);
+    }
+}
