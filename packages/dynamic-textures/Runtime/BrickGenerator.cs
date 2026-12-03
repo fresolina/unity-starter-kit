@@ -46,6 +46,9 @@ namespace Acurati.DynamicTextures {
             }
         }
 
+        // The mortar's lowest sand to the highest corner of a tilted brick that stands out: Bricks.shader's height pass.
+        public override Vector2 HeightRange => new Vector2(0.0028f, 0.0048f + JointDepth + 0.004f * Wear);
+
         Vector2 Size => new Vector2(BricksAcross * (Brick.x + Joint), Courses * (Brick.z + Joint));
 
         public override SurfacePattern Pattern {

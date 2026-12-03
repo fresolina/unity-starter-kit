@@ -36,6 +36,15 @@ namespace Acurati.DynamicTextures.Editor {
                 EditorGUILayout.PropertyField(serializedObject.FindProperty("_perPixel"));
             }
             EditorGUILayout.PropertyField(serializedObject.FindProperty("_resolution"));
+            if (current != null && DynamicTextureCache.HasHeight(current)) {
+                SerializedProperty heightMap = serializedObject.FindProperty("_heightMap");
+                EditorGUILayout.PropertyField(heightMap);
+                if (heightMap.boolValue) {
+                    EditorGUI.indentLevel++;
+                    EditorGUILayout.PropertyField(serializedObject.FindProperty("_heightScale"));
+                    EditorGUI.indentLevel--;
+                }
+            }
             serializedObject.ApplyModifiedProperties();
 
             if (targets.Length == 1 && current != null) {
@@ -53,12 +62,16 @@ namespace Acurati.DynamicTextures.Editor {
             string Line(string where, int quality) {
                 Vector2Int texels = DynamicTextureCache.BakedTexels(type, quality);
                 float perMetre = texels.x / type.Generator.Pattern.TileSize.x;
+                bool height = type.HeightMap && DynamicTextureCache.HasHeight(type.Generator);
                 return $"{where}: {texels.x} x {texels.y}, {perMetre:F0} texels a metre, " +
-                    $"{DynamicTextureCache.SetBytes(texels, true) / 1048576f:F1} MB compressed, " +
-                    $"{DynamicTextureCache.SetBytes(texels, false) / 1048576f:F1} MB where not";
+                    $"{DynamicTextureCache.SetBytes(texels, true, height) / 1048576f:F1} MB compressed, " +
+                    $"{DynamicTextureCache.SetBytes(texels, false, height) / 1048576f:F1} MB where not";
             }
             string when = type.PerPixel && type.Generator.PixelShaderResource != null
                 ? "Baked only where a Dynamic Surface has a Template.\n" : "";
+            if (type.PerPixel && type.HeightMap && type.Generator.PixelShaderResource != null) {
+                when += "A per pixel surface has no height map: turn off Per Pixel to see it everywhere.\n";
+            }
             return when + Line("Desktop", 0) + "\n" + Line("Phones and headsets", 1);
         }
 

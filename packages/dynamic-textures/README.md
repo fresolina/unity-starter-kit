@@ -37,6 +37,12 @@ Surface with a **Template** (a GI package's Lit, say) bakes instead.
 A surface type's **Resolution** (Double, Full, Half, Quarter) sizes its baked textures, and the Inspector says what that
 comes to in texels and memory. Phones and headsets halve it again, unless the game sets `DynamicTextureCache.Quality`.
 
+**Height Map** (bricks, off by default) also bakes the surface's height, which shifts the textures with the angle of view,
+so that joints look sunk in; the mesh stays flat. **Height Scale** exaggerates it; above 2 or so, edges start to smear. It
+needs baked textures: turn **Per Pixel** off, as the ready type *Red Brick Relief* has it. A **Template** of your own
+needs a texture in its **Height Map** slot, any one. `DynamicTextureCache.HeightMaps = false` turns height maps off
+everywhere, for materials acquired afterwards.
+
 All objects of
 a baked type share one texture. The same settings and **Seed** give the same texture.
 

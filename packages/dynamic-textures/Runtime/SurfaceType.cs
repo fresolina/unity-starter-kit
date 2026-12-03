@@ -23,6 +23,13 @@ namespace Acurati.DynamicTextures {
             "otherwise. Each step up takes four times the memory and the time to generate.")]
         SurfaceResolution _resolution = SurfaceResolution.Full;
 
+        [SerializeField, Tooltip("Also bake a height map, which shifts the texture by the angle it is seen from (parallax), so " +
+            "joints look sunk in. Baked textures only. A little more memory, and one more texture read a pixel.")]
+        bool _heightMap;
+
+        [SerializeField, Range(0f, 4f), Tooltip("How deep the height map looks. 1 is the surface's true depth.")]
+        float _heightScale = 1f;
+
         /// <summary>Raised when a type's settings change.</summary>
         public event Action Changed;
 
@@ -47,6 +54,27 @@ namespace Acurati.DynamicTextures {
             get => _resolution;
             set {
                 _resolution = value;
+                NotifyChanged();
+            }
+        }
+
+        /// <summary>
+        /// Whether baked textures come with a height map, for generators that have a
+        /// <see cref="SurfaceGenerator.HeightRange"/>. A per pixel surface has none.
+        /// </summary>
+        public bool HeightMap {
+            get => _heightMap;
+            set {
+                _heightMap = value;
+                NotifyChanged();
+            }
+        }
+
+        /// <summary>How deep the height map looks: 1 is the surface's true depth.</summary>
+        public float HeightScale {
+            get => _heightScale;
+            set {
+                _heightScale = value;
                 NotifyChanged();
             }
         }

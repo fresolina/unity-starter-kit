@@ -16,6 +16,9 @@ namespace Acurati.DynamicTextures {
     [NoAutoStaticsCleanup]
     public static class DynamicTextureCache {
         const string TemplateResource = "DynamicTextures/Surface Template";
+        const string HeightTemplateResource = "DynamicTextures/Surface Template Height";
+        const string HeightResource = "DynamicTextures/Height";
+        const string ParallaxKeyword = "_PARALLAXMAP";
         const string DetailResource = "DynamicTextures/Detail";
         // DT_DETAIL_METRES in the per pixel shaders.
         const float DetailMetres = 0.4f;
@@ -23,12 +26,13 @@ namespace Acurati.DynamicTextures {
 
         class TextureSet {
             public string Key;
-            public Texture BaseMap, NormalMap;
+            public Texture BaseMap, NormalMap, HeightMap;
             public long Bytes;
             public int Holders;
             public long LastUsed;
-            // By what each was made from: a template material, or a per pixel shader.
-            public readonly Dictionary<UnityEngine.Object, Material> Materials = new Dictionary<UnityEngine.Object, Material>();
+            // By what each was made from, a template material or a per pixel shader, and how deep its height map looks.
+            public readonly Dictionary<(UnityEngine.Object, float), Material> Materials =
+                new Dictionary<(UnityEngine.Object, float), Material>();
             // Generating its textures, while that goes on; until then BaseMap is a placeholder.
             public IEnumerator<int> Work;
         }
@@ -38,6 +42,8 @@ namespace Acurati.DynamicTextures {
         // The sets still to be generated, in the order they were asked for.
         static readonly List<TextureSet> s_pending = new List<TextureSet>();
         static bool s_ticking;
+        // Templates already said to lack parallax.
+        static readonly HashSet<Material> s_flatTemplates = new HashSet<Material>();
         static Texture s_detail;
         static long s_detailBytes;
         static long s_clock;
@@ -48,6 +54,12 @@ namespace Acurati.DynamicTextures {
 
         /// <summary>Whether baked textures are block compressed, where the device can. On unless set.</summary>
         public static bool Compression { get; set; } = true;
+
+        /// <summary>
+        /// Whether types that ask for a height map get one. On unless set; turning it off, for a low quality setting,
+        /// holds for materials acquired afterwards.
+        /// </summary>
+        public static bool HeightMaps { get; set; } = true;
 
         /// <summary>The texture memory above which sets that nobody holds are freed.</summary>
         public static long BudgetBytes { get; set; } = 256L << 20;
@@ -86,7 +98,8 @@ namespace Acurati.DynamicTextures {
 
         /// <summary>
         /// The material showing a type. A per pixel type without a template gets its generator's own lit shader; otherwise
-        /// the textures are baked, into a copy of the template material (the package's URP Lit one when none is given).
+        /// the textures are baked, into a copy of the template material (the package's URP Lit one when none is given). A
+        /// type with a height map needs a template with a height map of its own, which has URP's parallax switched on.
         /// </summary>
         public static Material Acquire(SurfaceType type, Material template = null) {
             if (type == null || type.Generator == null) {
@@ -98,27 +111,30 @@ namespace Acurati.DynamicTextures {
             string key;
             Vector2Int texels = default;
             bool compress = false;
+            bool height = false;
             if (perPixel) {
                 source = Load<Shader>(generator.PixelShaderResource);
                 key = "pixel:" + generator.KeyText();
             } else {
-                source = template != null ? template : Load<Material>(TemplateResource);
+                height = HeightMaps && type.HeightMap && HasHeight(generator) && TakesHeight(template);
+                source = template != null ? template : Load<Material>(height ? HeightTemplateResource : TemplateResource);
                 texels = BakedTexels(type, Quality);
                 compress = Compression && TextureCompressor.Supported;
-                key = generator.KeyText() + ":" + texels.x + "x" + texels.y + (compress ? ":bc" : "");
+                key = generator.KeyText() + ":" + texels.x + "x" + texels.y + (compress ? ":bc" : "") + (height ? ":height" : "");
             }
             if (!s_sets.TryGetValue(key, out TextureSet set)) {
                 if (perPixel) {
                     set = new TextureSet();
                 } else {
-                    set = Begin(generator, texels, compress, type.name);
+                    set = Begin(generator, texels, compress, height, type.name);
                     s_generated++;
                 }
                 set.Key = key;
                 s_sets.Add(key, set);
                 Bytes += set.Bytes;
             }
-            if (!set.Materials.TryGetValue(source, out Material material) || material == null) {
+            float depth = height ? type.HeightScale : 0f;
+            if (!set.Materials.TryGetValue((source, depth), out Material material) || material == null) {
                 if (perPixel) {
                     material = PerPixelMaterial(generator, (Shader)source);
                 } else {
@@ -130,16 +146,43 @@ namespace Acurati.DynamicTextures {
                     if (set.NormalMap != null) {
                         material.SetTexture("_BumpMap", set.NormalMap);
                     }
+                    if (height) {
+                        material.SetFloat("_Parallax", Parallax(generator, depth));
+                        if (set.HeightMap != null) {
+                            material.SetTexture("_ParallaxMap", set.HeightMap);
+                        }
+                    }
                 }
                 material.name = type.name;
                 material.hideFlags = HideFlags.HideAndDontSave;
-                set.Materials[source] = material;
+                set.Materials[(source, depth)] = material;
                 s_materials[material] = set;
             }
             set.Holders++;
             set.LastUsed = ++s_clock;
             Trim();
             return material;
+        }
+
+        internal static bool HasHeight(SurfaceGenerator generator) => generator.HeightRange.y > generator.HeightRange.x;
+
+        // Whether a template can show a height map. The keyword is not switched on from here: a build would not have the
+        // shader variant.
+        static bool TakesHeight(Material template) {
+            if (template == null || template.IsKeywordEnabled(ParallaxKeyword)) {
+                return true;
+            }
+            if (s_flatTemplates.Add(template)) {
+                Debug.LogWarning($"{template.name} has no height map, so surfaces using it as their template get none: " +
+                    "assign any texture to its Height Map.", template);
+            }
+            return false;
+        }
+
+        // URP's _Parallax: how far in UV, here in tiles, the whole range of the height map is.
+        static float Parallax(SurfaceGenerator generator, float scale) {
+            Vector2 range = generator.HeightRange, tile = generator.Pattern.TileSize;
+            return (range.y - range.x) / Mathf.Sqrt(tile.x * tile.y) * scale;
         }
 
         /// <summary>The size of a type's baked textures at a quality, within what the device can hold.</summary>
@@ -155,9 +198,20 @@ namespace Acurati.DynamicTextures {
 
         static int Halved(int texels, int times) => times >= 0 ? texels >> times : texels << -times;
 
-        // The memory of a set: two maps of one byte a texel compressed, four uncompressed, and a third more for mipmaps.
-        internal static long SetBytes(Vector2Int texels, bool compressed) =>
-            (long)texels.x * texels.y * 2 * (compressed ? 1 : 4) * 4 / 3;
+        /// <summary>A height map's size beside textures of a size: a quarter of it each way.</summary>
+        internal static Vector2Int HeightTexels(Vector2Int texels) =>
+            new Vector2Int(Mathf.Max(4, texels.x / 4), Mathf.Max(4, texels.y / 4));
+
+        // The memory of a set: two maps, and a smaller height map where there is one, of one byte a texel compressed,
+        // four uncompressed, and a third more for mipmaps.
+        internal static long SetBytes(Vector2Int texels, bool compressed, bool height = false) {
+            long all = (long)texels.x * texels.y * 2;
+            if (height) {
+                Vector2Int small = HeightTexels(texels);
+                all += (long)small.x * small.y;
+            }
+            return all * (compressed ? 1 : 4) * 4 / 3;
+        }
 
         static T Load<T>(string resource) where T : UnityEngine.Object {
             T loaded = Resources.Load<T>(resource);
@@ -268,19 +322,23 @@ namespace Acurati.DynamicTextures {
             if (set.NormalMap != null) {
                 Destroy(set.NormalMap);
             }
+            if (set.HeightMap != null) {
+                Destroy(set.HeightMap);
+            }
             s_sets.Remove(set.Key);
             Bytes -= set.Bytes;
         }
 
         // A set with its textures generated, or, when generating is spread over frames, with a placeholder and the work.
-        static TextureSet Begin(SurfaceGenerator generator, Vector2Int texels, bool compress, string name) {
+        static TextureSet Begin(SurfaceGenerator generator, Vector2Int texels, bool compress, bool withHeight,
+            string name) {
             var set = new TextureSet {
-                Bytes = SetBytes(texels, compress),
+                Bytes = SetBytes(texels, compress, withHeight),
             };
             bool spread = TexelsPerFrame > 0;
             // Rows drawn before each pause.
             int rows = spread ? Mathf.Max(4, TexelsPerFrame / texels.x) : texels.y;
-            IEnumerator<int> work = Generate(set, generator, texels, compress, name, rows);
+            IEnumerator<int> work = Generate(set, generator, texels, compress, withHeight, name, rows);
             if (spread) {
                 set.BaseMap = Placeholder(generator, name);
                 set.Work = work;
@@ -295,12 +353,13 @@ namespace Acurati.DynamicTextures {
 
         // Draws a set's textures, pausing after each strip of rows with the number of texels it drew.
         static IEnumerator<int> Generate(TextureSet set, SurfaceGenerator generator, Vector2Int texels, bool compress,
-            string name, int rows) {
+            bool withHeight, string name, int rows) {
             var material = new Material(Load<Shader>(generator.ShaderResource)) { hideFlags = HideFlags.HideAndDontSave };
             SetValues(material, generator, texels);
             RenderTexture height = Target(texels, GraphicsFormat.R16G16B16A16_SFloat, false);
             RenderTexture colour = Target(texels, GraphicsFormat.R8G8B8A8_SRGB, true);
             RenderTexture normal = Target(texels, GraphicsFormat.R8G8B8A8_UNorm, true);
+            RenderTexture relief = withHeight ? Target(HeightTexels(texels), GraphicsFormat.R8G8B8A8_UNorm, true) : null;
             var surface = new MaterialPropertyBlock();
             surface.SetTexture("_Height", height);
             bool done = false;
@@ -327,13 +386,23 @@ namespace Acurati.DynamicTextures {
                 }
                 TextureMips.Fill(colour, normal);
                 yield return texels.x * texels.y / 4;
+                if (withHeight) {
+                    FillHeight(material, height, relief, generator.HeightRange);
+                    yield return texels.x * texels.y / 4;
+                }
                 Texture placeholder = set.BaseMap;
                 set.BaseMap = compress ? Compressed(colour, false, name + " Base") : Keep(colour, name + " Base");
                 set.NormalMap = compress ? Compressed(normal, true, name + " Normal") : Keep(normal, name + " Normal");
+                if (withHeight) {
+                    set.HeightMap = compress ? Compressed(relief, false, name + " Height") : Keep(relief, name + " Height");
+                }
                 done = true;
                 foreach (Material shown in set.Materials.Values) {
                     shown.SetTexture("_BaseMap", set.BaseMap);
                     shown.SetTexture("_BumpMap", set.NormalMap);
+                    if (withHeight) {
+                        shown.SetTexture("_ParallaxMap", set.HeightMap);
+                    }
                 }
                 if (placeholder != null) {
                     Destroy(placeholder);
@@ -343,10 +412,31 @@ namespace Acurati.DynamicTextures {
                 if (!done) {
                     Destroy(colour);
                     Destroy(normal);
+                    if (withHeight) {
+                        Destroy(relief);
+                    }
                 }
                 Destroy(height);
                 Destroy(material);
             }
+        }
+
+        // The height map: the generator's height in metres as 0 to 1 over its range, in every channel, since URP reads
+        // green. Heights average as they are, so Unity's own mipmaps do.
+        static void FillHeight(Material generating, RenderTexture height, RenderTexture target, Vector2 range) {
+            var material = new Material(Load<Shader>(HeightResource)) { hideFlags = HideFlags.HideAndDontSave };
+            material.SetVector("_Tile", generating.GetVector("_Tile"));
+            material.SetVector("_Range", range);
+            material.SetVector("_Shrink", new Vector4(height.width / target.width, height.height / target.height));
+            var values = new MaterialPropertyBlock();
+            values.SetTexture("_Height", height);
+            using (var commands = new CommandBuffer { name = "Dynamic Textures Height" }) {
+                commands.SetRenderTarget(target);
+                commands.DrawProcedural(Matrix4x4.identity, material, 0, MeshTopology.Triangles, 3, 1, values);
+                commands.GenerateMips(target);
+                Execute(commands);
+            }
+            Destroy(material);
         }
 
         // One texel of the type's mean colour, with little smoothness: what reads a base map's mean already finds it.

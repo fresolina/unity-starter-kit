@@ -35,6 +35,12 @@ namespace Acurati.DynamicTextures {
         /// <summary>The surface's colour seen from afar, sRGB, for what reads a per pixel material's base colour.</summary>
         public virtual Color MeanColour => Color.gray;
 
+        /// <summary>
+        /// The lowest and highest height pass 0 draws, in metres: what a baked height map's black and white stand for.
+        /// Zero, as it is unless overridden, when this kind of surface has no height map.
+        /// </summary>
+        public virtual Vector2 HeightRange => Vector2.zero;
+
         /// <summary>Sets the generating shader's own values. The tile size, texel size and seed are set already.</summary>
         public abstract void SetProperties(Material material);
 
