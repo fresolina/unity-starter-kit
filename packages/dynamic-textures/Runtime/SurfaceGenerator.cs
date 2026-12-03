@@ -36,8 +36,9 @@ namespace Acurati.DynamicTextures {
         public virtual Color MeanColour => Color.gray;
 
         /// <summary>
-        /// The lowest and highest height pass 0 draws, in metres: what a baked height map's black and white stand for.
-        /// Zero, as it is unless overridden, when this kind of surface has no height map.
+        /// The heights, in metres as pass 0 draws them, that a baked height map's black and white stand for: all it draws
+        /// should lie between them. The height half way is the one that lies on the mesh, which URP's parallax leaves where
+        /// it is; what is lower looks sunk. Zero, as it is unless overridden, when this kind of surface has no height map.
         /// </summary>
         public virtual Vector2 HeightRange => Vector2.zero;
 

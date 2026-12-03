@@ -439,12 +439,16 @@ namespace Acurati.DynamicTextures.Tests {
         }
 
         [Test]
-        public void TheHeightMapUsesItsRangeWithoutClipping([Values(0f, 0.4f, 1f)] float wear) {
+        public void TheHeightMapKeepsTheBricksOnTheMeshAndSinksTheMortar([Values(0f, 0.4f, 1f)] float wear) {
             ((BrickGenerator)_bricks.Generator).Wear = wear;
             _bricks.HeightMap = true;
+            // At full size: a small map is blurred over more than a joint.
+            DynamicTextureCache.Quality = 0;
             Color32[] pixels = Pixels(DynamicTextureCache.Acquire(_bricks).GetTexture("_ParallaxMap"));
             int[] sorted = pixels.Select(p => (int)p.g).OrderBy(g => g).ToArray();
-            Assert.Greater(sorted[sorted.Length * 99 / 100] - sorted[sorted.Length / 100], 100, "mortar well behind the bricks");
+            // Bricks cover most of the tile, so three quarters of the way up is on a face.
+            Assert.AreEqual(128, sorted[sorted.Length * 3 / 4], 16, "faces on the mesh");
+            Assert.Less(sorted[sorted.Length / 100], 40, "mortar well behind them");
             Assert.Less(pixels.Count(p => p.g == 0 || p.g == 255), pixels.Length / 100, "clipped");
         }
 

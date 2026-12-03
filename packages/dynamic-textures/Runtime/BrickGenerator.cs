@@ -32,7 +32,7 @@ namespace Acurati.DynamicTextures {
         [Range(0f, 1f), Tooltip("Chipped edges, pits, and how unevenly the bricks sit.")]
         public float Wear = 0.4f;
 
-        public override int Version => 3;
+        public override int Version => 4;
 
         public override string ShaderResource => "DynamicTextures/Bricks";
 
@@ -46,8 +46,16 @@ namespace Acurati.DynamicTextures {
             }
         }
 
-        // The mortar's lowest sand to the highest corner of a tilted brick that stands out: Bricks.shader's height pass.
-        public override Vector2 HeightRange => new Vector2(0.0028f, 0.0048f + JointDepth + 0.004f * Wear);
+        // The bricks' faces in the middle, so that they stay on the mesh and the mortar sinks behind them. As far each way
+        // as reaches both the mortar's lowest sand and the highest corner of a tilted brick that stands out: the heights
+        // are those of Bricks.shader's height pass.
+        public override Vector2 HeightRange {
+            get {
+                float face = 0.004f + JointDepth;
+                float reach = Mathf.Max(face - 0.0028f, 0.0008f + 0.004f * Wear);
+                return new Vector2(face - reach, face + reach);
+            }
+        }
 
         Vector2 Size => new Vector2(BricksAcross * (Brick.x + Joint), Courses * (Brick.z + Joint));
 

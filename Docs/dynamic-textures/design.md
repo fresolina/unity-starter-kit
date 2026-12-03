@@ -442,8 +442,12 @@ not changed, so silhouettes and corners stay flat, and the surface casts no shad
 
 - **Off** per type (the field), or everywhere by `DynamicTextureCache.HeightMaps`, for a low quality setting. Without it
   nothing is generated, stored or read.
-- **Generators** opt in with `HeightRange`, the lowest and highest height their first pass draws. Bricks do. Wood's
+- **Generators** opt in with `HeightRange`, the heights that the map's black and white stand for. Bricks do. Wood's
   and tiles' heights have not been given a range.
+- **The bricks' faces lie on the mesh** (2026-12-04): URP's parallax leaves mid grey where it is, so the bricks' range
+  has their nominal face in its middle, and only the mortar looks sunk, as in a wall whose surface is the brick. A first
+  version put the middle between face and mortar, and the faces seemed to stand out and slid with the view. The upper
+  half of the range holds only the bricks that stand out through wear.
 - **Softened, a quarter of the size** (`Height.shader`: a tent two of its texels wide on each side). URP's parallax
   takes a single step, and with a full size map each brick's edge showed a second time, shifted into the face. Softened,
   that does not show at a **Height Scale** of 1; at 3 faint smears show along the edges seen at a low angle.
