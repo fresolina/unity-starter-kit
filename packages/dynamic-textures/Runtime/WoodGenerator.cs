@@ -49,7 +49,7 @@ namespace Acurati.DynamicTextures {
         [Tooltip("The paint, when Finish is Painted.")]
         public Color Paint = new Color(0.85f, 0.85f, 0.82f);
 
-        public override int Version => 3;
+        public override int Version => 4;
 
         public override string ShaderResource => "DynamicTextures/Wood";
 

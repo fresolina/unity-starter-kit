@@ -176,15 +176,17 @@ All noise repeats with the tile, so the texture has no seam.
 - **Cut from a trunk.** The grain is not drawn as lines. A trunk is a solid: growth rings round a pith, with knots where
   branches pushed the rings aside. A board is a flat cut through it (`DtSawnCut`). About 45 % are cut from the trunk's
   side and show nearly straight lines; the others near its middle. A trunk narrows, so along a board the cut comes
-  steadily closer to the pith or further from it, which draws arches that all open one way; only a slight wander is added,
-  and a piece of wood without ends swings slowly instead. Each board's rings are wider or narrower.
+  steadily closer to the pith or further from it, which draws arches that all open one way. Only a slight wander is
+  added, and a piece of wood without ends swings slowly instead. Each board's rings are wider or narrower, and rings
+  differ in width and strength from year to year, or even grain looks like ridges.
 - **End grain from the same solid.** The end of a beam is the same trunk cut across, which gives rings round a pith just
-  beside the face, and pores; it is darker and duller than the long grain. The ends are the faces across the way the grain
-  runs: the Direction when set, else the object's own axis that it is clearly (1.15 times) longest on, as boards on its
-  largest face run; a cube or a square floor has none. Boards side by side on an end are fitted as on the sides, so their
-  gaps line up. The fitter marks them by laying their UVs 64 tiles
-  up, and the per pixel shader draws them, so they need no second material or draw call. A baked texture reads the same
-  there and shows the long grain. **End Grain** on the generator switches it.
+  beside the face, and pores; it is darker and duller than the long grain. The ends are the faces across the way the
+  grain runs: the Direction when set, else the object's own axis that it is clearly (1.15 times) longest on, as boards
+  on its largest face run; a cube or a square floor has none. A face thicker than 0.3 m is no end either: on a large box
+  it would show rings across half a metre of one trunk. Boards side by side on an end are fitted as on the sides, so
+  their gaps line up. The fitter marks ends by laying their UVs 64 tiles up, and the per pixel shader draws them, so they
+  need no second material or draw call. A baked texture reads the same there and shows the long grain. **End Grain** on
+  the generator switches it.
 - **Layouts.** *Boards*: floors, panelled walls, doors, crates, with a gap between boards and end joints that are staggered or
   absent. *Solid*: one piece of wood, for beams, legs and frames: the same texture without gaps, where each face gets
   its own random place.
@@ -259,6 +261,8 @@ Accepted: a texture per corner is what it would cost.
 
 ### Boards
 
+- **One piece:** a face narrower than a board shows the middle of one, and one up to 1.5 boards wide shows one, widened:
+  a post is not two slivers with a joint between them.
 - **Across:** a whole number of boards, stretched within 5 %, else the first and last are cut equally. *Example:* a 5 m wide room
   takes 36 boards, each 0.8 % narrower.
 - **Along:** nothing is fitted. Boards start at the wall and the last is cut, as in a real floor.
@@ -460,7 +464,7 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
   [compressed](#compression) on Direct3D: 10.7 MB for the bricks and 5.3 MB for a wood. Elsewhere they are RGBA8, four
   times that.
 - Bricks and wood [per pixel](#per-pixel).
-- Tests (EditMode, 55): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
+- Tests (EditMode, 59): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.

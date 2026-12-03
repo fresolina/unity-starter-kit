@@ -86,9 +86,21 @@ float2 DtSawnCut(float x, float along, float pieceLength, bool ends, float3 h, o
     return float2(across, 0.022 + 0.035 * h.y + taper * travelled);
 }
 
-// The share of late wood at a place within a ring, 0 to 1: it builds up and ends sharply, soft by about soft.
-float DtLateWood(float ring, float soft) {
-    return smoothstep(0.5, 0.93, ring) * smoothstep(1.0, 0.96 - soft, ring);
+// Noise along a line, -1 to 1, with a cell per unit of x.
+float DtNoise1(float x, int lane, uint salt) {
+    int i = (int)floor(x);
+    float f = x - i;
+    f = f * f * (3.0 - 2.0 * f);
+    return lerp(DtHash1(int2(lane, i), salt), DtHash1(int2(lane, i + 1), salt), f) * 2.0 - 1.0;
+}
+
+// The share of late wood, 0 to 1, at a phase counted in rings, soft by about soft. It builds up in each ring and ends
+// fairly sharply. No two years are alike: rings differ in width and in strength, or even grain looks like ridges.
+float DtLateWood(float phase, int lane, float soft) {
+    phase += 0.35 * DtNoise1(phase * 0.55, lane, 170);
+    float ring = frac(phase);
+    float strength = 0.35 + 0.85 * DtHash1(int2(lane, (int)floor(phase)), 171);
+    return saturate(smoothstep(0.45, 0.9, ring) * smoothstep(1.0, 0.88 - soft, ring) * strength);
 }
 
 // Distance to a rectangle with rounded corners, negative inside.

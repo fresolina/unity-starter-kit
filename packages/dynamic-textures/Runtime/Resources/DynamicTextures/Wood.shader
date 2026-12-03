@@ -70,8 +70,8 @@ Shader "Hidden/Dynamic Textures/Wood" {
                     c.y += exp(-dot(q, q) / (radius * radius * 4.0)) * 0.03;
                     knot = max(knot, smoothstep(radius, radius * 0.7, length(q)));
                 }
-                float ring = frac(length(c) / (_Board.w * ringScale) + 0.12 * DtNoise(uv, int2(boards * 24, 60), 120));
-                float late = DtLateWood(ring, 0.0);
+                float phase = length(c) / (_Board.w * ringScale) + 0.12 * DtNoise(uv, int2(boards * 24, 60), 120);
+                float late = DtLateWood(phase, column, 0.0);
 
                 float fibre = DtNoise(uv, int2(DtCells(_Tile.xy, 0.0022).x, 96), 130) * 0.6
                     + DtNoise(uv, int2(DtCells(_Tile.xy, 0.0012).x, 180), 131) * 0.4;

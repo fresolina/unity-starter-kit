@@ -293,6 +293,30 @@ namespace Acurati.DynamicTextures.Tests {
             Assert.AreEqual(8, ends);
         }
 
+        [TestCase(0.13f)]
+        [TestCase(0.09f)]
+        [TestCase(0.17f)]
+        public void AFaceNoWiderThanABoardAndAHalfShowsOneBoard(float width) {
+            Fitted face = Wall(width, 1f, s_boards);
+            // Boards run up it, side by side across.
+            float step = s_boards.Step.x, half = s_boards.Gap / 2f;
+            float left = face.Uvs[0].x * s_boards.TileSize.x, right = face.Uvs[1].x * s_boards.TileSize.x;
+            float board = Mathf.Floor(left / step) * step;
+            Assert.GreaterOrEqual(left - board, half - 0.0001f);
+            Assert.LessOrEqual(right - board, step - half + 0.0001f);
+        }
+
+        [Test]
+        public void ABroadFaceOfALongBoxShowsNoEndGrain() {
+            Mesh cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            SurfaceFitter.Piece box = Piece(cube.vertices, cube.triangles, s_boards, Matrix4x4.Scale(new Vector3(0.9f, 0.6f, 0.6f)));
+            box.Grain = Vector3.right;
+            SurfaceFitter.Fit(new[] { box }, Vector3.zero);
+            foreach (Vector2 uv in box.Uvs) {
+                Assert.Less(uv.y, SurfaceFitter.EndTiles / 2);
+            }
+        }
+
         [Test]
         public void ARunAxisTurnsTheBoards() {
             var corners = new[] { new Vector3(0f, 0f, 0f), new Vector3(0f, 0f, 1f), new Vector3(4f, 0f, 0f), new Vector3(4f, 0f, 1f) };

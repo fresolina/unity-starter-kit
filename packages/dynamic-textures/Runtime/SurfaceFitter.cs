@@ -13,6 +13,9 @@ namespace Acurati.DynamicTextures {
         const float Weld = 0.001f;
         const float Near = 0.003f;
         const float SamePlane = 0.999f;
+        // A face across the grain is the end of a plank or a beam only when it is no thicker than this: a broader one,
+        // as on a large box, is no single piece of wood cut across, and shows the long grain.
+        const float ThickestEnd = 0.3f;
         // A face is a floor or a ceiling when its normal is this close to straight up or down.
         const float Flat = 0.99f;
         // A wall's end this far or less behind another wall that stands out from it is hidden in that wall.
@@ -145,8 +148,7 @@ namespace Acurati.DynamicTextures {
                 if (run.Faces[0].IsEnd) {
                     // The ends of boards side by side, or of one piece of wood: fitted across as their sides are.
                     SurfacePattern pattern = run.Pattern;
-                    u = FitAxis(run.Max.x - run.Min.x, pattern.Step.x, pattern.Gap, pattern.Period.x, pattern.MaxStretch.x,
-                        pattern.CutAcross, pattern.TileSize.x, Random((uint)r * 2u));
+                    u = Across(pattern, run.Max.x - run.Min.x, Random((uint)r * 2u));
                     v = new Axis { Start = EndTiles * pattern.TileSize.y, Stretch = 1f };
                     origin = run.Min;
                 } else if (run.IsWall) {
@@ -158,8 +160,7 @@ namespace Acurati.DynamicTextures {
                 } else {
                     Vector2 size = run.Max - run.Min;
                     SurfacePattern pattern = run.Pattern;
-                    u = FitAxis(size.x, pattern.Step.x, pattern.Gap, pattern.Period.x, pattern.MaxStretch.x, pattern.CutAcross,
-                        pattern.TileSize.x, Random((uint)r * 2u));
+                    u = Across(pattern, size.x, Random((uint)r * 2u));
                     v = FitAxis(size.y, pattern.Step.y, pattern.Gap, pattern.Period.y, pattern.MaxStretch.y, pattern.CutUp,
                         pattern.TileSize.y, Random((uint)r * 2u + 1u));
                     origin = run.Min;
@@ -310,11 +311,14 @@ namespace Acurati.DynamicTextures {
 
         // The run's directions, plane and extent.
         static void Measure(Run run, Vector3 runAxis) {
-            if (run.Faces[0].IsEnd) {
+            Face first = run.Faces[0];
+            if (first.IsEnd) {
                 // Boards stand side by side along an end's longer side, their thickness along the shorter.
                 run.Across = LongestSide(run);
                 run.Up = Vector3.Cross(run.Across, run.Normal).normalized;
-            } else {
+                first.IsEnd = Extent(run.Points, run.Up) <= ThickestEnd;
+            }
+            if (!first.IsEnd) {
                 Directions(run, runAxis);
             }
             run.Depth = Vector3.Dot(run.Points[0], run.Normal);
@@ -398,6 +402,20 @@ namespace Acurati.DynamicTextures {
             return max - min;
         }
 
+        // A run's pattern across. Where boards run, a face a little wider than one shows one, widened: a post or a beam is
+        // one piece of wood, not two slivers with a joint between them.
+        static Axis Across(SurfacePattern pattern, float length, float random) {
+            Axis axis = FitAxis(length, pattern.Step.x, pattern.Gap, pattern.Period.x, pattern.MaxStretch.x, pattern.CutAcross,
+                pattern.TileSize.x, random);
+            float piece = pattern.Step.x - pattern.Gap;
+            if (pattern.Up == PatternUp.AlongLongest && pattern.Step.x > 0f && length > piece
+                && length < 1.5f * pattern.Step.x) {
+                float shift = Mathf.Floor(random * Mathf.Round(pattern.TileSize.x / pattern.Period.x)) * pattern.Period.x;
+                axis = new Axis { Start = shift + pattern.Gap / 2f, Stretch = length / piece };
+            }
+            return axis;
+        }
+
         /// <summary>Where along the pattern a face starts, in metres, and how much the pattern is stretched on it.</summary>
         public struct Axis {
             public float Start;
@@ -429,6 +447,10 @@ namespace Acurati.DynamicTextures {
         // Where the pattern is at the start of a length laid out as a cut piece, a joint, whole steps, a joint and a cut
         // piece of the same size.
         static float CutStart(float length, float step, float gap) {
+            // Narrower than a piece: the middle of one, with no joint across it.
+            if (length <= step - gap) {
+                return (step - length) / 2f;
+            }
             int whole = Mathf.Max(0, Mathf.FloorToInt((length - gap) / step));
             float end = (length - whole * step - gap) / 2f;
             if (end < step / 4f && whole > 0) {
