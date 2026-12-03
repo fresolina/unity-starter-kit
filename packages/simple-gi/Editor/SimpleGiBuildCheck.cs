@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -12,7 +13,8 @@ namespace Acurati.SimpleGi.Editor {
     /// light, and warns when none survived stripping: Simple GI/Lit would then light everything with URP's ambient
     /// light only. Runs after every other shader preprocessor and only counts: it never removes or adds a variant.
     /// </summary>
-    sealed class SimpleGiBuildCheck : IPreprocessBuildWithReport, IPreprocessShaders, IPostprocessBuildWithReport {
+    [AutoStaticsCleanup]
+    sealed partial class SimpleGiBuildCheck : IPreprocessBuildWithReport, IPreprocessShaders, IPostprocessBuildWithReport {
         internal const string LitShaderName = "Simple GI/Lit";
 
         static int s_variants;

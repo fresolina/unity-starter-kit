@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -14,8 +15,9 @@ namespace Acurati.SimpleGi {
     /// arcade), so a fixed exposure is either too dark or too bright. Pair it with a Tonemapping volume override.
     /// Add it to the URP renderer (Add Renderer Feature > Simple Auto Exposure).
     /// </summary>
+    [AutoStaticsCleanup]
     [DisallowMultipleRendererFeature("Simple Auto Exposure")]
-    public sealed class SimpleAutoExposureFeature : ScriptableRendererFeature {
+    public sealed partial class SimpleAutoExposureFeature : ScriptableRendererFeature {
         public const string ComputeResourcePath = "SimpleGi/SimpleGiExposure";
         public const string ShaderResourcePath = "SimpleGi/SimpleGiExposureApply";
 
@@ -46,6 +48,8 @@ namespace Acurati.SimpleGi {
         [SerializeField, Range(0f, 0.9f)] float _ignoreBrightest = 0.3f;
 
         static readonly float[] s_unset = new float[2];
+        // Kept: cameras compare against the count, so it only ever goes up.
+        [NoAutoStaticsCleanup]
         static int s_snaps;
 
         ExposurePass _pass;
