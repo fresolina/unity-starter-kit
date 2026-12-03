@@ -483,6 +483,19 @@ Each has a default, so none holds up milestone 1.
 2. **How much may bricks stretch?** Default 4 %. Less means more walls with cut bricks.
 3. **Should a wall's two sides have different types** (bricks outside, plaster inside) without being two objects? Default: not at first. It
    would be a direction on each entry of the component, and a second material on the mesh.
+4. **Must generated textures be stored on disk, because a big scene cannot keep them all in memory?** Default: no.
+   - Texture memory grows with the number of **types** in use, not with the size of the scene: every wall of a type reads the
+     same set. A town of one brick costs what a hut of it does. Only the mesh copies grow with the objects.
+   - Compressed, a type with mipmaps takes 5 to 11 MB on PC and 1.3 to 2.7 MB on Quest
+     ([Memory per type](#memory-per-type-with-mipmaps)), so 30 types are about 250 MB and 60 MB. Uncompressed, as the first
+     milestone keeps them, it is four times that, which 30 types would not fit on Quest.
+   - A disk cache would not lower this: a texture read back from disk takes the same memory. It only saves generating it
+     again. What lowers memory is releasing sets nobody uses (the cache's budget), a smaller size, and loading small mips
+     first for far surfaces.
+   - So disk storage is worth building if generating again is too slow when sets come and go (a large world, a Quest), and
+     only after measuring that. It would be the cache described under [Cache](#cache), which can be deleted at any time.
+   - **Baked surfaces are different:** their memory grows with area, and a scene full of them may not fit. That milestone has
+     to answer this again, with streaming or a smaller size.
 
 ## Sources
 
