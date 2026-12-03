@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -13,7 +14,8 @@ namespace Acurati.SimpleGi {
     /// surfaces at their depth, so a ring of walls, a courtyard, an arch or a table does not act as a solid block.
     /// Mirrors SgCoverageCell in ShaderLibrary/SimpleGiBoxes.hlsl.
     /// </summary>
-    static class BoxCoverage {
+    [AutoStaticsCleanup]
+    static partial class BoxCoverage {
         /// <summary>Cells along each side of a face (SG_COVERAGE_CELLS).</summary>
         public const int Cells = 32;
         public const int WordsPerFace = Cells * Cells / 4;

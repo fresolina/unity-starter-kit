@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -11,10 +12,11 @@ namespace Acurati.Radiosity {
     /// other and the sky, never light. At runtime the lights are injected and the light is gathered once per frame on
     /// the GPU, and materials using Precomputed Radiosity/Lit read it as their ambient light. See Docs/precomputed-radiosity/design.md.
     /// </summary>
+    [AutoStaticsCleanup]
     [ExecuteAlways]
     [DisallowMultipleComponent]
     [AddComponentMenu("Rendering/Precomputed Radiosity Volume")]
-    public sealed class RadiosityVolume : MonoBehaviour {
+    public sealed partial class RadiosityVolume : MonoBehaviour {
         /// <summary>The global keyword that makes Precomputed Radiosity/Lit read the light texture.</summary>
         public const string Keyword = "_PRECOMPUTED_RADIOSITY";
 

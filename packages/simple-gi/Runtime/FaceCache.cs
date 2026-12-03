@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Profiling;
 using UnityEngine.Rendering;
@@ -10,7 +11,8 @@ namespace Acurati.SimpleGi {
     /// Each update traces rays from a batch of faces and blends the result into their cached indirect light.
     /// Knows nothing about scenes or components, so tests can drive it with boxes placed by hand.
     /// </summary>
-    sealed class FaceCache : IDisposable {
+    [AutoStaticsCleanup]
+    sealed partial class FaceCache : IDisposable {
         /// <summary>Threads per group in SimpleGiFaces.compute (SG_GROUP_SIZE): one group traces one face.</summary>
         public const int GroupSize = 64;
         public const string ComputeResourcePath = "SimpleGi/SimpleGiFaces";

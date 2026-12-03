@@ -40,6 +40,7 @@ for you:
 
 ```csharp
 public static class MyGameSettings {
+    [NoAutoStaticsCleanup]    // Unity.Scripting.LifecycleManagement
     public static readonly BoolSetting HardcoreMode = SettingsRegistry.Register(
         new BoolSetting("mygame.hardcore", "Hardcore mode", "Gameplay", false) {
             Tooltip = "No hints.",
@@ -56,6 +57,9 @@ public static class MyGameSettings {
 - **Keys are save data.** Prefix them with the game's name; a changed key loses what players set.
   For a fixed list of options prefer `EnumSetting<T>` over `ChoiceSetting`: it is stored by name,
   so reordering the enum keeps players' choices, where a choice is stored by index.
+- **A setting's field is kept** between play sessions when domain reload is off, hence the attribute: it is registered
+  once, and its initialiser does not run again. The kit's other static state is reset, including its static events and an
+  assigned `SaveGame.Storage`, so subscribe and assign again in each session.
 - The kit's own settings are in `StarterKitSettings`.
 - **Keeping settings elsewhere** (a cloud save, a file): implement `ISettingsStore` and assign
   `SettingsRegistry.Store` early.

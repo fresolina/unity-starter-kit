@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
@@ -14,7 +15,8 @@ namespace Acurati.StarterKit {
     /// when the player switches to VR. Other interactions can ask what is held, such as a fireplace
     /// that needs a lit candle.
     /// </summary>
-    public class Grabber : MonoBehaviour {
+    [AutoStaticsCleanup]
+    public partial class Grabber : MonoBehaviour {
         [SerializeField, Tooltip("Supplies the hold anchor. Defaults to the one in the scene.")]
         PlayerRigSwitcher _rigs;
         [SerializeField, Tooltip("Speed given to a dropped item along the view direction, in m/s.")]

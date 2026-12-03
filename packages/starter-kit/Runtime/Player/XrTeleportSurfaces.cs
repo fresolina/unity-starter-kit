@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
@@ -14,8 +15,9 @@ namespace Acurati.StarterKit {
     /// part of the player. Scenes loaded later are added when they load; call <see cref="Refresh"/>
     /// after building geometry at run time.
     /// </summary>
+    [AutoStaticsCleanup]
     [RequireComponent(typeof(TeleportationArea))]
-    public class XrTeleportSurfaces : MonoBehaviour {
+    public partial class XrTeleportSurfaces : MonoBehaviour {
         [SerializeField, Tooltip("Layers whose colliders can be teleported onto. Ignore Raycast is always left out.")]
         LayerMask _layers = ~0;
         [SerializeField, Range(0f, 90f), Tooltip("Steepest surface, in degrees, that can be landed on.")]

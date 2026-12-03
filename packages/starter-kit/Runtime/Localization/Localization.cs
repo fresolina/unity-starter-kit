@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Acurati.StarterKit {
@@ -22,7 +23,8 @@ namespace Acurati.StarterKit {
     /// <see cref="StarterKitSettings.TextLanguage"/> setting; <see cref="Changed"/> tells the UI to
     /// show the new one.
     /// </summary>
-    public static class Localization {
+    [AutoStaticsCleanup]
+    public static partial class Localization {
         /// <summary>The language every text is written in.</summary>
         public const string SourceLanguage = "en";
 
@@ -32,6 +34,8 @@ namespace Acurati.StarterKit {
         static bool s_loaded;
         static bool s_indexed;
         static string s_current;
+        // Kept: the language the Editor previews, which is not part of a play session.
+        [NoAutoStaticsCleanup]
         static string s_editorLanguage;
         static readonly List<LanguageInfo> s_languages = new();
         // Per language, its tables with the game's first, so the game's translation wins.
@@ -42,17 +46,6 @@ namespace Acurati.StarterKit {
 
         /// <summary>Raised when the language changes, or the voice language does.</summary>
         public static event Action Changed;
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() {
-            s_override = null;
-            s_loaded = false;
-            s_indexed = false;
-            s_current = null;
-            s_hooked = false;
-            s_extra.Clear();
-            Changed = null;
-        }
 
         /// <summary>The settings in use: the game's, or the kit's when the game has none.</summary>
         public static LocalizationSettings Settings {

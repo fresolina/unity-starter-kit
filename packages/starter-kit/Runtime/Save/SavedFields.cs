@@ -3,12 +3,14 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Serialization;
 
 namespace Acurati.StarterKit {
     /// <summary>The <see cref="SavedAttribute"/> fields of a type and the names they are saved under, found once per type.</summary>
-    sealed class SavedFields {
+    [AutoStaticsCleanup]
+    sealed partial class SavedFields {
         static readonly Dictionary<Type, SavedFields> s_byType = new();
 
         readonly List<FieldInfo> _fields = new();
@@ -66,7 +68,8 @@ namespace Acurati.StarterKit {
     /// and id of the target's Saveable, and other structs and [Serializable] classes as JsonUtility
     /// JSON; an array or list as one text per element.
     /// </summary>
-    static class SavedValues {
+    [AutoStaticsCleanup]
+    static partial class SavedValues {
         static readonly HashSet<string> s_reported = new();
 
         /// <summary>Writes <paramref name="value"/>, declared as <paramref name="type"/>, into <paramref name="field"/>. False when the type cannot be saved.</summary>

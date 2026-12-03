@@ -1,3 +1,4 @@
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -9,7 +10,8 @@ namespace Acurati.StarterKit {
     /// <see cref="GameplayInput.NeedsCursor"/> (a menu is open).
     /// Every action comes with default bindings and can be pointed at an input actions asset instead.
     /// </summary>
-    public class DesktopInput : MonoBehaviour {
+    [AutoStaticsCleanup]
+    public partial class DesktopInput : MonoBehaviour {
         [SerializeField] CharacterMotor _motor;
 
         [SerializeField] InputActionProperty _move = new(InputActionFactory.Move());

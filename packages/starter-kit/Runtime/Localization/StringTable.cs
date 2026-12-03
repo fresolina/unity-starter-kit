@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Acurati.StarterKit {
@@ -10,7 +11,8 @@ namespace Acurati.StarterKit {
     /// a <see cref="LocalizationSettings"/>. Fill it from the Dialogue window (Window > Acurati Starter
     /// Kit > Dialogue) by importing a translator's CSV, or edit the file itself.
     /// </summary>
-    public class StringTable {
+    [AutoStaticsCleanup]
+    public partial class StringTable {
         public class Entry {
             /// <summary>The text's id, or its English text when it has none.</summary>
             public string Key;
@@ -41,9 +43,6 @@ namespace Acurati.StarterKit {
         public string Language { get; set; }
 
         public IReadOnlyList<Entry> Entries => _entries;
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => s_parsed.Clear();
 
         /// <summary>The table in <paramref name="file"/>, read once and kept until a table file changes.</summary>
         public static StringTable Of(TextAsset file) {

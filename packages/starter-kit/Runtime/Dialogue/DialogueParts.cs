@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Acurati.StarterKit {
@@ -104,6 +105,8 @@ namespace Acurati.StarterKit {
         }
 
         sealed class ReferenceComparer : IEqualityComparer<object> {
+            // Kept: it holds no state.
+            [NoAutoStaticsCleanup]
             public static readonly ReferenceComparer Instance = new();
             public new bool Equals(object a, object b) => ReferenceEquals(a, b);
             public int GetHashCode(object o) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(o);

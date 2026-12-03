@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -9,10 +10,11 @@ namespace Acurati.SimpleGi {
     /// stops when nothing changes. Add one to a scene; turning it off stops all of its work.
     /// See Docs/simple-gi/design.md.
     /// </summary>
+    [AutoStaticsCleanup]
     [ExecuteAlways]
     [DisallowMultipleComponent]
     [AddComponentMenu("Rendering/Simple GI")]
-    public sealed class SimpleGiSystem : MonoBehaviour {
+    public sealed partial class SimpleGiSystem : MonoBehaviour {
         public enum DebugView {
             Off,
             [InspectorName("Indirect light")] Indirect,

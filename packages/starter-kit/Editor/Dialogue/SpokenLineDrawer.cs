@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
@@ -62,7 +63,8 @@ namespace Acurati.StarterKit.Editor {
     }
 
     /// <summary>Plays a clip in the Editor, through Unity's own preview player.</summary>
-    static class EditorAudio {
+    [AutoStaticsCleanup]
+    static partial class EditorAudio {
         static MethodInfo s_play;
         static MethodInfo s_stop;
 

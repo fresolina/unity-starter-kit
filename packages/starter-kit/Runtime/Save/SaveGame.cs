@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -22,7 +23,8 @@ namespace Acurati.StarterKit {
     /// if (SaveGame.HasSave()) SaveGame.Load();
     /// </code>
     /// </example>
-    public static class SaveGame {
+    [AutoStaticsCleanup]
+    public static partial class SaveGame {
         public const string DefaultSlot = "save";
         const int FormatVersion = 1;
 
@@ -175,14 +177,7 @@ namespace Acurati.StarterKit {
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Initialize() {
-            // Static state outlives play mode when domain reload is disabled.
-            s_scenes.Clear();
-            s_known.Clear();
-            s_pending.Clear();
-            s_loadingSlot = null;
-            Saved = null;
-            Loading = null;
-            Loaded = null;
+            // With domain reload disabled, a play session before this one has subscribed already: unhook first.
             SceneManager.sceneLoaded -= OnSceneLoaded;
             SceneManager.sceneLoaded += OnSceneLoaded;
             SceneManager.sceneUnloaded -= OnSceneUnloaded;

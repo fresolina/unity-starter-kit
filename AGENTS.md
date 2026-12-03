@@ -75,6 +75,13 @@ a changed `m_CurrentQuality`.
 - Never write `private` on private methods or fields; it is implicit in C#.
 - Private fields start with an underscore (`_`).
 - Static fields start with `s_` (e.g. `s_myStaticField`).
+- **Statics are reset by default** (the demo enters play mode without a domain reload): put `[AutoStaticsCleanup]` on a
+  type with statics and make it, and the types around it, `partial`. Mark what must outlive a play session with
+  `[NoAutoStaticsCleanup]` on the field, and say why. A type where everything is kept needs only the field attributes.
+  Unity resets on entering and on leaving play mode: after `OnDisable` and `OnDestroy`, and before
+  `SubsystemRegistration`. It does not destroy `UnityEngine.Object`s a reset field refers to, and leaves readonly arrays
+  as they are. Under `[AutoStaticsCleanup]`, a readonly static without `Clear()` must be marked as kept: otherwise the
+  compiler warns (UAL0011) and **nothing in the whole assembly is reset**.
 
 ## Scene objects
 

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Acurati.StarterKit {
@@ -20,7 +21,8 @@ namespace Acurati.StarterKit {
     /// are spoken by it while it is enabled; with none enabled, the speaker speaks with a flat voice.
     /// Put it on the character's root.
     /// </summary>
-    public class DialogueActor : MonoBehaviour {
+    [AutoStaticsCleanup]
+    public partial class DialogueActor : MonoBehaviour {
         [SerializeField] Speaker _speaker;
         [SerializeField, Tooltip("Where the voice plays from. Empty: a Voice child at Head Height, made at start.")]
         AudioSource _voice;
@@ -42,9 +44,6 @@ namespace Acurati.StarterKit {
                 return _voice;
             }
         }
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => s_enabled.Clear();
 
         /// <summary>The actor of <paramref name="speaker"/> enabled last, or null.</summary>
         public static DialogueActor Find(Speaker speaker) {

@@ -9,8 +9,6 @@ namespace Acurati.TracedGi.Samples {
     /// A number for a room, drawn in the Scene view where the object stands (through walls), so that a room can be told from
     /// another when looking at the scene. It draws nothing in a build.
     /// </summary>
-    // Kept on entering play mode: the label style is the same in every session.
-    [NoAutoStaticsCleanup]
     public sealed class RoomLabel : MonoBehaviour {
         [SerializeField, Tooltip("The room's number, as the scene's Room 1 to Room 6.")]
         int _number = 1;
@@ -18,6 +16,8 @@ namespace Acurati.TracedGi.Samples {
         string _note = "";
 
 #if UNITY_EDITOR
+        // Kept: the label style is the same in every session.
+        [NoAutoStaticsCleanup]
         static GUIStyle s_style;
 
         void OnDrawGizmos() {

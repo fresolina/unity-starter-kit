@@ -1,9 +1,13 @@
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Acurati.StarterKit {
     /// <summary>Materials the kit creates at run time, so the package ships no material assets.</summary>
     static class KitMaterials {
+        // Kept: a reset would drop the materials without destroying them, and make new ones each session.
+        [NoAutoStaticsCleanup]
         static Material s_line;
+        [NoAutoStaticsCleanup]
         static Material s_cursor;
 
         /// <summary>
