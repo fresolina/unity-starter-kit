@@ -1,0 +1,16 @@
+{
+    "name": "Acurati.DynamicTextures.Samples",
+    "rootNamespace": "Acurati.DynamicTextures.Samples",
+    "references": [
+        "Acurati.DynamicTextures"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
