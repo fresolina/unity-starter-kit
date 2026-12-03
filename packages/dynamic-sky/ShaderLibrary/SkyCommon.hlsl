@@ -13,7 +13,9 @@
 #define DSKY_RECT_SKYVIEW_MOON float4(192.0, 64.0, 192.0, 96.0)
 #define DSKY_RECT_AIRMAP float4(384.0, 64.0, 128.0, 128.0)
 
-Texture2D _DSky_Atlas;
+// Sampled in full precision, said outright: a mobile GPU otherwise reads it in half, and the Quest's then multiplied the
+// scaled tables by a light's irradiance before taking the scale off, past the largest half float (a white sky).
+Texture2D<float4> _DSky_Atlas;
 SamplerState sampler_DSkyLinearClamp;
 
 float4 _DSky_Planet;   // x planet radius, y atmosphere top radius, z observer distance from the centre (km), w Mie anisotropy
