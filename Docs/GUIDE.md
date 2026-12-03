@@ -93,10 +93,9 @@ second). With empty hands interact is by the thumb; with an item in hand use is 
 beside it. The card under the crosshair names the actions, each with its button's icon; it has
 nothing to tap. Keep the **HUD** in the player.
 
-While something can be done *with* the held item *on* the target ("Light stove" with a lit candle),
-the card shows only that, it takes the place by the thumb, and drop is the only other action button.
-An entry counts when it works now and would not with empty hands (the target's entries) or without
-that target (the item's), so give such an entry a condition or requirement that says what it needs.
+While something can be done with the held item on the target ("Light stove" with a lit candle, see
+[Buttons](#buttons)), the card shows only that, it takes the place by the thumb, and drop is the
+only other action button.
 
 On **Virtual Joystick Input** (Flat Rig): *Stick Radius* (pixels on a screen whose shorter side is
 1080), *Dead Zone*, *Sprint Distance* (in radii; 0 never sprints) and *Stick Area* (the part of the
@@ -306,7 +305,7 @@ Each button does one kind of thing, so a key keeps its meaning wherever the play
 | Button | Keyboard | Gamepad | VR | Runs |
 | --- | --- | --- | --- | --- |
 | **Interact** | E, left click | West | that hand's trigger | an action on what the player aims at (in VR: what the hand is near): pick up, open, read |
-| **Use** | R | RB | A, X | an action of the held item (in VR: the item in that hand): light the candle, unlock with the key |
+| **Use** | R | RB | A, X | using the held item (in VR: the item in that hand), on the target if it can: blow out the candle, light the stove with it, unlock with the key |
 | **Drop** | Q | North | the grip | letting go of the held item |
 | **Other** | F | LB | B, Y | an action set to Other, or a second one whose button is taken |
 
@@ -318,6 +317,19 @@ player aims at, Use on the held item. An entry on an item that works both lying 
 moves between the two. A second action that wants a button already taken goes on Other, and a
 third gets no key. The HUD lists the actions in the order of the bindings below (E, F, R, Q),
 each with its key.
+
+**With the held item on the target** (flat screens): an action that can be done only because the
+player both holds the item and aims at the object goes on **Use**, whichever of the two its entry
+is on. With a lit candle, R on the unlit stove is *Light stove*; anywhere else it is *Blow out
+candle*, which is not offered while *Light stove* is. Interact keeps the target's own actions (E
+puts out a lit stove, or opens a door). There is nothing to tick: an entry counts when it works
+now and would not with empty hands (the target's entries) or without that target (the item's).
+So give such an entry a condition or requirement that says what it needs; one that works
+anywhere stays an ordinary action. While something is missing (the candle is not lit) the action
+stays dimmed on its usual button, and Use still lights the candle.
+
+When many items would do (any flame lights a fire), put the entry on the target; when the item is
+what is special (this key, these explosives), put it on the item.
 
 Set *Button* only to move an action off its usual button. A pickable note with a *Read* entry
 offers Read and Pick up, both on Interact; Read comes first, as entries come before components,
@@ -344,11 +356,11 @@ and the entries that happen on contact get **Run On Touch**:
    ("Unlock door" on the key).
 
 In VR such an entry is then touch only: it is no longer offered on a button, so pointing a lit
-candle at the fireplace offers nothing. On flat screens it keeps its button (E), as before. When
-a held item enters the area, its touch entries and the object's run as if the player had aimed
-at the object and pressed the button: the item is the *held item*, the object the *aimed object*.
-Conditions and requirements still decide, so a cold candle does nothing, and a touch that does
-not work shows no hint.
+candle at the fireplace offers nothing. On flat screens it stays on a button, Use, as it takes
+the held item. When a held item enters the area, its touch entries and the object's run as if the
+player had aimed at the object and pressed the button: the item is the *held item*, the object the
+*aimed object*. Conditions and requirements still decide, so a cold candle does nothing, and a
+touch that does not work shows no hint.
 
 On the **Touch Area**:
 
@@ -370,8 +382,8 @@ The sample's fireplace and stove light from a burning candle held or thrown into
 ### Items that can be picked up
 
 Add **Grab** and a **Rigidbody** to the root. On flat screens the player picks it up with Interact
-(E) and lets go with Drop (Q), and while it is held its own actions are on Use (R); in VR they
-grip and let go. Turning the Grab component off makes an item unpickable (an armed charge does
+(E) and lets go with Drop (Q), and while it is held R uses it, by itself or on the target; in VR
+they grip and let go. Turning the Grab component off makes an item unpickable (an armed charge does
 this).
 
 **How it sits in the hand**: give it a child transform placed where the hand holds it, and assign
@@ -402,7 +414,7 @@ Blowing it open takes two steps, so that nothing drastic happens by accident:
    is harmless; take it again to pull it off.
 2. **Light the fuse** with something burning: in VR, hold the lit candle to the fuse on top of the
    charge, or throw it there (its *Fuse* touch area takes loose items); on flat screens, aim at
-   the charge with the lit candle in hand and press E. A lit charge can no longer be taken.
+   the charge with the lit candle in hand and press R. A lit charge can no longer be taken.
 
 ### Doors, locks and explosives
 

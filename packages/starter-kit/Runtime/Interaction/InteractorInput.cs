@@ -7,8 +7,9 @@ namespace Acurati.StarterKit {
     /// <summary>
     /// Buttons for the <see cref="Interactor"/>. Each binding presses one <see cref="InteractionButton"/>
     /// and runs the interaction on it: Interact (E) acts on what the player aims at, Use (R) uses the
-    /// held item, Drop (Q) lets go of it, and Other (F) takes the rest, such as an object's second
-    /// action. A key therefore means the same thing whatever else is on offer. The HUD shows each
+    /// held item, on the target if it can, Drop (Q) lets go of it, and Other (F) takes the rest, such
+    /// as an object's second action. A key therefore means the same thing whatever else is on offer.
+    /// The HUD shows each
     /// binding's key next to the interaction it runs, for whichever device was used last.
     /// Point and click and the virtual joystick need none of these: the HUD's buttons are tapped instead.
     /// </summary>

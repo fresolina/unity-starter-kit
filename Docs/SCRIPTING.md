@@ -98,6 +98,11 @@ action always belongs on another button. A game's own controls (on-screen button
 should place actions with `InteractorInput.Assign`, the rule the kit's keys follow: no button
 takes another button's action.
 
+**Held item on the target.** On flat screens Use means using the held item, on the target if it
+can. Entries work this out from their conditions and requirements; a class whose action needs
+both implements `ICombiningInteraction` to be put there. `Combines` is asked every frame, and
+should be true only while the action can run, and only because of the pair.
+
 ### Interaction classes
 
 ```csharp

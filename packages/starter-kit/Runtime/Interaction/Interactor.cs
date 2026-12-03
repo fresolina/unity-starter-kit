@@ -53,7 +53,8 @@ namespace Acurati.StarterKit {
         /// <summary>
         /// The button each interaction in <see cref="Available"/> goes on, at the same index: the one it
         /// asks for, or for <see cref="InteractionButton.Auto"/>, Interact on the aimed object and Use
-        /// on the held item. Never Auto.
+        /// on the held item. On flat screens an Auto action that combines the two
+        /// (<see cref="ICombiningInteraction"/>) goes on Use. Never Auto.
         /// </summary>
         public IReadOnlyList<InteractionButton> Buttons => _buttons;
         public Grabber Grabber => _grabber;
@@ -143,6 +144,8 @@ namespace Acurati.StarterKit {
             Interactable held = Held;
             if (aimed != null && aimed != held) Collect(aimed, InteractionButton.Interact);
             if (held != null) Collect(held, InteractionButton.Use);
+            // In VR the hands bring things together themselves, mostly by touch.
+            if (held != null && aimed != null && Rig.Mode != PlayerMode.VR) GiveUseToCombined(this, _available, _buttons);
             if (_grabber != null && _grabber.DropInteraction.IsAvailable(this)) Add(_grabber.DropInteraction, InteractionButton.Drop);
 
             if (aimedChanged || !SameInteractions()) Changed?.Invoke(this);
@@ -162,6 +165,30 @@ namespace Acurati.StarterKit {
 
         static InteractionButton ButtonOf(IInteraction interaction, InteractionButton auto) =>
             interaction.Button == InteractionButton.Auto ? auto : interaction.Button;
+
+        /// <summary>
+        /// Use means using the held item, on the target if it can: puts the actions that combine the
+        /// two (<see cref="ICombiningInteraction"/>) on Use, unless they ask for another button. While
+        /// one is there, the item's other Use actions are not offered, so they neither take its button
+        /// nor spill onto Other.
+        /// </summary>
+        internal static void GiveUseToCombined(Interactor interactor, List<IInteraction> available, List<InteractionButton> buttons) {
+            bool taken = false;
+            for (int i = 0; i < available.Count; i++) {
+                if (!Combines(available[i])) continue;
+                if (available[i].Button == InteractionButton.Auto) buttons[i] = InteractionButton.Use;
+                taken |= buttons[i] == InteractionButton.Use;
+            }
+            if (!taken) return;
+            for (int i = available.Count - 1; i >= 0; i--) {
+                if (buttons[i] != InteractionButton.Use || Combines(available[i])) continue;
+                available.RemoveAt(i);
+                buttons.RemoveAt(i);
+            }
+
+            bool Combines(IInteraction interaction) =>
+                interaction is ICombiningInteraction combining && combining.Combines(interactor);
+        }
 
         Interactable FindAimed() {
             PlayerRig rig = Rig;

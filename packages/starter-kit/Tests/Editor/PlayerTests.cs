@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using Unity.XR.CoreUtils;
 using UnityEngine;
@@ -80,7 +81,8 @@ namespace Acurati.StarterKit.Tests {
             public bool Combining;
             public bool Combines(Interactor interactor) => Combining;
             public string DisplayName => "Offer";
-            public InteractionButton Button => InteractionButton.Auto;
+            public InteractionButton Asks;
+            public InteractionButton Button => Asks;
             public bool IsAvailable(Interactor interactor) => true;
             public string GetMissing(Interactor interactor) => Missing;
             public void Execute(Interactor interactor) { }
@@ -99,6 +101,43 @@ namespace Acurati.StarterKit.Tests {
             var places = Places(offers, true, InteractionButton.Interact, InteractionButton.Use, InteractionButton.Drop);
 
             Assert.That(places, Is.EqualTo(new[] { (1, TouchIcon.Use), (2, TouchIcon.Drop), (0, TouchIcon.Interact) }));
+        }
+
+        [Test]
+        public void ACombiningActionTakesUseFromTheHeldItemsOwn() {
+            // "Light stove" on the stove aimed at; the candle's "Blow out" and a Use action in hand.
+            var lightStove = new Offer { Combining = true };
+            var putOut = new Offer();
+            var blowOut = new Offer();
+            var available = new List<IInteraction> { putOut, lightStove, blowOut };
+            var buttons = new List<InteractionButton> { InteractionButton.Interact, InteractionButton.Interact, InteractionButton.Use };
+
+            Interactor.GiveUseToCombined(null, available, buttons);
+
+            Assert.That(available, Is.EqualTo(new[] { putOut, lightStove }));
+            Assert.That(buttons, Is.EqualTo(new[] { InteractionButton.Interact, InteractionButton.Use }));
+        }
+
+        [Test]
+        public void WithoutACombiningActionTheButtonsStay() {
+            var available = new List<IInteraction> { new Offer(), new Offer() };
+            var buttons = new List<InteractionButton> { InteractionButton.Interact, InteractionButton.Use };
+
+            Interactor.GiveUseToCombined(null, available, buttons);
+
+            Assert.That(available.Count, Is.EqualTo(2));
+            Assert.That(buttons, Is.EqualTo(new[] { InteractionButton.Interact, InteractionButton.Use }));
+        }
+
+        [Test]
+        public void ACombiningActionKeepsAButtonItAsksFor() {
+            var available = new List<IInteraction> { new Offer { Combining = true, Asks = InteractionButton.Other }, new Offer() };
+            var buttons = new List<InteractionButton> { InteractionButton.Other, InteractionButton.Use };
+
+            Interactor.GiveUseToCombined(null, available, buttons);
+
+            Assert.That(available.Count, Is.EqualTo(2));
+            Assert.That(buttons, Is.EqualTo(new[] { InteractionButton.Other, InteractionButton.Use }));
         }
 
         [Test]
