@@ -1,3 +1,4 @@
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -6,6 +7,9 @@ namespace Acurati.StarterKit.Samples {
     /// A game's own settings: registered once, they appear under their category in the settings
     /// menu next to the kit's built-in ones, and are saved with them.
     /// </summary>
+    // Kept on entering play mode: the registry holds these settings for the whole process, and Register hooks their
+    // events again for each session.
+    [NoAutoStaticsCleanup]
     public static class SampleSettings {
         public const string Category = StarterKitSettings.GameplayCategory;
 
