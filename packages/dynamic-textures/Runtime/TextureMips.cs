@@ -26,9 +26,11 @@ namespace Acurati.DynamicTextures {
                 for (int mip = 1; mip < colour.mipmapCount; mip++) {
                     int width = Mathf.Max(1, colour.width >> mip), height = Mathf.Max(1, colour.height >> mip);
                     RenderTexture next = Temporary(width, height, GraphicsFormat.R16G16B16A16_SFloat);
+                    // Of the level above, which both averages read.
+                    var last = new Vector4(Mathf.Max(1, colour.width >> (mip - 1)) - 1, Mathf.Max(1, colour.height >> (mip - 1)) - 1);
                     values.Clear();
                     values.SetTexture("_Source", moments);
-                    values.SetFloat("_Mip", 0f);
+                    values.SetVector("_Last", last);
                     Draw(commands, material, AveragePass, values, next, 0);
                     RenderTexture.ReleaseTemporary(moments);
                     moments = next;
@@ -36,7 +38,7 @@ namespace Acurati.DynamicTextures {
                     RenderTexture mean = Temporary(width, height, GraphicsFormat.R16G16B16A16_SFloat);
                     values.Clear();
                     values.SetTexture("_Source", above != null ? above : colour);
-                    values.SetFloat("_Mip", 0f);
+                    values.SetVector("_Last", last);
                     Draw(commands, material, AveragePass, values, mean, 0);
                     if (above != null) {
                         RenderTexture.ReleaseTemporary(above);

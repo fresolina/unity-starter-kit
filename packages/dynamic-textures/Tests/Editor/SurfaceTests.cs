@@ -161,6 +161,19 @@ namespace Acurati.DynamicTextures.Tests {
         }
 
         [Test]
+        public void ATypesResolutionSizesItsBakedTextures() {
+            // The setup's quality is a quarter of the generator's size.
+            Texture full = DynamicTextureCache.Acquire(_bricks).mainTexture;
+            _bricks.Resolution = SurfaceResolution.Double;
+            Texture doubled = DynamicTextureCache.Acquire(_bricks).mainTexture;
+            _bricks.Resolution = SurfaceResolution.Half;
+            Texture half = DynamicTextureCache.Acquire(_bricks).mainTexture;
+            Assert.AreEqual(full.width * 2, doubled.width);
+            Assert.AreEqual(full.height * 2, doubled.height);
+            Assert.AreEqual(full.width / 2, half.width);
+        }
+
+        [Test]
         public void ThePerPixelShadersCompile([ValueSource(nameof(Generators))] Type generator) {
             string resource = ((SurfaceGenerator)Activator.CreateInstance(generator)).PixelShaderResource;
             if (resource == null) {
@@ -254,6 +267,105 @@ namespace Acurati.DynamicTextures.Tests {
                 Assert.Greater(worstColour, 32, report.ToString());
                 Assert.Greater(worstNormal, 32, report.ToString());
             } finally {
+                Object.DestroyImmediate(type);
+            }
+        }
+
+        // What a mip of a texture reads as once a pass has made ASTC blocks of it, decoded by Unity on the CPU. Their
+        // being copied into a texture is tried only on a device that samples ASTC.
+        static Color32[] ThroughAstc(Texture source, int mip, int pass) {
+            RenderTexture previous = RenderTexture.active;
+            RenderTexture blocks = TextureCompressor.Encode(source, mip, pass);
+            int width = blocks.width * 4, height = blocks.height;
+            var bytes = new RenderTexture(width, height, 0, UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm);
+            var material = new Material(Resources.Load<Shader>("DynamicTextures/Compress"));
+            var decoded = new Texture2D(width, height * 4, TextureFormat.ASTC_4x4, false, true);
+            try {
+                bytes.Create();
+                var values = new MaterialPropertyBlock();
+                values.SetTexture("_Blocks", blocks);
+                using (var commands = new CommandBuffer()) {
+                    commands.SetRenderTarget(bytes);
+                    commands.DrawProcedural(Matrix4x4.identity, material, TextureCompressor.BytesPass, MeshTopology.Triangles, 3, 1, values);
+                    Graphics.ExecuteCommandBuffer(commands);
+                }
+                decoded.LoadRawTextureData(Pixels(bytes).SelectMany(p => new[] { p.r, p.g, p.b, p.a }).ToArray());
+                return decoded.GetPixels32();
+            } finally {
+                RenderTexture.active = previous;
+                Object.DestroyImmediate(decoded);
+                Object.DestroyImmediate(material);
+                Object.DestroyImmediate(bytes);
+                Object.DestroyImmediate(blocks);
+            }
+        }
+
+        [TestCase(TextureCompressor.AstcColourPass, 2)]
+        [TestCase(TextureCompressor.AstcTwoPass, 0)]
+        public void AnAstcBlockOfOneColourDecodesToThatColour(int pass, int off) {
+            const int Size = 64;
+            var source = new Texture2D(Size, Size, TextureFormat.RGBA32, false, true);
+            var random = new System.Random(3);
+            var pixels = new Color32[Size * Size];
+            var block = new byte[4];
+            for (int y = 0; y < Size; y += 4) {
+                for (int x = 0; x < Size; x += 4) {
+                    random.NextBytes(block);
+                    for (int i = 0; i < 16; i++) {
+                        pixels[(y + i / 4) * Size + x + i % 4] = new Color32(block[0], block[1], block[2], block[3]);
+                    }
+                }
+            }
+            source.SetPixels32(pixels);
+            source.Apply();
+            try {
+                Color32[] decoded = ThroughAstc(source, 0, pass);
+                bool two = pass == TextureCompressor.AstcTwoPass;
+                for (int i = 0; i < pixels.Length; i++) {
+                    Color32 wanted = pixels[i], got = decoded[i];
+                    if (two) {
+                        wanted.r = wanted.b = wanted.g;
+                    }
+                    for (int c = 0; c < 4; c++) {
+                        Assert.AreEqual(wanted[c], got[c], off, $"texel {i}, channel {c}: {wanted} became {got}");
+                    }
+                }
+            } finally {
+                Object.DestroyImmediate(source);
+            }
+        }
+
+        [Test]
+        public void AstcTexturesLookAsTheUncompressedOnes([ValueSource(nameof(Generators))] Type generator) {
+            DynamicTextureCache.Quality = 0;
+            SurfaceType type = Make((SurfaceGenerator)Activator.CreateInstance(generator));
+            var two = (Texture2D)null;
+            try {
+                Material plain = DynamicTextureCache.Acquire(type);
+                Texture colour = plain.GetTexture("_BaseMap"), normal = plain.GetTexture("_BumpMap");
+                // The normal map as a platform with ASTC stores one: x in alpha, y in green.
+                Color32[] flat = Pixels(normal);
+                two = new Texture2D(normal.width, normal.height, TextureFormat.RGBA32, false, true);
+                two.SetPixels32(flat.Select(p => new Color32(255, p.g, 255, p.r)).ToArray());
+                two.Apply();
+
+                var report = new System.Text.StringBuilder();
+                double worstColour = 99;
+                for (int mip = 0; Math.Min(colour.width, colour.height) >> mip >= 16; mip++) {
+                    double psnr = Psnr(Sampled(colour, mip), ThroughAstc(colour, mip, TextureCompressor.AstcColourPass), 4);
+                    report.Append($"colour mip {mip}: {psnr:F1} dB; ");
+                    worstColour = Math.Min(worstColour, psnr);
+                }
+                Color32[] wanted = Sampled(two, 0), got = ThroughAstc(two, 0, TextureCompressor.AstcTwoPass);
+                // Green and alpha only.
+                double slopes = Psnr(wanted.Select(p => new Color32(p.g, p.a, 0, 0)).ToArray(),
+                    got.Select(p => new Color32(p.g, p.a, 0, 0)).ToArray(), 2);
+                report.Append($"normal mip 0: {slopes:F1} dB");
+                Debug.Log($"{generator.Name} as ASTC: {report}");
+                Assert.Greater(worstColour, 32, report.ToString());
+                Assert.Greater(slopes, 32, report.ToString());
+            } finally {
+                Object.DestroyImmediate(two);
                 Object.DestroyImmediate(type);
             }
         }

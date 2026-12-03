@@ -32,6 +32,7 @@ As of 2026-12-02, on Unity 6000.7.0b11. The network demo's scene was opened with
 | Package | Windows Editor | Web (WebGPU, Chrome) | Quest 3 |
 | --- | --- | --- | --- |
 | Starter kit | tests, played | played | runs, 3.8 ms |
+| Dynamic Textures | tests, seen | not checked | runs, 3.7 to 5.4 ms |
 | Dynamic Sky | tests, played | not checked: the only scene with it also needs Traced Surface GI | runs with Traced Surface GI, 10.2 ms |
 | Simple GI | tests, played, looks as before the move | played | runs, but too slow: 16 ms in a box room, 88 ms in Sponza |
 | Precomputed Radiosity | tests, played, looks as before the move | played | runs, 6.1 ms |
@@ -93,6 +94,9 @@ scripts\quest-smoke.ps1
 
 builds for the Quest, lets the demo visit every scene on a connected headset, and saves screenshots, frame times and the log. Without
 a headset it says so and succeeds. Close the Editor before either.
+
+`scripts\quest-surface-bench.ps1` and `scripts\quest-sky-bench.ps1` measure on a connected headset what Dynamic Textures and Dynamic
+Sky cost, and `scripts\quest-surface-memory.ps1` how many large baked textures it holds.
 
 A build rewrites a few pipeline and XR settings files in `project-demo`: discard those changes.
 

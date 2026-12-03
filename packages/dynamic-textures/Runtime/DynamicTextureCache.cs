@@ -103,8 +103,7 @@ namespace Acurati.DynamicTextures {
                 key = "pixel:" + generator.KeyText();
             } else {
                 source = template != null ? template : Load<Material>(TemplateResource);
-                texels = generator.Pattern.TileTexels;
-                texels = new Vector2Int(Mathf.Max(4, texels.x >> Quality), Mathf.Max(4, texels.y >> Quality));
+                texels = BakedTexels(type, Quality);
                 compress = Compression && TextureCompressor.Supported;
                 key = generator.KeyText() + ":" + texels.x + "x" + texels.y + (compress ? ":bc" : "");
             }
@@ -142,6 +141,23 @@ namespace Acurati.DynamicTextures {
             Trim();
             return material;
         }
+
+        /// <summary>The size of a type's baked textures at a quality, within what the device can hold.</summary>
+        internal static Vector2Int BakedTexels(SurfaceType type, int quality) {
+            Vector2Int full = type.Generator.Pattern.TileTexels;
+            int halvings = quality + (int)type.Resolution;
+            // Both sides alike, so that the larger one stays within the device's limit without changing the shape.
+            while (Mathf.Max(Halved(full.x, halvings), Halved(full.y, halvings)) > SystemInfo.maxTextureSize) {
+                halvings++;
+            }
+            return new Vector2Int(Mathf.Max(4, Halved(full.x, halvings)), Mathf.Max(4, Halved(full.y, halvings)));
+        }
+
+        static int Halved(int texels, int times) => times >= 0 ? texels >> times : texels << -times;
+
+        // The memory of a set: two maps of one byte a texel compressed, four uncompressed, and a third more for mipmaps.
+        internal static long SetBytes(Vector2Int texels, bool compressed) =>
+            (long)texels.x * texels.y * 2 * (compressed ? 1 : 4) * 4 / 3;
 
         static T Load<T>(string resource) where T : UnityEngine.Object {
             T loaded = Resources.Load<T>(resource);
@@ -184,7 +200,7 @@ namespace Acurati.DynamicTextures {
             }
             Destroy(material);
             bool compress = Compression && TextureCompressor.Supported;
-            s_detail = compress ? Compressed(target, TextureCompressor.Bc7Pass, "Surface Detail") : Keep(target, "Surface Detail");
+            s_detail = compress ? Compressed(target, false, "Surface Detail") : Keep(target, "Surface Detail");
             s_detailBytes = (long)DetailTexels * DetailTexels * (compress ? 1 : 4) * 4 / 3;
             Bytes += s_detailBytes;
             return s_detail;
@@ -259,8 +275,7 @@ namespace Acurati.DynamicTextures {
         // A set with its textures generated, or, when generating is spread over frames, with a placeholder and the work.
         static TextureSet Begin(SurfaceGenerator generator, Vector2Int texels, bool compress, string name) {
             var set = new TextureSet {
-                // Two maps of one byte a texel compressed, four uncompressed, and a third more for their mipmaps.
-                Bytes = (long)texels.x * texels.y * 2 * (compress ? 1 : 4) * 4 / 3,
+                Bytes = SetBytes(texels, compress),
             };
             bool spread = TexelsPerFrame > 0;
             // Rows drawn before each pause.
@@ -313,8 +328,8 @@ namespace Acurati.DynamicTextures {
                 TextureMips.Fill(colour, normal);
                 yield return texels.x * texels.y / 4;
                 Texture placeholder = set.BaseMap;
-                set.BaseMap = compress ? Compressed(colour, TextureCompressor.Bc7Pass, name + " Base") : Keep(colour, name + " Base");
-                set.NormalMap = compress ? Compressed(normal, TextureCompressor.Bc5Pass, name + " Normal") : Keep(normal, name + " Normal");
+                set.BaseMap = compress ? Compressed(colour, false, name + " Base") : Keep(colour, name + " Base");
+                set.NormalMap = compress ? Compressed(normal, true, name + " Normal") : Keep(normal, name + " Normal");
                 done = true;
                 foreach (Material shown in set.Materials.Values) {
                     shown.SetTexture("_BaseMap", set.BaseMap);
@@ -380,8 +395,8 @@ namespace Acurati.DynamicTextures {
             }
         }
 
-        static Texture Compressed(RenderTexture source, int pass, string name) {
-            Texture2D result = TextureCompressor.Compress(source, pass);
+        static Texture Compressed(RenderTexture source, bool normal, string name) {
+            Texture2D result = TextureCompressor.Compress(source, normal);
             Destroy(source);
             Configure(result, name);
             return result;

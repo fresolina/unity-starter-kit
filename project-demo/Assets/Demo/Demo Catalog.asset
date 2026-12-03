@@ -48,8 +48,8 @@ MonoBehaviour:
   - Label: Surface gallery
     Scene: Assets/_Samples/dynamic-textures/Surfaces/Gallery.unity
     Player: 1
-    HasStart: 0
-    Start: {x: 0, y: 0, z: 0}
+    HasStart: 1
+    Start: {x: 0, y: 0.02, z: 0}
     GiQuality: 0
     StorageBuffers: 0
     NeedsNetworkPlugin: 0

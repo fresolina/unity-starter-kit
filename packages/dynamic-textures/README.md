@@ -3,14 +3,15 @@
 Textures generated for objects instead of made by hand, for URP: give an object a surface type, such as bricks, wood or tiles,
 and its texture is drawn once on the GPU, with UVs laid out at true scale that start at the object's edges. No texture
 files and no UV mapping. See [its design document](../../Docs/dynamic-textures/design.md), which also says what is not
-built yet: baked textures are compressed on Windows (Direct3D) only.
+built yet. Baked textures are compressed on Windows (Direct3D, BC7 and BC5) and on Vulkan devices with ASTC, such as
+Quest; elsewhere they take four times the memory.
 
 ## Use
 
 1. Add the **Dynamic Surface** component (`Rendering/Dynamic Surface`) to an object's root, not to the GameObject with
    the Mesh Renderer.
 2. Pick a **Type** from the package (red, old, yellow, dark and white painted brick; pine, oak, dark varnished, white
-   painted and weathered wood; white, blue subway, terracotta and stone tiles; the *Gallery* scene of the sample shows them), or your own from **Create > Dynamic Textures >
+   painted and weathered wood; white, blue subway, terracotta and stone tiles; the *Gallery* scene of the sample shows each, per pixel and baked side by side), or your own from **Create > Dynamic Textures >
    Surface Type**.
 
 A building takes one component on its root: walls then run on across its objects, courses meet round it and bricks
@@ -32,6 +33,9 @@ A surface type's **Generator** dropdown picks the kind of surface, and the Inspe
 **Per Pixel** (bricks and wood, on by default) works the surface out in every pixel instead of baking a texture: sharp up close,
 without repeats, and one small shared texture (1.4 MB) instead of 11 MB a brick type. Wood costs about twice the GPU time of its baked textures. It uses the package's own lit shader, so a Dynamic
 Surface with a **Template** (a GI package's Lit, say) bakes instead.
+
+A surface type's **Resolution** (Double, Full, Half, Quarter) sizes its baked textures, and the Inspector says what that
+comes to in texels and memory. Phones and headsets halve it again, unless the game sets `DynamicTextureCache.Quality`.
 
 All objects of
 a baked type share one texture. The same settings and **Seed** give the same texture.
