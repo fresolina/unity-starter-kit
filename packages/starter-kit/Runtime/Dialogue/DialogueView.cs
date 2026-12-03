@@ -78,6 +78,7 @@ namespace Acurati.StarterKit {
             ApplyTheme();
             ApplySize();
             Attach();
+            UpdateSurfaces();
         }
 
         void OnDisable() {
@@ -85,11 +86,16 @@ namespace Acurati.StarterKit {
             PlayerRigSwitcher.InstanceChanged -= BindRigs;
             StarterKitSettings.SubtitleSize.Changed -= OnSizeChanged;
             BindRigs(null);
+            // The choices' surface is not a child, so nothing else hides it.
+            if (_vrChoices != null) _vrChoices.gameObject.SetActive(false);
         }
 
         void OnDestroy() {
-            if (_vrSubtitles != null) _vrSubtitles.Detach(_panelSettings);
-            if (_vrChoices != null) _vrChoices.Detach(_panelSettings);
+            foreach (VrPanelSurface surface in new[] { _vrSubtitles, _vrChoices }) {
+                if (surface == null) continue;
+                surface.Detach(_panelSettings);
+                Destroy(surface.gameObject);
+            }
             if (_panelSettings != null) Destroy(_panelSettings);
         }
 

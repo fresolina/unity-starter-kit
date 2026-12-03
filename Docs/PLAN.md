@@ -119,9 +119,11 @@ Decisions worth keeping in mind:
   trigger into pointer events on the panel (as from a mouse) and draws a cursor dot inside it,
   since a layer covers anything drawn in the scene. XR Composition Layers' own interactive UI is
   for uGUI canvases only. The kit still configures XRI for world-space UI Toolkit in VR
-  (`XRUIToolkitManager`, UI Toolkit off the event system) for games' own world-space panels; on
-  flat screens UI Toolkit goes through the event system again, so tap-to-walk can tell UI taps
-  from world taps. `ModeAwareCanvas` remains for games' own uGUI and draws on top (UI/Default with
+  (`XRUIToolkitManager`, UI Toolkit off the event system) for games' own world-space panels. That
+  support treats a collider below a `UIDocument` as such a panel, so an interactive surface is never
+  below one; otherwise each trigger pull also presses the panel at a wrong place, and dropdown lists
+  stop picking. On flat screens UI Toolkit goes through the event system again, so tap-to-walk can
+  tell UI taps from world taps. `ModeAwareCanvas` remains for games' own uGUI and draws on top (UI/Default with
   `ZTest Always`).
 - **Text is written in English and translated by the kit, not Unity's Localization package.** That
   package needs Addressables (a build step, asynchronous loading, WebGL and CI work) and has

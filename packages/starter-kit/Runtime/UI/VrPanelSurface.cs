@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
@@ -56,20 +57,33 @@ namespace Acurati.StarterKit {
 
         /// <summary>
         /// A surface <paramref name="width"/> metres wide (the height follows the texture's aspect)
-        /// under <paramref name="parent"/>, rendering at <paramref name="resolution"/>. It starts
-        /// inactive; place it and activate it like any object.
+        /// for <paramref name="owner"/>, rendering at <paramref name="resolution"/>. It starts
+        /// inactive; place it and activate it like any object. A surface that is not interactive is a
+        /// child of the owner. An interactive one is not below any <see cref="UIDocument"/>: it goes
+        /// under the nearest ancestor of the owner that is clear of them, so the owner hides it when
+        /// disabled and destroys it when destroyed.
         /// </summary>
-        public static VrPanelSurface Create(string name, Transform parent, Vector2Int resolution, float width,
+        public static VrPanelSurface Create(string name, Transform owner, Vector2Int resolution, float width,
             int drawOrder, bool interactive) {
             // An interactive surface is on the built-in UI layer, which the rays are limited to while it
             // is shown; world geometry is not on it.
-            int layer = interactive ? LayerMask.NameToLayer("UI") : parent != null ? parent.gameObject.layer : 0;
+            int layer = interactive ? LayerMask.NameToLayer("UI") : owner != null ? owner.gameObject.layer : 0;
             var go = new GameObject(name) { layer = layer };
             go.SetActive(false);
+            // XRI's UI Toolkit support takes a ray that hits a collider below a UIDocument for a press on a
+            // world-space panel, and presses that panel where the ray crosses the document's plane, with
+            // metres read as pixels. The second pointer broke picking from the menu's dropdown lists.
+            Transform parent = interactive ? OutsideDocuments(owner) : owner;
+            if (parent == null && owner != null) SceneManager.MoveGameObjectToScene(go, owner.gameObject.scene);
             go.transform.SetParent(parent, false);
             var surface = go.AddComponent<VrPanelSurface>();
             surface.Build(resolution, width, drawOrder, interactive);
             return surface;
+        }
+
+        static Transform OutsideDocuments(Transform from) {
+            while (from != null && from.GetComponentInParent<UIDocument>(true) != null) from = from.parent;
+            return from;
         }
 
         void Build(Vector2Int resolution, float width, int drawOrder, bool interactive) {

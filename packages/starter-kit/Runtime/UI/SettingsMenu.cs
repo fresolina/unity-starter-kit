@@ -142,7 +142,10 @@ namespace Acurati.StarterKit {
         }
 
         void OnDestroy() {
-            if (_vrSurface != null) _vrSurface.Detach(_panelSettings);
+            if (_vrSurface != null) {
+                _vrSurface.Detach(_panelSettings);
+                Destroy(_vrSurface.gameObject);
+            }
             Destroy(_panelSettings);
         }
 
