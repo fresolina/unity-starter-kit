@@ -10,12 +10,13 @@ namespace Acurati.StarterKit {
 
     /// <summary>
     /// The flat-screen player: a <see cref="CharacterMotor"/> body with a camera at eye height,
-    /// driven by <see cref="DesktopInput"/> in <see cref="PlayerMode.Desktop"/> and by
-    /// <see cref="PointAndClickInput"/> in <see cref="PlayerMode.PointAndClick"/>.
+    /// driven by <see cref="DesktopInput"/> in <see cref="PlayerMode.Desktop"/>, by
+    /// <see cref="PointAndClickInput"/> in <see cref="PlayerMode.PointAndClick"/> and by
+    /// <see cref="VirtualJoystickInput"/> in <see cref="PlayerMode.VirtualJoystick"/>.
     /// <para>
     /// In <see cref="FlatCameraView.ThirdPerson"/> the camera sits behind and above the eyes, turning
-    /// with them, and comes in when a wall is in the way; the body model shows. On the desktop the
-    /// player then acts on what is within reach in front of the body
+    /// with them, and comes in when a wall is in the way; the body model shows. On the desktop and
+    /// with the virtual joystick the player then acts on what is within reach in front of the body
     /// (<see cref="PlayerRig.InteractsByReach"/>), as the screen centre is no longer where the
     /// character looks. Point and click keeps tapping. Cutscenes, which place the eyes, are seen
     /// from the eyes.
@@ -28,6 +29,8 @@ namespace Acurati.StarterKit {
         Transform _holdAnchor;
         [SerializeField] DesktopInput _desktopInput;
         [SerializeField] PointAndClickInput _pointAndClickInput;
+        [SerializeField, Tooltip("Optional: added with its defaults when the rig has none.")]
+        VirtualJoystickInput _joystickInput;
         [SerializeField, Tooltip("Apply the field of view setting to the camera.")]
         bool _useFieldOfViewSetting = true;
 
@@ -64,9 +67,12 @@ namespace Acurati.StarterKit {
             }
         }
 
-        public override bool InteractsByReach => _view == FlatCameraView.ThirdPerson && Mode == PlayerMode.Desktop;
+        public override bool InteractsByReach => _view == FlatCameraView.ThirdPerson && Mode.AimsWithScreenCentre();
 
-        /// <summary>Third person on the desktop: a point in front of the body, at chest height. One reach, the right hand's.</summary>
+        /// <summary>The virtual joystick's input on this rig.</summary>
+        public VirtualJoystickInput JoystickInput => _joystickInput;
+
+        /// <summary>Third person outside point and click: a point in front of the body, at chest height. One reach, the right hand's.</summary>
         public override bool TryGetReach(Handedness hand, out Vector3 point, out float radius) {
             Transform body = transform;
             point = body.position + Vector3.up * (_motor.StandingEyeHeight * 0.6f) + body.forward * (_thirdPersonReach * 0.7f);
@@ -79,6 +85,12 @@ namespace Acurati.StarterKit {
             if (_camera == null) _camera = GetComponentInChildren<Camera>(true);
             if (_desktopInput == null) _desktopInput = GetComponent<DesktopInput>();
             if (_pointAndClickInput == null) _pointAndClickInput = GetComponent<PointAndClickInput>();
+            if (_joystickInput == null) _joystickInput = GetComponent<VirtualJoystickInput>();
+            // Player prefabs made before the joystick have none, and a phone must still be able to walk.
+            if (_joystickInput == null) {
+                _joystickInput = gameObject.AddComponent<VirtualJoystickInput>();
+                _joystickInput.enabled = false;
+            }
             _playerRoot = PlayerPhysics.PlayerRoot(this);
             StarterKitSettings.Initialize();
             ApplyView();
@@ -117,10 +129,10 @@ namespace Acurati.StarterKit {
             StarterKitSettings.FieldOfView.Changed -= ApplyFieldOfView;
         }
 
-        public override bool Supports(PlayerMode mode) => mode is PlayerMode.Desktop or PlayerMode.PointAndClick;
+        public override bool Supports(PlayerMode mode) => mode != PlayerMode.VR;
 
         public override bool TryGetAimRay(out Ray ray) {
-            if (Mode == PlayerMode.Desktop && ControlEnabled) {
+            if (Mode.AimsWithScreenCentre() && ControlEnabled) {
                 ray = new Ray(Head.position, Head.forward);
                 return true;
             }
@@ -160,6 +172,7 @@ namespace Acurati.StarterKit {
                 _desktopInput.DrivesMotor = ControlEnabled;
             }
             if (_pointAndClickInput != null) _pointAndClickInput.enabled = ControlEnabled && Mode == PlayerMode.PointAndClick;
+            if (_joystickInput != null) _joystickInput.enabled = ControlEnabled && Mode == PlayerMode.VirtualJoystick;
         }
 
         void AttachHead() {

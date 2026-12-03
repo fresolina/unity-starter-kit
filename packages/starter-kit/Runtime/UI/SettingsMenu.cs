@@ -588,7 +588,7 @@ namespace Acurati.StarterKit {
         }
 
         void UpdateMenuButton() {
-            bool show = _showMenuButton && !IsOpen && StarterKitSettings.CurrentMode == PlayerMode.PointAndClick;
+            bool show = _showMenuButton && !IsOpen && StarterKitSettings.CurrentMode.TapsActions();
             SetDisplayed(_menuButton, show);
         }
 

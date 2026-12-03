@@ -99,6 +99,9 @@ namespace Acurati.StarterKit.Editor {
             SetField(pointAndClick, "_motor", motor);
             SetField(pointAndClick, "_interactor", interactor);
             pointAndClick.enabled = false;
+            var joystick = rig.AddComponent<VirtualJoystickInput>();
+            SetField(joystick, "_motor", motor);
+            joystick.enabled = false;
 
             // The body, seen in third person: a capsule the size of the controller, without a
             // collider of its own (the CharacterController is the body's).
@@ -116,6 +119,7 @@ namespace Acurati.StarterKit.Editor {
             SetField(flatRig, "_holdAnchor", hold.transform);
             SetField(flatRig, "_desktopInput", desktop);
             SetField(flatRig, "_pointAndClickInput", pointAndClick);
+            SetField(flatRig, "_joystickInput", joystick);
             return rig;
         }
 

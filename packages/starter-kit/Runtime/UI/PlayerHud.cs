@@ -8,7 +8,8 @@ namespace Acurati.StarterKit {
     /// The in-game overlay, in UI Toolkit: a crosshair on desktop that opens into a ring over
     /// something interactive, a card naming what the player aims at with each action and the key
     /// that triggers it, and <see cref="PlayerMessages"/> as fading cards above the centre. Point and
-    /// click shows the actions as buttons to tap. Actions that are offered but not yet possible are
+    /// click and the virtual joystick show the actions as buttons to tap; the latter also has a
+    /// crosshair, the stick of <see cref="VirtualJoystickInput"/> and jump and crouch buttons. Actions that are offered but not yet possible are
     /// dimmed (<see cref="IExplainedInteraction"/>); what they need is shown as a message once tried.
     /// <para>
     /// The look is <c>Resources/Acurati.StarterKit/Common.uss</c> and <c>PlayerHud.uss</c>; restyle it
@@ -94,6 +95,7 @@ namespace Acurati.StarterKit {
         VisualElement _root;
         VisualElement _crosshair;
         VisualElement _messageStack;
+        TouchControlsView _touch;
 
         // VR: the panel renders into a texture shown in front of the player.
         VrPanelSurface _vrSurface;
@@ -171,8 +173,9 @@ namespace Acurati.StarterKit {
             // Only where the player aims: not in third person, which reaches in front of the body.
             PlayerRig rig = _rigs != null ? _rigs.ActiveRig : null;
             bool aims = rig == null || !rig.InteractsByReach;
-            bool crosshair = _showCrosshair && aims && StarterKitSettings.CurrentMode == PlayerMode.Desktop && !GameplayInput.IsBlocked;
+            bool crosshair = _showCrosshair && aims && StarterKitSettings.CurrentMode.AimsWithScreenCentre() && !GameplayInput.IsBlocked;
             SetDisplayed(_crosshair, crosshair);
+            _touch.Update();
 
             // Key labels follow the device used last, so refresh them now and then.
             if (Time.unscaledTime >= _nextLabelRefresh) {
@@ -202,6 +205,7 @@ namespace Acurati.StarterKit {
         void ApplyRig(PlayerRig rig) {
             bool vr = rig != null && rig.Mode == PlayerMode.VR;
             _root.EnableInClassList(Hud + "--vr", vr);
+            _touch.Input = rig is FlatPlayerRig flat && rig.Mode == PlayerMode.VirtualJoystick ? flat.JoystickInput : null;
             if (vr) {
                 // Under the dialogue (draw order 1) and the settings menu (2), which must cover it.
                 if (_vrSurface == null) _vrSurface = VrPanelSurface.Create("HUD Surface (VR)", transform, _vrResolution, _vrWidth, drawOrder: 0, interactive: false);
@@ -252,6 +256,7 @@ namespace Acurati.StarterKit {
 
         void Refresh() {
             if (_root == null) return;
+            _touch.Relabel();
             foreach (Prompt prompt in _prompts) Refresh(prompt);
             if (_interactor != null) {
                 _crosshair.EnableInClassList(Hud + "__crosshair--target", _interactor.Aimed != null && _interactor.Available.Count > 0);
@@ -271,7 +276,7 @@ namespace Acurati.StarterKit {
             prompt.Description.text = description;
             SetDisplayed(prompt.Description, !string.IsNullOrEmpty(description));
 
-            bool tapToInteract = StarterKitSettings.CurrentMode == PlayerMode.PointAndClick;
+            bool tapToInteract = StarterKitSettings.CurrentMode.TapsActions();
             SetDisplayed(prompt.Actions, !tapToInteract && available.Count > 0);
             SetDisplayed(prompt.ButtonRow, tapToInteract && available.Count > 0);
             prompt.Actions.EnableInClassList(Hud + "__actions--below-title", target != null);
@@ -411,6 +416,7 @@ namespace Acurati.StarterKit {
 
             _messageStack = Element(Hud + "__messages", _root);
             _crosshair = Element(Hud + "__crosshair", _root);
+            _touch = new TouchControlsView(_root);
 
             // A card per hand; in VR they stand side by side, the left hand's on the left.
             VisualElement anchor = Element(Hud + "__prompt-anchor", _root);

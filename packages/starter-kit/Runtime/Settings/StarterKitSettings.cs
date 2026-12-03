@@ -41,8 +41,8 @@ namespace Acurati.StarterKit {
         [NoAutoStaticsCleanup]
         public static readonly EnumSetting<PlayerModePreference> ControlMode = SettingsRegistry.Register(
             new EnumSetting<PlayerModePreference>("starterkit.controlMode", "Control mode", ControlsCategory,
-                PlayerModePreference.Auto, "Automatic", "Mouse and keyboard", "Point and click", "VR") {
-                Tooltip = "Automatic picks VR when a headset is running, point and click on touch devices, and mouse and keyboard otherwise. Only the modes this device can use are listed.",
+                PlayerModePreference.Auto, "Automatic", "Mouse and keyboard", "Point and click", "Virtual joystick", "VR") {
+                Tooltip = "Automatic picks VR when a headset is running, the virtual joystick on touch devices, and mouse and keyboard otherwise. Only the modes this device can use are listed.",
                 OptionAvailable = PlayerModeDetection.CanUse,
             });
 
@@ -69,7 +69,7 @@ namespace Acurati.StarterKit {
         public static readonly FloatSetting DragLookSpeed = SettingsRegistry.Register(
             new FloatSetting("starterkit.dragLookSpeed", "Drag look speed", ControlsCategory, 120f, 30f, 360f, 10f, "0°") {
                 Tooltip = "Degrees turned by dragging across the full height of the screen.",
-                IsVisible = () => CurrentMode == PlayerMode.PointAndClick,
+                IsVisible = () => CurrentMode.TapsActions(),
             });
 
         // VR

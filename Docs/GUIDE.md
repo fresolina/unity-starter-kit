@@ -29,7 +29,7 @@ The Player prefab holds both rigs, the HUD and the settings menu:
 
 ```
 Player              rig switching, interacting, holding, screen fade, saving
-  Flat Rig          desktop and point-and-click body, first or third person
+  Flat Rig          flat-screen body (desktop, joystick, point and click), first or third person
     Model           the body, seen in third person
     Head
       Camera
@@ -43,8 +43,9 @@ Player              rig switching, interacting, holding, screen fade, saving
 Both rigs start inactive and the right one is switched on at run time, so leave them inactive in
 the prefab. Move the Player, not the rigs.
 
-**Which mode runs** is automatic: VR while a headset is running, point and click on phones and
-touch devices (mobile browsers included), desktop otherwise. Players can change it with the
+**Which mode runs** is automatic: VR while a headset is running, the virtual joystick on phones and
+touch devices (mobile browsers included), desktop otherwise. Players can change it, to point and
+click for instance, with the
 *Control mode* setting, which only lists modes the device can use. At start, the **Player Rig
 Switcher** waits up to *Xr Start Wait* (3 s) for a headset that is still starting, so a VR session
 does not open with a flash of the flat view.
@@ -72,13 +73,30 @@ person (the camera behind the body). In third person:
   Replace it with your character; it has no collider, as the Character Controller is the body.
 - *Third Person Offset* places the camera from the eyes (right, up, back), turning with the view;
   it comes in when a wall is in the way, keeping *Camera Radius* from it.
-- There is no crosshair: on the desktop the player acts on the object nearest in front of the
-  body, within *Third Person Reach* (0.9 m), rather than on the screen centre. Point and click
-  still taps.
+- There is no crosshair: on the desktop and with the virtual joystick the player acts on the
+  object nearest in front of the body, within *Third Person Reach* (0.9 m), rather than on the
+  screen centre. Point and click still taps.
 - Cutscenes that place the eyes, such as the bed, are seen from the eyes.
 
 The sample has a *Camera view* setting in the Controls tab to switch while playing. A game would
 usually pick one on the rig instead.
+
+### Virtual joystick (phones, tablets, mobile web)
+
+A thumb put down on the left of the screen becomes a stick that walks, and pushing it well past
+its ring sprints. A finger dragged anywhere else looks around (*Drag look speed* in the settings).
+The player aims with the crosshair, and the HUD shows jump and crouch buttons bottom right and the
+actions as buttons to tap, so keep the **HUD** in the player.
+
+On **Virtual Joystick Input** (Flat Rig): *Stick Radius* (pixels on a screen whose shorter side is
+1080), *Dead Zone*, *Sprint Distance* (in radii; 0 never sprints) and *Stick Area* (the part of the
+screen's width, from the left, that becomes the stick). A Flat Rig without the component gets one
+with the defaults at run time; add it to change them. *Jump Height* 0 on the **Character Motor**
+removes the jump button. The stick and buttons are styled by the `lsk-hud__stick`,
+`lsk-hud__knob` and `lsk-hud__touch-button` classes in a skin.
+
+To try it in the Editor, open the **Device Simulator** (the Game view's *Simulator* mode) and pick
+a phone.
 
 ### Point and click (web, mobile)
 
@@ -139,7 +157,7 @@ guide); the head then sits at a fixed 1.6 m, which is enough to check UI placeme
 ## Settings menu
 
 Opens with Escape, the gamepad's Start, the left controller's menu button, or the Menu button in
-the corner in point-and-click mode. Escape does not open it while a choice offers an option marked
+the corner with the virtual joystick and in point-and-click mode. Escape does not open it while a choice offers an option marked
 *Escape Picks It*: that option is picked instead. On the **Settings Menu**:
 
 - *Title*, and whether the Quit and corner Menu buttons show.

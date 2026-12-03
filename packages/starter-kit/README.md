@@ -2,10 +2,10 @@
 
 `com.acurati.starter-kit`
 
-The pieces a new Unity game needs on day one, playable on desktop, in VR, and with point and click
-on the web and on phones, from one player prefab:
+The pieces a new Unity game needs on day one, playable on desktop, in VR, and with touch controls
+(virtual joystick or point and click) on the web and on phones, from one player prefab:
 
-- **Player rigs** — a first-person body driven by mouse and keyboard, gamepad, or tap-to-walk, and
+- **Player rigs** — a first-person body driven by mouse and keyboard, gamepad, virtual joystick or tap-to-walk, and
   a VR rig on the XR Interaction Toolkit: XR Origin, its locomotion and teleporting, and its rays
   for pointing, menus and grabbing. The right one is chosen at run time, and the player moves
   across when a headset is put on or taken off.
