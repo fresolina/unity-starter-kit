@@ -91,20 +91,29 @@ float3 DSkyOctDecode(float2 uv) {
     return normalize(float3(o.x, z, o.y));
 }
 
+// Half the sine of the angle over which the sun's light leaves the clouds, round their horizon.
+#define DSKY_SUNSET_FADE 0.015
+
 // What is the same in every direction. The skybox works it out in its vertices and hands it to the pixels; whatever
 // else draws the sky works it out where it is.
 struct DSkyFrame {
     float3 cloudAmbient; // the sky's own light on the clouds
-    float3 sunTop;       // the sun's light above the clouds
+    float3 sunTop;       // the sun's light on the clouds, above them
     float2 turn;         // cos and sin of the cirrus' angle
 };
 
 DSkyFrame DSkyFrameSetup() {
     DSkyFrame f;
-    f.cloudAmbient = (DSkyFetch(DSKY_RECT_SKYVIEW_SUN, float2(0.0, 1.0)).rgb * _DSky_SunE.rgb * step(0.5, _DSky_Flags.x)
-        + DSkyFetch(DSKY_RECT_SKYVIEW_MOON, float2(0.0, 1.0)).rgb * _DSky_MoonE.rgb * step(0.5, _DSky_Flags.y)
+    f.cloudAmbient = ((DSkyFetch(DSKY_RECT_SKYVIEW_SUN, float2(0.0, 1.0)).rgb * _DSky_SunE.rgb * step(0.5, _DSky_Flags.x)
+        + DSkyFetch(DSKY_RECT_SKYVIEW_MOON, float2(0.0, 1.0)).rgb * _DSky_MoonE.rgb * step(0.5, _DSky_Flags.y)) * (1.0 / DSKY_TABLE_SCALE)
         + _DSky_NightSky.rgb) * _DSky_CloudLight.z;
-    f.sunTop = _DSky_SunE.rgb * DSkyTransmittance(_DSky_Planet.z, max(_DSky_Sun.y, 0.0)) * step(0.5, _DSky_Flags.x) * step(0.0, _DSky_Sun.y);
+    // The clouds are high up: the sun reaches them until it is below their horizon, a degree or two under the ground's,
+    // redder and weaker on the way, and the last of it fades.
+    float radius = _DSky_Planet.x + _DSky_Cloud0.w;
+    float ratio = _DSky_Planet.x / radius;
+    float horizon = -sqrt(max(1.0 - ratio * ratio, 0.0));
+    f.sunTop = _DSky_SunE.rgb * DSkyTransmittance(radius, max(_DSky_Sun.y, horizon)) * step(0.5, _DSky_Flags.x)
+        * smoothstep(horizon - DSKY_SUNSET_FADE, horizon + DSKY_SUNSET_FADE, _DSky_Sun.y);
     f.turn = float2(cos(_DSky_CloudLight.y), sin(_DSky_CloudLight.y));
     return f;
 }
@@ -245,7 +254,7 @@ void DSkyClouds(float3 dir, DSkyFrame frame, DSkyCloudPlane plane, DSkyCloudNois
                 float2 gx = plane.qx * tiles0;
                 float2 gy = plane.qy * tiles0;
                 float level = 0.5 * log2(max(max(dot(gx, gx), dot(gy, gy)) * (DSKY_NOISE_SIZE * DSKY_NOISE_SIZE), 1.0));
-                [branch] if (_DSky_Flags.x > 0.5 && _DSky_Sun.y > 0.0) {
+                [branch] if (any(sunTop > 0.0)) {
                     float2 toSun = _DSky_Sun.xz / max(_DSky_Sun.y, 0.15) * (tiles0 * 0.25);
                     float d1 = DSkyCloudTap(zoneMap, uv0 + toSun * 0.5, level);
                     float d2 = DSkyCloudTap(zoneMap, uv0 + toSun, level);

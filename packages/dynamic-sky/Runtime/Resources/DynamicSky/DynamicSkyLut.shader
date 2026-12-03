@@ -114,7 +114,7 @@ Shader "Hidden/Acurati/DynamicSkyLut" {
                 float count = side * side;
                 float3 l2 = lumTotal / count;
                 float3 f = fmsTotal / count;
-                return float4(l2 / (1.0 - f), 1.0);
+                return float4(min(l2 / (1.0 - f) * DSKY_TABLE_SCALE, 65000.0), 1.0);
             }
             ENDHLSL
         }
@@ -160,13 +160,13 @@ Shader "Hidden/Acurati/DynamicSkyLut" {
                     float cosSun = dot(up, lightDir);
                     float3 sunT = DSkyTransmittance(r, cosSun);
                     float shadow = DSkyRaySphere(p, lightDir, _DSky_Planet.x) > 0.0 ? 0.0 : 1.0;
-                    float3 psi = DSkyFetch(DSKY_RECT_MULTISCATTER, DSkyMultiScatterUv(cosSun, r)).rgb;
+                    float3 psi = DSkyFetch(DSKY_RECT_MULTISCATTER, DSkyMultiScatterUv(cosSun, r)).rgb * (1.0 / DSKY_TABLE_SCALE);
                     float3 light = shadow * sunT * (m.scatR * phaseR + m.scatM * phaseM) + psi * m.scat;
                     float3 sint = (light - light * stepT) / max(m.ext, 1e-6);
                     lum += throughput * sint;
                     throughput *= stepT;
                 }
-                return float4(lum, 1.0);
+                return float4(min(lum * DSKY_TABLE_SCALE, 65000.0), 1.0);
             }
             ENDHLSL
         }

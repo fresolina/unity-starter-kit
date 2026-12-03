@@ -33,8 +33,8 @@ the ambient probe (`RenderSettings.ambientProbe`) and in ordinary lights.
 A pure function of day of year, local solar time, latitude and the moon's age at the start of the year. The sun is on the
 ecliptic (its longitude from the day), the moon on an orbit 5.1 degrees inclined to it, one synodic month round,
 so the phase is the moon's elongation from the sun, not a number: a full moon is opposite the sun and rises at sunset,
-and a new moon stands beside it. Both are turned into the observer's horizon frame with the local sidereal angle, which
-is also the matrix that turns the stars (the celestial pole stands at the latitude, in the north). World axes: x east,
+and a new moon stands beside it. Both are turned into the observer's horizon frame with the local sidereal angle (the
+celestial pole stands at the latitude, in the north). World axes: x east,
 y up, z north. Checked by tests: equinox and solstice noon elevations, sunrise in the east, the midnight sun, the
 pole, the phases.
 
@@ -59,7 +59,9 @@ azimuth; its parameters are spent where the sky changes fastest: the angle above
 the light as `sqrt`, so the aureole round the sun and the bright band at the horizon get the texels. The observer's height
 is one value for the tables (`ObserverAltitude`); the sky is drawn for a point on the ground.
 
-The planet's shadow is tested per sample, so twilight works: the sky is lit from above after the sun has set.
+The planet's shadow is tested per sample, so twilight works: the sky is lit from above after the sun has set. The multiple
+scattering and the sky views are stored times 4096 (`DSKY_TABLE_SCALE`): per unit of the sun's irradiance a twilight is
+down at 1e-7, where half floats as they are stepped through a few red and purple colours in blocks.
 
 **Atlas.** The tables and the air map sit in one 512 x 256 RGBA half texture (`SkyAtlasLayout`, mirrored by
 `SkyCommon.hlsl`); fetches take half a texel in from the tile's edge, so bilinear filtering never reaches the next tile.
@@ -79,7 +81,8 @@ to step.
 
 - transmittance and multiple scattering when the air's `Signature` changes: the haze is rounded to 2 %, so a slowly
   changing weather rebuilds them in steps, not every frame;
-- a light's sky-view when its elevation has moved a step (0.1 degree by default), not every frame; the table is
+- a light's sky-view when its elevation has moved a step (0.1 degree by default; the sun's a quarter of it from 3
+  degrees above the horizon to 17 below, where the brightness changes fastest), not every frame; the table is
   then up to a step stale, which is invisible;
 - the sun's table not at all while the sun is more than 20 degrees below the horizon, the moon's while it is down or
   new (no moonlight);
@@ -122,23 +125,31 @@ texture serves both (below). The cumulus layer has two scales so that the sky ha
   layers are composited in order, cirrus behind cumulus, over the air. Where a view
   meets a level plane, and how that moves from pixel to pixel (`DSkyCloudPlane`), is taken before any branch that differs
   between pixels, as are the two layers' fetches; the light on them (the phase functions, the taps, the fade) is worked
-  out only in pixels that have some cloud.
+  out only in pixels that have some cloud. The sun lights them from the cumulus' height: until it is below their
+  horizon, a degree or two under the ground's, where its light fades out.
 - **Discs** (`SkyDiscQuads`, `DynamicSkyDiscs.shader`): not part of the skybox but a small quad each, drawn after it and
   added to it, as the stars are, so that only the pixels round a disc pay for one, and for both qualities. A disc's
   pixels read the clouds in front of it as the skybox does and fade it into the ground below the horizon; the result is
-  that of drawing it in the skybox. A camera that shows the skybox some other way (a reflection or lighting bake) gets
+  that of drawing it in the skybox. A quad reaches a pixel or so past its disc, and the disc's edge is smoothed over that
+  pixel in the shader (MSAA does not reach inside a quad). The sun is thousands of times over white, where a plain share of
+  it for a half-covered pixel is as white as the disc; so with exposure on, the share is taken of what a tonemapper makes
+  of the light (x / (1 + x), near enough). Both the discs' and the stars' programs take URP's exposure by its
+  `_EXPOSURE` keyword: `PRE_EXPOSE_SKY`, the skybox's, is on only while URP draws the skybox, and with it they were not
+  exposed at all (a thin crescent's earthshine showed as a second sun). A camera that shows the skybox some other way (a reflection or lighting bake) gets
   no discs, which are lights anyway.
 - **Sun disc:** analytic, limb-darkened, the colour of the sun after the air (a transmittance fetch), capped
   (`SunDiscMaxRadiance`, 4e6 nits): the real 1.6e9 would overflow half floats after exposure.
 - **Moon disc:** analytic. The phase is the sphere's shading: a normal on a disc, a dot with the sun's direction in the moon's
-  frame, so the terminator is geometrically right; seas from the noise texture; limb darkening; a little earthshine; the
+  frame, so the terminator is geometrically right; seas from the noise texture; limb darkening; earthshine (1e-4 of the sun, as the real one); the
   colour of the air. Its radiance is the sun's irradiance times an albedo of 0.12 over pi, about 3,800 nits at full.
 - **Stars** (`SkyStarField`, `DynamicSkyStars.shader`): not part of the skybox but a small quad each, drawn after it,
   first of the transparents, added to it at the far plane, so only the pixels round a star pay for one. The star field is
   a hashed cell grid on the six faces of a cube (warped by `atan` to even out the cells' sizes), at most one star per
   cell, placed in the cell's inner part, made into a mesh on the CPU once per seed and density (about 3,000 stars);
-  brightness a power of a hash (few bright, many dim), colour from blue-white to orange, a twinkle per star. Fixed in the
-  celestial frame (`EquatorialToWorld`), so they turn with the hour. The vertex shader places a quad, as wide as 3.5 of
+  brightness a power of a hash (few bright, many dim), colour from blue-white to orange. They stand still in
+  the world: turned with the hour as the real sky is, they raced across it in a day a few minutes long. About one in three
+  twinkles (**Twinkle** is how deep), by two waves that do not repeat together; in Play mode also while the sky stands
+  still. The vertex shader places a quad, as wide as 3.5 of
   the star's sigmas, which are 0.55 of the angle a pixel spans there, so it never shimmers and never vanishes at any
   resolution or field of view; it hides it by the sky's own light (`exp(-sky luminance / 0.3 nits)`), by the clouds in
   front (the same layers as the skybox's, read once at the star, so a star fades as a whole at a cloud's edge) and near
@@ -189,7 +200,9 @@ to 1.88 and its direction argument is towards the light, so the projection is ca
 What each texel adds to the nine coefficients is worked out once, with `AddDirectionalLight`, and a probe is the sum
 (tested against adding every texel as a light); a probe makes no garbage.
 The probe is drawn again when the sky signature (the sun's and moon's height, the weather, the sun's cloud
-cover) moves by more than a threshold and the interval (0.25 s) has passed, and every 5 s while clouds drift.
+cover) moves by more than a threshold (the sun's a fifth as large in a twilight) and the interval (0.25 s) has passed,
+and every 5 s while clouds drift. In play mode the ambient light goes from one probe to the next over the time between
+them, so that neither it nor an exposure that follows it (the Sky sample's) steps.
 
 ### Caches (`SlicedSky`, `SkyReflection`, `SkyCache`, `DynamicSkyCache.shader`)
 
@@ -325,6 +338,13 @@ clouds, moon or stars), same day and machine, one run, best of 9, drawn on a sph
 | Dynamic Sky, day: air only | 0.080 | 0.036 |
 | Dynamic Sky, day: partly cloudy, looking up / level | 0.159 / 0.157 | 0.115 / 0.113 |
 | Dynamic Sky, day: overcast | 0.182 | 0.138 |
+
+2026-12-03, same machine, the skybox before and after the fixes to the stars, the discs and twilight (scaled tables,
+the clouds' sunlight from their own height), old and new interleaved, two runs each, `scripts/SkyCost.cs`: every case
+and the tables' and probe's work agree within the runs' own spread (day partly cloudy 0.132 and 0.133 ms before, 0.131
+and 0.127 after). The extra redraws in a twilight, four sun views and air maps where there was one and up to four ambient
+probes a second while time runs, were not timed over a running day; each is the row above for it. Not measured on a
+headset.
 
 The Sky sample's bench has a case for it too (`SkyBench`'s Compared Skybox); not yet run on a headset.
 
@@ -502,9 +522,6 @@ bounce; the same view with the sun off keeps the sky's bounce alone.
 
 - **Optimizing:** [Docs/Plans/sky-optimization.md](../Plans/sky-optimization.md) says where the cost stands, what could
   still make the sky cheaper and what was tried and dropped.
-- **Twilight bands.** The sky-view tables hold radiance per unit of the light's irradiance in half floats: with the sun
-  about 11 degrees below the horizon the values are the smallest a half float has (6e-8), so the sky steps through a few
-  colours. Storing the tables scaled up would fix it.
 - **Without URP's Use Exposure the sky is not usable**: it and its lights are in nits. With the camera's HDR off it works,
   since the shader applies the exposure itself, but what is over 1 clips before the tonemapper: the glow round a low sun
   turns yellow-grey. HDR display output is not tested.

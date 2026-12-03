@@ -1,6 +1,6 @@
 // The stars (SkyStarField.cs; Docs/dynamic-sky/design.md, Stars): a small quad each, drawn after the skybox and added to
-// it, so that only the pixels round a star pay for one. Everything about a star that is the same over its few pixels (where
-// it is, what the air and the clouds leave of it, its twinkle) is worked out in its vertices.
+// it, so that only the pixels round a star pay for one. The stars stand still in the world. Everything about a star that is
+// the same over its few pixels (where it is, what the air and the clouds leave of it, its twinkle) is worked out in its vertices.
 Shader "Hidden/Acurati/DynamicSkyStars" {
     SubShader {
         // First of the transparents: the skybox is drawn before them and would cover stars drawn with the opaques.
@@ -15,12 +15,9 @@ Shader "Hidden/Acurati/DynamicSkyStars" {
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #pragma multi_compile _ PRE_EXPOSE_SKY
+            // URP's keyword for what it draws after the skybox: PRE_EXPOSE_SKY, the skybox's own, is off again by then.
+            #pragma multi_compile _ _EXPOSURE
 
-            // Before Core.hlsl, which includes the exposure functions: with it unset they return 1.
-            #ifdef PRE_EXPOSE_SKY
-                #define _EXPOSURE 1
-            #endif
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareExposureTexture.hlsl"
             #include "Packages/com.acurati.dynamic-sky/ShaderLibrary/SkyRender.hlsl"
@@ -29,13 +26,10 @@ Shader "Hidden/Acurati/DynamicSkyStars" {
             #define DSKY_STAR_REACH 3.5  // how far a quad reaches from its star, in the sigmas of the star's profile
 
             float4 _DSky_Stars;    // x peak radiance (nits), y the sky radiance that hides them (nits), z twinkle, w time (s)
-            float4 _DSky_StarRot0; // the frame the stars are fixed in: its axes in the world
-            float4 _DSky_StarRot1;
-            float4 _DSky_StarRot2;
 
             struct Attributes {
                 float3 star : POSITION;    // xy the star in its cube face's grid of cells, z the face
-                float4 corner : TEXCOORD0; // xy the corner of the quad, z the twinkle's phase, w its speed
+                float4 corner : TEXCOORD0; // xy the corner of the quad, z the twinkle's phase, w its speed (0: a steady star)
                 float3 light : TEXCOORD1;  // colour times brightness
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -47,13 +41,12 @@ Shader "Hidden/Acurati/DynamicSkyStars" {
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
-            // The direction of a point of a cube face's grid, in the world.
+            // The direction of a point of a cube face's grid, in the world: the same at every time of day.
             float3 StarDirection(uint face, float2 g) {
                 float2 a = tan((g / DSKY_STAR_CELLS * 2.0 - 1.0) * (DSKY_PI / 4.0));
                 float s = (face & 1u) != 0u ? -1.0 : 1.0;
                 float3 d = face < 2u ? float3(s, a.x, a.y) : face < 4u ? float3(a.x, s, a.y) : float3(a.x, a.y, s);
-                d = normalize(d);
-                return _DSky_StarRot0.xyz * d.x + _DSky_StarRot1.xyz * d.y + _DSky_StarRot2.xyz * d.z;
+                return normalize(d);
             }
 
             // Where a view ray towards dir, a little off a star's, meets the clouds' plane, as a step from the star's.
@@ -109,7 +102,12 @@ Shader "Hidden/Acurati/DynamicSkyStars" {
                 // whatever is drawn in front covers them.
                 output.positionCS = mul(UNITY_MATRIX_VP, float4(StarDirection(face, input.star.xy + output.offset * sigma), 0.0));
                 output.positionCS.z = UNITY_RAW_FAR_CLIP_VALUE * output.positionCS.w;
-                float twinkle = 1.0 + _DSky_Stars.z * sin(_DSky_Stars.w * input.corner.w + input.corner.z);
+                // Two waves that do not repeat together, so that a twinkling star flickers rather than pulses.
+                float twinkle = 1.0;
+                if (input.corner.w > 0.0) {
+                    float t = _DSky_Stars.w * input.corner.w;
+                    twinkle += _DSky_Stars.z * (0.6 * sin(t + input.corner.z) + 0.4 * sin(t * 2.31 + input.corner.z * 3.7));
+                }
                 output.colour = input.light * (twinkle * _DSky_Stars.x * visible * GetPreExposureMultiplier());
                 return output;
             }

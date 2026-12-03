@@ -22,6 +22,11 @@ float4 _DSky_Mie;      // x Mie scattering, y Mie absorption per km at the groun
 float4 _DSky_Ozone;    // rgb ozone absorption per km at its peak, w the Mie scale height
 float _DSky_GroundAlbedo;
 
+// The multiple scattering and the sky views are radiance per unit of a light's irradiance, tiny in a twilight: in half
+// floats as they are, a sky with the sun some degrees down stepped through a few colours in blocks. They are stored
+// times this, which leaves room for the glow round a light (a few units at most).
+#define DSKY_TABLE_SCALE 4096.0
+
 float2 DSkyTileUv(float4 rect, float2 uv) {
     return (rect.xy + 0.5 + uv * (rect.zw - 1.0)) / DSKY_ATLAS_SIZE;
 }
@@ -149,7 +154,7 @@ float3 DSkyScatter(float4 rect, float3 lightDir, float3 dir) {
     float cphi = (ld > 1e-8 && ll > 1e-8) ? clamp(dot(dh, lh) * rsqrt(ld * ll), -1.0, 1.0) : 1.0;
     float turn = DSkyAcos01(abs(cphi));
     float azimuth = cphi >= 0.0 ? turn : DSKY_PI - turn;
-    return DSkyFetch(rect, DSkyViewParamsToUv(elevation, azimuth)).rgb;
+    return DSkyFetch(rect, DSkyViewParamsToUv(elevation, azimuth)).rgb * (1.0 / DSKY_TABLE_SCALE);
 }
 
 // The air map's layout: the upper hemisphere on a square, the zenith in the middle and the horizon round the edge, as

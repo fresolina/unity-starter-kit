@@ -6,12 +6,16 @@ using UnityEngine.Rendering;
 namespace Acurati.DynamicSky {
     /// <summary>
     /// The stars: a small quad each, drawn after the skybox and added to it (DynamicSkyStars.shader). The stars are hashed
-    /// points, one at most per cell of a grid on the six faces of a cube, warped to even out the cells' sizes, in the frame
-    /// the sky turns them in; the vertex shader places them, and hides them behind the air's light and the clouds.
+    /// points, one at most per cell of a grid on the six faces of a cube, warped to even out the cells' sizes, standing
+    /// still in the world; some of them twinkle. The vertex shader places them, and hides them behind the air's light and
+    /// the clouds.
     /// </summary>
     sealed class SkyStarField : IDisposable {
         /// <summary>Cells along a side of a cube face: DSKY_STAR_CELLS in the shader.</summary>
         public const int Cells = 64;
+
+        /// <summary>The share of the stars that twinkle.</summary>
+        const float TwinklingShare = 0.3f;
 
         readonly Material _material;
         Mesh _mesh;
@@ -50,7 +54,8 @@ namespace Acurati.DynamicSky {
                 float brightness = 0.04f + Mathf.Pow(magnitude, 6f);
                 Vector3 colour = Vector3.Lerp(new Vector3(0.65f, 0.78f, 1f), new Vector3(1f, 0.82f, 0.62f), SkyRandom.ToUnit(SkyRandom.Hash(h3)));
                 float phase = 2f * Mathf.PI * SkyRandom.ToUnit(SkyRandom.Hash(unchecked(h3 + 7u)));
-                float speed = 3f + 5f * magnitude;
+                bool twinkles = SkyRandom.ToUnit(SkyRandom.Hash(unchecked(h3 + 13u))) < TwinklingShare;
+                float speed = twinkles ? 4f + 5f * SkyRandom.ToUnit(SkyRandom.Hash(unchecked(h3 + 17u))) : 0f;
                 for (int corner = 0; corner < 4; corner++) {
                     stars.Add(star);
                     corners.Add(new Vector4((corner & 1) * 2 - 1, (corner >> 1) * 2 - 1, phase, speed));

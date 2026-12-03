@@ -52,6 +52,10 @@ namespace Acurati.DynamicSky {
     public sealed class DynamicSky : MonoBehaviour {
         public const float SunAngularRadius = 0.00465f;
         public const float MoonAngularRadius = 0.0045f;
+        // The light the earth throws back on the moon, as a share of the sun's: what its unlit side shows.
+        const float Earthshine = 0.0001f;
+        // The sines of the sun's elevation between which it is a twilight.
+        const float TwilightFrom = 0.05f, TwilightTo = -0.3f;
 
         [Header("Seed")]
         [SerializeField, Tooltip("Every random thing in the sky: the clouds' shapes, the stars, the made-up weather. The same seed and the same time give the same sky.")]
@@ -118,10 +122,11 @@ namespace Acurati.DynamicSky {
 
         [Header("Stars")]
         [SerializeField, Min(0f), Tooltip("The radiance of a bright star's pixel in nits; 0 turns the stars off.")]
-        float _starBrightness = 2.5f;
+        float _starBrightness = 0.2f;
         [SerializeField, Range(0f, 1f), Tooltip("The share of the star field's cells that hold a star.")]
         float _starDensity = 0.12f;
-        [SerializeField, Range(0f, 1f)] float _twinkle = 0.2f;
+        [SerializeField, Range(0f, 1f), Tooltip("How much the brightness of the twinkling stars, about one in three, varies; 0 keeps every star steady.")]
+        float _twinkle = 0.6f;
 
         [Header("Lights")]
         [SerializeField, Tooltip("The sun's light; made as a child if left empty.")] Light _sun;
@@ -157,7 +162,8 @@ namespace Acurati.DynamicSky {
         [SerializeField, Tooltip("Full, or Super Cheap for headsets and weak GPUs: no cirrus, no stars, and cumulus without their own " +
             "shadow, from a much smaller shader. The ambient light and the reflections stay as full.")]
         SkyQuality _quality = SkyQuality.Full;
-        [SerializeField, Range(0.01f, 1f), Tooltip("Degrees a light must move before its sky-view table is drawn again.")]
+        [SerializeField, Range(0.01f, 1f), Tooltip("Degrees a light must move before its sky-view table is drawn again. Round sunset " +
+            "and sunrise, where the sky's brightness changes fastest, the sun's takes a quarter of this.")]
         float _elevationStep = 0.1f;
         [SerializeField, Range(8, 40), Tooltip("Ray-march steps per sky-view texel.")]
         int _skyViewSteps = 24;
@@ -190,6 +196,10 @@ namespace Acurati.DynamicSky {
         Vector4 _probeSignature = new Vector4(float.NaN, 0, 0, 0);
         Vector4 _probeSignature2;
         Color _ambientUp;
+        // The ambient probe in play mode goes from the last one shown to the last one drawn over the time between two.
+        SphericalHarmonicsL2 _probeShown, _probeFrom, _probeTo;
+        float _probeArrived, _probeBlend;
+        bool _hasProbe, _probeBlending;
         bool _dirty = true;
         bool _restoreValid;
         Material _oldSkybox;
@@ -287,10 +297,6 @@ namespace Acurati.DynamicSky {
             public static readonly int LayersOff = Shader.PropertyToID("_DSky_LayersOff");
             public static readonly int CloudLight = Shader.PropertyToID("_DSky_CloudLight");
             public static readonly int Stars = Shader.PropertyToID("_DSky_Stars");
-
-            public static readonly int StarRot0 = Shader.PropertyToID("_DSky_StarRot0");
-            public static readonly int StarRot1 = Shader.PropertyToID("_DSky_StarRot1");
-            public static readonly int StarRot2 = Shader.PropertyToID("_DSky_StarRot2");
             public static readonly int DiscsOn = Shader.PropertyToID("_DSky_DiscsOn");
             public static readonly int Noise = Shader.PropertyToID("_DSky_Noise");
             public static readonly int PassSize = Shader.PropertyToID("_DSky_PassSize");
@@ -325,6 +331,8 @@ namespace Acurati.DynamicSky {
             _restoreValid = true;
             RenderSettings.skybox = SkyMaterial;
             _probeSignature = new Vector4(float.NaN, 0, 0, 0);
+            _hasProbe = false;
+            _probeBlending = false;
             _dirty = true;
             Evaluate();
         }
@@ -381,6 +389,11 @@ namespace Acurati.DynamicSky {
                 Evaluate();
             }
             if (Application.isPlaying) {
+                // The twinkle goes on while the sky stands still.
+                if (_starsShow) {
+                    SetStarValues();
+                }
+                BlendProbe();
                 StepCaches();
             }
         }
@@ -586,8 +599,10 @@ namespace Acurati.DynamicSky {
             float moonLux = _moonIlluminance * moonPhaseLight;
             bool moonTile = moonSin > Mathf.Sin(-5f * Mathf.Deg2Rad) && moonLux > 1e-5f;
             float step = _elevationStep * Mathf.Deg2Rad;
+            // In a twilight the sky's brightness changes by a tenth in a tenth of a degree, which would show as steps.
+            float sunStep = sunSin < TwilightFrom && sunSin > TwilightTo ? step * 0.25f : step;
             if (sunTile) {
-                _luts.UpdateSkyView(false, Mathf.Asin(Mathf.Clamp(sunSin, -1f, 1f)), step, _skyViewSteps);
+                _luts.UpdateSkyView(false, Mathf.Asin(Mathf.Clamp(sunSin, -1f, 1f)), sunStep, _skyViewSteps);
             }
             if (moonTile) {
                 _luts.UpdateSkyView(true, Mathf.Asin(Mathf.Clamp(moonSin, -1f, 1f)), step, _skyViewSteps);
@@ -601,7 +616,7 @@ namespace Acurati.DynamicSky {
             _luts.UpdateAirMap(new SkyLuts.AirMapState {
                 Sun = _bodies.SunDirection, Moon = _bodies.MoonDirection, NightSky = _nightSky,
                 SunLit = sunTile, MoonLit = moonTile, SunLux = _sunIlluminance, MoonLux = moonLux,
-            }, step);
+            }, sunStep);
             UpdateRenderSettings();
             SyncCaches(!Application.isPlaying && !CachesByHand);
             UpdateAmbient(sunSin, moonSin);
@@ -700,7 +715,7 @@ namespace Acurati.DynamicSky {
             Shader.SetGlobalVector(Ids.MoonT, new Vector4(tAxis.x, tAxis.y, tAxis.z, 0.12f));
             Shader.SetGlobalVector(Ids.MoonB, new Vector4(bAxis.x, bAxis.y, bAxis.z, 0f));
             Shader.SetGlobalVector(Ids.MoonSun, new Vector4(Vector3.Dot(b.SunDirection, tAxis), Vector3.Dot(b.SunDirection, bAxis),
-                Vector3.Dot(b.SunDirection, toViewer), 0.012f));
+                Vector3.Dot(b.SunDirection, toViewer), Earthshine));
 
             _starsShow = _quality == SkyQuality.Full && _starBrightness > 0f && _starDensity > 0f && sunSin < 0.1f;
             if (_starsShow) {
@@ -732,15 +747,13 @@ namespace Acurati.DynamicSky {
             Shader.SetGlobalVector(Ids.CloudZone, new Vector4(1f / c.ZoneSize, c.ZoneOffset.x, c.ZoneOffset.y, 0f));
             Shader.SetGlobalVector(Ids.CloudLight, new Vector4(c.EdgeFade, c.CirrusAngle, _cloudAmbient, _cloudAlbedo));
 
-            double time = Application.isPlaying ? Time.timeAsDouble : _clockSeconds;
-            Shader.SetGlobalVector(Ids.Stars, new Vector4(_starBrightness, 0.3f, _twinkle, (float)(time % 3600.0)));
-
-            Matrix4x4 toEq = b.EquatorialToWorld.transpose;
-            Shader.SetGlobalVector(Ids.StarRot0, toEq.GetRow(0));
-            Shader.SetGlobalVector(Ids.StarRot1, toEq.GetRow(1));
-            Shader.SetGlobalVector(Ids.StarRot2, toEq.GetRow(2));
+            SetStarValues();
         }
 
+        void SetStarValues() {
+            double time = Application.isPlaying ? Time.timeAsDouble : _clockSeconds;
+            Shader.SetGlobalVector(Ids.Stars, new Vector4(_starBrightness, 0.3f, _twinkle, (float)(time % 3600.0)));
+        }
 
         // The ground lit by the sun, the moon and the sky: the sky's part is the last ambient probe's upward light, so it
         // follows the sky a probe behind.
@@ -777,7 +790,8 @@ namespace Acurati.DynamicSky {
             var sig2 = new Vector4(_sunCloud, _moonCloud, (float)_cloudLayers + 10f * (float)_quality, 0f);
             float now = Time.realtimeSinceStartup;
             bool first = float.IsNaN(_probeSignature.x);
-            bool changed = first || Mathf.Abs(sig.x - _probeSignature.x) > 0.01f || Mathf.Abs(sig.y - _probeSignature.y) > 0.02f
+            float sunMoved = sunSin < TwilightFrom && sunSin > TwilightTo ? 0.002f : 0.01f;
+            bool changed = first || Mathf.Abs(sig.x - _probeSignature.x) > sunMoved || Mathf.Abs(sig.y - _probeSignature.y) > 0.02f
                 || Mathf.Abs(sig.z - _probeSignature.z) > 0.03f || Mathf.Abs(sig.w - _probeSignature.w) > 0.1f
                 || Mathf.Abs(sig2.x - _probeSignature2.x) > 0.05f || sig2.z != _probeSignature2.z;
             bool stale = now - _lastProbeTime > 5f && _clouds.Coverage > 0.01f;
@@ -806,12 +820,42 @@ namespace Acurati.DynamicSky {
             if (request.hasError || this == null || !isActiveAndEnabled) {
                 return;
             }
-            ApplyProbe(request.GetData<float>());
+            ApplyProbe(request.GetData<float>(), !Application.isPlaying);
         }
 
-        void ApplyProbe(Unity.Collections.NativeArray<float> data) {
+        // Takes a drawn probe: shown at once, or reached over about as long as it was since the one before.
+        void ApplyProbe(Unity.Collections.NativeArray<float> data, bool atOnce) {
             data.CopyTo(_probeData);
             SphericalHarmonicsL2 probe = SkyAmbient.Project(_probeData);
+            float now = Time.realtimeSinceStartup;
+            float since = now - _probeArrived;
+            _probeArrived = now;
+            if (atOnce || !_hasProbe) {
+                _probeBlending = false;
+                ShowProbe(probe);
+                return;
+            }
+            _probeFrom = _probeShown;
+            _probeTo = probe;
+            _probeBlend = Mathf.Clamp(since, _ambientInterval, 1f);
+            _probeBlending = true;
+        }
+
+        // A frame's step from one probe to the next: a probe drawn now and then would show as steps in the ambient light,
+        // and in whatever exposes by it.
+        void BlendProbe() {
+            if (!_probeBlending) {
+                return;
+            }
+            float t = Mathf.Clamp01((Time.realtimeSinceStartup - _probeArrived) / _probeBlend);
+            _probeBlending = t < 1f;
+            ShowProbe(_probeFrom * (1f - t) + _probeTo * t);
+            UpdateGround();
+        }
+
+        void ShowProbe(SphericalHarmonicsL2 probe) {
+            _hasProbe = true;
+            _probeShown = probe;
             _ambientUp = SkyAmbient.Evaluate(probe, Vector3.up);
             if (_driveAmbient) {
                 RenderSettings.ambientMode = AmbientMode.Custom;
@@ -836,7 +880,7 @@ namespace Acurati.DynamicSky {
                 if (request.hasError) {
                     return;
                 }
-                ApplyProbe(request.GetData<float>());
+                ApplyProbe(request.GetData<float>(), true);
                 UpdateGround();
             }
         }

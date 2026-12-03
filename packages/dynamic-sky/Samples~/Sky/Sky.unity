@@ -269,9 +269,9 @@ MonoBehaviour:
   _windSpeedKmh: 40
   _cloudAmbient: 0.9
   _cloudAlbedo: 0.9
-  _starBrightness: 2.5
+  _starBrightness: 0.2
   _starDensity: 0.12
-  _twinkle: 0.2
+  _twinkle: 0.6
   _sun: {fileID: 1842128086}
   _moon: {fileID: 2139805525}
   _shadowNearPlane: 10

@@ -11,8 +11,8 @@ namespace Acurati.DynamicSky {
         /// <summary>The moon's age in days since the new moon, 0 to the synodic month.</summary>
         public float MoonAge;
         /// <summary>
-        /// Rotates a direction in the equatorial frame (x to the vernal equinox, z to the north celestial pole), the frame
-        /// the stars are fixed in, into the world.
+        /// Rotates a direction in the equatorial frame (x to the vernal equinox, z to the north celestial pole) into the
+        /// world. The sky's drawn stars do not use it: they stand still.
         /// </summary>
         public Matrix4x4 EquatorialToWorld;
     }

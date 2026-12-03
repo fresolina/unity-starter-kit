@@ -3,6 +3,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Acurati.DynamicSky.Tests {
     /// <summary>The sky on the GPU: the cached tables, the skybox shader, the lights and the ambient light. Needs a graphics device.</summary>
@@ -74,7 +75,7 @@ namespace Acurati.DynamicSky.Tests {
             return new Vector2((d - dMin) / Mathf.Max(dMax - dMin, 1e-5f), rho / h);
         }
 
-        Color Render(float fov, Vector3 euler, out Camera cam) {
+        Color Render(float fov, Vector3 euler, out Camera cam, bool postProcessing = false) {
             var camGo = new GameObject("Camera under test");
             _garbage.Add(camGo);
             cam = camGo.AddComponent<Camera>();
@@ -84,6 +85,12 @@ namespace Acurati.DynamicSky.Tests {
             var rt = new RenderTexture(64, 64, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
             _garbage.Add(rt);
             cam.targetTexture = rt;
+            if (postProcessing) {
+                camGo.AddComponent<UniversalAdditionalCameraData>().renderPostProcessing = true;
+                // A new camera's first frames are exposed before its exposure is known.
+                cam.Render();
+                cam.Render();
+            }
             cam.Render();
             RenderTexture previous = RenderTexture.active;
             RenderTexture.active = rt;
@@ -491,6 +498,19 @@ namespace Acurati.DynamicSky.Tests {
         }
 
         [Test]
+        public void InATwilightTheSkyViewKeepsItsPrecision() {
+            _sky.DayOfYear = 80;
+            _sky.Latitude = 0f;
+            _sky.TimeOfDay = 18.7f; // the sun some ten degrees down
+            _sky.Evaluate();
+            Assert.That(SkyCalendar.Elevation(_sky.Bodies.SunDirection), Is.InRange(-12f, -8f));
+            // The zenith, a quarter of the way round from the sun: every colour among the half floats with all their
+            // digits, not the few steps below the smallest of those.
+            Color zenith = ReadAtlas(SkyAtlasLayout.SkyViewSun.x + 40, SkyAtlasLayout.SkyViewSun.y + SkyAtlasLayout.SkyViewSun.height - 1);
+            Assert.Greater(Mathf.Min(zenith.r, Mathf.Min(zenith.g, zenith.b)), 6.1e-5f, zenith.ToString("G3"));
+        }
+
+        [Test]
         public void TheStarsShowThroughAClearSkyOnly() {
             _sky.DayOfYear = 355;
             _sky.TimeOfDay = 1f;
@@ -513,6 +533,48 @@ namespace Acurati.DynamicSky.Tests {
             _sky.TimeOfDay = 1f;
             _sky.Quality = SkyQuality.SuperCheap;
             Assert.AreEqual(0f, StarLight(up), 1e-6f, "the super cheap sky has none");
+        }
+
+        [Test]
+        public void TheStarsStandStillAsTheHoursPass() {
+            _sky.DayOfYear = 355;
+            _sky.MoonAgeAtYearStart = AgeAtYearStartFor(0f, 355, 1f);
+            SkyWeather none = SkyWeather.Clear;
+            none.CloudCoverage = 0f;
+            none.Cirrus = 0f;
+            _sky.Weather = none;
+            var up = new Vector3(-60f, 0f, 0f);
+            _sky.TimeOfDay = 0f;
+            Color[] early = Stars(up);
+            _sky.TimeOfDay = 2f; // the earth has turned 30 degrees
+            Color[] late = Stars(up);
+            int lit = 0, moved = 0;
+            for (int i = 0; i < early.Length; i++) {
+                bool a = early[i].g > 0.02f, b = late[i].g > 0.02f;
+                lit += a ? 1 : 0;
+                moved += a != b ? 1 : 0;
+            }
+            Assert.Greater(lit, 3, "stars in view");
+            Assert.LessOrEqual(moved, lit / 3, "in the same pixels; a twinkle may take a faint edge pixel across the limit");
+        }
+
+        // What the stars alone add to a view, a pixel each.
+        Color[] Stars(Vector3 euler) {
+            var serialized = new SerializedObject(_sky);
+            serialized.FindProperty("_twinkle").floatValue = 0f;
+            serialized.FindProperty("_starBrightness").floatValue = 2.5f;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            _sky.Evaluate();
+            Color[] with = RenderAll(euler);
+            serialized.Update();
+            serialized.FindProperty("_starBrightness").floatValue = 0f;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            _sky.Evaluate();
+            Color[] without = RenderAll(euler);
+            for (int i = 0; i < with.Length; i++) {
+                with[i] -= without[i];
+            }
+            return with;
         }
 
         // The light the stars add to what a camera sees: with them, less without.
@@ -546,7 +608,8 @@ namespace Acurati.DynamicSky.Tests {
                 _sky.Quality = quality;
                 _sky.Weather = none;
                 float clear = DiscLight();
-                Assert.Greater(clear, 15000f, quality + ": the disc is there");
+                // The project's own exposure scales what a camera shows, so well under the cap.
+                Assert.Greater(clear, 5000f, quality + ": the disc is there");
 
                 _sky.Weather = overcast;
                 // The clouds drift: somewhere in an hour one is thick in front of the sun.
@@ -556,6 +619,49 @@ namespace Acurati.DynamicSky.Tests {
                     least = Mathf.Min(least, DiscLight());
                 }
                 Assert.Less(least, clear * 0.2f, quality + ": a cloud covers it");
+            }
+        }
+
+        [Test]
+        public void TheSunsDiscIsExposedAsTheSkyIs() {
+            _sky.DayOfYear = 172;
+            _sky.TimeOfDay = 12f;
+            SkyWeather none = SkyWeather.Clear;
+            none.CloudCoverage = 0f;
+            none.Cirrus = 0f;
+            _sky.Weather = none;
+            float bright = DiscUnder(13f), dim = DiscUnder(14f);
+            Assert.Greater(dim, 0f, "bright " + bright);
+            // Roughly, as the project's own post-processing is on top: a disc that is not exposed does not change at all.
+            Assert.That(bright / dim, Is.InRange(1.6f, 3f), "a stop more of exposure about halves it");
+        }
+
+        // What the sun's disc adds in the middle of a view towards it, exposed at a fixed EV.
+        float DiscUnder(float ev) {
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            _garbage.Add(profile);
+            var exposure = profile.Add<ExposureVolume>(true);
+            _garbage.Add(exposure);
+            exposure.mode.Override(ExposureVolume.Mode.Fixed);
+            exposure.fixedExposure.Override(ev);
+            Tonemapping tonemapping = profile.Add<Tonemapping>();
+            _garbage.Add(tonemapping);
+            tonemapping.mode.Override(TonemappingMode.None);
+            var go = new GameObject("Exposure under test");
+            _garbage.Add(go);
+            Volume volume = go.AddComponent<Volume>();
+            volume.priority = 1000f;
+            volume.sharedProfile = profile;
+            float disc = Middle(30000f) - Middle(0f);
+            Object.DestroyImmediate(go);
+            return disc;
+
+            float Middle(float cap) {
+                var serialized = new SerializedObject(_sky);
+                serialized.FindProperty("_sunDiscMaxRadiance").floatValue = cap;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                _sky.Evaluate();
+                return Render(1f, Quaternion.LookRotation(_sky.Bodies.SunDirection).eulerAngles, out _, true).g;
             }
         }
 
