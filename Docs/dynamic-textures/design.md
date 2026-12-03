@@ -79,7 +79,8 @@ field filled from all subclasses of `SurfaceGenerator`, so a game's own generato
 var surface = house.AddComponent<DynamicSurface>();
 surface.Type = pineFloor;       // a SurfaceType asset, or one made in code
 surface.Refresh();              // after changing meshes, scales or children below it
-await DynamicTextureCache.Ready; // not built yet (milestone 3): a loading screen waits for this
+DynamicTextureCache.TexelsPerFrame = 262144; // spread generating over frames, a placeholder until ready
+await DynamicTextureCache.Ready();         // everything asked for has been generated: a loading screen waits for this
 ```
 
 ## Parts
@@ -319,18 +320,22 @@ defines as URP's `UnpackNormalScale`, which reads it. **(unverified)** on Quest.
 
 1. Height and ids, into a half-float target.
 2. Colour with smoothness, and normal with occlusion, into two targets in one pass.
-3. Mipmaps, made by our own pass: where the normals under a texel disagree, the smoothness goes down, or distant bricks would
-   glitter.
+3. Mipmaps, made by our own passes (`TextureMips`): colour is averaged as light; where the normals under a texel disagree,
+   the mean normal comes out short, and the smoothness goes down by as much (Toksvig), or distant bumps would glitter.
 4. Compression of every mip, and copying into the final `Texture2D`.
 5. The targets are released.
 
-All are fragment passes, not compute, as in Dynamic Sky, so they run on every platform. A type is drawn in rectangles
-within a budget of milliseconds per frame, so that a type first met in the middle of a game does not stall it.
-A loading screen can have everything generated at once instead.
+All are fragment passes, not compute, as in Dynamic Sky, so they run on every platform.
 
-**Until a set is ready**, its material shows a 1 x 1 texture of the set's mean colour. The GI packages read a base map's mean,
-so bounced light is already right and does not jump. The Editor measures the mean when a type changes and stores it in the
-asset.
+**Spread over frames:** with `DynamicTextureCache.TexelsPerFrame` set, steps 1 and 2 are drawn a strip of rows at a time,
+the height all before the surface, and mipmaps with compression take one frame more: 33 frames for a 2048 x 2048 set at
+262,144 texels a frame (seen in Play mode). The budget is in texels, not milliseconds, since the GPU's time cannot be
+read back without waiting for it. It is 0, everything at once, unless a game sets it; outside Play mode, spread work is
+finished at once.
+
+**Until a set is ready**, its material shows a 1 x 1 texture of the type's mean colour, worked out from its settings
+(`SurfaceGenerator.MeanColour`), and the template's flat normal map. So bounced light in a GI package, which reads a base
+map's mean, is about right and does not jump.
 
 ### Cache
 
@@ -414,7 +419,11 @@ This comes last. It does not change the parts above: it is a second way to produ
 
 ## Current state
 
-Milestones 1 and 2, 2026-12-03, Unity 6000.7.0b11, Direct3D 12.
+Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6000.7.0b11, Direct3D 12.
+
+- Milestone 3: our own mipmaps and generating spread over frames. They add about 10 ms to generating the bricks
+  (101 ms compressed, 112 ms not, CPU time to a GPU fence). **Not done:** ASTC compression, and any measurement on
+  Quest. This Unity install has no Android build module, and no `adb` or headset was found.
 
 - Milestone 2: runs across objects, shared courses, interlocking corners (inner and outer), hidden ends trimmed, the
   gizmo and the list of missed openings, fitting as scenes are built. The sample has a brick house of seven boxes with a
@@ -428,12 +437,12 @@ Milestones 1 and 2, 2026-12-03, Unity 6000.7.0b11, Direct3D 12.
   [compressed](#compression) on Direct3D: 10.7 MB for the bricks and 5.3 MB for a wood. Elsewhere they are RGBA8, four
   times that.
 - Bricks and wood [per pixel](#per-pixel).
-- Tests (EditMode, 50): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
+- Tests (EditMode, 53): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.
 - Not verified: a player build, Quest, the web, and the sample played with its player by a person.
-- Not built: cutting at openings, compression for Quest and the web, our own mipmaps, generating within a budget with a
+- Not built: cutting at openings, compression for Quest and the web, generating within a budget with a
   placeholder, end grain, detail variation, baked surfaces.
 
 ## Per pixel
@@ -603,7 +612,7 @@ Each milestone ends with something to look at, and is measured.
 | --- | --- | --- |
 | 1 (built) | **Two types to choose from.** The package, `SurfaceType` with the generator dropdown, Bricks and Wood, the cache uncompressed, the component with each face fitted by itself | In the demo, a cube of any size is switched between *Red Brick* and *Pine Floor* in the Inspector, at true scale and starting at its edges, and the scene file stays clean |
 | 2 (built) | **Fit buildings.** Runs across objects, shared courses, corners, cut rules, the gizmo, the fit stored in builds | The brick house interlocks at every corner; a Windows build shows what the Editor shows |
-| 3 | **Compression, and Quest.** The encoders, first ASTC in Vulkan on a Quest 3; our own mipmaps; generating within a budget | The budgets above, measured on a headset. **If ASTC on the GPU fails, Quest takes the importer fallback** |
+| 3 (partly) | **Compression, and Quest.** The encoders, first ASTC in Vulkan on a Quest 3; our own mipmaps; generating within a budget | The budgets above, measured on a headset. **If ASTC on the GPU fails, Quest takes the importer fallback** |
 | 4 | **Web**, through the CPU path, with the same fallback | The demo's WebGPU build shows the house |
 | 5 | **Look.** Both types next to photographs, the low-frequency variation, finishes, end grain, a set of ready types | Agreed by looking at it |
 | 6 | **A third type** (ceramic tiles or plaster) | Nothing outside its own generator and shader had to change |

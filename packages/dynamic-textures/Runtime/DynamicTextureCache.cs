@@ -29,10 +29,15 @@ namespace Acurati.DynamicTextures {
             public long LastUsed;
             // By what each was made from: a template material, or a per pixel shader.
             public readonly Dictionary<UnityEngine.Object, Material> Materials = new Dictionary<UnityEngine.Object, Material>();
+            // Generating its textures, while that goes on; until then BaseMap is a placeholder.
+            public IEnumerator<int> Work;
         }
 
         static readonly Dictionary<string, TextureSet> s_sets = new Dictionary<string, TextureSet>();
         static readonly Dictionary<Material, TextureSet> s_materials = new Dictionary<Material, TextureSet>();
+        // The sets still to be generated, in the order they were asked for.
+        static readonly List<TextureSet> s_pending = new List<TextureSet>();
+        static bool s_ticking;
         static Texture s_detail;
         static long s_detailBytes;
         static long s_clock;
@@ -46,6 +51,30 @@ namespace Acurati.DynamicTextures {
 
         /// <summary>The texture memory above which sets that nobody holds are freed.</summary>
         public static long BudgetBytes { get; set; } = 256L << 20;
+
+        /// <summary>
+        /// How many texels of a texture are drawn a frame, so that a type first met in the middle of a game does not stall
+        /// it: until its set is ready, its material shows the type's mean colour. 0, as it is unless set, generates at once.
+        /// 262,144 spreads a 2048 x 2048 set over some thirty frames.
+        /// </summary>
+        public static int TexelsPerFrame { get; set; }
+
+        /// <summary>Whether sets are still being generated.</summary>
+        public static bool Generating => s_pending.Count > 0;
+
+        /// <summary>Done when everything asked for has been generated: what a loading screen waits for.</summary>
+        public static async Awaitable Ready() {
+            while (Generating) {
+                await Awaitable.NextFrameAsync();
+            }
+        }
+
+        /// <summary>Generates everything that is pending now.</summary>
+        public static void Finish() {
+            while (Generating) {
+                Advance(int.MaxValue);
+            }
+        }
 
         /// <summary>The texture memory of all sets.</summary>
         public static long Bytes { get; private set; }
@@ -83,7 +112,7 @@ namespace Acurati.DynamicTextures {
                 if (perPixel) {
                     set = new TextureSet();
                 } else {
-                    set = Generate(generator, texels, compress, type.name);
+                    set = Begin(generator, texels, compress, type.name);
                     s_generated++;
                 }
                 set.Key = key;
@@ -98,7 +127,10 @@ namespace Acurati.DynamicTextures {
                     material.SetTexture("_BaseMap", set.BaseMap);
                     material.SetTextureScale("_BaseMap", Vector2.one);
                     material.SetTextureOffset("_BaseMap", Vector2.zero);
-                    material.SetTexture("_BumpMap", set.NormalMap);
+                    // Still generating: the template's own flat normal map stays until then.
+                    if (set.NormalMap != null) {
+                        material.SetTexture("_BumpMap", set.NormalMap);
+                    }
                 }
                 material.name = type.name;
                 material.hideFlags = HideFlags.HideAndDontSave;
@@ -203,48 +235,149 @@ namespace Acurati.DynamicTextures {
         }
 
         static void Free(TextureSet set) {
+            if (set.Work != null) {
+                // Disposing it releases its targets.
+                set.Work.Dispose();
+                set.Work = null;
+                s_pending.Remove(set);
+            }
             foreach (Material material in set.Materials.Values) {
                 s_materials.Remove(material);
                 Destroy(material);
             }
-            // A per pixel set has no textures of its own.
+            // A per pixel set has no textures of its own, and an unfinished one only its placeholder.
             if (set.BaseMap != null) {
                 Destroy(set.BaseMap);
+            }
+            if (set.NormalMap != null) {
                 Destroy(set.NormalMap);
             }
             s_sets.Remove(set.Key);
             Bytes -= set.Bytes;
         }
 
-        static TextureSet Generate(SurfaceGenerator generator, Vector2Int texels, bool compress, string name) {
+        // A set with its textures generated, or, when generating is spread over frames, with a placeholder and the work.
+        static TextureSet Begin(SurfaceGenerator generator, Vector2Int texels, bool compress, string name) {
+            var set = new TextureSet {
+                // Two maps of one byte a texel compressed, four uncompressed, and a third more for their mipmaps.
+                Bytes = (long)texels.x * texels.y * 2 * (compress ? 1 : 4) * 4 / 3,
+            };
+            bool spread = TexelsPerFrame > 0;
+            // Rows drawn before each pause.
+            int rows = spread ? Mathf.Max(4, TexelsPerFrame / texels.x) : texels.y;
+            IEnumerator<int> work = Generate(set, generator, texels, compress, name, rows);
+            if (spread) {
+                set.BaseMap = Placeholder(generator, name);
+                set.Work = work;
+                s_pending.Add(set);
+                Tick();
+            } else {
+                while (work.MoveNext()) {
+                }
+            }
+            return set;
+        }
+
+        // Draws a set's textures, pausing after each strip of rows with the number of texels it drew.
+        static IEnumerator<int> Generate(TextureSet set, SurfaceGenerator generator, Vector2Int texels, bool compress,
+            string name, int rows) {
             var material = new Material(Load<Shader>(generator.ShaderResource)) { hideFlags = HideFlags.HideAndDontSave };
             SetValues(material, generator, texels);
-
             RenderTexture height = Target(texels, GraphicsFormat.R16G16B16A16_SFloat, false);
             RenderTexture colour = Target(texels, GraphicsFormat.R8G8B8A8_SRGB, true);
             RenderTexture normal = Target(texels, GraphicsFormat.R8G8B8A8_UNorm, true);
             var surface = new MaterialPropertyBlock();
             surface.SetTexture("_Height", height);
-            using (var commands = new CommandBuffer { name = "Dynamic Textures" }) {
-                commands.SetRenderTarget(height);
-                commands.DrawProcedural(Matrix4x4.identity, material, 0, MeshTopology.Triangles, 3);
-                // With no depth buffer named for two colour targets, only a corner of them was drawn.
-                commands.SetRenderTarget(new RenderTargetIdentifier[] { colour, normal }, colour.depthBuffer);
-                commands.DrawProcedural(Matrix4x4.identity, material, 1, MeshTopology.Triangles, 3, 1, surface);
-                commands.GenerateMips(colour);
-                commands.GenerateMips(normal);
-                Execute(commands);
+            bool done = false;
+            try {
+                // All of the height first: the surface reads round each texel.
+                for (int pass = 0; pass < 2; pass++) {
+                    for (int row = 0; row < texels.y; row += rows) {
+                        var strip = new Rect(0f, row, texels.x, Mathf.Min(rows, texels.y - row));
+                        using (var commands = new CommandBuffer { name = "Dynamic Textures" }) {
+                            if (pass == 0) {
+                                commands.SetRenderTarget(height);
+                            } else {
+                                // With no depth buffer named for two colour targets, only a corner of them was drawn.
+                                commands.SetRenderTarget(new RenderTargetIdentifier[] { colour, normal }, colour.depthBuffer);
+                            }
+                            commands.EnableScissorRect(strip);
+                            commands.DrawProcedural(Matrix4x4.identity, material, pass, MeshTopology.Triangles, 3, 1,
+                                pass == 0 ? null : surface);
+                            commands.DisableScissorRect();
+                            Execute(commands);
+                        }
+                        yield return texels.x * (int)strip.height;
+                    }
+                }
+                TextureMips.Fill(colour, normal);
+                yield return texels.x * texels.y / 4;
+                Texture placeholder = set.BaseMap;
+                set.BaseMap = compress ? Compressed(colour, TextureCompressor.Bc7Pass, name + " Base") : Keep(colour, name + " Base");
+                set.NormalMap = compress ? Compressed(normal, TextureCompressor.Bc5Pass, name + " Normal") : Keep(normal, name + " Normal");
+                done = true;
+                foreach (Material shown in set.Materials.Values) {
+                    shown.SetTexture("_BaseMap", set.BaseMap);
+                    shown.SetTexture("_BumpMap", set.NormalMap);
+                }
+                if (placeholder != null) {
+                    Destroy(placeholder);
+                }
+            } finally {
+                // Given up part way, the targets are still this method's.
+                if (!done) {
+                    Destroy(colour);
+                    Destroy(normal);
+                }
+                Destroy(height);
+                Destroy(material);
             }
-            Destroy(height);
-            Destroy(material);
+        }
 
-            long pixels = (long)texels.x * texels.y;
-            return new TextureSet {
-                BaseMap = compress ? Compressed(colour, TextureCompressor.Bc7Pass, name + " Base") : Keep(colour, name + " Base"),
-                NormalMap = compress ? Compressed(normal, TextureCompressor.Bc5Pass, name + " Normal") : Keep(normal, name + " Normal"),
-                // Two maps of one byte a texel compressed, four uncompressed, and a third more for their mipmaps.
-                Bytes = pixels * 2 * (compress ? 1 : 4) * 4 / 3,
-            };
+        // One texel of the type's mean colour, with little smoothness: what reads a base map's mean already finds it.
+        static Texture Placeholder(SurfaceGenerator generator, string name) {
+            var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false, false) { name = name + " Placeholder", hideFlags = HideFlags.HideAndDontSave };
+            Color mean = generator.MeanColour;
+            mean.a = 0.15f;
+            texture.SetPixel(0, 0, mean);
+            texture.Apply(false, true);
+            return texture;
+        }
+
+        // Does pending work until about so many texels have been drawn.
+        internal static void Advance(int texels) {
+            while (texels > 0 && s_pending.Count > 0) {
+                TextureSet set = s_pending[0];
+                if (set.Work.MoveNext()) {
+                    texels -= set.Work.Current;
+                } else {
+                    set.Work = null;
+                    s_pending.RemoveAt(0);
+                }
+            }
+        }
+
+        // Calls Advance every frame while there is work.
+        static async void Tick() {
+            if (s_ticking) {
+                return;
+            }
+#if UNITY_EDITOR
+            // Outside Play mode there are no frames to spread over: finished at the Editor's next turn.
+            if (!Application.isPlaying) {
+                UnityEditor.EditorApplication.delayCall += Finish;
+                return;
+            }
+#endif
+            s_ticking = true;
+            try {
+                while (Generating && Application.isPlaying) {
+                    Advance(Mathf.Max(1, TexelsPerFrame));
+                    await Awaitable.NextFrameAsync();
+                }
+            } finally {
+                s_ticking = false;
+            }
         }
 
         static Texture Compressed(RenderTexture source, int pass, string name) {
@@ -297,7 +430,15 @@ namespace Acurati.DynamicTextures {
 
 #if UNITY_EDITOR
         [UnityEditor.InitializeOnLoadMethod]
-        static void ClearBeforeReload() => UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += Clear;
+        static void ClearBeforeReload() {
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += Clear;
+            // Sets left half made when Play mode stops would keep their placeholders.
+            UnityEditor.EditorApplication.playModeStateChanged += state => {
+                if (state == UnityEditor.PlayModeStateChange.ExitingPlayMode) {
+                    Finish();
+                }
+            };
+        }
 #endif
     }
 }

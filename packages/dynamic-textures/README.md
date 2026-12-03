@@ -35,6 +35,13 @@ Surface with a **Template** (a GI package's Lit, say) bakes instead.
 All objects of
 a baked type share one texture. The same settings and **Seed** give the same texture.
 
+## From code
+
+```csharp
+DynamicTextureCache.TexelsPerFrame = 262144;  // generate baked textures over frames, a plain colour until ready
+await DynamicTextureCache.Ready();            // for a loading screen
+```
+
 ## Limits
 
 - Flat faces with vertices of their own, as on boxes and hard-edged models. Rounded shapes keep their own UVs, and the

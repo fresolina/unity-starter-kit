@@ -44,6 +44,7 @@ namespace Acurati.DynamicTextures.Tests {
             DynamicTextureCache.Clear();
             DynamicTextureCache.Quality = 0;
             DynamicTextureCache.Compression = true;
+            DynamicTextureCache.TexelsPerFrame = 0;
         }
 
         static SurfaceType Make(SurfaceGenerator generator) {
@@ -255,6 +256,44 @@ namespace Acurati.DynamicTextures.Tests {
             } finally {
                 Object.DestroyImmediate(type);
             }
+        }
+
+        [Test]
+        public void DistantTexelsGetLessSmoothWhereTheNormalsDisagreeAndKeepTheirColour() {
+            Texture texture = DynamicTextureCache.Acquire(_bricks).mainTexture;
+            Color32[] near = Sampled(texture, 0), far = Sampled(texture, 4);
+            Assert.Less(far.Average(p => (double)p.a), near.Average(p => (double)p.a) - 2, "smoothness");
+            // Colours are averaged as light, so their mean as light is kept.
+            double Light(Color32[] pixels) => pixels.Average(p => (double)Mathf.GammaToLinearSpace(p.r / 255f));
+            Assert.AreEqual(Light(near), Light(far), 0.01, "colour");
+        }
+
+        [Test]
+        public void GeneratingSpreadOverFramesGivesTheSameTextureAfterAPlaceholder() {
+            Color32[] atOnce = Pixels(DynamicTextureCache.Acquire(_bricks).mainTexture);
+            DynamicTextureCache.Clear();
+            DynamicTextureCache.TexelsPerFrame = 8192;
+            Material material = DynamicTextureCache.Acquire(_bricks);
+            Assert.IsTrue(DynamicTextureCache.Generating);
+            Assert.AreEqual(1, material.mainTexture.width, "a placeholder of one texel");
+            int frames = 0;
+            while (DynamicTextureCache.Generating && frames < 1000) {
+                DynamicTextureCache.Advance(DynamicTextureCache.TexelsPerFrame);
+                frames++;
+            }
+            Assert.Greater(frames, 8);
+            Assert.AreEqual(512, material.mainTexture.width);
+            CollectionAssert.AreEqual(atOnce, Pixels(material.mainTexture));
+        }
+
+        [Test]
+        public void ASetFreedPartWayIsGivenUp() {
+            DynamicTextureCache.TexelsPerFrame = 8192;
+            DynamicTextureCache.Acquire(_wood);
+            DynamicTextureCache.Advance(DynamicTextureCache.TexelsPerFrame);
+            DynamicTextureCache.Clear();
+            Assert.IsFalse(DynamicTextureCache.Generating);
+            Assert.AreEqual(0, DynamicTextureCache.Count);
         }
 
         [Test]
