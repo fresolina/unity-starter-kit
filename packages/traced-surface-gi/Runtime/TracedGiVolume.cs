@@ -621,7 +621,7 @@ namespace Acurati.TracedGi {
                         break;
                     }
                     if (receivers.Contains(renderer) || !renderer.enabled || !box.Contains(renderer.bounds.center)
-                        || !Array.Exists(renderer.sharedMaterials, m => m != null && m.shader != null && m.shader.name == LitShaderName)) {
+                        || !Array.Exists(renderer.sharedMaterials, ReadsLight)) {
                         continue;
                     }
                     renderer.SetShaderUserValue(2u + (uint)_readers.Count);
@@ -638,6 +638,16 @@ namespace Acurati.TracedGi {
 
         /// <summary>The shader that reads the traced light: texel receivers through the light texture, readers from probes.</summary>
         public const string LitShaderName = "Traced Surface GI/Lit";
+
+        /// <summary>
+        /// A SubShader tag with which another shader says that it reads the traced light as Traced Surface GI/Lit does
+        /// (by including TracedGiLit.hlsl): "TracedSurfaceGi" = "Lit". Without it, moving objects with that shader are
+        /// given no light from the probes.
+        /// </summary>
+        public const string LightTag = "TracedSurfaceGi";
+
+        internal static bool ReadsLight(Material material) => material != null && material.shader != null
+            && (material.shader.name == LitShaderName || material.GetTag(LightTag, false) == "Lit");
 
         void OnDrawGizmosSelected() {
             Gizmos.color = new Color(0.4f, 0.8f, 1f, 0.8f);
