@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -91,17 +92,30 @@ namespace Acurati.StarterKit {
             // grant it again from a click, so re-lock on the next click rather than every frame.
             if (!locked && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) {
                 SetCursorLocked(true);
-                locked = true;
+                locked = _cursorWasLocked;
             }
             if (_cursorWasLocked && !locked) CursorLockLost?.Invoke();
             _cursorWasLocked = locked;
         }
 
         void SetCursorLocked(bool locked) {
+            // A browser refuses to lock the pointer while something else has the focus (its console or address bar,
+            // another window), and Unity's loader shows the refusal as an error popup. The cursor stays free then, and
+            // the next click, which also gives the page the focus, locks it (UpdateCursorLock).
+            if (locked && !PageHasFocus) locked = false;
             Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !locked;
             _cursorWasLocked = locked;
         }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // Not Application.isFocused: it follows focus events, and the page may never have had the focus.
+        static bool PageHasFocus => StarterKitPage_HasFocus() != 0;
+
+        [DllImport("__Internal")] static extern int StarterKitPage_HasFocus();
+#else
+        static bool PageHasFocus => true;
+#endif
 
         /// <summary>
         /// Raised when the cursor was freed by something other than the game, such as the browser

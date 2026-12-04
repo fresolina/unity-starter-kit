@@ -231,7 +231,7 @@ The demo's `Assets/Scenes/Bootstrap.unity` holds only a `DemoSceneSelector` (`As
 have no player: they get the kit's, without saving (`Demo Player.prefab`), where their camera stands, and mesh colliders as they are built
 or played, so the packages' samples need neither. Each scene says which quality level it is lit for and how many storage buffers it needs;
 the menu leaves out what the device cannot run and its tooltip says why. A scene can be asked for with `-demoScene "Rooms"` or, on the
-web, `?scene=Rooms`. The build scene list is Bootstrap, then the catalogue's scenes.
+web, `?scene=Rooms`. Without either, and with no saved choice, the catalogue's first scene is shown. The build scene list is Bootstrap, then the catalogue's scenes.
 
 ## Next steps
 

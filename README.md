@@ -36,7 +36,7 @@ As of 2026-12-02, on Unity 6000.7.0b11. The network demo's scene was opened with
 | Dynamic Sky | tests, played | not checked: the only scene with it also needs Traced Surface GI | runs with Traced Surface GI, 10.2 ms |
 | Simple GI | tests, played, looks as before the move | played | runs, but too slow: 16 ms in a box room, 88 ms in Sponza |
 | Precomputed Radiosity | tests, played, looks as before the move | played | runs, 6.1 ms |
-| Traced Surface GI | tests, played, looks as before the move | does not run: too many storage buffers, and a barrier WebGPU refuses | runs, 6.0 to 7.2 ms |
+| Traced Surface GI | tests, played, looks as before the move | compiles, but does not run: too many storage buffers | runs, 6.0 to 7.2 ms |
 
 Quest 3: `scripts/quest-smoke.ps1`, each scene seen from one place for 16 seconds, both eyes right and no errors logged. The times are the
 headset's own GPU times at the clocks it chose; a frame at its 72 Hz is 13.9 ms. Walking about, the controllers and the menu have not been

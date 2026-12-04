@@ -73,6 +73,9 @@ Packages/packages-lock.json linguist-generated
 # Windows scripts: cmd.exe can misread labels in a file with LF line endings.
 *.cmd                   text eol=crlf
 
+# Shell scripts run on Linux too, where CRLF breaks them.
+*.sh                    text eol=lf
+
 # Unity LFS
 *.cubemap               lfs
 *.unitypackage          lfs

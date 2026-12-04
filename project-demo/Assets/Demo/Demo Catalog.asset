@@ -13,12 +13,20 @@ MonoBehaviour:
   m_Name: Demo Catalog
   m_EditorClassIdentifier: Acurati.Demo::Acurati.Demo.DemoCatalog
   _scenes:
+  - Label: Dynamic textures gallery
+    Scene: Assets/_Samples/dynamic-textures/Surfaces/Gallery.unity
+    Player: 1
+    HasStart: 1
+    Start: {x: 0, y: 0.02, z: 0}
+    GiQuality: 1
+    StorageBuffers: 0
+    NeedsNetworkPlugin: 0
   - Label: Starter kit
     Scene: Assets/_Samples/starter-kit/Usage samples/Scenes/PlayerDemo.unity
     Player: 0
     HasStart: 0
     Start: {x: 0, y: 0, z: 0}
-    GiQuality: 0
+    GiQuality: 1
     StorageBuffers: 0
     NeedsNetworkPlugin: 0
   - Label: Network
@@ -26,7 +34,7 @@ MonoBehaviour:
     Player: 2
     HasStart: 0
     Start: {x: 0, y: 0, z: 0}
-    GiQuality: 0
+    GiQuality: 1
     StorageBuffers: 0
     NeedsNetworkPlugin: 1
   - Label: Sky
@@ -35,22 +43,6 @@ MonoBehaviour:
     HasStart: 0
     Start: {x: 0, y: 0, z: 0}
     GiQuality: 1
-    StorageBuffers: 0
-    NeedsNetworkPlugin: 0
-  - Label: Dynamic textures
-    Scene: Assets/_Samples/dynamic-textures/Surfaces/Surfaces.unity
-    Player: 1
-    HasStart: 0
-    Start: {x: 0, y: 0, z: 0}
-    GiQuality: 0
-    StorageBuffers: 0
-    NeedsNetworkPlugin: 0
-  - Label: Surface gallery
-    Scene: Assets/_Samples/dynamic-textures/Surfaces/Gallery.unity
-    Player: 1
-    HasStart: 1
-    Start: {x: 0, y: 0.02, z: 0}
-    GiQuality: 0
     StorageBuffers: 0
     NeedsNetworkPlugin: 0
   - Label: Rooms with sky
@@ -84,28 +76,4 @@ MonoBehaviour:
     Start: {x: 0, y: 0, z: 0}
     GiQuality: 1
     StorageBuffers: 8
-    NeedsNetworkPlugin: 0
-  - Label: Sponza, Simple GI
-    Scene: Assets/Gi/Sponza/Sponza.unity
-    Player: 1
-    HasStart: 0
-    Start: {x: 0, y: 0, z: 0}
-    GiQuality: 1
-    StorageBuffers: 11
-    NeedsNetworkPlugin: 0
-  - Label: Box room, Simple GI
-    Scene: Assets/_Samples/simple-gi/Usage samples/Scenes/SimpleGiDemo.unity
-    Player: 1
-    HasStart: 1
-    Start: {x: 0, y: 0.02, z: -4}
-    GiQuality: 1
-    StorageBuffers: 11
-    NeedsNetworkPlugin: 0
-  - Label: Textured room, Simple GI
-    Scene: Assets/_Samples/simple-gi/Usage samples/Scenes/SimpleGiTexturedRoom.unity
-    Player: 1
-    HasStart: 1
-    Start: {x: 0, y: 0.02, z: -4}
-    GiQuality: 1
-    StorageBuffers: 11
     NeedsNetworkPlugin: 0
