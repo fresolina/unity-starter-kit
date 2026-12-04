@@ -48,6 +48,8 @@ namespace Acurati.DynamicTextures {
         static long s_detailBytes;
         static long s_clock;
         static int s_generated;
+        // Textures shown uncompressed while their blocks come back from the GPU.
+        static int s_compressing;
 
         /// <summary>0 for full size textures, 1 for half, and so on. Half on phones and headsets unless set.</summary>
         public static int Quality { get; set; } = Application.isMobilePlatform ? 1 : 0;
@@ -74,12 +76,18 @@ namespace Acurati.DynamicTextures {
         /// <summary>Whether sets are still being generated.</summary>
         public static bool Generating => s_pending.Count > 0;
 
-        /// <summary>Done when everything asked for has been generated: what a loading screen waits for.</summary>
+        /// <summary>
+        /// Done when everything asked for has been generated, and compressed where that takes frames (WebGPU): what a
+        /// loading screen waits for.
+        /// </summary>
         public static async Awaitable Ready() {
-            while (Generating) {
+            while (Generating || Compressing) {
                 await Awaitable.NextFrameAsync();
             }
         }
+
+        /// <summary>Whether textures shown uncompressed still wait for their blocks.</summary>
+        internal static bool Compressing => s_compressing > 0;
 
         /// <summary>Generates everything that is pending now.</summary>
         public static void Finish() {
@@ -254,10 +262,36 @@ namespace Acurati.DynamicTextures {
             }
             Destroy(material);
             bool compress = Compression && TextureCompressor.Supported;
-            s_detail = compress ? Compressed(target, false, "Surface Detail") : Keep(target, "Surface Detail");
+            s_detail = Finished(target, false, compress, "Surface Detail");
             s_detailBytes = (long)DetailTexels * DetailTexels * (compress ? 1 : 4) * 4 / 3;
             Bytes += s_detailBytes;
+            if (compress && TextureCompressor.ThroughCpu) {
+                CompressDetailLater(s_detail);
+            }
             return s_detail;
+        }
+
+        // Puts a compressed copy of the detail texture in its place, once its blocks are back.
+        static async void CompressDetailLater(Texture shown) {
+            s_compressing++;
+            try {
+                Texture2D compressed = await TextureCompressor.CompressThroughCpu(shown, false);
+                // Freed meanwhile.
+                if (s_detail != shown || shown == null) {
+                    Destroy(compressed);
+                    return;
+                }
+                Configure(compressed, shown.name);
+                foreach (Material material in s_materials.Keys) {
+                    if (material.HasProperty("_Detail") && material.GetTexture("_Detail") == shown) {
+                        material.SetTexture("_Detail", compressed);
+                    }
+                }
+                s_detail = compressed;
+                Destroy(shown);
+            } finally {
+                s_compressing--;
+            }
         }
 
         static void Execute(CommandBuffer commands) {
@@ -391,21 +425,18 @@ namespace Acurati.DynamicTextures {
                     yield return texels.x * texels.y / 4;
                 }
                 Texture placeholder = set.BaseMap;
-                set.BaseMap = compress ? Compressed(colour, false, name + " Base") : Keep(colour, name + " Base");
-                set.NormalMap = compress ? Compressed(normal, true, name + " Normal") : Keep(normal, name + " Normal");
+                set.BaseMap = Finished(colour, false, compress, name + " Base");
+                set.NormalMap = Finished(normal, true, compress, name + " Normal");
                 if (withHeight) {
-                    set.HeightMap = compress ? Compressed(relief, false, name + " Height") : Keep(relief, name + " Height");
+                    set.HeightMap = Finished(relief, false, compress, name + " Height");
                 }
                 done = true;
-                foreach (Material shown in set.Materials.Values) {
-                    shown.SetTexture("_BaseMap", set.BaseMap);
-                    shown.SetTexture("_BumpMap", set.NormalMap);
-                    if (withHeight) {
-                        shown.SetTexture("_ParallaxMap", set.HeightMap);
-                    }
-                }
+                Show(set);
                 if (placeholder != null) {
                     Destroy(placeholder);
+                }
+                if (compress && TextureCompressor.ThroughCpu) {
+                    CompressLater(set);
                 }
             } finally {
                 // Given up part way, the targets are still this method's.
@@ -419,6 +450,51 @@ namespace Acurati.DynamicTextures {
                 Destroy(height);
                 Destroy(material);
             }
+        }
+
+        // Gives a set's materials its textures.
+        static void Show(TextureSet set) {
+            foreach (Material shown in set.Materials.Values) {
+                shown.SetTexture("_BaseMap", set.BaseMap);
+                shown.SetTexture("_BumpMap", set.NormalMap);
+                if (set.HeightMap != null) {
+                    shown.SetTexture("_ParallaxMap", set.HeightMap);
+                }
+            }
+        }
+
+        // Puts compressed copies of a set's textures in their places, one after the other, as their blocks come back.
+        static async void CompressLater(TextureSet set) {
+            s_compressing++;
+            Texture colour = set.BaseMap, normal = set.NormalMap, height = set.HeightMap;
+            try {
+                if (!await Replace(set, colour, false, compressed => set.BaseMap = compressed)
+                    || !await Replace(set, normal, true, compressed => set.NormalMap = compressed)) {
+                    return;
+                }
+                if (height != null) {
+                    await Replace(set, height, false, compressed => set.HeightMap = compressed);
+                }
+            } finally {
+                s_compressing--;
+            }
+        }
+
+        // False when the set was freed meanwhile, and its textures with it.
+        static async Awaitable<bool> Replace(TextureSet set, Texture shown, bool normal, Action<Texture> keep) {
+            if (shown == null) {
+                return false;
+            }
+            Texture2D compressed = await TextureCompressor.CompressThroughCpu(shown, normal);
+            if (shown == null || !s_sets.TryGetValue(set.Key, out TextureSet current) || current != set) {
+                Destroy(compressed);
+                return false;
+            }
+            Configure(compressed, shown.name);
+            keep(compressed);
+            Show(set);
+            Destroy(shown);
+            return true;
         }
 
         // The height map: the generator's height in metres as 0 to 1 over its range, in every channel, since URP reads
@@ -485,7 +561,12 @@ namespace Acurati.DynamicTextures {
             }
         }
 
-        static Texture Compressed(RenderTexture source, bool normal, string name) {
+        // A generated target as the texture to show: compressed at once where the GPU can copy the blocks, otherwise as it
+        // is, to be compressed later where they go through the CPU.
+        static Texture Finished(RenderTexture source, bool normal, bool compress, string name) {
+            if (!compress || TextureCompressor.ThroughCpu) {
+                return Keep(source, name);
+            }
             Texture2D result = TextureCompressor.Compress(source, normal);
             Destroy(source);
             Configure(result, name);

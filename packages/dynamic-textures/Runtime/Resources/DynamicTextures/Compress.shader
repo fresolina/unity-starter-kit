@@ -429,7 +429,24 @@ Shader "Hidden/Dynamic Textures/Compress" {
             ENDHLSL
         }
 
-        // Blocks as bytes, four pixels of an ordinary target to a block: how the tests read them.
+        // Whether this build's UnpackNormalScale (URP) reads a normal's x and y where BC5 keeps them, in red and green:
+        // 1 if so. With the other encodings it reads alpha or blue, which BC5 does not have.
+        Pass {
+            Name "Normal Fits Two Channels"
+            HLSLPROGRAM
+            #pragma fragment Fragment
+            float4 Fragment(float4 position : SV_Position) : SV_Target {
+            #if defined(UNITY_ASTC_NORMALMAP_ENCODING) || defined(UNITY_NO_DXT5nm)
+                return 0.0;
+            #else
+                return 1.0;
+            #endif
+            }
+            ENDHLSL
+        }
+
+        // Blocks as bytes, four pixels of an ordinary target to a block: how they are read back, which the GPU does not
+        // do with the integer target they are written to.
         Pass {
             Name "Bytes"
             HLSLPROGRAM
