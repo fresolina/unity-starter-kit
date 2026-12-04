@@ -381,7 +381,8 @@ Unity compresses textures when it imports them, not ones made while the game run
 works on the CPU with older formats. So the compressor (`TextureCompressor`) is our own: it draws each 4 x 4 block as
 one pixel of a 128-bit integer target and copies that into a compressed texture with `CopyTexture`.
 
-**Built for Direct3D 11 and 12** (tested on 12) **and for Vulkan devices that sample ASTC** (tested on a Quest 3). Mipmaps
+**Built for Direct3D 11 and 12** (tested on 12)**, for Vulkan devices that sample ASTC** (tested on a Quest 3) **and for
+WebGPU** ([through the CPU](#through-the-cpu)). Mipmaps
 stop at the last that is a whole block across. Elsewhere textures stay RGBA8, and the log says so once.
 `DynamicTextureCache.Compression` switches it off.
 
@@ -415,12 +416,29 @@ Per platform:
 | --- | --- | --- |
 | Windows | BC7, BC5 | `CopyTexture`: built, works on Direct3D 12 |
 | Quest (Vulkan) | ASTC 4x4 | `CopyTexture`: built, works on a Quest 3 |
-| Web (WebGPU) | BC7, or ASTC or ETC2 on phones | WebGPU does not copy between such formats. The blocks must go through the CPU: read back, then `SetPixelData` **(unverified)** |
+| Web (WebGPU) | BC7 and BC5 on desktops, ASTC 4x4 on phones | [through the CPU](#through-the-cpu) |
 | Anything else | RGBA8 | none; at present full size, with a note in the log |
 
-- The CPU path cannot read an `RGBA32_UInt` target: Unity refuses that format for `AsyncGPUReadback` (tested). The blocks
-  have to be in a format it accepts or in a buffer.
 - `Texture2D.Compress` is no way out: it takes about 100 ms of the main thread for one 2048 x 2048 texture without mipmaps.
+
+#### Through the CPU
+
+WebGPU does not copy between an integer target and a compressed texture. So there the blocks are drawn again as bytes into
+an RGBA8 target four times as wide (`AsyncGPUReadback` refuses `RGBA32_UInt`), read back, and uploaded with
+`SetPixelData`. A set is shown uncompressed until its maps have arrived, one after the other, and is then swapped;
+`DynamicTextureCache.Ready` waits for that too. WebGPU has no synchronous readback, which is why generating does not wait.
+
+Tried 2026-12-04 in a desktop browser, in a web build with the generic texture compression setting: every set of the
+Gallery was swapped to BC7 and BC5 (the height map to BC7), a map 1 to 4 frames after the one before it. **Not tried:** a
+build with the ASTC setting, and a phone browser.
+
+The format is what the browser's device samples: BC on desktops, ASTC on phones, BC where it samples both.
+
+A normal map must also match how the build's shaders unpack normals, which the build's texture compression setting
+decides. Only the plain encoding (neither `UNITY_ASTC_NORMALMAP_ENCODING` nor `UNITY_NO_DXT5nm`) reads x and y where BC5
+keeps them. The compressor asks the GPU once, with a pass compiled like every other shader of the build, on Direct3D too.
+With another encoding a normal map is ASTC where the device samples it, and else BC7, which holds all four channels, at a
+lower quality than BC5 (not measured).
 
 Quality of ASTC against uncompressed, PSNR in dB, 2026-12-03. On the PC, from the tests: full size, decoded by Unity, with
 BC7 and BC5 on the same textures beside it. On a Quest 3: half size, sampled on the headset, by a check that is not kept.
@@ -542,22 +560,22 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
   `SurfaceFitter`, `DynamicTextureCache` with its budget, the `DynamicSurface` component, a URP Lit
   template material, three types (*Red Brick*, *Pine Floor*, *Pine Beam*) and the *Surfaces* sample, which the demo lists.
 - Baked textures have Unity's own mipmaps, are generated all at once when first asked for, and are
-  [compressed](#compression) on Direct3D and Vulkan with ASTC: at full size 10.7 MB for the bricks and 5.3 MB for a wood.
+  [compressed](#compression) on Direct3D, Vulkan with ASTC and WebGPU: at full size 10.7 MB for the bricks and 5.3 MB for a wood.
   Elsewhere they are RGBA8, four times that.
 - Bricks and wood [per pixel](#per-pixel).
 - A surface type's **Resolution** halves or doubles its baked textures against the generator's size, before the
   platform's `DynamicTextureCache.Quality`: Double on a headset is the desktop's Full. It is the type's, not a surface's,
   so a type still has one texture set.
 - A [height map](#height-map) for baked bricks, 2026-12-03.
-- Tests (EditMode, 76): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
+- Tests (EditMode, 79): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.
 - The *Gallery* scene shows all 16 ready types, each per pixel and baked (by the package's own template) side by side, in
   three bays round the viewer (brick, wood, tiles), with signs that say what they are. Its `SurfaceGallery` script spreads
   the baking over frames (131,072 texels a frame) and gives the signs' text its font. The floor is baked.
-- Not verified: the web, and the samples walked through by a person, on the desktop or in the headset.
-- Not built: cutting at openings, compression for the web and for Android without Vulkan,
+- Not verified: phone browsers, and the samples walked through by a person, on the desktop or in the headset.
+- Not built: cutting at openings, compression for Android without Vulkan,
   weather and end grain for baked textures, baked surfaces.
 
 ## Per pixel

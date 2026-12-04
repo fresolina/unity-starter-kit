@@ -26,3 +26,6 @@ Thumbs.db
 
 # Rust build output of the network server and client plugin.
 /server/target/
+
+# Wrangler's local cache, which holds the Cloudflare account, written by scripts/deploy-web-cloudflare.ps1.
+.wrangler/

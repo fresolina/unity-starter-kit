@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
@@ -46,6 +47,66 @@ namespace Acurati.DynamicTextures.Tests {
             DynamicTextureCache.Quality = 0;
             DynamicTextureCache.Compression = true;
             DynamicTextureCache.TexelsPerFrame = 0;
+            TextureCompressor.ForceThroughCpu = false;
+        }
+
+        // Lets the blocks that are on their way back arrive, and the cache take them.
+        static IEnumerator Compressed() {
+            // A map's blocks are asked for once the one before it has arrived.
+            for (int i = 0; i < 100 && DynamicTextureCache.Compressing; i++) {
+                AsyncGPUReadback.WaitAllRequests();
+                yield return null;
+            }
+            Assert.IsFalse(DynamicTextureCache.Compressing, "still compressing");
+        }
+
+        [UnityTest]
+        public IEnumerator BlocksThroughTheCpuGiveTheSameTextures() {
+            if (!TextureCompressor.Supported) {
+                Assert.Ignore("This device cannot compress.");
+            }
+            DynamicTextureCache.Compression = true;
+            string[] maps = { "_BaseMap", "_BumpMap" };
+            Material copied = DynamicTextureCache.Acquire(_bricks);
+            var expected = maps.Select(map => (copied.GetTexture(map).graphicsFormat,
+                Sampled(copied.GetTexture(map), 0), Sampled(copied.GetTexture(map), 2))).ToArray();
+            DynamicTextureCache.Clear();
+
+            TextureCompressor.ForceThroughCpu = true;
+            Material read = DynamicTextureCache.Acquire(_bricks);
+            Assert.IsFalse(UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsCompressedFormat(
+                read.mainTexture.graphicsFormat), "shown uncompressed until the blocks are back");
+            yield return Compressed();
+            for (int i = 0; i < maps.Length; i++) {
+                Texture texture = read.GetTexture(maps[i]);
+                Assert.AreEqual(expected[i].graphicsFormat, texture.graphicsFormat, maps[i]);
+                CollectionAssert.AreEqual(expected[i].Item2, Sampled(texture, 0), maps[i]);
+                CollectionAssert.AreEqual(expected[i].Item3, Sampled(texture, 2), maps[i]);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ASetFreedWhileItsBlocksAreOnTheirWayIsLeftAlone() {
+            if (!TextureCompressor.Supported) {
+                Assert.Ignore("This device cannot compress.");
+            }
+            DynamicTextureCache.Compression = true;
+            TextureCompressor.ForceThroughCpu = true;
+            DynamicTextureCache.Acquire(_bricks);
+            DynamicTextureCache.Clear();
+            yield return Compressed();
+            Assert.AreEqual(0, DynamicTextureCache.Count);
+            Assert.AreEqual(0, DynamicTextureCache.Bytes);
+        }
+
+        [Test]
+        public void ANormalMapIsBc5OnlyWhereTheShadersReadItThere() {
+            Assert.AreEqual((UnityEngine.Experimental.Rendering.GraphicsFormat.RG_BC5_UNorm, TextureCompressor.Bc5Pass),
+                TextureCompressor.Choose(srgb: false, normal: true, astc: false, twoChannels: true));
+            Assert.AreEqual((UnityEngine.Experimental.Rendering.GraphicsFormat.RGBA_BC7_UNorm, TextureCompressor.Bc7Pass),
+                TextureCompressor.Choose(srgb: false, normal: true, astc: false, twoChannels: false));
+            Assert.AreEqual((UnityEngine.Experimental.Rendering.GraphicsFormat.RGBA_ASTC4X4_UNorm, TextureCompressor.AstcNormalPass),
+                TextureCompressor.Choose(srgb: false, normal: true, astc: true, twoChannels: false));
         }
 
         static SurfaceType Make(SurfaceGenerator generator) {
