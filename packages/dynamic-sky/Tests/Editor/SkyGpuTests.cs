@@ -11,6 +11,7 @@ namespace Acurati.DynamicSky.Tests {
         GameObject _go;
         DynamicSky _sky;
         readonly List<Object> _garbage = new List<Object>();
+        readonly List<ScriptableRendererFeature> _switchedOff = new List<ScriptableRendererFeature>();
         Material _oldSkybox;
         AmbientMode _oldMode;
         SphericalHarmonicsL2 _oldProbe;
@@ -20,6 +21,7 @@ namespace Acurati.DynamicSky.Tests {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) {
                 Assert.Ignore("no graphics device");
             }
+            SwitchOffRendererFeatures();
             _oldSkybox = RenderSettings.skybox;
             _oldMode = RenderSettings.ambientMode;
             _oldProbe = RenderSettings.ambientProbe;
@@ -32,8 +34,29 @@ namespace Acurati.DynamicSky.Tests {
             _sky.Weather = SkyWeather.Clear;
         }
 
+        // The sky is tested without what the project adds to URP's renderers: an auto exposure there (Simple GI's, on this
+        // project's GI quality levels) brings the picture to middle grey, whatever the exposure under test is.
+        void SwitchOffRendererFeatures() {
+            var pipeline = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+            foreach (ScriptableRendererData renderer in pipeline.rendererDataList) {
+                if (renderer == null) {
+                    continue; // an empty slot in the pipeline asset's list
+                }
+                foreach (ScriptableRendererFeature feature in renderer.rendererFeatures) {
+                    if (feature != null && feature.isActive) {
+                        feature.SetActive(false);
+                        _switchedOff.Add(feature);
+                    }
+                }
+            }
+        }
+
         [TearDown]
         public void TearDown() {
+            foreach (ScriptableRendererFeature feature in _switchedOff) {
+                feature.SetActive(true);
+            }
+            _switchedOff.Clear();
             foreach (Object o in _garbage) {
                 if (o != null) {
                     Object.DestroyImmediate(o);
@@ -630,9 +653,9 @@ namespace Acurati.DynamicSky.Tests {
             none.CloudCoverage = 0f;
             none.Cirrus = 0f;
             _sky.Weather = none;
-            float bright = DiscUnder(13f), dim = DiscUnder(14f);
+            float bright = DiscUnder(16f), dim = DiscUnder(17f);
             Assert.Greater(dim, 0f, "bright " + bright);
-            // Roughly, as the project's own post-processing is on top: a disc that is not exposed does not change at all.
+            // Roughly, as the project's own post-processing volumes are on top: a disc that is not exposed does not change at all.
             Assert.That(bright / dim, Is.InRange(1.6f, 3f), "a stop more of exposure about halves it");
         }
 
@@ -652,9 +675,12 @@ namespace Acurati.DynamicSky.Tests {
             Volume volume = go.AddComponent<Volume>();
             volume.priority = 1000f;
             volume.sharedProfile = profile;
-            float disc = Middle(30000f) - Middle(0f);
+            float with = Middle(30000f), without = Middle(0f);
             Object.DestroyImmediate(go);
-            return disc;
+            // Post-processing with LDR colour grading clips at white, the HDR target notwithstanding: a clipped picture
+            // says nothing of what the disc adds.
+            Assert.Less(with, 0.9f, "the sky and the disc fit under white at EV " + ev);
+            return with - without;
 
             float Middle(float cap) {
                 var serialized = new SerializedObject(_sky);
