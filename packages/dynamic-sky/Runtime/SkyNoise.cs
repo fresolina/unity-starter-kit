@@ -8,7 +8,7 @@ namespace Acurati.DynamicSky {
     /// The cloud noise: one tileable RGBA texture that every cloud layer, the clouds' shadows and the moon's seas read,
     /// four noises packed into its channels so a cloud costs a fetch, not four. Generated on the CPU from a seed with
     /// integer hashes, so the same seed always gives the same bytes, once per seed (it is cached): a tenth of a second
-    /// at 256 x 256, in parallel rows.
+    /// at 256 x 256, in parallel rows, one after the other on the web.
     ///
     /// R is a smooth map of where the clouds are, Perlin noise at the largest scale (read at a scale of its own, several
     /// tiles to one); G the shape of the clouds, Perlin noise filled out with Worley noise (Schneider's Perlin-Worley); B
@@ -112,7 +112,7 @@ namespace Acurati.DynamicSky {
             Lattice streakNoise = Lattice.Gradients(3, 2, 16, s ^ 0x8888u);
             Vector2[] w6 = Points(6, s ^ 0x2222u), w12 = Points(12, s ^ 0x3333u);
             Vector2[] w8 = Points(8, s ^ 0x4444u), w16 = Points(16, s ^ 0x5555u), w32 = Points(32, s ^ 0x6666u);
-            Parallel.For(0, size, y => {
+            void Row(int y) {
                 for (int x = 0; x < size; x++) {
                     float u = (x + 0.5f) / size, v = (y + 0.5f) / size;
                     int i = y * size + x;
@@ -124,7 +124,15 @@ namespace Acurati.DynamicSky {
                     b[i] = 1f - (0.6f * Worley(u, v, 8, w8) + 0.3f * Worley(u, v, 16, w16) + 0.1f * Worley(u, v, 32, w32));
                     a[i] = 0.5f + 0.5f * streakNoise.Fbm(u, v);
                 }
-            });
+            }
+            // A web player has no threads to give the rows to, and waiting for them there never ends.
+            if (Application.platform == RuntimePlatform.WebGLPlayer) {
+                for (int y = 0; y < size; y++) {
+                    Row(y);
+                }
+            } else {
+                Parallel.For(0, size, Row);
+            }
             Stretch(r, 0.22f);
             Stretch(g, 0.16f);
             Stretch(b, 0.16f);

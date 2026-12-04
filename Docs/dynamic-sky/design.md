@@ -171,7 +171,7 @@ texture serves both (below). The cumulus layer has two scales so that the sky ha
 
 ### Noise (`SkyNoise`)
 
-One tileable 256 x 256 RGBA8 texture per seed, generated on the CPU with integer hashes (rows in parallel, 25 ms on the dev
+One tileable 256 x 256 RGBA8 texture per seed, generated on the CPU with integer hashes (rows in parallel, except in a web player, where `Parallel.For` never returned; 25 ms on the dev
 PC, once per seed and cached): R a smooth Perlin map of where the clouds are (the zone map, read at a scale several tiles to one); G the
 shape, Perlin noise filled out with Worley noise; B Worley billows at 8, 16 and 32 cells; A Perlin streaks stretched along u for cirrus.
 Each channel is stretched to a mean of 0.5, so
