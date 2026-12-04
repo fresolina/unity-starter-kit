@@ -27,6 +27,7 @@ The scene file keeps the objects' own meshes and materials.
 | Exceptions | Optional: where a renderer has a given material, it gets another type. |
 | Direction | Which way courses or boards run. Automatic: courses are level, boards follow each face's longest side. |
 | Template | The material to copy, which decides the shader. Empty: URP Lit. A template needs **Normal Map** assigned and **Source** of the smoothness set to **Albedo Alpha**. |
+| Pixel Shaders | Optional, without a Template: a set (**Create > Dynamic Textures > Pixel Shader Set**) of other shaders to draw per pixel types with, for lighting the package's own do not read. A replacement takes the same material values as the shader it replaces; start from a copy of it. |
 
 A surface type's **Generator** dropdown picks the kind of surface, and the Inspector shows its settings.
 

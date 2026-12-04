@@ -595,7 +595,8 @@ can instead be worked out in every pixel, much as a vector drawing is:
 
 A generator offers it with `PixelShaderResource`; the surface type's **Per Pixel** switches it (on by default). It is
 used only where the Dynamic Surface has no **Template**: a template, such as one of a GI package's Lit, gets baked
-textures. Bricks and wood have it.
+textures. Bricks and wood have it. A Dynamic Surface's **Pixel Shader Set** puts other shaders in the place of these, for
+lighting they do not read: the choice is by the shader replaced, and the material values are the same.
 
 **Wood** computes the board a point is in, its place in the trunk, the rings, knots and gaps. The trunk is the baked
 one's, with differences: the fibres, pores and the grain's small wanderings come from the detail texture drawn out along
@@ -607,7 +608,8 @@ replaced (`DynamicTexturesBricks.hlsl`, `DynamicTexturesWood.hlsl`), not copies 
 version: the keyword list is copied from Lit (`DynamicTexturesLitKeywords.hlsl`), and their material values enter URP's material buffer by taking the place of
 `UNITY_TEXTURE_STREAMING_DEBUG_VARS`, which keeps it in the SRP Batcher **(unverified:** the batcher was not inspected).
 
-**Not done:** the GI packages' lighting (their scenes bake), the bevels and grain in the depth-normals pass, dirt in
+**Not done:** per pixel shaders for the GI packages' lighting in this package (their scenes bake, or bring shaders in a Pixel
+Shader Set, as the demo's Playground does for traced surface GI), the bevels and grain in the depth-normals pass, dirt in
 patches, and a measurement on the web.
 
 **Measured** 2026-12-03, dev laptop (AMD Radeon integrated), Editor, Direct3D 12, 1920 x 1080 without MSAA, the "PC"
@@ -764,7 +766,8 @@ While a 2048 x 2048 type is generated, its targets take about 80 MB more. One ty
 
 ## With the other packages
 
-They meet in the material and the mesh, never in code. Read from their source; none of it has been run together.
+They meet in the material and the mesh, never in code. Read from their source; only Traced Surface GI has been run with this
+package, in the demo's Playground (per pixel, in the Editor on the dev laptop).
 
 - **Template per lighting.** A material's keywords decide which shader variants are in a build, so a keyword switched on only by code at
   runtime would be missing from the player. The template is therefore a material asset with its keywords on, and the code only sets

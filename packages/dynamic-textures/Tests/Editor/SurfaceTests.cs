@@ -223,6 +223,23 @@ namespace Acurati.DynamicTextures.Tests {
         }
 
         [Test]
+        public void APixelShaderSetReplacesAPerPixelShader() {
+            _bricks.PerPixel = true;
+            Shader own = Resources.Load<Shader>(_bricks.Generator.PixelShaderResource);
+            Shader other = Resources.Load<Shader>("DynamicTextures/Tiles Lit");
+            var set = ScriptableObject.CreateInstance<PixelShaderSet>();
+            try {
+                Assert.AreSame(own, DynamicTextureCache.Acquire(_bricks, null, set).shader, "an empty set replaces nothing");
+                set.Replacements.Add(new PixelShaderSet.Replacement { Original = own, Shader = other });
+                Material replaced = DynamicTextureCache.Acquire(_bricks, null, set);
+                Assert.AreSame(other, replaced.shader);
+                Assert.AreSame(own, DynamicTextureCache.Acquire(_bricks).shader, "without the set, the type's own");
+            } finally {
+                Object.DestroyImmediate(set);
+            }
+        }
+
+        [Test]
         public void ATypesResolutionSizesItsBakedTextures() {
             // The setup's quality is a quarter of the generator's size.
             Texture full = DynamicTextureCache.Acquire(_bricks).mainTexture;
