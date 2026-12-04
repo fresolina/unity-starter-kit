@@ -33,7 +33,7 @@
 param(
     [Parameter(Mandatory, ParameterSetName = 'R2')][string]$Bucket,
     [Parameter(Mandatory, ParameterSetName = 'Pages')][string]$Pages,
-    [string]$Path = (Join-Path $PSScriptRoot '..\project-demo\Builds\Web'),
+    [string]$Path = '',
     [Parameter(ParameterSetName = 'R2')][string]$Prefix = '',
     [Parameter(ParameterSetName = 'Pages')][string]$Branch = 'main',
     [string]$Url = '',
@@ -41,6 +41,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Not a default in param(): Windows PowerShell leaves $PSScriptRoot empty there when started with -File.
+if (-not $Path) { $Path = Join-Path $PSScriptRoot '..\project-demo\Builds\Web' }
 
 $types = @{
     '.html' = 'text/html'; '.js' = 'application/javascript'; '.css' = 'text/css'; '.wasm' = 'application/wasm'
