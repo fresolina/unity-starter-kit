@@ -60,6 +60,8 @@ QualitySettings:
     terrainMaxTrees: 50
     excludedTargetPlatforms:
     - Standalone
+    - Android
+    - WebGL
   - serializedVersion: 5
     name: PC
     pixelLightCount: 2
@@ -113,8 +115,10 @@ QualitySettings:
     terrainFadeLength: 5
     terrainMaxTrees: 50
     excludedTargetPlatforms:
-    - Android
     - iPhone
+    - Standalone
+    - WebGL
+    - Android
   - serializedVersion: 5
     name: GI Mobile
     pixelLightCount: 1
@@ -167,8 +171,7 @@ QualitySettings:
     terrainBillboardStart: 50
     terrainFadeLength: 5
     terrainMaxTrees: 50
-    excludedTargetPlatforms:
-    - Standalone
+    excludedTargetPlatforms: []
   - serializedVersion: 5
     name: GI PC
     pixelLightCount: 4
@@ -222,11 +225,10 @@ QualitySettings:
     terrainFadeLength: 5
     terrainMaxTrees: 50
     excludedTargetPlatforms:
-    - Android
     - iPhone
   m_TextureMipmapLimitGroupNames: []
   m_PerPlatformDefaultQuality:
-    Android: 0
+    Android: 2
     AndroidXR: 0
     GameCoreScarlett: 1
     GameCoreXboxOne: 1
@@ -238,8 +240,8 @@ QualitySettings:
     PS5: 1
     Server: 0
     Stadia: 0
-    Standalone: 1
-    WebGL: 0
+    Standalone: 3
+    WebGL: 3
     Windows Store Apps: 0
     XboxOne: 0
     iPhone: 0
