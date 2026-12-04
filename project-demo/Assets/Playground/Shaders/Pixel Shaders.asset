@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 97fffd8a08689df478d38f63349d7545, type: 3}
+  m_Name: Pixel Shaders
+  m_EditorClassIdentifier: Acurati.DynamicTextures::Acurati.DynamicTextures.PixelShaderSet
+  _replacements:
+  - Original: {fileID: 4800000, guid: 6041e0c5a19086643a04b514cb2fcc06, type: 3}
+    Shader: {fileID: 4800000, guid: 13564d4907eba9448a14c869b6bee67f, type: 3}
+  - Original: {fileID: 4800000, guid: 10b2c75dff9496d4bbb24989ddd4a354, type: 3}
+    Shader: {fileID: 4800000, guid: 2ba33b85d95f1ed46b24daa3d5b3a820, type: 3}
+  - Original: {fileID: 4800000, guid: 2417713b82406bc42bd3b3c10199fa6b, type: 3}
+    Shader: {fileID: 4800000, guid: 34cf4cfd10c6b8b4f81d6f49f20da01f, type: 3}

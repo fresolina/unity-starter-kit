@@ -127,8 +127,10 @@ GUID) with a Dynamic Sky, auto exposure and a tonemapper added. It does not foll
 scene again then.
 
 **Playground** (`Assets/Playground/Playground.unity`) is the starter kit's PlayerDemo copied, with generated surfaces, a Dynamic Sky and
-traced surface GI. It does not follow changes to PlayerDemo, and is edited in place. After a change to its static geometry or its
-surface types, press **Build Geometry** and then **Bake** on its Traced GI Volume, and save the scene.
+traced surface GI. It does not follow changes to PlayerDemo, and is edited in place. Nothing of its light is baked. After a change to
+its static geometry or its surface types, press **Build Geometry** on its Traced GI Volume (not **Bake**), and save the scene. Its
+shaders in `Assets/Playground/Shaders` are copies of Dynamic Textures' per pixel ones that read the traced light, their differences
+marked `Playground`: change them with the package's, and redo them on a URP upgrade.
 
 ### Judging a lighting change
 
