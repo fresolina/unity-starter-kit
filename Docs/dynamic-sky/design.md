@@ -1,7 +1,7 @@
 # Dynamic Sky: design
 
 Status: built in `packages/dynamic-sky/` (runtime, shaders, tests) and shown in the demo project's `Assets/Gi/RoomsSky` scene. Measured on
-the dev PC in the Editor (Direct3D 12); not yet on the web. 2026-11-30. On a Quest 3 the
+the dev PC in the Editor (Direct3D 12). 2026-11-30. The Sky sample draws in a web player (WebGPU, 2026-12-04); not measured there. On a Quest 3 the
 Rooms Sky scene, with Traced Surface GI, takes 10.2 ms of GPU time where Rooms without the sky takes 6.0 ms (2026-12-02).
 
 ## Goal
@@ -171,7 +171,7 @@ texture serves both (below). The cumulus layer has two scales so that the sky ha
 
 ### Noise (`SkyNoise`)
 
-One tileable 256 x 256 RGBA8 texture per seed, generated on the CPU with integer hashes (rows in parallel, 25 ms on the dev
+One tileable 256 x 256 RGBA8 texture per seed, generated on the CPU with integer hashes (rows in parallel, except in a web player, where `Parallel.For` never returned; 25 ms on the dev
 PC, once per seed and cached): R a smooth Perlin map of where the clouds are (the zone map, read at a scale several tiles to one); G the
 shape, Perlin noise filled out with Worley noise; B Worley billows at 8, 16 and 32 cells; A Perlin streaks stretched along u for cirrus.
 Each channel is stretched to a mean of 0.5, so
@@ -194,7 +194,9 @@ instead of four. The CPU keeps the pixels: `SkyClouds` reads them to dim the sun
 
 ### Ambient light (`SkyAmbient`)
 
-The sky, without the discs and stars, is drawn into a 32 x 32 octahedral map (`DynamicSkyProbe.shader`), read back
+The sky, without the discs and stars, is drawn into a 32 x 32 octahedral map (`DynamicSkyProbe.shader`) of full floats, read back
+as it is (a web player, 6000.7.0b11 on WebGPU, turned some texels of a half-float map into NaN and huge values while converting
+them for the readback, and the ground's light, taken from the probe before, spread them until the view was white),
 asynchronously (a few frames' latency, no stall) and projected into a `SphericalHarmonicsL2`, the scene's ambient probe
 (`AmbientMode.Custom`), so everything that reads the probe sees the sky of the moment: URP's Lit, Simple GI, and Traced
 Surface GI, whose sky layers take their multipliers from it every frame (a time of day is exact in the same frame, at the
@@ -257,7 +259,7 @@ the cloud's light and the air's are up to an interval and a drawing old; the air
 CPU, in the Editor, dev PC: generating a seed's noise 25 ms (once; 67 ms while every texel hashed its noise's cells for itself); `Evaluate` with nothing changed 0.05 ms; with the sun
 moving 0.0075 degrees of hour angle a step 0.055 ms, with 7 sun-table redraws in 200 steps (the redraw step is 0.1 degree of elevation); submitting all the tables
 after an air change 0.1 ms (their GPU time is not measured); a synchronous ambient update (two probe renders and
-readbacks) 9 ms. The tables fill 424 KB of the 1 MB atlas and the air map 128 KB more; the probe 8 KB, the noise 340 KB with
+readbacks) 9 ms. The tables fill 424 KB of the 1 MB atlas and the air map 128 KB more; the probe 16 KB, the noise 340 KB with
 mips.
 
 ### Performance log
