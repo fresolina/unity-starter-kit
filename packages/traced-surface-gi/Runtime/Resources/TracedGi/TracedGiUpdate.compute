@@ -868,6 +868,9 @@ void ProbeTrace(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
         s_probe[1][lane] = float4(value.g * direction, value.g);
         s_probe[2][lane] = float4(value.b * direction, value.b);
         GroupMemoryBarrierWithGroupSync();
+        // Unrolled for WebGPU, which refuses a barrier in a loop it cannot prove uniform: as a loop, the compiler packed its
+        // control values into one vector with values that depend on the lane, and the whole vector then counts as non-uniform.
+        [unroll]
         for (uint stride = GROUP_SIZE / 2; stride > 0; stride >>= 1) {
             if (lane < stride) {
                 s_probe[0][lane] += s_probe[0][lane + stride];

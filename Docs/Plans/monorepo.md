@@ -24,8 +24,8 @@ branch `feature/gi-playgrounds`.
 - *Quality levels instead of extra renderers.* The GI scenes keep their old pipeline assets, as the levels "GI Mobile" and "GI PC". MSAA
   and shadow map sizes are the asset's, not the renderer's, so extra renderers could not have kept the look. Opening a scene in the
   Editor switches to its level.
-- *Traced Surface GI has a second obstacle on WebGPU*: its compute shader does not compile there, as a barrier
-  (`workgroupBarrier`) is not in uniform control flow. Packing the buffers is not enough.
+- *Traced Surface GI had a second obstacle on WebGPU*: its compute shader did not compile there, as a barrier
+  (`workgroupBarrier`) was not in uniform control flow. Fixed 2026-12-04 by unrolling the loop around it, so packing the buffers is what is left.
 - *Android had no XR at all in this demo*; OpenXR was set up for Windows only.
 - *Lotec.Utils went to The Cabin, not to the starter kit.* The kit uses none of it and The Cabin was its only user. It also held two shaders
   that 14 of the game's materials use, which the plan had missed.
