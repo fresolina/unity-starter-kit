@@ -126,6 +126,10 @@ and save the scene.
 GUID) with a Dynamic Sky, auto exposure and a tonemapper added. It does not follow changes to the Rooms sample's geometry: copy the
 scene again then.
 
+**Playground** (`Assets/Playground/Playground.unity`) is the starter kit's PlayerDemo copied, with generated surfaces, a Dynamic Sky and
+traced surface GI. It does not follow changes to PlayerDemo, and is edited in place. After a change to its static geometry or its
+surface types, press **Build Geometry** and then **Bake** on its Traced GI Volume, and save the scene.
+
 ### Judging a lighting change
 
 Render the Sponza scene's visual checks and read the contact sheet, a row per sun (the scene's, sunrise, low across) and a column per view,

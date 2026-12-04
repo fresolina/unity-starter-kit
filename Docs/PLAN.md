@@ -226,6 +226,21 @@ graph and the determinism hash, and has a field to connect elsewhere. In a brows
 server and its certificate hash can be given in the page address (`?server=…&cert=…`). It is not
 in the build scene list.
 
+The demo's own `Assets/Playground/Playground.unity` is a copy of PlayerDemo that combines the kit with three other packages:
+
+- **Surfaces** (Dynamic Textures): a Dynamic Surface on the groups `Level`, `Room` and `Cellar` and on the fireplace, stove,
+  doors, splinters and crates, each choosing types by the object's material: dark stone tiles on the ground, red brick round
+  the room, old brick round the cellar, yellow brick pillars, dark brick fireplace, white tiled stove, and woods for the
+  furniture, doors and crates. Its materials in `Assets/Playground/Materials` are copies of the sample's with Traced Surface
+  GI/Lit; the template the surfaces bake into is the package's with that shader. Paper, accent and brass objects keep a
+  plain colour.
+- **Sky** (Dynamic Sky) instead of the directional light: midsummer at 55 degrees north, starting at 10:00, a day lasting
+  10 minutes.
+- **Light** (Traced Surface GI): one volume over the whole level, auto exposure (adaptation 0.6, EV up to 17) and the
+  Rooms Sky tonemapping. The light is in nits, so the flame materials are brighter copies. The lamp is Mixed, baked and
+  casts shadows. What moves (doors, crates, props) neither blocks nor holds traced light.
+- No static object is Batching Static, which neither the surfaces nor the GI allow.
+
 The demo's `Assets/Scenes/Bootstrap.unity` holds only a `DemoSceneSelector` (`Assets/Demo`), which loads one of the scenes in
 `Demo Catalog.asset` next to it and switches between them from a Scenes tab in the settings menu. Scenes of the GI packages and the sky
 have no player: they get the kit's, without saving (`Demo Player.prefab`), where their camera stands, and mesh colliders as they are built
