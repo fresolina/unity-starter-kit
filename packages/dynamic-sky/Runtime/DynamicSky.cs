@@ -315,7 +315,9 @@ namespace Acurati.DynamicSky {
             _discs = new SkyDiscQuads(_discMaterial);
             RenderPipelineManager.beginCameraRendering += DrawBodies;
             _cacheMaterial = new Material(LoadShader("DynamicSkyCache")) { hideFlags = HideFlags.HideAndDontSave };
-            _probeTexture = new RenderTexture(SkyAmbient.Resolution, SkyAmbient.Resolution, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear) {
+            // Full floats, as it is read back: a web player (6000.7.0b11, WebGPU) turned some texels of a half-float probe into
+            // NaN and huge values while converting them for the readback, which the ground's feedback then spread.
+            _probeTexture = new RenderTexture(SkyAmbient.Resolution, SkyAmbient.Resolution, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear) {
                 name = "Dynamic Sky Probe", filterMode = FilterMode.Point, hideFlags = HideFlags.HideAndDontSave,
             };
             _probeTexture.Create();
