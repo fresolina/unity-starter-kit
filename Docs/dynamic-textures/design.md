@@ -614,6 +614,11 @@ one's, with differences: the fibres, pores and the grain's small wanderings come
 the board, its slower wanderings from noise along a line, and there are three places per piece where a knot may be, of
 which a pixel works out only the nearest third. Rings narrower than a pixel fade to their mean.
 
+Which way a face cuts the boards (an end, or a face the boards are laid on, with rounded edges) comes from its normal in
+the wood, the cross product of the screen derivatives of the point's place. Comparing how large a pixel is along each
+axis instead depends on the view: until 2026-12-05, a floor seen at a shallow angle across its boards passed for an end
+in a dark triangle that followed the camera.
+
 **The shaders** (`Dynamic Textures/Bricks Lit` and `Wood Lit`) are URP's own forward, shadow and depth passes with the surface function
 replaced (`DynamicTexturesBricks.hlsl`, `DynamicTexturesWood.hlsl`), not copies of Lit. Two things tie them to URP's
 version: the keyword list is copied from Lit (`DynamicTexturesLitKeywords.hlsl`), and their material values enter URP's material buffer by taking the place of

@@ -16,8 +16,11 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
     float3 p = s_dtSolid;
     float3 dx = ddx(p), dy = ddy(p);
     float3 footprint = max(abs(dx) + abs(dy), 1e-6);
-    // A face that hardly moves along the grain is an end: the boards cut across.
-    float end = abs(dx.z) + abs(dy.z) < 0.2 * (footprint.x + footprint.y) ? 1.0 : 0.0;
+    // The face's normal in the wood. It tells which way the face cuts the boards from any angle of view, which the size of a
+    // pixel along each axis does not: seen at a shallow angle across the boards, the floor would pass for an end.
+    float3 n = cross(dx, dy);
+    // A face that lies across the grain, within 11 degrees, is an end: the boards cut across.
+    float end = n.z * n.z > 0.96 * dot(n, n) ? 1.0 : 0.0;
     float2 m = p.xz;
     bool boards = _Cells.z > 0.5, joints = _Cells.w > 0.5;
     float width = _Board.x, boardLength = _Board.y;
@@ -94,7 +97,7 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
         // The boards' rounded edges, as slopes down into the gap: on the faces the boards are laid on.
         edge = saturate(1.0 + d / 0.002) * (d < 0.0) * (1.0 - far) * sign(local);
         edge.y *= joints;
-        edge *= (1.0 - end) * (footprint.y < footprint.x + footprint.z ? 1.0 : 0.0);
+        edge *= (1.0 - end) * (abs(n.y) > abs(n.x) ? 1.0 : 0.0);
     }
 
     // Where a pixel holds more than a board, the boards' mean.
