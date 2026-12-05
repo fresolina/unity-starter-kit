@@ -16,7 +16,7 @@
     "samples": [
         {
             "displayName": "Surfaces",
-            "description": "A scene of boxes and a brick house with brick and wood surfaces, and a gallery of the ready types, each per pixel and baked side by side.",
+            "description": "A scene of boxes and a brick house with brick and wood surfaces, and a gallery of the ready types, per pixel, with a checkbox that caches them as baked textures.",
             "path": "Samples~/Surfaces"
         }
     ],

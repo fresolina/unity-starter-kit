@@ -11,7 +11,7 @@ Quest, and on the web (WebGPU, some frames after they first show); elsewhere the
 1. Add the **Dynamic Surface** component (`Rendering/Dynamic Surface`) to an object's root, not to the GameObject with
    the Mesh Renderer.
 2. Pick a **Type** from the package (red, old, yellow, dark and white painted brick; pine, oak, dark varnished, white
-   painted and weathered wood; white, blue subway, terracotta and stone tiles; the *Gallery* scene of the sample shows each, per pixel and baked side by side, and red brick baked without and with a height map), or your own from **Create > Dynamic Textures >
+   painted and weathered wood; white, blue subway, terracotta and stone tiles; the *Gallery* scene of the sample shows a wall of each, per pixel, and baked with its **Cache textures** checkbox), or your own from **Create > Dynamic Textures >
    Surface Type**.
 
 A building takes one component on its root: walls then run on across its objects, courses meet round it and bricks
@@ -36,6 +36,9 @@ Surface with a **Template** (a GI package's Lit, say) bakes instead. With
 [Traced Surface GI](../traced-surface-gi/README.md) installed, per pixel surfaces read its light by themselves and need no
 Template; as with its own shader, a single-sided mesh then casts shadows only with **Cast Shadows** set to **Two Sided**.
 
+A game can also switch per pixel surfaces to baked textures while it runs, with `DynamicTextureCache.CacheTextures`
+(below): the *Gallery*'s **Cache textures** checkbox does.
+
 A surface type's **Resolution** (Double, Full, Half, Quarter) sizes its baked textures, and the Inspector says what that
 comes to in texels and memory. Phones and headsets halve it again, unless the game sets `DynamicTextureCache.Quality`.
 
@@ -53,7 +56,13 @@ a baked type share one texture. The same settings and **Seed** give the same tex
 ```csharp
 DynamicTextureCache.TexelsPerFrame = 262144;  // generate baked textures over frames, a plain colour until ready
 await DynamicTextureCache.Ready();            // for a loading screen
+DynamicTextureCache.CacheTextures = true;     // per pixel surfaces bake, and change over as their textures are ready
 ```
+
+`CacheTextures` (off by default) is for every Dynamic Surface that shows per pixel, and may be switched at any time. On,
+each stays per pixel until its textures are ready; set `TexelsPerFrame` too, or they are all generated in one frame. Off,
+they are per pixel again, and the textures made for the cache are destroyed (those that something else asked for stay).
+A type with **Height Map** on gets its height map when cached.
 
 ## Limits
 

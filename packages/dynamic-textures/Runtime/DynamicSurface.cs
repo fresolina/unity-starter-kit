@@ -18,7 +18,8 @@ namespace Acurati.DynamicTextures {
     /// Gives every Mesh Renderer below it a surface type, except those below another Dynamic Surface. The renderers get
     /// generated materials, and copies of their meshes with UVs that fit the type to them all together: walls run on
     /// across objects and bricks interlock at corners. The scene keeps its own meshes and materials: they are put back
-    /// when this is disabled, and while the scene is saved. A built scene is fitted as it is built.
+    /// when this is disabled, and while the scene is saved. A built scene is fitted as it is built. While
+    /// <see cref="DynamicTextureCache.CacheTextures"/> is on, per pixel materials give way to baked ones as those are ready.
     /// </summary>
     [ExecuteAlways, DisallowMultipleComponent]
     [AddComponentMenu("Rendering/Dynamic Surface")]
@@ -51,7 +52,16 @@ namespace Acurati.DynamicTextures {
         // The renderers whose meshes were fitted as the scene was built, or loaded for Play mode: they need materials only.
         [SerializeField, HideInInspector] List<MeshRenderer> _fitted = new List<MeshRenderer>();
 
+        // A per pixel material on show until the baked one that is to take its place is ready.
+        struct Waiting {
+            public int Change, Slot;
+            public Material Cached;
+        }
+
         readonly List<Material> _held = new List<Material>();
+        readonly List<Waiting> _waiting = new List<Waiting>();
+        // DynamicTextureCache.CacheTextures as the materials were last given.
+        bool _cached;
         readonly List<Mesh> _copies = new List<Mesh>();
         readonly List<SurfaceType> _watched = new List<SurfaceType>();
         bool _dirty, _suspended;
@@ -111,10 +121,56 @@ namespace Acurati.DynamicTextures {
 
         void OnTransformChildrenChanged() => MarkDirty();
 
+        /// <summary>Whether per pixel materials still wait for the baked ones that are to take their places.</summary>
+        internal bool Caching => _waiting.Count > 0;
+
         void Update() {
-            if (!_suspended && (_dirty || (!Application.isPlaying && Signature() != _signature))) {
+            if (!_suspended && (_dirty || _cached != DynamicTextureCache.CacheTextures
+                || (!Application.isPlaying && Signature() != _signature))) {
                 Refresh();
             }
+            ShowCached();
+        }
+
+        // Puts each baked material that has become ready in the place of its per pixel one.
+        internal void ShowCached() {
+            bool swapped = false;
+            for (int i = _waiting.Count - 1; i >= 0; i--) {
+                Waiting waiting = _waiting[i];
+                // Destroyed by DynamicTextureCache.Clear, as the per pixel material then is.
+                if (waiting.Cached == null) {
+                    _waiting.RemoveAt(i);
+                    continue;
+                }
+                if (!DynamicTextureCache.IsReady(waiting.Cached)) {
+                    continue;
+                }
+                _waiting.RemoveAt(i);
+                Change change = _changes[waiting.Change];
+                if (change.Renderer == null) {
+                    continue;
+                }
+                Material shown = change.Given[waiting.Slot];
+                Material[] current = change.Renderer.sharedMaterials;
+                // A material set by hand since stays.
+                if (waiting.Slot < current.Length && current[waiting.Slot] == shown) {
+                    current[waiting.Slot] = waiting.Cached;
+                    change.Renderer.sharedMaterials = current;
+                    change.Given[waiting.Slot] = waiting.Cached;
+                    _held.Remove(shown);
+                    DynamicTextureCache.Release(shown);
+                    swapped = true;
+                }
+            }
+            if (swapped) {
+                _signature = Signature();
+            }
+#if UNITY_EDITOR
+            // Outside Play mode nothing else would call Update again.
+            if (_waiting.Count > 0 && !Application.isPlaying) {
+                UnityEditor.EditorApplication.QueuePlayerLoopUpdate();
+            }
+#endif
         }
 
         /// <summary>Fits and textures the renderers again: after changing meshes, scales or children from code.</summary>
@@ -170,6 +226,7 @@ namespace Acurati.DynamicTextures {
         void Apply() {
             Restore();
             _dirty = false;
+            _cached = DynamicTextureCache.CacheTextures;
 #if UNITY_EDITOR
             // A scene that is being built is fitted by BakeFit, and gets its materials when it runs.
             if (!Application.isPlaying && UnityEditor.BuildPipeline.isBuildingPlayer) {
@@ -197,6 +254,8 @@ namespace Acurati.DynamicTextures {
                 }
             }
             _signature = Signature();
+            // Those that are ready at once are swapped before anything is drawn.
+            ShowCached();
         }
 
         /// <summary>
@@ -323,6 +382,11 @@ namespace Acurati.DynamicTextures {
                 if (types[i] != null) {
                     given[i] = DynamicTextureCache.Acquire(types[i], _template);
                     _held.Add(given[i]);
+                    if (_cached && DynamicTextureCache.IsPerPixel(types[i], _template)) {
+                        Material cached = DynamicTextureCache.AcquireBaked(types[i]);
+                        _held.Add(cached);
+                        _waiting.Add(new Waiting { Change = _changes.Count, Slot = i, Cached = cached });
+                    }
                 }
             }
             _changes.Add(new Change {
@@ -349,6 +413,7 @@ namespace Acurati.DynamicTextures {
                 }
             }
             _changes.Clear();
+            _waiting.Clear();
             foreach (Material material in _held) {
                 DynamicTextureCache.Release(material);
             }
