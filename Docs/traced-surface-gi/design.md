@@ -466,6 +466,10 @@ few centimetres in, in a step per shadow-map row, at any Depth Bias, Normal Bias
 its own around every shadow slice, `SetGlobalDepthBias(1, 2.5)` in `ShadowUtils`, not shown in any setting, and its
 slope part, 2.5, pushes a grazed face away from the light by a couple of texels.
 
+(Another shader that reads the light can cast the same way: the volume sets the globals `_TracedGiShadowCull`,
+`_TracedGiShadowSlope` and `_TracedGiShadowUnits` for its shadow caster pass's `Cull` and `Offset`, to these values while
+it lights the scene and to URP's else, and at load, as an unset global culls nothing.)
+
 So the copy's shadow caster pass draws **back faces only** (`Cull Front`) and **cancels URP's bias** (`Offset -2.5, -1`;
 the global bias adds to a pass's own offset). A lit surface then compares against its object's far side, not against
 itself, so it needs no bias against shadowing itself, and a shadow starts where its caster meets the floor. What bias

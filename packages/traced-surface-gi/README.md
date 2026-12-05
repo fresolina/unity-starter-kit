@@ -26,7 +26,10 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
 2. **Shader.** Give the receivers' materials the shader **Traced Surface GI/Lit**: URP Lit with the traced light as
    its ambient light, with the same properties. Other materials keep URP's ambient light. A shader of your own can read
    the light too: build its forward pass as that shader's is (`TracedGiLit.hlsl`), and give its SubShader the tag
-   `"TracedSurfaceGi" = "Lit"`, so that moving objects get light from the probes.
+   `"TracedSurfaceGi" = "Lit"`, so that moving objects get light from the probes. To cast shadows as its own shader does
+   while a volume lights the scene, give its ShadowCaster pass `Cull [_TracedGiShadowCull]` and
+   `Offset [_TracedGiShadowSlope], [_TracedGiShadowUnits]`, without declaring those as properties.
+   [Dynamic Textures](../dynamic-textures/README.md)' per pixel shaders do all this by themselves.
 3. **Volume.** Add **Rendering > Traced Surface GI Volume** to a GameObject and size its box around the area. Save the
    scene and press **Build Geometry**. It runs in the background, with its stage and progress in the inspector and in
    Unity's background tasks, and a Cancel button; the inspector then lists what the built geometry holds (triangles,
