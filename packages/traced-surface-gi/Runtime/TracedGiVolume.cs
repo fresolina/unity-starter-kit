@@ -80,6 +80,15 @@ namespace Acurati.TracedGi {
             "as they are.")]
         [SerializeField] bool _reflectionsFollowLight = true;
 
+        [Tooltip("Render the reflection probes in the box that are of type Custom and have no cubemap, into memory, once the " +
+            "light shows at its coarsest level, and again after it has changed (Docs/traced-surface-gi/design.md, Captured probes). Nothing " +
+            "is saved. A probe with a cubemap of its own is left alone.")]
+        [SerializeField] bool _captureReflectionProbes = true;
+
+        [Tooltip("How far a directional light moves, in degrees (up), before those probes are captured again, by its " +
+            "elevation above the horizon in degrees (across): often around sunrise and sunset, seldom with the sun high.")]
+        [SerializeField] AnimationCurve _probeSunStep = TracedGiReflectionCaptures.DefaultSunStep();
+
         [Tooltip("Give a light whose brightness changes nearly every frame, such as a flickering fire, a light map of its own, " +
             "at most two of them (Docs/traced-surface-gi/design.md, Flickering lights). Its flicker then changes a shader value instead of " +
             "composing the light again every frame, for one more texture read per pixel while it flickers.")]
@@ -135,6 +144,8 @@ namespace Acurati.TracedGi {
         readonly List<Vector3> _readerCentres = new List<Vector3>();
         int _sinceReaderSearch = ReaderSearchInterval;
         bool _composeNeeded;
+        readonly TracedGiReflectionCaptures _captures = new TracedGiReflectionCaptures();
+        int _sinceProbeSearch = ReaderSearchInterval;
         // The bake as loaded with the built data, null when there is none or it does not fit; whether its emission and sky
         // layers are still to be loaded (on the runtime's first frame); and what became of each baked layer, for the
         // inspector.
@@ -208,6 +219,28 @@ namespace Acurati.TracedGi {
                 }
             }
         }
+
+        /// <summary>
+        /// Whether the reflection probes in the box of type Custom with no cubemap are captured into memory once the
+        /// light shows at its coarsest level.
+        /// </summary>
+        public bool CaptureReflectionProbes {
+            get => _captureReflectionProbes;
+            set => _captureReflectionProbes = value;
+        }
+
+        /// <summary>
+        /// Captures those probes again: for a change the volume cannot see, such as an object
+        /// moved or a material changed.
+        /// </summary>
+        public void RecaptureReflectionProbes() {
+            _captures.Invalidate();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.QueuePlayerLoopUpdate();
+#endif
+        }
+
+        internal TracedGiReflectionCaptures ReflectionCaptures => _captures;
 
         /// <summary>Whether flickering lights get light maps of their own, so their flicker composes nothing.</summary>
         public bool FlickerMaps {
@@ -324,6 +357,35 @@ namespace Acurati.TracedGi {
             RenderPipelineManager.beginContextRendering -= OnBeginContextRendering;
             s_volumes.Remove(this);
             Unload();
+        }
+
+        // Outside the render callback: a probe is asked to render between frames.
+        void Update() {
+            if (_runtime == null || Active != this || (!Application.isPlaying && !_resolveInEditor)) {
+                return;
+            }
+            if (!_captureReflectionProbes) {
+                _captures.Clear();
+                _sinceProbeSearch = ReaderSearchInterval;
+                return;
+            }
+            if (++_sinceProbeSearch >= ReaderSearchInterval) {
+                _sinceProbeSearch = 0;
+                _captures.Find(Bounds);
+            }
+            _captures.Step(_runtime, Time.realtimeSinceStartupAsDouble, _probeSunStep);
+            QueueEditorFrame();
+        }
+
+        // The Editor draws only when something changes: while a layer converges, or a probe waits for its capture, ask for
+        // the next frame.
+        void QueueEditorFrame() {
+#if UNITY_EDITOR
+            if (!Application.isPlaying && _runtime != null && (_runtime.Converging != 0u || _captures.Pending)) {
+                UnityEditor.EditorApplication.QueuePlayerLoopUpdate();
+                UnityEditor.SceneView.RepaintAll();
+            }
+#endif
         }
 
         void OnValidate() {
@@ -490,6 +552,8 @@ namespace Acurati.TracedGi {
             }
             _readers.Clear();
             _sinceReaderSearch = ReaderSearchInterval;
+            _captures.Clear();
+            _sinceProbeSearch = ReaderSearchInterval;
             _runtime?.Dispose();
             _runtime = null;
             _commands?.Release();
@@ -586,13 +650,7 @@ namespace Acurati.TracedGi {
             }
             _composeNeeded = false;
             SetFlickerMultipliers();
-#if UNITY_EDITOR
-            // The Editor draws only when something changes: while a layer converges, ask for the next frame.
-            if (_runtime.Converging != 0u && editing) {
-                UnityEditor.EditorApplication.QueuePlayerLoopUpdate();
-                UnityEditor.SceneView.RepaintAll();
-            }
-#endif
+            QueueEditorFrame();
         }
 
         // Each flicker slot's multiplier as its light has it now, for the slots the light textures hold (zero for an empty

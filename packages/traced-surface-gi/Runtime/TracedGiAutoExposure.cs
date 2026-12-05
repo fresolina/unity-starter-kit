@@ -167,7 +167,10 @@ namespace Acurati.TracedGi {
                 Debug.LogWarning($"Traced GI Auto Exposure: no measurement 5 s after starting, so EV stays at {_ev:F1}. Main camera " +
                     $"{(Camera.main ? Camera.main.name : "none")}; views rendered {_rendered}, readbacks answered {_answered}.", this);
             }
-            if (!float.IsNaN(_measuredLog2)) {
+            // Held while a reflection probe is rendered face by face: the cubemap records one exposure for all its faces.
+            TracedGiVolume volume = TracedGiVolume.Active;
+            bool held = volume != null && volume.ReflectionCaptures.Rendering;
+            if (!held && !float.IsNaN(_measuredLog2)) {
                 float sceneEv = _measuredLog2 + _measuredAtEv; // log2 of the scene's average luminance
                 // The EV that shows the average at the key, darker in dark scenes.
                 float target = sceneEv - Mathf.Log(_key, 2f);
