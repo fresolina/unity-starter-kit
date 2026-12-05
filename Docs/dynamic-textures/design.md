@@ -331,7 +331,29 @@ The texture repeats every 1.8 m. Two things hide it without a shader of our own:
     mode (`OnProcessScene`), and the fitted meshes become the built scene's: no readable meshes and no fitting at load.
     At load the component only makes the materials. Changing such a surface's type at runtime keeps the fit it was built
     with.
-  - *At runtime:* for objects created by code or loaded from prefabs, `Refresh` fits them. Their meshes must be readable.
+  - *At runtime:* objects created by code or spawned from prefabs are fitted as they are enabled, and their meshes must
+    be readable, unless the prefab brings a [stored fit](#a-fit-stored-in-a-prefab).
+
+### A fit stored in a prefab
+
+A Dynamic Surface's **Fit In Prefab** (off by default; 2026-12-05) stores the fitted meshes for objects spawned while the
+game runs: no readable meshes, no fitting, and all copies share the meshes. The prefab keeps its own meshes, so editing is
+as without it; the component notes for each renderer what its fit was made from and which mesh came out.
+
+- **Where:** the meshes are inside an asset beside the prefab, *`<name>` Fit.asset* (`SurfaceFitAsset`), to be committed
+  with it. The prefab gets the label `DynamicSurfaceFit`, by which it is found again.
+- **When it is made** (`PrefabBake`): as the prefab is imported, and for all labelled prefabs before Play mode and before a
+  build, since models and surface types change without the prefab. Nothing is written when nothing has changed; meshes are
+  written over, so that references to them hold. Another machine's rounding may write them anew **(unverified)**.
+- **When it is used:** in Play mode and players, if for every covered renderer the source mesh (and its vertex count), the
+  surface types and their patterns, the direction and the renderer's place beside the surface, scale included, are as
+  stored. These can be checked without reading a mesh. All renderers or none, since their fits depend on each other. A
+  copy may be moved anywhere. With level courses it may be turned only round the vertical; boards allow any turn. A copy
+  turned that way shows the prefab's fit, which a fit made on the spot might have chosen otherwise.
+- **Otherwise** the object is fitted on the spot, as without it, and warns if a mesh is not readable. So a copy spawned
+  at another size needs Read/Write.
+- **Scene objects** do not use it in a build: their own fit takes its place, and the stored meshes stay out unless a
+  prefab is in the build too. The source meshes are still in the build, beside the fitted ones.
 
 ## Generating and caching
 
@@ -578,7 +600,11 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
 - A [height map](#height-map) for baked bricks, 2026-12-03.
 - Copies of an object [share their fitted mesh](#meshes), 2026-12-05: seen in tests, and in Play mode with a mesh
   without Read/Write. Not tried in a player build, and the saving in memory is not measured.
-- Tests (EditMode, 85): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
+- A [fit stored in a prefab](#a-fit-stored-in-a-prefab), 2026-12-05: tried in a Windows development build, where two
+  spawned copies of a mesh without Read/Write, one turned 30 degrees round the vertical, showed the stored mesh and the
+  per pixel material, read from the player's log. Not looked at on screen, and not tried with baked textures there, a
+  surface over several renderers, or a prefab variant or nested prefab.
+- Tests (EditMode, 89): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.

@@ -82,7 +82,8 @@ namespace Acurati.DynamicTextures {
             }
         }
 
-        static Hash128 Contents(Mesh mesh) {
+        /// <summary>A mesh's name, bounds and data, as one number.</summary>
+        internal static Hash128 Contents(Mesh mesh) {
             var hash = new Hash128();
             hash.Append(mesh.name);
             Bounds bounds = mesh.bounds;

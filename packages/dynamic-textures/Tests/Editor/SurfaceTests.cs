@@ -769,6 +769,99 @@ namespace Acurati.DynamicTextures.Tests {
             }
         }
 
+        // A prefab of the surfaced cube with Fit In Prefab on, its fit stored, and a spawned copy of it to work with.
+        void WithAPrefabFit(Action<string, GameObject> use) {
+            const string Path = "Assets/Dynamic Textures Fit Test.prefab";
+            // A prefab can only keep a type that is an asset.
+            const string TypePath = "Assets/Dynamic Textures Fit Test Type.asset";
+            AssetDatabase.CreateAsset(Object.Instantiate(_bricks), TypePath);
+            var surfaced = _root.AddComponent<DynamicSurface>();
+            surfaced.FitInPrefab = true;
+            surfaced.Type = AssetDatabase.LoadAssetAtPath<SurfaceType>(TypePath);
+            GameObject spawned = null;
+            try {
+                PrefabUtility.SaveAsPrefabAsset(_root, Path);
+                Editor.PrefabRepair.Repair(Path);
+                Editor.PrefabBake.Update(Path);
+                spawned = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Path));
+                use(Path, spawned);
+            } finally {
+                Object.DestroyImmediate(spawned);
+                AssetDatabase.DeleteAsset(Path);
+                AssetDatabase.DeleteAsset("Assets/Dynamic Textures Fit Test Fit.asset");
+                surfaced.enabled = false;
+                AssetDatabase.DeleteAsset(TypePath);
+            }
+        }
+
+        [Test]
+        public void APrefabKeepsItsOwnMeshAndStoresAFittedOneBesideIt() {
+            WithAPrefabFit((path, spawned) => {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                var surface = prefab.GetComponent<DynamicSurface>();
+                Mesh own = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+                Assert.AreSame(own, prefab.GetComponentInChildren<MeshFilter>().sharedMesh);
+                Mesh fitted = surface.StoredFit.Pieces.Single().Fitted;
+                Assert.AreEqual("Assets/Dynamic Textures Fit Test Fit.asset", AssetDatabase.GetAssetPath(fitted));
+                CollectionAssert.Contains(AssetDatabase.GetLabels(prefab), Editor.PrefabBake.Label);
+                Assert.IsFalse(Editor.PrefabBake.Update(path), "nothing has changed, so nothing is written");
+
+                surface.FitInPrefab = false;
+                PrefabUtility.SavePrefabAsset(prefab);
+                Editor.PrefabBake.Update(path);
+                prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                Assert.IsEmpty(prefab.GetComponent<DynamicSurface>().StoredFit.Pieces);
+                Assert.IsNull(AssetDatabase.LoadMainAssetAtPath("Assets/Dynamic Textures Fit Test Fit.asset"));
+                CollectionAssert.DoesNotContain(AssetDatabase.GetLabels(prefab), Editor.PrefabBake.Label);
+            });
+        }
+
+        [Test]
+        public void AStoredFitServesASpawnedCopyHoweverItIsMovedAndTurnedRoundTheVertical() {
+            WithAPrefabFit((path, spawned) => {
+                var surface = spawned.GetComponent<DynamicSurface>();
+                surface.enabled = false;
+                spawned.transform.SetPositionAndRotation(new Vector3(41.3f, 2f, -7.9f), Quaternion.Euler(0f, 73f, 0f));
+                Assert.IsTrue(surface.StoredFitApplies());
+                spawned.transform.rotation = Quaternion.Euler(40f, 0f, 0f);
+                Assert.IsFalse(surface.StoredFitApplies(), "courses would not be level");
+                spawned.transform.rotation = Quaternion.identity;
+                spawned.transform.localScale = new Vector3(2f, 1f, 1f);
+                Assert.IsFalse(surface.StoredFitApplies(), "another size");
+            });
+        }
+
+        [Test]
+        public void AStoredFitOfBoardsServesATiltedCopy() {
+            _bricks.Generator = new WoodGenerator();
+            WithAPrefabFit((path, spawned) => {
+                var surface = spawned.GetComponent<DynamicSurface>();
+                surface.enabled = false;
+                spawned.transform.rotation = Quaternion.Euler(40f, 10f, 70f);
+                Assert.IsTrue(surface.StoredFitApplies());
+            });
+        }
+
+        [Test]
+        public void AChangedTypeLeavesAStoredFitUnusedUntilItIsMadeAgain() {
+            WithAPrefabFit((path, spawned) => {
+                var surface = spawned.GetComponent<DynamicSurface>();
+                surface.enabled = false;
+                Assert.IsTrue(surface.StoredFitApplies());
+                Mesh stored = AssetDatabase.LoadAssetAtPath<GameObject>(path).GetComponent<DynamicSurface>()
+                    .StoredFit.Pieces.Single().Fitted;
+                SurfaceType type = surface.Type;
+                ((BrickGenerator)type.Generator).Brick.x = 0.3f;
+                Assert.IsFalse(surface.StoredFitApplies());
+                EditorUtility.SetDirty(type);
+                AssetDatabase.SaveAssetIfDirty(type);
+                Assert.IsTrue(Editor.PrefabBake.Update(path));
+                Mesh again = AssetDatabase.LoadAssetAtPath<GameObject>(path).GetComponent<DynamicSurface>()
+                    .StoredFit.Pieces.Single().Fitted;
+                Assert.AreSame(stored, again, "written over, so that what refers to it still does");
+            });
+        }
+
         [Test]
         public void AResizedObjectIsFittedAgain() {
             DynamicSurface surface = _root.AddComponent<DynamicSurface>();

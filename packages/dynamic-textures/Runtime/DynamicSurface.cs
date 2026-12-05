@@ -251,10 +251,17 @@ namespace Acurati.DynamicTextures {
                     }
                 }
             } else {
-                List<Target> targets = Collect(Application.isPlaying);
-                FitMeshes(targets, s_meshes);
+                List<Target> targets = Collect();
+                // A spawned prefab may have brought its fit. While editing it is fitted anew, so that changes show.
+                if (!Application.isPlaying || !TryStoredFit(targets)) {
+                    // The Editor reads any mesh while not playing; a player only readable ones.
+                    if (Application.isPlaying) {
+                        LeaveUnreadable(targets);
+                    }
+                    FitMeshes(targets, s_meshes);
+                    _copies.AddRange(targets.Select(t => t.Copy));
+                }
                 foreach (Target target in targets) {
-                    _copies.Add(target.Copy);
                     target.Filter.sharedMesh = target.Copy;
                     Materials(target.Renderer, target.Filter, target, target.Materials);
                 }
@@ -272,7 +279,9 @@ namespace Acurati.DynamicTextures {
         internal void BakeFit(FittedMeshes meshes) {
             Restore();
             _fitted.Clear();
-            List<Target> targets = Collect(false);
+            // The scene's own fit takes over from a prefab's, whose meshes are then left out of the build.
+            _prefabFit = new PrefabFit();
+            List<Target> targets = Collect();
             FitMeshes(targets, meshes);
             foreach (Target target in targets) {
                 target.Filter.sharedMesh = target.Copy;
@@ -283,7 +292,17 @@ namespace Acurati.DynamicTextures {
             }
         }
 
-        List<Target> Collect(bool readableOnly) {
+        static void LeaveUnreadable(List<Target> targets) => targets.RemoveAll(target => {
+            if (target.Mesh.isReadable) {
+                return false;
+            }
+            Debug.LogWarning($"{target.Renderer.name}'s mesh {target.Mesh.name} is not readable, so its dynamic surface " +
+                "cannot fit it: turn on Read/Write in the model's import settings, or, for a spawned prefab, Fit In " +
+                "Prefab on its Dynamic Surface.", target.Renderer);
+            return true;
+        });
+
+        List<Target> Collect() {
             var targets = new List<Target>();
             foreach (MeshRenderer renderer in Covered()) {
                 if (!renderer.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null) {
@@ -299,12 +318,6 @@ namespace Acurati.DynamicTextures {
                 if (renderer.isPartOfStaticBatch || mesh.name.StartsWith("Combined Mesh")) {
                     Debug.LogWarning($"{renderer.name} is statically batched, so its dynamic surface cannot give it UVs: " +
                         "turn off its Batching Static.", renderer);
-                    continue;
-                }
-                // The Editor reads any mesh while not playing; a player only readable ones.
-                if (readableOnly && !mesh.isReadable) {
-                    Debug.LogWarning($"{renderer.name}'s mesh {mesh.name} is not readable, so its dynamic surface cannot " +
-                        "fit it: turn on Read/Write in the model's import settings.", renderer);
                     continue;
                 }
                 targets.Add(new Target { Renderer = renderer, Filter = filter, Mesh = mesh, Materials = materials, Types = types });

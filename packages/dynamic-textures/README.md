@@ -25,6 +25,12 @@ Copies of an object, such as crates, each with a Dynamic Surface of its own, sha
 same size and face the same way, and so look alike. Under one surface for all of them, each gets a mesh and a look of its
 own.
 
+**Prefabs spawned while the game runs** would be fitted then, which needs **Read/Write** on their meshes. Turn on **Fit In
+Prefab** on the prefab's Dynamic Surface instead: the fitted meshes are made in the Editor, kept in a *`<name>` Fit*
+asset beside the prefab (commit it too), and made again when the prefab is saved and before Play mode and builds. A copy
+uses them when it is spawned at the prefab's size, anywhere, and turned any way for boards, or only round the vertical
+for bricks and tiles. Changed from that, or with another type, it is fitted while the game runs, as without the option.
+
 | Field | What it does |
 | --- | --- |
 | Type | The surface type. |
@@ -73,7 +79,8 @@ A type with **Height Map** on gets its height map when cached.
 - Flat faces with vertices of their own, as on boxes and hard-edged models. Rounded shapes keep their own UVs, and the
   Inspector says how many faces that is.
 - Objects must not be **Batching Static**: the Inspector says which are and turns it off.
-- Meshes made or loaded at runtime (code, instantiated prefabs) need **Read/Write**; a scene's own do not.
+- Meshes made or loaded at runtime need **Read/Write**; a scene's own do not, nor do spawned prefabs with **Fit In
+  Prefab**.
 
 ## Own kinds of surface
 

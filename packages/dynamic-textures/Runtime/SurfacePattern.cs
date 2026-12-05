@@ -23,6 +23,7 @@ namespace Acurati.DynamicTextures {
     /// What a surface generator's texture is, as far as laying it out on a mesh needs to know. The fitter reads this and
     /// nothing else about a type.
     /// </summary>
+    [System.Serializable]
     public struct SurfacePattern {
         /// <summary>Metres the texture covers before it repeats.</summary>
         public Vector2 TileSize;
