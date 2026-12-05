@@ -55,7 +55,7 @@ moves onto the kit, and what was left behind, is in [Plans/the-cabin-migration.m
 | Path | What it is |
 | --- | --- |
 | `packages/starter-kit/` | The UPM package. `Runtime/` and `Editor/` each hold an assembly definition; `Shaders/` holds shaders and the textures they default to; `Tests/Editor/` the EditMode tests; `Samples~/Usage samples/` holds importable sample content. |
-| `packages/simple-gi/`, `precomputed-radiosity/`, `traced-surface-gi/`, `dynamic-sky/`, `dynamic-textures/` | The GI packages, the sky and the generated textures. No package refers to another, and only the starter kit may depend on XR packages. |
+| `packages/simple-gi/`, `precomputed-radiosity/`, `traced-surface-gi/`, `dynamic-sky/`, `dynamic-textures/` | The GI packages, the sky and the generated textures. No package depends on another (a shader may support one optionally), and only the starter kit may depend on XR packages. |
 | `project-demo/` | The Unity project that consumes the packages through `file:../../packages/<package>`. Based on the `main` branch of `unity-template-empty`. Lists the package under `testables` so its tests run there. |
 | `.github/workflows/` | `release-please.yml` keeps the release pull request current, and when it is merged builds and publishes the demo through the reusable `webgl-pages.yml`. |
 | `server/` | The game server and the client netcode, a Rust workspace: `net/` (the shared simulation and protocol), `server/` (the server binary), `plugin/` (the C interface Unity loads), a `Dockerfile`, and `build-plugin.ps1`, which builds the plugin into `packages/starter-kit/Runtime/Network/Plugins`. Not part of the UPM package. |
@@ -225,6 +225,22 @@ this machine; the panel shows the connection, the netcode's and the server's cou
 graph and the determinism hash, and has a field to connect elsewhere. In a browser the
 server and its certificate hash can be given in the page address (`?server=…&cert=…`). It is not
 in the build scene list.
+
+The demo's own `Assets/Playground/Playground.unity` is a copy of PlayerDemo that combines the kit with three other packages:
+
+- **Surfaces** (Dynamic Textures): a Dynamic Surface on the groups `Level`, `Room` and `Cellar` and on the fireplace, stove,
+  doors, splinters and crates, each choosing types by the object's material: dark stone tiles on the ground, red brick round
+  the room, old brick round the cellar, yellow brick pillars, dark brick fireplace, white tiled stove, and woods for the
+  furniture, doors and crates. All are drawn per pixel, so no textures are baked, and the package's shaders read the
+  traced light themselves, as Traced Surface GI is installed. Its materials in `Assets/Playground/Materials` are copies of the sample's
+  with Traced Surface GI/Lit. Paper, accent and brass objects keep a plain colour.
+- **Sky** (Dynamic Sky) instead of the directional light: midsummer at 55 degrees north, starting at 10:00, a day lasting
+  10 minutes.
+- **Light** (Traced Surface GI): one volume over the whole level, auto exposure (adaptation 0.6, EV up to 17) and the
+  Rooms Sky tonemapping. The light is in nits, so the flame materials are brighter copies. No light is baked: the volume has
+  its built geometry only, and all light converges at runtime. The lamp casts shadows. What moves (doors, crates, props)
+  neither blocks nor holds traced light, and takes its light from the probes.
+- No static object is Batching Static, which neither the surfaces nor the GI allow.
 
 The demo's `Assets/Scenes/Bootstrap.unity` holds only a `DemoSceneSelector` (`Assets/Demo`), which loads one of the scenes in
 `Demo Catalog.asset` next to it and switches between them from a Scenes tab in the settings menu. Scenes of the GI packages and the sky

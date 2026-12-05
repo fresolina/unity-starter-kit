@@ -466,6 +466,10 @@ few centimetres in, in a step per shadow-map row, at any Depth Bias, Normal Bias
 its own around every shadow slice, `SetGlobalDepthBias(1, 2.5)` in `ShadowUtils`, not shown in any setting, and its
 slope part, 2.5, pushes a grazed face away from the light by a couple of texels.
 
+(Another shader that reads the light can cast the same way: the volume sets the globals `_TracedGiShadowCull`,
+`_TracedGiShadowSlope` and `_TracedGiShadowUnits` for its shadow caster pass's `Cull` and `Offset`, to these values while
+it lights the scene and to URP's else, and at load, as an unset global culls nothing.)
+
 So the copy's shadow caster pass draws **back faces only** (`Cull Front`) and **cancels URP's bias** (`Offset -2.5, -1`;
 the global bias adds to a pass's own offset). A lit surface then compares against its object's far side, not against
 itself, so it needs no bias against shadowing itself, and a shadow starts where its caster meets the floor. What bias
@@ -1056,7 +1060,8 @@ again, and it ends within 3 % of a room lit from the new place from scratch.
   form URP's ambient probe takes, convolved for diffuse light: per colour, the light a surface facing n receives is
   w + xyz · n, w the mean radiance and xyz twice the mean of radiance times direction; with the same two phases, cut
   and clear as the records. Settling waits for the probes too.
-- **Readers:** every renderer in the box with Traced Surface GI/Lit that is not a texel receiver (small and moving
+- **Readers:** every renderer in the box with Traced Surface GI/Lit, or with a shader whose SubShader is tagged
+  `"TracedSurfaceGi" = "Lit"` because it reads the light the same way, that is not a texel receiver (small and moving
   objects), found every 30 frames, gets user value 2 + its index. The volume sends their bounds' centres each frame;
   a Readers pass blends the eight probes around each, trilinearly, without any that a ray from the centre shows to be
   behind something, every layer times its multiplier, into a buffer the Lit copy reads at the pixel's normal. Only

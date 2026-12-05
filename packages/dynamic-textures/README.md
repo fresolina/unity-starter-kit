@@ -32,7 +32,9 @@ A surface type's **Generator** dropdown picks the kind of surface, and the Inspe
 
 **Per Pixel** (bricks and wood, on by default) works the surface out in every pixel instead of baking a texture: sharp up close,
 without repeats, and one small shared texture (1.4 MB) instead of 11 MB a brick type. Wood costs about twice the GPU time of its baked textures. It uses the package's own lit shader, so a Dynamic
-Surface with a **Template** (a GI package's Lit, say) bakes instead.
+Surface with a **Template** (a GI package's Lit, say) bakes instead. With
+[Traced Surface GI](../traced-surface-gi/README.md) installed, per pixel surfaces read its light by themselves and need no
+Template; as with its own shader, a single-sided mesh then casts shadows only with **Cast Shadows** set to **Two Sided**.
 
 A surface type's **Resolution** (Double, Full, Half, Quarter) sizes its baked textures, and the Inspector says what that
 comes to in texels and memory. Phones and headsets halve it again, unless the game sets `DynamicTextureCache.Quality`.

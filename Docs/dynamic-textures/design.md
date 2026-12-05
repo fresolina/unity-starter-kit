@@ -595,7 +595,8 @@ can instead be worked out in every pixel, much as a vector drawing is:
 
 A generator offers it with `PixelShaderResource`; the surface type's **Per Pixel** switches it (on by default). It is
 used only where the Dynamic Surface has no **Template**: a template, such as one of a GI package's Lit, gets baked
-textures. Bricks and wood have it.
+textures. With Traced Surface GI installed the per pixel shaders read its light
+([With the other packages](#with-the-other-packages)). Bricks and wood have it.
 
 **Wood** computes the board a point is in, its place in the trunk, the rings, knots and gaps. The trunk is the baked
 one's, with differences: the fibres, pores and the grain's small wanderings come from the detail texture drawn out along
@@ -764,8 +765,21 @@ While a 2048 x 2048 type is generated, its targets take about 80 MB more. One ty
 
 ## With the other packages
 
-They meet in the material and the mesh, never in code. Read from their source; none of it has been run together.
+They meet in the material and the mesh, never in C#. Only Traced Surface GI has been run with this package, in the
+demo's Playground; the rest is read from their source.
 
+- **Per pixel with Traced Surface GI.** Each per pixel shader has two SubShaders. The first has
+  `PackageRequirements { "com.acurati.traced-surface-gi" }`: its forward pass is Traced Surface GI/Lit's, its tag has the
+  package light moving objects from its probes, and its shadow pass takes culling and bias from globals the package sets,
+  as its own Lit's while a volume lights the scene (back faces only, so a single sided mesh needs Cast Shadows set to Two
+  Sided) and URP's else. Without the package Unity leaves that SubShader out, and the second, lit as URP's Lit, is used.
+  The other GI packages have no such SubShader, and with them per pixel surfaces get URP's ambient light.
+- **An optional SubShader holds all it needs inside its passes** (found 2026-12-05, Unity 6000.7.0b11): Unity hands a
+  left-out SubShader's `HLSLINCLUDE` to the next one, and an `#include` of the missing package fails even behind an `#if`
+  in a file both include.
+- **Not done:** the requirement names no minimum version of Traced Surface GI, so a project with an older one gets the
+  optional SubShader and compile errors. Name the first release with these globals once there is one. Not tried: a player
+  build without the package, and the GPU cost on a headset.
 - **Template per lighting.** A material's keywords decide which shader variants are in a build, so a keyword switched on only by code at
   runtime would be missing from the player. The template is therefore a material asset with its keywords on, and the code only sets
   textures. This package ships one for URP Lit. The demo, which may know all packages, has one for each GI package's Lit.

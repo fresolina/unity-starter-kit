@@ -500,6 +500,7 @@ namespace Acurati.TracedGi {
         /// <summary>Points Traced Surface GI/Lit at the active volume's light texture, or turns its keyword off when there is none.</summary>
         static void BindGlobals() {
             TracedGiVolume active = Active;
+            BindShadowState(active != null);
             if (active == null) {
                 Shader.DisableKeyword(Keyword);
                 Shader.SetKeyword(FlickerKeywordId, false);
@@ -518,6 +519,23 @@ namespace Acurati.TracedGi {
             Shader.SetGlobalInteger(Ids.ReaderCount, active._readers.Count);
             Shader.EnableKeyword(Keyword);
         }
+
+        // The render state for the shadow caster pass of another shader that reads this light: as Traced Surface GI/Lit's
+        // while a volume lights the scene, else URP's. Such a pass has Cull [_TracedGiShadowCull] and
+        // Offset [_TracedGiShadowSlope], [_TracedGiShadowUnits], and declares none of the three as a property.
+        static void BindShadowState(bool traced) {
+            Shader.SetGlobalFloat(Ids.ShadowCull, (float)(traced ? CullMode.Front : CullMode.Back));
+            // The numbers of Traced Surface GI/Lit's ShadowCaster pass: change them together.
+            Shader.SetGlobalFloat(Ids.ShadowSlope, traced ? -5.5f : 0f);
+            Shader.SetGlobalFloat(Ids.ShadowUnits, traced ? -1f : 0f);
+        }
+
+        // A global nobody has set is zero, which for Cull means off: set them before anything renders.
+#if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+#endif
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void BindInitialShadowState() => BindShadowState(Active != null);
 
         // Before any camera renders: the light doesn't depend on the view, so it is updated once for every camera and both
         // eyes, and only while something is left to do: a layer converging, or a multiplier or the view changed.
@@ -621,7 +639,7 @@ namespace Acurati.TracedGi {
                         break;
                     }
                     if (receivers.Contains(renderer) || !renderer.enabled || !box.Contains(renderer.bounds.center)
-                        || !Array.Exists(renderer.sharedMaterials, m => m != null && m.shader != null && m.shader.name == LitShaderName)) {
+                        || !Array.Exists(renderer.sharedMaterials, ReadsLight)) {
                         continue;
                     }
                     renderer.SetShaderUserValue(2u + (uint)_readers.Count);
@@ -638,6 +656,16 @@ namespace Acurati.TracedGi {
 
         /// <summary>The shader that reads the traced light: texel receivers through the light texture, readers from probes.</summary>
         public const string LitShaderName = "Traced Surface GI/Lit";
+
+        /// <summary>
+        /// A SubShader tag with which another shader says that it reads the traced light as Traced Surface GI/Lit does
+        /// (by including TracedGiLit.hlsl): "TracedSurfaceGi" = "Lit". Without it, moving objects with that shader are
+        /// given no light from the probes.
+        /// </summary>
+        public const string LightTag = "TracedSurfaceGi";
+
+        internal static bool ReadsLight(Material material) => material != null && material.shader != null
+            && (material.shader.name == LitShaderName || material.GetTag(LightTag, false) == "Lit");
 
         void OnDrawGizmosSelected() {
             Gizmos.color = new Color(0.4f, 0.8f, 1f, 0.8f);
@@ -657,6 +685,9 @@ namespace Acurati.TracedGi {
             public static readonly int ReflectionsFollowLight = Shader.PropertyToID("_TracedGiReflectionsFollowLight");
             public static readonly int ReaderSH = Shader.PropertyToID("_TracedGiReaderSH");
             public static readonly int ReaderCount = Shader.PropertyToID("_TracedGiReaderCount");
+            public static readonly int ShadowCull = Shader.PropertyToID("_TracedGiShadowCull");
+            public static readonly int ShadowSlope = Shader.PropertyToID("_TracedGiShadowSlope");
+            public static readonly int ShadowUnits = Shader.PropertyToID("_TracedGiShadowUnits");
         }
     }
 }

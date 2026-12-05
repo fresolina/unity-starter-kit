@@ -18,14 +18,82 @@ Shader "Dynamic Textures/Wood Lit" {
         _Seed("Seed", Float) = 1
     }
 
+    HLSLINCLUDE
+    #define DT_MATERIAL_VALUES float4 _Tile; float4 _Cells; float4 _Board; float4 _Finish; \
+        float4 _EarlyWood; float4 _LateWood; float4 _Knot; float4 _Paint;
+    ENDHLSL
+
+    // With Traced Surface GI installed: the surface lit by its light, and shadows cast as its own shader casts them.
+    // No HLSLINCLUDE here: Unity would give it to the next SubShader too when this one is left out.
+    SubShader {
+        PackageRequirements { "com.acurati.traced-surface-gi" }
+        // The last tag has the package light moving objects with such a material from its probes.
+        Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "UniversalMaterialType" = "Lit"
+            "TracedSurfaceGi" = "Lit" }
+
+        Pass {
+            Name "ForwardLit"
+            Tags { "LightMode" = "UniversalForwardOnly" }
+
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex DtSolidVertex
+            #pragma fragment DtSolidFragment
+
+            #include_with_pragmas "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesLitKeywords.hlsl"
+            #pragma multi_compile _ _TRACED_SURFACE_GI
+            #pragma multi_compile_fragment _ _TRACED_GI_FLICKER
+
+            #define DT_TRACED_GI
+            #include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesLitSetup.hlsl"
+            #include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesWood.hlsl"
+            #include "Packages/com.acurati.traced-surface-gi/ShaderLibrary/TracedGiLit.hlsl"
+            #include "Packages/com.acurati.traced-surface-gi/ShaderLibrary/TracedGiLitForwardPass.hlsl"
+            #include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesSolidPass.hlsl"
+            ENDHLSL
+        }
+
+        Pass {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+            // Set by Traced Surface GI: back faces only while a volume lights the scene.
+            Cull [_TracedGiShadowCull]
+            Offset [_TracedGiShadowSlope], [_TracedGiShadowUnits]
+
+            HLSLPROGRAM
+            #include_with_pragmas "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesShadowPass.hlsl"
+            ENDHLSL
+        }
+
+        Pass {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            ZWrite On
+            ColorMask R
+
+            HLSLPROGRAM
+            #include_with_pragmas "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesDepthOnlyPass.hlsl"
+            ENDHLSL
+        }
+
+        // The faces' own normals: the bevels and grain are left out of effects that read this pass.
+        Pass {
+            Name "DepthNormals"
+            Tags { "LightMode" = "DepthNormalsOnly" }
+            ZWrite On
+
+            HLSLPROGRAM
+            #include_with_pragmas "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesDepthNormalsPass.hlsl"
+            ENDHLSL
+        }
+    }
+
+    // Without it: lit as URP's Lit.
     SubShader {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "UniversalMaterialType" = "Lit" }
-
-        HLSLINCLUDE
-        #define DT_MATERIAL_VALUES float4 _Tile; float4 _Cells; float4 _Board; float4 _Finish; \
-            float4 _EarlyWood; float4 _LateWood; float4 _Knot; float4 _Paint;
-        #include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesLitSetup.hlsl"
-        ENDHLSL
 
         Pass {
             Name "ForwardLit"
@@ -38,6 +106,7 @@ Shader "Dynamic Textures/Wood Lit" {
 
             #include_with_pragmas "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesLitKeywords.hlsl"
 
+            #include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesLitSetup.hlsl"
             #include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesWood.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
             #include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesSolidPass.hlsl"
@@ -52,14 +121,7 @@ Shader "Dynamic Textures/Wood Lit" {
             ColorMask 0
 
             HLSLPROGRAM
-            #pragma target 3.5
-            #pragma vertex ShadowPassVertex
-            #pragma fragment ShadowPassFragment
-            #pragma multi_compile_instancing
-            #pragma multi_compile _ LOD_FADE_CROSSFADE
-            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/ShadowCasterPass.hlsl"
+            #include_with_pragmas "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesShadowPass.hlsl"
             ENDHLSL
         }
 
@@ -70,13 +132,7 @@ Shader "Dynamic Textures/Wood Lit" {
             ColorMask R
 
             HLSLPROGRAM
-            #pragma target 3.5
-            #pragma vertex DepthOnlyVertex
-            #pragma fragment DepthOnlyFragment
-            #pragma multi_compile_instancing
-            #pragma multi_compile _ LOD_FADE_CROSSFADE
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"
+            #include_with_pragmas "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesDepthOnlyPass.hlsl"
             ENDHLSL
         }
 
@@ -87,15 +143,7 @@ Shader "Dynamic Textures/Wood Lit" {
             ZWrite On
 
             HLSLPROGRAM
-            #pragma target 3.5
-            #pragma vertex DepthNormalsVertex
-            #pragma fragment DepthNormalsFragment
-            #pragma multi_compile_instancing
-            #pragma multi_compile _ LOD_FADE_CROSSFADE
-            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/DepthNormalsPass.hlsl"
+            #include_with_pragmas "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesDepthNormalsPass.hlsl"
             ENDHLSL
         }
     }

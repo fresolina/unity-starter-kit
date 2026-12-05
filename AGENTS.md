@@ -13,9 +13,16 @@ meant to be imported one by one via Package Manager.
 | `com.acurati.dynamic-sky` | `packages/dynamic-sky` | `Acurati.DynamicSky` |
 | `com.acurati.dynamic-textures` | `packages/dynamic-textures` | `Acurati.DynamicTextures` |
 
-**No package refers to another.** Keep it that way: the GI packages and the sky meet in
-`RenderSettings.ambientProbe` and in ordinary lights, and code that combines packages belongs in the demo.
-Only the starter kit may depend on XR packages.
+**No package depends on another**: each works alone, none lists another as a dependency, and no C# refers across
+packages. The GI packages and the sky meet in `RenderSettings.ambientProbe` and in ordinary lights, and code that combines
+packages belongs in the demo. A shader may support another package optionally, in a SubShader with
+`PackageRequirements { "<package>" }` before a plain one: Dynamic Textures' per pixel shaders read Traced Surface GI that
+way. Only the starter kit may depend on XR packages.
+
+**Optional SubShaders** (`PackageRequirements`): such a SubShader has no `HLSLINCLUDE`, as Unity hands a left-out
+SubShader's one to the next, and every `#include` of the optional package is written in it, not behind an `#if` in a shared
+file, which fails to compile without the package. Test without the package by changing its name in the shaders for a while.
+The requirement names no version yet: once a release holds what such a SubShader uses, name that as the minimum.
 
 **To compile**: `dotnet build project-demo/project-demo.slnx`
 
@@ -110,6 +117,9 @@ URP functions in `ShaderLibrary/`, which must keep URP's signatures:
 - Radiosity: `ShaderLibrary/RadiosityCommon.hlsl` and `RadiosityData.cs`, `HemiOct.cs`.
 - Traced GI: `Runtime/Resources/TracedGi/TracedGiUpdate.compute` and `TracedGiRuntime.cs`; `ShaderLibrary/TracedGiTrace.hlsl`
   and `GpuBvh.cs`.
+- Traced GI and Dynamic Textures: the shadow caster state in `Shaders/TracedGiLit.shader` and `TracedGiVolume.BindShadowState`,
+  which the optional SubShaders of `Runtime/Resources/DynamicTextures/* Lit.shader` read; their forward pass and tag follow
+  `TracedGiLit.shader` too.
 - Sky: `ShaderLibrary/SkyCommon.hlsl` and `SkyLuts.cs`' `SkyAtlasLayout`, `SkyRandom.cs`' hash; `SkyRender.hlsl`'s cloud shapes
   and `SkyClouds.cs`; `SkyCacheSample.hlsl`'s shift of the cloud layers, `SkyRender.hlsl`'s mapping of them and
   `SkySnapshot.cs`' `ShiftTo`.
@@ -125,6 +135,10 @@ and save the scene.
 **Rooms Sky** (`Assets/Gi/RoomsSky/Rooms Sky.unity`) is the Traced GI Rooms sample copied (it reuses the sample's built and baked data by
 GUID) with a Dynamic Sky, auto exposure and a tonemapper added. It does not follow changes to the Rooms sample's geometry: copy the
 scene again then.
+
+**Playground** (`Assets/Playground/Playground.unity`) is the starter kit's PlayerDemo copied, with generated surfaces, a Dynamic Sky and
+traced surface GI. It does not follow changes to PlayerDemo, and is edited in place. Nothing of its light is baked. After a change to
+its static geometry or its surface types, press **Build Geometry** on its Traced GI Volume (not **Bake**), and save the scene.
 
 ### Judging a lighting change
 
