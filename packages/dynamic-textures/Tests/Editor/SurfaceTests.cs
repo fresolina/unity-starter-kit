@@ -47,6 +47,7 @@ namespace Acurati.DynamicTextures.Tests {
             DynamicTextureCache.Quality = 0;
             DynamicTextureCache.Compression = true;
             DynamicTextureCache.TexelsPerFrame = 0;
+            DynamicTextureCache.CacheTextures = false;
             TextureCompressor.ForceThroughCpu = false;
         }
 
@@ -220,6 +221,42 @@ namespace Acurati.DynamicTextures.Tests {
             } finally {
                 Object.DestroyImmediate(template);
             }
+        }
+
+        [Test]
+        public void CachingKeepsASurfacePerPixelUntilItsTexturesAreReady() {
+            _bricks.PerPixel = true;
+            Material original = _renderer.sharedMaterial;
+            DynamicSurface surface = _root.AddComponent<DynamicSurface>();
+            surface.Type = _bricks;
+            Shader perPixel = _renderer.sharedMaterial.shader;
+
+            DynamicTextureCache.TexelsPerFrame = 8192;
+            DynamicTextureCache.CacheTextures = true;
+            surface.Refresh();
+            Assert.IsTrue(surface.Caching);
+            DynamicTextureCache.Advance(DynamicTextureCache.TexelsPerFrame);
+            surface.ShowCached();
+            Assert.AreSame(perPixel, _renderer.sharedMaterial.shader, "per pixel part way");
+
+            DynamicTextureCache.Finish();
+            surface.ShowCached();
+            Assert.IsFalse(surface.Caching);
+            Assert.AreNotSame(perPixel, _renderer.sharedMaterial.shader);
+            Assert.AreEqual(512, _renderer.sharedMaterial.mainTexture.width);
+
+            DynamicTextureCache.CacheTextures = false;
+            surface.Refresh();
+            Assert.AreSame(perPixel, _renderer.sharedMaterial.shader, "per pixel again");
+
+            // Generated before, so there is nothing to wait for.
+            DynamicTextureCache.CacheTextures = true;
+            surface.Refresh();
+            Assert.IsFalse(surface.Caching);
+            Assert.AreNotSame(perPixel, _renderer.sharedMaterial.shader);
+
+            surface.enabled = false;
+            Assert.AreSame(original, _renderer.sharedMaterial);
         }
 
         [Test]

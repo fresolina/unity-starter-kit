@@ -63,6 +63,14 @@ namespace Acurati.DynamicTextures {
         /// </summary>
         public static bool HeightMaps { get; set; } = true;
 
+        /// <summary>
+        /// Whether Dynamic Surfaces that would work their pattern out per pixel show baked textures instead. Off unless
+        /// set, and may be switched at any time: switched on, each surface stays per pixel until its textures have been
+        /// generated (see <see cref="TexelsPerFrame"/>); switched off, it is per pixel again. Surfaces follow in their
+        /// next Update. Materials from <see cref="Acquire(SurfaceType, Material)"/> are not affected.
+        /// </summary>
+        public static bool CacheTextures { get; set; }
+
         /// <summary>The texture memory above which sets that nobody holds are freed.</summary>
         public static long BudgetBytes { get; set; } = 256L << 20;
 
@@ -113,8 +121,22 @@ namespace Acurati.DynamicTextures {
             if (type == null || type.Generator == null) {
                 throw new ArgumentException("A surface type with a generator is needed.", nameof(type));
             }
+            return Acquire(type, template, !IsPerPixel(type, template));
+        }
+
+        /// <summary>Whether <see cref="Acquire(SurfaceType, Material)"/> gives a type, with a template, a per pixel material.</summary>
+        internal static bool IsPerPixel(SurfaceType type, Material template) =>
+            template == null && type.PerPixel && type.Generator.PixelShaderResource != null;
+
+        /// <summary>The baked material of a type that is otherwise per pixel. To be released like any other.</summary>
+        internal static Material AcquireBaked(SurfaceType type) => Acquire(type, null, true);
+
+        /// <summary>Whether a baked material's textures have been generated.</summary>
+        internal static bool IsReady(Material material) => s_materials.TryGetValue(material, out TextureSet set) && set.Work == null;
+
+        static Material Acquire(SurfaceType type, Material template, bool bake) {
             SurfaceGenerator generator = type.Generator;
-            bool perPixel = template == null && type.PerPixel && generator.PixelShaderResource != null;
+            bool perPixel = !bake;
             UnityEngine.Object source;
             string key;
             Vector2Int texels = default;
