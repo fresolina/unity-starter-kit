@@ -67,8 +67,9 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
    `RecaptureReflectionProbes`). A probe with a cubemap of its own is left alone, and **Capture Reflection Probes** on
    the volume switches the whole thing off.
    **Place Reflection Probes** (under Rooms) adds such a probe to every enclosed room that has none; a space open to
-   the sky counts as outside. Move, resize or delete them as you like. For rooms that share a mesh, such as one floor
-   slab, use Forward+: Forward picks a renderer's probes by the whole mesh.
+   the sky counts as outside. Move, resize or delete them as you like. Turn on **Box Projection** and **Probe
+   Blending** in the URP asset. For a mesh running through more than two rooms, such as one floor slab, use Forward+:
+   Forward gives a renderer two probes at most.
 9. **Debug.** The volume's **View** shows, in place of the light, each texel's albedo or a colour per record, at the
    chosen **Level** (25 cm, 50 cm, 1 m or 2 m): the coarse levels split into islands where something stands on a
    surface, such as a wall on a floor that runs on under it.

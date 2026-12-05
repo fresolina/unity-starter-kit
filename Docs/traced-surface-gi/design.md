@@ -559,8 +559,7 @@ capture exposure is saved, so saving after a capture changes that number).
   exposure it was captured at in the probe's `exposureValue` and undoes it when shading. In Forward, a mirror sphere in
   the playground's room read 4.5 with a capture in memory, 4.7 with a Realtime probe and 4.1 with the same probe baked
   to an `.exr` (compressed to RGBM).
-- **Not measured yet.** The mips' filtering, a Quest, Forward+ (its probe atlas copies a probe again when the texture's
-  update count changes), and a player build.
+- **Not measured yet.** The mips' filtering, a Quest and a player build.
 
 ### Placing probes
 
@@ -576,9 +575,14 @@ It is not done at runtime: a bad placement can then be moved, and a probe not wo
 - **Not placed.** The exterior, which includes any space open to the volume's boundary (the playground's room has no
   roof, so the search finds no room there), and hidden cavities.
 - **Rooms sample:** 7 probes in its 7 rooms, all captured.
-- **Open:** splitting an L-shaped room into two boxes. In Forward rendering a renderer takes its probes by its own
-  bounds, so a mesh running through several rooms (the Rooms sample's one floor slab) cannot reflect each room's
-  probe; Forward+ picks per pixel, not yet tried with these captures.
+- **The URP asset** needs **Box Projection** on for the fitted boxes to count, and **Probe Blending** for a mesh
+  running through two rooms to reflect both. The demo's GI quality levels' desktop asset has both off, and its probe
+  atlas.
+- **Forward and Forward+** (2026-12-05), with box projection, blending and, for Forward+, the probe atlas switched on
+  for the test: in the Rooms sample with every floor made a mirror, each room's floor reflected its own room from the
+  captures in both, and the two renders looked the same. The sample's floors span two rooms at most.
+- **Open:** splitting an L-shaped room into two boxes. In Forward a renderer takes two probes at most, by its own
+  bounds, so a mesh running through more rooms than that cannot reflect them all; Forward+ picks per pixel.
 ### Contact occlusion
 
 The traced light already holds occlusion at the texels' scale: a texel under a table or in a corner gets fewer rays that
