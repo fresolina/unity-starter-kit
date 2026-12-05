@@ -13,10 +13,12 @@ namespace Acurati.DynamicTextures.Editor {
         public int callbackOrder => 0;
 
         public void OnProcessScene(Scene scene, BuildReport report) {
+            // One for the scene: its surfaces share the meshes that come out the same.
+            var meshes = new FittedMeshes(HideFlags.None);
             foreach (GameObject root in scene.GetRootGameObjects()) {
                 foreach (DynamicSurface surface in root.GetComponentsInChildren<DynamicSurface>(true)) {
                     if (surface.enabled) {
-                        surface.BakeFit();
+                        surface.BakeFit(meshes);
                     }
                 }
             }

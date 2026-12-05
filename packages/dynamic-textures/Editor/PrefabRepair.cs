@@ -11,7 +11,11 @@ namespace Acurati.DynamicTextures.Editor {
             foreach (string path in imported) {
                 if (path.EndsWith(".prefab")) {
                     // Not from within the import.
-                    EditorApplication.delayCall += () => Repair(path);
+                    EditorApplication.delayCall += () => {
+                        Repair(path);
+                        // After the repair, so that the fit is of the prefab's own meshes.
+                        PrefabBake.Update(path);
+                    };
                 }
             }
         }
