@@ -1,10 +1,18 @@
 // What a per pixel surface shader includes before anything else of URP's, in every pass. Define DT_MATERIAL_VALUES
-// first, as the declarations of the shader's own material values (a seed is declared here).
+// first, as the declarations of the shader's own material values (a seed is declared here), and DT_TRACED_GI in a
+// SubShader that reads Traced Surface GI.
 #ifndef DYNAMIC_TEXTURES_LIT_SETUP_INCLUDED
 #define DYNAMIC_TEXTURES_LIT_SETUP_INCLUDED
 
 #define _NORMALMAP 1
 #define DYNAMIC_TEXTURES_SEED_DECLARED
+
+// Traced Surface GI's light texture is read through URP's lightmap path (its TracedGiLit.hlsl), which reads LIGHTMAP_ON
+// as a value, here and in LitInput.hlsl.
+#if defined(DT_TRACED_GI) && defined(_TRACED_SURFACE_GI)
+    #undef LIGHTMAP_ON
+    #define LIGHTMAP_ON 1
+#endif
 
 // The shader's values have to be in URP's material buffer, or the SRP Batcher leaves it out. LitInput.hlsl has one
 // macro inside that buffer, which only debug views fill: this takes its place. A URP that drops the macro fails to

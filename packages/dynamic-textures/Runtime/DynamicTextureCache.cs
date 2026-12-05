@@ -108,9 +108,8 @@ namespace Acurati.DynamicTextures {
         /// The material showing a type. A per pixel type without a template gets its generator's own lit shader; otherwise
         /// the textures are baked, into a copy of the template material (the package's URP Lit one when none is given). A
         /// type with a height map needs a template with a height map of its own, which has URP's parallax switched on.
-        /// <paramref name="pixelShaders"/> may put another shader in the place of a per pixel one.
         /// </summary>
-        public static Material Acquire(SurfaceType type, Material template = null, PixelShaderSet pixelShaders = null) {
+        public static Material Acquire(SurfaceType type, Material template = null) {
             if (type == null || type.Generator == null) {
                 throw new ArgumentException("A surface type with a generator is needed.", nameof(type));
             }
@@ -122,8 +121,7 @@ namespace Acurati.DynamicTextures {
             bool compress = false;
             bool height = false;
             if (perPixel) {
-                Shader own = Load<Shader>(generator.PixelShaderResource);
-                source = pixelShaders != null ? pixelShaders.For(own) : own;
+                source = Load<Shader>(generator.PixelShaderResource);
                 key = "pixel:" + generator.KeyText();
             } else {
                 height = HeightMaps && type.HeightMap && HasHeight(generator) && TakesHeight(template);

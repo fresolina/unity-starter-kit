@@ -27,13 +27,14 @@ The scene file keeps the objects' own meshes and materials.
 | Exceptions | Optional: where a renderer has a given material, it gets another type. |
 | Direction | Which way courses or boards run. Automatic: courses are level, boards follow each face's longest side. |
 | Template | The material to copy, which decides the shader. Empty: URP Lit. A template needs **Normal Map** assigned and **Source** of the smoothness set to **Albedo Alpha**. |
-| Pixel Shaders | Optional, without a Template: a set (**Create > Dynamic Textures > Pixel Shader Set**) of other shaders to draw per pixel types with, for lighting the package's own do not read. A replacement takes the same material values as the shader it replaces; start from a copy of it. |
 
 A surface type's **Generator** dropdown picks the kind of surface, and the Inspector shows its settings.
 
 **Per Pixel** (bricks and wood, on by default) works the surface out in every pixel instead of baking a texture: sharp up close,
 without repeats, and one small shared texture (1.4 MB) instead of 11 MB a brick type. Wood costs about twice the GPU time of its baked textures. It uses the package's own lit shader, so a Dynamic
-Surface with a **Template** (a GI package's Lit, say) bakes instead.
+Surface with a **Template** (a GI package's Lit, say) bakes instead. With
+[Traced Surface GI](../traced-surface-gi/README.md) installed, per pixel surfaces read its light by themselves and need no
+Template; as with its own shader, a single-sided mesh then casts shadows only with **Cast Shadows** set to **Two Sided**.
 
 A surface type's **Resolution** (Double, Full, Half, Quarter) sizes its baked textures, and the Inspector says what that
 comes to in texels and memory. Phones and headsets halve it again, unless the game sets `DynamicTextureCache.Quality`.

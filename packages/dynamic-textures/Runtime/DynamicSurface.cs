@@ -47,9 +47,6 @@ namespace Acurati.DynamicTextures {
         [SerializeField] SurfaceDirection _direction;
         [SerializeField, Tooltip("The material to copy, which decides the shader. Empty: the package's URP Lit one.")]
         Material _template;
-        [SerializeField, Tooltip("Optional, without a Template: other shaders to draw per pixel types with, for lighting " +
-            "that the package's own do not read.")]
-        PixelShaderSet _pixelShaders;
         [SerializeField, HideInInspector] List<Change> _changes = new List<Change>();
         // The renderers whose meshes were fitted as the scene was built, or loaded for Play mode: they need materials only.
         [SerializeField, HideInInspector] List<MeshRenderer> _fitted = new List<MeshRenderer>();
@@ -57,7 +54,6 @@ namespace Acurati.DynamicTextures {
         readonly List<Material> _held = new List<Material>();
         readonly List<Mesh> _copies = new List<Mesh>();
         readonly List<SurfaceType> _watched = new List<SurfaceType>();
-        PixelShaderSet _watchedShaders;
         bool _dirty, _suspended;
         int _signature;
         SurfaceFitter.Report _report;
@@ -84,15 +80,6 @@ namespace Acurati.DynamicTextures {
             get => _template;
             set {
                 _template = value;
-                Refresh();
-            }
-        }
-
-        /// <summary>Other shaders for per pixel types, where there is no <see cref="Template"/>; may be null.</summary>
-        public PixelShaderSet PixelShaders {
-            get => _pixelShaders;
-            set {
-                _pixelShaders = value;
                 Refresh();
             }
         }
@@ -192,10 +179,6 @@ namespace Acurati.DynamicTextures {
             Watch(_type);
             foreach (MaterialException exception in _exceptions) {
                 Watch(exception.Type);
-            }
-            if (_pixelShaders != null) {
-                _watchedShaders = _pixelShaders;
-                _watchedShaders.Changed += MarkDirty;
             }
             if (_fitted.Count > 0) {
                 foreach (MeshRenderer renderer in _fitted) {
@@ -338,7 +321,7 @@ namespace Acurati.DynamicTextures {
             var given = (Material[])materials.Clone();
             for (int i = 0; i < given.Length; i++) {
                 if (types[i] != null) {
-                    given[i] = DynamicTextureCache.Acquire(types[i], _template, _pixelShaders);
+                    given[i] = DynamicTextureCache.Acquire(types[i], _template);
                     _held.Add(given[i]);
                 }
             }
@@ -382,10 +365,6 @@ namespace Acurati.DynamicTextures {
                 type.Changed -= MarkDirty;
             }
             _watched.Clear();
-            if (_watchedShaders != null) {
-                _watchedShaders.Changed -= MarkDirty;
-                _watchedShaders = null;
-            }
             _report = null;
         }
 
