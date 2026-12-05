@@ -61,8 +61,8 @@ DynamicTextureCache.CacheTextures = true;     // per pixel surfaces bake, and ch
 
 `CacheTextures` (off by default) is for every Dynamic Surface that shows per pixel, and may be switched at any time. On,
 each stays per pixel until its textures are ready; set `TexelsPerFrame` too, or they are all generated in one frame. Off,
-they are per pixel again, and the textures stay in the cache within `BudgetBytes`. A type with **Height Map** on gets its
-height map when cached.
+they are per pixel again, and the textures made for the cache are destroyed (those that something else asked for stay).
+A type with **Height Map** on gets its height map when cached.
 
 ## Limits
 

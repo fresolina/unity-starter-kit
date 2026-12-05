@@ -231,10 +231,15 @@ namespace Acurati.DynamicTextures.Tests {
             surface.Type = _bricks;
             Shader perPixel = _renderer.sharedMaterial.shader;
 
+            int generated = DynamicTextureCache.Generated;
+            long without = DynamicTextureCache.Bytes;
+            Assert.AreEqual(1, DynamicTextureCache.Count, "nothing is baked before it is asked for");
+
             DynamicTextureCache.TexelsPerFrame = 8192;
             DynamicTextureCache.CacheTextures = true;
             surface.Refresh();
             Assert.IsTrue(surface.Caching);
+            Assert.AreEqual(generated + 1, DynamicTextureCache.Generated);
             DynamicTextureCache.Advance(DynamicTextureCache.TexelsPerFrame);
             surface.ShowCached();
             Assert.AreSame(perPixel, _renderer.sharedMaterial.shader, "per pixel part way");
@@ -245,18 +250,46 @@ namespace Acurati.DynamicTextures.Tests {
             Assert.AreNotSame(perPixel, _renderer.sharedMaterial.shader);
             Assert.AreEqual(512, _renderer.sharedMaterial.mainTexture.width);
 
+            Texture cached = _renderer.sharedMaterial.mainTexture;
+
             DynamicTextureCache.CacheTextures = false;
             surface.Refresh();
             Assert.AreSame(perPixel, _renderer.sharedMaterial.shader, "per pixel again");
+            Assert.IsTrue(cached == null, "the cached texture is destroyed");
+            Assert.AreEqual(1, DynamicTextureCache.Count);
+            Assert.AreEqual(without, DynamicTextureCache.Bytes);
 
-            // Generated before, so there is nothing to wait for.
+            // Switched off part way: what was begun goes too.
             DynamicTextureCache.CacheTextures = true;
             surface.Refresh();
-            Assert.IsFalse(surface.Caching);
-            Assert.AreNotSame(perPixel, _renderer.sharedMaterial.shader);
+            DynamicTextureCache.Advance(DynamicTextureCache.TexelsPerFrame);
+            DynamicTextureCache.CacheTextures = false;
+            surface.Refresh();
+            Assert.IsFalse(DynamicTextureCache.Generating);
+            Assert.AreEqual(without, DynamicTextureCache.Bytes);
 
+            // A set that nobody holds any more goes with the switch itself.
+            DynamicTextureCache.CacheTextures = true;
+            surface.Refresh();
             surface.enabled = false;
+            Assert.AreEqual(2, DynamicTextureCache.Count);
+            DynamicTextureCache.CacheTextures = false;
+            Assert.AreEqual(1, DynamicTextureCache.Count);
             Assert.AreSame(original, _renderer.sharedMaterial);
+        }
+
+        [Test]
+        public void SwitchingCachingOffKeepsTheTexturesThatOthersAskedFor() {
+            Material baked = DynamicTextureCache.Acquire(_bricks);
+            DynamicTextureCache.Release(baked);
+            _bricks.PerPixel = true;
+            DynamicTextureCache.CacheTextures = true;
+            DynamicSurface surface = _root.AddComponent<DynamicSurface>();
+            surface.Type = _bricks;
+            DynamicTextureCache.CacheTextures = false;
+            surface.Refresh();
+            Assert.IsTrue(baked.mainTexture != null);
+            Assert.AreEqual(2, DynamicTextureCache.Count);
         }
 
         [Test]

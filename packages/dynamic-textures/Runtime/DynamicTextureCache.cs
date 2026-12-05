@@ -29,6 +29,8 @@ namespace Acurati.DynamicTextures {
             public Texture BaseMap, NormalMap, HeightMap;
             public long Bytes;
             public int Holders;
+            // Made only because of CacheTextures: freed with it.
+            public bool Caching;
             public long LastUsed;
             // By what each was made from, a template material or a per pixel shader, and how deep its height map looks.
             public readonly Dictionary<(UnityEngine.Object, float), Material> Materials =
@@ -44,6 +46,7 @@ namespace Acurati.DynamicTextures {
         static bool s_ticking;
         // Templates already said to lack parallax.
         static readonly HashSet<Material> s_flatTemplates = new HashSet<Material>();
+        static bool s_cacheTextures;
         static Texture s_detail;
         static long s_detailBytes;
         static long s_clock;
@@ -66,10 +69,25 @@ namespace Acurati.DynamicTextures {
         /// <summary>
         /// Whether Dynamic Surfaces that would work their pattern out per pixel show baked textures instead. Off unless
         /// set, and may be switched at any time: switched on, each surface stays per pixel until its textures have been
-        /// generated (see <see cref="TexelsPerFrame"/>); switched off, it is per pixel again. Surfaces follow in their
-        /// next Update. Materials from <see cref="Acquire(SurfaceType, Material)"/> are not affected.
+        /// generated (see <see cref="TexelsPerFrame"/>); switched off, it is per pixel again, and the textures that were
+        /// generated for this are destroyed, finished or not, as soon as nobody holds them. Surfaces follow in their next
+        /// Update. Materials from <see cref="Acquire(SurfaceType, Material)"/> are not affected, nor their textures.
         /// </summary>
-        public static bool CacheTextures { get; set; }
+        public static bool CacheTextures {
+            get => s_cacheTextures;
+            set {
+                s_cacheTextures = value;
+                if (value) {
+                    return;
+                }
+                // What surfaces still hold goes as they release it.
+                foreach (TextureSet set in new List<TextureSet>(s_sets.Values)) {
+                    if (set.Caching && set.Holders == 0) {
+                        Free(set);
+                    }
+                }
+            }
+        }
 
         /// <summary>The texture memory above which sets that nobody holds are freed.</summary>
         public static long BudgetBytes { get; set; } = 256L << 20;
@@ -121,7 +139,7 @@ namespace Acurati.DynamicTextures {
             if (type == null || type.Generator == null) {
                 throw new ArgumentException("A surface type with a generator is needed.", nameof(type));
             }
-            return Acquire(type, template, !IsPerPixel(type, template));
+            return Acquire(type, template, !IsPerPixel(type, template), false);
         }
 
         /// <summary>Whether <see cref="Acquire(SurfaceType, Material)"/> gives a type, with a template, a per pixel material.</summary>
@@ -129,12 +147,12 @@ namespace Acurati.DynamicTextures {
             template == null && type.PerPixel && type.Generator.PixelShaderResource != null;
 
         /// <summary>The baked material of a type that is otherwise per pixel. To be released like any other.</summary>
-        internal static Material AcquireBaked(SurfaceType type) => Acquire(type, null, true);
+        internal static Material AcquireBaked(SurfaceType type) => Acquire(type, null, true, true);
 
         /// <summary>Whether a baked material's textures have been generated.</summary>
         internal static bool IsReady(Material material) => s_materials.TryGetValue(material, out TextureSet set) && set.Work == null;
 
-        static Material Acquire(SurfaceType type, Material template, bool bake) {
+        static Material Acquire(SurfaceType type, Material template, bool bake, bool caching) {
             SurfaceGenerator generator = type.Generator;
             bool perPixel = !bake;
             UnityEngine.Object source;
@@ -160,9 +178,12 @@ namespace Acurati.DynamicTextures {
                     s_generated++;
                 }
                 set.Key = key;
+                set.Caching = caching;
                 s_sets.Add(key, set);
                 Bytes += set.Bytes;
             }
+            // Wanted for its own sake too: it stays when caching ends.
+            set.Caching &= caching;
             float depth = height ? type.HeightScale : 0f;
             if (!set.Materials.TryGetValue((source, depth), out Material material) || material == null) {
                 if (perPixel) {
@@ -330,6 +351,9 @@ namespace Acurati.DynamicTextures {
             }
             set.Holders = Mathf.Max(0, set.Holders - 1);
             set.LastUsed = ++s_clock;
+            if (set.Caching && set.Holders == 0 && !CacheTextures) {
+                Free(set);
+            }
             Trim();
         }
 

@@ -567,7 +567,7 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
   platform's `DynamicTextureCache.Quality`: Double on a headset is the desktop's Full. It is the type's, not a surface's,
   so a type still has one texture set.
 - A [height map](#height-map) for baked bricks, 2026-12-03.
-- Tests (EditMode, 80): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
+- Tests (EditMode, 81): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.
@@ -605,8 +605,9 @@ textures. With Traced Surface GI installed the per pixel shaders read its light
 `DynamicTextureCache.CacheTextures` (2026-12-05, off by default) swaps per pixel materials for baked ones while the game
 runs. A Dynamic Surface notices the switch in its Update and takes both materials: it shows the per pixel one until the
 baked textures are generated, then swaps and gives it back. So no placeholder colour shows. Switched off, it takes per
-pixel materials again, and the textures stay cached within the budget. Materials taken with `Acquire` are left as they
-are. Switching fits the surface's meshes again, except in a scene fitted as it was loaded or built.
+pixel materials again, and the sets made for caching are destroyed as their last holder lets go, half made ones too, so
+switching on again generates them again. A set that something also took with `Acquire` is kept by the budget's rules,
+and materials taken that way are left as they are. Switching fits the surface's meshes again, except in a scene fitted as it was loaded or built.
 
 **Wood** computes the board a point is in, its place in the trunk, the rings, knots and gaps. The trunk is the baked
 one's, with differences: the fibres, pores and the grain's small wanderings come from the detail texture drawn out along
