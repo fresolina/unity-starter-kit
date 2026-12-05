@@ -562,6 +562,23 @@ capture exposure is saved, so saving after a capture changes that number).
 - **Not measured yet.** The mips' filtering, a Quest, Forward+ (its probe atlas copies a probe again when the texture's
   update count changes), and a player build.
 
+### Placing probes
+
+**Place Reflection Probes** on the volume runs the room search and adds one probe to each room that holds none: an
+ordinary probe, Custom without a cubemap, under a **Reflection Probes** object in the scene, to be edited or deleted.
+It is not done at runtime: a bad placement can then be moved, and a probe not worth its captures deleted.
+
+- **Position.** In the layer of the room's voxels nearest 1.5 m above its floor (halfway up a lower room), the voxel
+  farthest from anything that is not the room, so clear of walls and furniture; among equals the one nearest the middle
+  of the room's box, which for an L-shaped room need not be inside it.
+- **Box.** The room's box and a voxel more, with box projection and a blend distance of 5 cm: URP fades a probe out
+  towards its box's faces, so the room's surfaces must lie just inside them.
+- **Not placed.** The exterior, which includes any space open to the volume's boundary (the playground's room has no
+  roof, so the search finds no room there), and hidden cavities.
+- **Rooms sample:** 7 probes in its 7 rooms, all captured.
+- **Open:** splitting an L-shaped room into two boxes. In Forward rendering a renderer takes its probes by its own
+  bounds, so a mesh running through several rooms (the Rooms sample's one floor slab) cannot reflect each room's
+  probe; Forward+ picks per pixel, not yet tried with these captures.
 ### Contact occlusion
 
 The traced light already holds occlusion at the texels' scale: a texel under a table or in a corner gets fewer rays that

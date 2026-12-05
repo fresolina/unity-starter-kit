@@ -84,6 +84,7 @@ namespace Acurati.TracedGi.Editor {
             public TracedGiVolume Volume;
             public Task<Result> Task;
             public Stopwatch Clock;
+            public Action<Result> Done;
         }
 
         static Job s_job;
@@ -98,15 +99,18 @@ namespace Acurati.TracedGi.Editor {
         /// <summary>Every volume with a result, for the Scene view.</summary>
         internal static IEnumerable<KeyValuePair<TracedGiVolume, Result>> Results => s_results;
 
-        /// <summary>Starts finding a volume's rooms in the background. Reads the meshes first, on the main thread.</summary>
-        public static void Start(TracedGiVolume volume) {
+        /// <summary>
+        /// Starts finding a volume's rooms in the background. Reads the meshes first, on the main thread.
+        /// <paramref name="done"/> is given the result on the main thread, unless the search failed.
+        /// </summary>
+        public static void Start(TracedGiVolume volume, Action<Result> done = null) {
             if (s_job != null) {
                 throw new InvalidOperationException("Rooms are already being found.");
             }
             var clock = Stopwatch.StartNew();
             (Vector3[] vertices, int[] indices) = Triangles(volume);
             Bounds box = volume.Bounds;
-            s_job = new Job { Volume = volume, Clock = clock, Task = Task.Run(() => Find(box, vertices, indices)) };
+            s_job = new Job { Volume = volume, Clock = clock, Done = done, Task = Task.Run(() => Find(box, vertices, indices)) };
             EditorApplication.update += Tick;
         }
 
@@ -135,6 +139,7 @@ namespace Acurati.TracedGi.Editor {
                     Debug.LogError($"Finding the rooms of {job.Volume.name} failed: {result.Error}", job.Volume);
                 } else {
                     Debug.Log(Summary(job.Volume, result), job.Volume);
+                    job.Done?.Invoke(result);
                 }
             }
             SceneView.RepaintAll();
