@@ -477,7 +477,7 @@ not changed, so silhouettes and corners stay flat, and the surface casts no shad
   surfaces get no height map, and the log says so. The keyword is never switched on from code. The GI packages' copies of
   Lit have parallax as Lit does **(unverified:** not run with a height map).
 - **Ready type:** *Red Brick Relief*, *Red Brick* baked with a height map. The *Gallery* shows it in the brick bay,
-  top right, as the sample's own *Gallery Brick Relief*, which is per pixel, and so flat, until textures are cached.
+  beside *Red Brick*, as the sample's own *Gallery Brick Relief*, which is per pixel, and so flat, until textures are cached.
 
 **Measured** 2026-12-03, dev laptop (AMD Radeon integrated), Editor, Direct3D 12, the "PC" pipeline, 1920 x 1080, 4 and
 24 coplanar quads, with and without interleaved in random order, median of 14 rounds, two runs. The absolute times
@@ -571,7 +571,7 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.
-- The *Gallery* scene shows one wall of each ready type and its floor, per pixel, in three bays round the viewer (brick,
+- The *Gallery* scene shows one wall of each ready type and its floor, per pixel, in a row for each of three bays round the viewer (brick,
   wood, tiles), with signs that say what they are. Its `SurfaceGallery` script draws a **Cache textures** checkbox
   ([caching at runtime](#caching-at-runtime)), spreads the baking over frames (131,072 texels a frame) and gives the
   signs' text its font. Tried 2026-12-05 in the Editor's Play mode by setting the switch from code: the walls changed over
