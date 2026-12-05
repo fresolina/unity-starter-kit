@@ -576,10 +576,9 @@ It is not done at runtime: a bad placement can then be moved, and a probe not wo
   roof, so the search finds no room there), and hidden cavities.
 - **Rooms sample:** 7 probes in its 7 rooms, all captured.
 - **The URP asset** needs **Box Projection** on for the fitted boxes to count, and **Probe Blending** for a mesh
-  running through two rooms to reflect both. The demo's GI quality levels' desktop asset has both off, and its probe
-  atlas.
-- **Forward and Forward+** (2026-12-05), with box projection, blending and, for Forward+, the probe atlas switched on
-  for the test: in the Rooms sample with every floor made a mirror, each room's floor reflected its own room from the
+  running through two rooms to reflect both. The demo's GI quality levels' desktop asset has both on, and its probe
+  atlas off.
+- **Forward and Forward+** (2026-12-05), with box projection, blending and, for Forward+, the probe atlas switched on: in the Rooms sample with every floor made a mirror, each room's floor reflected its own room from the
   captures in both, and the two renders looked the same. The sample's floors span two rooms at most.
 - **Open:** splitting an L-shaped room into two boxes. In Forward a renderer takes two probes at most, by its own
   bounds, so a mesh running through more rooms than that cannot reflect them all; Forward+ picks per pixel.
