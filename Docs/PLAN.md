@@ -55,7 +55,7 @@ moves onto the kit, and what was left behind, is in [Plans/the-cabin-migration.m
 | Path | What it is |
 | --- | --- |
 | `packages/starter-kit/` | The UPM package. `Runtime/` and `Editor/` each hold an assembly definition; `Shaders/` holds shaders and the textures they default to; `Tests/Editor/` the EditMode tests; `Samples~/Usage samples/` holds importable sample content. |
-| `packages/simple-gi/`, `precomputed-radiosity/`, `traced-surface-gi/`, `dynamic-sky/`, `dynamic-textures/` | The GI packages, the sky and the generated textures. No package refers to another, and only the starter kit may depend on XR packages. |
+| `packages/simple-gi/`, `precomputed-radiosity/`, `traced-surface-gi/`, `dynamic-sky/`, `dynamic-textures/` | The GI packages, the sky and the generated textures. No package depends on another (a shader may support one optionally), and only the starter kit may depend on XR packages. |
 | `project-demo/` | The Unity project that consumes the packages through `file:../../packages/<package>`. Based on the `main` branch of `unity-template-empty`. Lists the package under `testables` so its tests run there. |
 | `.github/workflows/` | `release-please.yml` keeps the release pull request current, and when it is merged builds and publishes the demo through the reusable `webgl-pages.yml`. |
 | `server/` | The game server and the client netcode, a Rust workspace: `net/` (the shared simulation and protocol), `server/` (the server binary), `plugin/` (the C interface Unity loads), a `Dockerfile`, and `build-plugin.ps1`, which builds the plugin into `packages/starter-kit/Runtime/Network/Plugins`. Not part of the UPM package. |
@@ -231,9 +231,8 @@ The demo's own `Assets/Playground/Playground.unity` is a copy of PlayerDemo that
 - **Surfaces** (Dynamic Textures): a Dynamic Surface on the groups `Level`, `Room` and `Cellar` and on the fireplace, stove,
   doors, splinters and crates, each choosing types by the object's material: dark stone tiles on the ground, red brick round
   the room, old brick round the cellar, yellow brick pillars, dark brick fireplace, white tiled stove, and woods for the
-  furniture, doors and crates. All are drawn per pixel, so no textures are baked: `Assets/Playground/Shaders` holds copies of
-  the package's brick, wood and tile shaders that read the traced light as Traced Surface GI/Lit does, and a Pixel Shader
-  Set that every surface uses to draw with them. Its materials in `Assets/Playground/Materials` are copies of the sample's
+  furniture, doors and crates. All are drawn per pixel, so no textures are baked, and the package's shaders read the
+  traced light themselves, as Traced Surface GI is installed. Its materials in `Assets/Playground/Materials` are copies of the sample's
   with Traced Surface GI/Lit. Paper, accent and brass objects keep a plain colour.
 - **Sky** (Dynamic Sky) instead of the directional light: midsummer at 55 degrees north, starting at 10:00, a day lasting
   10 minutes.

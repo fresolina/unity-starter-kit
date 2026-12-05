@@ -289,7 +289,6 @@ MonoBehaviour:
     Type: {fileID: 11400000, guid: bc96abf3e7a90b148b70eceef2bf3ab5, type: 2}
   _direction: 0
   _template: {fileID: 0}
-  _pixelShaders: {fileID: 11400000, guid: 419dfd7c109579f459f4e98537bd7208, type: 2}
   _changes: []
   _fitted: []
 --- !u!1 &59346105
@@ -444,7 +443,6 @@ MonoBehaviour:
     Type: {fileID: 11400000, guid: 1924b02016a9db145b186831209c4347, type: 2}
   _direction: 0
   _template: {fileID: 0}
-  _pixelShaders: {fileID: 11400000, guid: 419dfd7c109579f459f4e98537bd7208, type: 2}
   _changes: []
   _fitted: []
 --- !u!1 &86748107
@@ -678,7 +676,6 @@ MonoBehaviour:
     Type: {fileID: 11400000, guid: d7c4347c19d31504e8a711631d27d11a, type: 2}
   _direction: 0
   _template: {fileID: 0}
-  _pixelShaders: {fileID: 11400000, guid: 419dfd7c109579f459f4e98537bd7208, type: 2}
   _changes: []
   _fitted: []
 --- !u!1 &199273151
@@ -1166,7 +1163,6 @@ MonoBehaviour:
     Type: {fileID: 11400000, guid: be0ad4e22e946694a814e6cf4278fdde, type: 2}
   _direction: 0
   _template: {fileID: 0}
-  _pixelShaders: {fileID: 11400000, guid: 419dfd7c109579f459f4e98537bd7208, type: 2}
   _changes: []
   _fitted: []
 --- !u!114 &313492380
@@ -1187,7 +1183,6 @@ MonoBehaviour:
     Type: {fileID: 11400000, guid: be0ad4e22e946694a814e6cf4278fdde, type: 2}
   _direction: 0
   _template: {fileID: 0}
-  _pixelShaders: {fileID: 11400000, guid: 419dfd7c109579f459f4e98537bd7208, type: 2}
   _changes: []
   _fitted: []
 --- !u!1 &314743981
@@ -1363,7 +1358,6 @@ MonoBehaviour:
     Type: {fileID: 11400000, guid: eca8992307f650d44aefc2365d085c77, type: 2}
   _direction: 0
   _template: {fileID: 0}
-  _pixelShaders: {fileID: 11400000, guid: 419dfd7c109579f459f4e98537bd7208, type: 2}
   _changes: []
   _fitted: []
 --- !u!1 &396069437
@@ -1617,7 +1611,6 @@ MonoBehaviour:
     Type: {fileID: 11400000, guid: a9fc907c859c2594db6c41a30a32fe75, type: 2}
   _direction: 0
   _template: {fileID: 0}
-  _pixelShaders: {fileID: 11400000, guid: 419dfd7c109579f459f4e98537bd7208, type: 2}
   _changes: []
   _fitted: []
 --- !u!1 &415254332
@@ -2731,7 +2724,6 @@ MonoBehaviour:
     Type: {fileID: 11400000, guid: 58aa1319dc1eef5498cd51081835ac5e, type: 2}
   _direction: 0
   _template: {fileID: 0}
-  _pixelShaders: {fileID: 11400000, guid: 419dfd7c109579f459f4e98537bd7208, type: 2}
   _changes: []
   _fitted: []
 --- !u!1 &649598411
@@ -3191,7 +3183,6 @@ MonoBehaviour:
     Type: {fileID: 11400000, guid: 84e9c23307a5dfb4f8b80ca9e2dd854e, type: 2}
   _direction: 0
   _template: {fileID: 0}
-  _pixelShaders: {fileID: 11400000, guid: 419dfd7c109579f459f4e98537bd7208, type: 2}
   _changes: []
   _fitted: []
 --- !u!1 &788214501
@@ -5785,7 +5776,6 @@ MonoBehaviour:
     Type: {fileID: 11400000, guid: be0ad4e22e946694a814e6cf4278fdde, type: 2}
   _direction: 0
   _template: {fileID: 0}
-  _pixelShaders: {fileID: 11400000, guid: 419dfd7c109579f459f4e98537bd7208, type: 2}
   _changes: []
   _fitted: []
 --- !u!1 &1795174069
@@ -6015,7 +6005,6 @@ MonoBehaviour:
     Type: {fileID: 11400000, guid: d7c4347c19d31504e8a711631d27d11a, type: 2}
   _direction: 0
   _template: {fileID: 0}
-  _pixelShaders: {fileID: 11400000, guid: 419dfd7c109579f459f4e98537bd7208, type: 2}
   _changes: []
   _fitted: []
 --- !u!1 &1819439006
@@ -6503,7 +6492,6 @@ MonoBehaviour:
     Type: {fileID: 11400000, guid: d7c4347c19d31504e8a711631d27d11a, type: 2}
   _direction: 0
   _template: {fileID: 0}
-  _pixelShaders: {fileID: 11400000, guid: 419dfd7c109579f459f4e98537bd7208, type: 2}
   _changes: []
   _fitted: []
 --- !u!1 &1978737100
