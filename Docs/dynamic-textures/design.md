@@ -103,6 +103,7 @@ DynamicSurface -------> SurfaceFitter                DynamicTextureCache --> Tex
 | `SurfaceFitter` | Meshes and a pattern in, UVs and tangents out. Pure C#, no GPU, tested without a scene. |
 | `DynamicTextureCache` | Generates each texture set once, keeps it while used, and hands out the shared materials. |
 | `TextureCompressor` | Turns a generated texture into a compressed one. |
+| `FittedMeshes` | The copies of meshes with fitted UVs: one for all fits that come out the same. |
 
 ### What a generator provides
 
@@ -303,8 +304,16 @@ The texture repeats every 1.8 m. Two things hide it without a shader of our own:
 
 ### Meshes
 
-- **The renderer gets a copy of its mesh with new UV0 and tangents.** Each renderer has its own, since the fit depends on
-  where it stands. Positions, normals, UV1 and the vertex order stay as they were, and so does the mesh's name.
+- **The renderer gets a copy of its mesh with new UV0 and tangents.** Positions, normals, UV1 and the vertex order stay as
+  they were, and so does the mesh's name.
+- **Equal copies are one mesh** (`FittedMeshes`, 2026-12-05). The fit depends on where a renderer stands among the others
+  of its Dynamic Surface, so walls get meshes of their own. But a surface's random offsets are numbered within it, so
+  copies of an object, each with a surface of its own, come out the same and share one mesh, also in a built scene. Two
+  fits are one when the source mesh and what is in it are the same and their UVs, tangents and places in the solid agree
+  within 0.0002 tiles, 0.001 and 0.4 mm, which allows for rounding at different places. Each copy is still fitted: only
+  the meshes are shared. A mesh is destroyed with its last user. Shared copies look the same, down to each knot. Copies
+  turned differently may or may not come out alike, since some directions are chosen by the world's axes.
+- **Sharing is not instancing:** URP's SRP Batcher still draws each renderer. It is what instancing would need first.
 - **Not `additionalVertexStreams`.** It would avoid the copy, but Traced Surface GI uses that slot for its UV1.
 - **Vertices are not split.** Traced Surface GI drops an object whose vertex count changed after its build. Faces of hard-edged
   models already have their own vertices. Where two faces share vertices (a rounded model), the face cannot be
@@ -567,7 +576,9 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
   platform's `DynamicTextureCache.Quality`: Double on a headset is the desktop's Full. It is the type's, not a surface's,
   so a type still has one texture set.
 - A [height map](#height-map) for baked bricks, 2026-12-03.
-- Tests (EditMode, 81): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
+- Copies of an object [share their fitted mesh](#meshes), 2026-12-05: seen in tests, and in Play mode with a mesh
+  without Read/Write. Not tried in a player build, and the saving in memory is not measured.
+- Tests (EditMode, 85): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.
@@ -860,7 +871,8 @@ Each has a default, so none holds up milestone 1.
    would be a direction on each entry of the component, and a second material on the mesh.
 4. **Must generated textures be stored on disk, because a big scene cannot keep them all in memory?** Default: no.
    - Texture memory grows with the number of **types** in use, not with the size of the scene: every wall of a type reads the
-     same set. A town of one brick costs what a hut of it does. Only the mesh copies grow with the objects.
+     same set. A town of one brick costs what a hut of it does. Only the mesh copies grow with the objects that are fitted
+     differently.
    - Compressed, a type with mipmaps takes 5 to 11 MB on PC and 1.3 to 2.7 MB on Quest
      ([Memory per type](#memory-per-type-with-mipmaps)), so 30 types are about 250 MB and 60 MB. Uncompressed, as the first
      milestone keeps them, it is four times that, which 30 types would not fit on Quest.

@@ -664,7 +664,7 @@ namespace Acurati.DynamicTextures.Tests {
             Mesh original = _filter.sharedMesh;
             DynamicSurface surface = _root.AddComponent<DynamicSurface>();
             surface.Type = _bricks;
-            surface.BakeFit();
+            surface.BakeFit(new FittedMeshes(HideFlags.None));
             Mesh built = _filter.sharedMesh;
             try {
                 Assert.AreNotSame(original, built);
@@ -677,6 +677,94 @@ namespace Acurati.DynamicTextures.Tests {
                 Assert.AreNotSame(DynamicTextureCache.Acquire(_bricks), _renderer.sharedMaterial);
             } finally {
                 _filter.sharedMesh = original;
+                Object.DestroyImmediate(built);
+            }
+        }
+
+        [Test]
+        public void CopiesOfAnObjectShareOneFittedMesh() {
+            // Far enough apart, and at places that round, for the two fits to differ in their last bits.
+            _root.transform.position = new Vector3(0.1f, 0.2f, 0.3f);
+            DynamicSurface surface = _root.AddComponent<DynamicSurface>();
+            surface.Type = _bricks;
+            GameObject copy = Object.Instantiate(_root);
+            try {
+                copy.transform.position = new Vector3(137.3f, 4.7f, -89.9f);
+                var other = copy.GetComponent<DynamicSurface>();
+                other.Refresh();
+                var filter = copy.GetComponentInChildren<MeshFilter>();
+                Mesh shared = _filter.sharedMesh;
+                Assert.AreSame(shared, filter.sharedMesh);
+
+                surface.enabled = false;
+                Assert.IsTrue(shared != null, "the copy still uses it");
+                Assert.AreSame(shared, filter.sharedMesh);
+                other.enabled = false;
+                Assert.IsTrue(shared == null, "destroyed with its last user");
+            } finally {
+                Object.DestroyImmediate(copy);
+            }
+        }
+
+        [Test]
+        public void ObjectsOfOtherSizesGetMeshesOfTheirOwn() {
+            _root.AddComponent<DynamicSurface>().Type = _bricks;
+            GameObject copy = Object.Instantiate(_root);
+            try {
+                var filter = copy.GetComponentInChildren<MeshFilter>();
+                filter.transform.localScale = new Vector3(5f, 2f, 0.2f);
+                copy.GetComponent<DynamicSurface>().Refresh();
+                Assert.AreNotSame(_filter.sharedMesh, filter.sharedMesh);
+            } finally {
+                Object.DestroyImmediate(copy);
+            }
+        }
+
+        [Test]
+        public void ASourceMeshChangedSinceIsNotGivenTheOldCopy() {
+            Mesh original = _filter.sharedMesh;
+            Mesh source = Object.Instantiate(original);
+            _filter.sharedMesh = source;
+            DynamicSurface surface = _root.AddComponent<DynamicSurface>();
+            surface.Type = _bricks;
+            Mesh first = _filter.sharedMesh;
+            GameObject copy = Object.Instantiate(_root);
+            try {
+                var other = copy.GetComponent<DynamicSurface>();
+                other.Refresh();
+                var filter = copy.GetComponentInChildren<MeshFilter>();
+                Assert.AreSame(first, filter.sharedMesh);
+                // Something the fit does not read.
+                source.colors = Enumerable.Repeat(Color.red, source.vertexCount).ToArray();
+                other.Refresh();
+                Assert.AreNotSame(first, filter.sharedMesh);
+                Assert.AreEqual(source.vertexCount, filter.sharedMesh.colors.Length);
+            } finally {
+                Object.DestroyImmediate(copy);
+                surface.enabled = false;
+                _filter.sharedMesh = original;
+                Object.DestroyImmediate(source);
+            }
+        }
+
+        [Test]
+        public void SurfacesOfABuiltSceneShareTheirFittedMeshes() {
+            Mesh original = _filter.sharedMesh;
+            DynamicSurface surface = _root.AddComponent<DynamicSurface>();
+            surface.Type = _bricks;
+            GameObject copy = Object.Instantiate(_root);
+            var meshes = new FittedMeshes(HideFlags.None);
+            Mesh built = null;
+            try {
+                copy.transform.position = new Vector3(3f, 0f, 0f);
+                surface.BakeFit(meshes);
+                copy.GetComponent<DynamicSurface>().BakeFit(meshes);
+                built = _filter.sharedMesh;
+                Assert.AreSame(built, copy.GetComponentInChildren<MeshFilter>().sharedMesh);
+                Assert.AreEqual(1, meshes.Count);
+            } finally {
+                _filter.sharedMesh = original;
+                Object.DestroyImmediate(copy);
                 Object.DestroyImmediate(built);
             }
         }

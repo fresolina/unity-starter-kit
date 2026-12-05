@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace Acurati.DynamicTextures {
@@ -17,13 +18,19 @@ namespace Acurati.DynamicTextures {
     /// <summary>
     /// Gives every Mesh Renderer below it a surface type, except those below another Dynamic Surface. The renderers get
     /// generated materials, and copies of their meshes with UVs that fit the type to them all together: walls run on
-    /// across objects and bricks interlock at corners. The scene keeps its own meshes and materials: they are put back
+    /// across objects and bricks interlock at corners. Renderers whose copies come out the same, as those of copies of an
+    /// object with a surface of its own, share one. The scene keeps its own meshes and materials: they are put back
     /// when this is disabled, and while the scene is saved. A built scene is fitted as it is built. While
     /// <see cref="DynamicTextureCache.CacheTextures"/> is on, per pixel materials give way to baked ones as those are ready.
     /// </summary>
     [ExecuteAlways, DisallowMultipleComponent]
     [AddComponentMenu("Rendering/Dynamic Surface")]
-    public sealed class DynamicSurface : MonoBehaviour {
+    public sealed partial class DynamicSurface : MonoBehaviour {
+        // The fitted meshes of all surfaces. Kept when Play mode starts and stops: it owns meshes that surfaces have
+        // taken and will give back.
+        [NoAutoStaticsCleanup]
+        static readonly FittedMeshes s_meshes = new FittedMeshes(HideFlags.DontSave);
+
         [Serializable]
         public struct MaterialException {
             [Tooltip("Where a renderer has this material,")]
@@ -245,9 +252,8 @@ namespace Acurati.DynamicTextures {
                 }
             } else {
                 List<Target> targets = Collect(Application.isPlaying);
-                FitMeshes(targets);
+                FitMeshes(targets, s_meshes);
                 foreach (Target target in targets) {
-                    target.Copy.hideFlags = HideFlags.DontSave;
                     _copies.Add(target.Copy);
                     target.Filter.sharedMesh = target.Copy;
                     Materials(target.Renderer, target.Filter, target, target.Materials);
@@ -262,11 +268,12 @@ namespace Acurati.DynamicTextures {
         /// Fits the meshes for good, in a scene that is being built or has been loaded for Play mode: the fitted meshes
         /// become the scene's, so a player needs no readable meshes, and static batching sees them.
         /// </summary>
-        internal void BakeFit() {
+        /// <param name="meshes">The scene's fitted meshes, so that its surfaces share those that come out the same.</param>
+        internal void BakeFit(FittedMeshes meshes) {
             Restore();
             _fitted.Clear();
             List<Target> targets = Collect(false);
-            FitMeshes(targets);
+            FitMeshes(targets, meshes);
             foreach (Target target in targets) {
                 target.Filter.sharedMesh = target.Copy;
                 _fitted.Add(target.Renderer);
@@ -305,8 +312,8 @@ namespace Acurati.DynamicTextures {
             return targets;
         }
 
-        // Fits all targets together, and makes each its copy of its mesh.
-        void FitMeshes(List<Target> targets) {
+        // Fits all targets together, and takes each its copy of its mesh.
+        void FitMeshes(List<Target> targets, FittedMeshes meshes) {
             _origin = transform.position;
             Vector3 runAxis = RunAxis();
             var groups = new List<SurfaceType>();
@@ -352,16 +359,7 @@ namespace Acurati.DynamicTextures {
             }
             _report = SurfaceFitter.Fit(pieces, runAxis);
             for (int i = 0; i < targets.Count; i++) {
-                Mesh copy = Instantiate(targets[i].Mesh);
-                // The same name: other tools tell meshes apart by it.
-                copy.name = targets[i].Mesh.name;
-                copy.uv = pieces[i].Uvs;
-                copy.tangents = pieces[i].Tangents;
-                // Read by the per pixel shaders of solid materials. Not UV1, which lightmaps and GI use.
-                if (pieces[i].Solid != null) {
-                    copy.SetUVs(3, pieces[i].Solid);
-                }
-                targets[i].Copy = copy;
+                targets[i].Copy = meshes.Take(targets[i].Mesh, pieces[i]);
             }
         }
 
@@ -419,11 +417,7 @@ namespace Acurati.DynamicTextures {
             }
             _held.Clear();
             foreach (Mesh copy in _copies) {
-                if (Application.isPlaying) {
-                    Destroy(copy);
-                } else {
-                    DestroyImmediate(copy);
-                }
+                s_meshes.Release(copy);
             }
             _copies.Clear();
             foreach (SurfaceType type in _watched) {

@@ -21,6 +21,10 @@ that cut through bricks.
 It covers every Mesh Renderer below it, except those below another Dynamic Surface, and shows at once in the Scene view.
 The scene file keeps the objects' own meshes and materials.
 
+Copies of an object, such as crates, each with a Dynamic Surface of its own, share one fitted mesh when they have the
+same size and face the same way, and so look alike. Under one surface for all of them, each gets a mesh and a look of its
+own.
+
 | Field | What it does |
 | --- | --- |
 | Type | The surface type. |
