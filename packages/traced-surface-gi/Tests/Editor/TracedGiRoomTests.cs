@@ -24,6 +24,37 @@ namespace Acurati.TracedGi.Tests {
         }
 
         [Test]
+        public void EachRoomGetsOneProbeClearOfItsFurniture() {
+            TwoRooms();
+            // A pillar in the middle of the west room, where the middle of its box is.
+            GameObject pillar = Box("Pillar", new Vector3(-1.85f, 1.25f, 0f), new Vector3(0.8f, 2.5f, 0.8f));
+            TracedGiVolume volume = Volume(new Vector3(9f, 6f, 5f));
+            TracedGiRoomFinder.Result result = TracedGiRoomFinder.FindNow(volume);
+            volume.gameObject.SetActive(true);
+            var added = TracedGiProbePlacer.Place(volume, result);
+            try {
+                Assert.That(added.Count, Is.EqualTo(2));
+                Assert.That(added.Count(p => p.transform.position.x < 0.37f), Is.EqualTo(1), "one either side of the middle wall");
+                foreach (ReflectionProbe probe in added) {
+                    Vector3 at = probe.transform.position;
+                    Assert.That(probe.mode, Is.EqualTo(UnityEngine.Rendering.ReflectionProbeMode.Custom));
+                    Assert.That(probe.customBakedTexture, Is.Null);
+                    Assert.That(pillar.GetComponent<Renderer>().bounds.Contains(at), Is.False, "not inside the pillar");
+                    Assert.That(at.y, Is.EqualTo(1.25f).Within(0.15f), "halfway up a room lower than twice eye height");
+                    Assert.That(Mathf.Abs(at.z), Is.LessThan(1.6f), "away from the walls");
+                    var box = new Bounds(at + probe.center, probe.size);
+                    Assert.That(box.min.y, Is.LessThan(0f).And.GreaterThan(-0.3f), "the floor just inside the box");
+                    Assert.That(box.max.z, Is.GreaterThan(2f).And.LessThan(2.3f), "the north wall just inside the box");
+                }
+                Assert.That(TracedGiProbePlacer.Place(volume, result), Is.Empty, "run again, nothing is added");
+            } finally {
+                foreach (ReflectionProbe probe in added) {
+                    Track(probe.transform.parent.gameObject);
+                }
+            }
+        }
+
+        [Test]
         public void ADoorwayIsTheOnlyOpeningBetweenTwoRooms() {
             TwoRoomsWithADoor();
             TracedGiRoomFinder.Result result = TracedGiRoomFinder.FindNow(Volume(new Vector3(9f, 6f, 5f)));

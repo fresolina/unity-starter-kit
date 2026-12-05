@@ -322,6 +322,34 @@ namespace Acurati.TracedGi {
         public uint Converging { get; private set; }
 
         /// <summary>
+        /// True when the last update had no light to solve and no fade left to compose: the light texture shows the
+        /// solved light. A change of multipliers only (a light dimmed) is composed at once and leaves it true.
+        /// </summary>
+        public bool Quiet { get; private set; }
+
+        /// <summary>
+        /// Whether the light of the last change is shown at its coarsest level at least: the 2 m records have their rays
+        /// and have faded in, or the runtime is <see cref="Quiet"/>. The finer levels may still be solving.
+        /// </summary>
+        public bool CoarseShown => Quiet || (_coarseSolved != NotSolved && Frame >= _coarseSolved + FadeFrames);
+
+        /// <summary>
+        /// Changes taken since the runtime was made: updates that started or added a layer, or moved one that is not a
+        /// directional light's (those show in <see cref="TowardsSuns"/>).
+        /// </summary>
+        public int Changes { get; private set; }
+
+        /// <summary>Each layer's direction towards its directional light at the last update, zero for any other layer.</summary>
+        internal Vector3[] TowardsSuns { get; } = new Vector3[TracedGiLights.LightLayers];
+
+        const uint NotSolved = uint.MaxValue;
+        // The frame the 2 m records were first found solved after the last change.
+        uint _coarseSolved = NotSolved;
+
+        /// <summary>Every layer's multiplier at the last update.</summary>
+        internal Vector4[] Multipliers => _multipliers;
+
+        /// <summary>
         /// Rays cast since the runtime was made: the records' (64 per record traced, counted as the lists' counts are read
         /// back, a few frames late), the probes' (64 per probe a frame) and the direct light's shadow rays (one per sample
         /// point and moved light, at most: a point facing away from the light or out of its range casts none). Not counted:
@@ -724,6 +752,17 @@ namespace Acurati.TracedGi {
             if (moved != 0u || fresh != 0u || (occupied & ~_occupied) != 0u) {
                 _lastChange = frame;
                 _settled = false;
+                _coarseSolved = NotSolved;
+            }
+            uint directional = 0u;
+            for (int layer = 1; layer < TracedGiLights.LightLayers; layer++) {
+                int i = (layer - 1) * TracedGiLights.VectorsPerLight;
+                bool sun = (occupied & (1u << layer)) != 0u && i < lights.Length && lights[i].w == 0f;
+                TowardsSuns[layer] = sun ? ((Vector3)lights[i]).normalized : Vector3.zero;
+                directional |= sun ? 1u << layer : 0u;
+            }
+            if (fresh != 0u || (moved & ~directional) != 0u || (occupied & ~_occupied) != 0u) {
+                Changes++;
             }
             // A baked layer is frozen: it is neither scheduled nor given rays. A ray serves every layer, so while any other layer wanted
             // a record (the sun, say), the baked layers' copies of it took new rays too, their noise estimates jumped from the baked
@@ -757,6 +796,7 @@ namespace Acurati.TracedGi {
             if (moved != 0u || fresh != 0u || trace != 0u) {
                 _fadeFramesLeft = FadeFrames;
             }
+            Quiet = moved == 0u && fresh == 0u && trace == 0u && _fadeFramesLeft <= 0;
             if (moved == 0u && fresh == 0u && trace == 0u && !composeNeeded && !_readersMoved && _fadeFramesLeft <= 0) {
                 return false;
             }
@@ -917,8 +957,13 @@ namespace Acurati.TracedGi {
                     }
                     LastRecordRays = (Budget - left) * GroupSize;
                     RecordRays += LastRecordRays;
-                    if (asked >= _lastChange && asked - _lastChange >= RaysToConverge / GroupSize && counts.ToArray().Sum(c => (long)c) == 0) {
-                        _settled = true;
+                    if (asked >= _lastChange && asked - _lastChange >= RaysToConverge / GroupSize) {
+                        if (_coarseSolved == NotSolved && counts[TracedGiData.Levels - 1] == 0) {
+                            _coarseSolved = Frame;
+                        }
+                        if (counts.ToArray().Sum(c => (long)c) == 0) {
+                            _settled = true;
+                        }
                     }
                 });
 

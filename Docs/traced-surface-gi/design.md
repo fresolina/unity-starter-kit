@@ -520,6 +520,68 @@ The scale then sat at its cap of 64 over most of the room, and a smooth floor at
 far brighter than the room itself. With the logs at 0.11 and the floor at 0.03, the traced light fell to a tenth and
 the floor's reflection to the brightness of what it reflects.
 
+### Captured probes
+
+A reflection probe baked to a file goes stale when the light changes, and Unity's Baked type also runs its lightmapper:
+in a scene with Baked Global Illumination on, pressing Bake on such a probe baked lightmaps too. So the volume captures
+probes itself (**Capture Reflection Probes**, on by default): every enabled probe in its box of type **Custom** with no
+cubemap is rendered with `ReflectionProbe.RenderProbe` into a render texture and given it as its custom cubemap. A
+probe with a cubemap of its own is left alone. The texture is never saved: the scene keeps an empty slot (the probe's
+capture exposure is saved, so saving after a capture changes that number).
+
+- **When.** Once the light of the last change shows at its coarsest level: the 2 m records have their rays and have
+  faded in, or nothing is left to solve. The finer levels are not waited for: in the playground in the Editor, from a
+  restart, the coarse level was ready within about 14 s and everything settled after about 2 minutes, and the capture
+  taken at the coarse level differed from one taken settled by a median of 2 to 3% per pixel (95th percentile up to
+  22%, face means within 4%). It is taken again after a change (a light added, or one moved that is not directional),
+  when a sun has moved far enough (below), when the layers' multipliers have changed by more than a quarter of their
+  sum (a light dimmed or switched, the sky changed: nothing traces for those; flickering lights' layers are left out),
+  or when the probe's position or capture settings change. At least 2 s between two captures of a probe. Where no level
+  is ever solved (a light moving every frame, its moves not deferred), a capture due for 20 s is taken as the light is,
+  and again once a level shows. Geometry or materials changing is not seen: `RecaptureReflectionProbes`.
+- **The sun's schedule.** A directional light calls for a capture once it has turned far enough since the last one,
+  by its elevation (**Probe Sun Step**, a curve): 2 degrees from -8 (past civil twilight) to 10 up, 6 at 30, 15 from
+  60. Lower than -8 it calls for none. At latitude 45 at an equinox that is a capture about every 8 minutes of the
+  day's own time from 05:15 to 07:00 and from 17:00 to 18:45, every 25 to 45 minutes in the middle of the day, and
+  about 50 in a day. The multipliers' rule adds captures where the sun's colour and brightness change fast.
+- **Cost.** One probe at a time, one face a frame (`ReflectionProbeTimeSlicingMode.IndividualFaces`, set for the
+  capture and then put back): 6 frames of one camera each, then 2 for the mips. The Traced Surface GI Auto Exposure
+  holds still meanwhile, as the cubemap records one exposure for all faces; another driver of exposure should hold too.
+  On the dev laptop (AMD integrated GPU), in the Editor, the playground at 128 pixels: a probe's face camera (which
+  renders at 256 and is scaled down) took 2.2 ms of main thread time (median of 48, 1.7 to 2.5). A test camera
+  rendering faces, 6 against 24 before one GPU wait, took 3.0 ms a face in all, 2.1 of it on the CPU: about 1.0 ms
+  with nothing to draw (URP's cost of a camera), 1.3 ms the shadows, 0.5 ms the objects and 0.15 ms the sky. So it is
+  mostly the cost of one more camera with its shadow maps, not of its pixels. A player build, the GPU time alone and
+  the mips' filtering are not measured.
+- **How it shows.** Until its first capture the probe has no texture and the surfaces reflect the default reflection.
+  Each capture goes into a new texture, shown when finished.
+- **Exposure and range.** One capture holds sky and room together: the cubemap is half float, and URP records the
+  exposure it was captured at in the probe's `exposureValue` and undoes it when shading. In Forward, a mirror sphere in
+  the playground's room read 4.5 with a capture in memory, 4.7 with a Realtime probe and 4.1 with the same probe baked
+  to an `.exr` (compressed to RGBM).
+- **Not measured yet.** The mips' filtering, a Quest and a player build.
+
+### Placing probes
+
+**Place Reflection Probes** on the volume runs the room search and adds one probe to each room that holds none: an
+ordinary probe, Custom without a cubemap, under a **Reflection Probes** object in the scene, to be edited or deleted.
+It is not done at runtime: a bad placement can then be moved, and a probe not worth its captures deleted.
+
+- **Position.** In the layer of the room's voxels nearest 1.5 m above its floor (halfway up a lower room), the voxel
+  farthest from anything that is not the room, so clear of walls and furniture; among equals the one nearest the middle
+  of the room's box, which for an L-shaped room need not be inside it.
+- **Box.** The room's box and a voxel more, with box projection and a blend distance of 5 cm: URP fades a probe out
+  towards its box's faces, so the room's surfaces must lie just inside them.
+- **Not placed.** The exterior, which includes any space open to the volume's boundary (the playground's room has no
+  roof, so the search finds no room there), and hidden cavities.
+- **Rooms sample:** 7 probes in its 7 rooms, all captured.
+- **The URP asset** needs **Box Projection** on for the fitted boxes to count, and **Probe Blending** for a mesh
+  running through two rooms to reflect both. The demo's GI quality levels' desktop asset has both on, and its probe
+  atlas off.
+- **Forward and Forward+** (2026-12-05), with box projection, blending and, for Forward+, the probe atlas switched on: in the Rooms sample with every floor made a mirror, each room's floor reflected its own room from the
+  captures in both, and the two renders looked the same. The sample's floors span two rooms at most.
+- **Open:** splitting an L-shaped room into two boxes. In Forward a renderer takes two probes at most, by its own
+  bounds, so a mesh running through more rooms than that cannot reflect them all; Forward+ picks per pixel.
 ### Contact occlusion
 
 The traced light already holds occlusion at the texels' scale: a texel under a table or in a corner gets fewer rays that

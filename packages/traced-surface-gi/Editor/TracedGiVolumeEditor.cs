@@ -67,6 +67,13 @@ namespace Acurati.TracedGi.Editor {
                     "the light does not use it yet."))) {
                 TracedGiRoomFinder.Start(volume);
             }
+            using (new EditorGUI.DisabledScope(TracedGiRoomFinder.Running)) {
+                if (GUILayout.Button(new GUIContent("Place Reflection Probes", "Find the rooms, and add a reflection probe to each " +
+                    "that has none: type Custom without a cubemap, which this volume captures. Ordinary probes, to move, resize " +
+                    "or delete at will."))) {
+                    TracedGiRoomFinder.Start(volume, found => TracedGiProbePlacer.Place(volume, found));
+                }
+            }
             TracedGiRoomFinder.Result result = TracedGiRoomFinder.ResultOf(volume);
             if (result == null) {
                 return;

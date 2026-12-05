@@ -58,10 +58,22 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
    them in the inspector and, while the volume is selected, as boxes in the Scene view. **Split Into Rooms**
    (experimental, build again after changing it) makes each room a cell: a ray traces its own room's geometry first and
    the rest of the scene only when it leaves through an opening. The light is the same; the inspector lists the cells.
-8. **Debug.** The volume's **View** shows, in place of the light, each texel's albedo or a colour per record, at the
+8. **Reflection probes.** Add a Reflection Probe in the volume's box, set its **Type** to **Custom** and leave its
+   **Cubemap** empty. The volume renders it into memory once the light shows at its coarsest level, and again after the
+   light has changed: nothing to bake and no file. As a sun moves, the probes are captured again every few degrees near
+   the horizon and seldom with it high (**Probe Sun Step**, degrees moved by elevation), a face a frame. Put the probe's
+   own position where the picture should be taken from, such as the middle of a room at head height, and fit its box to
+   the walls. After moving objects or changing materials, toggle the volume off and on (or call
+   `RecaptureReflectionProbes`). A probe with a cubemap of its own is left alone, and **Capture Reflection Probes** on
+   the volume switches the whole thing off.
+   **Place Reflection Probes** (under Rooms) adds such a probe to every enclosed room that has none; a space open to
+   the sky counts as outside. Move, resize or delete them as you like. Turn on **Box Projection** and **Probe
+   Blending** in the URP asset. For a mesh running through more than two rooms, such as one floor slab, use Forward+:
+   Forward gives a renderer two probes at most.
+9. **Debug.** The volume's **View** shows, in place of the light, each texel's albedo or a colour per record, at the
    chosen **Level** (25 cm, 50 cm, 1 m or 2 m): the coarse levels split into islands where something stands on a
    surface, such as a wall on a floor that runs on under it.
-9. **Exposure.** For light at real-world levels (a light's intensity its illuminance in lux divided by pi: the sun
+10. **Exposure.** For light at real-world levels (a light's intensity its illuminance in lux divided by pi: the sun
    about 31,800, the full moon about 0.08), turn on **Use Exposure** in the Graphics settings (URP 6.7's pre-exposure)
    and add **Rendering > Traced Surface GI Auto Exposure** to the scene. It meters the main camera's frame, favouring
    the middle of the view, and sets the exposure, adapting like an eye between its EV limits, with dark scenes kept a
