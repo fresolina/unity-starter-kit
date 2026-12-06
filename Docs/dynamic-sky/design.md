@@ -32,6 +32,8 @@ the ambient probe (`RenderSettings.ambientProbe`) and in ordinary lights.
 
 Clock Speed scales elapsed time for the solar and lunar calendar, cloud drift and procedural weather. Day Length Minutes
 sets the calendar's cycle duration at speed 1. A zero day length holds the calendar while the weather clock can still advance.
+At zero clock speed, automatic sky evaluation pauses. Manual edits, pending lookup tables, probe blending, reflections and
+star twinkle can still update.
 
 A pure function of day of year, local solar time, latitude and the moon's age at the start of the year. The sun is on the
 ecliptic (its longitude from the day), the moon on an orbit 5.1 degrees inclined to it, one synodic month round,
@@ -212,10 +214,10 @@ The probe is drawn again when the sky signature (the sun's and moon's height, th
 cover) moves by more than a threshold (the sun's a fifth as large in a twilight) and the interval (0.25 s) has passed,
 and every 5 s while clouds drift. In play mode the ambient light goes from one probe to the next over the time between
 them, so that neither it nor an exposure that follows it (the Sky sample's) steps.
-
-### Reflections (`SkyReflection`, `DynamicSkyReflection.shader`)
 With Drive Ambient enabled, the sky saves the scene's ambient mode and probe before taking control. Turning the option
 off or disabling the component restores both. A readback from before the release cannot replace the restored probe.
+
+### Reflections (`SkyReflection`, `DynamicSkyReflection.shader`)
 
 The reflection cubemap has a front that is shown and a back that is drawn **a step a frame** from one
 snapshot of the sky's shader values (`SkySnapshot`), then swapped to the front. A new back is started at most every
@@ -260,6 +262,7 @@ mips.
 
 | Date and change | GTX 1080, D3D12 |
 |---|---|
+| 2026-12-06, paused updates and reflection cleanup after `2345f20` | With a settled sky and ambient and reflection updates disabled, median paused CPU update was 0.047 µs versus 32.907 µs for the former `Advance(0)` plus `Evaluate()` path, replayed in the same Editor session over eight alternating 4,000-call rounds. The updated 1920 × 1080 benchmark measured 0.139 ms Full and 0.076 ms Super Cheap for a partly cloudy day (best of nine rounds). Median CPU plus GPU to readback was 0.531 ms for a sun-view update, 0.923 ms for all tables, 0.310 ms for ambient probe rendering, 0.759 ms for the whole reflection cubemap and 0.329 ms for a reflection step. |
 | 2026-12-06, removed the optional sky texture cache after `1e8ea64` | At 1920 × 1080, Full partly cloudy was 0.148 ms and Super Cheap was 0.080 ms (best of nine rounds). The reflection cubemap took 0.766 ms whole and 0.356 ms per sliced step (median CPU plus GPU to readback). Post-removal measurements only. |
 
 `scripts/SkyCost.cs` draws the skybox over a whole 1920 x 1080 half-float target and times it to a readback (how to run

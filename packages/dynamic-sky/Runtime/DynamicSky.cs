@@ -371,7 +371,7 @@ namespace Acurati.DynamicSky {
         }
 
         void Update() {
-            bool animate = _useTimeOfDay && (Application.isPlaying || _animateInEditMode);
+            bool animate = _clockSpeed > 0f && _useTimeOfDay && (Application.isPlaying || _animateInEditMode);
             if (animate) {
                 Advance(Time.deltaTime);
             }

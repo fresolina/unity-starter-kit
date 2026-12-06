@@ -808,5 +808,30 @@ namespace Acurati.DynamicSky.Tests {
             _go.SetActive(false);
             Assert.AreEqual(AmbientMode.Flat, RenderSettings.ambientMode);
         }
+
+        [Test]
+        public void APausedClockOnlyEvaluatesWhenTheSkyNeedsIt() {
+            _sky.UseTimeOfDay = true;
+            _sky.ClockSpeed = 0f;
+            var skyState = new SerializedObject(_sky);
+            skyState.FindProperty("_animateInEditMode").boolValue = true;
+            skyState.ApplyModifiedPropertiesWithoutUndo();
+            _sky.Evaluate();
+
+            int noiseId = Shader.PropertyToID("_DSky_Noise");
+            Texture noise = Shader.GetGlobalTexture(noiseId);
+            try {
+                Shader.SetGlobalTexture(noiseId, Texture2D.whiteTexture);
+                _go.SendMessage("Update");
+                Assert.AreEqual(Texture2D.whiteTexture, Shader.GetGlobalTexture(noiseId));
+
+                _sky.TimeOfDay = 18f;
+                _go.SendMessage("Update");
+                Assert.AreEqual(noise, Shader.GetGlobalTexture(noiseId));
+                Assert.AreEqual(18f, _sky.TimeOfDay);
+            } finally {
+                Shader.SetGlobalTexture(noiseId, noise);
+            }
+        }
     }
 }
