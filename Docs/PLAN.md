@@ -231,8 +231,8 @@ The demo's own `Assets/Playground/Playground.unity` is a copy of PlayerDemo that
 - **Surfaces** (Dynamic Textures): a Dynamic Surface on the groups `Level`, `Room` and `Cellar` and on the fireplace, stove,
   doors, splinters and crates, each choosing types by the object's material: dark stone tiles on the ground, red brick round
   the room, old brick round the cellar, yellow brick pillars, dark brick fireplace, white tiled stove, and woods for the
-  furniture, doors and crates. All are drawn per pixel, so no textures are baked, and the package's shaders read the
-  traced light themselves, as Traced Surface GI is installed. Its materials in `Assets/Playground/Materials` are copies of the sample's
+  furniture, doors and crates. Mobile quality defaults to cached textures, and Desktop defaults to procedural shading.
+  The procedural shaders read traced light directly. Its materials in `Assets/Playground/Materials` are copies of the sample's
   with Traced Surface GI/Lit. Paper, accent and brass objects keep a plain colour.
 - **Sky** (Dynamic Sky) instead of the directional light: midsummer at 55 degrees north, starting at 10:00, a day lasting
   10 minutes.
@@ -241,6 +241,10 @@ The demo's own `Assets/Playground/Playground.unity` is a copy of PlayerDemo that
   its built geometry only, and all light converges at runtime. The lamp casts shadows. What moves (doors, crates, props)
   neither blocks nor holds traced light, and takes its light from the probes.
 - No static object is Batching Static, which neither the surfaces nor the GI allow.
+- Playground's pause menu has a **Performance** tab on desktop and in VR. Players can switch procedural surfaces to
+  cached textures, pick Full, Cached or Super Cheap sky rendering, and toggle dynamic sky reflections. The choices apply
+  during play and are saved between visits. The cache preference is saved separately for Mobile and Desktop.
+  Reset restores the defaults for both quality levels.
 
 The demo's `Assets/Scenes/Bootstrap.unity` holds only a `DemoSceneSelector` (`Assets/Demo`), which loads one of the scenes in
 `Demo Catalog.asset` next to it and switches between them from a Scenes tab in the settings menu. Scenes of the GI packages and the sky

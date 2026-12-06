@@ -2,6 +2,7 @@
     "name": "Acurati.Demo",
     "rootNamespace": "Acurati.Demo",
     "references": [
+        "Acurati.DynamicSky",
         "Acurati.DynamicTextures",
         "Acurati.StarterKit",
         "Unity.RenderPipelines.Universal.Runtime",

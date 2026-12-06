@@ -182,6 +182,16 @@ settings: a new game setting appears without any UI work.
 through walls; it uses the built-in **UI** layer for that, so **keep level geometry off the UI
 layer**.
 
+**In Playground**, the **Performance** tab is available from the same menu on Quest and desktop.
+*Cache surface textures* replaces procedural shading with generated textures as they become ready.
+It uses texture memory and switches those surfaces to baked URP materials, which changes how
+they receive traced lighting. Caching defaults to on for Mobile quality and off for Desktop.
+Each quality level remembers its own choice. *Sky mode* offers Full, Cached and Super Cheap. Cached reuses a
+sky texture, while Super Cheap draws one cloud layer and omits stars. *Dynamic sky reflections*
+controls updates to the sky reflection cubemap. Settings apply during play and are saved. Use
+**Reset** on the Performance tab to restore the defaults. The scene's **Dynamic Sky** object
+holds the **Playground Performance** component that registers these controls.
+
 ## HUD
 
 Shows a crosshair on desktop, a card naming what the player aims at with a button for each

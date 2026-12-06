@@ -4327,6 +4327,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1221918696}
   - component: {fileID: 1221918695}
+  - component: {fileID: 1221918697}
   m_Layer: 0
   m_Name: Dynamic Sky
   m_TagString: Untagged
@@ -4404,6 +4405,18 @@ MonoBehaviour:
   _skyViewSteps: 24
   _ambientInterval: 0.25
   _reflectionInterval: 2
+--- !u!114 &1221918697
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1221918694}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6e98190b79e141c3b62095075f755c06, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Acurati.Demo::Acurati.Demo.PlaygroundPerformance
 --- !u!4 &1221918696
 Transform:
   m_ObjectHideFlags: 0
