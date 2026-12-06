@@ -1,64 +1,149 @@
+using System;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace Acurati.DynamicTextures.Samples {
     /// <summary>
-    /// The gallery's own setup: its signs below this object draw their text with the font's texture, and a
-    /// <b>Cache textures</b> checkbox on screen switches the walls from per pixel to baked textures. Those are generated
-    /// over some frames instead of stalling one, each wall staying per pixel until its own are ready.
+    /// Sets up the gallery's world-space signs and its <b>Cache textures</b> toggle. Textures are generated
+    /// over several frames, with each wall staying per pixel until its textures are ready.
     /// </summary>
-    // Before the Dynamic Surfaces ask for their textures.
     [ExecuteAlways, DefaultExecutionOrder(-100)]
     public sealed class SurfaceGallery : MonoBehaviour {
+        // Use four UI pixels per centimetre for legible text on the signs.
+        const float PixelsPerMetre = 400f;
+
+        [Serializable]
+        struct Sign {
+            public Transform Anchor;
+            [TextArea] public string Text;
+            public Vector2 Size;
+            public float FontSize;
+            public Color Color;
+        }
+
         [SerializeField, Tooltip("Texels of the baked textures drawn a frame while playing.")]
         int _texelsPerFrame = 131072;
+        [SerializeField] ThemeStyleSheet _theme;
+        [SerializeField] Sign[] _signs = Array.Empty<Sign>();
 
+        PanelSettings _worldPanel;
+        PanelSettings _screenPanel;
+        UIDocument[] _signDocuments;
+        UIDocument _controls;
         int _previous;
         bool _previousCache;
+        bool _playing;
 
         void OnEnable() {
-            if (Application.isPlaying) {
-                _previous = DynamicTextureCache.TexelsPerFrame;
-                DynamicTextureCache.TexelsPerFrame = _texelsPerFrame;
-                _previousCache = DynamicTextureCache.CacheTextures;
-                DynamicTextureCache.CacheTextures = false;
-            }
-            Font.textureRebuilt += OnFontRebuilt;
-            ShowText();
+            _worldPanel = CreatePanel(PanelRenderMode.WorldSpace);
+            _signDocuments = new UIDocument[_signs.Length];
+            for (int i = 0; i < _signs.Length; i++)
+                if (_signs[i].Anchor != null)
+                    _signDocuments[i] = CreateSign(_signs[i]);
+
+            _playing = Application.IsPlaying(gameObject);
+            if (!_playing) return;
+            _previous = DynamicTextureCache.TexelsPerFrame;
+            DynamicTextureCache.TexelsPerFrame = _texelsPerFrame;
+            _previousCache = DynamicTextureCache.CacheTextures;
+            DynamicTextureCache.CacheTextures = false;
+            CreateControls();
         }
 
         void OnDisable() {
-            Font.textureRebuilt -= OnFontRebuilt;
-            if (Application.isPlaying) {
-                DynamicTextureCache.TexelsPerFrame = _previous;
-                DynamicTextureCache.CacheTextures = _previousCache;
-            }
+            foreach (var document in _signDocuments ?? Array.Empty<UIDocument>())
+                Release(document);
+            Release(_controls);
+            Release(_worldPanel);
+            Release(_screenPanel);
+            _signDocuments = null;
+            _controls = null;
+            _worldPanel = null;
+            _screenPanel = null;
+
+            if (!_playing) return;
+            DynamicTextureCache.TexelsPerFrame = _previous;
+            DynamicTextureCache.CacheTextures = _previousCache;
         }
 
-        void OnGUI() {
-            if (!Application.isPlaying) return;
-            // The same size on screen at any resolution.
-            float scale = Mathf.Max(1f, Screen.height / 540f);
-            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-            var box = new Rect(10f, 10f, 160f, 30f);
-            GUI.Box(box, GUIContent.none);
-            DynamicTextureCache.CacheTextures = GUI.Toggle(new Rect(box.x + 8f, box.y + 5f, box.width - 16f, 20f),
-                DynamicTextureCache.CacheTextures, " Cache textures");
+        PanelSettings CreatePanel(PanelRenderMode mode) {
+            var panel = ScriptableObject.CreateInstance<PanelSettings>();
+            panel.hideFlags = HideFlags.HideAndDontSave;
+            panel.themeStyleSheet = Resources.Load<ThemeStyleSheet>("DynamicTexturesGalleryTheme");
+            panel.renderMode = mode;
+            return panel;
         }
 
-        void Start() => ShowText();
+        static UIDocument CreateDocument(string name, Transform parent, PanelSettings panel) {
+            var host = new GameObject(name) { hideFlags = HideFlags.HideAndDontSave, layer = parent.gameObject.layer };
+            host.SetActive(false);
+            host.transform.SetParent(parent, false);
+            var document = host.AddComponent<UIDocument>();
+            document.panelSettings = panel;
+            return document;
+        }
 
-        void OnFontRebuilt(Font font) => ShowText();
+        UIDocument CreateSign(Sign sign) {
+            var document = CreateDocument("Sign panel", sign.Anchor, _worldPanel);
+            document.transform.localScale = Vector3.one * (100f / PixelsPerMetre);
+            document.worldSpaceSizeMode = WorldSpaceSizeMode.Fixed;
+            document.worldSpaceSize = sign.Size * PixelsPerMetre;
+            document.pivot = Pivot.Center;
+            document.gameObject.SetActive(true);
 
-        // In a property block, so that the shared material, an asset, is never changed.
-        void ShowText() {
-            var block = new MaterialPropertyBlock();
-            foreach (TextMesh text in GetComponentsInChildren<TextMesh>(true)) {
-                text.font.RequestCharactersInTexture(text.text, text.fontSize, text.fontStyle);
-                var renderer = text.GetComponent<MeshRenderer>();
-                renderer.GetPropertyBlock(block);
-                block.SetTexture("_MainTex", text.font.material.mainTexture);
-                renderer.SetPropertyBlock(block);
-            }
+            var root = document.rootVisualElement;
+            root.pickingMode = PickingMode.Ignore;
+            root.style.flexShrink = 0;
+            root.style.backgroundColor = new Color(0.045f, 0.05f, 0.06f);
+            var label = new Label(sign.Text) { pickingMode = PickingMode.Ignore };
+            label.style.flexGrow = 1;
+            label.style.paddingLeft = 8;
+            label.style.paddingRight = 8;
+            label.style.unityTextAlign = TextAnchor.MiddleCenter;
+            label.style.whiteSpace = WhiteSpace.Normal;
+            label.style.fontSize = sign.FontSize;
+            label.style.color = sign.Color;
+            root.Add(label);
+            return document;
+        }
+
+        void CreateControls() {
+            _screenPanel = CreatePanel(PanelRenderMode.ScreenSpaceOverlay);
+            _screenPanel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            _screenPanel.referenceResolution = new Vector2Int(960, 540);
+            _screenPanel.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+            _screenPanel.match = 1f;
+
+            _controls = CreateDocument("Gallery controls", transform, _screenPanel);
+            _controls.gameObject.SetActive(true);
+            var root = _controls.rootVisualElement;
+            root.pickingMode = PickingMode.Ignore;
+
+            var toggle = new Toggle("Cache textures");
+            toggle.SetValueWithoutNotify(DynamicTextureCache.CacheTextures);
+            toggle.RegisterValueChangedCallback(change => DynamicTextureCache.CacheTextures = change.newValue);
+            toggle.style.position = Position.Absolute;
+            toggle.style.left = 10;
+            toggle.style.top = 10;
+            toggle.style.paddingLeft = 8;
+            toggle.style.paddingRight = 8;
+            toggle.style.paddingTop = 5;
+            toggle.style.paddingBottom = 5;
+            toggle.style.backgroundColor = new Color(0.045f, 0.05f, 0.06f, 0.9f);
+            toggle.style.color = Color.white;
+            root.Add(toggle);
+        }
+
+        static void Release(UIDocument document) {
+            if (document == null) return;
+            document.enabled = false;
+            Release(document.gameObject);
+        }
+
+        static void Release(UnityEngine.Object asset) {
+            if (asset == null) return;
+            if (Application.isPlaying) Destroy(asset);
+            else DestroyImmediate(asset);
         }
     }
 }

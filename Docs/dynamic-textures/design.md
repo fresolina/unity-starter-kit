@@ -583,13 +583,13 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
   run the tests with `-force-vulkan` as well after touching a generating shader.
 
 - Milestone 2: runs across objects, shared courses, interlocking corners (inner and outer), hidden ends trimmed, the
-  gizmo and the list of missed openings, fitting as scenes are built. The sample has a brick house of seven boxes with a
-  window. A Windows build of the sample showed the house as the Editor does, and fitted a mesh without Read/Write.
+  gizmo and the list of missed openings, fitting as scenes are built. A Windows build of the former brick house
+  sample matched the Editor and fitted a mesh without Read/Write.
 - Not verified: houses with walls that are not upright or square to each other, and non-box models with openings.
 
 - Built: `SurfaceType` with the Generator dropdown, `BrickGenerator` and `WoodGenerator` with their shaders,
   `SurfaceFitter`, `DynamicTextureCache` with its budget, the `DynamicSurface` component, a URP Lit
-  template material, three types (*Red Brick*, *Pine Floor*, *Pine Beam*) and the *Surfaces* sample, which the demo lists.
+  template material and three initial types (*Red Brick*, *Pine Floor*, *Pine Beam*).
 - Baked textures have Unity's own mipmaps, are generated all at once when first asked for, and are
   [compressed](#compression) on Direct3D, Vulkan with ASTC and WebGPU: at full size 10.7 MB for the bricks and 5.3 MB for a wood.
   Elsewhere they are RGBA8, four times that.
@@ -609,10 +609,10 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.
 - The *Gallery* scene shows one wall of each ready type and its floor, per pixel, in a row for each of three bays round the viewer (brick,
-  wood, tiles), with signs that say what they are. Its `SurfaceGallery` script draws a **Cache textures** checkbox
-  ([caching at runtime](#caching-at-runtime)), spreads the baking over frames (131,072 texels a frame) and gives the
-  signs' text its font. Tried 2026-12-05 in the Editor's Play mode by setting the switch from code: the walls changed over
-  one by one, and back. The checkbox itself has not been clicked, and does not show in a headset.
+  wood, tiles). Its `SurfaceGallery` component uses world-space UI Toolkit panels for the signs and a screen-space UI
+  Toolkit **Cache textures** toggle. Baking is spread over frames (131,072 texels a frame), and each wall changes over
+  when its textures are ready ([caching at runtime](#caching-at-runtime)).
+  The sample camera enables post-processing so the demo's Mobile renderer can finish the frame on-tile.
 - Not verified: phone browsers, and the samples walked through by a person, on the desktop or in the headset.
 - Not built: cutting at openings, compression for Android without Vulkan,
   weather and end grain for baked textures, baked surfaces.

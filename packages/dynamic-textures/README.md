@@ -47,7 +47,8 @@ Surface with a **Template** (a GI package's Lit, say) bakes instead. With
 Template; as with its own shader, a single-sided mesh then casts shadows only with **Cast Shadows** set to **Two Sided**.
 
 A game can also switch per pixel surfaces to baked textures while it runs, with `DynamicTextureCache.CacheTextures`
-(below): the *Gallery*'s **Cache textures** checkbox does.
+(below): the *Gallery*'s **Cache textures** checkbox does. To edit its world-space UI Toolkit signs, select the
+**Gallery** object in the sample scene and edit **Signs** on its **Surface Gallery** component.
 
 A surface type's **Resolution** (Double, Full, Half, Quarter) sizes its baked textures, and the Inspector says what that
 comes to in texels and memory. Phones and headsets halve it again, unless the game sets `DynamicTextureCache.Quality`.
