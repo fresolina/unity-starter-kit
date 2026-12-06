@@ -75,6 +75,9 @@ namespace Acurati.DynamicSky {
         /// <summary>Whether a step of the haze is part drawn, and wants the frames to come.</summary>
         public bool Pending => _next != Stage.Done;
 
+        /// <summary>Whether this sky's lookup tables are bound for rendering.</summary>
+        public bool IsBound => _atlas != null && Shader.GetGlobalTexture(s_atlas) == _atlas;
+
         public void Ensure() {
             if (_atlas != null && _atlas.IsCreated() && _scratch != null && _scratch.IsCreated() && _material != null) {
                 return;
@@ -109,6 +112,9 @@ namespace Acurati.DynamicSky {
         /// </summary>
         public bool UpdateAtmosphere(SkyAtmosphere atmosphere, float hazeMultiplier, bool atOnce) {
             Ensure();
+            if (!IsBound) {
+                Shader.SetGlobalTexture(s_atlas, _atlas);
+            }
             if (Pending && !atOnce) {
                 Continue(atmosphere);
                 return true;

@@ -377,7 +377,7 @@ namespace Acurati.DynamicSky {
             }
             bool ambientDue = _ambientUpdateDeferred && !_probePending
                 && (float.IsNaN(_probeSignature.x) || Time.realtimeSinceStartup - _lastProbeTime >= _ambientInterval);
-            if (_dirty || animate || ambientDue || (_luts != null && _luts.Pending)) {
+            if (_dirty || animate || ambientDue || (_luts != null && (_luts.Pending || NeedsAtlasBinding()))) {
                 Evaluate();
             }
             if (Application.isPlaying) {
@@ -389,6 +389,9 @@ namespace Acurati.DynamicSky {
                 StepReflection();
             }
         }
+
+        // Prefab Mode can replace the global atlas while leaving the scene sky enabled.
+        bool NeedsAtlasBinding() => RenderSettings.skybox == SkyMaterial && !_luts.IsBound;
 
         /// <summary>
         /// Lets tests step reflections and gradual haze updates in Edit mode as they would in Play mode.

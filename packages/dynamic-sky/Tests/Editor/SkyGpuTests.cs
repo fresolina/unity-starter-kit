@@ -833,5 +833,22 @@ namespace Acurati.DynamicSky.Tests {
                 Shader.SetGlobalTexture(noiseId, noise);
             }
         }
+
+        [Test]
+        public void APausedSkyRebindsItsAtlasWithoutRedrawingTheTables() {
+            _sky.ClockSpeed = 0f;
+            _sky.DriveAmbient = false;
+            _sky.Evaluate();
+            int atlasId = Shader.PropertyToID("_DSky_Atlas");
+            int builds = _sky.AtmosphereBuilds;
+            try {
+                Shader.SetGlobalTexture(atlasId, Texture2D.whiteTexture);
+                _go.SendMessage("Update");
+                Assert.AreEqual(_sky.Atlas, Shader.GetGlobalTexture(atlasId));
+                Assert.AreEqual(builds, _sky.AtmosphereBuilds);
+            } finally {
+                Shader.SetGlobalTexture(atlasId, _sky.Atlas);
+            }
+        }
     }
 }
