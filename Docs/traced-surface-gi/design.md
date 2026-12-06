@@ -36,6 +36,23 @@ left to do:
 6. **Read:** the light is composed into one 25 cm light texture, which a copy of URP Lit reads with one bilinear fetch
    per pixel, as its ambient light.
 
+## Buildings inside a volume
+
+Use one Traced GI Volume around the exterior and the interiors that exchange light. Playground puts the yard,
+the house's two rooms, the detached cellar, and the window and doorway openings in one build. The roofs and walls block rays, while
+the openings let rays reach the exterior or the next room. With **Split Into Rooms** enabled, the builder
+identifies three interior cells in Playground. The cells share the build's lighting and atlas. Interior rays check
+the cell's geometry first, then fall back to the full scene when they miss. Exterior rays start with the full
+scene. A narrow passage can connect two distinct cells, while a wide opening can merge them.
+
+An enclosed room built inside a larger room works the same way. The room finder labels empty space from the
+geometry, so the inner room and the space around it can become separate cells. The walls, ceiling and any
+openings determine their connection. The hierarchy of GameObjects has no bearing on the result.
+
+Traced GI currently binds the first enabled volume with loaded data. Nested or overlapping Traced GI Volume
+components have no spatial priority, blending, or light exchange. Supporting independently streamed volumes
+would require explicit ownership of each renderer and probe, plus a way for rays to cross between builds.
+
 ## Why it does not leak
 
 - Rays are traced against the real triangles, so walls of any thickness block, and a shadow ray decides a light's
