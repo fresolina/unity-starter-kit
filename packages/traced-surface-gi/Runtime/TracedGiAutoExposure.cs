@@ -70,6 +70,8 @@ namespace Acurati.TracedGi {
         Color _rodTint = new Color(0.78f, 0.9f, 1.15f);
 
         const int MeterSize = 64;
+        // Every face of a probe uses the same EV. URP stores it on the probe and reverses it when sampling the cubemap.
+        const float ReflectionEv = 8f;
         // The weighted log-average of the pixels between these percentiles of luminance: a plain average was ruled by the
         // black pixels of a moonlit room (shadow, and the night outside) and pinned the exposure at its limit, while the few
         // lit ones are what the eye adapts to. The brightest few (a flame, the sun's disc) are left out as well.
@@ -138,6 +140,8 @@ namespace Acurati.TracedGi {
             }
             _volume.sharedProfile = _profile;
             _volume.enabled = true;
+            RenderPipelineManager.beginCameraRendering += BeginCameraRendering;
+            RenderPipelineManager.endCameraRendering += EndCameraRendering;
             CreateMeter();
             Apply();
         }
@@ -146,6 +150,8 @@ namespace Acurati.TracedGi {
         // scene unloading), and it goes with the GameObject anyway. It is never saved (DontSave). The meter's camera is a
         // GameObject of its own, so it can go.
         void OnDisable() {
+            RenderPipelineManager.beginCameraRendering -= BeginCameraRendering;
+            RenderPipelineManager.endCameraRendering -= EndCameraRendering;
             DestroyMeter();
             if (_volume != null) {
                 _volume.enabled = false;
@@ -167,10 +173,7 @@ namespace Acurati.TracedGi {
                 Debug.LogWarning($"Traced GI Auto Exposure: no measurement 5 s after starting, so EV stays at {_ev:F1}. Main camera " +
                     $"{(Camera.main ? Camera.main.name : "none")}; views rendered {_rendered}, readbacks answered {_answered}.", this);
             }
-            // Held while a reflection probe is rendered face by face: the cubemap records one exposure for all its faces.
-            TracedGiVolume volume = TracedGiVolume.Active;
-            bool held = volume != null && volume.ReflectionCaptures.Rendering;
-            if (!held && !float.IsNaN(_measuredLog2)) {
+            if (!float.IsNaN(_measuredLog2)) {
                 float sceneEv = _measuredLog2 + _measuredAtEv; // log2 of the scene's average luminance
                 // The EV that shows the average at the key, darker in dark scenes.
                 float target = sceneEv - Mathf.Log(_key, 2f);
@@ -190,10 +193,27 @@ namespace Acurati.TracedGi {
         }
 
         void Apply() {
-            _exposure.mode.Override(ExposureVolume.Mode.Fixed);
-            _exposure.fixedExposure.Override(_ev);
-            Shader.SetGlobalFloat(s_exposureLinear, Mathf.Pow(2f, -_ev));
+            ApplyExposure(_ev);
             ApplyRodVision();
+        }
+
+        // URP updates the camera's volume stack after beginCameraRendering, so only the reflection draw reads this EV.
+        void BeginCameraRendering(ScriptableRenderContext context, Camera camera) {
+            if (camera.cameraType == CameraType.Reflection) {
+                ApplyExposure(ReflectionEv);
+            }
+        }
+
+        void EndCameraRendering(ScriptableRenderContext context, Camera camera) {
+            if (camera.cameraType == CameraType.Reflection) {
+                ApplyExposure(_ev);
+            }
+        }
+
+        void ApplyExposure(float ev) {
+            _exposure.mode.Override(ExposureVolume.Mode.Fixed);
+            _exposure.fixedExposure.Override(ev);
+            Shader.SetGlobalFloat(s_exposureLinear, Mathf.Pow(2f, -ev));
         }
 
         // Rod vision, through the LUT's curves: a display value x is a luminance of about x * 2^EV nits (the tonemapper's

@@ -242,6 +242,8 @@ The demo's own `Assets/Playground/Playground.unity` is a copy of PlayerDemo that
 - **Light** (Traced Surface GI): one volume covers the yard, both house rooms and the cellar. Geometry separates the three rooms within the volume,
   and light can travel through the window and doorways. The Mixed point lights have baked GI and the sun updates at runtime.
   Auto exposure (adaptation 0.6, EV up to 17) and AgX tonemapping (contrast 0.9) come from `Assets/Settings/Global Post-processing.asset`.
+  Reflection cameras use a fixed exposure while the player's exposure continues adapting.
+  In Play Mode, probe captures finish before lighting changes can trigger another update, with a cooldown after completion and a retry if a capture stalls.
   The light is in nits, so the flame materials are brighter copies. The lamp casts shadows. What moves (doors, crates, props)
   neither blocks nor holds traced light, and takes its light from the probes.
 - No static object is Batching Static, which neither the surfaces nor the GI allow.
