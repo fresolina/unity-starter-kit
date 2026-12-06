@@ -646,6 +646,27 @@ pixel materials again, and the sets made for caching are destroyed as their last
 switching on again generates them again. A set that something also took with `Acquire` is kept by the budget's rules,
 and materials taken that way are left as they are. Switching fits the surface's meshes again, except in a scene fitted as it was loaded or built.
 
+The Unity Profiler marks CPU surface refreshes as `Dynamic Surface.Refresh` and separates
+the texture-generation draws into `Dynamic Textures Generate`, `Dynamic Textures Detail`,
+`Dynamic Textures Height`, `Dynamic Textures Mips` and `Dynamic Textures Compress`. The cost of
+shading the resulting materials is part of the renderer's opaque passes.
+
+2026-12-06, Playground on Quest 3, Vulkan, Mobile, 72 Hz, 1680 × 1760 per eye and 4× MSAA.
+Two six-second windows per case and view, forward then reverse order, with time for the cache
+and view to settle. Ranges are the two Unity XR app GPU medians. Both runs use Full sky and
+dynamic reflections.
+
+| View | Procedural | Cached textures |
+|---|---:|---:|
+| Spawn | 14.45–15.30 ms | 9.85–10.07 ms |
+| Looking up from spawn | 12.04–12.13 ms | 10.01–10.14 ms |
+
+The 95th-percentile frame interval was 27.78 ms with procedural shading and 13.89 ms with
+cached textures in both views. The texture cache reported 25.3 MiB while baked surfaces
+were shown and 1.3 MiB with procedural shading. Cache generation was outside the timed windows.
+Playground now defaults to caching on Mobile quality. Cached surfaces use the package's
+baked URP Lit templates, so their traced-light response can differ from the procedural shaders'.
+
 **Wood** computes the board a point is in, its place in the trunk, the rings, knots and gaps. The trunk is the baked
 one's, with differences: the fibres, pores and the grain's small wanderings come from the detail texture drawn out along
 the board, its slower wanderings from noise along a line, and there are three places per piece where a knot may be, of
