@@ -36,6 +36,23 @@ left to do:
 6. **Read:** the light is composed into one 25 cm light texture, which a copy of URP Lit reads with one bilinear fetch
    per pixel, as its ambient light.
 
+## Buildings inside a volume
+
+Use one Traced GI Volume around the exterior and the interiors that exchange light. Playground puts the yard,
+the house's two rooms, the detached cellar, and the window and doorway openings in one build. The roofs and walls block rays, while
+the openings let rays reach the exterior or the next room. With **Split Into Rooms** enabled, the builder
+identifies three interior cells in Playground. The cells share the build's lighting and atlas. Interior rays check
+the cell's geometry first, then fall back to the full scene when they miss. Exterior rays start with the full
+scene. A narrow passage can connect two distinct cells, while a wide opening can merge them.
+
+An enclosed room built inside a larger room works the same way. The room finder labels empty space from the
+geometry, so the inner room and the space around it can become separate cells. The walls, ceiling and any
+openings determine their connection. The hierarchy of GameObjects has no bearing on the result.
+
+Traced GI currently binds the first enabled volume with loaded data. Nested or overlapping Traced GI Volume
+components have no spatial priority, blending, or light exchange. Supporting independently streamed volumes
+would require explicit ownership of each renderer and probe, plus a way for rays to cross between builds.
+
 ## Why it does not leak
 
 - Rays are traced against the real triangles, so walls of any thickness block, and a shadow ray decides a light's
@@ -523,12 +540,16 @@ the floor's reflection to the brightness of what it reflects.
 ### Captured probes
 
 A reflection probe baked to a file goes stale when the light changes, and Unity's Baked type also runs its lightmapper:
-in a scene with Baked Global Illumination on, pressing Bake on such a probe baked lightmaps too. So the volume captures
-probes itself (**Capture Reflection Probes**, on by default): every enabled probe in its box of type **Custom** with no
+in a scene with Baked Global Illumination on, pressing Bake on such a probe baked lightmaps too. In Play Mode the volume
+captures probes itself (**Capture Reflection Probes**, on by default): every enabled probe in its box of type **Custom** with no
 cubemap is rendered with `ReflectionProbe.RenderProbe` into a render texture and given it as its custom cubemap. A
 probe with a cubemap of its own is left alone. The texture is never saved: the scene keeps an empty slot (the probe's
 capture exposure is saved, so saving after a capture changes that number).
 
+- **Edit Mode.** The GI preview still runs. On Unity 6000.7.0b11, the native probe API accepted an Edit Mode request but
+  did not render any faces while the Scene view redrew. After entering Play Mode the request rendered its six faces but
+  its old render ID still reported unfinished. Keeping automatic requests in Play Mode avoids carrying stale IDs across
+  the transition.
 - **When.** Once the light of the last change shows at its coarsest level: the 2 m records have their rays and have
   faded in, or nothing is left to solve. The finer levels are not waited for: in the playground in the Editor, from a
   restart, the coarse level was ready within about 14 s and everything settled after about 2 minutes, and the capture
@@ -545,8 +566,8 @@ capture exposure is saved, so saving after a capture changes that number).
   day's own time from 05:15 to 07:00 and from 17:00 to 18:45, every 25 to 45 minutes in the middle of the day, and
   about 50 in a day. The multipliers' rule adds captures where the sun's colour and brightness change fast.
 - **Cost.** One probe at a time, one face a frame (`ReflectionProbeTimeSlicingMode.IndividualFaces`, set for the
-  capture and then put back): 6 frames of one camera each, then 2 for the mips. The Traced Surface GI Auto Exposure
-  holds still meanwhile, as the cubemap records one exposure for all faces; another driver of exposure should hold too.
+  capture and then put back): 6 frames of one camera each, then 2 for the mips. Traced Surface GI Auto Exposure sets
+  reflection cameras to a fixed EV of 8 for every face. The player camera keeps adapting during captures.
   On the dev laptop (AMD integrated GPU), in the Editor, the playground at 128 pixels: a probe's face camera (which
   renders at 256 and is scaled down) took 2.2 ms of main thread time (median of 48, 1.7 to 2.5). A test camera
   rendering faces, 6 against 24 before one GPU wait, took 3.0 ms a face in all, 2.1 of it on the CPU: about 1.0 ms
@@ -555,6 +576,11 @@ capture exposure is saved, so saving after a capture changes that number).
   the mips' filtering are not measured.
 - **How it shows.** Until its first capture the probe has no texture and the surfaces reflect the default reflection.
   Each capture goes into a new texture, shown when finished.
+- **Changes during capture.** A light change can make a probe due again, but its in-flight capture finishes first.
+  The next capture uses the latest lighting after a two-second cooldown measured from completion. If Unity rejects a
+  request or it is still unfinished after five seconds and at least sixteen update frames, the probe keeps its last
+  finished cubemap and gives up the capture slot. It can retry without time slicing after ten seconds. The oldest
+  eligible request goes next so a repeatedly failing probe cannot monopolize the queue.
 - **Exposure and range.** One capture holds sky and room together: the cubemap is half float, and URP records the
   exposure it was captured at in the probe's `exposureValue` and undoes it when shading. In Forward, a mirror sphere in
   the playground's room read 4.5 with a capture in memory, 4.7 with a Realtime probe and 4.1 with the same probe baked

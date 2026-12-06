@@ -80,7 +80,7 @@ namespace Acurati.TracedGi {
             "as they are.")]
         [SerializeField] bool _reflectionsFollowLight = true;
 
-        [Tooltip("Render the reflection probes in the box that are of type Custom and have no cubemap, into memory, once the " +
+        [Tooltip("In Play Mode, render the reflection probes in the box that are of type Custom and have no cubemap, into memory, once the " +
             "light shows at its coarsest level, and again after it has changed (Docs/traced-surface-gi/design.md, Captured probes). Nothing " +
             "is saved. A probe with a cubemap of its own is left alone.")]
         [SerializeField] bool _captureReflectionProbes = true;
@@ -226,8 +226,8 @@ namespace Acurati.TracedGi {
         }
 
         /// <summary>
-        /// Whether the reflection probes in the box of type Custom with no cubemap are captured into memory once the
-        /// light shows at its coarsest level.
+        /// Whether Play Mode captures the reflection probes in the box of type Custom with no cubemap into memory
+        /// once the light shows at its coarsest level.
         /// </summary>
         public bool CaptureReflectionProbes {
             get => _captureReflectionProbes;
@@ -244,8 +244,6 @@ namespace Acurati.TracedGi {
             UnityEditor.EditorApplication.QueuePlayerLoopUpdate();
 #endif
         }
-
-        internal TracedGiReflectionCaptures ReflectionCaptures => _captures;
 
         /// <summary>Whether flickering lights get light maps of their own, so their flicker composes nothing.</summary>
         public bool FlickerMaps {
@@ -375,7 +373,9 @@ namespace Acurati.TracedGi {
             if (_runtime == null || Active != this || (!Application.isPlaying && !_resolveInEditor)) {
                 return;
             }
-            if (!_captureReflectionProbes) {
+            // Unity can queue a native probe render in Edit Mode without drawing it, then carry its stale
+            // render ID into Play Mode. Keep the editor GI preview running without scheduling those requests.
+            if (!Application.isPlaying || !_captureReflectionProbes) {
                 _captures.Clear();
                 _sinceProbeSearch = ReaderSearchInterval;
                 return;

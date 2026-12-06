@@ -14,9 +14,13 @@ namespace Acurati.TracedGi {
         // A change of the layers' multipliers (a light dimmed or switched, the sky changed) this large, of their sum,
         // makes the captures old. Such a change traces nothing, so nothing else says so.
         const float ChangedLight = 0.25f;
-        // At least this long between a probe's captures, in seconds: a light that keeps changing captures now and then,
-        // not every frame it happens to rest.
+        // A probe rests this long after finishing a capture, even if the light changed during that capture.
         const double MinInterval = 2.0;
+        // Unity normally finishes an individual-face capture in eight frames. Allow time for slow frames, then
+        // give another probe the slot. Retry with all faces in one frame in case time slicing did not advance.
+        const double CaptureTimeout = 5.0;
+        const int CaptureFrameLimit = 16;
+        const double RetryDelay = 10.0;
         // A capture due this long, in seconds, is taken as the light is: a light that never stops changing (a sun in
         // motion, its moves not deferred) never shows a solved level.
         const double MaxWait = 20.0;
@@ -56,7 +60,11 @@ namespace Acurati.TracedGi {
             public Vector3[] Suns;
             // The probe's own time slicing, put back when the capture is done.
             public ReflectionProbeTimeSlicingMode Slicing;
-            public double Time;
+            public float PreviousExposure;
+            public double StartedAt;
+            public double NextCaptureAt;
+            public int FramesWaiting;
+            public bool RetryWithoutSlicing;
         }
 
         readonly Dictionary<ReflectionProbe, Capture> _captures = new Dictionary<ReflectionProbe, Capture>();
@@ -69,10 +77,7 @@ namespace Acurati.TracedGi {
         /// <summary>Captures finished since the volume loaded.</summary>
         public int Count { get; private set; }
 
-        /// <summary>
-        /// Whether a probe is being rendered, over several frames: the exposure is to be held meanwhile, as the cubemap
-        /// records one for all its faces.
-        /// </summary>
+        /// <summary>Whether a probe is being rendered over several frames.</summary>
         public bool Rendering {
             get {
                 foreach (Capture capture in _captures.Values) {
@@ -115,6 +120,8 @@ namespace Acurati.TracedGi {
         public void Step(TracedGiRuntime runtime, double now, AnimationCurve sunStep) {
             bool pending = false;
             bool rendering = Rendering;
+            ReflectionProbe nextProbe = null;
+            Capture nextCapture = null;
             foreach (KeyValuePair<ReflectionProbe, Capture> pair in _captures) {
                 ReflectionProbe probe = pair.Key;
                 Capture capture = pair.Value;
@@ -122,8 +129,15 @@ namespace Acurati.TracedGi {
                     continue; // destroyed: Find drops it
                 }
                 if (capture.Rendering != null) {
-                    if (probe.IsFinishedRendering(capture.RenderId)) {
-                        Show(probe, capture);
+                    if (capture.RenderId >= 0 && probe.IsFinishedRendering(capture.RenderId)) {
+                        Show(probe, capture, now);
+                        rendering = false;
+                        pending |= IsDue(probe, capture, runtime, sunStep);
+                    } else if (capture.RenderId < 0 ||
+                        (++capture.FramesWaiting >= CaptureFrameLimit && now - capture.StartedAt >= CaptureTimeout)) {
+                        RetryLater(probe, capture, now);
+                        rendering = false;
+                        pending = true;
                     } else {
                         pending = true;
                     }
@@ -135,11 +149,15 @@ namespace Acurati.TracedGi {
                 }
                 pending = true;
                 capture.DueSince ??= now;
-                if (!rendering && (runtime.CoarseShown || now - capture.DueSince >= MaxWait)
-                    && (capture.Shown == null || now - capture.Time >= MinInterval)) {
-                    Start(probe, capture, runtime, now);
-                    rendering = true;
+                if (now >= capture.NextCaptureAt &&
+                    (runtime.CoarseShown || capture.RetryWithoutSlicing || now - capture.DueSince >= MaxWait) &&
+                    (nextCapture == null || capture.DueSince < nextCapture.DueSince)) {
+                    nextProbe = probe;
+                    nextCapture = capture;
                 }
+            }
+            if (!rendering && nextCapture != null) {
+                Start(nextProbe, nextCapture, runtime, now);
             }
             Pending = pending;
         }
@@ -206,21 +224,41 @@ namespace Acurati.TracedGi {
             };
             capture.Rendering.Create();
             capture.Slicing = probe.timeSlicingMode;
-            probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces;
-            capture.RenderId = probe.RenderProbe(capture.Rendering);
+            capture.PreviousExposure = probe.exposureValue;
+            probe.timeSlicingMode = capture.RetryWithoutSlicing
+                ? ReflectionProbeTimeSlicingMode.NoTimeSlicing : ReflectionProbeTimeSlicingMode.IndividualFaces;
+            capture.RenderId = capture.Rendering.IsCreated() ? probe.RenderProbe(capture.Rendering) : -1;
             capture.Suns = (Vector3[])runtime.TowardsSuns.Clone();
             capture.Changes = runtime.Changes;
             capture.DueSince = null;
             capture.Early = !runtime.CoarseShown;
             capture.Settings = SettingsOf(probe);
             capture.Light = (Vector4[])runtime.Multipliers.Clone();
-            capture.Time = now;
+            capture.StartedAt = now;
+            capture.FramesWaiting = 0;
         }
 
-        void Show(ReflectionProbe probe, Capture capture) {
+        static void RetryLater(ReflectionProbe probe, Capture capture, double now) {
+            if (!capture.RetryWithoutSlicing) {
+                Debug.LogWarning($"Traced GI could not complete the reflection capture for {probe.name}. " +
+                    $"It will retry without time slicing in {RetryDelay:0} seconds.", probe);
+            }
+            probe.timeSlicingMode = capture.Slicing;
+            probe.exposureValue = capture.PreviousExposure;
+            Destroy(capture.Rendering);
+            capture.Rendering = null;
+            capture.Light = null;
+            capture.DueSince = now;
+            capture.NextCaptureAt = now + RetryDelay;
+            capture.RetryWithoutSlicing = true;
+        }
+
+        void Show(ReflectionProbe probe, Capture capture, double now) {
             RenderTexture old = capture.Shown;
             capture.Shown = capture.Rendering;
             capture.Rendering = null;
+            capture.NextCaptureAt = now + MinInterval;
+            capture.RetryWithoutSlicing = false;
             probe.timeSlicingMode = capture.Slicing;
             // Forward+ copies a probe into its atlas again when the count has changed.
             capture.Shown.IncrementUpdateCount();
@@ -244,6 +282,7 @@ namespace Acurati.TracedGi {
             }
             if (probe != null && capture.Rendering != null) {
                 probe.timeSlicingMode = capture.Slicing;
+                probe.exposureValue = capture.PreviousExposure;
             }
             Destroy(capture.Shown);
             Destroy(capture.Rendering);
