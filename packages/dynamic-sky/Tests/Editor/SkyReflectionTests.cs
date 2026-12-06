@@ -60,7 +60,7 @@ namespace Acurati.DynamicSky.Tests {
             _sky.Weather = SkyWeather.Clear;
             _sky.Evaluate();
             _sky.UpdateAmbientNow();
-            _sky.UpdateCachesNow();
+            _sky.UpdateReflectionsNow();
             Assert.AreEqual(DefaultReflectionMode.Custom, RenderSettings.defaultReflectionMode);
             Assert.AreEqual(_sky.ReflectionTexture, RenderSettings.customReflectionTexture);
             Color day = Zenith(0);
@@ -158,6 +158,14 @@ namespace Acurati.DynamicSky.Tests {
             _sky.DriveReflections = true;
             _sky.Evaluate();
             Assert.AreEqual(own, RenderSettings.customReflectionTexture, "a cubemap of the scene's own stays");
+        }
+
+        [Test]
+        public void RefreshingReflectionsWhileDisabledDoesNothing() {
+            _go.SetActive(false);
+            Assert.DoesNotThrow(_sky.UpdateReflectionsNow);
+            Assert.DoesNotThrow(_sky.UpdateCachesNow);
+            Assert.IsNull(_sky.ReflectionTexture);
         }
     }
 }

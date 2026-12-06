@@ -390,7 +390,7 @@ public static class SkyCost {
         byHand.SetValue(sky, true);
         typeof(DynamicSky).GetField("_reflectionInterval", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(sky, 0f);
         double clock = sky.ClockSeconds;
-        report.AppendLine(Time("reflection cubemap drawn whole", () => { clock += 0.02; sky.ClockSeconds = clock; sky.Evaluate(); }, () => sky.UpdateCachesNow()));
+        report.AppendLine(Time("reflection cubemap drawn whole", () => { clock += 0.02; sky.ClockSeconds = clock; sky.Evaluate(); }, () => sky.UpdateReflectionsNow()));
         report.AppendLine(Time("one frame's reflection step while the clouds drift", () => { clock += 0.02; sky.ClockSeconds = clock; sky.Evaluate(); }, () => step.Invoke(sky, null)));
         return report.ToString();
     }

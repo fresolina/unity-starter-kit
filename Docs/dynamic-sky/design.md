@@ -219,7 +219,8 @@ The reflection cubemap has a front that is shown and a back that is drawn **a st
 snapshot of the sky's shader values (`SkySnapshot`), then swapped to the front. A new back is started at most every
 interval (sooner if the sun has moved 0.25 degrees) and not at all while the sky stands still. A **jump** (the time or the
 weather set by hand, another seed, the sun moved 5 degrees, the clouds about 3 degrees) draws the front whole at once. In
-play mode the steps run in `Update`; in Edit mode `Evaluate` draws the whole cubemap.
+play mode the steps run in `Update`; in Edit mode `Evaluate` draws the whole cubemap. Tools can call
+`UpdateReflectionsNow()` to finish the cubemap for the evaluated sky.
 
 **Reflections** (`Drive Reflections`, on). The sky without discs and stars is drawn into a cubemap (128 a face), one face a
 frame; its mips are made and the sharpest copied into a second cubemap; then that one's mips are filtered from the

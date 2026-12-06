@@ -189,7 +189,7 @@ namespace Acurati.DynamicSky.Samples {
             _sky.UseTimeOfDay = c.Drifting;
             _sky.Evaluate();
             // Finish the reflection cubemap before timing the case.
-            _sky.UpdateCachesNow();
+            _sky.UpdateReflectionsNow();
             foreach (Camera view in Camera.allCameras) {
                 view.clearFlags = c.NoSky ? CameraClearFlags.SolidColor : CameraClearFlags.Skybox;
                 view.backgroundColor = Color.black;

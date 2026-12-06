@@ -439,7 +439,14 @@ namespace Acurati.DynamicSky {
         /// Draws the reflection cubemap immediately for tests and tools. In play mode it is normally drawn a step per
         /// frame. In Edit mode, <see cref="Evaluate"/> draws it whole.
         /// </summary>
-        public void UpdateCachesNow() => SyncReflection(true);
+        public void UpdateReflectionsNow() {
+            if (_luts != null) {
+                SyncReflection(true);
+            }
+        }
+
+        /// <summary>Refreshes the reflection cubemap. See <see cref="UpdateReflectionsNow"/>.</summary>
+        public void UpdateCachesNow() => UpdateReflectionsNow();
 
         /// <summary>Advances the clock and the time of day by real seconds (what Update does in Play mode).</summary>
         public void Advance(float seconds) {
