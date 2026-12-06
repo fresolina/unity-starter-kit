@@ -194,6 +194,7 @@ holds the **Playground Performance** component that registers these controls.
 
 On Playground's **Dynamic Sky** object, **Day Length Minutes** sets the duration of a day at **Clock Speed** 1.
 Increase **Clock Speed** to speed up the day cycle, clouds and weather together. Set it to 0 to pause all three.
+Turn off **Drive Ambient** to restore the scene's previous ambient lighting.
 
 Playground's sun uses the active quality level's pipeline shadow settings. Both quality levels
 use four cascades over 100 m. Mobile uses Low soft filtering and Desktop uses High.

@@ -214,6 +214,8 @@ and every 5 s while clouds drift. In play mode the ambient light goes from one p
 them, so that neither it nor an exposure that follows it (the Sky sample's) steps.
 
 ### Reflections (`SkyReflection`, `DynamicSkyReflection.shader`)
+With Drive Ambient enabled, the sky saves the scene's ambient mode and probe before taking control. Turning the option
+off or disabling the component restores both. A readback from before the release cannot replace the restored probe.
 
 The reflection cubemap has a front that is shown and a back that is drawn **a step a frame** from one
 snapshot of the sky's shader values (`SkySnapshot`), then swapped to the front. A new back is started at most every

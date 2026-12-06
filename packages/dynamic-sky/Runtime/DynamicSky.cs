@@ -173,7 +173,7 @@ namespace Acurati.DynamicSky {
         bool _starsShow, _discsShow;
         RenderTexture _probeTexture;
         CommandBuffer _probeCommands;
-        bool _probePending;
+        bool _probePending, _discardPendingProbe, _ambientUpdateDeferred;
         // Kept so that a probe makes no garbage.
         readonly float[] _probeData = new float[SkyAmbient.Resolution * SkyAmbient.Resolution * 4];
         Action<AsyncGPUReadbackRequest> _onProbeRead;
@@ -189,7 +189,9 @@ namespace Acurati.DynamicSky {
         bool _dirty = true;
         bool _restoreValid;
         Material _oldSkybox;
+        bool _ownsAmbient;
         AmbientMode _oldAmbientMode;
+        SphericalHarmonicsL2 _oldAmbientProbe;
         Light _oldSun;
         SkyBodies _bodies;
         SkyWeather _currentWeather;
@@ -218,7 +220,17 @@ namespace Acurati.DynamicSky {
         public float WindDirection { get => _windDirection; set { _windDirection = value; _dirty = true; } }
         public float WindSpeedKmh { get => _windSpeedKmh; set { _windSpeedKmh = value; _dirty = true; } }
         public float MoonAgeAtYearStart { get => _moonAgeAtYearStart; set { _moonAgeAtYearStart = value; _dirty = true; } }
-        public bool DriveAmbient { get => _driveAmbient; set => _driveAmbient = value; }
+        public bool DriveAmbient {
+            get => _driveAmbient;
+            set {
+                if (_driveAmbient == value) return;
+                _driveAmbient = value;
+                _dirty = true;
+                if (!value) {
+                    ReleaseAmbient();
+                }
+            }
+        }
         public bool DriveReflections {
             get => _driveReflections;
             set {
@@ -309,10 +321,8 @@ namespace Acurati.DynamicSky {
                 _moon = FindOrCreateLight("Moon");
             }
             _oldSkybox = RenderSettings.skybox;
-            _oldAmbientMode = RenderSettings.ambientMode;
             _oldSun = RenderSettings.sun;
             _restoreValid = true;
-            RenderSettings.skybox = SkyMaterial;
             _probeSignature = new Vector4(float.NaN, 0, 0, 0);
             _hasProbe = false;
             _probeBlending = false;
@@ -324,12 +334,10 @@ namespace Acurati.DynamicSky {
             RenderPipelineManager.beginCameraRendering -= DrawBodies;
             if (_restoreValid) {
                 RenderSettings.skybox = _oldSkybox;
-                if (_driveAmbient) {
-                    RenderSettings.ambientMode = _oldAmbientMode;
-                }
                 RenderSettings.sun = _oldSun;
                 _restoreValid = false;
             }
+            ReleaseAmbient();
             ReleaseReflection();
             DestroyUnityObject(_reflectionMaterial);
             _reflectionMaterial = null;
@@ -367,7 +375,9 @@ namespace Acurati.DynamicSky {
             if (animate) {
                 Advance(Time.deltaTime);
             }
-            if (_dirty || animate || (_luts != null && _luts.Pending)) {
+            bool ambientDue = _ambientUpdateDeferred && !_probePending
+                && (float.IsNaN(_probeSignature.x) || Time.realtimeSinceStartup - _lastProbeTime >= _ambientInterval);
+            if (_dirty || animate || ambientDue || (_luts != null && _luts.Pending)) {
                 Evaluate();
             }
             if (Application.isPlaying) {
@@ -725,6 +735,7 @@ namespace Acurati.DynamicSky {
         }
 
         void UpdateRenderSettings() {
+            SyncAmbientOwnership();
             if (RenderSettings.skybox != SkyMaterial) {
                 RenderSettings.skybox = SkyMaterial;
             }
@@ -732,15 +743,45 @@ namespace Acurati.DynamicSky {
             if (RenderSettings.sun != main) {
                 RenderSettings.sun = main;
             }
-            if (_driveAmbient && RenderSettings.ambientMode != AmbientMode.Custom) {
+        }
+
+        void SyncAmbientOwnership() {
+            if (!_driveAmbient) {
+                ReleaseAmbient();
+                return;
+            }
+            if (!_ownsAmbient) {
+                _oldAmbientMode = RenderSettings.ambientMode;
+                _oldAmbientProbe = RenderSettings.ambientProbe;
+                _ownsAmbient = true;
+                _probeSignature.x = float.NaN;
+                _hasProbe = false;
+            }
+            if (RenderSettings.ambientMode != AmbientMode.Custom) {
                 RenderSettings.ambientMode = AmbientMode.Custom;
             }
+        }
+
+        void ReleaseAmbient() {
+            if (!_ownsAmbient) return;
+            _ownsAmbient = false;
+            _probeBlending = false;
+            _ambientUpdateDeferred = false;
+            // Let the outstanding readback finish so it cannot overwrite a probe from the next acquisition.
+            _discardPendingProbe = _probePending;
+            RenderSettings.ambientMode = _oldAmbientMode;
+            RenderSettings.ambientProbe = _oldAmbientProbe;
         }
 
         // The sky signature the ambient probe depends on, to its resolution: the probe is drawn again when it changes by
         // more than that and the interval has passed, or every few seconds while clouds drift.
         void UpdateAmbient(float sunSin, float moonSin) {
-            if (!_driveAmbient || _probePending) {
+            _ambientUpdateDeferred = false;
+            if (!_driveAmbient) {
+                return;
+            }
+            if (_probePending) {
+                _ambientUpdateDeferred = true;
                 return;
             }
             var sig = new Vector4(sunSin, Mathf.Max(moonSin, 0f) * _bodies.MoonIllumination, _currentWeather.CloudCoverage * _currentWeather.CloudDensity + _currentWeather.Cirrus * 0.2f, _currentWeather.Haze);
@@ -752,7 +793,11 @@ namespace Acurati.DynamicSky {
                 || Mathf.Abs(sig.z - _probeSignature.z) > 0.03f || Mathf.Abs(sig.w - _probeSignature.w) > 0.1f
                 || Mathf.Abs(sig2.x - _probeSignature2.x) > 0.05f || sig2.z != _probeSignature2.z;
             bool stale = now - _lastProbeTime > 5f && _clouds.Coverage > 0.01f;
-            if (!(changed || stale) || (now - _lastProbeTime < _ambientInterval && !first)) {
+            if (!(changed || stale)) {
+                return;
+            }
+            if (now - _lastProbeTime < _ambientInterval && !first) {
+                _ambientUpdateDeferred = true;
                 return;
             }
             _probeSignature = sig;
@@ -776,7 +821,9 @@ namespace Acurati.DynamicSky {
 
         void OnProbeRead(AsyncGPUReadbackRequest request) {
             _probePending = false;
-            if (request.hasError || this == null || !isActiveAndEnabled) {
+            bool discard = _discardPendingProbe;
+            _discardPendingProbe = false;
+            if (discard || request.hasError || this == null || !isActiveAndEnabled || !_ownsAmbient || !_driveAmbient) {
                 return;
             }
             ApplyProbe(request.GetData<float>(), !Application.isPlaying);
@@ -816,7 +863,7 @@ namespace Acurati.DynamicSky {
             _hasProbe = true;
             _probeShown = probe;
             _ambientUp = SkyAmbient.Evaluate(probe, Vector3.up);
-            if (_driveAmbient) {
+            if (_ownsAmbient && _driveAmbient) {
                 RenderSettings.ambientMode = AmbientMode.Custom;
                 RenderSettings.ambientProbe = probe;
             }
@@ -830,6 +877,7 @@ namespace Acurati.DynamicSky {
             if (_luts == null) {
                 return;
             }
+            SyncAmbientOwnership();
             // Twice: the ground's light is the first probe's.
             for (int pass = 0; pass < 2; pass++) {
                 RenderProbe();

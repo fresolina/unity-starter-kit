@@ -780,8 +780,33 @@ namespace Acurati.DynamicSky.Tests {
 
         [Test]
         public void DisablingTheSkyGivesTheSceneItsSettingsBack() {
+            _sky.UpdateAmbientNow();
             _go.SetActive(false);
             Assert.AreEqual(_oldSkybox, RenderSettings.skybox);
+            Assert.AreEqual(_oldMode, RenderSettings.ambientMode);
+            Assert.AreEqual(_oldProbe, RenderSettings.ambientProbe);
+        }
+
+        [Test]
+        public void AmbientOwnershipRestoresTheProbeFromEachAcquisition() {
+            _sky.DriveAmbient = false;
+            RenderSettings.ambientMode = AmbientMode.Custom;
+            var otherProbe = new SphericalHarmonicsL2();
+            otherProbe.AddAmbientLight(Color.magenta);
+            RenderSettings.ambientProbe = otherProbe;
+
+            _sky.DriveAmbient = true;
+            _sky.Evaluate();
+            _sky.UpdateAmbientNow();
+            Assert.AreNotEqual(otherProbe, RenderSettings.ambientProbe);
+
+            _sky.DriveAmbient = false;
+            Assert.AreEqual(AmbientMode.Custom, RenderSettings.ambientMode);
+            Assert.AreEqual(otherProbe, RenderSettings.ambientProbe);
+
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            _go.SetActive(false);
+            Assert.AreEqual(AmbientMode.Flat, RenderSettings.ambientMode);
         }
     }
 }
