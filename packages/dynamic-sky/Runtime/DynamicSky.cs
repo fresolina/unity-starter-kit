@@ -68,13 +68,13 @@ namespace Acurati.DynamicSky {
         int _dayOfYear = 172;
         [SerializeField, Range(-90f, 90f), Tooltip("Degrees north.")]
         float _latitude = 55f;
-        [SerializeField, Min(0f), Tooltip("Minutes a day lasts while the scene runs; 0 holds the time still. Changing the time of day by hand works either way.")]
+        [SerializeField, Min(0f), Tooltip("Minutes per day at Clock Speed 1. Set to 0 to hold the time of day while clouds and weather can keep moving.")]
         float _dayLengthMinutes;
         [SerializeField, Tooltip("The moon's age in days at the start of the year (0 new, 14.8 full). It ages a day a day.")]
         float _moonAgeAtYearStart = 5f;
         [SerializeField, Min(0f), Tooltip("Seconds on the clock the clouds and the made-up weather run on. It advances in play mode by Clock Speed; set it for a repeatable cloud pattern.")]
         double _clockSeconds;
-        [SerializeField, Min(0f), Tooltip("Clock seconds per second: how fast clouds drift and weather changes.")]
+        [SerializeField, Min(0f), Tooltip("Multiplier for the day cycle, cloud drift and weather changes. Set to 0 to pause all three.")]
         float _clockSpeed = 1f;
         [SerializeField, Tooltip("Let time pass: the clock (clouds, weather) and the time of day advance by themselves. Off, the sky stands still and changes only when set by hand; use it to look at a light's convergence, or in tests.")]
         bool _useTimeOfDay = true;
@@ -216,8 +216,10 @@ namespace Acurati.DynamicSky {
         public float TimeOfDay { get => _timeOfDay; set { _timeOfDay = Mathf.Repeat(value, 24f); _dirty = true; } }
         public int DayOfYear { get => _dayOfYear; set { _dayOfYear = Mathf.Clamp(value, 1, 365); _dirty = true; } }
         public float Latitude { get => _latitude; set { _latitude = value; _dirty = true; } }
+        /// <summary>Minutes per day at clock speed 1. Zero holds the time of day.</summary>
         public float DayLengthMinutes { get => _dayLengthMinutes; set => _dayLengthMinutes = Mathf.Max(0f, value); }
         public double ClockSeconds { get => _clockSeconds; set { _clockSeconds = Math.Max(0.0, value); _dirty = true; } }
+        /// <summary>Multiplier for the day cycle, cloud drift and weather changes.</summary>
         public float ClockSpeed { get => _clockSpeed; set => _clockSpeed = Mathf.Max(0f, value); }
         /// <summary>Whether time passes by itself (the clock and the time of day advance in Update). Off, the sky changes only when set.</summary>
         public bool UseTimeOfDay { get => _useTimeOfDay; set => _useTimeOfDay = value; }
@@ -496,9 +498,10 @@ namespace Acurati.DynamicSky {
 
         /// <summary>Advances the clock and the time of day by real seconds (what Update does in Play mode).</summary>
         public void Advance(float seconds) {
-            _clockSeconds += seconds * _clockSpeed;
-            if (_dayLengthMinutes > 0f) {
-                _timeOfDay += seconds * 24f / (_dayLengthMinutes * 60f);
+            float clockDelta = seconds * _clockSpeed;
+            _clockSeconds += clockDelta;
+            if (_dayLengthMinutes > 0f && clockDelta != 0f) {
+                _timeOfDay += clockDelta * 24f / (_dayLengthMinutes * 60f);
                 while (_timeOfDay >= 24f) {
                     _timeOfDay -= 24f;
                     _dayOfYear = _dayOfYear % 365 + 1;

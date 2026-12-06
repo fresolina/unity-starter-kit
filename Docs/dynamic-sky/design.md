@@ -30,6 +30,9 @@ the ambient probe (`RenderSettings.ambientProbe`) and in ordinary lights.
 
 ### Astronomy (`SkyCalendar`)
 
+Clock Speed scales elapsed time for the solar and lunar calendar, cloud drift and procedural weather. Day Length Minutes
+sets the calendar's cycle duration at speed 1. A zero day length holds the calendar while the weather clock can still advance.
+
 A pure function of day of year, local solar time, latitude and the moon's age at the start of the year. The sun is on the
 ecliptic (its longitude from the day), the moon on an orbit 5.1 degrees inclined to it, one synodic month round,
 so the phase is the moon's elongation from the sun, not a number: a full moon is opposite the sun and rises at sunset,

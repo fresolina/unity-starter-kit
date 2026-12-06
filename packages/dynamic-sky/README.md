@@ -9,7 +9,7 @@ and moon lights, the ambient light and the reflections, in nits. Fragment shader
 
 1. Add the **Dynamic Sky** component (`Rendering/Dynamic Sky`) to a GameObject. It makes the skybox, a Sun and a Moon light
    as children, and sets the ambient light from the sky.
-2. Set **Time Of Day**, **Day Of Year**, **Latitude** and the **Weather**; **Day Length Minutes** above 0 runs the day.
+2. Set **Time Of Day**, **Day Of Year**, **Latitude** and the **Weather**. **Day Length Minutes** sets the cycle duration at **Clock Speed** 1. Set **Clock Speed** to 2 for a day half as long and twice the cloud and weather speed. Set **Day Length Minutes** to 0 to hold the time of day while clouds and weather keep moving.
 3. For a physically scaled scene, turn on **Use Exposure** in the URP global settings and add auto exposure and a tonemapper
    (the Traced Surface GI package's `TracedGiAutoExposure` with AgX): a day is 100,000 lux and a night 0.25.
 

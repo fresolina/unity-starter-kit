@@ -237,8 +237,9 @@ The demo's own `Assets/Playground/Playground.unity` is a copy of PlayerDemo that
   furniture, doors and crates. Mobile quality defaults to cached textures, and Desktop defaults to procedural shading.
   The procedural shaders read traced light directly. Its materials in `Assets/Playground/Materials` are copies of the sample's
   with Traced Surface GI/Lit. Paper, accent and brass objects keep a plain colour.
-- **Sky** (Dynamic Sky) instead of the directional light: midsummer at 55 degrees north, starting at 13:00, a day lasting
-  10 minutes.
+- **Sky** (Dynamic Sky) instead of the directional light. Clock Speed scales the day cycle, cloud drift and weather together.
+  The day length is specified at Clock Speed 1. Midsummer at 55 degrees north, starting at 13:00, a day lasting
+  10 minutes. Cloud drift uses a wind speed of 160 km/h so that clouds can cross the upper sky faster than the accelerated sun.
 - **Light** (Traced Surface GI): one volume covers the yard, both house rooms and the cellar. Geometry separates the three rooms within the volume,
   and light can travel through the window and doorways. The Mixed point lights have baked GI and the sun updates at runtime.
   Auto exposure (adaptation 0.6, EV up to 17) and AgX tonemapping (contrast 0.9) come from `Assets/Settings/Global Post-processing.asset`.
