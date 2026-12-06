@@ -2462,7 +2462,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
   m_UsePipelineSettings: 1
   m_AdditionalLightsShadowResolutionTier: 2
@@ -3682,8 +3682,8 @@ Light:
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 1
-  m_Color: {r: 1, g: 0.93087983, b: 0.82444364, a: 1}
-  m_Intensity: 0.0000013068045
+  m_Color: {r: 1, g: 0.83167934, b: 0.60921097, a: 1}
+  m_Intensity: 0.008565454
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -3745,7 +3745,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 766429063}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.43230435, y: -0.19196317, z: 0.0947389, w: 0.8759496}
+  m_LocalRotation: {x: 0.0780259, y: -0.697964, z: 0.07695269, w: 0.70769805}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -3976,7 +3976,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6bf9717c6eae85d469305fe76f84503a, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.LocalizationSource
   _settings: {fileID: 11400000, guid: 11ce048d5e0777f439fbc591abaa543b, type: 2}
 --- !u!4 &788214503
@@ -5121,10 +5121,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Acurati.DynamicSky::Acurati.DynamicSky.DynamicSky
   _seed: 1234
   _timeOfDay: 13
-  _dayOfYear: 174
+  _dayOfYear: 150
   _latitude: 55
-  _dayLengthMinutes: 10
-  _moonAgeAtYearStart: 5
+  _dayLengthMinutes: 20
+  _moonAgeAtYearStart: 4.724
   _clockSeconds: 0
   _clockSpeed: 1
   _useTimeOfDay: 1
@@ -5204,7 +5204,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e98190b79e141c3b62095075f755c06, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Acurati.Demo::Acurati.Demo.PlaygroundPerformance
 --- !u!1 &1264126162
 GameObject:
@@ -5910,8 +5910,8 @@ Light:
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 1
-  m_Color: {r: 1, g: 0.9586614, b: 0.8956792, a: 1}
-  m_Intensity: 35312.77
+  m_Color: {r: 1, g: 0.9579491, b: 0.8939374, a: 1}
+  m_Intensity: 35264.004
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -5973,7 +5973,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1486389589}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.46160287, y: 0.19429994, z: -0.1043836, w: 0.85922897}
+  m_LocalRotation: {x: 0.45113707, y: 0.19021064, z: -0.09905417, w: 0.8663046}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -8646,7 +8646,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
   m_UsePipelineSettings: 1
   m_AdditionalLightsShadowResolutionTier: 2
