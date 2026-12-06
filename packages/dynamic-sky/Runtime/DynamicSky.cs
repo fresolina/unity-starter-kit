@@ -811,9 +811,11 @@ namespace Acurati.DynamicSky {
 
         void RenderProbe() {
             _probeCommands.Clear();
+            _probeCommands.BeginSample(_probeCommands.name);
             _probeCommands.SetGlobalVector(Ids.PassSize, new Vector4(SkyAmbient.Resolution, SkyAmbient.Resolution, 0f, 0f));
             _probeCommands.SetRenderTarget(_probeTexture);
             _probeCommands.DrawProcedural(Matrix4x4.identity, _probeMaterial, 0, MeshTopology.Triangles, 3);
+            _probeCommands.EndSample(_probeCommands.name);
             Graphics.ExecuteCommandBuffer(_probeCommands);
         }
 

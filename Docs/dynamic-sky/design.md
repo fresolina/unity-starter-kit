@@ -267,6 +267,46 @@ mips.
 `scripts/SkyCost.cs` draws the skybox over a whole 1920 x 1080 half-float target and times it to a readback (how to run
 it: its header), and `scripts/quest-sky-bench.ps1` measures on a headset. Not measured on the web.
 
+The Unity Profiler separates the sky's offscreen work into `Dynamic Sky Transmittance`,
+`Dynamic Sky Multi Scatter`, `Dynamic Sky Sun View`, `Dynamic Sky Moon View`,
+`Dynamic Sky Air Map`, `Dynamic Sky Ambient`, `Dynamic Sky Cache` and `Dynamic Sky Reflection`.
+The visible skybox is part of the renderer's skybox pass. For the complete Playground frame on
+Quest, start a development build with `-demoScene Playground -playgroundBench`. It holds the
+stereo camera at the spawn and tilts it up for a second view, runs the cases in forward and
+reverse order, and logs `[PlaygroundBench]` windows for the headset's VrApi timings.
+
+2026-12-06, Playground on Quest 3, Vulkan, Mobile at 72 Hz, with surface texture caching on.
+The table gives the range of the two six-second Unity XR app GPU medians, in ms. The GPU clock
+varied between 492 and 640 MHz over the run.
+
+| Sky | Dynamic reflections | Spawn | Looking up from spawn |
+|---|---|---:|---:|
+| Full | On | 9.85–10.07 | 10.01–10.14 |
+| Cached | On | 10.09 | 10.06–10.56 |
+| Super Cheap | On | 9.89–10.45 | 9.98–10.10 |
+| Full | Off | 10.07–10.10 | 9.69–10.17 |
+| Cached | Off | 10.08 | 9.64–10.00 |
+| Super Cheap | Off | 9.70–9.81 | 9.54–9.93 |
+
+All six held a 13.89 ms 95th-percentile frame interval in both views. Super Cheap with
+reflections off had the lowest median, while changing the sky alone yielded little in this
+scene. Full with reflections on keeps both cloud layers, stars and sky cubemap updates
+with similar frame pacing. These are whole-application times, including scene rendering.
+
+The follow-up `-demoScene Playground -playgroundScaleBench` kept cached surface textures,
+Full sky and reflections while varying the eye resolution. It used the same two views,
+timing windows and reverse-order repeat.
+
+| Resolution scale | Per eye | Spawn GPU (ms) | Looking up GPU (ms) |
+|---|---:|---:|---:|
+| 100% | 1680 × 1760 | 9.47–10.32 | 10.01–10.35 |
+| 95% | 1596 × 1672 | 9.79–10.27 | 9.87–10.13 |
+| 90% | 1512 × 1584 | 9.49–9.88 | 9.90–10.21 |
+| 85% | 1428 × 1496 | 9.73–10.00 | 9.80–9.99 |
+
+The frame interval's 95th percentile was 13.89 ms at every scale. The median gains overlap
+the variation between rounds, so the Mobile default keeps 100% resolution.
+
 2026-12-02, GeForce GTX 1080, Direct3D 12, best of 9 rounds, two runs agreeing within 0.01 ms (the first row of a pair is
 what the second is to be read against):
 
