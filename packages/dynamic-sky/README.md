@@ -7,7 +7,8 @@ and moon lights, the ambient light and the reflections, in nits. Fragment shader
 
 ## Use
 
-1. Drag **Dynamic Sky** from the package's **Prefabs** folder into the scene. The prefab includes the Dynamic Sky component
+1. Import the **Sky** sample in Package Manager and drag **Dynamic Sky** from the sample's **Prefabs** folder into the scene.
+   The prefab includes the Dynamic Sky component
    and its Sun and Moon lights. To set up an existing GameObject, add the **Dynamic Sky** component (`Rendering/Dynamic Sky`).
 2. Set **Time Of Day**, **Day Of Year**, **Latitude** and the **Weather**. **Day Length Minutes** sets the cycle duration at **Clock Speed** 1. Set **Clock Speed** to 2 for a day half as long and twice the cloud and weather speed. Set **Day Length Minutes** to 0 to hold the time of day while clouds and weather keep moving.
 3. For a physically scaled scene, turn on **Use Exposure** in the URP global settings and add auto exposure and a tonemapper

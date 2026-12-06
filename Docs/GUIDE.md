@@ -192,7 +192,7 @@ controls updates to the sky reflection cubemap. Settings apply during play and a
 **Reset** on the Graphics tab to restore all graphics defaults. The scene's **Dynamic Sky** object
 holds the **Playground Performance** component that registers these controls.
 
-Playground uses the **Dynamic Sky** prefab from the Dynamic Sky package. Set its date, weather and speed on the scene
+Playground uses the **Dynamic Sky** prefab from the package's **Sky** sample. Set its date, weather and speed on the scene
 instance to give each scene its own sky. **Day Length Minutes** sets the duration of a day at **Clock Speed** 1.
 Increase **Clock Speed** to speed up the day cycle, clouds and weather together. Set it to 0 to pause all three.
 Turn off **Drive Ambient** to restore the scene's previous ambient lighting.

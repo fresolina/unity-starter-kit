@@ -30,7 +30,7 @@ the ambient probe (`RenderSettings.ambientProbe`) and in ordinary lights.
 
 ### Astronomy (`SkyCalendar`)
 
-The Sky sample and Playground instantiate the package's **Dynamic Sky** prefab with their own time and weather settings.
+The Sky sample and Playground instantiate the **Dynamic Sky** prefab from the Sky sample with their own time and weather settings.
 The prefab includes the Sun and Moon lights. Each scene adds its own exposure or graphics controls to the instance.
 
 Clock Speed scales elapsed time for the solar and lunar calendar, cloud drift and procedural weather. Day Length Minutes
