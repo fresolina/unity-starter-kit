@@ -2,7 +2,6 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -22,31 +21,6 @@ namespace Acurati.Demo.Editor {
         [MenuItem("Demo/Write Build Scene List")]
         static void WriteBuildScenes() => EditorBuildSettings.scenes = Load().Scenes.Select(s => s.Scene)
             .Prepend("Assets/Scenes/Bootstrap.unity").Select(path => new EditorBuildSettingsScene(path, true)).ToArray();
-    }
-
-    /// <summary>
-    /// Opening one of the demo's scenes in the Editor switches to the quality level it is lit for, so the Scene and Game
-    /// views show it as the player does, without changing a pipeline asset's default renderer.
-    /// </summary>
-    [InitializeOnLoad]
-    static class DemoSceneQuality {
-        static DemoSceneQuality() {
-            EditorSceneManager.activeSceneChangedInEditMode += (_, scene) => Apply(scene.path);
-            EditorApplication.delayCall += () => Apply(SceneManager.GetActiveScene().path);
-            // The current level is saved in QualitySettings.asset: leave it as it is committed.
-            EditorApplication.quitting += () => {
-                QualitySettings.SetQualityLevel(DemoQuality.LevelFor(gi: false, QualitySettings.GetQualityLevel()), applyExpensiveChanges: false);
-                AssetDatabase.SaveAssets();
-            };
-        }
-
-        static void Apply(string scenePath) {
-            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
-            DemoScene demo = DemoCatalogAsset.Find(scenePath);
-            if (demo == null) return;
-            int level = DemoQuality.LevelFor(demo.GiQuality, QualitySettings.GetQualityLevel());
-            if (level != QualitySettings.GetQualityLevel()) QualitySettings.SetQualityLevel(level, applyExpensiveChanges: true);
-        }
     }
 
     /// <summary>

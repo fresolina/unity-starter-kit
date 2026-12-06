@@ -2351,7 +2351,7 @@ GameObject:
   - component: {fileID: 647380017}
   - component: {fileID: 647380016}
   m_Layer: 0
-  m_Name: Tonemapping Volume
+  m_Name: Global Post-processing Volume
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

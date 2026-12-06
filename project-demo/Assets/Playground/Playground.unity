@@ -895,8 +895,13 @@ MonoBehaviour:
   - {fileID: 1978737102}
   - {fileID: 1212209163}
   - {fileID: 597151726}
-  _bake: {fileID: 0}
-  _bakedLights: []
+  _bake: {fileID: 4900000, guid: 0f0d013ec8b94894aa1b83a66e415dbf, type: 3}
+  _bakedLights:
+  - {fileID: 447671831}
+  - {fileID: 9178633648274601202}
+  - {fileID: 3517940663267139757}
+  - {fileID: 415254334}
+  - {fileID: 523615706}
   _ambientOcclusion: 1
   _occlusionStrength: 2
   _occlusionOnDirect: 0.5
@@ -946,6 +951,7 @@ MonoBehaviour:
     m_RotationOrder: 4
   _flickerMaps: 1
   _raysPerTexel: 4096
+  _probesPerFrame: 1024
   _bakeRaysPerTexel: 16384
   _waitForParents: 0
   _deferSunMoves: 1
@@ -1774,7 +1780,7 @@ Light:
     serializedVersion: 2
     m_Bits: 4294967295
   m_RenderingLayerMask: 1
-  m_Lightmapping: 4
+  m_Lightmapping: 1
   m_LightShadowCasterMode: 0
   m_AreaSize: {x: 1, y: 1}
   m_BounceIntensity: 1
@@ -1878,6 +1884,10 @@ PrefabInstance:
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
       objectReference: {fileID: 2100000, guid: 70bc7abe3861ec34a97b1bb1cb600996, type: 2}
+    - target: {fileID: 6586412758452495110, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
+      propertyPath: m_Lightmapping
+      value: 1
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -1891,6 +1901,11 @@ Transform:
 --- !u!1 &447671830 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 4611686018427387904, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
+  m_PrefabInstance: {fileID: 447671828}
+  m_PrefabAsset: {fileID: 0}
+--- !u!108 &447671831 stripped
+Light:
+  m_CorrespondingSourceObject: {fileID: 6586412758452495110, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
   m_PrefabInstance: {fileID: 447671828}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &502281316
@@ -2123,7 +2138,7 @@ Light:
     serializedVersion: 2
     m_Bits: 4294967295
   m_RenderingLayerMask: 1
-  m_Lightmapping: 4
+  m_Lightmapping: 1
   m_LightShadowCasterMode: 0
   m_AreaSize: {x: 1, y: 1}
   m_BounceIntensity: 1
@@ -6515,7 +6530,7 @@ GameObject:
   - component: {fileID: 1879091321}
   - component: {fileID: 1879091320}
   m_Layer: 0
-  m_Name: Tonemapping Volume
+  m_Name: Global Post-processing Volume
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -7243,6 +7258,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1734344963}
     m_Modifications:
+    - target: {fileID: 1269964586806750752, guid: ae55904345004e54597a4b67fa0391c5, type: 3}
+      propertyPath: m_Lightmapping
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 1356779750194175912, guid: ae55904345004e54597a4b67fa0391c5, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
@@ -7304,6 +7323,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: ae55904345004e54597a4b67fa0391c5, type: 3}
+--- !u!108 &3517940663267139757 stripped
+Light:
+  m_CorrespondingSourceObject: {fileID: 1269964586806750752, guid: ae55904345004e54597a4b67fa0391c5, type: 3}
+  m_PrefabInstance: {fileID: 3517940663267139756}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &5029656321633252868
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -7486,6 +7510,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5045863359542858172, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
+      propertyPath: m_Lightmapping
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 6728697234795229881, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
@@ -7499,6 +7527,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
+--- !u!108 &9178633648274601202 stripped
+Light:
+  m_CorrespondingSourceObject: {fileID: 5045863359542858172, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
+  m_PrefabInstance: {fileID: 9178633648274601201}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

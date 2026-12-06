@@ -35,18 +35,12 @@ namespace Acurati.Demo {
                 Tooltip = SettingTooltip(),
             });
             _setting.Changed += OnPicked;
-            // Only the levels made for the scene being shown.
-            StarterKitSettings.Quality.OptionAvailable = i => {
-                string[] names = QualitySettings.names;
-                return DemoQuality.IsGi(names[i]) == DemoQuality.IsGi(names[QualitySettings.GetQualityLevel()]);
-            };
         }
 
         void OnDestroy() {
             if (_setting == null) return;
             _setting.Changed -= OnPicked;
             SettingsRegistry.Unregister(_setting);
-            StarterKitSettings.Quality.OptionAvailable = null;
         }
 
         // The menu leaves out what the device cannot run, so this is where the reason is told.
@@ -57,6 +51,7 @@ namespace Acurati.Demo {
 
         IEnumerator Start() {
             StarterKitSettings.Initialize();
+            UseMobileQualityInPhoneBrowsers();
             // In the Editor a scene may already be open next to this one: play that.
             for (int i = 0; i < SceneManager.sceneCount; i++) {
                 Scene open = SceneManager.GetSceneAt(i);
@@ -85,6 +80,15 @@ namespace Acurati.Demo {
                 SetWithoutLoading(Array.FindIndex(Scenes, s => s.Unavailable() == null));
             }
             yield return Show(_setting.Index);
+        }
+
+        // Unity has one default quality level for the whole web platform, the desktop one. A level the player picked is kept.
+        static void UseMobileQualityInPhoneBrowsers() {
+            if (Application.platform != RuntimePlatform.WebGLPlayer || !Application.isMobilePlatform) return;
+            if (SettingsRegistry.Store.GetInt(StarterKitSettings.Quality.Key, -1) >= 0) return;
+            int level = Array.IndexOf(QualitySettings.names, "Mobile");
+            if (level < 0) Debug.LogError("[Demo] There is no 'Mobile' quality level in this build.");
+            else StarterKitSettings.Quality.Index = level;
         }
 
         void SetWithoutLoading(int index) {
@@ -131,7 +135,6 @@ namespace Acurati.Demo {
         }
 
         void Prepare(DemoScene demo) {
-            StarterKitSettings.Quality.Index = DemoQuality.LevelFor(demo.GiQuality, StarterKitSettings.Quality.Index);
             switch (demo.Player) {
                 case DemoPlayer.StarterKit:
                     AddPlayer(demo);
@@ -170,7 +173,9 @@ namespace Acurati.Demo {
                 camera.allowHDR = view.allowHDR;
                 camera.allowMSAA = view.allowMSAA;
                 UniversalAdditionalCameraData data = camera.GetUniversalAdditionalCameraData();
-                data.renderPostProcessing = viewData.renderPostProcessing;
+                // On whatever the scene's camera says: the mobile renderer is tile-only and puts the frame on screen in its
+                // on-tile post-processing pass. A camera without post-processing makes URP add a blit it does not allow.
+                data.renderPostProcessing = true;
                 data.volumeLayerMask = viewData.volumeLayerMask;
             }
             // Only the camera: what else sits on it, such as an auto exposure, belongs to the scene.
