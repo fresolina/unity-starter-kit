@@ -288,14 +288,9 @@ float3 DSkyGround(float3 dir, float3 colour, float3 air) {
     return colour;
 }
 
-#ifdef DSKY_CACHED
-#include "SkyCacheSample.hlsl"
-#endif
-
 // The sky towards a direction, in nits, un-exposed, without the stars and the discs.
 float3 DSkyRadiance(float3 dir, DSkyFrame frame) {
     dir = normalize(dir);
-#ifndef DSKY_CACHED
     // The clouds' derivatives and noise first, as their mips need: below, pixels go different ways.
     DSkyCloudPlane plane = (DSkyCloudPlane)0;
     DSkyCloudNoise noise = (DSkyCloudNoise)0;
@@ -303,16 +298,9 @@ float3 DSkyRadiance(float3 dir, DSkyFrame frame) {
         plane = DSkyCloudPlaneAt(dir);
         noise = DSkyCloudNoiseAt(frame, plane.q);
     }
-#endif
     // Far enough below the horizon nothing but the ground's colour shows.
     float3 colour = _DSky_Ground.rgb;
     [branch] if (dir.y > -DSKY_GROUND_FADE) {
-#ifdef DSKY_CACHED
-        // The air and the clouds from the cache.
-        float4 cumulus, back;
-        DSkyCacheSample(dir, cumulus, back);
-        colour = DSkyGround(dir, back.rgb * cumulus.a + cumulus.rgb, back.rgb);
-#else
         float3 air = DSkyAir(dir);
         float3 sky = air;
         [branch] if (DSKY_HAS_CLOUDS) {
@@ -322,7 +310,6 @@ float3 DSkyRadiance(float3 dir, DSkyFrame frame) {
             sky = sky * cumulus.a + cumulus.rgb;
         }
         colour = DSkyGround(dir, sky, air);
-#endif
     }
     return colour;
 }

@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Acurati.DynamicSky {
     /// <summary>
-    /// The shader values the sky's air and clouds are drawn from, as they were at one moment. A cache that is drawn over
+    /// The shader values the sky's air and clouds are drawn from, as they were at one moment. A cubemap that is drawn over
     /// several frames draws all of itself from one, so that its parts agree.
     /// </summary>
     struct SkySnapshot {
@@ -65,7 +65,7 @@ namespace Acurati.DynamicSky {
 
         /// <summary>
         /// Whether the sky has changed so far from this that showing it any longer would be wrong: the time or the weather
-        /// set by hand, another seed, or clouds that have moved farther than taking their movement out can follow. Passing
+        /// set by hand, another seed, or clouds that have moved far enough to require a new reflection. Passing
         /// time stays far below it.
         /// </summary>
         public bool JumpedTo(in SkySnapshot now) {
@@ -95,10 +95,10 @@ namespace Acurati.DynamicSky {
         static bool Far(float a, float b, float by) => Mathf.Abs(a - b) > by;
 
         /// <summary>
-        /// How the clouds have moved from this to now, as the shift of a direction per unit of its height (SkyCacheSample.hlsl):
+        /// How the clouds have moved from this to now, measured as the shift of a direction per unit of its height:
         /// xy the cumulus layer, zw the cirrus layer.
         /// </summary>
-        public Vector4 ShiftTo(in SkySnapshot now) {
+        Vector4 ShiftTo(in SkySnapshot now) {
             // The layer's drift is in noise tiles, wrapped at 1024.
             Vector2 low = Wrapped(now._wind.x - _wind.x, now._wind.y - _wind.y) / (now._cloud0.x * now._cloud0.w);
             Vector2 high = Wrapped(now._wind.z - _wind.z, now._wind.w - _wind.w) / (now._cloud1.x * now._cloud1.w);
@@ -109,7 +109,5 @@ namespace Acurati.DynamicSky {
 
         static Vector2 Wrapped(float x, float y) => new Vector2(x - 1024f * Mathf.Round(x / 1024f), y - 1024f * Mathf.Round(y / 1024f));
 
-        /// <summary>What light is multiplied by to be stored in half floats: a day's clouds overflow them, a night's fall below them.</summary>
-        public float StorageScale => _sun.y > 0f ? 1f / 16f : _sun.y > -0.12f ? 1f : 64f;
     }
 }

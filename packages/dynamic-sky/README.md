@@ -23,14 +23,10 @@ One sky per scene: it sets global shader values.
 **Cloud Layers** picks both layers (the default), only the low cumulus or only the high cirrus. One layer is somewhat
 cheaper than two; weather with no cloud coverage at all is much cheaper still.
 
-## Reflections and the sky cache
+## Reflections
 
 **Drive Reflections** (on) sets the environment reflections from the sky: a small cubemap drawn and blurred a step a
 frame while the sky changes. A scene with a custom reflection cubemap of its own keeps it.
-
-**Use Sky Cache** (off) shows the air and the clouds from a cache drawn a tile a frame, which makes the skybox several
-times cheaper per pixel by day, for 32 MB (at 1024) and softer clouds, stepped near the horizon. The stars, the sun and
-moon discs and the ground stay live.
 
 ## HDR and exposure
 

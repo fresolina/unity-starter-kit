@@ -119,13 +119,7 @@ public static class SkyCost {
         sky.UpdateAmbientNow();
     }
 
-    static void Cached(DynamicSky sky) {
-        sky.UseSkyCache = true;
-        sky.UpdateCachesNow();
-    }
-
     static void Day(DynamicSky sky, SkyWeather weather) {
-        sky.UseSkyCache = false;
         sky.Quality = SkyQuality.Full;
         sky.CloudLayers = SkyCloudLayers.Both;
         sky.DayOfYear = 172;
@@ -138,7 +132,6 @@ public static class SkyCost {
     }
 
     static void Night(DynamicSky sky, SkyWeather weather) {
-        sky.UseSkyCache = false;
         sky.Quality = SkyQuality.Full;
         sky.DayOfYear = 300;
         sky.TimeOfDay = 0f;
@@ -228,9 +221,6 @@ public static class SkyCost {
         Add("night: moon air + stars", s, () => Night(sky, Cloudless()));
         Add("night: partly cloudy", s, () => Night(sky, SkyWeather.PartlyCloudy));
 
-        Add("day: partly cloudy, from the sky cache", s, () => { Day(sky, SkyWeather.PartlyCloudy); Cached(sky); });
-        Add("day: overcast, from the sky cache", s, () => { Day(sky, SkyWeather.Overcast); Cached(sky); });
-        Add("night: partly cloudy, from the sky cache", s, () => { Night(sky, SkyWeather.PartlyCloudy); Cached(sky); });
 
         sky.Quality = SkyQuality.SuperCheap;
         Material cheap = sky.SkyMaterial;
@@ -392,19 +382,16 @@ public static class SkyCost {
             rgba[i] = 1000f;
         }
         report.AppendLine(Time("ambient probe projection (CPU)", null, () => SkyAmbient.Project(rgba)));
-        // The caches: all of one drawn at once, and a frame's share of it.
+        // The reflection cubemap drawn at once, and one frame's share of it.
         sky.DriveReflections = true;
-        sky.UseSkyCache = true;
         sky.Evaluate();
-        object cache = typeof(DynamicSky).GetField("_cache", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(sky);
-        object reflection = typeof(DynamicSky).GetField("_reflection", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(sky);
-        MethodInfo step = typeof(DynamicSky).GetMethod("StepCaches", BindingFlags.NonPublic | BindingFlags.Instance);
+        MethodInfo step = typeof(DynamicSky).GetMethod("StepReflection", BindingFlags.NonPublic | BindingFlags.Instance);
         PropertyInfo byHand = typeof(DynamicSky).GetProperty("CachesByHand", BindingFlags.NonPublic | BindingFlags.Instance);
         byHand.SetValue(sky, true);
-        sky.SkyCacheInterval = 0f;
+        typeof(DynamicSky).GetField("_reflectionInterval", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(sky, 0f);
         double clock = sky.ClockSeconds;
-        report.AppendLine(Time("sky cache and reflections, both drawn whole", () => { clock += 0.02; sky.ClockSeconds = clock; sky.Evaluate(); }, () => sky.UpdateCachesNow()));
-        report.AppendLine(Time("one frame's step of both while the clouds drift", () => { clock += 0.02; sky.ClockSeconds = clock; sky.Evaluate(); }, () => step.Invoke(sky, null)));
+        report.AppendLine(Time("reflection cubemap drawn whole", () => { clock += 0.02; sky.ClockSeconds = clock; sky.Evaluate(); }, () => sky.UpdateCachesNow()));
+        report.AppendLine(Time("one frame's reflection step while the clouds drift", () => { clock += 0.02; sky.ClockSeconds = clock; sky.Evaluate(); }, () => step.Invoke(sky, null)));
         return report.ToString();
     }
 }

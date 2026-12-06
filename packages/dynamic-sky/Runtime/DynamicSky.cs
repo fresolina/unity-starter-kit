@@ -19,7 +19,7 @@ namespace Acurati.DynamicSky {
         Full,
         /// <summary>
         /// For when the sky must cost next to nothing, as on a headset: the air, the sun and moon, one cumulus layer
-        /// without its own shadow, and the ground. No cirrus and no stars. The sky cache is not used.
+        /// without its own shadow, and the ground. No cirrus and no stars.
         /// </summary>
         SuperCheap,
     }
@@ -145,19 +145,6 @@ namespace Acurati.DynamicSky {
         [SerializeField, Range(32, 512), Tooltip("The side of a face of the reflection cubemap, rounded to a power of two.")]
         int _reflectionResolution = 128;
 
-        [Header("Sky cache")]
-        [SerializeField, Tooltip("Show the air and the clouds from a cache that is drawn a tile a frame, instead of computing them in every " +
-            "pixel of the skybox: cheaper per pixel, a little softer. The stars, the discs and the ground stay live.")]
-        bool _useSkyCache;
-        [SerializeField, Range(256, 2048), Tooltip("The side of the cache's two maps of the upper hemisphere, rounded to a power of two. " +
-            "They take 32 bytes a texel of it squared: 32 MB at 1024.")]
-        int _skyCacheResolution = 1024;
-        [SerializeField, Range(1, 8), Tooltip("The cache is drawn in this many tiles a side, one tile a frame: 4 draws it over 16 frames.")]
-        int _skyCacheTiles = 4;
-        [SerializeField, Min(0f), Tooltip("Seconds between the starts of two drawings of the cache while the sky changes. In between, " +
-            "the clouds' movement is followed exactly; their light and the air's are up to this old.")]
-        float _skyCacheInterval = 1f;
-
         [Header("Quality and cost")]
         [SerializeField, Tooltip("Full, or Super Cheap for headsets and weak GPUs: no cirrus, no stars, and cumulus without their own " +
             "shadow, from a much smaller shader. The ambient light and the reflections stay as full.")]
@@ -174,9 +161,8 @@ namespace Acurati.DynamicSky {
 
         SkyLuts _luts;
         SkyNoise _noise;
-        SkyCache _cache;
         SkyReflection _reflection;
-        Material _cacheMaterial;
+        Material _reflectionMaterial;
         Material _skyMaterial;
         Material _cheapMaterial;
         Material _probeMaterial;
@@ -243,13 +229,6 @@ namespace Acurati.DynamicSky {
                 }
             }
         }
-        /// <summary>Whether the skybox shows the air and the clouds from the sky cache.</summary>
-        public bool UseSkyCache { get => _useSkyCache; set { _useSkyCache = value; _dirty = true; } }
-        public int SkyCacheResolution { get => _skyCacheResolution; set { _skyCacheResolution = Mathf.Clamp(value, 256, 2048); _dirty = true; } }
-        public int SkyCacheTiles { get => _skyCacheTiles; set { _skyCacheTiles = Mathf.Clamp(value, 1, 8); _dirty = true; } }
-        public float SkyCacheInterval { get => _skyCacheInterval; set => _skyCacheInterval = Mathf.Max(0f, value); }
-        /// <summary>How often the sky cache has been drawn whole.</summary>
-        public int SkyCacheBuilds => _cache?.Builds ?? 0;
         /// <summary>How often the reflections have been drawn whole.</summary>
         public int ReflectionBuilds => _reflection?.Builds ?? 0;
         /// <summary>The reflection cubemap, or null when the sky does not drive the reflections.</summary>
@@ -316,7 +295,7 @@ namespace Acurati.DynamicSky {
             _discMaterial = new Material(LoadShader("DynamicSkyDiscs")) { name = "Dynamic Sky Discs", hideFlags = HideFlags.HideAndDontSave };
             _discs = new SkyDiscQuads(_discMaterial);
             RenderPipelineManager.beginCameraRendering += DrawBodies;
-            _cacheMaterial = new Material(LoadShader("DynamicSkyCache")) { hideFlags = HideFlags.HideAndDontSave };
+            _reflectionMaterial = new Material(LoadShader("DynamicSkyReflection")) { hideFlags = HideFlags.HideAndDontSave };
             // Full floats, as it is read back: a web player (6000.7.0b11, WebGPU) turned some texels of a half-float probe into
             // NaN and huge values while converting them for the readback, which the ground's feedback then spread.
             _probeTexture = new RenderTexture(SkyAmbient.Resolution, SkyAmbient.Resolution, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear) {
@@ -352,9 +331,8 @@ namespace Acurati.DynamicSky {
                 _restoreValid = false;
             }
             ReleaseReflection();
-            ReleaseSkyCache();
-            DestroyUnityObject(_cacheMaterial);
-            _cacheMaterial = null;
+            DestroyUnityObject(_reflectionMaterial);
+            _reflectionMaterial = null;
             _luts?.Dispose();
             _luts = null;
             DestroyUnityObject(_skyMaterial);
@@ -398,62 +376,37 @@ namespace Acurati.DynamicSky {
                     SetStarValues();
                 }
                 BlendProbe();
-                StepCaches();
+                StepReflection();
             }
         }
 
         /// <summary>
-        /// Leaves the caches to StepCaches, and a step of the haze to the evaluations, outside play mode too, as in play
-        /// mode: for tests of what a frame does.
+        /// Lets tests step reflections and gradual haze updates in Edit mode as they would in Play mode.
         /// </summary>
         internal bool CachesByHand { get; set; }
 
-        // One frame's share of drawing the caches.
-        internal void StepCaches() {
-            if (_luts == null || (_cache == null && _reflection == null)) {
+        // One frame's share of drawing the reflection cubemap.
+        internal void StepReflection() {
+            if (_luts == null || _reflection == null) {
                 return;
             }
-            SkySnapshot now = Snapshot();
-            if (_cache != null) {
-                _cache.Step(now, _skyCacheInterval);
-                _cache.Publish(now);
-            }
-            if (_reflection != null) {
-                _reflection.Step(now, _reflectionInterval);
-                InstallReflection();
-            }
+            _reflection.Step(Snapshot(), _reflectionInterval);
+            InstallReflection();
         }
 
         SkySnapshot Snapshot() => SkySnapshot.Capture(_seed, _luts.AtmosphereBuilds);
 
-        // Brings the caches up to date with an evaluated sky: drawn whole if exact is asked for or the sky has jumped,
-        // otherwise left to StepCaches.
-        void SyncCaches(bool exact) {
-            // The cheap sky has no use for the visible sky's cache.
-            bool cached = _useSkyCache && _quality == SkyQuality.Full;
-            if (!cached) {
-                ReleaseSkyCache();
-            }
+        // Updates the reflection cubemap in full for exact requests or jumps in the sky,
+        // otherwise left to StepReflection.
+        void SyncReflection(bool exact) {
             if (!_driveReflections) {
                 ReleaseReflection();
-            }
-            if (!cached && !_driveReflections) {
                 return;
             }
-            SkySnapshot now = Snapshot();
-            if (cached) {
-                _cache ??= new SkyCache(_cacheMaterial);
-                _cache.Configure(Mathf.ClosestPowerOfTwo(_skyCacheResolution), _skyCacheTiles);
-                _cache.Sync(now, exact);
-                _cache.Publish(now);
-                _skyMaterial.EnableKeyword("DSKY_CACHED");
-            }
-            if (_driveReflections) {
-                _reflection ??= new SkyReflection(_cacheMaterial);
-                _reflection.Configure(Mathf.ClosestPowerOfTwo(_reflectionResolution));
-                _reflection.Sync(now, exact);
-                InstallReflection();
-            }
+            _reflection ??= new SkyReflection(_reflectionMaterial);
+            _reflection.Configure(Mathf.ClosestPowerOfTwo(_reflectionResolution));
+            _reflection.Sync(Snapshot(), exact);
+            InstallReflection();
         }
 
         // Makes the reflection cubemap the scene's, unless the scene has a custom cubemap of its own.
@@ -482,19 +435,11 @@ namespace Acurati.DynamicSky {
             _reflection = null;
         }
 
-        void ReleaseSkyCache() {
-            if (_skyMaterial != null) {
-                _skyMaterial.DisableKeyword("DSKY_CACHED");
-            }
-            _cache?.Dispose();
-            _cache = null;
-        }
-
         /// <summary>
-        /// Draws the sky cache and the reflections whole, now: for tests and tools. In play mode they are otherwise drawn a
-        /// step a frame; outside it, <see cref="Evaluate"/> draws them whole.
+        /// Draws the reflection cubemap immediately for tests and tools. In play mode it is normally drawn a step per
+        /// frame. In Edit mode, <see cref="Evaluate"/> draws it whole.
         /// </summary>
-        public void UpdateCachesNow() => SyncCaches(true);
+        public void UpdateCachesNow() => SyncReflection(true);
 
         /// <summary>Advances the clock and the time of day by real seconds (what Update does in Play mode).</summary>
         public void Advance(float seconds) {
@@ -623,7 +568,7 @@ namespace Acurati.DynamicSky {
                 SunLit = sunTile, MoonLit = moonTile, SunLux = _sunIlluminance, MoonLux = moonLux,
             }, sunStep);
             UpdateRenderSettings();
-            SyncCaches(!Application.isPlaying && !CachesByHand);
+            SyncReflection(!Application.isPlaying && !CachesByHand);
             UpdateAmbient(sunSin, moonSin);
         }
 

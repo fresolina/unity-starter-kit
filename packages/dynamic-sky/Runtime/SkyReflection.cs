@@ -10,7 +10,7 @@ namespace Acurati.DynamicSky {
     /// of the filtered cubemap, a face a frame while its faces are large.
     /// </summary>
     sealed class SkyReflection : SlicedSky {
-        static readonly int s_target = Shader.PropertyToID("_DSky_CacheTarget");
+        static readonly int s_target = Shader.PropertyToID("_DSky_ReflectionTarget");
         static readonly int s_face = Shader.PropertyToID("_DSky_Face");
         static readonly int s_source = Shader.PropertyToID("_DSky_Source");
         static readonly int s_roughness = Shader.PropertyToID("_DSky_Roughness");
@@ -69,9 +69,9 @@ namespace Acurati.DynamicSky {
             return texture;
         }
 
-        protected override void Record(CommandBuffer commands, int index, int step, in SkySnapshot snapshot) {
+        protected override void Record(CommandBuffer commands, int index, int step) {
             if (step < 6) {
-                DrawFace(commands, _sourceCube, 0, step, 1);
+                DrawFace(commands, _sourceCube, 0, step, 0);
             } else if (step == 6) {
                 commands.GenerateMips(_sourceCube);
                 // The sharpest mip is the source as it is.
@@ -86,7 +86,7 @@ namespace Acurati.DynamicSky {
                 commands.SetGlobalFloat(s_roughness, Mathf.Clamp01(roughness));
                 commands.SetGlobalFloat(s_sourceSize, _resolution);
                 for (int face = Mathf.Max(one, 0); face <= (one < 0 ? 5 : one); face++) {
-                    DrawFace(commands, _filtered[index], mip, face, 2);
+                    DrawFace(commands, _filtered[index], mip, face, 1);
                 }
             }
         }
@@ -95,7 +95,7 @@ namespace Acurati.DynamicSky {
             int size = Mathf.Max(_resolution >> mip, 1);
             commands.SetRenderTarget(cube, mip, (CubemapFace)face);
             commands.SetGlobalFloat(s_face, face);
-            commands.SetGlobalVector(s_target, new Vector4(size, size, 1f, 0f));
+            commands.SetGlobalVector(s_target, new Vector4(size, size, 0f, 0f));
             commands.DrawProcedural(Matrix4x4.identity, Material, pass, MeshTopology.Triangles, 3);
         }
 

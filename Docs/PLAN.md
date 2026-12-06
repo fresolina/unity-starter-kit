@@ -249,7 +249,7 @@ The demo's own `Assets/Playground/Playground.unity` is a copy of PlayerDemo that
   neither blocks nor holds traced light, and takes its light from the probes.
 - No static object is Batching Static, which neither the surfaces nor the GI allow.
 - Playground adds its rendering controls to the pause menu's **Graphics** tab on desktop and in VR. Players can switch procedural surfaces to
-  cached textures, pick Full, Cached or Super Cheap sky rendering, and toggle dynamic sky reflections. The choices apply
+  cached textures, pick Full or Super Cheap sky rendering, and toggle dynamic sky reflections. The choices apply
   during play and are saved between visits. The cache preference is saved separately for Mobile and Desktop.
   Reset on Graphics restores the graphics defaults, including the cache preferences for both quality levels.
 - Mobile and Desktop use four sun-shadow cascades with splits at 2%, 4% and 8% of a 100 m range.

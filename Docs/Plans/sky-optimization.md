@@ -17,7 +17,6 @@ frame has.
 | sunset: air and stars / partly cloudy | 0.79 / 1.72 | |
 | night: air and stars / partly cloudy | 0.76 / 1.96 | - / 3.36 |
 | Super Cheap: day air only / partly cloudy / overcast | 0.68 / 1.08 / 1.19 | 1.02 / 1.36 / 1.47 |
-| from the sky cache, any of these skies | 0.76 to 0.83 | |
 
 The run at the start of the day also had a half precision switch since taken out, which made the full sky about 0.1 ms
 slower.
@@ -31,8 +30,7 @@ takes a day from 0.71 to 1.62 ms.
   and nothing else read well below the horizon; URP's pre-exposure and what is the same everywhere worked out in the vertices;
   smaller programs without clouds or moonlight; the cloud noise at the hardware's mips and the shadow taps at a mip level;
   the stars and the sun's and moon's discs as quads drawn after the skybox.
-- **Choices:** one or two cloud layers; the Super Cheap quality; the sky cache (off: its cloud edges looked jagged in the
-  headset).
+- **Choices:** one or two cloud layers and the Super Cheap quality.
 - **Not per pixel:** the transmittance on the CPU kept until something changes; the ambient probe projected from a basis,
   without garbage; the reflections drawn in smaller steps; a small step of the haze redrawing one table a frame; a seed's
   noise made in under half the time.
@@ -55,7 +53,6 @@ takes a day from 0.71 to 1.62 ms.
 |---|---|---|
 | Super Cheap, there already | 0.75 ms, partly cloudy | no cirrus, no stars, clouds without their own shadow |
 | Cumulus only, there already (**Cloud Layers**) | 0.16 ms, partly cloudy | no cirrus |
-| The sky cache, there already (**Use Sky Cache**) | 1.05 ms partly cloudy, 1.3 ms overcast, none without clouds | soft clouds, stepped near the horizon, and 32 MB |
 | Foveated rendering, or a lower render scale | not measured; helps the whole frame | sharpness towards the edges, or everywhere |
 | Cloud shape from one fetch instead of two in Super Cheap | not measured | clouds group differently |
 | The air in the vertices of a finer dome of our own | under 0.2 ms | a softer horizon and glow round the sun |

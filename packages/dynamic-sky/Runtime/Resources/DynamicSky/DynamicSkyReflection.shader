@@ -1,6 +1,5 @@
-// What the sky caches are drawn with (SkyCache.cs, SkyReflection.cs; Docs/dynamic-sky/design.md, Caches). Fragment shaders
-// only. Radiance is in nits, un-exposed.
-Shader "Hidden/Acurati/DynamicSkyCache" {
+// Reflection cubemap capture and filtering. Radiance is in nits.
+Shader "Hidden/Acurati/DynamicSkyReflection" {
     SubShader {
         Cull Off ZWrite Off ZTest Always Blend Off
 
@@ -8,7 +7,7 @@ Shader "Hidden/Acurati/DynamicSkyCache" {
         #pragma target 3.5
         #pragma vertex Vert
 
-        float4 _DSky_CacheTarget; // xy the size of the target being drawn in texels, z 1 / the scale light is stored with
+        float2 _DSky_ReflectionTarget; // the target size in texels
 
         struct V2F {
             float4 pos : SV_Position;
@@ -22,36 +21,7 @@ Shader "Hidden/Acurati/DynamicSkyCache" {
         }
         ENDHLSL
 
-        // 0: the two layers of the visible sky's cache, over the upper hemisphere (SkyCacheSample.hlsl).
-        Pass {
-            Name "Layers"
-
-            HLSLPROGRAM
-            #pragma fragment Frag
-            #include "Packages/com.acurati.dynamic-sky/ShaderLibrary/SkyRender.hlsl"
-            #include "Packages/com.acurati.dynamic-sky/ShaderLibrary/SkyHemiOct.hlsl"
-
-            struct Layers {
-                float4 cumulus : SV_Target0;
-                float4 back : SV_Target1;
-            };
-
-            Layers Frag(V2F i) {
-                float3 dir = DSkyHemiOctDecode(i.pos.xy / _DSky_CacheTarget.xy);
-                float4 cirrus, cumulus;
-                DSkyFrame frame = DSkyFrameSetup();
-                DSkyCloudPlane plane = DSkyCloudPlaneAt(dir);
-                DSkyClouds(dir, frame, plane, DSkyCloudNoiseAt(frame, plane.q), cirrus, cumulus);
-                float3 back = DSkyAir(dir) * cirrus.a + cirrus.rgb;
-                Layers o;
-                o.cumulus = float4(min(cumulus.rgb * _DSky_CacheTarget.z, 65000.0), cumulus.a);
-                o.back = float4(min(back * _DSky_CacheTarget.z, 65000.0), cirrus.a);
-                return o;
-            }
-            ENDHLSL
-        }
-
-        // 1: a face of the cubemap the reflections are filtered from: the sky without the discs, which are lights, or the
+        // 0: a face of the cubemap the reflections are filtered from: the sky without the discs, which are lights, or the
         // stars.
         Pass {
             Name "Face"
@@ -62,13 +32,13 @@ Shader "Hidden/Acurati/DynamicSkyCache" {
             #include "SkyCubeFace.hlsl"
 
             float4 Frag(V2F i) : SV_Target {
-                float3 dir = DSkyCubeDirection(i.pos.xy / _DSky_CacheTarget.xy);
+                float3 dir = DSkyCubeDirection(i.pos.xy / _DSky_ReflectionTarget.xy);
                 return float4(min(DSkyRadiance(dir), 65000.0), 1.0);
             }
             ENDHLSL
         }
 
-        // 2: a face of a mip of the reflections: the source cubemap blurred as a surface of the mip's roughness blurs what
+        // 1: a face of a mip of the reflections: the source cubemap blurred as a surface of the mip's roughness blurs what
         // it reflects (GGX, importance sampled, each sample read from the source mip its share of the sphere asks for).
         Pass {
             Name "Filter"
@@ -83,7 +53,7 @@ Shader "Hidden/Acurati/DynamicSkyCache" {
             float _DSky_SourceSize;
 
             float4 Frag(V2F i) : SV_Target {
-                float3 n = normalize(DSkyCubeDirection(i.pos.xy / _DSky_CacheTarget.xy));
+                float3 n = normalize(DSkyCubeDirection(i.pos.xy / _DSky_ReflectionTarget.xy));
                 if (_DSky_Roughness <= 0.0) {
                     return float4(_DSky_Source.SampleLevel(sampler_DSkyTrilinearClamp, n, 0).rgb, 1.0);
                 }

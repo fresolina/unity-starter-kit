@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 namespace Acurati.DynamicSky {
     /// <summary>
-    /// A picture of the sky that is drawn a step a frame (Docs/dynamic-sky/design.md, Caches): there is a front, which is
+    /// A picture of the sky that is drawn a step a frame (Docs/dynamic-sky/design.md, Reflections): there is a front, which is
     /// shown, and a back, which is drawn in steps from one <see cref="SkySnapshot"/> and swapped to the front when the
     /// last step is done. Nothing is drawn while the sky stands still. When the sky jumps, the front is drawn again at once.
     /// </summary>
@@ -25,15 +25,12 @@ namespace Acurati.DynamicSky {
         /// <summary>How many times a picture was finished: what a test reads to see what was drawn.</summary>
         public int Builds { get; private set; }
 
-        /// <summary>The snapshot the front was drawn from.</summary>
-        public SkySnapshot Front => _front;
-
         protected int FrontIndex { get; private set; }
 
         public abstract int Steps { get; }
 
         /// <summary>Records one step of drawing the picture of the index, 0 or 1.</summary>
-        protected abstract void Record(CommandBuffer commands, int index, int step, in SkySnapshot snapshot);
+        protected abstract void Record(CommandBuffer commands, int index, int step);
 
         /// <summary>Draws the whole front at once unless it already shows this sky, or only on a jump if not forced.</summary>
         public void Sync(in SkySnapshot now, bool exact) {
@@ -42,7 +39,7 @@ namespace Acurati.DynamicSky {
             }
         }
 
-        public void Rebuild(in SkySnapshot now) {
+        void Rebuild(in SkySnapshot now) {
             Draw(FrontIndex, 0, Steps, now);
             _front = now;
             _hasFront = true;
@@ -83,7 +80,7 @@ namespace Acurati.DynamicSky {
             _commands.Clear();
             _commands.BeginSample(_commands.name);
             for (int s = first; s < first + count; s++) {
-                Record(_commands, index, s, snapshot);
+                Record(_commands, index, s);
             }
             _commands.EndSample(_commands.name);
             Graphics.ExecuteCommandBuffer(_commands);

@@ -279,10 +279,6 @@ MonoBehaviour:
   _driveAmbient: 1
   _driveReflections: 1
   _reflectionResolution: 128
-  _useSkyCache: 0
-  _skyCacheResolution: 1024
-  _skyCacheTiles: 4
-  _skyCacheInterval: 1
   _quality: 0
   _elevationStep: 0.1
   _skyViewSteps: 24
