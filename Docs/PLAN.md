@@ -231,23 +231,40 @@ The demo's own `Assets/Playground/Playground.unity` is a copy of PlayerDemo that
 - **Surfaces** (Dynamic Textures): a Dynamic Surface on the groups `Level`, `Room` and `Cellar` and on the fireplace, stove,
   doors, splinters and crates, each choosing types by the object's material: dark stone tiles on the ground, red brick round
   the room, old brick round the cellar, yellow brick pillars, dark brick fireplace, white tiled stove, and woods for the
-  furniture, doors and crates. All are drawn per pixel, so no textures are baked, and the package's shaders read the
-  traced light themselves, as Traced Surface GI is installed. Its materials in `Assets/Playground/Materials` are copies of the sample's
+  furniture, doors and crates. Mobile quality defaults to cached textures, and Desktop defaults to procedural shading.
+  The procedural shaders read traced light directly. Its materials in `Assets/Playground/Materials` are copies of the sample's
   with Traced Surface GI/Lit. Paper, accent and brass objects keep a plain colour.
-- **Sky** (Dynamic Sky) instead of the directional light: midsummer at 55 degrees north, starting at 10:00, a day lasting
+- **Sky** (Dynamic Sky) instead of the directional light: midsummer at 55 degrees north, starting at 13:00, a day lasting
   10 minutes.
-- **Light** (Traced Surface GI): one volume over the whole level, auto exposure (adaptation 0.6, EV up to 17) and the
-  Rooms Sky tonemapping. The light is in nits, so the flame materials are brighter copies. No light is baked: the volume has
+- **Light** (Traced Surface GI): one volume over the whole level, auto exposure (adaptation 0.6, EV up to 17) and AgX
+  tonemapping (contrast 0.9) from `Assets/Settings/Global Post-processing.asset`, a global volume shared with Rooms Sky. The light is in nits, so the flame materials are brighter copies. No light is baked: the volume has
   its built geometry only, and all light converges at runtime. The lamp casts shadows. What moves (doors, crates, props)
   neither blocks nor holds traced light, and takes its light from the probes.
 - No static object is Batching Static, which neither the surfaces nor the GI allow.
+- Playground adds its rendering controls to the pause menu's **Graphics** tab on desktop and in VR. Players can switch procedural surfaces to
+  cached textures, pick Full, Cached or Super Cheap sky rendering, and toggle dynamic sky reflections. The choices apply
+  during play and are saved between visits. The cache preference is saved separately for Mobile and Desktop.
+  Reset on Graphics restores the graphics defaults, including the cache preferences for both quality levels.
+- Mobile and Desktop use four sun-shadow cascades with splits at 2%, 4% and 8% of a 100 m range.
+  Mobile uses Low soft filtering and Desktop uses High.
 
 The demo's `Assets/Scenes/Bootstrap.unity` holds only a `DemoSceneSelector` (`Assets/Demo`), which loads one of the scenes in
 `Demo Catalog.asset` next to it and switches between them from a Scenes tab in the settings menu. Scenes of the GI packages and the sky
 have no player: they get the kit's, without saving (`Demo Player.prefab`), where their camera stands, and mesh colliders as they are built
-or played, so the packages' samples need neither. Each scene says which quality level it is lit for and how many storage buffers it needs;
+or played, so the packages' samples need neither. Each scene says how many storage buffers it needs;
 the menu leaves out what the device cannot run and its tooltip says why. A scene can be asked for with `-demoScene "Rooms"` or, on the
 web, `?scene=Rooms`. Without either, and with no saved choice, the catalogue's first scene is shown. The build scene list is Bootstrap, then the catalogue's scenes.
+
+The demo has two quality levels, shared by all scenes, with their assets in `Assets/Settings`: "Desktop" (Windows, the web and
+consoles; not on iPhone) and "Mobile" (Android, iPhone and headsets). Both are Forward+ with 4x MSAA. "Desktop" has four shadow
+cascades, soft shadows and shadows from additional lights. "Mobile" has one cascade and hard shadows. Neither has a renderer
+feature for exposure: a scene brings its own.
+
+The Mobile renderer is in URP's Tile-Only Mode with the On Tile Post Processing feature in place of the built-in post-processing:
+colour grading, tonemapping, vignette and film grain, but no bloom, depth of field or camera anti-aliasing (MSAA stays). URP turns
+Tile-Only Mode off in web builds, where the feature samples a texture instead. A camera drawn with it has post-processing on,
+or URP adds a final blit that the mode does not allow: the player the demo adds to a scene always has it on. Phone browsers start
+on "Mobile" unless the player has picked a level.
 
 ## Next steps
 

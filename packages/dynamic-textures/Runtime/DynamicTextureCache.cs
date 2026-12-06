@@ -298,6 +298,7 @@ namespace Acurati.DynamicTextures {
             material.SetFloat("_Seed", 1f);
             RenderTexture target = Target(size, GraphicsFormat.R8G8B8A8_UNorm, true);
             using (var commands = new CommandBuffer { name = "Dynamic Textures Detail" }) {
+                commands.BeginSample(commands.name);
                 commands.SetRenderTarget(target);
                 commands.DrawProcedural(Matrix4x4.identity, material, 0, MeshTopology.Triangles, 3);
                 commands.GenerateMips(target);
@@ -339,6 +340,7 @@ namespace Acurati.DynamicTextures {
 
         static void Execute(CommandBuffer commands) {
             RenderTexture previous = RenderTexture.active;
+            commands.EndSample(commands.name);
             Graphics.ExecuteCommandBuffer(commands);
             RenderTexture.active = previous;
         }
@@ -448,7 +450,8 @@ namespace Acurati.DynamicTextures {
                 for (int pass = 0; pass < 2; pass++) {
                     for (int row = 0; row < texels.y; row += rows) {
                         var strip = new Rect(0f, row, texels.x, Mathf.Min(rows, texels.y - row));
-                        using (var commands = new CommandBuffer { name = "Dynamic Textures" }) {
+                        using (var commands = new CommandBuffer { name = "Dynamic Textures Generate" }) {
+                            commands.BeginSample(commands.name);
                             if (pass == 0) {
                                 commands.SetRenderTarget(height);
                             } else {
@@ -553,6 +556,7 @@ namespace Acurati.DynamicTextures {
             var values = new MaterialPropertyBlock();
             values.SetTexture("_Height", height);
             using (var commands = new CommandBuffer { name = "Dynamic Textures Height" }) {
+                commands.BeginSample(commands.name);
                 commands.SetRenderTarget(target);
                 commands.DrawProcedural(Matrix4x4.identity, material, 0, MeshTopology.Triangles, 3, 1, values);
                 commands.GenerateMips(target);

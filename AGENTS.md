@@ -69,11 +69,11 @@ state and measured costs. Update it with any change to the design or a new measu
 not committed. Edit sample scripts/UI/scenes through the **package** path
 (`packages/<package>/Samples~/...`), not the demo copy.
 
-**The demo's scenes** are listed in `project-demo/Assets/Demo/Demo Catalog.asset`: name, scene, who plays it, which quality level it is
-lit for, and what it needs of the device. A new demo scene is an entry there, then **Demo > Write Build Scene List**. Opening a listed
-scene in the Editor switches to its quality level ("PC" for the starter kit's scenes, "GI PC" for the GI packages'), so the Scene view
-shows the right look; never change a pipeline asset's default renderer for that. Closing the Editor puts the level back, so don't commit
-a changed `m_CurrentQuality`.
+**The demo's scenes** are listed in `project-demo/Assets/Demo/Demo Catalog.asset`: name, scene, who plays it, and what it needs of
+the device. A new demo scene is an entry there, then **Demo > Write Build Scene List**.
+
+**Quality levels:** "Mobile" and "Desktop", each with its pipeline and renderer asset in `project-demo/Assets/Settings`, shared by all
+scenes. "Desktop" is the one to commit as `m_CurrentQuality`.
 
 ## Namespaces & style
 
@@ -137,8 +137,8 @@ GUID) with a Dynamic Sky, auto exposure and a tonemapper added. It does not foll
 scene again then.
 
 **Playground** (`Assets/Playground/Playground.unity`) is the starter kit's PlayerDemo copied, with generated surfaces, a Dynamic Sky and
-traced surface GI. It does not follow changes to PlayerDemo, and is edited in place. Nothing of its light is baked. After a change to
-its static geometry or its surface types, press **Build Geometry** on its Traced GI Volume (not **Bake**), and save the scene.
+traced surface GI. It does not follow changes to PlayerDemo, and is edited in place. Its point lights are Mixed and baked (the sun stays dynamic: the probes follow it). After a
+change to its static geometry, its surface types or its point lights, press **Build Geometry** on its Traced GI Volume, then **Bake**, and save the scene.
 
 ### Judging a lighting change
 
@@ -147,8 +147,9 @@ before and after the change:
 `unity command "script eval" --code 'return Acurati.SimpleGi.Editor.VisualChecks.Render("Assets/Gi/Sponza/Sponza Visual Checks.asset");'`
 writes `project-demo/VisualChecks/Sponza Visual Checks/Contact sheet.png` and an image per sun and view (about 15 s).
 It opens Sponza first, and refuses while another scene has unsaved changes. Identical code gives identical images only from the same
-start: switch to the "GI PC" quality level and open an empty scene before each render, or they differ by up to 1 %. Captures for HDR or exposure must use an
-HDR target: URP renders a camera whose target is an 8-bit render texture in 8 bits throughout.
+start: switch to the "Desktop" quality level and open an empty scene before each render, or they differ by up to 1 %. Captures for HDR or exposure must use an
+HDR target: URP renders a camera whose target is an 8-bit render texture in 8 bits throughout. The demo's renderers have no
+Simple Auto Exposure: add the feature to `Desktop_Renderer` for the render if the comparison needs it, and don't commit it.
 
 ### Performance checks
 

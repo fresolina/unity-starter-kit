@@ -81,9 +81,11 @@ namespace Acurati.DynamicSky {
         void Draw(int index, int first, int count, in SkySnapshot snapshot) {
             snapshot.ApplyTo(Material);
             _commands.Clear();
+            _commands.BeginSample(_commands.name);
             for (int s = first; s < first + count; s++) {
                 Record(_commands, index, s, snapshot);
             }
+            _commands.EndSample(_commands.name);
             Graphics.ExecuteCommandBuffer(_commands);
         }
 

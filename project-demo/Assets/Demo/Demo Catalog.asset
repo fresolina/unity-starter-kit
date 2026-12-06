@@ -18,7 +18,6 @@ MonoBehaviour:
     Player: 1
     HasStart: 1
     Start: {x: 0, y: 0.02, z: 0}
-    GiQuality: 1
     StorageBuffers: 0
     NeedsNetworkPlugin: 0
   - Label: Starter kit
@@ -26,7 +25,6 @@ MonoBehaviour:
     Player: 0
     HasStart: 0
     Start: {x: 0, y: 0, z: 0}
-    GiQuality: 1
     StorageBuffers: 0
     NeedsNetworkPlugin: 0
   - Label: Playground
@@ -34,7 +32,6 @@ MonoBehaviour:
     Player: 0
     HasStart: 0
     Start: {x: 0, y: 0, z: 0}
-    GiQuality: 1
     StorageBuffers: 20
     NeedsNetworkPlugin: 0
   - Label: Network
@@ -42,7 +39,6 @@ MonoBehaviour:
     Player: 2
     HasStart: 0
     Start: {x: 0, y: 0, z: 0}
-    GiQuality: 1
     StorageBuffers: 0
     NeedsNetworkPlugin: 1
   - Label: Sky
@@ -50,7 +46,6 @@ MonoBehaviour:
     Player: 1
     HasStart: 0
     Start: {x: 0, y: 0, z: 0}
-    GiQuality: 1
     StorageBuffers: 0
     NeedsNetworkPlugin: 0
   - Label: Rooms with sky
@@ -58,7 +53,6 @@ MonoBehaviour:
     Player: 1
     HasStart: 0
     Start: {x: 0, y: 0, z: 0}
-    GiQuality: 1
     StorageBuffers: 20
     NeedsNetworkPlugin: 0
   - Label: Rooms
@@ -66,7 +60,6 @@ MonoBehaviour:
     Player: 1
     HasStart: 0
     Start: {x: 0, y: 0, z: 0}
-    GiQuality: 1
     StorageBuffers: 20
     NeedsNetworkPlugin: 0
   - Label: Cabin, traced
@@ -74,7 +67,6 @@ MonoBehaviour:
     Player: 1
     HasStart: 0
     Start: {x: 0, y: 0, z: 0}
-    GiQuality: 1
     StorageBuffers: 20
     NeedsNetworkPlugin: 0
   - Label: Cabin, radiosity
@@ -82,6 +74,5 @@ MonoBehaviour:
     Player: 1
     HasStart: 0
     Start: {x: 0, y: 0, z: 0}
-    GiQuality: 1
     StorageBuffers: 8
     NeedsNetworkPlugin: 0

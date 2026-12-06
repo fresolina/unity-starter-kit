@@ -192,8 +192,10 @@ namespace Acurati.DynamicTextures {
             var material = new Material(Resources.Load<Shader>(ShaderResource)) { hideFlags = HideFlags.HideAndDontSave };
             RenderTexture previous = RenderTexture.active;
             using (var commands = new CommandBuffer { name = "Dynamic Textures Compress" }) {
+                commands.BeginSample(commands.name);
                 commands.SetRenderTarget(target);
                 commands.DrawProcedural(Matrix4x4.identity, material, pass, MeshTopology.Triangles, 3, 1, values);
+                commands.EndSample(commands.name);
                 Graphics.ExecuteCommandBuffer(commands);
             }
             RenderTexture.active = previous;
@@ -275,8 +277,10 @@ namespace Acurati.DynamicTextures {
             var target = new RenderTexture(descriptor) { hideFlags = HideFlags.HideAndDontSave };
             target.Create();
             using (var commands = new CommandBuffer { name = "Dynamic Textures Compress" }) {
+                commands.BeginSample(commands.name);
                 commands.SetRenderTarget(target);
                 commands.DrawProcedural(Matrix4x4.identity, material, pass, MeshTopology.Triangles, 3, 1, values);
+                commands.EndSample(commands.name);
                 Graphics.ExecuteCommandBuffer(commands);
             }
             Release(material);

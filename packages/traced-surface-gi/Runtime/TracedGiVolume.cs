@@ -99,6 +99,11 @@ namespace Acurati.TracedGi {
             "stops tracing (it goes on while its noise is over the ceiling). More rays, less noise, and longer to converge.")]
         [SerializeField, Range(TracedGiRuntime.GroupSize, TracedGiRuntime.MaxAveragedRays)] int _raysPerTexel = TracedGiRuntime.DefaultAveragedRays;
 
+        [Tooltip("Light probes (for objects that move) traced each frame, 64 rays each, in turn. A volume with more probes solves " +
+            "them more slowly; every probe is traced every frame while the light is solving, so a large volume's probes can cost " +
+            "more than its surfaces.")]
+        [SerializeField, Min(1)] int _probesPerFrame = TracedGiRuntime.DefaultProbeBudget;
+
         [Tooltip("Rays each texel and coarse record averages in a bake: more than at runtime, since a bake has no frame to keep.")]
         [SerializeField, Range(TracedGiRuntime.GroupSize, TracedGiRuntime.MaxAveragedRays)] int _bakeRaysPerTexel = 4 * TracedGiRuntime.DefaultAveragedRays;
 
@@ -263,6 +268,12 @@ namespace Acurati.TracedGi {
         public int RaysPerTexel {
             get => _raysPerTexel;
             set => _raysPerTexel = Mathf.Clamp(value, TracedGiRuntime.GroupSize, TracedGiRuntime.MaxAveragedRays);
+        }
+
+        /// <summary>Probes traced per frame at runtime (<see cref="TracedGiRuntime.ProbeBudget"/>).</summary>
+        public int ProbesPerFrame {
+            get => _probesPerFrame;
+            set => _probesPerFrame = Mathf.Max(1, value);
         }
 
         /// <summary>Averaged rays per record in a bake.</summary>
@@ -639,6 +650,7 @@ namespace Acurati.TracedGi {
             }
             _runtime.CameraPosition = nearest != null ? nearest.transform.position : (Vector3?)null;
             _runtime.AveragedRays = _raysPerTexel;
+            _runtime.ProbeBudget = _probesPerFrame;
             TracedGiProfiling.Update.Begin(_commands);
             bool recorded = _runtime.Record(_commands, _view, _level, _lights.Occupied, moved, fresh, _lights.Data, _lights.Multipliers,
                 new SHCoefficients(RenderSettings.ambientProbe), _composeNeeded || multipliersChanged);

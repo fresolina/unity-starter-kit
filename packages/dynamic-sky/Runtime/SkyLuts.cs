@@ -124,9 +124,9 @@ namespace Acurati.DynamicSky {
             _hazeScale = haze / Mathf.Max(atmosphere.Haze, 1e-6f);
             atmosphere.Apply(_hazeScale);
             _commands.Clear();
-            Draw(0, SkyAtlasLayout.Transmittance);
+            Draw(0, SkyAtlasLayout.Transmittance, "Dynamic Sky Transmittance");
             if (!spread) {
-                Draw(1, SkyAtlasLayout.MultiScatter);
+                Draw(1, SkyAtlasLayout.MultiScatter, "Dynamic Sky Multi Scatter");
             }
             Graphics.ExecuteCommandBuffer(_commands);
             _signature = signature;
@@ -151,7 +151,7 @@ namespace Acurati.DynamicSky {
                 case Stage.MultiScatter:
                     atmosphere.Apply(_hazeScale);
                     _commands.Clear();
-                    Draw(1, SkyAtlasLayout.MultiScatter);
+                    Draw(1, SkyAtlasLayout.MultiScatter, "Dynamic Sky Multi Scatter");
                     Graphics.ExecuteCommandBuffer(_commands);
                     AtmosphereBuilds++;
                     _next = Stage.SunView;
@@ -180,7 +180,8 @@ namespace Acurati.DynamicSky {
             Shader.SetGlobalFloat(s_lightElevation, elevationRadians);
             Shader.SetGlobalFloat(s_skyViewSteps, steps);
             _commands.Clear();
-            Draw(2, moon ? SkyAtlasLayout.SkyViewMoon : SkyAtlasLayout.SkyViewSun);
+            Draw(2, moon ? SkyAtlasLayout.SkyViewMoon : SkyAtlasLayout.SkyViewSun,
+                moon ? "Dynamic Sky Moon View" : "Dynamic Sky Sun View");
             Graphics.ExecuteCommandBuffer(_commands);
             last = elevationRadians;
             if (moon) {
@@ -210,7 +211,7 @@ namespace Acurati.DynamicSky {
                 return false;
             }
             _commands.Clear();
-            Draw(3, SkyAtlasLayout.AirMap);
+            Draw(3, SkyAtlasLayout.AirMap, "Dynamic Sky Air Map");
             Graphics.ExecuteCommandBuffer(_commands);
             _airMap = now;
             _hasAirMap = true;
@@ -218,12 +219,14 @@ namespace Acurati.DynamicSky {
             return true;
         }
 
-        void Draw(int pass, RectInt rect) {
+        void Draw(int pass, RectInt rect, string sample) {
+            _commands.BeginSample(sample);
             _commands.SetGlobalVector(s_passSize, new Vector4(rect.width, rect.height, 0f, 0f));
             _commands.SetRenderTarget(_scratch);
             _commands.SetViewport(new Rect(0f, 0f, rect.width, rect.height));
             _commands.DrawProcedural(Matrix4x4.identity, _material, pass, MeshTopology.Triangles, 3);
             _commands.CopyTexture(_scratch, 0, 0, 0, 0, rect.width, rect.height, _atlas, 0, 0, rect.x, rect.y);
+            _commands.EndSample(sample);
         }
 
         /// <summary>Forgets what was drawn, so the next update draws everything again.</summary>

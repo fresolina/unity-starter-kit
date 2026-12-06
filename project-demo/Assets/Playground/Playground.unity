@@ -895,8 +895,13 @@ MonoBehaviour:
   - {fileID: 1978737102}
   - {fileID: 1212209163}
   - {fileID: 597151726}
-  _bake: {fileID: 0}
-  _bakedLights: []
+  _bake: {fileID: 4900000, guid: 0f0d013ec8b94894aa1b83a66e415dbf, type: 3}
+  _bakedLights:
+  - {fileID: 447671831}
+  - {fileID: 9178633648274601202}
+  - {fileID: 3517940663267139757}
+  - {fileID: 415254334}
+  - {fileID: 523615706}
   _ambientOcclusion: 1
   _occlusionStrength: 2
   _occlusionOnDirect: 0.5
@@ -946,6 +951,7 @@ MonoBehaviour:
     m_RotationOrder: 4
   _flickerMaps: 1
   _raysPerTexel: 4096
+  _probesPerFrame: 1024
   _bakeRaysPerTexel: 16384
   _waitForParents: 0
   _deferSunMoves: 1
@@ -1774,7 +1780,7 @@ Light:
     serializedVersion: 2
     m_Bits: 4294967295
   m_RenderingLayerMask: 1
-  m_Lightmapping: 4
+  m_Lightmapping: 1
   m_LightShadowCasterMode: 0
   m_AreaSize: {x: 1, y: 1}
   m_BounceIntensity: 1
@@ -1878,6 +1884,10 @@ PrefabInstance:
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
       objectReference: {fileID: 2100000, guid: 70bc7abe3861ec34a97b1bb1cb600996, type: 2}
+    - target: {fileID: 6586412758452495110, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
+      propertyPath: m_Lightmapping
+      value: 1
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -1891,6 +1901,11 @@ Transform:
 --- !u!1 &447671830 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 4611686018427387904, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
+  m_PrefabInstance: {fileID: 447671828}
+  m_PrefabAsset: {fileID: 0}
+--- !u!108 &447671831 stripped
+Light:
+  m_CorrespondingSourceObject: {fileID: 6586412758452495110, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
   m_PrefabInstance: {fileID: 447671828}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &502281316
@@ -2123,7 +2138,7 @@ Light:
     serializedVersion: 2
     m_Bits: 4294967295
   m_RenderingLayerMask: 1
-  m_Lightmapping: 4
+  m_Lightmapping: 1
   m_LightShadowCasterMode: 0
   m_AreaSize: {x: 1, y: 1}
   m_BounceIntensity: 1
@@ -3012,11 +3027,11 @@ Light:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 766429063}
-  m_Enabled: 0
+  m_Enabled: 1
   serializedVersion: 13
   m_Type: 1
-  m_Color: {r: 1, g: 0.3726618, b: 0.015379479, a: 1}
-  m_Intensity: 0.0000009299915
+  m_Color: {r: 1, g: 0.93087983, b: 0.82444364, a: 1}
+  m_Intensity: 0.0000013068045
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -3078,7 +3093,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 766429063}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.0014979236, y: 0.8901444, z: -0.0029261925, w: -0.45566666}
+  m_LocalRotation: {x: 0.43230435, y: -0.19196317, z: 0.0947389, w: 0.8759496}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -4312,6 +4327,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1221918696}
   - component: {fileID: 1221918695}
+  - component: {fileID: 1221918697}
   m_Layer: 0
   m_Name: Dynamic Sky
   m_TagString: Untagged
@@ -4332,7 +4348,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Acurati.DynamicSky::Acurati.DynamicSky.DynamicSky
   _seed: 1234
-  _timeOfDay: 10
+  _timeOfDay: 13
   _dayOfYear: 174
   _latitude: 55
   _dayLengthMinutes: 10
@@ -4406,6 +4422,18 @@ Transform:
   - {fileID: 766429065}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1221918697
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1221918694}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6e98190b79e141c3b62095075f755c06, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Acurati.Demo::Acurati.Demo.PlaygroundPerformance
 --- !u!1 &1264126162
 GameObject:
   m_ObjectHideFlags: 0
@@ -5110,8 +5138,8 @@ Light:
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 1
-  m_Color: {r: 1, g: 0.95595175, b: 0.88906306, a: 1}
-  m_Intensity: 203.30692
+  m_Color: {r: 1, g: 0.9586614, b: 0.8956792, a: 1}
+  m_Intensity: 35312.77
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -5173,7 +5201,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1486389589}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.39701962, y: -0.3616021, z: 0.17392066, w: 0.82545197}
+  m_LocalRotation: {x: 0.46160287, y: 0.19429994, z: -0.1043836, w: 0.85922897}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -6515,7 +6543,7 @@ GameObject:
   - component: {fileID: 1879091321}
   - component: {fileID: 1879091320}
   m_Layer: 0
-  m_Name: Tonemapping Volume
+  m_Name: Global Post-processing Volume
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -7243,6 +7271,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1734344963}
     m_Modifications:
+    - target: {fileID: 1269964586806750752, guid: ae55904345004e54597a4b67fa0391c5, type: 3}
+      propertyPath: m_Lightmapping
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 1356779750194175912, guid: ae55904345004e54597a4b67fa0391c5, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
@@ -7304,6 +7336,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: ae55904345004e54597a4b67fa0391c5, type: 3}
+--- !u!108 &3517940663267139757 stripped
+Light:
+  m_CorrespondingSourceObject: {fileID: 1269964586806750752, guid: ae55904345004e54597a4b67fa0391c5, type: 3}
+  m_PrefabInstance: {fileID: 3517940663267139756}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &5029656321633252868
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -7486,6 +7523,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5045863359542858172, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
+      propertyPath: m_Lightmapping
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 6728697234795229881, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
@@ -7499,6 +7540,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
+--- !u!108 &9178633648274601202 stripped
+Light:
+  m_CorrespondingSourceObject: {fileID: 5045863359542858172, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
+  m_PrefabInstance: {fileID: 9178633648274601201}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

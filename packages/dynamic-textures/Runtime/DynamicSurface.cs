@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Unity.Scripting.LifecycleManagement;
+using Unity.Profiling;
 using UnityEngine;
 
 namespace Acurati.DynamicTextures {
@@ -30,6 +31,8 @@ namespace Acurati.DynamicTextures {
         // taken and will give back.
         [NoAutoStaticsCleanup]
         static readonly FittedMeshes s_meshes = new FittedMeshes(HideFlags.DontSave);
+        [NoAutoStaticsCleanup] // The profiler marker is reused across play sessions.
+        static readonly ProfilerMarker s_refreshMarker = new ProfilerMarker("Dynamic Surface.Refresh");
 
         [Serializable]
         public struct MaterialException {
@@ -182,6 +185,7 @@ namespace Acurati.DynamicTextures {
 
         /// <summary>Fits and textures the renderers again: after changing meshes, scales or children from code.</summary>
         public void Refresh() {
+            using var sample = s_refreshMarker.Auto();
             if (isActiveAndEnabled && !_suspended) {
                 Apply();
             }

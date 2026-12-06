@@ -37,9 +37,11 @@ namespace Acurati.TracedGi.Tests {
         }
 
         // Glowing with emission E and albedo a, a probe inside the room receives E / (1 - a) from every side: L0 that, L1
-        // nothing.
-        [Test]
-        public void AProbeInAGlowingRoomSettlesAtItsLight() {
+        // nothing. Also with a budget of a quarter of the probes (0): they are traced in turn, and the runtime does not settle
+        // before every probe has had its rays.
+        [TestCase(int.MaxValue)]
+        [TestCase(0)]
+        public void AProbeInAGlowingRoomSettlesAtItsLight(int probesPerFrame) {
             const float emission = 0.1f, albedo = 0.5f;
             float a = Mathf.LinearToGammaSpace(albedo);
             ClosedRoom(new Color(a, a, a));
@@ -51,6 +53,7 @@ namespace Acurati.TracedGi.Tests {
             TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(6f, 6f, 6f))).Data;
             Assert.That(data.ProbePositions.Length, Is.GreaterThan(20));
             using TracedGiRuntime runtime = Runtime(data);
+            runtime.ProbeBudget = probesPerFrame > 0 ? probesPerFrame : Mathf.Max(1, data.ProbePositions.Length / 4);
             Converge(runtime, new TracedGiLights());
 
             var sh = new Vector4[runtime.ProbeSHBuffer.count];

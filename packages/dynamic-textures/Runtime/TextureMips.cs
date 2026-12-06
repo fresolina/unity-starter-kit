@@ -71,8 +71,10 @@ namespace Acurati.DynamicTextures {
         static void Draw(CommandBuffer commands, Material material, int pass, MaterialPropertyBlock values,
             RenderTexture target, int mip) {
             commands.Clear();
+            commands.BeginSample(commands.name);
             commands.SetRenderTarget(target, mip);
             commands.DrawProcedural(Matrix4x4.identity, material, pass, MeshTopology.Triangles, 3, 1, values);
+            commands.EndSample(commands.name);
             Graphics.ExecuteCommandBuffer(commands);
         }
     }

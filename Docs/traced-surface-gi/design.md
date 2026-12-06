@@ -1130,7 +1130,7 @@ again, and it ends within 3 % of a room lit from the new place from scratch.
   when every probe around is hidden does it take them all.
 
 Where it differs from the design, for now: the readers' light is read per pixel from a structured buffer, not passed
-per vertex; probes trace every frame until settled, not within the texels' budget; at most 256 readers.
+per vertex; probes trace within a budget of their own (`ProbeBudget`, 1,024 a frame, in turn, 2026-12-06; they had none before); at most 256 readers.
 
 In the Rooms sample, a ball in each room, not static: the west one lit by the lamp's bounce, the east one by the
 light through the doorway, brighter on the side facing it. The tests: a probe in the glowing room settles at
@@ -1753,8 +1753,8 @@ well), and a 1080p A/B in Room 7 could not show a cost (delta -0.07 ms in about 
 
 What does, with nothing added to any shader: the soft filter's quality, a setting of the URP asset. The leak is the High filter's wide taps over a grazing occluder, so
 Low (hardware 2 x 2 taps) has none: bright pixels at the wall tops High 717 (728 + 81 in the located run), Medium 238, Low 0; Room 5's wall base 0 either way; the ball's and the
-table's soft shadows look as before at the 4 mm texels of the near cascade. The demo's `URP_Desktop.asset` is set to Low (`m_SoftShadowQuality: 1`, was 3); Low is also fewer taps per
-pixel. `URP_Mobile.asset` has soft shadows off. Anything that uses this package with High soft shadows will show the thin line under a roof slab the sun meets at a few degrees;
+table's soft shadows look as before at the 4 mm texels of the near cascade. The demo's `Desktop_RPAsset.asset` is set to Low (`m_SoftShadowQuality: 1`, was 3); Low is also fewer taps per
+pixel. At the time of this test, `Mobile_RPAsset.asset` had soft shadows off. Anything that uses this package with High soft shadows will show the thin line under a roof slab the sun meets at a few degrees;
 the choice is Low or Medium in the asset, or the lookup above if a scene needs both. Checked: all 167 Acurati tests pass.
 
 ### The bright wedge in the west arm's corner: the sun's shadow near plane (2026-12-01)
@@ -1773,7 +1773,7 @@ A small first cascade has the more casters outside it, hence the dependence on t
 Fix: `DynamicSky` sets its sun's and moon's Shadow Near Plane to its own `Shadow Near Plane`, default 10 m (`ShadowNearPlane`; applied in `SetLight`): a setting on the lights, nothing in any shader, and it
 costs a little depth precision (the cascade's depth range grows by 10 m). Checked with the project's original cascades (4 x 2048, splits 0.08, 0.16, 0.32): the corner from two sides 0 bright pixels, Room 7's
 top edges 0, Room 5's wall base 0. The earlier change of the demo's cascade splits to 0.16/0.3/0.55 and the shadow map to 4096 is reverted: it only moved the wedge's trigger and brought Room 7's dashed line back
-(a larger first cascade has a larger texel). What the demo's `URP_Desktop.asset` keeps from the line-by-line work is the Low soft shadows (`m_SoftShadowQuality: 1`): with High, Room 7's top edge shows
+(a larger first cascade has a larger texel). What the demo's `Desktop_RPAsset.asset` keeps from the line-by-line work is the Low soft shadows (`m_SoftShadowQuality: 1`): with High, Room 7's top edge shows
 the line again even with the near plane fixed (728 + 81 bright pixels). Other lights' near planes: a scene whose own directional light is not driven by a `DynamicSky` has URP's 0.2 and the same wedge
 with a low sun and long walls; raise its Shadow Near Plane. All 167 Acurati tests pass.
 
@@ -1791,6 +1791,27 @@ view checks had not: the wall base in Room 5 with the sun low from the east (640
 a table's shadow is not checked, nor the lamps' shadows; surfaces facing away from the sun are the geometric gate's; one scene, seven views. The first version of the sweep moved the Scene view's camera,
 which only moves when the Editor repaints (its views repeated), and counted the sun's bounce light as sun (counts of 130,000): both are why it has its own camera and the GI off. It blocks the Editor
 while it runs (the first version, with its ray tests on every pixel, for minutes, and froze the window).
+
+On 2026-12-06, the Mobile Rooms Sky sweep counted 1,929 leak pixels with one cascade,
+hard shadows and zero bias, then 203 with four cascades, Low filtering and depth/normal
+bias of 0.05/0.4. Both used the same calibrated reference (294.8), 2048-pixel atlas and
+50 m range. The four-cascade test used split fractions of 0.08, 0.16 and 0.32. The
+subsequent tuning set both presets to 100 m with splits at 0.02, 0.04 and 0.08 and zero bias.
+The measurements here are from before that tuning.
+
+A separate Playground test on Quest 3 held the atlas, range, Low filtering and bias
+fixed and changed only the cascade count. Run a development player with
+`-demoScene Playground -playgroundShadowBench` to repeat the two six-second rounds
+in forward and reverse order. Vulkan, Mobile, 72 Hz, cached textures, Full sky and
+1680 × 1760 per eye. These are whole-app GPU medians.
+
+| View | One cascade | Four cascades |
+|---|---:|---:|
+| Spawn | 9.55–10.03 ms | 10.03–10.33 ms |
+| Looking up | 9.91–10.05 ms | 9.89–10.07 ms |
+
+Four cascades added 0.30–0.48 ms in the two paired spawn runs and were within
+0.02 ms looking up. The 95th-percentile frame interval was 13.89 ms in every case.
 
 ### A moving sun (2026-12-01)
 
@@ -1855,3 +1876,49 @@ on the sill, no step. Three test tolerances moved because texel positions moved 
 against was far larger), and the moved lamp's convergence against a fresh start (3.06 % against 3 %, now 4 %, path-traced noise). The coarsest-levels sun test assumed the sun was the first light layer and
 failed when a disabled scene light took that layer first (`FindObjectsByType` is unordered): it now limits its lights to the sun. All 175 Acurati tests pass, four runs in a row. Not measured: the Pad kernel's cost
 (the padding count is unchanged).
+
+### Playground on a Quest 3, 2026-12-06
+
+Branch `mobile-on-tile-renderer` (uncommitted, on 72db351), "Mobile" quality (Forward+, 4x MSAA, on-tile post-processing),
+eye buffers 1680 x 1760, GPU level 3. Playground alone, a minute after it loaded: 36,125 texels, 47,873 records, 6,096
+probes, a day of 10 minutes (so the sun moves all the time).
+
+`ovrgpuprofiler`'s render stage trace, per frame: compute about 13 ms, the eye pass about 12 ms, the rest (shadow maps and
+small passes) under 0.5 ms. No pass or blit for post-processing after the eye pass.
+
+Per-stage samplers, from a temporary bench in a development build, two baseline runs, ms (timestamps include the
+compositor's preemption, about 1 ms per surface):
+
+| Probe Trace | Trace | Schedule | Compose | Refine | Readers, Fade, Pad | Sum |
+| --- | --- | --- | --- | --- | --- | --- |
+| 5.5-6.5 | 2.7-3.3 | 1.9-2.9 | 1.5-2.0 | 1.2-1.4 | 0.9-1.1 | 13.7-17.3 |
+
+**Update** read 27-35 ms, more than the stages' sum and the frame: not understood, not used.
+
+The headset's own GPU time (median of VrApi's `App`), one thing switched off at a time, two rounds of 8 s each:
+
+| Case | GPU ms | fps |
+| --- | --- | --- |
+| Baseline | 19.1, 22.6 | 42, 43 |
+| All volumes off (grading and tonemapping) | 22.2, 21.9 | 39, 38 |
+| `TracedGiAutoExposure` off | 22.3, 20.2 | 45, 44 |
+| `DynamicSky` off (too short for the light to settle) | 20.4, 21.1 | 43, 40 |
+| MSAA 4x to 1x, set on the pipeline asset (not checked that the eye buffers followed) | 22.2, 21.8 | 40, 41 |
+| Dynamic Textures cached, not per pixel | 17.8, 18.0 | 48, 47 |
+| Traced GI volume off (no update, no traced light in the shaders) | 9.8, 10.1 | 72, 73 |
+
+So Traced GI is about half the frame, and Probe Trace its largest stage: probes are not within the texels' budget, so each
+of the 6,096 traces every frame while the light has not settled (about 390,000 rays, against 262,000 for the records'
+budget of 4,096).
+
+**Probes in a budget (2026-12-06).** `TracedGiRuntime.ProbeBudget` (the volume's **Probes Per Frame**, 1,024 by default) traces that many probes a frame, in turn,
+each 64 rays: Playground's 6,096 are visited every sixth frame. A probe whose traced layers all have their rays casts none (its result was never changed
+then). After the records settle the probes go on for (sweeps - 1) x 96 frames, so each has had the visits the records had; `Converging` counts those frames
+as well. The baker keeps all probes in every frame. A test settles a room's probes with a quarter of them a frame, to the same light as with all. Measured on the
+Quest 3 as above, Playground alone, the headset's `App` GPU time after the first 40 s, the same scene and start: median 22.2 ms (18.1-24.9) before, 18.3 ms
+(15.8-21.0) after; mean frame rate 40 to 48. The render stage trace: compute 13 ms to 7.8-8.7 ms, the eye pass unchanged at 12.3 ms. The stages were not
+sampled again. Not looked at: how a probe-lit object follows the sun, now that its probes are visited every sixth frame.
+
+**Probes after the records (2026-12-06).** A layer's probes trace only once its records have converged (`LayerIdle`: no record of it wanted rays for `IdleFrames` frames), as they read the records' light, and then run to the end: `_probeWork` holds the frames a layer's run has left (all sweeps x 96), a move, restart or new layer sets it, and a layer's directional move waits in `_pendingMoves` until the layer's run is done as well, so a run is never cut off by the next move. `Converging` is the records' layers plus the layers with a run left. Playground's point lights are Mixed and baked (the sun stays dynamic), so only the sun layer solves and runs probes at runtime. Measured as above, Playground alone: median 16.0 ms (14.0-18.3) against 18.3 ms with the budget alone and 22.2 ms before; mean frame rate 55. The trace: eye pass 12.2 ms, compute 4.8-6.5 ms a frame, which is the sun's layer (its day is 10 minutes, so it is never idle for long). A longer day, or a bigger move step for the sun, is the lever left.
+
+**What the eye pass costs on a Quest 3 (2026-12-06).** One thing switched off at a time in a build (a temporary harness, two rounds interleaved, 10 s each, the headset's `App` GPU time median, the rounds within 0.5 ms), Playground against the Sky sample (the Dynamic Sky alone) as a baseline, in ms: base 16.0 / 4.0; MSAA 4x to 1x 14.3 / 3.2; render scale 0.5 9.8 / 1.4; no shadows 16.2 / 4.0; every material plain URP Lit 9.6 / 3.1; Traced GI volume off 10.7 / 4.0. So 4x MSAA is not free (1.7 ms of Playground, 0.8 ms of the bare sky), the sun's shadows cost nothing measurable, and what is left after the sky's 4 ms is fragment work: the Dynamic Textures' and Traced GI Lit's pixel shaders (about 6.4 ms against plain Lit) and the volume (about 5.3 ms, its compute and its lookups).

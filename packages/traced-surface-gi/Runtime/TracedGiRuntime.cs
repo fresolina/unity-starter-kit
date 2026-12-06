@@ -157,6 +157,11 @@ namespace Acurati.TracedGi {
         uint _frozen;
         readonly uint[] _publishedOnes = Enumerable.Repeat(1u, TracedGiData.Levels * CellSlots).ToArray();
         bool _settled;
+        // The probes: a layer's run starts once its records have settled (ProbeReady), and goes on in ProbeBudget probes a frame
+        // until every probe has had the visits the records had. _probeWork counts the frames a layer's run has left; _probeFirst is
+        // the round robin: where the next frame's probes start.
+        int _probeFirst;
+        readonly int[] _probeWork = new int[Layers];
         // Every layer's multiplier this frame: the lights' as given, the sky's from its SH (SkyMultipliers).
         readonly Vector4[] _multipliers = new Vector4[Layers];
         bool _cleared;
@@ -213,6 +218,13 @@ namespace Acurati.TracedGi {
         public int TopCount { get; }
         /// <summary>Records traced at most per frame, 64 rays each: the frame's ray budget (Docs/traced-surface-gi/design.md, Frame step 4).</summary>
         public int Budget { get; set; } = 4096;
+        /// <summary>
+        /// Probes traced at most per frame, 64 rays each, in turn: a volume with more probes visits each less often, and
+        /// solves them more slowly. Records have <see cref="Budget"/>; probes had none, and in a large open volume (6,096 of them
+        /// in the demo's Playground, 5.5 ms of a Quest 3's GPU) they were the largest stage.
+        /// </summary>
+        public int ProbeBudget { get; set; } = DefaultProbeBudget;
+        public const int DefaultProbeBudget = 1024;
         /// <summary>A record's light is shown fully once its standard error is under this share of it.</summary>
         public float NoiseCeiling { get; set; } = 0.02f;
         /// <summary>
@@ -672,6 +684,9 @@ namespace Acurati.TracedGi {
         uint _answeredFrame;
         readonly uint[] _wantedAt = new uint[Layers];
 
+        // Whether a layer's records all had their rays, as the readbacks of the schedule say.
+        bool LayerIdle(int layer) => _settled || (_answeredFrame >= _wantedAt[layer] && _answeredFrame - _wantedAt[layer] >= IdleFrames);
+
         // The moves to apply this frame: all of them with deferral off; with it on, a directional light's wait in _pendingMoves until
         // its layer is idle, which a settled volume's layers all are.
         uint DeferMoves(uint moved, uint fresh, Vector4[] lights, uint frame) {
@@ -693,7 +708,8 @@ namespace Acurati.TracedGi {
                 moved &= ~directional;
                 uint idle = 0u;
                 for (int layer = 1; layer < TracedGiLights.LightLayers; layer++) {
-                    if (_settled || (_answeredFrame >= _wantedAt[layer] && _answeredFrame - _wantedAt[layer] >= IdleFrames)) {
+                    // A move also waits for its layer's probes to finish their run: a probe run is never cut off by the next move.
+                    if (LayerIdle(layer) && _probeWork[layer] == 0) {
                         idle |= 1u << layer;
                     }
                 }
@@ -784,20 +800,42 @@ namespace Acurati.TracedGi {
                     regather |= 1u << layer;
                 }
             }
+            // A layer that moved, restarted or appeared gets a whole run of probes, which waits for its records (below).
+            int probesPerFrame = Mathf.Clamp(ProbeBudget, 1, Mathf.Max(1, ProbeCount));
+            int runFrames = CeilDiv(Mathf.Max(1, ProbeCount), probesPerFrame) * (RaysToConverge / GroupSize);
+            uint started = moved | fresh | (occupied & ~_occupied);
             _occupied = occupied;
             if ((occupied & ~_frozen) == 0u) {
                 _settled = true; // nothing but baked layers: nothing to solve
             }
             uint trace = _settled ? 0u : occupied & ~_frozen;
+            // A layer's probes trace only once its records have converged (they read the records' light), and then without a stop,
+            // so they are not restarted while the records are still being solved again.
+            uint probeTrace = 0u;
+            uint probePending = 0u;
+            for (int layer = 0; layer < Layers; layer++) {
+                uint bit = 1u << layer;
+                if ((occupied & ~_frozen & bit) == 0u || ProbeCount == 0) {
+                    _probeWork[layer] = 0;
+                } else if ((started & bit) != 0u) {
+                    _probeWork[layer] = runFrames;
+                }
+                if (_probeWork[layer] > 0) {
+                    probePending |= bit;
+                    if (LayerIdle(layer)) {
+                        probeTrace |= bit;
+                    }
+                }
+            }
             Frame = frame;
             regather &= occupied;
-            Converging = trace;
+            Converging = trace | probePending;
             // Compose keeps running a little after the last change, until every fade has arrived (FADE_STEP).
-            if (moved != 0u || fresh != 0u || trace != 0u) {
+            if (moved != 0u || fresh != 0u || Converging != 0u) {
                 _fadeFramesLeft = FadeFrames;
             }
-            Quiet = moved == 0u && fresh == 0u && trace == 0u && _fadeFramesLeft <= 0;
-            if (moved == 0u && fresh == 0u && trace == 0u && !composeNeeded && !_readersMoved && _fadeFramesLeft <= 0) {
+            Quiet = moved == 0u && fresh == 0u && Converging == 0u && _fadeFramesLeft <= 0;
+            if (moved == 0u && fresh == 0u && Converging == 0u && !composeNeeded && !_readersMoved && _fadeFramesLeft <= 0) {
                 return false;
             }
             _fadeFramesLeft--;
@@ -991,21 +1029,29 @@ namespace Acurati.TracedGi {
                     commands.DispatchCompute(_compute, _traceKernel, _arguments, (uint)(l * 3 * sizeof(uint)));
                 }
                 TracedGiProfiling.Trace.End(commands);
-                if (ProbeCount > 0) {
-                    BindTrace(commands, _compute, _probeTraceKernel);
-                    BindProbes(commands, _probeTraceKernel);
-                    commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.TriangleChart, _triangleChart);
-                    commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.TriangleGrid, _triangleGrid);
-                    commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.Charts, _charts);
-                    commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.Blocks, _blocks);
-                    commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.TileTexels, _tileTexels);
-                    commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.OutgoingRead, outgoingRead);
-                    commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.ProbeSH, _probeSH);
-                    commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.ProbeSamples, _probeSamples);
-                    TracedGiProfiling.ProbeTrace.Begin(commands);
-                    commands.DispatchCompute(_compute, _probeTraceKernel, ProbeCount, 1, 1);
-                    TracedGiProfiling.ProbeTrace.End(commands);
-                    ProbeRays += (long)ProbeCount * GroupSize;
+            }
+            if (probeTrace != 0u && ProbeCount > 0) {
+                BindTrace(commands, _compute, _probeTraceKernel);
+                BindProbes(commands, _probeTraceKernel);
+                commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.TriangleChart, _triangleChart);
+                commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.TriangleGrid, _triangleGrid);
+                commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.Charts, _charts);
+                commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.Blocks, _blocks);
+                commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.TileTexels, _tileTexels);
+                commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.OutgoingRead, outgoingRead);
+                commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.ProbeSH, _probeSH);
+                commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.ProbeSamples, _probeSamples);
+                TracedGiProfiling.ProbeTrace.Begin(commands);
+                commands.SetComputeIntParam(_compute, Ids.TraceLayers, (int)probeTrace);
+                commands.SetComputeIntParam(_compute, Ids.ProbeFirst, _probeFirst);
+                commands.DispatchCompute(_compute, _probeTraceKernel, probesPerFrame, 1, 1);
+                TracedGiProfiling.ProbeTrace.End(commands);
+                ProbeRays += (long)probesPerFrame * GroupSize;
+                _probeFirst = (_probeFirst + probesPerFrame) % ProbeCount;
+                for (int layer = 0; layer < Layers; layer++) {
+                    if ((probeTrace & (1u << layer)) != 0u) {
+                        _probeWork[layer]--;
+                    }
                 }
             }
             if (_readerCount > 0 && ProbeCount > 0) {
@@ -1171,6 +1217,7 @@ namespace Acurati.TracedGi {
             public static readonly int ProbeOrigin = Shader.PropertyToID("_ProbeOrigin");
             public static readonly int ProbeDims = Shader.PropertyToID("_ProbeDims");
             public static readonly int ProbeCount = Shader.PropertyToID("_ProbeCount");
+            public static readonly int ProbeFirst = Shader.PropertyToID("_ProbeFirst");
             public static readonly int ReaderCentres = Shader.PropertyToID("_ReaderCentres");
             public static readonly int ReaderSH = Shader.PropertyToID("_ReaderSH");
             public static readonly int ReaderCount = Shader.PropertyToID("_ReaderCount");

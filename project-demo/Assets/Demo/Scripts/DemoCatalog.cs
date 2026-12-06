@@ -23,8 +23,6 @@ namespace Acurati.Demo {
         [Tooltip("The starter kit's player starts at Start instead of below the scene's camera, for a camera that looks in from outside.")]
         public bool HasStart;
         public Vector3 Start;
-        [Tooltip("The scene is lit for the GI quality levels (4x MSAA, Forward, larger shadow maps) rather than the starter kit's.")]
-        public bool GiQuality = true;
         [Tooltip("The most storage buffers one of its compute passes uses; 0 when it needs no compute shaders.")]
         public int StorageBuffers;
         [Tooltip("The scene uses the starter kit's native network plugin, which is built for Windows and the web only.")]
