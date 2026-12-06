@@ -5155,7 +5155,7 @@ MonoBehaviour:
   _cloudAltitudeKm: 2.5
   _cirrusAltitudeKm: 8
   _windDirection: 70
-  _windSpeedKmh: 40
+  _windSpeedKmh: 160
   _cloudAmbient: 0.9
   _cloudAlbedo: 0.9
   _starBrightness: 0.2
