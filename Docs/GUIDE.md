@@ -192,6 +192,9 @@ controls updates to the sky reflection cubemap. Settings apply during play and a
 **Reset** on the Graphics tab to restore all graphics defaults. The scene's **Dynamic Sky** object
 holds the **Playground Performance** component that registers these controls.
 
+Playground's sun uses the active quality level's pipeline shadow settings. Both quality levels
+use four cascades over 100 m. Mobile uses Low soft filtering and Desktop uses High.
+
 ## HUD
 
 Shows a crosshair on desktop, a card naming what the player aims at with a button for each

@@ -234,7 +234,7 @@ The demo's own `Assets/Playground/Playground.unity` is a copy of PlayerDemo that
   furniture, doors and crates. Mobile quality defaults to cached textures, and Desktop defaults to procedural shading.
   The procedural shaders read traced light directly. Its materials in `Assets/Playground/Materials` are copies of the sample's
   with Traced Surface GI/Lit. Paper, accent and brass objects keep a plain colour.
-- **Sky** (Dynamic Sky) instead of the directional light: midsummer at 55 degrees north, starting at 10:00, a day lasting
+- **Sky** (Dynamic Sky) instead of the directional light: midsummer at 55 degrees north, starting at 13:00, a day lasting
   10 minutes.
 - **Light** (Traced Surface GI): one volume over the whole level, auto exposure (adaptation 0.6, EV up to 17) and AgX
   tonemapping (contrast 0.9) from `Assets/Settings/Global Post-processing.asset`, a global volume shared with Rooms Sky. The light is in nits, so the flame materials are brighter copies. No light is baked: the volume has
@@ -245,6 +245,8 @@ The demo's own `Assets/Playground/Playground.unity` is a copy of PlayerDemo that
   cached textures, pick Full, Cached or Super Cheap sky rendering, and toggle dynamic sky reflections. The choices apply
   during play and are saved between visits. The cache preference is saved separately for Mobile and Desktop.
   Reset on Graphics restores the graphics defaults, including the cache preferences for both quality levels.
+- Mobile and Desktop use four sun-shadow cascades with splits at 2%, 4% and 8% of a 100 m range.
+  Mobile uses Low soft filtering and Desktop uses High.
 
 The demo's `Assets/Scenes/Bootstrap.unity` holds only a `DemoSceneSelector` (`Assets/Demo`), which loads one of the scenes in
 `Demo Catalog.asset` next to it and switches between them from a Scenes tab in the settings menu. Scenes of the GI packages and the sky

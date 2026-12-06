@@ -1754,7 +1754,7 @@ well), and a 1080p A/B in Room 7 could not show a cost (delta -0.07 ms in about 
 What does, with nothing added to any shader: the soft filter's quality, a setting of the URP asset. The leak is the High filter's wide taps over a grazing occluder, so
 Low (hardware 2 x 2 taps) has none: bright pixels at the wall tops High 717 (728 + 81 in the located run), Medium 238, Low 0; Room 5's wall base 0 either way; the ball's and the
 table's soft shadows look as before at the 4 mm texels of the near cascade. The demo's `Desktop_RPAsset.asset` is set to Low (`m_SoftShadowQuality: 1`, was 3); Low is also fewer taps per
-pixel. `Mobile_RPAsset.asset` has soft shadows off. Anything that uses this package with High soft shadows will show the thin line under a roof slab the sun meets at a few degrees;
+pixel. At the time of this test, `Mobile_RPAsset.asset` had soft shadows off. Anything that uses this package with High soft shadows will show the thin line under a roof slab the sun meets at a few degrees;
 the choice is Low or Medium in the asset, or the lookup above if a scene needs both. Checked: all 167 Acurati tests pass.
 
 ### The bright wedge in the west arm's corner: the sun's shadow near plane (2026-12-01)
@@ -1791,6 +1791,27 @@ view checks had not: the wall base in Room 5 with the sun low from the east (640
 a table's shadow is not checked, nor the lamps' shadows; surfaces facing away from the sun are the geometric gate's; one scene, seven views. The first version of the sweep moved the Scene view's camera,
 which only moves when the Editor repaints (its views repeated), and counted the sun's bounce light as sun (counts of 130,000): both are why it has its own camera and the GI off. It blocks the Editor
 while it runs (the first version, with its ray tests on every pixel, for minutes, and froze the window).
+
+On 2026-12-06, the Mobile Rooms Sky sweep counted 1,929 leak pixels with one cascade,
+hard shadows and zero bias, then 203 with four cascades, Low filtering and depth/normal
+bias of 0.05/0.4. Both used the same calibrated reference (294.8), 2048-pixel atlas and
+50 m range. The four-cascade test used split fractions of 0.08, 0.16 and 0.32. The
+subsequent tuning set both presets to 100 m with splits at 0.02, 0.04 and 0.08 and zero bias.
+The measurements here are from before that tuning.
+
+A separate Playground test on Quest 3 held the atlas, range, Low filtering and bias
+fixed and changed only the cascade count. Run a development player with
+`-demoScene Playground -playgroundShadowBench` to repeat the two six-second rounds
+in forward and reverse order. Vulkan, Mobile, 72 Hz, cached textures, Full sky and
+1680 × 1760 per eye. These are whole-app GPU medians.
+
+| View | One cascade | Four cascades |
+|---|---:|---:|
+| Spawn | 9.55–10.03 ms | 10.03–10.33 ms |
+| Looking up | 9.91–10.05 ms | 9.89–10.07 ms |
+
+Four cascades added 0.30–0.48 ms in the two paired spawn runs and were within
+0.02 ms looking up. The 95th-percentile frame interval was 13.89 ms in every case.
 
 ### A moving sun (2026-12-01)
 

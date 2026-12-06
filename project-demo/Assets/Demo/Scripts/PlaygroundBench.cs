@@ -14,6 +14,7 @@ namespace Acurati.Demo {
     /// <summary>
     /// Measures the actual Playground under a fixed stereo view. Start with
     /// <c>-demoScene Playground -playgroundBench</c>. Logs frame times and XR app GPU times when available.
+    /// Use <c>-playgroundShadowBench</c> for one versus four sun-shadow cascades under identical shadow settings.
     /// </summary>
     sealed class PlaygroundBench : MonoBehaviour {
         const int Rounds = 2;
@@ -38,19 +39,28 @@ namespace Acurati.Demo {
             ("scale-85", true, SkyMode.Full, true, 0.85f),
         };
 
+        [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
+        static readonly (string Name, bool Textures, SkyMode Mode, bool Reflections, float Scale)[] s_shadowCases = {
+            ("cascades-1", true, SkyMode.Full, true, 1f),
+            ("cascades-4", true, SkyMode.Full, true, 1f),
+        };
+
         Transform _eye;
         Vector3 _position;
         Quaternion _rotation;
         bool _measureScale;
+        bool _measureShadows;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Begin() {
             if (!Debug.isDebugBuild) return;
             string[] arguments = Environment.GetCommandLineArgs();
             bool measureScale = Array.IndexOf(arguments, "-playgroundScaleBench") >= 0;
-            if (!measureScale && Array.IndexOf(arguments, "-playgroundBench") < 0) return;
+            bool measureShadows = Array.IndexOf(arguments, "-playgroundShadowBench") >= 0;
+            if (!measureScale && !measureShadows && Array.IndexOf(arguments, "-playgroundBench") < 0) return;
             var bench = new GameObject("Playground Benchmark").AddComponent<PlaygroundBench>();
             bench._measureScale = measureScale;
+            bench._measureShadows = measureShadows;
             DontDestroyOnLoad(bench.gameObject);
         }
 
@@ -74,7 +84,8 @@ namespace Acurati.Demo {
             Sky sky = performance.GetComponent<Sky>();
             var pipeline = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             float originalScale = pipeline.renderScale;
-            var cases = _measureScale ? s_scaleCases : s_renderingCases;
+            int originalCascades = pipeline.shadowCascadeCount;
+            var cases = _measureShadows ? s_shadowCases : _measureScale ? s_scaleCases : s_renderingCases;
             var displays = new List<XRDisplaySubsystem>();
             SubsystemManager.GetSubsystems(displays);
             XRDisplaySubsystem display = displays.Find(subsystem => subsystem.running);
@@ -98,7 +109,9 @@ namespace Acurati.Demo {
                         _rotation = Quaternion.Euler(skyView ? -45f : 5f, 0f, 0f);
                         string viewName = skyView ? "sky" : "spawn";
                         for (int i = 0; i < cases.Length; i++) {
-                            var test = cases[round == 0 ? i : cases.Length - 1 - i];
+                            int caseIndex = round == 0 ? i : cases.Length - 1 - i;
+                            var test = cases[caseIndex];
+                            if (_measureShadows) pipeline.shadowCascadeCount = caseIndex == 0 ? 1 : 4;
                             pipeline.renderScale = test.Scale;
                             if (DynamicTextureCache.CacheTextures != test.Textures) {
                                 DynamicTextureCache.CacheTextures = test.Textures;
@@ -112,7 +125,7 @@ namespace Acurati.Demo {
 
                             frames.Clear();
                             gpuTimes.Clear();
-                            Debug.Log($"[PlaygroundBench] begin {round} {viewName} {test.Name} eye={XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}");
+                            Debug.Log($"[PlaygroundBench] begin {round} {viewName} {test.Name} eye={XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight} cascades={pipeline.shadowCascadeCount}");
                             float end = Time.realtimeSinceStartup + WindowSeconds;
                             while (Time.realtimeSinceStartup < end) {
                                 yield return null;
@@ -135,6 +148,7 @@ namespace Acurati.Demo {
                 Application.onBeforeRender -= HoldView;
                 if (parent != null) parent.SetPositionAndRotation(parentPosition, parentRotation);
                 pipeline.renderScale = originalScale;
+                if (_measureShadows) pipeline.shadowCascadeCount = originalCascades;
                 DynamicTextureCache.CacheTextures = originalTextures;
                 if (sky != null) {
                     sky.Quality = originalQuality;
