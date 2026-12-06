@@ -10,8 +10,6 @@ namespace Acurati.Demo {
     [RequireComponent(typeof(Sky))]
     [DisallowMultipleComponent]
     public sealed class PlaygroundPerformance : MonoBehaviour {
-        const string Category = "Performance";
-
         internal enum SkyMode { Full, Cached, SuperCheap }
 
         Sky _sky;
@@ -39,11 +37,11 @@ namespace Acurati.Demo {
             _textureCache = RegisterTextureCache("playground.cacheTextures", false, () => !IsMobileQuality());
             _mobileTextureCache = RegisterTextureCache("playground.mobileCacheTextures", true, IsMobileQuality);
             _skyMode = SettingsRegistry.Register(new ChoiceSetting(
-                "playground.skyMode", "Sky mode", Category, (int)defaultMode, "Full", "Cached", "Super Cheap") {
+                "playground.skyMode", "Sky mode", StarterKitSettings.GraphicsCategory, (int)defaultMode, "Full", "Cached", "Super Cheap") {
                 Tooltip = "Cached reuses a sky texture. Super Cheap draws a simpler sky with one cloud layer and no stars.",
             });
             _reflections = SettingsRegistry.Register(new BoolSetting(
-                "playground.skyReflections", "Dynamic sky reflections", Category, _previousReflections) {
+                "playground.skyReflections", "Dynamic sky reflections", StarterKitSettings.GraphicsCategory, _previousReflections) {
                 Tooltip = "Update the scene's reflection cubemap as the sky changes.",
             });
 
@@ -78,7 +76,7 @@ namespace Acurati.Demo {
         }
 
         static BoolSetting RegisterTextureCache(string key, bool defaultValue, System.Func<bool> visible) =>
-            SettingsRegistry.Register(new BoolSetting(key, "Cache surface textures", Category, defaultValue) {
+            SettingsRegistry.Register(new BoolSetting(key, "Cache surface textures", StarterKitSettings.GraphicsCategory, defaultValue) {
                 IsVisible = visible,
                 Tooltip = "Generate and store textures for procedural surfaces. Uses texture memory and changes how those surfaces receive lighting.",
             });

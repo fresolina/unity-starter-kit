@@ -241,10 +241,10 @@ The demo's own `Assets/Playground/Playground.unity` is a copy of PlayerDemo that
   its built geometry only, and all light converges at runtime. The lamp casts shadows. What moves (doors, crates, props)
   neither blocks nor holds traced light, and takes its light from the probes.
 - No static object is Batching Static, which neither the surfaces nor the GI allow.
-- Playground's pause menu has a **Performance** tab on desktop and in VR. Players can switch procedural surfaces to
+- Playground adds its rendering controls to the pause menu's **Graphics** tab on desktop and in VR. Players can switch procedural surfaces to
   cached textures, pick Full, Cached or Super Cheap sky rendering, and toggle dynamic sky reflections. The choices apply
   during play and are saved between visits. The cache preference is saved separately for Mobile and Desktop.
-  Reset restores the defaults for both quality levels.
+  Reset on Graphics restores the graphics defaults, including the cache preferences for both quality levels.
 
 The demo's `Assets/Scenes/Bootstrap.unity` holds only a `DemoSceneSelector` (`Assets/Demo`), which loads one of the scenes in
 `Demo Catalog.asset` next to it and switches between them from a Scenes tab in the settings menu. Scenes of the GI packages and the sky
