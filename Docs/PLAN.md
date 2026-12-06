@@ -237,7 +237,7 @@ The demo's own `Assets/Playground/Playground.unity` is a copy of PlayerDemo that
 - **Sky** (Dynamic Sky) instead of the directional light: midsummer at 55 degrees north, starting at 13:00, a day lasting
   10 minutes.
 - **Light** (Traced Surface GI): one volume over the whole level, auto exposure (adaptation 0.6, EV up to 17) and AgX
-  tonemapping (contrast 0.9) from `Assets/Settings/Global Post-processing.asset`, a global volume shared with Rooms Sky. The light is in nits, so the flame materials are brighter copies. No light is baked: the volume has
+  tonemapping (contrast 0.9) from `Assets/Settings/Global Post-processing.asset`. The light is in nits, so the flame materials are brighter copies. No light is baked: the volume has
   its built geometry only, and all light converges at runtime. The lamp casts shadows. What moves (doors, crates, props)
   neither blocks nor holds traced light, and takes its light from the probes.
 - No static object is Batching Static, which neither the surfaces nor the GI allow.
@@ -253,7 +253,7 @@ The demo's `Assets/Scenes/Bootstrap.unity` holds only a `DemoSceneSelector` (`As
 have no player: they get the kit's, without saving (`Demo Player.prefab`), where their camera stands, and mesh colliders as they are built
 or played, so the packages' samples need neither. Each scene says how many storage buffers it needs;
 the menu leaves out what the device cannot run and its tooltip says why. A scene can be asked for with `-demoScene "Rooms"` or, on the
-web, `?scene=Rooms`. Without either, and with no saved choice, the catalogue's first scene is shown. The build scene list is Bootstrap, then the catalogue's scenes.
+web, `?scene=Rooms`. Without either, and with no saved choice, the catalogue starts with Playground. The build scene list is Bootstrap, then the catalogue's scenes.
 
 The demo has two quality levels, shared by all scenes, with their assets in `Assets/Settings`: "Desktop" (Windows, the web and
 consoles; not on iPhone) and "Mobile" (Android, iPhone and headsets). Both are Forward+ with 4x MSAA. "Desktop" has four shadow

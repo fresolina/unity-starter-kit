@@ -1,8 +1,8 @@
 # Dynamic Sky: design
 
-Status: built in `packages/dynamic-sky/` (runtime, shaders, tests) and shown in the demo project's `Assets/Gi/RoomsSky` scene. Measured on
+Status: built in `packages/dynamic-sky/` (runtime, shaders, tests) and shown in the Sky sample and Playground demo scene. Measured on
 the dev PC in the Editor (Direct3D 12). 2026-11-30. The Sky sample draws in a web player (WebGPU, 2026-12-04); not measured there. On a Quest 3 the
-Rooms Sky scene, with Traced Surface GI, takes 10.2 ms of GPU time where Rooms without the sky takes 6.0 ms (2026-12-02).
+former Rooms Sky scene, with Traced Surface GI, took 10.2 ms of GPU time where Rooms without the sky took 6.0 ms (2026-12-02).
 
 ## Goal
 

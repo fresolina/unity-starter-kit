@@ -132,10 +132,6 @@ a nested one). After a change to the bake, rebake the samples: open `Assets/_Sam
 press **Bake** on its Radiosity Volume, or `Assets/_Samples/traced-surface-gi/Rooms/Rooms.unity` and **Build Geometry** on its volume,
 and save the scene.
 
-**Rooms Sky** (`Assets/Gi/RoomsSky/Rooms Sky.unity`) is the Traced GI Rooms sample copied (it reuses the sample's built and baked data by
-GUID) with a Dynamic Sky, auto exposure and a tonemapper added. It does not follow changes to the Rooms sample's geometry: copy the
-scene again then.
-
 **Playground** (`Assets/Playground/Playground.unity`) is the starter kit's PlayerDemo copied, with generated surfaces, a Dynamic Sky and
 traced surface GI. It does not follow changes to PlayerDemo, and is edited in place. Its point lights are Mixed and baked (the sun stays dynamic: the probes follow it). After a
 change to its static geometry, its surface types or its point lights, press **Build Geometry** on its Traced GI Volume, then **Bake**, and save the scene.
@@ -159,8 +155,8 @@ drift up to 2x within a session: compare versions interleaved in one session (st
 
 ### Shadow leak sweep
 
-`scripts/LeakSweep.cs` measures the sun's shadow leaks in the Rooms Sky scene: after any change to shadows (the caster pass, a light's
-or the sky's shadow settings, the URP asset's cascades, resolution or soft shadow quality) run it and compare the total, in the open Editor:
+`scripts/LeakSweep.cs` uses camera poses calibrated for the former Rooms Sky scene. To reproduce the measurements,
+use a checkout that includes that scene and run this command in the open Editor:
 `unity command "script run" --file C:/path/to/scripts/LeakSweep.cs --entry LeakSweep.RunWithReference --args "[1.93]" --timeout 900`
 (`Run` calibrates its own reference and prints it; give the same reference to compare two settings; `RunOne` takes a view, an elevation
 and an azimuth). Tick the Editor (`set_auto_tick`) and let it settle for a few seconds after changing the pipeline asset, and expect about
