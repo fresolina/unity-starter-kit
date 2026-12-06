@@ -213,7 +213,7 @@ cover) moves by more than a threshold (the sun's a fifth as large in a twilight)
 and every 5 s while clouds drift. In play mode the ambient light goes from one probe to the next over the time between
 them, so that neither it nor an exposure that follows it (the Sky sample's) steps.
 
-### Reflections (`SlicedSky`, `SkyReflection`, `DynamicSkyReflection.shader`)
+### Reflections (`SkyReflection`, `DynamicSkyReflection.shader`)
 
 The reflection cubemap has a front that is shown and a back that is drawn **a step a frame** from one
 snapshot of the sky's shader values (`SkySnapshot`), then swapped to the front. A new back is started at most every
