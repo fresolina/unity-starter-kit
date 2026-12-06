@@ -24,10 +24,8 @@ namespace Acurati.Demo {
         static readonly (string Name, bool Textures, SkyMode Mode, bool Reflections, float Scale)[] s_renderingCases = {
             ("procedural-full", false, SkyMode.Full, true, 1f),
             ("baked-full", true, SkyMode.Full, true, 1f),
-            ("baked-cached", true, SkyMode.Cached, true, 1f),
             ("baked-cheap", true, SkyMode.SuperCheap, true, 1f),
             ("baked-full-no-reflections", true, SkyMode.Full, false, 1f),
-            ("baked-cached-no-reflections", true, SkyMode.Cached, false, 1f),
             ("baked-cheap-no-reflections", true, SkyMode.SuperCheap, false, 1f),
         };
 
@@ -92,7 +90,6 @@ namespace Acurati.Demo {
             bool originalTextures = DynamicTextureCache.CacheTextures;
             bool originalReflections = sky.DriveReflections;
             var originalQuality = sky.Quality;
-            bool originalSkyCache = sky.UseSkyCache;
             _eye = camera.transform;
             Transform parent = _eye.parent;
             Vector3 parentPosition = parent.position;
@@ -152,7 +149,6 @@ namespace Acurati.Demo {
                 DynamicTextureCache.CacheTextures = originalTextures;
                 if (sky != null) {
                     sky.Quality = originalQuality;
-                    sky.UseSkyCache = originalSkyCache;
                     sky.DriveReflections = originalReflections;
                 }
                 Destroy(gameObject);

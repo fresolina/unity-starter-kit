@@ -7,9 +7,10 @@ and moon lights, the ambient light and the reflections, in nits. Fragment shader
 
 ## Use
 
-1. Add the **Dynamic Sky** component (`Rendering/Dynamic Sky`) to a GameObject. It makes the skybox, a Sun and a Moon light
-   as children, and sets the ambient light from the sky.
-2. Set **Time Of Day**, **Day Of Year**, **Latitude** and the **Weather**; **Day Length Minutes** above 0 runs the day.
+1. Import the **Sky** sample in Package Manager and drag **Dynamic Sky** from the sample's **Prefabs** folder into the scene.
+   The prefab includes the Dynamic Sky component
+   and its Sun and Moon lights. To set up an existing GameObject, add the **Dynamic Sky** component (`Rendering/Dynamic Sky`).
+2. Set **Time Of Day**, **Day Of Year**, **Latitude** and the **Weather**. **Day Length Minutes** sets the cycle duration at **Clock Speed** 1. Set **Clock Speed** to 2 for a day half as long and twice the cloud and weather speed. Set **Day Length Minutes** to 0 to hold the time of day while clouds and weather keep moving.
 3. For a physically scaled scene, turn on **Use Exposure** in the URP global settings and add auto exposure and a tonemapper
    (the Traced Surface GI package's `TracedGiAutoExposure` with AgX): a day is 100,000 lux and a night 0.25.
 
@@ -23,14 +24,10 @@ One sky per scene: it sets global shader values.
 **Cloud Layers** picks both layers (the default), only the low cumulus or only the high cirrus. One layer is somewhat
 cheaper than two; weather with no cloud coverage at all is much cheaper still.
 
-## Reflections and the sky cache
+## Reflections
 
 **Drive Reflections** (on) sets the environment reflections from the sky: a small cubemap drawn and blurred a step a
 frame while the sky changes. A scene with a custom reflection cubemap of its own keeps it.
-
-**Use Sky Cache** (off) shows the air and the clouds from a cache drawn a tile a frame, which makes the skybox several
-times cheaper per pixel by day, for 32 MB (at 1024) and softer clouds, stepped near the horizon. The stars, the sun and
-moon discs and the ground stay live.
 
 ## HDR and exposure
 

@@ -8,7 +8,7 @@ namespace Acurati.DynamicSky.Samples {
     /// What the sky costs on a device, headsets included: shows a list of cases in turn, some rounds of them, and logs when
     /// each begins and ends ("[SkyBench]"), for a script that reads the device's GPU time in between
     /// (scripts/quest-sky-bench.ps1). The first case draws no sky: what the others cost is their difference to it. Every sky
-    /// is measured with each of the settings that change its cost: the full sky, one cloud layer, the sky cache and the Super
+    /// is measured with each of the settings that change its cost: the full sky, one cloud layer and the Super
     /// Cheap quality. The view is held on the upper half of the sky, however the headset is turned (towards the sun at sunset),
     /// and time stands still, but for the cases with drifting clouds. Before the rounds, every case is shown once and logged
     /// as "look", for a screenshot: a time means nothing if the picture is wrong.
@@ -38,7 +38,7 @@ namespace Acurati.DynamicSky.Samples {
 
         enum Hour { Day, Sunset, Night }
 
-        enum Setting { Full, CumulusOnly, Cached, SuperCheap }
+        enum Setting { Full, CumulusOnly, SuperCheap }
 
         readonly struct Case {
             public readonly string Name;
@@ -69,7 +69,6 @@ namespace Acurati.DynamicSky.Samples {
 
         static string NameOf(Setting setting) => setting switch {
             Setting.CumulusOnly => "cumulus only",
-            Setting.Cached => "sky cache",
             Setting.SuperCheap => "super cheap",
             _ => "full",
         };
@@ -81,7 +80,6 @@ namespace Acurati.DynamicSky.Samples {
                 new Case("the compared skybox", Weather(0f, 0f), other: Other.Compared),
                 new Case("day, cloud code with hardly a cloud", Weather(0.02f, 0f)),
                 new Case("day, partly cloudy, drifting, full", SkyWeather.PartlyCloudy, drifting: true),
-                new Case("day, partly cloudy, drifting, sky cache", SkyWeather.PartlyCloudy, setting: Setting.Cached, drifting: true),
             };
             var skies = new (string Name, Hour Hour, SkyWeather Weather, bool Clouds)[] {
                 ("day, air only", Hour.Day, Weather(0f, 0f), false),
@@ -186,13 +184,12 @@ namespace Acurati.DynamicSky.Samples {
             }
             _sky.Weather = c.Weather;
             _sky.CloudLayers = c.Setting == Setting.CumulusOnly ? SkyCloudLayers.CumulusOnly : SkyCloudLayers.Both;
-            _sky.UseSkyCache = c.Setting == Setting.Cached;
             _sky.Quality = c.Setting == Setting.SuperCheap ? SkyQuality.SuperCheap : SkyQuality.Full;
             // A drifting case lets the clock run: the sun stands still.
             _sky.UseTimeOfDay = c.Drifting;
             _sky.Evaluate();
-            // A new sky's cache whole, not a tile a frame into the case's time.
-            _sky.UpdateCachesNow();
+            // Finish the reflection cubemap before timing the case.
+            _sky.UpdateReflectionsNow();
             foreach (Camera view in Camera.allCameras) {
                 view.clearFlags = c.NoSky ? CameraClearFlags.SolidColor : CameraClearFlags.Skybox;
                 view.backgroundColor = Color.black;

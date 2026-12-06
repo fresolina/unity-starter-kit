@@ -14,8 +14,6 @@ Shader "Acurati/Dynamic Skybox" {
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile _ PRE_EXPOSE_SKY
-            // The air and the clouds from the sky cache (SkyCache.cs) instead of computed here.
-            #pragma multi_compile_local_fragment _ DSKY_CACHED
             // Smaller programs while there is no cloud, and while there is no moonlight.
             #pragma multi_compile_local_fragment _ DSKY_NO_CLOUDS
             #pragma multi_compile_local_fragment _ DSKY_NO_MOON

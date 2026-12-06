@@ -186,11 +186,16 @@ layer**.
 *Cache surface textures* replaces procedural shading with generated textures as they become ready.
 It uses texture memory and switches those surfaces to baked URP materials, which changes how
 they receive traced lighting. Caching defaults to on for Mobile quality and off for Desktop.
-Each quality level remembers its own choice. *Sky mode* offers Full, Cached and Super Cheap. Cached reuses a
-sky texture, while Super Cheap draws one cloud layer and omits stars. *Dynamic sky reflections*
+Each quality level remembers its own choice. *Sky mode* offers Full and Super Cheap. Super Cheap draws one cloud layer
+and omits stars. *Dynamic sky reflections*
 controls updates to the sky reflection cubemap. Settings apply during play and are saved. Use
 **Reset** on the Graphics tab to restore all graphics defaults. The scene's **Dynamic Sky** object
 holds the **Playground Performance** component that registers these controls.
+
+Playground uses the **Dynamic Sky** prefab from the package's **Sky** sample. Set its date, weather and speed on the scene
+instance to give each scene its own sky. **Day Length Minutes** sets the duration of a day at **Clock Speed** 1.
+Increase **Clock Speed** to speed up the day cycle, clouds and weather together. Set it to 0 to pause all three.
+Turn off **Drive Ambient** to restore the scene's previous ambient lighting.
 
 Playground's sun uses the active quality level's pipeline shadow settings. Both quality levels
 use four cascades over 100 m. Mobile uses Low soft filtering and Desktop uses High.

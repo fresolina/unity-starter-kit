@@ -4,10 +4,8 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace Acurati.DynamicSky.Tests {
-    /// <summary>The sky cache and the reflections: that they show the sky, and when they draw. Needs a graphics device.</summary>
-    public class SkyCacheTests {
-        const int Size = 128;
-
+    /// <summary>Checks what the sky reflections show and when they update. Needs a graphics device.</summary>
+    public class SkyReflectionTests {
         GameObject _go;
         DynamicSky _sky;
         readonly List<Object> _garbage = new List<Object>();
@@ -57,102 +55,12 @@ namespace Acurati.DynamicSky.Tests {
             RenderSettings.customReflectionTexture = _oldReflection;
         }
 
-        // The skybox's radiance looking pitch degrees up.
-        Color[] Look(float pitch, float yaw) {
-            var camGo = new GameObject("Camera under test");
-            _garbage.Add(camGo);
-            Camera cam = camGo.AddComponent<Camera>();
-            cam.fieldOfView = 60f;
-            cam.clearFlags = CameraClearFlags.Skybox;
-            cam.transform.rotation = Quaternion.Euler(-pitch, yaw, 0f);
-            var rt = new RenderTexture(Size, Size, 24, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
-            _garbage.Add(rt);
-            cam.targetTexture = rt;
-            cam.Render();
-            RenderTexture previous = RenderTexture.active;
-            RenderTexture.active = rt;
-            var tex = new Texture2D(Size, Size, TextureFormat.RGBAFloat, false, true);
-            _garbage.Add(tex);
-            tex.ReadPixels(new Rect(0, 0, Size, Size), 0, 0);
-            RenderTexture.active = previous;
-            cam.targetTexture = null;
-            return tex.GetPixels();
-        }
-
-        // The mean difference, relative to the first picture's mean.
-        static float Difference(Color[] a, Color[] b) {
-            double difference = 0, total = 0;
-            for (int i = 0; i < a.Length; i++) {
-                difference += Mathf.Abs(a[i].r - b[i].r) + Mathf.Abs(a[i].g - b[i].g) + Mathf.Abs(a[i].b - b[i].b);
-                total += a[i].r + a[i].g + a[i].b;
-            }
-            return (float)(difference / total);
-        }
-
-        [Test]
-        public void TheCachedSkyLooksLikeTheLiveOne() {
-            foreach ((float hour, float pitch) in new[] { (15f, 45f), (15f, 12f), (20.2f, 30f), (0f, 45f) }) {
-                _sky.TimeOfDay = hour;
-                _sky.UseSkyCache = false;
-                _sky.Evaluate();
-                Color[] live = Look(pitch, 70f);
-                _sky.UseSkyCache = true;
-                _sky.Evaluate();
-                Color[] cached = Look(pitch, 70f);
-                Assert.Less(Difference(live, cached), 0.04f, $"at {hour} h, {pitch} degrees up");
-            }
-        }
-
-        [Test]
-        public void TheCachedCloudsFollowTheWindUntilTheyAreDrawnAgain() {
-            _sky.UseSkyCache = true;
-            _sky.Evaluate();
-            int builds = _sky.SkyCacheBuilds;
-            _sky.CachesByHand = true;
-            _sky.ClockSeconds = 108; // the cumulus move about two degrees overhead
-            _sky.Evaluate();
-            Assert.AreEqual(builds, _sky.SkyCacheBuilds, "a little wind does not redraw the cache at once");
-            Color[] followed = Look(70f, 70f);
-            _sky.UseSkyCache = false;
-            _sky.Evaluate();
-            Color[] live = Look(70f, 70f);
-            _sky.ClockSeconds = 100;
-            _sky.Evaluate();
-            Color[] before = Look(70f, 70f);
-            Assert.Less(Difference(live, followed), Difference(live, before) * 0.5f, "the shifted cache is much closer than the old picture");
-        }
-
-        [Test]
-        public void TheCacheIsDrawnATileAFrameAndNotAtAllWhileTheSkyStands() {
-            _sky.UseSkyCache = true;
-            _sky.SkyCacheInterval = 0f;
-            _sky.SkyCacheTiles = 3;
-            _sky.Evaluate();
-            _sky.CachesByHand = true;
-            int builds = _sky.SkyCacheBuilds;
-            for (int i = 0; i < 20; i++) {
-                _sky.StepCaches();
-            }
-            Assert.AreEqual(builds, _sky.SkyCacheBuilds, "nothing changed");
-            _sky.ClockSeconds = 101;
-            _sky.Evaluate();
-            for (int i = 0; i < 8; i++) {
-                _sky.StepCaches();
-            }
-            Assert.AreEqual(builds, _sky.SkyCacheBuilds, "eight of nine tiles");
-            _sky.StepCaches();
-            Assert.AreEqual(builds + 1, _sky.SkyCacheBuilds);
-            _sky.TimeOfDay = 18f;
-            _sky.Evaluate();
-            Assert.AreEqual(builds + 2, _sky.SkyCacheBuilds, "a jump in time is drawn at once");
-        }
-
         [Test]
         public void TheReflectionsShowTheSkyOfTheMoment() {
             _sky.Weather = SkyWeather.Clear;
             _sky.Evaluate();
             _sky.UpdateAmbientNow();
-            _sky.UpdateCachesNow();
+            _sky.UpdateReflectionsNow();
             Assert.AreEqual(DefaultReflectionMode.Custom, RenderSettings.defaultReflectionMode);
             Assert.AreEqual(_sky.ReflectionTexture, RenderSettings.customReflectionTexture);
             Color day = Zenith(0);
@@ -205,7 +113,7 @@ namespace Acurati.DynamicSky.Tests {
             int builds = _sky.ReflectionBuilds;
             int frames = 0;
             while (_sky.ReflectionBuilds == builds && frames < 60) {
-                _sky.StepCaches();
+                _sky.StepReflection();
                 frames++;
             }
             Assert.AreEqual(18, frames, "6 faces, the sharpest mip, a face a frame of the next, then a mip a frame");
@@ -250,6 +158,14 @@ namespace Acurati.DynamicSky.Tests {
             _sky.DriveReflections = true;
             _sky.Evaluate();
             Assert.AreEqual(own, RenderSettings.customReflectionTexture, "a cubemap of the scene's own stays");
+        }
+
+        [Test]
+        public void RefreshingReflectionsWhileDisabledDoesNothing() {
+            _go.SetActive(false);
+            Assert.DoesNotThrow(_sky.UpdateReflectionsNow);
+            Assert.DoesNotThrow(_sky.UpdateCachesNow);
+            Assert.IsNull(_sky.ReflectionTexture);
         }
     }
 }

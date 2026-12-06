@@ -780,8 +780,75 @@ namespace Acurati.DynamicSky.Tests {
 
         [Test]
         public void DisablingTheSkyGivesTheSceneItsSettingsBack() {
+            _sky.UpdateAmbientNow();
             _go.SetActive(false);
             Assert.AreEqual(_oldSkybox, RenderSettings.skybox);
+            Assert.AreEqual(_oldMode, RenderSettings.ambientMode);
+            Assert.AreEqual(_oldProbe, RenderSettings.ambientProbe);
+        }
+
+        [Test]
+        public void AmbientOwnershipRestoresTheProbeFromEachAcquisition() {
+            _sky.DriveAmbient = false;
+            RenderSettings.ambientMode = AmbientMode.Custom;
+            var otherProbe = new SphericalHarmonicsL2();
+            otherProbe.AddAmbientLight(Color.magenta);
+            RenderSettings.ambientProbe = otherProbe;
+
+            _sky.DriveAmbient = true;
+            _sky.Evaluate();
+            _sky.UpdateAmbientNow();
+            Assert.AreNotEqual(otherProbe, RenderSettings.ambientProbe);
+
+            _sky.DriveAmbient = false;
+            Assert.AreEqual(AmbientMode.Custom, RenderSettings.ambientMode);
+            Assert.AreEqual(otherProbe, RenderSettings.ambientProbe);
+
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            _go.SetActive(false);
+            Assert.AreEqual(AmbientMode.Flat, RenderSettings.ambientMode);
+        }
+
+        [Test]
+        public void APausedClockOnlyEvaluatesWhenTheSkyNeedsIt() {
+            _sky.UseTimeOfDay = true;
+            _sky.ClockSpeed = 0f;
+            var skyState = new SerializedObject(_sky);
+            skyState.FindProperty("_animateInEditMode").boolValue = true;
+            skyState.ApplyModifiedPropertiesWithoutUndo();
+            _sky.Evaluate();
+
+            int noiseId = Shader.PropertyToID("_DSky_Noise");
+            Texture noise = Shader.GetGlobalTexture(noiseId);
+            try {
+                Shader.SetGlobalTexture(noiseId, Texture2D.whiteTexture);
+                _go.SendMessage("Update");
+                Assert.AreEqual(Texture2D.whiteTexture, Shader.GetGlobalTexture(noiseId));
+
+                _sky.TimeOfDay = 18f;
+                _go.SendMessage("Update");
+                Assert.AreEqual(noise, Shader.GetGlobalTexture(noiseId));
+                Assert.AreEqual(18f, _sky.TimeOfDay);
+            } finally {
+                Shader.SetGlobalTexture(noiseId, noise);
+            }
+        }
+
+        [Test]
+        public void APausedSkyRebindsItsAtlasWithoutRedrawingTheTables() {
+            _sky.ClockSpeed = 0f;
+            _sky.DriveAmbient = false;
+            _sky.Evaluate();
+            int atlasId = Shader.PropertyToID("_DSky_Atlas");
+            int builds = _sky.AtmosphereBuilds;
+            try {
+                Shader.SetGlobalTexture(atlasId, Texture2D.whiteTexture);
+                _go.SendMessage("Update");
+                Assert.AreEqual(_sky.Atlas, Shader.GetGlobalTexture(atlasId));
+                Assert.AreEqual(builds, _sky.AtmosphereBuilds);
+            } finally {
+                Shader.SetGlobalTexture(atlasId, _sky.Atlas);
+            }
         }
     }
 }

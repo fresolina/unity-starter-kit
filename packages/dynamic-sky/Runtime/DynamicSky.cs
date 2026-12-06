@@ -19,7 +19,7 @@ namespace Acurati.DynamicSky {
         Full,
         /// <summary>
         /// For when the sky must cost next to nothing, as on a headset: the air, the sun and moon, one cumulus layer
-        /// without its own shadow, and the ground. No cirrus and no stars. The sky cache is not used.
+        /// without its own shadow, and the ground. No cirrus and no stars.
         /// </summary>
         SuperCheap,
     }
@@ -68,13 +68,13 @@ namespace Acurati.DynamicSky {
         int _dayOfYear = 172;
         [SerializeField, Range(-90f, 90f), Tooltip("Degrees north.")]
         float _latitude = 55f;
-        [SerializeField, Min(0f), Tooltip("Minutes a day lasts while the scene runs; 0 holds the time still. Changing the time of day by hand works either way.")]
+        [SerializeField, Min(0f), Tooltip("Minutes per day at Clock Speed 1. Set to 0 to hold the time of day while clouds and weather can keep moving.")]
         float _dayLengthMinutes;
         [SerializeField, Tooltip("The moon's age in days at the start of the year (0 new, 14.8 full). It ages a day a day.")]
         float _moonAgeAtYearStart = 5f;
         [SerializeField, Min(0f), Tooltip("Seconds on the clock the clouds and the made-up weather run on. It advances in play mode by Clock Speed; set it for a repeatable cloud pattern.")]
         double _clockSeconds;
-        [SerializeField, Min(0f), Tooltip("Clock seconds per second: how fast clouds drift and weather changes.")]
+        [SerializeField, Min(0f), Tooltip("Multiplier for the day cycle, cloud drift and weather changes. Set to 0 to pause all three.")]
         float _clockSpeed = 1f;
         [SerializeField, Tooltip("Let time pass: the clock (clouds, weather) and the time of day advance by themselves. Off, the sky stands still and changes only when set by hand; use it to look at a light's convergence, or in tests.")]
         bool _useTimeOfDay = true;
@@ -145,19 +145,6 @@ namespace Acurati.DynamicSky {
         [SerializeField, Range(32, 512), Tooltip("The side of a face of the reflection cubemap, rounded to a power of two.")]
         int _reflectionResolution = 128;
 
-        [Header("Sky cache")]
-        [SerializeField, Tooltip("Show the air and the clouds from a cache that is drawn a tile a frame, instead of computing them in every " +
-            "pixel of the skybox: cheaper per pixel, a little softer. The stars, the discs and the ground stay live.")]
-        bool _useSkyCache;
-        [SerializeField, Range(256, 2048), Tooltip("The side of the cache's two maps of the upper hemisphere, rounded to a power of two. " +
-            "They take 32 bytes a texel of it squared: 32 MB at 1024.")]
-        int _skyCacheResolution = 1024;
-        [SerializeField, Range(1, 8), Tooltip("The cache is drawn in this many tiles a side, one tile a frame: 4 draws it over 16 frames.")]
-        int _skyCacheTiles = 4;
-        [SerializeField, Min(0f), Tooltip("Seconds between the starts of two drawings of the cache while the sky changes. In between, " +
-            "the clouds' movement is followed exactly; their light and the air's are up to this old.")]
-        float _skyCacheInterval = 1f;
-
         [Header("Quality and cost")]
         [SerializeField, Tooltip("Full, or Super Cheap for headsets and weak GPUs: no cirrus, no stars, and cumulus without their own " +
             "shadow, from a much smaller shader. The ambient light and the reflections stay as full.")]
@@ -174,9 +161,8 @@ namespace Acurati.DynamicSky {
 
         SkyLuts _luts;
         SkyNoise _noise;
-        SkyCache _cache;
         SkyReflection _reflection;
-        Material _cacheMaterial;
+        Material _reflectionMaterial;
         Material _skyMaterial;
         Material _cheapMaterial;
         Material _probeMaterial;
@@ -187,7 +173,7 @@ namespace Acurati.DynamicSky {
         bool _starsShow, _discsShow;
         RenderTexture _probeTexture;
         CommandBuffer _probeCommands;
-        bool _probePending;
+        bool _probePending, _discardPendingProbe, _ambientUpdateDeferred;
         // Kept so that a probe makes no garbage.
         readonly float[] _probeData = new float[SkyAmbient.Resolution * SkyAmbient.Resolution * 4];
         Action<AsyncGPUReadbackRequest> _onProbeRead;
@@ -203,7 +189,9 @@ namespace Acurati.DynamicSky {
         bool _dirty = true;
         bool _restoreValid;
         Material _oldSkybox;
+        bool _ownsAmbient;
         AmbientMode _oldAmbientMode;
+        SphericalHarmonicsL2 _oldAmbientProbe;
         Light _oldSun;
         SkyBodies _bodies;
         SkyWeather _currentWeather;
@@ -216,8 +204,10 @@ namespace Acurati.DynamicSky {
         public float TimeOfDay { get => _timeOfDay; set { _timeOfDay = Mathf.Repeat(value, 24f); _dirty = true; } }
         public int DayOfYear { get => _dayOfYear; set { _dayOfYear = Mathf.Clamp(value, 1, 365); _dirty = true; } }
         public float Latitude { get => _latitude; set { _latitude = value; _dirty = true; } }
+        /// <summary>Minutes per day at clock speed 1. Zero holds the time of day.</summary>
         public float DayLengthMinutes { get => _dayLengthMinutes; set => _dayLengthMinutes = Mathf.Max(0f, value); }
         public double ClockSeconds { get => _clockSeconds; set { _clockSeconds = Math.Max(0.0, value); _dirty = true; } }
+        /// <summary>Multiplier for the day cycle, cloud drift and weather changes.</summary>
         public float ClockSpeed { get => _clockSpeed; set => _clockSpeed = Mathf.Max(0f, value); }
         /// <summary>Whether time passes by itself (the clock and the time of day advance in Update). Off, the sky changes only when set.</summary>
         public bool UseTimeOfDay { get => _useTimeOfDay; set => _useTimeOfDay = value; }
@@ -230,7 +220,17 @@ namespace Acurati.DynamicSky {
         public float WindDirection { get => _windDirection; set { _windDirection = value; _dirty = true; } }
         public float WindSpeedKmh { get => _windSpeedKmh; set { _windSpeedKmh = value; _dirty = true; } }
         public float MoonAgeAtYearStart { get => _moonAgeAtYearStart; set { _moonAgeAtYearStart = value; _dirty = true; } }
-        public bool DriveAmbient { get => _driveAmbient; set => _driveAmbient = value; }
+        public bool DriveAmbient {
+            get => _driveAmbient;
+            set {
+                if (_driveAmbient == value) return;
+                _driveAmbient = value;
+                _dirty = true;
+                if (!value) {
+                    ReleaseAmbient();
+                }
+            }
+        }
         public bool DriveReflections {
             get => _driveReflections;
             set {
@@ -241,13 +241,6 @@ namespace Acurati.DynamicSky {
                 }
             }
         }
-        /// <summary>Whether the skybox shows the air and the clouds from the sky cache.</summary>
-        public bool UseSkyCache { get => _useSkyCache; set { _useSkyCache = value; _dirty = true; } }
-        public int SkyCacheResolution { get => _skyCacheResolution; set { _skyCacheResolution = Mathf.Clamp(value, 256, 2048); _dirty = true; } }
-        public int SkyCacheTiles { get => _skyCacheTiles; set { _skyCacheTiles = Mathf.Clamp(value, 1, 8); _dirty = true; } }
-        public float SkyCacheInterval { get => _skyCacheInterval; set => _skyCacheInterval = Mathf.Max(0f, value); }
-        /// <summary>How often the sky cache has been drawn whole.</summary>
-        public int SkyCacheBuilds => _cache?.Builds ?? 0;
         /// <summary>How often the reflections have been drawn whole.</summary>
         public int ReflectionBuilds => _reflection?.Builds ?? 0;
         /// <summary>The reflection cubemap, or null when the sky does not drive the reflections.</summary>
@@ -314,7 +307,7 @@ namespace Acurati.DynamicSky {
             _discMaterial = new Material(LoadShader("DynamicSkyDiscs")) { name = "Dynamic Sky Discs", hideFlags = HideFlags.HideAndDontSave };
             _discs = new SkyDiscQuads(_discMaterial);
             RenderPipelineManager.beginCameraRendering += DrawBodies;
-            _cacheMaterial = new Material(LoadShader("DynamicSkyCache")) { hideFlags = HideFlags.HideAndDontSave };
+            _reflectionMaterial = new Material(LoadShader("DynamicSkyReflection")) { hideFlags = HideFlags.HideAndDontSave };
             // Full floats, as it is read back: a web player (6000.7.0b11, WebGPU) turned some texels of a half-float probe into
             // NaN and huge values while converting them for the readback, which the ground's feedback then spread.
             _probeTexture = new RenderTexture(SkyAmbient.Resolution, SkyAmbient.Resolution, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear) {
@@ -328,10 +321,8 @@ namespace Acurati.DynamicSky {
                 _moon = FindOrCreateLight("Moon");
             }
             _oldSkybox = RenderSettings.skybox;
-            _oldAmbientMode = RenderSettings.ambientMode;
             _oldSun = RenderSettings.sun;
             _restoreValid = true;
-            RenderSettings.skybox = SkyMaterial;
             _probeSignature = new Vector4(float.NaN, 0, 0, 0);
             _hasProbe = false;
             _probeBlending = false;
@@ -343,16 +334,13 @@ namespace Acurati.DynamicSky {
             RenderPipelineManager.beginCameraRendering -= DrawBodies;
             if (_restoreValid) {
                 RenderSettings.skybox = _oldSkybox;
-                if (_driveAmbient) {
-                    RenderSettings.ambientMode = _oldAmbientMode;
-                }
                 RenderSettings.sun = _oldSun;
                 _restoreValid = false;
             }
+            ReleaseAmbient();
             ReleaseReflection();
-            ReleaseSkyCache();
-            DestroyUnityObject(_cacheMaterial);
-            _cacheMaterial = null;
+            DestroyUnityObject(_reflectionMaterial);
+            _reflectionMaterial = null;
             _luts?.Dispose();
             _luts = null;
             DestroyUnityObject(_skyMaterial);
@@ -383,11 +371,13 @@ namespace Acurati.DynamicSky {
         }
 
         void Update() {
-            bool animate = _useTimeOfDay && (Application.isPlaying || _animateInEditMode);
+            bool animate = _clockSpeed > 0f && _useTimeOfDay && (Application.isPlaying || _animateInEditMode);
             if (animate) {
                 Advance(Time.deltaTime);
             }
-            if (_dirty || animate || (_luts != null && _luts.Pending)) {
+            bool ambientDue = _ambientUpdateDeferred && !_probePending
+                && (float.IsNaN(_probeSignature.x) || Time.realtimeSinceStartup - _lastProbeTime >= _ambientInterval);
+            if (_dirty || animate || ambientDue || (_luts != null && (_luts.Pending || NeedsAtlasBinding()))) {
                 Evaluate();
             }
             if (Application.isPlaying) {
@@ -396,62 +386,40 @@ namespace Acurati.DynamicSky {
                     SetStarValues();
                 }
                 BlendProbe();
-                StepCaches();
+                StepReflection();
             }
         }
 
+        // Prefab Mode can replace the global atlas while leaving the scene sky enabled.
+        bool NeedsAtlasBinding() => RenderSettings.skybox == SkyMaterial && !_luts.IsBound;
+
         /// <summary>
-        /// Leaves the caches to StepCaches, and a step of the haze to the evaluations, outside play mode too, as in play
-        /// mode: for tests of what a frame does.
+        /// Lets tests step reflections and gradual haze updates in Edit mode as they would in Play mode.
         /// </summary>
         internal bool CachesByHand { get; set; }
 
-        // One frame's share of drawing the caches.
-        internal void StepCaches() {
-            if (_luts == null || (_cache == null && _reflection == null)) {
+        // One frame's share of drawing the reflection cubemap.
+        internal void StepReflection() {
+            if (_luts == null || _reflection == null) {
                 return;
             }
-            SkySnapshot now = Snapshot();
-            if (_cache != null) {
-                _cache.Step(now, _skyCacheInterval);
-                _cache.Publish(now);
-            }
-            if (_reflection != null) {
-                _reflection.Step(now, _reflectionInterval);
-                InstallReflection();
-            }
+            _reflection.Step(Snapshot(), _reflectionInterval);
+            InstallReflection();
         }
 
         SkySnapshot Snapshot() => SkySnapshot.Capture(_seed, _luts.AtmosphereBuilds);
 
-        // Brings the caches up to date with an evaluated sky: drawn whole if exact is asked for or the sky has jumped,
-        // otherwise left to StepCaches.
-        void SyncCaches(bool exact) {
-            // The cheap sky has no use for the visible sky's cache.
-            bool cached = _useSkyCache && _quality == SkyQuality.Full;
-            if (!cached) {
-                ReleaseSkyCache();
-            }
+        // Updates the reflection cubemap in full for exact requests or jumps in the sky,
+        // otherwise left to StepReflection.
+        void SyncReflection(bool exact) {
             if (!_driveReflections) {
                 ReleaseReflection();
-            }
-            if (!cached && !_driveReflections) {
                 return;
             }
-            SkySnapshot now = Snapshot();
-            if (cached) {
-                _cache ??= new SkyCache(_cacheMaterial);
-                _cache.Configure(Mathf.ClosestPowerOfTwo(_skyCacheResolution), _skyCacheTiles);
-                _cache.Sync(now, exact);
-                _cache.Publish(now);
-                _skyMaterial.EnableKeyword("DSKY_CACHED");
-            }
-            if (_driveReflections) {
-                _reflection ??= new SkyReflection(_cacheMaterial);
-                _reflection.Configure(Mathf.ClosestPowerOfTwo(_reflectionResolution));
-                _reflection.Sync(now, exact);
-                InstallReflection();
-            }
+            _reflection ??= new SkyReflection(_reflectionMaterial);
+            _reflection.Configure(Mathf.ClosestPowerOfTwo(_reflectionResolution));
+            _reflection.Sync(Snapshot(), exact);
+            InstallReflection();
         }
 
         // Makes the reflection cubemap the scene's, unless the scene has a custom cubemap of its own.
@@ -480,25 +448,25 @@ namespace Acurati.DynamicSky {
             _reflection = null;
         }
 
-        void ReleaseSkyCache() {
-            if (_skyMaterial != null) {
-                _skyMaterial.DisableKeyword("DSKY_CACHED");
+        /// <summary>
+        /// Draws the reflection cubemap immediately for tests and tools. In play mode it is normally drawn a step per
+        /// frame. In Edit mode, <see cref="Evaluate"/> draws it whole.
+        /// </summary>
+        public void UpdateReflectionsNow() {
+            if (_luts != null) {
+                SyncReflection(true);
             }
-            _cache?.Dispose();
-            _cache = null;
         }
 
-        /// <summary>
-        /// Draws the sky cache and the reflections whole, now: for tests and tools. In play mode they are otherwise drawn a
-        /// step a frame; outside it, <see cref="Evaluate"/> draws them whole.
-        /// </summary>
-        public void UpdateCachesNow() => SyncCaches(true);
+        /// <summary>Refreshes the reflection cubemap. See <see cref="UpdateReflectionsNow"/>.</summary>
+        public void UpdateCachesNow() => UpdateReflectionsNow();
 
         /// <summary>Advances the clock and the time of day by real seconds (what Update does in Play mode).</summary>
         public void Advance(float seconds) {
-            _clockSeconds += seconds * _clockSpeed;
-            if (_dayLengthMinutes > 0f) {
-                _timeOfDay += seconds * 24f / (_dayLengthMinutes * 60f);
+            float clockDelta = seconds * _clockSpeed;
+            _clockSeconds += clockDelta;
+            if (_dayLengthMinutes > 0f && clockDelta != 0f) {
+                _timeOfDay += clockDelta * 24f / (_dayLengthMinutes * 60f);
                 while (_timeOfDay >= 24f) {
                     _timeOfDay -= 24f;
                     _dayOfYear = _dayOfYear % 365 + 1;
@@ -620,7 +588,7 @@ namespace Acurati.DynamicSky {
                 SunLit = sunTile, MoonLit = moonTile, SunLux = _sunIlluminance, MoonLux = moonLux,
             }, sunStep);
             UpdateRenderSettings();
-            SyncCaches(!Application.isPlaying && !CachesByHand);
+            SyncReflection(!Application.isPlaying && !CachesByHand);
             UpdateAmbient(sunSin, moonSin);
         }
 
@@ -770,6 +738,7 @@ namespace Acurati.DynamicSky {
         }
 
         void UpdateRenderSettings() {
+            SyncAmbientOwnership();
             if (RenderSettings.skybox != SkyMaterial) {
                 RenderSettings.skybox = SkyMaterial;
             }
@@ -777,15 +746,45 @@ namespace Acurati.DynamicSky {
             if (RenderSettings.sun != main) {
                 RenderSettings.sun = main;
             }
-            if (_driveAmbient && RenderSettings.ambientMode != AmbientMode.Custom) {
+        }
+
+        void SyncAmbientOwnership() {
+            if (!_driveAmbient) {
+                ReleaseAmbient();
+                return;
+            }
+            if (!_ownsAmbient) {
+                _oldAmbientMode = RenderSettings.ambientMode;
+                _oldAmbientProbe = RenderSettings.ambientProbe;
+                _ownsAmbient = true;
+                _probeSignature.x = float.NaN;
+                _hasProbe = false;
+            }
+            if (RenderSettings.ambientMode != AmbientMode.Custom) {
                 RenderSettings.ambientMode = AmbientMode.Custom;
             }
+        }
+
+        void ReleaseAmbient() {
+            if (!_ownsAmbient) return;
+            _ownsAmbient = false;
+            _probeBlending = false;
+            _ambientUpdateDeferred = false;
+            // Let the outstanding readback finish so it cannot overwrite a probe from the next acquisition.
+            _discardPendingProbe = _probePending;
+            RenderSettings.ambientMode = _oldAmbientMode;
+            RenderSettings.ambientProbe = _oldAmbientProbe;
         }
 
         // The sky signature the ambient probe depends on, to its resolution: the probe is drawn again when it changes by
         // more than that and the interval has passed, or every few seconds while clouds drift.
         void UpdateAmbient(float sunSin, float moonSin) {
-            if (!_driveAmbient || _probePending) {
+            _ambientUpdateDeferred = false;
+            if (!_driveAmbient) {
+                return;
+            }
+            if (_probePending) {
+                _ambientUpdateDeferred = true;
                 return;
             }
             var sig = new Vector4(sunSin, Mathf.Max(moonSin, 0f) * _bodies.MoonIllumination, _currentWeather.CloudCoverage * _currentWeather.CloudDensity + _currentWeather.Cirrus * 0.2f, _currentWeather.Haze);
@@ -797,7 +796,11 @@ namespace Acurati.DynamicSky {
                 || Mathf.Abs(sig.z - _probeSignature.z) > 0.03f || Mathf.Abs(sig.w - _probeSignature.w) > 0.1f
                 || Mathf.Abs(sig2.x - _probeSignature2.x) > 0.05f || sig2.z != _probeSignature2.z;
             bool stale = now - _lastProbeTime > 5f && _clouds.Coverage > 0.01f;
-            if (!(changed || stale) || (now - _lastProbeTime < _ambientInterval && !first)) {
+            if (!(changed || stale)) {
+                return;
+            }
+            if (now - _lastProbeTime < _ambientInterval && !first) {
+                _ambientUpdateDeferred = true;
                 return;
             }
             _probeSignature = sig;
@@ -821,7 +824,9 @@ namespace Acurati.DynamicSky {
 
         void OnProbeRead(AsyncGPUReadbackRequest request) {
             _probePending = false;
-            if (request.hasError || this == null || !isActiveAndEnabled) {
+            bool discard = _discardPendingProbe;
+            _discardPendingProbe = false;
+            if (discard || request.hasError || this == null || !isActiveAndEnabled || !_ownsAmbient || !_driveAmbient) {
                 return;
             }
             ApplyProbe(request.GetData<float>(), !Application.isPlaying);
@@ -861,7 +866,7 @@ namespace Acurati.DynamicSky {
             _hasProbe = true;
             _probeShown = probe;
             _ambientUp = SkyAmbient.Evaluate(probe, Vector3.up);
-            if (_driveAmbient) {
+            if (_ownsAmbient && _driveAmbient) {
                 RenderSettings.ambientMode = AmbientMode.Custom;
                 RenderSettings.ambientProbe = probe;
             }
@@ -875,6 +880,7 @@ namespace Acurati.DynamicSky {
             if (_luts == null) {
                 return;
             }
+            SyncAmbientOwnership();
             // Twice: the ground's light is the first probe's.
             for (int pass = 0; pass < 2; pass++) {
                 RenderProbe();

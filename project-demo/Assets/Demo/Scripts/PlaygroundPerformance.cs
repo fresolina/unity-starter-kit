@@ -10,12 +10,14 @@ namespace Acurati.Demo {
     [RequireComponent(typeof(Sky))]
     [DisallowMultipleComponent]
     public sealed class PlaygroundPerformance : MonoBehaviour {
-        internal enum SkyMode { Full, Cached, SuperCheap }
+        internal enum SkyMode { Full, SuperCheap }
+
+        const string SkyModeKey = "playground.skyQuality";
+        const string LegacySkyModeKey = "playground.skyMode";
 
         Sky _sky;
         bool _previousTextureCache;
         SkyQuality _previousSkyQuality;
-        bool _previousSkyCache;
         bool _previousReflections;
         BoolSetting _textureCache;
         BoolSetting _mobileTextureCache;
@@ -28,17 +30,15 @@ namespace Acurati.Demo {
             _sky = GetComponent<Sky>();
             _previousTextureCache = DynamicTextureCache.CacheTextures;
             _previousSkyQuality = _sky.Quality;
-            _previousSkyCache = _sky.UseSkyCache;
             _previousReflections = _sky.DriveReflections;
-            SkyMode defaultMode = SkyMode.Full;
-            if (_previousSkyQuality == SkyQuality.SuperCheap) defaultMode = SkyMode.SuperCheap;
-            else if (_previousSkyCache) defaultMode = SkyMode.Cached;
+            SkyMode defaultMode = _previousSkyQuality == SkyQuality.SuperCheap ? SkyMode.SuperCheap : SkyMode.Full;
+            MigrateSkyMode();
 
             _textureCache = RegisterTextureCache("playground.cacheTextures", false, () => !IsMobileQuality());
             _mobileTextureCache = RegisterTextureCache("playground.mobileCacheTextures", true, IsMobileQuality);
             _skyMode = SettingsRegistry.Register(new ChoiceSetting(
-                "playground.skyMode", "Sky mode", StarterKitSettings.GraphicsCategory, (int)defaultMode, "Full", "Cached", "Super Cheap") {
-                Tooltip = "Cached reuses a sky texture. Super Cheap draws a simpler sky with one cloud layer and no stars.",
+                SkyModeKey, "Sky mode", StarterKitSettings.GraphicsCategory, (int)defaultMode, "Full", "Super Cheap") {
+                Tooltip = "Super Cheap draws a simpler sky with one cloud layer and no stars.",
             });
             _reflections = SettingsRegistry.Register(new BoolSetting(
                 "playground.skyReflections", "Dynamic sky reflections", StarterKitSettings.GraphicsCategory, _previousReflections) {
@@ -71,8 +71,19 @@ namespace Acurati.Demo {
             }
             if (_sky == null) return;
             _sky.Quality = _previousSkyQuality;
-            _sky.UseSkyCache = _previousSkyCache;
             _sky.DriveReflections = _previousReflections;
+        }
+
+        static void MigrateSkyMode() {
+            ISettingsStore store = SettingsRegistry.Store;
+            if (!store.HasKey(LegacySkyModeKey)) return;
+            if (!store.HasKey(SkyModeKey)) {
+                // The old third option was Super Cheap. Both other choices now use Full.
+                SkyMode mode = store.GetInt(LegacySkyModeKey, 0) == 2 ? SkyMode.SuperCheap : SkyMode.Full;
+                store.SetInt(SkyModeKey, (int)mode);
+            }
+            store.Delete(LegacySkyModeKey);
+            store.Flush();
         }
 
         static BoolSetting RegisterTextureCache(string key, bool defaultValue, System.Func<bool> visible) =>
@@ -96,7 +107,6 @@ namespace Acurati.Demo {
 
         internal static void SetSkyMode(Sky sky, SkyMode mode) {
             sky.Quality = mode == SkyMode.SuperCheap ? SkyQuality.SuperCheap : SkyQuality.Full;
-            sky.UseSkyCache = mode == SkyMode.Cached;
         }
 
         void ApplyReflections(Setting _) => _sky.DriveReflections = _reflections.Value;

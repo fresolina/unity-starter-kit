@@ -30,6 +30,15 @@ the ambient probe (`RenderSettings.ambientProbe`) and in ordinary lights.
 
 ### Astronomy (`SkyCalendar`)
 
+The Sky sample and Playground instantiate the **Dynamic Sky** prefab from the Sky sample with their own time and weather settings.
+The prefab includes the Sun and Moon lights. Each scene adds its own exposure or graphics controls to the instance.
+When the scene sky returns from Prefab Mode, it rebinds its atmosphere atlas if the preview replaced it.
+
+Clock Speed scales elapsed time for the solar and lunar calendar, cloud drift and procedural weather. Day Length Minutes
+sets the calendar's cycle duration at speed 1. A zero day length holds the calendar while the weather clock can still advance.
+At zero clock speed, automatic sky evaluation pauses. Manual edits, pending lookup tables, probe blending, reflections and
+star twinkle can still update.
+
 A pure function of day of year, local solar time, latitude and the moon's age at the start of the year. The sun is on the
 ecliptic (its longitude from the day), the moon on an orbit 5.1 degrees inclined to it, one synodic month round,
 so the phase is the moon's elongation from the sun, not a number: a full moon is opposite the sun and rises at sunset,
@@ -104,7 +113,7 @@ Tests assert each rule by counting redraws.
 
 What is the same in every direction (`DSkyFrame`: the sky's own light on the clouds, the sun's light above them, the
 cosine and sine that turn the cirrus) is worked out in the skybox's vertices and passed to the
-pixels unchanged; the cache and probe passes work it out in their pixels. URP's pre-exposure is read there too, once a
+pixels unchanged; the reflection and probe passes work it out in their pixels. URP's pre-exposure is read there too, once a
 vertex instead of from its texture in every pixel.
 
 A fragment costs, at most: one atlas fetch for the air, a noise fetch for the cirrus and two for the cumulus (the zone
@@ -209,14 +218,17 @@ The probe is drawn again when the sky signature (the sun's and moon's height, th
 cover) moves by more than a threshold (the sun's a fifth as large in a twilight) and the interval (0.25 s) has passed,
 and every 5 s while clouds drift. In play mode the ambient light goes from one probe to the next over the time between
 them, so that neither it nor an exposure that follows it (the Sky sample's) steps.
+With Drive Ambient enabled, the sky saves the scene's ambient mode and probe before taking control. Turning the option
+off or disabling the component restores both. A readback from before the release cannot replace the restored probe.
 
-### Caches (`SlicedSky`, `SkyReflection`, `SkyCache`, `DynamicSkyCache.shader`)
+### Reflections (`SkyReflection`, `DynamicSkyReflection.shader`)
 
-Both caches work the same way (`SlicedSky`): a front that is shown and a back that is drawn **a step a frame** from one
+The reflection cubemap has a front that is shown and a back that is drawn **a step a frame** from one
 snapshot of the sky's shader values (`SkySnapshot`), then swapped to the front. A new back is started at most every
 interval (sooner if the sun has moved 0.25 degrees) and not at all while the sky stands still. A **jump** (the time or the
 weather set by hand, another seed, the sun moved 5 degrees, the clouds about 3 degrees) draws the front whole at once. In
-play mode the steps run in `Update`; outside it `Evaluate` draws the caches whole.
+play mode the steps run in `Update`; in Edit mode `Evaluate` draws the whole cubemap. Tools can call
+`UpdateReflectionsNow()` to finish the cubemap for the evaluated sky.
 
 **Reflections** (`Drive Reflections`, on). The sky without discs and stars is drawn into a cubemap (128 a face), one face a
 frame; its mips are made and the sharpest copied into a second cubemap; then that one's mips are filtered from the
@@ -226,18 +238,6 @@ frame, 18 steps in all. URP reads no mip past 6, and the second cubemap has none
 setting comes back when the sky is disabled. This replaces `DynamicGI.UpdateEnvironment()`, which did not change what
 was reflected. Checked with a mirror sphere against the sky in seven directions at noon and sunset: blue within about
 10 %.
-
-**Sky cache** (`Use Sky Cache`, off, in the Sky sample too: its edges looked jagged in the headset). The air and the clouds over the upper hemisphere, in two RGBA half maps in a
-hemi-octahedral layout (1024 a side, two of each for front and back: 32 MB), drawn in 16 tiles. One map holds the cumulus
-layer's light and what it lets through, the other the air with the cirrus over it. Two maps, because the layers move at
-different speeds: a cloud layer is a plane, so the wind since the snapshot is taken out exactly by shifting the lookup
-direction in proportion to its height, one multiply-add per map (`SkySnapshot.ShiftTo`, `SkyCacheSample.hlsl`). So a
-refresh does not make the clouds jump. The skybox (keyword `DSKY_CACHED`) reads the two maps, and draws the
-ground live. Light is stored scaled by the time of day (a day's silver linings overflow half floats, a
-night falls below them).
-
-What it gives up: cloud edges are limited by the maps' resolution, soft overhead and visibly stepped near the horizon;
-the cloud's light and the air's are up to an interval and a drawing old; the air in the back map moves with the cirrus.
 
 ## Determinism
 
@@ -264,13 +264,18 @@ mips.
 
 ### Performance log
 
+| Date and change | GTX 1080, D3D12 |
+|---|---|
+| 2026-12-06, paused updates and reflection cleanup after `2345f20` | With a settled sky and ambient and reflection updates disabled, median paused CPU update was 0.047 µs versus 32.907 µs for the former `Advance(0)` plus `Evaluate()` path, replayed in the same Editor session over eight alternating 4,000-call rounds. The updated 1920 × 1080 benchmark measured 0.139 ms Full and 0.076 ms Super Cheap for a partly cloudy day (best of nine rounds). Median CPU plus GPU to readback was 0.531 ms for a sun-view update, 0.923 ms for all tables, 0.310 ms for ambient probe rendering, 0.759 ms for the whole reflection cubemap and 0.329 ms for a reflection step. |
+| 2026-12-06, removed the optional sky texture cache after `1e8ea64` | At 1920 × 1080, Full partly cloudy was 0.148 ms and Super Cheap was 0.080 ms (best of nine rounds). The reflection cubemap took 0.766 ms whole and 0.356 ms per sliced step (median CPU plus GPU to readback). Post-removal measurements only. |
+
 `scripts/SkyCost.cs` draws the skybox over a whole 1920 x 1080 half-float target and times it to a readback (how to run
 it: its header), and `scripts/quest-sky-bench.ps1` measures on a headset. Not measured on the web.
 
 The Unity Profiler separates the sky's offscreen work into `Dynamic Sky Transmittance`,
 `Dynamic Sky Multi Scatter`, `Dynamic Sky Sun View`, `Dynamic Sky Moon View`,
-`Dynamic Sky Air Map`, `Dynamic Sky Ambient`, `Dynamic Sky Cache` and `Dynamic Sky Reflection`.
-The visible skybox is part of the renderer's skybox pass. For the complete Playground frame on
+`Dynamic Sky Air Map`, `Dynamic Sky Ambient` and `Dynamic Sky Reflection`.
+The visible skybox is part of the renderer's skybox pass. Cached skybox timings below are historical measurements from before that mode was removed. For the complete Playground frame on
 Quest, start a development build with `-demoScene Playground -playgroundBench`. It holds the
 stereo camera at the spawn and tilts it up for a second view, runs the cases in forward and
 reverse order, and logs `[PlaygroundBench]` windows for the headset's VrApi timings.
@@ -594,7 +599,6 @@ bounce; the same view with the sun off keeps the sky's bounce alone.
 - **Without URP's Use Exposure the sky is not usable**: it and its lights are in nits. With the camera's HDR off it works,
   since the shader applies the exposure itself, but what is over 1 clips before the tonemapper: the glow round a low sun
   turns yellow-grey. HDR display output is not tested.
-- The sky cache's cloud edges near the horizon (above).
 - A sky that stands still and jumps far, as from day to deep twilight, gets one ambient probe, drawn with the ground still
   lit as before the jump: on the Quest the light from above, which the sample exposes by, stayed hundreds of times too
   bright until the sky was evaluated again. Neither is a change made while a probe is being read asked for again.
