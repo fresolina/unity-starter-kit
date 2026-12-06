@@ -208,6 +208,8 @@ StructuredBuffer<uint> _ProbeGrid;
 float4 _ProbeOrigin;
 uint4 _ProbeDims;
 uint _ProbeCount;
+// The probe the frame's dispatch starts at, and wraps round from: the probes are traced in turn (TracedGiRuntime.ProbeBudget).
+uint _ProbeFirst;
 // Probe readers: per reader its bounds' centre (xyz), and its light, as _ProbeSH without layers.
 StructuredBuffer<float4> _ReaderCentres;
 RWStructuredBuffer<float4> _ReaderSH;
@@ -844,7 +846,7 @@ groupshared float4 s_probe[3][GROUP_SIZE];
 // facing n receives is w + xyz . n, with w the mean radiance and xyz twice the mean of radiance times direction.
 [numthreads(GROUP_SIZE, 1, 1)]
 void ProbeTrace(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
-    uint probe = group.x;
+    uint probe = (group.x + _ProbeFirst) % _ProbeCount;
     float3 p = _ProbePositions[probe].xyz;
     uint index = _ProbeSamples[firstbitlow(_TraceLayers) * _ProbeCount + probe] + lane;
     float2 rotation = float2(Unit(Hash(probe * 2u + 101u)), Unit(Hash(probe * 2u + 102u)));
@@ -852,10 +854,19 @@ void ProbeTrace(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
     float z = 1.0 - 2.0 * u.x, r = sqrt(max(0.0, 1.0 - z * z)), phi = 6.2831853 * u.y;
     float3 direction = float3(r * cos(phi), r * sin(phi), z);
 
-    TracedGiHit hit;
+    // A probe whose traced layers all have their rays adds nothing below (n0 < _RaysToConverge), so the rays are not cast:
+    // the probes of a layer that goes on solving are visited by the same dispatch as those of one that has finished.
+    bool needed = false;
+    for (uint traced = 0; traced < LAYERS; traced++) {
+        needed = needed || ((_TraceLayers & (1u << traced)) != 0u && _ProbeSamples[traced * _ProbeCount + probe] < _RaysToConverge);
+    }
+    TracedGiHit hit = (TracedGiHit)0;
     // From the probe's cell first (w; Docs/traced-surface-gi/design.md, Cells).
     int probeCell = (int)_ProbePositions[probe].w;
-    bool found = TracedGiTraceNearestFromCell(probeCell >= 0 ? (uint)probeCell : NO_RECORD, p, direction, 1e4, hit);
+    bool found = false;
+    if (needed) {
+        found = TracedGiTraceNearestFromCell(probeCell >= 0 ? (uint)probeCell : NO_RECORD, p, direction, 1e4, hit);
+    }
     uint target = found && !hit.backFace ? HitTexel(hit) : NO_RECORD;
 
     for (uint layer = 0; layer < LAYERS; layer++) {

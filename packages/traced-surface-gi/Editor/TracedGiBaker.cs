@@ -148,7 +148,7 @@ namespace Acurati.TracedGi.Editor {
             var set = new HashSet<Light>(baked);
             var job = new Job {
                 Volume = volume, Data = data, Baked = baked,
-                Runtime = new TracedGiRuntime(compute, data) { AveragedRays = volume.BakeRaysPerTexel, Budget = FirstBudget },
+                Runtime = new TracedGiRuntime(compute, data) { AveragedRays = volume.BakeRaysPerTexel, Budget = FirstBudget, ProbeBudget = int.MaxValue },
                 Lights = new TracedGiLights(set.Contains, includeInactive: true),
                 Clock = Stopwatch.StartNew(),
             };
