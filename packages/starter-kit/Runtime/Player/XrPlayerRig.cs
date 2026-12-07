@@ -1,6 +1,7 @@
 using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.Interactors.Visuals;
 
 namespace Acurati.StarterKit {
     /// <summary>
@@ -12,7 +13,7 @@ namespace Acurati.StarterKit {
     /// presses world-space menus and grabs (grip) items the kit's <see cref="Grab"/> makes
     /// grabbable; the right controller has a second, projectile ray for teleporting; locomotion is
     /// XRI's providers, configured by <see cref="XrLocomotion"/>. The kit's <see cref="Interactor"/>
-    /// aims along the pointing hand's ray.
+    /// targets objects near each hand and uses that hand's ray for conversations.
     /// </para>
     /// GameObject > Acurati Starter Kit > Player builds the hierarchy: XR Origin, Camera Offset, Main
     /// Camera and the two controllers with their interactors, a Locomotion child with the providers,
@@ -156,6 +157,18 @@ namespace Acurati.StarterKit {
             point = controller != null ? controller.position : default;
             radius = _handReach;
             return ControlEnabled && IsUsable(controller) && !IsPointingAtUiWith(hand);
+        }
+
+        internal bool TryGetConversationRay(Handedness hand, out Ray ray) {
+            ray = default;
+            XRRayInteractor pointer = hand == Handedness.Left ? _leftPointer : _rightPointer;
+            if (pointer == null || !pointer.isActiveAndEnabled || !TryGetReach(hand, out _, out _))
+                return false;
+            if (pointer.TryGetComponent(out XRInteractorLineVisual line) && !line.isActiveAndEnabled)
+                return false;
+            Transform source = pointer.rayOriginTransform != null ? pointer.rayOriginTransform : pointer.transform;
+            ray = new Ray(source.position, source.forward);
+            return true;
         }
 
         /// <summary>Along the pointing hand's ray, or from the head (gaze) when no hand is tracked.</summary>

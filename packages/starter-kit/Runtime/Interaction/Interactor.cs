@@ -8,13 +8,13 @@ namespace Acurati.StarterKit {
     /// One of the player's hands at interacting. Finds its target: on a flat screen the
     /// <see cref="Interactable"/> at the screen centre, or the one tapped in point and click; where the
     /// rig <see cref="PlayerRig.InteractsByReach"/>, the one nearest what reaches: the hand in VR,
-    /// where hands do not act at a distance, or in third person what is in front of the body. Then lists what can be done
+    /// with a pointing fallback for conversations, or in third person what is in front of the body. Then lists what can be done
     /// right now: the target's interactions plus those of the item in this hand, each with the
     /// <see cref="InteractionButton"/> it goes on. <see cref="InteractorInput"/> runs them by button,
     /// the HUD's tap buttons by index.
     /// <para>
-    /// The player has one per VR hand. Flat screens use the right hand's, the only one with an aim
-    /// ray, and it holds the flat screen's held item.
+    /// The player has one per VR hand. Flat screens use the right hand's, and it holds the
+    /// flat screen's held item.
     /// </para>
     /// </summary>
     public class Interactor : MonoBehaviour {
@@ -43,7 +43,7 @@ namespace Acurati.StarterKit {
 
         /// <summary>What this hand targets: what the player points at, selected, or (VR) reaches; null when nothing.</summary>
         public Interactable Aimed => _aimed;
-        /// <summary>Where on the target: the aim ray's hit, or (VR) the point of its surface nearest the hand.</summary>
+        /// <summary>Where on the target: the aim ray's hit, or the point of its surface nearest the reaching hand.</summary>
         public Vector3 AimPoint => _aimPoint;
         public Handedness Hand => _hand;
         /// <summary>The item in this hand, whose interactions this interactor offers.</summary>
@@ -134,7 +134,7 @@ namespace Acurati.StarterKit {
         /// <summary>Re-evaluates the aimed object and the available interactions now.</summary>
         public void Refresh() {
             Interactable aimed = FindAimed();
-            bool aimedChanged = aimed != _aimed;
+            Interactable previousAim = _aimed;
             // Set before asking: a held item's interactions read Aimed as what they are used on.
             _aimed = aimed;
             _previous.Clear();
@@ -147,11 +147,13 @@ namespace Acurati.StarterKit {
             Interactable held = Held;
             if (aimed != null && aimed != held) Collect(aimed, InteractionButton.Interact);
             if (held != null) Collect(held, InteractionButton.Use);
+            if (aimed == null && held == null && Rig is XrPlayerRig xr)
+                FindPointedConversation(xr);
             // In VR the hands bring things together themselves, mostly by touch.
             if (held != null && aimed != null && Rig.Mode != PlayerMode.VR) PutCombinedOnInteract(this, _available, _buttons);
             if (_grabber != null && _grabber.DropInteraction.IsAvailable(this)) Add(_grabber.DropInteraction, InteractionButton.Drop);
 
-            if (aimedChanged || !SameInteractions()) Changed?.Invoke(this);
+            if (previousAim != _aimed || !SameInteractions()) Changed?.Invoke(this);
         }
 
         /// <summary>Lists <paramref name="source"/>'s available interactions; those set to Auto go on <paramref name="auto"/>.</summary>
@@ -211,6 +213,25 @@ namespace Acurati.StarterKit {
             if (_selected != null && (!_selected.isActiveAndEnabled || !IsInReach(_selected))) _selected = null;
             if (_selected != null) _aimPoint = _selected.transform.position;
             return _selected;
+        }
+
+        void FindPointedConversation(XrPlayerRig rig) {
+            if (!rig.TryGetConversationRay(_hand, out Ray ray)
+                || !PlayerPhysics.Raycast(ray, out RaycastHit hit, _reach, _layers,
+                    QueryTriggerInteraction.Ignore, _playerRoot))
+                return;
+
+            Interactable target = hit.collider.GetComponentInParent<Interactable>();
+            if (target == null || !target.isActiveAndEnabled || (_grabber != null && _grabber.Holds(target)))
+                return;
+
+            _aimed = target;
+            foreach (IInteraction interaction in target.Interactions) {
+                if (interaction is Talk talk && talk != null && talk.isActiveAndEnabled && talk.IsAvailable(this))
+                    Add(talk, InteractionButton.Interact);
+            }
+            if (_available.Count == 0) _aimed = null;
+            else _aimPoint = hit.point;
         }
 
         /// <summary>The interactable whose surface is nearest <paramref name="hand"/>, within <paramref name="radius"/>; not the player, nor an item in either hand.</summary>

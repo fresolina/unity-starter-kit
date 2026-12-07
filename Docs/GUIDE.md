@@ -366,7 +366,7 @@ triggers can be aimed at.
 
 ### Touch in VR
 
-In VR hands do not act at a distance: the player lights a fire by holding the candle into it,
+In VR held items act at close range: the player lights a fire by holding the candle into it,
 not by pointing it at the fire and pressing a button. For that, an object gets a **touch area**,
 and the entries that happen on contact get **Run On Touch**:
 
@@ -506,8 +506,10 @@ translations.
 ### Conversations
 
 Add a **Conversation** and a **Talk** next to the Dialogue Actor. Talk offers *Talk to Guide* on
-the HUD (set its *Display Name* for something else) while the conversation can start. On the
-Conversation, *Player Speaker* says the options the player picks, *Conditions* must hold for it
+the HUD (set its *Display Name* for something else) while the conversation can start. In VR,
+point either empty hand's controller at the actor's solid collider and press its trigger.
+Pointing uses the Interactor's *Reach* (3 m by default) when the hand has no nearby target.
+On the Conversation, *Player Speaker* says the options the player picks, *Conditions* must hold for it
 to start, and *Steps* run in order, each picked from the **Dialogue** menu:
 
 - **Say**: a line.
