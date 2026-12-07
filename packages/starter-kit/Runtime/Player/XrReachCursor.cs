@@ -2,9 +2,8 @@ using UnityEngine;
 
 namespace Acurati.StarterKit {
     /// <summary>
-    /// A dot on what a VR hand reaches: the point of the target's surface nearest the hand, the same
-    /// size on screen at any distance. Hands act on what they are near rather than what a ray points
-    /// at, so this is what shows the player which object the trigger will act on.
+    /// A dot on the VR hand's target, at the nearest point on its surface or at the ray hit for a
+    /// pointed conversation. It keeps the same size on screen at any distance.
     /// <see cref="XrPlayerRig"/> adds one to each controller that has an <see cref="Interactor"/>.
     /// </summary>
     public class XrReachCursor : MonoBehaviour {
