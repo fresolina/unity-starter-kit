@@ -90,7 +90,7 @@ action buttons. They are the same buttons as on a keyboard or controller, so an 
 the entry's *Button* and the **Interactor Input** put it: **interact** (a target, or **pick up**'s
 hand), **use** of the held item (A in VR), **drop**, and **other** (three dots, numbered from the
 second). With empty hands interact is by the thumb; with an item in hand use is there and drop
-beside it. The card under the crosshair names the actions, each with its button's icon; it has
+beside it. The prompt under the crosshair names the actions, each with its button's icon. Drop is labelled at the bottom. The prompt has
 nothing to tap. Keep the **HUD** in the player.
 
 While something can be done with the held item on the target ("Light stove" with a lit candle, see
@@ -202,13 +202,13 @@ use four cascades over 100 m. Mobile uses Low soft filtering and Desktop uses Hi
 
 ## HUD
 
-Shows a crosshair on desktop, a card naming what the player aims at with a button for each
+Shows a crosshair on desktop, compact action prompts beside the crosshair, with the target name, optional description, and drop action at the bottom. The HUD shows a binding or tap button for each
 action, and short message cards (from *Show message* actions, for instance). On the HUD's
 **Player Hud**: *Show Crosshair*, *Show Description*, and *Max Messages* on screen at once.
 
 ### In VR
 
-The HUD floats ahead of the player and follows the head once it turns away, with a card per
+The HUD floats ahead of the player and follows the head once it turns away, with a prompt per
 hand: the left hand's on the left, the right hand's on the right. On the Player Hud:
 *Vr Width*, *Vr Distance* and *Vr Height* place it, *Vr Follow Angle* is how far the head may turn
 before it follows, *Vr Ui Scale* how much larger than on screen it is drawn (1.6 keeps text

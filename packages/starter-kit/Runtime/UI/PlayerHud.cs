@@ -7,11 +7,11 @@ using UnityEngine.UIElements;
 namespace Acurati.StarterKit {
     /// <summary>
     /// The in-game overlay, in UI Toolkit: a crosshair on desktop that opens into a ring over
-    /// something interactive, a card naming what the player aims at with each action and the key
+    /// something interactive, a compact prompt with each action and the key
     /// that triggers it, and <see cref="PlayerMessages"/> as fading cards above the centre. Point and
     /// click shows the actions as buttons to tap. The virtual joystick has a crosshair, the stick of
     /// <see cref="VirtualJoystickInput"/>, jump and crouch buttons and an icon button for each action
-    /// (<see cref="TouchActions"/>); its card names the actions, each with its button's icon. Actions that are offered but not yet possible are
+    /// (<see cref="TouchActions"/>); its prompt names the actions, each with its button's icon. Actions that are offered but not yet possible are
     /// dimmed (<see cref="IExplainedInteraction"/>); what they need is shown as a message once tried.
     /// <para>
     /// The look is <c>Resources/Acurati.StarterKit/Common.uss</c> and <c>PlayerHud.uss</c>; restyle it
@@ -29,7 +29,7 @@ namespace Acurati.StarterKit {
         Interactor _interactor;
         [SerializeField, Tooltip("Supplies key labels. Optional.")]
         InteractorInput _input;
-        [SerializeField, Tooltip("The left VR hand's interactor, shown in a card of its own left of the right hand's. Defaults to the one beside the right hand's.")]
+        [SerializeField, Tooltip("The left VR hand's interactor, shown in a prompt left of the right hand's. Defaults to the one beside the right hand's.")]
         Interactor _leftHand;
         [SerializeField, Tooltip("Skin for this HUD. Empty follows UiTheme.Current.")]
         UiTheme _theme;
@@ -76,15 +76,17 @@ namespace Acurati.StarterKit {
             public float Until;
         }
 
-        /// <summary>One hand's card: its target's name and description, and its actions.</summary>
+        /// <summary>One hand's action prompt and its bottom hints.</summary>
         sealed class Prompt {
             public Interactor Interactor;
             public InteractorInput Input;
             public VisualElement Root;
+            public VisualElement Footer;
             public Label Name;
             public Label Description;
             public VisualElement Actions;
             public VisualElement ButtonRow;
+            public VisualElement DropRow;
             public readonly List<ActionRow> Rows = new();
             // Per row: the binding that runs its action (int.MaxValue for none) and the action's index.
             public readonly List<(int Binding, int Index)> Order = new();
@@ -275,7 +277,7 @@ namespace Acurati.StarterKit {
         void Refresh(Prompt prompt) {
             IReadOnlyList<IInteraction> available = prompt.Interactor.Available;
             Interactable target = prompt.Interactor.Aimed;
-            // With the virtual joystick every action has a button beside the stick, and the card
+            // With the virtual joystick every action has a button beside the stick, and the prompt
             // names them. Flat screens act with the right hand.
             bool touch = prompt.Interactor == _interactor && _touch.IsInUse;
             bool combining = false;
@@ -286,6 +288,7 @@ namespace Acurati.StarterKit {
             }
             bool show = !GameplayInput.IsBlocked && (target != null || available.Count > 0);
             ShowPrompt(prompt.Root, show);
+            SetDisplayed(prompt.Footer, show);
             if (!show) return;
             prompt.Name.text = target != null ? target.DisplayName : string.Empty;
             SetDisplayed(prompt.Name, target != null);
@@ -296,9 +299,13 @@ namespace Acurati.StarterKit {
             bool tapToInteract = StarterKitSettings.CurrentMode == PlayerMode.PointAndClick;
             SetDisplayed(prompt.Actions, !tapToInteract && available.Count > 0);
             SetDisplayed(prompt.ButtonRow, tapToInteract && available.Count > 0);
-            prompt.Actions.EnableInClassList(Hud + "__actions--below-title", target != null);
-            if (tapToInteract) RefreshButtons(prompt, available);
-            else RefreshRows(prompt, available, touch ? _touchActions : null, combining);
+            if (tapToInteract) {
+                foreach (ActionRow row in prompt.Rows) SetDisplayed(row.Root, false);
+                RefreshButtons(prompt, available);
+            } else {
+                foreach (ActionRow button in prompt.Buttons) SetDisplayed(button.Root, false);
+                RefreshRows(prompt, available, touch ? _touchActions : null, combining);
+            }
         }
 
         /// <summary>The buttons the keys and controller buttons stand for, which the virtual joystick's mirror.</summary>
@@ -325,9 +332,8 @@ namespace Acurati.StarterKit {
             prompt.Order.Clear();
             for (int i = 0; i < available.Count; i++) {
                 int binding = input != null ? input.BindingOf(i) : touch != null ? touch.FindIndex(a => a.Index == i) : -1;
-                // While the held item and the target combine, only that is listed: not dropping,
-                // nor what has no button.
-                if (combining && (binding < 0 || touch[binding].Icon == TouchIcon.Drop)) continue;
+                // During a touch combination, only list actions that have a touch button.
+                if (combining && binding < 0) continue;
                 prompt.Order.Add((binding >= 0 ? binding : int.MaxValue, i));
             }
             prompt.Order.Sort();
@@ -342,6 +348,7 @@ namespace Acurati.StarterKit {
 
                 (int binding, int i) = prompt.Order[r];
                 // Key names that are words ("Space", "R Trigger") are translated; letters stay as they are.
+                MoveTo(row.Root, IsDrop(prompt, i) ? prompt.DropRow : prompt.Actions);
                 TouchAction? button = touch != null && binding != int.MaxValue ? touch[binding] : null;
                 SetDisplayed(row.Icon, button != null);
                 foreach (TouchIcon icon in s_icons) row.Icon.EnableInClassList(TouchActions.ClassOf(icon), button?.Icon == icon);
@@ -363,10 +370,17 @@ namespace Acurati.StarterKit {
                 bool used = i < available.Count;
                 SetDisplayed(button.Root, used);
                 if (!used) continue;
+                MoveTo(button.Root, IsDrop(prompt, i) ? prompt.DropRow : prompt.ButtonRow);
                 button.Button.text = available[i].DisplayName;
                 bool blocked = IsBlocked(prompt, available[i]);
                 button.Button.EnableInClassList(Hud + "__button--blocked", blocked);
             }
+        }
+
+        static bool IsDrop(Prompt prompt, int index) => prompt.Interactor.Buttons[index] == InteractionButton.Drop;
+
+        static void MoveTo(VisualElement element, VisualElement parent) {
+            if (element.parent != parent) parent.Add(element);
         }
 
         // The hint itself is not shown here: it appears as a message once the player tries the action.
@@ -452,16 +466,19 @@ namespace Acurati.StarterKit {
             _crosshair = Element(Hud + "__crosshair", _root);
             _touch = new TouchControlsView(_root);
 
-            // A card per hand; in VR they stand side by side, the left hand's on the left.
+            // In VR the left hand's prompts are on the left.
             VisualElement anchor = Element(Hud + "__prompt-anchor", _root);
-            if (_leftHand != null && _leftHand != _interactor) _prompts.Add(CreatePrompt(anchor, _leftHand, _leftHand.GetComponent<InteractorInput>()));
-            if (_interactor != null) _prompts.Add(CreatePrompt(anchor, _interactor, _input));
+            VisualElement footer = Element(Hud + "__footer", _root);
+            if (_leftHand != null && _leftHand != _interactor) _prompts.Add(CreatePrompt(anchor, footer, _leftHand, _leftHand.GetComponent<InteractorInput>()));
+            if (_interactor != null) _prompts.Add(CreatePrompt(anchor, footer, _interactor, _input));
         }
 
-        static Prompt CreatePrompt(VisualElement anchor, Interactor interactor, InteractorInput input) {
+        static Prompt CreatePrompt(VisualElement anchor, VisualElement footer, Interactor interactor, InteractorInput input) {
             var prompt = new Prompt { Interactor = interactor, Input = input, Root = Element(Hud + "__prompt", anchor) };
-            prompt.Name = Text(Hud + "__name", prompt.Root);
-            prompt.Description = Text(Hud + "__description", prompt.Root);
+            prompt.Footer = Element(Hud + "__details", footer);
+            prompt.Name = Text(Hud + "__name", prompt.Footer);
+            prompt.Description = Text(Hud + "__description", prompt.Footer);
+            prompt.DropRow = Element(Hud + "__drop", prompt.Footer);
             prompt.Actions = Element(Hud + "__actions", prompt.Root);
             prompt.ButtonRow = Element(Hud + "__buttons", prompt.Root);
             prompt.ButtonRow.pickingMode = PickingMode.Ignore;
