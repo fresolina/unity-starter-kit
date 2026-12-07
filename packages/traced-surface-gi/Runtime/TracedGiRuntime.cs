@@ -345,7 +345,7 @@ namespace Acurati.TracedGi {
         /// and have faded in, or the runtime is <see cref="Quiet"/>. The finer levels may still be solving.
         /// </summary>
         public bool CoarseShown => Quiet || (_coarseSolved != NotSolved && Frame >= _coarseSolved + FadeFrames);
-        const int RoomCapacity = 8;
+        const int RoomCapacity = CellSlots;
         const int RoomSites = 8;
         Vector4[] _roomOrigins;
         public int RoomProbeCount { get; private set; }
@@ -363,34 +363,7 @@ namespace Acurati.TracedGi {
         uint _sunDisplayLayers;
         uint _sunDisplayFrame;
         readonly uint[] _noisyAt = new uint[Layers];
-        readonly uint[] _sunCellClearFrame = new uint[CellSlots];
-        double _sunHoldStarted;
-        internal double[] SunCellWaitSeconds { get; } = new double[CellSlots];
 
-        void SampleSunCellWait(CommandBuffer commands, uint frame) {
-            if (!SunAtlasHeld || !TracedGiProfiling.Recording) return;
-            uint start = _sunDisplayFrame, layers = _sunDisplayLayers;
-            int firstLevel = TracedGiData.Levels - Mathf.Clamp(MoveSolveLevels, 1, TracedGiData.Levels);
-            commands.RequestAsyncReadback(_levelPending, request => {
-                if (request.hasError || !SunAtlasHeld || start != _sunDisplayFrame) return;
-                var counts = request.GetData<uint>();
-                for (int cell = 0; cell < Mathf.Min(CellCount, NoCellSlot); cell++) {
-                    if (SunCellWaitSeconds[cell] > 0) continue;
-                    bool clear = true;
-                    for (int layer = 0; layer < Layers && clear; layer++) {
-                        if ((layers & (1u << layer)) == 0u) continue;
-                        for (int level = firstLevel; level < TracedGiData.Levels; level++) {
-                            clear &= counts[(layer * TracedGiData.Levels + level) * CellSlots + cell] == 0u;
-                        }
-                    }
-                    if (!clear) _sunCellClearFrame[cell] = 0u;
-                    else if (_sunCellClearFrame[cell] == 0u) _sunCellClearFrame[cell] = frame;
-                    else if (frame >= _sunCellClearFrame[cell] + FadeFrames) {
-                        SunCellWaitSeconds[cell] = Time.realtimeSinceStartupAsDouble - _sunHoldStarted;
-                    }
-                }
-            });
-        }
 
         internal bool SunDisplayReady {
             get {
@@ -404,6 +377,13 @@ namespace Acurati.TracedGi {
             }
         }
         bool _roomProbeDirty;
+
+        internal static bool SupportsRoomProbes(TracedGiData data) =>
+            data.RoomSurfaceIds.Length > 0 && data.RoomSurfaceIds.Length == data.TexelCount
+            && data.CellBoxes.Length >= 2 && data.ProbePositions.Length > 0
+            && data.ProbeCell.Length == data.ProbePositions.Length
+            && SystemInfo.IsFormatSupported(GraphicsFormat.R32G32B32A32_SFloat, GraphicsFormatUsage.LoadStore)
+            && (SystemInfo.copyTextureSupport & UnityEngine.Rendering.CopyTextureSupport.Basic) != 0;
 
         void CreateRoomProbes(TracedGiData data) {
             _roomOrigins = new Vector4[RoomCapacity * RoomSites];
@@ -1031,9 +1011,6 @@ namespace Acurati.TracedGi {
                 HoldRoomLighting(commands);
                 _sunDisplayLayers = moved & directional;
                 _sunDisplayFrame = frame;
-                _sunHoldStarted = Time.realtimeSinceStartupAsDouble;
-                Array.Clear(_sunCellClearFrame, 0, _sunCellClearFrame.Length);
-                Array.Clear(SunCellWaitSeconds, 0, SunCellWaitSeconds.Length);
             }
             if (fresh != 0u || (moved & ~directional) != 0u || (occupied & ~_occupied) != 0u) {
                 Changes++;
@@ -1225,7 +1202,6 @@ namespace Acurati.TracedGi {
                 commands.SetComputeBufferParam(_compute, _publishKernel, Ids.LevelPublished, _levelPublished);
                 commands.DispatchCompute(_compute, _publishKernel, CeilDiv(Layers * TracedGiData.Levels * CellSlots, GroupSize), 1, 1);
                 TracedGiProfiling.Schedule.End(commands);
-                if (frame % 8u == 0u) SampleSunCellWait(commands, frame);
                 // Settled once a frame after the last change scheduled nothing.
                 uint asked = frame;
                 // Which layers still wanted rays, for the moves that wait (DeferDirectionalMoves).

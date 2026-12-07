@@ -860,7 +860,7 @@ void Cut(uint3 id : SV_DispatchThreadID) {
 // Probes and probe readers (Docs/traced-surface-gi/design.md, Frame step 8)
 
 groupshared float4 s_probe[3][GROUP_SIZE];
-float4 _RoomPreviewOrigins[64];
+float4 _RoomPreviewOrigins[264];
 RWTexture2D<float4> _RoomPreviewResult;
 
 // One SH L1 estimate from eight sites, using only live sky and the newly shadowed direct lighting.

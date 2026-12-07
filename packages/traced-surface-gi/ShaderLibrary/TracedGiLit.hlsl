@@ -240,7 +240,7 @@ half3 TracedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half
         }
         uint value = unity_RendererUserValue;
         uint room = _TracedGiRoomCount - 1u;
-        if (value == 266u && _TracedGiDoorwayRoom >= 0) {
+        if (value == 291u && _TracedGiDoorwayRoom >= 0) {
             if (dot(faceNormal, _TracedGiDoorNormal) < 0.0) room = (uint)_TracedGiDoorwayRoom;
         } else if (value >= 258u && value - 258u < _TracedGiRoomCount) {
             room = value - 258u;

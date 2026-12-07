@@ -197,8 +197,14 @@ instance to give each scene its own sky. **Day Length Minutes** sets the duratio
 Increase **Clock Speed** to speed up the day cycle, clouds and weather together. Set it to 0 to pause all three.
 Turn off **Drive Ambient** to restore the scene's previous ambient lighting.
 
-Playground's sun uses the active quality level's pipeline shadow settings. Both quality levels
-use four cascades over 100 m. Mobile uses Low soft filtering and Desktop uses High.
+Playground's sun uses four cascades over 100 m and overrides soft shadow filtering to Low.
+
+To build room lighting, enable **Split Into Rooms** and **Build Room Shading** on the
+**Traced GI Volume**, then run **Build Geometry**. For the cellar door, assign the door,
+panel renderer and volume on **Playground Performance**. Set the doorway point, outward
+direction, inside point and opening size on the volume. Rebuild geometry after changing
+the doorway plane or room geometry. Playground starts with an empty lighting cache so you
+can see the room lighting arrive before the surface lighting refines.
 
 ## HUD
 

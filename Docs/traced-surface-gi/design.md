@@ -1158,7 +1158,7 @@ again, and it ends within 3 % of a room lit from the new place from scratch.
 Where it differs from the design, for now: the readers' light is read per pixel from a structured buffer, not passed
 per vertex; probes trace within a budget of their own (`ProbeBudget`, 1,024 a frame, in turn, 2026-12-06; they had none before); at most 256 readers.
 
-**Playground room lighting experiment.** This mode uses one live SH L1 result per interior room and one for the yard.
+**Room lighting.** Build Room Shading enables one live SH L1 result per analyzed interior room and one for the yard, up to 32 interiors. The runtime falls back to grid probes if the built labels or GPU texture support are unavailable.
 Each result integrates 512 rays from eight existing free-space positions. The positions seed the room estimate only;
 there is no runtime grid trace, interpolation, or per-renderer reader dispatch in this mode. The results are written to
 a small GPU texture just after direct lighting, without a CPU readback. Moving surfaces use the room on their side

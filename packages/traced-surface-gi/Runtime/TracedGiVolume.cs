@@ -47,13 +47,14 @@ namespace Acurati.TracedGi {
             "room through an opening. Experimental; build again after changing it.")]
         [SerializeField] bool _splitIntoRooms;
 
-        [Tooltip("Store the fine room labels for room probe shading. Rebuild geometry after changing this.")]
+        [Tooltip("Use room probes for moving objects and the surface GI preview. Build Geometry after changing this.")]
         [SerializeField] bool _buildRoomShading;
         [Tooltip("Optional yard-facing boundary for one room. Coordinates are local to the volume.")]
         [SerializeField] bool _buildRoomDoorway;
         [SerializeField] Vector3 _roomDoorwayPoint;
         [SerializeField] Vector3 _roomDoorwayOutward = Vector3.forward;
         [SerializeField] Vector3 _roomDoorwayInside;
+        [SerializeField] Vector2 _roomDoorwaySize = new Vector2(1f, 2.1f);
 
         public bool BuildRoomShading => _buildRoomShading;
 
@@ -338,28 +339,22 @@ namespace Acurati.TracedGi {
             UnityEditor.SceneView.RepaintAll();
 #endif
         }
-        Bounds? _prototypeSlab;
-        Bounds? _roomDoorOpening;
+        Bounds? _doorwaySlab;
         MeshRenderer _roomDoorPanel;
         readonly Dictionary<MeshRenderer, (Vector3 position, int room)> _roomReaders = new();
-        bool _prototypeDoor;
+        readonly List<MeshRenderer> _roomReadersToRemove = new();
         bool _doorResetPending;
         double _doorFadeStart = -1;
         float _doorFadeProgress;
         double _roomPreviewStart = -1;
 
-        /// <summary>Experiments with an opaque box and a fresh solve in both doorway states.</summary>
-        public void SetPrototypeDoor(bool enabled, Bounds? closedSlab, MeshRenderer panel) {
+        /// <summary>Sets the authored doorway's opaque, axis-aligned closed panel, or clears it when open.</summary>
+        public void SetDoorwayOccluder(Bounds? closedSlab, MeshRenderer panel) {
+            if (!_buildRoomShading || _runtime == null || _runtime.RoomDoorwayIndex < 0) return;
             _roomDoorPanel = panel;
-            if (closedSlab.HasValue) _roomDoorOpening = closedSlab;
-            if (_prototypeDoor == enabled && Nullable.Equals(_prototypeSlab, closedSlab)) {
-                return;
-            }
-            bool modeChanged = _prototypeDoor != enabled;
-            _prototypeDoor = enabled;
-            _prototypeSlab = enabled ? closedSlab : null;
-            if (modeChanged || _runtime == null) Restart();
-            else _doorResetPending = true;
+            if (Nullable.Equals(_doorwaySlab, closedSlab)) return;
+            _doorwaySlab = closedSlab;
+            _doorResetPending = true;
         }
 
         internal IReadOnlyList<MeshRenderer> Receivers => _receivers;
@@ -484,8 +479,10 @@ namespace Acurati.TracedGi {
                     $"{_receivers.Length}: build it again.", this);
                 return;
             }
-            // Scene view must show the same authored room shading as Playground in Play Mode.
-            bool roomProbes = _prototypeDoor || (!Application.isPlaying && _buildRoomShading);
+            bool roomProbes = _buildRoomShading && TracedGiRuntime.SupportsRoomProbes(data);
+            if (_buildRoomShading && !roomProbes) {
+                Debug.LogWarning($"{name}: room shading needs rebuilt room data and support for its GPU textures. Using the probe grid.", this);
+            }
             _runtime = new TracedGiRuntime(compute, data, roomProbes: roomProbes);
             _commands ??= new CommandBuffer { name = "Traced Surface GI" };
             _lights = new TracedGiLights();
@@ -500,7 +497,7 @@ namespace Acurati.TracedGi {
             _bakeData = null;
             _skyPending = false;
             _bakeStatus = "";
-            if (_bake == null || _prototypeDoor) {
+            if (_bake == null || (_runtime.RoomProbeCount > 0 && data.RoomDoorwayCell >= 0)) {
                 return;
             }
             try {
@@ -703,7 +700,7 @@ namespace Acurati.TracedGi {
                 _doorFadeProgress = 0f;
                 BindGlobals();
             }
-            if (_prototypeSlab is Bounds slab) {
+            if (_doorwaySlab is Bounds slab) {
                 Vector3 min = slab.min;
                 _commands.SetGlobalVector(Ids.SlabMin, new Vector4(min.x, min.y, min.z, 1));
                 _commands.SetGlobalVector(Ids.SlabMax, slab.max);
@@ -828,6 +825,14 @@ namespace Acurati.TracedGi {
                     if (_runtime.RoomProbeCount == 0) renderer.SetShaderUserValue(2u + (uint)_readers.Count);
                     _readers.Add(renderer);
                 }
+                if (_roomReaders.Count > 0) {
+                    var current = new HashSet<MeshRenderer>(_readers);
+                    _roomReadersToRemove.Clear();
+                    foreach (MeshRenderer reader in _roomReaders.Keys) {
+                        if (!current.Contains(reader)) _roomReadersToRemove.Add(reader);
+                    }
+                    foreach (MeshRenderer reader in _roomReadersToRemove) _roomReaders.Remove(reader);
+                }
                 Shader.SetGlobalInteger(Ids.ReaderCount, _readers.Count);
             }
             if (_runtime.RoomProbeCount > 0) {
@@ -843,7 +848,7 @@ namespace Acurati.TracedGi {
 
         void UpdateRoomReaders() {
             const uint roomValue = 258u; // Grid readers occupy values 2 through 257.
-            const uint doorValue = 266u; // The eight room values occupy 258 through 265.
+            const uint doorValue = 291u; // Up to 33 room values occupy 258 through 290.
             int yard = _runtime.RoomProbeCount - 1;
             Vector4 plane = _runtime.RoomDoorwayPlane;
             int doorwayRoom = _runtime.RoomDoorwayIndex;
@@ -858,11 +863,11 @@ namespace Acurati.TracedGi {
                 int room = detected >= 0 ? detected : yard;
                 if (_roomReaders.TryGetValue(renderer, out var previous)) {
                     if (detected < 0 && _runtime.NearRoom(previous.room, position)) room = previous.room;
-                    if (doorwayRoom >= 0 && _roomDoorOpening is Bounds opening && _prototypeSlab == null) {
+                    if (doorwayRoom >= 0 && _doorwaySlab == null) {
                         float from = Vector4.Dot(plane, new Vector4(previous.position.x, previous.position.y, previous.position.z, 1));
                         float to = Vector4.Dot(plane, new Vector4(position.x, position.y, position.z, 1));
                         if ((from > 0) != (to > 0)
-                            && opening.Contains(Vector3.Lerp(previous.position, position, from / (from - to)))) {
+                            && InRoomDoorway(Vector3.Lerp(previous.position, position, from / (from - to)), plane)) {
                             room = to > 0 ? yard : doorwayRoom;
                         }
                     }
@@ -870,6 +875,15 @@ namespace Acurati.TracedGi {
                 _roomReaders[renderer] = (position, room);
                 renderer.SetShaderUserValue(roomValue + (uint)room);
             }
+        }
+
+        bool InRoomDoorway(Vector3 position, Vector4 plane) {
+            Vector3 offset = position - transform.TransformPoint(_roomDoorwayPoint);
+            Vector3 up = transform.up;
+            Vector3 right = Vector3.Cross(up, (Vector3)plane).normalized;
+            float height = Vector3.Dot(offset, up);
+            return height >= 0f && height <= _roomDoorwaySize.y
+                && Mathf.Abs(Vector3.Dot(offset, right)) <= _roomDoorwaySize.x * 0.5f;
         }
 
         /// <summary>The shader that reads the traced light: texel receivers through the light texture, readers from probes.</summary>
