@@ -171,6 +171,9 @@ namespace Acurati.TracedGi.Editor {
             public Bounds Box;
             public float OcclusionRadius;
             public bool SplitIntoRooms;
+            public bool BuildRoomShading;
+            public Plane? RoomDoorway;
+            public Vector3 RoomDoorwayInside;
             /// <summary>The rooms the cells were made from, when the volume is split into rooms.</summary>
             public TracedGiRoomFinder.Result Rooms;
             /// <summary>Texels dropped for facing only cavities (<see cref="DropHidden"/>).</summary>
@@ -326,6 +329,9 @@ namespace Acurati.TracedGi.Editor {
         internal static Work Gather(TracedGiVolume volume) {
             var work = new Work {
                 TexelSize = volume.TexelSize, Box = volume.Bounds, OcclusionRadius = volume.OcclusionRadius, SplitIntoRooms = volume.SplitIntoRooms,
+                BuildRoomShading = volume.BuildRoomShading,
+                RoomDoorway = volume.TryGetRoomDoorway(out Plane doorway, out Vector3 inside) ? doorway : null,
+                RoomDoorwayInside = inside,
             };
             work.Begin("Reading the scene");
             work.Occluders = Collect(volume, work.Receivers, work.Vertices, work.Indices, work.Owners);
@@ -398,7 +404,7 @@ namespace Acurati.TracedGi.Editor {
                 if (work.SplitIntoRooms) {
                     token.ThrowIfCancellationRequested();
                     work.Begin("Cells");
-                    AddCells(data, work, receivers, charts);
+                    AddCells(data, work, receivers, charts, bvh);
                 }
                 work.End();
                 work.Charts = charts;
@@ -554,8 +560,15 @@ namespace Acurati.TracedGi.Editor {
         internal static List<(string name, ulong hash)> Inputs(TracedGiVolume volume) {
             var inputs = new List<(string, ulong)>();
             Bounds box = volume.Bounds;
-            inputs.Add((SettingsInput, new Hasher().Add(box.center).Add(box.size).Add(volume.TexelSize).Add(volume.OcclusionRadius)
-                .Add(volume.SplitIntoRooms ? 1 : 0).Value));
+            var settings = new Hasher().Add(box.center).Add(box.size).Add(volume.TexelSize).Add(volume.OcclusionRadius)
+                .Add(volume.SplitIntoRooms ? 1 : 0);
+            if (volume.BuildRoomShading) {
+                settings = settings.Add(1);
+                if (volume.TryGetRoomDoorway(out Plane doorway, out Vector3 inside)) {
+                    settings = settings.Add(doorway.normal).Add(doorway.distance).Add(inside);
+                }
+            }
+            inputs.Add((SettingsInput, settings.Value));
             var names = new Dictionary<string, int>();
             foreach (MeshRenderer renderer in StaticRenderers(volume)) {
                 string name = NamePath(renderer.transform);
@@ -1995,12 +2008,72 @@ namespace Acurati.TracedGi.Editor {
             return dropped;
         }
 
+        static void ResolveUnassignedRoomTexels(TracedGiData data, TriangleBvh bvh, TracedGiRoomFinder.Result rooms, int[] cellOfRoom, Plane? doorway) {
+            byte[] ids = data.RoomSurfaceIds;
+            var known = new Dictionary<(int chart, int x, int y), int>();
+            for (int texel = 0; texel < ids.Length; texel++) {
+                if (ids[texel] == 0) continue;
+                uint grid = data.TexelCells[texel];
+                known[(data.RecordChart[texel], (int)(grid & 65535u), (int)(grid >> 16))] = texel;
+            }
+            for (int texel = 0; texel < ids.Length; texel++) {
+                if (ids[texel] != 0 || data.TexelSampleCount[texel] == 0) continue;
+                uint grid = data.TexelCells[texel];
+                int chartX = (int)(grid & 65535u), chartY = (int)(grid >> 16), chart = data.RecordChart[texel];
+                int at = texel * TracedGiData.MaxSamplePoints;
+                Vector3 p = data.SamplePositions[at], n = data.SampleNormals[at];
+                float bestDistance = float.PositiveInfinity;
+                byte best = 0;
+                for (int dy = -2; dy <= 2; dy++) {
+                    for (int dx = -2; dx <= 2; dx++) {
+                        if (!known.TryGetValue((chart, chartX + dx, chartY + dy), out int candidate)) continue;
+                        byte id = ids[candidate];
+                        int other = candidate * TracedGiData.MaxSamplePoints;
+                        Vector3 q = data.SamplePositions[other], m = data.SampleNormals[other];
+                        float distance = (p - q).sqrMagnitude;
+                        if (distance >= bestDistance || Vector3.Dot(n, m) < 0.9f) continue;
+                        if (doorway is Plane plane && id == data.RoomDoorwayCell + 1
+                            && plane.GetDistanceToPoint(p) > 0f) continue;
+                        if (!SeeEachOther(p, n, q, m, bvh)) continue;
+                        bestDistance = distance;
+                        best = id;
+                    }
+                }
+                if (best == 0) {
+                    // A nearby physical surface may have no labeled voxel directly above it.
+                    // Consider only free space on its lit side with an unobstructed segment.
+                    Vector3Int voxel = Vector3Int.FloorToInt((p - rooms.Origin) / rooms.VoxelSize);
+                    for (int z = Mathf.Max(0, voxel.z - 5); z <= Mathf.Min(rooms.Dims.z - 1, voxel.z + 5); z++) {
+                        for (int y = Mathf.Max(0, voxel.y - 5); y <= Mathf.Min(rooms.Dims.y - 1, voxel.y + 5); y++) {
+                            for (int x = Mathf.Max(0, voxel.x - 5); x <= Mathf.Min(rooms.Dims.x - 1, voxel.x + 5); x++) {
+                                int label = rooms.Labels[x + rooms.Dims.x * (y + rooms.Dims.y * z)];
+                                if (label < 0 || rooms.Rooms[label].Hidden) continue;
+                                int cell = cellOfRoom[label];
+                                if (cell < 0 && !rooms.Rooms[label].Exterior) continue;
+                                Vector3 site = rooms.Origin + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * rooms.VoxelSize;
+                                Vector3 delta = site - p;
+                                float distance = delta.sqrMagnitude;
+                                if (distance >= bestDistance || Vector3.Dot(delta, n) <= SideLift) continue;
+                                if (doorway is Plane plane && cell >= 0 && cell == data.RoomDoorwayCell
+                                    && (plane.GetDistanceToPoint(p) > 0f || plane.GetDistanceToPoint(site) > 0f)) continue;
+                                if (!SeeEachOther(p, n, site, Vector3.zero, bvh)) continue;
+                                bestDistance = distance;
+                                best = cell >= 0 ? (byte)(cell + 1) : TracedGiData.RoomExterior;
+                            }
+                        }
+                    }
+                }
+                ids[texel] = best;
+            }
+        }
+
+
         // Cells (Docs/traced-surface-gi/design.md, Cells): the rooms the room finder sees in the build's own triangles, each a cell with a
         // hierarchy of only the triangles bordering its space, appended after the whole scene's; and per texel, the cell
         // its sample points look into. A ray traces its texel's cell first and the whole scene when it misses there,
         // having left the room through an opening. Only rooms are cells (not the exterior, nor cavities); none, or more than
         // 32, make none.
-        static void AddCells(TracedGiData data, Work work, List<Receiver> receivers, List<Chart> charts) {
+        static void AddCells(TracedGiData data, Work work, List<Receiver> receivers, List<Chart> charts, TriangleBvh bvh) {
             Vector3[] vertices = work.Vertices.ToArray();
             int[] indices = work.Indices.ToArray();
             TracedGiRoomFinder.Result rooms = work.Rooms;
@@ -2018,6 +2091,18 @@ namespace Acurati.TracedGi.Editor {
                 return;
             }
 
+            int doorwayCell = -1;
+            if (work.RoomDoorway is Plane doorway) {
+                int room = TracedGiRoomFinder.RoomAt(rooms, work.RoomDoorwayInside);
+                if (room >= 0) doorwayCell = cellOfRoom[room];
+                if (doorwayCell < 0 || doorway.GetDistanceToPoint(work.RoomDoorwayInside) >= 0f) {
+                    throw new InvalidOperationException("The room doorway's inside point must lie in an interior room behind its plane.");
+                }
+                data.RoomDoorwayCell = doorwayCell;
+                Vector3 n = doorway.normal;
+                data.RoomDoorwayPlane = new Vector4(n.x, n.y, n.z, doorway.distance);
+            }
+
             // A texel's cell: the room its sample points look into, a little way along their normals, by majority.
             data.TexelCell = new int[data.TexelCount];
             float step = rooms.VoxelSize * 0.5f;
@@ -2030,7 +2115,8 @@ namespace Acurati.TracedGi.Editor {
                     for (int k = 1; k <= 4; k++) {
                         int room = TracedGiRoomFinder.RoomAt(rooms, p + n * (step * k));
                         if (room >= 0 && cellOfRoom[room] >= 0) {
-                            votes[cellOfRoom[room]]++;
+                            int cell = cellOfRoom[room];
+                            if (cell != doorwayCell || work.RoomDoorway.Value.GetDistanceToPoint(p) <= 0f) votes[cell]++;
                             break;
                         }
                     }
@@ -2098,6 +2184,36 @@ namespace Acurati.TracedGi.Editor {
             data.CellGridSpacing = spacing;
             data.CellGridDims = gridDims;
             data.CellGrid = grid;
+
+            if (work.BuildRoomShading) {
+                data.RoomSurfaceIds = new byte[data.TexelCount];
+                for (int texel = 0; texel < data.TexelCount; texel++) {
+                    int cell = data.TexelCell[texel];
+                    if (cell >= 0) {
+                        data.RoomSurfaceIds[texel] = (byte)(cell + 1);
+                        continue;
+                    }
+                    // Unassigned surface samples may face exterior, or may only see solid/cavity.
+                    for (int s = 0; s < data.TexelSampleCount[texel] && data.RoomSurfaceIds[texel] == 0; s++) {
+                        int at = texel * TracedGiData.MaxSamplePoints + s;
+                        Vector3 p = data.SamplePositions[at], n = data.SampleNormals[at];
+                        for (int k = 1; k <= 4; k++) {
+                            int label = TracedGiRoomFinder.RoomAt(rooms, p + n * (step * k));
+                            if (label < 0) continue;
+                            int found = cellOfRoom[label];
+                            bool outsideDoor = found >= 0 && found == doorwayCell && work.RoomDoorway.Value.GetDistanceToPoint(p) > 0f;
+                            if (outsideDoor || rooms.Rooms[label].Exterior) data.RoomSurfaceIds[texel] = TracedGiData.RoomExterior;
+                            else if (found >= 0) data.RoomSurfaceIds[texel] = (byte)(found + 1);
+                            if (data.RoomSurfaceIds[texel] != 0) break;
+                        }
+                    }
+                }
+            }
+
+            // Near a floor/wall seam all samples can fall in voxels marked solid even
+            // when the surface is visible. Extend the nearest known label on this chart
+            // only if a segment just above the surface does not cross geometry.
+            ResolveUnassignedRoomTexels(data, bvh, rooms, cellOfRoom, work.RoomDoorway);
 
             // Each cell's hierarchy, over the triangles bordering its room, appended: its skip links and leaves' first
             // triangles moved past what is already there, its triangles copied with their charts and grid places.

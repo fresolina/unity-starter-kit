@@ -44,8 +44,26 @@
 #pragma kernel Readers
 #pragma kernel Fade
 #pragma kernel Publish
+#pragma kernel RoomPreview
+#pragma kernel DoorBlendAtlas
 
+#define TRACED_GI_MOVABLE_SLAB
 #include "Packages/com.acurati.traced-surface-gi/ShaderLibrary/TracedGiTrace.hlsl"
+
+Texture2D<float4> _DoorNextAtlas;
+RWTexture2D<float4> _DoorVisibleAtlas;
+float _DoorBlendStep;
+
+[numthreads(8, 8, 1)]
+void DoorBlendAtlas(uint3 id : SV_DispatchThreadID) {
+    uint width, height;
+    _DoorVisibleAtlas.GetDimensions(width, height);
+    if (id.x < width && id.y < height) {
+        _DoorVisibleAtlas[id.xy] = lerp(_DoorVisibleAtlas[id.xy], _DoorNextAtlas[id.xy], _DoorBlendStep);
+    }
+}
+
+
 
 #define NO_RECORD 0xFFFFFFFFu
 #define LAYERS 13
@@ -121,6 +139,7 @@ uint _RaysToConverge;
 // 0: from PARENT_READY, so the levels overlap.
 uint _WaitForParents;
 float _NoiseCeiling;
+uint _TracedGiQuietDetail;
 
 // For a hit to find its texel: per triangle its chart (NO_RECORD for an occluder) and its vertices' places in that
 // chart's grid; per chart (first block, blocks to a row, width, height); per block its tile and place (tile << 6 |
@@ -608,11 +627,12 @@ float QuietWeight(uint slot, float refLum) {
 // (rare bright rays make the mean and the spread both chance) in the first frames, each child at its own moment, before it had
 // settled; the parent is shown, smooth, until its children have.
 float ShownWeight(uint slot, float shownLum) {
-    float quiet = QuietWeight(slot, shownLum);
+    float quiet = QuietWeight(slot, _TracedGiQuietDetail != 0u ? max(shownLum, 1e-5) : shownLum);
     uint n = _SamplesRead[slot];
     float averaged = n > BOUNCE_RAYS ? min((float)(n - BOUNCE_RAYS), MAX_HISTORY) : 0.0;
     float weight = quiet;
-    if (n >= _RaysToConverge) {
+    // Room shading already supplies a stable preview. Keep the parent if this estimate is noisy.
+    if (_TracedGiQuietDetail == 0u && n >= _RaysToConverge) {
         float4 incoming = _IncomingRead[slot];
         float lum = Luminance(incoming.rgb);
         float spread = sqrt(max(incoming.w - lum * lum, 0.0) / averaged);
@@ -840,6 +860,57 @@ void Cut(uint3 id : SV_DispatchThreadID) {
 // Probes and probe readers (Docs/traced-surface-gi/design.md, Frame step 8)
 
 groupshared float4 s_probe[3][GROUP_SIZE];
+float4 _RoomPreviewOrigins[64];
+RWTexture2D<float4> _RoomPreviewResult;
+
+// One SH L1 estimate from eight sites, using only live sky and the newly shadowed direct lighting.
+[numthreads(GROUP_SIZE, 1, 1)]
+void RoomPreview(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
+    float4 red = 0.0, green = 0.0, blue = 0.0;
+    for (uint site = 0; site < 8; site++) {
+        float4 p = _RoomPreviewOrigins[group.x * 8 + site];
+        float2 u = frac(float2(0.7548776662, 0.5698402910) * (lane + site * GROUP_SIZE));
+        float z = 1.0 - 2.0 * u.x, radius = sqrt(max(0.0, 1.0 - z * z)), phi = 6.2831853 * u.y;
+        float3 direction = float3(radius * cos(phi), radius * sin(phi), z);
+        TracedGiHit hit;
+        bool found = TracedGiTraceNearestFromCell(p.w < 0.0 ? NO_RECORD : (uint)p.w, p.xyz, direction, 1e4, hit);
+        uint texel = found && !hit.backFace ? HitTexel(hit) : NO_RECORD;
+        float3 light = 0.0;
+        if (!found) {
+            for (uint layer = SKY_FIRST; layer < SKY_FIRST + 4u; layer++) {
+                light += _Multipliers[layer].rgb * SkyPattern(layer, direction);
+            }
+        } else if (texel != NO_RECORD) {
+            float3 direct = 0.0;
+            for (uint layer = 1; layer < SKY_FIRST; layer++) {
+                direct += _Multipliers[layer].rgb * _DirectRead[layer * _TexelCount + texel];
+            }
+            light = UnpackHalf3(_RecordEmission[texel]) + UnpackHalf3(_RecordAlbedo[texel]) * direct;
+        }
+        float4 basis = float4(2.0 * direction, 1.0);
+        red += basis * light.r;
+        green += basis * light.g;
+        blue += basis * light.b;
+    }
+    s_probe[0][lane] = red;
+    s_probe[1][lane] = green;
+    s_probe[2][lane] = blue;
+    GroupMemoryBarrierWithGroupSync();
+    [unroll]
+    for (uint stride = GROUP_SIZE / 2; stride > 0; stride >>= 1) {
+        if (lane < stride) {
+            s_probe[0][lane] += s_probe[0][lane + stride];
+            s_probe[1][lane] += s_probe[1][lane + stride];
+            s_probe[2][lane] += s_probe[2][lane + stride];
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+    if (lane == 0) {
+        for (uint c = 0; c < 3; c++) {
+            _RoomPreviewResult[uint2(c, group.x)] = s_probe[c][0] / (8 * GROUP_SIZE);
+        }
+    }
+}
 
 // Per probe, a group of 64 rays over the whole sphere, as Trace reads the light the surfaces send out. Accumulated per
 // layer as SH L1 in the form URP's ambient probe takes, convolved for diffuse light: per colour, the light a surface
@@ -926,8 +997,9 @@ void Readers(uint3 id : SV_DispatchThreadID) {
         sh[s] = 0.0;
     }
     float total = 0.0;
-    for (uint attempt = 0; attempt < 2 && total <= 0.0; attempt++) {
-        // The second attempt, only if every probe around was hidden, takes them all: some light rather than none.
+    for (uint attempt = 0; attempt < 3 && total <= 0.0; attempt++) {
+        // If visibility rejected every weighted probe, retry without visibility. If all valid corners
+        // had zero trilinear weight (a grid plane through a doorway), use distance weights instead.
         for (uint corner = 0; corner < 8; corner++) {
             int3 o = int3(corner & 1u, (corner >> 1) & 1u, (corner >> 2) & 1u);
             int3 g = min(base + o, dims - 1);
@@ -939,6 +1011,9 @@ void Readers(uint3 id : SV_DispatchThreadID) {
             float w = w3.x * w3.y * w3.z;
             float3 toProbe = _ProbePositions[probe].xyz - centre;
             float distance = length(toProbe);
+            if (attempt == 2) {
+                w = rcp(max(dot(toProbe, toProbe), 1e-6));
+            }
             if (w <= 0.0 || (attempt == 0 && distance > 1e-3 && TracedGiTraceAny(centre, toProbe / distance, distance))) {
                 continue;
             }

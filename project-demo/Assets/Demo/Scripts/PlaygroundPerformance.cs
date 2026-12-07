@@ -1,6 +1,8 @@
 using Acurati.DynamicSky;
 using Acurati.DynamicTextures;
 using Acurati.StarterKit;
+using Acurati.StarterKit.Samples;
+using Acurati.TracedGi;
 using UnityEngine;
 using Sky = Acurati.DynamicSky.DynamicSky;
 
@@ -23,6 +25,25 @@ namespace Acurati.Demo {
         BoolSetting _mobileTextureCache;
         ChoiceSetting _skyMode;
         BoolSetting _reflections;
+        [SerializeField] bool _prototypeCellarDoor = true;
+        Door _cellarDoor;
+        Transform _cellarPanel;
+        TracedGiVolume _tracedGi;
+
+        void Start() {
+            if (gameObject.scene.name != "Playground") return;
+            _cellarDoor = GameObject.Find("Cellar Door")?.GetComponent<Door>();
+            _cellarPanel = _cellarDoor != null ? _cellarDoor.transform.Find("Model") : null;
+            _tracedGi = FindAnyObjectByType<TracedGiVolume>();
+        }
+
+        void LateUpdate() {
+            if (_tracedGi == null || _cellarDoor == null || _cellarPanel == null || _cellarDoor.IsMoving) return;
+            // The closed panel is axis aligned. The open and destroyed states leave the opening clear.
+            Bounds? slab = !_cellarDoor.IsOpen && _cellarPanel.gameObject.activeInHierarchy
+                ? _cellarPanel.GetComponent<MeshRenderer>().bounds : null;
+            _tracedGi.SetPrototypeDoor(_prototypeCellarDoor, _prototypeCellarDoor ? slab : null, _cellarPanel.GetComponent<MeshRenderer>());
+        }
 
         static bool IsMobileQuality() => QualitySettings.names[QualitySettings.GetQualityLevel()] == "Mobile";
 

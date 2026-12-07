@@ -1158,6 +1158,21 @@ again, and it ends within 3 % of a room lit from the new place from scratch.
 Where it differs from the design, for now: the readers' light is read per pixel from a structured buffer, not passed
 per vertex; probes trace within a budget of their own (`ProbeBudget`, 1,024 a frame, in turn, 2026-12-06; they had none before); at most 256 readers.
 
+**Playground room lighting experiment.** This mode uses one live SH L1 result per interior room and one for the yard.
+Each result integrates 512 rays from eight existing free-space positions. The positions seed the room estimate only;
+there is no runtime grid trace, interpolation, or per-renderer reader dispatch in this mode. The results are written to
+a small GPU texture just after direct lighting, without a CPU readback. Moving surfaces use the room on their side
+of the surface. Static surfaces fade toward the room result, then back toward their traced atlas as the coarse solve
+arrives and its patches refine. A settled door changes the slab and invalidates the light layers in the existing runtime.
+The prior atlas and room results are retained on the GPU during the transition. The Scene view uses the authored room shading in Edit Mode as well. Finer records in room mode keep their coarser parent where the error is high, even if they differ significantly from it. After the room preview hands off, an applied directional-light move holds the displayed atlas at its current detail. The updated layers reuse the existing hierarchy and ray history. Their atlas replaces the held image over half a second once the moved layers meet the existing ray and noise limits. Additional directional moves wait for the handoff; direct lighting remains live. The direct and patch solves still cover
+the whole volume. Static receivers use one baked room ID per atlas texel, including padding and refined charts. An unassigned edge texel first looks for a label on its chart, then for nearby free room space on the side it faces. In both cases a ray checks that the actual geometry leaves the path clear.
+The fine voxel analysis stays in the Editor; Build Room Shading emits compact surface IDs and optional doorway
+metadata. Moving renderers carry one room ID in their renderer user value. The CPU resolves it from the existing
+coarse cell map and tracks crossings of Playground's open doorway using the previous and current renderer centre.
+A doorway panel selects its two room results by geometric face normal. The volume authors a yard-facing plane and
+inside point in local coordinates; the builder resolves the interior label and keeps an exact threshold at the plane.
+
+
 In the Rooms sample, a ball in each room, not static: the west one lit by the lamp's bounce, the east one by the
 light through the doorway, brighter on the side facing it. The tests: a probe in the glowing room settles at
 E / (1 − a) within 6 % with no direction; in a room lit from inside, a reader inside is lit and one just outside the

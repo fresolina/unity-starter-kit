@@ -72,6 +72,17 @@ float3 TracedGiInverse(float3 direction) {
     return 1.0 / safe;
 }
 
+#if defined(TRACED_GI_MOVABLE_SLAB)
+float4 _TracedGiSlabMin;
+float4 _TracedGiSlabMax;
+
+bool TracedGiHitsMovableSlab(float3 origin, float3 direction, float tMax) {
+    return _TracedGiSlabMin.w > 0.0 && tMax > 0.001
+        && TracedGiSlab(_TracedGiSlabMin.xyz, _TracedGiSlabMax.xyz,
+            origin + direction * 0.001, TracedGiInverse(direction), tMax - 0.001);
+}
+#endif
+
 // The nearest triangle the ray hits within tMax, in the hierarchy whose nodes run from root to end. hit.tri is
 // TRACED_GI_NO_TRIANGLE for a miss.
 bool TracedGiTraceNearestIn(uint root, uint end, float3 origin, float3 direction, float tMax, out TracedGiHit hit) {
@@ -126,6 +137,12 @@ bool TracedGiTraceNearestFromCell(uint cell, float3 origin, float3 direction, fl
     if (!found) {
         found = TracedGiTraceNearest(origin, direction, tMax, hit);
     }
+#if defined(TRACED_GI_MOVABLE_SLAB)
+    if (TracedGiHitsMovableSlab(origin, direction, hit.t)) {
+        hit.backFace = true; // An opaque hit without a surface texel.
+        found = true;
+    }
+#endif
     return found;
 }
 
@@ -160,6 +177,11 @@ bool TracedGiTraceAnyIn(uint root, uint end, float3 origin, float3 direction, fl
 
 // Whether the ray hits any triangle within tMax in the whole scene.
 bool TracedGiTraceAny(float3 origin, float3 direction, float tMax) {
+#if defined(TRACED_GI_MOVABLE_SLAB)
+    if (TracedGiHitsMovableSlab(origin, direction, tMax)) {
+        return true;
+    }
+#endif
     return TracedGiTraceAnyIn(0u, _TracedGiBvhNodeCount, origin, direction, tMax);
 }
 
@@ -171,8 +193,13 @@ bool TracedGiTraceAnyFromCell(uint cell, uint lightCell, float3 origin, float3 d
     bool inCell = cell < _TracedGiCellCount;
     uint2 range = inCell ? _TracedGiCellNodes[cell] : uint2(0u, 0u);
     bool blocked = TracedGiTraceAnyIn(range.x, range.y, origin, direction, tMax);
-    if (!blocked && !(inCell && lightCell == cell)) {
-        blocked = TracedGiTraceAny(origin, direction, tMax);
+    if (!blocked) {
+#if defined(TRACED_GI_MOVABLE_SLAB)
+        blocked = TracedGiHitsMovableSlab(origin, direction, tMax);
+#endif
+        if (!blocked && !(inCell && lightCell == cell)) {
+            blocked = TracedGiTraceAnyIn(0u, _TracedGiBvhNodeCount, origin, direction, tMax);
+        }
     }
     return blocked;
 }

@@ -196,6 +196,20 @@ namespace Acurati.TracedGi {
         public Vector3Int CellGridDims;
         public byte[] CellGrid = Array.Empty<byte>();
         public const byte NoCell = 255;
+
+        // The room analyzer's fine labels for shading, where solid and exterior have different meanings.
+        public const byte RoomSolid = 255;
+        public const byte RoomExterior = 254;
+        public Vector3 RoomGridOrigin;
+        public Vector3Int RoomGridDims;
+        public float RoomGridSpacing;
+        public byte[] RoomGrid = Array.Empty<byte>();
+        const uint RoomGridExtension = 0x4D4F4F52; // ROOM
+        const uint RoomSurfaceExtension = 0x44495352; // RSID
+        public byte[] RoomSurfaceIds = Array.Empty<byte>();
+        const uint RoomDoorwayExtension = 0x524F4F44; // DOOR
+        public int RoomDoorwayCell = -1;
+        public Vector4 RoomDoorwayPlane;
         /// <summary>Per probe, its cell, or <see cref="NoRecord"/>.</summary>
         public int[] ProbeCell = Array.Empty<int>();
 
@@ -357,6 +371,26 @@ namespace Acurati.TracedGi {
                 writer.Write(CellGrid.Length);
                 writer.Write(CellGrid);
                 Write(writer, ProbeCell);
+                if (RoomGrid.Length != 0) {
+                    writer.Write(RoomGridExtension);
+                    for (int k = 0; k < 3; k++) {
+                        writer.Write(RoomGridOrigin[k]);
+                        writer.Write(RoomGridDims[k]);
+                    }
+                    writer.Write(RoomGridSpacing);
+                    writer.Write(RoomGrid.Length);
+                    writer.Write(RoomGrid);
+                }
+                if (RoomSurfaceIds.Length != 0) {
+                    writer.Write(RoomSurfaceExtension);
+                    writer.Write(RoomSurfaceIds.Length);
+                    writer.Write(RoomSurfaceIds);
+                }
+                if (RoomDoorwayCell >= 0) {
+                    writer.Write(RoomDoorwayExtension);
+                    writer.Write(RoomDoorwayCell);
+                    for (int k = 0; k < 4; k++) writer.Write(RoomDoorwayPlane[k]);
+                }
             }
             return stream.ToArray();
         }
@@ -471,6 +505,35 @@ namespace Acurati.TracedGi {
                 data.CellGridSpacing = reader.ReadSingle();
                 data.CellGrid = reader.ReadBytes(reader.ReadInt32());
                 data.ProbeCell = ReadInts(reader);
+                while (reader.BaseStream.Position < reader.BaseStream.Length) {
+                    uint extension = reader.ReadUInt32();
+                    if (extension == RoomGridExtension) {
+                        for (int k = 0; k < 3; k++) {
+                            data.RoomGridOrigin[k] = reader.ReadSingle();
+                            data.RoomGridDims[k] = reader.ReadInt32();
+                        }
+                        data.RoomGridSpacing = reader.ReadSingle();
+                        int count = reader.ReadInt32();
+                        Vector3Int dims = data.RoomGridDims;
+                        if (dims.x < 1 || dims.y < 1 || dims.z < 1 || !(data.RoomGridSpacing > 0f)
+                            || count != (long)dims.x * dims.y * dims.z || count > reader.BaseStream.Length - reader.BaseStream.Position) {
+                            throw new InvalidDataException("Invalid Traced GI room labels. Build geometry again.");
+                        }
+                        data.RoomGrid = reader.ReadBytes(count);
+                    } else if (extension == RoomSurfaceExtension) {
+                        int count = reader.ReadInt32();
+                        if (count != data.TexelCount || count > reader.BaseStream.Length - reader.BaseStream.Position) {
+                            throw new InvalidDataException("Invalid Traced GI surface room IDs. Build geometry again.");
+                        }
+                        data.RoomSurfaceIds = reader.ReadBytes(count);
+                    } else if (extension == RoomDoorwayExtension) {
+                        data.RoomDoorwayCell = reader.ReadInt32();
+                        for (int k = 0; k < 4; k++) data.RoomDoorwayPlane[k] = reader.ReadSingle();
+                    } else {
+                        throw new InvalidDataException("Unknown Traced GI data extension.");
+                    }
+                }
+
                 return data;
             } catch (EndOfStreamException) {
                 throw new InvalidDataException("The traced GI data ends early: build it again.");

@@ -75,3 +75,45 @@ settings (Night Darkening 2.5, Dark EV -2) and Dark EV 3, with the scene's avera
 
 Bright scenes are unchanged; a dim room is darker by a graded amount and night is a little darker than it was (0.3 EV), not 0.9 as with Dark EV 3. In the Editor the exposure only
 adapts while the editor runs player-loop updates (it did not while nothing was repainting), and it meters the Scene view's camera, not the main camera's, outside Play mode.
+
+
+### 2026-12-07 16:05 CET, Playground priority room preview
+
+Windows Editor Play Mode with the sky clock stopped. Measured from the immediate door state change to SH readback.
+The 512-ray estimate arrived in 1.194 s for the first open transition, 0.354 s for closed, and 0.322 s for warm open.
+Coarse surface GI was still pending in every case. The live RGB L0 coefficients were (48.71, 50.27, 58.01) in both
+open runs and (0, 0, 0) in the closed run with the current light setup. These are end-to-end latencies including the
+runtime restart, direct pass, and readback. The one-shot GPU marker did not provide a usable standalone timestamp.
+
+
+### 2026-12-07 16:20 CET, Playground GPU room probes
+
+Windows Editor Play Mode with the sky clock stopped. The same runtime remained active through both door switches.
+There were four room results and zero active grid probes. The first nonzero surface preview weight was observed one
+frame after the immediate state change in both cases: 0.029 s open and 0.017 s closed. The previous experiment above
+waited for a CPU readback and restarted the volume; the current path does neither during a door switch. These are
+end-to-end observations for one switch in each direction, not per-stage GPU timings. A diagnostic readback confirmed
+cellar RGB L0 of (71.87, 70.68, 82.37) open and (0, 0, 0) closed with the current light setup.
+
+
+### 2026-12-07 18:43 CET, same-detail moving-sun handoff
+
+Playground Editor Play Mode, current Scene view camera, fixed EV 7, no light bake, sky clock speed 1.
+With the earlier path the ceiling patches appeared after the first directional history cut, at around 60 s.
+With the atlas held, the 60 s and 80 s captures retained the ceiling's pre-cut lighting. The first hold started at
+53.676 s. The moved layers were ready at 104.723 s and the new atlas was published at 105.217 s. The next queued
+move started at 105.231 s. This measures the indirect lighting delay and fade, not the added GPU frame cost.
+
+
+### 2026-12-07 18:56 CET, camera-room readiness and roof-joint shadows
+
+Playground Editor Play Mode, fixed camera in Room 1, EV 7, no light bake, sky clock speed 1. The scheduler
+used the mapped camera cell first. For the first directional history cut at 58.306 s, the moved layers in
+Room 1 stayed clear of pending trace work for the fade window at 102.669 s (44.365 s after the cut).
+The volume-wide gate opened at 105.471 s (47.165 s after the cut). This compares readiness; display still
+uses the volume-wide fade.
+
+The speckles along the roof joint change with the sun's shadow filter. In one paired capture, 43 sampled
+seam pixels were more than eight display levels brighter on High than on Low, with a peak difference
+of about 74 on the 0–255 scale. Playground now overrides just the sun to Low. Its roof and walls overlap
+by 2 cm at the joint. There was no patch split change in this comparison.

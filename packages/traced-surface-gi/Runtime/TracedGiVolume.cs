@@ -47,6 +47,28 @@ namespace Acurati.TracedGi {
             "room through an opening. Experimental; build again after changing it.")]
         [SerializeField] bool _splitIntoRooms;
 
+        [Tooltip("Store the fine room labels for room probe shading. Rebuild geometry after changing this.")]
+        [SerializeField] bool _buildRoomShading;
+        [Tooltip("Optional yard-facing boundary for one room. Coordinates are local to the volume.")]
+        [SerializeField] bool _buildRoomDoorway;
+        [SerializeField] Vector3 _roomDoorwayPoint;
+        [SerializeField] Vector3 _roomDoorwayOutward = Vector3.forward;
+        [SerializeField] Vector3 _roomDoorwayInside;
+
+        public bool BuildRoomShading => _buildRoomShading;
+
+        /// <summary>The authored plane and a point identifying its interior room.</summary>
+        public bool TryGetRoomDoorway(out Plane plane, out Vector3 inside) {
+            inside = transform.TransformPoint(_roomDoorwayInside);
+            Vector3 outward = transform.TransformDirection(_roomDoorwayOutward);
+            if (!_buildRoomShading || !_buildRoomDoorway || outward.sqrMagnitude < 1e-6f) {
+                plane = default;
+                return false;
+            }
+            plane = new Plane(outward.normalized, transform.TransformPoint(_roomDoorwayPoint));
+            return true;
+        }
+
         [Header("Built")]
         [Tooltip("What Build derived from the static geometry: texels, tiles, islands and the atlas. It holds no light.")]
         [SerializeField] TextAsset _builtData;
@@ -316,6 +338,30 @@ namespace Acurati.TracedGi {
             UnityEditor.SceneView.RepaintAll();
 #endif
         }
+        Bounds? _prototypeSlab;
+        Bounds? _roomDoorOpening;
+        MeshRenderer _roomDoorPanel;
+        readonly Dictionary<MeshRenderer, (Vector3 position, int room)> _roomReaders = new();
+        bool _prototypeDoor;
+        bool _doorResetPending;
+        double _doorFadeStart = -1;
+        float _doorFadeProgress;
+        double _roomPreviewStart = -1;
+
+        /// <summary>Experiments with an opaque box and a fresh solve in both doorway states.</summary>
+        public void SetPrototypeDoor(bool enabled, Bounds? closedSlab, MeshRenderer panel) {
+            _roomDoorPanel = panel;
+            if (closedSlab.HasValue) _roomDoorOpening = closedSlab;
+            if (_prototypeDoor == enabled && Nullable.Equals(_prototypeSlab, closedSlab)) {
+                return;
+            }
+            bool modeChanged = _prototypeDoor != enabled;
+            _prototypeDoor = enabled;
+            _prototypeSlab = enabled ? closedSlab : null;
+            if (modeChanged || _runtime == null) Restart();
+            else _doorResetPending = true;
+        }
+
         internal IReadOnlyList<MeshRenderer> Receivers => _receivers;
 
         public TracedGiView View {
@@ -384,7 +430,9 @@ namespace Acurati.TracedGi {
                 _sinceProbeSearch = 0;
                 _captures.Find(Bounds);
             }
-            _captures.Step(_runtime, Time.realtimeSinceStartupAsDouble, _probeSunStep);
+            if (!_runtime.RoomAtlasHeld) {
+                _captures.Step(_runtime, Time.realtimeSinceStartupAsDouble, _probeSunStep);
+            }
             QueueEditorFrame();
         }
 
@@ -392,7 +440,7 @@ namespace Acurati.TracedGi {
         // the next frame.
         void QueueEditorFrame() {
 #if UNITY_EDITOR
-            if (!Application.isPlaying && _runtime != null && (_runtime.Converging != 0u || _captures.Pending)) {
+            if (!Application.isPlaying && _runtime != null && (_runtime.Converging != 0u || _captures.Pending || _runtime.RoomAtlasHeld || (_doorFadeStart >= 0 && _doorFadeProgress < 1f))) {
                 UnityEditor.EditorApplication.QueuePlayerLoopUpdate();
                 UnityEditor.SceneView.RepaintAll();
             }
@@ -436,8 +484,10 @@ namespace Acurati.TracedGi {
                     $"{_receivers.Length}: build it again.", this);
                 return;
             }
-            _runtime = new TracedGiRuntime(compute, data);
-            _commands = new CommandBuffer { name = "Traced Surface GI" };
+            // Scene view must show the same authored room shading as Playground in Play Mode.
+            bool roomProbes = _prototypeDoor || (!Application.isPlaying && _buildRoomShading);
+            _runtime = new TracedGiRuntime(compute, data, roomProbes: roomProbes);
+            _commands ??= new CommandBuffer { name = "Traced Surface GI" };
             _lights = new TracedGiLights();
             AttachStreams(data);
             LoadBake(data);
@@ -450,7 +500,7 @@ namespace Acurati.TracedGi {
             _bakeData = null;
             _skyPending = false;
             _bakeStatus = "";
-            if (_bake == null) {
+            if (_bake == null || _prototypeDoor) {
                 return;
             }
             try {
@@ -562,11 +612,16 @@ namespace Acurati.TracedGi {
                 }
             }
             _readers.Clear();
+            _roomReaders.Clear();
             _sinceReaderSearch = ReaderSearchInterval;
             _captures.Clear();
             _sinceProbeSearch = ReaderSearchInterval;
             _runtime?.Dispose();
             _runtime = null;
+            _doorResetPending = false;
+            _doorFadeStart = -1;
+            _roomPreviewStart = -1;
+            _doorFadeProgress = 0f;
             _commands?.Release();
             _commands = null;
             BindGlobals();
@@ -576,21 +631,23 @@ namespace Acurati.TracedGi {
         static void BindGlobals() {
             TracedGiVolume active = Active;
             BindShadowState(active != null);
+            Shader.SetGlobalInteger("_TracedGiRoomCount", 0);
             if (active == null) {
                 Shader.DisableKeyword(Keyword);
                 Shader.SetKeyword(FlickerKeywordId, false);
                 return;
             }
-            Shader.SetGlobalTexture(Ids.Light, active._runtime.LightTexture);
-            Shader.SetGlobalTexture(Ids.FlickerLight0, active._runtime.FlickerTextures[0]);
-            Shader.SetGlobalTexture(Ids.FlickerLight1, active._runtime.FlickerTextures[1]);
+            TracedGiRuntime visible = active._runtime;
+            Shader.SetGlobalTexture(Ids.Light, visible.RoomAtlasHeld ? visible.PreviousAtlas[0] : visible.LightTexture);
+            Shader.SetGlobalTexture(Ids.FlickerLight0, visible.RoomAtlasHeld ? visible.PreviousAtlas[1] : visible.FlickerTextures[0]);
+            Shader.SetGlobalTexture(Ids.FlickerLight1, visible.RoomAtlasHeld ? visible.PreviousAtlas[2] : visible.FlickerTextures[1]);
             active.SetFlickerMultipliers();
             Shader.SetGlobalTexture(Ids.Ao, active._runtime.AoTexture);
             Shader.SetGlobalInteger(Ids.AoOn, active._ambientOcclusion ? 1 : 0);
             Shader.SetGlobalFloat(Ids.AoStrength, active._occlusionStrength);
             Shader.SetGlobalFloat(Ids.AoDirect, active._occlusionOnDirect);
             Shader.SetGlobalInteger(Ids.ReflectionsFollowLight, active._reflectionsFollowLight ? 1 : 0);
-            Shader.SetGlobalBuffer(Ids.ReaderSH, active._runtime.ReaderSH);
+            Shader.SetGlobalBuffer(Ids.ReaderSH, visible.ReaderSH);
             Shader.SetGlobalInteger(Ids.ReaderCount, active._readers.Count);
             Shader.EnableKeyword(Keyword);
         }
@@ -626,6 +683,7 @@ namespace Acurati.TracedGi {
             s_recordMarker.Begin();
             FindReaders();
             uint moved = _lights.Update(out bool _, out uint fresh);
+            if (_doorResetPending) fresh |= _lights.Occupied;
             HandBakedLayers(fresh);
             // A flickering light's own changes need no compose: the shader multiplies its map (SetFlickerMultipliers).
             for (int slot = 0; slot < TracedGiLights.FlickerSlots; slot++) {
@@ -637,6 +695,21 @@ namespace Acurati.TracedGi {
             }
             bool multipliersChanged = (_lights.ChangedMultipliers & ~flickering) != 0u;
             _commands.Clear();
+            if (_doorResetPending) {
+                _runtime.HoldRoomLighting(_commands);
+                _doorResetPending = false;
+                _roomPreviewStart = Time.realtimeSinceStartupAsDouble;
+                _doorFadeStart = -1;
+                _doorFadeProgress = 0f;
+                BindGlobals();
+            }
+            if (_prototypeSlab is Bounds slab) {
+                Vector3 min = slab.min;
+                _commands.SetGlobalVector(Ids.SlabMin, new Vector4(min.x, min.y, min.z, 1));
+                _commands.SetGlobalVector(Ids.SlabMax, slab.max);
+            } else {
+                _commands.SetGlobalVector(Ids.SlabMin, Vector4.zero);
+            }
             _runtime.WaitForParents = _waitForParents;
             _runtime.DeferDirectionalMoves = _deferSunMoves;
             _runtime.MoveSolveLevels = _moveSolveLevels;
@@ -648,9 +721,12 @@ namespace Acurati.TracedGi {
                     nearest = camera;
                 }
             }
-            _runtime.CameraPosition = nearest != null ? nearest.transform.position : (Vector3?)null;
+            // Auxiliary render contexts may have no cameras; retain the last real view's priority.
+            if (nearest != null) _runtime.CameraPosition = nearest.transform.position;
             _runtime.AveragedRays = _raysPerTexel;
             _runtime.ProbeBudget = _probesPerFrame;
+            _runtime.CanHoldSunLighting = _doorFadeProgress >= 1f && !_runtime.RoomAtlasHeld;
+            bool sunWasHeld = _runtime.SunAtlasHeld;
             TracedGiProfiling.Update.Begin(_commands);
             bool recorded = _runtime.Record(_commands, _view, _level, _lights.Occupied, moved, fresh, _lights.Data, _lights.Multipliers,
                 new SHCoefficients(RenderSettings.ambientProbe), _composeNeeded || multipliersChanged);
@@ -661,8 +737,45 @@ namespace Acurati.TracedGi {
                 TracedGiProfiling.LastUpdateFrame = Time.frameCount;
             }
             _composeNeeded = false;
+            if (!sunWasHeld && _runtime.SunAtlasHeld) {
+                _doorFadeStart = -1;
+                _doorFadeProgress = 0f;
+                BindGlobals();
+            }
+            BlendDoorLighting(context);
             SetFlickerMultipliers();
             QueueEditorFrame();
+        }
+
+        void BlendDoorLighting(ScriptableRenderContext context) {
+            if (!_runtime.RoomLightingReady) return;
+            double now = Time.realtimeSinceStartupAsDouble;
+            bool sunHeld = _runtime.SunAtlasHeld;
+            float preview = _runtime.RoomAtlasHeld ? Mathf.Clamp01((float)(now - _roomPreviewStart) / 0.25f) : 1f;
+            if (_doorFadeStart < 0 && (sunHeld ? _runtime.SunDisplayReady : _runtime.CoarseShown)) _doorFadeStart = now;
+            float progress = _doorFadeStart < 0 ? 0f : Mathf.Clamp01((float)(now - _doorFadeStart) / 0.5f);
+            if (_runtime.RoomAtlasHeld && progress > _doorFadeProgress) {
+                if (progress >= 1f) {
+                    _runtime.ReleaseRoomAtlas();
+                    _captures.Invalidate();
+                    BindGlobals();
+                } else {
+                    _commands.Clear();
+                    _runtime.BlendDoorDisplay(_commands, (progress - _doorFadeProgress) / (1f - _doorFadeProgress));
+                    context.ExecuteCommandBuffer(_commands);
+                }
+            }
+            _doorFadeProgress = progress;
+            Shader.SetGlobalInteger("_TracedGiRoomCount", _runtime.RoomProbeCount);
+            if (_roomDoorPanel != null) Shader.SetGlobalVector("_TracedGiDoorNormal", _roomDoorPanel.transform.forward);
+            Shader.SetGlobalInteger("_TracedGiDoorwayRoom", _runtime.RoomDoorwayIndex);
+            Shader.SetGlobalVector("_TracedGiDoorwayPlane", _runtime.RoomDoorwayPlane);
+            Shader.SetGlobalTexture("_TracedGiRoomLighting", _runtime.RoomLighting);
+            Shader.SetGlobalTexture("_TracedGiRoomAtlas", _runtime.RoomAtlas);
+            Shader.SetGlobalTexture("_TracedGiPreviousRooms",
+                _runtime.RoomAtlasHeld ? _runtime.PreviousRoomLighting : _runtime.RoomLighting);
+            Shader.SetGlobalFloat("_TracedGiRoomBlend", sunHeld ? progress : preview);
+            Shader.SetGlobalFloat("_TracedGiRoomSurfaceWeight", sunHeld ? 0f : preview * (1f - progress));
         }
 
         // Each flicker slot's multiplier as its light has it now, for the slots the light textures hold (zero for an empty
@@ -712,16 +825,51 @@ namespace Acurati.TracedGi {
                         || !Array.Exists(renderer.sharedMaterials, ReadsLight)) {
                         continue;
                     }
-                    renderer.SetShaderUserValue(2u + (uint)_readers.Count);
+                    if (_runtime.RoomProbeCount == 0) renderer.SetShaderUserValue(2u + (uint)_readers.Count);
                     _readers.Add(renderer);
                 }
                 Shader.SetGlobalInteger(Ids.ReaderCount, _readers.Count);
+            }
+            if (_runtime.RoomProbeCount > 0) {
+                UpdateRoomReaders();
+                return;
             }
             _readerCentres.Clear();
             foreach (MeshRenderer reader in _readers) {
                 _readerCentres.Add(reader != null ? reader.bounds.center : Vector3.zero);
             }
             _runtime.SetReaders(_readerCentres);
+        }
+
+        void UpdateRoomReaders() {
+            const uint roomValue = 258u; // Grid readers occupy values 2 through 257.
+            const uint doorValue = 266u; // The eight room values occupy 258 through 265.
+            int yard = _runtime.RoomProbeCount - 1;
+            Vector4 plane = _runtime.RoomDoorwayPlane;
+            int doorwayRoom = _runtime.RoomDoorwayIndex;
+            foreach (MeshRenderer renderer in _readers) {
+                if (renderer == null) continue;
+                if (renderer == _roomDoorPanel && doorwayRoom >= 0) {
+                    renderer.SetShaderUserValue(doorValue);
+                    continue;
+                }
+                Vector3 position = renderer.bounds.center;
+                int detected = _runtime.CoarseRoomAt(position);
+                int room = detected >= 0 ? detected : yard;
+                if (_roomReaders.TryGetValue(renderer, out var previous)) {
+                    if (detected < 0 && _runtime.NearRoom(previous.room, position)) room = previous.room;
+                    if (doorwayRoom >= 0 && _roomDoorOpening is Bounds opening && _prototypeSlab == null) {
+                        float from = Vector4.Dot(plane, new Vector4(previous.position.x, previous.position.y, previous.position.z, 1));
+                        float to = Vector4.Dot(plane, new Vector4(position.x, position.y, position.z, 1));
+                        if ((from > 0) != (to > 0)
+                            && opening.Contains(Vector3.Lerp(previous.position, position, from / (from - to)))) {
+                            room = to > 0 ? yard : doorwayRoom;
+                        }
+                    }
+                }
+                _roomReaders[renderer] = (position, room);
+                renderer.SetShaderUserValue(roomValue + (uint)room);
+            }
         }
 
         /// <summary>The shader that reads the traced light: texel receivers through the light texture, readers from probes.</summary>
@@ -743,6 +891,8 @@ namespace Acurati.TracedGi {
         }
 
         static class Ids {
+            public static readonly int SlabMin = Shader.PropertyToID("_TracedGiSlabMin");
+            public static readonly int SlabMax = Shader.PropertyToID("_TracedGiSlabMax");
             public static readonly int Light = Shader.PropertyToID("_TracedGiLight");
             public static readonly int FlickerLight0 = Shader.PropertyToID("_TracedGiFlickerLight0");
             public static readonly int FlickerLight1 = Shader.PropertyToID("_TracedGiFlickerLight1");

@@ -1159,6 +1159,11 @@ MonoBehaviour:
   _texelSize: 0.25
   _occlusionRadius: 0.12
   _splitIntoRooms: 1
+  _buildRoomShading: 1
+  _buildRoomDoorway: 1
+  _roomDoorwayPoint: {x: 0, y: -1.9, z: -8.5}
+  _roomDoorwayOutward: {x: 0, y: 0, z: 1}
+  _roomDoorwayInside: {x: 0, y: -0.9, z: -9.5}
   _builtData: {fileID: 4900000, guid: 3d635b7b63885ce49bbe6df8b2cf14c5, type: 3}
   _receivers:
   - {fileID: 770879094}
@@ -1194,11 +1199,11 @@ MonoBehaviour:
   - {fileID: 1212209163}
   - {fileID: 597151726}
   - {fileID: 1728620408}
-  _bake: {fileID: 4900000, guid: 0f0d013ec8b94894aa1b83a66e415dbf, type: 3}
+  _bake: {fileID: 0}
   _bakedLights:
   - {fileID: 447671831}
-  - {fileID: 523615706}
   - {fileID: 3517940663267139757}
+  - {fileID: 523615706}
   - {fileID: 415254334}
   _ambientOcclusion: 1
   _occlusionStrength: 2
@@ -5009,6 +5014,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6e98190b79e141c3b62095075f755c06, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Acurati.Demo::Acurati.Demo.PlaygroundPerformance
+  _prototypeCellarDoor: 1
 --- !u!1 &1264126162
 GameObject:
   m_ObjectHideFlags: 0
@@ -7050,6 +7056,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 2053512527439883597, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
+      propertyPath: m_SoftShadowQuality
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 376031886, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
       propertyPath: m_Name
       value: Dynamic Sky

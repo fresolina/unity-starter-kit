@@ -179,12 +179,44 @@ half3 TracedGiTexelLight(float2 lightUV) {
 // The indirect light at a pixel: the light texture at its UV, a probe reader's light, or URP's ambient probe. Also sets
 // tg_ReflectionScale: a texel receiver compares its light with the probes' at its normal, the only direction the light
 // texture holds; a probe reader, along its reflection.
+Texture2D<float4> _TracedGiRoomLighting;
+TEXTURE2D(_TracedGiRoomAtlas);
+Texture2D<float4> _TracedGiPreviousRooms;
+float3 _TracedGiDoorNormal;
+uint _TracedGiRoomCount;
+int _TracedGiDoorwayRoom;
+float4 _TracedGiDoorwayPlane;
+float _TracedGiRoomBlend, _TracedGiRoomSurfaceWeight;
+
+uint TracedGiDoorwaySide(uint room, float3 positionWS) {
+    if ((int)room == _TracedGiDoorwayRoom && dot(_TracedGiDoorwayPlane, float4(positionWS, 1.0)) > 0.0) {
+        return _TracedGiRoomCount - 1u;
+    }
+    return room;
+}
+
+
+
+half3 TracedGiRoomLight(uint room, half3 normalWS, bool blendPrevious) {
+    float4 basis = float4(normalWS, 1.0);
+    float3 light;
+    for (uint c = 0; c < 3u; c++) {
+        int3 at = int3(c, room, 0);
+        float4 sh = _TracedGiRoomLighting.Load(at);
+        if (blendPrevious && _TracedGiRoomBlend < 1.0) {
+            sh = lerp(_TracedGiPreviousRooms.Load(at), sh, _TracedGiRoomBlend);
+        }
+        light[c] = dot(sh, basis);
+    }
+    return max(0.0, light);
+}
+
 half3 TracedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half3 viewDirectionWS, float2 normalizedScreenSpaceUV) {
     tg_ReflectionScale = 1.0h;
     tg_DirectOcclusion = 1.0h;
     bool receiver = lightUV.x >= 0.0;
     uint reader = unity_RendererUserValue - 2u;
-    if (!receiver && (unity_RendererUserValue < 2u || reader >= _TracedGiReaderCount)) {
+    if (!receiver && _TracedGiRoomCount == 0u && (unity_RendererUserValue < 2u || reader >= _TracedGiReaderCount)) {
         return EvaluateAmbientProbe(normalWS);
     }
     half3 light;
@@ -197,11 +229,39 @@ half3 TracedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half
         tg_DirectOcclusion = lerp(1.0h, occlusion, _TracedGiAoDirect);
         light = TracedGiTexelLight(lightUV) * occlusion;
         compared = light;
+    } else if (_TracedGiRoomCount > 0u) {
+        // Forward supplies the vertex normal before normal mapping. Deferred uses the triangle plane.
+        float3 faceNormal = tg_GeometricNormalWS;
+        if (dot(faceNormal, faceNormal) < 1e-6) {
+            float3 face = cross(ddx(positionWS), ddy(positionWS));
+            float lengthSq = dot(face, face);
+            faceNormal = lengthSq > 1e-16 ? face * rsqrt(lengthSq) : viewDirectionWS;
+            if (dot(faceNormal, viewDirectionWS) < 0.0) faceNormal = -faceNormal;
+        }
+        uint value = unity_RendererUserValue;
+        uint room = _TracedGiRoomCount - 1u;
+        if (value == 266u && _TracedGiDoorwayRoom >= 0) {
+            if (dot(faceNormal, _TracedGiDoorNormal) < 0.0) room = (uint)_TracedGiDoorwayRoom;
+        } else if (value >= 258u && value - 258u < _TracedGiRoomCount) {
+            room = value - 258u;
+        }
+        light = TracedGiRoomLight(room, normalWS, true);
+        direction = reflect(-viewDirectionWS, normalWS);
+        compared = TracedGiRoomLight(room, direction, true);
     } else {
         light = TracedGiReaderLight(reader, normalWS);
         direction = reflect(-viewDirectionWS, normalWS);
         compared = TracedGiReaderLight(reader, direction);
     }
+    if (receiver && _TracedGiRoomCount > 0u && _TracedGiRoomSurfaceWeight > 0.0) {
+        // Static receivers already know which room their texel faces. Never filter room IDs across an edge.
+        uint roomId = (uint)round(SAMPLE_TEXTURE2D_LOD(_TracedGiRoomAtlas, sampler_PointClamp, lightUV, 0).r * 255.0);
+        if (roomId > 0u && roomId <= _TracedGiRoomCount) {
+            light = lerp(light, TracedGiRoomLight(TracedGiDoorwaySide(roomId - 1u, positionWS), normalWS, false) * TracedGiAo(lightUV), _TracedGiRoomSurfaceWeight);
+            compared = light;
+        }
+    }
+
     // Capped where the probes are nearly black from that direction, so the ratio cannot run away. A uniform branch: the
     // second probe evaluation is skipped for every pixel alike when the volume turns it off.
     if (_TracedGiReflectionsFollowLight != 0u) {

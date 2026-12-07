@@ -5,6 +5,8 @@
         "Acurati.DynamicSky",
         "Acurati.DynamicTextures",
         "Acurati.StarterKit",
+        "Acurati.StarterKit.Samples",
+        "Acurati.TracedGi",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.RenderPipelines.Core.Runtime"
     ],
