@@ -30,8 +30,7 @@ The requirement names no version yet: once a release holds what such a SubShader
 `unity command "test run" --mode editor --filter <assembly>.Tests.Editor --filter-type Assembly`. The GI and sky
 tests need a graphics device. Explicit performance tests need `--include-explicit true`.
 
-**Implementation plan**: [Docs/PLAN.md](Docs/PLAN.md) — keep it updated when adding or changing
-features; sub-plans go in `Docs/Plans/`. How the packages came to share this repository:
+**Implementation plan**: [Docs/PLAN.md](Docs/PLAN.md) — update it when a change adds, removes, or materially changes player-facing behavior or a design constraint. Describe the intended outcome in a few sentences. When editing a section, replace or remove outdated detail and move useful detail that does not belong in the overview to a sub-plan under `Docs/Plans/`. Put Inspector setup in the guide and implementation details in code or API comments. How the packages came to share this repository:
 [Docs/Plans/monorepo.md](Docs/Plans/monorepo.md).
 
 **Level designer guide**: [Docs/GUIDE.md](Docs/GUIDE.md) — the starter kit's, organised by domain; explains how to
@@ -45,7 +44,7 @@ entry point, an extension point or a cross-cutting rule changes; a member change
 doc comment.
 
 **Design documents** of the GI packages and the sky: `Docs/<package>/design.md` — each one's design, rules, current
-state and measured costs. Update it with any change to the design or a new measurement.
+state and measured costs. Update it with changes to the design. Keep measured results in a separate performance log.
 
 ## Repository layout
 
@@ -148,8 +147,7 @@ Simple Auto Exposure: add the feature to `Desktop_Renderer` for the render if th
 
 ### Performance checks
 
-After every new feature or large change to a package's runtime, measure its per-stage GPU cost and add a row to the package's
-performance log (`Docs/traced-surface-gi/design.md`, Performance log), against the commit before it. GPU timings on the dev laptop
+After every new feature or large change to a package's runtime, measure its per-stage GPU cost against the commit before it. Record the results in the package's own `Docs/<package>/performance.md` file. Keep performance logs out of the implementation plan, sub-plans, and design documents. Order entries by measurement date and time, oldest first. Record the time when known and keep related before/after measurements together. If no time was recorded, preserve the known run order. GPU timings on the dev laptop
 drift up to 2x within a session: compare versions interleaved in one session (stash the change, measure, restore).
 
 ### Shadow leak sweep

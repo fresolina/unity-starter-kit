@@ -1,7 +1,7 @@
 # Dynamic Sky: optimization plan
 
 Where the sky's cost stands, what could still make it cheaper, and what was tried and dropped. How the sky works is in
-[design.md](../dynamic-sky/design.md), and every measurement behind this page in its Performance log. Last updated
+[design.md](../dynamic-sky/design.md), and every measurement behind this page in its [performance log](../dynamic-sky/performance.md). Last updated
 2026-12-03.
 
 ## Where it stands
