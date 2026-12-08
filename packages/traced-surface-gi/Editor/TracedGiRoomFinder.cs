@@ -246,14 +246,9 @@ namespace Acurati.TracedGi.Editor {
             // Only space wider than a passage decides the rooms: thinner space, the shell along walls and any slot, is
             // assigned after, to whichever room reaches it first, so a region cannot creep along a wall through a slot.
             float minPassage = Mathf.Max(1.5f, MinPassage / voxel);
-            int watershed = 0;
-            for (int o = 0; o < empties; o++) {
-                int v = order[o];
+            // A voxel next to space already placed joins it, or starts a region when there is none.
+            void Place(int v) {
                 float d = Mathf.Sqrt(sq[v]);
-                if (d < minPassage) {
-                    break;
-                }
-                watershed = o + 1;
                 int x = v % nx, y = v / nx % ny, z = v / (nx * ny);
                 bool onBoundary = x == 0 || y == 0 || z == 0 || x == nx - 1 || y == ny - 1 || z == nz - 1;
                 roots.Clear();
@@ -282,7 +277,7 @@ namespace Acurati.TracedGi.Editor {
                     parent[v] = v;
                     peak[v] = d;
                     exterior[v] = onBoundary;
-                    continue;
+                    return;
                 }
                 // The widest region first; each other one merges into it when the passage here is wide for the
                 // narrower of the two, or the narrower is too small to be a room.
@@ -300,6 +295,63 @@ namespace Acurati.TracedGi.Editor {
                 int joined = Root(steepest);
                 parent[v] = joined;
                 exterior[joined] |= onBoundary;
+            }
+
+            // Level by level of distance. A level's voxels are placed from the farther ones outwards, not in grid order,
+            // which let a region creep the length of a flat level: along a wall's foot, through doorways, into other rooms.
+            var queued = new bool[count];
+            var level = new Queue<int>();
+            var around = new int[6];
+            int Neighbours(int v) {
+                int x = v % nx, y = v / nx % ny, z = v / (nx * ny), found = 0;
+                if (x > 0) around[found++] = v - 1;
+                if (x < nx - 1) around[found++] = v + 1;
+                if (y > 0) around[found++] = v - nx;
+                if (y < ny - 1) around[found++] = v + nx;
+                if (z > 0) around[found++] = v - nx * ny;
+                if (z < nz - 1) around[found++] = v + nx * ny;
+                return found;
+            }
+            void Enqueue(int v) {
+                queued[v] = true;
+                level.Enqueue(v);
+            }
+            int watershed = 0;
+            while (watershed < empties && Mathf.Sqrt(sq[order[watershed]]) >= minPassage) {
+                int distance = Bucket(sq[order[watershed]]), end = watershed;
+                while (end < empties && Bucket(sq[order[end]]) == distance) {
+                    end++;
+                }
+                for (int o = watershed; o < end; o++) {
+                    for (int k = Neighbours(order[o]) - 1; k >= 0; k--) {
+                        if (parent[around[k]] >= 0) {
+                            Enqueue(order[o]);
+                            break;
+                        }
+                    }
+                }
+                int seed = watershed;
+                while (true) {
+                    while (level.Count > 0) {
+                        int v = level.Dequeue();
+                        Place(v);
+                        for (int k = 0, found = Neighbours(v); k < found; k++) {
+                            int n = around[k];
+                            if (solid[n] == 0 && !queued[n] && Bucket(sq[n]) == distance) {
+                                Enqueue(n);
+                            }
+                        }
+                    }
+                    // What is left of the level touches nothing placed: a region of its own starts there.
+                    while (seed < end && queued[order[seed]]) {
+                        seed++;
+                    }
+                    if (seed == end) {
+                        break;
+                    }
+                    Enqueue(order[seed]);
+                }
+                watershed = end;
             }
 
             // The thin space, breadth first from every region at once: each voxel to the region that reaches it first.

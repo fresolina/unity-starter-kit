@@ -1247,6 +1247,9 @@ runs on a worker thread after reading the meshes, as the build does.
    regions meeting here merge when the passage is at least 0.6 of the narrower one's widest point, or that one is too
    small to be a room (under 0.5 m from geometry at its widest): an open-plan room, the space either side of a table.
    Space reaching the grid's boundary is the exterior; exteriors that touch are one.
+   Voxels at the same distance are placed from the farther ones outwards, not in grid order: along a wall's foot the
+   distance is the same for metres, and in grid order one room crept through two doorways into the next but one
+   (Rooms, 2026-12-08).
 4. **Thin space.** Space nearer than 15 cm (and 1.5 voxels) to geometry is no passage: the watershed stops above it,
    and it is filled after, breadth first, by whichever region reaches it first. Without it a region crept round a room
    along the one-voxel shell beside its walls; a crack in an outer wall does not make a room exterior either.
@@ -1268,6 +1271,7 @@ Measured on the dev PC:
 
 Tests: two sealed rooms are two rooms with no opening; a doorway is their one opening, of about its area, and neither
 room creeps through it; a window opens a room to the exterior without making it exterior.
+Of three rooms in a row with their doorways against one wall, each keeps to its own stretch.
 
 ### Cells, first step: a hierarchy per room
 
