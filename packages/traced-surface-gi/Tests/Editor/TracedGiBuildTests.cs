@@ -426,6 +426,34 @@ namespace Acurati.TracedGi.Tests {
             }
         }
 
+        // Across a seam the light is the other chart's, but contact occlusion stays this chart's own, held flat past its edge: the
+        // other chart's blocks are oriented as that chart is, and drew creases near a sphere's foot.
+        [Test]
+        public void ContactOcclusionPastASeamIsTheChartsOwnEdge() {
+            Box("Floor", new Vector3(0f, -0.05f, 0f), new Vector3(4f, 0.1f, 4f));
+            Box("Ball", new Vector3(0f, 0.35f, 0f), Vector3.one * 0.7f, shape: PrimitiveType.Sphere);
+            TracedGiVolume volume = Volume(new Vector3(10f, 10f, 10f));
+            volume.LevelCount = 3;
+            TracedGiData data = TracedGiBuilder.Compute(volume).Data;
+
+            byte[] dense = TracedGiRuntime.DenseOcclusion(data);
+            const int side = TracedGiData.AoSide;
+            int occluded = 0;
+            foreach ((Vector2Int pixel, int own, int _) in CrossChartPadding(data)) {
+                TracedGiData.Chart chart = data.Charts[own];
+                for (int y = pixel.y * side; y < (pixel.y + 1) * side; y++) {
+                    for (int x = pixel.x * side; x < (pixel.x + 1) * side; x++) {
+                        int edgeX = Mathf.Clamp(x, chart.AtlasX * side, (chart.AtlasX + chart.Width) * side - 1);
+                        int edgeY = Mathf.Clamp(y, chart.AtlasY * side, (chart.AtlasY + chart.Height) * side - 1);
+                        byte edge = dense[edgeY * data.AtlasWidth * side + edgeX];
+                        Assert.That(dense[y * data.AtlasWidth * side + x], Is.EqualTo(edge), $"pixel {pixel} of chart {own}");
+                        occluded += edge < 250 ? 1 : 0;
+                    }
+                }
+            }
+            Assert.That(occluded, Is.GreaterThan(0), "the floor occludes the sphere's foot at a seam");
+        }
+
         [Test]
         public void PaddingDoesNotRunAcrossACornerOrThroughAWall() {
             Box("Floor", new Vector3(0f, -0.05f, 0f), new Vector3(6f, 0.1f, 4f));

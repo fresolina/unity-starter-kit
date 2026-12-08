@@ -28,7 +28,7 @@ namespace Acurati.TracedGi.Editor {
     [NoAutoStaticsCleanup]
     public static class TracedGiBuilder {
         /// <summary>Pixels around each chart's grid in the light texture, copies of its own edge texels.</summary>
-        public const int Gutter = 2;
+        public const int Gutter = TracedGiData.Gutter;
         /// <summary>A chart at most this many 25 cm texels on each side shares a tile with others.</summary>
         const int SmallChart = 4;
         /// <summary>The most 25 cm texels along a chart's side: a chart wider than this is stretched.</summary>

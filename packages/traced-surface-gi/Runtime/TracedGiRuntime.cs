@@ -865,8 +865,9 @@ namespace Acurati.TracedGi {
         /// texture pixel, so the shader reads it with one filtered fetch. Each pixel's square is its block: a texel's
         /// (TracedGiData.AoTexels), or a refined chart pixel's own (TracedGiData.AoPixels). A padding pixel takes its
         /// texel's block stretched outward, per axis: its first column or row repeated when the texel lies after it, its
-        /// last when before, so filtering across a chart's edge does not reach into the open. A pixel without a block, or
-        /// whose texel has none, is open (255).
+        /// last when before, so filtering across a chart's edge does not reach into the open. A padding pixel that copies
+        /// another chart's light across a seam stretches its own chart's edge pixel instead: the other chart's block is
+        /// oriented as that chart is, not as this one. A pixel without a block, or whose texel has none, is open (255).
         /// </summary>
         void ContactOcclusion(TracedGiData data) {
             const int side = TracedGiData.AoSide;
@@ -876,6 +877,22 @@ namespace Acurati.TracedGi {
                 throw new System.IO.InvalidDataException(
                     $"The traced GI atlas ({width} x {height}) needs a {width * side} x {height * side} contact occlusion texture, more than this GPU's {SystemInfo.maxTextureSize}.");
             }
+            byte[] dense = DenseOcclusion(data);
+            AoTexture = new Texture2D(width * side, height * side, GraphicsFormat.R8_UNorm, TextureCreationFlags.None) {
+                name = "Traced GI Contact Occlusion",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.DontSave,
+            };
+            AoTexture.SetPixelData(dense, 0);
+            AoTexture.Apply(false, true);
+        }
+
+        /// <summary>The contact occlusion texture's texels, row by row (<see cref="ContactOcclusion"/>).</summary>
+        internal static byte[] DenseOcclusion(TracedGiData data) {
+            const int side = TracedGiData.AoSide;
+            int width = Mathf.Max(1, data.AtlasWidth), height = Mathf.Max(1, data.AtlasHeight);
+            int texelBlocks = data.AoTexels.Length;
             // Per light texture pixel: its block's slot (0 none, then the texels' blocks, then the refined pixels'), and in
             // the top four bits how a padding pixel stretches it, per axis (bits 28-29 x, 30-31 y): 1 first, 2 last.
             var slotOf = new uint[data.TexelCount];
@@ -894,15 +911,55 @@ namespace Acurati.TracedGi {
                 uint pixel = data.AoPixels[p];
                 index[TracedGiData.PixelY(pixel) * width + TracedGiData.PixelX(pixel)] = (uint)(texelBlocks + p + 1);
             }
-            for (int p = 0; p + 1 < data.Padding.Length; p += 2) {
-                uint pixel = data.Padding[p], texel = data.Padding[p + 1];
-                if (texel >= slotOf.Length || slotOf[texel] == 0u) {
-                    continue;
+            // Which chart's rect, gutter included, a pixel lies in.
+            var chartAt = new int[width * height];
+            for (int c = 0; c < data.Charts.Length; c++) {
+                TracedGiData.Chart chart = data.Charts[c];
+                int x1 = Mathf.Min(width, chart.AtlasX + chart.Width * chart.ScaleX + TracedGiData.Gutter);
+                int y1 = Mathf.Min(height, chart.AtlasY + chart.Height * chart.ScaleY + TracedGiData.Gutter);
+                for (int y = Mathf.Max(0, chart.AtlasY - TracedGiData.Gutter); y < y1; y++) {
+                    for (int x = Mathf.Max(0, chart.AtlasX - TracedGiData.Gutter); x < x1; x++) {
+                        chartAt[y * width + x] = c;
+                    }
                 }
-                uint source = data.TexelPixels[texel];
-                int dx = (int)(source & 0xFFFFu) - (int)(pixel & 0xFFFFu), dy = (int)(source >> 16) - (int)(pixel >> 16);
-                uint stretch = (dx > 0 ? 1u : dx < 0 ? 2u : 0u) | ((dy > 0 ? 1u : dy < 0 ? 2u : 0u) << 2);
-                index[(pixel >> 16) * width + (pixel & 0xFFFFu)] = slotOf[texel] | (stretch << 28);
+            }
+            // The chart's own padding first: the pixels across a seam then stretch what its edge holds, own padding included.
+            for (int pass = 0; pass < 2; pass++) {
+                for (int p = 0; p + 1 < data.Padding.Length; p += 2) {
+                    uint pixel = data.Padding[p], texel = data.Padding[p + 1];
+                    if (texel >= slotOf.Length) {
+                        continue;
+                    }
+                    int x = (int)(pixel & 0xFFFFu), y = (int)(pixel >> 16);
+                    int own = chartAt[y * width + x];
+                    bool across = data.RecordChart[texel] != own;
+                    if (across != (pass == 1)) {
+                        continue;
+                    }
+                    uint slot = slotOf[texel], stretch = 0u;
+                    int sourceX, sourceY;
+                    if (across) {
+                        TracedGiData.Chart chart = data.Charts[own];
+                        sourceX = Mathf.Clamp(x, chart.AtlasX, chart.AtlasX + chart.Width * chart.ScaleX - 1);
+                        sourceY = Mathf.Clamp(y, chart.AtlasY, chart.AtlasY + chart.Height * chart.ScaleY - 1);
+                        uint edge = index[sourceY * width + sourceX];
+                        slot = edge & 0x0FFFFFFFu;
+                        stretch = edge >> 28;
+                    } else {
+                        sourceX = (int)(data.TexelPixels[texel] & 0x7FFFu);
+                        sourceY = (int)(data.TexelPixels[texel] >> 16);
+                    }
+                    int dx = sourceX - x, dy = sourceY - y;
+                    if (dx != 0) {
+                        stretch = (stretch & ~3u) | (dx > 0 ? 1u : 2u);
+                    }
+                    if (dy != 0) {
+                        stretch = (stretch & ~12u) | (dy > 0 ? 4u : 8u);
+                    }
+                    if (slot != 0u) {
+                        index[y * width + x] = slot | (stretch << 28);
+                    }
+                }
             }
             int denseWidth = width * side;
             var dense = new byte[denseWidth * height * side];
@@ -923,14 +980,7 @@ namespace Acurati.TracedGi {
                     }
                 }
             }
-            AoTexture = new Texture2D(denseWidth, height * side, GraphicsFormat.R8_UNorm, TextureCreationFlags.None) {
-                name = "Traced GI Contact Occlusion",
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp,
-                hideFlags = HideFlags.DontSave,
-            };
-            AoTexture.SetPixelData(dense, 0);
-            AoTexture.Apply(false, true);
+            return dense;
         }
 
         /// <summary>

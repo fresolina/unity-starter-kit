@@ -22,6 +22,8 @@ namespace Acurati.TracedGi {
         public const int MaxSamplePoints = 4;
         /// <summary>Marks no record: a tile slot without a texel, or a record without a parent.</summary>
         public const int NoRecord = -1;
+        /// <summary>The pixels around each chart's rect in the light texture that padding may fill.</summary>
+        public const int Gutter = 2;
         /// <summary>Record flag: the texel lost sample points under geometry or to a wall's other side.</summary>
         public const uint Partial = 1u;
 
