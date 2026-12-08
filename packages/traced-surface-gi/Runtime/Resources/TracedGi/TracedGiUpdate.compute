@@ -211,12 +211,15 @@ uint _TraceLayers;
 uint _ClearLayers;
 uint _DoorResetLayers;
 uint _DoorCell;
+// The cell beyond the doorway; the exterior's slot when it leads outside.
+uint _DoorOtherCell;
 uint _RoomPreviewDoorway;
+uint _RoomPreviewOther;
 uint _TracedGiRoomPreviewCount;
 
 // Exterior uses the final scheduler slot, including receiver texels with no interior cell.
 bool DoorCell(uint cell) {
-    return _DoorCell < CELL_SLOTS - 1u && (cell == _DoorCell || cell == CELL_SLOTS - 1u);
+    return _DoorCell < CELL_SLOTS - 1u && (cell == _DoorCell || cell == _DoorOtherCell || cell == CELL_SLOTS - 1u);
 }
 uint _CutLayers;
 // How many levels, finest first, a cut layer solves again; the coarser records keep their light (see Cut).
@@ -923,7 +926,9 @@ RWTexture2D<float4> _RoomPreviewResult;
 [numthreads(GROUP_SIZE, 1, 1)]
 void RoomPreview(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
     uint room = group.x;
-    if (_RoomPreviewDoorway != NO_RECORD) room = group.x == 0u ? _RoomPreviewDoorway : _TracedGiRoomPreviewCount - 1u;
+    if (_RoomPreviewDoorway != NO_RECORD) {
+        room = group.x == 0u ? _RoomPreviewDoorway : group.x == 1u ? _RoomPreviewOther : _TracedGiRoomPreviewCount - 1u;
+    }
     float4 red = 0.0, green = 0.0, blue = 0.0;
     for (uint site = 0; site < 8; site++) {
         float4 p = _RoomPreviewOrigins[room * 8 + site];

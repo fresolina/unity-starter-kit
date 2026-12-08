@@ -261,20 +261,25 @@ Texture2D<float4> _TracedGiRoomLighting;
 Texture2D<float4> _TracedGiPreviousRooms;
 float3 _TracedGiDoorNormal;
 int _TracedGiDoorwayRoom;
+// The room beyond the doorway: the exterior's, the last one, when it leads outside.
+int _TracedGiDoorwayOtherRoom;
 float4 _TracedGiDoorwayPlane;
 float _TracedGiRoomBlend, _TracedGiRoomSurfaceWeight;
 
 uint TracedGiDoorwaySide(uint room, float3 positionWS) {
-    if ((int)room == _TracedGiDoorwayRoom && dot(_TracedGiDoorwayPlane, float4(positionWS, 1.0)) > 0.0) {
-        return _TracedGiRoomCount - 1u;
+    if (_TracedGiDoorwayRoom < 0) return room;
+    float side = dot(_TracedGiDoorwayPlane, float4(positionWS, 1.0));
+    if ((int)room == _TracedGiDoorwayRoom && side > 0.0) return (uint)_TracedGiDoorwayOtherRoom;
+    // The exterior is on both sides of the plane.
+    if ((int)room == _TracedGiDoorwayOtherRoom && room != _TracedGiRoomCount - 1u && side < 0.0) {
+        return (uint)_TracedGiDoorwayRoom;
     }
     return room;
 }
 
-
-
 bool TracedGiDoorRoom(uint room) {
-    return room == (uint)_TracedGiDoorwayRoom || room == _TracedGiRoomCount - 1u;
+    return room == (uint)_TracedGiDoorwayRoom || room == (uint)_TracedGiDoorwayOtherRoom
+        || room == _TracedGiRoomCount - 1u;
 }
 
 uint TracedGiSurfaceRoom(uint tag, float3 positionWS) {
@@ -338,7 +343,7 @@ half3 TracedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half
         uint value = unity_RendererUserValue;
         uint room = _TracedGiRoomCount - 1u;
         if (value == 291u && _TracedGiDoorwayRoom >= 0) {
-            if (dot(faceNormal, _TracedGiDoorNormal) < 0.0) room = (uint)_TracedGiDoorwayRoom;
+            room = (uint)(dot(faceNormal, _TracedGiDoorNormal) < 0.0 ? _TracedGiDoorwayRoom : _TracedGiDoorwayOtherRoom);
         } else if (value >= 258u && value - 258u < _TracedGiRoomCount) {
             room = value - 258u;
         }

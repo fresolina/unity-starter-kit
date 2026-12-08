@@ -249,3 +249,21 @@ Rooms with its sun, Editor Play Mode, one run each, in one session. "Before" is 
 | Refine | 0.07 ms | 0.07 ms | 0.05 ms |
 | Schedule | 0.01 ms | 0.02 ms | 0.02 ms |
 | Whole marker, per update | 4.4 ms | 4.5 ms | 2.3 ms |
+
+### 2026-12-08 night, a door between two rooms: Rooms
+
+The first doorway between two interior rooms (Rooms 3 and 4), so there is no earlier version to compare with. Editor
+Play Mode, 3 levels, one session, two closings and two openings, measured from the toggle until the volume settled
+again. The new light had replaced the held picture after 1.6 s, and the volume settled after 9.2-9.9 s (about 627
+updates).
+
+| GPU per update | Mean | Largest |
+|---|---|---|
+| Trace | 0.90-1.02 ms | 2.6 ms |
+| Compose | 0.24-0.26 ms | 0.5 ms |
+| Fade | 0.15-0.16 ms | 0.3 ms |
+| Schedule | 0.13-0.15 ms | 0.4 ms |
+| Refine | 0.07 ms | 0.16 ms |
+| Direct (one update) | | 0.36 ms |
+| Room Preview | | 0.35 ms |
+| Whole marker | 3.1-3.4 ms | 7.5 ms |

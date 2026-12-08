@@ -204,7 +204,13 @@ To build room lighting, enable **Split Into Rooms** and **Build Room Shading** o
 **Traced GI Volume**, then run **Build Geometry**. For the cellar door, assign the door,
 panel renderer and volume on **Playground Performance**. Set the doorway point, outward
 direction, inside point and opening size on the volume. Rebuild geometry after changing
-the doorway plane or room geometry. Playground starts with an empty lighting cache so you
+the doorway plane or room geometry.
+
+A volume has one doorway. The inside point lies in the room behind it, and **Room Doorway Outward** points to
+the other side: another room, or outdoors. Leave the door out of the static geometry and give it a
+**Traced Surface GI/Lit** material. The Rooms sample has such a door between Rooms 3 and 4: tick **Open** on
+**Door Room 3-4**, or in play press E or the button. Open the doorway from game code with
+`TracedGiVolume.SetDoorwayOccluder`. Playground starts with an empty lighting cache so you
 can see the room lighting arrive before the surface lighting refines. Rebuild geometry
 on older room volumes to use the atlas padding and skip the runtime seam filter.
 

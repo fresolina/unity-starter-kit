@@ -208,10 +208,13 @@ namespace Acurati.TracedGi {
         const uint RoomSurfaceExtension = 0x44495352; // RSID
         public byte[] RoomSurfaceIds = Array.Empty<byte>();
         const uint RoomDoorwayExtension = 0x524F4F44; // DOOR
+        const uint RoomDoorwayOtherExtension = 0x32524F44; // DOR2
         const uint RoomPaddingExtension = 0x44415052; // RPAD
         public bool PaddedRoomSeams;
         public int RoomDoorwayCell = -1;
         public Vector4 RoomDoorwayPlane;
+        /// <summary>The cell beyond the doorway plane, or -1 when the doorway leads outside.</summary>
+        public int RoomDoorwayOtherCell = -1;
         /// <summary>Per probe, its cell, or <see cref="NoRecord"/>.</summary>
         public int[] ProbeCell = Array.Empty<int>();
 
@@ -392,6 +395,10 @@ namespace Acurati.TracedGi {
                     writer.Write(RoomDoorwayExtension);
                     writer.Write(RoomDoorwayCell);
                     for (int k = 0; k < 4; k++) writer.Write(RoomDoorwayPlane[k]);
+                    if (RoomDoorwayOtherCell >= 0) {
+                        writer.Write(RoomDoorwayOtherExtension);
+                        writer.Write(RoomDoorwayOtherCell);
+                    }
                 }
                 if (PaddedRoomSeams) writer.Write(RoomPaddingExtension);
             }
@@ -532,6 +539,8 @@ namespace Acurati.TracedGi {
                     } else if (extension == RoomDoorwayExtension) {
                         data.RoomDoorwayCell = reader.ReadInt32();
                         for (int k = 0; k < 4; k++) data.RoomDoorwayPlane[k] = reader.ReadSingle();
+                    } else if (extension == RoomDoorwayOtherExtension) {
+                        data.RoomDoorwayOtherCell = reader.ReadInt32();
                     } else if (extension == RoomPaddingExtension) {
                         data.PaddedRoomSeams = true;
                     } else {

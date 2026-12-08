@@ -1178,9 +1178,15 @@ The connected cells keep their previous atlas and room results on the GPU during
 the whole volume. Static receivers use one baked room ID per atlas texel, including padding and refined charts. An unassigned edge texel first looks for a label on its chart, then for nearby free room space on the side it faces. In both cases a ray checks that the actual geometry leaves the path clear.
 The fine voxel analysis stays in the Editor; Build Room Shading emits compact surface IDs and optional doorway
 metadata. Moving renderers carry one room ID in their renderer user value. The CPU resolves it from the existing
-coarse cell map and tracks crossings of Playground's open doorway using the previous and current renderer centre.
-A doorway panel selects its two room results by geometric face normal. The volume authors a yard-facing plane and
-inside point in local coordinates; the builder resolves the interior label and keeps an exact threshold at the plane.
+coarse cell map and tracks crossings of the open doorway using the previous and current renderer centre.
+A doorway panel selects its two room results by geometric face normal. The volume authors one doorway: a plane and an
+inside point in local coordinates. The builder resolves the room at the inside point and the one beyond the plane (the
+first free space out from it, within 2 m; the exterior if that is what it finds), and keeps an exact threshold at the
+plane between them. So each of the two rooms must lie on its own side of the plane. A door change restarts those rooms,
+and the exterior with the surfaces of no room. In the Rooms sample the door is between Rooms 3 and 4.
+
+A room result holds one bounce: the sky and the direct light on the surfaces its rays hit. In a room lit mostly by
+several bounces, a moving object, a door among them, is darker than the static surfaces around it.
 
 
 In the Rooms sample, a ball in each room, not static: the west one lit by the lamp's bounce, the east one by the

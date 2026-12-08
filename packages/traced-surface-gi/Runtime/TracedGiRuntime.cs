@@ -370,7 +370,7 @@ namespace Acurati.TracedGi {
         internal string DiagnosticRoomName(int slot) => slot == NoCellSlot ? "Exterior / unassigned" : _cellData.CellNames[slot];
         internal float DiagnosticTexelSize => _cellData.TexelSize;
         internal bool IsDoorwayRoom(int slot) => RoomDoorwayIndex >= 0 && slot < _roomByCell.Length
-            && _roomByCell[slot] == RoomDoorwayIndex;
+            && (_roomByCell[slot] == RoomDoorwayIndex || _roomByCell[slot] == RoomDoorwayOtherIndex);
         internal int RoomSolvePriority(int slot) => (int)_cellRanks[slot] + 1;
         internal uint RoomDisplayLevelBits(int slot) => _displayedRoomLevels[slot];
 
@@ -413,6 +413,8 @@ namespace Acurati.TracedGi {
         internal bool UseRoomTapFilter => RoomProbeCount > 0 && !_cellData.PaddedRoomSeams;
         public int RoomDoorwayIndex { get; private set; } = -1;
         public Vector4 RoomDoorwayPlane { get; private set; }
+        /// <summary>The room probe beyond the doorway plane: the exterior's, the last one, when it leads outside.</summary>
+        public int RoomDoorwayOtherIndex { get; private set; } = -1;
         int[] _roomByCell;
         public RenderTexture RoomLighting { get; private set; }
         public Texture2D RoomAtlas { get; private set; }
@@ -427,7 +429,8 @@ namespace Acurati.TracedGi {
         uint _doorRefreshFrame;
         uint _doorCoarseSolved = NotSolved;
         internal bool DoorAtlasHeld => RoomAtlasHeld && !SunAtlasHeld;
-        internal bool IsDoorRefreshCell(int slot) => slot == _cellData.RoomDoorwayCell || slot == NoCellSlot;
+        internal bool IsDoorRefreshCell(int slot) =>
+            slot == _cellData.RoomDoorwayCell || slot == _cellData.RoomDoorwayOtherCell || slot == NoCellSlot;
         internal bool DoorDisplayReady => _doorCoarseSolved != NotSolved && Frame >= _doorCoarseSolved + FadeFrames;
         readonly uint[] _unshownAt = new uint[Layers];
 
@@ -463,6 +466,9 @@ namespace Acurati.TracedGi {
             if (data.RoomDoorwayCell >= 0 && data.RoomDoorwayCell < roomByCell.Length) {
                 RoomDoorwayIndex = roomByCell[data.RoomDoorwayCell];
                 RoomDoorwayPlane = data.RoomDoorwayPlane;
+                int other = data.RoomDoorwayOtherCell;
+                RoomDoorwayOtherIndex = other >= 0 && other < roomByCell.Length && roomByCell[other] >= 0
+                    ? roomByCell[other] : RoomProbeCount - 1;
             }
             _roomByCell = roomByCell;
             RoomAtlas = CreateRoomAtlas(data, roomByCell);
@@ -642,7 +648,10 @@ namespace Acurati.TracedGi {
             TracedGiProfiling.RoomPreview.Begin(commands);
             commands.SetComputeIntParam(_compute, Ids.RoomPreviewDoorway, doorwayOnly ? RoomDoorwayIndex : -1);
             commands.SetComputeIntParam(_compute, Ids.RoomPreviewCount, RoomProbeCount);
-            commands.DispatchCompute(_compute, kernel, doorwayOnly ? 2 : RoomProbeCount, 1, 1);
+            commands.SetComputeIntParam(_compute, Ids.RoomPreviewOther, RoomDoorwayOtherIndex);
+            // The doorway's room, the room beyond it when it is not outside, and the exterior.
+            int doorwayRooms = RoomDoorwayOtherIndex == RoomProbeCount - 1 ? 2 : 3;
+            commands.DispatchCompute(_compute, kernel, doorwayOnly ? doorwayRooms : RoomProbeCount, 1, 1);
             TracedGiProfiling.RoomPreview.End(commands);
             _roomProbeDirty = false;
             RoomLightingReady = true;
@@ -745,7 +754,7 @@ namespace Acurati.TracedGi {
             for (int r = 0; r < data.RecordCount; r++) {
                 int cell = ranges[r].y > 0 && CellCount > 0 ? data.TexelCell[flat[ranges[r].x]] : -1;
                 recordCell[r] = cell < 0 ? (uint)NoCellSlot : (uint)Mathf.Min(cell, NoCellSlot - 1);
-                if (r < data.TexelCount && data.RoomDoorwayCell >= 0 && (cell < 0 || cell == data.RoomDoorwayCell)) {
+                if (r < data.TexelCount && data.RoomDoorwayCell >= 0 && (cell < 0 || cell == data.RoomDoorwayCell || cell == data.RoomDoorwayOtherCell)) {
                     _doorSamplePointCount += data.TexelSampleCount[r];
                 }
             }
@@ -1205,6 +1214,8 @@ namespace Acurati.TracedGi {
             commands.SetComputeIntParam(_compute, Ids.ClearLayers, (int)fresh);
             commands.SetComputeIntParam(_compute, Ids.DoorResetLayers, (int)doorReset);
             commands.SetComputeIntParam(_compute, Ids.DoorCell, doorReset != 0u || DoorAtlasHeld ? _cellData.RoomDoorwayCell : -1);
+            commands.SetComputeIntParam(_compute, Ids.DoorOtherCell,
+                _cellData.RoomDoorwayOtherCell >= 0 ? _cellData.RoomDoorwayOtherCell : NoCellSlot);
             commands.SetComputeIntParam(_compute, Ids.CutLayers, (int)moved);
             commands.SetComputeIntParam(_compute, Ids.LevelCount, LevelCount);
             commands.SetComputeIntParam(_compute, Ids.MoveSolveLevels, Mathf.Clamp(MoveSolveLevels, 1, LevelCount));
@@ -1668,6 +1679,8 @@ namespace Acurati.TracedGi {
             public static readonly int DoorResetLayers = Shader.PropertyToID("_DoorResetLayers");
             public static readonly int DoorCell = Shader.PropertyToID("_DoorCell");
             public static readonly int RoomPreviewDoorway = Shader.PropertyToID("_RoomPreviewDoorway");
+            public static readonly int DoorOtherCell = Shader.PropertyToID("_DoorOtherCell");
+            public static readonly int RoomPreviewOther = Shader.PropertyToID("_RoomPreviewOther");
             public static readonly int RoomPreviewCount = Shader.PropertyToID("_TracedGiRoomPreviewCount");
             public static readonly int CutLayers = Shader.PropertyToID("_CutLayers");
             public static readonly int RegatherLayers = Shader.PropertyToID("_RegatherLayers");

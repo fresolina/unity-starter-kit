@@ -64,7 +64,7 @@ namespace Acurati.TracedGi {
 
         [Tooltip("Use room probes for moving objects and the surface GI preview. Build Geometry after changing this.")]
         [SerializeField] bool _buildRoomShading;
-        [Tooltip("Optional yard-facing boundary for one room. Coordinates are local to the volume.")]
+        [Tooltip("Optional doorway with a door that changes at runtime: from the room at Inside, out to the next room or outdoors. Coordinates are local to the volume.")]
         [SerializeField] bool _buildRoomDoorway;
         [SerializeField] Vector3 _roomDoorwayPoint;
         [SerializeField] Vector3 _roomDoorwayOutward = Vector3.forward;
@@ -854,6 +854,7 @@ namespace Acurati.TracedGi {
             Shader.SetGlobalInteger("_TracedGiRoomCount", _runtime.RoomProbeCount);
             if (_roomDoorPanel != null) Shader.SetGlobalVector("_TracedGiDoorNormal", _roomDoorPanel.transform.forward);
             Shader.SetGlobalInteger("_TracedGiDoorwayRoom", _runtime.RoomDoorwayIndex);
+            Shader.SetGlobalInteger("_TracedGiDoorwayOtherRoom", _runtime.RoomDoorwayOtherIndex);
             Shader.SetGlobalVector("_TracedGiDoorwayPlane", _runtime.RoomDoorwayPlane);
             Shader.SetGlobalTexture("_TracedGiRoomLighting", _runtime.RoomLighting);
             Shader.SetGlobalTexture("_TracedGiRoomAtlas", _runtime.RoomAtlas);
@@ -956,7 +957,7 @@ namespace Acurati.TracedGi {
                         float to = Vector4.Dot(plane, new Vector4(position.x, position.y, position.z, 1));
                         if ((from > 0) != (to > 0)
                             && InRoomDoorway(Vector3.Lerp(previous.position, position, from / (from - to)), plane)) {
-                            room = to > 0 ? yard : doorwayRoom;
+                            room = to > 0 ? _runtime.RoomDoorwayOtherIndex : doorwayRoom;
                         }
                     }
                 }

@@ -2046,8 +2046,7 @@ namespace Acurati.TracedGi.Editor {
                         Vector3 q = data.SamplePositions[other], m = data.SampleNormals[other];
                         float distance = (p - q).sqrMagnitude;
                         if (distance >= bestDistance || Vector3.Dot(n, m) < 0.9f) continue;
-                        if (doorway is Plane plane && id == data.RoomDoorwayCell + 1
-                            && plane.GetDistanceToPoint(p) > 0f) continue;
+                        if (doorway is Plane plane && DoorSide(data, plane, id - 1, p) != id - 1) continue;
                         if (!SeeEachOther(p, n, q, m, bvh)) continue;
                         bestDistance = distance;
                         best = id;
@@ -2068,8 +2067,8 @@ namespace Acurati.TracedGi.Editor {
                                 Vector3 delta = site - p;
                                 float distance = delta.sqrMagnitude;
                                 if (distance >= bestDistance || Vector3.Dot(delta, n) <= SideLift) continue;
-                                if (doorway is Plane plane && cell >= 0 && cell == data.RoomDoorwayCell
-                                    && (plane.GetDistanceToPoint(p) > 0f || plane.GetDistanceToPoint(site) > 0f)) continue;
+                                if (doorway is Plane plane && cell >= 0
+                                    && (DoorSide(data, plane, cell, p) != cell || DoorSide(data, plane, cell, site) != cell)) continue;
                                 if (!SeeEachOther(p, n, site, Vector3.zero, bvh)) continue;
                                 bestDistance = distance;
                                 best = cell >= 0 ? (byte)(cell + 1) : TracedGiData.RoomExterior;
@@ -2081,6 +2080,16 @@ namespace Acurati.TracedGi.Editor {
             }
         }
 
+
+        // The doorway plane splits the cells it joins: the cell that a point of this cell belongs to, by its side. -1 is
+        // outside; a doorway that leads there takes nothing from it.
+        static int DoorSide(TracedGiData data, Plane doorway, int cell, Vector3 point) {
+            if (cell < 0) return cell;
+            float side = doorway.GetDistanceToPoint(point);
+            if (cell == data.RoomDoorwayCell && side > 0f) return data.RoomDoorwayOtherCell;
+            if (cell == data.RoomDoorwayOtherCell && side < 0f) return data.RoomDoorwayCell;
+            return cell;
+        }
 
         // Cells (Docs/traced-surface-gi/design.md, Cells): the rooms the room finder sees in the build's own triangles, each a cell with a
         // hierarchy of only the triangles bordering its space, appended after the whole scene's; and per texel, the cell
@@ -2115,6 +2124,15 @@ namespace Acurati.TracedGi.Editor {
                         "lighting at runtime.");
                 }
                 data.RoomDoorwayCell = doorwayCell;
+                // The room beyond: the first free space out from the plane that is not the inside room. None, or the
+                // exterior, leaves -1.
+                Vector3 foot = doorway.ClosestPointOnPlane(work.RoomDoorwayInside);
+                for (int k = 1; k <= 8; k++) {
+                    int beyond = TracedGiRoomFinder.RoomAt(rooms, foot + doorway.normal * (0.25f * k));
+                    if (beyond < 0 || cellOfRoom[beyond] == doorwayCell) continue;
+                    data.RoomDoorwayOtherCell = cellOfRoom[beyond];
+                    break;
+                }
                 Vector3 n = doorway.normal;
                 data.RoomDoorwayPlane = new Vector4(n.x, n.y, n.z, doorway.distance);
             }
@@ -2132,7 +2150,8 @@ namespace Acurati.TracedGi.Editor {
                         int room = TracedGiRoomFinder.RoomAt(rooms, p + n * (step * k));
                         if (room >= 0 && cellOfRoom[room] >= 0) {
                             int cell = cellOfRoom[room];
-                            if (cell != doorwayCell || work.RoomDoorway.Value.GetDistanceToPoint(p) <= 0f) votes[cell]++;
+                            if (work.RoomDoorway is Plane plane) cell = DoorSide(data, plane, cell, p);
+                            if (cell >= 0) votes[cell]++;
                             break;
                         }
                     }
@@ -2217,7 +2236,11 @@ namespace Acurati.TracedGi.Editor {
                             int label = TracedGiRoomFinder.RoomAt(rooms, p + n * (step * k));
                             if (label < 0) continue;
                             int found = cellOfRoom[label];
-                            bool outsideDoor = found >= 0 && found == doorwayCell && work.RoomDoorway.Value.GetDistanceToPoint(p) > 0f;
+                            bool outsideDoor = false;
+                            if (found >= 0 && work.RoomDoorway is Plane plane) {
+                                found = DoorSide(data, plane, found, p);
+                                outsideDoor = found < 0;
+                            }
                             if (outsideDoor || rooms.Rooms[label].Exterior) data.RoomSurfaceIds[texel] = TracedGiData.RoomExterior;
                             else if (found >= 0) data.RoomSurfaceIds[texel] = (byte)(found + 1);
                             if (data.RoomSurfaceIds[texel] != 0) break;
