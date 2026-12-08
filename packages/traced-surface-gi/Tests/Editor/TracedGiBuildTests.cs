@@ -475,6 +475,47 @@ namespace Acurati.TracedGi.Tests {
             Assert.That(CrossChartPadding(data).Where(c => data.SampleNormals[c.texel * 4].y > 0.9f), Is.Empty, "a wall between floor pieces");
         }
 
+        // A floor in three pieces through a doorway, a threshold in the middle wall between the two rooms' floors, as in the
+        // Rooms sample. The door is not in the build: without the doorway on the volume the floor runs on through the opening,
+        // with it no piece reads another's light there, wherever in the wall's depth the doorway is marked.
+        [TestCase(0.32f)]
+        [TestCase(0.42f)]
+        public void PaddingDoesNotRunThroughADoorway(float marked) {
+            TwoRoomsWithADoor();
+            GameObject floor = GameObject.Find("Floor");
+            floor.transform.position = new Vector3(-1.84f, -0.05f, 0f);
+            floor.transform.localScale = new Vector3(4.32f, 0.1f, 4f);
+            Box("Threshold", new Vector3(0.37f, -0.05f, 0f), new Vector3(0.1f, 0.1f, 4f));
+            Box("Floor east", new Vector3(2.21f, -0.05f, 0f), new Vector3(3.58f, 0.1f, 4f));
+            TracedGiVolume volume = Volume(new Vector3(9f, 6f, 5f));
+
+            List<string> ThroughTheDoorway() {
+                TracedGiData data = TracedGiBuilder.Compute(volume).Data;
+                return CrossChartPadding(data)
+                    .Where(c => data.SampleNormals[c.texel * 4].y > 0.9f)
+                    .Select(c => data.SamplePositions[c.texel * 4])
+                    .Where(p => Mathf.Abs(p.y) < 0.01f && Mathf.Abs(p.x - 0.37f) < 0.6f && Mathf.Abs(p.z) < 0.4f)
+                    .Select(p => p.ToString("F2")).ToList();
+            }
+
+            Assert.That(ThroughTheDoorway(), Is.Not.Empty, "an opening without a door: the floor runs on");
+
+            var settings = new SerializedObject(volume);
+            settings.FindProperty("_splitIntoRooms").boolValue = true;
+            settings.FindProperty("_buildRoomShading").boolValue = true;
+            SerializedProperty doorways = settings.FindProperty("_roomDoorways");
+            doorways.arraySize = 1;
+            SerializedProperty doorway = doorways.GetArrayElementAtIndex(0);
+            Vector3 Local(Vector3 world) => volume.transform.InverseTransformPoint(world);
+            doorway.FindPropertyRelative("Point").vector3Value = Local(new Vector3(marked, 0f, 0f));
+            doorway.FindPropertyRelative("Outward").vector3Value = Vector3.right;
+            doorway.FindPropertyRelative("Inside").vector3Value = Local(new Vector3(-2f, 1f, 0f));
+            doorway.FindPropertyRelative("Size").vector2Value = new Vector2(1f, 2f);
+            settings.ApplyModifiedPropertiesWithoutUndo();
+
+            Assert.That(ThroughTheDoorway(), Is.Empty, "a doorway for a door");
+        }
+
         // A floor running on under a 10 cm wall, off the texel grid, as Rooms' ceiling over its middle wall: the floor's
         // chart gets pixels of 6.25 cm across the wall (a pixel fits in its hidden 10 cm gap), none along it, and every
         // pixel blends texels of its own side only, so the shader's fetch never mixes the two rooms' light. Walls and the

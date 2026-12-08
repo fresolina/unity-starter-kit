@@ -93,6 +93,14 @@ namespace Acurati.TracedGi {
             return true;
         }
 
+        // A doorway's opening in the world: the middle of its bottom edge, its up and sideways directions, its size.
+        internal (Vector3 bottom, Vector3 up, Vector3 right, Vector2 size) RoomOpening(int index) {
+            TracedGiDoorway doorway = _roomDoorways[index];
+            Vector3 up = transform.up;
+            Vector3 right = Vector3.Cross(up, transform.TransformDirection(doorway.Outward)).normalized;
+            return (transform.TransformPoint(doorway.Point), up, right, doorway.Size);
+        }
+
         [Header("Built")]
         [Tooltip("What Build derived from the static geometry: texels, tiles, islands and the atlas. It holds no light.")]
         [SerializeField] TextAsset _builtData;

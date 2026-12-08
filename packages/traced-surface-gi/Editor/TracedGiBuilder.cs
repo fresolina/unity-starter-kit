@@ -174,6 +174,7 @@ namespace Acurati.TracedGi.Editor {
             public bool SplitIntoRooms;
             public bool BuildRoomShading;
             public (Plane plane, Vector3 inside)[] RoomDoorways;
+            public (Vector3 bottom, Vector3 up, Vector3 right, Vector2 size)[] RoomOpenings;
             /// <summary>The rooms the cells were made from, when the volume is split into rooms.</summary>
             public TracedGiRoomFinder.Result Rooms;
             public List<(Vector3, string)> RoomNames;
@@ -332,6 +333,7 @@ namespace Acurati.TracedGi.Editor {
                 TexelSize = volume.TexelSize, Levels = volume.LevelCount, Box = volume.Bounds, OcclusionRadius = volume.OcclusionRadius, SplitIntoRooms = volume.SplitIntoRooms,
                 BuildRoomShading = volume.BuildRoomShading,
                 RoomDoorways = Doorways(volume),
+                RoomOpenings = Enumerable.Range(0, volume.RoomDoorwayCount).Select(volume.RoomOpening).ToArray(),
             };
             work.Begin("Reading the scene");
             work.Occluders = Collect(volume, work.Receivers, work.Vertices, work.Indices, work.Owners);
@@ -394,7 +396,7 @@ namespace Acurati.TracedGi.Editor {
                 ScaleCharts(charts, bvh, padRoomSeams);
                 work.Begin("Atlas");
                 Vector2Int atlas = PackAtlas(charts);
-                TracedGiData data = Fill(work.TexelSize, charts, blocks, receivers, records, tileCount, atlas, bvh);
+                TracedGiData data = Fill(work.TexelSize, charts, blocks, receivers, records, tileCount, atlas, bvh, work.RoomOpenings);
                 token.ThrowIfCancellationRequested();
                 work.Begin("Refined pixels");
                 List<RefinedPixel> refined = RefinePixels(charts, bvh);
@@ -2323,7 +2325,8 @@ namespace Acurati.TracedGi.Editor {
             data.TriangleChart = triangleChart.ToArray();
             data.TriangleGrid = triangleGrid.ToArray();
         }
-        static TracedGiData Fill(float texelSize, List<Chart> charts, List<int> blocks, List<Receiver> receivers, List<Record> records, int tileCount, Vector2Int atlas, TriangleBvh bvh) {
+        static TracedGiData Fill(float texelSize, List<Chart> charts, List<int> blocks, List<Receiver> receivers, List<Record> records, int tileCount, Vector2Int atlas, TriangleBvh bvh,
+                (Vector3 bottom, Vector3 up, Vector3 right, Vector2 size)[] openings) {
             int texelCount = records.Count(r => r.Level == 0);
             var data = new TracedGiData {
                 TexelSize = texelSize,
@@ -2390,7 +2393,7 @@ namespace Acurati.TracedGi.Editor {
             }).ToArray();
             data.Blocks = blocks.ToArray();
             data.RecordNeighbours = CoarseNeighbours(charts, records, data.TexelCount);
-            data.Padding = Padding(charts, receivers, texelSize, bvh);
+            data.Padding = Padding(charts, receivers, texelSize, bvh, openings);
             return data;
         }
 
@@ -2433,7 +2436,9 @@ namespace Acurati.TracedGi.Editor {
         // Finds, for a texel at the edge of its chart's grid, the texel across the seam: one of another chart whose centre
         // lies where the next texel of the grid would. Either on the same plane, and seeing the edge texel just above the
         // surface (so not through a wall, and not past a corner: a perpendicular surface is not on the same plane); or of a
-        // chart that the mesh runs on into smoothly (a sphere, a rounded edge), however the surface curves.
+        // chart that the mesh runs on into smoothly (a sphere, a rounded edge), however the surface curves. Never through
+        // one of the volume's doorways: its door is not in the build, and closed, a floor running on through the opening
+        // would carry one room's light into the other.
         sealed class SeamFinder {
             readonly Dictionary<Vector3Int, List<Texel>> _cells = new Dictionary<Vector3Int, List<Texel>>();
             readonly float _texelSize;
@@ -2443,7 +2448,11 @@ namespace Acurati.TracedGi.Editor {
             // The pairs of charts that the mesh runs on between smoothly, each in both orders.
             readonly HashSet<(int, int)> _joined = new HashSet<(int, int)>();
 
-            public SeamFinder(List<Chart> charts, List<Receiver> receivers, float texelSize, TriangleBvh bvh) {
+            readonly (Vector3 bottom, Vector3 up, Vector3 right, Vector2 size)[] _openings;
+
+            public SeamFinder(List<Chart> charts, List<Receiver> receivers, float texelSize, TriangleBvh bvh,
+                    (Vector3 bottom, Vector3 up, Vector3 right, Vector2 size)[] openings) {
+                _openings = openings;
                 _charts = charts;
                 _receivers = receivers;
                 _texelSize = texelSize;
@@ -2465,6 +2474,28 @@ namespace Acurati.TracedGi.Editor {
             }
 
             Vector3Int Key(Vector3 p) => new Vector3Int(Mathf.FloorToInt(p.x / _texelSize), Mathf.FloorToInt(p.y / _texelSize), Mathf.FloorToInt(p.z / _texelSize));
+
+            // Whether the line between two texels passes through a doorway's opening, its frame and floor included, or comes
+            // within a wall's thickness of it: the door stands somewhere in that depth, wherever the doorway's plane is marked,
+            // and a threshold piece under it is lit by the room on one side of the door only.
+            bool ThroughDoorway(Vector3 a, Vector3 b) {
+                const float margin = 0.05f, depth = 0.15f;
+                foreach ((Vector3 bottom, Vector3 up, Vector3 right, Vector2 size) in _openings) {
+                    Vector3 normal = Vector3.Cross(right, up);
+                    float from = Vector3.Dot(a - bottom, normal), to = Vector3.Dot(b - bottom, normal);
+                    if (Mathf.Min(from, to) > depth || Mathf.Max(from, to) < -depth) {
+                        continue;
+                    }
+                    // The line's point nearest to the plane.
+                    Vector3 nearest = (from > 0f) != (to > 0f) ? Vector3.Lerp(a, b, from / (from - to)) : Mathf.Abs(from) < Mathf.Abs(to) ? a : b;
+                    Vector3 offset = nearest - bottom;
+                    float height = Vector3.Dot(offset, up);
+                    if (height >= -margin && height <= size.y + margin && Mathf.Abs(Vector3.Dot(offset, right)) <= 0.5f * size.x + margin) {
+                        return true;
+                    }
+                }
+                return false;
+            }
 
             // Charts split along a smooth part of a mesh have a vertex each at the same place with the same normal; along
             // a hard edge the normals differ.
@@ -2532,7 +2563,7 @@ namespace Acurati.TracedGi.Editor {
                             foreach (Texel other in list) {
                                 float distance = (Centre(other) - expected).magnitude;
                                 if (distance < bestDistance && other != x && other != y && other.Chart != texel.Chart
-                                        && Vector3.Dot(NormalOf(other), NormalOf(x)) >= 0.5f
+                                        && Vector3.Dot(NormalOf(other), NormalOf(x)) >= 0.5f && !ThroughDoorway(centre, Centre(other))
                                         && (_joined.Contains((x.Chart, other.Chart)) || NearestSeeEachOther(x, other, _bvh))) {
                                     best = other;
                                     bestDistance = distance;
@@ -2581,7 +2612,7 @@ namespace Acurati.TracedGi.Editor {
                                 if (Vector3.Dot(NormalOf(other), normal) < 0.98f || Mathf.Abs(Vector3.Dot(offset, normal)) > 0.15f * _texelSize || offset.magnitude >= bestDistance) {
                                     continue;
                                 }
-                                if (NearestSeeEachOther(texel, other, _bvh)) {
+                                if (!ThroughDoorway(centre, Centre(other)) && NearestSeeEachOther(texel, other, _bvh)) {
                                     best = other;
                                     bestDistance = offset.magnitude;
                                 }
@@ -2611,7 +2642,8 @@ namespace Acurati.TracedGi.Editor {
                             }
                             foreach (Texel other in list) {
                                 float distance = (Centre(other) - expected).magnitude;
-                                if (distance < bestDistance && _joined.Contains((texel.Chart, other.Chart)) && Vector3.Dot(NormalOf(other), normal) >= 0.5f) {
+                                if (distance < bestDistance && _joined.Contains((texel.Chart, other.Chart)) && Vector3.Dot(NormalOf(other), normal) >= 0.5f
+                                        && !ThroughDoorway(centre, Centre(other))) {
                                     best = other;
                                     bestDistance = distance;
                                 }
@@ -2650,9 +2682,10 @@ namespace Acurati.TracedGi.Editor {
         // of its own chart, the nearest in a straight line, so bilinear filtering at the chart's edges and over its
         // buried texels reads its own light. A chart without a valid texel stays black. A refined chart's pixels are all
         // RefinePixels'.
-        static uint[] Padding(List<Chart> charts, List<Receiver> receivers, float texelSize, TriangleBvh bvh) {
+        static uint[] Padding(List<Chart> charts, List<Receiver> receivers, float texelSize, TriangleBvh bvh,
+                (Vector3 bottom, Vector3 up, Vector3 right, Vector2 size)[] openings) {
             var padding = new List<uint>();
-            var seam = new SeamFinder(charts, receivers, texelSize, bvh);
+            var seam = new SeamFinder(charts, receivers, texelSize, bvh, openings);
             foreach (Chart chart in charts) {
                 if (chart.Refined) {
                     continue;
