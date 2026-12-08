@@ -626,15 +626,25 @@ namespace Acurati.DynamicSky {
             return s;
         }
 
+        // How many times the moonlight the sunlight is, both without clouds, from where the moon light is switched off.
+        const float MoonOutshone = 1000f;
+
         void UpdateLights(float sunSin, float moonSin, float moonLux, float haze) {
+            float sunPeak = 0f;
             if (_sun != null) {
                 Vector3 t = _sunThroughAir.Of(_atmosphere, sunSin, haze);
                 float fade = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.02f, 0.01f, sunSin));
+                sunPeak = Mathf.Max(t.x, Mathf.Max(t.y, t.z)) * _sunIlluminance * fade;
                 SetLight(_sun, _bodies.SunDirection, t * (_sunIlluminance * _sunCloud * fade), Vector3.one);
             }
             if (_moon != null) {
                 Vector3 t = _moonThroughAir.Of(_atmosphere, Mathf.Max(moonSin, 0f), haze);
                 float fade = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.02f, 0.01f, moonSin));
+                // Next to the sun the moon adds nothing: off, it casts no shadows and is no light to anything that reads the
+                // scene's lights. Without clouds, so that a passing one does not switch it.
+                if (Mathf.Max(t.x, Mathf.Max(t.y, t.z)) * moonLux * fade * MoonOutshone < sunPeak) {
+                    fade = 0f;
+                }
                 // The moon's light is the sun's, reflected: warm.
                 SetLight(_moon, _bodies.MoonDirection, t * (moonLux * _moonCloud * fade), new Vector3(1f, 0.94f, 0.84f));
             }

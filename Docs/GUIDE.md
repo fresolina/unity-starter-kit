@@ -196,6 +196,7 @@ Playground uses the **Dynamic Sky** prefab from the package's **Sky** sample. Se
 instance to give each scene its own sky. **Day Length Minutes** sets the duration of a day at **Clock Speed** 1.
 Increase **Clock Speed** to speed up the day cycle, clouds and weather together. Set it to 0 to pause all three.
 Turn off **Drive Ambient** to restore the scene's previous ambient lighting.
+The **Moon** light switches itself off while the sun outshines it.
 
 Playground's sun uses four cascades over 100 m and overrides soft shadow filtering to Low.
 

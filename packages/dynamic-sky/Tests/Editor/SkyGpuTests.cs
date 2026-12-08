@@ -299,6 +299,14 @@ namespace Acurati.DynamicSky.Tests {
             _sky.MoonAgeAtYearStart = AgeAtYearStartFor(0f, day, 0f);
             _sky.Evaluate();
             Assert.IsFalse(moon.enabled, "no moon, no moonlight");
+
+            // A first quarter moon in the afternoon is up beside the sun, which outshines it.
+            _sky.MoonAgeAtYearStart = AgeAtYearStartFor(SkyCalendar.SynodicMonth / 4f, day, 15f);
+            _sky.TimeOfDay = 15f;
+            _sky.Evaluate();
+            Assert.Greater(_sky.Bodies.MoonDirection.y, 0.05f, "the moon is up");
+            Assert.IsTrue(_sky.SunLight.enabled);
+            Assert.IsFalse(moon.enabled, "no moonlight by day");
         }
 
         [Test]
