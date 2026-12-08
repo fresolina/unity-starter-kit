@@ -1850,7 +1850,7 @@ Checked: three build tests (two floor pieces side by side: 16 or more gutter pix
 other, while its flush end and the floor's edge, one plane, do; a wall between two floor pieces: nothing links through it), the existing padding test adjusted for the pixels that copy across a seam on purpose, and all 175
 Acurati tests pass. In Rooms Sky at 13:00 from the reporter's pose the red bounce on the back wall is a smooth glow across the wall pieces, no rectangle; the east and west rooms and Room 7 look as before (no light
 seen to cross a wall). Not done: a pair of pieces whose grids are not aligned to the seam is linked to the nearest texel within 0.7 of a texel, up to half a texel off (a weighted two-texel source would cure it, and
-double the table's entries at the seams); seams between pieces on different planes keep their steps; the Pad kernel's cost was not measured (the number of padding pixels is unchanged).
+double the table's entries at the seams); seams between pieces on different planes keep their steps (smooth surfaces no longer, 2026-12-08, below); the Pad kernel's cost was not measured (the number of padding pixels is unchanged).
 
 ### A chart's grid fills its piece exactly (2026-12-01)
 
@@ -1915,3 +1915,12 @@ sampled again. Not looked at: how a probe-lit object follows the sun, now that i
 **Probes after the records (2026-12-06).** A layer's probes trace only once its records have converged (`LayerIdle`: no record of it wanted rays for `IdleFrames` frames), as they read the records' light, and then run to the end: `_probeWork` holds the frames a layer's run has left (all sweeps x 96), a move, restart or new layer sets it, and a layer's directional move waits in `_pendingMoves` until the layer's run is done as well, so a run is never cut off by the next move. `Converging` is the records' layers plus the layers with a run left. Playground's point lights are Mixed and baked (the sun stays dynamic), so only the sun layer solves and runs probes at runtime. Measured as above, Playground alone: median 16.0 ms (14.0-18.3) against 18.3 ms with the budget alone and 22.2 ms before; mean frame rate 55. The trace: eye pass 12.2 ms, compute 4.8-6.5 ms a frame, which is the sun's layer (its day is 10 minutes, so it is never idle for long). A longer day, or a bigger move step for the sun, is the lever left.
 
 **What the eye pass costs on a Quest 3 (2026-12-06).** One thing switched off at a time in a build (a temporary harness, two rounds interleaved, 10 s each, the headset's `App` GPU time median, the rounds within 0.5 ms), Playground against the Sky sample (the Dynamic Sky alone) as a baseline, in ms: base 16.0 / 4.0; MSAA 4x to 1x 14.3 / 3.2; render scale 0.5 9.8 / 1.4; no shadows 16.2 / 4.0; every material plain URP Lit 9.6 / 3.1; Traced GI volume off 10.7 / 4.0. So 4x MSAA is not free (1.7 ms of Playground, 0.8 ms of the bare sky), the sun's shadows cost nothing measurable, and what is left after the sky's 4 ms is fragment work: the Dynamic Textures' and Traced GI Lit's pixel shaders (about 6.4 ms against plain Lit) and the volume (about 5.3 ms, its compute and its lookups).
+
+### Light runs on across the seams of a smooth surface (2026-12-08)
+
+Reported on a static sphere in Room 4 of the Rooms sample: flat patches with hard edges. Its lightmap UVs make seven charts of one or two records a side, none coplanar with another, so each held its own light flat out to its edge.
+
+Two charts are now also joined where the mesh runs on between them smoothly: a vertex in each at the same place with the same normal (a hard edge has two normals, so a box's faces are not joined). The first gutter pixel
+past an edge texel then copies the joined chart's texel nearest to where the next one of the grid would be (the step from the chart's nearest triangle, so a chart one texel wide has one too), within 0.75 of a step and with normals within 60
+degrees. No line of sight is asked for: on a convex surface that line runs inside it. As for coplanar seams, only the padding table changes, not the runtime. Left: where three charts meet, a gutter corner pixel can only copy one
+texel, and a small mark shows there on the sphere.

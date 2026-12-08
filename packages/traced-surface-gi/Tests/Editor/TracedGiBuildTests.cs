@@ -365,6 +365,26 @@ namespace Acurati.TracedGi.Tests {
 
         // A wall standing on a floor: the two are not on one plane, and light must not run from the one into the other. And a wall
         // between two floor pieces: they are coplanar and near, but do not see each other, and nothing runs across.
+        // A sphere is several charts on a curved surface, on no common plane: each runs on into the next all the same.
+        [Test]
+        public void PaddingRunsOnAcrossTheSeamsOfASmoothSurface() {
+            Box("Ball", Vector3.zero, Vector3.one * 0.7f, shape: PrimitiveType.Sphere);
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(10f, 10f, 10f))).Data;
+
+            var cross = CrossChartPadding(data);
+            Assert.That(data.Charts.Length, Is.GreaterThanOrEqualTo(6), "the sphere is split into charts");
+            Assert.That(cross.Select(c => c.own).Distinct().Count(), Is.EqualTo(data.Charts.Length), "every chart has a seam that it runs on across");
+            foreach ((Vector2Int pixel, int own, int texel) in cross) {
+                float nearest = float.MaxValue;
+                for (int t = 0; t < data.TexelCount; t++) {
+                    if (data.RecordChart[t] == own && data.TexelSampleCount[t] > 0) {
+                        nearest = Mathf.Min(nearest, (data.SamplePositions[t * 4] - data.SamplePositions[texel * 4]).magnitude);
+                    }
+                }
+                Assert.That(nearest, Is.LessThan(0.25f * 2f), $"pixel {pixel} copies texel {texel}, which lies beside the chart");
+            }
+        }
+
         [Test]
         public void PaddingDoesNotRunAcrossACornerOrThroughAWall() {
             Box("Floor", new Vector3(0f, -0.05f, 0f), new Vector3(6f, 0.1f, 4f));

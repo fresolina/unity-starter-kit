@@ -2390,7 +2390,7 @@ namespace Acurati.TracedGi.Editor {
             }).ToArray();
             data.Blocks = blocks.ToArray();
             data.RecordNeighbours = CoarseNeighbours(charts, records, data.TexelCount);
-            data.Padding = Padding(charts, texelSize, bvh);
+            data.Padding = Padding(charts, receivers, texelSize, bvh);
             return data;
         }
 
@@ -2430,19 +2430,27 @@ namespace Acurati.TracedGi.Editor {
 
         static readonly (int dx, int dy)[] SeamDirections = { (-1, 0), (1, 0), (0, -1), (0, 1) };
 
-        // Finds, for a texel at the edge of its chart's grid, the texel across the seam: one of another chart on the same plane
-        // whose centre lies where the next texel of the grid would, and that sees the edge texel just above the surface (so
-        // not through a wall, and not past a corner: a perpendicular surface is not on the same plane).
+        // Finds, for a texel at the edge of its chart's grid, the texel across the seam: one of another chart whose centre
+        // lies where the next texel of the grid would. Either on the same plane, and seeing the edge texel just above the
+        // surface (so not through a wall, and not past a corner: a perpendicular surface is not on the same plane); or of a
+        // chart that the mesh runs on into smoothly (a sphere, a rounded edge), however the surface curves.
         sealed class SeamFinder {
             readonly Dictionary<Vector3Int, List<Texel>> _cells = new Dictionary<Vector3Int, List<Texel>>();
             readonly float _texelSize;
             readonly TriangleBvh _bvh;
             readonly List<Chart> _charts;
+            readonly List<Receiver> _receivers;
+            // The pairs of charts that the mesh runs on between smoothly, each in both orders.
+            readonly HashSet<(int, int)> _joined = new HashSet<(int, int)>();
 
-            public SeamFinder(List<Chart> charts, float texelSize, TriangleBvh bvh) {
+            public SeamFinder(List<Chart> charts, List<Receiver> receivers, float texelSize, TriangleBvh bvh) {
                 _charts = charts;
+                _receivers = receivers;
                 _texelSize = texelSize;
                 _bvh = bvh;
+                foreach (Receiver receiver in receivers) {
+                    FindJoined(receiver);
+                }
                 foreach (Chart chart in charts) {
                     foreach (Texel texel in chart.Grid) {
                         if (texel != null && texel.Valid) {
@@ -2457,6 +2465,29 @@ namespace Acurati.TracedGi.Editor {
             }
 
             Vector3Int Key(Vector3 p) => new Vector3Int(Mathf.FloorToInt(p.x / _texelSize), Mathf.FloorToInt(p.y / _texelSize), Mathf.FloorToInt(p.z / _texelSize));
+
+            // Charts split along a smooth part of a mesh have a vertex each at the same place with the same normal; along
+            // a hard edge the normals differ.
+            void FindJoined(Receiver receiver) {
+                var at = new Dictionary<(Vector3Int, Vector3Int), List<int>>();
+                for (int v = 0; v < receiver.Positions.Length; v++) {
+                    int chart = receiver.VertexChart[v];
+                    if (chart < 0) {
+                        continue;
+                    }
+                    var key = (Vector3Int.RoundToInt(receiver.Positions[v] * 10000f), Vector3Int.RoundToInt(receiver.Normals[v] * 100f));
+                    if (!at.TryGetValue(key, out List<int> others)) {
+                        at[key] = others = new List<int>();
+                    }
+                    foreach (int other in others) {
+                        if (other != chart) {
+                            _joined.Add((chart, other));
+                            _joined.Add((other, chart));
+                        }
+                    }
+                    others.Add(chart);
+                }
+            }
 
             static Vector3 Centre(Texel texel) {
                 Vector3 sum = Vector3.zero;
@@ -2475,7 +2506,9 @@ namespace Acurati.TracedGi.Editor {
             }
 
             /// <summary>The texel across the seam from <paramref name="texel"/> in direction (dx, dy) of its chart's grid, or null.</summary>
-            public Texel Across(Chart chart, Texel texel, int dx, int dy) {
+            public Texel Across(Chart chart, Texel texel, int dx, int dy) => AcrossPlane(chart, texel, dx, dy) ?? AcrossCurve(chart, texel, dx, dy);
+
+            Texel AcrossPlane(Chart chart, Texel texel, int dx, int dy) {
                 // The step of the grid in the world, from the texel opposite: the chart's own spacing there.
                 int bx = texel.I - dx, by = texel.J - dy;
                 if (bx < 0 || by < 0 || bx >= chart.Width || by >= chart.Height) {
@@ -2518,15 +2551,68 @@ namespace Acurati.TracedGi.Editor {
                 }
                 return best;
             }
+
+            // The texel of a smoothly joined chart nearest to where the next one of this chart's grid would be. No line of
+            // sight is asked for: on a convex surface the line between two texels runs inside it.
+            Texel AcrossCurve(Chart chart, Texel texel, int dx, int dy) {
+                Vector3 centre = Centre(texel), normal = NormalOf(texel);
+                if (!TryGetGridStep(chart, centre, dx, dy, out Vector3 step)) {
+                    return null;
+                }
+                Vector3 expected = centre + step;
+                Texel best = null;
+                float bestDistance = 0.75f * step.magnitude;
+                Vector3Int at = Key(expected);
+                for (int x = -1; x <= 1; x++) {
+                    for (int y = -1; y <= 1; y++) {
+                        for (int z = -1; z <= 1; z++) {
+                            if (!_cells.TryGetValue(at + new Vector3Int(x, y, z), out List<Texel> list)) {
+                                continue;
+                            }
+                            foreach (Texel other in list) {
+                                float distance = (Centre(other) - expected).magnitude;
+                                if (distance < bestDistance && _joined.Contains((texel.Chart, other.Chart)) && Vector3.Dot(NormalOf(other), normal) >= 0.5f) {
+                                    best = other;
+                                    bestDistance = distance;
+                                }
+                            }
+                        }
+                    }
+                }
+                return best;
+            }
+
+            // How far the surface moves from one texel of the grid to the next in direction (dx, dy), from the chart's
+            // triangle nearest to the texel: a chart a single texel wide has no neighbour of its own to tell.
+            bool TryGetGridStep(Chart chart, Vector3 centre, int dx, int dy, out Vector3 step) {
+                Receiver receiver = _receivers[chart.Receiver];
+                step = Vector3.zero;
+                float nearest = float.MaxValue;
+                foreach (int t in chart.Triangles) {
+                    int a = receiver.Triangles[t * 3], b = receiver.Triangles[t * 3 + 1], c = receiver.Triangles[t * 3 + 2];
+                    Vector3 pa = receiver.Positions[a], pb = receiver.Positions[b], pc = receiver.Positions[c];
+                    float distance = ((pa + pb + pc) / 3f - centre).sqrMagnitude;
+                    Vector2 ub = receiver.Uv1[b] - receiver.Uv1[a], uc = receiver.Uv1[c] - receiver.Uv1[a];
+                    float determinant = ub.x * uc.y - uc.x * ub.y;
+                    if (distance >= nearest || Mathf.Abs(determinant) < 1e-12f) {
+                        continue;
+                    }
+                    nearest = distance;
+                    Vector3 alongU = ((pb - pa) * uc.y - (pc - pa) * ub.y) / determinant;
+                    Vector3 alongV = ((pc - pa) * ub.x - (pb - pa) * uc.x) / determinant;
+                    step = alongU * (dx / chart.Density.x) + alongV * (dy / chart.Density.y);
+                }
+                return step.sqrMagnitude > 0f;
+            }
         }
 
         // The padding: every pixel of a chart's rect, gutter included, that holds no valid texel copies the nearest one
         // of its own chart, the nearest in a straight line, so bilinear filtering at the chart's edges and over its
         // buried texels reads its own light. A chart without a valid texel stays black. A refined chart's pixels are all
         // RefinePixels'.
-        static uint[] Padding(List<Chart> charts, float texelSize, TriangleBvh bvh) {
+        static uint[] Padding(List<Chart> charts, List<Receiver> receivers, float texelSize, TriangleBvh bvh) {
             var padding = new List<uint>();
-            var seam = new SeamFinder(charts, texelSize, bvh);
+            var seam = new SeamFinder(charts, receivers, texelSize, bvh);
             foreach (Chart chart in charts) {
                 if (chart.Refined) {
                     continue;
@@ -2578,7 +2664,7 @@ namespace Acurati.TracedGi.Editor {
                     }
                 }
                 // Where the chart ends against another chart's coplanar edge (a wall in several pieces, a sill beside the wall
-                // above it), the first gutter pixel copies the texel across the seam, not its own edge texel: bilinear
+                // above it), or where a smooth surface is split between charts (a sphere), the first gutter pixel copies the texel across the seam, not its own edge texel: bilinear
                 // filtering then runs on from one chart into the next, as it does within a chart. Without it each chart's light
                 // is held flat out to the seam, and a gradient shows as a step there.
                 for (int j = 0; j < chart.Height; j++) {
