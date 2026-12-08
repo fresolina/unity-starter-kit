@@ -63,7 +63,9 @@ Shader "Dynamic Textures/Bricks Lit" {
             Offset [_TracedGiShadowSlope], [_TracedGiShadowUnits]
 
             HLSLPROGRAM
+            #pragma vertex TracedGiShadowPassVertex
             #include_with_pragmas "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesShadowPass.hlsl"
+            #include "Packages/com.acurati.traced-surface-gi/ShaderLibrary/TracedGiShadowPass.hlsl"
             ENDHLSL
         }
 
@@ -119,6 +121,7 @@ Shader "Dynamic Textures/Bricks Lit" {
             ColorMask 0
 
             HLSLPROGRAM
+            #pragma vertex ShadowPassVertex
             #include_with_pragmas "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesShadowPass.hlsl"
             ENDHLSL
         }
