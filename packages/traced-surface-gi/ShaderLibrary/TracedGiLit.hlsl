@@ -47,7 +47,8 @@ uint _TracedGiSunlessRooms;
 // lights are evaluated. Zero in a pass that does not set it (GBuffer), which then has no gate.
 static float3 tg_GeometricNormalWS = 0.0;
 
-// How far into the dark side, in N.L, the direct light fades out.
+// How far into the lit side, in N.L, the direct light fades in. None of it on the dark side: a normal map's bevels face the
+// light there, and lit the mortar joints along every edge the sun reached around.
 #define TRACED_GI_GATE_FADE 0.1h
 
 half TracedGiGeometricGate(half3 lightDirection) {
@@ -55,7 +56,7 @@ half TracedGiGeometricGate(half3 lightDirection) {
         return 1.0h;
     }
     half nDotL = dot((half3)tg_GeometricNormalWS, lightDirection);
-    return smoothstep(-TRACED_GI_GATE_FADE, 0.0h, nDotL);
+    return smoothstep(0.0h, TRACED_GI_GATE_FADE, nDotL);
 }
 
 // URP 17.7's signatures, which RealtimeLights.hlsl calls; the shorter ones are deprecated (Shadows.deprecated.hlsl).
