@@ -171,6 +171,37 @@ namespace Acurati.TracedGi.Tests {
             Assert.That(lowest, Is.GreaterThan(0.5f * Mathf.Min(before, expected)), "never drops to less than half while it converges");
         }
 
+        // A lamp switched off from the start keeps a layer but takes no rays; switched on, it converges to where a lamp that
+        // was on all along ends.
+        [Test]
+        public void ASwitchedOffLightIsNotTracedUntilItIsSwitchedOn() {
+            ClosedRoom(Color.white);
+            GameObject lamp = Track(new GameObject("Lamp"));
+            lamp.transform.position = new Vector3(-1f, 1.2f, -0.5f);
+            var light = lamp.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.range = 10f;
+            light.bounceIntensity = 1f;
+            light.enabled = false;
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(6f, 6f, 6f))).Data;
+
+            using TracedGiRuntime runtime = Runtime(data);
+            var lights = new TracedGiLights(l => l == light);
+            Converge(runtime, data, lights, default);
+            Assert.That(lights.LightOf(1), Is.EqualTo(light), "it has its layer");
+            Assert.That(lights.Occupied, Is.EqualTo(1u), "and nothing of it to trace");
+            var samples = new uint[runtime.SamplesBuffer.count];
+            runtime.SamplesBuffer.GetData(samples);
+            Assert.That(samples.Skip(data.RecordCount).Take(data.RecordCount), Is.All.Zero, "no rays");
+
+            light.enabled = true;
+            float woken = Converge(runtime, data, lights, default).Take(data.TexelCount).Average(c => c.r);
+            using TracedGiRuntime fromScratch = Runtime(data);
+            float expected = Converge(fromScratch, data, new TracedGiLights(l => l == light), default).Take(data.TexelCount).Average(c => c.r);
+            Assert.That(expected, Is.GreaterThan(0f));
+            Assert.That(woken, Is.EqualTo(expected).Within(expected * 0.04f), "ends where a lamp on all along ends");
+        }
+
         // A lamp baked: its layer and the sky's converged as a bake converges them (more rays), read back, through the bake's
         // bytes and loaded into a fresh runtime, which then traces nothing and shows the same light; moved afterwards, the
         // lamp converges again as any light does, to where a fresh start ends.

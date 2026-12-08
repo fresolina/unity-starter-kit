@@ -1086,6 +1086,15 @@ namespace Acurati.TracedGi {
                 _doorRefreshFrame = frame;
                 _doorCoarseSolved = NotSolved;
             }
+            // Layers whose light was switched on again: not idle until the schedule has answered, and their levels are published
+            // anew, at once where already solved.
+            uint woken = occupied & ~_occupied & ~fresh & ~_frozen;
+            for (int layer = 0; layer < Layers; layer++) {
+                if ((woken & (1u << layer)) != 0u) {
+                    _wantedAt[layer] = frame;
+                    commands.SetBufferData(_levelPublished, _zeroPending, 0, layer * TracedGiData.Levels * CellSlots, TracedGiData.Levels * CellSlots);
+                }
+            }
             if (moved != 0u || fresh != 0u || doorReset != 0u || (occupied & ~_occupied) != 0u) {
                 _lastChange = frame;
                 _settled = false;
