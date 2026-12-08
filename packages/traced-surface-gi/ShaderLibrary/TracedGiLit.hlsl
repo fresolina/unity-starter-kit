@@ -26,8 +26,6 @@
 //   - Contact occlusion on the direct light (the volume's Occlusion On Direct Light, as URP's SSAO darkens direct light
 //     by its Direct Lighting Strength): tg_DirectOcclusion, which TracedGiIrradiance sets before the lights are
 //     evaluated, under _TRACED_SURFACE_GI only.
-//   - No sun in a sealed room (Docs/traced-surface-gi/design.md, No sun in a sealed room): tg_SunReach, 0 on surfaces of
-//     a room the sun cannot light, whatever the shadow map says there. Main light only.
 //   - The geometric gate (Docs/traced-surface-gi/design.md, Reading the light): no direct light on a surface whose geometry faces away
 //     from the light. The shadow caster pass draws back faces only, so such a surface is its own object's far side: it
 //     compares against itself in the shadow map and reads as unshadowed. Its N.L hides that, until a normal map tilts
@@ -39,9 +37,6 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
 
 static half tg_DirectOcclusion = 1.0h;
-static half tg_SunReach = 1.0h;
-// A bit per room the sun cannot light now (TracedGiVolume).
-uint _TracedGiSunlessRooms;
 
 // The pixel's interpolated vertex normal, set by TracedGiLitPassFragment (TracedGiLitForwardPass.hlsl) before the
 // lights are evaluated. Zero in a pass that does not set it (GBuffer), which then has no gate.
@@ -63,7 +58,7 @@ half TracedGiGeometricGate(half3 lightDirection) {
 half TracedGiMainLightShadow(float4 shadowCoord, float3 positionWS, half4 shadowMask, half4 occlusionProbeChannels,
     bool receiveShadows, bool isSurfaceTypeTransparent) {
     return MainLightShadow(shadowCoord, positionWS, shadowMask, occlusionProbeChannels, receiveShadows, isSurfaceTypeTransparent)
-        * tg_DirectOcclusion * tg_SunReach * TracedGiGeometricGate((half3)_MainLightPosition.xyz);
+        * tg_DirectOcclusion * TracedGiGeometricGate((half3)_MainLightPosition.xyz);
 }
 
 // lightDirection points from the surface to the light (RealtimeLights.hlsl, GetAdditionalPerObjectLight).
@@ -296,11 +291,6 @@ uint TracedGiSurfaceRoom(uint tag, float3 positionWS) {
     return id > 0u && id <= _TracedGiRoomCount ? TracedGiDoorwaySide(id - 1u, positionWS) : 0xffffffffu;
 }
 
-// 0 in a room the sun cannot light, 1 elsewhere and where the room is unknown.
-half TracedGiSunReach(uint room) {
-    return room < 32u && (_TracedGiSunlessRooms & (1u << room)) != 0u ? 0.0h : 1.0h;
-}
-
 bool TracedGiHeldDoorSurface(uint room) {
     return _TracedGiDoorAtlasHeld != 0u && (room == 0xffffffffu || TracedGiDoorRoom(room));
 }
@@ -322,7 +312,6 @@ half3 TracedGiRoomLight(uint room, half3 normalWS, bool blendPrevious) {
 half3 TracedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half3 viewDirectionWS, float2 normalizedScreenSpaceUV) {
     tg_ReflectionScale = 1.0h;
     tg_DirectOcclusion = 1.0h;
-    tg_SunReach = 1.0h;
     bool receiver = lightUV.x >= 0.0;
     uint reader = unity_RendererUserValue - 2u;
     if (!receiver && _TracedGiRoomCount == 0u && (unity_RendererUserValue < 2u || reader >= _TracedGiReaderCount)) {
@@ -334,14 +323,12 @@ half3 TracedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half
     uint surfaceRoom = 0xffffffffu;
     if (receiver) {
         uint tag = 0u;
-        if (_TracedGiRoomTapFilter != 0u || _TracedGiDoorAtlasHeld != 0u || _TracedGiRoomSurfaceWeight > 0.0
-            || _TracedGiSunlessRooms != 0u) {
+        if (_TracedGiRoomTapFilter != 0u || _TracedGiDoorAtlasHeld != 0u || _TracedGiRoomSurfaceWeight > 0.0) {
             tag = TracedGiRoomTag(lightUV);
         }
         if (_TracedGiDoorAtlasHeld != 0u || _TracedGiRoomSurfaceWeight > 0.0) {
             surfaceRoom = TracedGiSurfaceRoom(tag, positionWS);
         }
-        if (_TracedGiSunlessRooms != 0u) tg_SunReach = TracedGiSunReach(TracedGiSurfaceRoom(tag, positionWS));
         // Darkened where surfaces meet, finer than the texels; the reflection with it (compared), and the direct light by
         // its share.
         half occlusion = TracedGiAo(lightUV);
@@ -359,7 +346,6 @@ half3 TracedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half
         } else if (value >= 258u && value - 258u < _TracedGiRoomCount) {
             room = value - 258u;
         }
-        tg_SunReach = TracedGiSunReach(room);
         light = TracedGiRoomLight(room, normalWS, true);
         direction = reflect(-viewDirectionWS, normalWS);
         compared = TracedGiRoomLight(room, direction, true);

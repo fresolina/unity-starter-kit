@@ -530,7 +530,10 @@ Simple GI's scenes share). Rendered with direct light only (no GI, ambient or re
   interpolated vertex normal: a smoothstep from N.L 0 to 0.1, none on the dark side, so a surface facing the light by
   more than that keeps all of its normal-mapped shading. It first faded on the dark side, from -0.1 to 0, and a low sun
   lit the bevelled mortar joints of Playground's cellar walls from behind: most of its specks (2026-12-08, 42,000 lit
-  pixels over six views and 324 sun directions with the sealed-room switch off, 10,500 after). The wall's room side then rendered as with URP's own pass, and two renders
+  pixels over six views and 324 sun directions, 10,500 after). What is left are hairlines where two surfaces meet: the
+  wall that should block and the surface it shades are there equally far from the sun, and casting back faces only,
+  nothing else covers the edge. No bias removed them without giving up the contact shadows, and neither did overlapping
+  the walls more or shading MSAA pixels at their centroid. The wall's room side then rendered as with URP's own pass, and two renders
   of the moonlit outside before and after differed no more than two renders after (4% of pixels by over 2 levels,
   the GI's own frame-to-frame change). The gate is in the wrappers of URP's `MainLightShadow` and
   `AdditionalLightShadow`, in every variant; the GBuffer pass sets no normal and has none.
@@ -1732,20 +1735,6 @@ this does not depend on any. Where the sun runs parallel to a wall (its face has
 be; the base line that is left in such a view is that, not a leak. Checked: all 167 Acurati tests pass. Simple GI's and the radiosity package's copies of the shader
 (`SimpleGiLit.shader`, `RadiosityLit.shader`) keep URP's own caster pass (front faces, URP's bias), which this leak does not come from: only this package draws back faces, so
 neither is changed.
-
-### No sun in a sealed room (2026-12-08)
-
-Specks of sun showed in the corners of Playground's closed cellar. Besides those of the geometric gate (Reading the light), hairlines are left where two surfaces
-meet: the wall that should block and the surface it shades are there equally far from the sun, and casting back faces only, nothing else covers the edge. No bias
-removed them without giving up the contact shadows, and neither did overlapping the walls more or shading MSAA pixels at their centroid.
-
-The build instead finds the rooms the sun cannot light: from every sample point of a room's surfaces, 64 rays with the volume's doorways shut. A room none of them
-leaves is sealed (`SealedCells`, the first 32 cells, only with Build Room Shading). At runtime a sealed room is without sun until open doorways join it to a room that
-is not, and the Lit shaders drop the main light there: on its surfaces by the room atlas, on moving objects by their room. Point and spot lights are not affected.
-Playground's cellar: no lit pixels over 324 sun directions (4 on the door).
-
-Limits: the rays see static geometry that contributes to GI, with transparent materials left out. A room whose only opening is the holes of an alpha clipped material
-reads as sealed. So does one whose wall is opened at runtime, other than by a Room Doorway.
 
 ### Thin walls in the far cascades (2026-12-08)
 

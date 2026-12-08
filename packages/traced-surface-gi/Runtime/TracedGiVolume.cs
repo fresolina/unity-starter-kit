@@ -727,7 +727,6 @@ namespace Acurati.TracedGi {
             TracedGiVolume active = Active;
             BindShadowState(active != null);
             Shader.SetGlobalInteger("_TracedGiRoomCount", 0);
-            Shader.SetGlobalInteger("_TracedGiSunlessRooms", 0);
             Shader.SetGlobalInteger(Ids.RoomTapFilter, active != null && active._runtime.UseRoomTapFilter ? 1 : 0);
             Shader.SetGlobalInteger(Ids.DebugView, active == null ? 0 : (int)active._view);
             if (active == null) {
@@ -915,11 +914,6 @@ namespace Acurati.TracedGi {
                 }
             }
             Shader.SetGlobalInteger("_TracedGiDoorwayCount", _runtime.DoorwayCount);
-            uint shut = 0u;
-            for (int i = 0; i < _runtime.DoorwayCount; i++) {
-                if (_doorSlabs[i] != null) shut |= 1u << i;
-            }
-            Shader.SetGlobalInteger("_TracedGiSunlessRooms", (int)_runtime.SunlessRooms(shut));
             Shader.SetGlobalVectorArray("_TracedGiDoorwayRooms", _doorwayRooms);
             Shader.SetGlobalVectorArray("_TracedGiDoorwayPlanes", _doorwayPlanes);
             Shader.SetGlobalVectorArray("_TracedGiDoorMiddles", _doorMiddles);

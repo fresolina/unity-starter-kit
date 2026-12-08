@@ -413,9 +413,6 @@ namespace Acurati.TracedGi.Editor {
                     token.ThrowIfCancellationRequested();
                     work.Begin("Cells");
                     AddCells(data, work, receivers, charts, bvh);
-                    if (work.BuildRoomShading) {
-                        data.SealedCells = FindSealedCells(data, shut);
-                    }
                 }
                 work.End();
                 work.Charts = charts;
@@ -2200,49 +2197,6 @@ namespace Acurati.TracedGi.Editor {
         // its sample points look into. A ray traces its texel's cell first and the whole scene when it misses there,
         // having left the room through an opening. Only rooms are cells (not the exterior, nor cavities); none, or more than
         // 32, make none.
-        // Rays per sample point that look for the sky from a room.
-        const int SkyRays = 64;
-
-        // The cells none of whose surfaces sees the sky with the doorways shut (TracedGiData.SealedCells). Any ray that
-        // leaves the geometry opens its cell, so a pinhole is enough: thousands of sample points look from every side.
-        static uint FindSealedCells(TracedGiData data, TriangleBvh shut) {
-            int cells = Mathf.Min(32, data.CellNames.Length);
-            var open = new int[cells];
-            var found = new bool[cells];
-            // Empty where no cells were made.
-            Parallel.For(0, data.RoomSurfaceIds.Length, Parallelism, texel => {
-                int cell = data.RoomSurfaceIds[texel] - 1;
-                if (cell < 0 || cell >= cells || data.TexelSampleCount[texel] == 0) {
-                    return;
-                }
-                found[cell] = true;
-                for (int s = 0; s < data.TexelSampleCount[texel] && open[cell] == 0; s++) {
-                    int at = texel * TracedGiData.MaxSamplePoints + s;
-                    Vector3 normal = data.SampleNormals[at], origin = data.SamplePositions[at] + normal * 0.002f;
-                    for (int ray = 0; ray < SkyRays; ray++) {
-                        // A spiral over the sphere, turned for each sample point and folded into its hemisphere.
-                        float z = 1f - (ray + 0.5f) * 2f / SkyRays, radius = Mathf.Sqrt(Mathf.Max(0f, 1f - z * z));
-                        float angle = ray * 2.3999632f + at * 1.1f;
-                        var direction = new Vector3(radius * Mathf.Cos(angle), radius * Mathf.Sin(angle), z);
-                        if (Vector3.Dot(direction, normal) < 0f) {
-                            direction = -direction;
-                        }
-                        if (!shut.Trace(origin, direction, 0f, float.MaxValue, out _)) {
-                            open[cell] = 1;
-                            break;
-                        }
-                    }
-                }
-            });
-            uint sealedCells = 0u;
-            for (int cell = 0; cell < cells; cell++) {
-                if (found[cell] && open[cell] == 0) {
-                    sealedCells |= 1u << cell;
-                }
-            }
-            return sealedCells;
-        }
-
         static void AddCells(TracedGiData data, Work work, List<Receiver> receivers, List<Chart> charts, TriangleBvh bvh) {
             Vector3[] vertices = work.Vertices.ToArray();
             int[] indices = work.Indices.ToArray();
