@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -235,11 +236,27 @@ namespace Acurati.TracedGi.Editor {
             }
         }
 
-        // The rooms as coloured boxes, the openings as yellow ones, while the volume is selected.
-        void OnSceneGUI() {
-            var volume = (TracedGiVolume)target;
+        // The volumes whose rooms have been asked for, so a search that fails is not repeated. Kept across play sessions:
+        // a volume loaded again is another object, asked for anew.
+        [NoAutoStaticsCleanup]
+        static readonly HashSet<TracedGiVolume> s_roomsAskedFor = new HashSet<TracedGiVolume>();
+
+        // Not OnSceneGUI, which runs only while an Inspector shows this editor with the component expanded.
+        [InitializeOnLoadMethod]
+        static void DrawRoomsInSceneViews() => SceneView.duringSceneGui += DrawRooms;
+
+        // The rooms as coloured boxes, the openings as yellow ones, while the volume is selected. The rooms found are
+        // kept in memory only, lost when scripts reload or the scene is loaded again: found anew then.
+        static void DrawRooms(SceneView view) {
+            GameObject selected = Selection.activeGameObject;
+            if (selected == null || !selected.TryGetComponent(out TracedGiVolume volume) || !SessionState.GetBool(ShowRoomsKey, true)) {
+                return;
+            }
             TracedGiRoomFinder.Result result = TracedGiRoomFinder.ResultOf(volume);
-            if (result == null || result.Error != null || !SessionState.GetBool(ShowRoomsKey, true)) {
+            if (result == null && !TracedGiRoomFinder.Running && !TracedGiBuildJob.Building && s_roomsAskedFor.Add(volume)) {
+                TracedGiRoomFinder.Start(volume);
+            }
+            if (result == null || result.Error != null) {
                 return;
             }
             Color was = Handles.color;

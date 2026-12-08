@@ -208,6 +208,10 @@ the doorway plane or room geometry. Playground starts with an empty lighting cac
 can see the room lighting arrive before the surface lighting refines. Rebuild geometry
 on older room volumes to use the atlas padding and skip the runtime seam filter.
 
+With the volume selected, the Scene view shows its rooms as coloured boxes and the openings between them in yellow.
+They are found in the background when needed. After editing the geometry, press **Rooms > Find Rooms** to update them,
+or clear **Show in Scene view** there to hide them.
+
 Expand **Atlas** on the volume to preview the live light texture or the selected
 debug atlas. **Open Texture** opens Unity's texture Inspector for closer inspection.
 The volume's **Debug** view defaults to **Off**. **Light** shows the traced indirect light
