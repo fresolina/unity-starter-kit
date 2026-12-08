@@ -5761,6 +5761,12 @@ MonoBehaviour:
   _texelSize: 0.25
   _occlusionRadius: 0.12
   _splitIntoRooms: 1
+  _buildRoomShading: 1
+  _buildRoomDoorway: 0
+  _roomDoorwayPoint: {x: 0, y: 0, z: 0}
+  _roomDoorwayOutward: {x: 0, y: 0, z: 1}
+  _roomDoorwayInside: {x: 0, y: 0, z: 0}
+  _roomDoorwaySize: {x: 1, y: 2.1}
   _builtData: {fileID: 4900000, guid: 5c95557410098914c964a83cdb014e3b, type: 3}
   _receivers:
   - {fileID: 92921693}
@@ -5819,7 +5825,7 @@ MonoBehaviour:
   - {fileID: 1396204157}
   - {fileID: 1437852027}
   - {fileID: 530615009}
-  _bake: {fileID: 4900000, guid: c4eecab7e7679c747b6d77fb60148dba, type: 3}
+  _bake: {fileID: 0}
   _bakedLights:
   - {fileID: 1912355263}
   - {fileID: 411640435}
@@ -5873,13 +5879,18 @@ MonoBehaviour:
     m_RotationOrder: 4
   _flickerMaps: 1
   _raysPerTexel: 4096
+  _probesPerFrame: 1024
   _bakeRaysPerTexel: 16384
   _waitForParents: 1
+  _fadeInRaysPercent: 50
+  _fadeInNoisePercent: 10
   _deferSunMoves: 1
   _moveSolveLevels: 4
   _deferUntilQuiet: 0
   _resolveInEditor: 1
   _view: 0
+  _lightDisplay: 0
+  _debugExposureStops: 0
   _level: 3
 --- !u!4 &2059198424
 Transform:
