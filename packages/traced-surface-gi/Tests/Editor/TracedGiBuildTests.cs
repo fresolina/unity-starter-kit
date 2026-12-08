@@ -365,13 +365,18 @@ namespace Acurati.TracedGi.Tests {
 
         // A wall standing on a floor: the two are not on one plane, and light must not run from the one into the other. And a wall
         // between two floor pieces: they are coplanar and near, but do not see each other, and nothing runs across.
-        // A sphere is several charts on a curved surface, on no common plane: each runs on into the next all the same.
+        // A sphere is several charts on a curved surface, on no common plane: each runs on into the next all the same. At 50 cm
+        // records its charts have the same resolution on both sides of every seam, so no step is left. (Where an unwrap splits
+        // a face in two, as here, an odd number of records across the face does not divide evenly, and a small step stays.)
         [Test]
         public void PaddingRunsOnAcrossTheSeamsOfASmoothSurface() {
-            Box("Ball", Vector3.zero, Vector3.one * 0.7f, shape: PrimitiveType.Sphere);
-            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(10f, 10f, 10f))).Data;
+            GameObject sphere = Box("Ball", Vector3.zero, Vector3.one * 0.7f, shape: PrimitiveType.Sphere);
+            TracedGiVolume volume = Volume(new Vector3(10f, 10f, 10f));
+            volume.LevelCount = 3;
+            TracedGiData data = TracedGiBuilder.Compute(volume).Data;
 
             var cross = CrossChartPadding(data);
+            AssertNoStepAlongSeams(data, sphere.GetComponent<MeshFilter>().sharedMesh, sphere.transform);
             Assert.That(data.Charts.Length, Is.GreaterThanOrEqualTo(6), "the sphere is split into charts");
             Assert.That(cross.Select(c => c.own).Distinct().Count(), Is.EqualTo(data.Charts.Length), "every chart has a seam that it runs on across");
             foreach ((Vector2Int pixel, int own, int texel) in cross) {
@@ -381,7 +386,43 @@ namespace Acurati.TracedGi.Tests {
                         nearest = Mathf.Min(nearest, (data.SamplePositions[t * 4] - data.SamplePositions[texel * 4]).magnitude);
                     }
                 }
-                Assert.That(nearest, Is.LessThan(0.25f * 2f), $"pixel {pixel} copies texel {texel}, which lies beside the chart");
+                Assert.That(nearest, Is.LessThan(0.5f * 1.5f), $"pixel {pixel} copies texel {texel}, which lies beside the chart");
+            }
+        }
+
+        // A bilinear read of the light texture reads the same on both sides of every seam of the mesh, corners included. Each
+        // record is given a value of its own, so that any pixel pair that does not match shows.
+        static void AssertNoStepAlongSeams(TracedGiData data, Mesh mesh, Transform transform) {
+            var atlas = new float[data.AtlasWidth * data.AtlasHeight];
+            float Value(int record) => record * 0.6180339f % 1f;
+            for (int t = 0; t < data.TexelCount; t++) {
+                atlas[TracedGiData.PixelY(data.TexelPixels[t]) * data.AtlasWidth + TracedGiData.PixelX(data.TexelPixels[t])] = Value(t);
+            }
+            for (int p = 0; p < data.Padding.Length; p += 2) {
+                atlas[TracedGiData.PixelY(data.Padding[p]) * data.AtlasWidth + TracedGiData.PixelX(data.Padding[p])] = Value((int)data.Padding[p + 1]);
+            }
+            float Read(Vector2 uv) {
+                float x = uv.x * data.AtlasWidth - 0.5f, y = uv.y * data.AtlasHeight - 0.5f;
+                int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
+                float At(int px, int py) => atlas[py * data.AtlasWidth + px];
+                return Mathf.Lerp(Mathf.Lerp(At(x0, y0), At(x0 + 1, y0), x - x0), Mathf.Lerp(At(x0, y0 + 1), At(x0 + 1, y0 + 1), x - x0), y - y0);
+            }
+            Vector3[] vertices = mesh.vertices;
+            int[] triangles = mesh.triangles;
+            Vector2[] uvs = data.ReceiverUv[0];
+            Vector3Int Place(int v) => Vector3Int.RoundToInt(transform.TransformPoint(vertices[v]) * 10000f);
+            var edges = new Dictionary<(Vector3Int, Vector3Int), (int a, int b)>();
+            for (int t = 0; t < triangles.Length; t++) {
+                int a = triangles[t], b = triangles[t - t % 3 + (t + 1) % 3];
+                // Two triangles of one surface run along their shared edge in opposite directions.
+                if (!edges.TryGetValue((Place(b), Place(a)), out (int a, int b) other)) {
+                    edges[(Place(a), Place(b))] = (a, b);
+                    continue;
+                }
+                for (int s = 0; s <= 8; s++) {
+                    Vector2 here = Vector2.Lerp(uvs[a], uvs[b], s / 8f), there = Vector2.Lerp(uvs[other.b], uvs[other.a], s / 8f);
+                    Assert.That(Read(there), Is.EqualTo(Read(here)).Within(0.01f), $"a step at {Vector3.Lerp(vertices[a], vertices[b], s / 8f)}: {here} and {there}");
+                }
             }
         }
 

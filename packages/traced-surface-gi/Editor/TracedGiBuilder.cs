@@ -2508,6 +2508,46 @@ namespace Acurati.TracedGi.Editor {
             /// <summary>The texel across the seam from <paramref name="texel"/> in direction (dx, dy) of its chart's grid, or null.</summary>
             public Texel Across(Chart chart, Texel texel, int dx, int dy) => AcrossPlane(chart, texel, dx, dy) ?? AcrossCurve(chart, texel, dx, dy);
 
+            /// <summary>
+            /// The texel for the gutter pixel diagonally past the chart's corner texel, or null to keep the chart's own. Every
+            /// chart meeting at the corner must read the same there: with one neighbour, its texel; where four texels meet, the
+            /// diagonal one; where three charts meet (a corner of a sphere's), one of the three that all of them pick.
+            /// </summary>
+            public Texel Corner(Chart chart, Texel texel, int dx, int dy) {
+                Texel x = Across(chart, texel, dx, 0), y = Across(chart, texel, 0, dy);
+                if (x == null || y == null || x == y) {
+                    return x ?? y;
+                }
+                Vector3 centre = Centre(texel);
+                Vector3 expected = Centre(x) + Centre(y) - centre;
+                Texel best = null;
+                float bestDistance = 0.35f * (Centre(x) - centre).magnitude;
+                Vector3Int at = Key(expected);
+                for (int i = -1; i <= 1; i++) {
+                    for (int j = -1; j <= 1; j++) {
+                        for (int k = -1; k <= 1; k++) {
+                            if (!_cells.TryGetValue(at + new Vector3Int(i, j, k), out List<Texel> list)) {
+                                continue;
+                            }
+                            foreach (Texel other in list) {
+                                float distance = (Centre(other) - expected).magnitude;
+                                if (distance < bestDistance && other != x && other != y && other.Chart != texel.Chart
+                                        && Vector3.Dot(NormalOf(other), NormalOf(x)) >= 0.5f
+                                        && (_joined.Contains((x.Chart, other.Chart)) || NearestSeeEachOther(x, other, _bvh))) {
+                                    best = other;
+                                    bestDistance = distance;
+                                }
+                            }
+                        }
+                    }
+                }
+                if (best != null) {
+                    return best;
+                }
+                Texel first = x.Records[0] < y.Records[0] ? x : y;
+                return first.Records[0] < texel.Records[0] ? first : texel;
+            }
+
             Texel AcrossPlane(Chart chart, Texel texel, int dx, int dy) {
                 // The step of the grid in the world, from the texel opposite: the chart's own spacing there.
                 int bx = texel.I - dx, by = texel.J - dy;
@@ -2681,6 +2721,18 @@ namespace Acurati.TracedGi.Editor {
                             Texel across = seam.Across(chart, texel, dx, dy);
                             if (across != null) {
                                 source[gy * w + gx] = across.Records[0];
+                            }
+                        }
+                        // The chart's own corners, diagonally past a corner texel.
+                        for (int dy = -1; dy <= 1; dy += 2) {
+                            for (int dx = -1; dx <= 1; dx += 2) {
+                                if ((i + dx >= 0 && i + dx < chart.Width) || (j + dy >= 0 && j + dy < chart.Height)) {
+                                    continue;
+                                }
+                                Texel across = seam.Corner(chart, texel, dx, dy);
+                                if (across != null) {
+                                    source[(j + dy + Gutter) * w + i + dx + Gutter] = across.Records[0];
+                                }
                             }
                         }
                     }
