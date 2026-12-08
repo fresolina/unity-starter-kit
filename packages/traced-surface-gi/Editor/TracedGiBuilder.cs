@@ -168,6 +168,7 @@ namespace Acurati.TracedGi.Editor {
         /// </summary>
         internal sealed class Work {
             public float TexelSize;
+            public int Levels;
             public Bounds Box;
             public float OcclusionRadius;
             public bool SplitIntoRooms;
@@ -328,7 +329,7 @@ namespace Acurati.TracedGi.Editor {
         /// </summary>
         internal static Work Gather(TracedGiVolume volume) {
             var work = new Work {
-                TexelSize = volume.TexelSize, Box = volume.Bounds, OcclusionRadius = volume.OcclusionRadius, SplitIntoRooms = volume.SplitIntoRooms,
+                TexelSize = volume.TexelSize, Levels = volume.LevelCount, Box = volume.Bounds, OcclusionRadius = volume.OcclusionRadius, SplitIntoRooms = volume.SplitIntoRooms,
                 BuildRoomShading = volume.BuildRoomShading,
                 RoomDoorway = volume.TryGetRoomDoorway(out Plane doorway, out Vector3 inside) ? doorway : null,
                 RoomDoorwayInside = inside,
@@ -354,7 +355,7 @@ namespace Acurati.TracedGi.Editor {
                     FindCharts(receivers[r], r, charts);
                 }
                 foreach (Chart chart in charts) {
-                    SizeChart(receivers[chart.Receiver], chart, work.TexelSize);
+                    SizeChart(receivers[chart.Receiver], chart, work.TexelSize, work.Levels);
                 }
                 var blocks = new List<int>();
                 int tileCount = PlaceInTiles(charts, blocks);
@@ -564,6 +565,10 @@ namespace Acurati.TracedGi.Editor {
             Bounds box = volume.Bounds;
             var settings = new Hasher().Add(box.center).Add(box.size).Add(volume.TexelSize).Add(volume.OcclusionRadius)
                 .Add(volume.SplitIntoRooms ? 1 : 0);
+            // Added only when not the default, so data built before the setting stays current.
+            if (volume.LevelCount != TracedGiData.Levels) {
+                settings = settings.Add(volume.LevelCount);
+            }
             if (volume.BuildRoomShading) {
                 settings = settings.Add(1);
                 if (volume.TryGetRoomDoorway(out Plane doorway, out Vector3 inside)) {
@@ -775,7 +780,7 @@ namespace Acurati.TracedGi.Editor {
         // the surface moves per unit of UV, averaged over its triangles by area. Along each axis separately, so a chart
         // whose UVs are stretched (a box scaled unevenly, keeping the unit cube's charts) still gets square texels on
         // its surface.
-        static void SizeChart(Receiver receiver, Chart chart, float texelSize) {
+        static void SizeChart(Receiver receiver, Chart chart, float texelSize, int levels) {
             chart.UvMin = Vector2.positiveInfinity;
             chart.UvMax = Vector2.negativeInfinity;
             float alongU = 0f, alongV = 0f, weight = 0f;
@@ -816,9 +821,9 @@ namespace Acurati.TracedGi.Editor {
                 chart.Density.y = chart.Height / extent.y;
             }
             // The coarsest level: a small chart's is where it is one texel; a thin one's, where its narrow side is, so its
-            // coarse texels stay within its width and it can share tiles; a big one's is 2 m.
+            // coarse texels stay within its width and it can share tiles; a big one's is the volume's coarsest.
             int narrow = chart.IsSmall ? Mathf.Max(chart.Width, chart.Height) : Mathf.Min(chart.Width, chart.Height);
-            chart.TopLevel = Mathf.Min(TracedGiData.Levels - 1, Mathf.CeilToInt(Mathf.Log(narrow, 2f) - 1e-4f));
+            chart.TopLevel = Mathf.Min(levels - 1, Mathf.CeilToInt(Mathf.Log(narrow, 2f) - 1e-4f));
         }
 
         // Tiles of 8 x 8 texels at 25 cm, one 2 m texel and its levels each. A chart's grid is cut into blocks of 8 x 8

@@ -127,6 +127,32 @@ namespace Acurati.TracedGi.Tests {
             Assert.That(data.Charts.Count(c => c.Width == 2 && c.Height == 2 && c.TopLevel == 1), Is.EqualTo(6));
         }
 
+        [Test]
+        public void ThreeLevelsFromTwoMetresEndAtHalfAMetre() {
+            Box("Floor", Vector3.zero, new Vector3(4f, 0.1f, 4f));
+            TracedGiVolume volume = Volume(new Vector3(10f, 10f, 10f));
+            Assert.That(volume.TexelSize, Is.EqualTo(0.25f), "four levels from 2 m by default");
+            volume.LevelCount = 3;
+            Assert.That(volume.TexelSize, Is.EqualTo(0.5f));
+            TracedGiData data = TracedGiBuilder.Compute(volume).Data;
+
+            Assert.That(data.TexelSize, Is.EqualTo(0.5f));
+            Assert.That(data.RecordPlace.Take(data.RecordCount).Max(TracedGiData.PlaceLevel), Is.EqualTo(2));
+            Assert.That(data.Charts.Max(c => c.TopLevel), Is.EqualTo(2), "the coarsest is still 2 m");
+        }
+
+        // A volume saved with the finest texel's size keeps it.
+        [Test]
+        public void ASavedTexelSizeBecomesTheCoarsestSize() {
+            TracedGiVolume volume = Volume(new Vector3(4f, 4f, 4f));
+            var serialized = new SerializedObject(volume);
+            serialized.FindProperty("_texelSize").floatValue = 0.5f;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            Assert.That(volume.CoarsestTexelSize, Is.EqualTo(4f));
+            Assert.That(volume.TexelSize, Is.EqualTo(0.5f));
+        }
+
         // Two rooms on one floor slab, a wall standing on it between them, off the texel grid: no record at any level
         // holds texels from both sides of the wall, and the coarse texels the wall crosses split into two islands.
         [Test]

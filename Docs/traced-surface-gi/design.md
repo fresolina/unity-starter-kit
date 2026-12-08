@@ -24,7 +24,7 @@ left to do:
 1. **Direct light** per texel: each light's contribution times a shadow ray, cached until the light moves.
 2. **Indirect light** per texel: rays into the texel's hemisphere; a ray that hits a surface reads the light that
    surface's texel sends out, a ray that misses reads the sky. Each frame's result feeds the next, so bounces add up.
-3. **Refinement:** texels exist at four levels, 2 m, 1 m, 50 cm and 25 cm, each splitting its parent 2 × 2. Coarse
+3. **Refinement:** texels exist at up to four levels, by default 2 m, 1 m, 50 cm and 25 cm, each splitting its parent 2 × 2. Coarse
    texels converge first and are shown while finer ones converge over seconds where the budget allows.
 4. **Hit cache:** the geometry never moves, so neither does what a ray hits; only the light there changes. Each texel
    keeps the targets of its latest rays, and after its light moves it re-gathers them without tracing.
@@ -238,6 +238,9 @@ Compute only writes it, a typed store; whether Quest's Vulkan driver supports th
 2 m down to 25 cm: children are found by doubling, as in a mip chain. A chart's levels stop at the first one where
 its grid is a single texel: a 30 cm table leg has a 25 cm and a 50 cm level, not four copies of one texel, each
 traced and scheduled on its own.
+The volume sets the coarsest size (**Coarsest Texel Size**, 2 m) and the number of levels (**Levels**, 2 to 4, 4 by
+default); the finest is the coarsest halved down through them. The sizes named in this document are those of the
+defaults.
 
 **Tiles.** Work comes in tiles of 8 × 8 texels at 25 cm (2 m × 2 m), one thread group each. A chart's grid is cut into
 blocks of 8 × 8 texels, each placed in a tile. A chart more than 4 texels on both sides gets a tile per block. Smaller

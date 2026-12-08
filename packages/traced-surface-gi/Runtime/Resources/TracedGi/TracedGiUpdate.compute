@@ -220,8 +220,10 @@ bool DoorCell(uint cell) {
 }
 uint _CutLayers;
 // How many levels, finest first, a cut layer solves again; the coarser records keep their light (see Cut).
+// How many levels the built data has, at most LEVELS: its coarsest is _LevelCount - 1.
+uint _LevelCount;
 uint _MoveSolveLevels;
-// The layers whose light moved while _MoveSolveLevels was under 4: their levels finer than that are not scheduled and are
+// The layers whose light moved while _MoveSolveLevels was under _LevelCount: their levels finer than that are not scheduled and are
 // held unpublished, so that they fade out and the coarse levels show alone.
 uint _LimitedLayers;
 // Per layer, how many records still want rays or cannot be shown (see Schedule): read back by the runtime, which holds a directional
@@ -432,7 +434,7 @@ void Schedule(uint3 id : SV_DispatchThreadID) {
         uint slot = layer * _RecordCount + record;
         uint rays = _Samples[slot];
         // A level a limited layer does not solve: nothing to trace, and pending for good, so that it is never published.
-        if (((_LimitedLayers >> layer) & 1u) != 0u && level < (uint)LEVELS - _MoveSolveLevels) {
+        if (((_LimitedLayers >> layer) & 1u) != 0u && level < _LevelCount - _MoveSolveLevels) {
             InterlockedAdd(_LevelPending[(layer * LEVELS + level) * CELL_SLOTS + PUBLISH_CELL(cell)], 1u);
             continue;
         }
@@ -459,7 +461,7 @@ void Schedule(uint3 id : SV_DispatchThreadID) {
     // For the handoffs from preview lighting: the doorway cells' top records and the coarsest level's that cannot be shown yet.
     // Small charts can start finer than the nominal coarsest level.
     if (unshown && parent == NO_RECORD && DoorCell(cell)) InterlockedAdd(_ListCounts[LEVELS], 1u);
-    if (unshown && level == (uint)LEVELS - 1u) InterlockedAdd(_ListCounts[LEVELS + 1], 1u);
+    if (unshown && level == _LevelCount - 1u) InterlockedAdd(_ListCounts[LEVELS + 1], 1u);
     if (needed) {
         InterlockedAdd(_CellNeeded[level * CELL_SLOTS + cell], 1u);
         if (eligible) {
@@ -720,7 +722,7 @@ float3 Shown(uint texel, out float3 flicker0, out float3 flicker1) {
     } else if (_View == 4u) {
         uint record = ShownRecord(texel);
         uint level = (_RecordPlace[record] >> 6) & 3u;
-        uint layers = level < LEVELS - _MoveSolveLevels ? _DebugLayers & ~_LimitedLayers : _DebugLayers;
+        uint layers = level < _LevelCount - _MoveSolveLevels ? _DebugLayers & ~_LimitedLayers : _DebugLayers;
         float progress = 1.0;
         for (uint layer = 0; layer < LAYERS; layer++) {
             if ((layers & (1u << layer)) != 0u) {
@@ -897,9 +899,9 @@ void Cut(uint3 id : SV_DispatchThreadID) {
             continue;
         }
         uint slot = layer * _RecordCount + id.x;
-        // Only the coarsest _MoveSolveLevels levels are cut and solved again (1 the 2 m records, 4 all): the finer records are not
+        // Only the coarsest _MoveSolveLevels levels are cut and solved again (1 only the coarsest): the finer records are not
         // solved and not shown for as long as the layer is limited (Docs/traced-surface-gi/design.md, A moving sun).
-        bool coarseKept = id.x < _RecordCount && ((_RecordPlace[id.x] >> 6) & 3u) < (uint)LEVELS - _MoveSolveLevels;
+        bool coarseKept = id.x < _RecordCount && ((_RecordPlace[id.x] >> 6) & 3u) < _LevelCount - _MoveSolveLevels;
         if (id.x < _RecordCount && !coarseKept && _Samples[slot] > BOUNCE_RAYS + CUT_HISTORY) {
             _Samples[slot] = BOUNCE_RAYS + CUT_HISTORY;
         }

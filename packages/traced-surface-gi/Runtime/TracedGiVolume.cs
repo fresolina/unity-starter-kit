@@ -9,7 +9,7 @@ using UnityEngine.Rendering;
 namespace Acurati.TracedGi {
     /// <summary>
     /// Traced surface GI for the static geometry in a box (Docs/traced-surface-gi/design.md). In the Editor, Build Geometry derives everything the
-    /// static geometry alone decides: the charts and their texel grids at four levels, the tiles, the islands, the sample
+    /// static geometry alone decides: the charts and their texel grids at up to four levels, the tiles, the islands, the sample
     /// points, the atlas of the light texture, the probes, contact occlusion and the BVH. At load, each receiver gets its
     /// UV1 in that atlas as an additional vertex stream, and materials using Traced Surface GI/Lit read the light texture
     /// as their ambient light. The light is traced on the GPU, a layer per light, and the sky, emission and Mixed lights
@@ -21,7 +21,7 @@ namespace Acurati.TracedGi {
     [ExecuteAlways]
     [DisallowMultipleComponent]
     [AddComponentMenu("Rendering/Traced Surface GI Volume")]
-    public sealed class TracedGiVolume : MonoBehaviour {
+    public sealed class TracedGiVolume : MonoBehaviour, ISerializationCallbackReceiver {
         /// <summary>The global keyword that makes Traced Surface GI/Lit read the light texture.</summary>
         public const string Keyword = "_TRACED_SURFACE_GI";
 
@@ -42,9 +42,16 @@ namespace Acurati.TracedGi {
             "(renderers with Contribute Global Illumination) is built.")]
         [SerializeField] Vector3 _size = new Vector3(10f, 5f, 10f);
 
-        [Tooltip("The size of the finest texel on a surface, in metres; the coarser levels are 2, 4 and 8 times it. " +
-            "Each renderer's Scale In Lightmap scales it.")]
-        [SerializeField, Min(0.05f)] float _texelSize = 0.25f;
+        [Tooltip("The size of the coarsest texel on a surface, in metres. Each renderer's Scale In Lightmap scales it. Build " +
+            "Geometry after changing it.")]
+        [SerializeField, Min(0.1f)] float _coarsestTexelSize = 2f;
+
+        [Tooltip("How many levels of texels there are, each half the size of the one above: from a 2 m coarsest texel, 4 levels " +
+            "end at 25 cm and 3 at 50 cm. Build Geometry after changing it.")]
+        [SerializeField, Range(2, TracedGiData.Levels)] int _levels = TracedGiData.Levels;
+
+        // The finest texel's size, as saved before the coarsest size and the level count replaced it.
+        [SerializeField, HideInInspector] float _texelSize;
 
         [Tooltip("How far contact occlusion reaches from where surfaces meet, in metres: how wide the shading along a corner " +
             "is. Short, it stays a line at the seam; long, it spreads into a broad band. Build again after changing it.")]
@@ -177,7 +184,7 @@ namespace Acurati.TracedGi {
         [SerializeField, HideInInspector] TracedGiLightDisplay _lightDisplay;
         [SerializeField, HideInInspector, Range(-24f, 24f)] float _debugExposureStops = 0f;
 
-        [Tooltip("The level the debug views show: 0 is 25 cm, 1 is 50 cm, 2 is 1 m, 3 is 2 m (at the default texel size).")]
+        [Tooltip("The level the debug views show: 0 is the finest texel, each next one twice its size.")]
         [SerializeField, Range(0, TracedGiData.Levels - 1)] int _level;
 
         TracedGiRuntime _runtime;
@@ -202,7 +209,28 @@ namespace Acurati.TracedGi {
 
         /// <summary>The box whose static geometry is built, in world space.</summary>
         public Bounds Bounds => new Bounds(transform.position, _size);
-        public float TexelSize => _texelSize;
+        /// <summary>The finest texel's size, in metres: the coarsest halved down through the levels (build time).</summary>
+        public float TexelSize => _coarsestTexelSize / (1 << (_levels - 1));
+        /// <summary>The coarsest texel's size, in metres (build time).</summary>
+        public float CoarsestTexelSize {
+            get => _coarsestTexelSize;
+            set => _coarsestTexelSize = Mathf.Max(0.1f, value);
+        }
+        /// <summary>How many levels of texels there are, each half the size of the one above (build time).</summary>
+        public int LevelCount {
+            get => _levels;
+            set => _levels = Mathf.Clamp(value, 2, TracedGiData.Levels);
+        }
+
+        void ISerializationCallbackReceiver.OnBeforeSerialize() { }
+
+        void ISerializationCallbackReceiver.OnAfterDeserialize() {
+            if (_texelSize > 0f) {
+                _coarsestTexelSize = _texelSize * 8f;
+                _texelSize = 0f;
+            }
+        }
+
         /// <summary>How far contact occlusion reaches, in metres (build time).</summary>
         public float OcclusionRadius => _occlusionRadius;
         /// <summary>Whether the build splits the volume into a cell per room (build time).</summary>
@@ -356,10 +384,10 @@ namespace Acurati.TracedGi {
             set => _deferUntilQuiet = value;
         }
 
-        /// <summary>How many record levels, coarsest first, a layer solves again when its move is applied (1 the 2 m records, 4 all).</summary>
+        /// <summary>How many record levels, coarsest first, a layer solves again when its move is applied (1 only the coarsest).</summary>
         public int MoveSolveLevels {
             get => _moveSolveLevels;
-            set => _moveSolveLevels = Mathf.Clamp(value, 1, 4);
+            set => _moveSolveLevels = Mathf.Clamp(value, 1, TracedGiData.Levels);
         }
 
         /// <summary>

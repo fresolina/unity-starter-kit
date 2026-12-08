@@ -224,6 +224,9 @@ need more rays to get under the 2 % noise ceiling.
 **Fade In Rays Percent** and **Fade In Noise Percent** set when light first shows: a texel fades in once it has
 that share of **Rays Per Texel** (**Bake Rays Per Texel** in a bake), or sooner once its noise is at most the noise setting.
 Lower rays or higher noise shows light sooner and rougher. Changing either restarts the lighting.
+**Coarsest Texel Size** and **Levels** set the detail: each level halves the size of the one above, so 2 m with
+4 levels ends at 25 cm, and with 3 at 50 cm. Fewer levels solve much faster and use less memory, with softer
+indirect light. Press **Build Geometry** after changing either.
 Expand **Rooms** to see each solver room
 and the exterior on its own row. The Inspector reports the finest record level that
 has reached half fade in that room, or indicates when the room probe or previous

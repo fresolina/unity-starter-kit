@@ -678,6 +678,9 @@ namespace Acurati.TracedGi {
         public int LastRecordRays { get; private set; }
         readonly int _samplePointCount, _doorSamplePointCount;
 
+        /// <summary>How many levels of records the built data has, at most <see cref="TracedGiData.Levels"/>.</summary>
+        public int LevelCount { get; } = 1;
+
         public TracedGiRuntime(ComputeShader compute, TracedGiData data, bool roomProbes = false) {
             _compute = compute;
             _directKernel = compute.FindKernel("Direct");
@@ -696,6 +699,7 @@ namespace Acurati.TracedGi {
             _readersKernel = compute.FindKernel("Readers");
             TexelCount = data.TexelCount;
             RecordCount = data.RecordCount;
+            foreach (var chart in data.Charts) LevelCount = Mathf.Max(LevelCount, chart.TopLevel + 1);
             TileCount = data.TileCount;
             PaddingCount = data.Padding.Length / 2;
             RefinedCount = data.Refined.Length / TracedGiData.RefinedStride;
@@ -1050,7 +1054,7 @@ namespace Acurati.TracedGi {
                 }
             }
             // A layer moved with fewer than all levels is limited from now on; one moved with all of them, or started again, is not.
-            _limitedLayers = MoveSolveLevels < TracedGiData.Levels ? (_limitedLayers | moved) & ~fresh : _limitedLayers & ~moved & ~fresh;
+            _limitedLayers = MoveSolveLevels < LevelCount ? (_limitedLayers | moved) & ~fresh : _limitedLayers & ~moved & ~fresh;
             return moved;
         }
 
@@ -1197,17 +1201,18 @@ namespace Acurati.TracedGi {
             commands.SetComputeIntParam(_compute, Ids.View, (int)TracedGiView.Off);
             commands.SetComputeIntParam(_compute, Ids.FlickerLayer0, FlickerLayers[0]);
             commands.SetComputeIntParam(_compute, Ids.FlickerLayer1, FlickerLayers[1]);
-            commands.SetComputeIntParam(_compute, Ids.Level, Mathf.Clamp(level, 0, TracedGiData.Levels - 1));
+            commands.SetComputeIntParam(_compute, Ids.Level, Mathf.Clamp(level, 0, LevelCount - 1));
             commands.SetComputeIntParam(_compute, Ids.ClearLayers, (int)fresh);
             commands.SetComputeIntParam(_compute, Ids.DoorResetLayers, (int)doorReset);
             commands.SetComputeIntParam(_compute, Ids.DoorCell, doorReset != 0u || DoorAtlasHeld ? _cellData.RoomDoorwayCell : -1);
             commands.SetComputeIntParam(_compute, Ids.CutLayers, (int)moved);
-            commands.SetComputeIntParam(_compute, Ids.MoveSolveLevels, Mathf.Clamp(MoveSolveLevels, 1, TracedGiData.Levels));
+            commands.SetComputeIntParam(_compute, Ids.LevelCount, LevelCount);
+            commands.SetComputeIntParam(_compute, Ids.MoveSolveLevels, Mathf.Clamp(MoveSolveLevels, 1, LevelCount));
             commands.SetComputeIntParam(_compute, Ids.LimitedLayers, (int)_limitedLayers);
             // The levels a limited layer does not solve were published: they are not any more, and fade out.
             for (int layer = 0; layer < Layers; layer++) {
                 if ((moved & _limitedLayers & (1u << layer)) != 0u) {
-                    for (int l = 0; l < TracedGiData.Levels - Mathf.Clamp(MoveSolveLevels, 1, TracedGiData.Levels); l++) {
+                    for (int l = 0; l < LevelCount - Mathf.Clamp(MoveSolveLevels, 1, LevelCount); l++) {
                         commands.SetBufferData(_levelPublished, _zeroPending, 0, (layer * TracedGiData.Levels + l) * CellSlots, CellSlots);
                     }
                 }
@@ -1598,6 +1603,7 @@ namespace Acurati.TracedGi {
             public static readonly int ListCounts = Shader.PropertyToID("_ListCounts");
             public static readonly int RecordCell = Shader.PropertyToID("_RecordCell");
             public static readonly int LayerWanting = Shader.PropertyToID("_LayerWanting");
+            public static readonly int LevelCount = Shader.PropertyToID("_LevelCount");
             public static readonly int MoveSolveLevels = Shader.PropertyToID("_MoveSolveLevels");
             public static readonly int LimitedLayers = Shader.PropertyToID("_LimitedLayers");
             public static readonly int CellRank = Shader.PropertyToID("_CellRank");

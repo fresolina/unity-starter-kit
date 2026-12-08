@@ -232,3 +232,20 @@ Parents on, Fade In Rays 50 %, Fade In Noise 10 %, one run. 22,322 records, 53,8
 2 m and 1 m show at the same time in every room; 50 cm within 3.9 s; 25 cm between 8.8 s and 24.2 s. The 2 m lighting
 took over from the room preview at 0.7 s. 25-31 % of each level's records reach the ray cap instead of the 2 % noise
 ceiling. GPU per update: Trace 1.4 ms, Compose 0.4 ms, Fade 0.2 ms, Refine 0.08 ms, whole marker 4.4 ms.
+
+### 2026-12-08 afternoon, the level count as a setting: Rooms with 4 and 3 levels
+
+Rooms with its sun, Editor Play Mode, one run each, in one session. "Before" is the commit before the setting. The 3 and
+4 level builds after are of a temporary copy of the scene, with a 2 m coarsest texel.
+
+| | Before, 4 levels | After, 4 levels | After, 3 levels |
+|---|---|---|---|
+| Records | 22,322 | 22,322 | 6,406 |
+| Finest level shown | | 30.1 s | 3.4 s |
+| Solved (quiet or capped) | 44.9 s | 44.5 s | 13.6 s |
+| Trace | 1.43 ms | 1.43 ms | 0.80 ms |
+| Compose | 0.45 ms | 0.45 ms | 0.12 ms |
+| Fade | 0.22 ms | 0.23 ms | 0.08 ms |
+| Refine | 0.07 ms | 0.07 ms | 0.05 ms |
+| Schedule | 0.01 ms | 0.02 ms | 0.02 ms |
+| Whole marker, per update | 4.4 ms | 4.5 ms | 2.3 ms |
