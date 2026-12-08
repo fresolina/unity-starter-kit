@@ -211,6 +211,8 @@ on older room volumes to use the atlas padding and skip the runtime seam filter.
 With the volume selected, the Scene view shows its rooms as coloured boxes and the openings between them in yellow.
 They are found in the background when needed. After editing the geometry, press **Rooms > Find Rooms** to update them,
 or clear **Show in Scene view** there to hide them.
+Rooms are numbered by size. To give one your own name, put a component implementing `ITracedGiRoomName` inside it,
+then build the geometry again.
 
 Expand **Atlas** on the volume to preview the live light texture or the selected
 debug atlas. **Open Texture** opens Unity's texture Inspector for closer inspection.

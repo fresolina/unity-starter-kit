@@ -9,14 +9,15 @@ namespace Acurati.TracedGi.Samples {
     /// A number for a room, drawn in the Scene view where the object stands (through walls), so that a room can be told from
     /// another when looking at the scene. It draws nothing in a build.
     /// </summary>
-    public sealed class RoomLabel : MonoBehaviour {
-        [SerializeField, Tooltip("The room's number, as the scene's Room 1 to Room 6.")]
+    public sealed class RoomLabel : MonoBehaviour, ITracedGiRoomName {
+        [SerializeField, Tooltip("The room's number, as in the scene's object names.")]
         int _number = 1;
         [SerializeField, Tooltip("What the room is lit by, written under its number.")]
         string _note = "";
 
         public int Number => _number;
         public string Note => _note;
+        public string RoomName => $"Room {_number}";
 
 #if UNITY_EDITOR
         // Kept: the label style is the same in every session.

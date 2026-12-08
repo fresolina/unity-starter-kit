@@ -177,6 +177,7 @@ namespace Acurati.TracedGi.Editor {
             public Vector3 RoomDoorwayInside;
             /// <summary>The rooms the cells were made from, when the volume is split into rooms.</summary>
             public TracedGiRoomFinder.Result Rooms;
+            public List<(Vector3, string)> RoomNames;
             /// <summary>Texels dropped for facing only cavities (<see cref="DropHidden"/>).</summary>
             public int HiddenTexels;
             public readonly List<Receiver> Receivers = new List<Receiver>();
@@ -337,6 +338,7 @@ namespace Acurati.TracedGi.Editor {
             work.Begin("Reading the scene");
             work.Occluders = Collect(volume, work.Receivers, work.Vertices, work.Indices, work.Owners);
             work.Inputs = Inputs(volume);
+            work.RoomNames = TracedGiRoomFinder.Names(volume);
             work.End();
             return work;
         }
@@ -375,6 +377,7 @@ namespace Acurati.TracedGi.Editor {
                     // The rooms, before the records: texels facing only cavities are dropped, and cells are made of them.
                     work.Begin("Rooms");
                     work.Rooms = TracedGiRoomFinder.Find(work.Box, work.Vertices.ToArray(), work.Indices.ToArray());
+                    TracedGiRoomFinder.Rename(work.Rooms, work.RoomNames);
                     token.ThrowIfCancellationRequested();
                 }
                 work.Begin("Buried sample points");

@@ -55,6 +55,20 @@ namespace Acurati.TracedGi.Tests {
         }
 
         [Test]
+        public void ANameInARoomNamesItAndNoOtherKeepsThatName() {
+            TwoRooms();
+            TracedGiRoomFinder.Result result = TracedGiRoomFinder.FindNow(Volume(new Vector3(9f, 6f, 5f)));
+            TracedGiRoomFinder.Room second = Rooms(result).Single(r => r.Name == "Room 2");
+            TracedGiRoomFinder.Room first = Rooms(result).Single(r => r.Name == "Room 1");
+
+            // The smaller room is named what the larger one was numbered.
+            TracedGiRoomFinder.Rename(result, new System.Collections.Generic.List<(Vector3, string)> { (second.Box.center, "Room 1") });
+
+            Assert.That(second.Name, Is.EqualTo("Room 1"));
+            Assert.That(first.Name, Is.EqualTo("Room 2"), "the first free number");
+        }
+
+        [Test]
         public void ADoorwayIsTheOnlyOpeningBetweenTwoRooms() {
             TwoRoomsWithADoor();
             TracedGiRoomFinder.Result result = TracedGiRoomFinder.FindNow(Volume(new Vector3(9f, 6f, 5f)));

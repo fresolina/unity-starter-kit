@@ -110,7 +110,12 @@ namespace Acurati.TracedGi.Editor {
             var clock = Stopwatch.StartNew();
             (Vector3[] vertices, int[] indices) = Triangles(volume);
             Bounds box = volume.Bounds;
-            s_job = new Job { Volume = volume, Clock = clock, Done = done, Task = Task.Run(() => Find(box, vertices, indices)) };
+            List<(Vector3, string)> names = Names(volume);
+            s_job = new Job { Volume = volume, Clock = clock, Done = done, Task = Task.Run(() => {
+                Result found = Find(box, vertices, indices);
+                Rename(found, names);
+                return found;
+            }) };
             EditorApplication.update += Tick;
         }
 
@@ -119,6 +124,7 @@ namespace Acurati.TracedGi.Editor {
             var clock = Stopwatch.StartNew();
             (Vector3[] vertices, int[] indices) = Triangles(volume);
             Result result = Find(volume.Bounds, vertices, indices);
+            Rename(result, Names(volume));
             result.Seconds = clock.Elapsed.TotalSeconds;
             s_results[volume] = result;
             return result;
@@ -511,6 +517,44 @@ namespace Acurati.TracedGi.Editor {
                 });
             }
             return result;
+        }
+
+        /// <summary>Where the volume's scene names rooms (<see cref="ITracedGiRoomName"/>), and what. Main thread.</summary>
+        internal static List<(Vector3 position, string name)> Names(TracedGiVolume volume) {
+            var names = new List<(Vector3, string)>();
+            foreach (MonoBehaviour behaviour in UnityEngine.Object.FindObjectsByType<MonoBehaviour>()) {
+                if (behaviour is ITracedGiRoomName named && behaviour.gameObject.scene == volume.gameObject.scene
+                    && !string.IsNullOrEmpty(named.RoomName)) {
+                    names.Add((behaviour.transform.position, named.RoomName));
+                }
+            }
+            return names;
+        }
+
+        /// <summary>
+        /// Gives each room the name at a position in it. A room without one whose number a name has taken gets the first
+        /// free number instead.
+        /// </summary>
+        internal static void Rename(Result result, List<(Vector3 position, string name)> names) {
+            var named = new HashSet<Room>();
+            var taken = new HashSet<string>();
+            foreach ((Vector3 position, string name) in names) {
+                int i = RoomAt(result, position);
+                if (i >= 0 && !result.Rooms[i].Exterior && !result.Rooms[i].Hidden && named.Add(result.Rooms[i])) {
+                    result.Rooms[i].Name = name;
+                    taken.Add(name);
+                }
+            }
+            int number = 0;
+            foreach (Room room in result.Rooms) {
+                if (!named.Contains(room) && taken.Contains(room.Name)) {
+                    string free;
+                    do {
+                        free = $"Room {++number}";
+                    } while (taken.Contains(free) || result.Rooms.Any(r => r.Name == free));
+                    room.Name = free;
+                }
+            }
         }
 
         /// <summary>The room (an index into <see cref="Result.Rooms"/>) whose voxel holds a point, or -1 (solid, a void, outside the grid).</summary>
