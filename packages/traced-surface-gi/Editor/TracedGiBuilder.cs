@@ -2102,7 +2102,9 @@ namespace Acurati.TracedGi.Editor {
                 int room = TracedGiRoomFinder.RoomAt(rooms, work.RoomDoorwayInside);
                 if (room >= 0) doorwayCell = cellOfRoom[room];
                 if (doorwayCell < 0 || doorway.GetDistanceToPoint(work.RoomDoorwayInside) >= 0f) {
-                    throw new InvalidOperationException("The room doorway's inside point must lie in an interior room behind its plane.");
+                    throw new InvalidOperationException("The room doorway's inside point must lie in an interior room behind its plane. " +
+                        "Set Room Doorway Point, Outward and Inside on the volume, or turn off Build Room Doorway if no door changes the " +
+                        "lighting at runtime.");
                 }
                 data.RoomDoorwayCell = doorwayCell;
                 Vector3 n = doorway.normal;

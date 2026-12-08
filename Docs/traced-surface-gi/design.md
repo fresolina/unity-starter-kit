@@ -83,16 +83,18 @@ would require explicit ownership of each renderer and probe, plus a way for rays
 Texel size sets only how sharp the indirect light is, not whether it leaks. 25 cm is the finest level: contact detail
 below it comes from the materials' occlusion maps, SSAO and the direct light's own shadows.
 
-## No visible noise
+## Fading in
 
-A requirement, not a quality setting: the light the pixels read never shows noise, in space (texel against texel) or
-in time (flicker, crawling). Detail that is not precise yet is shown soft, from a coarser level, never noisy.
+Light is faded in early and refined while it shows (changed 2026-12-08; before, it was held back until its noise was
+under 2 %, which took tens of seconds). A texel or record is shown once it has **Fade In Rays Percent** of the rays per
+texel (50 % by default: 2,048 rays at runtime, 8,192 in a bake; the bounce rays count) or, sooner, once its noise (the
+standard error of its mean against its light) is at most **Fade In Noise Percent** (10 %, to be tuned by eye). Noise is judged
+from the first rays; while a record's bounces settle (2,048 rays) its mean, and so its noise, is of its latest 64 rays
+alone, so light shown then changes from update to update. A record that has seen no light waits for the rays.
+Until then the level above it shows. It goes on getting rays while its noise is over the
+**noise ceiling** (2 %), so shown light can still change a little. A level of a layer arrives per cell (room), once all
+its records there can be shown, over at least 16 updates.
 
-- **Every shown value is precise enough.** Each texel and record knows its own standard error, from its second moment
-  and its sample count, plus the error a re-gather added. Compose takes a level only once that error is below the
-  **noise ceiling**, about 1 % of its light (a setting, tuned on the cabin; Simple GI measured 1.3–1.7 % per texel at
-  about 1,000 random rays), and fades it in as the error falls towards it; until then the texel shows the level
-  above. The 2 m level is shown first, interpolated, and is itself held back until it is under the ceiling.
 - **Switching a light adds no noise at all:** it scales a converged layer. **A large move makes the light soft, not
   noisy.** After a light jumps, every texel's estimate in its layer carries the re-gather's error, so compose falls
   back to coarse levels, whose re-gather averages all their island's cached hits, and fine detail returns as new
@@ -122,7 +124,8 @@ on how bright it is.
 
 - **What changes a layer:** its light moving (position, direction, range, spot angles). Switching it on or off,
   dimming, recolouring or flickering change only its multiplier: exact in the same frame, at no cost but a compose
-  (none for a light that flickers: [Flickering lights](#flickering-lights)).
+  (none for a light that flickers: [Flickering lights](#flickering-lights)). A switched-off light keeps its layer and
+  takes no rays at runtime; switched on, its layer goes on from what it holds, from nothing if it never was on.
 - **Sources:** each light in the GI; the sky; and emission. Built: layer 0 is emission, layers 1 to 8 the lights,
   and layers 9 to 12 the sky, traced under the patterns 1, 1 + x, 1 + y and 1 + z (a ray that escapes reads the
   pattern in its direction, in white). URP's ambient probe gives the sky's radiance as L0 + 1.5 L1 . d per colour, and
@@ -435,9 +438,8 @@ nothing is left to converge, nothing is dispatched: a settled scene costs nothin
      as a few samples, not from the parent's one value: a field of 2 m blocks shows as blocks, and a refined patch
      beside one shows a step.
    - Each patch is shown as soon as it has samples, faded in per texel, never switched over globally:
-     `shown = lerp(parent's shown, own estimate, w)`. `w` is 0 until the texel's own standard error is near the noise
-     ceiling (see [No visible noise](#no-visible-noise)) and 1 once below it, not a fixed sample count: at 64 rays an
-     estimate still has some 5–10 % noise, which shows texel by texel on a flat wall. A fresh child shows exactly the
+     `shown = lerp(parent's shown, own estimate, w)`. `w` rises once the record can be shown ([Fading in](#fading-in)).
+     A fresh child shows exactly the
      interpolated parent light, so nothing pops, and a texel can draw on several levels at once. Waiting for every
      mesh to finish a level would delay the camera's surroundings for the farthest corner, turn the switch into one
      global pop, and might never happen while lights keep moving.
@@ -556,7 +558,8 @@ capture exposure is saved, so saving after a capture changes that number).
   its old render ID still reported unfinished. Keeping automatic requests in Play Mode avoids carrying stale IDs across
   the transition.
 - **When.** Once the light of the last change shows at its coarsest level: the 2 m records have their rays and have
-  faded in, or nothing is left to solve. The finer levels are not waited for: in the playground in the Editor, from a
+  faded in, or nothing is left to solve. Since 2026-12-08 that is within seconds ([Fading in](#fading-in)), so a capture
+  holds rougher light than the figures here, measured before. The finer levels are not waited for: in the playground in the Editor, from a
   restart, the coarse level was ready within about 14 s and everything settled after about 2 minutes, and the capture
   taken at the coarse level differed from one taken settled by a median of 2 to 3% per pixel (95th percentile up to
   22%, face means within 4%). It is taken again after a change (a light added, or one moved that is not directional),
@@ -900,8 +903,8 @@ Fade 0.02, Refine 0.01.
 - Fine detail converges over seconds on Quest. Switching, dimming and recolouring a light are exact at once. After
   a light moves, every level of its layer follows at once through the re-gather, softer the larger the move, until
   new rays settle it.
-- No visible noise, at the price of time: until a texel's own estimate is under the noise ceiling it shows its
-  parent's light, so detail arrives softly rather than noisily, and is soft for a while after a large change.
+- Early light over noise-free light: until a record can be shown ([Fading in](#fading-in)) a texel shows its
+  parent's light; detail shown early can be rough until more rays arrive.
 - 25 cm is the finest level; detail below it comes from occlusion maps and SSAO.
 - Up to 8 lights in the GI, each a layer; 13 layers in all with emission's and the sky's four.
 
@@ -1051,8 +1054,7 @@ Every record traces now, not only the top ones, in three dispatches a frame whil
 - **Settling:** the CPU reads the lists' counts back asynchronously, a few frames late and without waiting; once a
   frame after the last change scheduled nothing, it stops dispatching. A settled scene costs nothing.
 - **Compose** fades each texel down its chain of records: the top record's light, then each finer record over it by
-  its weight, 0 during its bounces and rising to 1 as the standard error of its mean (from its second moment and its
-  averaged rays) falls under the noise ceiling (2 % by default), so detail arrives softly and never as noise.
+  its fade, which rises once it can be shown ([Fading in](#fading-in)).
 - **A coarse record joined through a doorway is a leak until its children show.** In the Rooms sample the east room's
   floor showed its 2 m record's light, which takes in the bright west room through the doorway, at 5 to 15 times its
   own: its texels, dark, with rays that see the bright room now and then, never got under the ceiling against their own
@@ -1375,8 +1377,8 @@ Tests, as for the radiosity package:
 - A floor texel under that wall, hit from the dark room, gives it none of the lit room's light.
 - Two charts of one mesh with no UV margin between them don't share light in the composed texture.
 - The re-gather after a light moves agrees with re-tracing, within the noise of 16 rays times the change.
-- No visible noise: on a flat, evenly lit wall, the shown light of neighbouring texels differs by less than the noise
-  ceiling in every frame, from the first frame on, through refinement and right after a light switches on; and a
+- Noise: on a flat, evenly lit wall, a settled scene's shown light of neighbouring texels differs by less than the noise
+  ceiling, and a
   settled scene's shown light does not change from frame to frame.
 - Layers: two lights' layers summed equal both lights traced together, within the noise ceiling; a layer at
   colour × intensity equals the light traced at that colour and intensity; switching a light off leaves exactly the
@@ -1603,6 +1605,8 @@ Found 2026-12-01 when two rooms were added to the Rooms sample and its box grew 
 
 ### A top record that cannot get quiet is shown, not hidden (found 2026-12-01, Rooms Sky)
 
+History: the weighting described here was replaced on 2026-12-08 ([Fading in](#fading-in)).
+
 A record's own estimate is shown by its noise alone: weight 0 above twice the noise ceiling, 1 below the ceiling, and a top record
 has no coarser record to fall back on, so it faded in from no light. A surface that gets its light through a rare line of sight to a
 very bright source, a sky of 1,000 to 5,000 nits seen in a straight line through a window and two doorways (the Rooms sample's
@@ -1633,6 +1637,8 @@ of the Rooms sample above are from the scene.
 
 ### A level fades in when it has solved, and its fade is as smooth as its light (2026-12-01)
 
+History: the fade is still interpolated; the weights described here were replaced on 2026-12-08 ([Fading in](#fading-in)).
+
 Seen in the first frames of a scene (with the exposure the camera really has, after it had adapted; a fixed gain on the raw light hid it): the coarse
 level, 2 m, looks right, and as the finer levels start (1 m, 50 cm) the walls break into blocks, which are gone some tens of frames later. Two causes.
 (1) A level's own light is interpolated bilinearly between its records, but the fade that blends the level over its parent was the single value of the
@@ -1653,27 +1659,21 @@ level arrives last. A texel has no neighbour to interpolate its fade with (only 
 one 50 cm record now fade in together, at the least of their weights (the Fade kernel reads the records' members). Measured as the high-frequency share of the difference between a frame and
 the settled texture ("patchiness", 0 for a change that is smooth): 0.074, 0.075, 0.095, 0.097, 0.128 at frames 3, 21, 60, 130, 200 before; 0.063, 0.065, 0.084, 0.082, 0.102 after.
 
-### A layer is published by its cells, and the cells nearest the camera are solved first (2026-12-01)
+### A layer is published by its cells, and coarse levels are solved first (2026-12-08)
 
-A level of a layer is shown, per cell (room), only when every record of that level in that cell has been solved, so a level arrives as a whole instead
-of record by record; the level above, which is smooth, shows until then. The Schedule kernel counts, per layer, level and cell slot, the records that have
-not yet reached `PUBLISH_RAYS` (a first average with its history: `BOUNCE_RAYS + CUT_HISTORY`, what a cut leaves after a light moved) in `_LevelPending`;
-the Fade kernel gives a child record the target 0 while its (layer, level, cell) has any. A top record is not gated (it has no level above to show,
-and its own noise decides). A record belongs to the cell of its first texel; records in no cell, and cells past the 32nd, share the last slots (`CELL_SLOTS`).
+A level of a layer is shown, per cell (room), only when every record of that level in that cell can be shown
+([Fading in](#fading-in)), so a level arrives as a whole instead of record by record; the level above shows until then.
+Schedule counts, per layer, level and cell slot, the records that cannot be shown in `_LevelPending`. Top records are
+gated the same way. A published level stays shown when its light moves. A record belongs to the cell of its first texel;
+records in no cell, and cells past the 32nd, share the last slots (`CELL_SLOTS`).
 
-- **Why `PUBLISH_RAYS` and not the full `RaysToConverge`.** A light that moved keeps its light at every level (regather), and its records are cut to
-  `PUBLISH_RAYS`: counting them as pending hid the fine levels of a moved light, so the coarse light that was shown fed the bounce rays for longer, and
-  the converged room ended 4 to 8 % brighter than a fresh start (two Light tests failed). With the lower bar a moved light's levels stay shown.
-- **Camera priority.** The runtime ranks the cells by distance from the camera to their box (`CameraPosition`, set by the volume from the first Game
-  camera, else the first camera), uploads the ranks, and Schedule appends a record to the work lists only while the records the nearer cells needed last
-  frame (`_CellNeeded`, ping-pong) are fewer than the budget: the nearer cells have the budget first, the others get what they leave. Cells at the same
-  distance do not count each other, and with no camera all cells have rank 0. The nearest cell with work is always eligible, so a settled volume still
-  reads zero scheduled records.
-- **Measured.** Rooms Sky with the budget cut to 48 records a frame (the default 4096 fits the whole sample, so priority has nothing to decide there):
-  Room 7's floor chart reached a mean of 5.15 / 6.41 / 7.11 at frames 150 / 350 / 750 with the camera in Room 7, and 4.76 / 5.87 / 6.19 with the camera
-  by the middle wall. The effect needs a scene whose work exceeds the budget (Sponza) to show at the default.
-- **Test helper.** The Light tests ran their convergence loops until `Converging` was 0; the volume goes on recording `FadeFrames` more frames then, for
-  the last fades, and the loops now do the same (they stop when `Record` returns false).
+- **Order.** Coarser levels go first in every cell; within a level, the cells nearest the camera. The runtime ranks the
+  cells by distance from the camera to their box (`CameraPosition`, set by the volume from the first Game camera, else
+  the first camera), and Schedule appends a record to the work lists only while the records ahead of it that needed rays
+  last frame (`_CellNeeded`, per level and cell, ping-pong) are fewer than the budget. Before, the order was by cell
+  first, and from Playground's start two of its three rooms got no rays at any level for over a minute.
+- **Handoffs.** The room preview gives way once every 2 m record can be shown, and a held sun's lighting once every
+  record of the moved layers can be, no sooner than the 17 updates their fades take.
 
 ## Performance
 

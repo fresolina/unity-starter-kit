@@ -143,6 +143,14 @@ namespace Acurati.TracedGi {
             "levels overlap and the fine ones arrive sooner. Changing it starts the light again from nothing.")]
         [SerializeField] bool _waitForParents;
 
+        [Tooltip("A texel or coarse record is faded in once it has this many percent of Rays Per Texel (in a bake, of Bake Rays " +
+            "Per Texel), or sooner once its noise is low enough (Fade In Noise Percent). Changing it starts the light again from nothing.")]
+        [SerializeField, Range(0f, 100f)] float _fadeInRaysPercent = 100f * TracedGiRuntime.DefaultFadeInRays;
+
+        [Tooltip("The noise, in percent (the standard error of a texel's light against the light), at which it is faded in before it " +
+            "has Fade In Rays Percent. Higher, light shows sooner and rougher. Changing it starts the light again from nothing.")]
+        [SerializeField, Range(1f, 100f)] float _fadeInNoisePercent = 100f * TracedGiRuntime.DefaultFadeInNoise;
+
         [Header("Moving sun")]
         [Tooltip("A directional light (a sun or a moon) that keeps moving does not make its layer solve again every frame: its layer keeps " +
             "the light it has solved, and the move that is waiting is applied, to the light as it is by then, once no record of the layer " +
@@ -316,6 +324,18 @@ namespace Acurati.TracedGi {
         public int BakeRaysPerTexel {
             get => _bakeRaysPerTexel;
             set => _bakeRaysPerTexel = Mathf.Clamp(value, TracedGiRuntime.GroupSize, TracedGiRuntime.MaxAveragedRays);
+        }
+
+        /// <summary>The percent of the rays per record at which light is faded in (<see cref="TracedGiRuntime.FadeInRays"/>).</summary>
+        public float FadeInRays {
+            get => _fadeInRaysPercent;
+            set => _fadeInRaysPercent = Mathf.Clamp(value, 0f, 100f);
+        }
+
+        /// <summary>The noise in percent at which light is faded in before that (<see cref="TracedGiRuntime.FadeInNoise"/>).</summary>
+        public float FadeInNoise {
+            get => _fadeInNoisePercent;
+            set => _fadeInNoisePercent = Mathf.Clamp(value, 1f, 100f);
         }
 
         /// <summary>Whether a record waits for its parent to have all its rays before it starts tracing.</summary>
@@ -733,6 +753,8 @@ namespace Acurati.TracedGi {
                 _commands.SetGlobalVector(Ids.SlabMin, Vector4.zero);
             }
             _runtime.WaitForParents = _waitForParents;
+            _runtime.FadeInRays = _fadeInRaysPercent / 100f;
+            _runtime.FadeInNoise = _fadeInNoisePercent / 100f;
             _runtime.DeferDirectionalMoves = _deferSunMoves;
             _runtime.MoveSolveLevels = _moveSolveLevels;
             _runtime.DeferUntilQuiet = _deferUntilQuiet;

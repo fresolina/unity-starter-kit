@@ -220,7 +220,11 @@ and **Records** colors the texels that share a record at the selected level. Use
 inspect patch boundaries and grouping. On refined charts, each atlas pixel shows the color of its strongest record tap. **Extra Patches** shows split-off record islands at any level
 in magenta, refined atlas pixels in cyan and room boundaries in yellow. **Convergence** goes from red to green as the
 least sampled live layer reaches its ray target at that level. A green record can still
-need more rays to pass the noise threshold. Expand **Rooms** to see each solver room
+need more rays to get under the 2 % noise ceiling.
+**Fade In Rays Percent** and **Fade In Noise Percent** set when light first shows: a texel fades in once it has
+that share of **Rays Per Texel** (**Bake Rays Per Texel** in a bake), or sooner once its noise is at most the noise setting.
+Lower rays or higher noise shows light sooner and rougher. Changing either restarts the lighting.
+Expand **Rooms** to see each solver room
 and the exterior on its own row. The Inspector reports the finest record level that
 has reached half fade in that room, or indicates when the room probe or previous
 surface lighting is showing during a transition.

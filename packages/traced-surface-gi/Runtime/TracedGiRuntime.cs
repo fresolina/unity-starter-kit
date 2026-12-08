@@ -109,13 +109,14 @@ namespace Acurati.TracedGi {
         readonly GraphicsBuffer[] _outgoingBuffers = new GraphicsBuffer[2];
         int _outgoingNewest;
         readonly uint[] _lastMove = new uint[Layers];
-        static readonly uint[] s_zeros = new uint[TracedGiData.Levels + 1];
-        // Cells are scheduled nearest the camera first, and a level of a layer is shown per cell once solved
+        static readonly uint[] s_zeros = new uint[TracedGiData.Levels + 2];
+        // Levels are scheduled coarsest first, a level's cells nearest the camera first, and a level of a layer is shown per cell once it can be
         // (TracedGiUpdate.compute, CELL_SLOTS). Cell slot 32 holds the records in no cell, and cells past 31 share slot 31.
         const int CellSlots = 33;
         const int NoCellSlot = CellSlots - 1;
         static readonly uint[] s_zeroCells = new uint[CellSlots];
-        static readonly uint[] s_zeroLayers = new uint[2 * TracedGiLights.Layers];
+        static readonly uint[] s_zeroLayers = new uint[3 * TracedGiLights.Layers];
+        static readonly uint[] s_zeroNeeded = new uint[TracedGiData.Levels * CellSlots];
         readonly GraphicsBuffer _layerWanting;
         readonly uint[] _zeroPending = new uint[Layers * TracedGiData.Levels * CellSlots];
         readonly uint[] _cellRanks = new uint[CellSlots];
@@ -228,6 +229,14 @@ namespace Acurati.TracedGi {
         public const int DefaultProbeBudget = 1024;
         /// <summary>A record's light is shown fully once its standard error is under this share of it.</summary>
         public float NoiseCeiling { get; set; } = 0.02f;
+        /// <summary>A record is shown once it has this share of <see cref="AveragedRays"/> (rays of any phase count), or sooner
+        /// once its noise is at most <see cref="FadeInNoise"/>.</summary>
+        public float FadeInRays { get; set; } = DefaultFadeInRays;
+        public const float DefaultFadeInRays = 0.5f;
+        /// <summary>The noise, the standard
+        /// error of a record's light against the light, at which it is shown before it has <see cref="FadeInRays"/>.</summary>
+        public float FadeInNoise { get; set; } = DefaultFadeInNoise;
+        public const float DefaultFadeInNoise = 0.1f;
         /// <summary>
         /// When true, a record starts tracing only once its parent has all its <see cref="RaysToConverge"/> rays, so each
         /// level starts from a converged coarser one; when false, once its parent's bounces have settled, so levels overlap.
@@ -420,7 +429,7 @@ namespace Acurati.TracedGi {
         internal bool DoorAtlasHeld => RoomAtlasHeld && !SunAtlasHeld;
         internal bool IsDoorRefreshCell(int slot) => slot == _cellData.RoomDoorwayCell || slot == NoCellSlot;
         internal bool DoorDisplayReady => _doorCoarseSolved != NotSolved && Frame >= _doorCoarseSolved + FadeFrames;
-        readonly uint[] _noisyAt = new uint[Layers];
+        readonly uint[] _unshownAt = new uint[Layers];
 
 
         internal bool SunDisplayReady {
@@ -429,7 +438,7 @@ namespace Acurati.TracedGi {
                 for (int layer = 0; layer < Layers; layer++) {
                     if ((_sunDisplayLayers & (1u << layer)) == 0u) continue;
                     // Readback can stop at the first idle frame; the fade still advances on later frames.
-                    if (_answeredFrame <= _noisyAt[layer] || Frame < _noisyAt[layer] + FadeFrames) return false;
+                    if (_answeredFrame <= _unshownAt[layer] || Frame < _unshownAt[layer] + FadeFrames) return false;
                 }
                 return true;
             }
@@ -741,14 +750,14 @@ namespace Acurati.TracedGi {
 #endif
             _recordCell = Buffer(4, recordCell);
             _cellRank = Empty(CellSlots, 4);
-            _cellNeeded[0] = Empty(CellSlots, 4);
-            _cellNeeded[1] = Empty(CellSlots, 4);
-            _layerWanting = Empty(2 * Layers, 4);
+            _cellNeeded[0] = Empty(TracedGiData.Levels * CellSlots, 4);
+            _cellNeeded[1] = Empty(TracedGiData.Levels * CellSlots, 4);
+            _layerWanting = Empty(3 * Layers, 4);
             _levelPending = Empty(Layers * TracedGiData.Levels * CellSlots, 4);
             _levelPublished = Empty(Layers * TracedGiData.Levels * CellSlots, 4);
             _levelPublished.SetData(_zeroPending);
             _lists = Empty(TracedGiData.Levels * Mathf.Max(1, RecordCount), 4);
-            _listCounts = Empty(TracedGiData.Levels + 1, 4);
+            _listCounts = Empty(TracedGiData.Levels + 2, 4);
             _arguments = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments | GraphicsBuffer.Target.Structured, TracedGiData.Levels * 3, 4);
             _buffers.Add(_arguments);
 
@@ -1112,6 +1121,10 @@ namespace Acurati.TracedGi {
                 HoldRoomLighting(commands);
                 _sunDisplayLayers = moved & directional;
                 _sunDisplayFrame = frame;
+                // Not ready before its fades have had time to move, even if every record can be shown at once.
+                for (int layer = 0; layer < Layers; layer++) {
+                    if ((_sunDisplayLayers & (1u << layer)) != 0u) _unshownAt[layer] = frame;
+                }
             }
             if (fresh != 0u || (moved & ~directional) != 0u || (occupied & ~_occupied) != 0u) {
                 Changes++;
@@ -1212,7 +1225,8 @@ namespace Acurati.TracedGi {
             commands.SetComputeIntParam(_compute, Ids.RaysToConverge, RaysToConverge);
             commands.SetComputeIntParam(_compute, Ids.WaitForParents, WaitForParents ? 1 : 0);
             commands.SetComputeFloatParam(_compute, Ids.NoiseCeiling, NoiseCeiling);
-            commands.SetComputeIntParam(_compute, Ids.QuietDetail, RoomProbeCount > 0 ? 1 : 0);
+            commands.SetComputeFloatParam(_compute, Ids.FadeInNoise, FadeInNoise);
+            commands.SetComputeIntParam(_compute, Ids.FadeInRays, Mathf.Max(1, Mathf.RoundToInt(FadeInRays * AveragedRays)));
             commands.SetComputeVectorArrayParam(_compute, Ids.Lights, WithCells(lights));
             commands.SetComputeVectorArrayParam(_compute, Ids.Multipliers, _multipliers);
 
@@ -1282,11 +1296,11 @@ namespace Acurati.TracedGi {
             if (trace != 0u && RecordCount > 0) {
                 TracedGiProfiling.Schedule.Begin(commands);
                 commands.SetBufferData(_listCounts, s_zeros);
-                // The cells nearest the camera have the budget first; this frame's needs are counted for the next.
+                // Coarse levels, then the cells nearest the camera, have the budget first; this frame's needs are counted for the next.
                 RankCells();
                 GraphicsBuffer neededWrite = _cellNeeded[_cellNeededWrite], neededPrev = _cellNeeded[_cellNeededWrite ^ 1];
                 _cellNeededWrite ^= 1;
-                commands.SetBufferData(neededWrite, s_zeroCells);
+                commands.SetBufferData(neededWrite, s_zeroNeeded);
                 commands.SetBufferData(_levelPending, _zeroPending);
                 commands.SetBufferData(_layerWanting, s_zeroLayers);
                 commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.LayerWanting, _layerWanting);
@@ -1321,7 +1335,7 @@ namespace Acurati.TracedGi {
                     for (int layer = 0; layer < Layers; layer++) {
                         // Every record having its rays, or also being quiet (or out of rays): see DeferUntilQuiet.
                         uint count = DeferUntilQuiet ? wanting[layer] : wanting[Layers + layer];
-                        if (wanting[layer] != 0u && asked > _noisyAt[layer]) _noisyAt[layer] = asked;
+                        if (wanting[2 * Layers + layer] != 0u && asked > _unshownAt[layer]) _unshownAt[layer] = asked;
                         if (count != 0u && asked > _wantedAt[layer]) {
                             _wantedAt[layer] = asked;
                         }
@@ -1346,10 +1360,11 @@ namespace Acurati.TracedGi {
                     }
                     LastRecordRays = (Budget - left) * GroupSize;
                     RecordRays += LastRecordRays;
+                    // The coarsest level's records that cannot be shown, counted whether or not they were scheduled.
+                    if (asked >= _lastChange && _coarseSolved == NotSolved && counts[TracedGiData.Levels + 1] == 0u) {
+                        _coarseSolved = Frame;
+                    }
                     if (asked >= _lastChange && asked - _lastChange >= RaysToConverge / GroupSize) {
-                        if (_coarseSolved == NotSolved && counts[TracedGiData.Levels - 1] == 0) {
-                            _coarseSolved = Frame;
-                        }
                         if (LastListCounts.All(count => count == 0)) {
                             _settled = true;
                         }
@@ -1597,7 +1612,8 @@ namespace Acurati.TracedGi {
             public static readonly int RaysToConverge = Shader.PropertyToID("_RaysToConverge");
             public static readonly int WaitForParents = Shader.PropertyToID("_WaitForParents");
             public static readonly int NoiseCeiling = Shader.PropertyToID("_NoiseCeiling");
-            public static readonly int QuietDetail = Shader.PropertyToID("_TracedGiQuietDetail");
+            public static readonly int FadeInNoise = Shader.PropertyToID("_FadeInNoise");
+            public static readonly int FadeInRays = Shader.PropertyToID("_FadeInRays");
             public static readonly int SamplesRead = Shader.PropertyToID("_SamplesRead");
             public static readonly int Fade = Shader.PropertyToID("_Fade");
             public static readonly int FadeRead = Shader.PropertyToID("_FadeRead");

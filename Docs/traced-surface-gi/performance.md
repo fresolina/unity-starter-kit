@@ -145,3 +145,90 @@ crop of the reported seam. With the filter off, steady-state surfaces made no
 room-ID lookup. The atlas grew from 2048 × 980 to 2048 × 988 and the geometry asset
 from 32,317,429 to 33,907,189 bytes. All four surface record counts stayed the same.
 This comparison verifies the visual result and atlas size. GPU time was not measured.
+
+### 2026-12-08 afternoon, convergence per record level, before and after leaving out the daytime Moon
+
+Playground, Desktop quality, Windows Editor Play Mode on AMD Radeon integrated graphics, Game view maximized so that
+there is one GI update per game frame. Camera at the player start (0, 1.73, -6), sky clock stopped, restarted from an
+empty cache, no light bake. Target 6,144 rays per record, noise ceiling 2 %, cap 67,584. Buffers were read back every
+6th frame. One run each. "Before" traces the Moon's layer (the Moon on, giving next to nothing); "after" has Dynamic
+Sky switch it off by day and Traced GI leave switched-off lights out. Solve finished at 120.0 s before and 105.9 s
+after (about 7,500 and 7,000 updates with work). In the after run one 25 cm record on the noise threshold read as noisy
+to the probe; no rays were traced after 105.9 s.
+
+Places and rays. Every ray starts at a sample point of a 25 cm texel, so a coarse record draws from all the points of
+its island. Refined atlas pixels (1,048,064) send no rays.
+
+| Level | Grid cells | Records (with island splits) | Ray origin points | Rays traced before | Rays traced after | Capped after |
+|---|---|---|---|---|---|---|
+| 2 m | 691 | 752 | 158,229 | 26.2 M | 23.9 M | 34 % |
+| 1 m | 2,597 | 2,688 | 161,341 | 91.9 M | 83.8 M | 33 % |
+| 50 cm | 10,361 | 10,390 | 163,437 | 349.2 M | 318.0 M | 32 % |
+| 25 cm | 41,796 | 41,796 | 166,664 | 1,387.8 M | 1,269.4 M | 32 % |
+
+Rays are counted once per ray, not once per layer it serves; total 1,855 M before, 1,695 M after.
+
+| Level | Half / last have their rays, before | after | Half / last quiet or capped, before | after |
+|---|---|---|---|---|
+| 2 m | 1.7 / 89.5 s | 1.5 / 70.3 s | 6.1 / 106.9 s | 3.4 / 89.2 s |
+| 1 m | 2.3 / 90.4 s | 2.2 / 73.8 s | 5.7 / 107.7 s | 3.5 / 90.0 s |
+| 50 cm | 14.7 / 91.2 s | 11.5 / 74.6 s | 18.0 / 108.8 s | 16.0 / 90.8 s |
+| 25 cm | 70.0 / 101.2 s | 62.3 / 88.8 s | 70.3 / 120.0 s | 62.7 / 105.9 s |
+
+A level of a layer is published in a room once no record of it wants rays, so its last record decides when it shows.
+The camera is outside, nearest Room 2:
+
+| 2 m level | Has its rays, before / after | All quiet or capped, before / after |
+|---|---|---|
+| Room 2 and exterior | 1.7 / 1.5 s | 14.7 / 14.9 s |
+| Room 3 | 82.4 / 70.2 s | 99.6 / 86.2 s |
+| Room 1 | 89.5 / 70.3 s | 106.9 / 89.2 s |
+
+Room 1 and Room 3 get no rays at all, at any level, until the nearer cells' records of every level fit the budget.
+Records split into islands (112 of the 752 2 m records) were slower to quiet but did not decide when a room's last 2 m
+record finished.
+
+GPU per update while converging, after the change: Compose 1.2 ms, Trace 1.2 ms, Refine 1.1 ms, Fade 0.5 ms, Schedule
+0.05 ms, Pad 0.03 ms; the whole update's marker 8.3 ms (9.0 ms before), more than the sum of its stages.
+
+### 2026-12-08 evening, coarse levels first and fading in at half the rays or 10 % noise
+
+Playground as in the entry above (Editor Play Mode, one GI update per frame, camera at the player start, Moon off), one
+run each. "Before" orders cells before levels and shows light under 2 % noise; "after" orders levels before cells and
+shows a record at 3,072 rays or 10 % noise. Times are when the last record of the level in a room reached half fade.
+
+| Level | Room 1 / Room 2 / Room 3, before | after |
+|---|---|---|
+| 2 m | 90.5 / 15.3 / 88.3 s | 1.0 / 1.0 / 1.0 s |
+| 1 m | 91.3 / 15.9 / 89.2 s | 1.5 / 1.5 / 1.5 s |
+| 50 cm | 92.2 / 30.5 / 89.9 s | 18.4 / 17.5 / 18.4 s |
+| 25 cm | never / 103.2 / 102.7 s | 86.8 / 74.7 / 78.3 s |
+
+Before, some records never showed their own estimate and kept their parent's (579 at 1 m, 2,413 at 50 cm, 10,800 at
+25 cm, among them all of Room 1's 25 cm level); after, all show. The room preview gave way to the 2 m lighting at 1.2 s
+(15.4 s before). The whole solve took 109.8 s (107.8 s before) with about the same rays. GPU per update did not change
+beyond noise (whole marker 8.6 ms in both). 50 cm and 25 cm wait while the coarser levels' records take rays beyond
+their target for the 2 % noise ceiling.
+
+### 2026-12-08 evening, fading in at 50 % of Rays Per Texel or 10 % noise: Playground
+
+Same setup as the entry above, one run. The rule is now a share of Rays Per Texel (50 %, 2,048 rays) with noise judged
+from the first rays, instead of 3,072 rays. Last record shown, Room 1 / Room 2 / Room 3: 2 m 0.7 s all, 1 m 1.3 s all,
+50 cm 18.3 / 17.4 / 18.3 s, 25 cm 92.8 / 74.5 / 78.6 s. The 2 m lighting took over from the room preview at 0.9 s, the
+whole solve took 111.6 s, and the whole GPU marker was 8.3 ms per update.
+
+### 2026-12-08 evening, Rooms
+
+The traced GI Rooms sample (point lamps only), Editor Play Mode, one GI update per frame, no baked light, Wait For
+Parents on, Fade In Rays 50 %, Fade In Noise 10 %, one run. 22,322 records, 53,844 refined pixels.
+
+| Level | Records | Ray origins | Rays | Last has its rays | Last shown | Last quiet or capped |
+|---|---|---|---|---|---|---|
+| 2 m | 380 | 59,369 | 12 M | 1.3 s | 0.6 s | 12.7 s |
+| 1 m | 1,185 | 60,821 | 35 M | 2.3 s | 1.7 s | 14.0 s |
+| 50 cm | 4,249 | 61,761 | 122 M | 4.5 s | 3.9 s | 16.5 s |
+| 25 cm | 16,508 | 65,923 | 451 M | 25.1 s | 24.2 s | 37.0 s |
+
+2 m and 1 m show at the same time in every room; 50 cm within 3.9 s; 25 cm between 8.8 s and 24.2 s. The 2 m lighting
+took over from the room preview at 0.7 s. 25-31 % of each level's records reach the ray cap instead of the 2 % noise
+ceiling. GPU per update: Trace 1.4 ms, Compose 0.4 ms, Fade 0.2 ms, Refine 0.08 ms, whole marker 4.4 ms.

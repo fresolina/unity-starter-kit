@@ -49,11 +49,13 @@ namespace Acurati.TracedGi.Editor {
         public override void OnInspectorGUI() {
             var volume = (TracedGiVolume)target;
             bool waited = volume.WaitForParents;
+            float fadeInNoise = volume.FadeInNoise;
+            float fadeInRays = volume.FadeInRays;
             DrawDefaultInspector();
             LightDebugSettings(volume);
             AtlasPreview(volume);
-            // Waiting for parents changes the order the levels arrive in from the first frame: start again to show it.
-            if (volume.WaitForParents != waited && volume.Runtime != null) {
+            // These change how the light arrives from the first frame: start again to show it.
+            if ((volume.WaitForParents != waited || volume.FadeInNoise != fadeInNoise || volume.FadeInRays != fadeInRays) && volume.Runtime != null) {
                 volume.Restart();
             }
             Geometry(volume);
