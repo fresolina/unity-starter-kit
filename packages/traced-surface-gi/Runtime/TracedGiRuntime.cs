@@ -1422,24 +1422,21 @@ namespace Acurati.TracedGi {
             TracedGiProfiling.Fade.Begin(commands);
             commands.DispatchCompute(_compute, _fadeKernel, CeilDiv(Mathf.Max(1, RecordCount), GroupSize), 1, 1);
             TracedGiProfiling.Fade.End(commands);
-            foreach (int kernel in new[] { _composeKernel, _padKernel }) {
-                commands.SetComputeBufferParam(_compute, kernel, Ids.RecordAlbedo, _recordAlbedo);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.RecordEmission, _recordEmission);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.RecordParent, _recordParent);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.RecordPlace, _recordPlace);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.TexelPixels, _texelPixels);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.DirectRead, _direct);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.IncomingRead, _incoming);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.SamplesRead, _samples);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.FadeRead, _fade);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.TexelCells, _texelCells);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.RecordNeighbours, _recordNeighbours);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.Outgoing, outgoingWrite);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.Padding, _padding);
-                commands.SetComputeTextureParam(_compute, kernel, Ids.Light, LightTexture);
-                commands.SetComputeTextureParam(_compute, kernel, Ids.FlickerLight0, FlickerTextures[0]);
-                commands.SetComputeTextureParam(_compute, kernel, Ids.FlickerLight1, FlickerTextures[1]);
-            }
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.RecordAlbedo, _recordAlbedo);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.RecordEmission, _recordEmission);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.RecordParent, _recordParent);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.RecordPlace, _recordPlace);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.TexelPixels, _texelPixels);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.DirectRead, _direct);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.IncomingRead, _incoming);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.SamplesRead, _samples);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.FadeRead, _fade);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.TexelCells, _texelCells);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.RecordNeighbours, _recordNeighbours);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.Outgoing, outgoingWrite);
+            commands.SetComputeTextureParam(_compute, _composeKernel, Ids.Light, LightTexture);
+            commands.SetComputeTextureParam(_compute, _composeKernel, Ids.FlickerLight0, FlickerTextures[0]);
+            commands.SetComputeTextureParam(_compute, _composeKernel, Ids.FlickerLight1, FlickerTextures[1]);
             commands.SetComputeBufferParam(_compute, _composeKernel, Ids.Shown, _shown);
             if (TexelCount > 0) {
                 TracedGiProfiling.Compose.Begin(commands);
@@ -1447,6 +1444,11 @@ namespace Acurati.TracedGi {
                 TracedGiProfiling.Compose.End(commands);
             }
             if (PaddingCount > 0) {
+                commands.SetComputeBufferParam(_compute, _padKernel, Ids.Padding, _padding);
+                commands.SetComputeBufferParam(_compute, _padKernel, Ids.ShownRead, _shown);
+                commands.SetComputeTextureParam(_compute, _padKernel, Ids.Light, LightTexture);
+                commands.SetComputeTextureParam(_compute, _padKernel, Ids.FlickerLight0, FlickerTextures[0]);
+                commands.SetComputeTextureParam(_compute, _padKernel, Ids.FlickerLight1, FlickerTextures[1]);
                 TracedGiProfiling.Pad.Begin(commands);
                 commands.DispatchCompute(_compute, _padKernel, CeilDiv(PaddingCount, GroupSize), 1, 1);
                 TracedGiProfiling.Pad.End(commands);

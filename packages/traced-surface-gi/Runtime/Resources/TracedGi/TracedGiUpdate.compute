@@ -743,7 +743,7 @@ void Fade(uint3 id : SV_DispatchThreadID) {
 // One exit, the result set on every branch: FXC inlines a function with returns inside branches and then warns that
 // its value may be used uninitialized.
 // The flickering lights' layers are left out of it and given at unit strength in flicker0 and flicker1.
-float3 Shown(uint texel, bool writeOutgoing, out float3 flicker0, out float3 flicker1) {
+float3 Shown(uint texel, out float3 flicker0, out float3 flicker1) {
     float3 result = 0.0;
     flicker0 = 0.0;
     flicker1 = 0.0;
@@ -805,10 +805,8 @@ float3 Shown(uint texel, bool writeOutgoing, out float3 flicker0, out float3 fli
             } else {
                 result += _Multipliers[layer].rgb * shown;
             }
-            if (writeOutgoing) {
-                float3 emission = layer == 0u ? UnpackHalf3(_RecordEmission[texel]) : 0.0;
-                _Outgoing[layer * _TexelCount + texel] = float4(emission + albedo * (_DirectRead[layer * _TexelCount + texel] + incoming), 0.0);
-            }
+            float3 emission = layer == 0u ? UnpackHalf3(_RecordEmission[texel]) : 0.0;
+            _Outgoing[layer * _TexelCount + texel] = float4(emission + albedo * (_DirectRead[layer * _TexelCount + texel] + incoming), 0.0);
         }
     }
     return result;
@@ -824,7 +822,7 @@ void Compose(uint3 id : SV_DispatchThreadID) {
         return;
     }
     float3 flicker0, flicker1;
-    float3 shown = Shown(id.x, true, flicker0, flicker1);
+    float3 shown = Shown(id.x, flicker0, flicker1);
     _Shown[id.x] = float4(shown, 0.0);
     _Shown[_TexelCount + id.x] = float4(flicker0, 0.0);
     _Shown[2u * _TexelCount + id.x] = float4(flicker1, 0.0);
@@ -890,12 +888,12 @@ void Pad(uint3 id : SV_DispatchThreadID) {
         return;
     }
     uint2 entry = _Padding[id.x];
-    float3 flicker0, flicker1;
     uint2 at = Pixel(entry.x);
-    _Light[at] = float4(Shown(entry.y, false, flicker0, flicker1), 1.0);
+    uint texel = entry.y;
+    _Light[at] = float4(_ShownRead[texel].rgb, 1.0);
     if (_View == 0u) {
-        _FlickerLight0[at] = float4(flicker0, 1.0);
-        _FlickerLight1[at] = float4(flicker1, 1.0);
+        _FlickerLight0[at] = float4(_ShownRead[_TexelCount + texel].rgb, 1.0);
+        _FlickerLight1[at] = float4(_ShownRead[2u * _TexelCount + texel].rgb, 1.0);
     }
 }
 
