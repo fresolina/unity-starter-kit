@@ -1183,11 +1183,15 @@ the whole volume. Static receivers use one baked room ID per atlas texel, includ
 The fine voxel analysis stays in the Editor; Build Room Shading emits compact surface IDs and optional doorway
 metadata. Moving renderers carry one room ID in their renderer user value. The CPU resolves it from the existing
 coarse cell map and tracks crossings of the open doorway using the previous and current renderer centre.
-A doorway panel selects its two room results by geometric face normal. The volume authors one doorway: a plane and an
-inside point in local coordinates. The builder resolves the room at the inside point and the one beyond the plane (the
+A doorway panel selects its two room results by geometric face normal. The volume authors up to four doorways, each a
+plane and an inside point in local coordinates. For each, the builder resolves the room at the inside point and the one beyond the plane (the
 first free space out from it, within 2 m; the exterior if that is what it finds), and keeps an exact threshold at the
-plane between them. So each of the two rooms must lie on its own side of the plane. A door change restarts those rooms,
-and the exterior with the surfaces of no room. In the Rooms sample the door is between Rooms 3 and 4.
+plane between them. So each of a doorway's two rooms must lie on its own side of its plane. A door change restarts the rooms of
+the doors that changed, and the exterior with the surfaces of no room; a door that changes while another's change is
+still arriving joins it. Each closed door is a box the traced rays stop at. It does not
+split the static surfaces, so one that runs straight through the opening, as a floor does, can show up to a texel of the
+other room's light beside the closed door; a wall that does so past a doorway in a corner showed it clearly. In the Rooms sample the doors are between
+Rooms 3 and 4 and between Rooms 6 and 7.
 
 One result per room does not vary with position: a moving object can be brighter or darker than the static surface
 right beside it, as Room 4's side of the closed door is brighter than the wall around it.

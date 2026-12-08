@@ -259,27 +259,30 @@ float3 TracedGiDisplayLight(float2 lightUV, bool heldDoor, uint tag) {
 // texture holds; a probe reader, along its reflection.
 Texture2D<float4> _TracedGiRoomLighting;
 Texture2D<float4> _TracedGiPreviousRooms;
-float3 _TracedGiDoorNormal;
-int _TracedGiDoorwayRoom;
-// The room beyond the doorway: the exterior's, the last one, when it leads outside.
-int _TracedGiDoorwayOtherRoom;
-float4 _TracedGiDoorwayPlane;
+// The doorways, up to TracedGiVolume.MaxDoorways: x the room behind each, y the room beyond (the exterior's, the last
+// one, when it leads outside); its plane, facing beyond; and its door's forward.
+uint _TracedGiDoorwayCount;
+float4 _TracedGiDoorwayRooms[4];
+float4 _TracedGiDoorwayPlanes[4];
+float4 _TracedGiDoorNormals[4];
+// The rooms held through a door change, a bit per room.
+uint _TracedGiDoorRoomMask;
 float _TracedGiRoomBlend, _TracedGiRoomSurfaceWeight;
 
 uint TracedGiDoorwaySide(uint room, float3 positionWS) {
-    if (_TracedGiDoorwayRoom < 0) return room;
-    float side = dot(_TracedGiDoorwayPlane, float4(positionWS, 1.0));
-    if ((int)room == _TracedGiDoorwayRoom && side > 0.0) return (uint)_TracedGiDoorwayOtherRoom;
-    // The exterior is on both sides of the plane.
-    if ((int)room == _TracedGiDoorwayOtherRoom && room != _TracedGiRoomCount - 1u && side < 0.0) {
-        return (uint)_TracedGiDoorwayRoom;
+    [loop]
+    for (uint i = 0u; i < _TracedGiDoorwayCount; i++) {
+        uint behind = (uint)_TracedGiDoorwayRooms[i].x, beyond = (uint)_TracedGiDoorwayRooms[i].y;
+        float side = dot(_TracedGiDoorwayPlanes[i], float4(positionWS, 1.0));
+        if (room == behind && side > 0.0) return beyond;
+        // The exterior is on both sides of the plane.
+        if (room == beyond && room != _TracedGiRoomCount - 1u && side < 0.0) return behind;
     }
     return room;
 }
 
 bool TracedGiDoorRoom(uint room) {
-    return room == (uint)_TracedGiDoorwayRoom || room == (uint)_TracedGiDoorwayOtherRoom
-        || room == _TracedGiRoomCount - 1u;
+    return room == _TracedGiRoomCount - 1u || (room < 32u && (_TracedGiDoorRoomMask & (1u << room)) != 0u);
 }
 
 uint TracedGiSurfaceRoom(uint tag, float3 positionWS) {
@@ -342,8 +345,10 @@ half3 TracedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half
         }
         uint value = unity_RendererUserValue;
         uint room = _TracedGiRoomCount - 1u;
-        if (value == 291u && _TracedGiDoorwayRoom >= 0) {
-            room = (uint)(dot(faceNormal, _TracedGiDoorNormal) < 0.0 ? _TracedGiDoorwayRoom : _TracedGiDoorwayOtherRoom);
+        if (value >= 291u && value - 291u < _TracedGiDoorwayCount) {
+            uint door = value - 291u;
+            room = (uint)(dot(faceNormal, _TracedGiDoorNormals[door].xyz) < 0.0
+                ? _TracedGiDoorwayRooms[door].x : _TracedGiDoorwayRooms[door].y);
         } else if (value >= 258u && value - 258u < _TracedGiRoomCount) {
             room = value - 258u;
         }

@@ -280,3 +280,19 @@ other stages are unchanged within the drift.
 | Room Preview, mean | 0.001 ms | 0.08 ms |
 | Room Preview, largest (all 8 rooms) | 0.36-0.47 ms | 0.77-0.85 ms |
 | Whole marker, mean | 3.3-3.5 ms | 3.5 ms |
+
+### 2026-12-08 night, several doorways: Rooms with a second door
+
+Each traced ray now tests every closed door's box instead of one. The commit before cannot load data with two doorways,
+so this compares the door between Rooms 3 and 4 changing with the door between Rooms 6 and 7 open (no other box) and
+closed (one more box), in one session, interleaved twice. Editor Play Mode, with the added doorway and a ball in Room 4
+in the geometry.
+
+| GPU per update, during a door change | Other door open | Other door closed |
+|---|---|---|
+| Trace, mean | 1.06-1.10 ms | 1.03-1.11 ms |
+| Room Preview, mean | 0.07-0.08 ms | 0.07-0.08 ms |
+| Whole marker, mean | 3.56-3.66 ms | 3.48-3.67 ms |
+| Time to settle | 8.7-9.0 s | 8.4-8.8 s |
+
+A second closed door costs nothing measurable.

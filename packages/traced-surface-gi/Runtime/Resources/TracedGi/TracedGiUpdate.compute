@@ -210,16 +210,13 @@ uint _DirectLayers;
 uint _TraceLayers;
 uint _ClearLayers;
 uint _DoorResetLayers;
-uint _DoorCell;
-// The cell beyond the doorway; the exterior's slot when it leads outside.
-uint _DoorOtherCell;
-uint _RoomPreviewDoorway;
-uint _RoomPreviewOther;
-uint _TracedGiRoomPreviewCount;
+// The cells of the doors that just changed, and of all those still held through a change; a bit per cell.
+uint _DoorResetCells;
+uint _DoorCells;
 
 // Exterior uses the final scheduler slot, including receiver texels with no interior cell.
-bool DoorCell(uint cell) {
-    return _DoorCell < CELL_SLOTS - 1u && (cell == _DoorCell || cell == _DoorOtherCell || cell == CELL_SLOTS - 1u);
+bool DoorCell(uint cells, uint cell) {
+    return cells != 0u && (cell == CELL_SLOTS - 1u || (cell < CELL_SLOTS - 1u && (cells & (1u << cell)) != 0u));
 }
 uint _CutLayers;
 // How many levels, finest first, a cut layer solves again; the coarser records keep their light (see Cut).
@@ -333,7 +330,7 @@ void Direct(uint3 id : SV_DispatchThreadID) {
     uint count = _TexelSampleCount[texel];
     uint cell = _TracedGiCellCount > 0u ? _TexelCell[texel] : NO_RECORD;
     uint directLayers = _DirectLayers;
-    if (_DoorResetLayers != 0u && DoorCell(_RecordCell[texel])) {
+    if (_DoorResetLayers != 0u && DoorCell(_DoorResetCells, _RecordCell[texel])) {
         directLayers |= _DoorResetLayers & (((1u << SKY_FIRST) - 1u) & ~1u);
     }
     for (uint layer = 1; layer < LAYERS; layer++) {
@@ -463,7 +460,7 @@ void Schedule(uint3 id : SV_DispatchThreadID) {
     }
     // For the handoffs from preview lighting: the doorway cells' top records and the coarsest level's that cannot be shown yet.
     // Small charts can start finer than the nominal coarsest level.
-    if (unshown && parent == NO_RECORD && DoorCell(cell)) InterlockedAdd(_ListCounts[LEVELS], 1u);
+    if (unshown && parent == NO_RECORD && DoorCell(_DoorCells, cell)) InterlockedAdd(_ListCounts[LEVELS], 1u);
     if (unshown && level == _LevelCount - 1u) InterlockedAdd(_ListCounts[LEVELS + 1], 1u);
     if (needed) {
         InterlockedAdd(_CellNeeded[level * CELL_SLOTS + cell], 1u);
@@ -659,7 +656,7 @@ void Publish(uint3 id : SV_DispatchThreadID) {
     uint pending = _LevelPending[id.x];
     if (pending == 0u) {
         _LevelPublished[id.x] = 1u;
-    } else if (DoorCell(id.x % CELL_SLOTS)) {
+    } else if (DoorCell(_DoorResetCells, id.x % CELL_SLOTS)) {
         uint levelAndLayer = id.x / CELL_SLOTS;
         if ((_DoorResetLayers & (1u << (levelAndLayer / LEVELS))) != 0u) {
             _LevelPublished[id.x] = 0u;
@@ -870,7 +867,7 @@ void Pad(uint3 id : SV_DispatchThreadID) {
 [numthreads(GROUP_SIZE, 1, 1)]
 void Clear(uint3 id : SV_DispatchThreadID) {
     uint layers = _ClearLayers;
-    if (_DoorResetLayers != 0u && id.x < _RecordCount && DoorCell(_RecordCell[id.x])) layers |= _DoorResetLayers;
+    if (_DoorResetLayers != 0u && id.x < _RecordCount && DoorCell(_DoorResetCells, _RecordCell[id.x])) layers |= _DoorResetLayers;
     for (uint layer = 0; layer < LAYERS; layer++) {
         if ((layers & (1u << layer)) == 0u) {
             continue;
@@ -927,9 +924,6 @@ RWTexture2D<float4> _RoomPreviewResult;
 [numthreads(GROUP_SIZE, 1, 1)]
 void RoomPreview(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
     uint room = group.x;
-    if (_RoomPreviewDoorway != NO_RECORD) {
-        room = group.x == 0u ? _RoomPreviewDoorway : group.x == 1u ? _RoomPreviewOther : _TracedGiRoomPreviewCount - 1u;
-    }
     float4 red = 0.0, green = 0.0, blue = 0.0;
     for (uint site = 0; site < 8; site++) {
         float4 p = _RoomPreviewOrigins[room * 8 + site];

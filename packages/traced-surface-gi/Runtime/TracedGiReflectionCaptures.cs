@@ -170,10 +170,10 @@ namespace Acurati.TracedGi {
             Pending = _captures.Count > 0;
         }
 
-        public void InvalidateDoorway(TracedGiRuntime runtime) {
+        public void InvalidateDoorway(TracedGiRuntime runtime, uint relitRooms) {
             foreach (var pair in _captures) {
                 int room = runtime.CoarseRoomAt(pair.Key.transform.position);
-                if (room >= 0 && room != runtime.RoomDoorwayIndex && room != runtime.RoomDoorwayOtherIndex) continue;
+                if (room >= 0 && room < 32 && (relitRooms & (1u << room)) == 0u) continue;
                 pair.Value.Light = null;
                 Pending = true;
             }

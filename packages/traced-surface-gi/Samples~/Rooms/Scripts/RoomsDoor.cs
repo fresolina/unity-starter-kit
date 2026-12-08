@@ -2,15 +2,19 @@ using UnityEngine;
 
 namespace Acurati.TracedGi.Samples {
     /// <summary>
-    /// A door in the volume's Room Doorway, on its hinge: open or closed, by the Inspector, or in play by a button and the
-    /// E key. Closed, it also blocks the traced light, so the rooms on both sides are lit again.
+    /// A door in one of the volume's Room Doorways, on its hinge: open or closed, by the Inspector, or in play by a button
+    /// and its key. Closed, it also blocks the traced light, so the rooms on both sides are lit again.
     /// </summary>
     [ExecuteAlways]
     public sealed class RoomsDoor : MonoBehaviour {
-        [SerializeField, Tooltip("The volume whose Room Doorway this door stands in, built with Build Room Doorway on.")]
+        [SerializeField, Tooltip("The volume whose Room Doorways this door stands in one of.")]
         TracedGiVolume _volume;
-        [SerializeField, Tooltip("The door itself, a child of this hinge. Closed, its forward points along the volume's Room Doorway Outward.")]
+        [SerializeField, Tooltip("The door itself, a child of this hinge. Closed, its forward points along the doorway's Outward.")]
         MeshRenderer _panel;
+        [SerializeField, Min(0), Tooltip("Which of the volume's Room Doorways the door stands in.")]
+        int _doorway;
+        [SerializeField, Tooltip("The key that opens and closes it in play.")]
+        KeyCode _key = KeyCode.E;
         [SerializeField, Tooltip("Whether the door stands open.")]
         bool _open = true;
         [SerializeField, Tooltip("The hinge's turn around Y when open, in degrees. Closed is 0.")]
@@ -30,7 +34,7 @@ namespace Acurati.TracedGi.Samples {
         void OnEnable() => _angle = TargetAngle;
 
         void OnDisable() {
-            if (_volume != null && _panel != null) _volume.SetDoorwayOccluder(null, _panel);
+            if (_volume != null && _panel != null) _volume.SetDoorwayOccluder(null, _panel, _doorway);
         }
 
         void LateUpdate() {
@@ -42,14 +46,15 @@ namespace Acurati.TracedGi.Samples {
             if (transform.localRotation != rotation) transform.localRotation = rotation;
             // While it swings, the light keeps the state it last stood in.
             if (_volume == null || _panel == null || _angle != target) return;
-            _volume.SetDoorwayOccluder(_open ? (Bounds?)null : _panel.bounds, _panel);
+            _volume.SetDoorwayOccluder(_open ? (Bounds?)null : _panel.bounds, _panel, _doorway);
         }
 
         void OnGUI() {
             if (!Application.isPlaying) return;
             Event current = Event.current;
-            bool pressed = current.type == EventType.KeyDown && current.keyCode == KeyCode.E;
-            if (GUI.Button(new Rect(10f, 10f, 200f, 32f), _open ? "Close door 3-4 (E)" : "Open door 3-4 (E)") || pressed) {
+            bool pressed = current.type == EventType.KeyDown && current.keyCode == _key;
+            string label = $"{(_open ? "Close" : "Open")} {name} ({_key})";
+            if (GUI.Button(new Rect(10f, 10f + _doorway * 40f, 240f, 32f), label) || pressed) {
                 _open = !_open;
             }
         }

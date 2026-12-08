@@ -73,13 +73,19 @@ float3 TracedGiInverse(float3 direction) {
 }
 
 #if defined(TRACED_GI_MOVABLE_SLAB)
-float4 _TracedGiSlabMin;
-float4 _TracedGiSlabMax;
+// The closed doors, up to TracedGiVolume.MaxDoorways.
+uint _TracedGiSlabCount;
+float4 _TracedGiSlabMins[4];
+float4 _TracedGiSlabMaxs[4];
 
 bool TracedGiHitsMovableSlab(float3 origin, float3 direction, float tMax) {
-    return _TracedGiSlabMin.w > 0.0 && tMax > 0.001
-        && TracedGiSlab(_TracedGiSlabMin.xyz, _TracedGiSlabMax.xyz,
-            origin + direction * 0.001, TracedGiInverse(direction), tMax - 0.001);
+    if (_TracedGiSlabCount == 0u || tMax <= 0.001) return false;
+    float3 from = origin + direction * 0.001, inverse = TracedGiInverse(direction);
+    [loop]
+    for (uint i = 0u; i < _TracedGiSlabCount; i++) {
+        if (TracedGiSlab(_TracedGiSlabMins[i].xyz, _TracedGiSlabMaxs[i].xyz, from, inverse, tMax - 0.001)) return true;
+    }
+    return false;
 }
 #endif
 
