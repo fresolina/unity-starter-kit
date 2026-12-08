@@ -632,7 +632,7 @@ namespace Acurati.TracedGi {
             _sunDisplayLayers = 0u;
         }
 
-        void RecordRoomPreview(CommandBuffer commands, bool doorwayOnly) {
+        void RecordRoomPreview(CommandBuffer commands, bool doorwayOnly, GraphicsBuffer outgoing) {
             int kernel = _compute.FindKernel("RoomPreview");
             BindTrace(commands, _compute, kernel);
             commands.SetComputeBufferParam(_compute, kernel, Ids.TriangleChart, _triangleChart);
@@ -640,9 +640,7 @@ namespace Acurati.TracedGi {
             commands.SetComputeBufferParam(_compute, kernel, Ids.Charts, _charts);
             commands.SetComputeBufferParam(_compute, kernel, Ids.Blocks, _blocks);
             commands.SetComputeBufferParam(_compute, kernel, Ids.TileTexels, _tileTexels);
-            commands.SetComputeBufferParam(_compute, kernel, Ids.RecordAlbedo, _recordAlbedo);
-            commands.SetComputeBufferParam(_compute, kernel, Ids.RecordEmission, _recordEmission);
-            commands.SetComputeBufferParam(_compute, kernel, Ids.DirectRead, _direct);
+            commands.SetComputeBufferParam(_compute, kernel, Ids.OutgoingRead, outgoing);
             commands.SetComputeTextureParam(_compute, kernel, "_RoomPreviewResult", RoomLighting);
             commands.SetComputeVectorArrayParam(_compute, "_RoomPreviewOrigins", _roomOrigins);
             TracedGiProfiling.RoomPreview.Begin(commands);
@@ -1293,10 +1291,6 @@ namespace Acurati.TracedGi {
                 ShadowRays += (long)_samplePointCount * BitCount(direct & occupied)
                     + (long)_doorSamplePointCount * BitCount(doorDirect & ~direct);
             }
-            bool allRoomsDirty = _roomProbeDirty || fresh != 0u || direct != 0u || (composeNeeded && frame % 8u == 0u && doorReset == 0u);
-            if (RoomProbeCount > 0 && (allRoomsDirty || doorReset != 0u)) {
-                RecordRoomPreview(commands, !allRoomsDirty);
-            }
             if (regather != 0u && RecordCount > 0) {
                 // The light sent out last frame against the frame before: the buffer compose writes this frame still holds
                 // the frame before's.
@@ -1528,6 +1522,12 @@ namespace Acurati.TracedGi {
                     commands.SetComputeTextureParam(_compute, _refineKernel, Ids.Light, DebugTexture);
                     commands.DispatchCompute(_compute, _refineKernel, CeilDiv(RefinedCount, GroupSize), 1, 1);
                 }
+            }
+            // The rooms read the light just composed: every few updates while it changes, and at the last one.
+            bool allRoomsDirty = _roomProbeDirty || fresh != 0u || direct != 0u
+                || (doorReset == 0u && (frame % 8u == 0u || _fadeFramesLeft == 0));
+            if (RoomProbeCount > 0 && (allRoomsDirty || doorReset != 0u)) {
+                RecordRoomPreview(commands, !allRoomsDirty, outgoingWrite);
             }
             // Compose wrote the other buffer: it is now the newest, which next frame's rays read.
             _outgoingNewest = 1 - _outgoingNewest;

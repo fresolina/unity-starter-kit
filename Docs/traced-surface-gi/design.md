@@ -1170,8 +1170,10 @@ per vertex; probes trace within a budget of their own (`ProbeBudget`, 1,024 a fr
 
 **Room lighting.** Build Room Shading enables one live SH L1 result per analyzed interior room and one for the yard, up to 32 interiors. The runtime falls back to grid probes if the built labels or GPU texture support are unavailable.
 Each result integrates 512 rays from eight existing free-space positions. The positions seed the room estimate only;
-there is no runtime grid trace, interpolation, or per-renderer reader dispatch in this mode. The results are written to
-a small GPU texture just after direct lighting, without a CPU readback. Moving surfaces use the room on their side
+there is no runtime grid trace, interpolation, or per-renderer reader dispatch in this mode. Where a ray hits a surface it reads the light that surface
+sends out, as the records' bounce rays do, so a room result has as many bounces as the surfaces have solved: only direct
+light and emission right after a restart. The results are written to a small GPU texture just after the light is
+composed, every 8 updates while it changes and at the last one, without a CPU readback. Moving surfaces use the room on their side
 of the surface. Static surfaces fade toward the room result, then back toward their traced atlas as the coarse solve
 arrives and its patches refine. A settled door changes the slab and restarts the surface records, direct lighting and room probes on the two sides of the doorway.
 The connected cells keep their previous atlas and room results on the GPU during the transition. Other cells keep their live atlas and existing samples. The Scene view uses the authored room shading in Edit Mode as well. Finer records in room mode keep their coarser parent where the error is high, even if they differ significantly from it. After the room preview hands off, an applied directional-light move holds the displayed atlas at its current detail. The updated layers reuse the existing hierarchy and ray history. Their atlas replaces the held image over half a second once the moved layers meet the existing ray and noise limits. Additional directional moves wait for the handoff; direct lighting remains live. The direct and patch solves still cover
@@ -1185,8 +1187,8 @@ first free space out from it, within 2 m; the exterior if that is what it finds)
 plane between them. So each of the two rooms must lie on its own side of the plane. A door change restarts those rooms,
 and the exterior with the surfaces of no room. In the Rooms sample the door is between Rooms 3 and 4.
 
-A room result holds one bounce: the sky and the direct light on the surfaces its rays hit. In a room lit mostly by
-several bounces, a moving object, a door among them, is darker than the static surfaces around it.
+One result per room does not vary with position: a moving object can be brighter or darker than the static surface
+right beside it, as Room 4's side of the closed door is brighter than the wall around it.
 
 
 In the Rooms sample, a ball in each room, not static: the west one lit by the lamp's bounce, the east one by the

@@ -267,3 +267,16 @@ updates).
 | Direct (one update) | | 0.36 ms |
 | Room Preview | | 0.35 ms |
 | Whole marker | 3.1-3.4 ms | 7.5 ms |
+
+### 2026-12-08 night, room results from the surfaces' solved light: Rooms
+
+A room's rays now read the light its surfaces send out instead of their direct light only, and the results are
+recomputed every 8 updates while the light changes. Rooms, closing and opening the door between Rooms 3 and 4, Editor
+Play Mode, before and after interleaved twice in one session. Time to settle (8.2-8.8 s before, 8.2 s after) and the
+other stages are unchanged within the drift.
+
+| GPU per update, during a door change | Before | After |
+|---|---|---|
+| Room Preview, mean | 0.001 ms | 0.08 ms |
+| Room Preview, largest (all 8 rooms) | 0.36-0.47 ms | 0.77-0.85 ms |
+| Whole marker, mean | 3.3-3.5 ms | 3.5 ms |

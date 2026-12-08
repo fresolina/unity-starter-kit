@@ -922,7 +922,8 @@ groupshared float4 s_probe[3][GROUP_SIZE];
 float4 _RoomPreviewOrigins[264];
 RWTexture2D<float4> _RoomPreviewResult;
 
-// One SH L1 estimate from eight sites, using only live sky and the newly shadowed direct lighting.
+// One SH L1 estimate from eight sites: the live sky, and the light the surfaces its rays hit send out, with as many
+// bounces as they have solved (only the direct light and emission right after a restart).
 [numthreads(GROUP_SIZE, 1, 1)]
 void RoomPreview(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
     uint room = group.x;
@@ -944,11 +945,9 @@ void RoomPreview(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
                 light += _Multipliers[layer].rgb * SkyPattern(layer, direction);
             }
         } else if (texel != NO_RECORD) {
-            float3 direct = 0.0;
-            for (uint layer = 1; layer < SKY_FIRST; layer++) {
-                direct += _Multipliers[layer].rgb * _DirectRead[layer * _TexelCount + texel];
+            for (uint layer = 0; layer < LAYERS; layer++) {
+                light += _Multipliers[layer].rgb * _OutgoingRead[layer * _TexelCount + texel].rgb;
             }
-            light = UnpackHalf3(_RecordEmission[texel]) + UnpackHalf3(_RecordAlbedo[texel]) * direct;
         }
         float4 basis = float4(2.0 * direction, 1.0);
         red += basis * light.r;
