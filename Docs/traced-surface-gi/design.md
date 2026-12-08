@@ -323,8 +323,13 @@ brighter at the wall, with the west room's light; the west room's lost a third o
 0.095, to the east room's dark, and contact occlusion, filtered across the same boundary, darkened it further with the
 east side's corner. A floor running under a wall does the same.
 
-The fix stays out of the shader, which keeps its one bilinear fetch: such a chart gets **finer pixels**, so that the
-fetch blends across islands only within a pixel that lies over the hidden top of the wall.
+Those charts get **finer pixels** so padding can carry each side's lighting beneath the wall. With room shading enabled,
+the builder targets a pixel no wider than half the longest contiguous hidden gap sampled between the records.
+This leaves room for the bilinear footprint even when the pixel grid and wall do not align. Refinement is capped at
+8× per axis, so extremely thin gaps can still fall below what the atlas can represent. The built data marks atlases
+with the new padding rule. Their steady-state surface shading uses hardware bilinear filtering without a room-ID fetch.
+Old room atlases retain the same-room tap filter until rebuilt. **Extra Patches** still shows the room boundary, split-off
+record islands and refined pixels.
 
 - **Which charts.** A chart in which two valid texels side by side lie on different sides of something standing on
   it (not neighbours, `FindNeighbours`). Every other chart, walls and furniture each in one room, keeps a pixel per
@@ -334,9 +339,9 @@ fetch blends across islands only within a pixel that lies over the hidden top of
   an axis, a wall at an angle separates such pairs along both axes anyway, and diagonal pairs across a wall along one
   axis would split the other for nothing.
 - **How fine.** The hidden gap between the two sides is the run of subsamples (3.1 cm) between them that are buried
-  or covered by nothing, at its narrowest. A pixel no wider than that gap keeps the blend inside it: the scale is the
-  smallest of 2, 4 and 8 whose pixel fits, 8 when there is no gap (a wall thinner than a subsample). Rooms' 10 cm
-  walls take 4, pixels of 6.25 cm.
+  or covered by nothing. With room shading, the target is half the longest continuous run. The scale is the smallest
+  of 2, 4 and 8 whose pixel fits the target, capped at 8. Without room shading, the builder uses the previous full-gap
+  rule. Rooms' 10 cm walls take 4 under that rule, for 6.25 cm pixels.
 - **Each pixel's light.** A fine pixel belongs to the texel its subsamples are kept by; one on a texel's other side (a
   texel straddling a wall keeps one side, `KeepLargestSide`) to the neighbouring texel whose sample point it sees just
   above the surface; one buried, covered by nothing, or in the gutter copies the nearest pixel that belongs to one, in
@@ -1163,8 +1168,8 @@ Each result integrates 512 rays from eight existing free-space positions. The po
 there is no runtime grid trace, interpolation, or per-renderer reader dispatch in this mode. The results are written to
 a small GPU texture just after direct lighting, without a CPU readback. Moving surfaces use the room on their side
 of the surface. Static surfaces fade toward the room result, then back toward their traced atlas as the coarse solve
-arrives and its patches refine. A settled door changes the slab and invalidates the light layers in the existing runtime.
-The prior atlas and room results are retained on the GPU during the transition. The Scene view uses the authored room shading in Edit Mode as well. Finer records in room mode keep their coarser parent where the error is high, even if they differ significantly from it. After the room preview hands off, an applied directional-light move holds the displayed atlas at its current detail. The updated layers reuse the existing hierarchy and ray history. Their atlas replaces the held image over half a second once the moved layers meet the existing ray and noise limits. Additional directional moves wait for the handoff; direct lighting remains live. The direct and patch solves still cover
+arrives and its patches refine. A settled door changes the slab and restarts the surface records, direct lighting and room probes on the two sides of the doorway.
+The connected cells keep their previous atlas and room results on the GPU during the transition. Other cells keep their live atlas and existing samples. The Scene view uses the authored room shading in Edit Mode as well. Finer records in room mode keep their coarser parent where the error is high, even if they differ significantly from it. After the room preview hands off, an applied directional-light move holds the displayed atlas at its current detail. The updated layers reuse the existing hierarchy and ray history. Their atlas replaces the held image over half a second once the moved layers meet the existing ray and noise limits. Additional directional moves wait for the handoff; direct lighting remains live. The direct and patch solves still cover
 the whole volume. Static receivers use one baked room ID per atlas texel, including padding and refined charts. An unassigned edge texel first looks for a label on its chart, then for nearby free room space on the side it faces. In both cases a ray checks that the actual geometry leaves the path clear.
 The fine voxel analysis stays in the Editor; Build Room Shading emits compact surface IDs and optional doorway
 metadata. Moving renderers carry one room ID in their renderer user value. The CPU resolves it from the existing

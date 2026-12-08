@@ -364,13 +364,20 @@ namespace Acurati.TracedGi.Tests {
         // chart gets pixels of 6.25 cm across the wall (a pixel fits in its hidden 10 cm gap), none along it, and every
         // pixel blends texels of its own side only, so the shader's fetch never mixes the two rooms' light. Walls and the
         // rest keep a pixel per texel.
-        [Test]
-        public void ChartUnderAWallGetsFinerPixelsThatKeepToTheirSide() {
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ChartUnderAWallGetsFinerPixelsThatKeepToTheirSide(bool padRoomSeams) {
             const float wallX = 0.32f, thickness = 0.1f;
             Box("Floor", new Vector3(0f, -0.05f, 0f), new Vector3(6f, 0.1f, 4f));
             Box("Wall", new Vector3(wallX + thickness * 0.5f, 1f, 0f), new Vector3(thickness, 2f, 4f));
-            TracedGiBuilder.Result result = TracedGiBuilder.Compute(Volume(new Vector3(10f, 10f, 10f)));
+            TracedGiVolume volume = Volume(new Vector3(10f, 10f, 10f));
+            var settings = new SerializedObject(volume);
+            settings.FindProperty("_splitIntoRooms").boolValue = padRoomSeams;
+            settings.FindProperty("_buildRoomShading").boolValue = padRoomSeams;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            TracedGiBuilder.Result result = TracedGiBuilder.Compute(volume);
             TracedGiData data = result.Data;
+            Assert.That(TracedGiData.FromBytes(data.ToBytes()).PaddedRoomSeams, Is.EqualTo(padRoomSeams));
 
             // The floor's top: the chart whose texels' sample points face up at the floor's height.
             int floorTop = Enumerable.Range(0, data.TexelCount)
@@ -380,7 +387,7 @@ namespace Acurati.TracedGi.Tests {
             Assert.That(top.Refined, Is.True, "the floor running under the wall is refined");
             // Whichever grid axis runs along world x crosses the wall: a 4 m by 6 m face's longer side.
             (int across, int along) = top.Width > top.Height ? (top.ScaleX, top.ScaleY) : (top.ScaleY, top.ScaleX);
-            Assert.That((across, along), Is.EqualTo((4, 1)), "6.25 cm pixels across the wall, none along it");
+            Assert.That((across, along), Is.EqualTo((padRoomSeams ? 8 : 4, 1)), "refine only across the wall");
             Assert.That(data.Charts.Count(c => c.Refined), Is.EqualTo(1), "only the floor's top is refined");
 
             float Side(int texel) {
@@ -622,7 +629,7 @@ namespace Acurati.TracedGi.Tests {
         // The compose pass writes each texel's albedo into its pixel and its chart's gutter, in linear colour, and
         // leaves pixels outside every chart black. Needs a graphics device.
         [Test]
-        public void ComposeWritesAlbedoIntoTheLightTexture() {
+        public void ComposeWritesAlbedoIntoTheDebugTexture() {
             var colour = new Color(0.8f, 0.4f, 0.2f);
             Box("Slab", Vector3.zero, new Vector3(2f, 0.1f, 1f), colour);
             TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(10f, 10f, 10f))).Data;
@@ -635,7 +642,7 @@ namespace Acurati.TracedGi.Tests {
                 new Vector4[TracedGiLights.Layers], default, true);
             Graphics.ExecuteCommandBuffer(commands);
             commands.Release();
-            AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(runtime.LightTexture, 0, TextureFormat.RGBAFloat);
+            AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(runtime.DebugTexture, 0, TextureFormat.RGBAFloat);
             request.WaitForCompletion();
             Assert.That(request.hasError, Is.False);
             Color[] pixels = request.GetData<Color>().ToArray();

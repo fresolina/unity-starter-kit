@@ -304,7 +304,7 @@ Shader "Traced Surface GI/Lit" // Traced Surface GI
             // -------------------------------------
             // Shader Stages
             #pragma vertex LitGBufferPassVertex
-            #pragma fragment LitGBufferPassFragment
+            #pragma fragment TracedGiGBufferPassFragment // Traced Surface GI
 
             // -------------------------------------
             // Material Keywords
@@ -379,6 +379,22 @@ Shader "Traced Surface GI/Lit" // Traced Surface GI
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
             #include "Packages/com.acurati.traced-surface-gi/ShaderLibrary/TracedGiLit.hlsl" // Traced Surface GI
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitGBufferPass.hlsl"
+
+            // Traced Surface GI: preserve the GBuffer layout and alpha clipping, with the debug color in the lighting target.
+            GBufferFragOutput TracedGiGBufferPassFragment(Varyings input)
+            {
+                GBufferFragOutput output = LitGBufferPassFragment(input);
+#if defined(_TRACED_SURFACE_GI)
+                if (tg_ShowDebug)
+                {
+                    output.gBuffer0.rgb = 0;
+                    output.gBuffer1.rgb = 0;
+                    output.gBuffer0.a = PackGBufferMaterialFlags(kMaterialFlagSpecularSetup | kMaterialFlagSpecularHighlightsOff);
+                    output.color.rgb = tg_DebugColor;
+                }
+#endif
+                return output;
+            }
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutputFormat.hlsl"
             ENDHLSL
         }

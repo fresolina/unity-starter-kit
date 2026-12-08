@@ -167,7 +167,13 @@ namespace Acurati.TracedGi {
             Shader.SetGlobalFloat(s_exposureLinear, 1f);
         }
 
+        static bool ShowingDebugLight => TracedGiVolume.Active?.View == TracedGiView.Light;
+
         void Update() {
+            if (ShowingDebugLight) {
+                _curves.active = false;
+                return;
+            }
             if (Application.isPlaying && float.IsNaN(_measuredLog2) && !_warnedUnmeasured && Time.realtimeSinceStartup - _enabledAt > 5f) {
                 _warnedUnmeasured = true;
                 Debug.LogWarning($"Traced GI Auto Exposure: no measurement 5 s after starting, so EV stays at {_ev:F1}. Main camera " +
@@ -189,7 +195,7 @@ namespace Acurati.TracedGi {
 
         // After the cameras have moved for the frame.
         void LateUpdate() {
-            Meter();
+            if (!ShowingDebugLight) Meter();
         }
 
         void Apply() {

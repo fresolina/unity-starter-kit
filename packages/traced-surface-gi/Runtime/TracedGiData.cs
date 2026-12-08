@@ -208,6 +208,8 @@ namespace Acurati.TracedGi {
         const uint RoomSurfaceExtension = 0x44495352; // RSID
         public byte[] RoomSurfaceIds = Array.Empty<byte>();
         const uint RoomDoorwayExtension = 0x524F4F44; // DOOR
+        const uint RoomPaddingExtension = 0x44415052; // RPAD
+        public bool PaddedRoomSeams;
         public int RoomDoorwayCell = -1;
         public Vector4 RoomDoorwayPlane;
         /// <summary>Per probe, its cell, or <see cref="NoRecord"/>.</summary>
@@ -391,6 +393,7 @@ namespace Acurati.TracedGi {
                     writer.Write(RoomDoorwayCell);
                     for (int k = 0; k < 4; k++) writer.Write(RoomDoorwayPlane[k]);
                 }
+                if (PaddedRoomSeams) writer.Write(RoomPaddingExtension);
             }
             return stream.ToArray();
         }
@@ -529,6 +532,8 @@ namespace Acurati.TracedGi {
                     } else if (extension == RoomDoorwayExtension) {
                         data.RoomDoorwayCell = reader.ReadInt32();
                         for (int k = 0; k < 4; k++) data.RoomDoorwayPlane[k] = reader.ReadSingle();
+                    } else if (extension == RoomPaddingExtension) {
+                        data.PaddedRoomSeams = true;
                     } else {
                         throw new InvalidDataException("Unknown Traced GI data extension.");
                     }

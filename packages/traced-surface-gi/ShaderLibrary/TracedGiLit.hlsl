@@ -82,6 +82,22 @@ half TracedGiAdditionalLightShadow(int lightIndex, float3 positionWS, half3 ligh
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GlobalIllumination.hlsl"
 
 TEXTURE2D(_TracedGiLight);
+TEXTURE2D(_TracedGiRoomAtlas);
+float4 _TracedGiAtlasSize;
+uint _TracedGiRoomCount;
+uint _TracedGiRoomTapFilter;
+TEXTURE2D(_TracedGiDoorLight);
+TEXTURE2D(_TracedGiDoorFlickerLight0);
+TEXTURE2D(_TracedGiDoorFlickerLight1);
+uint _TracedGiDoorAtlasHeld;
+TEXTURE2D(_TracedGiDebugAtlas);
+uint _TracedGiDebugView;
+uint _TracedGiLightDisplay;
+float _TracedGiDebugExposureScale;
+float4 _TracedGiLightLegend[8];
+float4 _TracedGiLightLegendRange;
+static bool tg_ShowDebug;
+static half3 tg_DebugColor;
 // Flickering lights (Docs/traced-surface-gi/design.md, Flickering lights): up to two lights whose brightness changes nearly every frame are
 // left out of _TracedGiLight, each composed at unit strength into a map of its own, which is added times its multiplier
 // (rgb; zero for an empty slot). A flicker changes only the multiplier. Compiled in only with _TRACED_GI_FLICKER, which
@@ -162,28 +178,88 @@ half3 TracedGiReaderLight(uint reader, half3 direction) {
     return max(0.0, half3(r.w + dot(r.xyz, direction), g.w + dot(g.xyz, direction), b.w + dot(b.xyz, direction)));
 }
 
+uint TracedGiRoomTag(float2 lightUV) {
+    return _TracedGiRoomCount > 0u
+        ? (uint)round(SAMPLE_TEXTURE2D_LOD(_TracedGiRoomAtlas, sampler_PointClamp, lightUV, 0).r * 255.0) : 0u;
+}
+
+struct TracedGiRoomFilter {
+    int2 pixel;
+    float4 weights;
+};
+
+TracedGiRoomFilter TracedGiRoomFootprint(float2 lightUV, uint tag) {
+    TracedGiRoomFilter filter = (TracedGiRoomFilter)0;
+    if ((tag & 128u) == 0u) return filter;
+
+    float2 pixel = lightUV * _TracedGiAtlasSize.xy - 0.5;
+    filter.pixel = (int2)floor(pixel);
+    float2 fraction = frac(pixel);
+    filter.weights = float4((1.0 - fraction.x) * (1.0 - fraction.y), fraction.x * (1.0 - fraction.y),
+        (1.0 - fraction.x) * fraction.y, fraction.x * fraction.y);
+    [unroll]
+    for (uint tap = 0u; tap < 4u; tap++) {
+        int2 at = clamp(filter.pixel + int2(tap & 1u, tap >> 1u), 0, (int2)_TracedGiAtlasSize.xy - 1);
+        uint room = (uint)round(LOAD_TEXTURE2D(_TracedGiRoomAtlas, at).r * 255.0) & 127u;
+        if (room != (tag & 127u)) filter.weights[tap] = 0.0;
+    }
+    filter.weights /= max(dot(filter.weights, 1.0), 1e-6);
+    return filter;
+}
+
+float3 TracedGiSampleAtlas(TEXTURE2D_PARAM(atlas, atlasSampler), float2 lightUV, uint tag, TracedGiRoomFilter filter) {
+    if ((tag & 128u) == 0u) return SAMPLE_TEXTURE2D_LOD(atlas, atlasSampler, lightUV, 0).rgb;
+
+    float3 light = 0.0;
+    [unroll]
+    for (uint tap = 0u; tap < 4u; tap++) {
+        int2 at = clamp(filter.pixel + int2(tap & 1u, tap >> 1u), 0, (int2)_TracedGiAtlasSize.xy - 1);
+        light += LOAD_TEXTURE2D(atlas, at).rgb * filter.weights[tap];
+    }
+    return light;
+}
+
 // A texel receiver's light from the light texture, the flickering lights' maps added times their multipliers.
-half3 TracedGiTexelLight(float2 lightUV) {
-    half3 light = SAMPLE_TEXTURE2D_LOD(_TracedGiLight, sampler_LinearClamp, lightUV, 0).rgb;
+float3 TracedGiTexelLight(float2 lightUV, bool heldDoor, uint tag) {
+    if (_TracedGiRoomTapFilter == 0u) tag = 0u;
+    TracedGiRoomFilter filter = TracedGiRoomFootprint(lightUV, tag);
+    float3 light = heldDoor ? TracedGiSampleAtlas(TEXTURE2D_ARGS(_TracedGiDoorLight, sampler_LinearClamp), lightUV, tag, filter)
+        : TracedGiSampleAtlas(TEXTURE2D_ARGS(_TracedGiLight, sampler_LinearClamp), lightUV, tag, filter);
 #if defined(_TRACED_GI_FLICKER)
     if (any(_TracedGiFlicker0.rgb != 0.0)) {
-        light += (half3)_TracedGiFlicker0.rgb * SAMPLE_TEXTURE2D_LOD(_TracedGiFlickerLight0, sampler_LinearClamp, lightUV, 0).rgb;
+        light += _TracedGiFlicker0.rgb * (heldDoor ? TracedGiSampleAtlas(TEXTURE2D_ARGS(_TracedGiDoorFlickerLight0, sampler_LinearClamp), lightUV, tag, filter)
+            : TracedGiSampleAtlas(TEXTURE2D_ARGS(_TracedGiFlickerLight0, sampler_LinearClamp), lightUV, tag, filter));
     }
     if (any(_TracedGiFlicker1.rgb != 0.0)) {
-        light += (half3)_TracedGiFlicker1.rgb * SAMPLE_TEXTURE2D_LOD(_TracedGiFlickerLight1, sampler_LinearClamp, lightUV, 0).rgb;
+        light += _TracedGiFlicker1.rgb * (heldDoor ? TracedGiSampleAtlas(TEXTURE2D_ARGS(_TracedGiDoorFlickerLight1, sampler_LinearClamp), lightUV, tag, filter)
+            : TracedGiSampleAtlas(TEXTURE2D_ARGS(_TracedGiFlickerLight1, sampler_LinearClamp), lightUV, tag, filter));
     }
 #endif
     return light;
+}
+
+// The fragment outputs the mapped color directly, after Lit's pre-exposed shading.
+float3 TracedGiDisplayLight(float2 lightUV, bool heldDoor, uint tag) {
+    float3 light = max(TracedGiTexelLight(lightUV, heldDoor, tag), 0.0);
+    if (_TracedGiLightDisplay == 0u) {
+        float3 exposed = light * _TracedGiDebugExposureScale;
+        // A shared shoulder compresses highlights while preserving their RGB ratios.
+        return exposed / (1.0 + Max3(exposed.r, exposed.g, exposed.b));
+    }
+
+    float luminance = dot(light, float3(0.2126, 0.7152, 0.0722));
+    if (luminance <= 0.0) return 0.0;
+    float stops = log2(luminance);
+    float band = floor((stops - _TracedGiLightLegendRange.x) * _TracedGiLightLegendRange.y) + 1.0;
+    return _TracedGiLightLegend[(uint)clamp(band, 0.0, _TracedGiLightLegendRange.z)].rgb;
 }
 
 // The indirect light at a pixel: the light texture at its UV, a probe reader's light, or URP's ambient probe. Also sets
 // tg_ReflectionScale: a texel receiver compares its light with the probes' at its normal, the only direction the light
 // texture holds; a probe reader, along its reflection.
 Texture2D<float4> _TracedGiRoomLighting;
-TEXTURE2D(_TracedGiRoomAtlas);
 Texture2D<float4> _TracedGiPreviousRooms;
 float3 _TracedGiDoorNormal;
-uint _TracedGiRoomCount;
 int _TracedGiDoorwayRoom;
 float4 _TracedGiDoorwayPlane;
 float _TracedGiRoomBlend, _TracedGiRoomSurfaceWeight;
@@ -197,13 +273,26 @@ uint TracedGiDoorwaySide(uint room, float3 positionWS) {
 
 
 
+bool TracedGiDoorRoom(uint room) {
+    return room == (uint)_TracedGiDoorwayRoom || room == _TracedGiRoomCount - 1u;
+}
+
+uint TracedGiSurfaceRoom(uint tag, float3 positionWS) {
+    uint id = tag & 127u;
+    return id > 0u && id <= _TracedGiRoomCount ? TracedGiDoorwaySide(id - 1u, positionWS) : 0xffffffffu;
+}
+
+bool TracedGiHeldDoorSurface(uint room) {
+    return _TracedGiDoorAtlasHeld != 0u && (room == 0xffffffffu || TracedGiDoorRoom(room));
+}
+
 half3 TracedGiRoomLight(uint room, half3 normalWS, bool blendPrevious) {
     float4 basis = float4(normalWS, 1.0);
     float3 light;
     for (uint c = 0; c < 3u; c++) {
         int3 at = int3(c, room, 0);
         float4 sh = _TracedGiRoomLighting.Load(at);
-        if (blendPrevious && _TracedGiRoomBlend < 1.0) {
+        if (blendPrevious && _TracedGiRoomBlend < 1.0 && (_TracedGiDoorAtlasHeld == 0u || TracedGiDoorRoom(room))) {
             sh = lerp(_TracedGiPreviousRooms.Load(at), sh, _TracedGiRoomBlend);
         }
         light[c] = dot(sh, basis);
@@ -222,12 +311,20 @@ half3 TracedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half
     half3 light;
     half3 compared;
     half3 direction = normalWS;
+    uint surfaceRoom = 0xffffffffu;
     if (receiver) {
+        uint tag = 0u;
+        if (_TracedGiRoomTapFilter != 0u || _TracedGiDoorAtlasHeld != 0u || _TracedGiRoomSurfaceWeight > 0.0) {
+            tag = TracedGiRoomTag(lightUV);
+        }
+        if (_TracedGiDoorAtlasHeld != 0u || _TracedGiRoomSurfaceWeight > 0.0) {
+            surfaceRoom = TracedGiSurfaceRoom(tag, positionWS);
+        }
         // Darkened where surfaces meet, finer than the texels; the reflection with it (compared), and the direct light by
         // its share.
         half occlusion = TracedGiAo(lightUV);
         tg_DirectOcclusion = lerp(1.0h, occlusion, _TracedGiAoDirect);
-        light = TracedGiTexelLight(lightUV) * occlusion;
+        light = TracedGiTexelLight(lightUV, TracedGiHeldDoorSurface(surfaceRoom), tag) * occlusion;
         compared = light;
     } else if (_TracedGiRoomCount > 0u) {
         // Forward supplies the vertex normal before normal mapping. Deferred uses the triangle plane.
@@ -253,13 +350,10 @@ half3 TracedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half
         direction = reflect(-viewDirectionWS, normalWS);
         compared = TracedGiReaderLight(reader, direction);
     }
-    if (receiver && _TracedGiRoomCount > 0u && _TracedGiRoomSurfaceWeight > 0.0) {
-        // Static receivers already know which room their texel faces. Never filter room IDs across an edge.
-        uint roomId = (uint)round(SAMPLE_TEXTURE2D_LOD(_TracedGiRoomAtlas, sampler_PointClamp, lightUV, 0).r * 255.0);
-        if (roomId > 0u && roomId <= _TracedGiRoomCount) {
-            light = lerp(light, TracedGiRoomLight(TracedGiDoorwaySide(roomId - 1u, positionWS), normalWS, false) * TracedGiAo(lightUV), _TracedGiRoomSurfaceWeight);
-            compared = light;
-        }
+    if (surfaceRoom < _TracedGiRoomCount && _TracedGiRoomSurfaceWeight > 0.0
+        && (_TracedGiDoorAtlasHeld == 0u || TracedGiDoorRoom(surfaceRoom))) {
+        light = lerp(light, TracedGiRoomLight(surfaceRoom, normalWS, false) * TracedGiAo(lightUV), _TracedGiRoomSurfaceWeight);
+        compared = light;
     }
 
     // Capped where the probes are nearly black from that direction, so the ratio cannot run away. A uniform branch: the
@@ -275,7 +369,21 @@ half3 TracedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half
 // `inputData`, filled in by then. The shadow mask is URP's own for a lightmapped surface.
 void TracedGiInitializeBakedGI(GIParams giParams, float2 normalizedScreenSpaceUV, out URP_LIGHT_ACCUM3 bakedGI,
     out half4 shadowMask) {
-    bakedGI = TracedGiIrradiance(giParams.staticLightmapUV, giParams.normalWS, giParams.positionWS, giParams.viewDirWS,
+    float2 lightUV = giParams.staticLightmapUV;
+    tg_ShowDebug = _TracedGiDebugView != 0u && lightUV.x >= 0.0;
+    if (tg_ShowDebug) {
+        if (_TracedGiDebugView == 3u) {
+            uint tag = 0u;
+            if (_TracedGiRoomTapFilter != 0u || _TracedGiDoorAtlasHeld != 0u) tag = TracedGiRoomTag(lightUV);
+            bool heldDoor = _TracedGiDoorAtlasHeld != 0u && TracedGiHeldDoorSurface(TracedGiSurfaceRoom(tag, giParams.positionWS));
+            tg_DebugColor = TracedGiDisplayLight(lightUV, heldDoor, tag);
+        } else if (_TracedGiDebugView == 5u && (TracedGiRoomTag(lightUV) & 128u) != 0u) {
+            tg_DebugColor = half3(1.0, 0.65, 0.015);
+        } else {
+            tg_DebugColor = SAMPLE_TEXTURE2D_LOD(_TracedGiDebugAtlas, sampler_PointClamp, lightUV, 0).rgb;
+        }
+    }
+    bakedGI = TracedGiIrradiance(lightUV, giParams.normalWS, giParams.positionWS, giParams.viewDirWS,
         normalizedScreenSpaceUV);
     shadowMask = SampleShadowMask(giParams.staticLightmapUV);
 }

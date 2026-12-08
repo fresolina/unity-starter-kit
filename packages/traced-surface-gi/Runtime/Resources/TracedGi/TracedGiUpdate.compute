@@ -46,6 +46,7 @@
 #pragma kernel Publish
 #pragma kernel RoomPreview
 #pragma kernel DoorBlendAtlas
+#pragma kernel RoomDisplayLevels
 
 #define TRACED_GI_MOVABLE_SLAB
 #include "Packages/com.acurati.traced-surface-gi/ShaderLibrary/TracedGiTrace.hlsl"
@@ -205,6 +206,15 @@ float4 _Multipliers[LAYERS];
 uint _DirectLayers;
 uint _TraceLayers;
 uint _ClearLayers;
+uint _DoorResetLayers;
+uint _DoorCell;
+uint _RoomPreviewDoorway;
+uint _TracedGiRoomPreviewCount;
+
+// Exterior uses the final scheduler slot, including receiver texels with no interior cell.
+bool DoorCell(uint cell) {
+    return _DoorCell < CELL_SLOTS - 1u && (cell == _DoorCell || cell == CELL_SLOTS - 1u);
+}
 uint _CutLayers;
 // How many levels, finest first, a cut layer solves again; the coarser records keep their light (see Cut).
 uint _MoveSolveLevels;
@@ -235,6 +245,7 @@ RWStructuredBuffer<float4> _ReaderSH;
 uint _ReaderCount;
 uint _Frame;
 uint _View;
+uint _DebugLayers;
 uint _Level;
 
 uint Hash(uint x) {
@@ -313,8 +324,12 @@ void Direct(uint3 id : SV_DispatchThreadID) {
     }
     uint count = _TexelSampleCount[texel];
     uint cell = _TracedGiCellCount > 0u ? _TexelCell[texel] : NO_RECORD;
+    uint directLayers = _DirectLayers;
+    if (_DoorResetLayers != 0u && DoorCell(_RecordCell[texel])) {
+        directLayers |= _DoorResetLayers & (((1u << SKY_FIRST) - 1u) & ~1u);
+    }
     for (uint layer = 1; layer < LAYERS; layer++) {
-        if ((_DirectLayers & (1u << layer)) == 0u) {
+        if ((directLayers & (1u << layer)) == 0u) {
             continue;
         }
         float sum = 0.0;
@@ -425,6 +440,8 @@ void Schedule(uint3 id : SV_DispatchThreadID) {
         needed = needed || (parentReady && wanting);
     }
     if (needed) {
+        // Small charts can start finer than the nominal coarsest level.
+        if (parent == NO_RECORD && DoorCell(cell)) InterlockedAdd(_ListCounts[LEVELS], 1u);
         InterlockedAdd(_CellNeeded[cell], 1u);
         if (eligible) {
             uint slot;
@@ -535,6 +552,25 @@ StructuredBuffer<uint> _SamplesRead;
 // frame by the Fade kernel, so a level fades in over frames rather than switching as its noise estimate jitters.
 RWStructuredBuffer<float> _Fade;
 StructuredBuffer<float> _FadeRead;
+
+// Inspector only: a bit per level that has reached half fade on at least one record in the solver cell.
+uint _RoomDisplayLayers;
+RWStructuredBuffer<uint> _RoomDisplayLevelBits;
+
+[numthreads(GROUP_SIZE, 1, 1)]
+void RoomDisplayLevels(uint3 id : SV_DispatchThreadID) {
+    uint record = id.x;
+    if (record >= _RecordCount) return;
+
+    for (uint layers = _RoomDisplayLayers; layers != 0u; layers &= layers - 1u) {
+        uint layer = (uint)firstbitlow(layers);
+        if (_FadeRead[layer * _RecordCount + record] >= 0.5) {
+            uint level = (_RecordPlace[record] >> 6) & 3u;
+            InterlockedOr(_RoomDisplayLevelBits[_RecordCell[record]], 1u << level);
+            break;
+        }
+    }
+}
 // Per texel its cell in its chart's 25 cm grid (i | j << 16); per coarse record (record - _TexelCount) nine slots, the
 // records of the cells around it at its level on its own side of anything standing on the surface ((dy + 1) * 3 + dx + 1).
 StructuredBuffer<uint> _TexelCells;
@@ -644,8 +680,15 @@ float ShownWeight(uint slot, float shownLum) {
 // Marks a level of a layer in a cell published once the schedule counted no record of it without its rays.
 [numthreads(GROUP_SIZE, 1, 1)]
 void Publish(uint3 id : SV_DispatchThreadID) {
-    if (id.x < LAYERS * LEVELS * CELL_SLOTS && _LevelPending[id.x] == 0u) {
+    if (id.x >= LAYERS * LEVELS * CELL_SLOTS) return;
+    uint pending = _LevelPending[id.x];
+    if (pending == 0u) {
         _LevelPublished[id.x] = 1u;
+    } else if (DoorCell(id.x % CELL_SLOTS)) {
+        uint levelAndLayer = id.x / CELL_SLOTS;
+        if ((_DoorResetLayers & (1u << (levelAndLayer / LEVELS))) != 0u) {
+            _LevelPublished[id.x] = 0u;
+        }
     }
 }
 
@@ -709,6 +752,27 @@ float3 Shown(uint texel, bool writeOutgoing, out float3 flicker0, out float3 fli
     } else if (_View == 2u) {
         uint h = Hash(ShownRecord(texel) + 1u);
         result = float3(h & 0xFFu, (h >> 8) & 0xFFu, (h >> 16) & 0xFFu) / 255.0 * 0.8 + 0.1;
+    } else if (_View == 4u) {
+        uint record = ShownRecord(texel);
+        uint level = (_RecordPlace[record] >> 6) & 3u;
+        uint layers = level < LEVELS - _MoveSolveLevels ? _DebugLayers & ~_LimitedLayers : _DebugLayers;
+        float progress = 1.0;
+        for (uint layer = 0; layer < LAYERS; layer++) {
+            if ((layers & (1u << layer)) != 0u) {
+                progress = min(progress, (float)_SamplesRead[layer * _RecordCount + record] / _RaysToConverge);
+            }
+        }
+        result = float3(1.0 - progress, progress, 0.0);
+    } else if (_View == 5u) {
+        result = float3(0.055, 0.055, 0.055);
+        // Any split in the chain is visible, colored by the finest split-off island.
+        uint record = texel;
+        for (uint l = 0u; l < LEVELS && record != NO_RECORD; l++, record = _RecordParent[record]) {
+            if (((_RecordPlace[record] >> 8) & 255u) == 0u) continue;
+            uint h = Hash(record + 1u);
+            result = float3(0.9, 0.1 + ((h >> 8) & 0xFFu) / 850.0, 0.35 + (h & 0xFFu) / 510.0);
+            break;
+        }
     } else {
         uint chain[LEVELS] = { texel, texel, texel, texel };
         uint2 cell = uint2(_TexelCells[texel] & 0xFFFFu, _TexelCells[texel] >> 16);
@@ -768,8 +832,10 @@ void Compose(uint3 id : SV_DispatchThreadID) {
     if ((pixel & REFINED_TEXEL) == 0u) {
         uint2 at = Pixel(pixel);
         _Light[at] = float4(shown, 1.0);
-        _FlickerLight0[at] = float4(flicker0, 1.0);
-        _FlickerLight1[at] = float4(flicker1, 1.0);
+        if (_View == 0u) {
+            _FlickerLight0[at] = float4(flicker0, 1.0);
+            _FlickerLight1[at] = float4(flicker1, 1.0);
+        }
     }
 }
 
@@ -781,6 +847,26 @@ void Refine(uint3 id : SV_DispatchThreadID) {
     }
     uint at = id.x * REFINED_STRIDE;
     uint weights = _Refined[at + 5u];
+    uint2 pixel = Pixel(_Refined[at]);
+    // Record colors are categorical. Use the dominant tap from the built pixel instead of blending IDs.
+    if (_View == 2u || _View == 5u) {
+        uint strongest = 0u;
+        float3 patch = 0.0;
+        for (uint k = 0; k < 4; k++) {
+            uint texel = _Refined[at + 1u + k];
+            uint weight = (weights >> (8u * k)) & 0xFFu;
+            if (texel != NO_RECORD && weight > strongest) {
+                strongest = weight;
+                patch = _ShownRead[texel].rgb;
+            }
+        }
+        if (_View == 5u) {
+            float checker = ((pixel.x ^ pixel.y) & 1u) != 0u ? 1.0 : 0.55;
+            patch = (patch.r > 0.5 ? patch : float3(0.025, 0.55, 0.75)) * checker;
+        }
+        _Light[pixel] = float4(patch, 1.0);
+        return;
+    }
     float3 light = 0.0, flicker0 = 0.0, flicker1 = 0.0;
     for (uint k = 0; k < 4; k++) {
         uint texel = _Refined[at + 1u + k];
@@ -791,10 +877,11 @@ void Refine(uint3 id : SV_DispatchThreadID) {
             flicker1 += _ShownRead[2u * _TexelCount + texel].rgb * w;
         }
     }
-    uint2 pixel = Pixel(_Refined[at]);
     _Light[pixel] = float4(light / 255.0, 1.0);
-    _FlickerLight0[pixel] = float4(flicker0 / 255.0, 1.0);
-    _FlickerLight1[pixel] = float4(flicker1 / 255.0, 1.0);
+    if (_View == 0u) {
+        _FlickerLight0[pixel] = float4(flicker0 / 255.0, 1.0);
+        _FlickerLight1[pixel] = float4(flicker1 / 255.0, 1.0);
+    }
 }
 
 [numthreads(GROUP_SIZE, 1, 1)]
@@ -806,14 +893,18 @@ void Pad(uint3 id : SV_DispatchThreadID) {
     float3 flicker0, flicker1;
     uint2 at = Pixel(entry.x);
     _Light[at] = float4(Shown(entry.y, false, flicker0, flicker1), 1.0);
-    _FlickerLight0[at] = float4(flicker0, 1.0);
-    _FlickerLight1[at] = float4(flicker1, 1.0);
+    if (_View == 0u) {
+        _FlickerLight0[at] = float4(flicker0, 1.0);
+        _FlickerLight1[at] = float4(flicker1, 1.0);
+    }
 }
 
 [numthreads(GROUP_SIZE, 1, 1)]
 void Clear(uint3 id : SV_DispatchThreadID) {
+    uint layers = _ClearLayers;
+    if (_DoorResetLayers != 0u && id.x < _RecordCount && DoorCell(_RecordCell[id.x])) layers |= _DoorResetLayers;
     for (uint layer = 0; layer < LAYERS; layer++) {
-        if ((_ClearLayers & (1u << layer)) == 0u) {
+        if ((layers & (1u << layer)) == 0u) {
             continue;
         }
         if (id.x < _RecordCount) {
@@ -826,7 +917,7 @@ void Clear(uint3 id : SV_DispatchThreadID) {
             _Outgoing[layer * _TexelCount + id.x] = 0.0;
             _OutgoingOther[layer * _TexelCount + id.x] = 0.0;
         }
-        if (id.x < _ProbeCount) {
+        if (id.x < _ProbeCount && (_ClearLayers & (1u << layer)) != 0u) {
             uint slot = layer * _ProbeCount + id.x;
             _ProbeSH[slot * 3] = 0.0;
             _ProbeSH[slot * 3 + 1] = 0.0;
@@ -866,9 +957,11 @@ RWTexture2D<float4> _RoomPreviewResult;
 // One SH L1 estimate from eight sites, using only live sky and the newly shadowed direct lighting.
 [numthreads(GROUP_SIZE, 1, 1)]
 void RoomPreview(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
+    uint room = group.x;
+    if (_RoomPreviewDoorway != NO_RECORD) room = group.x == 0u ? _RoomPreviewDoorway : _TracedGiRoomPreviewCount - 1u;
     float4 red = 0.0, green = 0.0, blue = 0.0;
     for (uint site = 0; site < 8; site++) {
-        float4 p = _RoomPreviewOrigins[group.x * 8 + site];
+        float4 p = _RoomPreviewOrigins[room * 8 + site];
         float2 u = frac(float2(0.7548776662, 0.5698402910) * (lane + site * GROUP_SIZE));
         float z = 1.0 - 2.0 * u.x, radius = sqrt(max(0.0, 1.0 - z * z)), phi = 6.2831853 * u.y;
         float3 direction = float3(radius * cos(phi), radius * sin(phi), z);
@@ -907,7 +1000,7 @@ void RoomPreview(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
     }
     if (lane == 0) {
         for (uint c = 0; c < 3; c++) {
-            _RoomPreviewResult[uint2(c, group.x)] = s_probe[c][0] / (8 * GROUP_SIZE);
+            _RoomPreviewResult[uint2(c, room)] = s_probe[c][0] / (8 * GROUP_SIZE);
         }
     }
 }

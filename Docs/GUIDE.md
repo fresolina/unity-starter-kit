@@ -204,7 +204,25 @@ To build room lighting, enable **Split Into Rooms** and **Build Room Shading** o
 panel renderer and volume on **Playground Performance**. Set the doorway point, outward
 direction, inside point and opening size on the volume. Rebuild geometry after changing
 the doorway plane or room geometry. Playground starts with an empty lighting cache so you
-can see the room lighting arrive before the surface lighting refines.
+can see the room lighting arrive before the surface lighting refines. Rebuild geometry
+on older room volumes to use the atlas padding and skip the runtime seam filter.
+
+Expand **Atlas** on the volume to preview the live light texture or the selected
+debug atlas. **Open Texture** opens Unity's texture Inspector for closer inspection.
+The volume's **Debug** view defaults to **Off**. **Light** shows the traced indirect light
+on static receivers without material shading. Its **Exposed** display uses a manual
+exposure in stops and compresses bright highlights. **False Color** maps luminance
+to fixed 4-stop bands relative to an atlas value of 1, with black for zero. The volume
+Inspector shows the legend. The Traced GI auto-exposure meter pauses in **Light** mode.
+**Albedo** shows the solver's input color,
+and **Records** colors the texels that share a record at the selected level. Use it to
+inspect patch boundaries and grouping. On refined charts, each atlas pixel shows the color of its strongest record tap. **Extra Patches** shows split-off record islands at any level
+in magenta, refined atlas pixels in cyan and room boundaries in yellow. **Convergence** goes from red to green as the
+least sampled live layer reaches its ray target at that level. A green record can still
+need more rays to pass the noise threshold. Expand **Rooms** to see each solver room
+and the exterior on its own row. The Inspector reports the finest record level that
+has reached half fade in that room, or indicates when the room probe or previous
+surface lighting is showing during a transition.
 
 ## HUD
 

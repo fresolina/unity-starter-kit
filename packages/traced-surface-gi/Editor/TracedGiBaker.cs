@@ -177,7 +177,7 @@ namespace Acurati.TracedGi.Editor {
                     double frameStart = slice.Elapsed.TotalMilliseconds;
                     uint moved = job.Lights.Update(out bool changed, out uint fresh);
                     var commands = new CommandBuffer { name = "Traced GI bake" };
-                    job.Runtime.Record(commands, TracedGiView.Light, 0, job.Lights.Occupied, moved, fresh, job.Lights.Data,
+                    job.Runtime.Record(commands, TracedGiView.Off, 0, job.Lights.Occupied, moved, fresh, job.Lights.Data,
                         job.Lights.Multipliers, new SHCoefficients(RenderSettings.ambientProbe), changed);
                     Graphics.ExecuteCommandBuffer(commands);
                     commands.Release();

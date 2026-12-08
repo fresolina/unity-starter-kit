@@ -388,7 +388,8 @@ namespace Acurati.TracedGi.Editor {
                 List<Record> records = MakeRecords(texels, charts, blocks);
                 token.ThrowIfCancellationRequested();
                 work.Begin("Charts under walls");
-                ScaleCharts(charts, bvh);
+                bool padRoomSeams = work.BuildRoomShading && work.Rooms != null;
+                ScaleCharts(charts, bvh, padRoomSeams);
                 work.Begin("Atlas");
                 Vector2Int atlas = PackAtlas(charts);
                 TracedGiData data = Fill(work.TexelSize, charts, blocks, receivers, records, tileCount, atlas, bvh);
@@ -396,6 +397,7 @@ namespace Acurati.TracedGi.Editor {
                 work.Begin("Refined pixels");
                 List<RefinedPixel> refined = RefinePixels(charts, bvh);
                 data.Refined = PackRefined(refined, charts);
+                data.PaddedRoomSeams = padRoomSeams;
                 work.Begin("Hierarchy for the GPU");
                 AddHierarchy(data, work.Vertices, work.Indices, work.Owners, receivers, charts);
                 token.ThrowIfCancellationRequested();
@@ -1581,7 +1583,7 @@ namespace Acurati.TracedGi.Editor {
         // sides of something standing on it (not neighbours, FindNeighbours) is refined along the axis they lie on, so the
         // shader's bilinear fetch, which blends a pixel's width either side of a boundary, blends across that thing only
         // over its hidden top: a pixel no wider than the hidden gap between the two sides (PairScale).
-        static void ScaleCharts(List<Chart> charts, TriangleBvh bvh) {
+        static void ScaleCharts(List<Chart> charts, TriangleBvh bvh, bool padRoomSeams) {
             Parallel.For(0, charts.Count, Parallelism, c => {
                 Chart chart = charts[c];
                 int scaleX = 1, scaleY = 1;
@@ -1601,7 +1603,7 @@ namespace Acurati.TracedGi.Editor {
                         if (b == null || !b.Valid) {
                             continue;
                         }
-                        int scale = PairScale(chart, a, b, bvh);
+                        int scale = PairScale(chart, a, b, bvh, padRoomSeams);
                         if (dx != 0) {
                             scaleX = Mathf.Max(scaleX, scale);
                         }
@@ -1618,19 +1620,23 @@ namespace Acurati.TracedGi.Editor {
         // The scale two texels on different sides need: the hidden gap between them is the share of the points on the
         // line between their centres, a subsample apart, that no triangle covers or that lie buried; the coarsest scale
         // whose pixel fits in it, the finest when there is none (a wall thinner than a subsample).
-        static int PairScale(Chart chart, Texel a, Texel b, TriangleBvh bvh) {
+        static int PairScale(Chart chart, Texel a, Texel b, TriangleBvh bvh, bool padRoomSeams) {
             const int steps = Supersampling * 2;
             var from = new Vector2(a.I + 0.5f, a.J + 0.5f);
             var to = new Vector2(b.I + 0.5f, b.J + 0.5f);
-            int hidden = 0;
+            int hidden = 0, run = 0, longestRun = 0;
             for (int k = 0; k < steps; k++) {
                 Vector2 g = Vector2.Lerp(from, to, (k + 0.5f) / steps);
                 if (!GridPoint(chart, g, out Vector3 p, out Vector3 n, out _) || IsBuried(p, n, bvh, (uint)(k * 7919 + a.I * 31 + a.J))) {
                     hidden++;
+                    longestRun = Mathf.Max(longestRun, ++run);
+                } else {
+                    run = 0;
                 }
             }
-            // The gap in texels, along the axis the pair lies on.
-            float gap = hidden / (float)steps;
+            // Padding extends either side into the wall. Two pixel widths let the ownership
+            // boundary land on the pixel grid with a full interpolation footprint under the wall.
+            float gap = padRoomSeams ? longestRun / (2f * steps) : hidden / (float)steps;
             foreach (int scale in s_scales) {
                 if (1f / scale <= gap) {
                     return scale;

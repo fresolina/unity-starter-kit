@@ -117,3 +117,31 @@ The speckles along the roof joint change with the sun's shadow filter. In one pa
 seam pixels were more than eight display levels brighter on High than on Low, with a peak difference
 of about 74 on the 0–255 scale. Playground now overrides just the sun to Low. Its roof and walls overlap
 by 2 cm at the joint. There was no patch split change in this comparison.
+
+### 2026-12-08 01:05 CET, localized cellar-door invalidation
+
+Playground Desktop Play Mode on AMD Radeon / D3D12, no lighting bake, fixed sun and
+100 averaged rays per texel. Opening and closing each recomputed direct light over 143,052
+sample points per light for the cellar and exterior, versus 166,664 for the full volume
+(14.2% fewer candidates). The GPU sample histories dropped only in the two connected cells.
+The room preview dispatched two probes instead of four. Four interleaved full and scoped
+invalidation passes returned zero for the Clear, Direct and Room Preview GPU timers, so
+these counts do not establish a GPU time delta.
+
+### 2026-12-08, cellar ceiling room-filter boundary
+
+Playground Desktop Scene view, fixed camera and the same solved atlas. Clearing only the
+boundary flags restored the bright strip. Enabling them reduced display luminance at
+pixel (315, 247) from 119.8 to 32.8 on a 0–255 scale. The adjacent ceiling at (340, 247)
+stayed at 38.0. The flags covered 7,322 of 2,007,040 atlas pixels (0.36%). The runtime
+reuses the room atlas and still uses hardware bilinear filtering away from flagged
+pixels. The test measured lighting and atlas coverage without measuring GPU frame time.
+
+### 2026-12-08, baked room seam padding
+
+Playground Desktop Scene view at the cellar ceiling. On the rebuilt atlas, toggling
+the legacy per-pixel seam filter on produced identical pixels in an 80,256-pixel
+crop of the reported seam. With the filter off, steady-state surfaces made no
+room-ID lookup. The atlas grew from 2048 × 980 to 2048 × 988 and the geometry asset
+from 32,317,429 to 33,907,189 bytes. All four surface record counts stayed the same.
+This comparison verifies the visual result and atlas size. GPU time was not measured.

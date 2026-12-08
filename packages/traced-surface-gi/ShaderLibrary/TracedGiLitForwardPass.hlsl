@@ -21,6 +21,9 @@ void TracedGiLitPassFragment(
         , outRenderingLayers
 #endif
     );
+#if defined(_TRACED_SURFACE_GI)
+    if (tg_ShowDebug) outColor.rgb = tg_DebugColor;
+#endif
 }
 
 #endif
