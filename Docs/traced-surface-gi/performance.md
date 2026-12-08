@@ -310,3 +310,21 @@ waited for, back faces and both sides interleaved 15 times, run twice.
 
 No difference beyond the noise (about 0.4 ms between runs). Not measured per stage, on a headset, or in a scene with
 many more triangles than Playground's.
+
+### 2026-12-09, the sun's shadow pass alone
+
+URP's `Draw Main Light Shadowmap` GPU time, back faces only (without the vertex shader's placement, as before the
+backstop) against both sides, switched every 24 frames in Editor Play Mode on the dev PC (AMD Radeon integrated),
+medians of 250 to 1,500 frames a side. Sponza has no volume: its materials were given Traced Surface GI/Lit and the
+shadow state was set by hand (265,000 triangles). 2048 map, 4 cascades.
+
+| Scene, view, quality | Back faces only | Both sides |
+|---|---|---|
+| Playground, player's start, Desktop | 0.30 ms | 0.32 ms |
+| Playground, over the level, Desktop | 0.18 ms | 0.19 ms |
+| Playground, over the level, Mobile (3 runs) | 0.12-0.13 ms | 0.14-0.17 ms |
+| Sponza, start, Desktop (2 runs) | 2.83-3.17 ms | 2.91-3.18 ms |
+| Sponza, start, Mobile | 2.27 ms | 2.27 ms |
+
+At most 0.08 ms more, and nothing measurable in Sponza, whose pass is the larger one. Not measured on a headset, whose
+tiled GPU may weigh vertices and fill differently.
