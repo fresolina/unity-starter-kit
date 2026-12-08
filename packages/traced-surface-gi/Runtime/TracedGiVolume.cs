@@ -407,6 +407,8 @@ namespace Acurati.TracedGi {
         readonly Dictionary<MeshRenderer, (Vector3 position, int room)> _roomReaders = new();
         readonly List<MeshRenderer> _roomReadersToRemove = new();
         bool _doorResetPending;
+        // Whether the held picture is a traced one: then it stays up until the new light is ready, without the room estimate.
+        bool _doorHasPicture;
         double _doorFadeStart = -1;
         float _doorFadeProgress;
         double _roomPreviewStart = -1;
@@ -766,6 +768,8 @@ namespace Acurati.TracedGi {
             bool multipliersChanged = (_lights.ChangedMultipliers & ~flickering) != 0u;
             _commands.Clear();
             if (doorwayChanged) {
+                // Before the first traced picture has faded in there is nothing older to show than the room estimate.
+                if (!_runtime.RoomAtlasHeld) _doorHasPicture = _doorFadeProgress >= 1f;
                 _runtime.HoldRoomLighting(_commands);
                 _doorResetPending = false;
                 _roomPreviewStart = Time.realtimeSinceStartupAsDouble;
@@ -860,8 +864,10 @@ namespace Acurati.TracedGi {
             Shader.SetGlobalTexture("_TracedGiRoomAtlas", _runtime.RoomAtlas);
             Shader.SetGlobalTexture("_TracedGiPreviousRooms",
                 _runtime.RoomAtlasHeld ? _runtime.PreviousRoomLighting : _runtime.RoomLighting);
-            Shader.SetGlobalFloat("_TracedGiRoomBlend", sunHeld ? progress : preview);
-            Shader.SetGlobalFloat("_TracedGiRoomSurfaceWeight", sunHeld ? 0f : preview * (1f - progress));
+            // A held traced picture, surfaces and moving objects alike, crossfades straight to the new light.
+            bool keepOld = sunHeld || (_runtime.RoomAtlasHeld && _doorHasPicture);
+            Shader.SetGlobalFloat("_TracedGiRoomBlend", keepOld ? progress : preview);
+            Shader.SetGlobalFloat("_TracedGiRoomSurfaceWeight", keepOld ? 0f : preview * (1f - progress));
         }
 
         // Each flicker slot's multiplier as its light has it now, for the slots the light textures hold (zero for an empty
