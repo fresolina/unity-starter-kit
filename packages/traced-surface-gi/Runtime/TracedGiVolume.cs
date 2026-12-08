@@ -428,7 +428,7 @@ namespace Acurati.TracedGi {
         readonly MeshRenderer[] _doorPanels = new MeshRenderer[MaxDoorways];
         readonly Vector4[] _slabMin = new Vector4[MaxDoorways], _slabMax = new Vector4[MaxDoorways];
         readonly Vector4[] _doorwayRooms = new Vector4[MaxDoorways], _doorwayPlanes = new Vector4[MaxDoorways],
-            _doorNormals = new Vector4[MaxDoorways];
+            _doorMiddles = new Vector4[MaxDoorways];
         readonly Dictionary<MeshRenderer, (Vector3 position, int room)> _roomReaders = new();
         readonly List<MeshRenderer> _roomReadersToRemove = new();
         // The doorways whose occluder changed since the last update, a bit each.
@@ -441,7 +441,10 @@ namespace Acurati.TracedGi {
 
         /// <summary>Sets an authored doorway's opaque, axis-aligned closed panel, or clears it when open.</summary>
         /// <param name="closedSlab">The closed panel's bounds, which block the traced light, or null when open.</param>
-        /// <param name="panel">The door's renderer, lit on each face by the room it faces.</param>
+        /// <param name="panel">
+        /// The door's renderer. It and the renderers under it (a lock plate, a handle) are lit on each side of the door's
+        /// middle by the room on that side.
+        /// </param>
         /// <param name="doorway">Which of the volume's doorways, as listed.</param>
         public void SetDoorwayOccluder(Bounds? closedSlab, MeshRenderer panel, int doorway = 0) {
             if (!_buildRoomShading || _runtime == null || doorway < 0 || doorway >= _runtime.DoorwayCount) return;
@@ -893,12 +896,15 @@ namespace Acurati.TracedGi {
                 TracedGiRuntime.Doorway doorway = _runtime.Doorways[i];
                 _doorwayRooms[i] = new Vector4(doorway.Room, doorway.Other);
                 _doorwayPlanes[i] = doorway.Plane;
-                if (_doorPanels[i] != null) _doorNormals[i] = _doorPanels[i].transform.forward;
+                if (_doorPanels[i] != null) {
+                    Vector3 forward = _doorPanels[i].transform.forward;
+                    _doorMiddles[i] = new Vector4(forward.x, forward.y, forward.z, -Vector3.Dot(forward, _doorPanels[i].bounds.center));
+                }
             }
             Shader.SetGlobalInteger("_TracedGiDoorwayCount", _runtime.DoorwayCount);
             Shader.SetGlobalVectorArray("_TracedGiDoorwayRooms", _doorwayRooms);
             Shader.SetGlobalVectorArray("_TracedGiDoorwayPlanes", _doorwayPlanes);
-            Shader.SetGlobalVectorArray("_TracedGiDoorNormals", _doorNormals);
+            Shader.SetGlobalVectorArray("_TracedGiDoorMiddles", _doorMiddles);
             Shader.SetGlobalInteger("_TracedGiDoorRoomMask", (int)_runtime.HeldRoomMask);
             Shader.SetGlobalTexture("_TracedGiRoomLighting", _runtime.RoomLighting);
             Shader.SetGlobalTexture("_TracedGiRoomAtlas", _runtime.RoomAtlas);
@@ -988,8 +994,8 @@ namespace Acurati.TracedGi {
             int doorways = Mathf.Min(_runtime.DoorwayCount, _roomDoorways.Length);
             foreach (MeshRenderer renderer in _readers) {
                 if (renderer == null) continue;
-                int panel = Array.IndexOf(_doorPanels, renderer);
-                if (panel >= 0 && panel < _runtime.DoorwayCount) {
+                int panel = DoorPanelOf(renderer.transform);
+                if (panel >= 0) {
                     renderer.SetShaderUserValue(doorValue + (uint)panel);
                     continue;
                 }
@@ -1013,6 +1019,16 @@ namespace Acurati.TracedGi {
                 _roomReaders[renderer] = (position, room);
                 renderer.SetShaderUserValue(roomValue + (uint)room);
             }
+        }
+
+        // The doorway whose door panel the transform is, or is mounted on, or -1.
+        int DoorPanelOf(Transform part) {
+            for (int i = 0; i < _runtime.DoorwayCount && i < _doorPanels.Length; i++) {
+                if (_doorPanels[i] != null && part.IsChildOf(_doorPanels[i].transform)) {
+                    return i;
+                }
+            }
+            return -1;
         }
 
         bool InRoomDoorway(Vector3 position, Vector4 plane, in TracedGiDoorway doorway) {

@@ -260,11 +260,11 @@ float3 TracedGiDisplayLight(float2 lightUV, bool heldDoor, uint tag) {
 Texture2D<float4> _TracedGiRoomLighting;
 Texture2D<float4> _TracedGiPreviousRooms;
 // The doorways, up to TracedGiVolume.MaxDoorways: x the room behind each, y the room beyond (the exterior's, the last
-// one, when it leads outside); its plane, facing beyond; and its door's forward.
+// one, when it leads outside); its plane, facing beyond; and the plane through its door's middle, along the door's forward.
 uint _TracedGiDoorwayCount;
 float4 _TracedGiDoorwayRooms[4];
 float4 _TracedGiDoorwayPlanes[4];
-float4 _TracedGiDoorNormals[4];
+float4 _TracedGiDoorMiddles[4];
 // The rooms held through a door change, a bit per room.
 uint _TracedGiDoorRoomMask;
 float _TracedGiRoomBlend, _TracedGiRoomSurfaceWeight;
@@ -335,19 +335,12 @@ half3 TracedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half
         light = TracedGiTexelLight(lightUV, TracedGiHeldDoorSurface(surfaceRoom), tag) * occlusion;
         compared = light;
     } else if (_TracedGiRoomCount > 0u) {
-        // Forward supplies the vertex normal before normal mapping. Deferred uses the triangle plane.
-        float3 faceNormal = tg_GeometricNormalWS;
-        if (dot(faceNormal, faceNormal) < 1e-6) {
-            float3 face = cross(ddx(positionWS), ddy(positionWS));
-            float lengthSq = dot(face, face);
-            faceNormal = lengthSq > 1e-16 ? face * rsqrt(lengthSq) : viewDirectionWS;
-            if (dot(faceNormal, viewDirectionWS) < 0.0) faceNormal = -faceNormal;
-        }
         uint value = unity_RendererUserValue;
         uint room = _TracedGiRoomCount - 1u;
         if (value >= 291u && value - 291u < _TracedGiDoorwayCount) {
             uint door = value - 291u;
-            room = (uint)(dot(faceNormal, _TracedGiDoorNormals[door].xyz) < 0.0
+            // By the side of the door's middle the point is on: edges and mounted parts face neither room.
+            room = (uint)(dot(_TracedGiDoorMiddles[door], float4(positionWS, 1.0)) < 0.0
                 ? _TracedGiDoorwayRooms[door].x : _TracedGiDoorwayRooms[door].y);
         } else if (value >= 258u && value - 258u < _TracedGiRoomCount) {
             room = value - 258u;

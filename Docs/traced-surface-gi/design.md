@@ -372,6 +372,12 @@ record islands and refined pixels.
 - **Result.** Rooms' ceiling either side of the middle wall, a centimetre from it, contact occlusion off: the east
   room's 0.0034 against 0.0034 ten centimetres out (0.026 before), the west room's 0.137 against 0.137 (0.095 before).
 
+- **Rays read by pixel too.** A ray that hits a surface reads one texel's record. In a refined chart that is the texel
+  the hit pixel belongs to, from a table the build writes (`TracedGiData.HitTexels`), not the texel of the hit's grid cell,
+  which may hold the other side's light. Reported in Playground's closed cellar, with the door and note white in a black
+  room: one of the 512 room rays hit the ceiling 3 cm inside the back wall and read the eave outdoors, and the room read
+  1.8 instead of 0. Data built before the table is read as before.
+
 Not covered: a wall more than a texel thick leaves a buried texel between the two sides, whose padding pixel copies
 whichever side is nearer; a gap of a texel or more already keeps the blend nearly hidden.
 
@@ -1183,7 +1189,7 @@ the whole volume. Static receivers use one baked room ID per atlas texel, includ
 The fine voxel analysis stays in the Editor; Build Room Shading emits compact surface IDs and optional doorway
 metadata. Moving renderers carry one room ID in their renderer user value. The CPU resolves it from the existing
 coarse cell map and tracks crossings of the open doorway using the previous and current renderer centre.
-A doorway panel selects its two room results by geometric face normal. The volume authors up to four doorways, each a
+A doorway panel, and every renderer under it, takes one of its two rooms by the side of the panel's middle plane the shaded point is on (not by face normal: an edge face, or a lock plate's side, faces neither room and read outdoors into a dark cellar). The volume authors up to four doorways, each a
 plane and an inside point in local coordinates. For each, the builder resolves the room at the inside point and the one beyond the plane (the
 first free space out from it, within 2 m; the exterior if that is what it finds), and keeps an exact threshold at the
 plane between them. So each of a doorway's two rooms must lie on its own side of its plane. A door change restarts the rooms of

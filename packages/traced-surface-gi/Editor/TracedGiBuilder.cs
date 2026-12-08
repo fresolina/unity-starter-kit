@@ -402,6 +402,7 @@ namespace Acurati.TracedGi.Editor {
                 work.Begin("Refined pixels");
                 List<RefinedPixel> refined = RefinePixels(charts, bvh, shut);
                 data.Refined = PackRefined(refined, charts);
+                AddHitTexels(data, refined, charts);
                 data.PaddedRoomSeams = padRoomSeams;
                 work.Begin("Hierarchy for the GPU");
                 AddHierarchy(data, work.Vertices, work.Indices, work.Owners, receivers, charts);
@@ -1972,6 +1973,29 @@ namespace Acurati.TracedGi.Editor {
                 packed[at + 5] = (uint)bytes[0] | ((uint)bytes[1] << 8) | ((uint)bytes[2] << 16) | ((uint)bytes[3] << 24);
             }
             return packed;
+        }
+
+        // Per pixel of a refined chart's rect, the texel it belongs to, for the rays that hit there (TracedGiData.HitTexels).
+        static void AddHitTexels(TracedGiData data, List<RefinedPixel> pixels, List<Chart> charts) {
+            var starts = new int[charts.Count];
+            int count = 0;
+            for (int c = 0; c < charts.Count; c++) {
+                starts[c] = charts[c].Refined ? count : TracedGiData.NoRecord;
+                count += charts[c].Refined ? charts[c].PixelWidth * charts[c].PixelHeight : 0;
+            }
+            if (count == 0) {
+                return;
+            }
+            var texels = new int[count];
+            Array.Fill(texels, TracedGiData.NoRecord);
+            foreach (RefinedPixel pixel in pixels) {
+                Chart chart = charts[pixel.Chart];
+                if (pixel.X >= 0 && pixel.Y >= 0 && pixel.X < chart.PixelWidth && pixel.Y < chart.PixelHeight) {
+                    texels[starts[pixel.Chart] + pixel.Y * chart.PixelWidth + pixel.X] = pixel.Owner.Records[0];
+                }
+            }
+            data.HitStarts = starts;
+            data.HitTexels = texels;
         }
 
         // The probes, for renderers that read light from them (small and moving objects): a grid ProbeSpacing apart,

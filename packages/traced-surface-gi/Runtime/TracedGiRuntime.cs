@@ -101,6 +101,8 @@ namespace Acurati.TracedGi {
         /// <summary>The volume's cells, a room each, or 0 when it is not split into rooms.</summary>
         public int CellCount { get; }
         readonly GraphicsBuffer _direct, _incoming, _samples, _padding, _hitCache;
+        // Which texel a ray that hits a refined chart reads (TracedGiData.HitTexels).
+        readonly GraphicsBuffer _chartHits, _hitTexels;
         // The pixels of refined charts and their texels (TracedGiData.Refined), and per texel the value compose made, which
         // the refine pass blends into them (Docs/traced-surface-gi/design.md, Charts that run under a wall).
         readonly GraphicsBuffer _refined, _shown;
@@ -668,6 +670,11 @@ namespace Acurati.TracedGi {
             _sunDisplayLayers = 0u;
         }
 
+        void BindHitTexels(CommandBuffer commands, int kernel) {
+            commands.SetComputeBufferParam(_compute, kernel, "_ChartHits", _chartHits);
+            commands.SetComputeBufferParam(_compute, kernel, "_HitTexels", _hitTexels);
+        }
+
         void RecordRoomPreview(CommandBuffer commands, GraphicsBuffer outgoing) {
             int kernel = _compute.FindKernel("RoomPreview");
             BindTrace(commands, _compute, kernel);
@@ -676,6 +683,7 @@ namespace Acurati.TracedGi {
             commands.SetComputeBufferParam(_compute, kernel, Ids.Charts, _charts);
             commands.SetComputeBufferParam(_compute, kernel, Ids.Blocks, _blocks);
             commands.SetComputeBufferParam(_compute, kernel, Ids.TileTexels, _tileTexels);
+            BindHitTexels(commands, kernel);
             commands.SetComputeBufferParam(_compute, kernel, Ids.OutgoingRead, outgoing);
             commands.SetComputeTextureParam(_compute, kernel, "_RoomPreviewResult", RoomLighting);
             commands.SetComputeVectorArrayParam(_compute, "_RoomPreviewOrigins", _roomOrigins);
@@ -806,6 +814,15 @@ namespace Acurati.TracedGi {
             _charts = Buffer(16, Array.ConvertAll(data.Charts, c => new Vector4Int(c.FirstBlock, c.BlocksX, c.Width, c.Height)));
             _blocks = Buffer(4, data.Blocks);
             _tileTexels = Buffer(4, data.TileTexels);
+            // Per chart: x where its pixels start in the hit texels (NoRecord for none), y and z its pixels per texel.
+            var chartHits = new Vector4Int[Mathf.Max(1, data.Charts.Length)];
+            for (int c = 0; c < chartHits.Length; c++) {
+                bool has = c < data.HitStarts.Length && data.HitStarts[c] >= 0;
+                chartHits[c] = has ? new Vector4Int(data.HitStarts[c], data.Charts[c].ScaleX, data.Charts[c].ScaleY, 0)
+                    : new Vector4Int(TracedGiData.NoRecord, 1, 1, 0);
+            }
+            _chartHits = Buffer(16, chartHits);
+            _hitTexels = Buffer(4, data.HitTexels.Length > 0 ? data.HitTexels : new[] { TracedGiData.NoRecord });
             _bvhNodes = Buffer(16, data.BvhNodes, data.BvhNodes.Length / 4);
             _bvhTriangles = Buffer(16, data.BvhTriangles);
             _cellNodes = Buffer(8, CellCount > 0 ? data.CellNodes : new uint[2], Mathf.Max(1, CellCount));
@@ -1479,6 +1496,7 @@ namespace Acurati.TracedGi {
                 commands.SetComputeBufferParam(_compute, _traceKernel, Ids.Charts, _charts);
                 commands.SetComputeBufferParam(_compute, _traceKernel, Ids.Blocks, _blocks);
                 commands.SetComputeBufferParam(_compute, _traceKernel, Ids.TileTexels, _tileTexels);
+                BindHitTexels(commands, _traceKernel);
                 commands.SetComputeBufferParam(_compute, _traceKernel, Ids.OutgoingRead, outgoingRead);
                 commands.SetComputeBufferParam(_compute, _traceKernel, Ids.HitCache, _hitCache);
                 commands.SetComputeBufferParam(_compute, _traceKernel, Ids.Incoming, _incoming);
@@ -1498,6 +1516,7 @@ namespace Acurati.TracedGi {
                 commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.Charts, _charts);
                 commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.Blocks, _blocks);
                 commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.TileTexels, _tileTexels);
+                BindHitTexels(commands, _probeTraceKernel);
                 commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.OutgoingRead, outgoingRead);
                 commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.ProbeSH, _probeSH);
                 commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.ProbeSamples, _probeSamples);

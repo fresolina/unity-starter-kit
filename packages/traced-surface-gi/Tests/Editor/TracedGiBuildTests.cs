@@ -368,6 +368,45 @@ namespace Acurati.TracedGi.Tests {
         // A sphere is several charts on a curved surface, on no common plane: each runs on into the next all the same. At 50 cm
         // records its charts have the same resolution on both sides of every seam, so no step is left. (Where an unwrap splits
         // a face in two, as here, an odd number of records across the face does not divide evenly, and a small step stays.)
+        // A floor running on under a wall off the texel grid: the texel the wall stands on holds one side's light, and a ray
+        // hitting either side reads a texel of that side (TracedGiData.HitTexels).
+        [Test]
+        public void RaysReadATexelOnTheSideTheyHit() {
+            const float wallX = 0.32f, thickness = 0.1f;
+            Box("Floor", new Vector3(0f, -0.05f, 0f), new Vector3(6f, 0.1f, 4f));
+            Box("Wall", new Vector3(wallX + thickness * 0.5f, 1f, 0f), new Vector3(thickness, 2f, 4f));
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(10f, 10f, 10f))).Data;
+
+            int checkedTexels = 0;
+            for (int c = 0; c < data.Charts.Length; c++) {
+                TracedGiData.Chart chart = data.Charts[c];
+                if (data.HitStarts[c] < 0) {
+                    continue;
+                }
+                for (int p = 0; p < chart.Width * chart.ScaleX * chart.Height * chart.ScaleY; p++) {
+                    int texel = data.HitTexels[data.HitStarts[c] + p];
+                    // The floor's top is the chart of upward texels at y 0: a pixel of it clear of the wall, on one side, is owned there.
+                    if (texel < 0 || data.SampleNormals[texel * 4].y < 0.9f || Mathf.Abs(data.SamplePositions[texel * 4].y) > 0.01f) {
+                        continue;
+                    }
+                    int x = p % (chart.Width * chart.ScaleX);
+                    // The floor's pixels along x, in the world: the chart spans the floor's 6 m, in either direction.
+                    float along = (x + 0.5f) / (chart.Width * chart.ScaleX) * 6f - 3f;
+                    float first = data.SamplePositions[data.HitTexels[data.HitStarts[c] + p - x] * 4].x;
+                    float world = first < 0f ? along : -along;
+                    if (world > wallX - 0.07f && world < wallX + thickness + 0.07f) {
+                        continue;
+                    }
+                    for (int s = 0; s < data.TexelSampleCount[texel]; s++) {
+                        Assert.That(data.SamplePositions[texel * 4 + s].x < wallX + thickness * 0.5f, Is.EqualTo(world < wallX),
+                            $"pixel {p} at x {world} reads texel {texel} at {data.SamplePositions[texel * 4 + s]}");
+                    }
+                    checkedTexels++;
+                }
+            }
+            Assert.That(checkedTexels, Is.GreaterThan(100));
+        }
+
         [Test]
         public void PaddingRunsOnAcrossTheSeamsOfASmoothSurface() {
             GameObject sphere = Box("Ball", Vector3.zero, Vector3.one * 0.7f, shape: PrimitiveType.Sphere);
@@ -697,6 +736,8 @@ namespace Acurati.TracedGi.Tests {
             Assert.That(read.ReceiverUv[0], Is.EqualTo(data.ReceiverUv[0]));
             Assert.That(read.Padding, Is.EqualTo(data.Padding));
             Assert.That(read.Refined, Is.EqualTo(data.Refined));
+            Assert.That(read.HitStarts, Is.EqualTo(data.HitStarts));
+            Assert.That(read.HitTexels, Is.EqualTo(data.HitTexels));
             Assert.That(read.AoTexels, Is.EqualTo(data.AoTexels));
             Assert.That(read.AoBlocks, Is.EqualTo(data.AoBlocks));
             Assert.That(read.AoPixels, Is.EqualTo(data.AoPixels));

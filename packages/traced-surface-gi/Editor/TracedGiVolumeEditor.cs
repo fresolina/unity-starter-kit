@@ -392,7 +392,7 @@ namespace Acurati.TracedGi.Editor {
                 uvs += uv.LongLength * 8;
             }
             long ao = data.AoTexels.LongLength * 4 + data.AoBlocks.LongLength + data.AoPixels.LongLength * 4 + data.AoPixelBlocks.LongLength;
-            long other = data.Padding.LongLength * 4 + data.Refined.LongLength * 4 + data.ProbeGrid.LongLength * 4
+            long other = data.Padding.LongLength * 4 + data.Refined.LongLength * 4 + data.HitTexels.LongLength * 4 + data.ProbeGrid.LongLength * 4
                 + data.ProbePositions.LongLength * 12 + data.Blocks.LongLength * 4;
             _statsData = data;
             _stats = new List<(string, string)> {

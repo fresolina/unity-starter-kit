@@ -153,6 +153,10 @@ StructuredBuffer<float2> _TriangleGrid;
 StructuredBuffer<uint4> _Charts;
 StructuredBuffer<uint> _Blocks;
 StructuredBuffer<uint> _TileTexels;
+// For charts with refined pixels (TracedGiData.HitTexels). Per chart: where its pixels start in _HitTexels, or
+// NO_RECORD, and its pixels per texel; per pixel, the texel it shows.
+StructuredBuffer<uint4> _ChartHits;
+StructuredBuffer<uint> _HitTexels;
 
 // Per layer and texel (layer * _TexelCount + texel): direct light at unit strength.
 RWStructuredBuffer<float> _Direct;
@@ -372,6 +376,14 @@ uint HitTexel(TracedGiHit hit) {
         uint block = _Blocks[c.x + (cell.y >> 3) * c.y + (cell.x >> 3)];
         uint x = (block & 7u) + (cell.x & 7u), y = ((block >> 3) & 7u) + (cell.y & 7u);
         texel = _TileTexels[(block >> 6) * 64u + y * 8u + x];
+        // A texel straddling a wall holds one side's light: the refined pixel at the hit names the texel on the hit's side.
+        uint4 r = _ChartHits[chart];
+        if (r.x != NO_RECORD) {
+            uint2 size = c.zw * r.yz;
+            uint2 p = uint2(clamp(int2(floor(g * float2(r.yz))), int2(0, 0), int2(size) - 1));
+            uint owner = _HitTexels[r.x + p.y * size.x + p.x];
+            texel = owner != NO_RECORD ? owner : texel;
+        }
     }
     return texel;
 }

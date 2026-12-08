@@ -148,6 +148,17 @@ namespace Acurati.TracedGi {
         public const int RefinedStride = 6;
 
         /// <summary>
+        /// The texel a ray reads where it hits a refined chart (Docs/traced-surface-gi/design.md, Charts that run under a
+        /// wall). A texel that straddles a wall holds one side's light, and a ray from the other side must not read it.
+        /// HitStarts: per chart, where its pixels start in HitTexels, or <see cref="NoRecord"/> for a chart that is not
+        /// refined. HitTexels: per pixel of a refined chart's rect, row by row, the texel the pixel belongs to, or
+        /// <see cref="NoRecord"/>. Empty in older data.
+        /// </summary>
+        public int[] HitStarts = Array.Empty<int>();
+        public int[] HitTexels = Array.Empty<int>();
+        const uint HitTexelsExtension = 0x54544948; // HITT
+
+        /// <summary>
         /// Contact occlusion (Docs/traced-surface-gi/design.md, Contact occlusion): AoSide x AoSide values per 25 cm texel, finer than the
         /// texels, of how open each point is to its surroundings within a texel's size. Stored only for the texels where
         /// some value is under <see cref="AoOpen"/>: their indices, and per texel AoSide * AoSide bytes, row by row (x along
@@ -406,6 +417,11 @@ namespace Acurati.TracedGi {
                     }
                 }
                 if (PaddedRoomSeams) writer.Write(RoomPaddingExtension);
+                if (HitTexels.Length > 0) {
+                    writer.Write(HitTexelsExtension);
+                    Write(writer, HitStarts);
+                    Write(writer, HitTexels);
+                }
             }
             return stream.ToArray();
         }
@@ -557,6 +573,12 @@ namespace Acurati.TracedGi {
                         }
                     } else if (extension == RoomPaddingExtension) {
                         data.PaddedRoomSeams = true;
+                    } else if (extension == HitTexelsExtension) {
+                        data.HitStarts = ReadInts(reader);
+                        data.HitTexels = ReadInts(reader);
+                        if (data.HitStarts.Length != data.Charts.Length) {
+                            throw new InvalidDataException("Invalid Traced GI hit texels. Build geometry again.");
+                        }
                     } else {
                         throw new InvalidDataException("Unknown Traced GI data extension.");
                     }
