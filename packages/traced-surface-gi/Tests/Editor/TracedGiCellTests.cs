@@ -1,6 +1,7 @@
 using System.Linq;
 using Acurati.TracedGi.Editor;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -79,6 +80,34 @@ namespace Acurati.TracedGi.Tests {
             Assert.That(westProbes, Is.Not.Empty, "probes in the west room");
             string wrong = string.Join(", ", westProbes.Where(p => data.ProbeCell[p] != westCell).Select(p => $"{data.ProbePositions[p]} in {data.ProbeCell[p]}"));
             Assert.That(wrong, Is.Empty, "probes in the west room are in its cell");
+        }
+
+        // A 3 m x 2.5 m x 3 m room around x; its ceiling in two halves, a slit between them.
+        void ClosedRoom(float x, float slit) {
+            Box("Floor", new Vector3(x, -0.1f, 0f), new Vector3(3.4f, 0.2f, 3.4f));
+            float half = (3.4f - slit) * 0.5f;
+            Box("Ceiling west", new Vector3(x - (slit + half) * 0.5f, 2.6f, 0f), new Vector3(half, 0.2f, 3.4f));
+            Box("Ceiling east", new Vector3(x + (slit + half) * 0.5f, 2.6f, 0f), new Vector3(half, 0.2f, 3.4f));
+            foreach (float side in new[] { -1.6f, 1.6f }) {
+                Box("Wall x", new Vector3(x + side, 1.25f, 0f), new Vector3(0.2f, 2.5f, 3.4f));
+                Box("Wall z", new Vector3(x, 1.25f, side), new Vector3(3f, 2.5f, 0.2f));
+            }
+        }
+
+        [Test]
+        public void ARoomNoRayLeavesIsSealed() {
+            ClosedRoom(-2.5f, 0f);
+            ClosedRoom(2.5f, 0.1f);
+            TracedGiVolume volume = Volume(new Vector3(11f, 6f, 5f));
+            var settings = new SerializedObject(volume);
+            settings.FindProperty("_splitIntoRooms").boolValue = true;
+            settings.FindProperty("_buildRoomShading").boolValue = true;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            TracedGiData data = TracedGiBuilder.Compute(volume).Data;
+            Assert.That(data.CellNames.Length, Is.EqualTo(2), "the two rooms: " + string.Join(", ", data.CellNames));
+            int closed = data.CellAt(new Vector3(-2.5f, 1.2f, 0f)), slit = data.CellAt(new Vector3(2.5f, 1.2f, 0f));
+            Assert.That(data.SealedCells, Is.EqualTo(1u << closed), $"the closed room only, not cell {slit} under the slit");
+            Assert.That(TracedGiData.FromBytes(data.ToBytes()).SealedCells, Is.EqualTo(data.SealedCells));
         }
 
         // A cavity: a 2 m x 1.5 m x 2 m box whose floor and ceiling are slabs facing into it and whose walls are single-sided

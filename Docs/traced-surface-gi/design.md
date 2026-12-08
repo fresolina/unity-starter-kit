@@ -1731,6 +1731,26 @@ be; the base line that is left in such a view is that, not a leak. Checked: all 
 (`SimpleGiLit.shader`, `RadiosityLit.shader`) keep URP's own caster pass (front faces, URP's bias), which this leak does not come from: only this package draws back faces, so
 neither is changed.
 
+### No sun in a sealed room (2026-12-08)
+
+Specks of sun showed in the corners of Playground's closed cellar. With 4x MSAA a corner pixel is shaded a few millimetres inside the neighbouring wall, and the soft
+shadow filter reads past the edge of a back face; casting back faces only, nothing else covers either. No bias removed them without giving up the contact shadows.
+
+The build instead finds the rooms the sun cannot light: from every sample point of a room's surfaces, 64 rays with the volume's doorways shut. A room none of them
+leaves is sealed (`SealedCells`, the first 32 cells, only with Build Room Shading). At runtime a sealed room is without sun until open doorways join it to a room that
+is not, and the Lit shaders drop the main light there: on its surfaces by the room atlas, on moving objects by their room. Point and spot lights are not affected.
+Playground's cellar: from 3,300–11,800 lit pixels a view over 324 sun directions to 0 (4 on the door).
+
+Limits: the rays see static geometry that contributes to GI, with transparent materials left out. A room whose only opening is the holes of an alpha clipped material
+reads as sealed. So does one whose wall is opened at runtime, other than by a Room Doorway.
+
+### Thin walls in the far cascades (2026-12-08)
+
+The extra 3 texels of slope in the caster pass's `Offset` (below) are metres in a far cascade: with Desktop's splits, past 8 m a texel is 23 cm, and a 10 cm floor's
+underside shadowed its top. `TracedGiShadowPass.hlsl`'s vertex shader takes back what is over 5 cm, and a texel of slope for the soft filter's reach:
+`max(4 texels - 5 cm, 0)` times the face's slope, for the main light only. Nothing changes where a texel is under 12.5 mm. Where it is over 5 cm, the net push is
+away from the light, and a far contact shadow can start about a texel from its caster. Dynamic Textures' per pixel shaders cast with the same vertex shader.
+
 ### The bright line along the top edges of Room 7 (2026-12-01)
 
 A dotted yellow line along the tops of the pinhole room's sun-facing walls (West, South), under the roof slabs, with the sun at 7 degrees. Located by casting a ray

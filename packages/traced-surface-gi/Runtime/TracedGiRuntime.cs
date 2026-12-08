@@ -482,6 +482,25 @@ namespace Acurati.TracedGi {
             }
         }
         bool _roomProbeDirty;
+        uint _sealedRooms;
+
+        /// <summary>
+        /// The rooms the sun cannot light, a bit per room: sealed in the build, and not joined to a lit one by doorways
+        /// that are open now (a bit per doorway in <paramref name="shutDoorways"/> for the shut ones).
+        /// </summary>
+        internal uint SunlessRooms(uint shutDoorways) {
+            uint sunless = _sealedRooms;
+            // Sun passes from room to room: once more for each doorway in a row.
+            for (int pass = 0; pass < DoorwayCount && sunless != 0u; pass++) {
+                for (int i = 0; i < DoorwayCount; i++) {
+                    uint pair = (1u << Doorways[i].Room) | (1u << Doorways[i].Other);
+                    if ((shutDoorways & (1u << i)) == 0u && (sunless & pair) != pair) {
+                        sunless &= ~pair;
+                    }
+                }
+            }
+            return sunless;
+        }
 
         internal static bool SupportsRoomProbes(TracedGiData data) =>
             data.RoomSurfaceIds.Length > 0 && data.RoomSurfaceIds.Length == data.TexelCount
@@ -508,6 +527,12 @@ namespace Acurati.TracedGi {
                 }).ToArray();
             }
             _roomByCell = roomByCell;
+            _sealedRooms = 0u;
+            for (int cell = 0; cell < Mathf.Min(32, roomByCell.Length); cell++) {
+                if ((data.SealedCells & (1u << cell)) != 0u && roomByCell[cell] >= 0 && roomByCell[cell] < 32) {
+                    _sealedRooms |= 1u << roomByCell[cell];
+                }
+            }
             RoomAtlas = CreateRoomAtlas(data, roomByCell);
             RoomLighting = MakeRoomTexture("Traced GI room probes");
             PreviousRoomLighting = MakeRoomTexture("Traced GI previous room probes");

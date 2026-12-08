@@ -159,6 +159,13 @@ namespace Acurati.TracedGi {
         const uint HitTexelsExtension = 0x54544948; // HITT
 
         /// <summary>
+        /// A bit per cell, of the first 32: no ray from the cell's surfaces reaches the sky while the volume's doorways are
+        /// shut, so the sun cannot light it (Docs/traced-surface-gi/design.md, No sun in a sealed room). 0 in older data.
+        /// </summary>
+        public uint SealedCells;
+        const uint SealedCellsExtension = 0x4C414553; // SEAL
+
+        /// <summary>
         /// Contact occlusion (Docs/traced-surface-gi/design.md, Contact occlusion): AoSide x AoSide values per 25 cm texel, finer than the
         /// texels, of how open each point is to its surroundings within a texel's size. Stored only for the texels where
         /// some value is under <see cref="AoOpen"/>: their indices, and per texel AoSide * AoSide bytes, row by row (x along
@@ -417,6 +424,10 @@ namespace Acurati.TracedGi {
                     }
                 }
                 if (PaddedRoomSeams) writer.Write(RoomPaddingExtension);
+                if (SealedCells != 0u) {
+                    writer.Write(SealedCellsExtension);
+                    writer.Write(SealedCells);
+                }
                 if (HitTexels.Length > 0) {
                     writer.Write(HitTexelsExtension);
                     Write(writer, HitStarts);
@@ -573,6 +584,8 @@ namespace Acurati.TracedGi {
                         }
                     } else if (extension == RoomPaddingExtension) {
                         data.PaddedRoomSeams = true;
+                    } else if (extension == SealedCellsExtension) {
+                        data.SealedCells = reader.ReadUInt32();
                     } else if (extension == HitTexelsExtension) {
                         data.HitStarts = ReadInts(reader);
                         data.HitTexels = ReadInts(reader);

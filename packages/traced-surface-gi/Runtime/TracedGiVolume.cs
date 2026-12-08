@@ -5,6 +5,7 @@ using Unity.Profiling;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Acurati.TracedGi {
     /// <summary>
@@ -726,6 +727,7 @@ namespace Acurati.TracedGi {
             TracedGiVolume active = Active;
             BindShadowState(active != null);
             Shader.SetGlobalInteger("_TracedGiRoomCount", 0);
+            Shader.SetGlobalInteger("_TracedGiSunlessRooms", 0);
             Shader.SetGlobalInteger(Ids.RoomTapFilter, active != null && active._runtime.UseRoomTapFilter ? 1 : 0);
             Shader.SetGlobalInteger(Ids.DebugView, active == null ? 0 : (int)active._view);
             if (active == null) {
@@ -764,6 +766,15 @@ namespace Acurati.TracedGi {
             // The numbers of Traced Surface GI/Lit's ShadowCaster pass: change them together.
             Shader.SetGlobalFloat(Ids.ShadowSlope, traced ? -5.5f : 0f);
             Shader.SetGlobalFloat(Ids.ShadowUnits, traced ? -1f : 0f);
+            Shader.SetGlobalFloat(Ids.ShadowTexels, traced ? ShadowTexels() : 0f);
+        }
+
+        // The texels across one cascade of the main light's shadow map, as URP lays them out: for TracedGiShadowPass.hlsl.
+        static float ShadowTexels() {
+            if (GraphicsSettings.currentRenderPipeline is not UniversalRenderPipelineAsset pipeline) {
+                return 0f;
+            }
+            return pipeline.mainLightShadowmapResolution / (pipeline.shadowCascadeCount > 1 ? 2f : 1f);
         }
 
         // A global nobody has set is zero, which for Cull means off: set them before anything renders.
@@ -854,6 +865,8 @@ namespace Acurati.TracedGi {
                 BindGlobals();
             }
             BlendDoorLighting(context);
+            // The quality level may have changed the shadow map.
+            Shader.SetGlobalFloat(Ids.ShadowTexels, ShadowTexels());
             Shader.SetGlobalInteger(Ids.DebugView, (int)_view);
             if (_view == TracedGiView.Light) {
                 Shader.SetGlobalInteger(Ids.LightDisplay, (int)_lightDisplay);
@@ -902,6 +915,11 @@ namespace Acurati.TracedGi {
                 }
             }
             Shader.SetGlobalInteger("_TracedGiDoorwayCount", _runtime.DoorwayCount);
+            uint shut = 0u;
+            for (int i = 0; i < _runtime.DoorwayCount; i++) {
+                if (_doorSlabs[i] != null) shut |= 1u << i;
+            }
+            Shader.SetGlobalInteger("_TracedGiSunlessRooms", (int)_runtime.SunlessRooms(shut));
             Shader.SetGlobalVectorArray("_TracedGiDoorwayRooms", _doorwayRooms);
             Shader.SetGlobalVectorArray("_TracedGiDoorwayPlanes", _doorwayPlanes);
             Shader.SetGlobalVectorArray("_TracedGiDoorMiddles", _doorMiddles);
@@ -1089,6 +1107,7 @@ namespace Acurati.TracedGi {
             public static readonly int ShadowCull = Shader.PropertyToID("_TracedGiShadowCull");
             public static readonly int ShadowSlope = Shader.PropertyToID("_TracedGiShadowSlope");
             public static readonly int ShadowUnits = Shader.PropertyToID("_TracedGiShadowUnits");
+            public static readonly int ShadowTexels = Shader.PropertyToID("_TracedGiShadowTexels");
         }
     }
 }

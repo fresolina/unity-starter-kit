@@ -248,7 +248,8 @@ Shader "Traced Surface GI/Lit" // Traced Surface GI
 
             // -------------------------------------
             // Shader Stages
-            #pragma vertex ShadowPassVertex
+            // Traced Surface GI: ShadowPassVertex, taking back what the Offset above moves too far.
+            #pragma vertex TracedGiShadowPassVertex
             #pragma fragment ShadowPassFragment
 
             // -------------------------------------
@@ -275,6 +276,7 @@ Shader "Traced Surface GI/Lit" // Traced Surface GI
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/ShadowCasterPass.hlsl"
+            #include "Packages/com.acurati.traced-surface-gi/ShaderLibrary/TracedGiShadowPass.hlsl" // Traced Surface GI
             ENDHLSL
         }
 
