@@ -516,6 +516,49 @@ namespace Acurati.TracedGi.Tests {
             Assert.That(ThroughTheDoorway(), Is.Empty, "a doorway for a door");
         }
 
+        // A floor in one piece running on through a doorway, and the lintel's underside over it: records on either side of the
+        // door do not join, and the 10 cm deep underside gets one on each side.
+        [Test]
+        public void ADoorwayKeepsTheRecordsOfItsTwoSidesApart() {
+            TwoRoomsWithADoor();
+            TracedGiVolume volume = Volume(new Vector3(9f, 6f, 5f));
+            var settings = new SerializedObject(volume);
+            settings.FindProperty("_splitIntoRooms").boolValue = true;
+            settings.FindProperty("_buildRoomShading").boolValue = true;
+            SerializedProperty doorways = settings.FindProperty("_roomDoorways");
+            doorways.arraySize = 1;
+            SerializedProperty doorway = doorways.GetArrayElementAtIndex(0);
+            doorway.FindPropertyRelative("Point").vector3Value = volume.transform.InverseTransformPoint(new Vector3(0.37f, 0f, 0f));
+            doorway.FindPropertyRelative("Outward").vector3Value = Vector3.right;
+            doorway.FindPropertyRelative("Inside").vector3Value = volume.transform.InverseTransformPoint(new Vector3(-2f, 1f, 0f));
+            doorway.FindPropertyRelative("Size").vector2Value = new Vector2(1f, 2f);
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            TracedGiData data = TracedGiBuilder.Compute(volume).Data;
+
+            int[] Under(float height, float normalY) => Enumerable.Range(0, data.TexelCount)
+                .Where(t => data.TexelSampleCount[t] > 0 && data.SampleNormals[t * 4].y * normalY > 0.9f && Mathf.Abs(data.SamplePositions[t * 4].y - height) < 0.01f
+                    && Mathf.Abs(data.SamplePositions[t * 4].x - 0.37f) < 0.6f && Mathf.Abs(data.SamplePositions[t * 4].z) < 0.4f).ToArray();
+            // The side of the door all of a record's sample points are on, or 0 when they are on both.
+            int Side(int t) {
+                var xs = Enumerable.Range(0, data.TexelSampleCount[t]).Select(s => data.SamplePositions[t * 4 + s].x).ToList();
+                return xs.Max() < 0.37f ? -1 : xs.Min() > 0.37f ? 1 : 0;
+            }
+            int[] lintel = Under(2f, -1f);
+            Assert.That(lintel.Select(Side), Has.Member(-1).And.Member(1).And.No.Member(0), "the underside has records of its own on each side");
+
+            // No coarse record of the floor holds records from both sides.
+            var sides = new Dictionary<int, HashSet<int>>();
+            foreach (int t in Under(0f, 1f).Where(t => Side(t) != 0)) {
+                for (int r = data.RecordParent[t]; r != TracedGiData.NoRecord; r = data.RecordParent[r]) {
+                    if (!sides.TryGetValue(r, out HashSet<int> held)) {
+                        sides[r] = held = new HashSet<int>();
+                    }
+                    held.Add(Side(t));
+                }
+            }
+            Assert.That(sides.Values.Count(held => held.Count > 1), Is.Zero, "coarse floor records keep to one side");
+        }
+
         // A floor running on under a 10 cm wall, off the texel grid, as Rooms' ceiling over its middle wall: the floor's
         // chart gets pixels of 6.25 cm across the wall (a pixel fits in its hidden 10 cm gap), none along it, and every
         // pixel blends texels of its own side only, so the shader's fetch never mixes the two rooms' light. Walls and the

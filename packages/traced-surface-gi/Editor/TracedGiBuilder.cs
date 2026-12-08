@@ -357,7 +357,7 @@ namespace Acurati.TracedGi.Editor {
                     FindCharts(receivers[r], r, charts);
                 }
                 foreach (Chart chart in charts) {
-                    SizeChart(receivers[chart.Receiver], chart, work.TexelSize, work.Levels);
+                    SizeChart(receivers[chart.Receiver], chart, work.TexelSize, work.Levels, work.RoomOpenings);
                 }
                 var blocks = new List<int>();
                 int tileCount = PlaceInTiles(charts, blocks);
@@ -372,6 +372,7 @@ namespace Acurati.TracedGi.Editor {
                 }
                 work.Begin("Hierarchy for the build's rays");
                 var bvh = new TriangleBvh(work.Vertices, work.Indices);
+                TriangleBvh shut = work.RoomOpenings.Length > 0 ? WithShutDoors(work.Vertices, work.Indices, work.RoomOpenings) : bvh;
                 token.ThrowIfCancellationRequested();
                 if (work.SplitIntoRooms) {
                     // The rooms, before the records: texels facing only cavities are dropped, and cells are made of them.
@@ -381,13 +382,13 @@ namespace Acurati.TracedGi.Editor {
                     token.ThrowIfCancellationRequested();
                 }
                 work.Begin("Buried sample points");
-                DropBuried(texels, bvh);
+                DropBuried(texels, bvh, shut);
                 if (work.Rooms != null) {
                     work.Begin("Hidden surfaces");
                     work.HiddenTexels = DropHidden(texels, work.Rooms);
                 }
                 work.Begin("Neighbours");
-                FindNeighbours(texels, charts, bvh);
+                FindNeighbours(texels, charts, shut);
                 work.Begin("Records");
                 List<Record> records = MakeRecords(texels, charts, blocks);
                 token.ThrowIfCancellationRequested();
@@ -399,7 +400,7 @@ namespace Acurati.TracedGi.Editor {
                 TracedGiData data = Fill(work.TexelSize, charts, blocks, receivers, records, tileCount, atlas, bvh, work.RoomOpenings);
                 token.ThrowIfCancellationRequested();
                 work.Begin("Refined pixels");
-                List<RefinedPixel> refined = RefinePixels(charts, bvh);
+                List<RefinedPixel> refined = RefinePixels(charts, bvh, shut);
                 data.Refined = PackRefined(refined, charts);
                 data.PaddedRoomSeams = padRoomSeams;
                 work.Begin("Hierarchy for the GPU");
@@ -785,7 +786,8 @@ namespace Acurati.TracedGi.Editor {
         // the surface moves per unit of UV, averaged over its triangles by area. Along each axis separately, so a chart
         // whose UVs are stretched (a box scaled unevenly, keeping the unit cube's charts) still gets square texels on
         // its surface.
-        static void SizeChart(Receiver receiver, Chart chart, float texelSize, int levels) {
+        static void SizeChart(Receiver receiver, Chart chart, float texelSize, int levels,
+                (Vector3 bottom, Vector3 up, Vector3 right, Vector2 size)[] openings) {
             chart.UvMin = Vector2.positiveInfinity;
             chart.UvMax = Vector2.negativeInfinity;
             float alongU = 0f, alongV = 0f, weight = 0f;
@@ -825,10 +827,68 @@ namespace Acurati.TracedGi.Editor {
             if (extent.y > 1e-6f && tall <= MaxChartTexels) {
                 chart.Density.y = chart.Height / extent.y;
             }
+            // A surface running through a doorway less than two texels deep (the underside of a lintel, the side of a jamb) gets
+            // two across: one record would hold the light of both sides of the closed door.
+            foreach ((Vector3 bottom, Vector3 up, Vector3 right, Vector2 size) in openings) {
+                if (chart.Width == 1 && RunsThrough(receiver, chart, bottom, up, right, size, 2f * texelSize, true)) {
+                    chart.Width = 2;
+                    chart.Density.x *= 2f;
+                }
+                if (chart.Height == 1 && RunsThrough(receiver, chart, bottom, up, right, size, 2f * texelSize, false)) {
+                    chart.Height = 2;
+                    chart.Density.y *= 2f;
+                }
+            }
             // The coarsest level: a small chart's is where it is one texel; a thin one's, where its narrow side is, so its
             // coarse texels stay within its width and it can share tiles; a big one's is the volume's coarsest.
             int narrow = chart.IsSmall ? Mathf.Max(chart.Width, chart.Height) : Mathf.Min(chart.Width, chart.Height);
             chart.TopLevel = Mathf.Min(levels - 1, Mathf.CeilToInt(Mathf.Log(narrow, 2f) - 1e-4f));
+        }
+
+        // Whether a chart crosses a doorway's plane within its opening, no deeper than maxDepth across it, with its U (or V)
+        // axis the one that runs across.
+        static bool RunsThrough(Receiver receiver, Chart chart, Vector3 bottom, Vector3 up, Vector3 right, Vector2 size, float maxDepth, bool alongU) {
+            const float margin = 0.05f, past = 0.02f;
+            Vector3 normal = Vector3.Cross(right, up);
+            Vector3 min = Vector3.positiveInfinity, max = Vector3.negativeInfinity;
+            float acrossU = 0f, acrossV = 0f;
+            foreach (int t in chart.Triangles) {
+                for (int k = 0; k < 3; k++) {
+                    Vector3 offset = receiver.Positions[receiver.Triangles[t * 3 + k]] - bottom;
+                    var p = new Vector3(Vector3.Dot(offset, right), Vector3.Dot(offset, up), Vector3.Dot(offset, normal));
+                    min = Vector3.Min(min, p);
+                    max = Vector3.Max(max, p);
+                }
+                int ia = receiver.Triangles[t * 3], ib = receiver.Triangles[t * 3 + 1], ic = receiver.Triangles[t * 3 + 2];
+                Vector2 d1 = receiver.Uv1[ib] - receiver.Uv1[ia], d2 = receiver.Uv1[ic] - receiver.Uv1[ia];
+                float det = d1.x * d2.y - d2.x * d1.y;
+                if (Mathf.Abs(det) < 1e-12f) {
+                    continue;
+                }
+                Vector3 e1 = receiver.Positions[ib] - receiver.Positions[ia], e2 = receiver.Positions[ic] - receiver.Positions[ia];
+                acrossU += Mathf.Abs(Vector3.Dot((e1 * d2.y - e2 * d1.y) / det, normal));
+                acrossV += Mathf.Abs(Vector3.Dot((e2 * d1.x - e1 * d2.x) / det, normal));
+            }
+            return min.z < -past && max.z > past && max.z - min.z <= maxDepth
+                && max.x >= -0.5f * size.x - margin && min.x <= 0.5f * size.x + margin
+                && max.y >= -margin && min.y <= size.y + margin
+                && (alongU ? acrossU > acrossV : acrossV > acrossU);
+        }
+
+        // The hierarchy that decides which texels of a surface belong together: the scene, and a sheet across each doorway,
+        // as if its door were shut. A floor running on under a door then keeps its two sides apart, as under a wall.
+        static TriangleBvh WithShutDoors(List<Vector3> sceneVertices, List<int> sceneIndices,
+                (Vector3 bottom, Vector3 up, Vector3 right, Vector2 size)[] openings) {
+            const float margin = 0.05f;
+            var vertices = new List<Vector3>(sceneVertices);
+            var indices = new List<int>(sceneIndices);
+            foreach ((Vector3 bottom, Vector3 up, Vector3 right, Vector2 size) in openings) {
+                int first = vertices.Count;
+                Vector3 side = right * (0.5f * size.x + margin), low = bottom - up * margin, high = bottom + up * (size.y + margin);
+                vertices.AddRange(new[] { low - side, low + side, high + side, high - side });
+                indices.AddRange(new[] { first, first + 1, first + 2, first, first + 2, first + 3 });
+            }
+            return new TriangleBvh(vertices, indices);
         }
 
         // Tiles of 8 x 8 texels at 25 cm, one 2 m texel and its levels each. A chart's grid is cut into blocks of 8 x 8
@@ -1237,7 +1297,7 @@ namespace Acurati.TracedGi.Editor {
         // Drops the sample points whose rays mostly hit back faces, which lie inside or under geometry, and keeps one
         // side of a texel straddling a wall (KeepOneSide). A texel left without any is not valid: no record, no light of
         // its own; its pixels copy a neighbour's (Padding).
-        static void DropBuried(List<Texel> texels, TriangleBvh bvh) {
+        static void DropBuried(List<Texel> texels, TriangleBvh bvh, TriangleBvh shut) {
             Parallel.For(0, texels.Count, Parallelism, i => {
                 Texel texel = texels[i];
                 int sampled = texel.SamplePositions.Count;
@@ -1257,13 +1317,13 @@ namespace Acurati.TracedGi.Editor {
                     }
                 }
                 if (texel.SamplePositions.Count > 1) {
-                    KeepOneSide(texel, bvh);
+                    KeepOneSide(texel, shut);
                 }
                 texel.Partial = texel.SamplePositions.Count < sampled;
                 if (texel.Partial) {
                     // It lost a point under geometry or to a wall's other side: four points are too few to say which side
                     // holds more of it. Its subsamples decide (KeepLargestSide).
-                    KeepLargestSide(texel, bvh, i);
+                    KeepLargestSide(texel, bvh, shut, i);
                 }
                 texel.Valid = texel.SamplePositions.Count > 0;
                 texel.Subsamples = null;
@@ -1287,7 +1347,7 @@ namespace Acurati.TracedGi.Editor {
         // the bottom one of those texels still went outside (5 x 25 cm open down to the ground there, 8.6 x 15 cm in the
         // room above the floor): sky light leaking into a room shows far more than a room's light on a hidden stub outside,
         // so a side whose rays escape to the sky counts for less. Two sides indoors, or two outdoors, still go by area.
-        static void KeepLargestSide(Texel texel, TriangleBvh bvh, int seed) {
+        static void KeepLargestSide(Texel texel, TriangleBvh bvh, TriangleBvh shut, int seed) {
             var subs = texel.Subsamples;
             if (subs == null || subs.Count == 0) {
                 return;
@@ -1327,7 +1387,7 @@ namespace Acurati.TracedGi.Editor {
                     int nx = x + dx, ny = y + dy;
                     if (nx < 0 || nx >= Supersampling || ny >= Supersampling || !bySub.TryGetValue(ny * Supersampling + nx, out int other)
                         || !open[other] || Find(k) == Find(other)
-                        || !SeeEachOther(subs[k].p, subs[k].n, subs[other].p, subs[other].n, bvh)) {
+                        || !SeeEachOther(subs[k].p, subs[k].n, subs[other].p, subs[other].n, shut)) {
                         continue;
                     }
                     side[Find(other)] = Find(k);
@@ -1724,7 +1784,7 @@ namespace Acurati.TracedGi.Editor {
         // fetch would at a pixel per texel, among its own texel and that texel's neighbours (FindNeighbours) only. A
         // pixel that is buried, covered by nothing or in the gutter copies the nearest pixel that belongs to a texel, in
         // a straight line, as padding does.
-        static List<RefinedPixel> RefinePixels(List<Chart> charts, TriangleBvh bvh) {
+        static List<RefinedPixel> RefinePixels(List<Chart> charts, TriangleBvh bvh, TriangleBvh shut) {
             var all = new List<RefinedPixel>();
             for (int c = 0; c < charts.Count; c++) {
                 Chart chart = charts[c];
@@ -1745,7 +1805,7 @@ namespace Acurati.TracedGi.Editor {
                         return;
                     }
                     Texel owner = null;
-                    if (cell.Valid && SeesTexel(point, normal, cell, bvh)) {
+                    if (cell.Valid && SeesTexel(point, normal, cell, shut)) {
                         owner = cell;
                     } else {
                         float best = float.MaxValue;
@@ -1760,7 +1820,7 @@ namespace Acurati.TracedGi.Editor {
                                     continue;
                                 }
                                 float d = other.SamplePositions.Min(s => (s - point).sqrMagnitude);
-                                if (d < best && SeesTexel(point, normal, other, bvh)) {
+                                if (d < best && SeesTexel(point, normal, other, shut)) {
                                     best = d;
                                     owner = other;
                                 }
