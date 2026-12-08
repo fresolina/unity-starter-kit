@@ -296,3 +296,17 @@ in the geometry.
 | Time to settle | 8.7-9.0 s | 8.4-8.8 s |
 
 A second closed door costs nothing measurable.
+
+### 2026-12-08, shadow casting from both sides
+
+The sun's shadow map draws front faces too (design.md, The backstop). Playground in Editor Play Mode on the dev PC
+(AMD Radeon integrated), whole frames at 320 x 180 so that the shadow maps weigh most, batches of 100 with the GPU
+waited for, back faces and both sides interleaved 15 times, run twice.
+
+| Frame, median | Back faces only | Both sides |
+|---|---|---|
+| Run 1 | 2.27 ms | 2.24 ms |
+| Run 2 | 1.88 ms | 1.98 ms |
+
+No difference beyond the noise (about 0.4 ms between runs). Not measured per stage, on a headset, or in a scene with
+many more triangles than Playground's.

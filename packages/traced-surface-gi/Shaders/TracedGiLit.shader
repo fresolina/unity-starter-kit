@@ -229,28 +229,18 @@ Shader "Traced Surface GI/Lit" // Traced Surface GI
             ZWrite On
             ZTest LEqual
             ColorMask 0
-            // Traced Surface GI: back faces only. A lit surface then compares against its object's far side, not itself,
-            // so it needs no bias against shadowing itself. A mesh with no far side (a plane, a single-sided mesh) casts
-            // nothing this way: set its renderer's Cast Shadows to Two Sided, which turns culling off here.
-            Cull Front
-            // Traced Surface GI: cancel the depth bias URP sets around every shadow slice (ShadowUtils.RenderShadowSlice,
-            // SetGlobalDepthBias(1, 2.5): slope 2.5, constant 1, in no setting), which adds to a pass's own Offset. Its
-            // slope part pushed faces a light grazes away from it, so a contact shadow started inside its caster, in
-            // steps. What bias remains is the lights' own Depth Bias and Normal Bias (URP gives point lights no normal
-            // bias). The slope part is cancelled and then 3 more taken off (-5.5 = -2.5 - 3): back faces move toward the
-            // light by three texels of their own slope. Without it a thin bright line ran along the base of a wall the sun
-            // shines through, a floor strip a texel wide that sits less than the quantisation of the wall's slanted back
-            // face behind it in the shadow map (Docs/traced-surface-gi/design.md, The bright line along a wall's base).
-            Offset -5.5, -1
+            // Traced Surface GI: set by the volume (TracedGiVolume.BindShadowState). While one lights the scene, both sides, with
+            // URP's bias around every shadow slice replaced: TracedGiShadowPass.hlsl places each side and says why.
+            Cull [_TracedGiShadowCull]
+            Offset [_TracedGiShadowSlope], [_TracedGiShadowUnits]
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #pragma target 3.0 // Traced Surface GI: SV_IsFrontFace
 
             // -------------------------------------
             // Shader Stages
-            // Traced Surface GI: ShadowPassVertex, taking back what the Offset above moves too far.
-            #pragma vertex TracedGiShadowPassVertex
-            #pragma fragment ShadowPassFragment
+            #pragma vertex TracedGiShadowPassVertex // Traced Surface GI
+            #pragma fragment TracedGiShadowPassFragment // Traced Surface GI
 
             // -------------------------------------
             // Material Keywords
@@ -270,7 +260,7 @@ Shader "Traced Surface GI/Lit" // Traced Surface GI
             #pragma multi_compile _ LOD_FADE_CROSSFADE
 
             // This is used during shadow map generation to differentiate between directional and punctual light shadows, as they use different formulas to apply Normal Bias
-            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #pragma multi_compile _ _CASTING_PUNCTUAL_LIGHT_SHADOW
 
             // -------------------------------------
             // Includes

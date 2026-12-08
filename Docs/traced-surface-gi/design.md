@@ -503,8 +503,9 @@ slope part, 2.5, pushes a grazed face away from the light by a couple of texels.
 `_TracedGiShadowSlope` and `_TracedGiShadowUnits` for its shadow caster pass's `Cull` and `Offset`, to these values while
 it lights the scene and to URP's else, and at load, as an unset global culls nothing.)
 
-So the copy's shadow caster pass draws **back faces only** (`Cull Front`) and **cancels URP's bias** (`Offset -2.5, -1`;
-the global bias adds to a pass's own offset). A lit surface then compares against its object's far side, not against
+So the copy's shadow caster pass takes its shadows from **back faces** and **cancels URP's bias** (`Offset -2.5, -1`;
+the global bias adds to a pass's own offset; it is now `-5.5, -1`, see The bright line along a wall's base, and the sun
+also draws front faces, see The backstop). A lit surface then compares against its object's far side, not against
 itself, so it needs no bias against shadowing itself, and a shadow starts where its caster meets the floor. What bias
 remains is each light's own Depth Bias and Normal Bias, and the samples' lights set both to 0 (not the pipeline's, which
 Simple GI's scenes share). Rendered with direct light only (no GI, ambient or reflections), hard shadows:
@@ -518,9 +519,8 @@ Simple GI's scenes share). Rendered with direct light only (no GI, ambient or re
   stripes. Halving it (`Offset -1.5, -1`) left half the strip under the cabinet's edge.
 - Under a caster's footprint the floor shows stripes: the caster's bottom face is a back face lying on the floor, at the
   floor's own depth. The caster hides that floor.
-- A mesh with no far side (a plane, a single-sided mesh) casts nothing: give its renderer Cast Shadows Two Sided, which
-  turns culling off in the pass. Two Sided also turns the back-face culling off for a solid, so the samples' renderers
-  cast one-sided.
+- A mesh with no far side (a plane, a single-sided mesh) casts nothing from a lamp: give its renderer Cast Shadows Two
+  Sided. From the sun it casts by the backstop below, a few centimetres behind itself.
 - A surface whose geometry faces away from a light is its own object's far side: it compares against itself and reads
   as unshadowed. Its N.L normally hides that, but a normal map tilts some of its texels toward the light. In The
   Cabin's playground, whose walls are two open shells of logs, the moon (22.5° high, both biases 0) lit the bark on
@@ -530,13 +530,47 @@ Simple GI's scenes share). Rendered with direct light only (no GI, ambient or re
   interpolated vertex normal: a smoothstep from N.L 0 to 0.1, none on the dark side, so a surface facing the light by
   more than that keeps all of its normal-mapped shading. It first faded on the dark side, from -0.1 to 0, and a low sun
   lit the bevelled mortar joints of Playground's cellar walls from behind: most of its specks (2026-12-08, 42,000 lit
-  pixels over six views and 324 sun directions, 10,500 after). What is left are hairlines where two surfaces meet: the
-  wall that should block and the surface it shades are there equally far from the sun, and casting back faces only,
-  nothing else covers the edge. No bias removed them without giving up the contact shadows, and neither did overlapping
-  the walls more or shading MSAA pixels at their centroid. The wall's room side then rendered as with URP's own pass, and two renders
+  pixels over six views and 324 sun directions, 10,500 after). The hairlines left where two
+  surfaces meet are the backstop's (below). The wall's room side then rendered as with URP's own pass, and two renders
   of the moonlit outside before and after differed no more than two renders after (4% of pixels by over 2 levels,
   the GI's own frame-to-frame change). The gate is in the wrappers of URP's `MainLightShadow` and
   `AdditionalLightShadow`, in every variant; the GBuffer pass sets no normal and has none.
+
+### The backstop: front faces too, for the sun (2026-12-08)
+
+Casting back faces alone left hairlines of sun where two surfaces meet, in the corners of Playground's closed cellar: there
+the wall that should block and the surface it shades are equally far from the sun, and nothing else covers the edge. No
+bias removed them without giving up the contact shadows, and neither did overlapping the walls more or shading MSAA
+pixels at their centroid.
+
+So while a volume lights the scene the pass draws both sides (`Cull Off`), and its vertex shader places each side for the
+sun (`TracedGiShadowPass.hlsl`):
+
+- It first takes back the 3 texels of slope that the pass's `Offset` moves casters towards the light. Back faces then lie
+  where they are, and give every contact shadow.
+- Front faces are moved further away, by 3 cm and 5 texels of their slope: the outer side of a wall then stands behind
+  the tie in its corner. A lit surface is not shadowed by its own front face, which lies behind it. This also closes the
+  bright line along a wall's base (below), which the 3 texels did before.
+
+A wall thinner than the move has no backstop (Playground's 8 cm door has one; pushing 10 cm let its specks back in).
+Lamps cast as before: back faces only, their front faces discarded per pixel, with the `Offset`'s 3 texels, as their
+texel size is not known to the pass. Without those 3 texels a lamp showed the line along a thin wall's base.
+
+Measured in Playground, against the casting before:
+
+- Six views in the cellar over 324 sun directions: 3 lit pixels (10,500 before).
+- The floor behind walls 5, 10 and 20 cm thick: no light beyond what the casting before let through, which was none.
+- Six outdoor views over 48 sun directions: darker nowhere on a box on the floor, and in under 800 of 14.7 million
+  pixels in the other views. Brighter along the feet of lit faces, where a sawtooth fringe from the 3 texels is gone,
+  and on the far floor.
+- Close up (views 10 cm across), a box's shadow starts at its edge.
+
+Left over: far away, where a texel is some 20 cm, a sawtooth can still show on a wall under a roof's edge (less than
+before). Moving back faces three times as far there hid most of it, and would detach far shadows further.
+
+Looked for first (2026-12-08): second-depth casting is this pass already; midpoint and dual-depth maps need a second map;
+conservative rasterisation is a hardware extension whose support on the headset is not known; receiver plane bias
+addresses the soft filter, not the tie.
 
 ### Reflections
 
@@ -1736,12 +1770,15 @@ be; the base line that is left in such a view is that, not a leak. Checked: all 
 (`SimpleGiLit.shader`, `RadiosityLit.shader`) keep URP's own caster pass (front faces, URP's bias), which this leak does not come from: only this package draws back faces, so
 neither is changed.
 
+Since 2026-12-08 the three units are for lamps only: for the sun they gave a sawtooth fringe at the feet of lit faces, so its vertex shader takes them back and the
+backstop closes this line instead (The backstop, above).
+
 ### Thin walls in the far cascades (2026-12-08)
 
-The extra 3 texels of slope in the caster pass's `Offset` (below) are metres in a far cascade: with Desktop's splits, past 8 m a texel is 23 cm, and a 10 cm floor's
-underside shadowed its top. `TracedGiShadowPass.hlsl`'s vertex shader takes back what is over 5 cm, and a texel of slope for the soft filter's reach:
-`max(4 texels - 5 cm, 0)` times the face's slope, for the main light only. Nothing changes where a texel is under 12.5 mm. Where it is over 5 cm, the net push is
-away from the light, and a far contact shadow can start about a texel from its caster. Dynamic Textures' per pixel shaders cast with the same vertex shader.
+With Desktop's splits a texel is 23 cm past 8 m, and a 10 cm floor's underside is less than a texel behind its top: the
+soft filter reached it and striped the floor. Where a texel is over 12.5 mm, `TracedGiShadowPass.hlsl`'s vertex shader
+moves the sun's back faces away by the excess times their slope, so a far contact shadow can start about a texel from its
+caster. Nothing changes where a texel is finer. Dynamic Textures' per pixel shaders cast with the same vertex shader.
 
 ### The bright line along the top edges of Room 7 (2026-12-01)
 

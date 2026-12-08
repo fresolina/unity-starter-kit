@@ -757,12 +757,14 @@ namespace Acurati.TracedGi {
             Shader.EnableKeyword(Keyword);
         }
 
-        // The render state for the shadow caster pass of another shader that reads this light: as Traced Surface GI/Lit's
-        // while a volume lights the scene, else URP's. Such a pass has Cull [_TracedGiShadowCull] and
-        // Offset [_TracedGiShadowSlope], [_TracedGiShadowUnits], and declares none of the three as a property.
+        // The render state of the shadow caster pass of Traced Surface GI/Lit, and of other shaders that read this light:
+        // while a volume lights the scene, both sides (TracedGiShadowPass.hlsl), else URP's. Such a pass has
+        // Cull [_TracedGiShadowCull] and Offset [_TracedGiShadowSlope], [_TracedGiShadowUnits], and declares none of the
+        // three as a property.
         static void BindShadowState(bool traced) {
-            Shader.SetGlobalFloat(Ids.ShadowCull, (float)(traced ? CullMode.Front : CullMode.Back));
-            // The numbers of Traced Surface GI/Lit's ShadowCaster pass: change them together.
+            Shader.SetGlobalFloat(Ids.ShadowCull, (float)(traced ? CullMode.Off : CullMode.Back));
+            // Cancels the depth bias URP sets around every shadow slice (slope 2.5, constant 1), and then moves casters 3
+            // texels of slope towards the light, for lamps: TracedGiShadowPass.hlsl takes those back for the sun.
             Shader.SetGlobalFloat(Ids.ShadowSlope, traced ? -5.5f : 0f);
             Shader.SetGlobalFloat(Ids.ShadowUnits, traced ? -1f : 0f);
             Shader.SetGlobalFloat(Ids.ShadowTexels, traced ? ShadowTexels() : 0f);
