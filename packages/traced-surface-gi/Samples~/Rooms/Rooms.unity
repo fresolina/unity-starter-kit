@@ -5937,7 +5937,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Acurati.TracedGi::Acurati.TracedGi.TracedGiVolume
   _size: {x: 18, y: 3.4, z: 14}
-  _texelSize: 0.25
+  _coarsestTexelSize: 2
+  _levels: 3
+  _texelSize: 0
   _occlusionRadius: 0.12
   _splitIntoRooms: 1
   _buildRoomShading: 1
