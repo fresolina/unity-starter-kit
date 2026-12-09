@@ -1890,7 +1890,10 @@ namespace Acurati.BakedGi.Editor {
                             if (nx < 0 || ny < 0 || nx >= w || ny >= h || pixels[ny * w + nx] != null) {
                                 continue;
                             }
-                            int sx = nx - from % w, sy = ny - from / w, d = sx * sx + sy * sy;
+                            // In metres, not pixels: a refined chart splits its pixels more along one axis than the other (4 x 8), and
+                            // counted in pixels the corner under two walls took the exterior pixel 3 pixels of 12 cm away over
+                            // the interior one 5 of 6 cm away, which bilinear filtering showed as a bright speck in the room's corner.
+                            int sx = nx - from % w, sy = ny - from / w, d = sx * sx * chart.ScaleY * chart.ScaleY + sy * sy * chart.ScaleX * chart.ScaleX;
                             if (d < distance[ny * w + nx]) {
                                 distance[ny * w + nx] = d;
                                 nearest[ny * w + nx] = from;
