@@ -1251,9 +1251,9 @@ MonoBehaviour:
   _bake: {fileID: 4900000, guid: cf380746387c61d45bac2a85acd344fc, type: 3}
   _bakedLights:
   - {fileID: 447671831}
+  - {fileID: 3517940663267139757}
   - {fileID: 523615706}
   - {fileID: 415254334}
-  - {fileID: 3517940663267139757}
   _bakeRaysPerTexel: 16384
   _emissionScale: 1
   _ambientOcclusion: 1
@@ -7649,6 +7649,63 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1902939576
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1902939578}
+  - component: {fileID: 1902939577}
+  m_Layer: 0
+  m_Name: Exposure
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1902939577
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1902939576}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9b03132bd9ceb34e9cdb0366cf0c37a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Acurati.TracedGi::Acurati.TracedGi.TracedGiAutoExposure
+  _key: 0.18
+  _minEv: -2.5
+  _maxEv: 17
+  _adaptation: 0.6
+  _fullAdaptationNits: 100
+  _centreWeight: 0.85
+  _speedUp: 1.5
+  _speedDown: 3
+  _startEv: 8
+  _meterInterval: 8
+  _rodVision: 1
+  _rodLuminance: 0.04
+  _rodTint: {r: 0.78, g: 0.9, b: 1.15, a: 1}
+--- !u!4 &1902939578
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1902939576}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1928112149
 GameObject:
   m_ObjectHideFlags: 0
@@ -8610,60 +8667,3 @@ SceneRoots:
   - {fileID: 229447239}
   - {fileID: 706978214}
   - {fileID: 900012}
---- !u!1 &1902939576
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1902939578}
-  - component: {fileID: 1902939577}
-  m_Layer: 0
-  m_Name: Exposure
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &1902939577
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1902939576}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e9b03132bd9ceb34e9cdb0366cf0c37a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Acurati.TracedGi::Acurati.TracedGi.TracedGiAutoExposure
-  _key: 0.18
-  _minEv: -2.5
-  _maxEv: 17
-  _adaptation: 0.6
-  _fullAdaptationNits: 100
-  _centreWeight: 0.85
-  _speedUp: 1.5
-  _speedDown: 3
-  _startEv: 8
-  _meterInterval: 8
-  _rodVision: 1
-  _rodLuminance: 0.04
-  _rodTint: {r: 0.78, g: 0.9, b: 1.15, a: 1}
---- !u!4 &1902939578
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1902939576}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
