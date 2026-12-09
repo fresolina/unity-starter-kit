@@ -1648,16 +1648,22 @@ namespace Acurati.TracedGi.Editor {
         }
 
         /// <summary>The scales a refined chart's axis takes, finest last (Docs/traced-surface-gi/design.md, Charts that run under a wall).</summary>
-        static readonly int[] s_scales = { 2, 4, 8 };
+        static readonly int[] s_scales = { 2, 4, 8, 16, 32 };
+
+        // The most pixels a refined chart may have along an axis, so a big chart's refinement cannot overrun the atlas.
+        const int MaxChartPixels = MaxAtlasSize / 4;
 
         // Each chart's pixels per texel along x and y. A chart in which two valid texels side by side lie on different
         // sides of something standing on it (not neighbours, FindNeighbours) is refined along the axis they lie on, so the
         // shader's bilinear fetch, which blends a pixel's width either side of a boundary, blends across that thing only
         // over its hidden top: a pixel no wider than the hidden gap between the two sides (PairScale).
         static void ScaleCharts(List<Chart> charts, TriangleBvh bvh, bool padRoomSeams) {
+            var tooThin = new System.Collections.Concurrent.ConcurrentBag<string>();
             Parallel.For(0, charts.Count, Parallelism, c => {
                 Chart chart = charts[c];
                 int scaleX = 1, scaleY = 1;
+                int unresolved = 0;
+                Vector3 where = Vector3.zero;
                 foreach (Texel a in chart.Grid) {
                     if (a == null || !a.Valid) {
                         continue;
@@ -1674,7 +1680,11 @@ namespace Acurati.TracedGi.Editor {
                         if (b == null || !b.Valid) {
                             continue;
                         }
-                        int scale = PairScale(chart, a, b, bvh, padRoomSeams);
+                        int scale = PairScale(chart, a, b, bvh, padRoomSeams, out bool enough);
+                        if (!enough) {
+                            unresolved++;
+                            GridPoint(chart, new Vector2((a.I + b.I) * 0.5f + 0.5f, (a.J + b.J) * 0.5f + 0.5f), out where, out _, out _);
+                        }
                         if (dx != 0) {
                             scaleX = Mathf.Max(scaleX, scale);
                         }
@@ -1683,15 +1693,33 @@ namespace Acurati.TracedGi.Editor {
                         }
                     }
                 }
+                while (scaleX > 1 && chart.Width * scaleX > MaxChartPixels) {
+                    scaleX /= 2;
+                    unresolved++;
+                }
+                while (scaleY > 1 && chart.Height * scaleY > MaxChartPixels) {
+                    scaleY /= 2;
+                    unresolved++;
+                }
                 chart.ScaleX = scaleX;
                 chart.ScaleY = scaleY;
+                if (unresolved > 0) {
+                    tooThin.Add($"chart {c} near {where.ToString("F2")} ({unresolved})");
+                }
             });
+            if (!tooThin.IsEmpty) {
+                // Not an error: the light may blend across the wall there, over a stretch up to a pixel wide.
+                Debug.LogWarning($"Traced GI: {tooThin.Count} chart(s) have a wall or board thinner than the finest refinement allows "
+                    + $"({s_scales[s_scales.Length - 1]}x pixels per texel), so light may leak across it. Use smaller texels (more Levels or a smaller "
+                    + "Coarsest Texel Size) or a thicker wall: " + string.Join("; ", tooThin.OrderBy(t => t).Take(8)) + (tooThin.Count > 8 ? "; ..." : "."));
+            }
         }
 
         // The scale two texels on different sides need: the hidden gap between them is the share of the points on the
         // line between their centres, a subsample apart, that no triangle covers or that lie buried; the coarsest scale
-        // whose pixel fits in it, the finest when there is none (a wall thinner than a subsample).
-        static int PairScale(Chart chart, Texel a, Texel b, TriangleBvh bvh, bool padRoomSeams) {
+        // whose pixel fits in it, the finest when there is none, with <c>enough</c> false when the gap is measured but narrower than the finest pixel.
+        static int PairScale(Chart chart, Texel a, Texel b, TriangleBvh bvh, bool padRoomSeams, out bool enough) {
+            enough = true;
             const int steps = Supersampling * 2;
             var from = new Vector2(a.I + 0.5f, a.J + 0.5f);
             var to = new Vector2(b.I + 0.5f, b.J + 0.5f);
@@ -1713,6 +1741,9 @@ namespace Acurati.TracedGi.Editor {
                     return scale;
                 }
             }
+            // None fits: the finest, and the caller reports the wall as thinner than a pixel. A gap of nothing (a wall thinner
+            // than a subsample, which the line did not hit) is not reported: it was never measured.
+            enough = gap <= 0f;
             return s_scales[s_scales.Length - 1];
         }
 

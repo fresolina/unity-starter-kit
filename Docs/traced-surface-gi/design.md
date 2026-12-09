@@ -332,7 +332,9 @@ east side's corner. A floor running under a wall does the same.
 Those charts get **finer pixels** so padding can carry each side's lighting beneath the wall. With room shading enabled,
 the builder targets a pixel no wider than half the longest contiguous hidden gap sampled between the records.
 This leaves room for the bilinear footprint even when the pixel grid and wall do not align. Refinement is capped at
-8× per axis, so extremely thin gaps can still fall below what the atlas can represent. The built data marks atlases
+32× per axis (and a chart's pixels to 2,048 along an axis), so a gap thinner than that, such as a 0.2 m wall against 2 m texels, can still fall below
+what the atlas can represent: the build then logs a warning naming the charts and where, since light may blend across the wall there. (The cap was 8×
+until 2026-12-09, when a 0.2 m wall against 1 m texels in Playground's cellar needed 16× and leaked.) The built data marks atlases
 with the new padding rule. Their steady-state surface shading uses hardware bilinear filtering without a room-ID fetch.
 Old room atlases retain the same-room tap filter until rebuilt. **Extra Patches** still shows the room boundary, split-off
 record islands and refined pixels.

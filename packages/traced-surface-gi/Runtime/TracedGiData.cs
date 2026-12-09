@@ -49,7 +49,7 @@ namespace Acurati.TracedGi {
             public int AtlasX;
             public int AtlasY;
             /// <summary>
-            /// Pixels per texel along x and y: 1, or 2, 4 or 8 along an axis on which the chart runs under a wall
+            /// Pixels per texel along x and y: 1, or 2, 4, 8, 16 or 32 along an axis on which the chart runs under a wall
             /// (Docs/traced-surface-gi/design.md, Charts that run under a wall).
             /// </summary>
             public int ScaleX;
