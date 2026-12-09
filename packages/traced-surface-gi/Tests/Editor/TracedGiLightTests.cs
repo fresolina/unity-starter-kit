@@ -173,6 +173,50 @@ namespace Acurati.TracedGi.Tests {
 
         // A lamp switched off from the start keeps a layer but takes no rays; switched on, it converges to where a lamp that
         // was on all along ends.
+        // A layer stops counting rays once it has all it may have. The others must still get new directions every frame.
+        [Test]
+        public void ALayerSolvedBesideFullLayersStillAveragesNewDirections() {
+            ClosedRoom(Color.white);
+            GameObject lamp = Track(new GameObject("Lamp"));
+            lamp.transform.position = new Vector3(-1.9f, 0.1f, -1.9f);
+            var light = lamp.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.range = 10f;
+            light.bounceIntensity = 1f;
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(6f, 6f, 6f))).Data;
+            using TracedGiRuntime runtime = Runtime(data);
+            var lights = new TracedGiLights(l => l == light);
+            Converge(runtime, data, lights, default);
+
+            // Every layer but the lamp's counted as full, as a long session leaves them; then the lamp moves.
+            var full = Enumerable.Repeat((uint)(TracedGiRuntime.BounceRays + TracedGiRuntime.MaxAveragedRays), data.RecordCount).ToArray();
+            for (int layer = 0; layer < TracedGiLights.Layers; layer++) {
+                if (layer != 1) {
+                    runtime.SamplesBuffer.SetData(full, 0, layer * data.RecordCount, data.RecordCount);
+                }
+            }
+            // A small move, so the old light a move keeps as history is nearly the new one.
+            lamp.transform.position = new Vector3(-1.88f, 0.1f, -1.9f);
+            Converge(runtime, data, lights, default);
+
+            using TracedGiRuntime fromScratch = Runtime(data);
+            Converge(fromScratch, data, new TracedGiLights(l => l == light), default);
+            // The lamp's traced light at each texel: its direct light is not traced, and would hide the noise.
+            var moved = new Vector4[data.RecordCount];
+            runtime.IncomingBuffer.GetData(moved, 0, data.RecordCount, data.RecordCount);
+            var expected = new Vector4[data.RecordCount];
+            fromScratch.IncomingBuffer.GetData(expected, 0, data.RecordCount, data.RecordCount);
+            double error = 0.0, mean = 0.0;
+            for (int t = 0; t < data.TexelCount; t++) {
+                error += (moved[t].x - expected[t].x) * (moved[t].x - expected[t].x);
+                mean += expected[t].x;
+            }
+            double relative = System.Math.Sqrt(error / data.TexelCount) / (mean / data.TexelCount);
+            TestContext.WriteLine($"relative error {relative:P2}");
+            // 5.7 % measured; 11 % when the lamp's layer got the same directions every frame.
+            Assert.That(relative, Is.LessThan(0.08), "the noise of the rays it counts, not of one frame's");
+        }
+
         [Test]
         public void ASwitchedOffLightIsNotTracedUntilItIsSwitchedOn() {
             ClosedRoom(Color.white);

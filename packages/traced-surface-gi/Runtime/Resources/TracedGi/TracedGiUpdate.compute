@@ -521,8 +521,14 @@ void Trace(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
     uint s = Hash(seed + 1u) % count;
     float3 p = _SamplePositions[texel * MAX_SAMPLE_POINTS + s].xyz;
     float3 n = _SampleNormals[texel * MAX_SAMPLE_POINTS + s].xyz;
-    // Indexed by the rays the record has had in its first traced layer, so each frame continues the sequence.
-    uint index = _Samples[firstbitlow(_TraceLayers) * _RecordCount + record] + lane;
+    // Indexed by the fewest rays the record has had in a traced layer, so each frame continues the sequence. A layer stops
+    // counting once it has all its rays: by its count, the other layers would get the same directions every frame, and their
+    // average would be of one frame's rays however high they counted.
+    uint index = 0xffffffffu;
+    for (uint counted = _TraceLayers; counted != 0u; counted &= counted - 1u) {
+        index = min(index, _Samples[firstbitlow(counted) * _RecordCount + record]);
+    }
+    index += lane;
     float2 rotation = float2(Unit(Hash(record * 2u + 17u)), Unit(Hash(record * 2u + 18u)));
     float2 u = frac(float2(0.7548776662, 0.5698402910) * index + rotation);
     float3 direction = CosineDirection(u, n);
@@ -995,7 +1001,12 @@ void RoomPreview(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
 void ProbeTrace(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
     uint probe = (group.x + _ProbeFirst) % _ProbeCount;
     float3 p = _ProbePositions[probe].xyz;
-    uint index = _ProbeSamples[firstbitlow(_TraceLayers) * _ProbeCount + probe] + lane;
+    // As in Trace: by the fewest rays of a traced layer, as a layer with all its rays stops counting.
+    uint index = 0xffffffffu;
+    for (uint counted = _TraceLayers; counted != 0u; counted &= counted - 1u) {
+        index = min(index, _ProbeSamples[firstbitlow(counted) * _ProbeCount + probe]);
+    }
+    index += lane;
     float2 rotation = float2(Unit(Hash(probe * 2u + 101u)), Unit(Hash(probe * 2u + 102u)));
     float2 u = frac(float2(0.7548776662, 0.5698402910) * index + rotation);
     float z = 1.0 - 2.0 * u.x, r = sqrt(max(0.0, 1.0 - z * z)), phi = 6.2831853 * u.y;

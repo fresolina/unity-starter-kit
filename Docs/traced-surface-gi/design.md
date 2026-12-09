@@ -1914,6 +1914,17 @@ their rays, and coarser levels come first in the budget. A sun that keeps moving
 next move already waited for the whole solve; its light now appears at the end of the solve instead of at its start. The
 volume's Inspector shows each room's displayed level and its fewest rays, and what a held picture is waiting for.
 
+**The blotches that stayed were repeated directions (2026-12-09).** A frame's ray directions were picked by the record's
+ray count in the first traced layer. That layer stops counting at 67,584 rays, and a layer no light moves gets there in
+a long session. From then on every other layer, the sun's after each move included, traced the same 64 directions every
+frame: its count rose to 6,144 and beyond, and its average was of 64 rays. The directions are now picked by the fewest
+rays of a traced layer, for records and probes. In Playground's house, with the other layers counted full and the sun
+then moved, the blotches on ceiling and walls are gone. The table above was measured before the layers were full.
+
+The same move with the noise ceiling out of the way, so every record stops at 6,144 rays, was accepted and settled after
+377 frames, against 1,176 and 1,858 with the 2 % ceiling, and the ceiling differed by 1.7 of 255 (block RMS, the picture
+brightened). **Rays Per Texel** is a floor, not a limit: a record noisier than the ceiling goes on to 67,584.
+
 ### Light runs on across the seams between coplanar charts (2026-12-01)
 
 Reported in Room 4 (the bench under the window, 13:00): the red bounce on the back wall was a rectangle with hard vertical edges as wide as the window sill piece. The light data was smooth across the wall

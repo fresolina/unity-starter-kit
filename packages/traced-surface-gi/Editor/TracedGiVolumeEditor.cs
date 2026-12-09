@@ -202,7 +202,7 @@ namespace Acurati.TracedGi.Editor {
             }
             bool sunHeld = runtime.RoomAtlasHeld && !runtime.DoorAtlasHeld;
             if (sunHeld) {
-                EditorGUILayout.LabelField($"The sun moved: the old picture stays until every record has {runtime.HeldReadyRays:N0} rays.",
+                EditorGUILayout.LabelField($"The sun moved: rooms show the old light until every record, in all of them, has {runtime.HeldReadyRays:N0} rays.",
                     EditorStyles.wordWrappedMiniLabel);
             }
             EditorGUILayout.LabelField(new GUIContent("Finest displayed record level, rays",
@@ -241,7 +241,7 @@ namespace Acurati.TracedGi.Editor {
                         long rays = runtime.RoomLevelRays(slot, l);
                         if (rays >= 0 && rays < fewest) fewest = rays;
                     }
-                    level = $"Previous; new at {fewest:N0} rays";
+                    level = $"Old light; new has {fewest:N0} rays";
                 }
 
                 string tooltip = exterior ? $"{records:N0} records without an interior solver cell."
