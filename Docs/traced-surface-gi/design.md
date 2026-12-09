@@ -568,6 +568,11 @@ Measured in Playground, against the casting before:
 Left over: far away, where a texel is some 20 cm, a sawtooth can still show on a wall under a roof's edge (less than
 before). Moving back faces three times as far there hid most of it, and would detach far shadows further.
 
+**The sun's casters get no slope bias** (decided 2026-12-09). A ball's lit side is darkened in 3 to 6% of its pixels,
+near the shadow side. One texel of slope bias took that under 1%, and 3 removed it, but already 1 opened a lit slit of a
+few millimetres where a box meets the floor. Contacts come first. Open ground shows no acne from 3° of sun up, apart from
+a narrow strip at the ground slab's outer edge.
+
 Looked for first (2026-12-08): second-depth casting is this pass already; midpoint and dual-depth maps need a second map;
 conservative rasterisation is a hardware extension whose support on the headset is not known; receiver plane bias
 addresses the soft filter, not the tie.
