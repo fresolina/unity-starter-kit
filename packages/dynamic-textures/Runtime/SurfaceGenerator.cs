@@ -32,6 +32,9 @@ namespace Acurati.DynamicTextures {
         /// </summary>
         public virtual string PixelShaderResource => null;
 
+        /// <summary>The per pixel shader that reads Baked GI's light: the same, in Resources, with " Baked GI" after its name.</summary>
+        public string BakedGiPixelShaderResource => PixelShaderResource == null ? null : PixelShaderResource + " Baked GI";
+
         /// <summary>The surface's colour seen from afar, sRGB, for what reads a per pixel material's base colour.</summary>
         public virtual Color MeanColour => Color.gray;
 

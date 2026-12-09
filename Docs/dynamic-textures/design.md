@@ -848,6 +848,7 @@ demo's Playground; the rest is read from their source.
   as its own Lit's while a volume lights the scene (back faces only, so a single sided mesh needs Cast Shadows set to Two
   Sided) and URP's else. Without the package Unity leaves that SubShader out, and the second, lit as URP's Lit, is used.
   The other GI packages have no such SubShader, and with them per pixel surfaces get URP's ambient light.
+- **Per pixel with Baked GI.** Each per pixel shader has a sibling, `<name> Baked GI.shader`, with the same SubShader for [Baked GI](../baked-gi/design.md) (`PackageRequirements { "com.acurati.baked-gi" }`, `BakedGiLit.hlsl`, the tag `"BakedGi" = "Lit"`) and the same fallback. It is a shader of its own, not a second SubShader of the first: Unity takes the first SubShader whose package is installed, so with both GI packages in a project (the demo) one shader could serve only one of them. A Dynamic Surface chooses with **Baked GI** (`DynamicSurface.BakedGi`); `DynamicTextureCache` keeps those materials apart. Such a surface generates no textures and is not swapped for baked ones by `CacheTextures`, which keeps the per pixel path's saving of the textures in a build. Baked GI reads the surface's mean colour for its bounces, as Traced Surface GI does.
 - **An optional SubShader holds all it needs inside its passes** (found 2026-12-05, Unity 6000.7.0b11): Unity hands a
   left-out SubShader's `HLSLINCLUDE` to the next one, and an `#include` of the missing package fails even behind an `#if`
   in a file both include.

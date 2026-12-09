@@ -58,6 +58,8 @@ namespace Acurati.DynamicTextures {
         [SerializeField] SurfaceDirection _direction;
         [SerializeField, Tooltip("The material to copy, which decides the shader. Empty: the package's URP Lit one.")]
         Material _template;
+        [SerializeField, Tooltip("Per pixel surfaces use their Baked GI shaders, which read the light of the com.acurati.baked-gi package: no textures are generated, and the cached textures are not swapped in. Without the package they are lit as URP's Lit.")]
+        bool _bakedGi;
         [SerializeField, HideInInspector] List<Change> _changes = new List<Change>();
         // The renderers whose meshes were fitted as the scene was built, or loaded for Play mode: they need materials only.
         [SerializeField, HideInInspector] List<MeshRenderer> _fitted = new List<MeshRenderer>();
@@ -92,6 +94,15 @@ namespace Acurati.DynamicTextures {
             get => _direction;
             set {
                 _direction = value;
+                Refresh();
+            }
+        }
+
+        /// <summary>Whether per pixel surfaces use the shaders that read Baked GI's light.</summary>
+        public bool BakedGi {
+            get => _bakedGi;
+            set {
+                _bakedGi = value;
                 Refresh();
             }
         }
@@ -395,9 +406,9 @@ namespace Acurati.DynamicTextures {
             var given = (Material[])materials.Clone();
             for (int i = 0; i < given.Length; i++) {
                 if (types[i] != null) {
-                    given[i] = DynamicTextureCache.Acquire(types[i], _template);
+                    given[i] = DynamicTextureCache.Acquire(types[i], _template, _bakedGi);
                     _held.Add(given[i]);
-                    if (_cached && DynamicTextureCache.IsPerPixel(types[i], _template)) {
+                    if (_cached && !_bakedGi && DynamicTextureCache.IsPerPixel(types[i], _template)) {
                         Material cached = DynamicTextureCache.AcquireBaked(types[i]);
                         _held.Add(cached);
                         _waiting.Add(new Waiting { Change = _changes.Count, Slot = i, Cached = cached });

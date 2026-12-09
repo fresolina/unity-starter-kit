@@ -3,8 +3,10 @@
 #ifndef DYNAMIC_TEXTURES_SOLID_PASS_INCLUDED
 #define DYNAMIC_TEXTURES_SOLID_PASS_INCLUDED
 
-#ifdef DT_TRACED_GI
+#if defined(DT_TRACED_GI)
 #define DT_LIT_FRAGMENT TracedGiLitPassFragment
+#elif defined(DT_BAKED_GI)
+#define DT_LIT_FRAGMENT BakedGiLitPassFragment
 #else
 #define DT_LIT_FRAGMENT LitPassFragment
 #endif

@@ -131,15 +131,15 @@ namespace Acurati.DynamicTextures {
         internal static int Count => s_sets.Count;
 
         /// <summary>
-        /// The material showing a type. A per pixel type without a template gets its generator's own lit shader; otherwise
+        /// The material showing a type. A per pixel type without a template gets its generator's own lit shader; with <paramref name="bakedGi"/> the one that reads Baked GI's light; otherwise
         /// the textures are baked, into a copy of the template material (the package's URP Lit one when none is given). A
         /// type with a height map needs a template with a height map of its own, which has URP's parallax switched on.
         /// </summary>
-        public static Material Acquire(SurfaceType type, Material template = null) {
+        public static Material Acquire(SurfaceType type, Material template = null, bool bakedGi = false) {
             if (type == null || type.Generator == null) {
                 throw new ArgumentException("A surface type with a generator is needed.", nameof(type));
             }
-            return Acquire(type, template, !IsPerPixel(type, template), false);
+            return Acquire(type, template, !IsPerPixel(type, template), false, bakedGi);
         }
 
         /// <summary>Whether <see cref="Acquire(SurfaceType, Material)"/> gives a type, with a template, a per pixel material.</summary>
@@ -152,7 +152,7 @@ namespace Acurati.DynamicTextures {
         /// <summary>Whether a baked material's textures have been generated.</summary>
         internal static bool IsReady(Material material) => s_materials.TryGetValue(material, out TextureSet set) && set.Work == null;
 
-        static Material Acquire(SurfaceType type, Material template, bool bake, bool caching) {
+        static Material Acquire(SurfaceType type, Material template, bool bake, bool caching, bool bakedGi = false) {
             SurfaceGenerator generator = type.Generator;
             bool perPixel = !bake;
             UnityEngine.Object source;
@@ -161,8 +161,8 @@ namespace Acurati.DynamicTextures {
             bool compress = false;
             bool height = false;
             if (perPixel) {
-                source = Load<Shader>(generator.PixelShaderResource);
-                key = "pixel:" + generator.KeyText();
+                source = Load<Shader>(bakedGi ? generator.BakedGiPixelShaderResource : generator.PixelShaderResource);
+                key = (bakedGi ? "pixel-bakedgi:" : "pixel:") + generator.KeyText();
             } else {
                 height = HeightMaps && type.HeightMap && HasHeight(generator) && TakesHeight(template);
                 source = template != null ? template : Load<Material>(height ? HeightTemplateResource : TemplateResource);

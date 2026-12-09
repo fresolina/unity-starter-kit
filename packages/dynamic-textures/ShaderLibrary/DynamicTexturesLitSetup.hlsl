@@ -1,15 +1,15 @@
 // What a per pixel surface shader includes before anything else of URP's, in every pass. Define DT_MATERIAL_VALUES
-// first, as the declarations of the shader's own material values (a seed is declared here), and DT_TRACED_GI in a
-// SubShader that reads Traced Surface GI.
+// first, as the declarations of the shader's own material values (a seed is declared here), and DT_TRACED_GI or DT_BAKED_GI in a
+// SubShader that reads Traced Surface GI or Baked GI.
 #ifndef DYNAMIC_TEXTURES_LIT_SETUP_INCLUDED
 #define DYNAMIC_TEXTURES_LIT_SETUP_INCLUDED
 
 #define _NORMALMAP 1
 #define DYNAMIC_TEXTURES_SEED_DECLARED
 
-// Traced Surface GI's light texture is read through URP's lightmap path (its TracedGiLit.hlsl), which reads LIGHTMAP_ON
+// Traced Surface GI's and Baked GI's light texture is read through URP's lightmap path (their TracedGiLit.hlsl and BakedGiLit.hlsl), which reads LIGHTMAP_ON
 // as a value, here and in LitInput.hlsl.
-#if defined(DT_TRACED_GI) && defined(_TRACED_SURFACE_GI)
+#if (defined(DT_TRACED_GI) && defined(_TRACED_SURFACE_GI)) || (defined(DT_BAKED_GI) && defined(_BAKED_GI))
     #undef LIGHTMAP_ON
     #define LIGHTMAP_ON 1
 #endif
