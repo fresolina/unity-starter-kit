@@ -197,12 +197,18 @@ namespace Acurati.TracedGi.Editor {
             }
 
             float preview = volume.RoomProbePreviewWeight;
-            if (Event.current.type == EventType.Repaint && (!runtime.RoomAtlasHeld || runtime.DoorAtlasHeld) && (preview < 0.999f || runtime.DoorAtlasHeld)) {
+            if (Event.current.type == EventType.Repaint) {
                 runtime.RefreshRoomDisplayLevels(EditorApplication.timeSinceStartup);
             }
-            EditorGUILayout.LabelField(new GUIContent("Finest displayed record level",
-                "The finest record level with at least half fade on any active light layer in the room. Individual surfaces can use coarser records."),
-                EditorStyles.miniBoldLabel);
+            bool sunHeld = runtime.RoomAtlasHeld && !runtime.DoorAtlasHeld;
+            if (sunHeld) {
+                EditorGUILayout.LabelField($"The sun moved: the old picture stays until every record has {runtime.HeldReadyRays:N0} rays.",
+                    EditorStyles.wordWrappedMiniLabel);
+            }
+            EditorGUILayout.LabelField(new GUIContent("Finest displayed record level, rays",
+                "The finest record level with at least half fade on any active light layer in the room, and the fewest rays a record " +
+                "of that level has there (2048 of them settle the bounces, the rest are averaged). Individual surfaces can use " +
+                "coarser records. Hover a room for every level."), EditorStyles.miniBoldLabel);
             for (int row = 0; row < runtime.DiagnosticRoomCount; row++) {
                 int slot = runtime.DiagnosticRoomSlot(row);
                 bool exterior = row == runtime.DiagnosticRoomCount - 1;
@@ -223,17 +229,36 @@ namespace Acurati.TracedGi.Editor {
                     level = "No level has reached half fade";
                     for (int l = 0; l < TracedGiData.Levels; l++) {
                         if ((visible & (1u << l)) == 0u) continue;
-                        float size = runtime.DiagnosticTexelSize * (1 << l);
-                        level = size < 1f ? $"{size * 100f:0.##} cm" : $"{size:0.##} m";
+                        level = $"{LevelName(runtime, l)}, {runtime.RoomLevelRays(slot, l):N0} rays";
                         break;
                     }
                     if (roomPreview > 0f) level = $"Room probe + {level}";
                 }
+                // What is being solved behind a held picture: the level furthest from done.
+                if (sunHeld && runtime.HasRoomDisplayLevels && records > 0) {
+                    long fewest = long.MaxValue;
+                    for (int l = 0; l < TracedGiData.Levels; l++) {
+                        long rays = runtime.RoomLevelRays(slot, l);
+                        if (rays >= 0 && rays < fewest) fewest = rays;
+                    }
+                    level = $"Previous; new at {fewest:N0} rays";
+                }
 
                 string tooltip = exterior ? $"{records:N0} records without an interior solver cell."
                     : $"{records:N0} records. Solver priority {runtime.RoomSolvePriority(slot)} (1 is nearest).";
+                if (runtime.HasRoomDisplayLevels) {
+                    for (int l = TracedGiData.Levels - 1; l >= 0; l--) {
+                        long rays = runtime.RoomLevelRays(slot, l);
+                        if (rays >= 0) tooltip += $"\n{LevelName(runtime, l)}: {rays:N0} rays";
+                    }
+                }
                 EditorGUILayout.LabelField(new GUIContent(room, tooltip), new GUIContent(level, tooltip));
             }
+        }
+
+        static string LevelName(TracedGiRuntime runtime, int level) {
+            float size = runtime.DiagnosticTexelSize * (1 << level);
+            return size < 1f ? $"{size * 100f:0.##} cm" : $"{size:0.##} m";
         }
 
         // The volumes whose rooms have been asked for, so a search that fails is not repeated. Kept across play sessions:

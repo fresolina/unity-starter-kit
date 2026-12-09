@@ -116,7 +116,6 @@ namespace Acurati.TracedGi {
         // (TracedGiUpdate.compute, CELL_SLOTS). Cell slot 32 holds the records in no cell, and cells past 31 share slot 31.
         const int CellSlots = 33;
         const int NoCellSlot = CellSlots - 1;
-        static readonly uint[] s_zeroCells = new uint[CellSlots];
         static readonly uint[] s_zeroLayers = new uint[3 * TracedGiLights.Layers];
         static readonly uint[] s_zeroNeeded = new uint[TracedGiData.Levels * CellSlots];
         readonly GraphicsBuffer _layerWanting;
@@ -232,7 +231,8 @@ namespace Acurati.TracedGi {
         /// <summary>A record's light is shown fully once its standard error is under this share of it.</summary>
         public float NoiseCeiling { get; set; } = 0.02f;
         /// <summary>A record is shown once it has this share of <see cref="AveragedRays"/> (rays of any phase count), or sooner
-        /// once its noise is at most <see cref="FadeInNoise"/>.</summary>
+        /// once its noise is at most <see cref="FadeInNoise"/>. A sun that moved is shown only once every record has this share of
+        /// <see cref="AveragedRays"/> beyond the bounce phase's (<see cref="HeldReadyRays"/>), whatever its noise.</summary>
         public float FadeInRays { get; set; } = DefaultFadeInRays;
         public const float DefaultFadeInRays = 0.5f;
         /// <summary>The noise, the standard
@@ -363,7 +363,7 @@ namespace Acurati.TracedGi {
         GraphicsBuffer _roomDisplayLevelBits;
         bool _roomDisplayReadPending;
         double _roomDisplayReadAfter;
-        readonly uint[] _displayedRoomLevels = new uint[CellSlots];
+        readonly uint[] _displayedRoomLevels = new uint[CellSlots * (1 + TracedGiData.Levels)];
         readonly int[] _diagnosticRoomRecords = new int[CellSlots];
         internal int DiagnosticRoomRecordCount(int slot) => _diagnosticRoomRecords[slot];
         internal bool HasRoomDisplayLevels { get; private set; }
@@ -374,12 +374,17 @@ namespace Acurati.TracedGi {
         internal bool IsDoorwayRoom(int slot) => slot < 32 && (CellMask(uint.MaxValue) & (1u << slot)) != 0u;
         internal int RoomSolvePriority(int slot) => (int)_cellRanks[slot] + 1;
         internal uint RoomDisplayLevelBits(int slot) => _displayedRoomLevels[slot];
+        /// <summary>The fewest rays a record of the level in the room has, in any lit layer; -1 with no record there.</summary>
+        internal long RoomLevelRays(int slot, int level) {
+            uint rays = _displayedRoomLevels[CellSlots + slot * TracedGiData.Levels + level];
+            return rays == uint.MaxValue ? -1L : rays;
+        }
 
         internal void RefreshRoomDisplayLevels(double now) {
             if (_roomDisplayReadPending || now < _roomDisplayReadAfter || !_cleared || !SystemInfo.supportsAsyncGPUReadback) return;
             _roomDisplayReadAfter = now + 0.5;
             _roomDisplayReadPending = true;
-            _roomDisplayLevelBits ??= Empty(CellSlots, 4);
+            _roomDisplayLevelBits ??= Empty(_displayedRoomLevels.Length, 4);
             uint visibleLayers = 0u;
             for (int layer = 0; layer < Layers; layer++) {
                 Vector4 light = _multipliers[layer];
@@ -390,12 +395,15 @@ namespace Acurati.TracedGi {
 
             var commands = CommandBufferPool.Get("Traced GI room display diagnostics");
             int kernel = _compute.FindKernel("RoomDisplayLevels");
-            commands.SetBufferData(_roomDisplayLevelBits, s_zeroCells);
+            var cleared = new uint[_displayedRoomLevels.Length];
+            Array.Fill(cleared, uint.MaxValue, CellSlots, cleared.Length - CellSlots);
+            commands.SetBufferData(_roomDisplayLevelBits, cleared);
             commands.SetComputeIntParam(_compute, Ids.RecordCount, RecordCount);
             commands.SetComputeIntParam(_compute, Ids.RoomDisplayLayers, (int)visibleLayers);
             commands.SetComputeBufferParam(_compute, kernel, Ids.RecordPlace, _recordPlace);
             commands.SetComputeBufferParam(_compute, kernel, Ids.RecordCell, _recordCell);
             commands.SetComputeBufferParam(_compute, kernel, Ids.FadeRead, _fade);
+            commands.SetComputeBufferParam(_compute, kernel, Ids.SamplesRead, _samples);
             commands.SetComputeBufferParam(_compute, kernel, Ids.RoomDisplayLevelBits, _roomDisplayLevelBits);
             if (RecordCount > 0) commands.DispatchCompute(_compute, kernel, CeilDiv(RecordCount, GroupSize), 1, 1);
             commands.RequestAsyncReadback(_roomDisplayLevelBits, request => {
@@ -469,6 +477,10 @@ namespace Acurati.TracedGi {
         internal bool DoorDisplayReady => _doorCoarseSolved != NotSolved && Frame >= _doorCoarseSolved + FadeFrames;
         readonly uint[] _unshownAt = new uint[Layers];
 
+
+        /// <summary>The rays every record of a moved sun is to have before its new light replaces the old picture: the bounce
+        /// phase's, whose estimate is only the last frame's rays, and the <see cref="FadeInRays"/> share of those averaged.</summary>
+        internal int HeldReadyRays => Mathf.Min(RaysToConverge, BounceRays + Mathf.RoundToInt(FadeInRays * AveragedRays));
 
         internal bool SunDisplayReady {
             get {
@@ -1339,6 +1351,8 @@ namespace Acurati.TracedGi {
             commands.SetComputeFloatParam(_compute, Ids.NoiseCeiling, NoiseCeiling);
             commands.SetComputeFloatParam(_compute, Ids.FadeInNoise, FadeInNoise);
             commands.SetComputeIntParam(_compute, Ids.FadeInRays, Mathf.Max(1, Mathf.RoundToInt(FadeInRays * AveragedRays)));
+            commands.SetComputeIntParam(_compute, Ids.HeldLayers, (int)_sunDisplayLayers);
+            commands.SetComputeIntParam(_compute, Ids.HeldReadyRays, HeldReadyRays);
             commands.SetComputeVectorArrayParam(_compute, Ids.Lights, WithCells(lights));
             commands.SetComputeVectorArrayParam(_compute, Ids.Multipliers, _multipliers);
 
@@ -1719,6 +1733,8 @@ namespace Acurati.TracedGi {
             public static readonly int LevelCount = Shader.PropertyToID("_LevelCount");
             public static readonly int MoveSolveLevels = Shader.PropertyToID("_MoveSolveLevels");
             public static readonly int LimitedLayers = Shader.PropertyToID("_LimitedLayers");
+            public static readonly int HeldLayers = Shader.PropertyToID("_HeldLayers");
+            public static readonly int HeldReadyRays = Shader.PropertyToID("_HeldReadyRays");
             public static readonly int CellRank = Shader.PropertyToID("_CellRank");
             public static readonly int CellNeededPrev = Shader.PropertyToID("_CellNeededPrev");
             public static readonly int CellNeeded = Shader.PropertyToID("_CellNeeded");

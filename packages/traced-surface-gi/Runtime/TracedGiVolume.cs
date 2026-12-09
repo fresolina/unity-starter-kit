@@ -168,7 +168,9 @@ namespace Acurati.TracedGi {
         [SerializeField] bool _waitForParents;
 
         [Tooltip("A texel or coarse record is faded in once it has this many percent of Rays Per Texel (in a bake, of Bake Rays " +
-            "Per Texel), or sooner once its noise is low enough (Fade In Noise Percent). Changing it starts the light again from nothing.")]
+            "Per Texel), or sooner once its noise is low enough (Fade In Noise Percent). When the sun moves, the old picture stays " +
+            "until every texel and record has this share on top of its first 2048 rays: higher is smoother and later. Changing it " +
+            "starts the light again from nothing.")]
         [SerializeField, Range(0f, 100f)] float _fadeInRaysPercent = 100f * TracedGiRuntime.DefaultFadeInRays;
 
         [Tooltip("The noise, in percent (the standard error of a texel's light against the light), at which it is faded in before it " +

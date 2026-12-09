@@ -144,6 +144,10 @@ uint _WaitForParents;
 float _NoiseCeiling;
 float _FadeInNoise;
 uint _FadeInRays;
+// The layers whose new light is hidden behind the picture from before their move, and the rays a record of theirs is to
+// have before the new one is shown.
+uint _HeldLayers;
+uint _HeldReadyRays;
 
 // For a hit to find its texel: per triangle its chart (NO_RECORD for an occluder) and its vertices' places in that
 // chart's grid; per chart (first block, blocks to a row, width, height); per block its tile and place (tile << 6 |
@@ -456,16 +460,19 @@ void Schedule(uint3 id : SV_DispatchThreadID) {
         // here in all cells whether or not they are scheduled this frame. Published stays set when a light moves and cuts its
         // records, so a moved light's levels stay shown.
         // The layer's counts: [layer] the records that want rays at all and [LAYERS + layer] those that have not their first
-        // rays yet, for the moves that wait; [2 * LAYERS + layer] those that cannot be shown yet, for a held sun's handoff.
+        // rays yet, for the moves that wait; [2 * LAYERS + layer] those of a held sun that have under _HeldReadyRays, for its
+        // handoff. Showable will not do there: the cut leaves a record old rays enough to pass it before it has traced.
         if (rays < _RaysToConverge) {
             InterlockedAdd(_LayerWanting[LAYERS + layer], 1u);
         }
         if (wanting) {
             InterlockedAdd(_LayerWanting[layer], 1u);
         }
+        if (((_HeldLayers >> layer) & 1u) != 0u && rays < _HeldReadyRays) {
+            InterlockedAdd(_LayerWanting[2u * LAYERS + layer], 1u);
+        }
         if (!Showable(rays, slot)) {
             unshown = true;
-            InterlockedAdd(_LayerWanting[2u * LAYERS + layer], 1u);
             InterlockedAdd(_LevelPending[(layer * LEVELS + level) * CELL_SLOTS + PUBLISH_CELL(cell)], 1u);
         }
         needed = needed || (parentReady && wanting);
@@ -586,7 +593,8 @@ StructuredBuffer<uint> _SamplesRead;
 RWStructuredBuffer<float> _Fade;
 StructuredBuffer<float> _FadeRead;
 
-// Inspector only: a bit per level that has reached half fade on at least one record in the solver cell.
+// Inspector only. Per solver cell slot: a bit per level that has reached half fade on at least one record there; then, after
+// all the slots, per slot and level the fewest rays a record there has in any of the layers (set to ~0 beforehand).
 uint _RoomDisplayLayers;
 RWStructuredBuffer<uint> _RoomDisplayLevelBits;
 
@@ -597,10 +605,10 @@ void RoomDisplayLevels(uint3 id : SV_DispatchThreadID) {
 
     for (uint layers = _RoomDisplayLayers; layers != 0u; layers &= layers - 1u) {
         uint layer = (uint)firstbitlow(layers);
+        uint level = (_RecordPlace[record] >> 6) & 3u;
+        InterlockedMin(_RoomDisplayLevelBits[CELL_SLOTS + _RecordCell[record] * LEVELS + level], _SamplesRead[layer * _RecordCount + record]);
         if (_FadeRead[layer * _RecordCount + record] >= 0.5) {
-            uint level = (_RecordPlace[record] >> 6) & 3u;
             InterlockedOr(_RoomDisplayLevelBits[_RecordCell[record]], 1u << level);
-            break;
         }
     }
 }

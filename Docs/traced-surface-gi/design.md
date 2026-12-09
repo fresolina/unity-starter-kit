@@ -1893,6 +1893,27 @@ about every third sample (8 seconds) and waited in between. Not measured: the co
 sun, with and without, was compared by eye). Not done, "smooth" in the strict sense: the new solve is shown as it arrives, through the noise gate, not cross-faded against the old light.
 A double-buffered layer (the old light kept until the new one is solved, then faded over) is the next step if the stepping shows.
 
+**The held picture waits for traced light (2026-12-09).** The double buffering was added since: the picture from before a
+move stays until the new one is ready, then cross-fades over half a second. It was "ready" at once. A cut leaves a record
+2,304 rays (the bounce phase's 2,048 and 256 averaged), and **Fade In Rays Percent** 50 of 4,096 shows a record at 2,048,
+so the new light was faded in after the fade's 17 frames with hardly a new ray: blotches on the ceiling of Playground's
+house. A held sun now waits until every record has the bounce phase's rays and that share of **Rays Per Texel** on top
+(`HeldReadyRays`), whatever its noise.
+
+In the house, the sun turned 8 degrees, doors open, block error against the settled picture:
+
+| Share on top | Accepted after | Error of the accepted picture |
+|---|---|---|
+| 0 (as before) | 17 frames | 7.0 % |
+| 10 % | 783 frames | 0.20 % |
+| 50 % (the setting) | 951 frames | 0.12 % |
+| 100 % | 811 frames | 0.16 % |
+
+The share hardly moves the delay: with **Wait For Parents** the finest records start only once their parents have all
+their rays, and coarser levels come first in the budget. A sun that keeps moving steps no more often than before, as the
+next move already waited for the whole solve; its light now appears at the end of the solve instead of at its start. The
+volume's Inspector shows each room's displayed level and its fewest rays, and what a held picture is waiting for.
+
 ### Light runs on across the seams between coplanar charts (2026-12-01)
 
 Reported in Room 4 (the bench under the window, 13:00): the red bounce on the back wall was a rectangle with hard vertical edges as wide as the window sill piece. The light data was smooth across the wall
