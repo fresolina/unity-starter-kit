@@ -150,17 +150,17 @@ namespace Acurati.TracedGi {
         [SerializeField] bool _flickerMaps = true;
 
         [Header("Solving")]
-        [Tooltip("Rays each texel and coarse record averages at runtime, after the rays in which its bounces settle, before it " +
-            "stops tracing (it goes on while its noise is over the ceiling). More rays, less noise, and longer to converge.")]
-        [SerializeField, Range(TracedGiRuntime.GroupSize, TracedGiRuntime.MaxAveragedRays)] int _raysPerTexel = TracedGiRuntime.DefaultAveragedRays;
+        [Tooltip("The most rays each texel and coarse record takes of a light at runtime before it stops tracing. The first half, " +
+            "at most 2048, settle the bounces and the rest are averaged. More rays, less noise, and longer to converge.")]
+        [SerializeField, Range(TracedGiRuntime.GroupSize, TracedGiRuntime.MaxRaysPerTexel)] int _raysPerTexel = TracedGiRuntime.DefaultRaysPerTexel;
 
         [Tooltip("Light probes (for objects that move) traced each frame, 64 rays each, in turn. A volume with more probes solves " +
             "them more slowly; every probe is traced every frame while the light is solving, so a large volume's probes can cost " +
             "more than its surfaces.")]
         [SerializeField, Min(1)] int _probesPerFrame = TracedGiRuntime.DefaultProbeBudget;
 
-        [Tooltip("Rays each texel and coarse record averages in a bake: more than at runtime, since a bake has no frame to keep.")]
-        [SerializeField, Range(TracedGiRuntime.GroupSize, TracedGiRuntime.MaxAveragedRays)] int _bakeRaysPerTexel = 4 * TracedGiRuntime.DefaultAveragedRays;
+        [Tooltip("The most rays each texel and coarse record takes in a bake: more than at runtime, since a bake has no frame to keep.")]
+        [SerializeField, Range(TracedGiRuntime.GroupSize, TracedGiRuntime.MaxRaysPerTexel)] int _bakeRaysPerTexel = 4 * TracedGiRuntime.DefaultRaysPerTexel;
 
         [Tooltip("A record starts tracing only once its coarser parent has all its rays, so each level starts from a converged " +
             "one: 2 m first, then 1 m, 50 cm and 25 cm. Off, a record starts once its parent's bounces have settled, so the " +
@@ -169,7 +169,7 @@ namespace Acurati.TracedGi {
 
         [Tooltip("A texel or coarse record is faded in once it has this many percent of Rays Per Texel (in a bake, of Bake Rays " +
             "Per Texel), or sooner once its noise is low enough (Fade In Noise Percent). When the sun moves, the old picture stays " +
-            "until every texel and record has this share on top of its first 2048 rays: higher is smoother and later. Changing it " +
+            "until every texel and record has this share of the rays it traces after a move: higher is smoother and later. Changing it " +
             "starts the light again from nothing.")]
         [SerializeField, Range(0f, 100f)] float _fadeInRaysPercent = 100f * TracedGiRuntime.DefaultFadeInRays;
 
@@ -187,9 +187,6 @@ namespace Acurati.TracedGi {
             "quickest), 2 down to 1 m, 3 down to 50 cm, 4 all of them. The finer levels of such a layer are not solved and not shown: " +
             "its light has that resolution (blocky at 1) until it starts again or a move is applied with 4.")]
         [SerializeField, Range(1, 4)] int _moveSolveLevels = 4;
-        [Tooltip("When a moved directional light's layer counts as solved, for the next move to be applied: off, when every record has its rays (a few seconds); on, when every record is also quiet, which takes about a hundred times as long for a noisy sun.")]
-        [SerializeField] bool _deferUntilQuiet;
-
         [Header("Editor")]
         [Tooltip("Solve the light in the Editor outside Play mode, as it converges and when lights change. Off, the light texture " +
             "keeps what it last held; in Play mode the light is always solved.")]
@@ -361,10 +358,10 @@ namespace Acurati.TracedGi {
             }
         }
 
-        /// <summary>Averaged rays per record at runtime (<see cref="TracedGiRuntime.AveragedRays"/>).</summary>
+        /// <summary>The most rays per record at runtime (<see cref="TracedGiRuntime.RaysPerTexel"/>).</summary>
         public int RaysPerTexel {
             get => _raysPerTexel;
-            set => _raysPerTexel = Mathf.Clamp(value, TracedGiRuntime.GroupSize, TracedGiRuntime.MaxAveragedRays);
+            set => _raysPerTexel = Mathf.Clamp(value, TracedGiRuntime.GroupSize, TracedGiRuntime.MaxRaysPerTexel);
         }
 
         /// <summary>Probes traced per frame at runtime (<see cref="TracedGiRuntime.ProbeBudget"/>).</summary>
@@ -376,7 +373,7 @@ namespace Acurati.TracedGi {
         /// <summary>Averaged rays per record in a bake.</summary>
         public int BakeRaysPerTexel {
             get => _bakeRaysPerTexel;
-            set => _bakeRaysPerTexel = Mathf.Clamp(value, TracedGiRuntime.GroupSize, TracedGiRuntime.MaxAveragedRays);
+            set => _bakeRaysPerTexel = Mathf.Clamp(value, TracedGiRuntime.GroupSize, TracedGiRuntime.MaxRaysPerTexel);
         }
 
         /// <summary>The percent of the rays per record at which light is faded in (<see cref="TracedGiRuntime.FadeInRays"/>).</summary>
@@ -401,12 +398,6 @@ namespace Acurati.TracedGi {
         public bool DeferSunMoves {
             get => _deferSunMoves;
             set => _deferSunMoves = value;
-        }
-
-        /// <summary>Whether a waiting move waits for every record to be quiet, and not only to have its rays.</summary>
-        public bool DeferUntilQuiet {
-            get => _deferUntilQuiet;
-            set => _deferUntilQuiet = value;
         }
 
         /// <summary>How many record levels, coarsest first, a layer solves again when its move is applied (1 only the coarsest).</summary>
@@ -837,7 +828,6 @@ namespace Acurati.TracedGi {
             _runtime.FadeInNoise = _fadeInNoisePercent / 100f;
             _runtime.DeferDirectionalMoves = _deferSunMoves;
             _runtime.MoveSolveLevels = _moveSolveLevels;
-            _runtime.DeferUntilQuiet = _deferUntilQuiet;
             // The cells nearest a camera are solved first: a game camera's, else the first camera's (the Scene view's).
             Camera nearest = null;
             foreach (Camera camera in cameras) {
@@ -847,7 +837,7 @@ namespace Acurati.TracedGi {
             }
             // Auxiliary render contexts may have no cameras; retain the last real view's priority.
             if (nearest != null) _runtime.CameraPosition = nearest.transform.position;
-            _runtime.AveragedRays = _raysPerTexel;
+            _runtime.RaysPerTexel = _raysPerTexel;
             _runtime.ProbeBudget = _probesPerFrame;
             _runtime.CanHoldSunLighting = _doorFadeProgress >= 1f && !_runtime.RoomAtlasHeld;
             bool sunWasHeld = _runtime.SunAtlasHeld;

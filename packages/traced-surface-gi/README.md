@@ -45,7 +45,7 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
 5. **Solving.** In Play mode the light is always solved. In the Editor, **Resolve In Editor** says whether it is solved
    there too; off, the light keeps what it last held. **Wait For Parents** makes each level start only from a converged
    coarser one (2 m first, then 1 m, 50 cm and 25 cm) instead of overlapping them; changing it restarts the light.
-   **Rays Per Texel** sets how many rays each texel averages at runtime.
+   **Rays Per Texel** sets the most rays each texel takes at runtime: more is less noisy and slower to finish.
 6. **Baking.** Set a light's Mode to **Mixed** to make it static, then press **Bake** on the volume. The bake converges
    the sky, emission and every Mixed light in the background, with **Bake Rays Per Texel**, and writes
    `<volume name> Bake.tracedgi.bytes` next to the built data. Those layers then load converged and trace nothing;

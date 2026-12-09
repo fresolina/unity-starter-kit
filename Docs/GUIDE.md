@@ -232,10 +232,11 @@ Inspector shows the legend. The Traced GI auto-exposure meter pauses in **Light*
 and **Records** colors the texels that share a record at the selected level. Use it to
 inspect patch boundaries and grouping. On refined charts, each atlas pixel shows the color of its strongest record tap. **Extra Patches** shows split-off record islands at any level
 in magenta, refined atlas pixels in cyan and room boundaries in yellow. **Convergence** goes from red to green as the
-least sampled live layer reaches its ray target at that level. A green record can still
-need more rays to get under the 2 % noise ceiling.
+least sampled live layer reaches **Rays Per Texel** at that level, where it stops tracing.
+**Rays Per Texel** is the most rays a texel takes of a light before it stops tracing (**Bake Rays Per Texel** in a
+bake): more is less noisy and slower to finish.
 **Fade In Rays Percent** and **Fade In Noise Percent** set when light first shows: a texel fades in once it has
-that share of **Rays Per Texel** (**Bake Rays Per Texel** in a bake), or sooner once its noise is at most the noise setting.
+that share of those rays, or sooner once its noise is at most the noise setting.
 Lower rays or higher noise shows light sooner and rougher. Changing either restarts the lighting.
 **Coarsest Texel Size** and **Levels** set the detail: each level halves the size of the one above, so 2 m with
 4 levels ends at 25 cm, and with 3 at 50 cm. Fewer levels solve much faster and use less memory, with softer

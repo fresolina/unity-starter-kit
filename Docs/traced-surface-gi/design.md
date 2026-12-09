@@ -91,8 +91,8 @@ texel (50 % by default: 2,048 rays at runtime, 8,192 in a bake; the bounce rays 
 standard error of its mean against its light) is at most **Fade In Noise Percent** (10 %, to be tuned by eye). Noise is judged
 from the first rays; while a record's bounces settle (2,048 rays) its mean, and so its noise, is of its latest 64 rays
 alone, so light shown then changes from update to update. A record that has seen no light waits for the rays.
-Until then the level above it shows. It goes on getting rays while its noise is over the
-**noise ceiling** (2 %), so shown light can still change a little. A level of a layer arrives per cell (room), once all
+Until then the level above it shows. It goes on getting rays until it has **Rays Per Texel**, so shown light can still
+change a little. A level of a layer arrives per cell (room), once all
 its records there can be shown, over at least 16 updates.
 
 - **Switching a light adds no noise at all:** it scales a converged layer. **A large move makes the light soft, not
@@ -1098,8 +1098,9 @@ which the tests switch off: it lit the ground outside, rightly, and looked like 
 
 Every record traces now, not only the top ones, in three dispatches a frame while anything converges:
 
-- **Schedule,** a thread per record: it needs rays when a converging layer has given it fewer than 6,144 (2,048 for
-  the bounces, 4,096 averaged), and its parent has had 3,072 (its bounces settled and a first average). It is
+- **Schedule,** a thread per record: it needs rays while a converging layer has given it fewer than **Rays Per Texel**
+  (4,096 by default, of which the first half, at most 2,048, are its bounces'), and its parent has had its bounce rays
+  and 1,024 more (a first average). It is
   appended to its level's list with one atomic add on the list's counter.
 - **Args,** one thread: the frame's budget (4,096 records, 262,144 rays, by default) taken from the lists coarsest
   first, written as the indirect arguments of four Trace dispatches, one per level.
@@ -1875,10 +1876,9 @@ nearly nothing, so the sun's light never settled. Three settings of the volume (
   while its layer still has records that want rays: it waits in a mask (`PendingMoves`), the layer keeps the light it has, and once the layer is idle the move is applied, to the light as
   it is by then (cut, direct light recomputed in that direction, the layer solved from there). Moves that arrive while one waits are one: the last direction counts. Point and spot lights, whose moves
   are rare and large, are applied at once. The first move of a settled layer is applied at once. The URP sun, the shadows and the sky move every frame as before; only the GI of the sun steps.
-- **Defer Until Quiet** (`DeferUntilQuiet`): what "solved" means. Off (default): every record of the layer has its first rays (`RaysToConverge`, 6,144 by default), which for the 22,000 records of
-  Rooms and the budget of 262,144 rays a frame takes about 500 frames (8 seconds at 60 Hz). On: also every record under the noise ceiling or out of rays (`MAX_RAYS`, 67,584), which for a noisy
-  sun is about a hundred times as long (a minute and a half in Rooms Sky), the sun then moving in steps of that size. The schedule counts, per layer, the records of each kind in `_LayerWanting`, which
-  is read back like the work lists' counts and a few frames late, so a layer must be quiet for 3 answered frames to count as idle.
+- **Solved** means every record of the layer has its rays (`RaysToConverge`). The schedule counts, per layer, the records
+  without them in `_LayerWanting`, which is read back like the work lists' counts and a few frames late, so a layer must be
+  quiet for 3 answered frames to count as idle.
 - **Move Solve Levels** (`MoveSolveLevels`, 1 to 4, default 4): how many record levels, **coarsest first**, a moved layer solves again: 1 the 2 m records only (380 of Rooms' 22,000 records: the quickest),
   2 down to 1 m, 3 down to 50 cm, 4 all. (A first version counted from the finest level and kept the coarse records stale; the coarse-first reading, which is what a quick approximate light wants, replaced it.)
   The Cut kernel cuts only those levels; the finer levels of the layer are not scheduled and are held unpublished for good (`_LimitedLayers`: Schedule counts their records as pending, and the moved layer's flags are
@@ -1923,7 +1923,18 @@ then moved, the blotches on ceiling and walls are gone. The table above was meas
 
 The same move with the noise ceiling out of the way, so every record stops at 6,144 rays, was accepted and settled after
 377 frames, against 1,176 and 1,858 with the 2 % ceiling, and the ceiling differed by 1.7 of 255 (block RMS, the picture
-brightened). **Rays Per Texel** is a floor, not a limit: a record noisier than the ceiling goes on to 67,584.
+brightened).
+
+**Rays Per Texel is the limit (2026-12-09).** A record stops at it: no more rays for its noise, and the bounce phase is
+inside it (half of it, at most 2,048) instead of 2,048 added on top. A move leaves a record its bounce rays and a little
+history (256, or a sixteenth of the averaged rays if that is less), and a held sun waits for **Fade In Rays Percent** of
+the rays still to come. **Defer Until Quiet** and the 2 % noise ceiling are gone. Older entries in this document that
+name them, or counts of 6,144 and 67,584, describe the solver as it was.
+
+Playground's house against a solve of 32,768 rays (block error over the ceiling and upper wall): a fresh solve at 4,096
+rays 3.8 to 4.7 % off, at 6,144 rays 1.8 to 3.2 %, at 16,384 1.5 %, and the picture after the sun turned 8 degrees as
+close as a fresh one. At 1,024 rays it is 59 % off: the 512 bounce rays do not settle the bounces. A far sun move was not
+measured.
 
 ### Light runs on across the seams between coplanar charts (2026-12-01)
 

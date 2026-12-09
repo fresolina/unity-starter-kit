@@ -149,7 +149,7 @@ namespace Acurati.TracedGi.Editor {
             var job = new Job {
                 Volume = volume, Data = data, Baked = baked,
                 Runtime = new TracedGiRuntime(compute, data) {
-                    AveragedRays = volume.BakeRaysPerTexel, Budget = FirstBudget, ProbeBudget = int.MaxValue,
+                    RaysPerTexel = volume.BakeRaysPerTexel, Budget = FirstBudget, ProbeBudget = int.MaxValue,
                     FadeInRays = volume.FadeInRays / 100f, FadeInNoise = volume.FadeInNoise / 100f,
                 },
                 Lights = new TracedGiLights(set.Contains, includeInactive: true),

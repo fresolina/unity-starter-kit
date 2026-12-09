@@ -14,13 +14,13 @@
 //   Trace:    per listed record, a thread group of 64 rays, one per lane, from its island's sample points, shared by every
 //             converging layer; the group sums them in shared memory and writes each layer's incoming light once.
 //   Compose:  per 25 cm texel, per layer, the light shown: its chain of records from its top down, each faded in as its
-//             own noise falls under the noise ceiling; the light it sends out, for the next frame's rays; and the light
+//             level is published (Showable); the light it sends out, for the next frame's rays; and the light
 //             texture's pixel, or for a refined chart's texel only _Shown. Pad copies texels into padding pixels; Refine
 //             blends _Shown into the pixels of refined charts (Docs/traced-surface-gi/design.md, Charts that run under a wall). The
 //             flickering lights' layers go to maps of their own, at unit strength (Docs/traced-surface-gi/design.md, Flickering lights).
 //   Clear:    zeroes the layers flagged in _ClearLayers, whose light appeared or went away.
 //   Cut:      for the layers in _CutLayers, whose light moved: each record keeps its light, and its history is cut to
-//             CUT_HISTORY averaged rays, so it traces again and new rays soon outweigh the old light.
+//             _CutRays, so it traces again and new rays soon outweigh the old light.
 //   Probes:   ProbeTrace, per probe a group of 64 rays over the sphere, SH L1 per layer; Readers, per probe reader its
 //             light from the probes around it, without those behind something.
 //   Regather: for the layers in _RegatherLayers, moved in the last frames: per record, the change in the light its
@@ -75,19 +75,12 @@ void DoorBlendAtlas(uint3 id : SV_DispatchThreadID) {
 // The averaging phase's history: a running mean, then an exponential moving average over this many rays. Long, so a
 // noisy record's error keeps falling while it traces; a light that moves cuts it (Cut).
 #define MAX_HISTORY 65536.0
-// A record whose noise is still over the ceiling after _RaysToConverge rays keeps tracing, up to this many.
-#define MAX_RAYS (BOUNCE_RAYS + 65536u)
 // The most a record's fade moves in a frame: a level takes at least 16 frames to fade in or out.
 #define FADE_STEP (1.0 / 16.0)
-// Rays per record in the bounce phase: each frame's rays replace the estimate, so the bounces settle at 1 - albedo a
-// frame (a running average would slow them by its history: at albedo 0.5 and a 512-ray history, a 16th a frame).
-#define BOUNCE_RAYS 2048u
-// A record's children start once it has this many rays: its bounces settled and a first average.
-#define PARENT_READY (BOUNCE_RAYS + 1024u)
+// A record's children start once it has this many rays over its bounce phase's: its bounces settled and a first average.
+#define PARENT_AVERAGED 1024u
 // Rays per record whose hits are kept for the re-gather (Docs/traced-surface-gi/design.md, Hit cache).
 #define HIT_CACHE 16u
-// The averaged history a record keeps when its light moves: new rays outweigh the old light within a few frames.
-#define CUT_HISTORY 256u
 // A level of a layer is published per cell (room), once all its records there can be shown (Showable).
 #define PUBLISH_CELL(cell) cell
 
@@ -136,12 +129,17 @@ StructuredBuffer<uint> _LevelPublishedRead;
 RWStructuredBuffer<uint> _Arguments;
 uint _ListOffset;
 uint _Budget;
+// The most rays a record or a probe takes of a layer, and how many of them are its bounce phase's: in those, each frame's
+// rays replace the estimate, so the bounces settle at 1 - albedo a frame (a running average would slow them by its history:
+// at albedo 0.5 and a 512-ray history, a 16th a frame).
 uint _RaysToConverge;
+uint _BounceRays;
+// The rays a record counts after its light moved: new rays outweigh the old light within a few frames.
+uint _CutRays;
 // 1: a record waits until its parent has all its _RaysToConverge rays, so each level starts from a converged coarser one;
-// 0: from PARENT_READY, so the levels overlap.
+// 0: from PARENT_AVERAGED averaged rays, so the levels overlap.
 uint _WaitForParents;
-// The noise over which a record is given more rays; the noise at which it is shown before it has _FadeInRays rays.
-float _NoiseCeiling;
+// The noise at which a record is shown before it has _FadeInRays rays.
 float _FadeInNoise;
 uint _FadeInRays;
 // The layers whose new light is hidden behind the picture from before their move, and the rays a record of theirs is to
@@ -400,7 +398,7 @@ uint HitTexel(TracedGiHit hit) {
 float OwnError(uint n, uint slot) {
     float error = 1.0;
     if (n > 0u) {
-        float averaged = n > BOUNCE_RAYS ? min((float)(n - BOUNCE_RAYS), MAX_HISTORY) : (float)GROUP_SIZE;
+        float averaged = n > _BounceRays ? min((float)(n - _BounceRays), MAX_HISTORY) : (float)GROUP_SIZE;
         float4 incoming = _IncomingRead[slot];
         float lum = Luminance(incoming.rgb);
         error = sqrt(max(incoming.w - lum * lum, 0.0) / averaged) / max(lum, 1e-5);
@@ -446,7 +444,7 @@ void Schedule(uint3 id : SV_DispatchThreadID) {
         // Coarse first: a record starts once its parent's bounces have settled and it has a first average, or, waiting for
         // parents, once its parent has all its rays.
         bool parentReady = parent == NO_RECORD
-            || _Samples[layer * _RecordCount + parent] >= (_WaitForParents != 0u ? _RaysToConverge : PARENT_READY);
+            || _Samples[layer * _RecordCount + parent] >= (_WaitForParents != 0u ? _RaysToConverge : min(_BounceRays + PARENT_AVERAGED, _RaysToConverge));
         uint slot = layer * _RecordCount + record;
         uint rays = _Samples[slot];
         // A level a limited layer does not solve: nothing to trace, and pending for good, so that it is never published.
@@ -454,22 +452,18 @@ void Schedule(uint3 id : SV_DispatchThreadID) {
             InterlockedAdd(_LevelPending[(layer * LEVELS + level) * CELL_SLOTS + PUBLISH_CELL(cell)], 1u);
             continue;
         }
-        // Its rays, and then more while its noise is over the ceiling, up to MAX_RAYS.
-        bool wanting = rays < _RaysToConverge || (rays < MAX_RAYS && OwnError(rays, slot) > _NoiseCeiling);
+        bool wanting = rays < _RaysToConverge;
         // A level of a layer in a cell is published (Publish, shown by Fade) once every record of it can be shown. Counted
         // here in all cells whether or not they are scheduled this frame. Published stays set when a light moves and cuts its
         // records, so a moved light's levels stay shown.
-        // The layer's counts: [layer] the records that want rays at all and [LAYERS + layer] those that have not their first
-        // rays yet, for the moves that wait; [2 * LAYERS + layer] those of a held sun that have under _HeldReadyRays, for its
-        // handoff. Showable will not do there: the cut leaves a record old rays enough to pass it before it has traced.
-        if (rays < _RaysToConverge) {
-            InterlockedAdd(_LayerWanting[LAYERS + layer], 1u);
-        }
+        // The layer's counts: [layer] the records that have not all their rays, for the moves that wait; [LAYERS + layer]
+        // those of a held sun that have under _HeldReadyRays, for its handoff. Showable will not do there: the cut leaves a
+        // record old rays enough to pass it before it has traced.
         if (wanting) {
             InterlockedAdd(_LayerWanting[layer], 1u);
         }
         if (((_HeldLayers >> layer) & 1u) != 0u && rays < _HeldReadyRays) {
-            InterlockedAdd(_LayerWanting[2u * LAYERS + layer], 1u);
+            InterlockedAdd(_LayerWanting[LAYERS + layer], 1u);
         }
         if (!Showable(rays, slot)) {
             unshown = true;
@@ -573,13 +567,13 @@ void Trace(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
             GroupMemoryBarrierWithGroupSync();
         }
         if (lane == 0) {
-            // Two phases. Bounces: each frame replaces the estimate, until BOUNCE_RAYS. Averaging: from there a fresh running
+            // Two phases. Bounces: each frame replaces the estimate, until _BounceRays. Averaging: from there a fresh running
             // mean, then an exponential moving average over MAX_HISTORY rays, of light that has settled. A layer that has
             // converged for this record keeps its value.
             uint slot = layer * _RecordCount + record;
             uint n0 = _Samples[slot];
-            if (n0 < MAX_RAYS) {
-                float total = n0 < BOUNCE_RAYS ? GROUP_SIZE : min((float)(n0 - BOUNCE_RAYS) + GROUP_SIZE, MAX_HISTORY);
+            if (n0 < _RaysToConverge) {
+                float total = n0 < _BounceRays ? GROUP_SIZE : min((float)(n0 - _BounceRays) + GROUP_SIZE, MAX_HISTORY);
                 float weight = GROUP_SIZE / total;
                 float4 mean = s_sum[0] / GROUP_SIZE;
                 _Incoming[slot] = lerp(_Incoming[slot], mean, weight);
@@ -651,7 +645,7 @@ float3 Interpolated(uint base, uint record, uint level, uint2 cell, out float fa
         for (uint k = 0; k < 3; k++) {
             uint neighbour = _RecordNeighbours[slots + (uint)(4 + offsets[k])];
             uint rays = neighbour == NO_RECORD ? 0u : _SamplesRead[base + neighbour];
-            if (rays != 0u && (top || rays > BOUNCE_RAYS)) {
+            if (rays != 0u && (top || rays > _BounceRays)) {
                 sum += _IncomingRead[base + neighbour].rgb * weights[k];
                 fadeSum += _FadeRead[base + neighbour] * weights[k];
                 total += weights[k];
@@ -928,12 +922,12 @@ void Cut(uint3 id : SV_DispatchThreadID) {
         // Only the coarsest _MoveSolveLevels levels are cut and solved again (1 only the coarsest): the finer records are not
         // solved and not shown for as long as the layer is limited (Docs/traced-surface-gi/design.md, A moving sun).
         bool coarseKept = id.x < _RecordCount && ((_RecordPlace[id.x] >> 6) & 3u) < _LevelCount - _MoveSolveLevels;
-        if (id.x < _RecordCount && !coarseKept && _Samples[slot] > BOUNCE_RAYS + CUT_HISTORY) {
-            _Samples[slot] = BOUNCE_RAYS + CUT_HISTORY;
+        if (id.x < _RecordCount && !coarseKept && _Samples[slot] > _CutRays) {
+            _Samples[slot] = _CutRays;
         }
         uint probe = layer * _ProbeCount + id.x;
-        if (id.x < _ProbeCount && _ProbeSamples[probe] > BOUNCE_RAYS + CUT_HISTORY) {
-            _ProbeSamples[probe] = BOUNCE_RAYS + CUT_HISTORY;
+        if (id.x < _ProbeCount && _ProbeSamples[probe] > _CutRays) {
+            _ProbeSamples[probe] = _CutRays;
         }
     }
 }
@@ -1052,7 +1046,7 @@ void ProbeTrace(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
             uint slot = layer * _ProbeCount + probe;
             uint n0 = _ProbeSamples[slot];
             if (n0 < _RaysToConverge) {
-                float total = n0 < BOUNCE_RAYS ? GROUP_SIZE : min((float)(n0 - BOUNCE_RAYS) + GROUP_SIZE, MAX_HISTORY);
+                float total = n0 < _BounceRays ? GROUP_SIZE : min((float)(n0 - _BounceRays) + GROUP_SIZE, MAX_HISTORY);
                 float weight = GROUP_SIZE / total;
                 for (uint c = 0; c < 3; c++) {
                     float4 mean = s_probe[c][0] / GROUP_SIZE;

@@ -19,23 +19,28 @@ namespace Acurati.TracedGi {
         public const int StorageBuffers = 20;
 
         public const string ComputeResourcePath = "TracedGi/TracedGiUpdate";
-        /// <summary>Rays per record in which each frame replaces the estimate, so the bounces settle (TracedGiUpdate.compute, BOUNCE_RAYS).</summary>
-        public const int BounceRays = 2048;
-        /// <summary>Averaged rays per record at runtime unless set otherwise; a bake takes more (TracedGiVolume).</summary>
-        public const int DefaultAveragedRays = 4096;
-        /// <summary>The most averaged rays a record's history holds (TracedGiUpdate.compute, MAX_HISTORY).</summary>
-        public const int MaxAveragedRays = 65536;
+        /// <summary>The most rays of a record's bounce phase (<see cref="BounceRays"/>).</summary>
+        public const int MaxBounceRays = 2048;
+        /// <summary>Rays per record at runtime unless set otherwise; a bake takes more (TracedGiVolume).</summary>
+        public const int DefaultRaysPerTexel = 4096;
+        /// <summary>The highest <see cref="RaysPerTexel"/> (TracedGiUpdate.compute, MAX_HISTORY).</summary>
+        public const int MaxRaysPerTexel = 65536;
         /// <summary>
-        /// Averaged rays per record after its bounces before it stops tracing (it goes on while its noise is over the
-        /// ceiling, up to <see cref="MaxAveragedRays"/>). More rays, less noise: a bake takes more than runtime does.
+        /// The most rays a record or a probe takes of a light before it stops tracing, its bounce phase's included. More rays,
+        /// less noise, and longer to converge: a bake takes more than runtime does.
         /// </summary>
-        public int AveragedRays {
-            get => _averagedRays;
-            set => _averagedRays = Mathf.Clamp(value, GroupSize, MaxAveragedRays);
+        public int RaysPerTexel {
+            get => _raysPerTexel;
+            set => _raysPerTexel = Mathf.Clamp(value, GroupSize, MaxRaysPerTexel);
         }
-        int _averagedRays = DefaultAveragedRays;
-        /// <summary>Rays per record before it stops tracing: its bounces, then <see cref="AveragedRays"/>.</summary>
-        public int RaysToConverge => BounceRays + _averagedRays;
+        int _raysPerTexel = DefaultRaysPerTexel;
+        /// <summary><see cref="RaysPerTexel"/> in whole groups of rays: where a record stops.</summary>
+        public int RaysToConverge => _raysPerTexel / GroupSize * GroupSize;
+        /// <summary>The first rays of a record, in which each frame replaces the estimate, so the bounces settle: half of
+        /// <see cref="RaysToConverge"/>, at most <see cref="MaxBounceRays"/>. The rest are averaged.</summary>
+        public int BounceRays => Mathf.Min(MaxBounceRays, RaysToConverge / 2 / GroupSize * GroupSize);
+        // The rays a record counts after its light moved: its bounce phase's and a little history, which the new rays outweigh.
+        internal int CutRays => BounceRays + Mathf.Min(256, (RaysToConverge - BounceRays) / 16 / GroupSize * GroupSize);
         /// <summary>Rays a record traces at a time: a thread group's (TracedGiUpdate.compute, GROUP_SIZE).</summary>
         public const int GroupSize = 64;
         /// <summary>Hits kept per record for the re-gather (TracedGiUpdate.compute, HIT_CACHE).</summary>
@@ -116,7 +121,7 @@ namespace Acurati.TracedGi {
         // (TracedGiUpdate.compute, CELL_SLOTS). Cell slot 32 holds the records in no cell, and cells past 31 share slot 31.
         const int CellSlots = 33;
         const int NoCellSlot = CellSlots - 1;
-        static readonly uint[] s_zeroLayers = new uint[3 * TracedGiLights.Layers];
+        static readonly uint[] s_zeroLayers = new uint[2 * TracedGiLights.Layers];
         static readonly uint[] s_zeroNeeded = new uint[TracedGiData.Levels * CellSlots];
         readonly GraphicsBuffer _layerWanting;
         readonly uint[] _zeroPending = new uint[Layers * TracedGiData.Levels * CellSlots];
@@ -228,11 +233,9 @@ namespace Acurati.TracedGi {
         /// </summary>
         public int ProbeBudget { get; set; } = DefaultProbeBudget;
         public const int DefaultProbeBudget = 1024;
-        /// <summary>A record's light is shown fully once its standard error is under this share of it.</summary>
-        public float NoiseCeiling { get; set; } = 0.02f;
-        /// <summary>A record is shown once it has this share of <see cref="AveragedRays"/> (rays of any phase count), or sooner
-        /// once its noise is at most <see cref="FadeInNoise"/>. A sun that moved is shown only once every record has this share of
-        /// <see cref="AveragedRays"/> beyond the bounce phase's (<see cref="HeldReadyRays"/>), whatever its noise.</summary>
+        /// <summary>A record is shown once it has this share of <see cref="RaysPerTexel"/>, or sooner once its noise is at most
+        /// <see cref="FadeInNoise"/>. A sun that moved is shown only once every record has this share of the rays it traces after
+        /// a move (<see cref="HeldReadyRays"/>), whatever its noise.</summary>
         public float FadeInRays { get; set; } = DefaultFadeInRays;
         public const float DefaultFadeInRays = 0.5f;
         /// <summary>The noise, the standard
@@ -478,9 +481,9 @@ namespace Acurati.TracedGi {
         readonly uint[] _unshownAt = new uint[Layers];
 
 
-        /// <summary>The rays every record of a moved sun is to have before its new light replaces the old picture: the bounce
-        /// phase's, whose estimate is only the last frame's rays, and the <see cref="FadeInRays"/> share of those averaged.</summary>
-        internal int HeldReadyRays => Mathf.Min(RaysToConverge, BounceRays + Mathf.RoundToInt(FadeInRays * AveragedRays));
+        /// <summary>The rays every record of a moved sun is to have before its new light replaces the old picture: those the
+        /// move leaves it, and the <see cref="FadeInRays"/> share of those it still has to trace.</summary>
+        internal int HeldReadyRays => CutRays + Mathf.RoundToInt(FadeInRays * (RaysToConverge - CutRays));
 
         internal bool SunDisplayReady {
             get {
@@ -1104,13 +1107,6 @@ namespace Acurati.TracedGi {
         public bool DeferDirectionalMoves { get; set; }
 
         /// <summary>
-        /// What "solved" means for the move that waits: off, every record of the layer has its rays (the light's first solve, a few
-        /// seconds); on, every record is also under the noise ceiling or out of rays, which for a noisy sun takes about a hundred times as
-        /// long. The records go on getting rays for their noise either way: a move that is applied cuts them anyway.
-        /// </summary>
-        public bool DeferUntilQuiet { get; set; }
-
-        /// <summary>
         /// How many levels, coarsest first (1 the 2 m records only, the quickest; 4 all of them: the default), a layer whose move is applied
         /// solves again. The finer levels of such a layer are not solved and not shown: its light has that resolution, until it starts
         /// again or a move is applied with all four.
@@ -1347,10 +1343,11 @@ namespace Acurati.TracedGi {
             commands.SetComputeIntParam(_compute, Ids.TraceLayers, (int)trace);
             commands.SetComputeIntParam(_compute, Ids.Budget, Budget);
             commands.SetComputeIntParam(_compute, Ids.RaysToConverge, RaysToConverge);
+            commands.SetComputeIntParam(_compute, Ids.BounceRays, BounceRays);
+            commands.SetComputeIntParam(_compute, Ids.CutRays, CutRays);
             commands.SetComputeIntParam(_compute, Ids.WaitForParents, WaitForParents ? 1 : 0);
-            commands.SetComputeFloatParam(_compute, Ids.NoiseCeiling, NoiseCeiling);
             commands.SetComputeFloatParam(_compute, Ids.FadeInNoise, FadeInNoise);
-            commands.SetComputeIntParam(_compute, Ids.FadeInRays, Mathf.Max(1, Mathf.RoundToInt(FadeInRays * AveragedRays)));
+            commands.SetComputeIntParam(_compute, Ids.FadeInRays, Mathf.Max(1, Mathf.RoundToInt(FadeInRays * RaysToConverge)));
             commands.SetComputeIntParam(_compute, Ids.HeldLayers, (int)_sunDisplayLayers);
             commands.SetComputeIntParam(_compute, Ids.HeldReadyRays, HeldReadyRays);
             commands.SetComputeVectorArrayParam(_compute, Ids.Lights, WithCells(lights));
@@ -1458,9 +1455,8 @@ namespace Acurati.TracedGi {
                     }
                     var wanting = request.GetData<uint>();
                     for (int layer = 0; layer < Layers; layer++) {
-                        // Every record having its rays, or also being quiet (or out of rays): see DeferUntilQuiet.
-                        uint count = DeferUntilQuiet ? wanting[layer] : wanting[Layers + layer];
-                        if (wanting[2 * Layers + layer] != 0u && asked > _unshownAt[layer]) _unshownAt[layer] = asked;
+                        uint count = wanting[layer];
+                        if (wanting[Layers + layer] != 0u && asked > _unshownAt[layer]) _unshownAt[layer] = asked;
                         if (count != 0u && asked > _wantedAt[layer]) {
                             _wantedAt[layer] = asked;
                         }
@@ -1746,7 +1742,8 @@ namespace Acurati.TracedGi {
             public static readonly int Budget = Shader.PropertyToID("_Budget");
             public static readonly int RaysToConverge = Shader.PropertyToID("_RaysToConverge");
             public static readonly int WaitForParents = Shader.PropertyToID("_WaitForParents");
-            public static readonly int NoiseCeiling = Shader.PropertyToID("_NoiseCeiling");
+            public static readonly int BounceRays = Shader.PropertyToID("_BounceRays");
+            public static readonly int CutRays = Shader.PropertyToID("_CutRays");
             public static readonly int FadeInNoise = Shader.PropertyToID("_FadeInNoise");
             public static readonly int FadeInRays = Shader.PropertyToID("_FadeInRays");
             public static readonly int SamplesRead = Shader.PropertyToID("_SamplesRead");
