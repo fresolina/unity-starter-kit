@@ -1,0 +1,31 @@
+// Composes the baked light texture: the sum of the baked layers' textures, each times its light's colour and the weight of
+// its variant (Docs/baked-gi/design.md, Compose). Run only when a term changed: a light switched, dimmed or recoloured, the
+// sky changed, a door moved. The baked layers are slices of _Images, a buffer of packed pixels; a term is (rgb multiplier, slice).
+
+#pragma kernel Compose
+
+#define MAX_TERMS 128
+
+StructuredBuffer<uint> _Images;
+RWTexture2D<float4> _Result;
+float4 _Terms[MAX_TERMS];
+uint _TermCount;
+uint2 _Size;
+
+// R11G11B10 float: a half float with its mantissa cut to 6 (red, green) or 5 (blue) bits, so shifting it up gives the half's bits.
+float3 Unpack(uint word) {
+    return float3(f16tof32((word & 0x7FFu) << 4), f16tof32(((word >> 11) & 0x7FFu) << 4), f16tof32(((word >> 22) & 0x3FFu) << 5));
+}
+
+[numthreads(8, 8, 1)]
+void Compose(uint3 id : SV_DispatchThreadID) {
+    if (any(id.xy >= _Size)) {
+        return;
+    }
+    float3 light = 0.0;
+    for (uint i = 0u; i < _TermCount; i++) {
+        light += _Terms[i].xyz * Unpack(_Images[((uint)_Terms[i].w * _Size.y + id.y) * _Size.x + id.x]);
+    }
+    // The sky's layers may be weighted negatively (a sky brighter below than above): their sum is not, up to rounding.
+    _Result[id.xy] = float4(max(light, 0.0), 1.0);
+}

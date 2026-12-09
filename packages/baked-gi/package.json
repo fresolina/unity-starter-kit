@@ -1,0 +1,27 @@
+{
+    "name": "com.acurati.baked-gi",
+    "version": "0.0.0",
+    "displayName": "Baked GI",
+    "description": "Diffuse global illumination baked in the Editor for URP: the light of every static light, the sky and the emissive surfaces baked apart, so that any of them can be switched, dimmed or recoloured at runtime, and a door opened or closed, at the cost of one small compute pass. One texel size, one probe per room, nothing traced at runtime.",
+    "unity": "6000.7",
+    "dependencies": {
+        "com.unity.render-pipelines.universal": "17.7.0"
+    },
+    "keywords": [
+        "GI",
+        "Global Illumination",
+        "Baked",
+        "URP",
+        "Quest"
+    ],
+    "samples": [
+        {
+            "displayName": "Rooms",
+            "description": "Two rooms on one floor slab with a door between them, and furniture: switch the lamp, open and close the door.",
+            "path": "Samples~/Rooms"
+        }
+    ],
+    "author": {
+        "name": "Acurati"
+    }
+}

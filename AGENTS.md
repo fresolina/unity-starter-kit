@@ -1,6 +1,6 @@
 # Agent instructions (unity-starter-kit)
 
-This repo holds six **Unity Package Manager (UPM) packages** in `packages/` and one demo project,
+This repo holds seven **Unity Package Manager (UPM) packages** in `packages/` and one demo project,
 `project-demo`, that consumes them all. Open `project-demo` in Unity to run the demo. The packages are
 meant to be imported one by one via Package Manager.
 
@@ -10,6 +10,7 @@ meant to be imported one by one via Package Manager.
 | `com.acurati.simple-gi` | `packages/simple-gi` | `Acurati.SimpleGi` |
 | `com.acurati.precomputed-radiosity` | `packages/precomputed-radiosity` | `Acurati.Radiosity` |
 | `com.acurati.traced-surface-gi` | `packages/traced-surface-gi` | `Acurati.TracedGi` |
+| `com.acurati.baked-gi` | `packages/baked-gi` | `Acurati.BakedGi` |
 | `com.acurati.dynamic-sky` | `packages/dynamic-sky` | `Acurati.DynamicSky` |
 | `com.acurati.dynamic-textures` | `packages/dynamic-textures` | `Acurati.DynamicTextures` |
 
@@ -102,13 +103,15 @@ section for examples.
 
 **Copies of URP's Lit.** `SimpleGiLit.shader`, `RadiosityLit.shader` and `TracedGiLit.shader` are copies of URP Lit
 (17.7). Keep each one's diff from URP's `Lit.shader` to the lines marked with its package's name (`Simple GI`,
-`Precomputed Radiosity`, `Traced Surface GI`), and redo the copies on a URP upgrade, together with the replacements of
+`Precomputed Radiosity`, `Traced Surface GI`, `Baked GI`), and redo the copies on a URP upgrade, together with the replacements of
 URP functions in `ShaderLibrary/`, which must keep URP's signatures:
 
 - `SimpleGiLit.hlsl`: the eleven-argument `GlobalIllumination`, and `InitializeBakedGI`.
 - `RadiosityLit.hlsl`: `InitializeBakedGI` and `TransformLightmapUV`.
 - `TracedGiLit.hlsl`: the eleven-argument `GlobalIllumination`, `InitializeBakedGI`, `TransformLightmapUV`, and wrappers of
   `MainLightShadow` and `AdditionalLightShadow`.
+- `BakedGiLit.hlsl`: the eleven-argument `GlobalIllumination`, `InitializeBakedGI`, `TransformLightmapUV`, and wrappers of
+  `MainLightShadow` and `AdditionalLightShadow`; `BakedGiLit.shader` follows `TracedGiLit.shader`, less what a bake does not use.
 
 **Files that mirror each other: change them together.**
 
@@ -119,16 +122,18 @@ URP functions in `ShaderLibrary/`, which must keep URP's signatures:
 - Traced GI and Dynamic Textures: the shadow caster pass of `Shaders/TracedGiLit.shader` and the one of the optional
   SubShaders of `Runtime/Resources/DynamicTextures/* Lit.shader`, which share `TracedGiVolume.BindShadowState`'s state and
   `ShaderLibrary/TracedGiShadowPass.hlsl`; their forward pass and tag follow `TracedGiLit.shader` too.
+- Baked GI: `ShaderLibrary/BakedGiTrace.hlsl` (Editor-only use, the bake's slab globals) and `Editor/Resources/BakedGi/BakedGiUpdate.compute`
+  with `Editor/Engine/BakedGiRuntime.cs`; `Runtime/Resources/BakedGi/BakedGiCompose.compute` and `BakedGiVolume.cs`, `BakedGiPacking.cs`.
 - Sky: `ShaderLibrary/SkyCommon.hlsl` and `SkyLuts.cs`' `SkyAtlasLayout`, `SkyRandom.cs`' hash; `SkyRender.hlsl`'s cloud shapes
   and `SkyClouds.cs`; `SkyRender.hlsl`'s mapping of the cloud layers and `SkySnapshot.cs`' `ShiftTo`.
 
 **Colour.** The demo is in linear colour space: material and light colours are sRGB and converted to linear for lighting, so
 code that reads a colour for lighting converts it with `.linear` when `QualitySettings.activeColorSpace` is linear, as URP does.
 
-**Baked data** (`*.radiosity.bytes`, `*.tracedgi.bytes`) is in Git LFS, by the root `.gitattributes` (Git's `lfs` macro does not work in
+**Baked data** (`*.radiosity.bytes`, `*.tracedgi.bytes`, `*.bakedgi.bytes`) is in Git LFS, by the root `.gitattributes` (Git's `lfs` macro does not work in
 a nested one). After a change to the bake, rebake the samples: open `Assets/_Samples/precomputed-radiosity/Cabin/Cabin.unity` and
 press **Bake** on its Radiosity Volume, or `Assets/_Samples/traced-surface-gi/Rooms/Rooms.unity` and **Build Geometry** on its volume,
-and save the scene.
+and save the scene. Baked GI's: open `Assets/_Samples/baked-gi/Rooms/Rooms.unity`, **Build Geometry** then **Bake** on its volume, and save.
 
 **Playground** (`Assets/Playground/Playground.unity`) is the starter kit's PlayerDemo copied, with generated surfaces, a Dynamic Sky and
 traced surface GI. It does not follow changes to PlayerDemo, and is edited in place. Its point lights are Mixed and baked (the sun stays dynamic: the probes follow it). After a

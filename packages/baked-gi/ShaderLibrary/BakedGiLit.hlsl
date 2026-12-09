@@ -1,0 +1,245 @@
+#ifndef BAKED_GI_LIT_INCLUDED
+#define BAKED_GI_LIT_INCLUDED
+
+// Feeds the baked light texture to URP Lit's own pass code, for Baked GI/Lit.
+//
+// Include it after LitInput.hlsl and before LitForwardPass.hlsl or LitGBufferPass.hlsl. Under _BAKED_GI the pass turns on
+// LIGHTMAP_ON, so URP's Varyings carry the mesh's UV1 to the fragment shader; this file points URP's two lightmap functions
+// at the light texture instead of Unity's lightmaps:
+//   - TransformLightmapUV, in the vertex shader, passes UV1 on as it is: a texel receiver's UV1 comes from the volume's
+//     additional vertex stream, already placed in the light texture's atlas (Docs/baked-gi/design.md, Atlas);
+//   - InitializeBakedGI, in the fragment shader, samples the light texture there: the indirect light the surface receives.
+// A probe reader (user value 2 + the index of its room: a renderer with this shader that is not a texel receiver, a small or
+// moving object) takes its light from its room's probe, as SH L1 at the pixel's normal, from _BakedGiRoomSH. Any other
+// renderer (user value 0, the default) keeps URP's ambient probe: its UV1, if it has one, means nothing in the atlas.
+//
+// And it scales Lit's environment reflection by the baked light (Docs/baked-gi/design.md, Reflections): URP reflects the
+// reflection probes, by default the sky's, which nothing occludes, so without it every smooth surface in a closed room
+// mirrors the bright sky, most at grazing angles where the Fresnel term is large.
+
+// URP's lights take their shadow terms from MainLightShadow and AdditionalLightShadow, so those are wrapped to multiply
+// in two terms of this package's own. Shadows.hlsl is included first, the wrappers call the originals, and the names
+// are redirected before RealtimeLights.hlsl (included by GlobalIllumination.hlsl below, or by the pass's Lighting.hlsl
+// without _BAKED_GI), whose GetMainLight and GetAdditionalLight call them. Forward and Forward+ only: deferred
+// lighting evaluates the lights in a pass of its own.
+//   - Contact occlusion on the direct light (the volume's Occlusion On Direct Light, as URP's SSAO darkens direct light
+//     by its Direct Lighting Strength): bg_DirectOcclusion, which BakedGiIrradiance sets before the lights are
+//     evaluated, under _BAKED_GI only.
+//   - The geometric gate (Docs/baked-gi/design.md, Reading the light): no direct light on a surface whose geometry faces away
+//     from the light. The shadow caster pass draws back faces, so such a surface is its own object's far side: it
+//     compares against itself in the shadow map and reads as unshadowed. Its N.L hides that, until a normal map tilts
+//     some of its texels toward the light and they light up, in patches shaped by the shadow map. The gate takes the
+//     interpolated vertex normal, which knows nothing of the normal map, and fades over the lit side (N.L from 0 to 0.1),
+//     so a surface facing the light keeps every bit of its normal-mapped shading. It applies in every variant.
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+
+static half bg_DirectOcclusion = 1.0h;
+
+// The pixel's interpolated vertex normal, set by BakedGiLitPassFragment (BakedGiLitForwardPass.hlsl) before the
+// lights are evaluated. Zero in a pass that does not set it (GBuffer), which then has no gate.
+static float3 bg_GeometricNormalWS = 0.0;
+
+// How far into the lit side, in N.L, the direct light fades in. None of it on the dark side: a normal map's bevels face the
+// light there, and lit the mortar joints along every edge the sun reached around.
+#define BAKED_GI_GATE_FADE 0.1h
+
+half BakedGiGeometricGate(half3 lightDirection) {
+    if (dot(bg_GeometricNormalWS, bg_GeometricNormalWS) == 0.0) {
+        return 1.0h;
+    }
+    half nDotL = dot((half3)bg_GeometricNormalWS, lightDirection);
+    return smoothstep(0.0h, BAKED_GI_GATE_FADE, nDotL);
+}
+
+// URP 17.7's signatures, which RealtimeLights.hlsl calls; the shorter ones are deprecated (Shadows.deprecated.hlsl).
+half BakedGiMainLightShadow(float4 shadowCoord, float3 positionWS, half4 shadowMask, half4 occlusionProbeChannels,
+    bool receiveShadows, bool isSurfaceTypeTransparent) {
+    return MainLightShadow(shadowCoord, positionWS, shadowMask, occlusionProbeChannels, receiveShadows, isSurfaceTypeTransparent)
+        * bg_DirectOcclusion * BakedGiGeometricGate((half3)_MainLightPosition.xyz);
+}
+
+// lightDirection points from the surface to the light (RealtimeLights.hlsl, GetAdditionalPerObjectLight).
+half BakedGiAdditionalLightShadow(int lightIndex, float3 positionWS, half3 lightDirection, half4 shadowMask,
+    half4 occlusionProbeChannels, bool receiveShadows) {
+    return AdditionalLightShadow(lightIndex, positionWS, lightDirection, shadowMask, occlusionProbeChannels, receiveShadows)
+        * bg_DirectOcclusion * BakedGiGeometricGate(lightDirection);
+}
+
+#define MainLightShadow(shadowCoord, positionWS, shadowMask, occlusionProbeChannels, receiveShadows, isSurfaceTypeTransparent) \
+    BakedGiMainLightShadow(shadowCoord, positionWS, shadowMask, occlusionProbeChannels, receiveShadows, isSurfaceTypeTransparent)
+#define AdditionalLightShadow(lightIndex, positionWS, lightDirection, shadowMask, occlusionProbeChannels, receiveShadows) \
+    BakedGiAdditionalLightShadow(lightIndex, positionWS, lightDirection, shadowMask, occlusionProbeChannels, receiveShadows)
+
+#if defined(_BAKED_GI)
+
+// Lighting.hlsl's own first includes, so that GlobalIllumination can be redirected before Lighting.hlsl's
+// UniversalFragmentPBR uses it. GlobalIllumination.hlsl also defines TransformLightmapUV and InitializeBakedGI (by
+// Lightmaps.hlsl), which the pass calls.
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/BRDF.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Debug/Debugging3D.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GlobalIllumination.hlsl"
+
+// The composed light (the baked layers times their lights' colours, see BakedGiVolume), one bilinear fetch per pixel.
+TEXTURE2D(_BakedGiLight);
+// Contact occlusion (Docs/baked-gi/design.md, Contact occlusion): R8, 4 x 4 texels to a light texture pixel, so the hardware
+// filters it in one fetch. _BakedGiAoOn is 0 when it is off.
+TEXTURE2D(_BakedGiAo);
+uint _BakedGiAoOn;
+// The power the occlusion is raised to (the volume's Occlusion Strength), and how much of it darkens the direct light.
+half _BakedGiAoStrength;
+half _BakedGiAoDirect;
+// 1 to scale the reflections to the baked light (the volume's Reflections Follow Light), 0 to leave them as the probes'.
+uint _BakedGiReflectionsFollowLight;
+// The rooms' probes, three float4 each: per colour, SH L1 (xyz) and L0 (w), convolved: the light a surface facing n
+// receives is w + xyz . n, in the units URP multiplies by albedo. The last room is the exterior.
+#define BAKED_GI_MAX_ROOMS 33
+float4 _BakedGiRoomSH[BAKED_GI_MAX_ROOMS * 3];
+uint _BakedGiRoomCount;
+
+// Per colour, the baked light at this pixel against the reflection probes' own light from the same direction: set by
+// BakedGiIrradiance, applied to the environment reflection by BakedGiGlobalIllumination. The reflection keeps its
+// detail and takes the colour and brightness of the light that reaches the surface: dark in a closed room, warm by a fire.
+// One number per colour, so a sky's blue is not laid over every smooth surface lit by a lamp.
+static half3 bg_ReflectionScale = 1.0h;
+
+// The contact occlusion at a light texture UV.
+half BakedGiAo(float2 lightUV) {
+    if (_BakedGiAoOn == 0u) {
+        return 1.0h;
+    }
+    half ao = SAMPLE_TEXTURE2D_LOD(_BakedGiAo, sampler_LinearClamp, lightUV, 0).r;
+    return pow(max(ao, 1e-3h), _BakedGiAoStrength);
+}
+
+// UV1 in the light texture, or (-1, -1) for a renderer that is not a texel receiver (Renderer.SetShaderUserValue).
+float2 BakedGiLightUV(float2 uv1) {
+    return unity_RendererUserValue == 1u ? uv1 : float2(-1.0, -1.0);
+}
+
+// The light the reflection probes hold from a direction, as diffuse light: their blurriest mip there, without screen
+// space reflections. In the same units as the baked light: under a uniform sky of radiance L both read L.
+half3 BakedGiProbeLight(half3 direction, float3 positionWS, float2 normalizedScreenSpaceUV) {
+#if defined(_ENVIRONMENTREFLECTIONS_OFF)
+    return _GlossyEnvironmentColor.rgb;
+#else
+    if (_REFLECTION_PROBE_BLENDING) {
+        return CalculateIrradianceFromReflectionProbes(direction, positionWS, 1.0h, normalizedScreenSpaceUV);
+    }
+    return GlossyEnvironmentReflection(direction, 1.0h, 1.0h, true);
+#endif
+}
+
+// A room's probe at a direction.
+half3 BakedGiRoomLight(uint room, half3 direction) {
+    float4 basis = float4(direction, 1.0);
+    return max(0.0, half3(dot(_BakedGiRoomSH[room * 3u], basis), dot(_BakedGiRoomSH[room * 3u + 1u], basis),
+        dot(_BakedGiRoomSH[room * 3u + 2u], basis)));
+}
+
+// The indirect light at a pixel: the light texture at its UV, a probe reader's room's probe, or URP's ambient probe. Also
+// sets bg_ReflectionScale: a texel receiver compares its light with the probes' at its normal, the only direction the light
+// texture holds; a probe reader, along its reflection.
+half3 BakedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half3 viewDirectionWS, float2 normalizedScreenSpaceUV) {
+    bg_ReflectionScale = 1.0h;
+    bg_DirectOcclusion = 1.0h;
+    bool receiver = lightUV.x >= 0.0;
+    uint room = unity_RendererUserValue - 2u;
+    if (!receiver && (unity_RendererUserValue < 2u || room >= _BakedGiRoomCount)) {
+        return EvaluateAmbientProbe(normalWS);
+    }
+    half3 light;
+    half3 compared;
+    half3 direction = normalWS;
+    if (receiver) {
+        // Darkened where surfaces meet, finer than the texels; the reflection with it (compared), and the direct light by
+        // its share.
+        half occlusion = BakedGiAo(lightUV);
+        bg_DirectOcclusion = lerp(1.0h, occlusion, _BakedGiAoDirect);
+        light = max(SAMPLE_TEXTURE2D_LOD(_BakedGiLight, sampler_LinearClamp, lightUV, 0).rgb, 0.0) * occlusion;
+        compared = light;
+    } else {
+        light = BakedGiRoomLight(room, normalWS);
+        direction = reflect(-viewDirectionWS, normalWS);
+        compared = BakedGiRoomLight(room, direction);
+    }
+
+    // Capped where the probes are nearly black from that direction, so the ratio cannot run away. A uniform branch: the
+    // second probe evaluation is skipped for every pixel alike when the volume turns it off.
+    if (_BakedGiReflectionsFollowLight != 0u) {
+        bg_ReflectionScale = min(compared / max(BakedGiProbeLight(direction, positionWS, normalizedScreenSpaceUV), 1e-3h), 64.0h);
+    }
+    return light;
+}
+
+// In place of URP's InitializeBakedGI (GlobalIllumination.hlsl), which Lit's forward and GBuffer passes call from their
+// InitializeBakedGIData. GIParams carries no screen UV, so the macro below reads it from InitializeBakedGIData's
+// `inputData`, filled in by then. The shadow mask is URP's own for a lightmapped surface.
+void BakedGiInitializeBakedGI(GIParams giParams, float2 normalizedScreenSpaceUV, out URP_LIGHT_ACCUM3 bakedGI,
+    out half4 shadowMask) {
+    bakedGI = BakedGiIrradiance(giParams.staticLightmapUV, giParams.normalWS, giParams.positionWS, giParams.viewDirWS,
+        normalizedScreenSpaceUV);
+    shadowMask = SampleShadowMask(giParams.staticLightmapUV);
+}
+
+#define InitializeBakedGI(giParams, bakedGI, shadowMask) \
+    BakedGiInitializeBakedGI(giParams, inputData.normalizedScreenSpaceUV, bakedGI, shadowMask)
+#define TransformLightmapUV(lightmapUV, lightmapScaleOffset) BakedGiLightUV(lightmapUV)
+
+// URP's eleven-argument GlobalIllumination (GlobalIllumination.hlsl, URP 17.7) with one change, marked Baked GI: the
+// environment reflection is scaled by bg_ReflectionScale. The diffuse light and the occlusion are URP's own.
+// Redo the copy on a URP upgrade.
+URP_LIGHT_ACCUM3 BakedGiGlobalIllumination(BRDFData brdfData, BRDFData brdfDataClearCoat, float clearCoatMask,
+    URP_LIGHT_ACCUM3 bakedGI, half occlusion, float3 positionWS,
+    half3 normalWS, half3 viewDirectionWS, float2 normalizedScreenSpaceUV, bool useClearCoat, bool useEnvironmentReflections)
+{
+// Prevent calling 'reflect' from causing NdotV to be computed twice on Adreno GPUs
+#if (UNITY_PLATFORM_META_QUEST) // This is platform specific change targeting performance only
+    half NdotV = dot(normalWS, viewDirectionWS);
+    half NdotV2 = NdotV + NdotV;    // 2.0h * normalWS * NdotV was resulting in promotion to 32 bit precision
+    half3 reflectVector = normalWS * NdotV2 - viewDirectionWS;
+    half NoV = saturate(NdotV);
+#else
+    half3 reflectVector = reflect(-viewDirectionWS, normalWS);
+    half NoV = saturate(dot(normalWS, viewDirectionWS));
+#endif
+    half fresnelTerm = Pow4(1.0 - NoV);
+
+    URP_LIGHT_ACCUM3 indirectDiffuse = bakedGI;
+    half3 indirectSpecular = GlossyEnvironmentReflection(reflectVector, positionWS, brdfData.perceptualRoughness, 1.0h, normalizedScreenSpaceUV, useEnvironmentReflections)
+        * bg_ReflectionScale; // Baked GI
+
+    URP_LIGHT_ACCUM3 color = EnvironmentBRDF(brdfData, indirectDiffuse, indirectSpecular, fresnelTerm);
+
+    if (IsOnlyAOLightingFeatureEnabled())
+    {
+        color = half3(1,1,1); // "Base white" for AO debug lighting mode
+    }
+
+    if (useClearCoat)
+    {
+        half3 coatIndirectSpecular = GlossyEnvironmentReflection(reflectVector, positionWS, brdfDataClearCoat.perceptualRoughness, 1.0h, normalizedScreenSpaceUV, useEnvironmentReflections)
+            * bg_ReflectionScale; // Baked GI
+        // TODO: "grazing term" causes problems on full roughness
+        half3 coatColor = EnvironmentBRDFClearCoat(brdfDataClearCoat, clearCoatMask, coatIndirectSpecular, fresnelTerm);
+
+        // Blend with base layer using khronos glTF recommended way using NoV
+        // Smooth surface & "ambiguous" lighting
+        // NOTE: fresnelTerm (above) is pow4 instead of pow5, but should be ok as blend weight.
+        half coatFresnel = kDielectricSpec.x + kDielectricSpec.a * fresnelTerm;
+        color = color * (1.0 - coatFresnel * clearCoatMask) + coatColor;
+    }
+    return color * occlusion;
+}
+
+// Every later eleven-argument call goes to the copy above: UniversalFragmentPBR's in Lighting.hlsl (included next, so
+// its body is compiled with this macro) and LitGBufferPass's own. URP's functions above were compiled before it.
+#define GlobalIllumination(brdfData, brdfDataClearCoat, clearCoatMask, bakedGI, occlusion, positionWS, normalWS, \
+        viewDirectionWS, normalizedScreenSpaceUV, useClearCoat, useEnvironmentReflections) \
+    BakedGiGlobalIllumination(brdfData, brdfDataClearCoat, clearCoatMask, bakedGI, occlusion, positionWS, normalWS, \
+        viewDirectionWS, normalizedScreenSpaceUV, useClearCoat, useEnvironmentReflections)
+
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+
+#endif
+
+#endif

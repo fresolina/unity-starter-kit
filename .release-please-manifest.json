@@ -4,5 +4,6 @@
     "packages/dynamic-textures": "0.0.0",
     "packages/precomputed-radiosity": "0.0.0",
     "packages/simple-gi": "0.0.0",
-    "packages/traced-surface-gi": "0.0.0"
+    "packages/traced-surface-gi": "0.0.0",
+    "packages/baked-gi": "0.0.0"
 }

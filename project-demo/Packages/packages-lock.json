@@ -1,5 +1,13 @@
 {
   "dependencies": {
+    "com.acurati.baked-gi": {
+      "version": "file:../../packages/baked-gi",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "com.unity.render-pipelines.universal": "17.7.0"
+      }
+    },
     "com.acurati.dynamic-sky": {
       "version": "file:../../packages/dynamic-sky",
       "depth": 0,
