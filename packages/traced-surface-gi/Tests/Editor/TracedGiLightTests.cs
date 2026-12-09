@@ -171,6 +171,85 @@ namespace Acurati.TracedGi.Tests {
             Assert.That(lowest, Is.GreaterThan(0.5f * Mathf.Min(before, expected)), "never drops to less than half while it converges");
         }
 
+        // A layer stops counting rays once it has all it may have. The others must still get new directions every frame.
+        [Test]
+        public void ALayerSolvedBesideFullLayersStillAveragesNewDirections() {
+            // Grey: a white closed room absorbs nothing, and its light goes on building up for as long as it traces.
+            ClosedRoom(Color.gray);
+            GameObject lamp = Track(new GameObject("Lamp"));
+            lamp.transform.position = new Vector3(-1f, 1.2f, -0.5f);
+            var light = lamp.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.range = 10f;
+            light.bounceIntensity = 1f;
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(6f, 6f, 6f))).Data;
+            using TracedGiRuntime runtime = Runtime(data);
+            // Many rays, so what is left of their noise is far under one frame's.
+            runtime.RaysPerTexel = 32768;
+            var lights = new TracedGiLights(l => l == light);
+            Converge(runtime, data, lights, default);
+
+            // Every layer but the lamp's counted as full, as a long session leaves them; then the lamp moves.
+            var full = Enumerable.Repeat((uint)runtime.RaysToConverge, data.RecordCount).ToArray();
+            for (int layer = 0; layer < TracedGiLights.Layers; layer++) {
+                if (layer != 1) {
+                    runtime.SamplesBuffer.SetData(full, 0, layer * data.RecordCount, data.RecordCount);
+                }
+            }
+            // Across the room: the old light a move keeps as history is soon outweighed, and what differs is the noise.
+            lamp.transform.position = new Vector3(1f, 1.2f, 0.5f);
+            Converge(runtime, data, lights, default);
+
+            using TracedGiRuntime fromScratch = Runtime(data);
+            fromScratch.RaysPerTexel = runtime.RaysPerTexel;
+            Converge(fromScratch, data, new TracedGiLights(l => l == light), default);
+            // The lamp's traced light at each texel: its direct light is not traced, and would hide the noise.
+            var moved = new Vector4[data.RecordCount];
+            runtime.IncomingBuffer.GetData(moved, 0, data.RecordCount, data.RecordCount);
+            var expected = new Vector4[data.RecordCount];
+            fromScratch.IncomingBuffer.GetData(expected, 0, data.RecordCount, data.RecordCount);
+            double error = 0.0, mean = 0.0;
+            for (int t = 0; t < data.TexelCount; t++) {
+                error += (moved[t].x - expected[t].x) * (moved[t].x - expected[t].x);
+                mean += expected[t].x;
+            }
+            double relative = System.Math.Sqrt(error / data.TexelCount) / (mean / data.TexelCount);
+            TestContext.WriteLine($"relative error {relative:P2}");
+            // 0.7 % measured; 4.2 % when the lamp's layer got the same directions every frame.
+            Assert.That(relative, Is.LessThan(0.02), "the noise of the rays it counts, not of one frame's");
+        }
+
+        // A lamp switched off from the start keeps a layer but takes no rays; switched on, it converges to where a lamp that
+        // was on all along ends.
+        [Test]
+        public void ASwitchedOffLightIsNotTracedUntilItIsSwitchedOn() {
+            ClosedRoom(Color.white);
+            GameObject lamp = Track(new GameObject("Lamp"));
+            lamp.transform.position = new Vector3(-1f, 1.2f, -0.5f);
+            var light = lamp.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.range = 10f;
+            light.bounceIntensity = 1f;
+            light.enabled = false;
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(6f, 6f, 6f))).Data;
+
+            using TracedGiRuntime runtime = Runtime(data);
+            var lights = new TracedGiLights(l => l == light);
+            Converge(runtime, data, lights, default);
+            Assert.That(lights.LightOf(1), Is.EqualTo(light), "it has its layer");
+            Assert.That(lights.Occupied, Is.EqualTo(1u), "and nothing of it to trace");
+            var samples = new uint[runtime.SamplesBuffer.count];
+            runtime.SamplesBuffer.GetData(samples);
+            Assert.That(samples.Skip(data.RecordCount).Take(data.RecordCount), Is.All.Zero, "no rays");
+
+            light.enabled = true;
+            float woken = Converge(runtime, data, lights, default).Take(data.TexelCount).Average(c => c.r);
+            using TracedGiRuntime fromScratch = Runtime(data);
+            float expected = Converge(fromScratch, data, new TracedGiLights(l => l == light), default).Take(data.TexelCount).Average(c => c.r);
+            Assert.That(expected, Is.GreaterThan(0f));
+            Assert.That(woken, Is.EqualTo(expected).Within(expected * 0.04f), "ends where a lamp on all along ends");
+        }
+
         // A lamp baked: its layer and the sky's converged as a bake converges them (more rays), read back, through the bake's
         // bytes and loaded into a fresh runtime, which then traces nothing and shows the same light; moved afterwards, the
         // lamp converges again as any light does, to where a fresh start ends.
@@ -200,7 +279,7 @@ namespace Acurati.TracedGi.Tests {
 
             // Only this lamp: the tests build in the open scene, whose own lights are no part of this bake.
             using TracedGiRuntime baking = Runtime(data);
-            baking.AveragedRays = 4 * TracedGiRuntime.DefaultAveragedRays;
+            baking.RaysPerTexel = 4 * TracedGiRuntime.DefaultRaysPerTexel;
             var bakeLights = new TracedGiLights(l => l == light);
             float baked = Mean(Converge(baking, data, bakeLights, default));
             var bake = TracedGiBake.FromBytes(new TracedGiBake {
@@ -407,7 +486,7 @@ namespace Acurati.TracedGi.Tests {
             float[] fade = fadeRequest.GetData<float>().ToArray();
             int exhausted = 0, shownRecords = 0;
             for (int r = 0; r < records; r++) {
-                if (data.RecordParent[r] == TracedGiData.NoRecord && samples[layer * records + r] >= TracedGiRuntime.BounceRays + TracedGiRuntime.MaxAveragedRays) {
+                if (data.RecordParent[r] == TracedGiData.NoRecord && samples[layer * records + r] >= runtime.RaysToConverge) {
                     exhausted++;
                     if (fade[layer * records + r] >= 0.5f) {
                         shownRecords++;

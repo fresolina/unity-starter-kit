@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Acurati.TracedGi.Editor {
     /// <summary>
@@ -12,6 +14,9 @@ namespace Acurati.TracedGi.Editor {
     [CustomEditor(typeof(TracedGiVolume))]
     sealed class TracedGiVolumeEditor : UnityEditor.Editor {
         const string StatsFoldoutKey = "Acurati.TracedGi.BuiltGeometryFoldout";
+        const string RoomsFoldoutKey = "Acurati.TracedGi.RoomsFoldout";
+        const string AtlasFoldoutKey = "Acurati.TracedGi.AtlasFoldout";
+        const string AtlasExposureKey = "Acurati.TracedGi.AtlasExposure";
 
         // The geometry's staleness and the renderers marked Batching Static, checked at most once a second: the
         // inspector draws far more often.
@@ -38,14 +43,20 @@ namespace Acurati.TracedGi.Editor {
         }
 
         // Repaint while a build or a bake runs, so their progress bars follow them.
-        public override bool RequiresConstantRepaint() => TracedGiBaker.Baking || TracedGiBuildJob.Building;
+        public override bool RequiresConstantRepaint() => TracedGiBaker.Baking || TracedGiBuildJob.Building
+            || ((SessionState.GetBool(RoomsFoldoutKey, false) || SessionState.GetBool(AtlasFoldoutKey, false))
+                && target is TracedGiVolume volume && volume.Runtime != null);
 
         public override void OnInspectorGUI() {
             var volume = (TracedGiVolume)target;
             bool waited = volume.WaitForParents;
+            float fadeInNoise = volume.FadeInNoise;
+            float fadeInRays = volume.FadeInRays;
             DrawDefaultInspector();
-            // Waiting for parents changes the order the levels arrive in from the first frame: start again to show it.
-            if (volume.WaitForParents != waited && volume.Runtime != null) {
+            LightDebugSettings(volume);
+            AtlasPreview(volume);
+            // These change how the light arrives from the first frame: start again to show it.
+            if ((volume.WaitForParents != waited || volume.FadeInNoise != fadeInNoise || volume.FadeInRays != fadeInRays) && volume.Runtime != null) {
                 volume.Restart();
             }
             Geometry(volume);
@@ -53,18 +64,89 @@ namespace Acurati.TracedGi.Editor {
             Rooms(volume);
         }
 
+        static void AtlasPreview(TracedGiVolume volume) {
+            EditorGUILayout.Space();
+            bool wasOpen = SessionState.GetBool(AtlasFoldoutKey, false);
+            bool open = EditorGUILayout.Foldout(wasOpen, "Atlas", true);
+            if (open != wasOpen) SessionState.SetBool(AtlasFoldoutKey, open);
+            if (!open) return;
+
+            var runtime = volume.Runtime;
+            bool debug = volume.View is TracedGiView.Albedo or TracedGiView.Records or TracedGiView.Convergence or TracedGiView.ExtraPatches;
+            Texture atlas = runtime == null ? null : debug ? runtime.DebugTexture : runtime.LightTexture;
+            if (atlas == null) {
+                EditorGUILayout.LabelField(runtime == null ? "Build geometry to preview the atlas." : "Waiting for the debug atlas.",
+                    EditorStyles.wordWrappedMiniLabel);
+                return;
+            }
+
+            using (new EditorGUILayout.HorizontalScope()) {
+                string name = debug ? ObjectNames.NicifyVariableName(volume.View.ToString()) : "Live light";
+                EditorGUILayout.LabelField($"{name} · {atlas.width} × {atlas.height}", EditorStyles.miniLabel);
+                if (GUILayout.Button("Open Texture", EditorStyles.miniButton, GUILayout.ExpandWidth(false))) {
+                    EditorUtility.OpenPropertyEditor(atlas);
+                }
+            }
+
+            float exposure = 0f;
+            if (!debug) {
+                float previous = SessionState.GetFloat(AtlasExposureKey, 0f);
+                exposure = EditorGUILayout.Slider("Preview Exposure", previous, -16f, 16f);
+                if (exposure != previous) SessionState.SetFloat(AtlasExposureKey, exposure);
+            }
+            float aspect = (float)atlas.width / atlas.height;
+            Rect preview = GUILayoutUtility.GetAspectRect(aspect, GUILayout.MaxHeight(360f));
+            if (Event.current.type == EventType.Repaint) {
+                EditorGUI.DrawPreviewTexture(preview, atlas, null, ScaleMode.ScaleToFit, aspect, 0f, ColorWriteMask.All, exposure);
+            }
+        }
+
+        void LightDebugSettings(TracedGiVolume volume) {
+            if (volume.View != TracedGiView.Light) return;
+            serializedObject.Update();
+            var display = serializedObject.FindProperty("_lightDisplay");
+            EditorGUILayout.PropertyField(display, new GUIContent("Light Display"));
+            if ((TracedGiLightDisplay)display.enumValueIndex == TracedGiLightDisplay.Exposed) {
+                EditorGUILayout.PropertyField(serializedObject.FindProperty("_debugExposureStops"),
+                    new GUIContent("Exposure (stops)", "Positive values brighten the view. Each stop doubles the light before tone mapping."));
+            } else {
+                EditorGUILayout.LabelField("Atlas luminance (stops relative to 1)", EditorStyles.miniLabel);
+                using (new EditorGUILayout.HorizontalScope()) {
+                    int first = TracedGiVolume.LightLegendFirstStop;
+                    int step = TracedGiVolume.LightLegendStep;
+                    for (int band = 0; band < TracedGiVolume.s_lightLegend.Length; band++) {
+                        int lower = first + (band - 1) * step;
+                        bool last = band == TracedGiVolume.s_lightLegend.Length - 1;
+                        string label = band == 0 ? $"< {first}" : last ? $"{lower}+" : $"{lower} to {lower + step}";
+                        using (new EditorGUILayout.VerticalScope()) {
+                            Rect swatch = GUILayoutUtility.GetRect(1f, 12f, GUILayout.ExpandWidth(true));
+                            EditorGUI.DrawRect(swatch, TracedGiVolume.s_lightLegend[band]);
+                            GUILayout.Label(label, EditorStyles.centeredGreyMiniLabel, GUILayout.ExpandWidth(true));
+                        }
+                    }
+                }
+                EditorGUILayout.LabelField("Black means zero light.", EditorStyles.miniLabel);
+            }
+            serializedObject.ApplyModifiedProperties();
+        }
+
         const string ShowRoomsKey = "Acurati.TracedGi.ShowRooms";
 
-        // Finding the rooms (an analysis: nothing the light uses changes), and what was found.
         static void Rooms(TracedGiVolume volume) {
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("Rooms (analysis)", EditorStyles.boldLabel);
+            bool wasOpen = SessionState.GetBool(RoomsFoldoutKey, false);
+            bool open = EditorGUILayout.Foldout(wasOpen, "Rooms", true);
+            if (open != wasOpen) SessionState.SetBool(RoomsFoldoutKey, open);
+            if (!open) return;
+
+            RoomDisplay(volume);
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("Room analysis", EditorStyles.boldLabel);
             if (TracedGiRoomFinder.Running) {
                 EditorGUILayout.HelpBox(TracedGiRoomFinder.RunningVolume == volume ? "Finding the rooms..." : "Finding another volume's rooms...",
                     MessageType.None);
             } else if (GUILayout.Button(new GUIContent("Find Rooms", "Voxelise the static geometry, and find the rooms in its empty " +
-                    "space and the openings between them and to the outside, in the background. Shown here and in the Scene view; " +
-                    "the light does not use it yet."))) {
+                    "space and the openings between them and to the outside, in the background. This command displays the analysis."))) {
                 TracedGiRoomFinder.Start(volume);
             }
             using (new EditorGUI.DisabledScope(TracedGiRoomFinder.Running)) {
@@ -103,11 +185,103 @@ namespace Acurati.TracedGi.Editor {
             }
         }
 
-        // The rooms as coloured boxes, the openings as yellow ones, while the volume is selected.
-        void OnSceneGUI() {
-            var volume = (TracedGiVolume)target;
+        static void RoomDisplay(TracedGiVolume volume) {
+            var runtime = volume.Runtime;
+            if (runtime == null || runtime.CellCount == 0) {
+                EditorGUILayout.LabelField("Build geometry with Split Into Rooms to see solver rooms.", EditorStyles.wordWrappedMiniLabel);
+                return;
+            }
+            if (TracedGiVolume.Active != volume) {
+                EditorGUILayout.LabelField("This volume is inactive.", EditorStyles.miniLabel);
+                return;
+            }
+
+            float preview = volume.RoomProbePreviewWeight;
+            if (Event.current.type == EventType.Repaint) {
+                runtime.RefreshRoomDisplayLevels(EditorApplication.timeSinceStartup);
+            }
+            bool sunHeld = runtime.RoomAtlasHeld && !runtime.DoorAtlasHeld;
+            if (sunHeld) {
+                EditorGUILayout.LabelField($"The sun moved: rooms show the old light until every record, in all of them, has {runtime.HeldReadyRays:N0} rays.",
+                    EditorStyles.wordWrappedMiniLabel);
+            }
+            EditorGUILayout.LabelField(new GUIContent("Finest displayed record level, rays",
+                "The finest record level with at least half fade on any active light layer in the room, and the fewest rays a record " +
+                "of that level has there (2048 of them settle the bounces, the rest are averaged). Individual surfaces can use " +
+                "coarser records. Hover a room for every level."), EditorStyles.miniBoldLabel);
+            for (int row = 0; row < runtime.DiagnosticRoomCount; row++) {
+                int slot = runtime.DiagnosticRoomSlot(row);
+                bool exterior = row == runtime.DiagnosticRoomCount - 1;
+                string room = runtime.DiagnosticRoomName(slot);
+                if (runtime.IsDoorwayRoom(slot)) room += " (doorway)";
+
+                int records = runtime.DiagnosticRoomRecordCount(slot);
+                bool doorwayAffected = !runtime.DoorAtlasHeld || runtime.IsDoorRefreshCell(slot);
+                float roomPreview = doorwayAffected ? preview : 0f;
+                string level;
+                if (records == 0) level = "No surface records";
+                else if (roomPreview >= 0.999f) level = "Room probe";
+                else if (runtime.RoomAtlasHeld && doorwayAffected) level = roomPreview > 0f ? "Room probe + previous surface" : "Previous surface";
+                else if (!SystemInfo.supportsAsyncGPUReadback) level = "GPU readback unavailable";
+                else if (!runtime.HasRoomDisplayLevels) level = "Reading...";
+                else {
+                    uint visible = runtime.RoomDisplayLevelBits(slot);
+                    level = "No level has reached half fade";
+                    for (int l = 0; l < TracedGiData.Levels; l++) {
+                        if ((visible & (1u << l)) == 0u) continue;
+                        level = $"{LevelName(runtime, l)}, {runtime.RoomLevelRays(slot, l):N0} rays";
+                        break;
+                    }
+                    if (roomPreview > 0f) level = $"Room probe + {level}";
+                }
+                // What is being solved behind a held picture: the level furthest from done.
+                if (sunHeld && runtime.HasRoomDisplayLevels && records > 0) {
+                    long fewest = long.MaxValue;
+                    for (int l = 0; l < TracedGiData.Levels; l++) {
+                        long rays = runtime.RoomLevelRays(slot, l);
+                        if (rays >= 0 && rays < fewest) fewest = rays;
+                    }
+                    level = $"Old light; new has {fewest:N0} rays";
+                }
+
+                string tooltip = exterior ? $"{records:N0} records without an interior solver cell."
+                    : $"{records:N0} records. Solver priority {runtime.RoomSolvePriority(slot)} (1 is nearest).";
+                if (runtime.HasRoomDisplayLevels) {
+                    for (int l = TracedGiData.Levels - 1; l >= 0; l--) {
+                        long rays = runtime.RoomLevelRays(slot, l);
+                        if (rays >= 0) tooltip += $"\n{LevelName(runtime, l)}: {rays:N0} rays";
+                    }
+                }
+                EditorGUILayout.LabelField(new GUIContent(room, tooltip), new GUIContent(level, tooltip));
+            }
+        }
+
+        static string LevelName(TracedGiRuntime runtime, int level) {
+            float size = runtime.DiagnosticTexelSize * (1 << level);
+            return size < 1f ? $"{size * 100f:0.##} cm" : $"{size:0.##} m";
+        }
+
+        // The volumes whose rooms have been asked for, so a search that fails is not repeated. Kept across play sessions:
+        // a volume loaded again is another object, asked for anew.
+        [NoAutoStaticsCleanup]
+        static readonly HashSet<TracedGiVolume> s_roomsAskedFor = new HashSet<TracedGiVolume>();
+
+        // Not OnSceneGUI, which runs only while an Inspector shows this editor with the component expanded.
+        [InitializeOnLoadMethod]
+        static void DrawRoomsInSceneViews() => SceneView.duringSceneGui += DrawRooms;
+
+        // The rooms as coloured boxes, the openings as yellow ones, while the volume is selected. The rooms found are
+        // kept in memory only, lost when scripts reload or the scene is loaded again: found anew then.
+        static void DrawRooms(SceneView view) {
+            GameObject selected = Selection.activeGameObject;
+            if (selected == null || !selected.TryGetComponent(out TracedGiVolume volume) || !SessionState.GetBool(ShowRoomsKey, true)) {
+                return;
+            }
             TracedGiRoomFinder.Result result = TracedGiRoomFinder.ResultOf(volume);
-            if (result == null || result.Error != null || !SessionState.GetBool(ShowRoomsKey, true)) {
+            if (result == null && !TracedGiRoomFinder.Running && !TracedGiBuildJob.Building && s_roomsAskedFor.Add(volume)) {
+                TracedGiRoomFinder.Start(volume);
+            }
+            if (result == null || result.Error != null) {
                 return;
             }
             Color was = Handles.color;
@@ -243,7 +417,7 @@ namespace Acurati.TracedGi.Editor {
                 uvs += uv.LongLength * 8;
             }
             long ao = data.AoTexels.LongLength * 4 + data.AoBlocks.LongLength + data.AoPixels.LongLength * 4 + data.AoPixelBlocks.LongLength;
-            long other = data.Padding.LongLength * 4 + data.Refined.LongLength * 4 + data.ProbeGrid.LongLength * 4
+            long other = data.Padding.LongLength * 4 + data.Refined.LongLength * 4 + data.HitTexels.LongLength * 4 + data.ProbeGrid.LongLength * 4
                 + data.ProbePositions.LongLength * 12 + data.Blocks.LongLength * 4;
             _statsData = data;
             _stats = new List<(string, string)> {

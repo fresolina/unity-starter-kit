@@ -31,6 +31,8 @@ namespace Acurati.TracedGi {
         public static readonly ProfilingSampler Trace = new("Traced GI Trace");
         /// <summary>The probes' rays.</summary>
         public static readonly ProfilingSampler ProbeTrace = new("Traced GI Probe Trace");
+        /// <summary>The priority room estimate used at a door transition.</summary>
+        public static readonly ProfilingSampler RoomPreview = new("Traced GI Room Preview");
         /// <summary>The light probes for dynamic objects' positions.</summary>
         public static readonly ProfilingSampler Readers = new("Traced GI Readers");
         /// <summary>Easing records toward their new weights.</summary>
@@ -53,7 +55,7 @@ namespace Acurati.TracedGi {
 
         /// <summary>The stages, in the order a frame runs them (without <see cref="Update"/>).</summary>
         public static IReadOnlyList<ProfilingSampler> Stages { get; } = new[] {
-            Clear, Cut, Direct, Regather, Schedule, Trace, ProbeTrace, Readers, Fade, Compose, Pad, Refine,
+            Clear, Cut, Direct, Regather, Schedule, Trace, ProbeTrace, RoomPreview, Readers, Fade, Compose, Pad, Refine,
         };
 
         /// <summary>

@@ -72,6 +72,23 @@ float3 TracedGiInverse(float3 direction) {
     return 1.0 / safe;
 }
 
+#if defined(TRACED_GI_MOVABLE_SLAB)
+// The closed doors, up to TracedGiVolume.MaxDoorways.
+uint _TracedGiSlabCount;
+float4 _TracedGiSlabMins[4];
+float4 _TracedGiSlabMaxs[4];
+
+bool TracedGiHitsMovableSlab(float3 origin, float3 direction, float tMax) {
+    if (_TracedGiSlabCount == 0u || tMax <= 0.001) return false;
+    float3 from = origin + direction * 0.001, inverse = TracedGiInverse(direction);
+    [loop]
+    for (uint i = 0u; i < _TracedGiSlabCount; i++) {
+        if (TracedGiSlab(_TracedGiSlabMins[i].xyz, _TracedGiSlabMaxs[i].xyz, from, inverse, tMax - 0.001)) return true;
+    }
+    return false;
+}
+#endif
+
 // The nearest triangle the ray hits within tMax, in the hierarchy whose nodes run from root to end. hit.tri is
 // TRACED_GI_NO_TRIANGLE for a miss.
 bool TracedGiTraceNearestIn(uint root, uint end, float3 origin, float3 direction, float tMax, out TracedGiHit hit) {
@@ -126,6 +143,12 @@ bool TracedGiTraceNearestFromCell(uint cell, float3 origin, float3 direction, fl
     if (!found) {
         found = TracedGiTraceNearest(origin, direction, tMax, hit);
     }
+#if defined(TRACED_GI_MOVABLE_SLAB)
+    if (TracedGiHitsMovableSlab(origin, direction, hit.t)) {
+        hit.backFace = true; // An opaque hit without a surface texel.
+        found = true;
+    }
+#endif
     return found;
 }
 
@@ -160,6 +183,11 @@ bool TracedGiTraceAnyIn(uint root, uint end, float3 origin, float3 direction, fl
 
 // Whether the ray hits any triangle within tMax in the whole scene.
 bool TracedGiTraceAny(float3 origin, float3 direction, float tMax) {
+#if defined(TRACED_GI_MOVABLE_SLAB)
+    if (TracedGiHitsMovableSlab(origin, direction, tMax)) {
+        return true;
+    }
+#endif
     return TracedGiTraceAnyIn(0u, _TracedGiBvhNodeCount, origin, direction, tMax);
 }
 
@@ -171,8 +199,13 @@ bool TracedGiTraceAnyFromCell(uint cell, uint lightCell, float3 origin, float3 d
     bool inCell = cell < _TracedGiCellCount;
     uint2 range = inCell ? _TracedGiCellNodes[cell] : uint2(0u, 0u);
     bool blocked = TracedGiTraceAnyIn(range.x, range.y, origin, direction, tMax);
-    if (!blocked && !(inCell && lightCell == cell)) {
-        blocked = TracedGiTraceAny(origin, direction, tMax);
+    if (!blocked) {
+#if defined(TRACED_GI_MOVABLE_SLAB)
+        blocked = TracedGiHitsMovableSlab(origin, direction, tMax);
+#endif
+        if (!blocked && !(inCell && lightCell == cell)) {
+            blocked = TracedGiTraceAnyIn(0u, _TracedGiBvhNodeCount, origin, direction, tMax);
+        }
     }
     return blocked;
 }

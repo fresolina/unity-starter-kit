@@ -148,7 +148,10 @@ namespace Acurati.TracedGi.Editor {
             var set = new HashSet<Light>(baked);
             var job = new Job {
                 Volume = volume, Data = data, Baked = baked,
-                Runtime = new TracedGiRuntime(compute, data) { AveragedRays = volume.BakeRaysPerTexel, Budget = FirstBudget, ProbeBudget = int.MaxValue },
+                Runtime = new TracedGiRuntime(compute, data) {
+                    RaysPerTexel = volume.BakeRaysPerTexel, Budget = FirstBudget, ProbeBudget = int.MaxValue,
+                    FadeInRays = volume.FadeInRays / 100f, FadeInNoise = volume.FadeInNoise / 100f,
+                },
                 Lights = new TracedGiLights(set.Contains, includeInactive: true),
                 Clock = Stopwatch.StartNew(),
             };
@@ -177,7 +180,7 @@ namespace Acurati.TracedGi.Editor {
                     double frameStart = slice.Elapsed.TotalMilliseconds;
                     uint moved = job.Lights.Update(out bool changed, out uint fresh);
                     var commands = new CommandBuffer { name = "Traced GI bake" };
-                    job.Runtime.Record(commands, TracedGiView.Light, 0, job.Lights.Occupied, moved, fresh, job.Lights.Data,
+                    job.Runtime.Record(commands, TracedGiView.Off, 0, job.Lights.Occupied, moved, fresh, job.Lights.Data,
                         job.Lights.Multipliers, new SHCoefficients(RenderSettings.ambientProbe), changed);
                     Graphics.ExecuteCommandBuffer(commands);
                     commands.Release();

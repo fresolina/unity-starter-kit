@@ -127,6 +127,32 @@ namespace Acurati.TracedGi.Tests {
             Assert.That(data.Charts.Count(c => c.Width == 2 && c.Height == 2 && c.TopLevel == 1), Is.EqualTo(6));
         }
 
+        [Test]
+        public void ThreeLevelsFromTwoMetresEndAtHalfAMetre() {
+            Box("Floor", Vector3.zero, new Vector3(4f, 0.1f, 4f));
+            TracedGiVolume volume = Volume(new Vector3(10f, 10f, 10f));
+            Assert.That(volume.TexelSize, Is.EqualTo(0.25f), "four levels from 2 m by default");
+            volume.LevelCount = 3;
+            Assert.That(volume.TexelSize, Is.EqualTo(0.5f));
+            TracedGiData data = TracedGiBuilder.Compute(volume).Data;
+
+            Assert.That(data.TexelSize, Is.EqualTo(0.5f));
+            Assert.That(data.RecordPlace.Take(data.RecordCount).Max(TracedGiData.PlaceLevel), Is.EqualTo(2));
+            Assert.That(data.Charts.Max(c => c.TopLevel), Is.EqualTo(2), "the coarsest is still 2 m");
+        }
+
+        // A volume saved with the finest texel's size keeps it.
+        [Test]
+        public void ASavedTexelSizeBecomesTheCoarsestSize() {
+            TracedGiVolume volume = Volume(new Vector3(4f, 4f, 4f));
+            var serialized = new SerializedObject(volume);
+            serialized.FindProperty("_texelSize").floatValue = 0.5f;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            Assert.That(volume.CoarsestTexelSize, Is.EqualTo(4f));
+            Assert.That(volume.TexelSize, Is.EqualTo(0.5f));
+        }
+
         // Two rooms on one floor slab, a wall standing on it between them, off the texel grid: no record at any level
         // holds texels from both sides of the wall, and the coarse texels the wall crosses split into two islands.
         [Test]
@@ -339,6 +365,134 @@ namespace Acurati.TracedGi.Tests {
 
         // A wall standing on a floor: the two are not on one plane, and light must not run from the one into the other. And a wall
         // between two floor pieces: they are coplanar and near, but do not see each other, and nothing runs across.
+        // A sphere is several charts on a curved surface, on no common plane: each runs on into the next all the same. At 50 cm
+        // records its charts have the same resolution on both sides of every seam, so no step is left. (Where an unwrap splits
+        // a face in two, as here, an odd number of records across the face does not divide evenly, and a small step stays.)
+        // A floor running on under a wall off the texel grid: the texel the wall stands on holds one side's light, and a ray
+        // hitting either side reads a texel of that side (TracedGiData.HitTexels).
+        [Test]
+        public void RaysReadATexelOnTheSideTheyHit() {
+            const float wallX = 0.32f, thickness = 0.1f;
+            Box("Floor", new Vector3(0f, -0.05f, 0f), new Vector3(6f, 0.1f, 4f));
+            Box("Wall", new Vector3(wallX + thickness * 0.5f, 1f, 0f), new Vector3(thickness, 2f, 4f));
+            TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(10f, 10f, 10f))).Data;
+
+            int checkedTexels = 0;
+            for (int c = 0; c < data.Charts.Length; c++) {
+                TracedGiData.Chart chart = data.Charts[c];
+                if (data.HitStarts[c] < 0) {
+                    continue;
+                }
+                for (int p = 0; p < chart.Width * chart.ScaleX * chart.Height * chart.ScaleY; p++) {
+                    int texel = data.HitTexels[data.HitStarts[c] + p];
+                    // The floor's top is the chart of upward texels at y 0: a pixel of it clear of the wall, on one side, is owned there.
+                    if (texel < 0 || data.SampleNormals[texel * 4].y < 0.9f || Mathf.Abs(data.SamplePositions[texel * 4].y) > 0.01f) {
+                        continue;
+                    }
+                    int x = p % (chart.Width * chart.ScaleX);
+                    // The floor's pixels along x, in the world: the chart spans the floor's 6 m, in either direction.
+                    float along = (x + 0.5f) / (chart.Width * chart.ScaleX) * 6f - 3f;
+                    float first = data.SamplePositions[data.HitTexels[data.HitStarts[c] + p - x] * 4].x;
+                    float world = first < 0f ? along : -along;
+                    if (world > wallX - 0.07f && world < wallX + thickness + 0.07f) {
+                        continue;
+                    }
+                    for (int s = 0; s < data.TexelSampleCount[texel]; s++) {
+                        Assert.That(data.SamplePositions[texel * 4 + s].x < wallX + thickness * 0.5f, Is.EqualTo(world < wallX),
+                            $"pixel {p} at x {world} reads texel {texel} at {data.SamplePositions[texel * 4 + s]}");
+                    }
+                    checkedTexels++;
+                }
+            }
+            Assert.That(checkedTexels, Is.GreaterThan(100));
+        }
+
+        [Test]
+        public void PaddingRunsOnAcrossTheSeamsOfASmoothSurface() {
+            GameObject sphere = Box("Ball", Vector3.zero, Vector3.one * 0.7f, shape: PrimitiveType.Sphere);
+            TracedGiVolume volume = Volume(new Vector3(10f, 10f, 10f));
+            volume.LevelCount = 3;
+            TracedGiData data = TracedGiBuilder.Compute(volume).Data;
+
+            var cross = CrossChartPadding(data);
+            AssertNoStepAlongSeams(data, sphere.GetComponent<MeshFilter>().sharedMesh, sphere.transform);
+            Assert.That(data.Charts.Length, Is.GreaterThanOrEqualTo(6), "the sphere is split into charts");
+            Assert.That(cross.Select(c => c.own).Distinct().Count(), Is.EqualTo(data.Charts.Length), "every chart has a seam that it runs on across");
+            foreach ((Vector2Int pixel, int own, int texel) in cross) {
+                float nearest = float.MaxValue;
+                for (int t = 0; t < data.TexelCount; t++) {
+                    if (data.RecordChart[t] == own && data.TexelSampleCount[t] > 0) {
+                        nearest = Mathf.Min(nearest, (data.SamplePositions[t * 4] - data.SamplePositions[texel * 4]).magnitude);
+                    }
+                }
+                Assert.That(nearest, Is.LessThan(0.5f * 1.5f), $"pixel {pixel} copies texel {texel}, which lies beside the chart");
+            }
+        }
+
+        // A bilinear read of the light texture reads the same on both sides of every seam of the mesh, corners included. Each
+        // record is given a value of its own, so that any pixel pair that does not match shows.
+        static void AssertNoStepAlongSeams(TracedGiData data, Mesh mesh, Transform transform) {
+            var atlas = new float[data.AtlasWidth * data.AtlasHeight];
+            float Value(int record) => record * 0.6180339f % 1f;
+            for (int t = 0; t < data.TexelCount; t++) {
+                atlas[TracedGiData.PixelY(data.TexelPixels[t]) * data.AtlasWidth + TracedGiData.PixelX(data.TexelPixels[t])] = Value(t);
+            }
+            for (int p = 0; p < data.Padding.Length; p += 2) {
+                atlas[TracedGiData.PixelY(data.Padding[p]) * data.AtlasWidth + TracedGiData.PixelX(data.Padding[p])] = Value((int)data.Padding[p + 1]);
+            }
+            float Read(Vector2 uv) {
+                float x = uv.x * data.AtlasWidth - 0.5f, y = uv.y * data.AtlasHeight - 0.5f;
+                int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
+                float At(int px, int py) => atlas[py * data.AtlasWidth + px];
+                return Mathf.Lerp(Mathf.Lerp(At(x0, y0), At(x0 + 1, y0), x - x0), Mathf.Lerp(At(x0, y0 + 1), At(x0 + 1, y0 + 1), x - x0), y - y0);
+            }
+            Vector3[] vertices = mesh.vertices;
+            int[] triangles = mesh.triangles;
+            Vector2[] uvs = data.ReceiverUv[0];
+            Vector3Int Place(int v) => Vector3Int.RoundToInt(transform.TransformPoint(vertices[v]) * 10000f);
+            var edges = new Dictionary<(Vector3Int, Vector3Int), (int a, int b)>();
+            for (int t = 0; t < triangles.Length; t++) {
+                int a = triangles[t], b = triangles[t - t % 3 + (t + 1) % 3];
+                // Two triangles of one surface run along their shared edge in opposite directions.
+                if (!edges.TryGetValue((Place(b), Place(a)), out (int a, int b) other)) {
+                    edges[(Place(a), Place(b))] = (a, b);
+                    continue;
+                }
+                for (int s = 0; s <= 8; s++) {
+                    Vector2 here = Vector2.Lerp(uvs[a], uvs[b], s / 8f), there = Vector2.Lerp(uvs[other.b], uvs[other.a], s / 8f);
+                    Assert.That(Read(there), Is.EqualTo(Read(here)).Within(0.01f), $"a step at {Vector3.Lerp(vertices[a], vertices[b], s / 8f)}: {here} and {there}");
+                }
+            }
+        }
+
+        // Across a seam the light is the other chart's, but contact occlusion stays this chart's own, held flat past its edge: the
+        // other chart's blocks are oriented as that chart is, and drew creases near a sphere's foot.
+        [Test]
+        public void ContactOcclusionPastASeamIsTheChartsOwnEdge() {
+            Box("Floor", new Vector3(0f, -0.05f, 0f), new Vector3(4f, 0.1f, 4f));
+            Box("Ball", new Vector3(0f, 0.35f, 0f), Vector3.one * 0.7f, shape: PrimitiveType.Sphere);
+            TracedGiVolume volume = Volume(new Vector3(10f, 10f, 10f));
+            volume.LevelCount = 3;
+            TracedGiData data = TracedGiBuilder.Compute(volume).Data;
+
+            byte[] dense = TracedGiRuntime.DenseOcclusion(data);
+            const int side = TracedGiData.AoSide;
+            int occluded = 0;
+            foreach ((Vector2Int pixel, int own, int _) in CrossChartPadding(data)) {
+                TracedGiData.Chart chart = data.Charts[own];
+                for (int y = pixel.y * side; y < (pixel.y + 1) * side; y++) {
+                    for (int x = pixel.x * side; x < (pixel.x + 1) * side; x++) {
+                        int edgeX = Mathf.Clamp(x, chart.AtlasX * side, (chart.AtlasX + chart.Width) * side - 1);
+                        int edgeY = Mathf.Clamp(y, chart.AtlasY * side, (chart.AtlasY + chart.Height) * side - 1);
+                        byte edge = dense[edgeY * data.AtlasWidth * side + edgeX];
+                        Assert.That(dense[y * data.AtlasWidth * side + x], Is.EqualTo(edge), $"pixel {pixel} of chart {own}");
+                        occluded += edge < 250 ? 1 : 0;
+                    }
+                }
+            }
+            Assert.That(occluded, Is.GreaterThan(0), "the floor occludes the sphere's foot at a seam");
+        }
+
         [Test]
         public void PaddingDoesNotRunAcrossACornerOrThroughAWall() {
             Box("Floor", new Vector3(0f, -0.05f, 0f), new Vector3(6f, 0.1f, 4f));
@@ -360,17 +514,108 @@ namespace Acurati.TracedGi.Tests {
             Assert.That(CrossChartPadding(data).Where(c => data.SampleNormals[c.texel * 4].y > 0.9f), Is.Empty, "a wall between floor pieces");
         }
 
+        // A floor in three pieces through a doorway, a threshold in the middle wall between the two rooms' floors, as in the
+        // Rooms sample. The door is not in the build: without the doorway on the volume the floor runs on through the opening,
+        // with it no piece reads another's light there, wherever in the wall's depth the doorway is marked.
+        [TestCase(0.32f)]
+        [TestCase(0.42f)]
+        public void PaddingDoesNotRunThroughADoorway(float marked) {
+            TwoRoomsWithADoor();
+            GameObject floor = GameObject.Find("Floor");
+            floor.transform.position = new Vector3(-1.84f, -0.05f, 0f);
+            floor.transform.localScale = new Vector3(4.32f, 0.1f, 4f);
+            Box("Threshold", new Vector3(0.37f, -0.05f, 0f), new Vector3(0.1f, 0.1f, 4f));
+            Box("Floor east", new Vector3(2.21f, -0.05f, 0f), new Vector3(3.58f, 0.1f, 4f));
+            TracedGiVolume volume = Volume(new Vector3(9f, 6f, 5f));
+
+            List<string> ThroughTheDoorway() {
+                TracedGiData data = TracedGiBuilder.Compute(volume).Data;
+                return CrossChartPadding(data)
+                    .Where(c => data.SampleNormals[c.texel * 4].y > 0.9f)
+                    .Select(c => data.SamplePositions[c.texel * 4])
+                    .Where(p => Mathf.Abs(p.y) < 0.01f && Mathf.Abs(p.x - 0.37f) < 0.6f && Mathf.Abs(p.z) < 0.4f)
+                    .Select(p => p.ToString("F2")).ToList();
+            }
+
+            Assert.That(ThroughTheDoorway(), Is.Not.Empty, "an opening without a door: the floor runs on");
+
+            var settings = new SerializedObject(volume);
+            settings.FindProperty("_splitIntoRooms").boolValue = true;
+            settings.FindProperty("_buildRoomShading").boolValue = true;
+            SerializedProperty doorways = settings.FindProperty("_roomDoorways");
+            doorways.arraySize = 1;
+            SerializedProperty doorway = doorways.GetArrayElementAtIndex(0);
+            Vector3 Local(Vector3 world) => volume.transform.InverseTransformPoint(world);
+            doorway.FindPropertyRelative("Point").vector3Value = Local(new Vector3(marked, 0f, 0f));
+            doorway.FindPropertyRelative("Outward").vector3Value = Vector3.right;
+            doorway.FindPropertyRelative("Inside").vector3Value = Local(new Vector3(-2f, 1f, 0f));
+            doorway.FindPropertyRelative("Size").vector2Value = new Vector2(1f, 2f);
+            settings.ApplyModifiedPropertiesWithoutUndo();
+
+            Assert.That(ThroughTheDoorway(), Is.Empty, "a doorway for a door");
+        }
+
+        // A floor in one piece running on through a doorway, and the lintel's underside over it: records on either side of the
+        // door do not join, and the 10 cm deep underside gets one on each side.
+        [Test]
+        public void ADoorwayKeepsTheRecordsOfItsTwoSidesApart() {
+            TwoRoomsWithADoor();
+            TracedGiVolume volume = Volume(new Vector3(9f, 6f, 5f));
+            var settings = new SerializedObject(volume);
+            settings.FindProperty("_splitIntoRooms").boolValue = true;
+            settings.FindProperty("_buildRoomShading").boolValue = true;
+            SerializedProperty doorways = settings.FindProperty("_roomDoorways");
+            doorways.arraySize = 1;
+            SerializedProperty doorway = doorways.GetArrayElementAtIndex(0);
+            doorway.FindPropertyRelative("Point").vector3Value = volume.transform.InverseTransformPoint(new Vector3(0.37f, 0f, 0f));
+            doorway.FindPropertyRelative("Outward").vector3Value = Vector3.right;
+            doorway.FindPropertyRelative("Inside").vector3Value = volume.transform.InverseTransformPoint(new Vector3(-2f, 1f, 0f));
+            doorway.FindPropertyRelative("Size").vector2Value = new Vector2(1f, 2f);
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            TracedGiData data = TracedGiBuilder.Compute(volume).Data;
+
+            int[] Under(float height, float normalY) => Enumerable.Range(0, data.TexelCount)
+                .Where(t => data.TexelSampleCount[t] > 0 && data.SampleNormals[t * 4].y * normalY > 0.9f && Mathf.Abs(data.SamplePositions[t * 4].y - height) < 0.01f
+                    && Mathf.Abs(data.SamplePositions[t * 4].x - 0.37f) < 0.6f && Mathf.Abs(data.SamplePositions[t * 4].z) < 0.4f).ToArray();
+            // The side of the door all of a record's sample points are on, or 0 when they are on both.
+            int Side(int t) {
+                var xs = Enumerable.Range(0, data.TexelSampleCount[t]).Select(s => data.SamplePositions[t * 4 + s].x).ToList();
+                return xs.Max() < 0.37f ? -1 : xs.Min() > 0.37f ? 1 : 0;
+            }
+            int[] lintel = Under(2f, -1f);
+            Assert.That(lintel.Select(Side), Has.Member(-1).And.Member(1).And.No.Member(0), "the underside has records of its own on each side");
+
+            // No coarse record of the floor holds records from both sides.
+            var sides = new Dictionary<int, HashSet<int>>();
+            foreach (int t in Under(0f, 1f).Where(t => Side(t) != 0)) {
+                for (int r = data.RecordParent[t]; r != TracedGiData.NoRecord; r = data.RecordParent[r]) {
+                    if (!sides.TryGetValue(r, out HashSet<int> held)) {
+                        sides[r] = held = new HashSet<int>();
+                    }
+                    held.Add(Side(t));
+                }
+            }
+            Assert.That(sides.Values.Count(held => held.Count > 1), Is.Zero, "coarse floor records keep to one side");
+        }
+
         // A floor running on under a 10 cm wall, off the texel grid, as Rooms' ceiling over its middle wall: the floor's
         // chart gets pixels of 6.25 cm across the wall (a pixel fits in its hidden 10 cm gap), none along it, and every
         // pixel blends texels of its own side only, so the shader's fetch never mixes the two rooms' light. Walls and the
         // rest keep a pixel per texel.
-        [Test]
-        public void ChartUnderAWallGetsFinerPixelsThatKeepToTheirSide() {
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ChartUnderAWallGetsFinerPixelsThatKeepToTheirSide(bool padRoomSeams) {
             const float wallX = 0.32f, thickness = 0.1f;
             Box("Floor", new Vector3(0f, -0.05f, 0f), new Vector3(6f, 0.1f, 4f));
             Box("Wall", new Vector3(wallX + thickness * 0.5f, 1f, 0f), new Vector3(thickness, 2f, 4f));
-            TracedGiBuilder.Result result = TracedGiBuilder.Compute(Volume(new Vector3(10f, 10f, 10f)));
+            TracedGiVolume volume = Volume(new Vector3(10f, 10f, 10f));
+            var settings = new SerializedObject(volume);
+            settings.FindProperty("_splitIntoRooms").boolValue = padRoomSeams;
+            settings.FindProperty("_buildRoomShading").boolValue = padRoomSeams;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            TracedGiBuilder.Result result = TracedGiBuilder.Compute(volume);
             TracedGiData data = result.Data;
+            Assert.That(TracedGiData.FromBytes(data.ToBytes()).PaddedRoomSeams, Is.EqualTo(padRoomSeams));
 
             // The floor's top: the chart whose texels' sample points face up at the floor's height.
             int floorTop = Enumerable.Range(0, data.TexelCount)
@@ -380,7 +625,7 @@ namespace Acurati.TracedGi.Tests {
             Assert.That(top.Refined, Is.True, "the floor running under the wall is refined");
             // Whichever grid axis runs along world x crosses the wall: a 4 m by 6 m face's longer side.
             (int across, int along) = top.Width > top.Height ? (top.ScaleX, top.ScaleY) : (top.ScaleY, top.ScaleX);
-            Assert.That((across, along), Is.EqualTo((4, 1)), "6.25 cm pixels across the wall, none along it");
+            Assert.That((across, along), Is.EqualTo((padRoomSeams ? 8 : 4, 1)), "refine only across the wall");
             Assert.That(data.Charts.Count(c => c.Refined), Is.EqualTo(1), "only the floor's top is refined");
 
             float Side(int texel) {
@@ -491,6 +736,8 @@ namespace Acurati.TracedGi.Tests {
             Assert.That(read.ReceiverUv[0], Is.EqualTo(data.ReceiverUv[0]));
             Assert.That(read.Padding, Is.EqualTo(data.Padding));
             Assert.That(read.Refined, Is.EqualTo(data.Refined));
+            Assert.That(read.HitStarts, Is.EqualTo(data.HitStarts));
+            Assert.That(read.HitTexels, Is.EqualTo(data.HitTexels));
             Assert.That(read.AoTexels, Is.EqualTo(data.AoTexels));
             Assert.That(read.AoBlocks, Is.EqualTo(data.AoBlocks));
             Assert.That(read.AoPixels, Is.EqualTo(data.AoPixels));
@@ -622,7 +869,7 @@ namespace Acurati.TracedGi.Tests {
         // The compose pass writes each texel's albedo into its pixel and its chart's gutter, in linear colour, and
         // leaves pixels outside every chart black. Needs a graphics device.
         [Test]
-        public void ComposeWritesAlbedoIntoTheLightTexture() {
+        public void ComposeWritesAlbedoIntoTheDebugTexture() {
             var colour = new Color(0.8f, 0.4f, 0.2f);
             Box("Slab", Vector3.zero, new Vector3(2f, 0.1f, 1f), colour);
             TracedGiData data = TracedGiBuilder.Compute(Volume(new Vector3(10f, 10f, 10f))).Data;
@@ -635,7 +882,7 @@ namespace Acurati.TracedGi.Tests {
                 new Vector4[TracedGiLights.Layers], default, true);
             Graphics.ExecuteCommandBuffer(commands);
             commands.Release();
-            AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(runtime.LightTexture, 0, TextureFormat.RGBAFloat);
+            AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(runtime.DebugTexture, 0, TextureFormat.RGBAFloat);
             request.WaitForCompletion();
             Assert.That(request.hasError, Is.False);
             Color[] pixels = request.GetData<Color>().ToArray();

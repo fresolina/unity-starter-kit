@@ -24,7 +24,7 @@ left to do:
 1. **Direct light** per texel: each light's contribution times a shadow ray, cached until the light moves.
 2. **Indirect light** per texel: rays into the texel's hemisphere; a ray that hits a surface reads the light that
    surface's texel sends out, a ray that misses reads the sky. Each frame's result feeds the next, so bounces add up.
-3. **Refinement:** texels exist at four levels, 2 m, 1 m, 50 cm and 25 cm, each splitting its parent 2 × 2. Coarse
+3. **Refinement:** texels exist at up to four levels, by default 2 m, 1 m, 50 cm and 25 cm, each splitting its parent 2 × 2. Coarse
    texels converge first and are shown while finer ones converge over seconds where the budget allows.
 4. **Hit cache:** the geometry never moves, so neither does what a ray hits; only the light there changes. Each texel
    keeps the targets of its latest rays, and after its light moves it re-gathers them without tracing.
@@ -83,16 +83,24 @@ would require explicit ownership of each renderer and probe, plus a way for rays
 Texel size sets only how sharp the indirect light is, not whether it leaks. 25 cm is the finest level: contact detail
 below it comes from the materials' occlusion maps, SSAO and the direct light's own shadows.
 
-## No visible noise
+## Fading in
 
-A requirement, not a quality setting: the light the pixels read never shows noise, in space (texel against texel) or
-in time (flicker, crawling). Detail that is not precise yet is shown soft, from a coarser level, never noisy.
+Light is faded in early and refined while it shows (changed 2026-12-08; before, it was held back until its noise was
+under 2 %, which took tens of seconds). A texel or record is shown once it has **Fade In Rays Percent** of the rays per
+texel (50 % by default: 2,048 rays at runtime, 8,192 in a bake; the bounce rays count) or, sooner, once its noise (the
+standard error of its mean against its light) is at most **Fade In Noise Percent** (10 %, to be tuned by eye). Noise is judged
+from the first rays; while a record's bounces settle (2,048 rays) its mean, and so its noise, is of its latest 64 rays
+alone, so light shown then changes from update to update. A record that has seen no light waits for the rays.
+Until then the level above it shows. It goes on getting rays until it has **Rays Per Texel**, so shown light can still
+change a little. A level of a layer arrives per cell (room), once all
+its records there can be shown, over at least 16 updates.
 
-- **Every shown value is precise enough.** Each texel and record knows its own standard error, from its second moment
-  and its sample count, plus the error a re-gather added. Compose takes a level only once that error is below the
-  **noise ceiling**, about 1 % of its light (a setting, tuned on the cabin; Simple GI measured 1.3–1.7 % per texel at
-  about 1,000 random rays), and fades it in as the error falls towards it; until then the texel shows the level
-  above. The 2 m level is shown first, interpolated, and is itself held back until it is under the ceiling.
+**Denoise** (volume setting, 0 off, experimental, added 2026-12-09): while a record's noise is high it is shown pulled toward its
+parent, the record above it in its chain, which interpolates the rays of the records beside it on its own side of the surface. The
+pull is by inverse variance (`DenoiseShare` in `TracedGiUpdate.compute`), so a record as quiet as its parent keeps its own light,
+and so does one that differs from the parent by more than the two standard errors explain (fully beyond 4 sigma), which keeps
+shadow edges. It acts in compose, on the light shown and the light that feeds the bounces, not on the rays, their counts or a bake.
+
 - **Switching a light adds no noise at all:** it scales a converged layer. **A large move makes the light soft, not
   noisy.** After a light jumps, every texel's estimate in its layer carries the re-gather's error, so compose falls
   back to coarse levels, whose re-gather averages all their island's cached hits, and fine detail returns as new
@@ -122,7 +130,8 @@ on how bright it is.
 
 - **What changes a layer:** its light moving (position, direction, range, spot angles). Switching it on or off,
   dimming, recolouring or flickering change only its multiplier: exact in the same frame, at no cost but a compose
-  (none for a light that flickers: [Flickering lights](#flickering-lights)).
+  (none for a light that flickers: [Flickering lights](#flickering-lights)). A switched-off light keeps its layer and
+  takes no rays at runtime; switched on, its layer goes on from what it holds, from nothing if it never was on.
 - **Sources:** each light in the GI; the sky; and emission. Built: layer 0 is emission, layers 1 to 8 the lights,
   and layers 9 to 12 the sky, traced under the patterns 1, 1 + x, 1 + y and 1 + z (a ray that escapes reads the
   pattern in its direction, in white). URP's ambient probe gives the sky's radiance as L0 + 1.5 L1 . d per colour, and
@@ -235,6 +244,9 @@ Compute only writes it, a typed store; whether Quest's Vulkan driver supports th
 2 m down to 25 cm: children are found by doubling, as in a mip chain. A chart's levels stop at the first one where
 its grid is a single texel: a 30 cm table leg has a 25 cm and a 50 cm level, not four copies of one texel, each
 traced and scheduled on its own.
+The volume sets the coarsest size (**Coarsest Texel Size**, 2 m) and the number of levels (**Levels**, 1 to 4, 4 by
+default); the finest is the coarsest halved down through them. The sizes named in this document are those of the
+defaults.
 
 **Tiles.** Work comes in tiles of 8 × 8 texels at 25 cm (2 m × 2 m), one thread group each. A chart's grid is cut into
 blocks of 8 × 8 texels, each placed in a tile. A chart more than 4 texels on both sides gets a tile per block. Smaller
@@ -323,8 +335,15 @@ brighter at the wall, with the west room's light; the west room's lost a third o
 0.095, to the east room's dark, and contact occlusion, filtered across the same boundary, darkened it further with the
 east side's corner. A floor running under a wall does the same.
 
-The fix stays out of the shader, which keeps its one bilinear fetch: such a chart gets **finer pixels**, so that the
-fetch blends across islands only within a pixel that lies over the hidden top of the wall.
+Those charts get **finer pixels** so padding can carry each side's lighting beneath the wall. With room shading enabled,
+the builder targets a pixel no wider than half the longest contiguous hidden gap sampled between the records.
+This leaves room for the bilinear footprint even when the pixel grid and wall do not align. Refinement is capped at
+32× per axis (and a chart's pixels to 2,048 along an axis), so a gap thinner than that, such as a 0.2 m wall against 2 m texels, can still fall below
+what the atlas can represent: the build then logs a warning naming the charts and where, since light may blend across the wall there. (The cap was 8×
+until 2026-12-09, when a 0.2 m wall against 1 m texels in Playground's cellar needed 16× and leaked.) The built data marks atlases
+with the new padding rule. Their steady-state surface shading uses hardware bilinear filtering without a room-ID fetch.
+Old room atlases retain the same-room tap filter until rebuilt. **Extra Patches** still shows the room boundary, split-off
+record islands and refined pixels.
 
 - **Which charts.** A chart in which two valid texels side by side lie on different sides of something standing on
   it (not neighbours, `FindNeighbours`). Every other chart, walls and furniture each in one room, keeps a pixel per
@@ -334,9 +353,9 @@ fetch blends across islands only within a pixel that lies over the hidden top of
   an axis, a wall at an angle separates such pairs along both axes anyway, and diagonal pairs across a wall along one
   axis would split the other for nothing.
 - **How fine.** The hidden gap between the two sides is the run of subsamples (3.1 cm) between them that are buried
-  or covered by nothing, at its narrowest. A pixel no wider than that gap keeps the blend inside it: the scale is the
-  smallest of 2, 4 and 8 whose pixel fits, 8 when there is no gap (a wall thinner than a subsample). Rooms' 10 cm
-  walls take 4, pixels of 6.25 cm.
+  or covered by nothing. With room shading, the target is half the longest continuous run. The scale is the smallest
+  of 2, 4 and 8 whose pixel fits the target, capped at 8. Without room shading, the builder uses the previous full-gap
+  rule. Rooms' 10 cm walls take 4 under that rule, for 6.25 cm pixels.
 - **Each pixel's light.** A fine pixel belongs to the texel its subsamples are kept by; one on a texel's other side (a
   texel straddling a wall keeps one side, `KeepLargestSide`) to the neighbouring texel whose sample point it sees just
   above the surface; one buried, covered by nothing, or in the gutter copies the nearest pixel that belongs to one, in
@@ -360,6 +379,12 @@ fetch blends across islands only within a pixel that lies over the hidden top of
   to a power of two; the cabin refines 15 of its 306 charts, 21,500 pixels becoming 24,883, a 256 x 140 texture.
 - **Result.** Rooms' ceiling either side of the middle wall, a centimetre from it, contact occlusion off: the east
   room's 0.0034 against 0.0034 ten centimetres out (0.026 before), the west room's 0.137 against 0.137 (0.095 before).
+
+- **Rays read by pixel too.** A ray that hits a surface reads one texel's record. In a refined chart that is the texel
+  the hit pixel belongs to, from a table the build writes (`TracedGiData.HitTexels`), not the texel of the hit's grid cell,
+  which may hold the other side's light. Reported in Playground's closed cellar, with the door and note white in a black
+  room: one of the 512 room rays hit the ceiling 3 cm inside the back wall and read the eave outdoors, and the room read
+  1.8 instead of 0. Data built before the table is read as before.
 
 Not covered: a wall more than a texel thick leaves a buried texel between the two sides, whose padding pixel copies
 whichever side is nearer; a gap of a texel or more already keeps the blend nearly hidden.
@@ -430,9 +455,8 @@ nothing is left to converge, nothing is dispatched: a settled scene costs nothin
      as a few samples, not from the parent's one value: a field of 2 m blocks shows as blocks, and a refined patch
      beside one shows a step.
    - Each patch is shown as soon as it has samples, faded in per texel, never switched over globally:
-     `shown = lerp(parent's shown, own estimate, w)`. `w` is 0 until the texel's own standard error is near the noise
-     ceiling (see [No visible noise](#no-visible-noise)) and 1 once below it, not a fixed sample count: at 64 rays an
-     estimate still has some 5–10 % noise, which shows texel by texel on a flat wall. A fresh child shows exactly the
+     `shown = lerp(parent's shown, own estimate, w)`. `w` rises once the record can be shown ([Fading in](#fading-in)).
+     A fresh child shows exactly the
      interpolated parent light, so nothing pops, and a texel can draw on several levels at once. Waiting for every
      mesh to finish a level would delay the camera's surroundings for the farthest corner, turn the switch into one
      global pop, and might never happen while lights keep moving.
@@ -487,8 +511,9 @@ slope part, 2.5, pushes a grazed face away from the light by a couple of texels.
 `_TracedGiShadowSlope` and `_TracedGiShadowUnits` for its shadow caster pass's `Cull` and `Offset`, to these values while
 it lights the scene and to URP's else, and at load, as an unset global culls nothing.)
 
-So the copy's shadow caster pass draws **back faces only** (`Cull Front`) and **cancels URP's bias** (`Offset -2.5, -1`;
-the global bias adds to a pass's own offset). A lit surface then compares against its object's far side, not against
+So the copy's shadow caster pass takes its shadows from **back faces** and **cancels URP's bias** (`Offset -2.5, -1`;
+the global bias adds to a pass's own offset; it is now `-5.5, -1`, see The bright line along a wall's base, and the sun
+also draws front faces, see The backstop). A lit surface then compares against its object's far side, not against
 itself, so it needs no bias against shadowing itself, and a shadow starts where its caster meets the floor. What bias
 remains is each light's own Depth Bias and Normal Bias, and the samples' lights set both to 0 (not the pipeline's, which
 Simple GI's scenes share). Rendered with direct light only (no GI, ambient or reflections), hard shadows:
@@ -502,20 +527,63 @@ Simple GI's scenes share). Rendered with direct light only (no GI, ambient or re
   stripes. Halving it (`Offset -1.5, -1`) left half the strip under the cabinet's edge.
 - Under a caster's footprint the floor shows stripes: the caster's bottom face is a back face lying on the floor, at the
   floor's own depth. The caster hides that floor.
-- A mesh with no far side (a plane, a single-sided mesh) casts nothing: give its renderer Cast Shadows Two Sided, which
-  turns culling off in the pass. Two Sided also turns the back-face culling off for a solid, so the samples' renderers
-  cast one-sided.
+- A mesh with no far side (a plane, a single-sided mesh) casts nothing from a lamp: give its renderer Cast Shadows Two
+  Sided. From the sun it casts by the backstop below, a few centimetres behind itself.
 - A surface whose geometry faces away from a light is its own object's far side: it compares against itself and reads
   as unshadowed. Its N.L normally hides that, but a normal map tilts some of its texels toward the light. In The
   Cabin's playground, whose walls are two open shells of logs, the moon (22.5° high, both biases 0) lit the bark on
   the logs' room side in patches shaped by the shadow map, whether or not the GI ran; URP's own shadow caster pass
   did not, and neither did this one with the normal map off. Two Sided casting on the outer shell hid it, but with no
   bias the outer logs and the roof then showed acne. So the forward pass gates every light's direct light by the
-  interpolated vertex normal: a smoothstep from N.L -0.1 to 0, on the dark side only, so a surface facing the light
-  keeps all of its normal-mapped shading. The wall's room side then rendered as with URP's own pass, and two renders
+  interpolated vertex normal: a smoothstep from N.L 0 to 0.1, none on the dark side, so a surface facing the light by
+  more than that keeps all of its normal-mapped shading. It first faded on the dark side, from -0.1 to 0, and a low sun
+  lit the bevelled mortar joints of Playground's cellar walls from behind: most of its specks (2026-12-08, 42,000 lit
+  pixels over six views and 324 sun directions, 10,500 after). The hairlines left where two
+  surfaces meet are the backstop's (below). The wall's room side then rendered as with URP's own pass, and two renders
   of the moonlit outside before and after differed no more than two renders after (4% of pixels by over 2 levels,
   the GI's own frame-to-frame change). The gate is in the wrappers of URP's `MainLightShadow` and
   `AdditionalLightShadow`, in every variant; the GBuffer pass sets no normal and has none.
+
+### The backstop: front faces too, for the sun (2026-12-08)
+
+Casting back faces alone left hairlines of sun where two surfaces meet, in the corners of Playground's closed cellar: there
+the wall that should block and the surface it shades are equally far from the sun, and nothing else covers the edge. No
+bias removed them without giving up the contact shadows, and neither did overlapping the walls more or shading MSAA
+pixels at their centroid.
+
+So while a volume lights the scene the pass draws both sides (`Cull Off`), and its vertex shader places each side for the
+sun (`TracedGiShadowPass.hlsl`):
+
+- It first takes back the 3 texels of slope that the pass's `Offset` moves casters towards the light. Back faces then lie
+  where they are, and give every contact shadow.
+- Front faces are moved further away, by 3 cm and 5 texels of their slope: the outer side of a wall then stands behind
+  the tie in its corner. A lit surface is not shadowed by its own front face, which lies behind it. This also closes the
+  bright line along a wall's base (below), which the 3 texels did before.
+
+A wall thinner than the move has no backstop (Playground's 8 cm door has one; pushing 10 cm let its specks back in).
+Lamps cast as before: back faces only, their front faces discarded per pixel, with the `Offset`'s 3 texels, as their
+texel size is not known to the pass. Without those 3 texels a lamp showed the line along a thin wall's base.
+
+Measured in Playground, against the casting before:
+
+- Six views in the cellar over 324 sun directions: 3 lit pixels (10,500 before).
+- The floor behind walls 5, 10 and 20 cm thick: no light beyond what the casting before let through, which was none.
+- Six outdoor views over 48 sun directions: darker nowhere on a box on the floor, and in under 800 of 14.7 million
+  pixels in the other views. Brighter along the feet of lit faces, where a sawtooth fringe from the 3 texels is gone,
+  and on the far floor.
+- Close up (views 10 cm across), a box's shadow starts at its edge.
+
+Left over: far away, where a texel is some 20 cm, a sawtooth can still show on a wall under a roof's edge (less than
+before). Moving back faces three times as far there hid most of it, and would detach far shadows further.
+
+**The sun's casters get no slope bias** (decided 2026-12-09). A ball's lit side is darkened in 3 to 6% of its pixels,
+near the shadow side. One texel of slope bias took that under 1%, and 3 removed it, but already 1 opened a lit slit of a
+few millimetres where a box meets the floor. Contacts come first. Open ground shows no acne from 3° of sun up, apart from
+a narrow strip at the ground slab's outer edge.
+
+Looked for first (2026-12-08): second-depth casting is this pass already; midpoint and dual-depth maps need a second map;
+conservative rasterisation is a hardware extension whose support on the headset is not known; receiver plane bias
+addresses the soft filter, not the tie.
 
 ### Reflections
 
@@ -551,7 +619,8 @@ capture exposure is saved, so saving after a capture changes that number).
   its old render ID still reported unfinished. Keeping automatic requests in Play Mode avoids carrying stale IDs across
   the transition.
 - **When.** Once the light of the last change shows at its coarsest level: the 2 m records have their rays and have
-  faded in, or nothing is left to solve. The finer levels are not waited for: in the playground in the Editor, from a
+  faded in, or nothing is left to solve. Since 2026-12-08 that is within seconds ([Fading in](#fading-in)), so a capture
+  holds rougher light than the figures here, measured before. The finer levels are not waited for: in the playground in the Editor, from a
   restart, the coarse level was ready within about 14 s and everything settled after about 2 minutes, and the capture
   taken at the coarse level differed from one taken settled by a median of 2 to 3% per pixel (95th percentile up to
   22%, face means within 4%). It is taken again after a change (a light added, or one moved that is not directional),
@@ -895,8 +964,8 @@ Fade 0.02, Refine 0.01.
 - Fine detail converges over seconds on Quest. Switching, dimming and recolouring a light are exact at once. After
   a light moves, every level of its layer follows at once through the re-gather, softer the larger the move, until
   new rays settle it.
-- No visible noise, at the price of time: until a texel's own estimate is under the noise ceiling it shows its
-  parent's light, so detail arrives softly rather than noisily, and is soft for a while after a large change.
+- Early light over noise-free light: until a record can be shown ([Fading in](#fading-in)) a texel shows its
+  parent's light; detail shown early can be rough until more rays arrive.
 - 25 cm is the finest level; detail below it comes from occlusion maps and SSAO.
 - Up to 8 lights in the GI, each a layer; 13 layers in all with emission's and the sky's four.
 
@@ -1037,8 +1106,9 @@ which the tests switch off: it lit the ground outside, rightly, and looked like 
 
 Every record traces now, not only the top ones, in three dispatches a frame while anything converges:
 
-- **Schedule,** a thread per record: it needs rays when a converging layer has given it fewer than 6,144 (2,048 for
-  the bounces, 4,096 averaged), and its parent has had 3,072 (its bounces settled and a first average). It is
+- **Schedule,** a thread per record: it needs rays while a converging layer has given it fewer than **Rays Per Texel**
+  (4,096 by default, of which the first half, at most 2,048, are its bounces'), and its parent has had its bounce rays
+  and 1,024 more (a first average). It is
   appended to its level's list with one atomic add on the list's counter.
 - **Args,** one thread: the frame's budget (4,096 records, 262,144 rays, by default) taken from the lists coarsest
   first, written as the indirect arguments of four Trace dispatches, one per level.
@@ -1046,8 +1116,7 @@ Every record traces now, not only the top ones, in three dispatches a frame whil
 - **Settling:** the CPU reads the lists' counts back asynchronously, a few frames late and without waiting; once a
   frame after the last change scheduled nothing, it stops dispatching. A settled scene costs nothing.
 - **Compose** fades each texel down its chain of records: the top record's light, then each finer record over it by
-  its weight, 0 during its bounces and rising to 1 as the standard error of its mean (from its second moment and its
-  averaged rays) falls under the noise ceiling (2 % by default), so detail arrives softly and never as noise.
+  its fade, which rises once it can be shown ([Fading in](#fading-in)).
 - **A coarse record joined through a doorway is a leak until its children show.** In the Rooms sample the east room's
   floor showed its 2 m record's light, which takes in the bright west room through the doorway, at 5 to 15 times its
   own: its texels, dark, with rays that see the bright room now and then, never got under the ceiling against their own
@@ -1158,6 +1227,35 @@ again, and it ends within 3 % of a room lit from the new place from scratch.
 Where it differs from the design, for now: the readers' light is read per pixel from a structured buffer, not passed
 per vertex; probes trace within a budget of their own (`ProbeBudget`, 1,024 a frame, in turn, 2026-12-06; they had none before); at most 256 readers.
 
+**Room lighting.** Build Room Shading enables one live SH L1 result per analyzed interior room and one for the yard, up to 32 interiors. The runtime falls back to grid probes if the built labels or GPU texture support are unavailable.
+Each result integrates 512 rays from eight existing free-space positions. The positions seed the room estimate only;
+there is no runtime grid trace, interpolation, or per-renderer reader dispatch in this mode. Where a ray hits a surface it reads the light that surface
+sends out, as the records' bounce rays do, so a room result has as many bounces as the surfaces have solved: only direct
+light and emission right after a restart. The results are written to a small GPU texture just after the light is
+composed, every 8 updates while it changes and at the last one, without a CPU readback. Moving surfaces use the room on their side
+of the surface. At the start, static surfaces show the room result and fade to their traced atlas as the coarse solve
+arrives and its patches refine. A settled door changes the slab and restarts the surface records, direct lighting and room probes on the two sides of the doorway.
+The connected cells keep showing their previous atlas and room results, for surfaces and moving objects alike, until
+the coarse solve is ready, then crossfade to it over half a second: the room estimate is not shown on the way. (A door
+that changes before the first traced picture has faded in has nothing older to show, and uses the estimate.) Other cells keep their live atlas and existing samples. The Scene view uses the authored room shading in Edit Mode as well. Finer records in room mode keep their coarser parent where the error is high, even if they differ significantly from it. After the room preview hands off, an applied directional-light move holds the displayed atlas at its current detail. The updated layers reuse the existing hierarchy and ray history. Their atlas replaces the held image over half a second once the moved layers meet the existing ray and noise limits. Additional directional moves wait for the handoff; direct lighting remains live. The direct and patch solves still cover
+the whole volume. Static receivers use one baked room ID per atlas texel, including padding and refined charts. An unassigned edge texel first looks for a label on its chart, then for nearby free room space on the side it faces. In both cases a ray checks that the actual geometry leaves the path clear.
+The fine voxel analysis stays in the Editor; Build Room Shading emits compact surface IDs and optional doorway
+metadata. Moving renderers carry one room ID in their renderer user value. The CPU resolves it from the existing
+coarse cell map and tracks crossings of the open doorway using the previous and current renderer centre.
+A doorway panel, and every renderer under it, takes one of its two rooms by the side of the panel's middle plane the shaded point is on (not by face normal: an edge face, or a lock plate's side, faces neither room and read outdoors into a dark cellar). The volume authors up to four doorways, each a
+plane and an inside point in local coordinates. For each, the builder resolves the room at the inside point and the one beyond the plane (the
+first free space out from it, within 2 m; the exterior if that is what it finds), and keeps an exact threshold at the
+plane between them. So each of a doorway's two rooms must lie on its own side of its plane. A door change restarts the rooms of
+the doors that changed, and the exterior with the surfaces of no room; a door that changes while another's change is
+still arriving joins it. Each closed door is a box the traced rays stop at. It does not
+split the static surfaces, so one that runs straight through the opening, as a floor does, can show up to a texel of the
+other room's light beside the closed door; a wall that does so past a doorway in a corner showed it clearly. In the Rooms sample the doors are between
+Rooms 3 and 4 and between Rooms 6 and 7.
+
+One result per room does not vary with position: a moving object can be brighter or darker than the static surface
+right beside it, as Room 4's side of the closed door is brighter than the wall around it.
+
+
 In the Rooms sample, a ball in each room, not static: the west one lit by the lamp's bounce, the east one by the
 light through the doorway, brighter on the side facing it. The tests: a probe in the glowing room settles at
 E / (1 − a) within 6 % with no direction; in a room lit from inside, a reader inside is lit and one just outside the
@@ -1222,6 +1320,9 @@ runs on a worker thread after reading the meshes, as the build does.
    regions meeting here merge when the passage is at least 0.6 of the narrower one's widest point, or that one is too
    small to be a room (under 0.5 m from geometry at its widest): an open-plan room, the space either side of a table.
    Space reaching the grid's boundary is the exterior; exteriors that touch are one.
+   Voxels at the same distance are placed from the farther ones outwards, not in grid order: along a wall's foot the
+   distance is the same for metres, and in grid order one room crept through two doorways into the next but one
+   (Rooms, 2026-12-08).
 4. **Thin space.** Space nearer than 15 cm (and 1.5 voxels) to geometry is no passage: the watershed stops above it,
    and it is filled after, breadth first, by whichever region reaches it first. Without it a region crept round a room
    along the one-voxel shell beside its walls; a crack in an outer wall does not make a room exterior either.
@@ -1243,6 +1344,7 @@ Measured on the dev PC:
 
 Tests: two sealed rooms are two rooms with no opening; a doorway is their one opening, of about its area, and neither
 room creeps through it; a window opens a room to the exterior without making it exterior.
+Of three rooms in a row with their doorways against one wall, each keeps to its own stretch.
 
 ### Cells, first step: a hierarchy per room
 
@@ -1355,8 +1457,8 @@ Tests, as for the radiosity package:
 - A floor texel under that wall, hit from the dark room, gives it none of the lit room's light.
 - Two charts of one mesh with no UV margin between them don't share light in the composed texture.
 - The re-gather after a light moves agrees with re-tracing, within the noise of 16 rays times the change.
-- No visible noise: on a flat, evenly lit wall, the shown light of neighbouring texels differs by less than the noise
-  ceiling in every frame, from the first frame on, through refinement and right after a light switches on; and a
+- Noise: on a flat, evenly lit wall, a settled scene's shown light of neighbouring texels differs by less than the noise
+  ceiling, and a
   settled scene's shown light does not change from frame to frame.
 - Layers: two lights' layers summed equal both lights traced together, within the noise ceiling; a layer at
   colour × intensity equals the light traced at that colour and intensity; switching a light off leaves exactly the
@@ -1583,6 +1685,8 @@ Found 2026-12-01 when two rooms were added to the Rooms sample and its box grew 
 
 ### A top record that cannot get quiet is shown, not hidden (found 2026-12-01, Rooms Sky)
 
+History: the weighting described here was replaced on 2026-12-08 ([Fading in](#fading-in)).
+
 A record's own estimate is shown by its noise alone: weight 0 above twice the noise ceiling, 1 below the ceiling, and a top record
 has no coarser record to fall back on, so it faded in from no light. A surface that gets its light through a rare line of sight to a
 very bright source, a sky of 1,000 to 5,000 nits seen in a straight line through a window and two doorways (the Rooms sample's
@@ -1613,6 +1717,8 @@ of the Rooms sample above are from the scene.
 
 ### A level fades in when it has solved, and its fade is as smooth as its light (2026-12-01)
 
+History: the fade is still interpolated; the weights described here were replaced on 2026-12-08 ([Fading in](#fading-in)).
+
 Seen in the first frames of a scene (with the exposure the camera really has, after it had adapted; a fixed gain on the raw light hid it): the coarse
 level, 2 m, looks right, and as the finer levels start (1 m, 50 cm) the walls break into blocks, which are gone some tens of frames later. Two causes.
 (1) A level's own light is interpolated bilinearly between its records, but the fade that blends the level over its parent was the single value of the
@@ -1633,27 +1739,21 @@ level arrives last. A texel has no neighbour to interpolate its fade with (only 
 one 50 cm record now fade in together, at the least of their weights (the Fade kernel reads the records' members). Measured as the high-frequency share of the difference between a frame and
 the settled texture ("patchiness", 0 for a change that is smooth): 0.074, 0.075, 0.095, 0.097, 0.128 at frames 3, 21, 60, 130, 200 before; 0.063, 0.065, 0.084, 0.082, 0.102 after.
 
-### A layer is published by its cells, and the cells nearest the camera are solved first (2026-12-01)
+### A layer is published by its cells, and coarse levels are solved first (2026-12-08)
 
-A level of a layer is shown, per cell (room), only when every record of that level in that cell has been solved, so a level arrives as a whole instead
-of record by record; the level above, which is smooth, shows until then. The Schedule kernel counts, per layer, level and cell slot, the records that have
-not yet reached `PUBLISH_RAYS` (a first average with its history: `BOUNCE_RAYS + CUT_HISTORY`, what a cut leaves after a light moved) in `_LevelPending`;
-the Fade kernel gives a child record the target 0 while its (layer, level, cell) has any. A top record is not gated (it has no level above to show,
-and its own noise decides). A record belongs to the cell of its first texel; records in no cell, and cells past the 32nd, share the last slots (`CELL_SLOTS`).
+A level of a layer is shown, per cell (room), only when every record of that level in that cell can be shown
+([Fading in](#fading-in)), so a level arrives as a whole instead of record by record; the level above shows until then.
+Schedule counts, per layer, level and cell slot, the records that cannot be shown in `_LevelPending`. Top records are
+gated the same way. A published level stays shown when its light moves. A record belongs to the cell of its first texel;
+records in no cell, and cells past the 32nd, share the last slots (`CELL_SLOTS`).
 
-- **Why `PUBLISH_RAYS` and not the full `RaysToConverge`.** A light that moved keeps its light at every level (regather), and its records are cut to
-  `PUBLISH_RAYS`: counting them as pending hid the fine levels of a moved light, so the coarse light that was shown fed the bounce rays for longer, and
-  the converged room ended 4 to 8 % brighter than a fresh start (two Light tests failed). With the lower bar a moved light's levels stay shown.
-- **Camera priority.** The runtime ranks the cells by distance from the camera to their box (`CameraPosition`, set by the volume from the first Game
-  camera, else the first camera), uploads the ranks, and Schedule appends a record to the work lists only while the records the nearer cells needed last
-  frame (`_CellNeeded`, ping-pong) are fewer than the budget: the nearer cells have the budget first, the others get what they leave. Cells at the same
-  distance do not count each other, and with no camera all cells have rank 0. The nearest cell with work is always eligible, so a settled volume still
-  reads zero scheduled records.
-- **Measured.** Rooms Sky with the budget cut to 48 records a frame (the default 4096 fits the whole sample, so priority has nothing to decide there):
-  Room 7's floor chart reached a mean of 5.15 / 6.41 / 7.11 at frames 150 / 350 / 750 with the camera in Room 7, and 4.76 / 5.87 / 6.19 with the camera
-  by the middle wall. The effect needs a scene whose work exceeds the budget (Sponza) to show at the default.
-- **Test helper.** The Light tests ran their convergence loops until `Converging` was 0; the volume goes on recording `FadeFrames` more frames then, for
-  the last fades, and the loops now do the same (they stop when `Record` returns false).
+- **Order.** Coarser levels go first in every cell; within a level, the cells nearest the camera. The runtime ranks the
+  cells by distance from the camera to their box (`CameraPosition`, set by the volume from the first Game camera, else
+  the first camera), and Schedule appends a record to the work lists only while the records ahead of it that needed rays
+  last frame (`_CellNeeded`, per level and cell, ping-pong) are fewer than the budget. Before, the order was by cell
+  first, and from Playground's start two of its three rooms got no rays at any level for over a minute.
+- **Handoffs.** The room preview gives way once every 2 m record can be shown, and a held sun's lighting once every
+  record of the moved layers can be, no sooner than the 17 updates their fades take.
 
 ## Performance
 
@@ -1683,6 +1783,16 @@ this does not depend on any. Where the sun runs parallel to a wall (its face has
 be; the base line that is left in such a view is that, not a leak. Checked: all 167 Acurati tests pass. Simple GI's and the radiosity package's copies of the shader
 (`SimpleGiLit.shader`, `RadiosityLit.shader`) keep URP's own caster pass (front faces, URP's bias), which this leak does not come from: only this package draws back faces, so
 neither is changed.
+
+Since 2026-12-08 the three units are for lamps only: for the sun they gave a sawtooth fringe at the feet of lit faces, so its vertex shader takes them back and the
+backstop closes this line instead (The backstop, above).
+
+### Thin walls in the far cascades (2026-12-08)
+
+With Desktop's splits a texel is 23 cm past 8 m, and a 10 cm floor's underside is less than a texel behind its top: the
+soft filter reached it and striped the floor. Where a texel is over 12.5 mm, `TracedGiShadowPass.hlsl`'s vertex shader
+moves the sun's back faces away by the excess times their slope, so a far contact shadow can start about a texel from its
+caster. Nothing changes where a texel is finer. Dynamic Textures' per pixel shaders cast with the same vertex shader.
 
 ### The bright line along the top edges of Room 7 (2026-12-01)
 
@@ -1774,10 +1884,9 @@ nearly nothing, so the sun's light never settled. Three settings of the volume (
   while its layer still has records that want rays: it waits in a mask (`PendingMoves`), the layer keeps the light it has, and once the layer is idle the move is applied, to the light as
   it is by then (cut, direct light recomputed in that direction, the layer solved from there). Moves that arrive while one waits are one: the last direction counts. Point and spot lights, whose moves
   are rare and large, are applied at once. The first move of a settled layer is applied at once. The URP sun, the shadows and the sky move every frame as before; only the GI of the sun steps.
-- **Defer Until Quiet** (`DeferUntilQuiet`): what "solved" means. Off (default): every record of the layer has its first rays (`RaysToConverge`, 6,144 by default), which for the 22,000 records of
-  Rooms and the budget of 262,144 rays a frame takes about 500 frames (8 seconds at 60 Hz). On: also every record under the noise ceiling or out of rays (`MAX_RAYS`, 67,584), which for a noisy
-  sun is about a hundred times as long (a minute and a half in Rooms Sky), the sun then moving in steps of that size. The schedule counts, per layer, the records of each kind in `_LayerWanting`, which
-  is read back like the work lists' counts and a few frames late, so a layer must be quiet for 3 answered frames to count as idle.
+- **Solved** means every record of the layer has its rays (`RaysToConverge`). The schedule counts, per layer, the records
+  without them in `_LayerWanting`, which is read back like the work lists' counts and a few frames late, so a layer must be
+  quiet for 3 answered frames to count as idle.
 - **Move Solve Levels** (`MoveSolveLevels`, 1 to 4, default 4): how many record levels, **coarsest first**, a moved layer solves again: 1 the 2 m records only (380 of Rooms' 22,000 records: the quickest),
   2 down to 1 m, 3 down to 50 cm, 4 all. (A first version counted from the finest level and kept the coarse records stale; the coarse-first reading, which is what a quick approximate light wants, replaced it.)
   The Cut kernel cuts only those levels; the finer levels of the layer are not scheduled and are held unpublished for good (`_LimitedLayers`: Schedule counts their records as pending, and the moved layer's flags are
@@ -1791,6 +1900,49 @@ and in Rooms Sky with the sun on a one-minute day (24 hours a minute, far faster
 about every third sample (8 seconds) and waited in between. Not measured: the cost (the counters are one more atomic per record that wants rays), and how it looks (no time-lapse of a slow
 sun, with and without, was compared by eye). Not done, "smooth" in the strict sense: the new solve is shown as it arrives, through the noise gate, not cross-faded against the old light.
 A double-buffered layer (the old light kept until the new one is solved, then faded over) is the next step if the stepping shows.
+
+**The held picture waits for traced light (2026-12-09).** The double buffering was added since: the picture from before a
+move stays until the new one is ready, then cross-fades over half a second. It was "ready" at once. A cut leaves a record
+2,304 rays (the bounce phase's 2,048 and 256 averaged), and **Fade In Rays Percent** 50 of 4,096 shows a record at 2,048,
+so the new light was faded in after the fade's 17 frames with hardly a new ray: blotches on the ceiling of Playground's
+house. A held sun now waits until every record has the bounce phase's rays and that share of **Rays Per Texel** on top
+(`HeldReadyRays`), whatever its noise.
+
+In the house, the sun turned 8 degrees, doors open, block error against the settled picture:
+
+| Share on top | Accepted after | Error of the accepted picture |
+|---|---|---|
+| 0 (as before) | 17 frames | 7.0 % |
+| 10 % | 783 frames | 0.20 % |
+| 50 % (the setting) | 951 frames | 0.12 % |
+| 100 % | 811 frames | 0.16 % |
+
+The share hardly moves the delay: with **Wait For Parents** the finest records start only once their parents have all
+their rays, and coarser levels come first in the budget. A sun that keeps moving steps no more often than before, as the
+next move already waited for the whole solve; its light now appears at the end of the solve instead of at its start. The
+volume's Inspector shows each room's displayed level and its fewest rays, and what a held picture is waiting for.
+
+**The blotches that stayed were repeated directions (2026-12-09).** A frame's ray directions were picked by the record's
+ray count in the first traced layer. That layer stops counting at 67,584 rays, and a layer no light moves gets there in
+a long session. From then on every other layer, the sun's after each move included, traced the same 64 directions every
+frame: its count rose to 6,144 and beyond, and its average was of 64 rays. The directions are now picked by the fewest
+rays of a traced layer, for records and probes. In Playground's house, with the other layers counted full and the sun
+then moved, the blotches on ceiling and walls are gone. The table above was measured before the layers were full.
+
+The same move with the noise ceiling out of the way, so every record stops at 6,144 rays, was accepted and settled after
+377 frames, against 1,176 and 1,858 with the 2 % ceiling, and the ceiling differed by 1.7 of 255 (block RMS, the picture
+brightened).
+
+**Rays Per Texel is the limit (2026-12-09).** A record stops at it: no more rays for its noise, and the bounce phase is
+inside it (half of it, at most 2,048) instead of 2,048 added on top. A move leaves a record its bounce rays and a little
+history (256, or a sixteenth of the averaged rays if that is less), and a held sun waits for **Fade In Rays Percent** of
+the rays still to come. **Defer Until Quiet** and the 2 % noise ceiling are gone. Older entries in this document that
+name them, or counts of 6,144 and 67,584, describe the solver as it was.
+
+Playground's house against a solve of 32,768 rays (block error over the ceiling and upper wall): a fresh solve at 4,096
+rays 3.8 to 4.7 % off, at 6,144 rays 1.8 to 3.2 %, at 16,384 1.5 %, and the picture after the sun turned 8 degrees as
+close as a fresh one. At 1,024 rays it is 59 % off: the 512 bounce rays do not settle the bounces. A far sun move was not
+measured.
 
 ### Light runs on across the seams between coplanar charts (2026-12-01)
 
@@ -1809,7 +1961,7 @@ Checked: three build tests (two floor pieces side by side: 16 or more gutter pix
 other, while its flush end and the floor's edge, one plane, do; a wall between two floor pieces: nothing links through it), the existing padding test adjusted for the pixels that copy across a seam on purpose, and all 175
 Acurati tests pass. In Rooms Sky at 13:00 from the reporter's pose the red bounce on the back wall is a smooth glow across the wall pieces, no rectangle; the east and west rooms and Room 7 look as before (no light
 seen to cross a wall). Not done: a pair of pieces whose grids are not aligned to the seam is linked to the nearest texel within 0.7 of a texel, up to half a texel off (a weighted two-texel source would cure it, and
-double the table's entries at the seams); seams between pieces on different planes keep their steps; the Pad kernel's cost was not measured (the number of padding pixels is unchanged).
+double the table's entries at the seams); seams between pieces on different planes keep their steps (smooth surfaces no longer, 2026-12-08, below); the Pad kernel's cost was not measured (the number of padding pixels is unchanged).
 
 ### A chart's grid fills its piece exactly (2026-12-01)
 
@@ -1874,3 +2026,19 @@ sampled again. Not looked at: how a probe-lit object follows the sun, now that i
 **Probes after the records (2026-12-06).** A layer's probes trace only once its records have converged (`LayerIdle`: no record of it wanted rays for `IdleFrames` frames), as they read the records' light, and then run to the end: `_probeWork` holds the frames a layer's run has left (all sweeps x 96), a move, restart or new layer sets it, and a layer's directional move waits in `_pendingMoves` until the layer's run is done as well, so a run is never cut off by the next move. `Converging` is the records' layers plus the layers with a run left. Playground's point lights are Mixed and baked (the sun stays dynamic), so only the sun layer solves and runs probes at runtime. Measured as above, Playground alone: median 16.0 ms (14.0-18.3) against 18.3 ms with the budget alone and 22.2 ms before; mean frame rate 55. The trace: eye pass 12.2 ms, compute 4.8-6.5 ms a frame, which is the sun's layer (its day is 10 minutes, so it is never idle for long). A longer day, or a bigger move step for the sun, is the lever left.
 
 **What the eye pass costs on a Quest 3 (2026-12-06).** One thing switched off at a time in a build (a temporary harness, two rounds interleaved, 10 s each, the headset's `App` GPU time median, the rounds within 0.5 ms), Playground against the Sky sample (the Dynamic Sky alone) as a baseline, in ms: base 16.0 / 4.0; MSAA 4x to 1x 14.3 / 3.2; render scale 0.5 9.8 / 1.4; no shadows 16.2 / 4.0; every material plain URP Lit 9.6 / 3.1; Traced GI volume off 10.7 / 4.0. So 4x MSAA is not free (1.7 ms of Playground, 0.8 ms of the bare sky), the sun's shadows cost nothing measurable, and what is left after the sky's 4 ms is fragment work: the Dynamic Textures' and Traced GI Lit's pixel shaders (about 6.4 ms against plain Lit) and the volume (about 5.3 ms, its compute and its lookups).
+
+### Light runs on across the seams of a smooth surface (2026-12-08)
+
+Reported on a static sphere in Room 4 of the Rooms sample: flat patches with hard edges. Its lightmap UVs make seven charts of one or two records a side, none coplanar with another, so each held its own light flat out to its edge.
+
+Two charts are now also joined where the mesh runs on between them smoothly: a vertex in each at the same place with the same normal (a hard edge has two normals, so a box's faces are not joined). The first gutter pixel
+past an edge texel then copies the joined chart's texel nearest to where the next one of the grid would be (the step from the chart's nearest triangle, so a chart one texel wide has one too), within 0.75 of a step and with normals within 60
+degrees. No line of sight is asked for: on a convex surface that line runs inside it. As for coplanar seams, only the padding table changes, not the runtime. The gutter pixel diagonally past a chart's corner is filled too: charts two records wide read it along half of each edge, and the chart's own corner record there left hard edges (reported the same day). It copies the one neighbour's record at the end of a seam, the diagonal one where four meet, and where three charts meet, the one of the three with the lowest index, which all three then read. The sphere at 50 cm records reads the same on both sides of every seam. Left: where the two sides of a seam differ in resolution (an unwrap that splits a face in two, with an odd number of records across it, as the sphere has at 25 cm), a small step stays.
+
+Contact occlusion does not follow the light across a seam. Its blocks lie as their own chart does, so the stretch of a padding pixel's block, taken from where its source sits in the texture, is meaningless for another chart's, and drew creases near the sphere's foot (reported the same day; coplanar seams had it too since 2026-12-01). A pixel across a seam now stretches its own chart's edge block (`TracedGiRuntime.DenseOcclusion`), at load, with no change to the built data.
+
+### No blending through a doorway (2026-12-08)
+
+Reported in Room 7: a lit strip on the floor along the closed door. The floor there is three coplanar pieces (Room 6's, a 10 cm threshold, Room 7's), and the door is not in the build, so Room 7's gutter copied Room 6's light through it, or the threshold's, which is lit from Room 6. Seams are now never linked through one of the volume's Room Doorways, nor within 15 cm of its plane (the door stands somewhere in the wall's depth, and the plane may be marked at either face). Only marked doorways are covered.
+
+A surface running on through a doorway in one piece leaked the same way (reported in Playground's cellar: one floor slab, and the lintel's underside). While grouping texels (the sides a texel's sample points keep, neighbours, islands, refined pixels' owners) the build now sees a sheet across each doorway, as if its door were shut (`WithShutDoors`); rays that find buried points, and the light's own rays, do not. A chart less than two texels deep running through a doorway gets two across. The sheet stands on the marked plane, so mark it where the door stands: for a single floor piece, a plane at a wall's face splits the floor there, not at the door. With the door open the two sides are likewise not blended, a step of at most half a texel's gradient.

@@ -19,23 +19,28 @@ namespace Acurati.TracedGi {
         public const int StorageBuffers = 20;
 
         public const string ComputeResourcePath = "TracedGi/TracedGiUpdate";
-        /// <summary>Rays per record in which each frame replaces the estimate, so the bounces settle (TracedGiUpdate.compute, BOUNCE_RAYS).</summary>
-        public const int BounceRays = 2048;
-        /// <summary>Averaged rays per record at runtime unless set otherwise; a bake takes more (TracedGiVolume).</summary>
-        public const int DefaultAveragedRays = 4096;
-        /// <summary>The most averaged rays a record's history holds (TracedGiUpdate.compute, MAX_HISTORY).</summary>
-        public const int MaxAveragedRays = 65536;
+        /// <summary>The most rays of a record's bounce phase (<see cref="BounceRays"/>).</summary>
+        public const int MaxBounceRays = 2048;
+        /// <summary>Rays per record at runtime unless set otherwise; a bake takes more (TracedGiVolume).</summary>
+        public const int DefaultRaysPerTexel = 4096;
+        /// <summary>The highest <see cref="RaysPerTexel"/> (TracedGiUpdate.compute, MAX_HISTORY).</summary>
+        public const int MaxRaysPerTexel = 65536;
         /// <summary>
-        /// Averaged rays per record after its bounces before it stops tracing (it goes on while its noise is over the
-        /// ceiling, up to <see cref="MaxAveragedRays"/>). More rays, less noise: a bake takes more than runtime does.
+        /// The most rays a record or a probe takes of a light before it stops tracing, its bounce phase's included. More rays,
+        /// less noise, and longer to converge: a bake takes more than runtime does.
         /// </summary>
-        public int AveragedRays {
-            get => _averagedRays;
-            set => _averagedRays = Mathf.Clamp(value, GroupSize, MaxAveragedRays);
+        public int RaysPerTexel {
+            get => _raysPerTexel;
+            set => _raysPerTexel = Mathf.Clamp(value, GroupSize, MaxRaysPerTexel);
         }
-        int _averagedRays = DefaultAveragedRays;
-        /// <summary>Rays per record before it stops tracing: its bounces, then <see cref="AveragedRays"/>.</summary>
-        public int RaysToConverge => BounceRays + _averagedRays;
+        int _raysPerTexel = DefaultRaysPerTexel;
+        /// <summary><see cref="RaysPerTexel"/> in whole groups of rays: where a record stops.</summary>
+        public int RaysToConverge => _raysPerTexel / GroupSize * GroupSize;
+        /// <summary>The first rays of a record, in which each frame replaces the estimate, so the bounces settle: half of
+        /// <see cref="RaysToConverge"/>, at most <see cref="MaxBounceRays"/>. The rest are averaged.</summary>
+        public int BounceRays => Mathf.Min(MaxBounceRays, RaysToConverge / 2 / GroupSize * GroupSize);
+        // The rays a record counts after its light moved: its bounce phase's and a little history, which the new rays outweigh.
+        internal int CutRays => BounceRays + Mathf.Min(256, (RaysToConverge - BounceRays) / 16 / GroupSize * GroupSize);
         /// <summary>Rays a record traces at a time: a thread group's (TracedGiUpdate.compute, GROUP_SIZE).</summary>
         public const int GroupSize = 64;
         /// <summary>Hits kept per record for the re-gather (TracedGiUpdate.compute, HIT_CACHE).</summary>
@@ -101,6 +106,8 @@ namespace Acurati.TracedGi {
         /// <summary>The volume's cells, a room each, or 0 when it is not split into rooms.</summary>
         public int CellCount { get; }
         readonly GraphicsBuffer _direct, _incoming, _samples, _padding, _hitCache;
+        // Which texel a ray that hits a refined chart reads (TracedGiData.HitTexels).
+        readonly GraphicsBuffer _chartHits, _hitTexels;
         // The pixels of refined charts and their texels (TracedGiData.Refined), and per texel the value compose made, which
         // the refine pass blends into them (Docs/traced-surface-gi/design.md, Charts that run under a wall).
         readonly GraphicsBuffer _refined, _shown;
@@ -109,13 +116,13 @@ namespace Acurati.TracedGi {
         readonly GraphicsBuffer[] _outgoingBuffers = new GraphicsBuffer[2];
         int _outgoingNewest;
         readonly uint[] _lastMove = new uint[Layers];
-        static readonly uint[] s_zeros = new uint[TracedGiData.Levels];
-        // Cells are scheduled nearest the camera first, and a level of a layer is shown per cell once solved
+        static readonly uint[] s_zeros = new uint[TracedGiData.Levels + 2];
+        // Levels are scheduled coarsest first, a level's cells nearest the camera first, and a level of a layer is shown per cell once it can be
         // (TracedGiUpdate.compute, CELL_SLOTS). Cell slot 32 holds the records in no cell, and cells past 31 share slot 31.
         const int CellSlots = 33;
         const int NoCellSlot = CellSlots - 1;
-        static readonly uint[] s_zeroCells = new uint[CellSlots];
         static readonly uint[] s_zeroLayers = new uint[2 * TracedGiLights.Layers];
+        static readonly uint[] s_zeroNeeded = new uint[TracedGiData.Levels * CellSlots];
         readonly GraphicsBuffer _layerWanting;
         readonly uint[] _zeroPending = new uint[Layers * TracedGiData.Levels * CellSlots];
         readonly uint[] _cellRanks = new uint[CellSlots];
@@ -135,11 +142,12 @@ namespace Acurati.TracedGi {
         void RankCells() {
             Array.Clear(_cellRanks, 0, CellSlots);
             if (CameraPosition is Vector3 camera && CellCount > 1) {
+                int cameraCell = _cellData.CellAt(camera);
                 int slots = Mathf.Min(CellCount, NoCellSlot);
                 for (int c = 0; c < slots; c++) {
                     Vector3 min = _cellData.CellBoxes[c * 2], max = _cellData.CellBoxes[c * 2 + 1];
                     Vector3 outside = Vector3.Max(Vector3.Max(min - camera, camera - max), Vector3.zero);
-                    _cellDistances[c] = outside.sqrMagnitude;
+                    _cellDistances[c] = c == cameraCell ? -1f : outside.sqrMagnitude;
                 }
                 for (int c = 0; c < slots; c++) {
                     for (int other = 0; other < slots; other++) {
@@ -225,8 +233,21 @@ namespace Acurati.TracedGi {
         /// </summary>
         public int ProbeBudget { get; set; } = DefaultProbeBudget;
         public const int DefaultProbeBudget = 1024;
-        /// <summary>A record's light is shown fully once its standard error is under this share of it.</summary>
-        public float NoiseCeiling { get; set; } = 0.02f;
+        /// <summary>A record is shown once it has this share of <see cref="RaysPerTexel"/>, or sooner once its noise is at most
+        /// <see cref="FadeInNoise"/>. A sun that moved is shown only once every record has this share of the rays it traces after
+        /// a move (<see cref="HeldReadyRays"/>), whatever its noise.</summary>
+        public float FadeInRays { get; set; } = DefaultFadeInRays;
+        public const float DefaultFadeInRays = 0.5f;
+        /// <summary>The noise, the standard
+        /// error of a record's light against the light, at which it is shown before it has <see cref="FadeInRays"/>.</summary>
+        public float FadeInNoise { get; set; } = DefaultFadeInNoise;
+        public const float DefaultFadeInNoise = 0.1f;
+        /// <summary>
+        /// How far a record that is still noisy is pulled toward the record above it in its chain, which averages the rays of the
+        /// records beside it: 0 off, 1 fully by the inverse variance. A record whose light differs from its parent's by more than
+        /// their noise explains (a shadow's edge) keeps its own. Shown light only: the rays and the baked data are unchanged.
+        /// </summary>
+        public float Denoise { get; set; }
         /// <summary>
         /// When true, a record starts tracing only once its parent has all its <see cref="RaysToConverge"/> rays, so each
         /// level starts from a converged coarser one; when false, once its parent's bounces have settled, so levels overlap.
@@ -264,7 +285,7 @@ namespace Acurati.TracedGi {
         /// light and its probes'. Nothing traces it unless its light moves, which then goes on from it as from any light.
         /// </summary>
         public void LoadBaked(int layer, TracedGiBake.Layer baked) {
-            if (baked.Incoming.Length != RecordCount || baked.Direct.Length != TexelCount || baked.ProbeSH.Length != ProbeCount * 3) {
+            if (baked.Incoming.Length != RecordCount || baked.Direct.Length != TexelCount || (ProbeCount > 0 && baked.ProbeSH.Length != ProbeCount * 3)) {
                 throw new ArgumentException("The baked layer was baked on other built data.", nameof(baked));
             }
             _bakedPending[layer] = baked;
@@ -344,6 +365,356 @@ namespace Acurati.TracedGi {
         /// and have faded in, or the runtime is <see cref="Quiet"/>. The finer levels may still be solving.
         /// </summary>
         public bool CoarseShown => Quiet || (_coarseSolved != NotSolved && Frame >= _coarseSolved + FadeFrames);
+        const int RoomCapacity = CellSlots;
+        const int RoomSites = 8;
+        Vector4[] _roomOrigins;
+#if UNITY_EDITOR
+        GraphicsBuffer _roomDisplayLevelBits;
+        bool _roomDisplayReadPending;
+        double _roomDisplayReadAfter;
+        readonly uint[] _displayedRoomLevels = new uint[CellSlots * (1 + TracedGiData.Levels)];
+        readonly int[] _diagnosticRoomRecords = new int[CellSlots];
+        internal int DiagnosticRoomRecordCount(int slot) => _diagnosticRoomRecords[slot];
+        internal bool HasRoomDisplayLevels { get; private set; }
+        internal int DiagnosticRoomCount => Mathf.Min(CellCount, NoCellSlot) + 1;
+        internal int DiagnosticRoomSlot(int row) => row == DiagnosticRoomCount - 1 ? NoCellSlot : row;
+        internal string DiagnosticRoomName(int slot) => slot == NoCellSlot ? "Exterior / unassigned" : _cellData.CellNames[slot];
+        internal float DiagnosticTexelSize => _cellData.TexelSize;
+        internal bool IsDoorwayRoom(int slot) => slot < 32 && (CellMask(uint.MaxValue) & (1u << slot)) != 0u;
+        internal int RoomSolvePriority(int slot) => (int)_cellRanks[slot] + 1;
+        internal uint RoomDisplayLevelBits(int slot) => _displayedRoomLevels[slot];
+        /// <summary>The fewest rays a record of the level in the room has, in any lit layer; -1 with no record there.</summary>
+        internal long RoomLevelRays(int slot, int level) {
+            uint rays = _displayedRoomLevels[CellSlots + slot * TracedGiData.Levels + level];
+            return rays == uint.MaxValue ? -1L : rays;
+        }
+
+        internal void RefreshRoomDisplayLevels(double now) {
+            if (_roomDisplayReadPending || now < _roomDisplayReadAfter || !_cleared || !SystemInfo.supportsAsyncGPUReadback) return;
+            _roomDisplayReadAfter = now + 0.5;
+            _roomDisplayReadPending = true;
+            _roomDisplayLevelBits ??= Empty(_displayedRoomLevels.Length, 4);
+            uint visibleLayers = 0u;
+            for (int layer = 0; layer < Layers; layer++) {
+                Vector4 light = _multipliers[layer];
+                if ((_occupied & (1u << layer)) != 0u && (light.x != 0f || light.y != 0f || light.z != 0f)) {
+                    visibleLayers |= 1u << layer;
+                }
+            }
+
+            var commands = CommandBufferPool.Get("Traced GI room display diagnostics");
+            int kernel = _compute.FindKernel("RoomDisplayLevels");
+            var cleared = new uint[_displayedRoomLevels.Length];
+            Array.Fill(cleared, uint.MaxValue, CellSlots, cleared.Length - CellSlots);
+            commands.SetBufferData(_roomDisplayLevelBits, cleared);
+            commands.SetComputeIntParam(_compute, Ids.RecordCount, RecordCount);
+            commands.SetComputeIntParam(_compute, Ids.RoomDisplayLayers, (int)visibleLayers);
+            commands.SetComputeBufferParam(_compute, kernel, Ids.RecordPlace, _recordPlace);
+            commands.SetComputeBufferParam(_compute, kernel, Ids.RecordCell, _recordCell);
+            commands.SetComputeBufferParam(_compute, kernel, Ids.FadeRead, _fade);
+            commands.SetComputeBufferParam(_compute, kernel, Ids.SamplesRead, _samples);
+            commands.SetComputeBufferParam(_compute, kernel, Ids.RoomDisplayLevelBits, _roomDisplayLevelBits);
+            if (RecordCount > 0) commands.DispatchCompute(_compute, kernel, CeilDiv(RecordCount, GroupSize), 1, 1);
+            commands.RequestAsyncReadback(_roomDisplayLevelBits, request => {
+                _roomDisplayReadPending = false;
+                if (request.hasError) return;
+                request.GetData<uint>().CopyTo(_displayedRoomLevels);
+                HasRoomDisplayLevels = true;
+            });
+            Graphics.ExecuteCommandBuffer(commands);
+            CommandBufferPool.Release(commands);
+        }
+#endif
+
+        internal RenderTexture DebugTexture { get; private set; }
+        public int RoomProbeCount { get; private set; }
+        internal bool UseRoomTapFilter => RoomProbeCount > 0 && !_cellData.PaddedRoomSeams;
+        /// <summary>
+        /// A doorway's room probes, behind its plane and beyond it (the exterior's, the last one, when it leads outside).
+        /// </summary>
+        internal struct Doorway {
+            public int Room, Other;
+            public Vector4 Plane;
+        }
+
+        internal Doorway[] Doorways { get; private set; } = Array.Empty<Doorway>();
+        public int DoorwayCount => Doorways.Length;
+        // The doorways changed since the last picture was released, a bit each.
+        uint _heldDoorways;
+        // Per cell slot, the sample points of its texels, to count a door change's shadow rays.
+        readonly long[] _cellSamplePoints = new long[CellSlots];
+
+        // The cells on both sides of these doorways, a bit each.
+        uint CellMask(uint doorways) {
+            uint mask = 0u;
+            for (int i = 0; i < DoorwayCount; i++) {
+                if ((doorways & (1u << i)) == 0u) continue;
+                mask |= 1u << _cellData.Doorways[i].Cell;
+                if (_cellData.Doorways[i].OtherCell >= 0) mask |= 1u << _cellData.Doorways[i].OtherCell;
+            }
+            return mask;
+        }
+
+        /// <summary>The rooms on both sides of the doorways held through a change, a bit per room probe.</summary>
+        internal uint HeldRoomMask {
+            get {
+                uint mask = 0u;
+                for (int i = 0; i < DoorwayCount; i++) {
+                    if ((_heldDoorways & (1u << i)) == 0u) continue;
+                    if (Doorways[i].Room < 32) mask |= 1u << Doorways[i].Room;
+                    if (Doorways[i].Other < 32) mask |= 1u << Doorways[i].Other;
+                }
+                return mask;
+            }
+        }
+        int[] _roomByCell;
+        public RenderTexture RoomLighting { get; private set; }
+        public Texture2D RoomAtlas { get; private set; }
+        public RenderTexture PreviousRoomLighting { get; private set; }
+        public RenderTexture[] PreviousAtlas { get; private set; }
+        public bool RoomLightingReady { get; private set; }
+        public bool RoomAtlasHeld { get; private set; }
+        internal bool CanHoldSunLighting { get; set; }
+        internal bool SunAtlasHeld => _sunDisplayLayers != 0u;
+        uint _sunDisplayLayers;
+        uint _sunDisplayFrame;
+        uint _doorRefreshFrame;
+        uint _doorCoarseSolved = NotSolved;
+        internal bool DoorAtlasHeld => RoomAtlasHeld && !SunAtlasHeld;
+        internal bool IsDoorRefreshCell(int slot) =>
+            slot == NoCellSlot || (slot < 32 && (CellMask(_heldDoorways) & (1u << slot)) != 0u);
+        internal bool DoorDisplayReady => _doorCoarseSolved != NotSolved && Frame >= _doorCoarseSolved + FadeFrames;
+        readonly uint[] _unshownAt = new uint[Layers];
+
+
+        /// <summary>The rays every record of a moved sun is to have before its new light replaces the old picture: those the
+        /// move leaves it, and the <see cref="FadeInRays"/> share of those it still has to trace.</summary>
+        internal int HeldReadyRays => CutRays + Mathf.RoundToInt(FadeInRays * (RaysToConverge - CutRays));
+
+        internal bool SunDisplayReady {
+            get {
+                if (!SunAtlasHeld || _answeredFrame <= _sunDisplayFrame) return false;
+                for (int layer = 0; layer < Layers; layer++) {
+                    if ((_sunDisplayLayers & (1u << layer)) == 0u) continue;
+                    // Readback can stop at the first idle frame; the fade still advances on later frames.
+                    if (_answeredFrame <= _unshownAt[layer] || Frame < _unshownAt[layer] + FadeFrames) return false;
+                }
+                return true;
+            }
+        }
+        bool _roomProbeDirty;
+
+        internal static bool SupportsRoomProbes(TracedGiData data) =>
+            data.RoomSurfaceIds.Length > 0 && data.RoomSurfaceIds.Length == data.TexelCount
+            && data.CellBoxes.Length >= 2 && data.ProbePositions.Length > 0
+            && data.ProbeCell.Length == data.ProbePositions.Length
+            && SystemInfo.IsFormatSupported(GraphicsFormat.R32G32B32A32_SFloat, GraphicsFormatUsage.LoadStore)
+            && (SystemInfo.copyTextureSupport & UnityEngine.Rendering.CopyTextureSupport.Basic) != 0;
+
+        void CreateRoomProbes(TracedGiData data) {
+            _roomOrigins = new Vector4[RoomCapacity * RoomSites];
+            var roomByCell = Enumerable.Repeat(-1, CellCount).ToArray();
+            for (int cell = 0; cell < Mathf.Min(CellCount, RoomCapacity - 1); cell++) {
+                AddRoom(cell);
+            }
+            AddRoom(-1); // Exterior is the last result and the fallback.
+            if (RoomProbeCount == 0) return;
+            // All or none: a doorway's index is the volume's.
+            if (data.Doorways.All(d => d.Cell >= 0 && d.Cell < roomByCell.Length && roomByCell[d.Cell] >= 0
+                && d.OtherCell < roomByCell.Length)) {
+                Doorways = data.Doorways.Select(d => new Doorway {
+                    Room = roomByCell[d.Cell],
+                    Other = d.OtherCell >= 0 && roomByCell[d.OtherCell] >= 0 ? roomByCell[d.OtherCell] : RoomProbeCount - 1,
+                    Plane = d.Plane,
+                }).ToArray();
+            }
+            _roomByCell = roomByCell;
+            RoomAtlas = CreateRoomAtlas(data, roomByCell);
+            RoomLighting = MakeRoomTexture("Traced GI room probes");
+            PreviousRoomLighting = MakeRoomTexture("Traced GI previous room probes");
+            PreviousAtlas = new RenderTexture[3];
+            PreviousAtlas[0] = Snapshot(LightTexture);
+            PreviousAtlas[1] = Snapshot(FlickerTextures[0]);
+            PreviousAtlas[2] = Snapshot(FlickerTextures[1]);
+            _roomProbeDirty = true;
+
+            void AddRoom(int cell) {
+                int[] sites = Enumerable.Range(0, data.ProbePositions.Length)
+                    .Where(p => data.ProbeCell[p] == cell).ToArray();
+                if (sites.Length == 0 && cell < 0) {
+                    sites = Enumerable.Range(0, data.ProbePositions.Length).ToArray();
+                }
+                if (sites.Length == 0) return;
+                int index = RoomProbeCount++;
+                if (cell >= 0) roomByCell[cell] = index;
+                for (int i = 0; i < RoomSites; i++) {
+                    Vector3 p = data.ProbePositions[sites[(2 * i + 1) * sites.Length / (2 * RoomSites)]];
+                    _roomOrigins[index * RoomSites + i] = new Vector4(p.x, p.y, p.z, cell);
+                }
+            }
+
+            RenderTexture MakeRoomTexture(string name) {
+                var texture = new RenderTexture(new RenderTextureDescriptor(3, RoomProbeCount,
+                    GraphicsFormat.R32G32B32A32_SFloat, GraphicsFormat.None) { enableRandomWrite = true }) { name = name };
+                texture.Create();
+                return texture;
+            }
+
+            static RenderTexture Snapshot(RenderTexture source) {
+                var texture = new RenderTexture(source.descriptor) { name = source.name + " before door change" };
+                texture.Create();
+                return texture;
+            }
+        }
+
+        internal int CoarseRoomAt(Vector3 position) {
+            int cell = _cellData.CellAt(position);
+            if (cell < 0) cell = _cellData.CellAt(position + Vector3.up * 0.25f);
+            return cell >= 0 && cell < _roomByCell.Length ? _roomByCell[cell] : -1;
+        }
+
+        internal bool NearRoom(int room, Vector3 position) {
+            for (int cell = 0; cell < _roomByCell.Length; cell++) {
+                if (_roomByCell[cell] != room) continue;
+                Vector3 min = _cellData.CellBoxes[cell * 2], max = _cellData.CellBoxes[cell * 2 + 1];
+                var bounds = new Bounds((min + max) * 0.5f, max - min);
+                bounds.Expand(_cellData.CellGridSpacing);
+                return bounds.Contains(position);
+            }
+            return false;
+        }
+
+        // Older builds can contain fine labels. Use them only when constructing the static atlas.
+        // New builds assign boundary samples before serializing the texels.
+        int StaticRoomId(TracedGiData data, int texel, int[] roomByCell) {
+            if (data.RoomSurfaceIds.Length != 0) {
+                int id = data.RoomSurfaceIds[texel];
+                if (id == TracedGiData.RoomExterior) return RoomProbeCount;
+                return id > 0 && id <= roomByCell.Length && roomByCell[id - 1] >= 0 ? roomByCell[id - 1] + 1 : 0;
+            }
+            if (data.RoomGrid.Length == 0) return 0;
+            Vector3Int dims = data.RoomGridDims;
+            for (int sample = 0; sample < data.TexelSampleCount[texel]; sample++) {
+                int at = texel * TracedGiData.MaxSamplePoints + sample;
+                for (int step = 1; step <= 4; step++) {
+                    Vector3 p = (data.SamplePositions[at] + data.SampleNormals[at] * (data.TexelSize * 0.5f * step)
+                        - data.RoomGridOrigin) / data.RoomGridSpacing;
+                    int x = Mathf.FloorToInt(p.x), y = Mathf.FloorToInt(p.y), z = Mathf.FloorToInt(p.z);
+                    if (x < 0 || y < 0 || z < 0 || x >= dims.x || y >= dims.y || z >= dims.z) continue;
+                    int cell = data.RoomGrid[x + dims.x * (y + dims.y * z)];
+                    if (cell == TracedGiData.RoomExterior) return RoomProbeCount;
+                    if (cell < roomByCell.Length && roomByCell[cell] >= 0) return roomByCell[cell] + 1;
+                }
+            }
+            return 0;
+        }
+
+        Texture2D CreateRoomAtlas(TracedGiData data, int[] roomByCell) {
+            int width = LightTexture.width, height = LightTexture.height;
+            var pixels = new byte[width * height];
+            var texelRooms = new byte[data.TexelCount];
+            for (int texel = 0; texel < texelRooms.Length; texel++) {
+                int cell = data.TexelCell.Length > texel ? data.TexelCell[texel] : -1;
+                int room = cell >= 0 && cell < roomByCell.Length ? roomByCell[cell] : -1;
+                texelRooms[texel] = (byte)(room >= 0 ? room + 1 : StaticRoomId(data, texel, roomByCell));
+            }
+            for (int texel = 0; texel < data.TexelCount; texel++) {
+                uint pixel = data.TexelPixels[texel];
+                if ((pixel & TracedGiData.RefinedTexel) == 0) Write(pixel, texel);
+            }
+            for (int i = 0; i < data.Padding.Length; i += 2) {
+                Write(data.Padding[i], (int)data.Padding[i + 1]);
+            }
+            for (int i = 0; i < data.Refined.Length; i += TracedGiData.RefinedStride) {
+                uint weights = data.Refined[i + 5];
+                int best = -1;
+                uint bestWeight = 0;
+                for (int k = 0; k < 4; k++) {
+                    int texel = (int)data.Refined[i + 1 + k];
+                    uint weight = (weights >> (k * 8)) & 255u;
+                    if (texel >= 0 && weight > bestWeight) {
+                        bestWeight = weight;
+                        best = texel;
+                    }
+                }
+                if (best >= 0) Write(data.Refined[i], best);
+            }
+            // IDs fit in seven bits. The high bit marks pixels that can bilinearly sample a different room.
+            // Check the eight neighbours because the nearest pixel can be any of the four taps.
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    int at = x + y * width;
+                    int room = pixels[at] & 127;
+                    if (room == 0) continue;
+                    bool boundary = false;
+                    for (int ny = Math.Max(0, y - 1); ny <= Math.Min(height - 1, y + 1) && !boundary; ny++) {
+                        for (int nx = Math.Max(0, x - 1); nx <= Math.Min(width - 1, x + 1); nx++) {
+                            int other = pixels[nx + ny * width] & 127;
+                            if (other != 0 && other != room) {
+                                boundary = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (boundary) pixels[at] |= 128;
+                }
+            }
+
+            var texture = new Texture2D(width, height, GraphicsFormat.R8_UNorm, TextureCreationFlags.None) {
+                name = "Traced GI surface room IDs", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp,
+            };
+            texture.SetPixelData(pixels, 0);
+            texture.Apply(false, true);
+            return texture;
+
+            void Write(uint pixel, int texel) {
+                pixels[(int)(pixel >> 16) * width + (int)(pixel & 0x7fffu)] = texelRooms[texel];
+            }
+
+        }
+
+        internal void HoldRoomLighting(CommandBuffer commands) {
+            _sunDisplayLayers = 0u;
+            if (!RoomLightingReady) return;
+            if (!RoomAtlasHeld) {
+                commands.CopyTexture(LightTexture, PreviousAtlas[0]);
+                commands.CopyTexture(FlickerTextures[0], PreviousAtlas[1]);
+                commands.CopyTexture(FlickerTextures[1], PreviousAtlas[2]);
+                commands.CopyTexture(RoomLighting, PreviousRoomLighting);
+            }
+            RoomAtlasHeld = true;
+        }
+
+        internal void ReleaseRoomAtlas() {
+            RoomAtlasHeld = false;
+            _heldDoorways = 0u;
+            _sunDisplayLayers = 0u;
+        }
+
+        void BindHitTexels(CommandBuffer commands, int kernel) {
+            commands.SetComputeBufferParam(_compute, kernel, "_ChartHits", _chartHits);
+            commands.SetComputeBufferParam(_compute, kernel, "_HitTexels", _hitTexels);
+        }
+
+        void RecordRoomPreview(CommandBuffer commands, GraphicsBuffer outgoing) {
+            int kernel = _compute.FindKernel("RoomPreview");
+            BindTrace(commands, _compute, kernel);
+            commands.SetComputeBufferParam(_compute, kernel, Ids.TriangleChart, _triangleChart);
+            commands.SetComputeBufferParam(_compute, kernel, Ids.TriangleGrid, _triangleGrid);
+            commands.SetComputeBufferParam(_compute, kernel, Ids.Charts, _charts);
+            commands.SetComputeBufferParam(_compute, kernel, Ids.Blocks, _blocks);
+            commands.SetComputeBufferParam(_compute, kernel, Ids.TileTexels, _tileTexels);
+            BindHitTexels(commands, kernel);
+            commands.SetComputeBufferParam(_compute, kernel, Ids.OutgoingRead, outgoing);
+            commands.SetComputeTextureParam(_compute, kernel, "_RoomPreviewResult", RoomLighting);
+            commands.SetComputeVectorArrayParam(_compute, "_RoomPreviewOrigins", _roomOrigins);
+            TracedGiProfiling.RoomPreview.Begin(commands);
+            commands.DispatchCompute(_compute, kernel, RoomProbeCount, 1, 1);
+            TracedGiProfiling.RoomPreview.End(commands);
+            _roomProbeDirty = false;
+            RoomLightingReady = true;
+        }
+
 
         /// <summary>
         /// Changes taken since the runtime was made: updates that started or added a layer, or moved one that is not a
@@ -374,7 +745,10 @@ namespace Acurati.TracedGi {
         public int LastRecordRays { get; private set; }
         readonly int _samplePointCount;
 
-        public TracedGiRuntime(ComputeShader compute, TracedGiData data) {
+        /// <summary>How many levels of records the built data has, at most <see cref="TracedGiData.Levels"/>.</summary>
+        public int LevelCount { get; } = 1;
+
+        public TracedGiRuntime(ComputeShader compute, TracedGiData data, bool roomProbes = false) {
             _compute = compute;
             _directKernel = compute.FindKernel("Direct");
             _traceKernel = compute.FindKernel("Trace");
@@ -392,6 +766,7 @@ namespace Acurati.TracedGi {
             _readersKernel = compute.FindKernel("Readers");
             TexelCount = data.TexelCount;
             RecordCount = data.RecordCount;
+            foreach (var chart in data.Charts) LevelCount = Mathf.Max(LevelCount, chart.TopLevel + 1);
             TileCount = data.TileCount;
             PaddingCount = data.Padding.Length / 2;
             RefinedCount = data.Refined.Length / TracedGiData.RefinedStride;
@@ -437,17 +812,21 @@ namespace Acurati.TracedGi {
             for (int r = 0; r < data.RecordCount; r++) {
                 int cell = ranges[r].y > 0 && CellCount > 0 ? data.TexelCell[flat[ranges[r].x]] : -1;
                 recordCell[r] = cell < 0 ? (uint)NoCellSlot : (uint)Mathf.Min(cell, NoCellSlot - 1);
+                if (r < data.TexelCount) _cellSamplePoints[recordCell[r]] += data.TexelSampleCount[r];
             }
+#if UNITY_EDITOR
+            for (int record = 0; record < data.RecordCount; record++) _diagnosticRoomRecords[recordCell[record]]++;
+#endif
             _recordCell = Buffer(4, recordCell);
             _cellRank = Empty(CellSlots, 4);
-            _cellNeeded[0] = Empty(CellSlots, 4);
-            _cellNeeded[1] = Empty(CellSlots, 4);
-            _layerWanting = Empty(2 * Layers, 4);
+            _cellNeeded[0] = Empty(TracedGiData.Levels * CellSlots, 4);
+            _cellNeeded[1] = Empty(TracedGiData.Levels * CellSlots, 4);
+            _layerWanting = Empty(3 * Layers, 4);
             _levelPending = Empty(Layers * TracedGiData.Levels * CellSlots, 4);
             _levelPublished = Empty(Layers * TracedGiData.Levels * CellSlots, 4);
             _levelPublished.SetData(_zeroPending);
             _lists = Empty(TracedGiData.Levels * Mathf.Max(1, RecordCount), 4);
-            _listCounts = Empty(TracedGiData.Levels, 4);
+            _listCounts = Empty(TracedGiData.Levels + 2, 4);
             _arguments = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments | GraphicsBuffer.Target.Structured, TracedGiData.Levels * 3, 4);
             _buffers.Add(_arguments);
 
@@ -456,6 +835,15 @@ namespace Acurati.TracedGi {
             _charts = Buffer(16, Array.ConvertAll(data.Charts, c => new Vector4Int(c.FirstBlock, c.BlocksX, c.Width, c.Height)));
             _blocks = Buffer(4, data.Blocks);
             _tileTexels = Buffer(4, data.TileTexels);
+            // Per chart: x where its pixels start in the hit texels (NoRecord for none), y and z its pixels per texel.
+            var chartHits = new Vector4Int[Mathf.Max(1, data.Charts.Length)];
+            for (int c = 0; c < chartHits.Length; c++) {
+                bool has = c < data.HitStarts.Length && data.HitStarts[c] >= 0;
+                chartHits[c] = has ? new Vector4Int(data.HitStarts[c], data.Charts[c].ScaleX, data.Charts[c].ScaleY, 0)
+                    : new Vector4Int(TracedGiData.NoRecord, 1, 1, 0);
+            }
+            _chartHits = Buffer(16, chartHits);
+            _hitTexels = Buffer(4, data.HitTexels.Length > 0 ? data.HitTexels : new[] { TracedGiData.NoRecord });
             _bvhNodes = Buffer(16, data.BvhNodes, data.BvhNodes.Length / 4);
             _bvhTriangles = Buffer(16, data.BvhTriangles);
             _cellNodes = Buffer(8, CellCount > 0 ? data.CellNodes : new uint[2], Mathf.Max(1, CellCount));
@@ -471,12 +859,12 @@ namespace Acurati.TracedGi {
             var noHits = new uint[Mathf.Max(1, RecordCount) * HitCache];
             Array.Fill(noHits, 0xFFFFFFFFu);
             _hitCache = Buffer(4, noHits);
-            ProbeCount = data.ProbePositions.Length;
+            ProbeCount = roomProbes ? 0 : data.ProbePositions.Length;
             // A probe's cell in w (Docs/traced-surface-gi/design.md, Cells), -1 for none.
-            _probePositions = Buffer(16, data.ProbePositions.Select((p, i) => new Vector4(p.x, p.y, p.z,
+            _probePositions = Buffer(16, data.ProbePositions.Take(ProbeCount).Select((p, i) => new Vector4(p.x, p.y, p.z,
                 i < data.ProbeCell.Length ? data.ProbeCell[i] : -1)).ToArray());
             _cellData = data;
-            _probeGrid = Buffer(4, Array.ConvertAll(data.ProbeGrid, g => (uint)g));
+            _probeGrid = Buffer(4, roomProbes ? new[] { uint.MaxValue } : Array.ConvertAll(data.ProbeGrid, g => (uint)g));
             _probeSH = Empty(Layers * Mathf.Max(1, ProbeCount) * 3, 16);
             _probeSamples = Empty(Layers * Mathf.Max(1, ProbeCount), 4);
             _probeOrigin = new Vector4(data.ProbeOrigin.x, data.ProbeOrigin.y, data.ProbeOrigin.z, data.ProbeSpacing);
@@ -507,6 +895,7 @@ namespace Acurati.TracedGi {
                 FlickerTextures[slot].Create();
             }
             ContactOcclusion(data);
+            if (roomProbes) CreateRoomProbes(data);
         }
 
         /// <summary>
@@ -514,8 +903,9 @@ namespace Acurati.TracedGi {
         /// texture pixel, so the shader reads it with one filtered fetch. Each pixel's square is its block: a texel's
         /// (TracedGiData.AoTexels), or a refined chart pixel's own (TracedGiData.AoPixels). A padding pixel takes its
         /// texel's block stretched outward, per axis: its first column or row repeated when the texel lies after it, its
-        /// last when before, so filtering across a chart's edge does not reach into the open. A pixel without a block, or
-        /// whose texel has none, is open (255).
+        /// last when before, so filtering across a chart's edge does not reach into the open. A padding pixel that copies
+        /// another chart's light across a seam stretches its own chart's edge pixel instead: the other chart's block is
+        /// oriented as that chart is, not as this one. A pixel without a block, or whose texel has none, is open (255).
         /// </summary>
         void ContactOcclusion(TracedGiData data) {
             const int side = TracedGiData.AoSide;
@@ -525,6 +915,22 @@ namespace Acurati.TracedGi {
                 throw new System.IO.InvalidDataException(
                     $"The traced GI atlas ({width} x {height}) needs a {width * side} x {height * side} contact occlusion texture, more than this GPU's {SystemInfo.maxTextureSize}.");
             }
+            byte[] dense = DenseOcclusion(data);
+            AoTexture = new Texture2D(width * side, height * side, GraphicsFormat.R8_UNorm, TextureCreationFlags.None) {
+                name = "Traced GI Contact Occlusion",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.DontSave,
+            };
+            AoTexture.SetPixelData(dense, 0);
+            AoTexture.Apply(false, true);
+        }
+
+        /// <summary>The contact occlusion texture's texels, row by row (<see cref="ContactOcclusion"/>).</summary>
+        internal static byte[] DenseOcclusion(TracedGiData data) {
+            const int side = TracedGiData.AoSide;
+            int width = Mathf.Max(1, data.AtlasWidth), height = Mathf.Max(1, data.AtlasHeight);
+            int texelBlocks = data.AoTexels.Length;
             // Per light texture pixel: its block's slot (0 none, then the texels' blocks, then the refined pixels'), and in
             // the top four bits how a padding pixel stretches it, per axis (bits 28-29 x, 30-31 y): 1 first, 2 last.
             var slotOf = new uint[data.TexelCount];
@@ -543,15 +949,55 @@ namespace Acurati.TracedGi {
                 uint pixel = data.AoPixels[p];
                 index[TracedGiData.PixelY(pixel) * width + TracedGiData.PixelX(pixel)] = (uint)(texelBlocks + p + 1);
             }
-            for (int p = 0; p + 1 < data.Padding.Length; p += 2) {
-                uint pixel = data.Padding[p], texel = data.Padding[p + 1];
-                if (texel >= slotOf.Length || slotOf[texel] == 0u) {
-                    continue;
+            // Which chart's rect, gutter included, a pixel lies in.
+            var chartAt = new int[width * height];
+            for (int c = 0; c < data.Charts.Length; c++) {
+                TracedGiData.Chart chart = data.Charts[c];
+                int x1 = Mathf.Min(width, chart.AtlasX + chart.Width * chart.ScaleX + TracedGiData.Gutter);
+                int y1 = Mathf.Min(height, chart.AtlasY + chart.Height * chart.ScaleY + TracedGiData.Gutter);
+                for (int y = Mathf.Max(0, chart.AtlasY - TracedGiData.Gutter); y < y1; y++) {
+                    for (int x = Mathf.Max(0, chart.AtlasX - TracedGiData.Gutter); x < x1; x++) {
+                        chartAt[y * width + x] = c;
+                    }
                 }
-                uint source = data.TexelPixels[texel];
-                int dx = (int)(source & 0xFFFFu) - (int)(pixel & 0xFFFFu), dy = (int)(source >> 16) - (int)(pixel >> 16);
-                uint stretch = (dx > 0 ? 1u : dx < 0 ? 2u : 0u) | ((dy > 0 ? 1u : dy < 0 ? 2u : 0u) << 2);
-                index[(pixel >> 16) * width + (pixel & 0xFFFFu)] = slotOf[texel] | (stretch << 28);
+            }
+            // The chart's own padding first: the pixels across a seam then stretch what its edge holds, own padding included.
+            for (int pass = 0; pass < 2; pass++) {
+                for (int p = 0; p + 1 < data.Padding.Length; p += 2) {
+                    uint pixel = data.Padding[p], texel = data.Padding[p + 1];
+                    if (texel >= slotOf.Length) {
+                        continue;
+                    }
+                    int x = (int)(pixel & 0xFFFFu), y = (int)(pixel >> 16);
+                    int own = chartAt[y * width + x];
+                    bool across = data.RecordChart[texel] != own;
+                    if (across != (pass == 1)) {
+                        continue;
+                    }
+                    uint slot = slotOf[texel], stretch = 0u;
+                    int sourceX, sourceY;
+                    if (across) {
+                        TracedGiData.Chart chart = data.Charts[own];
+                        sourceX = Mathf.Clamp(x, chart.AtlasX, chart.AtlasX + chart.Width * chart.ScaleX - 1);
+                        sourceY = Mathf.Clamp(y, chart.AtlasY, chart.AtlasY + chart.Height * chart.ScaleY - 1);
+                        uint edge = index[sourceY * width + sourceX];
+                        slot = edge & 0x0FFFFFFFu;
+                        stretch = edge >> 28;
+                    } else {
+                        sourceX = (int)(data.TexelPixels[texel] & 0x7FFFu);
+                        sourceY = (int)(data.TexelPixels[texel] >> 16);
+                    }
+                    int dx = sourceX - x, dy = sourceY - y;
+                    if (dx != 0) {
+                        stretch = (stretch & ~3u) | (dx > 0 ? 1u : 2u);
+                    }
+                    if (dy != 0) {
+                        stretch = (stretch & ~12u) | (dy > 0 ? 4u : 8u);
+                    }
+                    if (slot != 0u) {
+                        index[y * width + x] = slot | (stretch << 28);
+                    }
+                }
             }
             int denseWidth = width * side;
             var dense = new byte[denseWidth * height * side];
@@ -572,14 +1018,7 @@ namespace Acurati.TracedGi {
                     }
                 }
             }
-            AoTexture = new Texture2D(denseWidth, height * side, GraphicsFormat.R8_UNorm, TextureCreationFlags.None) {
-                name = "Traced GI Contact Occlusion",
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp,
-                hideFlags = HideFlags.DontSave,
-            };
-            AoTexture.SetPixelData(dense, 0);
-            AoTexture.Apply(false, true);
+            return dense;
         }
 
         /// <summary>
@@ -642,6 +1081,20 @@ namespace Acurati.TracedGi {
             _readersMoved |= moved;
         }
 
+        internal void BlendDoorDisplay(CommandBuffer commands, float step) {
+            int atlas = _compute.FindKernel("DoorBlendAtlas");
+            commands.SetComputeFloatParam(_compute, "_DoorBlendStep", step);
+            BlendAtlas(PreviousAtlas[0], LightTexture);
+            BlendAtlas(PreviousAtlas[1], FlickerTextures[0]);
+            BlendAtlas(PreviousAtlas[2], FlickerTextures[1]);
+
+            void BlendAtlas(RenderTexture output, RenderTexture next) {
+                commands.SetComputeTextureParam(_compute, atlas, "_DoorNextAtlas", next);
+                commands.SetComputeTextureParam(_compute, atlas, "_DoorVisibleAtlas", output);
+                commands.DispatchCompute(_compute, atlas, CeilDiv(output.width, 8), CeilDiv(output.height, 8), 1);
+            }
+        }
+
         /// <summary>Binds the hierarchy for a kernel that includes TracedGiTrace.hlsl.</summary>
         public void BindTrace(CommandBuffer commands, ComputeShader compute, int kernel) {
             commands.SetComputeBufferParam(compute, kernel, Ids.BvhNodes, _bvhNodes);
@@ -658,13 +1111,6 @@ namespace Acurati.TracedGi {
         /// sun). Other lights, whose moves are rare and large, are always applied at once.
         /// </summary>
         public bool DeferDirectionalMoves { get; set; }
-
-        /// <summary>
-        /// What "solved" means for the move that waits: off, every record of the layer has its rays (the light's first solve, a few
-        /// seconds); on, every record is also under the noise ceiling or out of rays, which for a noisy sun takes about a hundred times as
-        /// long. The records go on getting rays for their noise either way: a move that is applied cuts them anyway.
-        /// </summary>
-        public bool DeferUntilQuiet { get; set; }
 
         /// <summary>
         /// How many levels, coarsest first (1 the 2 m records only, the quickest; 4 all of them: the default), a layer whose move is applied
@@ -696,7 +1142,7 @@ namespace Acurati.TracedGi {
                     _wantedAt[layer] = frame;
                 }
             }
-            if (DeferDirectionalMoves) {
+            if (DeferDirectionalMoves || SunAtlasHeld) {
                 uint directional = 0u;
                 for (int layer = 1; layer < TracedGiLights.LightLayers; layer++) {
                     int i = (layer - 1) * TracedGiLights.VectorsPerLight;
@@ -713,7 +1159,7 @@ namespace Acurati.TracedGi {
                         idle |= 1u << layer;
                     }
                 }
-                uint apply = _pendingMoves & idle;
+                uint apply = SunAtlasHeld ? 0u : _pendingMoves & idle;
                 _pendingMoves &= ~apply;
                 moved |= apply;
             } else {
@@ -725,7 +1171,7 @@ namespace Acurati.TracedGi {
                 }
             }
             // A layer moved with fewer than all levels is limited from now on; one moved with all of them, or started again, is not.
-            _limitedLayers = MoveSolveLevels < TracedGiData.Levels ? (_limitedLayers | moved) & ~fresh : _limitedLayers & ~moved & ~fresh;
+            _limitedLayers = MoveSolveLevels < LevelCount ? (_limitedLayers | moved) & ~fresh : _limitedLayers & ~moved & ~fresh;
             return moved;
         }
 
@@ -737,7 +1183,7 @@ namespace Acurati.TracedGi {
         /// lists' counts), so tracing stops by itself once everything has converged. Returns whether anything was recorded.
         /// </summary>
         public bool Record(CommandBuffer commands, TracedGiView view, int level, uint occupied, uint moved, uint fresh,
-            Vector4[] lights, Vector4[] multipliers, SHCoefficients sky, bool composeNeeded) {
+            Vector4[] lights, Vector4[] multipliers, SHCoefficients sky, bool composeNeeded, uint changedDoorways = 0u) {
             // The sky's layers are always there to trace, and a sky that changed recomposes them at once.
             occupied |= TracedGiLights.SkyMask;
             for (int layer = 0; layer < TracedGiLights.SkyFirst; layer++) {
@@ -765,7 +1211,22 @@ namespace Acurati.TracedGi {
             moved &= ~fresh;
             uint frame = _frame++;
             moved = DeferMoves(moved, fresh, lights, frame);
-            if (moved != 0u || fresh != 0u || (occupied & ~_occupied) != 0u) {
+            uint doorReset = changedDoorways != 0u && DoorwayCount > 0 ? occupied & ~fresh & ~_frozen : 0u;
+            if (changedDoorways != 0u) {
+                _heldDoorways = (RoomAtlasHeld ? _heldDoorways : 0u) | changedDoorways;
+                _doorRefreshFrame = frame;
+                _doorCoarseSolved = NotSolved;
+            }
+            // Layers whose light was switched on again: not idle until the schedule has answered, and their levels are published
+            // anew, at once where already solved.
+            uint woken = occupied & ~_occupied & ~fresh & ~_frozen;
+            for (int layer = 0; layer < Layers; layer++) {
+                if ((woken & (1u << layer)) != 0u) {
+                    _wantedAt[layer] = frame;
+                    commands.SetBufferData(_levelPublished, _zeroPending, 0, layer * TracedGiData.Levels * CellSlots, TracedGiData.Levels * CellSlots);
+                }
+            }
+            if (moved != 0u || fresh != 0u || doorReset != 0u || (occupied & ~_occupied) != 0u) {
                 _lastChange = frame;
                 _settled = false;
                 _coarseSolved = NotSolved;
@@ -776,6 +1237,16 @@ namespace Acurati.TracedGi {
                 bool sun = (occupied & (1u << layer)) != 0u && i < lights.Length && lights[i].w == 0f;
                 TowardsSuns[layer] = sun ? ((Vector3)lights[i]).normalized : Vector3.zero;
                 directional |= sun ? 1u << layer : 0u;
+            }
+            if (CanHoldSunLighting && RoomLightingReady && !RoomAtlasHeld && (moved & directional) != 0u) {
+                // Capture before the cut and compose commands touch any displayed texels.
+                HoldRoomLighting(commands);
+                _sunDisplayLayers = moved & directional;
+                _sunDisplayFrame = frame;
+                // Not ready before its fades have had time to move, even if every record can be shown at once.
+                for (int layer = 0; layer < Layers; layer++) {
+                    if ((_sunDisplayLayers & (1u << layer)) != 0u) _unshownAt[layer] = frame;
+                }
             }
             if (fresh != 0u || (moved & ~directional) != 0u || (occupied & ~_occupied) != 0u) {
                 Changes++;
@@ -845,18 +1316,24 @@ namespace Acurati.TracedGi {
             commands.SetComputeIntParam(_compute, Ids.RecordCount, RecordCount);
             commands.SetComputeIntParam(_compute, Ids.PaddingCount, PaddingCount);
             commands.SetComputeIntParam(_compute, Ids.Frame, (int)frame);
-            commands.SetComputeIntParam(_compute, Ids.View, (int)view);
+            commands.SetComputeIntParam(_compute, Ids.View, (int)TracedGiView.Off);
             commands.SetComputeIntParam(_compute, Ids.FlickerLayer0, FlickerLayers[0]);
             commands.SetComputeIntParam(_compute, Ids.FlickerLayer1, FlickerLayers[1]);
-            commands.SetComputeIntParam(_compute, Ids.Level, Mathf.Clamp(level, 0, TracedGiData.Levels - 1));
+            commands.SetComputeIntParam(_compute, Ids.Level, Mathf.Clamp(level, 0, LevelCount - 1));
             commands.SetComputeIntParam(_compute, Ids.ClearLayers, (int)fresh);
+            commands.SetComputeIntParam(_compute, Ids.DoorResetLayers, (int)doorReset);
+            uint resetCells = CellMask(changedDoorways);
+            commands.SetComputeIntParam(_compute, Ids.DoorResetCells, (int)resetCells);
+            commands.SetComputeIntParam(_compute, Ids.DoorCells,
+                (int)(doorReset != 0u || DoorAtlasHeld ? CellMask(_heldDoorways) : 0u));
             commands.SetComputeIntParam(_compute, Ids.CutLayers, (int)moved);
-            commands.SetComputeIntParam(_compute, Ids.MoveSolveLevels, Mathf.Clamp(MoveSolveLevels, 1, TracedGiData.Levels));
+            commands.SetComputeIntParam(_compute, Ids.LevelCount, LevelCount);
+            commands.SetComputeIntParam(_compute, Ids.MoveSolveLevels, Mathf.Clamp(MoveSolveLevels, 1, LevelCount));
             commands.SetComputeIntParam(_compute, Ids.LimitedLayers, (int)_limitedLayers);
             // The levels a limited layer does not solve were published: they are not any more, and fade out.
             for (int layer = 0; layer < Layers; layer++) {
                 if ((moved & _limitedLayers & (1u << layer)) != 0u) {
-                    for (int l = 0; l < TracedGiData.Levels - Mathf.Clamp(MoveSolveLevels, 1, TracedGiData.Levels); l++) {
+                    for (int l = 0; l < LevelCount - Mathf.Clamp(MoveSolveLevels, 1, LevelCount); l++) {
                         commands.SetBufferData(_levelPublished, _zeroPending, 0, (layer * TracedGiData.Levels + l) * CellSlots, CellSlots);
                     }
                 }
@@ -872,13 +1349,20 @@ namespace Acurati.TracedGi {
             commands.SetComputeIntParam(_compute, Ids.TraceLayers, (int)trace);
             commands.SetComputeIntParam(_compute, Ids.Budget, Budget);
             commands.SetComputeIntParam(_compute, Ids.RaysToConverge, RaysToConverge);
+            commands.SetComputeIntParam(_compute, Ids.BounceRays, BounceRays);
+            commands.SetComputeIntParam(_compute, Ids.CutRays, CutRays);
             commands.SetComputeIntParam(_compute, Ids.WaitForParents, WaitForParents ? 1 : 0);
-            commands.SetComputeFloatParam(_compute, Ids.NoiseCeiling, NoiseCeiling);
+            commands.SetComputeFloatParam(_compute, Ids.FadeInNoise, FadeInNoise);
+            commands.SetComputeFloatParam(_compute, Ids.Denoise, Mathf.Clamp01(Denoise));
+            commands.SetComputeIntParam(_compute, Ids.FadeInRays, Mathf.Max(1, Mathf.RoundToInt(FadeInRays * RaysToConverge)));
+            commands.SetComputeIntParam(_compute, Ids.HeldLayers, (int)_sunDisplayLayers);
+            commands.SetComputeIntParam(_compute, Ids.HeldReadyRays, HeldReadyRays);
             commands.SetComputeVectorArrayParam(_compute, Ids.Lights, WithCells(lights));
             commands.SetComputeVectorArrayParam(_compute, Ids.Multipliers, _multipliers);
 
             int recordGroups = CeilDiv(Mathf.Max(1, RecordCount), GroupSize);
-            if (fresh != 0u) {
+            if ((fresh | doorReset) != 0u) {
+                commands.SetComputeBufferParam(_compute, _clearKernel, Ids.RecordCell, _recordCell);
                 commands.SetComputeBufferParam(_compute, _clearKernel, Ids.Incoming, _incoming);
                 commands.SetComputeBufferParam(_compute, _clearKernel, Ids.Samples, _samples);
                 commands.SetComputeBufferParam(_compute, _clearKernel, Ids.Fade, _fade);
@@ -908,8 +1392,10 @@ namespace Acurati.TracedGi {
                 commands.DispatchCompute(_compute, _cutKernel, CeilDiv(Mathf.Max(1, Mathf.Max(RecordCount, ProbeCount)), GroupSize), 1, 1);
                 TracedGiProfiling.Cut.End(commands);
             }
-            if (direct != 0u && TexelCount > 0) {
+            uint doorDirect = doorReset & ~1u & ~TracedGiLights.SkyMask;
+            if ((direct | doorDirect) != 0u && TexelCount > 0) {
                 BindTrace(commands, _compute, _directKernel);
+                commands.SetComputeBufferParam(_compute, _directKernel, Ids.RecordCell, _recordCell);
                 commands.SetComputeBufferParam(_compute, _directKernel, Ids.TexelSampleCount, _texelSampleCount);
             commands.SetComputeBufferParam(_compute, _directKernel, Ids.TexelCell, _texelCell);
                 commands.SetComputeBufferParam(_compute, _directKernel, Ids.SamplePositions, _samplePositions);
@@ -918,7 +1404,11 @@ namespace Acurati.TracedGi {
                 TracedGiProfiling.Direct.Begin(commands);
                 commands.DispatchCompute(_compute, _directKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
                 TracedGiProfiling.Direct.End(commands);
-                ShadowRays += (long)_samplePointCount * BitCount(direct & occupied);
+                long doorSamples = _cellSamplePoints[NoCellSlot];
+                for (int cell = 0; cell < NoCellSlot; cell++) {
+                    if ((resetCells & (1u << cell)) != 0u) doorSamples += _cellSamplePoints[cell];
+                }
+                ShadowRays += (long)_samplePointCount * BitCount(direct & occupied) + doorSamples * BitCount(doorDirect & ~direct);
             }
             if (regather != 0u && RecordCount > 0) {
                 // The light sent out last frame against the frame before: the buffer compose writes this frame still holds
@@ -935,11 +1425,11 @@ namespace Acurati.TracedGi {
             if (trace != 0u && RecordCount > 0) {
                 TracedGiProfiling.Schedule.Begin(commands);
                 commands.SetBufferData(_listCounts, s_zeros);
-                // The cells nearest the camera have the budget first; this frame's needs are counted for the next.
+                // Coarse levels, then the cells nearest the camera, have the budget first; this frame's needs are counted for the next.
                 RankCells();
                 GraphicsBuffer neededWrite = _cellNeeded[_cellNeededWrite], neededPrev = _cellNeeded[_cellNeededWrite ^ 1];
                 _cellNeededWrite ^= 1;
-                commands.SetBufferData(neededWrite, s_zeroCells);
+                commands.SetBufferData(neededWrite, s_zeroNeeded);
                 commands.SetBufferData(_levelPending, _zeroPending);
                 commands.SetBufferData(_layerWanting, s_zeroLayers);
                 commands.SetComputeBufferParam(_compute, _scheduleKernel, Ids.LayerWanting, _layerWanting);
@@ -972,8 +1462,8 @@ namespace Acurati.TracedGi {
                     }
                     var wanting = request.GetData<uint>();
                     for (int layer = 0; layer < Layers; layer++) {
-                        // Every record having its rays, or also being quiet (or out of rays): see DeferUntilQuiet.
-                        uint count = DeferUntilQuiet ? wanting[layer] : wanting[Layers + layer];
+                        uint count = wanting[layer];
+                        if (wanting[Layers + layer] != 0u && asked > _unshownAt[layer]) _unshownAt[layer] = asked;
                         if (count != 0u && asked > _wantedAt[layer]) {
                             _wantedAt[layer] = asked;
                         }
@@ -987,6 +1477,9 @@ namespace Acurati.TracedGi {
                         return;
                     }
                     var counts = request.GetData<uint>();
+                    if (DoorAtlasHeld && asked >= _doorRefreshFrame && counts[TracedGiData.Levels] == 0u && _doorCoarseSolved == NotSolved) {
+                        _doorCoarseSolved = Frame;
+                    }
                     // The records traced: the lists cut to the budget, coarsest level first, as Args cuts them.
                     int left = Budget;
                     for (int l = LastListCounts.Length - 1; l >= 0; l--) {
@@ -995,11 +1488,12 @@ namespace Acurati.TracedGi {
                     }
                     LastRecordRays = (Budget - left) * GroupSize;
                     RecordRays += LastRecordRays;
+                    // The coarsest level's records that cannot be shown, counted whether or not they were scheduled.
+                    if (asked >= _lastChange && _coarseSolved == NotSolved && counts[TracedGiData.Levels + 1] == 0u) {
+                        _coarseSolved = Frame;
+                    }
                     if (asked >= _lastChange && asked - _lastChange >= RaysToConverge / GroupSize) {
-                        if (_coarseSolved == NotSolved && counts[TracedGiData.Levels - 1] == 0) {
-                            _coarseSolved = Frame;
-                        }
-                        if (counts.ToArray().Sum(c => (long)c) == 0) {
+                        if (LastListCounts.All(count => count == 0)) {
                             _settled = true;
                         }
                     }
@@ -1019,6 +1513,7 @@ namespace Acurati.TracedGi {
                 commands.SetComputeBufferParam(_compute, _traceKernel, Ids.Charts, _charts);
                 commands.SetComputeBufferParam(_compute, _traceKernel, Ids.Blocks, _blocks);
                 commands.SetComputeBufferParam(_compute, _traceKernel, Ids.TileTexels, _tileTexels);
+                BindHitTexels(commands, _traceKernel);
                 commands.SetComputeBufferParam(_compute, _traceKernel, Ids.OutgoingRead, outgoingRead);
                 commands.SetComputeBufferParam(_compute, _traceKernel, Ids.HitCache, _hitCache);
                 commands.SetComputeBufferParam(_compute, _traceKernel, Ids.Incoming, _incoming);
@@ -1038,6 +1533,7 @@ namespace Acurati.TracedGi {
                 commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.Charts, _charts);
                 commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.Blocks, _blocks);
                 commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.TileTexels, _tileTexels);
+                BindHitTexels(commands, _probeTraceKernel);
                 commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.OutgoingRead, outgoingRead);
                 commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.ProbeSH, _probeSH);
                 commands.SetComputeBufferParam(_compute, _probeTraceKernel, Ids.ProbeSamples, _probeSamples);
@@ -1080,23 +1576,21 @@ namespace Acurati.TracedGi {
             TracedGiProfiling.Fade.Begin(commands);
             commands.DispatchCompute(_compute, _fadeKernel, CeilDiv(Mathf.Max(1, RecordCount), GroupSize), 1, 1);
             TracedGiProfiling.Fade.End(commands);
-            foreach (int kernel in new[] { _composeKernel, _padKernel }) {
-                commands.SetComputeBufferParam(_compute, kernel, Ids.RecordAlbedo, _recordAlbedo);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.RecordEmission, _recordEmission);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.RecordParent, _recordParent);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.TexelPixels, _texelPixels);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.DirectRead, _direct);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.IncomingRead, _incoming);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.SamplesRead, _samples);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.FadeRead, _fade);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.TexelCells, _texelCells);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.RecordNeighbours, _recordNeighbours);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.Outgoing, outgoingWrite);
-                commands.SetComputeBufferParam(_compute, kernel, Ids.Padding, _padding);
-                commands.SetComputeTextureParam(_compute, kernel, Ids.Light, LightTexture);
-                commands.SetComputeTextureParam(_compute, kernel, Ids.FlickerLight0, FlickerTextures[0]);
-                commands.SetComputeTextureParam(_compute, kernel, Ids.FlickerLight1, FlickerTextures[1]);
-            }
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.RecordAlbedo, _recordAlbedo);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.RecordEmission, _recordEmission);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.RecordParent, _recordParent);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.RecordPlace, _recordPlace);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.TexelPixels, _texelPixels);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.DirectRead, _direct);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.IncomingRead, _incoming);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.SamplesRead, _samples);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.FadeRead, _fade);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.TexelCells, _texelCells);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.RecordNeighbours, _recordNeighbours);
+            commands.SetComputeBufferParam(_compute, _composeKernel, Ids.Outgoing, outgoingWrite);
+            commands.SetComputeTextureParam(_compute, _composeKernel, Ids.Light, LightTexture);
+            commands.SetComputeTextureParam(_compute, _composeKernel, Ids.FlickerLight0, FlickerTextures[0]);
+            commands.SetComputeTextureParam(_compute, _composeKernel, Ids.FlickerLight1, FlickerTextures[1]);
             commands.SetComputeBufferParam(_compute, _composeKernel, Ids.Shown, _shown);
             if (TexelCount > 0) {
                 TracedGiProfiling.Compose.Begin(commands);
@@ -1104,6 +1598,11 @@ namespace Acurati.TracedGi {
                 TracedGiProfiling.Compose.End(commands);
             }
             if (PaddingCount > 0) {
+                commands.SetComputeBufferParam(_compute, _padKernel, Ids.Padding, _padding);
+                commands.SetComputeBufferParam(_compute, _padKernel, Ids.ShownRead, _shown);
+                commands.SetComputeTextureParam(_compute, _padKernel, Ids.Light, LightTexture);
+                commands.SetComputeTextureParam(_compute, _padKernel, Ids.FlickerLight0, FlickerTextures[0]);
+                commands.SetComputeTextureParam(_compute, _padKernel, Ids.FlickerLight1, FlickerTextures[1]);
                 TracedGiProfiling.Pad.Begin(commands);
                 commands.DispatchCompute(_compute, _padKernel, CeilDiv(PaddingCount, GroupSize), 1, 1);
                 TracedGiProfiling.Pad.End(commands);
@@ -1118,6 +1617,36 @@ namespace Acurati.TracedGi {
                 TracedGiProfiling.Refine.Begin(commands);
                 commands.DispatchCompute(_compute, _refineKernel, CeilDiv(RefinedCount, GroupSize), 1, 1);
                 TracedGiProfiling.Refine.End(commands);
+            }
+            if (view == TracedGiView.Albedo || view == TracedGiView.Records || view == TracedGiView.Convergence || view == TracedGiView.ExtraPatches) {
+                if (DebugTexture == null) {
+                    DebugTexture = new RenderTexture(LightTexture.descriptor) {
+                        name = "Traced GI Debug",
+                        filterMode = FilterMode.Point,
+                        wrapMode = TextureWrapMode.Clamp,
+                        hideFlags = HideFlags.DontSave,
+                    };
+                    DebugTexture.Create();
+                    commands.SetRenderTarget(DebugTexture);
+                    commands.ClearRenderTarget(false, true, Color.clear);
+                }
+                commands.SetComputeIntParam(_compute, Ids.View, (int)view);
+                commands.SetComputeIntParam(_compute, Ids.DebugLayers, (int)(occupied & ~_frozen));
+                commands.SetComputeTextureParam(_compute, _composeKernel, Ids.Light, DebugTexture);
+                if (TexelCount > 0) commands.DispatchCompute(_compute, _composeKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+                if (PaddingCount > 0) {
+                    commands.SetComputeTextureParam(_compute, _padKernel, Ids.Light, DebugTexture);
+                    commands.DispatchCompute(_compute, _padKernel, CeilDiv(PaddingCount, GroupSize), 1, 1);
+                }
+                if (RefinedCount > 0) {
+                    commands.SetComputeTextureParam(_compute, _refineKernel, Ids.Light, DebugTexture);
+                    commands.DispatchCompute(_compute, _refineKernel, CeilDiv(RefinedCount, GroupSize), 1, 1);
+                }
+            }
+            // The rooms read the light just composed: every few updates while it changes, and at the last one.
+            if (RoomProbeCount > 0 && (_roomProbeDirty || fresh != 0u || direct != 0u || doorReset != 0u || frame % 8u == 0u
+                || _fadeFramesLeft == 0)) {
+                RecordRoomPreview(commands, outgoingWrite);
             }
             // Compose wrote the other buffer: it is now the newest, which next frame's rays read.
             _outgoingNewest = 1 - _outgoingNewest;
@@ -1135,11 +1664,28 @@ namespace Acurati.TracedGi {
             return count;
         }
 
+        static void ReleaseRoomTexture(RenderTexture texture) {
+            if (texture == null) return;
+            texture.Release();
+            if (Application.isPlaying) UnityEngine.Object.Destroy(texture);
+            else UnityEngine.Object.DestroyImmediate(texture);
+        }
+
         public void Dispose() {
+            if (RoomAtlas != null) {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(RoomAtlas);
+                else UnityEngine.Object.DestroyImmediate(RoomAtlas);
+            }
+            ReleaseRoomTexture(RoomLighting);
+            ReleaseRoomTexture(PreviousRoomLighting);
+            if (PreviousAtlas != null) {
+                foreach (RenderTexture texture in PreviousAtlas) ReleaseRoomTexture(texture);
+            }
             foreach (GraphicsBuffer buffer in _buffers) {
                 buffer.Release();
             }
             _buffers.Clear();
+            ReleaseRoomTexture(DebugTexture);
             if (LightTexture != null) {
                 LightTexture.Release();
                 if (Application.isPlaying) {
@@ -1187,8 +1733,11 @@ namespace Acurati.TracedGi {
             public static readonly int ListCounts = Shader.PropertyToID("_ListCounts");
             public static readonly int RecordCell = Shader.PropertyToID("_RecordCell");
             public static readonly int LayerWanting = Shader.PropertyToID("_LayerWanting");
+            public static readonly int LevelCount = Shader.PropertyToID("_LevelCount");
             public static readonly int MoveSolveLevels = Shader.PropertyToID("_MoveSolveLevels");
             public static readonly int LimitedLayers = Shader.PropertyToID("_LimitedLayers");
+            public static readonly int HeldLayers = Shader.PropertyToID("_HeldLayers");
+            public static readonly int HeldReadyRays = Shader.PropertyToID("_HeldReadyRays");
             public static readonly int CellRank = Shader.PropertyToID("_CellRank");
             public static readonly int CellNeededPrev = Shader.PropertyToID("_CellNeededPrev");
             public static readonly int CellNeeded = Shader.PropertyToID("_CellNeeded");
@@ -1200,7 +1749,11 @@ namespace Acurati.TracedGi {
             public static readonly int Budget = Shader.PropertyToID("_Budget");
             public static readonly int RaysToConverge = Shader.PropertyToID("_RaysToConverge");
             public static readonly int WaitForParents = Shader.PropertyToID("_WaitForParents");
-            public static readonly int NoiseCeiling = Shader.PropertyToID("_NoiseCeiling");
+            public static readonly int BounceRays = Shader.PropertyToID("_BounceRays");
+            public static readonly int CutRays = Shader.PropertyToID("_CutRays");
+            public static readonly int FadeInNoise = Shader.PropertyToID("_FadeInNoise");
+            public static readonly int Denoise = Shader.PropertyToID("_Denoise");
+            public static readonly int FadeInRays = Shader.PropertyToID("_FadeInRays");
             public static readonly int SamplesRead = Shader.PropertyToID("_SamplesRead");
             public static readonly int Fade = Shader.PropertyToID("_Fade");
             public static readonly int FadeRead = Shader.PropertyToID("_FadeRead");
@@ -1246,6 +1799,9 @@ namespace Acurati.TracedGi {
             public static readonly int DirectLayers = Shader.PropertyToID("_DirectLayers");
             public static readonly int TraceLayers = Shader.PropertyToID("_TraceLayers");
             public static readonly int ClearLayers = Shader.PropertyToID("_ClearLayers");
+            public static readonly int DoorResetLayers = Shader.PropertyToID("_DoorResetLayers");
+            public static readonly int DoorResetCells = Shader.PropertyToID("_DoorResetCells");
+            public static readonly int DoorCells = Shader.PropertyToID("_DoorCells");
             public static readonly int CutLayers = Shader.PropertyToID("_CutLayers");
             public static readonly int RegatherLayers = Shader.PropertyToID("_RegatherLayers");
             public static readonly int HitCache = Shader.PropertyToID("_HitCache");
@@ -1254,6 +1810,11 @@ namespace Acurati.TracedGi {
             public static readonly int OutgoingOther = Shader.PropertyToID("_OutgoingOther");
             public static readonly int Frame = Shader.PropertyToID("_Frame");
             public static readonly int View = Shader.PropertyToID("_View");
+            public static readonly int DebugLayers = Shader.PropertyToID("_DebugLayers");
+#if UNITY_EDITOR
+            public static readonly int RoomDisplayLayers = Shader.PropertyToID("_RoomDisplayLayers");
+            public static readonly int RoomDisplayLevelBits = Shader.PropertyToID("_RoomDisplayLevelBits");
+#endif
             public static readonly int Level = Shader.PropertyToID("_Level");
             public static readonly int BvhNodes = Shader.PropertyToID("_TracedGiBvhNodes");
             public static readonly int BvhTriangles = Shader.PropertyToID("_TracedGiBvhTriangles");
@@ -1264,13 +1825,24 @@ namespace Acurati.TracedGi {
         }
     }
 
-    /// <summary>What the light texture shows: the light, or a debug view of the texel layout.</summary>
+    internal enum TracedGiLightDisplay {
+        Exposed,
+        FalseColor,
+    }
+
+    /// <summary>Debug display for static surface GI receivers.</summary>
     public enum TracedGiView {
-        /// <summary>The traced indirect light, the sum of every layer times its multiplier.</summary>
-        Light = 0,
+        /// <summary>Normal material shading with traced GI.</summary>
+        Off = 0,
         /// <summary>Each texel's albedo at the chosen level, area-averaged over its island, as if it were the light.</summary>
         Albedo = 1,
         /// <summary>A colour per record at the chosen level: the texels each coarse record, and so each island, holds.</summary>
         Records = 2,
+        /// <summary>Traced indirect light from the surface atlas, displayed without material shading.</summary>
+        Light = 3,
+        /// <summary>Fraction of the ray target reached by the least sampled live layer of each record.</summary>
+        Convergence = 4,
+        /// <summary>Split-off record islands, refined atlas pixels and room-filter boundaries.</summary>
+        ExtraPatches = 5,
     }
 }

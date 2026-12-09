@@ -96,12 +96,15 @@ namespace Acurati.TracedGi {
             }
         }
 
-        /// <summary>A bit per layer that holds something to trace: layer 0 always, a light layer while it has a light.</summary>
+        /// <summary>
+        /// A bit per layer that holds something to trace: layer 0 always, a light layer while its light is on. A switched-off
+        /// light keeps its layer and what it holds, and takes no rays; a bake's lights (includeInactive) are traced on or off.
+        /// </summary>
         public uint Occupied {
             get {
                 uint occupied = 1u;
                 for (int layer = 1; layer < LightLayers; layer++) {
-                    if (_layers[layer] != null) {
+                    if (_layers[layer] != null && (_search == FindObjectsInactive.Include || IsOn(_layers[layer]))) {
                         occupied |= 1u << layer;
                     }
                 }
@@ -153,7 +156,7 @@ namespace Acurati.TracedGi {
                         moved |= 1u << layer;
                     }
                     Pack(layer, now);
-                    if (light.isActiveAndEnabled && InGi(light)) {
+                    if (IsOn(light)) {
                         Color colour = LightColour(light) * light.bounceIntensity;
                         multiplier = new Vector4(colour.r, colour.g, colour.b, 0f);
                     }
@@ -205,6 +208,8 @@ namespace Acurati.TracedGi {
         public static bool InGi(Light light) =>
             light.bounceIntensity > 0f
             && (light.type == LightType.Directional || light.type == LightType.Point || light.type == LightType.Spot);
+
+        static bool IsOn(Light light) => light.isActiveAndEnabled && InGi(light);
 
         public static Placement Place(Light light) {
             Transform t = light.transform;

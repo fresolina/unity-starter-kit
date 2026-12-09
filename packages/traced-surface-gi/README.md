@@ -45,7 +45,7 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
 5. **Solving.** In Play mode the light is always solved. In the Editor, **Resolve In Editor** says whether it is solved
    there too; off, the light keeps what it last held. **Wait For Parents** makes each level start only from a converged
    coarser one (2 m first, then 1 m, 50 cm and 25 cm) instead of overlapping them; changing it restarts the light.
-   **Rays Per Texel** sets how many rays each texel averages at runtime.
+   **Rays Per Texel** sets the most rays each texel takes at runtime: more is less noisy and slower to finish.
 6. **Baking.** Set a light's Mode to **Mixed** to make it static, then press **Bake** on the volume. The bake converges
    the sky, emission and every Mixed light in the background, with **Bake Rays Per Texel**, and writes
    `<volume name> Bake.tracedgi.bytes` next to the built data. Those layers then load converged and trace nothing;
@@ -84,6 +84,6 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
    clips to white. The sky's light is the ambient probe, so a physically bright skybox gives physically bright sky
    light.
 
-The **Rooms** sample is an L-shaped house of six rooms, and Room 7 on one floor slab, with doorways between them and some furniture, for lighting from the inside and from the sun: the west room, Room 5 and the far-west Room 6 have a lamp and no window (inside light only), Rooms 3 and 4 a window and no lamp (sun only). Room 7 is a closed room with a 20 cm hole in its roof and no lamp, lit only through it. Each room has a number drawn in the Scene view (`RoomLabel`). The
+The **Rooms** sample is an L-shaped house of six rooms, and Room 7 on one floor slab, with doorways between them and some furniture, for lighting from the inside and from the sun: the west room, Room 5 and the far-west Room 6 have a lamp and no window (inside light only), Rooms 3 and 4 a window and no lamp (sun only), with a door between them to open and close (E or the button in play), which relights both. Room 7 is a room with a 20 cm hole in its roof and no lamp, lit only through it while its door to Room 6, closed at the start, stays closed (R or the button opens it). Each room has a number drawn in the Scene view (`RoomLabel`). The
 **Cabin** sample is the precomputed radiosity package's cabin, the same meshes, lights and camera, lit by traced
 surface GI instead, to compare the two. Both samples' lights are Mixed and baked.

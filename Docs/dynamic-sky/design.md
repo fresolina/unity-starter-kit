@@ -193,7 +193,8 @@ instead of four. The CPU keeps the pixels: `SkyClouds` reads them to dim the sun
   atmosphere's transmittance along the light's direction, integrated on the CPU with the same medium the tables use
   (`SkyAtmosphere.Transmittance`), so a low sun is orange and dim; intensity is the brightest colour in lux over pi. The
   moon is the sun's light reflected, warm, scaled by the phase (`illumination^3`: a half moon gives an eighth of a full
-  moon's light), and the full moon's 0.25 lux by default.
+  moon's light), and the full moon's 0.25 lux by default. The moon light is off while the sunlight is at least 1,000
+  times the moonlight, both without clouds: it would add nothing, and costs shadows and a GI layer.
 - **Clouds dim lights.** `SkyClouds.Transmittance` runs the shader's cloud function on the CPU along the light's direction
   (five taps over the disc), so a cloud drifting over the sun darkens the room, in the same frame it shades the sky. For the GI
   packages this is a light's colour or intensity changing, which costs them a compose, not rays.

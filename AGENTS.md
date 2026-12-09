@@ -116,9 +116,9 @@ URP functions in `ShaderLibrary/`, which must keep URP's signatures:
 - Radiosity: `ShaderLibrary/RadiosityCommon.hlsl` and `RadiosityData.cs`, `HemiOct.cs`.
 - Traced GI: `Runtime/Resources/TracedGi/TracedGiUpdate.compute` and `TracedGiRuntime.cs`; `ShaderLibrary/TracedGiTrace.hlsl`
   and `GpuBvh.cs`.
-- Traced GI and Dynamic Textures: the shadow caster state in `Shaders/TracedGiLit.shader` and `TracedGiVolume.BindShadowState`,
-  which the optional SubShaders of `Runtime/Resources/DynamicTextures/* Lit.shader` read; their forward pass and tag follow
-  `TracedGiLit.shader` too.
+- Traced GI and Dynamic Textures: the shadow caster pass of `Shaders/TracedGiLit.shader` and the one of the optional
+  SubShaders of `Runtime/Resources/DynamicTextures/* Lit.shader`, which share `TracedGiVolume.BindShadowState`'s state and
+  `ShaderLibrary/TracedGiShadowPass.hlsl`; their forward pass and tag follow `TracedGiLit.shader` too.
 - Sky: `ShaderLibrary/SkyCommon.hlsl` and `SkyLuts.cs`' `SkyAtlasLayout`, `SkyRandom.cs`' hash; `SkyRender.hlsl`'s cloud shapes
   and `SkyClouds.cs`; `SkyRender.hlsl`'s mapping of the cloud layers and `SkySnapshot.cs`' `ShiftTo`.
 

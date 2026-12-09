@@ -22,6 +22,8 @@ namespace Acurati.TracedGi {
         public const int MaxSamplePoints = 4;
         /// <summary>Marks no record: a tile slot without a texel, or a record without a parent.</summary>
         public const int NoRecord = -1;
+        /// <summary>The pixels around each chart's rect in the light texture that padding may fill.</summary>
+        public const int Gutter = 2;
         /// <summary>Record flag: the texel lost sample points under geometry or to a wall's other side.</summary>
         public const uint Partial = 1u;
 
@@ -47,7 +49,7 @@ namespace Acurati.TracedGi {
             public int AtlasX;
             public int AtlasY;
             /// <summary>
-            /// Pixels per texel along x and y: 1, or 2, 4 or 8 along an axis on which the chart runs under a wall
+            /// Pixels per texel along x and y: 1, or 2, 4, 8, 16 or 32 along an axis on which the chart runs under a wall
             /// (Docs/traced-surface-gi/design.md, Charts that run under a wall).
             /// </summary>
             public int ScaleX;
@@ -146,6 +148,17 @@ namespace Acurati.TracedGi {
         public const int RefinedStride = 6;
 
         /// <summary>
+        /// The texel a ray reads where it hits a refined chart (Docs/traced-surface-gi/design.md, Charts that run under a
+        /// wall). A texel that straddles a wall holds one side's light, and a ray from the other side must not read it.
+        /// HitStarts: per chart, where its pixels start in HitTexels, or <see cref="NoRecord"/> for a chart that is not
+        /// refined. HitTexels: per pixel of a refined chart's rect, row by row, the texel the pixel belongs to, or
+        /// <see cref="NoRecord"/>. Empty in older data.
+        /// </summary>
+        public int[] HitStarts = Array.Empty<int>();
+        public int[] HitTexels = Array.Empty<int>();
+        const uint HitTexelsExtension = 0x54544948; // HITT
+
+        /// <summary>
         /// Contact occlusion (Docs/traced-surface-gi/design.md, Contact occlusion): AoSide x AoSide values per 25 cm texel, finer than the
         /// texels, of how open each point is to its surroundings within a texel's size. Stored only for the texels where
         /// some value is under <see cref="AoOpen"/>: their indices, and per texel AoSide * AoSide bytes, row by row (x along
@@ -196,6 +209,28 @@ namespace Acurati.TracedGi {
         public Vector3Int CellGridDims;
         public byte[] CellGrid = Array.Empty<byte>();
         public const byte NoCell = 255;
+
+        // The room analyzer's fine labels for shading, where solid and exterior have different meanings.
+        public const byte RoomSolid = 255;
+        public const byte RoomExterior = 254;
+        public Vector3 RoomGridOrigin;
+        public Vector3Int RoomGridDims;
+        public float RoomGridSpacing;
+        public byte[] RoomGrid = Array.Empty<byte>();
+        const uint RoomGridExtension = 0x4D4F4F52; // ROOM
+        const uint RoomSurfaceExtension = 0x44495352; // RSID
+        public byte[] RoomSurfaceIds = Array.Empty<byte>();
+        const uint RoomDoorwayExtension = 0x524F4F44; // DOOR, the one doorway of older data
+        const uint RoomDoorwaysExtension = 0x53524F44; // DORS
+        const uint RoomPaddingExtension = 0x44415052; // RPAD
+        public bool PaddedRoomSeams;
+        public Doorway[] Doorways = Array.Empty<Doorway>();
+
+        /// <summary>A built doorway: the cell behind its plane, the cell beyond (-1 when it leads outside) and the plane.</summary>
+        public struct Doorway {
+            public int Cell, OtherCell;
+            public Vector4 Plane;
+        }
         /// <summary>Per probe, its cell, or <see cref="NoRecord"/>.</summary>
         public int[] ProbeCell = Array.Empty<int>();
 
@@ -357,6 +392,36 @@ namespace Acurati.TracedGi {
                 writer.Write(CellGrid.Length);
                 writer.Write(CellGrid);
                 Write(writer, ProbeCell);
+                if (RoomGrid.Length != 0) {
+                    writer.Write(RoomGridExtension);
+                    for (int k = 0; k < 3; k++) {
+                        writer.Write(RoomGridOrigin[k]);
+                        writer.Write(RoomGridDims[k]);
+                    }
+                    writer.Write(RoomGridSpacing);
+                    writer.Write(RoomGrid.Length);
+                    writer.Write(RoomGrid);
+                }
+                if (RoomSurfaceIds.Length != 0) {
+                    writer.Write(RoomSurfaceExtension);
+                    writer.Write(RoomSurfaceIds.Length);
+                    writer.Write(RoomSurfaceIds);
+                }
+                if (Doorways.Length > 0) {
+                    writer.Write(RoomDoorwaysExtension);
+                    writer.Write(Doorways.Length);
+                    foreach (Doorway doorway in Doorways) {
+                        writer.Write(doorway.Cell);
+                        writer.Write(doorway.OtherCell);
+                        for (int k = 0; k < 4; k++) writer.Write(doorway.Plane[k]);
+                    }
+                }
+                if (PaddedRoomSeams) writer.Write(RoomPaddingExtension);
+                if (HitTexels.Length > 0) {
+                    writer.Write(HitTexelsExtension);
+                    Write(writer, HitStarts);
+                    Write(writer, HitTexels);
+                }
             }
             return stream.ToArray();
         }
@@ -471,6 +536,54 @@ namespace Acurati.TracedGi {
                 data.CellGridSpacing = reader.ReadSingle();
                 data.CellGrid = reader.ReadBytes(reader.ReadInt32());
                 data.ProbeCell = ReadInts(reader);
+                while (reader.BaseStream.Position < reader.BaseStream.Length) {
+                    uint extension = reader.ReadUInt32();
+                    if (extension == RoomGridExtension) {
+                        for (int k = 0; k < 3; k++) {
+                            data.RoomGridOrigin[k] = reader.ReadSingle();
+                            data.RoomGridDims[k] = reader.ReadInt32();
+                        }
+                        data.RoomGridSpacing = reader.ReadSingle();
+                        int count = reader.ReadInt32();
+                        Vector3Int dims = data.RoomGridDims;
+                        if (dims.x < 1 || dims.y < 1 || dims.z < 1 || !(data.RoomGridSpacing > 0f)
+                            || count != (long)dims.x * dims.y * dims.z || count > reader.BaseStream.Length - reader.BaseStream.Position) {
+                            throw new InvalidDataException("Invalid Traced GI room labels. Build geometry again.");
+                        }
+                        data.RoomGrid = reader.ReadBytes(count);
+                    } else if (extension == RoomSurfaceExtension) {
+                        int count = reader.ReadInt32();
+                        if (count != data.TexelCount || count > reader.BaseStream.Length - reader.BaseStream.Position) {
+                            throw new InvalidDataException("Invalid Traced GI surface room IDs. Build geometry again.");
+                        }
+                        data.RoomSurfaceIds = reader.ReadBytes(count);
+                    } else if (extension == RoomDoorwayExtension) {
+                        var only = new Doorway { Cell = reader.ReadInt32(), OtherCell = -1 };
+                        for (int k = 0; k < 4; k++) only.Plane[k] = reader.ReadSingle();
+                        data.Doorways = new[] { only };
+                    } else if (extension == RoomDoorwaysExtension) {
+                        int count = reader.ReadInt32();
+                        if (count < 0 || count > TracedGiVolume.MaxDoorways) {
+                            throw new InvalidDataException("Invalid Traced GI doorways. Build geometry again.");
+                        }
+                        data.Doorways = new Doorway[count];
+                        for (int i = 0; i < count; i++) {
+                            data.Doorways[i] = new Doorway { Cell = reader.ReadInt32(), OtherCell = reader.ReadInt32() };
+                            for (int k = 0; k < 4; k++) data.Doorways[i].Plane[k] = reader.ReadSingle();
+                        }
+                    } else if (extension == RoomPaddingExtension) {
+                        data.PaddedRoomSeams = true;
+                    } else if (extension == HitTexelsExtension) {
+                        data.HitStarts = ReadInts(reader);
+                        data.HitTexels = ReadInts(reader);
+                        if (data.HitStarts.Length != data.Charts.Length) {
+                            throw new InvalidDataException("Invalid Traced GI hit texels. Build geometry again.");
+                        }
+                    } else {
+                        throw new InvalidDataException("Unknown Traced GI data extension.");
+                    }
+                }
+
                 return data;
             } catch (EndOfStreamException) {
                 throw new InvalidDataException("The traced GI data ends early: build it again.");

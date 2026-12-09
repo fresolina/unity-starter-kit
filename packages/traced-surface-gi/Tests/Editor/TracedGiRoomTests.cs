@@ -55,6 +55,45 @@ namespace Acurati.TracedGi.Tests {
         }
 
         [Test]
+        public void ANameInARoomNamesItAndNoOtherKeepsThatName() {
+            TwoRooms();
+            TracedGiRoomFinder.Result result = TracedGiRoomFinder.FindNow(Volume(new Vector3(9f, 6f, 5f)));
+            TracedGiRoomFinder.Room second = Rooms(result).Single(r => r.Name == "Room 2");
+            TracedGiRoomFinder.Room first = Rooms(result).Single(r => r.Name == "Room 1");
+
+            // The smaller room is named what the larger one was numbered.
+            TracedGiRoomFinder.Rename(result, new System.Collections.Generic.List<(Vector3, string)> { (second.Box.center, "Room 1") });
+
+            Assert.That(second.Name, Is.EqualTo("Room 1"));
+            Assert.That(first.Name, Is.EqualTo("Room 2"), "the first free number");
+        }
+
+        // Three rooms in a row, their doorways against the same side wall, as in the Rooms sample: along that wall's foot
+        // the space is equally far from geometry for metres, and one room must not creep the length of it.
+        [Test]
+        public void ARoomDoesNotCreepAlongAWallThroughDoorwaysIntoTheNext() {
+            Box("Floor", new Vector3(0f, -0.05f, 0f), new Vector3(3.8f, 0.1f, 12.2f));
+            Box("Ceiling", new Vector3(0f, 2.55f, 0f), new Vector3(3.8f, 0.1f, 12.2f));
+            Box("West", new Vector3(-1.85f, 1.25f, 0f), new Vector3(0.1f, 2.5f, 12.2f));
+            Box("East", new Vector3(1.85f, 1.25f, 0f), new Vector3(0.1f, 2.5f, 12.2f));
+            foreach (float z in new[] { -6.05f, 6.05f }) {
+                Box("End", new Vector3(0f, 1.25f, z), new Vector3(3.8f, 2.5f, 0.1f));
+            }
+            foreach (float z in new[] { -2f, 2f }) {
+                Box("Partition", new Vector3(0.45f, 1.25f, z), new Vector3(2.7f, 2.5f, 0.1f));
+                Box("Lintel", new Vector3(-1.35f, 2.25f, z), new Vector3(0.9f, 0.5f, 0.1f));
+            }
+            TracedGiRoomFinder.Result result = TracedGiRoomFinder.FindNow(Volume(new Vector3(6f, 5f, 14f)));
+
+            TracedGiRoomFinder.Room[] rooms = Rooms(result);
+            Assert.That(rooms.Length, Is.EqualTo(3), TracedGiRoomFinder.Summary(null, result));
+            foreach (TracedGiRoomFinder.Room room in rooms) {
+                Assert.That(room.Box.size.z, Is.LessThan(4.6f), $"{room.Name} keeps to its own stretch: {room.Box.min} to {room.Box.max}");
+            }
+            Assert.That(result.Openings.Count, Is.EqualTo(2), "a doorway between each pair of neighbours");
+        }
+
+        [Test]
         public void ADoorwayIsTheOnlyOpeningBetweenTwoRooms() {
             TwoRoomsWithADoor();
             TracedGiRoomFinder.Result result = TracedGiRoomFinder.FindNow(Volume(new Vector3(9f, 6f, 5f)));

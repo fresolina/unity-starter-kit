@@ -58,12 +58,16 @@ Shader "Dynamic Textures/Bricks Lit" {
             ZWrite On
             ZTest LEqual
             ColorMask 0
-            // Set by Traced Surface GI: back faces only while a volume lights the scene.
+            // Set by Traced Surface GI: both sides while a volume lights the scene.
             Cull [_TracedGiShadowCull]
             Offset [_TracedGiShadowSlope], [_TracedGiShadowUnits]
 
             HLSLPROGRAM
+            #pragma vertex TracedGiShadowPassVertex
+            #pragma fragment TracedGiShadowPassFragment
+            #pragma multi_compile _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             #include_with_pragmas "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesShadowPass.hlsl"
+            #include "Packages/com.acurati.traced-surface-gi/ShaderLibrary/TracedGiShadowPass.hlsl"
             ENDHLSL
         }
 
@@ -119,6 +123,9 @@ Shader "Dynamic Textures/Bricks Lit" {
             ColorMask 0
 
             HLSLPROGRAM
+            #pragma vertex ShadowPassVertex
+            #pragma fragment ShadowPassFragment
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             #include_with_pragmas "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesShadowPass.hlsl"
             ENDHLSL
         }
