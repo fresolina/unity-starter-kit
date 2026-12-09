@@ -238,7 +238,7 @@ Compute only writes it, a typed store; whether Quest's Vulkan driver supports th
 2 m down to 25 cm: children are found by doubling, as in a mip chain. A chart's levels stop at the first one where
 its grid is a single texel: a 30 cm table leg has a 25 cm and a 50 cm level, not four copies of one texel, each
 traced and scheduled on its own.
-The volume sets the coarsest size (**Coarsest Texel Size**, 2 m) and the number of levels (**Levels**, 2 to 4, 4 by
+The volume sets the coarsest size (**Coarsest Texel Size**, 2 m) and the number of levels (**Levels**, 1 to 4, 4 by
 default); the finest is the coarsest halved down through them. The sizes named in this document are those of the
 defaults.
 

@@ -49,7 +49,7 @@ namespace Acurati.TracedGi {
 
         [Tooltip("How many levels of texels there are, each half the size of the one above: from a 2 m coarsest texel, 4 levels " +
             "end at 25 cm and 3 at 50 cm. Build Geometry after changing it.")]
-        [SerializeField, Range(2, TracedGiData.Levels)] int _levels = TracedGiData.Levels;
+        [SerializeField, Range(1, TracedGiData.Levels)] int _levels = TracedGiData.Levels;
 
         // The finest texel's size, as saved before the coarsest size and the level count replaced it.
         [SerializeField, HideInInspector] float _texelSize;
@@ -235,7 +235,7 @@ namespace Acurati.TracedGi {
         /// <summary>How many levels of texels there are, each half the size of the one above (build time).</summary>
         public int LevelCount {
             get => _levels;
-            set => _levels = Mathf.Clamp(value, 2, TracedGiData.Levels);
+            set => _levels = Mathf.Clamp(value, 1, TracedGiData.Levels);
         }
 
         void ISerializationCallbackReceiver.OnBeforeSerialize() { }
