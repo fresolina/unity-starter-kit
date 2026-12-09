@@ -1,0 +1,65 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: FlameVolume
+  m_Shader: {fileID: 4800000, guid: 7f3c1a5e9b2d4e08a6c1d3f5b7e9a1c3, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _STEPS_MEDIUM
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _NoiseTex:
+        m_Texture: {fileID: 11700000, guid: a7e8d040980d4412a3058a5a0caea0cd, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _BaseBlend: 0
+    - _BaseFade: 7
+    - _BaseHeight: 0.4
+    - _CoolRate: 1.15
+    - _CoreAdditive: 0.11
+    - _DetailNoise: 0
+    - _Erosion: 0.55
+    - _Extinction: 12.9
+    - _HeatGain: 0.9
+    - _Intensity: 1200
+    - _NoiseAspect: 0.45
+    - _NoiseScale: 3.2
+    - _Opacity: 0.95
+    - _Radius: 0.52
+    - _RiseSpeed: 1.48
+    - _Sharpness: 1.9
+    - _SmokeFade: 8
+    - _Steps: 1
+    - _Sway: 0.05
+    - _SwaySpeed: 1.6
+    - _Swirl: 1.2
+    - _Taper: 1.2
+    - _TopFade: 6
+    - _Twist: 3
+    - _Wobble: 0.45
+    m_Colors:
+    - _ColorBase: {r: 0.05, g: 0.16, b: 1, a: 1}
+    - _ColorCore: {r: 2.4, g: 1.9, b: 1, a: 1}
+    - _ColorMid: {r: 1.8, g: 0.72, b: 0.12, a: 1}
+    - _ColorTip: {r: 0.9, g: 0.16, b: 0.02, a: 1}
+    - _SmokeColor: {r: 0.006, g: 0.005, b: 0.0045, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

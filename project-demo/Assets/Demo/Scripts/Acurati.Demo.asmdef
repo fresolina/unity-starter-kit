@@ -6,6 +6,7 @@
         "Acurati.DynamicTextures",
         "Acurati.StarterKit",
         "Acurati.StarterKit.Samples",
+        "Acurati.BakedGi",
         "Acurati.TracedGi",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.RenderPipelines.Core.Runtime"

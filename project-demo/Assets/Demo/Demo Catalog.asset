@@ -20,6 +20,13 @@ MonoBehaviour:
     Start: {x: 0, y: 0, z: 0}
     StorageBuffers: 20
     NeedsNetworkPlugin: 0
+  - Label: Playground 2 (baked GI)
+    Scene: Assets/Playground2/Playground2.unity
+    Player: 0
+    HasStart: 0
+    Start: {x: 0, y: 0, z: 0}
+    StorageBuffers: 2
+    NeedsNetworkPlugin: 0
   - Label: Dynamic textures gallery
     Scene: Assets/_Samples/dynamic-textures/Surfaces/Gallery.unity
     Player: 1

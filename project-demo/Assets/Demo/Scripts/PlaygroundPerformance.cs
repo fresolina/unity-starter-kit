@@ -1,3 +1,4 @@
+using Acurati.BakedGi;
 using Acurati.DynamicSky;
 using Acurati.DynamicTextures;
 using Acurati.StarterKit;
@@ -28,8 +29,16 @@ namespace Acurati.Demo {
         [SerializeField] Door _cellarDoor;
         [SerializeField] MeshRenderer _cellarPanel;
         [SerializeField] TracedGiVolume _tracedGi;
+        [SerializeField, Tooltip("Baked GI's switch in the cellar doorway, for a scene lit by Baked GI.")]
+        BakedGiSwitch _bakedSwitch;
+
+        // How long the cellar door takes to swing, which the baked light blends over.
+        const float BakedSwingSeconds = 0.6f;
 
         void LateUpdate() {
+            if (_bakedSwitch != null && _cellarDoor != null) {
+                _bakedSwitch.Open = Mathf.MoveTowards(_bakedSwitch.Open, _cellarDoor.IsOpen ? 1f : 0f, Time.deltaTime / BakedSwingSeconds);
+            }
             if (_tracedGi == null || _cellarDoor == null || _cellarPanel == null || _cellarDoor.IsMoving) return;
             // Keep the last settled state while the panel swings.
             Bounds? slab = !_cellarDoor.IsOpen && _cellarPanel.gameObject.activeInHierarchy ? _cellarPanel.bounds : null;
