@@ -1156,11 +1156,18 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Acurati.TracedGi::Acurati.TracedGi.TracedGiVolume
   _size: {x: 31, y: 5, z: 31}
-  _texelSize: 0.25
+  _coarsestTexelSize: 2
+  _levels: 3
+  _texelSize: 0
   _occlusionRadius: 0.12
   _splitIntoRooms: 1
   _buildRoomShading: 1
-  _buildRoomDoorway: 1
+  _roomDoorways:
+  - Point: {x: 0, y: -1.9, z: -8.5}
+    Outward: {x: 0, y: 0, z: 1}
+    Inside: {x: 0, y: -0.9, z: -9.5}
+    Size: {x: 1, y: 2.1}
+  _buildRoomDoorway: 0
   _roomDoorwayPoint: {x: 0, y: -1.9, z: -8.5}
   _roomDoorwayOutward: {x: 0, y: 0, z: 1}
   _roomDoorwayInside: {x: 0, y: -0.9, z: -9.5}
@@ -1257,12 +1264,16 @@ MonoBehaviour:
   _raysPerTexel: 4096
   _probesPerFrame: 1024
   _bakeRaysPerTexel: 16384
-  _waitForParents: 0
+  _waitForParents: 1
+  _fadeInRaysPercent: 50
+  _fadeInNoisePercent: 10
   _deferSunMoves: 1
   _moveSolveLevels: 4
   _deferUntilQuiet: 0
   _resolveInEditor: 1
   _view: 0
+  _lightDisplay: 0
+  _debugExposureStops: 0
   _level: 0
 --- !u!4 &229447239
 Transform:
@@ -1403,6 +1414,10 @@ PrefabInstance:
       propertyPath: _key
       value: 
       objectReference: {fileID: 1648246495}
+    - target: {fileID: 908192495555975826, guid: b9e22945befff184f9411cc7cf906bfc, type: 3}
+      propertyPath: m_StaticEditorFlags
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 1327820325695626004, guid: b9e22945befff184f9411cc7cf906bfc, type: 3}
       propertyPath: _description._text
       value: Solid oak, with a big keyhole.
@@ -1487,6 +1502,10 @@ PrefabInstance:
       propertyPath: m_Mesh
       value: 
       objectReference: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+    - target: {fileID: 8769491302452335415, guid: b9e22945befff184f9411cc7cf906bfc, type: 3}
+      propertyPath: m_StaticEditorFlags
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -1572,7 +1591,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 766af52694e610a438d1db112e7f05ff, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Acurati.StarterKit.Samples::Acurati.StarterKit.Samples.Door
 --- !u!1 &314743981
 GameObject:
@@ -1975,7 +1994,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 766af52694e610a438d1db112e7f05ff, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Acurati.StarterKit.Samples::Acurati.StarterKit.Samples.Door
 --- !u!4 &414524406 stripped
 Transform:
