@@ -243,6 +243,12 @@ namespace Acurati.TracedGi {
         public float FadeInNoise { get; set; } = DefaultFadeInNoise;
         public const float DefaultFadeInNoise = 0.1f;
         /// <summary>
+        /// How far a record that is still noisy is pulled toward the record above it in its chain, which averages the rays of the
+        /// records beside it: 0 off, 1 fully by the inverse variance. A record whose light differs from its parent's by more than
+        /// their noise explains (a shadow's edge) keeps its own. Shown light only: the rays and the baked data are unchanged.
+        /// </summary>
+        public float Denoise { get; set; }
+        /// <summary>
         /// When true, a record starts tracing only once its parent has all its <see cref="RaysToConverge"/> rays, so each
         /// level starts from a converged coarser one; when false, once its parent's bounces have settled, so levels overlap.
         /// </summary>
@@ -1347,6 +1353,7 @@ namespace Acurati.TracedGi {
             commands.SetComputeIntParam(_compute, Ids.CutRays, CutRays);
             commands.SetComputeIntParam(_compute, Ids.WaitForParents, WaitForParents ? 1 : 0);
             commands.SetComputeFloatParam(_compute, Ids.FadeInNoise, FadeInNoise);
+            commands.SetComputeFloatParam(_compute, Ids.Denoise, Mathf.Clamp01(Denoise));
             commands.SetComputeIntParam(_compute, Ids.FadeInRays, Mathf.Max(1, Mathf.RoundToInt(FadeInRays * RaysToConverge)));
             commands.SetComputeIntParam(_compute, Ids.HeldLayers, (int)_sunDisplayLayers);
             commands.SetComputeIntParam(_compute, Ids.HeldReadyRays, HeldReadyRays);
@@ -1745,6 +1752,7 @@ namespace Acurati.TracedGi {
             public static readonly int BounceRays = Shader.PropertyToID("_BounceRays");
             public static readonly int CutRays = Shader.PropertyToID("_CutRays");
             public static readonly int FadeInNoise = Shader.PropertyToID("_FadeInNoise");
+            public static readonly int Denoise = Shader.PropertyToID("_Denoise");
             public static readonly int FadeInRays = Shader.PropertyToID("_FadeInRays");
             public static readonly int SamplesRead = Shader.PropertyToID("_SamplesRead");
             public static readonly int Fade = Shader.PropertyToID("_Fade");

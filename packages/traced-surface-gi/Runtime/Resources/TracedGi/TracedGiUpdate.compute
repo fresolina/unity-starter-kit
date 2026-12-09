@@ -142,6 +142,8 @@ uint _WaitForParents;
 // The noise at which a record is shown before it has _FadeInRays rays.
 float _FadeInNoise;
 uint _FadeInRays;
+// How far a noisy record is pulled toward the record above it in its chain (Denoise), 0 off.
+float _Denoise;
 // The layers whose new light is hidden behind the picture from before their move, and the rays a record of theirs is to
 // have before the new one is shown.
 uint _HeldLayers;
@@ -725,6 +727,25 @@ void Fade(uint3 id : SV_DispatchThreadID) {
     }
 }
 
+// Denoise: the share of a record's own light in what is shown, the rest taken from its parent, which averages the rays of the
+// records beside it on the same side of the surface and so is the quieter estimate while the record is still noisy. The
+// weights are those of the inverse variance, so a record with as little noise as its parent keeps its own light; a difference
+// the two noises do not explain is a real edge (a shadow's), and there the record keeps its own light too.
+float DenoiseShare(uint base, uint record, uint parent) {
+    uint own = base + record, up = base + parent;
+    uint nOwn = _SamplesRead[own], nUp = _SamplesRead[up];
+    float lumOwn = Luminance(_IncomingRead[own].rgb), lumUp = Luminance(_IncomingRead[up].rgb);
+    float share = 1.0;
+    if (_Denoise > 0.0 && nOwn > 0u && nUp > 0u && lumOwn > 1e-5 && lumUp > 1e-5) {
+        float sigmaOwn = OwnError(nOwn, own) * lumOwn, sigmaUp = OwnError(nUp, up) * lumUp;
+        float varOwn = sigmaOwn * sigmaOwn, varUp = sigmaUp * sigmaUp;
+        float inverseVariance = varUp / max(varOwn + varUp, 1e-12);
+        float edge = saturate(abs(lumOwn - lumUp) / (2.0 * sqrt(varOwn + varUp) + 1e-6) - 1.0);
+        share = lerp(1.0, lerp(inverseVariance, 1.0, edge), _Denoise);
+    }
+    return share;
+}
+
 // The light texture's value for a texel, and per layer the light it sends out (written by Compose only). Per layer the
 // light shown starts from its top record's and fades down its chain to the texel's own.
 // One exit, the result set on every branch: FXC inlines a function with returns inside branches and then warns that
@@ -781,6 +802,7 @@ float3 Shown(uint texel, out float3 flicker0, out float3 flicker1) {
             for (int i = (int)depth - 2; i >= 0; i--) {
                 float fade;
                 float3 own = Interpolated(base, chain[i], i, cell, fade);
+                fade *= DenoiseShare(base, chain[i], chain[i + 1]);
                 incoming = lerp(incoming, own, fade);
                 shown = lerp(shown, own, fade);
             }

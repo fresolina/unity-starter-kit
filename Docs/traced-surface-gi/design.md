@@ -95,6 +95,12 @@ Until then the level above it shows. It goes on getting rays until it has **Rays
 change a little. A level of a layer arrives per cell (room), once all
 its records there can be shown, over at least 16 updates.
 
+**Denoise** (volume setting, 0 off, experimental, added 2026-12-09): while a record's noise is high it is shown pulled toward its
+parent, the record above it in its chain, which interpolates the rays of the records beside it on its own side of the surface. The
+pull is by inverse variance (`DenoiseShare` in `TracedGiUpdate.compute`), so a record as quiet as its parent keeps its own light,
+and so does one that differs from the parent by more than the two standard errors explain (fully beyond 4 sigma), which keeps
+shadow edges. It acts in compose, on the light shown and the light that feeds the bounces, not on the rays, their counts or a bake.
+
 - **Switching a light adds no noise at all:** it scales a converged layer. **A large move makes the light soft, not
   noisy.** After a light jumps, every texel's estimate in its layer carries the re-gather's error, so compose falls
   back to coarse levels, whose re-gather averages all their island's cached hits, and fine detail returns as new

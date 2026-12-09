@@ -177,6 +177,12 @@ namespace Acurati.TracedGi {
             "has Fade In Rays Percent. Higher, light shows sooner and rougher. Changing it starts the light again from nothing.")]
         [SerializeField, Range(1f, 100f)] float _fadeInNoisePercent = 100f * TracedGiRuntime.DefaultFadeInNoise;
 
+        [Tooltip("How far a record whose light is still noisy is shown pulled toward the record above it (a coarser one, which averages " +
+            "the rays of the records beside it): 0 off, 1 weighs the two by their noise. A record that is as quiet as its parent, or " +
+            "whose light differs from the parent's by more than their noise explains (a shadow's edge), keeps its own. It changes what " +
+            "is shown, not the rays or a bake, and it fades away as the rays accumulate.")]
+        [SerializeField, Range(0f, 1f)] float _denoise;
+
         [Header("Moving sun")]
         [Tooltip("A directional light (a sun or a moon) that keeps moving does not make its layer solve again every frame: its layer keeps " +
             "the light it has solved, and the move that is waiting is applied, to the light as it is by then, once no record of the layer " +
@@ -826,6 +832,10 @@ namespace Acurati.TracedGi {
             _runtime.WaitForParents = _waitForParents;
             _runtime.FadeInRays = _fadeInRaysPercent / 100f;
             _runtime.FadeInNoise = _fadeInNoisePercent / 100f;
+            if (!Mathf.Approximately(_runtime.Denoise, _denoise)) {
+                _runtime.Denoise = _denoise;
+                _composeNeeded = true;
+            }
             _runtime.DeferDirectionalMoves = _deferSunMoves;
             _runtime.MoveSolveLevels = _moveSolveLevels;
             // The cells nearest a camera are solved first: a game camera's, else the first camera's (the Scene view's).

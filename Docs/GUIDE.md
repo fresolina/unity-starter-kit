@@ -238,6 +238,9 @@ bake): more is less noisy and slower to finish.
 **Fade In Rays Percent** and **Fade In Noise Percent** set when light first shows: a texel fades in once it has
 that share of those rays, or sooner once its noise is at most the noise setting.
 Lower rays or higher noise shows light sooner and rougher. Changing either restarts the lighting.
+**Denoise** (0 off) smooths light that is still noisy: such a record is shown pulled toward the coarser record above it,
+weighed by their noise, and keeps its own light where the two differ by more than their noise explains (a shadow's edge). It
+changes only what is shown, not the rays or a bake, and fades away as the rays accumulate. Useful at low Rays Per Texel.
 **Coarsest Texel Size** and **Levels** set the detail: each level halves the size of the one above, so 2 m with
 4 levels ends at 25 cm, and with 3 at 50 cm. Fewer levels solve much faster and use less memory, with softer
 indirect light. Press **Build Geometry** after changing either.
