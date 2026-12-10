@@ -85,3 +85,20 @@ once per size; the frame timings are the range of three passes over all four siz
   (the bake's log). A door counts for a layer only when it changes it by 3 % of the layer's light over the whole volume,
   which is the likely cause. The doors' effect on the sky was not compared pixel by pixel.
 - Not measured: rendering a frame, Quest, and more than 8 lights or 4 doors.
+
+## 2026-12-10, the same houses with realistic surface colours
+
+The houses above had white surfaces, which give back all the light. Painted (walls about 70 %, floor and furniture darker)
+and built and baked again, one run each:
+
+| Rooms | 8 | 16 | 32 | 64 |
+| --- | --- | --- | --- | --- |
+| Layer images | 21 | 21 | 21 | 21 |
+| Bake asset | 7.1 MB | 12.4 MB | 23.3 MB | 42.1 MB |
+| GPU memory (computed from sizes) | 8 MB | 14 MB | 27 MB | 48 MB |
+| A door moving, CPU and GPU | 0.18 ms | 0.29 ms | 0.55 ms | 1.11 ms |
+
+- Growth with the number of rooms is as before.
+- The sky now follows no door at any size, 8 rooms included. So the entry above, where it stopped between 8 and 16 rooms,
+  shows only that the share of a door falls near the 3 % line: with these colours its effect on the sky is below the line
+  in the smallest house already. A share taken over the whole volume still shrinks as the building grows.
