@@ -6804,6 +6804,7 @@ MonoBehaviour:
   _ambientOcclusion: 1
   _occlusionStrength: 2
   _occlusionOnDirect: 0.5
+  _shadowMasks: 1
   _reflectionsFollowLight: 1
 --- !u!4 &2059198424
 Transform:
