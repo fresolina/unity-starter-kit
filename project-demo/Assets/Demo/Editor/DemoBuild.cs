@@ -2,30 +2,46 @@ using System;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
+using UnityEditor.Build.Profile;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
 namespace Acurati.Demo.Editor {
     /// <summary>
     /// Builds the demo from the command line: scripts/build-web.ps1 and scripts/quest-smoke.ps1 run these with
-    /// -executeMethod. The output folder is the argument after <c>-demoOutput</c>.
+    /// -executeMethod. The output folder is the argument after <c>-demoOutput</c>. <see cref="Web"/> builds the active
+    /// build profile, given with <c>-activeBuildProfile</c>.
     /// </summary>
     static class DemoBuild {
-        public static void Web() => Build(BuildTarget.WebGL, "Builds/Web", BuildOptions.None);
+        public static void Web() {
+            BuildProfile profile = BuildProfile.GetActiveBuildProfile();
+            // Without one the build would have Unity's default page, and visitors would keep the build they have.
+            if (profile == null) throw new BuildFailedException("A web build needs a build profile: pass -activeBuildProfile.");
 
-        public static void Quest() => Build(BuildTarget.Android, "Builds/Quest/demo.apk", BuildOptions.Development);
+            string output = Output("Builds/Web");
+            Check(BuildTarget.WebGL, output, BuildPipeline.BuildPlayer(new BuildPlayerWithProfileOptions {
+                buildProfile = profile,
+                locationPathName = output,
+            }));
+        }
 
-        static void Build(BuildTarget target, string defaultOutput, BuildOptions options) {
-            string[] arguments = Environment.GetCommandLineArgs();
-            int i = Array.IndexOf(arguments, "-demoOutput");
-            string output = i >= 0 && i + 1 < arguments.Length ? arguments[i + 1] : defaultOutput;
-
-            BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+        public static void Quest() {
+            string output = Output("Builds/Quest/demo.apk");
+            Check(BuildTarget.Android, output, BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray(),
                 locationPathName = output,
-                target = target,
-                options = options,
-            });
+                target = BuildTarget.Android,
+                options = BuildOptions.Development,
+            }));
+        }
+
+        static string Output(string defaultOutput) {
+            string[] arguments = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(arguments, "-demoOutput");
+            return i >= 0 && i + 1 < arguments.Length ? arguments[i + 1] : defaultOutput;
+        }
+
+        static void Check(BuildTarget target, string output, BuildReport report) {
             BuildSummary summary = report.summary;
             Debug.Log($"[DemoBuild] {target}: {summary.result}, {summary.totalErrors} errors, {summary.totalWarnings} warnings, "
                 + $"{summary.totalSize / 1048576} MB, {summary.totalTime.TotalMinutes:F1} min, {output}");

@@ -2,7 +2,7 @@
 
 # Runs a build method in a batch mode Editor of the project's own version, and throws when it fails.
 function Invoke-UnityBatch {
-    param([string]$Project, [string]$Target, [string]$Method, [string]$Output)
+    param([string]$Project, [string]$Target, [string]$Method, [string]$Output, [string]$BuildProfile = '')
 
     $versionFile = Join-Path $Project 'ProjectSettings\ProjectVersion.txt'
     $version = [regex]::Match([IO.File]::ReadAllText($versionFile), 'm_EditorVersion: (\S+)').Groups[1].Value
@@ -20,8 +20,10 @@ function Invoke-UnityBatch {
     $log = Join-Path $Project "Logs\build-$Target.log"
     New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
     Write-Host "Building for $Target with Unity $version; the log is $log"
-    $arguments = @('-batchmode', '-quit', '-projectPath', "`"$Project`"", '-buildTarget', $Target,
+    $arguments = @('-batchmode', '-quit', '-projectPath', "`"$Project`"",
         '-executeMethod', $Method, '-demoOutput', "`"$Output`"", '-logFile', "`"$log`"")
+    # A build profile brings its platform, so it takes the place of the build target.
+    $arguments += if ($BuildProfile) { '-activeBuildProfile', "`"$BuildProfile`"" } else { '-buildTarget', $Target }
     $process = Start-Process $editor -ArgumentList $arguments -PassThru -Wait
     Select-String -Path $log -Pattern '\[DemoBuild\]|error CS|^Error|BuildFailedException' | Select-Object -First 15 |
         ForEach-Object { Write-Host $_.Line }
