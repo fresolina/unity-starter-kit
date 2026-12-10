@@ -40,11 +40,15 @@ rather than with a test per case:
 
 ## One volume, rooms as the unit
 
-Keep one volume, so that light travels between rooms with nothing extra. Make the room the unit of storage and limits.
-Today a volume takes at most 8 lights and 4 door switches, and each layer variant is an image of the whole atlas.
+Keep one volume, so that light travels between rooms with nothing extra. Make the room the unit of storage.
+Today a volume takes at most 8 lights, 4 door switches and 32 rooms, and each layer variant is an image of the whole
+atlas.
+
+**No limit that does not buy realtime performance.** A count that only costs bake time or memory has no fixed maximum:
+the bake reports what it costs. Where a limit does buy frame time, it counts per room if it can, and going over it is a
+clear error, never quietly wrong light.
 
 - A light keeps data only for the rooms it reaches.
-- Light and door limits count per room.
 - A room has variants only for the doors that change its light.
 - A change updates, and can rebake, only the rooms it touches.
 
@@ -101,7 +105,7 @@ tests, with no bias, cascades or near plane. Rooms with many openings cost more.
 
 | Step | Content | Done when |
 |---|---|---|
-| 1 | Per-room storage and limits | a level with more than 8 lamps and 4 doors bakes, and the bake reports memory per room |
+| 1 | Per-room storage, no needless limits | a level with more than 8 lamps, 4 doors and 32 rooms bakes, an object in its last room gets that room's light, and the bake reports memory per room |
 | 2 | Authored rooms and doorways | two rooms and a door go from "Create room" to a finished bake, and the sealed-room test passes |
 | 3 | Shadow masks | lamps cast shadows without shadow maps and follow their switches and the doors |
 | 4 | Probe grid per room | furniture and characters change with their place in the room |
