@@ -121,6 +121,20 @@ namespace Acurati.BakedGi.Tests.Editor {
             Assert.That(failures, Is.Empty, "light inside sealed rooms:\n" + string.Join("\n", failures));
         }
 
+        // Open ground and one wall: nothing encloses a room, so the exterior's probe is the only one.
+        [Test]
+        public void AVolumeWithNoRoomsHasTheExteriorsProbeAlone() {
+            Box("Ground", new Vector3(0f, -0.05f, 0f), new Vector3(8f, 0.1f, 8f));
+            Box("Wall", new Vector3(0f, 1f, 0f), new Vector3(0.1f, 2f, 3f));
+            BakedGiData data = BakedGiBuilder.Compute(Volume(new Vector3(10f, 6f, 10f))).Data;
+            Assert.That(data.CellNames, Is.Empty, "no rooms");
+
+            var compute = Resources.Load<ComputeShader>(BakedGiRuntime.ComputeResourcePath);
+            using var runtime = new BakedGiRuntime(compute, data, roomProbes: true);
+
+            Assert.That(runtime.RoomProbeCount, Is.EqualTo(1));
+        }
+
         // Two sealed rooms side by side, their floor at y = 0, sharing a wall off the texel grid, with ground to the east.
         // Returns each room's empty space.
         Bounds[] Rooms(float wall, bool floorRunsOutdoors) {

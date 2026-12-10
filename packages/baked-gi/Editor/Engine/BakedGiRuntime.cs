@@ -490,7 +490,8 @@ namespace Acurati.BakedGi.Editor {
 
             void AddRoom(int cell) {
                 int[] sites = Enumerable.Range(0, data.ProbePositions.Length)
-                    .Where(p => data.ProbeCell[p] == cell).ToArray();
+                    // A build that found no room says no probe's cell: each is the exterior's.
+                    .Where(p => (p < data.ProbeCell.Length ? data.ProbeCell[p] : BakedGiData.NoRecord) == cell).ToArray();
                 if (sites.Length == 0 && cell < 0) {
                     sites = Enumerable.Range(0, data.ProbePositions.Length).ToArray();
                 }
