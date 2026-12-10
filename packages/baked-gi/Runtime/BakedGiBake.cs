@@ -1,24 +1,25 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using UnityEngine;
 
 namespace Acurati.BakedGi {
     /// <summary>
     /// Everything a volume needs at runtime (Docs/baked-gi/design.md, Baked data), and nothing it needs only to bake: the
-    /// light texture's size, each receiver's UV1 in it, contact occlusion, the rooms, and the baked layers, each a light
-    /// texture at unit strength with its rooms' probes, in every state of the switches it depends on. Written by the Editor
-    /// into a <c>.bakedgi.bytes</c> asset, little-endian.
+    /// light texture's size, each receiver's UV1 in it, contact occlusion, the rooms, the sources of light, and per source and
+    /// room it reaches, what it gives that room at unit strength: blocks of the light texture and the room's probe, in every
+    /// state of the switches that change it. Written by the Editor into a <c>.bakedgi.bytes</c> asset, little-endian.
     /// </summary>
     sealed class BakedGiBake {
         const uint Magic = 0x4B474B42; // "BKGK"
-        const int Version = 1;
+        const int Version = 2;
 
-        /// <summary>The most rooms, the exterior included, and the most switches a bake holds.</summary>
-        public const int MaxRooms = 33;
-        public const int MaxSwitches = 4;
         /// <summary>Contact occlusion's values per light texture pixel and axis.</summary>
         public const int AoSide = 4;
+        /// <summary>The light is stored in square blocks of the light texture, this many pixels a side.</summary>
+        public const int BlockSide = 8;
+        public const int BlockPixels = BlockSide * BlockSide;
 
         public enum Source { Emission = 0, Sky = 1, Light = 2 }
 
@@ -28,14 +29,25 @@ namespace Acurati.BakedGi {
             public int Index;
             /// <summary>A light's placement when it was baked.</summary>
             public BakedGiPlacement Placement;
-            /// <summary>A bit per switch whose state changes this layer. It is baked once for each combination of those.</summary>
-            public uint SwitchMask;
-            /// <summary>Per variant, the light texture's pixels, R11G11B10, row by row. Variant bit k is the k-th set bit of <see cref="SwitchMask"/>: 1 open.</summary>
-            public uint[][] Images = Array.Empty<uint[]>();
-            /// <summary>Per variant, the rooms' probes: per room three float4, SH L1 (xyz) and L0 (w) per colour.</summary>
-            public Vector4[][] RoomSH = Array.Empty<Vector4[]>();
+        }
 
-            public int VariantCount => 1 << BitCount(SwitchMask);
+        /// <summary>What one layer gives one room.</summary>
+        public sealed class Part {
+            public int Layer;
+            public int Room;
+            /// <summary>The switches whose state changes this part, ascending. It is baked once for each combination of those.</summary>
+            public int[] Switches = Array.Empty<int>();
+            /// <summary>The light texture's blocks it lights, x + y times <see cref="BlocksWide"/>.</summary>
+            public int[] Blocks = Array.Empty<int>();
+            /// <summary>
+            /// Per variant, its blocks' pixels, R11G11B10, <see cref="BlockPixels"/> a block, row by row; the pixels of other
+            /// rooms are black. Variant bit k is the k-th of <see cref="Switches"/>: 1 open.
+            /// </summary>
+            public uint[][] Pixels = Array.Empty<uint[]>();
+            /// <summary>Per variant, the room's probe: three float4, SH L1 (xyz) and L0 (w) per colour.</summary>
+            public Vector4[][] SH = Array.Empty<Vector4[]>();
+
+            public int VariantCount => 1 << Switches.Length;
         }
 
         /// <summary>A hash of the build the bake was made on.</summary>
@@ -51,12 +63,15 @@ namespace Acurati.BakedGi {
         public Vector3 RoomOrigin;
         public Vector3Int RoomDims;
         public float RoomSpacing;
-        public byte[] RoomVoxels = Array.Empty<byte>();
-        public const byte NoRoom = 255;
+        public ushort[] RoomVoxels = Array.Empty<ushort>();
+        public const ushort NoRoom = ushort.MaxValue;
         public string[] SwitchNames = Array.Empty<string>();
         public Layer[] Layers = Array.Empty<Layer>();
+        public Part[] Parts = Array.Empty<Part>();
 
         public int RoomCount => RoomNames.Length;
+        public int BlocksWide => (Width + BlockSide - 1) / BlockSide;
+        public int BlocksHigh => (Height + BlockSide - 1) / BlockSide;
 
         /// <summary>The room holding a point, or -1 where the grid knows none (in a wall, in a doorway, outside it).</summary>
         public int RoomAt(Vector3 point) {
@@ -68,7 +83,7 @@ namespace Acurati.BakedGi {
             if (x < 0 || y < 0 || z < 0 || x >= RoomDims.x || y >= RoomDims.y || z >= RoomDims.z) {
                 return -1;
             }
-            byte room = RoomVoxels[x + RoomDims.x * (y + RoomDims.y * z)];
+            ushort room = RoomVoxels[x + RoomDims.x * (y + RoomDims.y * z)];
             return room == NoRoom ? -1 : room;
         }
 
@@ -79,14 +94,6 @@ namespace Acurati.BakedGi {
                 hash = (hash ^ b) * 1099511628211ul;
             }
             return hash;
-        }
-
-        public static int BitCount(uint mask) {
-            int count = 0;
-            for (; mask != 0u; mask &= mask - 1u) {
-                count++;
-            }
-            return count;
         }
 
         public byte[] ToBytes() {
@@ -100,25 +107,20 @@ namespace Acurati.BakedGi {
                 writer.Write(ReceiverUv.Length);
                 foreach (Vector2[] uvs in ReceiverUv) {
                     writer.Write(uvs.Length);
-                    foreach (Vector2 uv in uvs) {
-                        writer.Write(uv.x);
-                        writer.Write(uv.y);
-                    }
+                    WriteArray(writer, uvs);
                 }
                 writer.Write(AoPixels.Length);
-                foreach (uint pixel in AoPixels) {
-                    writer.Write(pixel);
-                }
+                WriteArray(writer, AoPixels);
                 writer.Write(AoBlocks);
                 writer.Write(RoomNames.Length);
                 foreach (string name in RoomNames) {
                     writer.Write(name);
                 }
-                writer.Write(RoomOrigin.x); writer.Write(RoomOrigin.y); writer.Write(RoomOrigin.z);
+                Write(writer, RoomOrigin);
                 writer.Write(RoomDims.x); writer.Write(RoomDims.y); writer.Write(RoomDims.z);
                 writer.Write(RoomSpacing);
                 writer.Write(RoomVoxels.Length);
-                writer.Write(RoomVoxels);
+                WriteArray(writer, RoomVoxels);
                 writer.Write(SwitchNames.Length);
                 foreach (string name in SwitchNames) {
                     writer.Write(name);
@@ -133,14 +135,18 @@ namespace Acurati.BakedGi {
                     writer.Write(layer.Placement.Range);
                     writer.Write(layer.Placement.SpotAngle);
                     writer.Write(layer.Placement.InnerSpotAngle);
-                    writer.Write(layer.SwitchMask);
-                    for (int v = 0; v < layer.VariantCount; v++) {
-                        foreach (uint word in layer.Images[v]) {
-                            writer.Write(word);
-                        }
-                        foreach (Vector4 value in layer.RoomSH[v]) {
-                            writer.Write(value.x); writer.Write(value.y); writer.Write(value.z); writer.Write(value.w);
-                        }
+                }
+                writer.Write(Parts.Length);
+                foreach (Part part in Parts) {
+                    writer.Write(part.Layer);
+                    writer.Write(part.Room);
+                    writer.Write(part.Switches.Length);
+                    WriteArray(writer, part.Switches);
+                    writer.Write(part.Blocks.Length);
+                    WriteArray(writer, part.Blocks);
+                    for (int v = 0; v < part.VariantCount; v++) {
+                        WriteArray(writer, part.Pixels[v]);
+                        WriteArray(writer, part.SH[v]);
                     }
                 }
             }
@@ -161,31 +167,23 @@ namespace Acurati.BakedGi {
                 var bake = new BakedGiBake { BuildHash = reader.ReadUInt64(), Width = reader.ReadInt32(), Height = reader.ReadInt32() };
                 bake.ReceiverUv = new Vector2[reader.ReadInt32()][];
                 for (int r = 0; r < bake.ReceiverUv.Length; r++) {
-                    var uvs = new Vector2[reader.ReadInt32()];
-                    for (int i = 0; i < uvs.Length; i++) {
-                        uvs[i] = new Vector2(reader.ReadSingle(), reader.ReadSingle());
-                    }
-                    bake.ReceiverUv[r] = uvs;
+                    bake.ReceiverUv[r] = ReadArray<Vector2>(reader, reader.ReadInt32());
                 }
-                bake.AoPixels = new uint[reader.ReadInt32()];
-                for (int i = 0; i < bake.AoPixels.Length; i++) {
-                    bake.AoPixels[i] = reader.ReadUInt32();
-                }
+                bake.AoPixels = ReadArray<uint>(reader, reader.ReadInt32());
                 bake.AoBlocks = reader.ReadBytes(bake.AoPixels.Length * AoSide * AoSide);
                 bake.RoomNames = new string[reader.ReadInt32()];
                 for (int i = 0; i < bake.RoomNames.Length; i++) {
                     bake.RoomNames[i] = reader.ReadString();
                 }
-                bake.RoomOrigin = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+                bake.RoomOrigin = ReadVector3(reader);
                 bake.RoomDims = new Vector3Int(reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32());
                 bake.RoomSpacing = reader.ReadSingle();
-                bake.RoomVoxels = reader.ReadBytes(reader.ReadInt32());
+                bake.RoomVoxels = ReadArray<ushort>(reader, reader.ReadInt32());
                 bake.SwitchNames = new string[reader.ReadInt32()];
                 for (int i = 0; i < bake.SwitchNames.Length; i++) {
                     bake.SwitchNames[i] = reader.ReadString();
                 }
                 bake.Layers = new Layer[reader.ReadInt32()];
-                int pixels = bake.Width * bake.Height;
                 for (int l = 0; l < bake.Layers.Length; l++) {
                     var layer = new Layer { Source = (Source)reader.ReadInt32(), Index = reader.ReadInt32() };
                     layer.Placement = new BakedGiPlacement {
@@ -196,27 +194,41 @@ namespace Acurati.BakedGi {
                         SpotAngle = reader.ReadSingle(),
                         InnerSpotAngle = reader.ReadSingle(),
                     };
-                    layer.SwitchMask = reader.ReadUInt32();
-                    layer.Images = new uint[layer.VariantCount][];
-                    layer.RoomSH = new Vector4[layer.VariantCount][];
-                    for (int v = 0; v < layer.VariantCount; v++) {
-                        var image = new uint[pixels];
-                        for (int i = 0; i < pixels; i++) {
-                            image[i] = reader.ReadUInt32();
-                        }
-                        layer.Images[v] = image;
-                        var sh = new Vector4[bake.RoomCount * 3];
-                        for (int i = 0; i < sh.Length; i++) {
-                            sh[i] = new Vector4(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-                        }
-                        layer.RoomSH[v] = sh;
-                    }
                     bake.Layers[l] = layer;
+                }
+                bake.Parts = new Part[reader.ReadInt32()];
+                for (int p = 0; p < bake.Parts.Length; p++) {
+                    var part = new Part { Layer = reader.ReadInt32(), Room = reader.ReadInt32() };
+                    part.Switches = ReadArray<int>(reader, reader.ReadInt32());
+                    part.Blocks = ReadArray<int>(reader, reader.ReadInt32());
+                    part.Pixels = new uint[part.VariantCount][];
+                    part.SH = new Vector4[part.VariantCount][];
+                    for (int v = 0; v < part.VariantCount; v++) {
+                        part.Pixels[v] = ReadArray<uint>(reader, part.Blocks.Length * BlockPixels);
+                        part.SH[v] = ReadArray<Vector4>(reader, 3);
+                    }
+                    bake.Parts[p] = part;
                 }
                 return bake;
             } catch (EndOfStreamException) {
                 throw new InvalidDataException("The baked GI ends early: bake it again.");
             }
+        }
+
+        static void WriteArray<T>(BinaryWriter writer, T[] values) where T : unmanaged =>
+            writer.Write(MemoryMarshal.AsBytes(new ReadOnlySpan<T>(values)));
+
+        static T[] ReadArray<T>(BinaryReader reader, int count) where T : unmanaged {
+            var values = new T[count];
+            Span<byte> bytes = MemoryMarshal.AsBytes(new Span<T>(values));
+            for (int read = 0; read < bytes.Length;) {
+                int got = reader.Read(bytes.Slice(read));
+                if (got == 0) {
+                    throw new EndOfStreamException();
+                }
+                read += got;
+            }
+            return values;
         }
 
         static void Write(BinaryWriter writer, Vector3 value) {

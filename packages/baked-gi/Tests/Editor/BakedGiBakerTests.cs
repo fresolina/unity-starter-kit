@@ -12,19 +12,18 @@ namespace Acurati.BakedGi.Tests.Editor {
             return image;
         }
 
+        static Vector4[] Probe(float value) => new[] { new Vector4(0f, 0f, 0f, value) };
+
         [Test]
-        public void ALayerThatNoSwitchChangesDependsOnNone() {
-            uint mask = BakedGiBaker.DependsOn(new[] { Image(1f), Image(1f), Image(1f), Image(1f) }, 2, out float worst);
-            Assert.AreEqual(0u, mask);
-            Assert.AreEqual(0f, worst, 1e-4f);
+        public void ARoomWhoseLightADoorLeavesAloneDoesNotFollowIt() {
+            Assert.IsFalse(BakedGiBaker.Differs(Image(1f), Image(1f), Probe(1f), Probe(1f)));
+            Assert.IsFalse(BakedGiBaker.Differs(Image(0f), Image(0f), Probe(0f), Probe(0f)));
         }
 
         [Test]
-        public void ALayerFollowsTheSwitchThatChangesIt() {
-            // Variant bit 0 is switch 0 open, bit 1 switch 1: only switch 1 changes the light.
-            uint mask = BakedGiBaker.DependsOn(new[] { Image(1f), Image(1f), Image(0.2f), Image(0.2f) }, 2, out float worst);
-            Assert.AreEqual(2u, mask);
-            Assert.Greater(worst, 0.5f);
+        public void ARoomFollowsADoorThatChangesItsSurfacesOrItsProbe() {
+            Assert.IsTrue(BakedGiBaker.Differs(Image(1f), Image(0.2f), Probe(1f), Probe(1f)));
+            Assert.IsTrue(BakedGiBaker.Differs(Image(1f), Image(1f), Probe(1f), Probe(0.2f)));
         }
 
         [Test]

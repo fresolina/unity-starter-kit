@@ -56,7 +56,7 @@ namespace Acurati.BakedGi.Editor {
         static void Switches(BakedGiVolume volume) {
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Switches", EditorStyles.boldLabel);
-            if (GUILayout.Button(new GUIContent("Find Switches", "List the Baked GI Switch components in the scene, up to " + BakedGiBake.MaxSwitches + ". Each is baked closed and open."))) {
+            if (GUILayout.Button(new GUIContent("Find Switches", "List the Baked GI Switch components in the scene. The light a door changes is baked with it closed and open."))) {
                 Undo.RecordObject(volume, "Find Switches");
                 volume.SetSwitches(UnityEngine.Object.FindObjectsByType<BakedGiSwitch>(FindObjectsInactive.Include).OrderBy(x => x.name).ToArray());
                 EditorUtility.SetDirty(volume);
@@ -223,7 +223,7 @@ namespace Acurati.BakedGi.Editor {
                     EditorGUILayout.LabelField(label, value);
                 }
                 if (volume.IsLoaded) {
-                    EditorGUILayout.LabelField("Baked", $"{volume.LayerCount} layers, {volume.ImageCount} images, {volume.RoomCount} rooms");
+                    EditorGUILayout.LabelField("Baked", $"{volume.LayerCount} sources, {volume.RoomCount} rooms, {volume.PartCount} lit pairs, {volume.StoredBlockCount:N0} blocks");
                 }
             }
         }

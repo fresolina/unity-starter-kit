@@ -10,7 +10,7 @@
 //     additional vertex stream, already placed in the light texture's atlas (Docs/baked-gi/design.md, Atlas);
 //   - InitializeBakedGI, in the fragment shader, samples the light texture there: the indirect light the surface receives.
 // A probe reader (user value 2 + the index of its room: a renderer with this shader that is not a texel receiver, a small or
-// moving object) takes its light from its room's probe, as SH L1 at the pixel's normal, from _BakedGiRoomSH. Any other
+// moving object) takes its light from its room's probe, as SH L1 at the pixel's normal, from _BakedGiRoomProbes. Any other
 // renderer (user value 0, the default) keeps URP's ambient probe: its UV1, if it has one, means nothing in the atlas.
 //
 // And it scales Lit's environment reflection by the baked light (Docs/baked-gi/design.md, Reflections): URP reflects the
@@ -92,8 +92,8 @@ half _BakedGiAoDirect;
 uint _BakedGiReflectionsFollowLight;
 // The rooms' probes, three float4 each: per colour, SH L1 (xyz) and L0 (w), convolved: the light a surface facing n
 // receives is w + xyz . n, in the units URP multiplies by albedo. The last room is the exterior.
-#define BAKED_GI_MAX_ROOMS 33
-float4 _BakedGiRoomSH[BAKED_GI_MAX_ROOMS * 3];
+// A texture, three texels a room, so that a volume has as many rooms as its building.
+TEXTURE2D_FLOAT(_BakedGiRoomProbes);
 uint _BakedGiRoomCount;
 
 // Per colour, the baked light at this pixel against the reflection probes' own light from the same direction: set by
@@ -132,8 +132,9 @@ half3 BakedGiProbeLight(half3 direction, float3 positionWS, float2 normalizedScr
 // A room's probe at a direction.
 half3 BakedGiRoomLight(uint room, half3 direction) {
     float4 basis = float4(direction, 1.0);
-    return max(0.0, half3(dot(_BakedGiRoomSH[room * 3u], basis), dot(_BakedGiRoomSH[room * 3u + 1u], basis),
-        dot(_BakedGiRoomSH[room * 3u + 2u], basis)));
+    return max(0.0, half3(dot(LOAD_TEXTURE2D_LOD(_BakedGiRoomProbes, uint2(0u, room), 0), basis),
+        dot(LOAD_TEXTURE2D_LOD(_BakedGiRoomProbes, uint2(1u, room), 0), basis),
+        dot(LOAD_TEXTURE2D_LOD(_BakedGiRoomProbes, uint2(2u, room), 0), basis)));
 }
 
 // The indirect light at a pixel: the light texture at its UV, a probe reader's room's probe, or URP's ambient probe. Also

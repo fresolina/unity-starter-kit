@@ -33,10 +33,8 @@ namespace Acurati.BakedGi {
         /// BakedGiLit.hlsl): "BakedGi" = "Lit". Without it, moving objects with that shader are given no light.
         /// </summary>
         public const string LightTag = "BakedGi";
-        /// <summary>The most doorways (switches) a volume can have.</summary>
-        public const int MaxDoorways = BakedGiBake.MaxSwitches;
-        /// <summary>The most baked layers a volume composes at once; a bake with more terms shows the largest.</summary>
-        const int MaxTerms = 128;
+        // The compose dispatches' groups in a row, as in BakedGiCompose.compute: a dispatch has at most 65,535 in one.
+        const int GroupsPerRow = 1024;
         const string ComputePath = "BakedGi/BakedGiCompose";
         // How often the scene is searched for moving objects that read the light, in frames.
         const int ReaderSearchInterval = 30;
@@ -55,8 +53,8 @@ namespace Acurati.BakedGi {
             "is. Short, it stays a line at the seam; long, it spreads into a broad band. Build again after changing it.")]
         [SerializeField, Range(0.02f, 1f)] float _occlusionRadius = 0.12f;
 
-        [Tooltip("The doors whose state changes the light, up to four (Docs/baked-gi/design.md, Switches): every layer " +
-            "they change is baked in each of their states. Build Geometry and Bake after changing them.")]
+        [Tooltip("The doors whose state changes the light (Docs/baked-gi/design.md, Switches): what each lamp, the sky and " +
+            "the glowing surfaces give a room is baked in each state of the doors that change it. Build Geometry and Bake after changing them.")]
         [SerializeField] BakedGiSwitch[] _switches = Array.Empty<BakedGiSwitch>();
 
 #if UNITY_EDITOR
@@ -106,21 +104,25 @@ namespace Acurati.BakedGi {
         BakedGiBake _data;
         ComputeShader _compute;
         int _kernel;
-        GraphicsBuffer _images;
-        int _imageCount;
+        // The stored blocks, and per block of the light texture the terms that sum to it (BakedGiCompose.compute).
+        GraphicsBuffer _pixels, _blockRanges, _blockTerms, _weightBuffer, _dirtyBuffer;
         RenderTexture _light;
         Texture2D _ao;
+        Texture2D _roomProbes;
         Mesh[] _streams = Array.Empty<Mesh>();
-        int[] _firstImage = Array.Empty<int>();
         string _status = "";
 
-        readonly Vector4[] _terms = new Vector4[MaxTerms];
-        readonly Vector4[] _applied = new Vector4[MaxTerms];
-        int _termCount, _appliedCount = -1;
-        readonly Vector4[] _roomSH = new Vector4[BakedGiBake.MaxRooms * 3];
+        // Per part, the first of its variants' weights; the weights now, a float4 each; per block, whether it is to be composed.
+        int[] _firstWeight = Array.Empty<int>();
+        Vector4[] _weights = Array.Empty<Vector4>();
+        Vector4[] _roomSH = Array.Empty<Vector4>();
+        bool[] _blockDirty = Array.Empty<bool>();
+        int[] _dirty = Array.Empty<int>();
+        // What the last compose was made from: per layer its multiplier, per switch how open it was.
+        Vector3[] _multipliers = Array.Empty<Vector3>();
+        float[] _open = Array.Empty<float>();
+        bool _composed;
         readonly Vector3[] _sky = new Vector3[4];
-        bool _warnedTerms;
-
         readonly List<MeshRenderer> _readers = new List<MeshRenderer>();
         readonly Dictionary<MeshRenderer, int> _readerRooms = new Dictionary<MeshRenderer, int>();
         int _sinceReaderSearch = ReaderSearchInterval;
@@ -144,9 +146,12 @@ namespace Acurati.BakedGi {
         public bool IsLoaded => _data != null && _light != null;
         /// <summary>The composed light texture, null while nothing is loaded.</summary>
         public RenderTexture LightTexture => _light;
-        /// <summary>The layers composed from, and the variants of them, as the bake holds them.</summary>
+        /// <summary>The sources of light in the bake: the glowing surfaces, the sky's four patterns and the baked lights.</summary>
         public int LayerCount => _data?.Layers.Length ?? 0;
-        public int ImageCount => _images != null ? _imageCount : 0;
+        /// <summary>The pairs of a source and a room it lights that the bake stores.</summary>
+        public int PartCount => _data?.Parts.Length ?? 0;
+        /// <summary>The 8 x 8 blocks of light the bake stores, over all parts and their variants.</summary>
+        public int StoredBlockCount { get; private set; }
         /// <summary>The rooms the bake found, the exterior last.</summary>
         public int RoomCount => _data?.RoomCount ?? 0;
 
@@ -196,6 +201,15 @@ namespace Acurati.BakedGi {
         internal (Vector3 bottom, Vector3 up, Vector3 right, Vector2 size) RoomOpening(int index) => _switches[index].Opening();
 
 #if UNITY_EDITOR
+        /// <summary>Shows a bake that is in no asset, on these renderers and lights: for tests.</summary>
+        internal void ShowUnsaved(BakedGiBake bake, MeshRenderer[] receivers, Light[] lights) {
+            Unload();
+            _receivers = receivers;
+            _bakedLights = lights;
+            _compute = Resources.Load<ComputeShader>(ComputePath);
+            Show(bake);
+        }
+
         /// <summary>Replaces the built data and the renderers that read it. Called by the build; what was baked is out of date then.</summary>
         internal void SetBuilt(TextAsset data, MeshRenderer[] receivers) {
             Unload();
@@ -260,13 +274,20 @@ namespace Acurati.BakedGi {
                 Debug.LogError("Baked GI could not load its compute shader from Resources/BakedGi.", this);
                 return;
             }
+            BakedGiBake bake;
             try {
-                _data = BakedGiBake.FromBytes(_bake.bytes);
+                bake = BakedGiBake.FromBytes(_bake.bytes);
             } catch (InvalidDataException e) {
                 _status = e.Message;
                 Debug.LogError($"{name}: {e.Message}", this);
                 return;
             }
+            Show(bake);
+        }
+
+        // Makes what a bake needs on the GPU, composes it and gives it to the shaders.
+        void Show(BakedGiBake bake) {
+            _data = bake;
             if (_data.ReceiverUv.Length != _receivers.Length) {
                 _status = $"The bake has {_data.ReceiverUv.Length} receivers and the volume lists {_receivers.Length}: build and bake again.";
                 Debug.LogError($"{name}: {_status}", this);
@@ -274,30 +295,76 @@ namespace Acurati.BakedGi {
                 return;
             }
             _kernel = _compute.FindKernel("Compose");
+            CreateBuffers();
             CreateTextures();
             AttachStreams();
-            _appliedCount = -1;
-            _status = $"{_data.Layers.Length} layers in {_imageCount} images of {_data.Width} x {_data.Height}, {_data.RoomCount} rooms.";
+            _composed = false;
+            _status = $"{_data.Layers.Length} sources and {_data.RoomCount} rooms, {_data.Parts.Length} lit pairs of them in {StoredBlockCount:N0} blocks " +
+                $"of a {_data.Width} x {_data.Height} light texture.";
             Compose();
             BindGlobals();
         }
 
-        void CreateTextures() {
-            int count = 0;
-            _firstImage = new int[_data.Layers.Length];
-            for (int l = 0; l < _data.Layers.Length; l++) {
-                _firstImage[l] = count;
-                count += _data.Layers[l].VariantCount;
-            }
-            // A buffer, not a texture array: R11G11B10 is not a format every device samples, and the compose pass only loads.
-            _imageCount = Mathf.Max(1, count);
-            int pixels = _data.Width * _data.Height;
-            _images = new GraphicsBuffer(GraphicsBuffer.Target.Structured, _imageCount * pixels, 4) { name = "Baked GI layers" };
-            for (int l = 0; l < _data.Layers.Length; l++) {
-                for (int v = 0; v < _data.Layers[l].VariantCount; v++) {
-                    _images.SetData(_data.Layers[l].Images[v], 0, (_firstImage[l] + v) * pixels, pixels);
+        // The stored blocks in one buffer, and per block of the light texture its terms: which stored block, and which weight.
+        void CreateBuffers() {
+            BakedGiBake.Part[] parts = _data.Parts;
+            int blockCount = _data.BlocksWide * _data.BlocksHigh;
+            int weights = 0, stored = 0;
+            _firstWeight = new int[parts.Length];
+            var counts = new int[blockCount];
+            for (int p = 0; p < parts.Length; p++) {
+                _firstWeight[p] = weights;
+                weights += parts[p].VariantCount;
+                stored += parts[p].Blocks.Length * parts[p].VariantCount;
+                foreach (int block in parts[p].Blocks) {
+                    counts[block] += parts[p].VariantCount;
                 }
             }
+            StoredBlockCount = stored;
+            var ranges = new Vector2Int[blockCount];
+            var next = new int[blockCount];
+            int terms = 0;
+            for (int block = 0; block < blockCount; block++) {
+                ranges[block] = new Vector2Int(terms, counts[block]);
+                next[block] = terms;
+                terms += counts[block];
+            }
+
+            // A buffer, not a texture array: R11G11B10 is not a format every device samples, and the compose pass only loads.
+            _pixels = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Mathf.Max(1, stored) * BakedGiBake.BlockPixels, 4) { name = "Baked GI blocks" };
+            var blockTerms = new Vector2Int[Mathf.Max(1, terms)];
+            int first = 0;
+            for (int p = 0; p < parts.Length; p++) {
+                BakedGiBake.Part part = parts[p];
+                for (int v = 0; v < part.VariantCount; v++) {
+                    if (part.Blocks.Length > 0) {
+                        _pixels.SetData(part.Pixels[v], 0, first, part.Pixels[v].Length);
+                    }
+                    foreach (int block in part.Blocks) {
+                        blockTerms[next[block]++] = new Vector2Int(first, _firstWeight[p] + v);
+                        first += BakedGiBake.BlockPixels;
+                    }
+                }
+            }
+            _blockRanges = new GraphicsBuffer(GraphicsBuffer.Target.Structured, blockCount, 8);
+            _blockRanges.SetData(ranges);
+            _blockTerms = new GraphicsBuffer(GraphicsBuffer.Target.Structured, blockTerms.Length, 8);
+            _blockTerms.SetData(blockTerms);
+            _weights = new Vector4[Mathf.Max(1, weights)];
+            _weightBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, _weights.Length, 16);
+            _dirtyBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, blockCount, 4);
+            _blockDirty = new bool[blockCount];
+            _dirty = new int[blockCount];
+            _multipliers = new Vector3[_data.Layers.Length];
+            _open = new float[_data.SwitchNames.Length];
+            _roomSH = new Vector4[Mathf.Max(1, _data.RoomCount) * 3];
+        }
+
+        void CreateTextures() {
+            // The rooms' probes: three texels a room, one per colour.
+            _roomProbes = new Texture2D(3, Mathf.Max(1, _data.RoomCount), GraphicsFormat.R32G32B32A32_SFloat, TextureCreationFlags.None) {
+                name = "Baked GI room probes", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp,
+            };
 
             GraphicsFormat format = SystemInfo.IsFormatSupported(GraphicsFormat.B10G11R11_UFloatPack32, GraphicsFormatUsage.LoadStore)
                 ? GraphicsFormat.B10G11R11_UFloatPack32 : GraphicsFormat.R16G16B16A16_SFloat;
@@ -379,13 +446,20 @@ namespace Acurati.BakedGi {
                 _light.Release();
             }
             DestroyUnityObject(_light);
-            _images?.Release();
-                        DestroyUnityObject(_ao);
+            _pixels?.Release();
+            _blockRanges?.Release();
+            _blockTerms?.Release();
+            _weightBuffer?.Release();
+            _dirtyBuffer?.Release();
+            DestroyUnityObject(_ao);
+            DestroyUnityObject(_roomProbes);
+            _pixels = _blockRanges = _blockTerms = _weightBuffer = _dirtyBuffer = null;
             _light = null;
-            _images = null;
             _ao = null;
+            _roomProbes = null;
             _data = null;
-            _appliedCount = -1;
+            StoredBlockCount = 0;
+            _composed = false;
             BindGlobals();
         }
 
@@ -400,86 +474,117 @@ namespace Acurati.BakedGi {
             }
         }
 
-        // The sum of the layers: what each source's multiplier is now, times the weight of each of its variants by the
-        // switches it depends on. Composed only when a term differs from the last compose.
-        void Compose() {
-            BuildTerms();
-            bool same = _termCount == _appliedCount;
-            for (int i = 0; same && i < _termCount; i++) {
-                same = _terms[i] == _applied[i];
-            }
-            if (same) {
+        // Each part's weights are its source's multiplier now, times the weight of each of its variants by the switches that
+        // change it. Only when a multiplier or a switch changed, and then only the blocks of the parts whose weights did.
+        internal void Compose() {
+            if (!ReadSources() && _composed) {
                 return;
             }
-            Array.Copy(_terms, _applied, MaxTerms);
-            _appliedCount = _termCount;
-            _compute.SetBuffer(_kernel, "_Images", _images);
-            _compute.SetTexture(_kernel, "_Result", _light);
-            _compute.SetVectorArray("_Terms", _terms);
-            _compute.SetInt("_TermCount", _termCount);
-            _compute.SetInts("_Size", _data.Width, _data.Height);
-            _compute.Dispatch(_kernel, (_data.Width + 7) / 8, (_data.Height + 7) / 8, 1);
-            if (Active == this) {
-                Shader.SetGlobalVectorArray(Ids.RoomSH, _roomSH);
+            bool probes = !_composed;
+            int dirty = 0;
+            if (!_composed) {
+                // The whole texture, the blocks no part lights too: they are black.
+                for (int block = 0; block < _blockDirty.Length; block++) {
+                    _blockDirty[block] = true;
+                    _dirty[dirty++] = block;
+                }
+            }
+            for (int p = 0; p < _data.Parts.Length; p++) {
+                BakedGiBake.Part part = _data.Parts[p];
+                Vector3 m = _multipliers[part.Layer];
+                bool changed = false;
+                for (int v = 0; v < part.VariantCount; v++) {
+                    float weight = VariantWeight(part.Switches, v);
+                    Vector4 value = weight <= 1e-3f ? Vector4.zero : new Vector4(m.x * weight, m.y * weight, m.z * weight, 0f);
+                    ref Vector4 current = ref _weights[_firstWeight[p] + v];
+                    if (!current.Equals(value)) {
+                        current = value;
+                        changed = true;
+                    }
+                }
+                if (!changed) {
+                    continue;
+                }
+                probes = true;
+                foreach (int block in part.Blocks) {
+                    if (!_blockDirty[block]) {
+                        _blockDirty[block] = true;
+                        _dirty[dirty++] = block;
+                    }
+                }
+            }
+            _composed = true;
+            if (dirty > 0) {
+                _weightBuffer.SetData(_weights);
+                _dirtyBuffer.SetData(_dirty, 0, 0, dirty);
+                _compute.SetBuffer(_kernel, "_Pixels", _pixels);
+                _compute.SetBuffer(_kernel, "_Blocks", _blockRanges);
+                _compute.SetBuffer(_kernel, "_Terms", _blockTerms);
+                _compute.SetBuffer(_kernel, "_Weights", _weightBuffer);
+                _compute.SetBuffer(_kernel, "_Dirty", _dirtyBuffer);
+                _compute.SetTexture(_kernel, "_Result", _light);
+                _compute.SetInt("_DirtyCount", dirty);
+                _compute.SetInt("_BlocksWide", _data.BlocksWide);
+                _compute.SetInts("_Size", _data.Width, _data.Height);
+                _compute.Dispatch(_kernel, Mathf.Min(dirty, GroupsPerRow), (dirty + GroupsPerRow - 1) / GroupsPerRow, 1);
+                Array.Clear(_blockDirty, 0, _blockDirty.Length);
+            }
+            if (probes) {
+                ComposeProbes();
             }
         }
 
-        void BuildTerms() {
-            Array.Clear(_terms, 0, MaxTerms);
-            Array.Clear(_roomSH, 0, _roomSH.Length);
-            _termCount = 0;
+        // Reads what the sources and the switches are now; whether any differs from what was last composed.
+        bool ReadSources() {
+            bool changed = false;
             SkyMultipliers(new SHCoefficients(RenderSettings.ambientProbe), _sky);
             for (int l = 0; l < _data.Layers.Length; l++) {
                 BakedGiBake.Layer layer = _data.Layers[l];
-                Vector3 m;
-                switch (layer.Source) {
-                    case BakedGiBake.Source.Emission:
-                        m = Vector3.one * _emissionScale;
-                        break;
-                    case BakedGiBake.Source.Sky:
-                        m = layer.Index >= 0 && layer.Index < 4 ? _sky[layer.Index] : Vector3.zero;
-                        break;
-                    default:
-                        m = layer.Index >= 0 && layer.Index < _bakedLights.Length ? BakedGiPlacement.Multiplier(_bakedLights[layer.Index]) : Vector3.zero;
-                        break;
+                Vector3 m = layer.Source switch {
+                    BakedGiBake.Source.Emission => Vector3.one * _emissionScale,
+                    BakedGiBake.Source.Sky => layer.Index >= 0 && layer.Index < 4 ? _sky[layer.Index] : Vector3.zero,
+                    _ => layer.Index >= 0 && layer.Index < _bakedLights.Length ? BakedGiPlacement.Multiplier(_bakedLights[layer.Index]) : Vector3.zero,
+                };
+                if (!m.Equals(_multipliers[l])) {
+                    _multipliers[l] = m;
+                    changed = true;
                 }
-                if (m == Vector3.zero) {
-                    continue;
+            }
+            for (int s = 0; s < _open.Length; s++) {
+                float open = s < _switches.Length && _switches[s] != null ? _switches[s].Open : 1f;
+                if (open != _open[s]) {
+                    _open[s] = open;
+                    changed = true;
                 }
-                for (int v = 0; v < layer.VariantCount; v++) {
-                    float weight = VariantWeight(layer.SwitchMask, v);
-                    if (weight <= 1e-3f) {
+            }
+            return changed;
+        }
+
+        void ComposeProbes() {
+            Array.Clear(_roomSH, 0, _roomSH.Length);
+            for (int p = 0; p < _data.Parts.Length; p++) {
+                BakedGiBake.Part part = _data.Parts[p];
+                for (int v = 0; v < part.VariantCount; v++) {
+                    Vector4 weight = _weights[_firstWeight[p] + v];
+                    if (weight == Vector4.zero) {
                         continue;
                     }
-                    if (_termCount == MaxTerms) {
-                        if (!_warnedTerms) {
-                            _warnedTerms = true;
-                            Debug.LogWarning($"{name}: more than {MaxTerms} layers and variants are lit at once; the rest are left out.", this);
-                        }
-                        return;
-                    }
-                    _terms[_termCount++] = new Vector4(m.x * weight, m.y * weight, m.z * weight, _firstImage[l] + v);
-                    Vector4[] sh = layer.RoomSH[v];
-                    for (int i = 0; i < sh.Length; i++) {
-                        float channel = (i % 3) switch { 0 => m.x, 1 => m.y, _ => m.z };
-                        _roomSH[i] += sh[i] * (channel * weight);
+                    for (int c = 0; c < 3; c++) {
+                        _roomSH[part.Room * 3 + c] += part.SH[v][c] * weight[c];
                     }
                 }
             }
+            _roomProbes.SetPixelData(_roomSH, 0);
+            _roomProbes.Apply(false);
         }
 
-        // A variant's weight: the product over the layer's switches of how far the switch is open (the variant has it open)
+        // A variant's weight: the product over the part's switches of how far the switch is open (the variant has it open)
         // or closed.
-        float VariantWeight(uint mask, int variant) {
+        float VariantWeight(int[] switches, int variant) {
             float weight = 1f;
-            int bit = 0;
-            for (int s = 0; s < BakedGiBake.MaxSwitches; s++) {
-                if ((mask & (1u << s)) == 0u) {
-                    continue;
-                }
-                float open = s < _switches.Length && _switches[s] != null ? _switches[s].Open : 1f;
+            for (int bit = 0; bit < switches.Length; bit++) {
+                float open = switches[bit] < _open.Length ? _open[switches[bit]] : 1f;
                 weight *= ((variant >> bit) & 1) == 1 ? open : 1f - open;
-                bit++;
             }
             return weight;
         }
@@ -519,7 +624,7 @@ namespace Acurati.BakedGi {
             Shader.SetGlobalFloat(Ids.AoDirect, active._occlusionOnDirect);
             Shader.SetGlobalInteger(Ids.ReflectionsFollowLight, active._reflectionsFollowLight ? 1 : 0);
             Shader.SetGlobalInteger(Ids.RoomCount, active._data.RoomCount);
-            Shader.SetGlobalVectorArray(Ids.RoomSH, active._roomSH);
+            Shader.SetGlobalTexture(Ids.RoomProbes, active._roomProbes);
             Shader.EnableKeyword(Keyword);
         }
 
@@ -613,7 +718,7 @@ namespace Acurati.BakedGi {
             public static readonly int AoStrength = Shader.PropertyToID("_BakedGiAoStrength");
             public static readonly int AoDirect = Shader.PropertyToID("_BakedGiAoDirect");
             public static readonly int ReflectionsFollowLight = Shader.PropertyToID("_BakedGiReflectionsFollowLight");
-            public static readonly int RoomSH = Shader.PropertyToID("_BakedGiRoomSH");
+            public static readonly int RoomProbes = Shader.PropertyToID("_BakedGiRoomProbes");
             public static readonly int RoomCount = Shader.PropertyToID("_BakedGiRoomCount");
             public static readonly int ShadowCull = Shader.PropertyToID("_BakedGiShadowCull");
             public static readonly int ShadowSlope = Shader.PropertyToID("_BakedGiShadowSlope");
