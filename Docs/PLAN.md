@@ -13,6 +13,7 @@ The starter kit gives a new Unity game a playable first scene with one player pr
 - [Saved games](Plans/save-games.md) preserve player state and opted-in scene objects across restarts.
 - [Dialogue and localization](Plans/dialogue.md) support voiced lines, branching conversations and translations. The sample ships in English, Swedish and Simplified Chinese.
 - [Networking](Plans/networking.md) uses an authoritative server and shares the physics simulation with the predicting Unity client.
+- [Indoor lighting](Plans/indoor-lighting.md) (proposed, not started) is for a mainly indoor game where lamps and doors change the light: rooms that cannot leak by construction, baked light and shadows, and one real-time flashlight.
 - Each package works on its own. Integration between packages belongs in the demo. Rendering designs live with the [GI and rendering documentation](../README.md).
 
 ## Samples and demo
