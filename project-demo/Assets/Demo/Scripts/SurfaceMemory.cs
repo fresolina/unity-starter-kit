@@ -49,7 +49,7 @@ namespace Acurati.Demo {
             float deadline = Time.realtimeSinceStartup + 60f;
             while (brick == null) {
                 if (Time.realtimeSinceStartup > deadline) {
-                    Debug.LogError("[SurfaceMemory] No scene with a Red Brick surface: start with -demoScene Dynamic_textures.");
+                    Debug.LogError("[SurfaceMemory] No scene with a Red Brick surface: start with -demoScene Dynamic_textures_gallery.");
                     yield break;
                 }
                 yield return null;

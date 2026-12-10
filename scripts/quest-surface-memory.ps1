@@ -72,7 +72,7 @@ $recorder = Start-Process $adb -ArgumentList "-s $serial logcat" -RedirectStanda
 $rows = @()
 $end = 'timed out'
 try {
-    & $adb -s $serial shell "am start -n '$activity' -e unity '-demoScene Dynamic_textures -surfaceMemory $Most'" | Out-Null
+    & $adb -s $serial shell "am start -n '$activity' -e unity '-demoScene Dynamic_textures_gallery -surfaceMemory $Most'" | Out-Null
     $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
     $seen = @{}
     $started = $false

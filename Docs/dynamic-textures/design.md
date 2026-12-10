@@ -791,6 +791,12 @@ Uncompressed, before there was an ASTC encoder:
 - The headset still drew 72 to 73 frames a second (5.8 ms of GPU) at the end, with the walls small in view: this says
   nothing about the cost of drawing large ones.
 
+2026-12-10, the same bench rerun on a newer build (GPU level 3, 492 to 545 MHz, not interleaved with the 2026-12-03
+run), over URP Lit without textures (5.2 ms), at 1.2 m and 4 m: bricks per pixel 3.2 and 3.5 ms, baked 0.4 and 0.5;
+oak per pixel 5.3 and 5.5, baked 0.4 and 0.7; tiles per pixel 2.2 and 2.5, baked 0.5 and 0.5. The memory run to 60
+compressed sets matched too: 641 MB of textures, the app 1429 MB, 2303 MB available, 73 frames a second. (Its logged
+texture size and time per set are no longer meaningful: generating spread over frames shows a 1 x 1 placeholder first.)
+
 **Open:** whether Quest should bake by default.
 
 ## What it costs

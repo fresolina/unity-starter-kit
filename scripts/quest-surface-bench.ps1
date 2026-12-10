@@ -69,7 +69,7 @@ $log = Join-Path $results 'log.txt'
 $recorder = Start-Process $adb -ArgumentList "-s $serial logcat" -RedirectStandardOutput $log -WindowStyle Hidden -PassThru
 try {
     # The inner quotes are for the device's shell: the arguments reach Unity as one string extra, split at spaces.
-    & $adb -s $serial shell "am start -n '$activity' -e unity '-demoScene Surface_gallery -surfaceBench $Seconds'" | Out-Null
+    & $adb -s $serial shell "am start -n '$activity' -e unity '-demoScene Dynamic_textures_gallery -surfaceBench $Seconds'" | Out-Null
     Write-Host 'Started: keep the headset on, or awake, until it is done'
     $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
     $done = $false

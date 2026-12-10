@@ -330,6 +330,21 @@ the variation between rounds, so the Mobile default keeps 100% resolution.
 | 2026-12-06, paused updates and reflection cleanup after `2345f20` | With a settled sky and ambient and reflection updates disabled, median paused CPU update was 0.047 µs versus 32.907 µs for the former `Advance(0)` plus `Evaluate()` path, replayed in the same Editor session over eight alternating 4,000-call rounds. The updated 1920 × 1080 benchmark measured 0.139 ms Full and 0.076 ms Super Cheap for a partly cloudy day (best of nine rounds). Median CPU plus GPU to readback was 0.531 ms for a sun-view update, 0.923 ms for all tables, 0.310 ms for ambient probe rendering, 0.759 ms for the whole reflection cubemap and 0.329 ms for a reflection step. |
 | 2026-12-06, removed the optional sky texture cache after `1e8ea64` | At 1920 × 1080, Full partly cloudy was 0.148 ms and Super Cheap was 0.080 ms (best of nine rounds). The reflection cubemap took 0.766 ms whole and 0.356 ms per sliced step (median CPU plus GPU to readback). Post-removal measurements only. |
 
+## 2026-12-10
+
+14:08, `scripts/quest-sky-bench.ps1` on Quest 3, development build, Vulkan, Mobile at 72 Hz, GPU at 492 MHz
+throughout. The headset's own GPU time in ms, median of 18 samples, over a view that draws no sky (1.66 ms).
+
+| Over no sky, ms | Full | Cumulus only | Super Cheap |
+|---|---:|---:|---:|
+| Day, air only | 0.66 | | 0.64 |
+| Day, partly cloudy | 1.76 | 1.55 | 1.06 |
+| Day, overcast | 1.94 | 1.75 | 1.12 |
+| Sunset, partly cloudy | 1.78 | 1.56 | 1.07 |
+| Night, partly cloudy | 1.90 | 1.62 | 1.13 |
+
+A flat colour skybox cost 0.32 ms and the compared skybox 0.46 ms.
+
 ## Scene context
 
 In the Rooms Sky scene (the L-shaped house of the Traced GI Rooms sample, lit by this sky): the east window of Room 3
