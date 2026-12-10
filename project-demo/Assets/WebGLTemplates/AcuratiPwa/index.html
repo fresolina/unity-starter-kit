@@ -9,6 +9,8 @@
     <link rel="icon" href="TemplateData/icons/icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="TemplateData/style.css">
     <link rel="manifest" href="manifest.webmanifest">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
     <link rel="apple-touch-icon" href="TemplateData/icons/icon-maskable-512.png">
 #if SHOW_DIAGNOSTICS
     <link rel="stylesheet" href="<<<TemplateData/diagnostics.css>>>">
@@ -126,6 +128,22 @@
         meta.name = 'viewport';
         meta.content = 'width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes';
         document.getElementsByTagName('head')[0].appendChild(meta);
+
+        // A page may only go fullscreen from a touch, so the first one does it. Only the first: a player who leaves
+        // fullscreen stays out. The installed app is fullscreen and landscape by its manifest, and iPhones allow neither
+        // here.
+        const goFullscreen = async () => {
+          if (matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches) return;
+          const page = document.documentElement;
+          if (document.fullscreenElement || !page.requestFullscreen) return;
+          try {
+            await page.requestFullscreen({ navigationUI: "hide" });
+            await screen.orientation.lock("landscape");
+          } catch (error) {
+            console.warn(error); // The browser refused, so the page stays as it is.
+          }
+        };
+        addEventListener("touchend", goFullscreen, { once: true, capture: true });
       }
 
 #if SHOW_DIAGNOSTICS
