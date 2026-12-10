@@ -9,6 +9,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 // How Baked GI's costs grow with the number of rooms: a generated house of 4 x 4 m rooms on one floor, in one volume.
 // Every size has the same sun, lamps (one per room, of which a bake takes the first seven) and two doors that change the
@@ -59,6 +60,118 @@ public static class HouseCost {
         }
         EditorSceneManager.SaveOpenScenes();
         return "done";
+    }
+
+    // Colours a room could have. Unity's default is white, which gives back all the light that reaches it: far brighter
+    // than any real room.
+    static void Paint() {
+        Material Coloured(string name, Color colour) {
+            string path = $"{Folder}/{name}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null) {
+                material = new Material(Shader.Find("Baked GI/Lit"));
+                AssetDatabase.CreateAsset(material, path);
+            }
+            material.SetColor("_BaseColor", colour);
+            material.SetFloat("_Smoothness", 0.2f);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+        Material wall = Coloured("Surface", new Color(0.72f, 0.7f, 0.66f));
+        Material floor = Coloured("Floor", new Color(0.45f, 0.34f, 0.24f));
+        Material furniture = Coloured("Furniture", new Color(0.32f, 0.42f, 0.52f));
+        foreach (MeshRenderer renderer in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude)) {
+            renderer.sharedMaterial = renderer.name == "Floor" ? floor
+                : renderer.name == "Cabinet" || renderer.name.StartsWith("Table") ? furniture : wall;
+        }
+        AssetDatabase.SaveAssets();
+    }
+
+    /// <summary>Paints a house already generated, then builds and bakes it again; wait with <see cref="Baking"/>.</summary>
+    public static string Rebake(int rooms) {
+        string refused = Look(rooms);
+        if (refused.StartsWith("refused")) {
+            return refused;
+        }
+        Paint();
+        var volume = Object.FindAnyObjectByType<BakedGiVolume>();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        string built = BakedGiBuilder.Build(volume);
+        SessionState.SetFloat($"HouseCost.Build{rooms}", (float)watch.Elapsed.TotalSeconds);
+        EditorSceneManager.SaveOpenScenes();
+        BakedGiBaker.Start(volume);
+        return built;
+    }
+
+    /// <summary>Applies the picture's settings to a house already generated, without building or baking it again.</summary>
+    public static string Look(int rooms) {
+        var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+        if (scene.path != ScenePath(rooms)) {
+            if (scene.isDirty) {
+                return "refused: unsaved changes in " + scene.path;
+            }
+            scene = EditorSceneManager.OpenScene(ScenePath(rooms), OpenSceneMode.Single);
+        }
+        SetUpPicture();
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        return $"{rooms} rooms: set up";
+    }
+
+    // What the picture needs and the measurements do not. Shadows for the lights a bake holds (the first eight by name:
+    // the sun and seven lamps), which would otherwise shine through the walls; the other lamps off, as they would add
+    // direct light that has no bounce; tonemapping at a fixed exposure.
+    static void SetUpPicture() {
+        Light[] lights = Object.FindObjectsByType<Light>(FindObjectsInactive.Include).OrderBy(l => l.name, System.StringComparer.Ordinal).ToArray();
+        for (int i = 0; i < lights.Length; i++) {
+            lights[i].enabled = i < 8;
+            lights[i].shadows = i < 8 ? LightShadows.Soft : LightShadows.None;
+        }
+        string path = Folder + "/Picture.asset";
+        var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
+        if (profile == null) {
+            profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(profile, path);
+            var tonemapping = profile.Add<Tonemapping>(true);
+            tonemapping.mode.value = TonemappingMode.Neutral;
+            var colour = profile.Add<ColorAdjustments>();
+            colour.postExposure.Override(0f);
+            AssetDatabase.AddObjectToAsset(tonemapping, profile);
+            AssetDatabase.AddObjectToAsset(colour, profile);
+            AssetDatabase.SaveAssets();
+        }
+        var volume = Object.FindAnyObjectByType<Volume>();
+        if (volume == null) {
+            volume = new GameObject("Post processing").AddComponent<Volume>();
+        }
+        volume.isGlobal = true;
+        volume.sharedProfile = profile;
+        Object.FindAnyObjectByType<Camera>().GetUniversalAdditionalCameraData().renderPostProcessing = true;
+    }
+
+    /// <summary>Renders the open scene's camera to a PNG, from a position and a pitch and yaw in degrees.</summary>
+    public static string Shot(string path, float x, float y, float z, float pitch, float yaw) {
+        var camera = Object.FindAnyObjectByType<Camera>();
+        Vector3 position = camera.transform.position;
+        Quaternion rotation = camera.transform.rotation;
+        camera.transform.SetPositionAndRotation(new Vector3(x, y, z), Quaternion.Euler(pitch, yaw, 0f));
+        var target = new RenderTexture(1280, 720, 24, RenderTextureFormat.DefaultHDR);
+        var output = new RenderTexture(1280, 720, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        camera.targetTexture = target;
+        camera.Render();
+        camera.Render();
+        Graphics.Blit(target, output);
+        RenderTexture.active = output;
+        var image = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+        image.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+        File.WriteAllBytes(path, image.EncodeToPNG());
+        RenderTexture.active = null;
+        camera.targetTexture = null;
+        camera.transform.SetPositionAndRotation(position, rotation);
+        Object.DestroyImmediate(image);
+        Object.DestroyImmediate(target);
+        Object.DestroyImmediate(output);
+        return path;
     }
 
     // Columns and rows as near square as the count allows: 4 x 2, 4 x 4, 8 x 4, 8 x 8.
@@ -118,6 +231,8 @@ public static class HouseCost {
         NewLight("A Sun", LightType.Directional, Vector3.zero).transform.rotation = Quaternion.Euler(45f, 30f, 0f);
         var camera = new GameObject("Camera").AddComponent<Camera>();
         camera.transform.SetPositionAndRotation(new Vector3(0.6f, 1.6f, 0.6f), Quaternion.Euler(5f, 60f, 0f));
+        SetUpPicture();
+        Paint();
 
         var volume = new GameObject("Baked GI Volume").AddComponent<BakedGiVolume>();
         volume.transform.position = new Vector3(columns * Pitch / 2f, 1.4f, rows * Pitch / 2f);
