@@ -4112,13 +4112,7 @@ MonoBehaviour:
       data:
         _text:
           _id: 
-          _text: 'Desktop: WASD to walk, mouse to look, E to use, Esc for settings.
-
-            Touch: tap to walk or select, drag to look.
-
-            VR: point and pull the trigger, thumbstick to move.
-
-            Behind you: a locked cellar. Find the key, or something stronger.'
+          _text: 'Behind you: a locked cellar. Find the key, or something stronger.'
         _duration: 6
         _legacyText: 
 --- !u!1 &875069624
