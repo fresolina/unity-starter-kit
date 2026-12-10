@@ -3,8 +3,8 @@
 `com.acurati.baked-gi`
 
 Global illumination for static interiors, baked in the Editor and played back by the player without tracing a ray. The
-light is baked per light and per state of the doors, so lights switch on and off and doors open and close at runtime, and
-the light follows. It is [Traced Surface GI](../traced-surface-gi/README.md) cut down to what a bake needs: one detail
+light is baked per light, room and state of the doors, so lights switch on and off and doors open and close at runtime, and
+the light follows. Any number of lights, doors and rooms can be baked; each light is stored only for the rooms it reaches. It is [Traced Surface GI](../traced-surface-gi/README.md) cut down to what a bake needs: one detail
 level, one probe per room, nothing traced at runtime. See [its design document](../../Docs/baked-gi/design.md).
 
 ## Install
@@ -27,6 +27,9 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
 3. **Doors.** For a door that changes the light, add a **Baked GI Switch** where it stands (its opening, and a point inside
    the room behind it), press **Find Switches** on the volume, then Build Geometry and Bake again. Drive `Open` from 0
    (closed) to 1 (open) from your door's script: the light blends between the two baked states.
-4. **Lights.** A baked light's enabled state, colour and intensity are read every frame: change them freely.
+4. **Lights.** A baked light's enabled state, colour and intensity are read every frame: change them freely. Only the
+   bounced light is baked: the lamps' direct light and shadows are URP's, so a lamp without a shadow map shines through walls.
+5. **Cost.** The bake logs what the rooms' light takes. A room that several switched doors change is stored once per
+   combination of them, twice as often for each further door.
 
 The **Rooms** sample is a scene of seven rooms, two doors and three lamps.

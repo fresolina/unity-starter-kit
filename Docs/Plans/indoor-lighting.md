@@ -1,7 +1,7 @@
 # Indoor lighting
 
-Status: a direction from brainstorming on 2026-12-10. Nothing here is built or measured. Sizes are estimates from sample
-counts.
+Status: a direction from brainstorming on 2026-12-10. Step 1 of the [order](#order) is built, see
+[Baked GI's design](../baked-gi/design.md); the rest is not, and its sizes are estimates from sample counts.
 
 ## The game it is for
 
@@ -41,17 +41,14 @@ rather than with a test per case:
 ## One volume, rooms as the unit
 
 Keep one volume, so that light travels between rooms with nothing extra. Make the room the unit of storage.
-Today a volume takes at most 8 lights, 4 door switches and 32 rooms, and each layer variant is an image of the whole
-atlas.
 
 **No limit that does not buy realtime performance.** A count that only costs bake time or memory has no fixed maximum:
 the bake reports what it costs. Where a limit does buy frame time, it counts per room if it can, and going over it is a
 clear error, never quietly wrong light.
 
 - A light keeps data only for the rooms it reaches.
-- A room has variants only for the doors that change its light, judged against that room's light. Judged against the
-  whole volume's, as today, a door can stop counting as the building grows.
-- A change updates, and can rebake, only the rooms it touches.
+- A room has variants only for the doors that change its light, judged against that room's light.
+- A change updates only what it lights. Rebaking only the rooms an edit touches is not built.
 
 ## Authored rooms
 
