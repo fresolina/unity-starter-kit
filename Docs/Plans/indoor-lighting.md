@@ -30,7 +30,7 @@ which Unity's whole-scene lighting scenarios do not give us. Nothing is traced i
 A leak is a value computed at one point and used at another with a wall between them. Rule it out by construction
 rather than with a test per case:
 
-- Walls are closed solids, 20 cm or thicker, and no surface runs under one: each room has its own floor, walls and
+- Walls are closed solids, at least 10 cm thick, and no surface runs under one: each room has its own floor, walls and
   ceiling.
 - Light crosses between rooms only through portals (doors, windows, holes). A ray that misses in a room does not fall
   back to the whole scene or the sky.
