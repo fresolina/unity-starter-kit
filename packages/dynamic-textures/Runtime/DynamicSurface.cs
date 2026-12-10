@@ -58,7 +58,7 @@ namespace Acurati.DynamicTextures {
         [SerializeField] SurfaceDirection _direction;
         [SerializeField, Tooltip("The material to copy, which decides the shader. Empty: the package's URP Lit one.")]
         Material _template;
-        [SerializeField, Tooltip("Per pixel surfaces use their Baked GI shaders, which read the light of the com.acurati.baked-gi package: no textures are generated, and the cached textures are not swapped in. Without the package they are lit as URP's Lit.")]
+        [SerializeField, Tooltip("The surfaces read the light of the com.acurati.baked-gi package, per pixel and, when textures are baked or cached, with them. Without the package they are lit as URP's Lit. Not for a Template of your own, which decides its shader.")]
         bool _bakedGi;
         [SerializeField, HideInInspector] List<Change> _changes = new List<Change>();
         // The renderers whose meshes were fitted as the scene was built, or loaded for Play mode: they need materials only.
@@ -98,7 +98,9 @@ namespace Acurati.DynamicTextures {
             }
         }
 
-        /// <summary>Whether per pixel surfaces use the shaders that read Baked GI's light.</summary>
+        /// <summary>
+        /// Whether surfaces without a template of their own use materials that read Baked GI's light, per pixel or baked.
+        /// </summary>
         public bool BakedGi {
             get => _bakedGi;
             set {
@@ -408,8 +410,8 @@ namespace Acurati.DynamicTextures {
                 if (types[i] != null) {
                     given[i] = DynamicTextureCache.Acquire(types[i], _template, _bakedGi);
                     _held.Add(given[i]);
-                    if (_cached && !_bakedGi && DynamicTextureCache.IsPerPixel(types[i], _template)) {
-                        Material cached = DynamicTextureCache.AcquireBaked(types[i]);
+                    if (_cached && DynamicTextureCache.IsPerPixel(types[i], _template)) {
+                        Material cached = DynamicTextureCache.AcquireBaked(types[i], _bakedGi);
                         _held.Add(cached);
                         _waiting.Add(new Waiting { Change = _changes.Count, Slot = i, Cached = cached });
                     }
