@@ -2167,7 +2167,7 @@ namespace Acurati.BakedGi.Editor {
         }
 
         static void ResolveUnassignedRoomTexels(BakedGiData data, TriangleBvh bvh, BakedGiRoomFinder.Result rooms, int[] cellOfRoom) {
-            byte[] ids = data.RoomSurfaceIds;
+            ushort[] ids = data.RoomSurfaceIds;
             var known = new Dictionary<(int chart, int x, int y), int>();
             for (int texel = 0; texel < ids.Length; texel++) {
                 if (ids[texel] == 0) continue;
@@ -2181,11 +2181,11 @@ namespace Acurati.BakedGi.Editor {
                 int at = texel * BakedGiData.MaxSamplePoints;
                 Vector3 p = data.SamplePositions[at], n = data.SampleNormals[at];
                 float bestDistance = float.PositiveInfinity;
-                byte best = 0;
+                ushort best = 0;
                 for (int dy = -2; dy <= 2; dy++) {
                     for (int dx = -2; dx <= 2; dx++) {
                         if (!known.TryGetValue((chart, chartX + dx, chartY + dy), out int candidate)) continue;
-                        byte id = ids[candidate];
+                        ushort id = ids[candidate];
                         int other = candidate * BakedGiData.MaxSamplePoints;
                         Vector3 q = data.SamplePositions[other], m = data.SampleNormals[other];
                         float distance = (p - q).sqrMagnitude;
@@ -2214,7 +2214,7 @@ namespace Acurati.BakedGi.Editor {
                                 if (cell >= 0 && (DoorSide(data, cell, p) != cell || DoorSide(data, cell, site) != cell)) continue;
                                 if (!SeeEachOther(p, n, site, Vector3.zero, bvh)) continue;
                                 bestDistance = distance;
-                                best = cell >= 0 ? (byte)(cell + 1) : BakedGiData.RoomExterior;
+                                best = cell >= 0 ? (ushort)(cell + 1) : BakedGiData.RoomExterior;
                             }
                         }
                     }
@@ -2225,9 +2225,6 @@ namespace Acurati.BakedGi.Editor {
 
 
         static (Plane, Vector3)[] Doorways(BakedGiVolume volume) {
-            if (volume.RoomDoorwayCount > BakedGiVolume.MaxDoorways) {
-                throw new InvalidOperationException($"A Baked GI volume can have at most {BakedGiVolume.MaxDoorways} doorways.");
-            }
             var doorways = new (Plane, Vector3)[volume.RoomDoorwayCount];
             for (int i = 0; i < doorways.Length; i++) {
                 if (!volume.TryGetRoomDoorway(i, out Plane plane, out Vector3 inside)) {
@@ -2253,8 +2250,7 @@ namespace Acurati.BakedGi.Editor {
         // Cells (Docs/baked-gi/design.md, Cells): the rooms the room finder sees in the build's own triangles, each a cell with a
         // hierarchy of only the triangles bordering its space, appended after the whole scene's; and per texel, the cell
         // its sample points look into. A ray traces its texel's cell first and the whole scene when it misses there,
-        // having left the room through an opening. Only rooms are cells (not the exterior, nor cavities); none, or more than
-        // 32, make none.
+        // having left the room through an opening. Only rooms are cells (not the exterior, nor cavities).
         static void AddCells(BakedGiData data, Work work, List<Receiver> receivers, List<Chart> charts, TriangleBvh bvh) {
             Vector3[] vertices = work.Vertices.ToArray();
             int[] indices = work.Indices.ToArray();
@@ -2264,12 +2260,12 @@ namespace Acurati.BakedGi.Editor {
             for (int r = 0; r < rooms.Rooms.Count; r++) {
                 // Rooms only: the exterior is no cell (its triangles are most of a town's, so its hierarchy would be the
                 // scene's again for nothing; its texels trace the whole scene), nor is a cavity.
-                cellOfRoom[r] = rooms.Rooms[r].Hidden || rooms.Rooms[r].Exterior || r >= 32 ? -1 : cells.Count;
+                cellOfRoom[r] = rooms.Rooms[r].Hidden || rooms.Rooms[r].Exterior ? -1 : cells.Count;
                 if (cellOfRoom[r] >= 0) {
                     cells.Add(r);
                 }
             }
-            if (cells.Count == 0 || cells.Count > 32) {
+            if (cells.Count == 0) {
                 return;
             }
 
@@ -2338,8 +2334,8 @@ namespace Acurati.BakedGi.Editor {
             Vector3 gridMin = work.Box.min;
             var gridDims = new Vector3Int(Mathf.Max(1, Mathf.CeilToInt(work.Box.size.x / spacing)),
                 Mathf.Max(1, Mathf.CeilToInt(work.Box.size.y / spacing)), Mathf.Max(1, Mathf.CeilToInt(work.Box.size.z / spacing)));
-            var grid = new byte[gridDims.x * gridDims.y * gridDims.z];
-            const byte unseen = 254;
+            var grid = new ushort[gridDims.x * gridDims.y * gridDims.z];
+            const ushort unseen = BakedGiData.RoomExterior;
             for (int i = 0; i < grid.Length; i++) {
                 grid[i] = unseen;
             }
@@ -2361,8 +2357,8 @@ namespace Acurati.BakedGi.Editor {
                             for (int gy = Mathf.Max(0, Mathf.FloorToInt(lo.y)); gy <= Mathf.Min(gridDims.y - 1, Mathf.FloorToInt(hi.y)); gy++) {
                                 for (int gx = Mathf.Max(0, Mathf.FloorToInt(lo.x)); gx <= Mathf.Min(gridDims.x - 1, Mathf.FloorToInt(hi.x)); gx++) {
                                     int at = gx + gridDims.x * (gy + gridDims.y * gz);
-                                    byte was = grid[at];
-                                    grid[at] = cell < 0 ? BakedGiData.NoCell : was == unseen ? (byte)cell : was == cell ? was : BakedGiData.NoCell;
+                                    ushort was = grid[at];
+                                    grid[at] = cell < 0 ? BakedGiData.NoCell : was == unseen ? (ushort)cell : was == cell ? was : BakedGiData.NoCell;
                                 }
                             }
                         }
@@ -2380,11 +2376,11 @@ namespace Acurati.BakedGi.Editor {
             data.CellGrid = grid;
 
             if (work.BuildRoomShading) {
-                data.RoomSurfaceIds = new byte[data.TexelCount];
+                data.RoomSurfaceIds = new ushort[data.TexelCount];
                 for (int texel = 0; texel < data.TexelCount; texel++) {
                     int cell = data.TexelCell[texel];
                     if (cell >= 0) {
-                        data.RoomSurfaceIds[texel] = (byte)(cell + 1);
+                        data.RoomSurfaceIds[texel] = (ushort)(cell + 1);
                         continue;
                     }
                     // Unassigned surface samples may face exterior, or may only see solid/cavity.
@@ -2401,7 +2397,7 @@ namespace Acurati.BakedGi.Editor {
                                 outsideDoor = found < 0;
                             }
                             if (outsideDoor || rooms.Rooms[label].Exterior) data.RoomSurfaceIds[texel] = BakedGiData.RoomExterior;
-                            else if (found >= 0) data.RoomSurfaceIds[texel] = (byte)(found + 1);
+                            else if (found >= 0) data.RoomSurfaceIds[texel] = (ushort)(found + 1);
                             if (data.RoomSurfaceIds[texel] != 0) break;
                         }
                     }
@@ -2415,7 +2411,7 @@ namespace Acurati.BakedGi.Editor {
 
             // Each cell's hierarchy, over the triangles bordering its room, appended: its skip links and leaves' first
             // triangles moved past what is already there, its triangles copied with their charts and grid places.
-            uint[] roomBits = BakedGiRoomFinder.TriangleRooms(rooms, vertices, indices);
+            List<int>[] roomTriangles = BakedGiRoomFinder.TriangleRooms(rooms, vertices, indices);
             data.SceneNodeCount = data.BvhNodes.Length / 8;
             data.SceneTriangleCount = data.BvhTriangles.Length / 3;
             var nodes = new List<uint>(data.BvhNodes);
@@ -2430,16 +2426,12 @@ namespace Acurati.BakedGi.Editor {
                 data.CellNames[c] = room.Name;
                 data.CellBoxes[c * 2] = room.Box.min;
                 data.CellBoxes[c * 2 + 1] = room.Box.max;
-                uint bit = 1u << cells[c];
                 var subset = new List<int>();
-                var originals = new List<int>();
-                for (int t = 0; t < roomBits.Length; t++) {
-                    if ((roomBits[t] & bit) != 0u) {
-                        subset.Add(indices[t * 3]);
-                        subset.Add(indices[t * 3 + 1]);
-                        subset.Add(indices[t * 3 + 2]);
-                        originals.Add(t);
-                    }
+                List<int> originals = roomTriangles[cells[c]];
+                foreach (int t in originals) {
+                    subset.Add(indices[t * 3]);
+                    subset.Add(indices[t * 3 + 1]);
+                    subset.Add(indices[t * 3 + 2]);
                 }
                 (uint[] cellNodes, Vector4[] cellTriangles, int[] order) = GpuBvh.Build(vertices, subset);
                 uint nodeStart = (uint)(nodes.Count / 8), triangleStart = (uint)(triangles.Count / 3);

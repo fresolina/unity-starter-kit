@@ -73,17 +73,16 @@ float3 BakedGiInverse(float3 direction) {
 }
 
 #if defined(BAKED_GI_MOVABLE_SLAB)
-// The closed doors, up to BakedGiVolume.MaxDoorways.
+// The closed doors, as many as the bake has: each a box's two corners.
 uint _BakedGiSlabCount;
-float4 _BakedGiSlabMins[4];
-float4 _BakedGiSlabMaxs[4];
+StructuredBuffer<float4> _BakedGiSlabs;
 
 bool BakedGiHitsMovableSlab(float3 origin, float3 direction, float tMax) {
     if (_BakedGiSlabCount == 0u || tMax <= 0.001) return false;
     float3 from = origin + direction * 0.001, inverse = BakedGiInverse(direction);
     [loop]
     for (uint i = 0u; i < _BakedGiSlabCount; i++) {
-        if (BakedGiSlab(_BakedGiSlabMins[i].xyz, _BakedGiSlabMaxs[i].xyz, from, inverse, tMax - 0.001)) return true;
+        if (BakedGiSlab(_BakedGiSlabs[i * 2u].xyz, _BakedGiSlabs[i * 2u + 1u].xyz, from, inverse, tMax - 0.001)) return true;
     }
     return false;
 }

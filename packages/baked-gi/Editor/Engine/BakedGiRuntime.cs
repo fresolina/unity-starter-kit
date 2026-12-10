@@ -314,9 +314,27 @@ namespace Acurati.BakedGi.Editor {
         /// and have faded in, or the runtime is <see cref="Quiet"/>. The finer levels may still be solving.
         /// </summary>
         public bool CoarseShown => Quiet || (_coarseSolved != NotSolved && Frame >= _coarseSolved + FadeFrames);
-        const int RoomCapacity = CellSlots;
         const int RoomSites = 8;
         Vector4[] _roomOrigins;
+        GraphicsBuffer _roomOriginBuffer;
+        // The closed doors in the light's way, two corners each (BakedGiTrace.hlsl). A buffer must be bound even with none.
+        GraphicsBuffer _slabs;
+        int _slabCount;
+
+        /// <summary>The closed doors: boxes no light passes. Set before the first <see cref="Record"/>.</summary>
+        internal void SetSlabs(IReadOnlyList<Bounds> slabs) {
+            _slabCount = slabs.Count;
+            var corners = new Vector4[Mathf.Max(1, slabs.Count) * 2];
+            for (int i = 0; i < slabs.Count; i++) {
+                corners[i * 2] = slabs[i].min;
+                corners[i * 2 + 1] = slabs[i].max;
+            }
+            if (_slabs == null || _slabs.count < corners.Length) {
+                _slabs = new GraphicsBuffer(GraphicsBuffer.Target.Structured, corners.Length, 16);
+                _buffers.Add(_slabs);
+            }
+            _slabs.SetData(corners);
+        }
 #if UNITY_EDITOR
         GraphicsBuffer _roomDisplayLevelBits;
         bool _roomDisplayReadPending;
@@ -419,7 +437,6 @@ namespace Acurati.BakedGi.Editor {
         int[] _roomByCell;
         internal int[] RoomByCell => _roomByCell;
         public RenderTexture RoomLighting { get; private set; }
-        public Texture2D RoomAtlas { get; private set; }
         public RenderTexture PreviousRoomLighting { get; private set; }
         public RenderTexture[] PreviousAtlas { get; private set; }
         public bool RoomLightingReady { get; private set; }
@@ -462,9 +479,9 @@ namespace Acurati.BakedGi.Editor {
             && (SystemInfo.copyTextureSupport & UnityEngine.Rendering.CopyTextureSupport.Basic) != 0;
 
         void CreateRoomProbes(BakedGiData data) {
-            _roomOrigins = new Vector4[RoomCapacity * RoomSites];
+            _roomOrigins = new Vector4[(CellCount + 1) * RoomSites];
             var roomByCell = Enumerable.Repeat(-1, CellCount).ToArray();
-            for (int cell = 0; cell < Mathf.Min(CellCount, RoomCapacity - 1); cell++) {
+            for (int cell = 0; cell < CellCount; cell++) {
                 AddRoom(cell);
             }
             AddRoom(-1); // Exterior is the last result and the fallback.
@@ -479,7 +496,9 @@ namespace Acurati.BakedGi.Editor {
                 }).ToArray();
             }
             _roomByCell = roomByCell;
-            RoomAtlas = CreateRoomAtlas(data, roomByCell);
+            _roomOriginBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, _roomOrigins.Length, 16);
+            _roomOriginBuffer.SetData(_roomOrigins);
+            _buffers.Add(_roomOriginBuffer);
             RoomLighting = MakeRoomTexture("Baked GI room probes");
             PreviousRoomLighting = MakeRoomTexture("Baked GI previous room probes");
             PreviousAtlas = new RenderTexture[3];
@@ -535,39 +554,27 @@ namespace Acurati.BakedGi.Editor {
             return false;
         }
 
-        // Older builds can contain fine labels. Use them only when constructing the static atlas.
-        // New builds assign boundary samples before serializing the texels.
-        int StaticRoomId(BakedGiData data, int texel, int[] roomByCell) {
-            if (data.RoomSurfaceIds.Length != 0) {
-                int id = data.RoomSurfaceIds[texel];
-                if (id == BakedGiData.RoomExterior) return RoomProbeCount;
-                return id > 0 && id <= roomByCell.Length && roomByCell[id - 1] >= 0 ? roomByCell[id - 1] + 1 : 0;
-            }
-            if (data.RoomGrid.Length == 0) return 0;
-            Vector3Int dims = data.RoomGridDims;
-            for (int sample = 0; sample < data.TexelSampleCount[texel]; sample++) {
-                int at = texel * BakedGiData.MaxSamplePoints + sample;
-                for (int step = 1; step <= 4; step++) {
-                    Vector3 p = (data.SamplePositions[at] + data.SampleNormals[at] * (data.TexelSize * 0.5f * step)
-                        - data.RoomGridOrigin) / data.RoomGridSpacing;
-                    int x = Mathf.FloorToInt(p.x), y = Mathf.FloorToInt(p.y), z = Mathf.FloorToInt(p.z);
-                    if (x < 0 || y < 0 || z < 0 || x >= dims.x || y >= dims.y || z >= dims.z) continue;
-                    int cell = data.RoomGrid[x + dims.x * (y + dims.y * z)];
-                    if (cell == BakedGiData.RoomExterior) return RoomProbeCount;
-                    if (cell < roomByCell.Length && roomByCell[cell] >= 0) return roomByCell[cell] + 1;
-                }
-            }
-            return 0;
-        }
-
-        Texture2D CreateRoomAtlas(BakedGiData data, int[] roomByCell) {
+        /// <summary>
+        /// Per light texture pixel, row by row, the room (a row of <see cref="RoomLighting"/>) of the surface it holds
+        /// light for: the exterior's for a pixel of no room, or of no surface.
+        /// </summary>
+        internal int[] PixelRooms() {
+            BakedGiData data = _cellData;
             int width = LightTexture.width, height = LightTexture.height;
-            var pixels = new byte[width * height];
-            var texelRooms = new byte[data.TexelCount];
+            int exterior = Mathf.Max(0, RoomProbeCount - 1);
+            var pixels = new int[width * height];
+            Array.Fill(pixels, exterior);
+            if (RoomProbeCount == 0) {
+                return pixels;
+            }
+            var texelRooms = new int[data.TexelCount];
             for (int texel = 0; texel < texelRooms.Length; texel++) {
                 int cell = data.TexelCell.Length > texel ? data.TexelCell[texel] : -1;
-                int room = cell >= 0 && cell < roomByCell.Length ? roomByCell[cell] : -1;
-                texelRooms[texel] = (byte)(room >= 0 ? room + 1 : StaticRoomId(data, texel, roomByCell));
+                if (cell < 0 && data.RoomSurfaceIds.Length == data.TexelCount) {
+                    cell = data.RoomSurfaceIds[texel] - 1;
+                }
+                int room = cell >= 0 && cell < _roomByCell.Length ? _roomByCell[cell] : -1;
+                texelRooms[texel] = room >= 0 ? room : exterior;
             }
             for (int texel = 0; texel < data.TexelCount; texel++) {
                 uint pixel = data.TexelPixels[texel];
@@ -590,38 +597,11 @@ namespace Acurati.BakedGi.Editor {
                 }
                 if (best >= 0) Write(data.Refined[i], best);
             }
-            // IDs fit in seven bits. The high bit marks pixels that can bilinearly sample a different room.
-            // Check the eight neighbours because the nearest pixel can be any of the four taps.
-            for (int y = 0; y < height; y++) {
-                for (int x = 0; x < width; x++) {
-                    int at = x + y * width;
-                    int room = pixels[at] & 127;
-                    if (room == 0) continue;
-                    bool boundary = false;
-                    for (int ny = Math.Max(0, y - 1); ny <= Math.Min(height - 1, y + 1) && !boundary; ny++) {
-                        for (int nx = Math.Max(0, x - 1); nx <= Math.Min(width - 1, x + 1); nx++) {
-                            int other = pixels[nx + ny * width] & 127;
-                            if (other != 0 && other != room) {
-                                boundary = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (boundary) pixels[at] |= 128;
-                }
-            }
-
-            var texture = new Texture2D(width, height, GraphicsFormat.R8_UNorm, TextureCreationFlags.None) {
-                name = "Baked GI surface room IDs", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp,
-            };
-            texture.SetPixelData(pixels, 0);
-            texture.Apply(false, true);
-            return texture;
+            return pixels;
 
             void Write(uint pixel, int texel) {
                 pixels[(int)(pixel >> 16) * width + (int)(pixel & 0x7fffu)] = texelRooms[texel];
             }
-
         }
 
         internal void HoldRoomLighting(CommandBuffer commands) {
@@ -658,7 +638,7 @@ namespace Acurati.BakedGi.Editor {
             BindHitTexels(commands, kernel);
             commands.SetComputeBufferParam(_compute, kernel, Ids.OutgoingRead, outgoing);
             commands.SetComputeTextureParam(_compute, kernel, "_RoomPreviewResult", RoomLighting);
-            commands.SetComputeVectorArrayParam(_compute, "_RoomPreviewOrigins", _roomOrigins);
+            commands.SetComputeBufferParam(_compute, kernel, "_RoomPreviewOrigins", _roomOriginBuffer);
             BakedGiProfiling.RoomPreview.Begin(commands);
             commands.DispatchCompute(_compute, kernel, RoomProbeCount, 1, 1);
             BakedGiProfiling.RoomPreview.End(commands);
@@ -1051,6 +1031,9 @@ namespace Acurati.BakedGi.Editor {
 
         /// <summary>Binds the hierarchy for a kernel that includes BakedGiTrace.hlsl.</summary>
         public void BindTrace(CommandBuffer commands, ComputeShader compute, int kernel) {
+            if (_slabs == null) SetSlabs(Array.Empty<Bounds>());
+            commands.SetComputeBufferParam(compute, kernel, "_BakedGiSlabs", _slabs);
+            commands.SetComputeIntParam(compute, "_BakedGiSlabCount", _slabCount);
             commands.SetComputeBufferParam(compute, kernel, Ids.BvhNodes, _bvhNodes);
             commands.SetComputeBufferParam(compute, kernel, Ids.BvhTriangles, _bvhTriangles);
             commands.SetComputeIntParam(compute, Ids.BvhNodeCount, BvhNodeCount);
@@ -1620,10 +1603,6 @@ namespace Acurati.BakedGi.Editor {
         }
 
         public void Dispose() {
-            if (RoomAtlas != null) {
-                if (Application.isPlaying) UnityEngine.Object.Destroy(RoomAtlas);
-                else UnityEngine.Object.DestroyImmediate(RoomAtlas);
-            }
             ReleaseRoomTexture(RoomLighting);
             ReleaseRoomTexture(PreviousRoomLighting);
             if (PreviousAtlas != null) {

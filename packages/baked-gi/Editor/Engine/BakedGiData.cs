@@ -12,7 +12,7 @@ namespace Acurati.BakedGi.Editor {
     /// </summary>
     sealed class BakedGiData {
         const uint Magic = 0x49474354; // "TCGI"
-        const int Version = 10;
+        const int Version = 11;
 
         /// <summary>Texels per side of a tile, at 25 cm: a tile is 2 m x 2 m, one 2 m texel and its four levels.</summary>
         public const int TileSide = 8;
@@ -207,19 +207,19 @@ namespace Acurati.BakedGi.Editor {
         public Vector3 CellGridOrigin;
         public float CellGridSpacing;
         public Vector3Int CellGridDims;
-        public byte[] CellGrid = Array.Empty<byte>();
-        public const byte NoCell = 255;
+        public ushort[] CellGrid = Array.Empty<ushort>();
+        public const ushort NoCell = ushort.MaxValue;
 
         // The room analyzer's fine labels for shading, where solid and exterior have different meanings.
         public const byte RoomSolid = 255;
-        public const byte RoomExterior = 254;
+        public const ushort RoomExterior = ushort.MaxValue - 1;
         public Vector3 RoomGridOrigin;
         public Vector3Int RoomGridDims;
         public float RoomGridSpacing;
         public byte[] RoomGrid = Array.Empty<byte>();
         const uint RoomGridExtension = 0x4D4F4F52; // ROOM
         const uint RoomSurfaceExtension = 0x44495352; // RSID
-        public byte[] RoomSurfaceIds = Array.Empty<byte>();
+        public ushort[] RoomSurfaceIds = Array.Empty<ushort>();
         const uint RoomDoorwayExtension = 0x524F4F44; // DOOR, the one doorway of older data
         const uint RoomDoorwaysExtension = 0x53524F44; // DORS
         const uint RoomPaddingExtension = 0x44415052; // RPAD
@@ -235,6 +235,12 @@ namespace Acurati.BakedGi.Editor {
         public int[] ProbeCell = Array.Empty<int>();
 
         /// <summary>The cell holding a point, or -1 (none, or not certain).</summary>
+        static ushort[] ReadUShorts(BinaryReader reader, int count) {
+            var values = new ushort[count];
+            for (int i = 0; i < count; i++) values[i] = reader.ReadUInt16();
+            return values;
+        }
+
         public int CellAt(Vector3 point) {
             if (CellGrid.Length == 0) {
                 return -1;
@@ -244,7 +250,7 @@ namespace Acurati.BakedGi.Editor {
             if (x < 0 || y < 0 || z < 0 || x >= CellGridDims.x || y >= CellGridDims.y || z >= CellGridDims.z) {
                 return -1;
             }
-            byte cell = CellGrid[x + CellGridDims.x * (y + CellGridDims.y * z)];
+            ushort cell = CellGrid[x + CellGridDims.x * (y + CellGridDims.y * z)];
             return cell == NoCell ? -1 : cell;
         }
 
@@ -390,7 +396,7 @@ namespace Acurati.BakedGi.Editor {
                 }
                 writer.Write(CellGridSpacing);
                 writer.Write(CellGrid.Length);
-                writer.Write(CellGrid);
+                foreach (ushort cell in CellGrid) writer.Write(cell);
                 Write(writer, ProbeCell);
                 if (RoomGrid.Length != 0) {
                     writer.Write(RoomGridExtension);
@@ -405,7 +411,7 @@ namespace Acurati.BakedGi.Editor {
                 if (RoomSurfaceIds.Length != 0) {
                     writer.Write(RoomSurfaceExtension);
                     writer.Write(RoomSurfaceIds.Length);
-                    writer.Write(RoomSurfaceIds);
+                    foreach (ushort id in RoomSurfaceIds) writer.Write(id);
                 }
                 if (Doorways.Length > 0) {
                     writer.Write(RoomDoorwaysExtension);
@@ -534,7 +540,7 @@ namespace Acurati.BakedGi.Editor {
                     data.CellGridDims[k] = reader.ReadInt32();
                 }
                 data.CellGridSpacing = reader.ReadSingle();
-                data.CellGrid = reader.ReadBytes(reader.ReadInt32());
+                data.CellGrid = ReadUShorts(reader, reader.ReadInt32());
                 data.ProbeCell = ReadInts(reader);
                 while (reader.BaseStream.Position < reader.BaseStream.Length) {
                     uint extension = reader.ReadUInt32();
@@ -556,14 +562,14 @@ namespace Acurati.BakedGi.Editor {
                         if (count != data.TexelCount || count > reader.BaseStream.Length - reader.BaseStream.Position) {
                             throw new InvalidDataException("Invalid Baked GI surface room IDs. Build geometry again.");
                         }
-                        data.RoomSurfaceIds = reader.ReadBytes(count);
+                        data.RoomSurfaceIds = ReadUShorts(reader, count);
                     } else if (extension == RoomDoorwayExtension) {
                         var only = new Doorway { Cell = reader.ReadInt32(), OtherCell = -1 };
                         for (int k = 0; k < 4; k++) only.Plane[k] = reader.ReadSingle();
                         data.Doorways = new[] { only };
                     } else if (extension == RoomDoorwaysExtension) {
                         int count = reader.ReadInt32();
-                        if (count < 0 || count > BakedGiVolume.MaxDoorways) {
+                        if (count < 0) {
                             throw new InvalidDataException("Invalid Baked GI doorways. Build geometry again.");
                         }
                         data.Doorways = new Doorway[count];

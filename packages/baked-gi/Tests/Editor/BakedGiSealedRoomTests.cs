@@ -70,7 +70,6 @@ namespace Acurati.BakedGi.Tests.Editor {
                 RaysPerTexel = Rays, Budget = 65535, ProbeBudget = int.MaxValue,
             };
             var baked = new BakedGiLights(new HashSet<Light>(lights).Contains, includeInactive: true);
-            Shader.SetGlobalInteger("_BakedGiSlabCount", 0);
             Converge(runtime, baked);
 
             var failures = new List<string>();

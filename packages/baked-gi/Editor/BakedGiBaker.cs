@@ -13,11 +13,12 @@ using Object = UnityEngine.Object;
 
 namespace Acurati.BakedGi.Editor {
     /// <summary>
-    /// Bakes a volume's light (Docs/baked-gi/design.md, Bake): the emission, the sky's four patterns and every static light (Mode
-    /// Mixed), each converged alone by the ray engine, once for every combination of the switches' states, in the background
-    /// on Editor updates a slice of time each. Each converged layer is composed at unit strength into the light texture and
-    /// the rooms' probes, read back, and written next to the built data as the only thing a player needs. A layer a switch does
-    /// not change is kept once.
+    /// Bakes a volume's light (Docs/baked-gi/design.md, Bake): the emission, the sky's four patterns and every static light
+    /// (Mode Mixed), each converged alone by the ray engine, in the background on Editor updates a slice of time each. The
+    /// engine holds a few lights at once, so they are baked in groups, as many as the scene needs. What each source gives
+    /// each room is kept apart, and baked again with doors shut only where they change it: first all doors open, then each
+    /// door shut alone, which tells which doors a room's light follows, then the combinations of those. Written next to the
+    /// built data as the only thing a player needs.
     /// </summary>
     // Editor-only bake state, not play state: a bake runs from EditorApplication.update and must not lose s_job under its Tick,
     // and the file caches stay valid across play mode.
@@ -34,10 +35,44 @@ namespace Acurati.BakedGi.Editor {
         const double FrameTargetMs = 100.0;
         // Updates composed with a layer alone before its light texture is read: the engine fades its records in over some.
         const int ComposeFrames = 24;
-        // A switch changes a layer when the light texture differs between its two states by more than this share of the
-        // layer's own light, summed over the texels: the rays of two bakes differ by noise below it.
+        // A switch changes what a source gives a room when the room's light differs between its two states by more than
+        // this share of it, summed over its pixels: the rays of two bakes differ by noise below it.
         const float DependencyThreshold = 0.03f;
-        const int Rays = 16384;
+        // A source is stored for a room only where it gives it more than this share of the brightest light it gives
+        // anywhere: below it, the light is too faint to see and would be stored for every room a doorway links.
+        const float VisibleShare = 1f / 2000f;
+
+        // The sources, in the order of the bake's layers: the emission, the sky's four patterns, then the baked lights.
+        const int EmissionSource = 0;
+        const int SkySource = 1;
+        const int LightSource = SkySource + BakedGiLights.SkyLayers;
+
+        // What a source gives a room in one state of the doors: the room's blocks' pixels, and its probe.
+        sealed class RoomLight {
+            public uint[] Pixels;
+            public Vector4[] SH;
+        }
+
+        // A state of the doors: which are shut, and per source baked in it, its light per room.
+        sealed class State {
+            public int[] Closed = Array.Empty<int>();
+            public readonly Dictionary<int, Dictionary<int, RoomLight>> Sources = new Dictionary<int, Dictionary<int, RoomLight>>();
+        }
+
+        // One run of the engine to convergence: a state, a group of lights, and the sources read from it.
+        sealed class Pass {
+            public State State;
+            public Light[] Lights;
+            public List<int> Sources;
+        }
+
+        // A room's blocks of the light texture, and per block which of its pixels are the room's.
+        struct RoomBlocks {
+            public int[] Blocks;
+            public ulong[] Masks;
+        }
+
+        enum Stage { Open, OneShut, Combinations }
 
         sealed class Job {
             public BakedGiVolume Volume;
@@ -46,18 +81,22 @@ namespace Acurati.BakedGi.Editor {
             public Light[] Baked;
             public BakedGiRuntime Runtime;
             public BakedGiLights Lights;
-            public int Variant; // the combination being baked: bit s set, switch s open
+            public Stage Stage;
+            public readonly Queue<Pass> Passes = new Queue<Pass>();
+            public Pass Pass;
+            public int Done, Planned;
+            public readonly Dictionary<string, State> States = new Dictionary<string, State>();
+            // Per source and room it is stored for, the switches that change it.
+            public readonly Dictionary<(int source, int room), List<int>> Follows = new Dictionary<(int, int), List<int>>();
+            public float[] Peaks;
             public int ProgressId;
             public int Frames;
             public float Progress;
             public Stopwatch Clock;
             public long RayCount;
-            // Per layer (BakedGiLights.Layers), per variant: its light texture and its rooms' probes.
-            public uint[][][] Images;
-            public Vector4[][][] RoomSH;
             public byte[] Ao;
             public int[] RoomByCell;
-            public int RoomCount;
+            public RoomBlocks[] Rooms;
         }
 
         static Job s_job;
@@ -70,19 +109,19 @@ namespace Acurati.BakedGi.Editor {
         public static float Progress => s_job?.Progress ?? 0f;
 
         /// <summary>
-        /// The lights a bake of this scene holds: lights in the GI whose Mode is Mixed and whose component is enabled, at
-        /// most eight. Their GameObject may be inactive: a light switched on by activating its object is baked too, and
-        /// its layer is composed with its multiplier when it comes on.
+        /// The lights a bake of this scene holds: lights in the GI whose Mode is Mixed and whose component is enabled.
+        /// Their GameObject may be inactive: a light switched on by activating its object is baked too, and its layer is
+        /// composed with its multiplier when it comes on.
         /// </summary>
         public static Light[] StaticLights() => Object.FindObjectsByType<Light>(FindObjectsInactive.Include)
             .Where(IsStatic)
-            .OrderBy(l => l.name, StringComparer.Ordinal).Take(BakedGiLights.MaxLights).ToArray();
+            .OrderBy(l => l.name, StringComparer.Ordinal).ToArray();
 
         static bool IsStatic(Light light) =>
             light.enabled && BakedGiPlacement.InGi(light) && light.lightmapBakeType == LightmapBakeType.Mixed;
 
-        /// <summary>The switches a bake of this volume holds: its listed ones, up to <see cref="BakedGiBake.MaxSwitches"/>.</summary>
-        public static BakedGiSwitch[] SwitchesOf(BakedGiVolume volume) => volume.Switches.Take(BakedGiBake.MaxSwitches).ToArray();
+        /// <summary>The switches a bake of this volume holds: its listed ones.</summary>
+        public static BakedGiSwitch[] SwitchesOf(BakedGiVolume volume) => volume.Switches.ToArray();
 
         // The last bake read and the last built data hashed, kept while their files are unchanged: the inspector asks
         // every time it draws, and a megabyte of built data is not hashed again each time.
@@ -166,60 +205,90 @@ namespace Acurati.BakedGi.Editor {
             if (volume.BuiltData == null) {
                 throw new InvalidOperationException($"{volume.name} is not built: build it before baking.");
             }
-            BakedGiData data = BakedGiData.FromBytes(volume.BuiltData.bytes);
-            BakedGiSwitch[] switches = SwitchesOf(volume);
-            Light[] baked = StaticLights();
-            int layers = BakedGiLights.Layers;
+            Begin(volume, BakedGiData.FromBytes(volume.BuiltData.bytes));
+            EditorApplication.update += Tick;
+        }
+
+        static Job Begin(BakedGiVolume volume, BakedGiData data) {
             var job = new Job {
-                Volume = volume, Data = data, Baked = baked, Switches = switches,
-                Images = new uint[layers][][], RoomSH = new Vector4[layers][][],
-                Clock = Stopwatch.StartNew(),
+                Volume = volume, Data = data, Baked = StaticLights(), Switches = SwitchesOf(volume), Clock = Stopwatch.StartNew(),
             };
-            for (int l = 0; l < layers; l++) {
-                job.Images[l] = new uint[1 << switches.Length][];
-                job.RoomSH[l] = new Vector4[1 << switches.Length][];
-            }
+            job.Peaks = new float[LightSource + job.Baked.Length];
             job.ProgressId = UnityEditor.Progress.Start($"Baking GI: {volume.name}",
-                $"the sky, emission and {baked.Length} static light{(baked.Length == 1 ? "" : "s")}, {1 << switches.Length} door state{(switches.Length == 0 ? "" : "s")}");
+                $"the sky, emission and {job.Baked.Length} static light{(job.Baked.Length == 1 ? "" : "s")}, {job.Switches.Length} door{(job.Switches.Length == 1 ? "" : "s")}");
             UnityEditor.Progress.RegisterCancelCallback(job.ProgressId, () => {
                 Stop(UnityEditor.Progress.Status.Canceled);
                 return true;
             });
             s_job = job;
-            BeginVariant(job);
-            EditorApplication.update += Tick;
+            try {
+                Plan(job, StateOf(job, Array.Empty<int>()), Enumerable.Range(0, LightSource + job.Baked.Length));
+                BeginPass(job);
+            } catch (Exception) {
+                Stop(UnityEditor.Progress.Status.Failed);
+                throw;
+            }
+            return job;
+        }
+
+        /// <summary>Bakes built data at once, blocking, and writes nothing: for tests.</summary>
+        internal static BakedGiBake BakeNow(BakedGiVolume volume, BakedGiData data) {
+            if (s_job != null) {
+                throw new InvalidOperationException("A baked GI bake is already running.");
+            }
+            Job job = Begin(volume, data);
+            try {
+                while (!Step(job)) {
+                }
+                return Assemble(job, 0ul);
+            } finally {
+                Stop(UnityEditor.Progress.Status.Succeeded);
+            }
         }
 
         /// <summary>Stops the running bake, writing nothing.</summary>
         public static void Cancel() => Stop(UnityEditor.Progress.Status.Canceled);
 
-        // A fresh engine for the combination of the switches' states: closed doors are slabs in the light's way.
-        static void BeginVariant(Job job) {
+        static State StateOf(Job job, int[] closed) {
+            string key = string.Join(",", closed);
+            if (!job.States.TryGetValue(key, out State state)) {
+                job.States[key] = state = new State { Closed = closed };
+            }
+            return state;
+        }
+
+        // The passes that read these sources in a state: one per group of lights that holds one, the emission and the sky
+        // with the first. A light's group is the same in every state, so that its rays are, and only the doors differ.
+        static void Plan(Job job, State state, IEnumerable<int> sources) {
+            var groups = new SortedDictionary<int, List<int>>();
+            foreach (int source in sources) {
+                int group = source < LightSource ? 0 : (source - LightSource) / BakedGiLights.MaxLights;
+                if (!groups.TryGetValue(group, out List<int> list)) {
+                    groups[group] = list = new List<int>();
+                }
+                list.Add(source);
+            }
+            foreach (KeyValuePair<int, List<int>> group in groups) {
+                job.Passes.Enqueue(new Pass {
+                    State = state, Sources = group.Value,
+                    Lights = job.Baked.Skip(group.Key * BakedGiLights.MaxLights).Take(BakedGiLights.MaxLights).ToArray(),
+                });
+                job.Planned++;
+            }
+        }
+
+        // A fresh engine for the pass: its lights, and its shut doors as slabs in the light's way.
+        static void BeginPass(Job job) {
+            job.Pass = job.Passes.Dequeue();
             job.Runtime?.Dispose();
             var compute = Resources.Load<ComputeShader>(BakedGiRuntime.ComputeResourcePath);
             job.Runtime = new BakedGiRuntime(compute, job.Data, roomProbes: true) {
                 RaysPerTexel = job.Volume.BakeRaysPerTexel, Budget = FirstBudget, ProbeBudget = int.MaxValue,
             };
-            job.Lights = new BakedGiLights(new HashSet<Light>(job.Baked).Contains, includeInactive: true);
+            job.Runtime.SetSlabs(job.Pass.State.Closed.Where(s => job.Switches[s] != null)
+                .Select(s => job.Switches[s].ClosedSlab()).ToArray());
+            job.Lights = new BakedGiLights(new HashSet<Light>(job.Pass.Lights).Contains, includeInactive: true);
             job.Frames = 0;
-            SetSlabs(job);
-        }
-
-        static void SetSlabs(Job job) {
-            var mins = new Vector4[BakedGiBake.MaxSwitches];
-            var maxs = new Vector4[BakedGiBake.MaxSwitches];
-            int count = 0;
-            for (int s = 0; s < job.Switches.Length; s++) {
-                if ((job.Variant & (1 << s)) != 0 || job.Switches[s] == null) {
-                    continue;
-                }
-                Bounds slab = job.Switches[s].ClosedSlab();
-                mins[count] = slab.min;
-                maxs[count++] = slab.max;
-            }
-            Shader.SetGlobalInteger("_BakedGiSlabCount", count);
-            Shader.SetGlobalVectorArray("_BakedGiSlabMins", mins);
-            Shader.SetGlobalVectorArray("_BakedGiSlabMaxs", maxs);
         }
 
         static void Tick() {
@@ -231,29 +300,9 @@ namespace Acurati.BakedGi.Editor {
             var slice = Stopwatch.StartNew();
             try {
                 while (slice.ElapsedMilliseconds < SliceMilliseconds) {
-                    double frameStart = slice.Elapsed.TotalMilliseconds;
-                    uint moved = job.Lights.Update(out bool changed, out uint fresh);
-                    var commands = new CommandBuffer { name = "Baked GI bake" };
-                    job.Runtime.Record(commands, BakedGiView.Off, 0, job.Lights.Occupied, moved, fresh, job.Lights.Data,
-                        job.Lights.Multipliers, new SHCoefficients(RenderSettings.ambientProbe), changed);
-                    Graphics.ExecuteCommandBuffer(commands);
-                    commands.Release();
-                    // The work lists' counts, which tell the runtime it has settled.
-                    AsyncGPUReadback.WaitAllRequests();
-                    double frameMs = slice.Elapsed.TotalMilliseconds - frameStart;
-                    if (frameMs < FrameTargetMs) {
-                        job.Runtime.Budget = Mathf.Min(job.Runtime.Budget * 2, BakeBudget);
-                    } else if (frameMs > 2.0 * FrameTargetMs) {
-                        job.Runtime.Budget = Mathf.Max(job.Runtime.Budget / 2, 64);
-                    }
-                    job.Frames++;
-                    if (job.Frames > 1 && job.Runtime.Settled) {
-                        Harvest(job);
-                        if (++job.Variant == 1 << job.Switches.Length) {
-                            Finish(job);
-                            return;
-                        }
-                        BeginVariant(job);
+                    if (Step(job)) {
+                        Finish(job);
+                        return;
                     }
                 }
             } catch (Exception e) {
@@ -261,25 +310,158 @@ namespace Acurati.BakedGi.Editor {
                 Stop(UnityEditor.Progress.Status.Failed);
                 return;
             }
-            // How far: the variants done, and in this one the records still listed for rays against them all, never going back.
+            // How far: the passes done of those planned, which the first two stages add to, and in this one the records still
+            // listed for rays against them all, never going back.
             int listed = job.Runtime.LastListCounts.Sum();
             int layers = BitCount(job.Lights.Occupied);
             float done = 1f - Mathf.Clamp01(listed / (float)Mathf.Max(1, job.Runtime.RecordCount * layers));
-            float variants = 1 << job.Switches.Length;
-            job.Progress = Mathf.Max(job.Progress, (job.Variant + (job.Frames < 4 ? 0f : done)) / variants * 0.99f);
+            int expected = job.Stage == Stage.Open ? job.Planned * (1 + job.Switches.Length) : job.Planned;
+            job.Progress = Mathf.Max(job.Progress, (job.Done + (job.Frames < 4 ? 0f : done)) / Mathf.Max(1, expected) * 0.99f);
             UnityEditor.Progress.Report(job.ProgressId, job.Progress,
-                $"door state {job.Variant + 1} of {variants}, {job.Frames:N0} frames, {job.Clock.Elapsed.TotalSeconds:F0} s");
+                $"pass {job.Done + 1} of {job.Planned}{(job.Stage == Stage.Open && job.Switches.Length > 0 ? " and more for the doors" : "")}, " +
+                $"{job.Clock.Elapsed.TotalSeconds:F0} s");
         }
 
-        // The converged engine's every layer, composed alone at unit strength: its light texture and its rooms' probes.
+        // One frame of the engine; true once the last pass is done.
+        static bool Step(Job job) {
+            var frame = Stopwatch.StartNew();
+            uint moved = job.Lights.Update(out bool changed, out uint fresh);
+            var commands = new CommandBuffer { name = "Baked GI bake" };
+            job.Runtime.Record(commands, BakedGiView.Off, 0, job.Lights.Occupied, moved, fresh, job.Lights.Data,
+                job.Lights.Multipliers, new SHCoefficients(RenderSettings.ambientProbe), changed);
+            Graphics.ExecuteCommandBuffer(commands);
+            commands.Release();
+            // The work lists' counts, which tell the runtime it has settled.
+            AsyncGPUReadback.WaitAllRequests();
+            double frameMs = frame.Elapsed.TotalMilliseconds;
+            if (frameMs < FrameTargetMs) {
+                job.Runtime.Budget = Mathf.Min(job.Runtime.Budget * 2, BakeBudget);
+            } else if (frameMs > 2.0 * FrameTargetMs) {
+                job.Runtime.Budget = Mathf.Max(job.Runtime.Budget / 2, 64);
+            }
+            job.Frames++;
+            if (job.Frames <= 1 || !job.Runtime.Settled) {
+                return false;
+            }
+            Harvest(job);
+            job.Done++;
+            // A stage done, the next is planned from what it found.
+            while (job.Passes.Count == 0 && job.Stage != Stage.Combinations) {
+                if (++job.Stage == Stage.OneShut) {
+                    PlanOneShut(job);
+                } else {
+                    PlanCombinations(job);
+                }
+            }
+            if (job.Passes.Count == 0) {
+                return true;
+            }
+            BeginPass(job);
+            return false;
+        }
+
+        // Each door shut alone, for the sources that light a room beside it with the doors open: only their light passes it.
+        static void PlanOneShut(Job job) {
+            State open = job.States[""];
+            for (int s = 0; s < job.Switches.Length; s++) {
+                var beside = new List<int>();
+                if (s < job.Data.Doorways.Length) {
+                    BakedGiData.Doorway doorway = job.Data.Doorways[s];
+                    beside.Add(Row(job, doorway.Cell));
+                    beside.Add(Row(job, doorway.OtherCell));
+                }
+                List<int> sources = open.Sources.Where(source => beside.Count == 0 || beside.Any(source.Value.ContainsKey))
+                    .Select(source => source.Key).OrderBy(source => source).ToList();
+                Plan(job, StateOf(job, new[] { s }), sources);
+            }
+        }
+
+        // A cell's room, the exterior's for none.
+        static int Row(Job job, int cell) =>
+            cell >= 0 && cell < job.RoomByCell.Length && job.RoomByCell[cell] >= 0 ? job.RoomByCell[cell] : job.Rooms.Length - 1;
+
+        // Which switches each source's light in each room follows, and the states with several of them shut.
+        static void PlanCombinations(Job job) {
+            State open = job.States[""];
+            var wanted = new Dictionary<State, SortedSet<int>>();
+            foreach (KeyValuePair<int, Dictionary<int, RoomLight>> source in open.Sources) {
+                foreach (KeyValuePair<int, RoomLight> room in source.Value) {
+                    var follows = new List<int>();
+                    for (int s = 0; s < job.Switches.Length; s++) {
+                        if (StateOf(job, new[] { s }).Sources.TryGetValue(source.Key, out Dictionary<int, RoomLight> shut)
+                            && Differs(room.Value.Pixels, shut[room.Key].Pixels, room.Value.SH, shut[room.Key].SH)) {
+                            follows.Add(s);
+                        }
+                    }
+                    job.Follows[(source.Key, room.Key)] = follows;
+                    for (int v = 0; v < 1 << follows.Count; v++) {
+                        int[] closed = Closed(follows, v);
+                        if (closed.Length < 2) {
+                            continue;
+                        }
+                        State state = StateOf(job, closed);
+                        if (!wanted.TryGetValue(state, out SortedSet<int> sources)) {
+                            wanted[state] = sources = new SortedSet<int>();
+                        }
+                        sources.Add(source.Key);
+                    }
+                }
+            }
+            foreach (KeyValuePair<State, SortedSet<int>> state in wanted) {
+                Plan(job, state.Key, state.Value);
+            }
+        }
+
+        // The switches shut in a variant of a part: bit k of the variant is the k-th switch it follows, 1 open.
+        static int[] Closed(List<int> follows, int variant) => follows.Where((_, k) => (variant & (1 << k)) == 0).ToArray();
+
+        /// <summary>
+        /// Whether a door changes what a source gives a room: its light with the door open and shut differ, summed over the
+        /// pixels, or in its probe, by more than <see cref="DependencyThreshold"/> of the light with it open.
+        /// </summary>
+        internal static bool Differs(uint[] open, uint[] shut, Vector4[] openProbe, Vector4[] shutProbe) {
+            double difference = 0, total = 0;
+            for (int i = 0; i < open.Length; i++) {
+                Vector3 x = BakedGiPacking.Unpack(open[i]), y = BakedGiPacking.Unpack(shut[i]);
+                difference += Mathf.Abs(x.x - y.x) + Mathf.Abs(x.y - y.y) + Mathf.Abs(x.z - y.z);
+                total += x.x + x.y + x.z;
+            }
+            if (total > 0 && difference > DependencyThreshold * total) {
+                return true;
+            }
+            double probeDifference = 0, probeTotal = 0;
+            for (int i = 0; i < openProbe.Length; i++) {
+                for (int k = 0; k < 4; k++) {
+                    probeDifference += Mathf.Abs(openProbe[i][k] - shutProbe[i][k]);
+                    probeTotal += Mathf.Abs(openProbe[i][k]);
+                }
+            }
+            return probeTotal > 0 && probeDifference > DependencyThreshold * probeTotal;
+        }
+
+        // The converged engine's wanted sources, each composed alone at unit strength and split into the rooms.
         static void Harvest(Job job) {
             BakedGiRuntime runtime = job.Runtime;
             BakedGiData data = job.Data;
             job.RayCount += runtime.RecordRays;
+            if (job.Rooms == null) {
+                job.Ao = runtime.AoTexture != null ? ReadBytes(runtime.AoTexture) : Enumerable.Repeat((byte)255, data.AtlasWidth * data.AtlasHeight * BakedGiBake.AoSide * BakedGiBake.AoSide).ToArray();
+                job.RoomByCell = (int[])runtime.RoomByCell.Clone();
+                job.Rooms = BlocksOfRooms(runtime.PixelRooms(), data.AtlasWidth, data.AtlasHeight, runtime.RoomProbeCount);
+            }
             uint occupied = job.Lights.Occupied | BakedGiLights.SkyMask;
-            for (int layer = 0; layer < BakedGiLights.Layers; layer++) {
-                if ((occupied & (1u << layer)) == 0u) {
-                    continue;
+            foreach (int source in job.Pass.Sources) {
+                int layer = source == EmissionSource ? 0 : source < LightSource ? BakedGiLights.SkyFirst + source - SkySource : -1;
+                if (layer < 0) {
+                    Light light = job.Baked[source - LightSource];
+                    for (int l = 1; l < BakedGiLights.LightLayers; l++) {
+                        if (job.Lights.LightOf(l) == light) {
+                            layer = l;
+                        }
+                    }
+                    if (layer < 0) {
+                        throw new InvalidOperationException($"The bake lost {light.name}: was it changed while baking?");
+                    }
                 }
                 var multipliers = new Vector4[BakedGiLights.Layers];
                 multipliers[layer] = new Vector4(1f, 1f, 1f, 0f);
@@ -291,24 +473,86 @@ namespace Acurati.BakedGi.Editor {
                     Graphics.ExecuteCommandBuffer(commands);
                     commands.Release();
                 }
-                // Kept by slot: the emission's 0, a light's 1 + its place in the baked lights, then the sky's: the engine may give lights
-                // other layers in another variant.
-                int slot = layer;
-                if (layer > 0 && layer < BakedGiLights.LightLayers) {
-                    slot = 1 + Array.IndexOf(job.Baked, job.Lights.LightOf(layer));
-                    if (slot == 0) {
-                        continue;
-                    }
-                }
-                job.Images[slot][job.Variant] = ReadLight(runtime.LightTexture);
-                job.RoomSH[slot][job.Variant] = ReadRooms(runtime.RoomLighting);
+                Keep(job, source, ReadLight(runtime.LightTexture), ReadRooms(runtime.RoomLighting));
             }
             runtime.ComposeMultipliers = null;
-            if (job.Variant == 0) {
-                job.Ao = runtime.AoTexture != null ? ReadBytes(runtime.AoTexture) : Enumerable.Repeat((byte)255, data.AtlasWidth * data.AtlasHeight * BakedGiBake.AoSide * BakedGiBake.AoSide).ToArray();
-                job.RoomByCell = (int[])runtime.RoomByCell.Clone();
-                job.RoomCount = runtime.RoomProbeCount;
+        }
+
+        static RoomBlocks[] BlocksOfRooms(int[] pixelRooms, int width, int height, int roomCount) {
+            var blocks = new List<int>[roomCount];
+            var masks = new List<ulong>[roomCount];
+            for (int r = 0; r < roomCount; r++) {
+                blocks[r] = new List<int>();
+                masks[r] = new List<ulong>();
             }
+            int side = BakedGiBake.BlockSide, wide = (width + side - 1) / side;
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    int room = pixelRooms[y * width + x];
+                    int block = y / side * wide + x / side;
+                    // Rows of blocks are filled together: the room's block is among its last few.
+                    int at = blocks[room].LastIndexOf(block);
+                    if (at < 0) {
+                        at = blocks[room].Count;
+                        blocks[room].Add(block);
+                        masks[room].Add(0ul);
+                    }
+                    masks[room][at] |= 1ul << (y % side * side + x % side);
+                }
+            }
+            return Enumerable.Range(0, roomCount).Select(r => new RoomBlocks { Blocks = blocks[r].ToArray(), Masks = masks[r].ToArray() }).ToArray();
+        }
+
+        // Splits a source's light in the pass's state into the rooms. With the doors open, the rooms it can be seen in are
+        // found; the other states keep the same.
+        static void Keep(Job job, int source, uint[] image, Vector4[] probes) {
+            bool open = job.Pass.State.Closed.Length == 0;
+            Dictionary<int, RoomLight> openRooms = null;
+            if (open) {
+                float peak = 0f;
+                foreach (uint word in image) {
+                    peak = Mathf.Max(peak, Brightest(word));
+                }
+                job.Peaks[source] = peak;
+            } else if (!job.States[""].Sources.TryGetValue(source, out openRooms)) {
+                return;
+            }
+            float visible = job.Peaks[source] * VisibleShare;
+            var kept = new Dictionary<int, RoomLight>();
+            int width = job.Data.AtlasWidth, side = BakedGiBake.BlockSide;
+            int wide = (width + side - 1) / side;
+            for (int r = 0; r < job.Rooms.Length; r++) {
+                if (!open && !openRooms.ContainsKey(r)) {
+                    continue;
+                }
+                RoomBlocks room = job.Rooms[r];
+                var pixels = new uint[room.Blocks.Length * BakedGiBake.BlockPixels];
+                float brightest = 0f;
+                for (int b = 0; b < room.Blocks.Length; b++) {
+                    int x0 = room.Blocks[b] % wide * side, y0 = room.Blocks[b] / wide * side;
+                    for (int i = 0; i < BakedGiBake.BlockPixels; i++) {
+                        if ((room.Masks[b] & (1ul << i)) == 0ul) {
+                            continue;
+                        }
+                        uint word = image[(y0 + i / side) * width + x0 + i % side];
+                        pixels[b * BakedGiBake.BlockPixels + i] = word;
+                        brightest = Mathf.Max(brightest, Brightest(word));
+                    }
+                }
+                var sh = new[] { probes[r * 3], probes[r * 3 + 1], probes[r * 3 + 2] };
+                foreach (Vector4 value in sh) {
+                    brightest = Mathf.Max(brightest, Mathf.Abs(value.w));
+                }
+                if (!open || brightest > visible) {
+                    kept[r] = new RoomLight { Pixels = pixels, SH = sh };
+                }
+            }
+            job.Pass.State.Sources[source] = kept;
+        }
+
+        static float Brightest(uint word) {
+            Vector3 value = BakedGiPacking.Unpack(word);
+            return Mathf.Max(value.x, Mathf.Max(value.y, value.z));
         }
 
         // The light texture as R11G11B10 words, as the GPU stores them and the volume uploads them.
@@ -341,13 +585,11 @@ namespace Acurati.BakedGi.Editor {
             return request.GetData<byte>().ToArray();
         }
 
-        // Writes the baked layers next to the built data and hands them to the volume.
-        static void Finish(Job job) {
-            BakedGiVolume volume = job.Volume;
+        // The bake of what the passes found.
+        static BakedGiBake Assemble(Job job, ulong buildHash) {
             BakedGiData data = job.Data;
-            int switches = job.Switches.Length;
             var bake = new BakedGiBake {
-                BuildHash = BakedGiBake.Hash(volume.BuiltData.bytes),
+                BuildHash = buildHash,
                 Width = data.AtlasWidth, Height = data.AtlasHeight,
                 ReceiverUv = data.ReceiverUv,
                 SwitchNames = job.Switches.Select(s => s != null ? s.name : "").ToArray(),
@@ -355,53 +597,50 @@ namespace Acurati.BakedGi.Editor {
             SparseOcclusion(job.Ao, data.AtlasWidth, data.AtlasHeight, out bake.AoPixels, out bake.AoBlocks);
             Rooms(job, bake);
 
-            var layers = new List<BakedGiBake.Layer>();
-            var notes = new List<string>();
-            uint occupied = BakedGiLights.SkyMask | 1u;
-            for (int slot = 1; slot < BakedGiLights.LightLayers; slot++) {
-                if (job.Images[slot][0] != null) {
-                    occupied |= 1u << slot;
-                }
+            var layers = new List<BakedGiBake.Layer> { new BakedGiBake.Layer { Source = BakedGiBake.Source.Emission } };
+            for (int p = 0; p < BakedGiLights.SkyLayers; p++) {
+                layers.Add(new BakedGiBake.Layer { Source = BakedGiBake.Source.Sky, Index = p });
             }
-            for (int layer = 0; layer < BakedGiLights.Layers; layer++) {
-                if ((occupied & (1u << layer)) == 0u || job.Images[layer][0] == null) {
-                    continue;
-                }
-                var baked = new BakedGiBake.Layer();
-                if (layer == 0) {
-                    baked.Source = BakedGiBake.Source.Emission;
-                } else if (layer >= BakedGiLights.SkyFirst) {
-                    baked.Source = BakedGiBake.Source.Sky;
-                    baked.Index = layer - BakedGiLights.SkyFirst;
-                } else {
-                    Light light = job.Baked[layer - 1];
-                    baked.Source = BakedGiBake.Source.Light;
-                    baked.Index = layer - 1;
-                    baked.Placement = BakedGiPlacement.Of(light);
-                }
-                baked.SwitchMask = DependsOn(job.Images[layer], switches, out float worst);
-                if (baked.SwitchMask != 0u) {
-                    notes.Add($"{LayerName(baked, job.Baked)} follows {BakedGiBake.BitCount(baked.SwitchMask)} door{(BakedGiBake.BitCount(baked.SwitchMask) == 1 ? "" : "s")}");
-                }
-                int variants = baked.VariantCount;
-                baked.Images = new uint[variants][];
-                baked.RoomSH = new Vector4[variants][];
-                for (int v = 0; v < variants; v++) {
-                    // The variant's states of the switches the layer depends on; the others are as when open.
-                    int full = (1 << switches) - 1, bit = 0;
-                    for (int s = 0; s < switches; s++) {
-                        if ((baked.SwitchMask & (1u << s)) == 0u) {
-                            continue;
-                        }
-                        full = ((v >> bit) & 1) == 1 ? full | (1 << s) : full & ~(1 << s);
-                        bit++;
-                    }
-                    baked.Images[v] = job.Images[layer][full];
-                    baked.RoomSH[v] = job.RoomSH[layer][full];
-                }
-                layers.Add(baked);
+            for (int i = 0; i < job.Baked.Length; i++) {
+                layers.Add(new BakedGiBake.Layer { Source = BakedGiBake.Source.Light, Index = i, Placement = BakedGiPlacement.Of(job.Baked[i]) });
             }
             bake.Layers = layers.ToArray();
+
+            var parts = new List<BakedGiBake.Part>();
+            foreach (KeyValuePair<(int source, int room), List<int>> entry in job.Follows.OrderBy(f => f.Key)) {
+                (int source, int room) = entry.Key;
+                List<int> follows = entry.Value;
+                var part = new BakedGiBake.Part { Layer = source, Room = room, Switches = follows.ToArray() };
+                var variants = new RoomLight[part.VariantCount];
+                for (int v = 0; v < variants.Length; v++) {
+                    variants[v] = job.States[string.Join(",", Closed(follows, v))].Sources[source][room];
+                }
+                // The blocks some variant lights: the others are black, as the texture is without them.
+                var used = new List<int>();
+                for (int b = 0; b < job.Rooms[room].Blocks.Length; b++) {
+                    if (variants.Any(light => Lit(light.Pixels, b))) {
+                        used.Add(b);
+                    }
+                }
+                part.Blocks = used.Select(b => job.Rooms[room].Blocks[b]).ToArray();
+                part.Pixels = variants.Select(light => {
+                    var pixels = new uint[used.Count * BakedGiBake.BlockPixels];
+                    for (int b = 0; b < used.Count; b++) {
+                        Array.Copy(light.Pixels, used[b] * BakedGiBake.BlockPixels, pixels, b * BakedGiBake.BlockPixels, BakedGiBake.BlockPixels);
+                    }
+                    return pixels;
+                }).ToArray();
+                part.SH = variants.Select(light => light.SH).ToArray();
+                parts.Add(part);
+            }
+            bake.Parts = parts.ToArray();
+            return bake;
+        }
+
+        // Writes the bake next to the built data and hands it to the volume.
+        static void Finish(Job job) {
+            BakedGiVolume volume = job.Volume;
+            BakedGiBake bake = Assemble(job, BakedGiBake.Hash(volume.BuiltData.bytes));
 
             string dataPath = AssetDatabase.GetAssetPath(volume.BuiltData);
             string path = $"{Path.GetDirectoryName(dataPath).Replace('\\', '/')}/{volume.name} Bake.bakedgi.bytes";
@@ -414,13 +653,42 @@ namespace Acurati.BakedGi.Editor {
             volume.SetBake(asset, job.Baked);
             EditorUtility.SetDirty(volume);
             UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(volume.gameObject.scene);
-            int images = bake.Layers.Sum(l => l.VariantCount);
+            long blocks = bake.Parts.Sum(p => (long)p.Blocks.Length * p.VariantCount);
             Debug.Log($"Baked {volume.name}: the sky, emission and {job.Baked.Length} static light{(job.Baked.Length == 1 ? "" : "s")} " +
-                $"({string.Join(", ", job.Baked.Select(l => l.name))}) in {1 << switches} door state{(switches == 0 ? "" : "s")}, " +
-                $"{volume.BakeRaysPerTexel:N0} rays per texel, {job.RayCount / 1e6:F0}M rays in {job.Clock.Elapsed.TotalSeconds:F1} s; " +
-                $"{bake.Layers.Length} layers in {images} textures of {bake.Width} x {bake.Height}, {bake.RoomCount} rooms, " +
-                $"{new FileInfo(Path.GetFullPath(path)).Length / 1024:N0} KB." + (notes.Count > 0 ? " " + string.Join("; ", notes) + "." : ""), volume);
+                $"({string.Join(", ", job.Baked.Select(l => l.name))}), {job.Switches.Length} door{(job.Switches.Length == 1 ? "" : "s")}, " +
+                $"{volume.BakeRaysPerTexel:N0} rays per texel, {job.Done} passes, {job.RayCount / 1e6:F0}M rays in {job.Clock.Elapsed.TotalSeconds:F1} s; " +
+                $"{bake.RoomCount} rooms, {bake.Parts.Length} lit pairs of a source and a room in {blocks:N0} blocks of {bake.Width} x {bake.Height}, " +
+                $"{new FileInfo(Path.GetFullPath(path)).Length / 1024:N0} KB. {Memory(bake, job.Baked)}", volume);
             Stop(UnityEditor.Progress.Status.Succeeded);
+        }
+
+        // What the rooms' light takes, and which cost the most: a room's grows with the sources that reach it and with the
+        // doors they follow, each doubling a part.
+        static string Memory(BakedGiBake bake, Light[] baked) {
+            if (bake.Parts.Length == 0) {
+                return "";
+            }
+            const double blockKb = BakedGiBake.BlockPixels * 4 / 1024.0;
+            var rooms = bake.Parts.GroupBy(p => p.Room)
+                .Select(g => (room: g.Key, kb: g.Sum(p => p.Blocks.Length * p.VariantCount) * blockKb, sources: g.Count()))
+                .OrderByDescending(r => r.kb).ToArray();
+            string text = $"Light per room {rooms.Average(r => r.kb):N0} KB on average, most in {bake.RoomNames[rooms[0].room]}: " +
+                $"{rooms[0].kb:N0} KB from {rooms[0].sources} sources.";
+            BakedGiBake.Part most = bake.Parts.OrderByDescending(p => p.Switches.Length).First();
+            if (most.Switches.Length > 0) {
+                text += $" {bake.Parts.Count(p => p.Switches.Length > 0)} pairs follow doors, at most {most.Switches.Length} " +
+                    $"({LayerName(bake.Layers[most.Layer], baked)} in {bake.RoomNames[most.Room]}, stored {most.VariantCount} times).";
+            }
+            return text;
+        }
+
+        static bool Lit(uint[] pixels, int block) {
+            for (int i = block * BakedGiBake.BlockPixels; i < (block + 1) * BakedGiBake.BlockPixels; i++) {
+                if (pixels[i] != 0u) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         static string LayerName(BakedGiBake.Layer layer, Light[] baked) => layer.Source switch {
@@ -428,39 +696,6 @@ namespace Acurati.BakedGi.Editor {
             BakedGiBake.Source.Sky => $"sky {layer.Index}",
             _ => baked[layer.Index].name,
         };
-
-        /// <summary>
-        /// The switches a layer depends on, as a mask: those whose two states give light textures that differ, summed over
-        /// the texels, by more than <see cref="DependencyThreshold"/> of the layer's own light, in any state of the others.
-        /// <paramref name="worst"/> is the largest share found.
-        /// </summary>
-        internal static uint DependsOn(uint[][] images, int switches, out float worst) {
-            uint mask = 0u;
-            worst = 0f;
-            for (int s = 0; s < switches; s++) {
-                for (int v = 0; v < images.Length; v++) {
-                    if ((v & (1 << s)) != 0) {
-                        continue;
-                    }
-                    float share = Difference(images[v], images[v | (1 << s)]);
-                    worst = Mathf.Max(worst, share);
-                    if (share > DependencyThreshold) {
-                        mask |= 1u << s;
-                    }
-                }
-            }
-            return mask;
-        }
-
-        static float Difference(uint[] a, uint[] b) {
-            double difference = 0, total = 0;
-            for (int i = 0; i < a.Length; i++) {
-                Vector3 x = BakedGiPacking.Unpack(a[i]), y = BakedGiPacking.Unpack(b[i]);
-                difference += Mathf.Abs(x.x - y.x) + Mathf.Abs(x.y - y.y) + Mathf.Abs(x.z - y.z);
-                total += x.x + x.y + x.z;
-            }
-            return total > 0 ? (float)(difference / total) : 0f;
-        }
 
         // Contact occlusion as only its blocks that hold some: the light texture pixels whose 4 x 4 square is not all open.
         static void SparseOcclusion(byte[] dense, int width, int height, out uint[] pixels, out byte[] blocks) {
@@ -496,8 +731,8 @@ namespace Acurati.BakedGi.Editor {
         // The rooms the engine made probes for, named by their cells, the exterior last, and the grid that finds the room at a point.
         static void Rooms(Job job, BakedGiBake bake) {
             BakedGiData data = job.Data;
-            int exterior = job.RoomCount - 1;
-            var names = new string[job.RoomCount];
+            int exterior = job.Rooms.Length - 1;
+            var names = new string[job.Rooms.Length];
             for (int cell = 0; cell < job.RoomByCell.Length; cell++) {
                 if (job.RoomByCell[cell] >= 0) {
                     names[job.RoomByCell[cell]] = cell < data.CellNames.Length ? data.CellNames[cell] : $"Room {cell + 1}";
@@ -508,11 +743,11 @@ namespace Acurati.BakedGi.Editor {
             bake.RoomOrigin = data.CellGridOrigin;
             bake.RoomDims = data.CellGridDims;
             bake.RoomSpacing = data.CellGridSpacing;
-            bake.RoomVoxels = new byte[data.CellGrid.Length];
+            bake.RoomVoxels = new ushort[data.CellGrid.Length];
             for (int i = 0; i < bake.RoomVoxels.Length; i++) {
                 int cell = data.CellGrid[i];
                 bake.RoomVoxels[i] = cell == BakedGiData.NoCell || cell >= job.RoomByCell.Length || job.RoomByCell[cell] < 0
-                    ? BakedGiBake.NoRoom : (byte)job.RoomByCell[cell];
+                    ? BakedGiBake.NoRoom : (ushort)job.RoomByCell[cell];
             }
         }
 
@@ -521,15 +756,20 @@ namespace Acurati.BakedGi.Editor {
             if (job == null) {
                 return;
             }
-            EditorApplication.update -= Tick;
             s_job = null;
+            EditorApplication.update -= Tick;
             job.Runtime?.Dispose();
-            Shader.SetGlobalInteger("_BakedGiSlabCount", 0);
             if (UnityEditor.Progress.Exists(job.ProgressId)) {
                 UnityEditor.Progress.Finish(job.ProgressId, status);
             }
         }
 
-        static int BitCount(uint mask) => BakedGiBake.BitCount(mask);
+        static int BitCount(uint mask) {
+            int count = 0;
+            for (; mask != 0u; mask &= mask - 1u) {
+                count++;
+            }
+            return count;
+        }
     }
 }

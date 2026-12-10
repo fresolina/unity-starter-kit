@@ -1,15 +1,21 @@
-// Composes the baked light texture: the sum of the baked layers' textures, each times its light's colour and the weight of
-// its variant (Docs/baked-gi/design.md, Compose). Run only when a term changed: a light switched, dimmed or recoloured, the
-// sky changed, a door moved. The baked layers are slices of _Images, a buffer of packed pixels; a term is (rgb multiplier, slice).
+// Composes the baked light texture (Docs/baked-gi/design.md, Compose). The light is stored in 8 x 8 blocks, per layer and
+// room it lights; each block of the texture is the sum of its terms: a stored block times its light's colour and the weight
+// of its variant. Only the blocks of the parts that changed are run: a light switched, dimmed or recoloured, the sky
+// changed, a door moved.
 
 #pragma kernel Compose
 
-#define MAX_TERMS 128
+// As BakedGiVolume.GroupsPerRow.
+#define GROUPS_PER_ROW 1024u
 
-StructuredBuffer<uint> _Images;
+StructuredBuffer<uint> _Pixels;    // the stored blocks, 64 pixels each
+StructuredBuffer<uint2> _Blocks;   // per block of the texture: its first term and how many
+StructuredBuffer<uint2> _Terms;    // per term: the first pixel of its stored block in _Pixels, and its weight's index
+StructuredBuffer<float4> _Weights; // per part and variant: the rgb multiplier now
+StructuredBuffer<uint> _Dirty;     // the blocks to compose, one group each
 RWTexture2D<float4> _Result;
-float4 _Terms[MAX_TERMS];
-uint _TermCount;
+uint _DirtyCount;
+uint _BlocksWide;
 uint2 _Size;
 
 // R11G11B10 float: a half float with its mantissa cut to 6 (red, green) or 5 (blue) bits, so shifting it up gives the half's bits.
@@ -18,14 +24,25 @@ float3 Unpack(uint word) {
 }
 
 [numthreads(8, 8, 1)]
-void Compose(uint3 id : SV_DispatchThreadID) {
-    if (any(id.xy >= _Size)) {
+void Compose(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID, uint lane : SV_GroupIndex) {
+    uint at = group.x + group.y * GROUPS_PER_ROW;
+    if (at >= _DirtyCount) {
+        return;
+    }
+    uint block = _Dirty[at];
+    uint2 pixel = uint2(block % _BlocksWide, block / _BlocksWide) * 8u + local.xy;
+    if (any(pixel >= _Size)) {
         return;
     }
     float3 light = 0.0;
-    for (uint i = 0u; i < _TermCount; i++) {
-        light += _Terms[i].xyz * Unpack(_Images[((uint)_Terms[i].w * _Size.y + id.y) * _Size.x + id.x]);
+    uint2 range = _Blocks[block];
+    for (uint i = range.x; i < range.x + range.y; i++) {
+        uint2 term = _Terms[i];
+        float3 weight = _Weights[term.y].xyz;
+        if (any(weight != 0.0)) {
+            light += weight * Unpack(_Pixels[term.x + lane]);
+        }
     }
     // The sky's layers may be weighted negatively (a sky brighter below than above): their sum is not, up to rounding.
-    _Result[id.xy] = float4(max(light, 0.0), 1.0);
+    _Result[pixel] = float4(max(light, 0.0), 1.0);
 }

@@ -621,23 +621,23 @@ namespace Acurati.BakedGi.Editor {
         }
 
         /// <summary>
-        /// Per triangle, the rooms whose space it borders, a bit per room (at most 32): the rooms of the empty voxels beside
-        /// the voxels it crosses. A thin wall borders the rooms on both its sides.
+        /// Per room, the triangles that border its space, in order: those with an empty voxel of the room beside a voxel
+        /// they cross. A thin wall borders the rooms on both its sides.
         /// </summary>
-        internal static uint[] TriangleRooms(Result result, Vector3[] vertices, int[] indices) {
+        internal static List<int>[] TriangleRooms(Result result, Vector3[] vertices, int[] indices) {
             Vector3Int dims = result.Dims;
             int nx = dims.x, ny = dims.y, nz = dims.z;
             float voxel = result.VoxelSize, half = voxel * 0.5f;
             Vector3 origin = result.Origin;
             int[] labels = result.Labels;
-            var rooms = new uint[indices.Length / 3];
+            var rooms = new int[indices.Length / 3][];
             Parallel.For(0, rooms.Length, t => {
                 Vector3 a = vertices[indices[t * 3]], b = vertices[indices[t * 3 + 1]], c = vertices[indices[t * 3 + 2]];
                 Vector3 min = Vector3.Min(a, Vector3.Min(b, c)) - origin, max = Vector3.Max(a, Vector3.Max(b, c)) - origin;
                 int x0 = Mathf.Max(0, Mathf.FloorToInt(min.x / voxel)), x1 = Mathf.Min(nx - 1, Mathf.FloorToInt(max.x / voxel));
                 int y0 = Mathf.Max(0, Mathf.FloorToInt(min.y / voxel)), y1 = Mathf.Min(ny - 1, Mathf.FloorToInt(max.y / voxel));
                 int z0 = Mathf.Max(0, Mathf.FloorToInt(min.z / voxel)), z1 = Mathf.Min(nz - 1, Mathf.FloorToInt(max.z / voxel));
-                uint bits = 0u;
+                var found = new List<int>();
                 for (int z = z0; z <= z1; z++) {
                     for (int y = y0; y <= y1; y++) {
                         for (int x = x0; x <= x1; x++) {
@@ -647,8 +647,8 @@ namespace Acurati.BakedGi.Editor {
                             int i = x + nx * (y + ny * z);
                             void Beside(int n) {
                                 int room = labels[n];
-                                if (room >= 0 && room < 32) {
-                                    bits |= 1u << room;
+                                if (room >= 0 && !found.Contains(room)) {
+                                    found.Add(room);
                                 }
                             }
                             if (x > 0) Beside(i - 1);
@@ -660,9 +660,18 @@ namespace Acurati.BakedGi.Editor {
                         }
                     }
                 }
-                rooms[t] = bits;
+                rooms[t] = found.ToArray();
             });
-            return rooms;
+            var triangles = new List<int>[result.Rooms.Count];
+            for (int r = 0; r < triangles.Length; r++) {
+                triangles[r] = new List<int>();
+            }
+            for (int t = 0; t < rooms.Length; t++) {
+                foreach (int room in rooms[t]) {
+                    triangles[room].Add(t);
+                }
+            }
+            return triangles;
         }
         // Marks every voxel a triangle passes through (the exact triangle-box test), so a wall of any thickness, a
         // single-sided one included, closes the voxels it crosses; and which way the first triangle to mark it faces,
