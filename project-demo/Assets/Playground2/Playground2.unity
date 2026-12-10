@@ -1252,14 +1252,15 @@ MonoBehaviour:
   _bake: {fileID: 4900000, guid: af86d467faea74148a47e6cbf4b8368d, type: 3}
   _bakedLights:
   - {fileID: 447671831}
-  - {fileID: 415254334}
-  - {fileID: 523615706}
   - {fileID: 3517940663267139757}
+  - {fileID: 523615706}
+  - {fileID: 415254334}
   _bakeRaysPerTexel: 16384
   _emissionScale: 1
   _ambientOcclusion: 1
   _occlusionStrength: 2
   _occlusionOnDirect: 0.5
+  _shadowMasks: 1
   _reflectionsFollowLight: 1
 --- !u!4 &229447239
 Transform:
