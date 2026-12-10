@@ -12,6 +12,16 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <link rel="apple-touch-icon" href="TemplateData/icons/icon-maskable-512.png">
+    <script>
+      // Unity 6000.7.0f1 bug: with WebGPU, every touch throws "SuspendError: trying to suspend without
+      // WebAssembly.promising", as the engine's touch handler reaches a function that may pause (JSPI). Without JSPI
+      // the player runs as in a browser that lacks it, where nothing can wait for the GPU. Must run before the player
+      // loads. Check on each Unity upgrade whether this can go.
+      if (navigator.maxTouchPoints > 0) {
+        delete WebAssembly.Suspending;
+        delete WebAssembly.promising;
+      }
+    </script>
 #if SHOW_DIAGNOSTICS
     <link rel="stylesheet" href="<<<TemplateData/diagnostics.css>>>">
     <script src="<<<TemplateData/diagnostics.js>>>"></script>
