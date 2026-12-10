@@ -49,7 +49,8 @@ the bake reports what it costs. Where a limit does buy frame time, it counts per
 clear error, never quietly wrong light.
 
 - A light keeps data only for the rooms it reaches.
-- A room has variants only for the doors that change its light.
+- A room has variants only for the doors that change its light, judged against that room's light. Judged against the
+  whole volume's, as today, a door can stop counting as the building grows.
 - A change updates, and can rebake, only the rooms it touches.
 
 ## Authored rooms
