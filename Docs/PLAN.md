@@ -20,7 +20,7 @@ The starter kit gives a new Unity game a playable first scene with one player pr
 - **PlayerDemo** demonstrates movement, interactions with props, a branching conversation, and save and load. The cellar can be opened with a key or with explosives lit from a flame.
 - **Playground** adapts PlayerDemo with generated materials, a changing sky, and traced lighting. Its graphics settings let players trade rendering quality for cost.
 - **NetworkDemo** demonstrates client prediction and reports connection and simulation diagnostics.
-- A plaque by Playground 2's start says what sets each package it uses apart, in the player's language.
+- A plaque by Playground 2's start says what sets each package it uses apart, in the player's language. The demo starts in English until the player picks another language.
 - The demo always starts in Playground 2, lit by Baked GI, without remembering the last scene shown, and offers scenes compatible with the current device.
 - The web demo built with a web build profile is an installable app that keeps its build in the browser, so it starts without a connection. When the server has a newer build, it asks at start whether to download and start it; declining keeps the current one. An update downloads only the game files that changed. On phones and tablets it fills the screen in landscape where the browser allows it.
 
