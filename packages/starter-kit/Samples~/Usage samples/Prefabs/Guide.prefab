@@ -332,6 +332,7 @@ MonoBehaviour:
             _id: guide.ask-place
             _text: What is this place?
           _playerSaysIt: 1
+          _escapePicksIt: 0
           _conditions: []
           _onceChosen: 1
           _steps:
@@ -341,6 +342,7 @@ MonoBehaviour:
             _id: guide.ask-cellar
             _text: How do I get into the cellar?
           _playerSaysIt: 1
+          _escapePicksIt: 0
           _conditions: []
           _onceChosen: 1
           _steps:
@@ -350,6 +352,7 @@ MonoBehaviour:
             _id: guide.ask-language
             _text: Can you speak another language?
           _playerSaysIt: 1
+          _escapePicksIt: 0
           _conditions: []
           _onceChosen: 1
           _steps:
@@ -359,6 +362,7 @@ MonoBehaviour:
             _id: guide.ask-bye
             _text: Goodbye.
           _playerSaysIt: 1
+          _escapePicksIt: 0
           _conditions: []
           _onceChosen: 0
           _steps:

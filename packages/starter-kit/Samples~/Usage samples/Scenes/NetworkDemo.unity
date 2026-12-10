@@ -387,6 +387,7 @@ MonoBehaviour:
   m_PivotReferenceSize: 0
   m_Pivot: 0
   m_WorldSpaceCollider: {fileID: 0}
+  m_GenerateAccessibilityHierarchy: 1
 --- !u!1 &1589383699
 GameObject:
   m_ObjectHideFlags: 0

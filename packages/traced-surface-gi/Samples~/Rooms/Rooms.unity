@@ -6770,9 +6770,9 @@ MonoBehaviour:
   _waitForParents: 1
   _fadeInRaysPercent: 50
   _fadeInNoisePercent: 10
+  _denoise: 0
   _deferSunMoves: 1
   _moveSolveLevels: 4
-  _deferUntilQuiet: 0
   _resolveInEditor: 1
   _view: 0
   _lightDisplay: 0

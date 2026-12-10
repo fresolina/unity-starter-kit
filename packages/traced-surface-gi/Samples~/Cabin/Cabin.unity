@@ -3432,9 +3432,18 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Acurati.Radiosity::Acurati.Radiosity.RadiosityVolume
   _size: {x: 15, y: 4, z: 15}
-  _texelSize: 0.25
+  _coarsestTexelSize: 2
+  _levels: 4
+  _texelSize: 0
   _occlusionRadius: 0.12
   _splitIntoRooms: 0
+  _buildRoomShading: 0
+  _roomDoorways: []
+  _buildRoomDoorway: 0
+  _roomDoorwayPoint: {x: 0, y: 0, z: 0}
+  _roomDoorwayOutward: {x: 0, y: 0, z: 0}
+  _roomDoorwayInside: {x: 0, y: 0, z: 0}
+  _roomDoorwaySize: {x: 0, y: 0}
   _builtData: {fileID: 4900000, guid: 0c6637ec4feb18d48a857f250e22dd34, type: 3}
   _receivers:
   - {fileID: 815066904}
@@ -3497,15 +3506,63 @@ MonoBehaviour:
   _occlusionStrength: 1
   _occlusionOnDirect: 0.5
   _reflectionsFollowLight: 1
+  _captureReflectionProbes: 1
+  _probeSunStep:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: -8
+      value: 2
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 10
+      value: 2
+      inSlope: 0
+      outSlope: 0.2
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 30
+      value: 6
+      inSlope: 0.2
+      outSlope: 0.3
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 60
+      value: 15
+      inSlope: 0.3
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
   _flickerMaps: 1
   _raysPerTexel: 4096
+  _probesPerFrame: 1024
   _bakeRaysPerTexel: 16384
   _waitForParents: 1
+  _fadeInRaysPercent: 50
+  _fadeInNoisePercent: 10
+  _denoise: 0
   _deferSunMoves: 1
   _moveSolveLevels: 4
-  _deferUntilQuiet: 0
   _resolveInEditor: 1
   _view: 0
+  _lightDisplay: 0
+  _debugExposureStops: 0
   _level: 0
 --- !u!4 &1390215272
 Transform:

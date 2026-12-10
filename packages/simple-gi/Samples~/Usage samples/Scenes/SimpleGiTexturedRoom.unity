@@ -1033,16 +1033,20 @@ MonoBehaviour:
     m_Bits: 4294967295
   _sun: {fileID: 0}
   _minHalfThickness: 0.02
+  _texelSize: 0.5
   _rayOffset: 0.002
   _maxRayDistance: 1000
+  _changeReach: 8
   _quality:
-    RayGroupsPerUpdate: 1
-    FacesPerFrame: 4096
+    MaxTexelsPerSide: 8
+    RaysPerUpdate: 64
+    TexelsPerFrame: 4096
     HistoryLength: 16
     HistoryAfterChange: 4
     ConvergedPasses: 64
   _debugView: 0
   _debugExposure: 1
+  _boxOutlines: 0
 --- !u!4 &1589245440
 Transform:
   m_ObjectHideFlags: 0
