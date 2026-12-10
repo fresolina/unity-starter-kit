@@ -102,3 +102,43 @@ and built and baked again, one run each:
 - The sky now follows no door at any size, 8 rooms included. So the entry above, where it stopped between 8 and 16 rooms,
   shows only that the share of a door falls near the 3 % line: with these colours its effect on the sky is below the line
   in the smallest house already. A share taken over the whole volume still shrinks as the building grows.
+
+## 2026-12-10 23:23, light stored per room
+
+The painted houses on Unity 6000.7.0f1, before (1e93804) and after per-room storage, built, baked and measured in one
+session, one run each. Both with the sun and seven lamps (the most the old version holds) and two doors:
+
+| Rooms | 8 | 16 | 32 | 64 |
+| --- | --- | --- | --- | --- |
+| Rooms with no room of their own, before | 0 | 0 | 1 | 33 |
+| Rooms with no room of their own, after | 0 | 0 | 0 | 0 |
+| Bake asset, before (MB) | 7.1 | 12.4 | 23.3 | 42.1 |
+| Bake asset, after (MB) | 7.9 | 11.5 | 18.5 | 32.4 |
+| GPU memory (computed from sizes), before (MB) | 8 | 14 | 27 | 48 |
+| GPU memory (computed from sizes), after (MB) | 9 | 14 | 22 | 39 |
+| A door moving, CPU and GPU, before (ms) | 0.18 | 0.29 | 0.61 | 0.91 |
+| A door moving, CPU and GPU, after (ms) | 0.29 | 0.43 | 0.57 | 0.89 |
+| A door moving, CPU alone, before (ms) | 0.02 | 0.05 | 0.06 | 0.08 |
+| A door moving, CPU alone, after (ms) | 0.07 | 0.14 | 0.12 | 0.14 |
+| Nothing changing, CPU, before (ms) | 0.012 | 0.030 | 0.076 | 0.052 |
+| Nothing changing, CPU, after (ms) | 0.007 | 0.016 | 0.014 | 0.012 |
+| Bake time, before (s) | 6 | 12 | 24 | 51 |
+| Bake time, after (s) | 7 | 12 | 24 | 46 |
+
+After, with every lamp on (one a room and the sun), which the old version cannot bake:
+
+| Rooms | 8 | 16 | 32 | 64 |
+| --- | --- | --- | --- | --- |
+| Baked lights | 9 | 17 | 33 | 65 |
+| Bake asset (MB) | 7.9 | 14.2 | 27.0 | 51.7 |
+| GPU memory (computed from sizes, MB) | 9 | 16 | 31 | 59 |
+| A door moving, CPU and GPU (ms) | 0.26 | 0.49 | 0.84 | 1.59 |
+| A lamp changing, CPU and GPU (ms) | 0.25 | 0.36 | 0.59 | 0.87 |
+| Bake time (s) | 6 | 16 | 59 | 221 |
+
+- A door moving is dearer than before in the small houses (about 0.1 to 0.15 ms), where it reaches most of the house:
+  the CPU now goes through the parts and sums the probes, and a block has a term per source and variant that lights it.
+  By 32 rooms it costs the same or less.
+- Eight times the lamps in the 64-room house take 1.2 times the memory the old version took for seven.
+- Not measured: the frame's rendering, a Quest, and houses where more than two doorways have a switch. A lamp changing
+  was not measured before; the old version composed the whole texture for it.
