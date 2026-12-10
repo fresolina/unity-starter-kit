@@ -35,6 +35,33 @@
 
 static half bg_DirectOcclusion = 1.0h;
 
+// Shadow masks (Docs/baked-gi/design.md, Shadow masks): how much of each baked point and spot lamp the pixel sees. Set by
+// BakedGiIrradiance before the lights are evaluated. 0 in bg_MaskKind: no masks here (not under _BAKED_GI, or a renderer
+// outside the volume), 1: a texel receiver, 2: a probe reader, which takes its room's value.
+static uint bg_MaskKind = 0u;
+static uint bg_MaskRoom = 0u;
+static uint4 bg_MaskLamps = 0u;
+static half4 bg_Mask = 0.0h;
+// Per additional light of this camera, 1 + the baked lamp it is, or 0 (BakedGiMasks).
+float _BakedGiLampIds[MAX_VISIBLE_LIGHTS];
+uint _BakedGiMaskOn;
+TEXTURE2D(_BakedGiLampRooms);
+
+half BakedGiLampVisibility(int lightIndex) {
+    if (bg_MaskKind == 0u) {
+        return 1.0h;
+    }
+    uint lamp = (uint)_BakedGiLampIds[lightIndex];
+    if (lamp == 0u) {
+        return 1.0h;
+    }
+    if (bg_MaskKind == 2u) {
+        return LOAD_TEXTURE2D_LOD(_BakedGiLampRooms, uint2(lamp - 1u, bg_MaskRoom), 0).r;
+    }
+    // A lamp the block does not hold is seen nowhere in it.
+    return dot(bg_Mask, (half4)(bg_MaskLamps == lamp));
+}
+
 // The pixel's interpolated vertex normal, set by BakedGiLitPassFragment (BakedGiLitForwardPass.hlsl) before the
 // lights are evaluated. Zero in a pass that does not set it (GBuffer), which then has no gate.
 static float3 bg_GeometricNormalWS = 0.0;
@@ -62,7 +89,7 @@ half BakedGiMainLightShadow(float4 shadowCoord, float3 positionWS, half4 shadowM
 half BakedGiAdditionalLightShadow(int lightIndex, float3 positionWS, half3 lightDirection, half4 shadowMask,
     half4 occlusionProbeChannels, bool receiveShadows) {
     return AdditionalLightShadow(lightIndex, positionWS, lightDirection, shadowMask, occlusionProbeChannels, receiveShadows)
-        * bg_DirectOcclusion * BakedGiGeometricGate(lightDirection);
+        * bg_DirectOcclusion * BakedGiGeometricGate(lightDirection) * BakedGiLampVisibility(lightIndex);
 }
 
 #define MainLightShadow(shadowCoord, positionWS, shadowMask, occlusionProbeChannels, receiveShadows, isSurfaceTypeTransparent) \
@@ -95,6 +122,35 @@ uint _BakedGiReflectionsFollowLight;
 // A texture, three texels a room, so that a volume has as many rooms as its building.
 TEXTURE2D_FLOAT(_BakedGiRoomProbes);
 uint _BakedGiRoomCount;
+
+// The shadow masks: per block of the light texture its lamps (16 bits each), its tile (0: none) and without one each
+// lamp's visibility (a byte each); and the tiles.
+StructuredBuffer<uint4> _BakedGiMaskBlocks;
+uint _BakedGiMaskBlocksWide;
+TEXTURE2D(_BakedGiMask);
+float4 _BakedGiMaskSize; // the light texture's size, and one over the tiles'
+uint _BakedGiMaskTilesWide;
+
+// As BakedGiBake: BlockSide, MaskScale and MaskTileSide.
+#define BAKED_GI_BLOCK 8.0
+#define BAKED_GI_MASK_SCALE 4.0
+#define BAKED_GI_MASK_TILE 34u
+
+void BakedGiReadMask(float2 lightUV) {
+    float2 pixel = lightUV * _BakedGiMaskSize.xy;
+    float2 block = floor(pixel / BAKED_GI_BLOCK);
+    uint4 entry = _BakedGiMaskBlocks[(uint)block.y * _BakedGiMaskBlocksWide + (uint)block.x];
+    bg_MaskKind = 1u;
+    bg_MaskLamps = uint4(entry.x & 0xFFFFu, entry.x >> 16, entry.y & 0xFFFFu, entry.y >> 16);
+    if (entry.z == 0u) {
+        bg_Mask = half4(entry.w & 255u, (entry.w >> 8) & 255u, (entry.w >> 16) & 255u, entry.w >> 24) / 255.0h;
+        return;
+    }
+    uint tile = entry.z - 1u;
+    float2 origin = float2(tile % _BakedGiMaskTilesWide, tile / _BakedGiMaskTilesWide) * BAKED_GI_MASK_TILE;
+    float2 texel = origin + 1.0 + (pixel - block * BAKED_GI_BLOCK) * BAKED_GI_MASK_SCALE;
+    bg_Mask = SAMPLE_TEXTURE2D_LOD(_BakedGiMask, sampler_LinearClamp, texel * _BakedGiMaskSize.zw, 0);
+}
 
 // Per colour, the baked light at this pixel against the reflection probes' own light from the same direction: set by
 // BakedGiIrradiance, applied to the environment reflection by BakedGiGlobalIllumination. The reflection keeps its
@@ -143,6 +199,7 @@ half3 BakedGiRoomLight(uint room, half3 direction) {
 half3 BakedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half3 viewDirectionWS, float2 normalizedScreenSpaceUV) {
     bg_ReflectionScale = 1.0h;
     bg_DirectOcclusion = 1.0h;
+    bg_MaskKind = 0u;
     bool receiver = lightUV.x >= 0.0;
     uint room = unity_RendererUserValue - 2u;
     if (!receiver && (unity_RendererUserValue < 2u || room >= _BakedGiRoomCount)) {
@@ -156,9 +213,16 @@ half3 BakedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half3
         // its share.
         half occlusion = BakedGiAo(lightUV);
         bg_DirectOcclusion = lerp(1.0h, occlusion, _BakedGiAoDirect);
+        if (_BakedGiMaskOn != 0u) {
+            BakedGiReadMask(lightUV);
+        }
         light = max(SAMPLE_TEXTURE2D_LOD(_BakedGiLight, sampler_LinearClamp, lightUV, 0).rgb, 0.0) * occlusion;
         compared = light;
     } else {
+        if (_BakedGiMaskOn != 0u) {
+            bg_MaskKind = 2u;
+            bg_MaskRoom = room;
+        }
         light = BakedGiRoomLight(room, normalWS);
         direction = reflect(-viewDirectionWS, normalWS);
         compared = BakedGiRoomLight(room, direction);

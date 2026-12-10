@@ -142,3 +142,31 @@ After, with every lamp on (one a room and the sun), which the old version cannot
 - Eight times the lamps in the 64-room house take 1.2 times the memory the old version took for seven.
 - Not measured: the frame's rendering, a Quest, and houses where more than two doorways have a switch. A lamp changing
   was not measured before; the old version composed the whole texture for it.
+
+## 2026-12-11 00:15, shadow masks
+
+Houses 16 and 64 with every lamp (point lamps, range 6 m), the Desktop quality level at 1920 x 1080, one camera, the four
+setups taken in turn in one session; the middle of seven rounds of 40 frames. A frame is CPU and GPU together, in the
+Editor on the development laptop.
+
+| Frame (ms) | House 16 | House 64 |
+| --- | --- | --- |
+| No shadows at all (light goes through walls) | 5.8 | 7.5 |
+| Shadow masks, no shadow maps | 6.3 | 7.9 |
+| Unity's lamp shadow maps, no masks | 11.8 | 21.5 |
+| Both | 12.4 | 22.0 |
+
+What the masks take, with the houses built and baked again on the same day (bake times of different sessions are not
+comparable to the entry above):
+
+| Rooms | 8 | 16 | 32 | 64 |
+| --- | --- | --- | --- | --- |
+| Blocks with a tile | 326 | 495 | 916 | 1750 |
+| Tiles stored, with the doors' variants | 466 | 637 | 1054 | 1882 |
+| Bake asset, without masks / with (MB) | 7.9 / 10.0 | 14.2 / 16.8 | 27.0 / 31.4 | 51.7 / 57.9 |
+| Mask GPU memory (computed from sizes, MB) | 4 | 5 | 9 | 17 |
+
+- About half of the GPU memory is the stored tiles, kept for the doors to compose from; a tile that follows no door is
+  not composed again, so it could be dropped from that buffer.
+- House 64 has 15 blocks that more than four lamps reach; the bake reports them.
+- Not measured: a Quest, the compose of mask tiles when a door moves apart from the light's, and Mobile quality.

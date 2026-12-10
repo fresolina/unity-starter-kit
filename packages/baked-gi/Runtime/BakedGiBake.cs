@@ -13,13 +13,41 @@ namespace Acurati.BakedGi {
     /// </summary>
     sealed class BakedGiBake {
         const uint Magic = 0x4B474B42; // "BKGK"
-        const int Version = 2;
+        const int Version = 3;
 
         /// <summary>Contact occlusion's values per light texture pixel and axis.</summary>
         public const int AoSide = 4;
         /// <summary>The light is stored in square blocks of the light texture, this many pixels a side.</summary>
         public const int BlockSide = 8;
         public const int BlockPixels = BlockSide * BlockSide;
+
+        /// <summary>Shadow mask texels per light texture pixel and axis.</summary>
+        public const int MaskScale = 4;
+        /// <summary>A mask tile's texels per side: a block's, and one around them for the bilinear fetch.</summary>
+        public const int MaskTileSide = BlockSide * MaskScale + 2;
+        /// <summary>The lamps a block's mask holds.</summary>
+        public const int MaskChannels = 4;
+
+        /// <summary>The shadow mask of one block of the light texture.</summary>
+        public sealed class MaskBlock {
+            public int Block;
+            /// <summary>The lamps it holds, one per channel: 1 + an index into <see cref="MaskLamps"/>, or 0.</summary>
+            public ushort[] Lamps = new ushort[MaskChannels];
+            /// <summary>Without tiles, each lamp's visibility over the whole block, a byte per channel.</summary>
+            public uint Constant;
+            /// <summary>The switches whose state changes its tiles, ascending.</summary>
+            public int[] Switches = Array.Empty<int>();
+            /// <summary>Per variant (bit k: the k-th switch, 1 open), <see cref="MaskTileSide"/> squared texels of a byte per channel.</summary>
+            public byte[][] Tiles = Array.Empty<byte[]>();
+        }
+
+        /// <summary>How much of a room sees a lamp, for what has no texels.</summary>
+        public sealed class MaskRoom {
+            public int Lamp;
+            public int Room;
+            public int[] Switches = Array.Empty<int>();
+            public byte[] Values = Array.Empty<byte>();
+        }
 
         public enum Source { Emission = 0, Sky = 1, Light = 2 }
 
@@ -68,6 +96,10 @@ namespace Acurati.BakedGi {
         public string[] SwitchNames = Array.Empty<string>();
         public Layer[] Layers = Array.Empty<Layer>();
         public Part[] Parts = Array.Empty<Part>();
+        /// <summary>The lamps with shadow masks (the point and spot lights): each an index into the volume's baked lights.</summary>
+        public int[] MaskLamps = Array.Empty<int>();
+        public MaskBlock[] MaskBlocks = Array.Empty<MaskBlock>();
+        public MaskRoom[] MaskRooms = Array.Empty<MaskRoom>();
 
         public int RoomCount => RoomNames.Length;
         public int BlocksWide => (Width + BlockSide - 1) / BlockSide;
@@ -149,6 +181,28 @@ namespace Acurati.BakedGi {
                         WriteArray(writer, part.SH[v]);
                     }
                 }
+                writer.Write(MaskLamps.Length);
+                WriteArray(writer, MaskLamps);
+                writer.Write(MaskBlocks.Length);
+                foreach (MaskBlock mask in MaskBlocks) {
+                    writer.Write(mask.Block);
+                    WriteArray(writer, mask.Lamps);
+                    writer.Write(mask.Constant);
+                    writer.Write(mask.Switches.Length);
+                    WriteArray(writer, mask.Switches);
+                    writer.Write(mask.Tiles.Length);
+                    foreach (byte[] tile in mask.Tiles) {
+                        writer.Write(tile);
+                    }
+                }
+                writer.Write(MaskRooms.Length);
+                foreach (MaskRoom room in MaskRooms) {
+                    writer.Write(room.Lamp);
+                    writer.Write(room.Room);
+                    writer.Write(room.Switches.Length);
+                    WriteArray(writer, room.Switches);
+                    writer.Write(room.Values);
+                }
             }
             return stream.ToArray();
         }
@@ -208,6 +262,26 @@ namespace Acurati.BakedGi {
                         part.SH[v] = ReadArray<Vector4>(reader, 3);
                     }
                     bake.Parts[p] = part;
+                }
+                bake.MaskLamps = ReadArray<int>(reader, reader.ReadInt32());
+                bake.MaskBlocks = new MaskBlock[reader.ReadInt32()];
+                for (int m = 0; m < bake.MaskBlocks.Length; m++) {
+                    var mask = new MaskBlock { Block = reader.ReadInt32() };
+                    mask.Lamps = ReadArray<ushort>(reader, MaskChannels);
+                    mask.Constant = reader.ReadUInt32();
+                    mask.Switches = ReadArray<int>(reader, reader.ReadInt32());
+                    mask.Tiles = new byte[reader.ReadInt32()][];
+                    for (int v = 0; v < mask.Tiles.Length; v++) {
+                        mask.Tiles[v] = ReadArray<byte>(reader, MaskTileSide * MaskTileSide * MaskChannels);
+                    }
+                    bake.MaskBlocks[m] = mask;
+                }
+                bake.MaskRooms = new MaskRoom[reader.ReadInt32()];
+                for (int m = 0; m < bake.MaskRooms.Length; m++) {
+                    var room = new MaskRoom { Lamp = reader.ReadInt32(), Room = reader.ReadInt32() };
+                    room.Switches = ReadArray<int>(reader, reader.ReadInt32());
+                    room.Values = ReadArray<byte>(reader, 1 << room.Switches.Length);
+                    bake.MaskRooms[m] = room;
                 }
                 return bake;
             } catch (EndOfStreamException) {

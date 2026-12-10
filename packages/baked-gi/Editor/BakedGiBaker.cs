@@ -97,6 +97,9 @@ namespace Acurati.BakedGi.Editor {
             public byte[] Ao;
             public int[] RoomByCell;
             public RoomBlocks[] Rooms;
+            public int[] PixelRooms;
+            // The shadow masks, traced after the light.
+            public BakedGiMaskBaker Masks;
         }
 
         static Job s_job;
@@ -240,6 +243,8 @@ namespace Acurati.BakedGi.Editor {
             try {
                 while (!Step(job)) {
                 }
+                while (!job.Masks.Step()) {
+                }
                 return Assemble(job, 0ul);
             } finally {
                 Stop(UnityEditor.Progress.Status.Succeeded);
@@ -300,7 +305,9 @@ namespace Acurati.BakedGi.Editor {
             var slice = Stopwatch.StartNew();
             try {
                 while (slice.ElapsedMilliseconds < SliceMilliseconds) {
-                    if (Step(job)) {
+                    if (job.Masks == null) {
+                        Step(job);
+                    } else if (job.Masks.Step()) {
                         Finish(job);
                         return;
                     }
@@ -308,6 +315,10 @@ namespace Acurati.BakedGi.Editor {
             } catch (Exception e) {
                 Debug.LogException(e, job.Volume);
                 Stop(UnityEditor.Progress.Status.Failed);
+                return;
+            }
+            if (job.Masks != null) {
+                UnityEditor.Progress.Report(job.ProgressId, job.Progress, $"shadow masks {job.Masks.Progress:P0}, {job.Clock.Elapsed.TotalSeconds:F0} s");
                 return;
             }
             // How far: the passes done of those planned, which the first two stages add to, and in this one the records still
@@ -354,6 +365,7 @@ namespace Acurati.BakedGi.Editor {
                 }
             }
             if (job.Passes.Count == 0) {
+                job.Masks = new BakedGiMaskBaker(job.Data, job.Baked, job.Switches, job.Runtime, job.PixelRooms);
                 return true;
             }
             BeginPass(job);
@@ -447,7 +459,8 @@ namespace Acurati.BakedGi.Editor {
             if (job.Rooms == null) {
                 job.Ao = runtime.AoTexture != null ? ReadBytes(runtime.AoTexture) : Enumerable.Repeat((byte)255, data.AtlasWidth * data.AtlasHeight * BakedGiBake.AoSide * BakedGiBake.AoSide).ToArray();
                 job.RoomByCell = (int[])runtime.RoomByCell.Clone();
-                job.Rooms = BlocksOfRooms(runtime.PixelRooms(), data.AtlasWidth, data.AtlasHeight, runtime.RoomProbeCount);
+                job.PixelRooms = runtime.PixelRooms();
+                job.Rooms = BlocksOfRooms(job.PixelRooms, data.AtlasWidth, data.AtlasHeight, runtime.RoomProbeCount);
             }
             uint occupied = job.Lights.Occupied | BakedGiLights.SkyMask;
             foreach (int source in job.Pass.Sources) {
@@ -634,6 +647,7 @@ namespace Acurati.BakedGi.Editor {
                 parts.Add(part);
             }
             bake.Parts = parts.ToArray();
+            job.Masks.Write(bake);
             return bake;
         }
 
@@ -658,7 +672,12 @@ namespace Acurati.BakedGi.Editor {
                 $"({string.Join(", ", job.Baked.Select(l => l.name))}), {job.Switches.Length} door{(job.Switches.Length == 1 ? "" : "s")}, " +
                 $"{volume.BakeRaysPerTexel:N0} rays per texel, {job.Done} passes, {job.RayCount / 1e6:F0}M rays in {job.Clock.Elapsed.TotalSeconds:F1} s; " +
                 $"{bake.RoomCount} rooms, {bake.Parts.Length} lit pairs of a source and a room in {blocks:N0} blocks of {bake.Width} x {bake.Height}, " +
-                $"{new FileInfo(Path.GetFullPath(path)).Length / 1024:N0} KB. {Memory(bake, job.Baked)}", volume);
+                $"{new FileInfo(Path.GetFullPath(path)).Length / 1024:N0} KB. {Memory(bake, job.Baked)} {Masks(bake)}", volume);
+            if (job.Masks.CrowdedBlocks > 0) {
+                Debug.LogError($"{volume.name}: more than {BakedGiBake.MaskChannels} lamps reach the same surface in {job.Masks.CrowdedBlocks} " +
+                    "places (2 x 2 m squares at 25 cm texels). The dimmest of them are left dark there: shorten the lamps' ranges or move some.",
+                    volume);
+            }
             Stop(UnityEditor.Progress.Status.Succeeded);
         }
 
@@ -680,6 +699,13 @@ namespace Acurati.BakedGi.Editor {
                     $"({LayerName(bake.Layers[most.Layer], baked)} in {bake.RoomNames[most.Room]}, stored {most.VariantCount} times).";
             }
             return text;
+        }
+
+        static string Masks(BakedGiBake bake) {
+            long tiles = bake.MaskBlocks.Sum(m => (long)m.Tiles.Length);
+            long kb = tiles * BakedGiBake.MaskTileSide * BakedGiBake.MaskTileSide * BakedGiBake.MaskChannels / 1024;
+            return $"Shadow masks of {bake.MaskLamps.Length} lamps: {bake.MaskBlocks.Length:N0} blocks, " +
+                $"{bake.MaskBlocks.Count(m => m.Tiles.Length > 0):N0} with tiles, {tiles:N0} tiles stored, {kb:N0} KB.";
         }
 
         static bool Lit(uint[] pixels, int block) {
@@ -758,6 +784,7 @@ namespace Acurati.BakedGi.Editor {
             }
             s_job = null;
             EditorApplication.update -= Tick;
+            job.Masks?.Dispose();
             job.Runtime?.Dispose();
             if (UnityEditor.Progress.Exists(job.ProgressId)) {
                 UnityEditor.Progress.Finish(job.ProgressId, status);
