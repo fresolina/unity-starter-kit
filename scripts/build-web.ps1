@@ -5,6 +5,9 @@
 #   scripts\build-web.ps1 -Serve        then serves it on http://localhost:8080
 #   scripts\build-web.ps1 -BuildProfile 'Web - Mobile - Release'
 #
+# After a build it checks, in a headless Chrome or Edge, whether Unity still needs the template's touch workaround
+# (about a minute). The script fails when it no longer does: remove the workaround then.
+#
 # CI cannot build the demo's Unity version yet (Docs/Plans/monorepo.md), so this is how the web version is made.
 # Close the Editor first: a project opens in one Editor at a time. Needs the Editor's Web Build Support module.
 
@@ -27,6 +30,20 @@ if (-not $NoBuild) {
     if (Test-Path -LiteralPath $files) { Remove-Item -LiteralPath $files -Recurse -Force }
     . (Join-Path $PSScriptRoot 'unity-batch.ps1')
     Invoke-UnityBatch -Project $project -Target 'WebGL' -Method 'Acurati.Demo.Editor.DemoBuild.Web' -Output $output -BuildProfile $profilePath
+
+    $page = Get-Content -LiteralPath (Join-Path $output 'index.html') -Raw
+    if ($page -match 'delete WebAssembly\.Suspending') {
+        if (Get-Command node -ErrorAction SilentlyContinue) {
+            node (Join-Path $PSScriptRoot 'check-web-touch.js') $output
+            if ($LASTEXITCODE -eq 2) {
+                throw ("The build succeeded, but Unity no longer needs the touch workaround. Remove its script from " +
+                    "project-demo/Assets/WebGLTemplates/AcuratiPwa/index.html, then scripts/check-web-touch.js and this check.")
+            }
+            if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not check whether the touch workaround is still needed.' }
+        } else {
+            Write-Warning 'Checking whether the touch workaround is still needed takes Node.js.'
+        }
+    }
 }
 
 if ($Serve) {

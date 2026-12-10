@@ -29,4 +29,4 @@ http.createServer((request, response) => {
         'Cache-Control': 'no-store',
     });
     fs.createReadStream(file).pipe(response);
-}).listen(port, '127.0.0.1', () => console.log(`http://localhost:${port}`));
+}).listen(port, '127.0.0.1', function () { console.log(`http://localhost:${this.address().port}`); });

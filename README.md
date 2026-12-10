@@ -93,6 +93,9 @@ The script builds with the "Web - Desktop - Release" build profile; `-BuildProfi
 `project-demo/Assets/Settings/Build Profiles`. The web profiles use the `AcuratiPwa` web template, which asks returning visitors whether
 to download a newer build, so deploy a build made with one of them.
 
+The template also works around a Unity error on touch devices. After a build the script taps it in a headless Chrome or Edge with the
+workaround blocked, and fails once the error is gone, so that the workaround gets removed.
+
 ```powershell
 scripts\quest-smoke.ps1
 ```
