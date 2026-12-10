@@ -12,8 +12,9 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
 // How Baked GI's costs grow with the number of rooms: a generated house of 4 x 4 m rooms on one floor, in one volume.
-// Every size has the same sun, lamps (one per room, of which a bake takes the first seven) and two doors that change the
-// light, so only the rooms differ. In the open Editor:
+// Every size has a sun, a lamp per room and two doors that change the light. Options limits the lamps that are on (seven
+// is what a bake held before it took them all) or gives more doors a switch. In the open Editor:
+//   ... --entry HouseCost.Options --args "[7, 2]"     before Start; "[-1, 2]" for every lamp
 //   unity command "script run" --file C:/path/to/scripts/HouseCost.cs --entry HouseCost.Start --args "[8]" --timeout 1800
 //   ... --entry HouseCost.Baking            until it says "done"
 //   ... --entry HouseCost.Measure --args "[8]"
@@ -52,6 +53,13 @@ public static class HouseCost {
         EditorSceneManager.SaveScene(scene);
         BakedGiBaker.Start(volume);
         return built;
+    }
+
+    /// <summary>For the next <see cref="Start"/> or <see cref="Rebake"/>: how many lamps are on (-1 all), and how many doorways have a switch.</summary>
+    public static string Options(int lamps, int doors) {
+        SessionState.SetInt("HouseCost.Lamps", lamps);
+        SessionState.SetInt("HouseCost.Doors", doors);
+        return $"lamps {lamps}, doors {doors}";
     }
 
     public static string Baking() {
@@ -118,14 +126,14 @@ public static class HouseCost {
         return $"{rooms} rooms: set up";
     }
 
-    // What the picture needs and the measurements do not. Shadows for the lights a bake holds (the first eight by name:
-    // the sun and seven lamps), which would otherwise shine through the walls; the other lamps off, as they would add
-    // direct light that has no bounce; tonemapping at a fixed exposure.
+    // What the picture needs and the measurements do not. Shadows for every light, which would otherwise shine through
+    // the walls (the pipeline gives as many as its shadow atlas holds); tonemapping at a fixed exposure. The lamps past
+    // the number Options asks for are off, and so not baked.
     static void SetUpPicture() {
-        Light[] lights = Object.FindObjectsByType<Light>(FindObjectsInactive.Include).OrderBy(l => l.name, System.StringComparer.Ordinal).ToArray();
-        for (int i = 0; i < lights.Length; i++) {
-            lights[i].enabled = i < 8;
-            lights[i].shadows = i < 8 ? LightShadows.Soft : LightShadows.None;
+        int lamps = SessionState.GetInt("HouseCost.Lamps", -1);
+        foreach (Light light in Object.FindObjectsByType<Light>(FindObjectsInactive.Include)) {
+            light.enabled = lamps < 0 || !light.name.StartsWith("Lamp") || int.Parse(light.name.Substring(5)) < lamps;
+            light.shadows = LightShadows.Soft;
         }
         string path = Folder + "/Picture.asset";
         var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
@@ -191,13 +199,14 @@ public static class HouseCost {
             }
         }
         var switches = new System.Collections.Generic.List<BakedGiSwitch>();
+        int doors = SessionState.GetInt("HouseCost.Doors", 2);
         // Walls between columns (running along z): inner ones have a doorway, outer ones a window.
         for (int i = 0; i <= columns; i++) {
             for (int j = 0; j < rows; j++) {
                 var middle = new Vector3(i * Pitch, 0f, (j + 0.5f) * Pitch);
                 bool outer = i == 0 || i == columns;
                 WallSegment(house, middle, Vector3.forward, outer ? Opening.Window : Opening.Door);
-                if (!outer && j == 0 && switches.Count < 2) {
+                if (!outer && (doors > 2 || j == 0) && switches.Count < doors) {
                     switches.Add(Door(middle));
                 }
             }
@@ -346,8 +355,21 @@ public static class HouseCost {
         double changeCpu = watch.Elapsed.TotalMilliseconds / 200;
         Wait();
         double change = watch.Elapsed.TotalMilliseconds / 200;
-        int terms = (int)Field("_termCount");
         door.Open = 1f;
+        Update();
+
+        // A lamp that changes every frame, as a flickering one does.
+        Light lamp = volume.BakedLights.First(l => l.name == "Lamp 00");
+        float intensity = lamp.intensity;
+        Wait();
+        watch.Restart();
+        for (int i = 0; i < 200; i++) {
+            lamp.intensity = i % 2 == 0 ? intensity : intensity * 0.5f;
+            Update();
+        }
+        Wait();
+        double flicker = watch.Elapsed.TotalMilliseconds / 200;
+        lamp.intensity = intensity;
         Update();
 
         object data = Field("_data");
@@ -355,15 +377,15 @@ public static class HouseCost {
         int columns = Layout(rooms).columns;
         int without = Enumerable.Range(0, rooms).Count(n => (int)roomAt.Invoke(data, new object[] { Centre(n, columns) + Vector3.up }) < 0);
         long pixels = (long)light.width * light.height;
-        // The layers' buffer, the light texture and the contact occlusion (16 bytes a pixel).
-        double gpu = (volume.ImageCount * pixels * 4 + pixels * 4 + pixels * 16) / 1048576.0;
+        // The stored blocks and their terms, the light texture and the contact occlusion (16 bytes a pixel).
+        double gpu = (volume.StoredBlockCount * (64 * 4 + 8) + pixels * 4 + pixels * 16) / 1048576.0;
         double asset = new FileInfo(AssetDatabase.GetAssetPath(volume.Bake)).Length / 1048576.0;
         return string.Format(CultureInfo.InvariantCulture,
-            "{0} rooms: found {1}, {2} without a room of their own; atlas {3} x {4}; {5} layers, {6} images; bake asset {7:F1} MB; " +
-            "GPU memory {8:F0} MB; still frame {9:F3} ms CPU; door moving {10:F3} ms CPU, {11:F3} ms with the GPU, {12} terms; " +
-            "build {13:F0} s",
-            rooms, volume.RoomCount - 1, without, light.width, light.height, volume.LayerCount, volume.ImageCount, asset, gpu,
-            still, changeCpu, change, terms, SessionState.GetFloat($"HouseCost.Build{rooms}", -1f));
+            "{0} rooms: found {1}, {2} without a room of their own; atlas {3} x {4}; {5} sources, {6} parts, {7} blocks; " +
+            "bake asset {8:F1} MB; GPU memory {9:F0} MB; still frame {10:F3} ms CPU; door moving {11:F3} ms CPU, {12:F3} ms with the GPU; " +
+            "lamp changing {13:F3} ms with the GPU; build {14:F0} s",
+            rooms, volume.RoomCount - 1, without, light.width, light.height, volume.LayerCount, volume.PartCount,
+            volume.StoredBlockCount, asset, gpu, still, changeCpu, change, flicker, SessionState.GetFloat($"HouseCost.Build{rooms}", -1f));
     }
 
     public static string Reopen(string path) {
