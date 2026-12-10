@@ -89,8 +89,9 @@ scripts\build-web.ps1 -Serve
 
 builds the web version and serves it on http://localhost:8080. A scene can be asked for in the address: `?scene=Sponza,+Simple+GI`.
 
-The web build profiles in `project-demo/Assets/Settings/Build Profiles` use the `AcuratiPwa` web template, which asks returning visitors
-whether to download a newer build. The script above builds without a profile, and so without it: deploy a build made with a profile.
+The script builds with the "Web - Desktop - Release" build profile; `-BuildProfile` names another one in
+`project-demo/Assets/Settings/Build Profiles`. The web profiles use the `AcuratiPwa` web template, which asks returning visitors whether
+to download a newer build, so deploy a build made with one of them.
 
 ```powershell
 scripts\quest-smoke.ps1

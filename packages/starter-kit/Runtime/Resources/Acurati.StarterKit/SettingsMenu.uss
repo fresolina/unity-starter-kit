@@ -42,6 +42,14 @@
     max-height: 100%;
 }
 
+/* Only the pages give way on a short screen: squeezed, the rest would be drawn over by its neighbours. */
+.lsk-menu__title,
+.lsk-menu__tabs,
+.lsk-menu__hint,
+.lsk-menu__footer {
+    flex-shrink: 0;
+}
+
 .lsk-menu__title {
     font-size: 40px;
     -unity-font-style: bold;
@@ -88,13 +96,19 @@
 
 /* Pages: a scrolling list of rows. */
 
+/* The height left over, whatever the rows add up to: they scroll inside it. */
 .lsk-menu__pages {
     flex-grow: 1;
     flex-shrink: 1;
+    flex-basis: 0;
+    min-height: 0;
+    overflow: hidden;
 }
 
 .lsk-menu__page {
     flex-grow: 1;
+    flex-basis: 0;
+    min-height: 0;
 }
 
 .lsk-menu__row {

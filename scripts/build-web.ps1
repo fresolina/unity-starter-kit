@@ -1,7 +1,9 @@
-# Builds the demo for the web (WebGPU) into project-demo/Builds/Web.
+# Builds the demo for the web (WebGPU) into project-demo/Builds/Web, with a web build profile, which brings the
+# template that offers visitors an update.
 #
 #   scripts\build-web.ps1
 #   scripts\build-web.ps1 -Serve        then serves it on http://localhost:8080
+#   scripts\build-web.ps1 -BuildProfile 'Web - Mobile - Release'
 #
 # CI cannot build the demo's Unity version yet (Docs/Plans/monorepo.md), so this is how the web version is made.
 # Close the Editor first: a project opens in one Editor at a time. Needs the Editor's Web Build Support module.
@@ -9,7 +11,8 @@
 param(
     [switch]$Serve,
     [switch]$NoBuild,
-    [int]$Port = 8080
+    [int]$Port = 8080,
+    [string]$BuildProfile = 'Web - Desktop - Release'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,8 +20,13 @@ $project = (Resolve-Path (Join-Path $PSScriptRoot '..\project-demo')).Path
 $output = Join-Path $project 'Builds\Web'
 
 if (-not $NoBuild) {
+    $profilePath = "Assets/Settings/Build Profiles/$BuildProfile.asset"
+    if (-not (Test-Path -LiteralPath (Join-Path $project $profilePath))) { throw "There is no build profile at $profilePath." }
+    # The files are named by their content, so an earlier build's would stay beside the new ones and be deployed too.
+    $files = Join-Path $output 'Build'
+    if (Test-Path -LiteralPath $files) { Remove-Item -LiteralPath $files -Recurse -Force }
     . (Join-Path $PSScriptRoot 'unity-batch.ps1')
-    Invoke-UnityBatch -Project $project -Target 'WebGL' -Method 'Acurati.Demo.Editor.DemoBuild.Web' -Output $output
+    Invoke-UnityBatch -Project $project -Target 'WebGL' -Method 'Acurati.Demo.Editor.DemoBuild.Web' -Output $output -BuildProfile $profilePath
 }
 
 if ($Serve) {

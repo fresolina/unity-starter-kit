@@ -59,9 +59,9 @@ namespace Acurati.StarterKit.Tests {
                 joystick.BeginTouch(1, right);
                 Assert.That(joystick.IsStickHeld, Is.False);
 
-                // Dragging the world: a drag to the right turns left.
+                // As a stick: a drag to the right turns right.
                 joystick.MoveTouch(1, right + Vector2.right * 100f);
-                Assert.That(Mathf.DeltaAngle(0f, go.transform.eulerAngles.y), Is.LessThan(0f));
+                Assert.That(Mathf.DeltaAngle(0f, go.transform.eulerAngles.y), Is.GreaterThan(0f));
 
                 // With the stick held, a second thumb on the left looks too.
                 var left = new Vector2(Screen.width * 0.2f, Screen.height * 0.3f);
@@ -69,7 +69,7 @@ namespace Acurati.StarterKit.Tests {
                 joystick.BeginTouch(3, left);
                 float yaw = go.transform.eulerAngles.y;
                 joystick.MoveTouch(3, left + Vector2.left * 100f);
-                Assert.That(Mathf.DeltaAngle(yaw, go.transform.eulerAngles.y), Is.GreaterThan(0f));
+                Assert.That(Mathf.DeltaAngle(yaw, go.transform.eulerAngles.y), Is.LessThan(0f));
                 Assert.That(joystick.Move, Is.EqualTo(Vector2.zero));
             } finally {
                 Object.DestroyImmediate(go);
