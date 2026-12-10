@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
-using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 namespace Acurati.StarterKit {
@@ -99,7 +98,7 @@ namespace Acurati.StarterKit {
                 _dragging = false;
                 _pressStart = _lastPointer = pointer;
                 _pressTime = Time.unscaledTime;
-                _pressStartedOverUi = IsPointerOverUi();
+                _pressStartedOverUi = UiHit.At(pointer);
             }
             if (!_pressing) return;
 
@@ -230,11 +229,6 @@ namespace Acurati.StarterKit {
             if (_destinationMarker == null) return;
             _destinationMarker.SetActive(show);
             if (show) _destinationMarker.transform.position = Destination;
-        }
-
-        static bool IsPointerOverUi() {
-            EventSystem eventSystem = EventSystem.current;
-            return eventSystem != null && eventSystem.IsPointerOverGameObject();
         }
     }
 }

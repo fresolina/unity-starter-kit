@@ -84,7 +84,7 @@ usually pick one on the rig instead.
 ### Virtual joystick (phones, tablets, mobile web)
 
 A thumb put down on the left of the screen becomes a stick that walks, and pushing it well past
-its ring sprints. A finger dragged anywhere else looks around as a stick does: right turns right and up looks up (*Drag look speed* in the settings).
+its ring sprints. A finger dragged anywhere else looks around as a stick does: right turns right and up looks up (*Drag look speed* in the settings). A world-space UI panel takes a touch only where it has something that takes the pointer, so set **Picking Mode** to *Ignore* on all of a sign that is only there to be read.
 The player aims with the crosshair. Bottom right the HUD shows jump and crouch, and above them the
 action buttons. They are the same buttons as on a keyboard or controller, so an action lands where
 the entry's *Button* and the **Interactor Input** put it: **interact** (a target, or **pick up**'s

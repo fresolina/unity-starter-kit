@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 
@@ -85,7 +84,7 @@ namespace Acurati.StarterKit {
             if (_motor != null && !GameplayInput.IsBlocked) _motor.IsCrouching = !_motor.IsCrouching;
         }
 
-        void ReadTouches() {
+        internal void ReadTouches() {
             Touchscreen screen = Touchscreen.current;
             _down.Clear();
             if (screen != null) {
@@ -96,7 +95,7 @@ namespace Acurati.StarterKit {
                     _down.Add(id);
                     if (IsTracked(id)) MoveTouch(id, position);
                     // A touch on a button, or one that began while input was blocked, stays out.
-                    else if (touch.press.wasPressedThisFrame && !IsOverUi(id)) BeginTouch(id, position);
+                    else if (touch.press.wasPressedThisFrame && !UiHit.At(position)) BeginTouch(id, position);
                 }
             }
             _lifted.Clear();
@@ -145,11 +144,6 @@ namespace Acurati.StarterKit {
             float pitch = delta.y * degreesPerPixel;
             if (StarterKitSettings.InvertY.Value) pitch = -pitch;
             _motor.Look(delta.x * degreesPerPixel, pitch);
-        }
-
-        static bool IsOverUi(int touchId) {
-            EventSystem eventSystem = EventSystem.current;
-            return eventSystem != null && eventSystem.IsPointerOverGameObject(touchId);
         }
     }
 }
