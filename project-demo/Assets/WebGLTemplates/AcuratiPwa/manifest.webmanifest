@@ -1,0 +1,16 @@
+{
+    "name": {{{ JSON.stringify(PRODUCT_NAME) }}},
+    "short_name": {{{ JSON.stringify(PRODUCT_NAME) }}},
+    "start_url": "index.html",
+    "display": "fullscreen",
+    "background_color": "{{{ BACKGROUND_COLOR }}}",
+    "theme_color": "{{{  SPLASH_SCREEN_STYLE.toLowerCase() === 'light' ? '#fff' : '#000' }}}",
+    "description": {{{ JSON.stringify(PRODUCT_DESCRIPTION) }}},
+    "icons": [
+      { "src": "TemplateData/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+      { "src": "TemplateData/icons/icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" },
+      { "src": "TemplateData/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+      { "src": "TemplateData/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+      { "src": "TemplateData/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ]
+  }
