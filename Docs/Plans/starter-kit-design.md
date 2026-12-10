@@ -196,7 +196,7 @@ The demo's `Assets/Scenes/Bootstrap.unity` holds only a `DemoSceneSelector` (`As
 have no player: they get the kit's, without saving (`Demo Player.prefab`), where their camera stands, and mesh colliders as they are built
 or played, so the packages' samples need neither. Each scene says how many storage buffers it needs;
 the menu leaves out what the device cannot run and its tooltip says why. A scene can be asked for with `-demoScene "Rooms"` or, on the
-web, `?scene=Rooms`. Without either, and with no saved choice, the catalogue starts with Playground. The build scene list is Bootstrap, then the catalogue's scenes.
+web, `?scene=Rooms`. Without either, every start shows the catalogue's first scene, Playground 2: the choice in the menu is not saved. The build scene list is Bootstrap, then the catalogue's scenes.
 
 The demo has two quality levels, shared by all scenes, with their assets in `Assets/Settings`: "Desktop" (Windows, the web and
 consoles; not on iPhone) and "Mobile" (Android, iPhone and headsets). Both are Forward+ with 4x MSAA. "Desktop" has four shadow

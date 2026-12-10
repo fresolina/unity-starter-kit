@@ -17,6 +17,8 @@ namespace Acurati.DynamicTextures {
     public static class DynamicTextureCache {
         const string TemplateResource = "DynamicTextures/Surface Template";
         const string HeightTemplateResource = "DynamicTextures/Surface Template Height";
+        // Added to a template's name for the one whose shader reads Baked GI's light.
+        const string BakedGiSuffix = " Baked GI";
         const string HeightResource = "DynamicTextures/Height";
         const string ParallaxKeyword = "_PARALLAXMAP";
         const string DetailResource = "DynamicTextures/Detail";
@@ -132,8 +134,8 @@ namespace Acurati.DynamicTextures {
 
         /// <summary>
         /// The material showing a type. A per pixel type without a template gets its generator's own lit shader; with <paramref name="bakedGi"/> the one that reads Baked GI's light; otherwise
-        /// the textures are baked, into a copy of the template material (the package's URP Lit one when none is given). A
-        /// type with a height map needs a template with a height map of its own, which has URP's parallax switched on.
+        /// the textures are baked, into a copy of the template material (when none is given, the package's URP Lit one, or
+        /// with <paramref name="bakedGi"/> its one that reads Baked GI's light). A type with a height map needs a template with a height map of its own, which has URP's parallax switched on.
         /// </summary>
         public static Material Acquire(SurfaceType type, Material template = null, bool bakedGi = false) {
             if (type == null || type.Generator == null) {
@@ -147,7 +149,7 @@ namespace Acurati.DynamicTextures {
             template == null && type.PerPixel && type.Generator.PixelShaderResource != null;
 
         /// <summary>The baked material of a type that is otherwise per pixel. To be released like any other.</summary>
-        internal static Material AcquireBaked(SurfaceType type) => Acquire(type, null, true, true);
+        internal static Material AcquireBaked(SurfaceType type, bool bakedGi) => Acquire(type, null, true, true, bakedGi);
 
         /// <summary>Whether a baked material's textures have been generated.</summary>
         internal static bool IsReady(Material material) => s_materials.TryGetValue(material, out TextureSet set) && set.Work == null;
@@ -165,7 +167,8 @@ namespace Acurati.DynamicTextures {
                 key = (bakedGi ? "pixel-bakedgi:" : "pixel:") + generator.KeyText();
             } else {
                 height = HeightMaps && type.HeightMap && HasHeight(generator) && TakesHeight(template);
-                source = template != null ? template : Load<Material>(height ? HeightTemplateResource : TemplateResource);
+                source = template != null ? template
+                    : Load<Material>((height ? HeightTemplateResource : TemplateResource) + (bakedGi ? BakedGiSuffix : ""));
                 texels = BakedTexels(type, Quality);
                 compress = Compression && TextureCompressor.Supported;
                 key = generator.KeyText() + ":" + texels.x + "x" + texels.y + (compress ? ":bc" : "") + (height ? ":height" : "");

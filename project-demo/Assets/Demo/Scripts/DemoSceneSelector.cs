@@ -28,9 +28,16 @@ namespace Acurati.Demo {
 
         DemoScene[] Scenes => _catalog.Scenes;
 
+        // Not stored: every start shows the catalogue's first scene, unless one is asked for.
+        class SceneSetting : ChoiceSetting {
+            public SceneSetting(Func<string[]> options) : base("demo.scene", "Scene", "Scenes", 0, options) { }
+
+            protected override int Read(ISettingsStore store, string key, int fallback) => fallback;
+            protected override void Write(ISettingsStore store, string key, int value) { }
+        }
+
         void Awake() {
-            _setting = SettingsRegistry.Register(new ChoiceSetting("demo.scene", "Scene", "Scenes", 0,
-                () => Scenes.Select(s => s.Label).ToArray()) {
+            _setting = SettingsRegistry.Register(new SceneSetting(() => Scenes.Select(s => s.Label).ToArray()) {
                 OptionAvailable = i => Scenes[i].Unavailable() == null,
                 Tooltip = SettingTooltip(),
             });

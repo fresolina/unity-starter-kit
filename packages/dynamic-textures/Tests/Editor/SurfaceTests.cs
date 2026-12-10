@@ -224,6 +224,24 @@ namespace Acurati.DynamicTextures.Tests {
         }
 
         [Test]
+        public void ACachedBakedGiSurfaceKeepsAShaderThatReadsBakedGi() {
+            _bricks.PerPixel = true;
+            DynamicSurface surface = _root.AddComponent<DynamicSurface>();
+            surface.BakedGi = true;
+            surface.Type = _bricks;
+
+            DynamicTextureCache.CacheTextures = true;
+            surface.Refresh();
+            DynamicTextureCache.Finish();
+            surface.ShowCached();
+
+            Material cached = _renderer.sharedMaterial;
+            Assert.AreEqual("Dynamic Textures/Cached Lit Baked GI", cached.shader.name);
+            Assert.IsNotNull(cached.GetTexture("_BaseMap"));
+            Assert.IsTrue(cached.IsKeywordEnabled("_NORMALMAP"));
+        }
+
+        [Test]
         public void CachingKeepsASurfacePerPixelUntilItsTexturesAreReady() {
             _bricks.PerPixel = true;
             Material original = _renderer.sharedMaterial;

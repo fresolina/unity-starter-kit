@@ -666,6 +666,7 @@ cached textures in both views. The texture cache reported 25.3 MiB while baked s
 were shown and 1.3 MiB with procedural shading. Cache generation was outside the timed windows.
 Playground now defaults to caching on Mobile quality. Cached surfaces use the package's
 baked URP Lit templates, so their traced-light response can differ from the procedural shaders'.
+Surfaces with Baked GI get templates that still read it (Per pixel with Baked GI, below).
 
 **Wood** computes the board a point is in, its place in the trunk, the rings, knots and gaps. The trunk is the baked
 one's, with differences: the fibres, pores and the grain's small wanderings come from the detail texture drawn out along
@@ -791,6 +792,12 @@ Uncompressed, before there was an ASTC encoder:
 - The headset still drew 72 to 73 frames a second (5.8 ms of GPU) at the end, with the walls small in view: this says
   nothing about the cost of drawing large ones.
 
+2026-12-10, the same bench rerun on a newer build (GPU level 3, 492 to 545 MHz, not interleaved with the 2026-12-03
+run), over URP Lit without textures (5.2 ms), at 1.2 m and 4 m: bricks per pixel 3.2 and 3.5 ms, baked 0.4 and 0.5;
+oak per pixel 5.3 and 5.5, baked 0.4 and 0.7; tiles per pixel 2.2 and 2.5, baked 0.5 and 0.5. The memory run to 60
+compressed sets matched too: 641 MB of textures, the app 1429 MB, 2303 MB available, 73 frames a second. (Its logged
+texture size and time per set are no longer meaningful: generating spread over frames shows a 1 x 1 placeholder first.)
+
 **Open:** whether Quest should bake by default.
 
 ## What it costs
@@ -848,7 +855,7 @@ demo's Playground; the rest is read from their source.
   as its own Lit's while a volume lights the scene (back faces only, so a single sided mesh needs Cast Shadows set to Two
   Sided) and URP's else. Without the package Unity leaves that SubShader out, and the second, lit as URP's Lit, is used.
   The other GI packages have no such SubShader, and with them per pixel surfaces get URP's ambient light.
-- **Per pixel with Baked GI.** Each per pixel shader has a sibling, `<name> Baked GI.shader`, with the same SubShader for [Baked GI](../baked-gi/design.md) (`PackageRequirements { "com.acurati.baked-gi" }`, `BakedGiLit.hlsl`, the tag `"BakedGi" = "Lit"`) and the same fallback. It is a shader of its own, not a second SubShader of the first: Unity takes the first SubShader whose package is installed, so with both GI packages in a project (the demo) one shader could serve only one of them. A Dynamic Surface chooses with **Baked GI** (`DynamicSurface.BakedGi`); `DynamicTextureCache` keeps those materials apart. Such a surface generates no textures and is not swapped for baked ones by `CacheTextures`, which keeps the per pixel path's saving of the textures in a build. Baked GI reads the surface's mean colour for its bounces, as Traced Surface GI does.
+- **Per pixel with Baked GI.** Each per pixel shader has a sibling, `<name> Baked GI.shader`, with the same SubShader for [Baked GI](../baked-gi/design.md) (`PackageRequirements { "com.acurati.baked-gi" }`, `BakedGiLit.hlsl`, the tag `"BakedGi" = "Lit"`) and the same fallback. It is a shader of its own, not a second SubShader of the first: Unity takes the first SubShader whose package is installed, so with both GI packages in a project (the demo) one shader could serve only one of them. A Dynamic Surface chooses with **Baked GI** (`DynamicSurface.BakedGi`); `DynamicTextureCache` keeps those materials apart. `CacheTextures` swaps such a surface for baked textures as it does any other (since 2026-12-10), and its baked material still reads Baked GI: the templates `Surface Template Baked GI` (and `Height`) use `Cached Lit Baked GI.shader`: `Baked GI/Lit`'s passes with only the templates' features, or URP Lit's without the package. The passes are written out: a first version took them with `UsePass`, which rendered in the Editor but had no program in a Quest build. A type that is not per pixel gets the same material. Traced Surface GI has no such pair: its cached surfaces are lit as URP's Lit. Baked GI reads the surface's mean colour for its bounces, as Traced Surface GI does.
 - **An optional SubShader holds all it needs inside its passes** (found 2026-12-05, Unity 6000.7.0b11): Unity hands a
   left-out SubShader's `HLSLINCLUDE` to the next one, and an `#include` of the missing package fails even behind an `#if`
   in a file both include.
