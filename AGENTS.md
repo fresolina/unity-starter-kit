@@ -124,7 +124,7 @@ URP functions in `ShaderLibrary/`, which must keep URP's signatures:
   `ShaderLibrary/TracedGiShadowPass.hlsl`; their forward pass and tag follow `TracedGiLit.shader` too.
 - Baked GI: `ShaderLibrary/BakedGiTrace.hlsl` (Editor-only use, the bake's slab globals) and `Editor/Resources/BakedGi/BakedGiUpdate.compute`
   with `Editor/Engine/BakedGiRuntime.cs`; `Runtime/Resources/BakedGi/BakedGiCompose.compute` and `BakedGiVolume.cs`, `BakedGiPacking.cs`.
-- Baked GI and Dynamic Textures: the shadow caster pass and forward pass of `Shaders/BakedGiLit.shader` and the ones of `Runtime/Resources/DynamicTextures/* Lit Baked GI.shader`, which share `BakedGiVolume.BindShadowState`'s state and
+- Baked GI and Dynamic Textures: the shadow caster pass and forward pass of `Shaders/BakedGiLit.shader` and the ones of `Runtime/Resources/DynamicTextures/* Lit Baked GI.shader` (`Cached Lit Baked GI.shader` among them), which share `BakedGiVolume.BindShadowState`'s state and
   `ShaderLibrary/BakedGiShadowPass.hlsl`; the SubShaders of `* Lit.shader` (Traced Surface GI) and `* Lit Baked GI.shader` differ in the package only.
 - Sky: `ShaderLibrary/SkyCommon.hlsl` and `SkyLuts.cs`' `SkyAtlasLayout`, `SkyRandom.cs`' hash; `SkyRender.hlsl`'s cloud shapes
   and `SkyClouds.cs`; `SkyRender.hlsl`'s mapping of the cloud layers and `SkySnapshot.cs`' `ShiftTo`.
