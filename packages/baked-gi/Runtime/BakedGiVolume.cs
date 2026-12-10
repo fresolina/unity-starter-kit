@@ -96,12 +96,18 @@ namespace Acurati.BakedGi {
             "0 leaves it to the lights' own shadows, 1 darkens it fully. Forward and Forward+ only.")]
         [SerializeField, Range(0f, 1f)] float _occlusionOnDirect = 0.5f;
 
+        [Tooltip("Shadow the baked point and spot lamps by the masks traced in the bake: no light through walls, and shadows with " +
+            "no shadow maps. A lamp that also casts shadows in Unity is shadowed by both, so that moving objects still cast them.")]
+        [SerializeField] bool _shadowMasks = true;
+
         [Tooltip("Scale the reflections to the baked light, so a closed room does not mirror the bright sky (Docs/baked-gi/design.md, " +
             "Reflections). It evaluates the reflection probes a second time per pixel; off, the reflections are the probes' as they are.")]
         [SerializeField] bool _reflectionsFollowLight = true;
 
         // Loaded state.
         BakedGiBake _data;
+        BakedGiMasks _masks;
+        BakedGiMasks.Pass _lampPass;
         ComputeShader _compute;
         int _kernel;
         // The stored blocks, and per block of the light texture the terms that sum to it (BakedGiCompose.compute).
@@ -170,6 +176,15 @@ namespace Acurati.BakedGi {
             set { _ambientOcclusion = value; BindGlobals(); }
         }
 
+        public bool ShadowMasks {
+            get => _shadowMasks;
+            set { _shadowMasks = value; BindGlobals(); }
+        }
+
+        /// <summary>The shadow mask tiles on the GPU: blocks whose lamps are not evenly seen or dark over them.</summary>
+        public int MaskTileCount => _masks?.TileCount ?? 0;
+        internal RenderTexture MaskTexture => _masks?.Atlas;
+
         public bool ReflectionsFollowLight {
             get => _reflectionsFollowLight;
             set { _reflectionsFollowLight = value; BindGlobals(); }
@@ -235,11 +250,23 @@ namespace Acurati.BakedGi {
 #endif
 
         void OnEnable() {
+            RenderPipelineManager.beginCameraRendering += NumberLamps;
             s_volumes.Add(this);
             Load();
         }
 
+        // Each camera numbers its lights anew: its shaders are told which are the baked lamps.
+        void NumberLamps(ScriptableRenderContext context, Camera camera) {
+            if (_masks == null || !_shadowMasks || Active != this) {
+                return;
+            }
+            _lampPass ??= new BakedGiMasks.Pass();
+            _lampPass.Masks = _masks;
+            camera.GetUniversalAdditionalCameraData().scriptableRenderer?.EnqueuePass(_lampPass);
+        }
+
         void OnDisable() {
+            RenderPipelineManager.beginCameraRendering -= NumberLamps;
             s_volumes.Remove(this);
             Unload();
         }
@@ -299,6 +326,7 @@ namespace Acurati.BakedGi {
             CreateTextures();
             AttachStreams();
             _composed = false;
+            _masks = new BakedGiMasks(_data, _bakedLights);
             _status = $"{_data.Layers.Length} sources and {_data.RoomCount} rooms, {_data.Parts.Length} lit pairs of them in {StoredBlockCount:N0} blocks " +
                 $"of a {_data.Width} x {_data.Height} light texture.";
             Compose();
@@ -458,6 +486,8 @@ namespace Acurati.BakedGi {
             _ao = null;
             _roomProbes = null;
             _data = null;
+            _masks?.Dispose();
+            _masks = null;
             StoredBlockCount = 0;
             _composed = false;
             BindGlobals();
@@ -514,6 +544,7 @@ namespace Acurati.BakedGi {
                 }
             }
             _composed = true;
+            _masks.Compose(_open);
             if (dirty > 0) {
                 _weightBuffer.SetData(_weights);
                 _dirtyBuffer.SetData(_dirty, 0, 0, dirty);
@@ -615,6 +646,7 @@ namespace Acurati.BakedGi {
             if (active == null) {
                 Shader.DisableKeyword(Keyword);
                 Shader.SetGlobalInteger(Ids.RoomCount, 0);
+                BakedGiMasks.Unbind();
                 return;
             }
             Shader.SetGlobalTexture(Ids.Light, active._light);
@@ -625,6 +657,11 @@ namespace Acurati.BakedGi {
             Shader.SetGlobalInteger(Ids.ReflectionsFollowLight, active._reflectionsFollowLight ? 1 : 0);
             Shader.SetGlobalInteger(Ids.RoomCount, active._data.RoomCount);
             Shader.SetGlobalTexture(Ids.RoomProbes, active._roomProbes);
+            if (active._shadowMasks && active._masks != null) {
+                active._masks.Bind();
+            } else {
+                BakedGiMasks.Unbind();
+            }
             Shader.EnableKeyword(Keyword);
         }
 

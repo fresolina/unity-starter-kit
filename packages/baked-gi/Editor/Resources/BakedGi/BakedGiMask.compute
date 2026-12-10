@@ -1,0 +1,61 @@
+// How much of a lamp each shadow mask texel sees (Docs/baked-gi/design.md, Shadow masks): rays from the texel to points on a
+// small ball around the lamp, against the static triangles and the shut doors' slabs. A job is a tile's texels and a lamp.
+
+#pragma kernel Trace
+
+#define BAKED_GI_MOVABLE_SLAB
+#include "Packages/com.acurati.baked-gi/ShaderLibrary/BakedGiTrace.hlsl"
+
+// As BakedGiMaskBaker.
+#define TEXELS_PER_JOB 1156u
+#define SAMPLES 16u
+#define DONT_CARE 256u
+#define LAMP_RADIUS 0.05
+
+StructuredBuffer<float4> _Points;  // per texel of the batch: position, 1 in w where a surface covers it
+StructuredBuffer<float4> _Normals; // and the surface's normal
+StructuredBuffer<float4> _Lamps;   // per job three: (position, range), (forward, cos of half the outer angle or -2), unused
+RWStructuredBuffer<uint> _Visibility;
+uint _TexelCount;
+
+[numthreads(64, 1, 1)]
+void Trace(uint3 id : SV_DispatchThreadID) {
+    uint texel = id.x;
+    if (texel >= _TexelCount) {
+        return;
+    }
+    uint job = texel / TEXELS_PER_JOB;
+    float4 point_ = _Points[texel];
+    float3 normal = _Normals[texel].xyz;
+    float4 lamp = _Lamps[job * 3u];
+    float4 spot = _Lamps[job * 3u + 1u];
+    float3 toLamp = lamp.xyz - point_.xyz;
+    float distance_ = length(toLamp);
+    // Not a surface the lamp can light: its value is never seen, and takes a neighbour's.
+    if (point_.w == 0.0 || distance_ >= lamp.w || distance_ < 1e-3 || dot(normal, toLamp) <= 0.0
+        || dot(spot.xyz, -toLamp / distance_) <= spot.w) {
+        _Visibility[texel] = DONT_CARE;
+        return;
+    }
+    float3 origin = point_.xyz + normal * 0.005;
+    uint blocked = 0u, inside = 0u;
+    for (uint s = 0u; s < SAMPLES; s++) {
+        // Points spread evenly over a ball: the same for every texel and door state, so that only the doors differ.
+        float z = 1.0 - (2.0 * s + 1.0) / SAMPLES;
+        float angle = 2.399963 * s;
+        float radius = sqrt(1.0 - z * z);
+        float3 offset = float3(radius * cos(angle), z, radius * sin(angle)) * LAMP_RADIUS;
+        float3 ray = lamp.xyz + offset - origin;
+        float length_ = length(ray);
+        float3 direction = ray / length_;
+        BakedGiHit hit;
+        if (BakedGiTraceNearest(origin, direction, length_ - 1e-3, hit)) {
+            blocked++;
+            // A back face first: the texel lies inside something, such as a floor running under a wall.
+            inside += hit.backFace ? 1u : 0u;
+        } else if (BakedGiHitsMovableSlab(origin, direction, length_ - 1e-3)) {
+            blocked++;
+        }
+    }
+    _Visibility[texel] = inside * 2u > SAMPLES ? DONT_CARE : ((SAMPLES - blocked) * 255u + SAMPLES / 2u) / SAMPLES;
+}

@@ -52,6 +52,28 @@ bake (`ClosedSlab`) and the builder separates the rooms on both sides of it as i
 
 Limits: the slab is axis aligned, and a door that is not a switch does not change the light.
 
+## Shadow masks
+
+URP lights a surface with a baked lamp directly; the mask says how much of the lamp the surface sees, so lamps cast shadows
+without shadow maps and their light stops at walls and shut doors. Point and spot lamps have masks; the sun does not.
+
+- **Resolution.** A mask texel is a quarter of a light texture pixel (about 6 cm at 25 cm texels).
+- **Per block, four lamps.** Each 8 x 8 block of the light texture (2 x 2 m) lists the up to four lamps seen from it, and a
+  tile of their visibility, or one value each where it is the same all over. A lamp not listed is dark there. More than four
+  keeps the four that light it most and the bake logs an error. There is no limit on lamps in a scene.
+- **Bake.** 16 rays per texel and lamp to points on a 5 cm ball around the lamp, the same points for every texel and door
+  state. A texel that no surface covers, or that lies inside something, takes the darkest neighbour, so that filtering
+  blends towards shadow.
+- **Doors.** A block follows a switch when a texel of it changes with the door shut; its tiles are stored per combination
+  and composed on the GPU when the door moves, so a swinging door cross-fades its shadows.
+- **Which light is which.** URP numbers its lights anew per camera, so a render pass tells the shader which of them is which
+  baked lamp. Other lights, such as a flashlight, are not touched.
+- **Objects without texels** take one value per lamp for the room they are in: twice the share of the room's surfaces facing
+  the lamp that see it, at most one. They are not shadowed by furniture.
+- **Realtime shadows** still apply on top, for moving casters. A masked lamp needs none for the static scene.
+
+Not done: mip maps (distant shadow edges may shimmer), finer detail than the mask texel, soft shadows by lamp size.
+
 ## Baked data
 
 Two assets next to the scene:
@@ -59,7 +81,8 @@ Two assets next to the scene:
 - **Built geometry** (`<Volume>.bakedgi.bytes`): everything the Editor traces against. It is Editor-only (the field exists
   under `UNITY_EDITOR`), so it never enters a player build.
 - **Bake** (`<Volume> Bake.bakedgi.bytes`): what a player holds. The atlas size, each receiver's UV1, contact occlusion, the
-  rooms, the layers, and the parts: per part its blocks (R11G11B10, see `BakedGiPacking`) and SH probe, in each variant.
+  rooms, the layers, the parts (per part its blocks, R11G11B10, see `BakedGiPacking`, and SH probe, in each variant), and the
+  shadow masks.
 
 Both are in Git LFS (the root `.gitattributes`).
 
@@ -70,7 +93,9 @@ multiplier or a switch changed since the last frame, `BakedGiVolume.Compose` upd
 `BakedGiCompose.compute` over only the blocks of the parts whose weights did, so a flickering lamp costs the rooms it lights.
 The rooms' probes are summed on the CPU into a texture of three texels a room. Materials with the `Baked GI/Lit` shader (a
 copy of URP's Lit, with its differences marked `Baked GI`) read the light texture through UV1 and, if they belong to a moving
-object, the room's probe selected by a user value.
+object, the room's probe selected by a user value. They read the shadow masks the same way, per additional light, so masks
+work in Forward and Forward+, not Deferred, and only on materials with this shader (or one that includes its library).
+
 ## Costs
 
 Measured in [performance.md](performance.md).

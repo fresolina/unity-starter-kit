@@ -113,6 +113,86 @@ namespace Acurati.BakedGi.Tests.Editor {
             Assert.That(found.Select(r => runtime.CoarseRoomAt(new Vector3(r * Pitch, 1f, 0f))), Is.Unique.And.All.GreaterThanOrEqualTo(0));
         }
 
+        // A red lamp in one room and a blue one in the next, neither casting shadows in Unity, with a doorway between: the
+        // floor of the second room, seen from above, must be lit by its own lamp, and by the other only through the doorway.
+        [Test]
+        public void ShadowMasksKeepALampsLightBehindWallsAndShutDoors() {
+            BakedGiSwitch[] switches = Corridor(2, 1);
+            Light red = Lamp(0), blue = Lamp(1);
+            red.color = Color.red;
+            blue.color = Color.blue;
+            red.range = blue.range = 6f;
+            var material = new Material(Shader.Find("Baked GI/Lit"));
+            _created.Add(material);
+            foreach (MeshRenderer box in _created.OfType<GameObject>().Select(g => g.GetComponent<MeshRenderer>()).Where(r => r != null)) {
+                box.sharedMaterial = material;
+            }
+            // An object with no texels of its own, which is lit by its room.
+            GameObject ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            _created.Add(ball);
+            ball.transform.position = new Vector3(Pitch + 0.5f, 0.5f, -0.5f);
+            ball.transform.localScale = Vector3.one * 0.4f;
+            Object.DestroyImmediate(ball.GetComponent<Collider>());
+            ball.GetComponent<MeshRenderer>().sharedMaterial = material;
+
+            BakedGiVolume volume = Volume(2, switches);
+            BakedGiBuilder.Result built = BakedGiBuilder.Compute(volume);
+            BakedGiBake bake = BakedGiBake.FromBytes(BakedGiBaker.BakeNow(volume, built.Data).ToBytes());
+            Assert.That(bake.MaskLamps, Has.Length.EqualTo(2));
+            Assert.That(bake.MaskBlocks.Any(m => m.Switches.Length > 0), "some mask follows the door");
+            volume.gameObject.SetActive(true);
+            volume.ShowUnsaved(bake, built.Receivers, BakedGiBaker.StaticLights());
+
+            var go = new GameObject("Mask test camera");
+            _created.Add(go);
+            go.transform.SetPositionAndRotation(new Vector3(Pitch, 1.9f, 0f), Quaternion.Euler(90f, 0f, 0f));
+            var camera = go.AddComponent<Camera>();
+            camera.orthographic = true;
+            camera.orthographicSize = Room / 2f;
+            camera.allowHDR = true;
+            camera.allowMSAA = false;
+            var target = new RenderTexture(200, 200, 24, RenderTextureFormat.ARGBFloat);
+            _created.Add(target);
+            camera.targetTexture = target;
+
+            // The floor, 1 cm a pixel: in line with the doorway from the red lamp, behind the wall beside it, and the ball's top.
+            var through = new Vector2(Pitch - 0.6f, 0f);
+            var behind = new Vector2(Pitch - 0.8f, 0.8f);
+            var onBall = new Vector2(Pitch + 0.45f, -0.5f);
+            Color At(Color[] image, Vector2 p) => image[Mathf.RoundToInt((p.y + 1f) * 100f) * 200 + Mathf.RoundToInt((p.x - Pitch + 1f) * 100f)];
+
+            Color[] Render(bool masks, bool direct) {
+                volume.ShadowMasks = masks;
+                // A lamp with no range lights nothing directly, while its baked bounce stays: what is left is the indirect light.
+                red.range = blue.range = direct ? 6f : 0.01f;
+                typeof(BakedGiVolume).GetMethod("Update", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    .Invoke(volume, null);
+                camera.Render();
+                return Read(target);
+            }
+
+            Color[] indirect = Render(true, false);
+            Color[] open = Render(true, true);
+            Color[] unmasked = Render(false, true);
+            switches[0].Open = 0f;
+            Color[] indirectShut = Render(true, false);
+            Color[] shut = Render(true, true);
+
+            float Direct(Color[] image, Color[] without, Vector2 p, int channel) => At(image, p)[channel] - At(without, p)[channel];
+            Assert.That(Direct(unmasked, indirect, behind, 0), Is.GreaterThan(0.02f), "without masks the red lamp shines through the wall");
+            Assert.That(Direct(open, indirect, behind, 0), Is.EqualTo(0f).Within(0.002f), "with masks it does not");
+            Assert.That(Direct(open, indirect, behind, 2), Is.EqualTo(Direct(unmasked, indirect, behind, 2)).Within(0.01f),
+                "the room's own lamp is seen in full");
+            Assert.That(Direct(open, indirect, behind, 2), Is.GreaterThan(0.02f));
+            Assert.That(Direct(open, indirect, through, 0), Is.GreaterThan(0.02f), "the red lamp is seen through the open doorway");
+            Assert.That(Direct(shut, indirectShut, through, 0), Is.EqualTo(0f).Within(0.002f), "and not through the shut door");
+            Assert.That(Direct(shut, indirectShut, through, 2), Is.GreaterThan(0.02f));
+            Assert.That(Direct(unmasked, indirect, onBall, 0), Is.GreaterThan(0.02f));
+            Assert.That(Direct(shut, indirectShut, onBall, 0), Is.EqualTo(0f).Within(0.002f), "an object behind the shut door");
+            Assert.That(Direct(shut, indirectShut, onBall, 2), Is.GreaterThan(0.02f), "an object under its own room's lamp");
+            camera.targetTexture = null;
+        }
+
         // Lamps are named so that their order by name is the rooms'.
         Light Lamp(int room) {
             var go = new GameObject($"Storage test lamp {room:D2}");

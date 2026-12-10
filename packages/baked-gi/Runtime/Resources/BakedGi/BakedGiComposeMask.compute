@@ -1,0 +1,33 @@
+// Composes the shadow mask tiles that follow doors (Docs/baked-gi/design.md, Shadow masks): a tile is the sum of its
+// variants, each by how far its doors are open or shut. Only the tiles whose weights changed are run.
+
+#pragma kernel ComposeMask
+
+// As BakedGiBake.MaskTileSide.
+#define TILE 34u
+
+StructuredBuffer<uint> _Pixels;    // the stored tiles, TILE x TILE texels each, four lamps' visibility in the bytes
+StructuredBuffer<uint2> _Tiles;    // per tile: its first term and how many
+StructuredBuffer<uint2> _Terms;    // per term: the first texel of its stored tile in _Pixels, and its weight's index
+StructuredBuffer<float> _Weights;  // per variant of every tile: its weight now
+StructuredBuffer<uint> _Dirty;     // the tiles to compose
+RWTexture2D<float4> _Result;
+uint _TilesWide;
+
+// A group is a row of a tile.
+[numthreads(34, 1, 1)]
+void ComposeMask(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID) {
+    uint tile = _Dirty[group.y];
+    uint2 at = uint2(local.x, group.x);
+    uint2 range = _Tiles[tile];
+    float4 visibility = 0.0;
+    for (uint i = range.x; i < range.x + range.y; i++) {
+        uint2 term = _Terms[i];
+        float weight = _Weights[term.y];
+        if (weight > 0.0) {
+            uint word = _Pixels[term.x + at.y * TILE + at.x];
+            visibility += weight * float4(word & 255u, (word >> 8) & 255u, (word >> 16) & 255u, word >> 24) / 255.0;
+        }
+    }
+    _Result[uint2(tile % _TilesWide, tile / _TilesWide) * TILE + at] = saturate(visibility);
+}
