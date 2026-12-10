@@ -666,6 +666,7 @@ cached textures in both views. The texture cache reported 25.3 MiB while baked s
 were shown and 1.3 MiB with procedural shading. Cache generation was outside the timed windows.
 Playground now defaults to caching on Mobile quality. Cached surfaces use the package's
 baked URP Lit templates, so their traced-light response can differ from the procedural shaders'.
+Surfaces with Baked GI get templates that still read it (Per pixel with Baked GI, below).
 
 **Wood** computes the board a point is in, its place in the trunk, the rings, knots and gaps. The trunk is the baked
 one's, with differences: the fibres, pores and the grain's small wanderings come from the detail texture drawn out along

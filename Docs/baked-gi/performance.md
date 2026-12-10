@@ -41,3 +41,21 @@ Shadow cascades (one against four) and render scale (100 to 85 %) held 72 FPS in
 In the smoke tour (`scripts/quest-smoke.ps1`, each scene's own start view) the GPU times were: Playground 2 8.5 ms,
 Playground 8.2 ms, the Rooms sample with Baked GI 8.9 ms and with Traced Surface GI 11.1 ms, all at 72 FPS. The compose
 pass was not measured by itself on the headset.
+
+## 2026-12-10, 15:38 to 15:55, Quest 3: Playground 2 with cached surface textures
+
+Surfaces with Baked GI now change over to cached textures. Same build settings and bench as above, the builds before and
+after installed in turn, two rounds of each.
+
+| Case | Before | After |
+| --- | --- | --- |
+| Cached surface textures (the default), spawn view | 11.17 and 11.14 ms | 9.12 and 9.15 ms |
+| Cached surface textures, sky view | 10.96 and 10.96 ms | 8.75 and 8.75 ms |
+| Per pixel surfaces, spawn view | 11.14 and 11.12 ms | 11.21 and 11.21 ms |
+| Surface textures | 1.3 MiB | 25.3 MiB |
+| App memory (PSS), 40 s after the start | 1132 and 1158 MB | 1214 and 1222 MB |
+| of which graphics, and native heap | 369 and 47 MB | 400 and 75 MB |
+
+All cases held 72 FPS. Playground, in the same session with the new build, took 9.19 ms (spawn) and 9.05 ms (sky) with
+cached textures. Its cached surfaces do not read surface light, so the two scenes are not lit alike there. Why the native
+heap grows by about as much as the graphics memory was not looked into.
