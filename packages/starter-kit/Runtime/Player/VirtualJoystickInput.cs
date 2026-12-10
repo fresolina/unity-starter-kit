@@ -140,11 +140,11 @@ namespace Acurati.StarterKit {
 
         void Look(Vector2 delta) {
             if (_motor == null) return;
-            // As in point and click, dragging the world: moving right turns left.
+            // As a stick, not as point and click's dragging of the world: moving right turns right, moving up looks up.
             float degreesPerPixel = StarterKitSettings.DragLookSpeed.Value / Mathf.Max(1, Screen.height);
-            float pitch = -delta.y * degreesPerPixel;
+            float pitch = delta.y * degreesPerPixel;
             if (StarterKitSettings.InvertY.Value) pitch = -pitch;
-            _motor.Look(-delta.x * degreesPerPixel, pitch);
+            _motor.Look(delta.x * degreesPerPixel, pitch);
         }
 
         static bool IsOverUi(int touchId) {
