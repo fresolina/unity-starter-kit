@@ -272,9 +272,12 @@ namespace Acurati.BakedGi.Tests.Editor {
                 switches[0].Open = 0f;
                 Assert.That(At(0.5f, 0f, 0f, true).r, Is.EqualTo(0f).Within(0.002f), "and not through the shut door");
 
-                // A sun turned since the bake is left to its realtime shadows, which this one has none of.
-                day.transform.rotation = Quaternion.Euler(60f, -90f, 0f);
-                Assert.That(At(0.8f, 0.8f, 0f, true).r, Is.GreaterThan(0.1f));
+                // A sun turned since the bake keeps its baked shadows, and they still follow the door.
+                day.transform.rotation = Quaternion.Euler(50f, -60f, 0f);
+                Assert.That(At(0.8f, 0.8f, 0f, true).r, Is.EqualTo(0f).Within(0.002f), "the shadow stays where it was baked");
+                Assert.That(At(0.5f, 0f, 0f, true).r, Is.EqualTo(0f).Within(0.002f));
+                switches[0].Open = 1f;
+                Assert.That(At(0.5f, 0f, 0f, true).r, Is.GreaterThan(0.1f));
             } finally {
                 RenderSettings.ambientProbe = sky;
                 camera.targetTexture = null;

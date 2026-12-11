@@ -63,7 +63,8 @@ directional suns and moons.
   tile of their visibility, or one value each where it is the same all over. A lamp not listed is dark there. More than four
   keeps the four that light it most and the bake logs an error. There is no limit on lamps in a scene.
 - **Suns apart.** A block has a second mask of the same form for its suns, so that a sun takes no lamp's place. A sun is
-  baked where it stands. One turned more than a quarter degree since gets no mask: it is left to its realtime shadows.
+  baked where it stands. One turned since, as by a running day cycle, keeps its baked shadows and bounce light: they are
+  wrong for its new direction, which is accepted. Its realtime shadows would add a second, moving set, so leave them off.
   Day and night are two suns, switched by their objects or intensities; no state of one sun is blended to another.
 - **Bake.** 16 rays per texel and light, to points on a 5 cm ball around a lamp or over the sun's half degree disc, from
   points spread over the texel's square, the same for every door state. A texel that no surface covers, or that lies
