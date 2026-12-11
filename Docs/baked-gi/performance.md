@@ -297,6 +297,7 @@ the middle of seven rounds of 60 frames. A view is the camera's position and yaw
 - The shadow maps add 0.8 ms at most, before and after.
 - Without them, every view is 0.1 to 0.6 ms slower after than before: the new setup has a small fixed cost here, which these
   runs do not split into its parts.
+- Correction: that fixed cost was a measuring error, see the last entry.
 
 ## 2026-12-11, the sun's shadow mask dropped
 
@@ -312,6 +313,7 @@ middle of ten rounds of 60 frames.
 
 - The extra cost against the original remains without the sun's mask, so the mask was not its cause. Switching Light Layers
   or the lamps' masks off did not account for it either; the cause is not found.
+  Correction: it was a measuring error, see the last entry.
 - Playground 2's bake: 31 MB with the sun's and moon's masks, 25 MB without.
 
 ## 2026-12-11, Playground 2's sun and moon Realtime again
@@ -329,3 +331,22 @@ brackets, the difference from the original round by round; "again" is the origin
 - The extra cost is gone, so it came with the sun and moon being Mixed. Which part of that costs, the light's mode or its
   baked light, was not separated.
 - Playground 2's bake: 20 MB.
+
+## 2026-12-11, the Mixed suns' extra cost was a measuring error
+
+A scene opened by a script has no sky ambient light until `DynamicSky.UpdateAmbientNow` is called, and the runs behind
+the extra cost did not call it. Playground 2 with the suns out of the bake against with them in it, the same views and
+method as the two entries above, the middle of fourteen rounds; the difference round by round.
+
+| With minus without the suns (ms) | (-2.5, 1.6, 4.5) 120 | (3.5, 1.6, 4.5) 180 | (-2.5, 1.6, 4.5) 300 |
+| --- | --- | --- | --- |
+| No sky light, as before | +0.68 | +0.49 | +0.65 |
+| Sky light set | +0.02 | +0.01 | -0.03 |
+| The same scene twice, sky light set | +0.09 | +0.04 | -0.03 |
+
+- With the sky's light set, a still Mixed sun costs no frame time. The conclusion of the entry above is wrong: setting the
+  suns Realtime removed nothing that a player would see. Without sky light the version without the suns draws more black,
+  which presumably is cheaper.
+- A light's Mode has no cost of its own: Baked GI does not mark lights as baked for Unity, so URP draws a Mixed and a
+  Realtime light alike. One bake with its lit point lamp Mixed or Realtime gave identical pixels, at 4.54 and 4.57 ms.
+- A running clock is another matter: a baked sun that changes brightness is composed again.
