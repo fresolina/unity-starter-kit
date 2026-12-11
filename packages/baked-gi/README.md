@@ -41,7 +41,10 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
    the volume puts what is not in its bake on that layer. Give shadows to as few lamps as you can: each costs frame time,
    and soft ones the most.
    A light the player carries, such as a flashlight or a candle, stays Realtime. Turn its shadows on, or it shines
-   through walls and shut doors. It gives no bounced light.
+   through walls and shut doors. For bounced light, add **Rendering > Baked GI Bounce Light** to it: the room it is in
+   gets an even fill from the light's intensity, the room's size and its surface colours, scaled by the light's
+   **Indirect Multiplier**. It does not pass through doorways, and has no direction. Bake again after updating the
+   package: an older bake does not load.
 6. **Sun and moon.** They have no masks: turn their shadows on. As Mixed lights they also give baked bounce light, which
    holds for the direction they were baked in. Make day and night two directional lights of their own and switch them as
    you like: a Mixed light is baked whether it is on or off, in the direction it has when you press Bake. To leave one out,
