@@ -277,3 +277,22 @@ The original is the scene with its sun and moon Realtime, baked as a copy.
 | Mixed, shadow maps of everything | 5.8 (5.7 to 7.0) | 7.0 (6.9 to 7.8) |
 
 - The setups differ by about as much as one setup does between rounds. Light Layers costs nothing these runs can tell.
+
+## 2026-12-11, Playground 2's costliest views
+
+A sweep of 604 views through the volume at 13:00 (12 frames each, so only good for picking candidates), then six of them
+before (the sun and moon Realtime, Light Layers off) and after (as committed), each with and without shadow maps, in turn;
+the middle of seven rounds of 60 frames. A view is the camera's position and yaw, pitched 10 degrees down (40 from above).
+
+| Frame (ms) | Before, no maps | Before | After, no maps | After |
+| --- | --- | --- | --- | --- |
+| (-2.5, 1.6, 4.5) 120, indoors, the costliest frame | 6.2 | 6.6 | 6.6 | 7.3 |
+| (3.5, 1.6, 4.5) 180 | 5.4 | 6.2 | 6.0 | 6.2 |
+| (3.5, 1.6, 7.5) 240, along the house's wall | 4.7 | 5.4 | 5.0 | 5.8 |
+| (-11.3, 12, 9.3) 135, from above | 4.7 | 5.1 | 4.8 | 5.0 |
+| (3.5, 1.6, -16.5) 300 | 4.3 | 4.7 | 4.6 | 4.6 |
+| (9.5, 1.6, -4.5) 180 | 4.0 | 4.3 | 4.2 | 4.5 |
+
+- The shadow maps add 0.8 ms at most, before and after.
+- Without them, every view is 0.1 to 0.6 ms slower after than before: the new setup has a small fixed cost here, which these
+  runs do not split into its parts.
