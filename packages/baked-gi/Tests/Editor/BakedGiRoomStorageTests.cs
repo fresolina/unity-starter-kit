@@ -6,6 +6,7 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Acurati.BakedGi.Tests.Editor {
     /// <summary>
@@ -279,6 +280,90 @@ namespace Acurati.BakedGi.Tests.Editor {
                 switches[0].Open = 1f;
                 Assert.That(At(0.5f, 0f, 0f, true).r, Is.GreaterThan(0.1f));
             } finally {
+                RenderSettings.ambientProbe = sky;
+                camera.targetTexture = null;
+            }
+        }
+
+        // A wall in the bake and a box that is not, on an open floor, under a sun that is turned round after the bake. With a
+        // Moving Shadow Layer only the box casts into the sun's shadow map: the wall keeps its baked shadow and gets no second.
+        [Test]
+        public void MovingShadowLayerLeavesBakedGeometryOutOfBakedLightsShadowMaps() {
+            Box("Floor", new Vector3(0f, -0.1f, 0f), new Vector3(8f, 0.2f, 4f));
+            Box("Fence", new Vector3(0f, 0.5f, 0f), new Vector3(0.2f, 1f, 3f));
+            GameObject moving = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _created.Add(moving);
+            moving.transform.position = new Vector3(2f, 0.5f, 0f);
+            Object.DestroyImmediate(moving.GetComponent<Collider>());
+            var material = new Material(Shader.Find("Baked GI/Lit"));
+            _created.Add(material);
+            foreach (GameObject box in _created.OfType<GameObject>()) {
+                box.GetComponent<MeshRenderer>().sharedMaterial = material;
+            }
+            var sunObject = new GameObject("Sun");
+            _created.Add(sunObject);
+            // Baked towards +x: the fence shades x 0.1 to 1.1.
+            sunObject.transform.rotation = Quaternion.Euler(45f, 90f, 0f);
+            var sun = sunObject.AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.lightmapBakeType = LightmapBakeType.Mixed;
+            sun.shadows = LightShadows.Hard;
+            BakedGiVolume volume = Volume(1, new BakedGiSwitch[0]);
+            var serialized = new SerializedObject(volume);
+            serialized.FindProperty("_size").vector3Value = new Vector3(10f, 5f, 6f);
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            volume.transform.position = new Vector3(0f, 1.2f, 0f);
+            BakedGiBuilder.Result built = BakedGiBuilder.Compute(volume);
+            BakedGiBake bake = BakedGiBake.FromBytes(BakedGiBaker.BakeNow(volume, built.Data).ToBytes());
+            volume.gameObject.SetActive(true);
+            volume.ShowUnsaved(bake, built.Receivers, BakedGiBaker.StaticLights());
+            sun.bounceIntensity = 1e-6f;
+            SphericalHarmonicsL2 sky = RenderSettings.ambientProbe;
+            RenderSettings.ambientProbe = default;
+            var pipeline = new SerializedObject(UniversalRenderPipeline.asset);
+            bool layers = pipeline.FindProperty("m_SupportsLightLayers").boolValue;
+
+            var go = new GameObject("Mask test camera");
+            _created.Add(go);
+            go.transform.SetPositionAndRotation(new Vector3(0f, 5f, 0f), Quaternion.Euler(90f, 0f, 0f));
+            var camera = go.AddComponent<Camera>();
+            camera.orthographic = true;
+            camera.orthographicSize = 2f;
+            camera.allowHDR = true;
+            camera.allowMSAA = false;
+            var target = new RenderTexture(400, 200, 24, RenderTextureFormat.ARGBFloat);
+            _created.Add(target);
+            camera.targetTexture = target;
+            float[] Floor(params float[] xs) {
+                typeof(BakedGiVolume).GetMethod("Update", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    .Invoke(volume, null);
+                camera.Render();
+                Color[] pixels = Read(target);
+                return xs.Select(x => pixels[100 * 400 + Mathf.RoundToInt((x + 4f) * 50f)].r).ToArray();
+            }
+            void LightLayers(bool on) {
+                pipeline.FindProperty("m_SupportsLightLayers").boolValue = on;
+                pipeline.ApplyModifiedPropertiesWithoutUndo();
+            }
+
+            try {
+                // Turned round, the sun comes from +x: a full shadow map would shade the other side of the fence too, and the
+                // box shades x 0.5 to 1.5.
+                sun.transform.rotation = Quaternion.Euler(45f, -90f, 0f);
+                LightLayers(true);
+                float[] all = Floor(-0.5f, 0.3f, -2.5f);
+                Assert.That(all[0], Is.LessThan(0.02f), "with every caster the fence casts a second shadow");
+                volume.MovingShadowLayer = 1u << 1;
+                // -0.5 the fence's second shadow, 0.3 its baked one, 1.2 the box's, -2.5 open ground.
+                float[] sorted = Floor(-0.5f, 0.3f, 1.2f, -2.5f);
+                Assert.That(sorted[3], Is.GreaterThan(0.1f));
+                Assert.That(sorted[0], Is.EqualTo(sorted[3]).Within(0.01f), "no second shadow");
+                Assert.That(sorted[1], Is.LessThan(0.02f), "the baked shadow stays");
+                Assert.That(sorted[2], Is.LessThan(0.02f), "the box still casts one");
+                volume.MovingShadowLayer = 0u;
+                Assert.That(Floor(-0.5f)[0], Is.LessThan(0.02f), "off again, every caster");
+            } finally {
+                LightLayers(layers);
                 RenderSettings.ambientProbe = sky;
                 camera.targetTexture = null;
             }

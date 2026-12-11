@@ -37,6 +37,8 @@ namespace Acurati.BakedGi {
         readonly Dictionary<Light, int> _ids = new Dictionary<Light, int>();
         readonly float[] _visibleIds = new float[MaxVisibleLights];
         int _mainId;
+        /// <summary>The baked lights' shadow maps hold no baked geometry: objects with no texels keep their room's value.</summary>
+        public bool MovingShadowsOnly;
         bool _composed;
 
         public int TileCount => _tiled.Count;
@@ -224,7 +226,7 @@ namespace Acurati.BakedGi {
                 Light light = visible[i].light;
                 if (i == lights.mainLightIndex) {
                     _mainId = IdOf(light);
-                    if (_mainId != 0 && light.shadows != LightShadows.None
+                    if (_mainId != 0 && !MovingShadowsOnly && light.shadows != LightShadows.None
                         && GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset { supportsMainLightShadows: true }) {
                         _mainId |= RealtimeShadows;
                     }

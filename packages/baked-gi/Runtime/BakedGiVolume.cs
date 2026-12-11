@@ -67,6 +67,7 @@ namespace Acurati.BakedGi {
 #endif
 
         [SerializeField, HideInInspector] MeshRenderer[] _receivers = Array.Empty<MeshRenderer>();
+        [SerializeField, HideInInspector] MeshRenderer[] _occluders = Array.Empty<MeshRenderer>();
 
         [Header("Baked")]
         [Tooltip("The baked layers, written by Bake: what a build of the player holds of the light.")]
@@ -100,6 +101,12 @@ namespace Acurati.BakedGi {
             "no shadow maps. A lamp that also casts shadows in Unity is shadowed by both, so that moving objects still cast them.")]
         [SerializeField] bool _shadowMasks = true;
 
+        [Tooltip("A rendering layer for realtime shadows of what is not in the bake, such as doors and loose objects. Set one, and " +
+            "the baked lights' shadow maps draw only those, the masks shading the rest; lights not in the bake draw everything. " +
+            "Objects without texels then know only roughly how much of a light their room sees. Needs Light Layers in the URP " +
+            "asset and Shadow Masks. Nothing: the shadow maps draw everything.")]
+        [SerializeField] RenderingLayerMask _movingShadowLayer;
+
         [Tooltip("Scale the reflections to the baked light, so a closed room does not mirror the bright sky (Docs/baked-gi/design.md, " +
             "Reflections). It evaluates the reflection probes a second time per pixel; off, the reflections are the probes' as they are.")]
         [SerializeField] bool _reflectionsFollowLight = true;
@@ -132,6 +139,9 @@ namespace Acurati.BakedGi {
         readonly List<MeshRenderer> _readers = new List<MeshRenderer>();
         readonly Dictionary<MeshRenderer, int> _readerRooms = new Dictionary<MeshRenderer, int>();
         int _sinceReaderSearch = ReaderSearchInterval;
+        readonly HashSet<Renderer> _casters = new HashSet<Renderer>();
+        bool _castersSorted;
+        int _sinceCasterSearch;
 
         public Bounds Bounds => new Bounds(transform.position, _size);
         public float TexelSize => _texelSize;
@@ -174,6 +184,15 @@ namespace Acurati.BakedGi {
         public bool AmbientOcclusion {
             get => _ambientOcclusion;
             set { _ambientOcclusion = value; BindGlobals(); }
+        }
+
+        /// <summary>The rendering layer of the realtime shadows of what is not in the bake, or nothing (see the field).</summary>
+        public RenderingLayerMask MovingShadowLayer {
+            get => _movingShadowLayer;
+            set {
+                RestoreShadowCasters();
+                _movingShadowLayer = value;
+            }
         }
 
         public bool ShadowMasks {
@@ -220,16 +239,18 @@ namespace Acurati.BakedGi {
         internal void ShowUnsaved(BakedGiBake bake, MeshRenderer[] receivers, Light[] lights) {
             Unload();
             _receivers = receivers;
+            _occluders = Array.Empty<MeshRenderer>();
             _bakedLights = lights;
             _compute = Resources.Load<ComputeShader>(ComputePath);
             Show(bake);
         }
 
         /// <summary>Replaces the built data and the renderers that read it. Called by the build; what was baked is out of date then.</summary>
-        internal void SetBuilt(TextAsset data, MeshRenderer[] receivers) {
+        internal void SetBuilt(TextAsset data, MeshRenderer[] receivers, MeshRenderer[] occluders) {
             Unload();
             _builtData = data;
             _receivers = receivers;
+            _occluders = occluders;
             if (isActiveAndEnabled) {
                 Load();
             }
@@ -284,6 +305,7 @@ namespace Acurati.BakedGi {
             Compose();
             if (Active == this) {
                 FindReaders();
+                SortShadowCasters();
             }
         }
 
@@ -450,7 +472,63 @@ namespace Acurati.BakedGi {
             }
         }
 
+        // With a Moving Shadow Layer: the baked lights' shadow maps draw that layer only, and every renderer not in the bake
+        // is put on it, looked for every so many frames.
+        void SortShadowCasters() {
+            uint layer = _movingShadowLayer;
+            bool on = layer != 0u && _shadowMasks && _masks != null
+                && UniversalRenderPipeline.asset != null && UniversalRenderPipeline.asset.useRenderingLayers;
+            if (_masks != null) {
+                _masks.MovingShadowsOnly = on;
+            }
+            if (!on) {
+                RestoreShadowCasters();
+                return;
+            }
+            if (!_castersSorted || ++_sinceCasterSearch >= ReaderSearchInterval) {
+                _castersSorted = true;
+                _sinceCasterSearch = 0;
+                var baked = new HashSet<Renderer>(_receivers);
+                baked.UnionWith(_occluders);
+                foreach (Renderer renderer in FindObjectsByType<Renderer>(FindObjectsInactive.Exclude)) {
+                    if (baked.Contains(renderer)) {
+                        renderer.renderingLayerMask &= ~layer;
+                    } else {
+                        renderer.renderingLayerMask |= layer;
+                        _casters.Add(renderer);
+                    }
+                }
+            }
+            foreach (Light light in _bakedLights) {
+                if (light != null) {
+                    UniversalAdditionalLightData data = light.GetUniversalAdditionalLightData();
+                    data.shadowRenderingLayers = _movingShadowLayer;
+                    data.customShadowLayers = true;
+                }
+            }
+        }
+
+        void RestoreShadowCasters() {
+            if (!_castersSorted) {
+                return;
+            }
+            _castersSorted = false;
+            uint layer = _movingShadowLayer;
+            foreach (Renderer renderer in _casters) {
+                if (renderer != null) {
+                    renderer.renderingLayerMask &= ~layer;
+                }
+            }
+            _casters.Clear();
+            foreach (Light light in _bakedLights) {
+                if (light != null) {
+                    light.GetUniversalAdditionalLightData().customShadowLayers = false;
+                }
+            }
+        }
+
         void Unload() {
+            RestoreShadowCasters();
             for (int r = 0; r < _streams.Length; r++) {
                 if (_streams[r] == null) {
                     continue;

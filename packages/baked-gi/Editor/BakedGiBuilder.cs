@@ -155,6 +155,8 @@ namespace Acurati.BakedGi.Editor {
         internal sealed class Result {
             public BakedGiData Data;
             public MeshRenderer[] Receivers;
+            /// <summary>The renderers that only block light, with no texels of their own.</summary>
+            public MeshRenderer[] OccluderRenderers;
             public int Occluders;
             public int Triangles;
             public int Charts;
@@ -182,6 +184,7 @@ namespace Acurati.BakedGi.Editor {
             /// <summary>Texels dropped for facing only cavities (<see cref="DropHidden"/>).</summary>
             public int HiddenTexels;
             public readonly List<Receiver> Receivers = new List<Receiver>();
+            public readonly List<MeshRenderer> OccluderRenderers = new List<MeshRenderer>();
             public readonly List<Vector3> Vertices = new List<Vector3>();
             public readonly List<int> Indices = new List<int>();
             public readonly List<(int receiver, int a, int b, int c)> Owners = new List<(int, int, int, int)>();
@@ -277,7 +280,7 @@ namespace Acurati.BakedGi.Editor {
             work.Begin("Writing");
             TextAsset asset = Write(volume, volume.gameObject.scene.path, result.Data);
             Undo.RecordObject(volume, "Build Baked GI");
-            volume.SetBuilt(asset, result.Receivers);
+            volume.SetBuilt(asset, result.Receivers, result.OccluderRenderers);
             EditorUtility.SetDirty(volume);
             EditorSceneManager.MarkSceneDirty(volume.gameObject.scene);
             int unbatched = StopStaticBatching(volume);
@@ -337,7 +340,7 @@ namespace Acurati.BakedGi.Editor {
                 RoomOpenings = Enumerable.Range(0, volume.RoomDoorwayCount).Select(volume.RoomOpening).ToArray(),
             };
             work.Begin("Reading the scene");
-            work.Occluders = Collect(volume, work.Receivers, work.Vertices, work.Indices, work.Owners);
+            work.Occluders = Collect(volume, work.Receivers, work.OccluderRenderers, work.Vertices, work.Indices, work.Owners);
             work.Inputs = Inputs(volume);
             work.RoomNames = BakedGiRoomFinder.Names(volume);
             work.End();
@@ -436,6 +439,7 @@ namespace Acurati.BakedGi.Editor {
             return new Result {
                 Data = data,
                 Receivers = work.Receivers.Select(r => r.Renderer).ToArray(),
+                OccluderRenderers = work.OccluderRenderers.ToArray(),
                 Occluders = work.Occluders,
                 Triangles = work.Bvh.TriangleCount,
                 Charts = work.Charts.Count,
@@ -446,8 +450,8 @@ namespace Acurati.BakedGi.Editor {
 
         // Every static renderer in the volume: receivers (with lightmap UVs) get texels; the rest only block light.
         // Transparent submeshes (glass) neither block nor receive. Returns the number of occluders.
-        static int Collect(BakedGiVolume volume, List<Receiver> receivers, List<Vector3> vertices, List<int> indices,
-            List<(int receiver, int a, int b, int c)> owners) {
+        static int Collect(BakedGiVolume volume, List<Receiver> receivers, List<MeshRenderer> occluderRenderers,
+            List<Vector3> vertices, List<int> indices, List<(int receiver, int a, int b, int c)> owners) {
             int occluders = 0;
             foreach (MeshRenderer renderer in StaticRenderers(volume)) {
                 Mesh mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
@@ -528,6 +532,7 @@ namespace Acurati.BakedGi.Editor {
                         receivers.Add(receiver);
                     } else {
                         occluders++;
+                        occluderRenderers.Add(renderer);
                     }
                 }
                 local.Dispose();

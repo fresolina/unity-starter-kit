@@ -77,6 +77,10 @@ directional suns and moons.
   that see it, for a lamp twice that, at most one. They are not shadowed by furniture. For the main light they use its
   realtime shadows instead, when it casts them.
 - **Realtime shadows** still apply on top, for moving casters. A masked light needs none for the static scene.
+- **Moving Shadow Layer** (optional, needs URP's Light Layers): the baked lights' shadow maps draw only the renderers that
+  are not in the bake, which the volume puts on that rendering layer itself, so a baked wall casts no second shadow. Lights
+  not in the bake, such as a flashlight, draw everything. Objects without texels then have only their room's value against
+  walls. Each light that casts shadows still costs its shadow lookups per pixel, however few objects it draws.
 - **What casts into a mask** is the static geometry the volume was built from, and only `Baked GI/Lit` surfaces in the
   volume read one: the ground outside the volume has no sun shadow unless the sun casts realtime ones.
 
