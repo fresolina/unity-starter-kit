@@ -29,9 +29,9 @@ which Unity's whole-scene lighting scenarios do not give us. Nothing is traced i
 ## The carried light
 
 Tried with the sample candle on 2026-12-11: with real-time shadows, hard or soft, nothing of it reaches the room beyond a
-wall or a shut door; without them it does. It has no bounce yet. Proposed first step, not agreed: one soft fill for the
-room it is in, from its brightness and the room's size and surface colours, blended through doorways. It cannot leak, and
-has no direction.
+wall or a shut door; without them it does. Its bounce is an even fill of the room it is in (Baked GI Bounce Light), which
+cannot leak and has no direction. Not built: spill through open doorways, and light that is brighter near where the
+carried light points.
 
 ## Rules against light leaks
 
