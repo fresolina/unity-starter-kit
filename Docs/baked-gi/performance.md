@@ -212,7 +212,8 @@ Editor on the development laptop. Playground 2 has a sun and a moon, the sample 
 | Suns Mixed | 29.6 | 11.4 |
 
 - Making a sun Mixed costs no frame time that these runs can tell; turning its shadow maps off is what saves it.
-- In Playground 2 the shadows outdoors, black before, get the sun's bounce light.
+- Correction: the black outdoor shadows seen with the suns Realtime came from rendering without the sky's ambient light
+  being set. With it, shaded ground gets about a sixth of the sunlit ground's light.
 
 ## 2026-12-11, static sun shadows in Playground 2 and the Rooms sample
 
