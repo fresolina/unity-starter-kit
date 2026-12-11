@@ -296,3 +296,19 @@ the middle of seven rounds of 60 frames. A view is the camera's position and yaw
 - The shadow maps add 0.8 ms at most, before and after.
 - Without them, every view is 0.1 to 0.6 ms slower after than before: the new setup has a small fixed cost here, which these
   runs do not split into its parts.
+
+## 2026-12-11, the sun's shadow mask dropped
+
+Playground 2 as committed (sun and moon Mixed for bounce light, their shadow maps drawing everything, lamps' maps moving
+objects only) against the original (Realtime sun, Light Layers off), three indoor views, the order turned each round; the
+middle of ten rounds of 60 frames.
+
+| Frame (ms) | (-2.5, 1.6, 4.5) 120 | (3.5, 1.6, 4.5) 180 | (-2.5, 1.6, 4.5) 300 |
+| --- | --- | --- | --- |
+| Original | 6.1 | 5.8 | 5.2 |
+| Now | 6.8 | 6.0 | 5.3 |
+| Difference, round by round | +0.9 | +0.5 | +0.5 |
+
+- The extra cost against the original remains without the sun's mask, so the mask was not its cause. Switching Light Layers
+  or the lamps' masks off did not account for it either; the cause is not found.
+- Playground 2's bake: 31 MB with the sun's and moon's masks, 25 MB without.
