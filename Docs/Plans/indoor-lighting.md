@@ -59,9 +59,9 @@ generated one (which room it is, its portals, lightmap UVs and surface tags) and
 How a model carries them through import is still to be designed, and the sealed-room test checks the result.
 
 Built so far: a scene states its rooms to the bake with **Baked GI Room** boxes, and the demo has a first **Room Shell**
-tool (**GameObject > Demo > Room**) for box rooms with openings, which makes their solids, stated room and door switches.
-Not yet: other floor plans, surface tags, lightmap UVs (Baked GI needs none), reflection probes, a door model, and how a
-Blender model states its rooms and doors.
+tool (**GameObject > Demo > Room**) for box rooms with openings, which makes their solids, stated room, doors and door switches. A door is two faces, each lit by the room it looks into.
+Not yet: other floor plans, surface tags, lightmap UVs (Baked GI needs none), reflection probes, and how a Blender model states
+its rooms and doors.
 
 A "Create room" tool where the room is the source of truth: floor plan, height, openings, and a surface tag per face.
 It generates the meshes, lightmap UVs, portals, door switches, colliders, probe grid and reflection probe, so such a

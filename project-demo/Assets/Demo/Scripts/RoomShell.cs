@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Acurati.Demo {
     /// <summary>
     /// A box-shaped room as a description: its inside size and its openings. **Rebuild** in the Inspector makes its floor,
-    /// walls and ceiling, a <see cref="BakedGi.BakedGiRoom"/> that states it to the bake, and a switch per door. The object
+    /// walls and ceiling, a <see cref="BakedGi.BakedGiRoom"/> that states it to the bake, and a door with its light switch per door opening. The object
     /// stands in the middle of the floor. Rooms side by side stand two wall thicknesses apart, each with its own walls, and
     /// an opening declared by one is cut through its neighbour's wall too.
     /// </summary>
@@ -23,7 +23,7 @@ namespace Acurati.Demo {
             public float Height;
             [Tooltip("From the floor to the opening's bottom edge: 0 for a doorway.")]
             public float Sill;
-            [Tooltip("Gets a Baked GI Switch, so that opening and closing it changes the light.")]
+            [Tooltip("Gets a door, and a Baked GI Switch so that opening and closing it changes the light.")]
             public bool Door;
         }
 
