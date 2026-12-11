@@ -1,6 +1,6 @@
 # Indoor lighting
 
-Status: a direction from brainstorming on 2026-12-10. Steps 1 and 3 of the [order](#order) are built, see
+Status: a direction from brainstorming on 2026-12-10. Steps 1 and 3 of the [order](#order) are built and step 2 is started, see
 [Baked GI's design](../baked-gi/design.md) (the masks without mip maps or probe grid visibility, and for lamps only: the sun keeps realtime shadows); the
 rest is not, and its sizes are estimates from sample counts.
 
@@ -9,7 +9,7 @@ rest is not, and its sizes are estimates from sample counts.
 - Mainly indoors, possibly with day and night scenarios.
 - We control all assets.
 - Players switch lamps and open doors, and the light visibly responds.
-- The player has one dynamic flashlight.
+- The player carries one dynamic light: a flashlight, or a point light such as a candle.
 
 PC and Quest are assumed as targets.
 
@@ -23,7 +23,7 @@ which Unity's whole-scene lighting scenarios do not give us. Nothing is traced i
 | Floors, walls, ceilings, large static furniture | surface texels (indirect), the lamps (direct) | baked shadow masks |
 | Small and movable objects, characters | a probe grid per room | contact or blob shadows |
 | Sun or moon | real-time direct, baked bounce for a fixed direction | a real-time shadow map |
-| Flashlight | a spot light, with a bounce limited to the room it hits | one real-time shadow map |
+| The carried light | a spot or point light, with a bounce limited to the room it hits | real-time shadows (a point light renders six faces, a spot one) |
 | Reflections | a box-projected probe per room and time of day | |
 
 ## Rules against light leaks
@@ -57,6 +57,11 @@ Production scenes will probably use rooms modelled in external tools such as Ble
 probably mostly for prototyping. So the bake must not depend on the tool: a modelled room states the same things as a
 generated one (which room it is, its portals, lightmap UVs and surface tags) and follows the same rules against leaks.
 How a model carries them through import is still to be designed, and the sealed-room test checks the result.
+
+Built so far: a scene states its rooms to the bake with **Baked GI Room** boxes, and the demo has a first **Room Shell**
+tool (**GameObject > Demo > Room**) for box rooms with openings, which makes their solids, stated room and door switches.
+Not yet: other floor plans, surface tags, lightmap UVs (Baked GI needs none), reflection probes, a door model, and how a
+Blender model states its rooms and doors.
 
 A "Create room" tool where the room is the source of truth: floor plan, height, openings, and a surface tag per face.
 It generates the meshes, lightmap UVs, portals, door switches, colliders, probe grid and reflection probe, so such a

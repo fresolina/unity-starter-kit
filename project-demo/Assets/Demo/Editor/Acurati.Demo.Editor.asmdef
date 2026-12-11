@@ -2,7 +2,8 @@
     "name": "Acurati.Demo.Editor",
     "rootNamespace": "Acurati.Demo.Editor",
     "references": [
-        "Acurati.Demo"
+        "Acurati.Demo",
+        "Acurati.BakedGi"
     ],
     "includePlatforms": [
         "Editor"
