@@ -7616,6 +7616,10 @@ PrefabInstance:
       propertyPath: m_Lightmapping
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 1842128086, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 2139805525, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
       propertyPath: m_Color.b
       value: 0.76857746
@@ -7635,6 +7639,10 @@ PrefabInstance:
     - target: {fileID: 2139805525, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
       propertyPath: m_Lightmapping
       value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2139805525, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 2139805526, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
       propertyPath: m_LocalRotation.w
