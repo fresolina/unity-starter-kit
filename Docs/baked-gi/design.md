@@ -13,8 +13,8 @@ openness changes, and nothing otherwise.
 - **Light layers.** The light of the scene is a sum of layers: emission, the baked lights, and the sky's four
   spherical-harmonic patterns. Each is baked at unit strength. The runtime light texture is the sum of each layer times its
   multiplier (a light's colour, intensity and enabled state; the sky's current ambient probe; the emission scale), so
-  switching a light off is changing a multiplier. The engine holds eight lights at once, so a bake runs them in groups; a
-  scene may have any number.
+  switching a light off is changing a multiplier. For the same reason a bake holds every Mixed light, on or off, where it
+  stands. The engine holds eight lights at once, so a bake runs them in groups; a scene may have any number.
 - **Rooms.** The room finder, the cells and the doorways are unchanged, and a moving object reads the light of the room it is
   in. There is no grid of probes: each room has up to eight sample sites, chosen by farthest-point sampling over its empty
   voxels, and its probe is the SH the bake gathers at them (the exterior has its own).
