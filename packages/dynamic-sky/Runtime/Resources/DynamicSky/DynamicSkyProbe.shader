@@ -9,6 +9,7 @@ Shader "Hidden/Acurati/DynamicSkyProbe" {
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment FragOct
+            #pragma multi_compile_local_fragment _ DSKY_NO_CLOUDS
             #include "Packages/com.acurati.dynamic-sky/ShaderLibrary/SkyRender.hlsl"
 
             float4 _DSky_PassSize;

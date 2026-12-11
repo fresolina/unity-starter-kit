@@ -215,9 +215,11 @@ to 1.88 and its direction argument is towards the light, so the projection is ca
 (a test: a uniform sky of L gives L from every normal; a sky over the upper hemisphere gives L up, 0 down, L/2 sideways).
 What each texel adds to the nine coefficients is worked out once, with `AddDirectionalLight`, and a probe is the sum
 (tested against adding every texel as a light); a probe makes no garbage.
-The probe is drawn again when the sky signature (the sun's and moon's height, the weather, the sun's cloud
-cover) moves by more than a threshold (the sun's a fifth as large in a twilight) and the interval (0.25 s) has passed,
-and every 5 s while clouds drift. In play mode the ambient light goes from one probe to the next over the time between
+The probe is the clear sky's, without the clouds: skylight changes little with cloud cover, and a light baked
+from the probe (Baked GI, Traced Surface GI) would otherwise be composed again every few seconds as clouds drift. It is
+drawn again when the sky signature (the sun's and moon's height, the haze) moves by more than a threshold (the sun's
+height by 0.1 of its sine, about 6 degrees, and half of that in a twilight, where the air reddens the sun and the sky
+changes fastest; not at all while the sun is above 30 degrees) and the interval (0.25 s) has passed. In play mode the ambient light goes from one probe to the next over the time between
 them, so that neither it nor an exposure that follows it (the Sky sample's) steps.
 With Drive Ambient enabled, the sky saves the scene's ambient mode and probe before taking control. Turning the option
 off or disabling the component restores both. A readback from before the release cannot replace the restored probe.
