@@ -98,6 +98,28 @@ namespace Acurati.BakedGi.Tests.Editor {
             }
         }
 
+        // A moon by day: its component is off when the bake runs, and it must light the room when it comes on.
+        [Test]
+        public void ALampThatIsOffIsBakedAndLightsWhenItComesOn() {
+            Corridor(1, 0);
+            Light lamp = Lamp(0);
+            lamp.enabled = false;
+            BakedGiVolume volume = Volume(1, new BakedGiSwitch[0]);
+            BakedGiBuilder.Result built = BakedGiBuilder.Compute(volume);
+            BakedGiBake bake = BakedGiBake.FromBytes(BakedGiBaker.BakeNow(volume, built.Data).ToBytes());
+            Light[] baked = BakedGiBaker.StaticLights();
+            Assert.That(baked, Is.EquivalentTo(new[] { lamp }));
+            volume.gameObject.SetActive(true);
+            volume.ShowUnsaved(bake, built.Receivers, baked);
+
+            // The sum over the texture: the brightest pixel may be sky light outside the room, which stays.
+            volume.Compose();
+            float off = Read(volume.LightTexture).Sum(Brightness);
+            lamp.enabled = true;
+            volume.Compose();
+            Assert.That(Read(volume.LightTexture).Sum(Brightness), Is.GreaterThan(off * 1.05f + 1f));
+        }
+
         [Test]
         public void EveryRoomOfManyHasAProbeOfItsOwn() {
             const int rooms = 36;

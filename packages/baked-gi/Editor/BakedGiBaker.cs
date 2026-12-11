@@ -112,16 +112,16 @@ namespace Acurati.BakedGi.Editor {
         public static float Progress => s_job?.Progress ?? 0f;
 
         /// <summary>
-        /// The lights a bake of this scene holds: lights in the GI whose Mode is Mixed and whose component is enabled.
-        /// Their GameObject may be inactive: a light switched on by activating its object is baked too, and its layer is
-        /// composed with its multiplier when it comes on.
+        /// The lights a bake of this scene holds: lights in the GI whose Mode is Mixed, switched on or off. A light that is
+        /// off, by its component or its GameObject, is baked where it stands, and its layer is composed with its multiplier
+        /// when it comes on: a moon by day, or a lamp not yet lit.
         /// </summary>
         public static Light[] StaticLights() => Object.FindObjectsByType<Light>(FindObjectsInactive.Include)
             .Where(IsStatic)
             .OrderBy(l => l.name, StringComparer.Ordinal).ToArray();
 
         static bool IsStatic(Light light) =>
-            light.enabled && BakedGiPlacement.InGi(light) && light.lightmapBakeType == LightmapBakeType.Mixed;
+            BakedGiPlacement.InGi(light) && light.lightmapBakeType == LightmapBakeType.Mixed;
 
         /// <summary>The switches a bake of this volume holds: its listed ones.</summary>
         public static BakedGiSwitch[] SwitchesOf(BakedGiVolume volume) => volume.Switches.ToArray();
@@ -166,7 +166,7 @@ namespace Acurati.BakedGi.Editor {
                 }
                 baked.Add(light);
                 if (!IsStatic(light)) {
-                    reasons.Add($"{light.name} is no longer a static light in the GI (component enabled, Mode Mixed, Indirect Multiplier above 0)");
+                    reasons.Add($"{light.name} is no longer a static light in the GI (Mode Mixed, Indirect Multiplier above 0)");
                 } else if (BakedGiPlacement.Moved(layer.Placement, BakedGiPlacement.Of(light))) {
                     reasons.Add($"{light.name} has moved, or its range or spot angles changed");
                 }
