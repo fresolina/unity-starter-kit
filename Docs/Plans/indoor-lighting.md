@@ -57,9 +57,11 @@ reflection. A call by hand covers what the light test cannot see, such as moved 
 captures of the same probe; the player's room first, then rooms through open doors, then the rest. The quarter and the
 2 s are starting values, to tune by eye.
 
-**Cost, to settle first.** Traced Surface GI's captures took about 3 ms a face on the development laptop in the Editor,
-mostly the cost of one more camera and its shadow maps. Captures here may not need the lamps' shadow maps, as the
-shadow masks shade them; the sun's are needed by day. Measure one capture on Quest as soon as it runs.
+**Cost, to settle first.** A face took about 2 ms on the development laptop in Playground 2, in the Editor
+([performance log](../baked-gi/performance.md)): half of it shadow maps, and 1.1 ms without any. Measure it on Quest
+before building. If Playground 2 cannot hold 72 FPS there while capturing one face a frame, capture the probes at bake
+time instead: one picture per room with its lamps on, dimmed by Reflections Follow Light, and a picture per lamp later
+only if a switched-off lamp shows in a reflection.
 
 **Known weakness:** a reflection that shows another room through a doorway stays old if that room changes without
 changing the light here.
