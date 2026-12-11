@@ -367,3 +367,19 @@ development laptop, CPU and GPU together; the setups taken in turn, the middle o
 - The brightest pixel it gave the room beyond the wall and door, with the lamp off: 0.13 to 0.35 without shadows, exactly 0
   with hard or soft ones, in five places including both corners and 12 cm from the wall.
 - Not measured: a Quest, Mobile quality, and a spot light.
+
+## 2026-12-11, the carried candle's bounce
+
+The same rooms and camera as the entry above, the candle's light with soft shadows, with and without Baked GI Bounce Light,
+and without it a second time as a control. The middle of eighteen rounds of 100 frames, CPU and GPU together.
+
+| Bounce | Frame (ms) | Against the first, round by round (middle half) |
+| --- | --- | --- |
+| Without | 5.86 | |
+| With | 5.75 | +0.02 (-0.16 to +0.17) |
+| Without again | 5.66 | -0.05 (-0.30 to +0.04) |
+
+- The cost is within the noise. In a room without a fill the shader reads nothing for it.
+- Strength, against the bounce the bake finds for the rooms' own lamp in its room: 0.46 from the fill, 0.40 baked (1.14 x).
+- Bakes are version 6. Added per light texture block one int, and 64 values for a block of several rooms: Rooms sample
+  9.8 to 10.7 MB (739 of 9,984 blocks), Playground 2 27.6 to 27.9 MB (573 of 31,104).
