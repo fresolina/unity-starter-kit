@@ -903,7 +903,10 @@ namespace Acurati.BakedGi {
                 // Unity's own way to say where an object takes its light from, such as a door's face from the room before it.
                 Transform anchor = reader.probeAnchor;
                 Vector3 position = anchor != null ? anchor.position : reader.bounds.center;
-                int room = RoomOf(position, _readerRooms.TryGetValue(reader, out int previous) ? previous : -1);
+                if (!_readerRooms.TryGetValue(reader, out int previous)) {
+                    previous = -1;
+                }
+                int room = anchor == null ? RoomOfThin(reader.bounds, previous) : RoomOf(position, previous);
                 _readerRooms[reader] = room;
                 reader.SetShaderUserValue(2u + (uint)room);
             }
@@ -920,6 +923,45 @@ namespace Acurati.BakedGi {
                 room = _data.RoomAt(position + Vector3.up * 0.25f);
             }
             return room >= 0 ? room : previous >= 0 ? previous : _data.RoomCount - 1;
+        }
+
+        // A thin object such as a door stands in a wall's plane, where the grid knows no room and it would take the outdoors'
+        // light, the sky's, into a dark room. With no anchor it takes the room on the camera's side of it: the face
+        // that is seen is the one that room lights. A thick object, or one in a room, goes by RoomOf.
+        int RoomOfThin(Bounds bounds, int previous) {
+            Vector3 centre = bounds.center;
+            int here = KnownRoomAt(centre);
+            Vector3 e = bounds.extents;
+            bool alongX = e.x < e.z;
+            float thin = alongX ? e.x : e.z;
+            if (here >= 0 || thin > 0.25f) {
+                return RoomOf(centre, previous);
+            }
+            Vector3 axis = alongX ? Vector3.right : Vector3.forward;
+            Camera camera = Camera.main;
+#if UNITY_EDITOR
+            // Outside play mode, or without a main camera, what the Scene view shows.
+            if ((camera == null || !Application.isPlaying) && UnityEditor.SceneView.lastActiveSceneView != null) {
+                camera = UnityEditor.SceneView.lastActiveSceneView.camera;
+            }
+#endif
+            float side = camera != null && Vector3.Dot(camera.transform.position - centre, axis) < 0f ? -1f : 1f;
+            Vector3 reach = axis * (thin + 0.2f);
+            int near = KnownRoomAt(centre + reach * side);
+            int far = KnownRoomAt(centre - reach * side);
+            // No room beside it is the outdoors, but only if the other side is one: a doorway to nowhere keeps its room.
+            if (near < 0 && far < 0) {
+                return RoomOf(centre, previous);
+            }
+            return near >= 0 ? near : _data.RoomCount - 1;
+        }
+
+        int KnownRoomAt(Vector3 point) {
+            int room = StatedRoomAt(point);
+            if (room < 0) {
+                room = _data.RoomAt(point);
+            }
+            return room >= 0 ? room : _data.RoomAt(point + Vector3.up * 0.25f);
         }
 
         // The bounce of the lights that were not baked, into the room each is in.
