@@ -261,3 +261,19 @@ everything; the ranges overlap.
 
 - Leaving the baked geometry out saves its draw calls, not the shadow lookups each shadowed light costs per pixel.
 - Not measured: Light Layers on against off, a Quest, and Mobile quality.
+
+## 2026-12-11, Playground 2, every setup in one run
+
+Desktop quality at 1920 x 1080, one camera, the setups taken in turn; the middle of seven rounds of 120 frames, CPU and GPU
+together, in the Editor on the development laptop. Held: the clock at 13:00. Running: a 20 minute day at 60 frames a second.
+The original is the scene with its sun and moon Realtime, baked as a copy.
+
+| Frame (ms), middle (lowest to highest) | Clock held | Clock running |
+| --- | --- | --- |
+| Original, Light Layers off | 5.6 (5.5 to 6.0) | 6.6 (6.3 to 7.2) |
+| Original, Light Layers on | 5.7 (5.6 to 6.1) | 6.4 (6.1 to 7.0) |
+| Mixed, sun and moon without shadow maps | 5.4 (5.0 to 5.6) | 6.6 (6.3 to 7.1) |
+| Mixed, shadow maps of moving objects only (as committed) | 5.5 (5.4 to 5.6) | 6.8 (6.7 to 7.8) |
+| Mixed, shadow maps of everything | 5.8 (5.7 to 7.0) | 7.0 (6.9 to 7.8) |
+
+- The setups differ by about as much as one setup does between rounds. Light Layers costs nothing these runs can tell.
