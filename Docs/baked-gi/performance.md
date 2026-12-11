@@ -213,3 +213,26 @@ Editor on the development laptop. Playground 2 has a sun and a moon, the sample 
 
 - Making a sun Mixed costs no frame time that these runs can tell; turning its shadow maps off is what saves it.
 - In Playground 2 the shadows outdoors, black before, get the sun's bounce light.
+
+## 2026-12-11, static sun shadows in Playground 2 and the Rooms sample
+
+The entry above measured again, now that a turned sun keeps its mask. Playground 2 as committed has no shadow maps for its
+sun and moon. This session ran about 1 ms slower than the one above, so compare within it.
+
+| Frame (ms), middle (lowest to highest) | Playground 2 | Rooms |
+| --- | --- | --- |
+| Suns Realtime, the scene's shadow maps | 6.2 (6.0 to 6.7) | 8.4 (8.1 to 9.2) |
+| Suns Mixed, the same shadow maps | 6.6 (6.1 to 6.8) | 8.4 (8.1 to 8.6) |
+| Suns Mixed, no shadow maps for the sun | 5.5 (5.3 to 5.8) | 7.2 (7.1 to 7.8) |
+| Suns Mixed, no shadow maps at all | 5.8 (5.4 to 6.5) | 4.4 (4.1 to 5.1) |
+
+Playground 2 with its clock running (a 20 minute day at 60 frames a second), each frame advancing the sky and updating the
+volume; the middle of seven rounds of 120 frames:
+
+| Frame (ms) | Clock held | Clock running |
+| --- | --- | --- |
+| Suns Realtime, with shadow maps | 5.9 (5.8 to 6.2) | 6.6 (6.5 to 6.7) |
+| Suns Mixed, static shadows | 5.4 (5.2 to 5.8) | 6.8 (6.6 to 7.3) |
+
+- With the clock running, a Mixed sun's changing brightness makes the volume compose its bounce light again, which costs
+  about what its shadow maps did.
