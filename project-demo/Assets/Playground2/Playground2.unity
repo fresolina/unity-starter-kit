@@ -1252,9 +1252,11 @@ MonoBehaviour:
   _bake: {fileID: 4900000, guid: af86d467faea74148a47e6cbf4b8368d, type: 3}
   _bakedLights:
   - {fileID: 447671831}
-  - {fileID: 523615706}
   - {fileID: 415254334}
   - {fileID: 3517940663267139757}
+  - {fileID: 523615706}
+  - {fileID: 1792753613}
+  - {fileID: 1486389590}
   _bakeRaysPerTexel: 16384
   _emissionScale: 1
   _ambientOcclusion: 1
@@ -7566,6 +7568,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Dynamic Sky
       objectReference: {fileID: 0}
+    - target: {fileID: 376031887, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
+      propertyPath: m_Enabled
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 376031888, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -7606,6 +7612,46 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 1842128086, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
+      propertyPath: m_Lightmapping
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2139805525, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
+      propertyPath: m_Color.b
+      value: 0.76857746
+      objectReference: {fileID: 0}
+    - target: {fileID: 2139805525, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
+      propertyPath: m_Color.g
+      value: 0.9064314
+      objectReference: {fileID: 0}
+    - target: {fileID: 2139805525, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2139805525, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
+      propertyPath: m_Intensity
+      value: 0.01251771
+      objectReference: {fileID: 0}
+    - target: {fileID: 2139805525, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
+      propertyPath: m_Lightmapping
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2139805526, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.8431777
+      objectReference: {fileID: 0}
+    - target: {fileID: 2139805526, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0.22311334
+      objectReference: {fileID: 0}
+    - target: {fileID: 2139805526, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.47287926
+      objectReference: {fileID: 0}
+    - target: {fileID: 2139805526, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0.12512864
+      objectReference: {fileID: 0}
     - target: {fileID: 2053512527439883597, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
       propertyPath: m_SoftShadowQuality
       value: 1
@@ -7618,6 +7664,11 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 1221918697}
   m_SourcePrefab: {fileID: 100100000, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
+--- !u!108 &1792753613 stripped
+Light:
+  m_CorrespondingSourceObject: {fileID: 2139805525, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
+  m_PrefabInstance: {fileID: 1792753612}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1795174069
 GameObject:
   m_ObjectHideFlags: 0

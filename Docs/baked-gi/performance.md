@@ -192,3 +192,24 @@ above, taken in turn in one session. "No shadow maps" now covers the sun as well
 - A mask texel's rays now start spread over its square; without that the sun's patch on a floor had a stair-stepped edge.
   It is softer than the shadow map's.
 - Not measured: a Quest, Mobile quality, and the bake time of the sun's rays by themselves.
+
+## 2026-12-11, Mixed suns in Playground 2 and the Rooms sample
+
+Each scene baked twice, as copies: with its suns Realtime, as they were, and with them Mixed. The Desktop quality level at
+1920 x 1080, one camera, the setups taken in turn; the middle of seven rounds of 40 frames, CPU and GPU together, in the
+Editor on the development laptop. Playground 2 has a sun and a moon, the sample a sun.
+
+| Frame (ms), middle (lowest to highest) | Playground 2 | Rooms |
+| --- | --- | --- |
+| Suns Realtime, the scene's shadow maps | 5.4 (5.2 to 5.9) | 7.0 (6.5 to 7.6) |
+| Suns Mixed, the same shadow maps | 5.6 (5.5 to 6.0) | 6.6 (6.1 to 6.8) |
+| Suns Mixed, no shadow maps for the sun | 5.3 (4.5 to 5.5) | 5.6 (5.3 to 5.9) |
+| Suns Mixed, no shadow maps at all | 4.9 (4.8 to 5.3) | 3.3 (3.2 to 3.6) |
+
+| Bake asset (MB) | Playground 2 | Rooms |
+| --- | --- | --- |
+| Suns Realtime | 21.1 | 9.9 |
+| Suns Mixed | 29.6 | 11.4 |
+
+- Making a sun Mixed costs no frame time that these runs can tell; turning its shadow maps off is what saves it.
+- In Playground 2 the shadows outdoors, black before, get the sun's bounce light.
