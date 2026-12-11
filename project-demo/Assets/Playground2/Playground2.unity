@@ -1249,6 +1249,7 @@ MonoBehaviour:
   - {fileID: 1212209163}
   - {fileID: 597151726}
   - {fileID: 1728620408}
+  _occluders: []
   _bake: {fileID: 4900000, guid: af86d467faea74148a47e6cbf4b8368d, type: 3}
   _bakedLights:
   - {fileID: 447671831}
@@ -1263,6 +1264,9 @@ MonoBehaviour:
   _occlusionStrength: 2
   _occlusionOnDirect: 0.5
   _shadowMasks: 1
+  _movingShadowLayer:
+    serializedVersion: 0
+    m_Bits: 2
   _reflectionsFollowLight: 1
 --- !u!4 &229447239
 Transform:
@@ -7618,7 +7622,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1842128086, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
       propertyPath: m_Shadows.m_Type
-      value: 0
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2139805525, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
       propertyPath: m_Color.b
@@ -7642,7 +7646,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2139805525, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
       propertyPath: m_Shadows.m_Type
-      value: 0
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2139805526, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
       propertyPath: m_LocalRotation.w
