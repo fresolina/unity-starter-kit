@@ -9210,8 +9210,12 @@ PrefabInstance:
       value: 4
       objectReference: {fileID: 0}
     - target: {fileID: 5045863359542858172, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5045863359542858172, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
       propertyPath: m_BounceIntensity
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 6728697234795229881, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -9224,8 +9228,28 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5909683437636102004, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 9178633648274601203}
   m_SourcePrefab: {fileID: 100100000, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
+--- !u!1 &9178633648274601202 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5909683437636102004, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
+  m_PrefabInstance: {fileID: 9178633648274601201}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &9178633648274601203
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9178633648274601202}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6fa62b360501253459569a431b072168, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Acurati.BakedGi::Acurati.BakedGi.BakedGiBounceLight
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
