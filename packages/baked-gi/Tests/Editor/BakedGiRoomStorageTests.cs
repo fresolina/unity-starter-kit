@@ -153,6 +153,51 @@ namespace Acurati.BakedGi.Tests.Editor {
             Assert.That(BakedGiBuilder.StaleReasons(before, BakedGiBuilder.Inputs(volume)), Is.Not.Empty, "stating rooms asks for a build");
         }
 
+        // The baked room grid is coarse and knows no room close to a wall: an object there must not turn into an outdoor one,
+        // which would give it the sky's light indoors.
+        [Test]
+        public void AnObjectCloseToAWallStaysInItsRoom() {
+            Corridor(2, 0);
+            var material = new Material(Shader.Find("Baked GI/Lit"));
+            _created.Add(material);
+            MeshRenderer Ball(Vector3 position) {
+                GameObject ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                _created.Add(ball);
+                ball.transform.position = position;
+                ball.transform.localScale = Vector3.one * 0.05f;
+                ball.GetComponent<MeshRenderer>().sharedMaterial = material;
+                return ball.GetComponent<MeshRenderer>();
+            }
+            var go = new GameObject("Second");
+            _created.Add(go);
+            go.transform.position = new Vector3(Pitch, 0f, 0f);
+            go.AddComponent<BakedGiRoom>().SetBox(new Vector3(0f, Height / 2f, 0f), new Vector3(Room, Height, Room));
+            BakedGiVolume volume = Volume(2, new BakedGiSwitch[0]);
+            BakedGiBuilder.Result built = BakedGiBuilder.Compute(volume);
+            BakedGiBake bake = BakedGiBake.FromBytes(BakedGiBaker.BakeNow(volume, built.Data).ToBytes());
+            MeshRenderer walker = Ball(new Vector3(0f, 1f, 0f));
+            // Against the stated room's wall from the start.
+            var againstWall = new Vector3(Pitch + Room / 2f - 0.05f, 1f, 0f);
+            MeshRenderer resting = Ball(againstWall);
+            volume.gameObject.SetActive(true);
+            volume.ShowUnsaved(bake, built.Receivers, new Light[0]);
+            void Frames(int count) {
+                for (int i = 0; i < count; i++) {
+                    typeof(BakedGiVolume).GetMethod("Update", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                        .Invoke(volume, null);
+                }
+            }
+            Frames(1);
+            uint first = walker.GetShaderUserValue();
+            uint exterior = 2u + (uint)bake.RoomCount - 1u;
+            Assert.That(first, Is.Not.EqualTo(exterior));
+            Assert.That(resting.GetShaderUserValue(), Is.EqualTo(2u + (uint)System.Array.IndexOf(bake.RoomNames, "Second")));
+            // Into the first room's end wall, where the grid knows no room, and long enough for the objects to be looked for again.
+            walker.transform.position = new Vector3(-Pitch / 2f, 1f, 0f);
+            Frames(100);
+            Assert.That(walker.GetShaderUserValue(), Is.EqualTo(first));
+        }
+
         [Test]
         public void EveryRoomOfManyHasAProbeOfItsOwn() {
             const int rooms = 36;

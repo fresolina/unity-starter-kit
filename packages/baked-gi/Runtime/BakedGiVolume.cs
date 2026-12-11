@@ -138,6 +138,8 @@ namespace Acurati.BakedGi {
         readonly Vector3[] _sky = new Vector3[4];
         readonly List<MeshRenderer> _readers = new List<MeshRenderer>();
         readonly Dictionary<MeshRenderer, int> _readerRooms = new Dictionary<MeshRenderer, int>();
+        // The scene's stated rooms, found with the readers: they know to the centimetre where the baked grid does not.
+        BakedGiRoom[] _statedRooms = Array.Empty<BakedGiRoom>();
         int _sinceReaderSearch = ReaderSearchInterval;
         readonly HashSet<Renderer> _casters = new HashSet<Renderer>();
         bool _castersSorted;
@@ -795,10 +797,13 @@ namespace Acurati.BakedGi {
                     }
                     _readers.Add(renderer);
                 }
+                // A reader keeps the room it was last in over a search: the grid knows none close to a wall.
+                var rooms = new Dictionary<MeshRenderer, int>(_readerRooms);
                 _readerRooms.Clear();
                 foreach (MeshRenderer reader in _readers) {
-                    _readerRooms.Add(reader, -1);
+                    _readerRooms.Add(reader, rooms.TryGetValue(reader, out int was) ? was : -1);
                 }
+                _statedRooms = FindObjectsByType<BakedGiRoom>();
             }
             int exterior = _data.RoomCount - 1;
             foreach (MeshRenderer reader in _readers) {
@@ -808,7 +813,10 @@ namespace Acurati.BakedGi {
                 // Unity's own way to say where an object takes its light from, such as a door's face from the room before it.
                 Transform anchor = reader.probeAnchor;
                 Vector3 position = anchor != null ? anchor.position : reader.bounds.center;
-                int room = _data.RoomAt(position);
+                int room = StatedRoomAt(position);
+                if (room < 0) {
+                    room = _data.RoomAt(position);
+                }
                 if (room < 0) {
                     room = _data.RoomAt(position + Vector3.up * 0.25f);
                 }
@@ -820,6 +828,19 @@ namespace Acurati.BakedGi {
                 _readerRooms[reader] = room;
                 reader.SetShaderUserValue(2u + (uint)room);
             }
+        }
+
+        // The baked room of the stated room box a point is in, or -1.
+        int StatedRoomAt(Vector3 point) {
+            foreach (BakedGiRoom stated in _statedRooms) {
+                if (stated != null && stated.Box.Contains(point)) {
+                    int room = Array.IndexOf(_data.RoomNames, stated.RoomName);
+                    if (room >= 0) {
+                        return room;
+                    }
+                }
+            }
+            return -1;
         }
 
         internal static bool ReadsLight(Material material) => material != null && material.shader != null
