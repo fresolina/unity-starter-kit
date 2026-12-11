@@ -236,3 +236,28 @@ volume; the middle of seven rounds of 120 frames:
 
 - With the clock running, a Mixed sun's changing brightness makes the volume compose its bounce light again, which costs
   about what its shadow maps did.
+
+## 2026-12-11, shadow maps of moving objects only
+
+Desktop quality at 1920 x 1080, Light Layers on, one camera, the setups taken in turn; the middle of seven rounds of 40
+frames, CPU and GPU together, in the Editor on the development laptop. In the houses every light casts soft shadows where
+it casts any, and the only things not in the bake are one ball per room.
+
+| Frame (ms) | House 16 (17 lights) | House 64 (65 lights) |
+| --- | --- | --- |
+| No shadow maps | 5.6 | 6.4 |
+| Moving objects only | 12.2 | 16.1 |
+| Everything | 15.3 | 23.6 |
+
+In a second session (its "moving objects only" was 12.6 and 16.3 ms):
+
+| Frame (ms), moving objects only | House 16 | House 64 |
+| --- | --- | --- |
+| Hard shadows | 9.1 | 13.0 |
+| Soft shadows for the sun, none for the lamps | 7.2 | 7.9 |
+
+Playground 2 at 16:00, whose sun and a few lamps cast: 5.2 ms without shadow maps, 5.5 with moving objects only, 5.8 with
+everything; the ranges overlap.
+
+- Leaving the baked geometry out saves its draw calls, not the shadow lookups each shadowed light costs per pixel.
+- Not measured: Light Layers on against off, a Quest, and Mobile quality.
