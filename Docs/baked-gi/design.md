@@ -55,24 +55,32 @@ Limits: the slab is axis aligned, and a door that is not a switch does not chang
 ## Shadow masks
 
 URP lights a surface with a baked lamp directly; the mask says how much of the lamp the surface sees, so lamps cast shadows
-without shadow maps and their light stops at walls and shut doors. Point and spot lamps have masks; the sun does not.
+without shadow maps and their light stops at walls and shut doors. Every baked light has a mask: point and spot lamps, and
+directional suns and moons.
 
 - **Resolution.** A mask texel is a quarter of a light texture pixel (about 6 cm at 25 cm texels).
 - **Per block, four lamps.** Each 8 x 8 block of the light texture (2 x 2 m) lists the up to four lamps seen from it, and a
   tile of their visibility, or one value each where it is the same all over. A lamp not listed is dark there. More than four
   keeps the four that light it most and the bake logs an error. There is no limit on lamps in a scene.
-- **Bake.** 16 rays per texel and lamp to points on a 5 cm ball around the lamp, the same points for every texel and door
-  state. A texel that no surface covers, or that lies inside something, takes the darkest neighbour, so that filtering
-  blends towards shadow.
+- **Suns apart.** A block has a second mask of the same form for its suns, so that a sun takes no lamp's place. A sun is
+  baked where it stands. One turned more than a quarter degree since gets no mask: it is left to its realtime shadows.
+  Day and night are two suns, switched by their objects or intensities; no state of one sun is blended to another.
+- **Bake.** 16 rays per texel and light, to points on a 5 cm ball around a lamp or over the sun's half degree disc, from
+  points spread over the texel's square, the same for every door state. A texel that no surface covers, or that lies
+  inside something, takes the darkest neighbour, so that filtering blends towards shadow.
 - **Doors.** A block follows a switch when a texel of it changes with the door shut; its tiles are stored per combination
   and composed on the GPU when the door moves, so a swinging door cross-fades its shadows.
 - **Which light is which.** URP numbers its lights anew per camera, so a render pass tells the shader which of them is which
   baked lamp. Other lights, such as a flashlight, are not touched.
-- **Objects without texels** take one value per lamp for the room they are in: twice the share of the room's surfaces facing
-  the lamp that see it, at most one. They are not shadowed by furniture.
-- **Realtime shadows** still apply on top, for moving casters. A masked lamp needs none for the static scene.
+- **Objects without texels** take one value per light for the room they are in: the share of the room's surfaces facing it
+  that see it, for a lamp twice that, at most one. They are not shadowed by furniture. For the main light they use its
+  realtime shadows instead, when it casts them.
+- **Realtime shadows** still apply on top, for moving casters. A masked light needs none for the static scene.
+- **What casts into a mask** is the static geometry the volume was built from, and only `Baked GI/Lit` surfaces in the
+  volume read one: the ground outside the volume has no sun shadow unless the sun casts realtime ones.
 
-Not done: mip maps (distant shadow edges may shimmer), finer detail than the mask texel, soft shadows by lamp size.
+Not done: mip maps (distant shadow edges may shimmer), finer detail than the mask texel (a sun's sharp window patch is as
+soft as the texel), soft shadows by lamp size.
 
 ## Baked data
 
