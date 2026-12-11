@@ -7,8 +7,8 @@ using UnityEngine.Rendering;
 namespace Acurati.BakedGi.Editor {
     /// <summary>
     /// Bakes the shadow masks (Docs/baked-gi/design.md, Shadow masks): per block of the light texture, how much of up to four
-    /// lamps, and of up to four suns, each of its mask texels sees, again with doors shut where they change it, and per light
-    /// and room how much of the room sees the light. <see cref="Step"/> traces a batch at a time; <see cref="Write"/> puts the result in the bake.
+    /// lamps each of its mask texels sees, again with doors shut where they change it, and per lamp and room how much of the
+    /// room sees the lamp. <see cref="Step"/> traces a batch at a time; <see cref="Write"/> puts the result in the bake.
     /// </summary>
     sealed class BakedGiMaskBaker : IDisposable {
         const int Side = BakedGiBake.BlockSide * BakedGiBake.MaskScale;
@@ -37,9 +37,8 @@ namespace Acurati.BakedGi.Editor {
 
         sealed class Block {
             public int Index;
-            public bool Suns;
             public Bounds Bounds;
-            /// <summary>The lamps, or the suns, it keeps: up to four, ascending.</summary>
+            /// <summary>The lamps it keeps, up to four, ascending.</summary>
             public int[] Lamps = Array.Empty<int>();
             public readonly List<int> Follows = new List<int>();
         }
@@ -58,7 +57,7 @@ namespace Acurati.BakedGi.Editor {
         readonly int _maskWidth, _blocksWide;
         // Per block of the light texture that a surface covers: per mask texel of it, the triangle there, or -1.
         readonly Dictionary<int, int[]> _triangles = new Dictionary<int, int[]>();
-        readonly Dictionary<(int block, bool suns), Block> _blocks = new Dictionary<(int, bool), Block>();
+        readonly Dictionary<int, Block> _blocks = new Dictionary<int, Block>();
         readonly Dictionary<(int block, int lamp, string closed), Seen> _seen = new Dictionary<(int, int, string), Seen>();
         readonly Queue<Job> _jobs = new Queue<Job>();
         readonly Vector4[] _points = new Vector4[JobsPerBatch * TileTexels];
@@ -70,12 +69,12 @@ namespace Acurati.BakedGi.Editor {
         Stage _stage;
         int _planned, _done;
 
-        /// <summary>The blocks that more than four lamps or suns reach: the dimmest of those are left dark there.</summary>
+        /// <summary>The blocks that more than four lamps reach: the dimmest of those are left dark there.</summary>
         public int CrowdedBlocks { get; private set; }
         public float Progress => _stage == Stage.Done ? 1f : _done / (float)Mathf.Max(1, _planned);
 
         /// <summary>
-        /// <paramref name="lights"/> are the bake's lights: its point, spot and directional ones get masks. <paramref name="runtime"/> holds
+        /// <paramref name="lights"/> are the bake's lights; its point and spot lamps get masks. <paramref name="runtime"/> holds
         /// the geometry the rays are traced against, and <paramref name="pixelRooms"/> the room of each light texture pixel.
         /// </summary>
         public BakedGiMaskBaker(BakedGiData data, Light[] lights, BakedGiSwitch[] switches, BakedGiRuntime runtime, int[] pixelRooms) {
@@ -83,8 +82,8 @@ namespace Acurati.BakedGi.Editor {
             _runtime = runtime;
             _pixelRooms = pixelRooms;
             _slabs = switches.Select(s => s != null ? s.ClosedSlab() : new Bounds(Vector3.positiveInfinity, Vector3.zero)).ToArray();
-            _lampLights = Enumerable.Range(0, lights.Length).Where(i => lights[i].type == LightType.Point
-                || lights[i].type == LightType.Spot || lights[i].type == LightType.Directional).ToArray();
+            _lampLights = Enumerable.Range(0, lights.Length)
+                .Where(i => lights[i].type == LightType.Point || lights[i].type == LightType.Spot).ToArray();
             _lamps = _lampLights.Select(i => BakedGiPlacement.Of(lights[i])).ToArray();
             _brightness = _lampLights.Select(i => Mathf.Max(1e-3f, lights[i].intensity * lights[i].color.maxColorComponent)).ToArray();
             if (_lamps.Length >= ushort.MaxValue) {
@@ -176,34 +175,28 @@ namespace Acurati.BakedGi.Editor {
             return true;
         }
 
-        bool IsSun(int lamp) => _lamps[lamp].Type == LightType.Directional;
-
-        // Every covered block under every sun and every lamp whose range reaches it, with the doors open.
+        // Every covered block under every lamp whose range reaches it, with the doors open.
         void PlanOpen() {
             foreach (int index in _triangles.Keys.OrderBy(k => k)) {
-                var bounds = new Bounds();
+                var block = new Block { Index = index };
                 bool first = true;
                 int x0 = index % _blocksWide * Side, y0 = index / _blocksWide * Side;
                 for (int i = 0; i < Side * Side; i++) {
                     if (Surface(x0 + i % Side, y0 + i / Side, out Vector3 position, out _)) {
                         if (first) {
-                            bounds = new Bounds(position, Vector3.zero);
+                            block.Bounds = new Bounds(position, Vector3.zero);
                             first = false;
                         } else {
-                            bounds.Encapsulate(position);
+                            block.Bounds.Encapsulate(position);
                         }
                     }
                 }
+                _blocks[index] = block;
                 for (int lamp = 0; lamp < _lamps.Length; lamp++) {
                     float range = _lamps[lamp].Range;
-                    if (!IsSun(lamp) && bounds.SqrDistance(_lamps[lamp].Position) >= range * range) {
-                        continue;
+                    if (block.Bounds.SqrDistance(_lamps[lamp].Position) < range * range) {
+                        Plan(index, lamp, Array.Empty<int>());
                     }
-                    var key = (index, IsSun(lamp));
-                    if (!_blocks.ContainsKey(key)) {
-                        _blocks[key] = new Block { Index = index, Suns = IsSun(lamp), Bounds = bounds };
-                    }
-                    Plan(index, lamp, Array.Empty<int>());
                 }
             }
             if (_jobs.Count == 0) {
@@ -226,7 +219,7 @@ namespace Acurati.BakedGi.Editor {
             foreach (Block block in _blocks.Values) {
                 var seen = new List<(int lamp, float score)>();
                 for (int lamp = 0; lamp < _lamps.Length; lamp++) {
-                    if (IsSun(lamp) == block.Suns && _seen.TryGetValue((block.Index, lamp, ""), out Seen found) && found.Any) {
+                    if (_seen.TryGetValue((block.Index, lamp, ""), out Seen found) && found.Any) {
                         seen.Add((lamp, found.Score));
                     }
                 }
@@ -244,14 +237,8 @@ namespace Acurati.BakedGi.Editor {
             }
         }
 
-        // Whether a door's slab can lie between a block and a light.
+        // Whether a door's slab can lie between a block and a lamp.
         bool Between(Block block, int lamp, int s) {
-            if (IsSun(lamp)) {
-                // A ray towards the sun from the block's middle, against the slab grown by the block's size.
-                Bounds grown = _slabs[s];
-                grown.size += block.Bounds.size;
-                return grown.IntersectRay(new Ray(block.Bounds.center, -_lamps[lamp].Forward));
-            }
             Bounds reach = block.Bounds;
             reach.Encapsulate(_lamps[lamp].Position);
             return reach.Intersects(_slabs[s]);
@@ -334,9 +321,7 @@ namespace Acurati.BakedGi.Editor {
                 }
                 BakedGiPlacement lamp = _lamps[job.Lamp];
                 float cone = lamp.Type == LightType.Spot ? Mathf.Cos(Mathf.Deg2Rad * lamp.SpotAngle * 0.5f) : -2f;
-                _lampData[j * 3] = IsSun(job.Lamp)
-                    ? new Vector4(-lamp.Forward.x, -lamp.Forward.y, -lamp.Forward.z, -1f)
-                    : new Vector4(lamp.Position.x, lamp.Position.y, lamp.Position.z, lamp.Range);
+                _lampData[j * 3] = new Vector4(lamp.Position.x, lamp.Position.y, lamp.Position.z, lamp.Range);
                 _lampData[j * 3 + 1] = new Vector4(lamp.Forward.x, lamp.Forward.y, lamp.Forward.z, cone);
             }
             int texels = batch.Count * TileTexels;
@@ -373,7 +358,7 @@ namespace Acurati.BakedGi.Editor {
                     rooms[_rooms[at]] = (room.sum + value, room.count + 1);
                     if (value > 0) {
                         seen.Any = true;
-                        float squared = IsSun(job.Lamp) ? 1f : ((Vector3)_points[at] - lamp.Position).sqrMagnitude;
+                        float squared = ((Vector3)_points[at] - lamp.Position).sqrMagnitude;
                         seen.Score += value * _brightness[job.Lamp] / Mathf.Max(0.25f, squared);
                     }
                 }
@@ -392,11 +377,11 @@ namespace Acurati.BakedGi.Editor {
         public void Write(BakedGiBake bake) {
             bake.MaskLamps = _lampLights;
             var masks = new List<BakedGiBake.MaskBlock>();
-            foreach (Block block in _blocks.Values.OrderBy(b => b.Index).ThenBy(b => b.Suns)) {
+            foreach (Block block in _blocks.Values.OrderBy(b => b.Index)) {
                 if (block.Lamps.Length == 0) {
-                    continue; // none is seen from it: the shader reads none there
+                    continue; // no lamp is seen from it: the shader reads none there
                 }
-                var mask = new BakedGiBake.MaskBlock { Block = block.Index, Suns = block.Suns };
+                var mask = new BakedGiBake.MaskBlock { Block = block.Index };
                 for (int k = 0; k < block.Lamps.Length; k++) {
                     mask.Lamps[k] = (ushort)(block.Lamps[k] + 1);
                 }
@@ -471,14 +456,14 @@ namespace Acurati.BakedGi.Editor {
             return values.Select(v => v == DontCare ? (byte)0 : (byte)v).ToArray();
         }
 
-        // Per light and room, how much of the room sees it, for the objects that have no texels: the share of the surfaces
-        // facing it that see it, and for a lamp twice that, at most all, so that its own room's objects are lit in full and
-        // a room that only glimpses it through an opening barely is.
+        // Per lamp and room, how much of the room sees it, for the objects that have no texels: twice the share of the
+        // surfaces facing it that see it, at most all, so that its own room's objects are lit in full and a room that only
+        // glimpses it through an opening barely is.
         BakedGiBake.MaskRoom[] Rooms() {
             var blocks = new Dictionary<(int lamp, int room), List<Block>>();
             foreach (Block block in _blocks.Values) {
                 for (int lamp = 0; lamp < _lamps.Length; lamp++) {
-                    if (IsSun(lamp) != block.Suns || !_seen.TryGetValue((block.Index, lamp, ""), out Seen seen)) {
+                    if (!_seen.TryGetValue((block.Index, lamp, ""), out Seen seen)) {
                         continue;
                     }
                     foreach ((int room, int _, int _) in seen.Rooms) {
@@ -502,7 +487,7 @@ namespace Acurati.BakedGi.Editor {
                             }
                         }
                     }
-                    return count == 0 ? (byte)0 : (byte)Math.Min(255L, (IsSun(lamp) ? 1 : 2) * sum / count);
+                    return count == 0 ? (byte)0 : (byte)Math.Min(255L, 2 * sum / count);
                 }
                 byte open = Value(Array.Empty<int>());
                 List<int> follows = entry.Value.SelectMany(b => b.Follows).Distinct().OrderBy(s => s)

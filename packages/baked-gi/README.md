@@ -29,17 +29,16 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
    (closed) to 1 (open) from your door's script: the light blends between the two baked states.
 4. **Lights.** A baked light's enabled state, colour and intensity are read every frame: change them freely. Keep it in
    Mode Mixed: the bounced light is baked, the direct light is URP's.
-5. **Shadows.** The bake also traces which surfaces each baked light sees (**Shadow Masks** on the volume), lamps and suns,
-   so their light stops at walls, roofs and shut doors with no shadow map. Turn a light's own shadows on only if moving
-   objects should cast them. Give each lamp a range no longer than it needs: at most four may reach the same 2 x 2 m of
-   surface, and the bake reports an error where more do. A baked lamp must not move. A sun may turn, as with a day cycle:
-   its baked shadows and bounce stay as baked, so turn its own shadows off or you see two sets.
-   For shadows from moving objects only, turn on **Light Layers** in the URP asset, set the volume's **Moving Shadow
-   Layer** to an unused rendering layer, and turn shadows on for the lights that should cast them. The volume puts what is
-   not in its bake on that layer. Give shadows to as few lamps as you can: each costs frame time, and soft ones the most.
-6. **Day and night.** Make each a directional light of its own in Mode Mixed, and switch them by their GameObjects or fade
-   their intensities (at bake time the Light component must be enabled; its object may be inactive). The sky's baked light
-   follows the scene's ambient light, which is yours to change with them.
+5. **Shadows.** The bake also traces which surfaces each baked point and spot lamp sees (**Shadow Masks** on the volume),
+   so their light stops at walls and shut doors with no shadow map. Turn a lamp's own shadows on only if moving objects
+   should cast them. Give each lamp a range no longer than it needs: at most four may reach the same 2 x 2 m of surface, and
+   the bake reports an error where more do. A baked lamp must not move. For lamp shadows of moving objects only, turn on
+   **Light Layers** in the URP asset and set the volume's **Moving Shadow Layer** to an unused rendering layer: in play mode
+   the volume puts what is not in its bake on that layer. Give shadows to as few lamps as you can: each costs frame time,
+   and soft ones the most.
+6. **Sun and moon.** They have no masks: turn their shadows on. As Mixed lights they also give baked bounce light, which
+   holds for the direction they were baked in. Make day and night two directional lights of their own and switch them by
+   their GameObjects or intensities (at bake time the Light component must be enabled; its object may be inactive).
 7. **Cost.** The bake logs what the rooms' light takes. A room that several switched doors change is stored once per
    combination of them, twice as often for each further door.
 

@@ -35,33 +35,31 @@
 
 static half bg_DirectOcclusion = 1.0h;
 
-// Shadow masks (Docs/baked-gi/design.md, Shadow masks): how much of each baked light, lamp or sun, the pixel sees. Set by
+// Shadow masks (Docs/baked-gi/design.md, Shadow masks): how much of each baked point and spot lamp the pixel sees. Set by
 // BakedGiIrradiance before the lights are evaluated. 0 in bg_MaskKind: no masks here (not under _BAKED_GI, or a renderer
 // outside the volume), 1: a texel receiver, 2: a probe reader, which takes its room's value.
 static uint bg_MaskKind = 0u;
 static uint bg_MaskRoom = 0u;
 static uint4 bg_MaskLamps = 0u;
 static half4 bg_Mask = 0.0h;
-static uint4 bg_MaskSuns = 0u;
-static half4 bg_SunMask = 0.0h;
-// Per additional light of this camera, and for its main light, 1 + the baked light it is, or 0 (BakedGiMasks). The main
-// light's has bit 16 set while it casts realtime shadows too.
+// Per additional light of this camera, 1 + the baked lamp it is, or 0 (BakedGiMasks).
 float _BakedGiLampIds[MAX_VISIBLE_LIGHTS];
-float _BakedGiMainLampId;
 uint _BakedGiMaskOn;
 TEXTURE2D(_BakedGiLampRooms);
 
-half BakedGiVisibility(uint number) {
-    uint lamp = number & 0xFFFFu;
-    if (bg_MaskKind == 0u || lamp == 0u) {
+half BakedGiLampVisibility(int lightIndex) {
+    if (bg_MaskKind == 0u) {
+        return 1.0h;
+    }
+    uint lamp = (uint)_BakedGiLampIds[lightIndex];
+    if (lamp == 0u) {
         return 1.0h;
     }
     if (bg_MaskKind == 2u) {
-        // An object with no texels: its room's value, or nothing here where realtime shadows already shade it.
-        return number > 0xFFFFu ? 1.0h : LOAD_TEXTURE2D_LOD(_BakedGiLampRooms, uint2(lamp - 1u, bg_MaskRoom), 0).r;
+        return LOAD_TEXTURE2D_LOD(_BakedGiLampRooms, uint2(lamp - 1u, bg_MaskRoom), 0).r;
     }
-    // A light the block does not hold is seen nowhere in it.
-    return saturate(dot(bg_Mask, (half4)(bg_MaskLamps == lamp)) + dot(bg_SunMask, (half4)(bg_MaskSuns == lamp)));
+    // A lamp the block does not hold is seen nowhere in it.
+    return dot(bg_Mask, (half4)(bg_MaskLamps == lamp));
 }
 
 // The pixel's interpolated vertex normal, set by BakedGiLitPassFragment (BakedGiLitForwardPass.hlsl) before the
@@ -84,14 +82,14 @@ half BakedGiGeometricGate(half3 lightDirection) {
 half BakedGiMainLightShadow(float4 shadowCoord, float3 positionWS, half4 shadowMask, half4 occlusionProbeChannels,
     bool receiveShadows, bool isSurfaceTypeTransparent) {
     return MainLightShadow(shadowCoord, positionWS, shadowMask, occlusionProbeChannels, receiveShadows, isSurfaceTypeTransparent)
-        * bg_DirectOcclusion * BakedGiGeometricGate((half3)_MainLightPosition.xyz) * BakedGiVisibility((uint)_BakedGiMainLampId);
+        * bg_DirectOcclusion * BakedGiGeometricGate((half3)_MainLightPosition.xyz);
 }
 
 // lightDirection points from the surface to the light (RealtimeLights.hlsl, GetAdditionalPerObjectLight).
 half BakedGiAdditionalLightShadow(int lightIndex, float3 positionWS, half3 lightDirection, half4 shadowMask,
     half4 occlusionProbeChannels, bool receiveShadows) {
     return AdditionalLightShadow(lightIndex, positionWS, lightDirection, shadowMask, occlusionProbeChannels, receiveShadows)
-        * bg_DirectOcclusion * BakedGiGeometricGate(lightDirection) * BakedGiVisibility((uint)_BakedGiLampIds[lightIndex]);
+        * bg_DirectOcclusion * BakedGiGeometricGate(lightDirection) * BakedGiLampVisibility(lightIndex);
 }
 
 #define MainLightShadow(shadowCoord, positionWS, shadowMask, occlusionProbeChannels, receiveShadows, isSurfaceTypeTransparent) \
@@ -125,8 +123,8 @@ uint _BakedGiReflectionsFollowLight;
 TEXTURE2D_FLOAT(_BakedGiRoomProbes);
 uint _BakedGiRoomCount;
 
-// The shadow masks: per block of the light texture, for its lamps and then its suns, which they are (16 bits each), their
-// tile (0: none) and without one each one's visibility (a byte each); and the tiles.
+// The shadow masks: per block of the light texture its lamps (16 bits each), its tile (0: none) and without one each
+// lamp's visibility (a byte each); and the tiles.
 StructuredBuffer<uint4> _BakedGiMaskBlocks;
 uint _BakedGiMaskBlocksWide;
 TEXTURE2D(_BakedGiMask);
@@ -138,27 +136,20 @@ uint _BakedGiMaskTilesWide;
 #define BAKED_GI_MASK_SCALE 4.0
 #define BAKED_GI_MASK_TILE 34u
 
-// One of a block's two masks: the lights it holds, and how much of each this pixel sees.
-void BakedGiReadEntry(uint at, float2 local, out uint4 lights, out half4 visibility) {
-    uint4 entry = _BakedGiMaskBlocks[at];
-    lights = uint4(entry.x & 0xFFFFu, entry.x >> 16, entry.y & 0xFFFFu, entry.y >> 16);
+void BakedGiReadMask(float2 lightUV) {
+    float2 pixel = lightUV * _BakedGiMaskSize.xy;
+    float2 block = floor(pixel / BAKED_GI_BLOCK);
+    uint4 entry = _BakedGiMaskBlocks[(uint)block.y * _BakedGiMaskBlocksWide + (uint)block.x];
+    bg_MaskKind = 1u;
+    bg_MaskLamps = uint4(entry.x & 0xFFFFu, entry.x >> 16, entry.y & 0xFFFFu, entry.y >> 16);
     if (entry.z == 0u) {
-        visibility = half4(entry.w & 255u, (entry.w >> 8) & 255u, (entry.w >> 16) & 255u, entry.w >> 24) / 255.0h;
+        bg_Mask = half4(entry.w & 255u, (entry.w >> 8) & 255u, (entry.w >> 16) & 255u, entry.w >> 24) / 255.0h;
         return;
     }
     uint tile = entry.z - 1u;
     float2 origin = float2(tile % _BakedGiMaskTilesWide, tile / _BakedGiMaskTilesWide) * BAKED_GI_MASK_TILE;
-    visibility = SAMPLE_TEXTURE2D_LOD(_BakedGiMask, sampler_LinearClamp, (origin + 1.0 + local) * _BakedGiMaskSize.zw, 0);
-}
-
-void BakedGiReadMask(float2 lightUV) {
-    float2 pixel = lightUV * _BakedGiMaskSize.xy;
-    float2 block = floor(pixel / BAKED_GI_BLOCK);
-    float2 local = (pixel - block * BAKED_GI_BLOCK) * BAKED_GI_MASK_SCALE;
-    uint at = ((uint)block.y * _BakedGiMaskBlocksWide + (uint)block.x) * 2u;
-    bg_MaskKind = 1u;
-    BakedGiReadEntry(at, local, bg_MaskLamps, bg_Mask);
-    BakedGiReadEntry(at + 1u, local, bg_MaskSuns, bg_SunMask);
+    float2 texel = origin + 1.0 + (pixel - block * BAKED_GI_BLOCK) * BAKED_GI_MASK_SCALE;
+    bg_Mask = SAMPLE_TEXTURE2D_LOD(_BakedGiMask, sampler_LinearClamp, texel * _BakedGiMaskSize.zw, 0);
 }
 
 // Per colour, the baked light at this pixel against the reflection probes' own light from the same direction: set by
