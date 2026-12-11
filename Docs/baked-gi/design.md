@@ -18,7 +18,7 @@ openness changes, and nothing otherwise.
 - **Rooms.** The room finder, the cells and the doorways are unchanged, except that a scene can state its rooms (**Baked
   GI Room**, a named box of empty space): the box's space is that room whatever the finder made of it, so two rooms joined by
   a wide opening stay two, and what is left of a found room around the boxes goes to the nearest. Boxes with one name are one
-  room. A moving object reads the light of the room it is in. There is no grid of probes: each room has up to eight sample sites, chosen by farthest-point sampling over its empty
+  room. A moving object reads the light of the room it is in, or of the room its renderer's Anchor Override is in. There is no grid of probes: each room has up to eight sample sites, chosen by farthest-point sampling over its empty
   voxels, and its probe is the SH the bake gathers at them (the exterior has its own).
 - **Contact occlusion** at the build, finer than the texels.
 

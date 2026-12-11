@@ -31,6 +31,8 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
    (closed) to 1 (open) from your door's script: the light blends between the two baked states.
 4. **Lights.** A baked light's enabled state, colour and intensity are read every frame: change them freely. Keep it in
    Mode Mixed: the bounced light is baked, the direct light is URP's.
+   Moving and small objects are lit by the room they are in. A renderer's **Anchor Override** gives another point to take
+   that from, as a door's face does that looks into the room before it.
 5. **Shadows.** The bake also traces which surfaces each baked point and spot lamp sees (**Shadow Masks** on the volume),
    so their light stops at walls and shut doors with no shadow map. Turn a lamp's own shadows on only if moving objects
    should cast them. Give each lamp a range no longer than it needs: at most four may reach the same 2 x 2 m of surface, and

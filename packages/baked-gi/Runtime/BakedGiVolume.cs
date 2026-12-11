@@ -805,7 +805,9 @@ namespace Acurati.BakedGi {
                 if (reader == null) {
                     continue;
                 }
-                Vector3 position = reader.bounds.center;
+                // Unity's own way to say where an object takes its light from, such as a door's face from the room before it.
+                Transform anchor = reader.probeAnchor;
+                Vector3 position = anchor != null ? anchor.position : reader.bounds.center;
                 int room = _data.RoomAt(position);
                 if (room < 0) {
                     room = _data.RoomAt(position + Vector3.up * 0.25f);
