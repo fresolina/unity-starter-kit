@@ -13,7 +13,8 @@ using UnityEngine.Rendering.Universal;
 
 // How Baked GI's costs grow with the number of rooms: a generated house of 4 x 4 m rooms on one floor, in one volume.
 // Every size has a sun, a lamp per room and two doors that change the light. Options limits the lamps that are on (seven
-// is what a bake held before it took them all) or gives more doors a switch. In the open Editor:
+// is what a bake held before it took them all) or gives more doors a switch. Measure 8 to 32 rooms: larger houses bake long
+// and are not like a real one. In the open Editor:
 //   ... --entry HouseCost.Options --args "[7, 2]"     before Start; "[-1, 2]" for every lamp
 //   unity command "script run" --file C:/path/to/scripts/HouseCost.cs --entry HouseCost.Start --args "[8]" --timeout 1800
 //   ... --entry HouseCost.Baking            until it says "done"
