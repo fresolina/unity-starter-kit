@@ -13,7 +13,7 @@ namespace Acurati.BakedGi {
     /// </summary>
     sealed class BakedGiBake {
         const uint Magic = 0x4B474B42; // "BKGK"
-        const int Version = 6;
+        const int Version = 7;
 
         /// <summary>Contact occlusion's values per light texture pixel and axis.</summary>
         public const int AoSide = 4;
@@ -57,6 +57,11 @@ namespace Acurati.BakedGi {
             public int Index;
             /// <summary>A light's placement when it was baked.</summary>
             public BakedGiPlacement Placement;
+            /// <summary>
+            /// A light's strength when it was baked (<see cref="BakedGiPlacement.Strength"/>): what its layer is multiplied by while
+            /// the light is on. Changing the light's colour or intensity afterwards does not change the indirect light.
+            /// </summary>
+            public Vector3 Strength;
         }
 
         /// <summary>What one layer gives one room.</summary>
@@ -183,6 +188,7 @@ namespace Acurati.BakedGi {
                     writer.Write(layer.Placement.Range);
                     writer.Write(layer.Placement.SpotAngle);
                     writer.Write(layer.Placement.InnerSpotAngle);
+                    Write(writer, layer.Strength);
                 }
                 writer.Write(Parts.Length);
                 foreach (Part part in Parts) {
@@ -269,6 +275,7 @@ namespace Acurati.BakedGi {
                         SpotAngle = reader.ReadSingle(),
                         InnerSpotAngle = reader.ReadSingle(),
                     };
+                    layer.Strength = ReadVector3(reader);
                     bake.Layers[l] = layer;
                 }
                 bake.Parts = new Part[reader.ReadInt32()];

@@ -616,7 +616,7 @@ namespace Acurati.BakedGi.Editor {
                 layers.Add(new BakedGiBake.Layer { Source = BakedGiBake.Source.Sky, Index = p });
             }
             for (int i = 0; i < job.Baked.Length; i++) {
-                layers.Add(new BakedGiBake.Layer { Source = BakedGiBake.Source.Light, Index = i, Placement = BakedGiPlacement.Of(job.Baked[i]) });
+                layers.Add(new BakedGiBake.Layer { Source = BakedGiBake.Source.Light, Index = i, Placement = BakedGiPlacement.Of(job.Baked[i]), Strength = BakedGiPlacement.Strength(job.Baked[i]) });
             }
             bake.Layers = layers.ToArray();
 

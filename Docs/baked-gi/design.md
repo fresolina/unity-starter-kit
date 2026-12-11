@@ -12,7 +12,7 @@ openness changes, and nothing otherwise.
   runtime update machinery. Each receiver's UV1 addresses the atlas through the mesh's additional vertex streams.
 - **Light layers.** The light of the scene is a sum of layers: emission, the baked lights, and the sky's four
   spherical-harmonic patterns. Each is baked at unit strength. The runtime light texture is the sum of each layer times its
-  multiplier (a light's colour, intensity and enabled state; the sky's current ambient probe; the emission scale), so
+  multiplier (a baked light's strength while it is enabled, and nothing while it is off; the sky's current ambient probe; the emission scale), so
   switching a light off is changing a multiplier. For the same reason a bake holds every Mixed light, on or off, where it
   stands. The engine holds eight lights at once, so a bake runs them in groups; a scene may have any number.
 - **Rooms.** The room finder, the cells and the doorways are unchanged, except that a scene can state its rooms (**Baked
@@ -106,8 +106,11 @@ Both are in Git LFS (the root `.gitattributes`).
 ## Runtime
 
 The blocks are one GPU buffer, and each block of the light texture lists its terms: a stored block and a weight. When a
-multiplier or a switch changed since the last frame, `BakedGiVolume.Compose` updates the weights and runs
-`BakedGiCompose.compute` over only the blocks of the parts whose weights did, so a flickering lamp costs the rooms it lights.
+switch has moved, a baked light has been switched on or off, or the sky's ambient probe is more than 1 % from what was last
+composed (the four patterns against the largest of them), `BakedGiVolume.Compose` updates the weights and runs
+`BakedGiCompose.compute` over only the blocks of the parts whose weights did, so a lamp switched off costs the rooms it lights.
+A baked light's colour and intensity are not read: the bake stores its strength, and it is on at that strength or off. A sun
+that clouds dim, or that Dynamic Sky reddens towards sunset, keeps its baked bounce light, which costs nothing per frame.
 The rooms' probes are summed on the CPU into a texture of three texels a room. Materials with the `Baked GI/Lit` shader (a
 copy of URP's Lit, with its differences marked `Baked GI`) read the light texture through UV1 and, if they belong to a moving
 object, the room's probe selected by a user value. They read the shadow masks the same way, per additional light, so masks
