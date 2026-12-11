@@ -312,3 +312,19 @@ middle of ten rounds of 60 frames.
 - The extra cost against the original remains without the sun's mask, so the mask was not its cause. Switching Light Layers
   or the lamps' masks off did not account for it either; the cause is not found.
 - Playground 2's bake: 31 MB with the sun's and moon's masks, 25 MB without.
+
+## 2026-12-11, Playground 2's sun and moon Realtime again
+
+As the entry above, with the sun and moon back to Realtime and out of the bake; the middle of fourteen rounds. In
+brackets, the difference from the original round by round; "again" is the original a second time, for the error.
+
+| Frame (ms) | (-2.5, 1.6, 4.5) 120 | (3.5, 1.6, 4.5) 180 | (-2.5, 1.6, 4.5) 300 |
+| --- | --- | --- | --- |
+| Original | 6.06 | 5.43 | 4.70 |
+| Original again | 5.99 (+0.09) | 5.49 (+0.06) | 4.70 (-0.01) |
+| Now | 6.07 (+0.07) | 5.53 (+0.08) | 4.67 (-0.02) |
+| Now, Light Layers off | 6.07 (+0.14) | 5.50 (+0.09) | 4.68 (-0.03) |
+
+- The extra cost is gone, so it came with the sun and moon being Mixed. Which part of that costs, the light's mode or its
+  baked light, was not separated.
+- Playground 2's bake: 20 MB.
