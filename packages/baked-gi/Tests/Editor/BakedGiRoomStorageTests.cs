@@ -246,6 +246,14 @@ namespace Acurati.BakedGi.Tests.Editor {
             Assert.That(Direct(unmasked, indirect, onBall, 0), Is.GreaterThan(0.02f));
             Assert.That(Direct(shut, indirectShut, onBall, 0), Is.EqualTo(0f).Within(0.002f), "an object behind the shut door");
             Assert.That(Direct(shut, indirectShut, onBall, 2), Is.GreaterThan(0.02f), "an object under its own room's lamp");
+            // An Anchor Override in the first room: the ball is lit as if it stood there.
+            var anchor = new GameObject("Anchor");
+            _created.Add(anchor);
+            anchor.transform.position = new Vector3(0f, 1f, 0f);
+            ball.GetComponent<MeshRenderer>().probeAnchor = anchor.transform;
+            Color[] anchored = Render(true, true);
+            Assert.That(At(anchored, onBall).r, Is.GreaterThan(At(shut, onBall).r + 0.02f));
+            Assert.That(At(anchored, onBall).b, Is.LessThan(At(shut, onBall).b - 0.02f));
             camera.targetTexture = null;
         }
 
