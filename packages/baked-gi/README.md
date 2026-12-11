@@ -41,7 +41,7 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
    the volume puts what is not in its bake on that layer. Give shadows to as few lamps as you can: each costs frame time,
    and soft ones the most.
    A light the player carries, such as a flashlight or a candle, stays Realtime. Turn its shadows on, or it shines
-   through walls and shut doors. For bounced light, add **Rendering > Baked GI Bounce Light** to it: the room it is in
+   through walls and shut doors; its shadows also need **Cast Shadows** under Additional Lights on the URP asset. For bounced light, add **Rendering > Baked GI Bounce Light** to it: the room it is in
    gets an even fill from the light's intensity, the room's size and its surface colours, scaled by the light's
    **Indirect Multiplier**. It does not pass through doorways, and has no direction. Bake again after updating the
    package: an older bake does not load.
