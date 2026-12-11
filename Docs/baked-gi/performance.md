@@ -350,3 +350,20 @@ method as the two entries above, the middle of fourteen rounds; the difference r
 - A light's Mode has no cost of its own: Baked GI does not mark lights as baked for Unity, so URP draws a Mixed and a
   Realtime light alike. One bake with its lit point lamp Mixed or Realtime gave identical pixels, at 4.54 and 4.57 ms.
 - A running clock is another matter: a baked sun that changes brightness is composed again.
+
+## 2026-12-11, a carried candle's light and shadows
+
+Two box rooms of the demo's Room Shell tool with a shut door between them, the sample candle's point light (Realtime,
+intensity 0.15, range 2.5 m). Desktop quality at 1920 x 1080, one camera in the candle's room, in the Editor on the
+development laptop, CPU and GPU together; the setups taken in turn, the middle of sixteen rounds of 100 frames.
+
+| The candle's light | Frame (ms) | Added, round by round (middle half) |
+| --- | --- | --- |
+| Off | 3.34 | |
+| No shadows | 3.92 | +0.56 (+0.45 to +0.74) |
+| Hard shadows | 5.07 | +1.67 (+1.56 to +1.89) |
+| Soft shadows | 5.62 | +2.31 (+2.20 to +2.42) |
+
+- The brightest pixel it gave the room beyond the wall and door, with the lamp off: 0.13 to 0.35 without shadows, exactly 0
+  with hard or soft ones, in five places including both corners and 12 cm from the wall.
+- Not measured: a Quest, Mobile quality, and a spot light.
