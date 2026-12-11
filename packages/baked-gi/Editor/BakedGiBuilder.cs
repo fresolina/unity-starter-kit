@@ -181,6 +181,7 @@ namespace Acurati.BakedGi.Editor {
             /// <summary>The rooms the cells were made from, when the volume is split into rooms.</summary>
             public BakedGiRoomFinder.Result Rooms;
             public List<(Vector3, string)> RoomNames;
+            public List<(Bounds box, string name)> StatedRooms;
             /// <summary>Texels dropped for facing only cavities (<see cref="DropHidden"/>).</summary>
             public int HiddenTexels;
             public readonly List<Receiver> Receivers = new List<Receiver>();
@@ -343,6 +344,7 @@ namespace Acurati.BakedGi.Editor {
             work.Occluders = Collect(volume, work.Receivers, work.OccluderRenderers, work.Vertices, work.Indices, work.Owners);
             work.Inputs = Inputs(volume);
             work.RoomNames = BakedGiRoomFinder.Names(volume);
+            work.StatedRooms = BakedGiRoomFinder.Stated(volume);
             work.End();
             return work;
         }
@@ -381,7 +383,7 @@ namespace Acurati.BakedGi.Editor {
                 if (work.SplitIntoRooms) {
                     // The rooms, before the records: texels facing only cavities are dropped, and cells are made of them.
                     work.Begin("Rooms");
-                    work.Rooms = BakedGiRoomFinder.Find(work.Box, work.Vertices.ToArray(), work.Indices.ToArray());
+                    work.Rooms = BakedGiRoomFinder.Find(work.Box, work.Vertices.ToArray(), work.Indices.ToArray(), work.StatedRooms);
                     BakedGiRoomFinder.Rename(work.Rooms, work.RoomNames);
                     token.ThrowIfCancellationRequested();
                 }
@@ -589,6 +591,11 @@ namespace Acurati.BakedGi.Editor {
                 }
             }
             inputs.Add((SettingsInput, settings.Value));
+            List<(Bounds box, string name)> stated = BakedGiRoomFinder.Stated(volume);
+            for (int i = 0; i < stated.Count; i++) {
+                var room = new Hasher().Add(stated[i].box.center).Add(stated[i].box.size);
+                inputs.Add(($"Room box {i + 1} ({stated[i].name}): {PlacementAspect}", room.Value));
+            }
             var names = new Dictionary<string, int>();
             foreach (MeshRenderer renderer in StaticRenderers(volume)) {
                 string name = NamePath(renderer.transform);

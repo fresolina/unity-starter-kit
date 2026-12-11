@@ -120,6 +120,39 @@ namespace Acurati.BakedGi.Tests.Editor {
             Assert.That(Read(volume.LightTexture).Sum(Brightness), Is.GreaterThan(off * 1.05f + 1f));
         }
 
+        // One hall with nothing in the middle, which the finder takes for one room, stated as two.
+        [Test]
+        public void StatedRoomsStayApartWhereTheFinderSeesOne() {
+            Box("Floor", new Vector3(0f, -0.1f, 0f), new Vector3(6.4f, 0.2f, 3.4f));
+            Box("Ceiling", new Vector3(0f, 2.7f, 0f), new Vector3(6.4f, 0.2f, 3.4f));
+            Box("North", new Vector3(0f, 1.3f, 1.6f), new Vector3(6.4f, 2.6f, 0.2f));
+            Box("South", new Vector3(0f, 1.3f, -1.6f), new Vector3(6.4f, 2.6f, 0.2f));
+            Box("West", new Vector3(-3.1f, 1.3f, 0f), new Vector3(0.2f, 2.6f, 3f));
+            Box("East", new Vector3(3.1f, 1.3f, 0f), new Vector3(0.2f, 2.6f, 3f));
+            BakedGiVolume volume = Volume(1, new BakedGiSwitch[0]);
+            var serialized = new SerializedObject(volume);
+            serialized.FindProperty("_size").vector3Value = new Vector3(8f, 5f, 5f);
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            volume.transform.position = new Vector3(0f, 1.3f, 0f);
+            Assert.That(BakedGiRoomFinder.FindNow(volume).Rooms.Count(r => !r.Exterior && !r.Hidden), Is.EqualTo(1));
+            Assert.That(BakedGiBuilder.StaleReasons(BakedGiBuilder.Compute(volume).Data, BakedGiBuilder.Inputs(volume)), Is.Empty);
+            BakedGiData before = BakedGiBuilder.Compute(volume).Data;
+
+            foreach ((string name, float x) in new[] { ("Hall west", -1.5f), ("Hall east", 1.5f) }) {
+                var go = new GameObject(name);
+                _created.Add(go);
+                go.transform.position = new Vector3(x, 0f, 0f);
+                go.AddComponent<BakedGiRoom>().SetBox(new Vector3(0f, 1.3f, 0f), new Vector3(3f, 2.6f, 3f));
+            }
+
+            BakedGiRoomFinder.Result found = BakedGiRoomFinder.FindNow(volume);
+            Assert.That(found.Rooms.Where(r => !r.Exterior && !r.Hidden).Select(r => r.Name),
+                Is.EquivalentTo(new[] { "Hall west", "Hall east" }));
+            Assert.That(found.Openings.Count(o => !found.Rooms[o.A].Exterior && !found.Rooms[o.B].Exterior), Is.EqualTo(1));
+            Assert.That(BakedGiBuilder.Compute(volume).Data.CellNames, Is.EquivalentTo(new[] { "Hall west", "Hall east" }));
+            Assert.That(BakedGiBuilder.StaleReasons(before, BakedGiBuilder.Inputs(volume)), Is.Not.Empty, "stating rooms asks for a build");
+        }
+
         [Test]
         public void EveryRoomOfManyHasAProbeOfItsOwn() {
             const int rooms = 36;

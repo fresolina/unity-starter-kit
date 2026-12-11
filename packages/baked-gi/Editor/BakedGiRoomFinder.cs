@@ -56,6 +56,8 @@ namespace Acurati.BakedGi.Editor {
             public bool Hidden;
             /// <summary>The share of the surface around it that faces into it.</summary>
             public float Facing;
+            /// <summary>Stated by the scene (<see cref="BakedGiRoom"/>) rather than found.</summary>
+            public bool Stated;
         }
 
         /// <summary>Where two rooms, or a room and the exterior, meet through empty space: the faces between their voxels.</summary>
@@ -111,8 +113,9 @@ namespace Acurati.BakedGi.Editor {
             (Vector3[] vertices, int[] indices) = Triangles(volume);
             Bounds box = volume.Bounds;
             List<(Vector3, string)> names = Names(volume);
+            List<(Bounds, string)> stated = Stated(volume);
             s_job = new Job { Volume = volume, Clock = clock, Done = done, Task = Task.Run(() => {
-                Result found = Find(box, vertices, indices);
+                Result found = Find(box, vertices, indices, stated);
                 Rename(found, names);
                 return found;
             }) };
@@ -123,7 +126,7 @@ namespace Acurati.BakedGi.Editor {
         public static Result FindNow(BakedGiVolume volume) {
             var clock = Stopwatch.StartNew();
             (Vector3[] vertices, int[] indices) = Triangles(volume);
-            Result result = Find(volume.Bounds, vertices, indices);
+            Result result = Find(volume.Bounds, vertices, indices, Stated(volume));
             Rename(result, Names(volume));
             result.Seconds = clock.Elapsed.TotalSeconds;
             s_results[volume] = result;
@@ -205,7 +208,8 @@ namespace Acurati.BakedGi.Editor {
         // the roof (the cabin), and a courtyard open to the sky would end in a thin layer under the box's top (Sponza). So
         // the grid takes a margin of air around the box, with whatever geometry lies there, and the exterior is the space
         // that reaches the grid's boundary.
-        internal static Result Find(Bounds volumeBox, Vector3[] vertices, int[] indices) {
+        internal static Result Find(Bounds volumeBox, Vector3[] vertices, int[] indices,
+            List<(Bounds box, string name)> stated = null) {
             Bounds box = volumeBox;
             box.Expand(2f * Margin(volumeBox.size));
             float voxel = VoxelSize(box.size);
@@ -452,14 +456,24 @@ namespace Acurati.BakedGi.Editor {
             var rootOf = new int[count];
             for (int v = 0; v < count; v++) {
                 rootOf[v] = -1;
-                if (parent[v] < 0) {
+                if (parent[v] >= 0) {
+                    int r = Root(v);
+                    rootOf[v] = exterior[r] || peak[r] >= minRoom ? r : -1;
+                }
+            }
+            // The stated rooms take their boxes' space as regions of their own, numbered after the voxels.
+            var statedNames = new List<string>();
+            if (stated != null && stated.Count > 0) {
+                statedNames = stated.Select(s => s.name).Distinct().ToList();
+                Array.Resize(ref exterior, count + statedNames.Count);
+                Array.Resize(ref peak, count + statedNames.Count);
+                Claim(stated, statedNames, origin, voxel, dims, solid, rootOf, exterior, peak);
+            }
+            for (int v = 0; v < count; v++) {
+                int r = rootOf[v];
+                if (r < 0) {
                     continue;
                 }
-                int r = Root(v);
-                if (!exterior[r] && peak[r] < minRoom) {
-                    continue;
-                }
-                rootOf[v] = r;
                 var p = new Vector3Int(v % nx, v / nx % ny, v / (nx * ny));
                 if (!regionOf.TryGetValue(r, out int index)) {
                     index = lo.Count;
@@ -503,7 +517,7 @@ namespace Acurati.BakedGi.Editor {
             // The largest exterior is the outside; smaller ones reach the grid's edge from under single-sided ground, which they
             // see from below, and are cavities when they fail the same test as rooms.
             int outside = regionOf.Where(kv => exterior[kv.Key]).OrderByDescending(kv => voxels[kv.Value]).Select(kv => kv.Key).DefaultIfEmpty(-1).First();
-            bool Hidden(KeyValuePair<int, int> kv) => kv.Key != outside && front[kv.Value] < MinFacing * (front[kv.Value] + back[kv.Value]);
+            bool Hidden(KeyValuePair<int, int> kv) => kv.Key < count && kv.Key != outside && front[kv.Value] < MinFacing * (front[kv.Value] + back[kv.Value]);
 
             // Named in a stable order: the exterior first, then rooms by size, then cavities.
             var regions = regionOf.OrderByDescending(kv => exterior[kv.Key] && !Hidden(kv)).ThenBy(Hidden).ThenByDescending(kv => voxels[kv.Value])
@@ -520,7 +534,9 @@ namespace Acurati.BakedGi.Editor {
                 long faces = front[i] + back[i];
                 finalIndex[kv.Key] = result.Rooms.Count;
                 result.Rooms.Add(new Room {
-                    Name = ext ? (exteriorNumber++ == 0 ? "Exterior" : $"Exterior {exteriorNumber}") : hidden ? $"Cavity {++cavityNumber}" : $"Room {++roomNumber}",
+                    Name = kv.Key >= count ? statedNames[kv.Key - count]
+                        : ext ? (exteriorNumber++ == 0 ? "Exterior" : $"Exterior {exteriorNumber}") : hidden ? $"Cavity {++cavityNumber}" : $"Room {++roomNumber}",
+                    Stated = kv.Key >= count,
                     Exterior = ext,
                     Hidden = hidden,
                     Facing = faces > 0 ? front[i] / (float)faces : 1f,
@@ -571,6 +587,65 @@ namespace Acurati.BakedGi.Editor {
             return result;
         }
 
+        // Gives every empty voxel in a stated box to that room. What is left of a found room that lost voxels (a doorway's
+        // space, a nook outside the box) goes to the stated room that reaches it first; the exterior stays as it was.
+        static void Claim(List<(Bounds box, string name)> stated, List<string> names, Vector3 origin, float voxel, Vector3Int dims,
+            byte[] solid, int[] rootOf, bool[] exterior, float[] peak) {
+            int nx = dims.x, ny = dims.y, nz = dims.z, count = solid.Length;
+            var taken = new HashSet<int>();
+            var queue = new Queue<int>();
+            foreach ((Bounds box, string name) in stated) {
+                int region = count + names.IndexOf(name);
+                peak[region] = Mathf.Max(peak[region], 0.5f * Mathf.Min(box.size.x, box.size.z) / voxel);
+                Vector3 lo = (box.min - origin) / voxel, hi = (box.max - origin) / voxel;
+                // The voxels whose centres lie in the box.
+                for (int z = Mathf.Max(0, Mathf.CeilToInt(lo.z - 0.5f)); z <= Mathf.Min(nz - 1, Mathf.FloorToInt(hi.z - 0.5f)); z++) {
+                    for (int y = Mathf.Max(0, Mathf.CeilToInt(lo.y - 0.5f)); y <= Mathf.Min(ny - 1, Mathf.FloorToInt(hi.y - 0.5f)); y++) {
+                        for (int x = Mathf.Max(0, Mathf.CeilToInt(lo.x - 0.5f)); x <= Mathf.Min(nx - 1, Mathf.FloorToInt(hi.x - 0.5f)); x++) {
+                            int v = x + nx * (y + ny * z);
+                            if (solid[v] != 0 || rootOf[v] >= count) {
+                                continue;
+                            }
+                            if (rootOf[v] >= 0 && !exterior[rootOf[v]]) {
+                                taken.Add(rootOf[v]);
+                            }
+                            rootOf[v] = region;
+                            queue.Enqueue(v);
+                        }
+                    }
+                }
+            }
+            var left = new Dictionary<int, int>();
+            for (int v = 0; v < count; v++) {
+                if (taken.Contains(rootOf[v])) {
+                    left[v] = rootOf[v];
+                }
+            }
+            while (queue.Count > 0) {
+                int u = queue.Dequeue();
+                int x = u % nx, y = u / nx % ny, z = u / (nx * ny);
+                void Reach(int n) {
+                    if (left.Remove(n)) {
+                        rootOf[n] = rootOf[u];
+                        queue.Enqueue(n);
+                    }
+                }
+                if (x > 0) Reach(u - 1);
+                if (x < nx - 1) Reach(u + 1);
+                if (y > 0) Reach(u - nx);
+                if (y < ny - 1) Reach(u + nx);
+                if (z > 0) Reach(u - nx * ny);
+                if (z < nz - 1) Reach(u + nx * ny);
+            }
+        }
+
+        /// <summary>The boxes the volume's scene states as rooms (<see cref="BakedGiRoom"/>), in a stable order. Main thread.</summary>
+        internal static List<(Bounds box, string name)> Stated(BakedGiVolume volume) =>
+            UnityEngine.Object.FindObjectsByType<BakedGiRoom>()
+                .Where(r => r.isActiveAndEnabled && r.gameObject.scene == volume.gameObject.scene)
+                .Select(r => (box: r.Box, name: r.RoomName))
+                .OrderBy(r => r.name, StringComparer.Ordinal).ThenBy(r => r.box.center.x).ThenBy(r => r.box.center.z).ToList();
+
         /// <summary>Where the volume's scene names rooms (<see cref="IBakedGiRoomName"/>), and what. Main thread.</summary>
         internal static List<(Vector3 position, string name)> Names(BakedGiVolume volume) {
             var names = new List<(Vector3, string)>();
@@ -588,8 +663,8 @@ namespace Acurati.BakedGi.Editor {
         /// free number instead.
         /// </summary>
         internal static void Rename(Result result, List<(Vector3 position, string name)> names) {
-            var named = new HashSet<Room>();
-            var taken = new HashSet<string>();
+            var named = new HashSet<Room>(result.Rooms.Where(r => r.Stated));
+            var taken = new HashSet<string>(named.Select(r => r.Name));
             foreach ((Vector3 position, string name) in names) {
                 int i = RoomAt(result, position);
                 if (i >= 0 && !result.Rooms[i].Exterior && !result.Rooms[i].Hidden && named.Add(result.Rooms[i])) {
