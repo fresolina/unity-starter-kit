@@ -6794,6 +6794,7 @@ MonoBehaviour:
   - {fileID: 1437852027}
   - {fileID: 530615009}
   - {fileID: 1247210893}
+  _occluders: []
   _bake: {fileID: 4900000, guid: ec42bc5731892a34881d107e234864e9, type: 3}
   _bakedLights:
   - {fileID: 1912355263}
@@ -6805,6 +6806,9 @@ MonoBehaviour:
   _occlusionStrength: 2
   _occlusionOnDirect: 0.5
   _shadowMasks: 1
+  _movingShadowLayer:
+    serializedVersion: 0
+    m_Bits: 0
   _reflectionsFollowLight: 1
 --- !u!4 &2059198424
 Transform:
