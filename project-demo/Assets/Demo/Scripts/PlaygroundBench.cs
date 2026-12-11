@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Acurati.BakedGi;
 using Acurati.DynamicTextures;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
@@ -14,7 +15,9 @@ namespace Acurati.Demo {
     /// <summary>
     /// Measures the actual Playground under a fixed stereo view. Start with
     /// <c>-demoScene Playground -playgroundBench</c>. Logs frame times and XR app GPU times when available.
-    /// Use <c>-playgroundShadowBench</c> for one versus four sun-shadow cascades under identical shadow settings.
+    /// Use <c>-playgroundShadowBench</c> for one versus four sun-shadow cascades under identical shadow settings, and
+    /// <c>-playgroundCandleBench</c> for what a candle's light, shadows and bounce cost, from a view beside it. The candle is
+    /// the scene's light with Baked GI Bounce Light (Playground 2).
     /// </summary>
     sealed class PlaygroundBench : MonoBehaviour {
         const int Rounds = 2;
@@ -43,11 +46,23 @@ namespace Acurati.Demo {
             ("cascades-4", true, SkyMode.Full, true, 1f),
         };
 
+        [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
+        static readonly (string Name, bool Lit, LightShadows Shadows, bool Bounce)[] s_candleCases = {
+            // The fullest first: the script takes its picture of it.
+            ("candle-hard-bounce", true, LightShadows.Hard, true),
+            ("candle-soft-bounce", true, LightShadows.Soft, true),
+            ("candle-hard", true, LightShadows.Hard, false),
+            ("candle-bounce", true, LightShadows.None, true),
+            ("candle-plain", true, LightShadows.None, false),
+            ("candle-off", false, LightShadows.None, false),
+        };
+
         Transform _eye;
         Vector3 _position;
         Quaternion _rotation;
         bool _measureScale;
         bool _measureShadows;
+        bool _measureCandle;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Begin() {
@@ -55,10 +70,12 @@ namespace Acurati.Demo {
             string[] arguments = Environment.GetCommandLineArgs();
             bool measureScale = Array.IndexOf(arguments, "-playgroundScaleBench") >= 0;
             bool measureShadows = Array.IndexOf(arguments, "-playgroundShadowBench") >= 0;
-            if (!measureScale && !measureShadows && Array.IndexOf(arguments, "-playgroundBench") < 0) return;
+            bool measureCandle = Array.IndexOf(arguments, "-playgroundCandleBench") >= 0;
+            if (!measureScale && !measureShadows && !measureCandle && Array.IndexOf(arguments, "-playgroundBench") < 0) return;
             var bench = new GameObject("Playground Benchmark").AddComponent<PlaygroundBench>();
             bench._measureScale = measureScale;
             bench._measureShadows = measureShadows;
+            bench._measureCandle = measureCandle;
             DontDestroyOnLoad(bench.gameObject);
         }
 
@@ -84,6 +101,19 @@ namespace Acurati.Demo {
             float originalScale = pipeline.renderScale;
             int originalCascades = pipeline.shadowCascadeCount;
             var cases = _measureShadows ? s_shadowCases : _measureScale ? s_scaleCases : s_renderingCases;
+            BakedGiBounceLight bounce = null;
+            Light candle = null;
+            if (_measureCandle) {
+                bounce = FindAnyObjectByType<BakedGiBounceLight>();
+                if (bounce == null) {
+                    Debug.LogError("[PlaygroundBench] Timed out: no light with Baked GI Bounce Light, so no candle to measure.");
+                    Destroy(gameObject);
+                    yield break;
+                }
+                candle = bounce.GetComponent<Light>();
+            }
+            bool originalLit = candle != null && candle.enabled;
+            LightShadows originalCandleShadows = candle != null ? candle.shadows : LightShadows.None;
             var displays = new List<XRDisplaySubsystem>();
             SubsystemManager.GetSubsystems(displays);
             XRDisplaySubsystem display = displays.Find(subsystem => subsystem.running);
@@ -96,18 +126,33 @@ namespace Acurati.Demo {
             Quaternion parentRotation = parent.rotation;
             Application.onBeforeRender += HoldView;
             Debug.Log($"[PlaygroundBench] setup {SystemInfo.graphicsDeviceType}, {QualitySettings.names[QualitySettings.GetQualityLevel()]}, "
-                + $"texture quality {DynamicTextureCache.Quality}, eye {XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}, default cache {originalTextures}");
+                + $"texture quality {DynamicTextureCache.Quality}, eye {XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}, default cache {originalTextures}, "
+                + $"point and spot shadows {pipeline.supportsAdditionalLightShadows}");
 
             try {
                 for (int round = 0; round < Rounds; round++) {
-                    for (int view = 0; view < 2; view++) {
+                    for (int view = 0; view < (_measureCandle ? 1 : 2); view++) {
                         bool skyView = (round == 0 ? view : 1 - view) == 1;
                         _position = new Vector3(0f, 1.65f, -6f);
                         _rotation = Quaternion.Euler(skyView ? -45f : 5f, 0f, 0f);
                         string viewName = skyView ? "sky" : "spawn";
-                        for (int i = 0; i < cases.Length; i++) {
-                            int caseIndex = round == 0 ? i : cases.Length - 1 - i;
-                            var test = cases[caseIndex];
+                        if (_measureCandle) {
+                            Vector3 flame = candle.transform.position;
+                            _position = flame + new Vector3(0f, 0.6f, -1.8f);
+                            _rotation = Quaternion.LookRotation(flame + Vector3.down * 0.3f - _position);
+                            viewName = "candle";
+                        }
+                        int count = _measureCandle ? s_candleCases.Length : cases.Length;
+                        for (int i = 0; i < count; i++) {
+                            int caseIndex = round == 0 ? i : count - 1 - i;
+                            var test = _measureCandle ? s_renderingCases[1] : cases[caseIndex];
+                            if (_measureCandle) {
+                                var light = s_candleCases[caseIndex];
+                                test.Name = light.Name;
+                                candle.enabled = light.Lit;
+                                candle.shadows = light.Shadows;
+                                bounce.enabled = light.Bounce;
+                            }
                             if (_measureShadows) pipeline.shadowCascadeCount = caseIndex == 0 ? 1 : 4;
                             pipeline.renderScale = test.Scale;
                             if (DynamicTextureCache.CacheTextures != test.Textures) {
@@ -146,6 +191,11 @@ namespace Acurati.Demo {
                 if (parent != null) parent.SetPositionAndRotation(parentPosition, parentRotation);
                 pipeline.renderScale = originalScale;
                 if (_measureShadows) pipeline.shadowCascadeCount = originalCascades;
+                if (candle != null) {
+                    candle.enabled = originalLit;
+                    candle.shadows = originalCandleShadows;
+                    bounce.enabled = true;
+                }
                 DynamicTextureCache.CacheTextures = originalTextures;
                 if (sky != null) {
                     sky.Quality = originalQuality;

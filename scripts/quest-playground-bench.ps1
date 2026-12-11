@@ -7,10 +7,11 @@
 #
 #   scripts\quest-playground-bench.ps1
 #   scripts\quest-playground-bench.ps1 -Runs 1 -Bench playgroundShadowBench
+#   scripts\quest-playground-bench.ps1 -Bench playgroundCandleBench    # Playground 2 only: its candle's light, shadows and bounce
 
 param(
     [int]$Runs = 2,
-    [ValidateSet('playgroundBench', 'playgroundScaleBench', 'playgroundShadowBench')]
+    [ValidateSet('playgroundBench', 'playgroundScaleBench', 'playgroundShadowBench', 'playgroundCandleBench')]
     [string]$Bench = 'playgroundBench',
     # As in the demo catalogue, with underscores for spaces.
     [string[]]$Scenes = @('Playground', 'Playground_2_(baked_GI)'),
@@ -18,6 +19,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Bench -eq 'playgroundCandleBench' -and -not $PSBoundParameters.ContainsKey('Scenes')) { $Scenes = @('Playground_2_(baked_GI)') }
 $package = 'com.acurati.demo'
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..\project-demo')).Path
 $results = Join-Path $project "Builds\Quest\$Bench"
