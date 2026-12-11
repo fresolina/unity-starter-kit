@@ -143,6 +143,9 @@ namespace Acurati.BakedGi {
         int _sinceReaderSearch = ReaderSearchInterval;
         readonly HashSet<Renderer> _casters = new HashSet<Renderer>();
         bool _castersSorted;
+        BakedGiFill _fill;
+        // RoomOf as a delegate, made once: a method passed anew every frame is garbage every frame.
+        Func<Vector3, int, int> _roomOf;
         int _sinceCasterSearch;
 
         public Bounds Bounds => new Bounds(transform.position, _size);
@@ -310,6 +313,7 @@ namespace Acurati.BakedGi {
             Compose();
             if (Active == this) {
                 FindReaders();
+                UpdateFill();
                 SortShadowCasters();
             }
         }
@@ -354,6 +358,7 @@ namespace Acurati.BakedGi {
             AttachStreams();
             _composed = false;
             _masks = new BakedGiMasks(_data, _bakedLights);
+            _fill = new BakedGiFill(_data);
             _status = $"{_data.Layers.Length} sources and {_data.RoomCount} rooms, {_data.Parts.Length} lit pairs of them in {StoredBlockCount:N0} blocks " +
                 $"of a {_data.Width} x {_data.Height} light texture.";
             Compose();
@@ -570,6 +575,8 @@ namespace Acurati.BakedGi {
             _data = null;
             _masks?.Dispose();
             _masks = null;
+            _fill?.Dispose();
+            _fill = null;
             StoredBlockCount = 0;
             _composed = false;
             BindGlobals();
@@ -729,8 +736,10 @@ namespace Acurati.BakedGi {
                 Shader.DisableKeyword(Keyword);
                 Shader.SetGlobalInteger(Ids.RoomCount, 0);
                 BakedGiMasks.Unbind();
+                BakedGiFill.Unbind();
                 return;
             }
+            active._fill?.Bind();
             Shader.SetGlobalTexture(Ids.Light, active._light);
             Shader.SetGlobalTexture(Ids.Ao, active._ao);
             Shader.SetGlobalInteger(Ids.AoOn, active._ambientOcclusion ? 1 : 0);
@@ -804,8 +813,8 @@ namespace Acurati.BakedGi {
                     _readerRooms.Add(reader, rooms.TryGetValue(reader, out int was) ? was : -1);
                 }
                 _statedRooms = FindObjectsByType<BakedGiRoom>();
+                _fill.Find(FindObjectsByType<BakedGiBounceLight>());
             }
-            int exterior = _data.RoomCount - 1;
             foreach (MeshRenderer reader in _readers) {
                 if (reader == null) {
                     continue;
@@ -813,21 +822,32 @@ namespace Acurati.BakedGi {
                 // Unity's own way to say where an object takes its light from, such as a door's face from the room before it.
                 Transform anchor = reader.probeAnchor;
                 Vector3 position = anchor != null ? anchor.position : reader.bounds.center;
-                int room = StatedRoomAt(position);
-                if (room < 0) {
-                    room = _data.RoomAt(position);
-                }
-                if (room < 0) {
-                    room = _data.RoomAt(position + Vector3.up * 0.25f);
-                }
-                if (room < 0) {
-                    // Beside a wall or in a doorway the grid knows no room: a reader that was in one stays there, and one that
-                    // never was is outside.
-                    room = _readerRooms.TryGetValue(reader, out int previous) && previous >= 0 ? previous : exterior;
-                }
+                int room = RoomOf(position, _readerRooms.TryGetValue(reader, out int previous) ? previous : -1);
                 _readerRooms[reader] = room;
                 reader.SetShaderUserValue(2u + (uint)room);
             }
+        }
+
+        // The room at a point. Beside a wall or in a doorway the grid knows none: what was in one stays there, and what
+        // never was is outside.
+        int RoomOf(Vector3 position, int previous) {
+            int room = StatedRoomAt(position);
+            if (room < 0) {
+                room = _data.RoomAt(position);
+            }
+            if (room < 0) {
+                room = _data.RoomAt(position + Vector3.up * 0.25f);
+            }
+            return room >= 0 ? room : previous >= 0 ? previous : _data.RoomCount - 1;
+        }
+
+        // The bounce of the lights that were not baked, into the room each is in.
+        void UpdateFill() {
+            if (_data.RoomCount == 0 || _fill == null) {
+                return;
+            }
+            _fill.Update(_roomOf ??= RoomOf, Application.isPlaying ? Time.deltaTime : 0f);
+            _fill.Bind();
         }
 
         // The baked room of the stated room box a point is in, or -1.

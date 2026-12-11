@@ -609,6 +609,7 @@ namespace Acurati.BakedGi.Editor {
             };
             SparseOcclusion(job.Ao, data.AtlasWidth, data.AtlasHeight, out bake.AoPixels, out bake.AoBlocks);
             Rooms(job, bake);
+            Surfaces(job, bake);
 
             var layers = new List<BakedGiBake.Layer> { new BakedGiBake.Layer { Source = BakedGiBake.Source.Emission } };
             for (int p = 0; p < BakedGiLights.SkyLayers; p++) {
@@ -775,6 +776,53 @@ namespace Acurati.BakedGi.Editor {
                 bake.RoomVoxels[i] = cell == BakedGiData.NoCell || cell >= job.RoomByCell.Length || job.RoomByCell[cell] < 0
                     ? BakedGiBake.NoRoom : (ushort)job.RoomByCell[cell];
             }
+        }
+
+        // What the bounce of a light that was not baked needs: each room's surface area and colour, and which room each pixel
+        // of the light texture is in.
+        static void Surfaces(Job job, BakedGiBake bake) {
+            BakedGiData data = job.Data;
+            int exterior = job.Rooms.Length - 1;
+            bake.RoomArea = new float[job.Rooms.Length];
+            bake.RoomAlbedo = new Vector3[job.Rooms.Length];
+            for (int texel = 0; texel < data.TexelCount; texel++) {
+                int cell = data.TexelCell.Length > texel ? data.TexelCell[texel] : -1;
+                if (cell < 0 && data.RoomSurfaceIds.Length == data.TexelCount) {
+                    cell = data.RoomSurfaceIds[texel] - 1;
+                }
+                int room = Row(job, cell);
+                if (room == exterior) {
+                    continue;
+                }
+                Color albedo = BakedGiData.UnpackHalf3(data.RecordAlbedo, texel);
+                float area = data.RecordArea[texel];
+                bake.RoomArea[room] += area;
+                bake.RoomAlbedo[room] += new Vector3(albedo.r, albedo.g, albedo.b) * area;
+            }
+            for (int room = 0; room < bake.RoomArea.Length; room++) {
+                bake.RoomAlbedo[room] /= Mathf.Max(bake.RoomArea[room], 1e-6f);
+            }
+
+            int side = BakedGiBake.BlockSide, width = data.AtlasWidth, height = data.AtlasHeight;
+            bake.BlockRooms = new int[bake.BlocksWide * bake.BlocksHigh];
+            var mixed = new List<ushort>();
+            var block = new ushort[BakedGiBake.BlockPixels];
+            for (int b = 0; b < bake.BlockRooms.Length; b++) {
+                int x0 = b % bake.BlocksWide * side, y0 = b / bake.BlocksWide * side;
+                bool one = true;
+                for (int i = 0; i < block.Length; i++) {
+                    int x = x0 + i % side, y = y0 + i / side;
+                    block[i] = (ushort)(x < width && y < height ? job.PixelRooms[y * width + x] : exterior);
+                    one &= block[i] == block[0];
+                }
+                if (one) {
+                    bake.BlockRooms[b] = block[0];
+                } else {
+                    bake.BlockRooms[b] = -1 - mixed.Count / BakedGiBake.BlockPixels;
+                    mixed.AddRange(block);
+                }
+            }
+            bake.MixedRooms = mixed.ToArray();
         }
 
         static void Stop(UnityEditor.Progress.Status status) {

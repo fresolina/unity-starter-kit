@@ -13,7 +13,7 @@ namespace Acurati.BakedGi {
     /// </summary>
     sealed class BakedGiBake {
         const uint Magic = 0x4B474B42; // "BKGK"
-        const int Version = 5;
+        const int Version = 6;
 
         /// <summary>Contact occlusion's values per light texture pixel and axis.</summary>
         public const int AoSide = 4;
@@ -93,6 +93,15 @@ namespace Acurati.BakedGi {
         public float RoomSpacing;
         public ushort[] RoomVoxels = Array.Empty<ushort>();
         public const ushort NoRoom = ushort.MaxValue;
+        /// <summary>Per room, the area of its surfaces in square metres and their mean albedo (linear): none for the exterior.</summary>
+        public float[] RoomArea = Array.Empty<float>();
+        public Vector3[] RoomAlbedo = Array.Empty<Vector3>();
+        /// <summary>
+        /// Per block of the light texture, x fastest, the room of its pixels; or, where they are of several, -1 - n, with the
+        /// rooms of its pixels at n times <see cref="BlockPixels"/> in <see cref="MixedRooms"/>.
+        /// </summary>
+        public int[] BlockRooms = Array.Empty<int>();
+        public ushort[] MixedRooms = Array.Empty<ushort>();
         public string[] SwitchNames = Array.Empty<string>();
         public Layer[] Layers = Array.Empty<Layer>();
         public Part[] Parts = Array.Empty<Part>();
@@ -153,6 +162,13 @@ namespace Acurati.BakedGi {
                 writer.Write(RoomSpacing);
                 writer.Write(RoomVoxels.Length);
                 WriteArray(writer, RoomVoxels);
+                writer.Write(RoomArea.Length);
+                WriteArray(writer, RoomArea);
+                WriteArray(writer, RoomAlbedo);
+                writer.Write(BlockRooms.Length);
+                WriteArray(writer, BlockRooms);
+                writer.Write(MixedRooms.Length);
+                WriteArray(writer, MixedRooms);
                 writer.Write(SwitchNames.Length);
                 foreach (string name in SwitchNames) {
                     writer.Write(name);
@@ -233,6 +249,11 @@ namespace Acurati.BakedGi {
                 bake.RoomDims = new Vector3Int(reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32());
                 bake.RoomSpacing = reader.ReadSingle();
                 bake.RoomVoxels = ReadArray<ushort>(reader, reader.ReadInt32());
+                int areas = reader.ReadInt32();
+                bake.RoomArea = ReadArray<float>(reader, areas);
+                bake.RoomAlbedo = ReadArray<Vector3>(reader, areas);
+                bake.BlockRooms = ReadArray<int>(reader, reader.ReadInt32());
+                bake.MixedRooms = ReadArray<ushort>(reader, reader.ReadInt32());
                 bake.SwitchNames = new string[reader.ReadInt32()];
                 for (int i = 0; i < bake.SwitchNames.Length; i++) {
                     bake.SwitchNames[i] = reader.ReadString();

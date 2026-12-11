@@ -79,6 +79,18 @@ without the mask, a day cycle turns it away from a baked shadow, and objects wit
 
 Not done: mip maps (distant shadow edges may shimmer), finer detail than the mask texel, soft shadows by lamp size.
 
+## Bounce of a carried light
+
+A light that was not baked gets bounced light from a `BakedGiBounceLight` component: one even colour for the room it is
+in, added to the baked light of that room's surfaces and objects. It is what the light's bounces would give a closed room:
+what the light sends out, times `r / (1 - r)` over the room's surface area, `r` the surfaces' mean albedo. URP's range
+fade is taken at half the side of a cube of that area, at most 0.6 of the range. The outdoors gets none.
+
+- It cannot leak: only its own room reads it. Nothing spills through an open door, and it has no direction or shadow.
+- A room's fill settles over about 0.1 s, so a light carried through a doorway does not step.
+- The bake stores per room its area and albedo, and per block of the light texture the room of its pixels (per pixel where
+  a block holds several).
+
 ## Baked data
 
 Two assets next to the scene:
@@ -86,7 +98,7 @@ Two assets next to the scene:
 - **Built geometry** (`<Volume>.bakedgi.bytes`): everything the Editor traces against. It is Editor-only (the field exists
   under `UNITY_EDITOR`), so it never enters a player build.
 - **Bake** (`<Volume> Bake.bakedgi.bytes`): what a player holds. The atlas size, each receiver's UV1, contact occlusion, the
-  rooms, the layers, the parts (per part its blocks, R11G11B10, see `BakedGiPacking`, and SH probe, in each variant), and the
+  rooms with their surface areas and colours, the layers, the parts (per part its blocks, R11G11B10, see `BakedGiPacking`, and SH probe, in each variant), and the
   shadow masks.
 
 Both are in Git LFS (the root `.gitattributes`).
