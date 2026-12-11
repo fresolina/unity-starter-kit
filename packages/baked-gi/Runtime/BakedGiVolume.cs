@@ -102,9 +102,9 @@ namespace Acurati.BakedGi {
         [SerializeField] bool _shadowMasks = true;
 
         [Tooltip("A rendering layer for realtime shadows of what is not in the bake, such as doors and loose objects. Set one, and " +
-            "the baked lights' shadow maps draw only those, the masks shading the rest; lights not in the bake draw everything. " +
-            "Objects without texels then know only roughly how much of a light their room sees. Needs Light Layers in the URP " +
-            "asset and Shadow Masks. Nothing: the shadow maps draw everything.")]
+            "the baked lamps' shadow maps draw only those, the masks shading the rest; suns and lights not in the bake draw " +
+            "everything. Objects without texels then know only roughly how much of a lamp their room sees. Needs Light Layers in " +
+            "the URP asset and Shadow Masks. It takes effect in play mode. Nothing: the shadow maps draw everything.")]
         [SerializeField] RenderingLayerMask _movingShadowLayer;
 
         [Tooltip("Scale the reflections to the baked light, so a closed room does not mirror the bright sky (Docs/baked-gi/design.md, " +
@@ -194,6 +194,9 @@ namespace Acurati.BakedGi {
                 _movingShadowLayer = value;
             }
         }
+
+        // For tests, which run in Edit mode.
+        internal bool SortsInEditMode { get; set; }
 
         public bool ShadowMasks {
             get => _shadowMasks;
@@ -472,15 +475,14 @@ namespace Acurati.BakedGi {
             }
         }
 
-        // With a Moving Shadow Layer: the baked lights' shadow maps draw that layer only, and every renderer not in the bake
-        // is put on it, looked for every so many frames.
+        // With a Moving Shadow Layer: the baked lamps' shadow maps draw that layer only, and every renderer not in the bake
+        // is put on it, looked for every so many frames. A sun has no mask, so its shadow map keeps drawing everything.
+        // In play mode only: in Edit mode the changed renderers and lights would be saved with the scene. The picture is the
+        // same there, as no light has moved.
         void SortShadowCasters() {
             uint layer = _movingShadowLayer;
-            bool on = layer != 0u && _shadowMasks && _masks != null
+            bool on = layer != 0u && _shadowMasks && _masks != null && (Application.isPlaying || SortsInEditMode)
                 && UniversalRenderPipeline.asset != null && UniversalRenderPipeline.asset.useRenderingLayers;
-            if (_masks != null) {
-                _masks.MovingShadowsOnly = on;
-            }
             if (!on) {
                 RestoreShadowCasters();
                 return;
@@ -500,7 +502,7 @@ namespace Acurati.BakedGi {
                 }
             }
             foreach (Light light in _bakedLights) {
-                if (light != null) {
+                if (light != null && light.type != LightType.Directional) {
                     UniversalAdditionalLightData data = light.GetUniversalAdditionalLightData();
                     data.shadowRenderingLayers = _movingShadowLayer;
                     data.customShadowLayers = true;
@@ -521,7 +523,7 @@ namespace Acurati.BakedGi {
             }
             _casters.Clear();
             foreach (Light light in _bakedLights) {
-                if (light != null) {
+                if (light != null && light.type != LightType.Directional) {
                     light.GetUniversalAdditionalLightData().customShadowLayers = false;
                 }
             }

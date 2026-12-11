@@ -13,7 +13,7 @@ namespace Acurati.BakedGi {
     /// </summary>
     sealed class BakedGiBake {
         const uint Magic = 0x4B474B42; // "BKGK"
-        const int Version = 4;
+        const int Version = 5;
 
         /// <summary>Contact occlusion's values per light texture pixel and axis.</summary>
         public const int AoSide = 4;
@@ -28,13 +28,9 @@ namespace Acurati.BakedGi {
         /// <summary>The lamps a block's mask holds.</summary>
         public const int MaskChannels = 4;
 
-        /// <summary>
-        /// A shadow mask of one block of the light texture: of its lamps (point and spot lights) or of its suns (directional
-        /// ones), which are kept apart so that a sun takes no lamp's place.
-        /// </summary>
+        /// <summary>The shadow mask of one block of the light texture.</summary>
         public sealed class MaskBlock {
             public int Block;
-            public bool Suns;
             /// <summary>The lamps it holds, one per channel: 1 + an index into <see cref="MaskLamps"/>, or 0.</summary>
             public ushort[] Lamps = new ushort[MaskChannels];
             /// <summary>Without tiles, each lamp's visibility over the whole block, a byte per channel.</summary>
@@ -100,7 +96,7 @@ namespace Acurati.BakedGi {
         public string[] SwitchNames = Array.Empty<string>();
         public Layer[] Layers = Array.Empty<Layer>();
         public Part[] Parts = Array.Empty<Part>();
-        /// <summary>The lights with shadow masks, lamps and suns: each an index into the volume's baked lights.</summary>
+        /// <summary>The lamps with shadow masks (the point and spot lights): each an index into the volume's baked lights.</summary>
         public int[] MaskLamps = Array.Empty<int>();
         public MaskBlock[] MaskBlocks = Array.Empty<MaskBlock>();
         public MaskRoom[] MaskRooms = Array.Empty<MaskRoom>();
@@ -190,7 +186,6 @@ namespace Acurati.BakedGi {
                 writer.Write(MaskBlocks.Length);
                 foreach (MaskBlock mask in MaskBlocks) {
                     writer.Write(mask.Block);
-                    writer.Write(mask.Suns);
                     WriteArray(writer, mask.Lamps);
                     writer.Write(mask.Constant);
                     writer.Write(mask.Switches.Length);
@@ -271,7 +266,7 @@ namespace Acurati.BakedGi {
                 bake.MaskLamps = ReadArray<int>(reader, reader.ReadInt32());
                 bake.MaskBlocks = new MaskBlock[reader.ReadInt32()];
                 for (int m = 0; m < bake.MaskBlocks.Length; m++) {
-                    var mask = new MaskBlock { Block = reader.ReadInt32(), Suns = reader.ReadBoolean() };
+                    var mask = new MaskBlock { Block = reader.ReadInt32() };
                     mask.Lamps = ReadArray<ushort>(reader, MaskChannels);
                     mask.Constant = reader.ReadUInt32();
                     mask.Switches = ReadArray<int>(reader, reader.ReadInt32());

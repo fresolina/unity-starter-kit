@@ -1,7 +1,7 @@
-// How much of a lamp or a sun each shadow mask texel sees (Docs/baked-gi/design.md, Shadow masks): rays from the texel to
-// points on a small ball around the lamp, or over the sun's disc, against the static triangles and the shut doors' slabs.
-// The rays start spread over the texel's own square, so that a value is how much of the texel sees the light and a shadow's
-// edge does not step from texel to texel. A job is a tile's texels and one light.
+// How much of a lamp each shadow mask texel sees (Docs/baked-gi/design.md, Shadow masks): rays from the texel to points on a
+// small ball around the lamp, against the static triangles and the shut doors' slabs. The rays start spread over the texel's
+// own square, so that a value is how much of the texel sees the lamp and a shadow's edge does not step from texel to texel.
+// A job is a tile's texels and a lamp.
 
 #pragma kernel Trace
 
@@ -13,14 +13,10 @@
 #define SAMPLES 16u
 #define DONT_CARE 256u
 #define LAMP_RADIUS 0.05
-// The tangent of the angle the sun's disc is seen under from its middle, and how far a ray towards it goes, in metres.
-#define SUN_RADIUS 0.0047
-#define SUN_DISTANCE 1000.0
 
 StructuredBuffer<float4> _Points;  // per texel of the batch: position, 1 in w where a surface covers it
 StructuredBuffer<float4> _Normals; // and the surface's normal
-StructuredBuffer<float4> _Lamps;   // per job three: (position, range), (forward, cos of half the outer angle or -2), unused;
-                                  // for a sun the first is (towards it, -1)
+StructuredBuffer<float4> _Lamps;   // per job three: (position, range), (forward, cos of half the outer angle or -2), unused
 RWStructuredBuffer<uint> _Visibility;
 uint _TexelCount;
 
@@ -53,12 +49,11 @@ void Trace(uint3 id : SV_DispatchThreadID) {
     float3 normal = _Normals[texel].xyz;
     float4 lamp = _Lamps[job * 3u];
     float4 spot = _Lamps[job * 3u + 1u];
-    bool sun = lamp.w < 0.0;
-    float3 toLamp = sun ? lamp.xyz : lamp.xyz - point_.xyz;
+    float3 toLamp = lamp.xyz - point_.xyz;
     float distance_ = length(toLamp);
-    // Not a surface the light can reach: its value is never seen, and takes a neighbour's.
-    bool outOfReach = !sun && (distance_ >= lamp.w || distance_ < 1e-3 || dot(spot.xyz, -toLamp / distance_) <= spot.w);
-    if (point_.w == 0.0 || outOfReach || dot(normal, toLamp) <= 0.0) {
+    // Not a surface the lamp can light: its value is never seen, and takes a neighbour's.
+    if (point_.w == 0.0 || distance_ >= lamp.w || distance_ < 1e-3 || dot(normal, toLamp) <= 0.0
+        || dot(spot.xyz, -toLamp / distance_) <= spot.w) {
         _Visibility[texel] = DONT_CARE;
         return;
     }
@@ -74,9 +69,9 @@ void Trace(uint3 id : SV_DispatchThreadID) {
         float3 offset = float3(radius * cos(angle), z, radius * sin(angle));
         float2 square = frac(0.5 + (s + 1.0) * float2(0.7548777, 0.5698403)) - 0.5;
         float3 origin = start + across * square.x + up * square.y;
-        float3 ray = sun ? lamp.xyz + offset * SUN_RADIUS : lamp.xyz + offset * LAMP_RADIUS - origin;
-        float length_ = sun ? SUN_DISTANCE : length(ray);
-        float3 direction = normalize(ray);
+        float3 ray = lamp.xyz + offset * LAMP_RADIUS - origin;
+        float length_ = length(ray);
+        float3 direction = ray / length_;
         BakedGiHit hit;
         if (BakedGiTraceNearest(origin, direction, length_ - 1e-3, hit)) {
             blocked++;

@@ -1,7 +1,7 @@
 # Indoor lighting
 
 Status: a direction from brainstorming on 2026-12-10. Steps 1 and 3 of the [order](#order) are built, see
-[Baked GI's design](../baked-gi/design.md) (the masks without mip maps or probe grid visibility, the sun's among them); the
+[Baked GI's design](../baked-gi/design.md) (the masks without mip maps or probe grid visibility, and for lamps only: the sun keeps realtime shadows); the
 rest is not, and its sizes are estimates from sample counts.
 
 ## The game it is for
@@ -22,7 +22,7 @@ which Unity's whole-scene lighting scenarios do not give us. Nothing is traced i
 |---|---|---|
 | Floors, walls, ceilings, large static furniture | surface texels (indirect), the lamps (direct) | baked shadow masks |
 | Small and movable objects, characters | a probe grid per room | contact or blob shadows |
-| Sun or moon | a fixed direction per time of day, baked | baked mask, or the portal test below |
+| Sun or moon | real-time direct, baked bounce for a fixed direction | a real-time shadow map |
 | Flashlight | a spot light, with a bounce limited to the room it hits | one real-time shadow map |
 | Reflections | a box-projected probe per room and time of day | |
 
