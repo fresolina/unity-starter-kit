@@ -17,7 +17,9 @@ namespace Acurati.Demo {
     /// <c>-demoScene Playground -playgroundBench</c>. Logs frame times and XR app GPU times when available.
     /// Use <c>-playgroundShadowBench</c> for one versus four sun-shadow cascades under identical shadow settings, and
     /// <c>-playgroundCandleBench</c> for what a candle's light, shadows and bounce cost, from a view beside it. The candle is
-    /// the scene's light with Baked GI Bounce Light (Playground 2).
+    /// the scene's light with Baked GI Bounce Light (Playground 2). <c>-playgroundProbeBench</c> measures what capturing the
+    /// scene's reflection probes costs: without and with one capture after another, a face a frame, with the candle's shadowed
+    /// light and without it.
     /// </summary>
     sealed class PlaygroundBench : MonoBehaviour {
         const int Rounds = 2;
@@ -57,12 +59,24 @@ namespace Acurati.Demo {
             ("candle-off", false, LightShadows.None, false),
         };
 
+        [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
+        static readonly (string Name, bool Lit, bool Capturing)[] s_probeCases = {
+            // The first is the one the script takes its picture of.
+            ("probe-idle", true, false),
+            ("probe-capture", true, true),
+            ("probe-idle-no-candle", false, false),
+            ("probe-capture-no-candle", false, true),
+        };
+
+        bool _capturing;
+        int _captured;
         Transform _eye;
         Vector3 _position;
         Quaternion _rotation;
         bool _measureScale;
         bool _measureShadows;
         bool _measureCandle;
+        bool _measureProbes;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Begin() {
@@ -71,11 +85,13 @@ namespace Acurati.Demo {
             bool measureScale = Array.IndexOf(arguments, "-playgroundScaleBench") >= 0;
             bool measureShadows = Array.IndexOf(arguments, "-playgroundShadowBench") >= 0;
             bool measureCandle = Array.IndexOf(arguments, "-playgroundCandleBench") >= 0;
-            if (!measureScale && !measureShadows && !measureCandle && Array.IndexOf(arguments, "-playgroundBench") < 0) return;
+            bool measureProbes = Array.IndexOf(arguments, "-playgroundProbeBench") >= 0;
+            if (!measureScale && !measureShadows && !measureCandle && !measureProbes && Array.IndexOf(arguments, "-playgroundBench") < 0) return;
             var bench = new GameObject("Playground Benchmark").AddComponent<PlaygroundBench>();
             bench._measureScale = measureScale;
             bench._measureShadows = measureShadows;
             bench._measureCandle = measureCandle;
+            bench._measureProbes = measureProbes;
             DontDestroyOnLoad(bench.gameObject);
         }
 
@@ -103,7 +119,7 @@ namespace Acurati.Demo {
             var cases = _measureShadows ? s_shadowCases : _measureScale ? s_scaleCases : s_renderingCases;
             BakedGiBounceLight bounce = null;
             Light candle = null;
-            if (_measureCandle) {
+            if (_measureCandle || _measureProbes) {
                 bounce = FindAnyObjectByType<BakedGiBounceLight>();
                 if (bounce == null) {
                     Debug.LogError("[PlaygroundBench] Timed out: no light with Baked GI Bounce Light, so no candle to measure.");
@@ -111,6 +127,26 @@ namespace Acurati.Demo {
                     yield break;
                 }
                 candle = bounce.GetComponent<Light>();
+            }
+            ReflectionProbe[] probes = _measureProbes ? FindObjectsByType<ReflectionProbe>() : Array.Empty<ReflectionProbe>();
+            if (_measureProbes && probes.Length == 0) {
+                Debug.LogError("[PlaygroundBench] Timed out: no reflection probe to capture.");
+                Destroy(gameObject);
+                yield break;
+            }
+            bool originalRealtimeProbes = QualitySettings.realtimeReflectionProbes;
+            var originalSlicing = Array.ConvertAll(probes, probe => probe.timeSlicingMode);
+            RenderTexture target = null;
+            Coroutine capture = null;
+            if (_measureProbes) {
+                // Off in Mobile quality, and a probe is not rendered without it.
+                QualitySettings.realtimeReflectionProbes = true;
+                target = new RenderTexture(new RenderTextureDescriptor(probes[0].resolution, probes[0].resolution, RenderTextureFormat.DefaultHDR, 24) {
+                    dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = false
+                });
+                target.Create();
+                foreach (ReflectionProbe probe in probes) probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces;
+                capture = StartCoroutine(Capture(probes, target));
             }
             bool originalLit = candle != null && candle.enabled;
             LightShadows originalCandleShadows = candle != null ? candle.shadows : LightShadows.None;
@@ -131,8 +167,8 @@ namespace Acurati.Demo {
 
             try {
                 for (int round = 0; round < Rounds; round++) {
-                    for (int view = 0; view < (_measureCandle ? 1 : 2); view++) {
-                        bool skyView = (round == 0 ? view : 1 - view) == 1;
+                    for (int view = 0; view < (_measureCandle || _measureProbes ? 1 : 2); view++) {
+                        bool skyView = !_measureProbes && (round == 0 ? view : 1 - view) == 1;
                         _position = new Vector3(0f, 1.65f, -6f);
                         _rotation = Quaternion.Euler(skyView ? -45f : 5f, 0f, 0f);
                         string viewName = skyView ? "sky" : "spawn";
@@ -142,10 +178,16 @@ namespace Acurati.Demo {
                             _rotation = Quaternion.LookRotation(flame + Vector3.down * 0.3f - _position);
                             viewName = "candle";
                         }
-                        int count = _measureCandle ? s_candleCases.Length : cases.Length;
+                        int count = _measureCandle ? s_candleCases.Length : _measureProbes ? s_probeCases.Length : cases.Length;
                         for (int i = 0; i < count; i++) {
                             int caseIndex = round == 0 ? i : count - 1 - i;
-                            var test = _measureCandle ? s_renderingCases[1] : cases[caseIndex];
+                            var test = _measureCandle || _measureProbes ? s_renderingCases[1] : cases[caseIndex];
+                            if (_measureProbes) {
+                                var probeCase = s_probeCases[caseIndex];
+                                test.Name = probeCase.Name;
+                                candle.enabled = probeCase.Lit;
+                                _capturing = probeCase.Capturing;
+                            }
                             if (_measureCandle) {
                                 var light = s_candleCases[caseIndex];
                                 test.Name = light.Name;
@@ -167,6 +209,7 @@ namespace Acurati.Demo {
 
                             frames.Clear();
                             gpuTimes.Clear();
+                            _captured = 0;
                             Debug.Log($"[PlaygroundBench] begin {round} {viewName} {test.Name} eye={XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight} cascades={pipeline.shadowCascadeCount}");
                             float end = Time.realtimeSinceStartup + WindowSeconds;
                             while (Time.realtimeSinceStartup < end) {
@@ -181,7 +224,7 @@ namespace Acurati.Demo {
                             float gpuMedian = gpuTimes.Count > 0 ? gpuTimes[gpuTimes.Count / 2] : float.NaN;
                             float gpuP95 = gpuTimes.Count > 0 ? gpuTimes[Mathf.CeilToInt(gpuTimes.Count * 0.95f) - 1] : float.NaN;
                             Debug.Log(FormattableString.Invariant(
-                                $"[PlaygroundBench] end {round} {viewName} {test.Name} frames={frames.Count} p95={frames[Mathf.CeilToInt(frames.Count * 0.95f) - 1]:F2}ms gpuN={gpuTimes.Count} gpuMedian={gpuMedian:F2}ms gpuP95={gpuP95:F2}ms textures={DynamicTextureCache.Bytes / 1048576.0:F1}MiB"));
+                                $"[PlaygroundBench] end {round} {viewName} {test.Name} frames={frames.Count} p95={frames[Mathf.CeilToInt(frames.Count * 0.95f) - 1]:F2}ms gpuN={gpuTimes.Count} gpuMedian={gpuMedian:F2}ms gpuP95={gpuP95:F2}ms textures={DynamicTextureCache.Bytes / 1048576.0:F1}MiB captures={_captured}"));
                         }
                     }
                 }
@@ -196,12 +239,42 @@ namespace Acurati.Demo {
                     candle.shadows = originalCandleShadows;
                     bounce.enabled = true;
                 }
+                if (capture != null) {
+                    StopCoroutine(capture);
+                    for (int i = 0; i < probes.Length; i++) {
+                        if (probes[i] != null) probes[i].timeSlicingMode = originalSlicing[i];
+                    }
+                    QualitySettings.realtimeReflectionProbes = originalRealtimeProbes;
+                    target.Release();
+                    Destroy(target);
+                }
                 DynamicTextureCache.CacheTextures = originalTextures;
                 if (sky != null) {
                     sky.Quality = originalQuality;
                     sky.DriveReflections = originalReflections;
                 }
                 Destroy(gameObject);
+            }
+        }
+
+        // The probes in turn, one capture after another while _capturing: Unity renders a face a frame, then filters the mips.
+        IEnumerator Capture(ReflectionProbe[] probes, RenderTexture target) {
+            for (int next = 0; ;) {
+                if (!_capturing) {
+                    yield return null;
+                    continue;
+                }
+                ReflectionProbe probe = probes[next++ % probes.Length];
+                int id = probe.RenderProbe(target);
+                if (id < 0) {
+                    Debug.LogError($"[PlaygroundBench] {probe.name} could not be captured.");
+                    yield break;
+                }
+                float limit = Time.realtimeSinceStartup + 5f;
+                while (!probe.IsFinishedRendering(id) && Time.realtimeSinceStartup < limit) {
+                    yield return null;
+                }
+                if (probe.IsFinishedRendering(id)) _captured++;
             }
         }
 

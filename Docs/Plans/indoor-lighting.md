@@ -58,8 +58,8 @@ captures of the same probe; the player's room first, then rooms through open doo
 2 s are starting values, to tune by eye.
 
 **Cost, to settle first.** A face took about 2 ms on the development laptop in Playground 2, in the Editor
-([performance log](../baked-gi/performance.md)): half of it shadow maps, and 1.1 ms without any. Measure it on Quest
-before building. If Playground 2 cannot hold 72 FPS there while capturing one face a frame, capture the probes at bake
+([performance log](../baked-gi/performance.md)): half of it shadow maps, and 1.1 ms without any. Mobile quality has real-time reflection probes off,
+which a capture needs on. Measure it on Quest before building (`scripts/quest-playground-bench.ps1 -Bench playgroundProbeBench`). If Playground 2 cannot hold 72 FPS there while capturing one face a frame, capture the probes at bake
 time instead: one picture per room with its lamps on, dimmed by Reflections Follow Light, and a picture per lamp later
 only if a switched-off lamp shows in a reflection.
 
