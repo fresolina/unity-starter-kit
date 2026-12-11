@@ -1254,8 +1254,10 @@ MonoBehaviour:
   _bakedLights:
   - {fileID: 447671831}
   - {fileID: 415254334}
-  - {fileID: 523615706}
   - {fileID: 3517940663267139757}
+  - {fileID: 523615706}
+  - {fileID: 1792753613}
+  - {fileID: 1486389590}
   _bakeRaysPerTexel: 16384
   _emissionScale: 1
   _ambientOcclusion: 1
@@ -7616,7 +7618,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1842128086, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
       propertyPath: m_Lightmapping
-      value: 4
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 1842128086, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
       propertyPath: m_Shadows.m_Type
@@ -7640,7 +7642,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2139805525, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
       propertyPath: m_Lightmapping
-      value: 4
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2139805525, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
       propertyPath: m_Shadows.m_Type
@@ -7674,6 +7676,11 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 1221918697}
   m_SourcePrefab: {fileID: 100100000, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
+--- !u!108 &1792753613 stripped
+Light:
+  m_CorrespondingSourceObject: {fileID: 2139805525, guid: e6543000b4c84e698bc30756b732fec9, type: 3}
+  m_PrefabInstance: {fileID: 1792753612}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1795174069
 GameObject:
   m_ObjectHideFlags: 0
