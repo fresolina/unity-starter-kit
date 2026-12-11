@@ -185,6 +185,29 @@ half3 BakedGiProbeLight(half3 direction, float3 positionWS, float2 normalizedScr
 #endif
 }
 
+// The bounce of the lights that were not baked (Docs/baked-gi/design.md, Bounce of a carried light): a colour per room,
+// and per block of the light texture the room of its pixels, or -1 - n for the block whose pixels' rooms are at n.
+uint _BakedGiFillOn;
+float4 _BakedGiFillAtlas; // the light texture's size
+TEXTURE2D_FLOAT(_BakedGiRoomFill);
+TEXTURE2D_FLOAT(_BakedGiBlockRooms);
+TEXTURE2D_FLOAT(_BakedGiMixedRooms);
+
+half3 BakedGiRoomFill(uint room) {
+    return (half3)LOAD_TEXTURE2D_LOD(_BakedGiRoomFill, uint2(0u, room), 0).rgb;
+}
+
+uint BakedGiRoomOfPixel(float2 lightUV) {
+    uint2 pixel = (uint2)(lightUV * _BakedGiFillAtlas.xy);
+    float entry = LOAD_TEXTURE2D_LOD(_BakedGiBlockRooms, pixel / 8u, 0).r;
+    if (entry >= 0.0) {
+        return (uint)entry;
+    }
+    uint mixed = (uint)(-entry) - 1u;
+    uint2 texel = uint2((mixed % 16u) * 64u + (pixel.y % 8u) * 8u + pixel.x % 8u, mixed / 16u);
+    return (uint)LOAD_TEXTURE2D_LOD(_BakedGiMixedRooms, texel, 0).r;
+}
+
 // A room's probe at a direction.
 half3 BakedGiRoomLight(uint room, half3 direction) {
     float4 basis = float4(direction, 1.0);
@@ -216,7 +239,11 @@ half3 BakedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half3
         if (_BakedGiMaskOn != 0u) {
             BakedGiReadMask(lightUV);
         }
-        light = max(SAMPLE_TEXTURE2D_LOD(_BakedGiLight, sampler_LinearClamp, lightUV, 0).rgb, 0.0) * occlusion;
+        light = max(SAMPLE_TEXTURE2D_LOD(_BakedGiLight, sampler_LinearClamp, lightUV, 0).rgb, 0.0);
+        if (_BakedGiFillOn != 0u) {
+            light += BakedGiRoomFill(BakedGiRoomOfPixel(lightUV));
+        }
+        light *= occlusion;
         compared = light;
     } else {
         if (_BakedGiMaskOn != 0u) {
@@ -226,6 +253,11 @@ half3 BakedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half3
         light = BakedGiRoomLight(room, normalWS);
         direction = reflect(-viewDirectionWS, normalWS);
         compared = BakedGiRoomLight(room, direction);
+        if (_BakedGiFillOn != 0u) {
+            half3 fill = BakedGiRoomFill(room);
+            light += fill;
+            compared += fill;
+        }
     }
 
     // Capped where the probes are nearly black from that direction, so the ratio cannot run away. A uniform branch: the

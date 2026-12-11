@@ -153,6 +153,47 @@ namespace Acurati.BakedGi.Tests.Editor {
             Assert.That(BakedGiBuilder.StaleReasons(before, BakedGiBuilder.Inputs(volume)), Is.Not.Empty, "stating rooms asks for a build");
         }
 
+        // A light that was not baked bounces in its own room only, and about as much as the bake finds that the same lamp
+        // does.
+        [Test]
+        public void ABounceLightFillsItsOwnRoomAsMuchAsTheBakeFinds() {
+            Corridor(2, 0);
+            Light lamp = Lamp(0);
+            BakedGiVolume volume = Volume(2, new BakedGiSwitch[0]);
+            BakedGiBuilder.Result built = BakedGiBuilder.Compute(volume);
+            BakedGiBake bake = BakedGiBake.FromBytes(BakedGiBaker.BakeNow(volume, built.Data).ToBytes());
+            volume.gameObject.SetActive(true);
+            volume.ShowUnsaved(bake, built.Receivers, new[] { lamp });
+            int room = bake.RoomAt(lamp.transform.position);
+            Assert.That(bake.RoomArea[room], Is.GreaterThan(Room * Room * 2f));
+            Assert.That(bake.RoomArea[bake.RoomCount - 1], Is.Zero);
+
+            // The mean of what the bake holds from the lamp for the room's surfaces, as the lamp now shines.
+            BakedGiBake.Part part = bake.Parts.First(p => p.Room == room && bake.Layers[p.Layer].Source == BakedGiBake.Source.Light);
+            float sum = 0f;
+            int count = 0;
+            foreach (uint word in part.Pixels[0]) {
+                if (word != 0u) {
+                    sum += BakedGiPacking.Unpack(word).x;
+                    count++;
+                }
+            }
+            float baked = sum / count * BakedGiPlacement.Multiplier(lamp).x;
+            float filled = BakedGiFill.Bounce(lamp, bake.RoomArea[room], bake.RoomAlbedo[room]).x;
+            Debug.Log($"Bounce {filled:G3} against the bake's {baked:G3}: area {bake.RoomArea[room]:G3} m2, albedo {bake.RoomAlbedo[room].x:G3}.");
+            Assert.That(filled, Is.InRange(baked / 1.5f, baked * 1.5f));
+
+            // Every pixel of the light texture that holds the room's light is known as the room's.
+            for (int b = 0; b < part.Blocks.Length; b++) {
+                for (int i = 0; i < BakedGiBake.BlockPixels; i++) {
+                    if (part.Pixels[0][b * BakedGiBake.BlockPixels + i] != 0u) {
+                        int entry = bake.BlockRooms[part.Blocks[b]];
+                        Assert.That(entry >= 0 ? entry : bake.MixedRooms[(-1 - entry) * BakedGiBake.BlockPixels + i], Is.EqualTo(room));
+                    }
+                }
+            }
+        }
+
         // The baked room grid is coarse and knows no room close to a wall: an object there must not turn into an outdoor one,
         // which would give it the sky's light indoors.
         [Test]
