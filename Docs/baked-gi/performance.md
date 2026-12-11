@@ -397,3 +397,19 @@ of 60 frames.
 | As it was, again | 6.03 | -0.06 (-0.10 to +0.06) |
 
 - The fill is hardly visible there: a large room (192 m2) of dark surfaces (albedo about 0.2) and a light of intensity 0.15.
+
+## 2026-12-11, a reflection probe face
+
+What capturing probes while playing would cost; the capture itself is not built. Playground 2 at 13:00, a camera of type
+Reflection (90 degrees, 256 pixels) rendering the six faces from each of its three probes' places, in the Editor on the
+development laptop, Desktop quality. The setups taken in turn, the middle of twelve rounds of 54 faces; two runs.
+
+| A face | All (ms) | Of which until Render returns (ms) |
+| --- | --- | --- |
+| The sun's and the one shadowed lamp's shadows | 2.21 and 2.03 | 1.14 and 1.11 |
+| The sun's shadows only | 1.72 and 1.62 | 1.07 and 1.01 |
+| No shadows | 1.11 and 1.08 | 0.75 and 0.73 |
+| Nothing to draw (the camera alone) | 0.36 and 0.34 | 0.34 and 0.32 |
+
+- A probe is six faces, so about 12 ms of work, spread over six frames.
+- Not measured: the mip filtering after the faces, `ReflectionProbe.RenderProbe` itself, a player build and a Quest.

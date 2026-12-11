@@ -10,7 +10,7 @@ namespace Acurati.Demo.Editor {
     /// <summary>Makes the geometry, the stated room and the door switches of every <see cref="RoomShell"/>.</summary>
     [CustomEditor(typeof(RoomShell))]
     public sealed class RoomShellEditor : UnityEditor.Editor {
-        const string ModelName = "Model", DoorPrefix = "Door ", LeafName = "Door";
+        const string ModelName = "Model", DoorPrefix = "Door ", LeafName = "Door", PortalName = "Occlusion Portal";
         const string BackName = "Far Face", NearName = "Near Light", FarName = "Far Light";
         const string DoorPrefab = "Assets/_Samples/starter-kit/Usage samples/Prefabs/Door.prefab";
         // The door model must take its light from the volume, as the walls do.
@@ -164,7 +164,8 @@ namespace Acurati.Demo.Editor {
             if (material != null) {
                 box.GetComponent<MeshRenderer>().sharedMaterial = material;
             }
-            GameObjectUtility.SetStaticEditorFlags(box, StaticEditorFlags.ContributeGI);
+            // Occluder and occludee, so that Unity's occlusion culling hides what lies behind a room's walls.
+            GameObjectUtility.SetStaticEditorFlags(box, StaticEditorFlags.ContributeGI | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
         }
 
         // A switch and a door per door opening, kept by name over rebuilds so that what refers to them still does.
@@ -201,6 +202,7 @@ namespace Acurati.Demo.Editor {
                 serialized.FindProperty("_size").vector2Value = new Vector2(opening.Width, opening.Height);
                 serialized.FindProperty("_thickness").floatValue = room.Wall;
                 serialized.ApplyModifiedProperties();
+                Portal(room, door, opening, outward);
                 Leaf(room, door, opening, outward);
             }
             for (int i = root.childCount - 1; i >= 0; i--) {
@@ -209,6 +211,21 @@ namespace Acurati.Demo.Editor {
                     Undo.DestroyObjectImmediate(child.gameObject);
                 }
             }
+        }
+
+        // The opening as an occlusion portal, shut with the door, for Unity's occlusion culling: a unit box in the wall's slab.
+        static void Portal(RoomShell room, Transform doorway, RoomShell.Opening opening, Vector3 outward) {
+            Transform child = doorway.Find(PortalName);
+            if (child == null) {
+                var go = new GameObject(PortalName);
+                Undo.RegisterCreatedObjectUndo(go, "Rebuild Rooms");
+                go.transform.SetParent(doorway, false);
+                Undo.AddComponent<OcclusionPortal>(go);
+                child = go.transform;
+            }
+            child.localPosition = Vector3.up * (opening.Height * 0.5f);
+            child.localRotation = Quaternion.LookRotation(outward);
+            child.localScale = new Vector3(opening.Width, opening.Height, room.Wall);
         }
 
         // The usage samples' door, hinged at one side of the opening, flush with the room's wall and swinging into the room.
@@ -265,6 +282,7 @@ namespace Acurati.Demo.Editor {
             }
             Undo.RecordObject(light, "Rebuild Rooms");
             light.Door = leaf.GetComponent<Door>();
+            light.Portal = doorway.Find(PortalName)?.GetComponent<OcclusionPortal>();
         }
 
         // A point a metre up on one side of the doorway, which stays put while the door swings.

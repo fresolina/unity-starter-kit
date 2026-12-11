@@ -8,10 +8,11 @@
 #   scripts\quest-playground-bench.ps1
 #   scripts\quest-playground-bench.ps1 -Runs 1 -Bench playgroundShadowBench
 #   scripts\quest-playground-bench.ps1 -Bench playgroundCandleBench    # Playground 2 only: its candle's light, shadows and bounce
+#   scripts\quest-playground-bench.ps1 -Bench playgroundProbeBench     # Playground 2 only: capturing its reflection probes
 
 param(
     [int]$Runs = 2,
-    [ValidateSet('playgroundBench', 'playgroundScaleBench', 'playgroundShadowBench', 'playgroundCandleBench')]
+    [ValidateSet('playgroundBench', 'playgroundScaleBench', 'playgroundShadowBench', 'playgroundCandleBench', 'playgroundProbeBench')]
     [string]$Bench = 'playgroundBench',
     # As in the demo catalogue, with underscores for spaces.
     [string[]]$Scenes = @('Playground', 'Playground_2_(baked_GI)'),
@@ -19,7 +20,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-if ($Bench -eq 'playgroundCandleBench' -and -not $PSBoundParameters.ContainsKey('Scenes')) { $Scenes = @('Playground_2_(baked_GI)') }
+if ($Bench -in 'playgroundCandleBench', 'playgroundProbeBench' -and -not $PSBoundParameters.ContainsKey('Scenes')) { $Scenes = @('Playground_2_(baked_GI)') }
 $package = 'com.acurati.demo'
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..\project-demo')).Path
 $results = Join-Path $project "Builds\Quest\$Bench"
@@ -65,6 +66,8 @@ $invariant = [Globalization.CultureInfo]::InvariantCulture
 $times = [ordered]@{}
 $rates = @{}
 $levels = @{}
+$stale = @{}
+$captures = @{}
 $errors = 0
 for ($run = 1; $run -le $Runs; $run++) {
     foreach ($scene in $Scenes) {
@@ -113,8 +116,11 @@ for ($run = 1; $run -le $Runs; $run++) {
                 if (-not $times.Contains($key)) {
                     $times[$key] = New-Object System.Collections.Generic.List[double]
                     $rates[$key] = New-Object System.Collections.Generic.List[double]
+                    $stale[$key] = New-Object System.Collections.Generic.List[double]
+                    $captures[$key] = 0
                 }
             } elseif ($line -match '\[PlaygroundBench\] (end \d|setup)') {
+                if ($key -and $line -match 'captures=(\d+)') { $captures[$key] += [int]$Matches[1] }
                 if ($line -match 'setup') { Write-Host "  $($line.Substring($line.IndexOf('[PlaygroundBench]')))" }
                 $key = $null
             } elseif ($key -and $line -match 'VrApi.*FPS=(\d+)/\d+.*App=([\d.]+)ms') {
@@ -122,6 +128,7 @@ for ($run = 1; $run -le $Runs; $run++) {
                 $gpu = [double]::Parse($Matches[2], $invariant)
                 if ($skip -gt 0) { $skip--; continue }
                 $rates[$key].Add($rate)
+                if ($line -match 'Stale=(\d+)') { $stale[$key].Add([double]$Matches[1]) }
                 $times[$key].Add($gpu)
                 if ($line -match 'CPU\d?/GPU=\d+/(\d+),\d+/(\d+)MHz') { $levels["$($Matches[1]) at $($Matches[2]) MHz"] = $true }
             }
@@ -131,8 +138,10 @@ for ($run = 1; $run -le $Runs; $run++) {
 
 $summary = foreach ($key in $times.Keys) {
     $scene, $view, $case = $key.Split('|')
-    [string]::Format($invariant, '{0,-26} {1,-6} {2,-28} GPU {3,6:F2} ms, {4,3:F0} FPS ({5} samples)', $scene, $view, $case,
-        (Get-Median $times[$key]), (Get-Median $rates[$key]), $times[$key].Count)
+    $line = [string]::Format($invariant, '{0,-26} {1,-6} {2,-28} GPU {3,6:F2} ms, {4,3:F0} FPS, {5:F1} stale a second ({6} samples)', $scene, $view, $case,
+        (Get-Median $times[$key]), (Get-Median $rates[$key]), ($stale[$key] | Measure-Object -Average).Average, $times[$key].Count)
+    if ($captures[$key] -gt 0) { $line += ", $($captures[$key]) probe captures" }
+    $line
 }
 $summary = @($summary) + "GPU levels and clocks seen: $(($levels.Keys | Sort-Object) -join ', ')" + "Unity errors in the logs: $errors"
 $summary | Out-File -FilePath (Join-Path $results 'summary.txt') -Encoding utf8
