@@ -40,6 +40,8 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
    **Light Layers** in the URP asset and set the volume's **Moving Shadow Layer** to an unused rendering layer: in play mode
    the volume puts what is not in its bake on that layer. Give shadows to as few lamps as you can: each costs frame time,
    and soft ones the most.
+   A light the player carries, such as a flashlight or a candle, stays Realtime. Turn its shadows on, or it shines
+   through walls and shut doors. It gives no bounced light.
 6. **Sun and moon.** They have no masks: turn their shadows on. As Mixed lights they also give baked bounce light, which
    holds for the direction they were baked in. Make day and night two directional lights of their own and switch them as
    you like: a Mixed light is baked whether it is on or off, in the direction it has when you press Bake. To leave one out,
