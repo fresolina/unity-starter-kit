@@ -29,7 +29,9 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
 3. **Doors.** For a door that changes the light, add a **Baked GI Switch** where it stands (its opening, and a point inside
    the room behind it), press **Find Switches** on the volume, then Build Geometry and Bake again. Drive `Open` from 0
    (closed) to 1 (open) from your door's script: the light blends between the two baked states.
-4. **Lights.** A baked light's enabled state, colour and intensity are read every frame: change them freely. Keep it in
+4. **Lights.** A baked light is on at the colour and intensity it had when you baked, or off: only its enabled state is read
+   every frame, and changing its colour or intensity changes the direct light (URP's) and not the bounced light until you bake
+   again. A sun may move freely. Keep it in
    Mode Mixed: the bounced light is baked, the direct light is URP's.
    Moving and small objects are lit by the room they are in. A renderer's **Anchor Override** gives another point to take
    that from, as a door's face does that looks into the room before it.

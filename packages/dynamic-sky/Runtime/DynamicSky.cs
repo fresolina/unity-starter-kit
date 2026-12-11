@@ -56,6 +56,8 @@ namespace Acurati.DynamicSky {
         const float Earthshine = 0.0001f;
         // The sines of the sun's elevation between which it is a twilight.
         const float TwilightFrom = 0.05f, TwilightTo = -0.3f;
+        // The sine of the sun's height above which the sky changes so little that its height is not followed (30 degrees).
+        const float HighSun = 0.5f;
 
         [Header("Seed")]
         [SerializeField, Tooltip("Every random thing in the sky: the clouds' shapes, the stars, the made-up weather. The same seed and the same time give the same sky.")]
@@ -139,6 +141,7 @@ namespace Acurati.DynamicSky {
         bool _cloudShadows = true;
         [SerializeField, Tooltip("Set the ambient light from the sky.")]
         bool _driveAmbient = true;
+
         [SerializeField, Tooltip("Set the environment reflections from the sky: a small cubemap, drawn and blurred a step a frame while the sky " +
             "changes. A scene with a custom reflection cubemap of its own keeps it. Off, reflections stay as the scene has them.")]
         bool _driveReflections = true;
@@ -302,6 +305,7 @@ namespace Acurati.DynamicSky {
             _skyMaterial = new Material(LoadShader("DynamicSkybox")) { name = "Dynamic Skybox", hideFlags = HideFlags.HideAndDontSave };
             _cheapMaterial = new Material(LoadShader("DynamicSkyboxCheap")) { name = "Dynamic Skybox Cheap", hideFlags = HideFlags.HideAndDontSave };
             _probeMaterial = new Material(LoadShader("DynamicSkyProbe")) { hideFlags = HideFlags.HideAndDontSave };
+            _probeMaterial.EnableKeyword("DSKY_NO_CLOUDS");
             _starMaterial = new Material(LoadShader("DynamicSkyStars")) { name = "Dynamic Sky Stars", hideFlags = HideFlags.HideAndDontSave };
             _stars = new SkyStarField(_starMaterial);
             _discMaterial = new Material(LoadShader("DynamicSkyDiscs")) { name = "Dynamic Sky Discs", hideFlags = HideFlags.HideAndDontSave };
@@ -797,16 +801,18 @@ namespace Acurati.DynamicSky {
                 _ambientUpdateDeferred = true;
                 return;
             }
-            var sig = new Vector4(sunSin, Mathf.Max(moonSin, 0f) * _bodies.MoonIllumination, _currentWeather.CloudCoverage * _currentWeather.CloudDensity + _currentWeather.Cirrus * 0.2f, _currentWeather.Haze);
-            var sig2 = new Vector4(_sunCloud, _moonCloud, (float)_cloudLayers + 10f * (float)_quality, 0f);
+            // The ambient light is the clear sky's: skylight changes little with cloud cover, so nothing the clouds do redraws it.
+            var sig = new Vector4(sunSin, Mathf.Max(moonSin, 0f) * _bodies.MoonIllumination, 0f, _currentWeather.Haze);
+            var sig2 = new Vector4(0f, 0f, (float)_cloudLayers + 10f * (float)_quality, 0f);
             float now = Time.realtimeSinceStartup;
             bool first = float.IsNaN(_probeSignature.x);
-            float sunMoved = sunSin < TwilightFrom && sunSin > TwilightTo ? 0.002f : 0.01f;
-            bool changed = first || Mathf.Abs(sig.x - _probeSignature.x) > sunMoved || Mathf.Abs(sig.y - _probeSignature.y) > 0.02f
-                || Mathf.Abs(sig.z - _probeSignature.z) > 0.03f || Mathf.Abs(sig.w - _probeSignature.w) > 0.1f
-                || Mathf.Abs(sig2.x - _probeSignature2.x) > 0.05f || sig2.z != _probeSignature2.z;
-            bool stale = now - _lastProbeTime > 5f && _clouds.Coverage > 0.01f;
-            if (!(changed || stale)) {
+            // The sky changes fastest near the horizon, where the air reddens the sun and the sky around it, and little with a high
+            // sun: above 30 degrees its height does not redraw the probe.
+            float sunMoved = sunSin < TwilightFrom && sunSin > TwilightTo ? 0.05f : 0.1f;
+            bool sunChanged = Mathf.Abs(sig.x - _probeSignature.x) > sunMoved && (sunSin <= HighSun || _probeSignature.x <= HighSun);
+            bool changed = first || sunChanged || Mathf.Abs(sig.y - _probeSignature.y) > 0.02f
+                || Mathf.Abs(sig.w - _probeSignature.w) > 0.1f || sig2.z != _probeSignature2.z;
+            if (!changed) {
                 return;
             }
             if (now - _lastProbeTime < _ambientInterval && !first) {

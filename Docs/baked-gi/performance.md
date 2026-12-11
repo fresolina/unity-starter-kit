@@ -413,3 +413,179 @@ development laptop, Desktop quality. The setups taken in turn, the middle of twe
 
 - A probe is six faces, so about 12 ms of work, spread over six frames.
 - Not measured: the mip filtering after the faces, `ReflectionProbe.RenderProbe` itself, a player build and a Quest.
+
+## 2026-12-11, 15:27 to 16:15, Quest 3: before and after shadow masks, per-room storage and the candle
+
+`73acbc4` (before) against `bd9286f` (after). Development builds, Vulkan, "Mobile" quality, 1680 x 1760 per eye, 72 Hz,
+the headset's own GPU time. Playground 2 with `scripts/quest-playground-bench.ps1`, the two builds installed in turn,
+two runs of each.
+
+| Playground 2, view and case                       | Before           | After                     |
+| ------------------------------------------------- | ---------------- | ------------------------- |
+| Cached surface textures (the default), spawn view | 9.26 and 9.25 ms | 10.41 and 10.48 ms        |
+| Cached surface textures, sky view                 | 8.90 and 8.98 ms | 10.07 and 10.18 ms        |
+| Per pixel surfaces, spawn view                    | 11.22 and 11.17 ms | 13.69 and 13.23 ms, 66 FPS |
+| Per pixel surfaces, sky view                      | 11.03 and 11.01 ms | 12.54 and 12.64 ms        |
+
+All other cases held 72 FPS.
+
+The smoke tour (`scripts/quest-smoke.ps1`, each scene's own start view), one run before and two after:
+
+| Scene                    | Before  | After                |
+| ------------------------ | ------- | -------------------- |
+| Playground 2             | 8.6 ms  | 10.4 and 10.4 ms     |
+| Playground               | 9.2 ms  | 9.5 and 9.4 ms       |
+| Dynamic textures gallery | 8.0 ms  | 8.6 and 8.6 ms       |
+| Starter kit              | 5.7 ms  | 6.2 and 6.1 ms       |
+| Sky                      | 4.7 ms  | 4.8 and 4.8 ms       |
+| Rooms                    | 10.4 ms | 12.7 and 12.5 ms     |
+| Rooms, baked GI          | 9.3 ms  | 13.0 and 13.0 ms     |
+| Cabin, traced            | 11.8 ms | 16.9 and 16.4 ms     |
+| Cabin, radiosity         | 8.8 ms  | 10.5 and 10.3 ms     |
+
+After, Cabin, traced misses 72 Hz (18.2 to 19.0 ms a frame) and Rooms, baked GI does at times (14.2 to 14.3 ms).
+
+Playground 2's candle after, from beside it:
+
+| Candle                  | GPU      |
+| ----------------------- | -------- |
+| Off                     | 10.38 ms |
+| Light only              | 10.52 ms |
+| Hard shadows            | 10.71 ms |
+| Bounce                  | 11.03 ms |
+| Hard shadows and bounce | 11.20 ms |
+| Soft shadows and bounce | 11.20 ms |
+
+- Scenes without Baked GI slowed too. "Mobile" quality changed in two ways between the builds: point and spot lights
+  may cast shadows, and Light Layers are on. The next entry tests both.
+- Both builds log "Adding the final blit pass when Tile-Only Mode is on" for about 4 s after every start.
+
+## 2026-12-11, Quest 3: what the two "Mobile" quality changes cost
+
+`bd9286f` built with each change switched off, against it as committed and `73acbc4`. Each scene's own start view, as in
+the smoke tour, the five builds installed in turn over three rounds. The middle of the three.
+
+| Build                                       | Playground 2 | Rooms, baked GI  |
+| ------------------------------------------- | ------------ | ---------------- |
+| `73acbc4`                                   | 8.69 ms      | 9.36 ms          |
+| `bd9286f` as committed                      | 10.44 ms     | 13.00 ms, 71 FPS |
+| Without point and spot light shadows        | 10.75 ms     | 10.45 ms         |
+| Without Light Layers                        | 10.36 ms     | 12.76 ms         |
+| Without either                              | 10.62 ms     | 10.61 ms         |
+
+- Rooms: point and spot light shadows cost about 2.5 ms of the 3.6 ms added. Light Layers cost little or nothing.
+- Playground 2: neither setting explains the 1.75 ms added. What does is not isolated.
+- With the shadows, the Rooms view gains a cast shadow under the sphere, and also jagged patches on the
+  sphere's underside and dark lines along wall corners that are absent without them.
+
+## 2026-12-11, Quest 3: profiling Playground 2's added time
+
+`scripts/quest-gpu-profile.ps1` (the headset's `ovrgpuprofiler`) on `73acbc4` and `bd9286f`, the start view.
+
+| Per frame, under the profiler | `73acbc4`, at 492 MHz | `bd9286f`, at 545 MHz |
+| ----------------------------- | --------------------- | --------------------- |
+| Eye texture pass              | 10.09 ms              | 10.43 ms              |
+| Compute                       | none in 5 frames      | 1.23 ms, every frame  |
+| Textures per fragment         | 3.6                   | 4.7                   |
+
+- The compute is Baked GI composing its light. By the counters added for this (`BakedGiVolume.Counts`, logged with
+  `-bakedGiProfile`), it ran in 72 of 73 frames, over about 9,300 of 30,976 blocks, because the sun's light had changed.
+  The sun is in the new bake and was not in the old one. Probably the drifting clouds change its intensity each frame.
+- Both builds also compose when the sky's ambient light is updated.
+
+Start view without the profiler, three rounds, the builds and switches in turn. The switches were temporary: composing
+held after 12 s, and the shadow masks off.
+
+| Case                              | GPU time | GPU clock       |
+| --------------------------------- | -------- | --------------- |
+| `73acbc4`                         | 8.70 ms  | 492 MHz         |
+| `bd9286f`                         | 10.47 ms | 545 MHz         |
+| Composing held                    | 10.55 ms | 492 MHz, mostly |
+| Composing held, no shadow masks   | 10.15 ms | 492 MHz         |
+
+- Composing every frame is load enough to raise the clock a step. Times at different clocks do not compare, so the
+  table below pins it.
+- The entry on the two "Mobile" quality changes did not record clocks, so its Playground 2 column may hide differences.
+
+The same view with the GPU clock pinned at 545 MHz (`debug.oculus.gpuLevel 4`), three rounds, each switch added to the
+ones before. The middle of the three.
+
+| Case                                  | GPU time | Saved by the switch |
+| ------------------------------------- | -------- | ------------------- |
+| `73acbc4`                             | 7.77 ms  |                     |
+| `bd9286f`                             | 10.39 ms |                     |
+| Composing held                        | 9.46 ms  | 0.93 ms             |
+| and no room fill (the candle's bounce) | 9.11 ms  | 0.35 ms             |
+| and no shadow masks                   | 8.80 ms  | 0.31 ms             |
+| and no point and spot light shadows   | 8.60 ms  | 0.20 ms             |
+
+- Of the 2.6 ms added, 0.8 ms is left with all four off. Scene content and shader code that no switch turns off are
+  candidates; neither was tested.
+
+## 2026-12-11, Quest 3: composing only a change of more than 1 %
+
+Playground 2's start view, `bd9286f` with and without the change, against `73acbc4`; the builds in turn. Three rounds with
+the clock pinned at 545 MHz, two with it free.
+
+| Build       | Pinned   | Free, GPU time and clock | Composes a second |
+| ----------- | -------- | ------------------------ | ----------------- |
+| `73acbc4`   | 7.84 ms  | 8.72 ms at 492 MHz       | not counted       |
+| `bd9286f`   | 10.46 ms | 10.48 ms at 545 MHz      | about 70          |
+| With 1 %    | 9.57 ms  | 10.54 ms at 492 MHz      | 0 to 6, the sky   |
+
+- Saves 0.9 ms. With a free clock the headset takes it as a lower clock, so the GPU time reads the same.
+- The sun no longer composed the light in any second logged.
+
+## 2026-12-11, Quest 3: a sun composes only after a 10 % change
+
+Playground 2's start view for 40 s with the 10 % threshold for a sun, with Dynamic Sky's Cloud Shadows on and off.
+
+- The sun's multiplier fell about 0.015 % a second as the clock ran, and no second logged a compose by the sun, with or
+  without cloud shadows. No cloud crossed the sun in the view, so a cloud's own effect is not measured.
+- The composes that remain, 0 to 4 a second, are the sky's ambient probe.
+
+## 2026-12-11, Quest 3: baked lights on or off, at the baked strength
+
+Playground 2's start view, the four builds in turn: `73acbc4`, `bd9286f`, `bd9286f` with the 1 % change, and with lights on
+or off only. Three rounds with the clock pinned at 545 MHz, two with it free.
+
+| Build            | Pinned   | Free, GPU time and clock |
+| ---------------- | -------- | ------------------------ |
+| `73acbc4`        | 7.77 ms  | 8.63 ms at 492 MHz       |
+| `bd9286f`        | 10.36 ms | 10.35 ms at 545 MHz      |
+| With 1 %         | 9.46 ms  | 10.44 ms at 492 MHz      |
+| Lights on or off | 9.47 ms  | 10.47 ms at 492 MHz      |
+
+- No difference from the 1 % change in this view: the sun composed nothing there with either. The gain is that a cloud
+  across the sun, or a sunset, no longer composes the rooms; it was not measured.
+- The composes that remain, 0 to 5 a second, are the sky's ambient probe.
+
+## 2026-12-11, Quest 3: Dynamic Sky's ambient light without clouds
+
+Playground 2's start view, three rounds with the clock pinned at 545 MHz, in turn: `73acbc4`, lights on or off only
+(above), and the same with a Dynamic Sky whose ambient probe holds no clouds (redrawn by the sun's height, the moon and the
+haze only; a step of 0.01 of the sine in the normal range and 0.002 in a twilight).
+
+| Build                 | GPU time | Composes a second |
+| --------------------- | -------- | ----------------- |
+| `73acbc4`             | 7.79 ms  | not counted       |
+| Lights on or off      | 9.48 ms  | 0 to 5, the sky   |
+| Probe without clouds  | 9.49 ms  | 0 in all six logged seconds |
+
+- The remaining composes were gone. The GPU time did not move: the composes were short bursts, and what was left of the cost
+  is the candle's bounce, the shadow masks and the point and spot lights' shadows.
+- A step of 0.1 in the normal range, 0.05 in a twilight and no redraw with the sun above 30 degrees came after, and was not measured.
+
+## 2026-12-11, Quest 3: the probe's steps of 0.1 and 0.05
+
+The same view and rounds as above, with the probe redrawn at 0.1 of the sun's height's sine in the normal range, 0.05 in a
+twilight, and not at all with the sun above 30 degrees.
+
+| Build                      | GPU time | Composes a second     |
+| -------------------------- | -------- | --------------------- |
+| `73acbc4`                  | 7.76 ms  | not counted           |
+| Lights on or off           | 9.48 ms  | 0 to 5, the sky       |
+| Probe without clouds       | 9.48 ms  | 0 in six seconds      |
+| Probe with the new steps   | 9.49 ms  | 0 in six seconds      |
+
+- The same as the probe without clouds, as the view stands still in a morning's light.

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Unity.Profiling;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -131,10 +132,17 @@ namespace Acurati.BakedGi {
         Vector4[] _roomSH = Array.Empty<Vector4>();
         bool[] _blockDirty = Array.Empty<bool>();
         int[] _dirty = Array.Empty<int>();
+        // The sky is composed again when it has changed by more than this share of itself: less is not seen, and an ambient
+        // probe that drifts would otherwise compose its rooms every frame. A baked light is not read for its colour or
+        // intensity at all: it is on at the strength it was baked with, or off.
+        const float ComposeThreshold = 0.01f;
         // What the last compose was made from: per layer its multiplier, per switch how open it was.
         Vector3[] _multipliers = Array.Empty<Vector3>();
         float[] _open = Array.Empty<float>();
         bool _composed;
+        ComposeCounts _counts;
+        int[] _lightChanges = Array.Empty<int>();
+        static readonly ProfilerMarker s_composeMarker = new ProfilerMarker("Baked GI Compose");
         readonly Vector3[] _sky = new Vector3[4];
         readonly List<MeshRenderer> _readers = new List<MeshRenderer>();
         readonly Dictionary<MeshRenderer, int> _readerRooms = new Dictionary<MeshRenderer, int>();
@@ -175,6 +183,22 @@ namespace Acurati.BakedGi {
         public int StoredBlockCount { get; private set; }
         /// <summary>The rooms the bake found, the exterior last.</summary>
         public int RoomCount => _data?.RoomCount ?? 0;
+
+        /// <summary>
+        /// How often something changed that composes the light again, counted since the component was made, for profiling. A still
+        /// scene composes once: a count that grows every frame is a source that never settles.
+        /// </summary>
+        public struct ComposeCounts {
+            /// <summary>Composes that wrote blocks of the light texture, and the blocks they wrote.</summary>
+            public int Composes;
+            public long Blocks;
+            /// <summary>Composes for which the sky, the glowing surfaces or a switch had changed.</summary>
+            public int Sky, Emission, Switches;
+        }
+
+        public ComposeCounts Counts => _counts;
+        /// <summary>Per light of <see cref="BakedLights"/>, the composes for which its colour or intensity had changed.</summary>
+        public IReadOnlyList<int> LightChanges => _lightChanges;
 
         public float OcclusionStrength {
             get => _occlusionStrength;
@@ -416,6 +440,7 @@ namespace Acurati.BakedGi {
             _blockDirty = new bool[blockCount];
             _dirty = new int[blockCount];
             _multipliers = new Vector3[_data.Layers.Length];
+            _lightChanges = new int[_bakedLights.Length];
             _open = new float[_data.SwitchNames.Length];
             _roomSH = new Vector4[Mathf.Max(1, _data.RoomCount) * 3];
         }
@@ -599,6 +624,7 @@ namespace Acurati.BakedGi {
             if (!ReadSources() && _composed) {
                 return;
             }
+            using var marker = s_composeMarker.Auto();
             bool probes = !_composed;
             int dirty = 0;
             if (!_composed) {
@@ -635,6 +661,8 @@ namespace Acurati.BakedGi {
             _composed = true;
             _masks.Compose(_open);
             if (dirty > 0) {
+                _counts.Composes++;
+                _counts.Blocks += dirty;
                 _weightBuffer.SetData(_weights);
                 _dirtyBuffer.SetData(_dirty, 0, 0, dirty);
                 _compute.SetBuffer(_kernel, "_Pixels", _pixels);
@@ -654,31 +682,50 @@ namespace Acurati.BakedGi {
             }
         }
 
-        // Reads what the sources and the switches are now; whether any differs from what was last composed.
+        // Reads what the sources and the switches are now; whether any differs enough from what was last composed.
         bool ReadSources() {
-            bool changed = false;
+            bool changed = false, sky = false, emission = false, switched = false;
             SkyMultipliers(new SHCoefficients(RenderSettings.ambientProbe), _sky);
+            // The sky's four patterns are summed and may cancel each other: a change counts against the largest of them.
+            float skyScale = Mathf.Max(Mathf.Max(Largest(_sky[0]), Largest(_sky[1])), Mathf.Max(Largest(_sky[2]), Largest(_sky[3])));
             for (int l = 0; l < _data.Layers.Length; l++) {
                 BakedGiBake.Layer layer = _data.Layers[l];
                 Vector3 m = layer.Source switch {
                     BakedGiBake.Source.Emission => Vector3.one * _emissionScale,
                     BakedGiBake.Source.Sky => layer.Index >= 0 && layer.Index < 4 ? _sky[layer.Index] : Vector3.zero,
-                    _ => layer.Index >= 0 && layer.Index < _bakedLights.Length ? BakedGiPlacement.Multiplier(_bakedLights[layer.Index]) : Vector3.zero,
+                    _ => layer.Index >= 0 && layer.Index < _bakedLights.Length && IsOn(_bakedLights[layer.Index]) ? layer.Strength : Vector3.zero,
                 };
-                if (!m.Equals(_multipliers[l])) {
+                float scale = Mathf.Max(layer.Source == BakedGiBake.Source.Sky ? skyScale : Largest(m), Largest(_multipliers[l]));
+
+                // Measured from what was composed, so that small changes add up; to and from black always counts.
+                if (Largest(m - _multipliers[l]) > ComposeThreshold * scale) {
                     _multipliers[l] = m;
                     changed = true;
+                    sky |= layer.Source == BakedGiBake.Source.Sky;
+                    emission |= layer.Source == BakedGiBake.Source.Emission;
+                    if (layer.Source != BakedGiBake.Source.Sky && layer.Source != BakedGiBake.Source.Emission
+                        && layer.Index >= 0 && layer.Index < _lightChanges.Length) {
+                        _lightChanges[layer.Index]++;
+                    }
                 }
             }
             for (int s = 0; s < _open.Length; s++) {
                 float open = s < _switches.Length && _switches[s] != null ? _switches[s].Open : 1f;
                 if (open != _open[s]) {
                     _open[s] = open;
-                    changed = true;
+                    changed = switched = true;
                 }
             }
+            _counts.Sky += sky ? 1 : 0;
+            _counts.Emission += emission ? 1 : 0;
+            _counts.Switches += switched ? 1 : 0;
             return changed;
         }
+
+        // A baked light gives its baked strength while it is enabled and still takes part in the GI.
+        static bool IsOn(Light light) => light != null && light.isActiveAndEnabled && BakedGiPlacement.InGi(light);
+
+        static float Largest(Vector3 v) => Mathf.Max(Mathf.Abs(v.x), Mathf.Max(Mathf.Abs(v.y), Mathf.Abs(v.z)));
 
         void ComposeProbes() {
             Array.Clear(_roomSH, 0, _roomSH.Length);

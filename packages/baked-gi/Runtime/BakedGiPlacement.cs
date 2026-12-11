@@ -44,8 +44,12 @@ namespace Acurati.BakedGi {
         /// What a light's layer, baked at unit strength, is multiplied by: the light's colour as URP lights a surface with it
         /// (linear, times intensity and colour temperature) times its Indirect Multiplier; zero while it is off.
         /// </summary>
-        public static Vector3 Multiplier(Light light) {
-            if (light == null || !light.isActiveAndEnabled || !InGi(light)) {
+        public static Vector3 Multiplier(Light light) =>
+            light == null || !light.isActiveAndEnabled ? Vector3.zero : Strength(light);
+
+        /// <summary>The same, whether the light is on or off: what the bake stores, and what a baked light gives while it is on.</summary>
+        public static Vector3 Strength(Light light) {
+            if (light == null || !InGi(light)) {
                 return Vector3.zero;
             }
             Color colour = GraphicsSettings.lightsUseLinearIntensity

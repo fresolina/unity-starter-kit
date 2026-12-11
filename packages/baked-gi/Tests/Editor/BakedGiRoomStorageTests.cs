@@ -120,6 +120,35 @@ namespace Acurati.BakedGi.Tests.Editor {
             Assert.That(Read(volume.LightTexture).Sum(Brightness), Is.GreaterThan(off * 1.05f + 1f));
         }
 
+        // A baked light is on at the strength it was baked with, or off: a sun that clouds dim or a lamp that is dimmed or
+        // recoloured does not compose the rooms, and switching it off and on does.
+        [TestCase(LightType.Point)]
+        [TestCase(LightType.Directional)]
+        public void ALightIsComposedOnlyWhenItIsSwitchedOnOrOff(LightType type) {
+            Corridor(1, 0);
+            Light lamp = Lamp(0);
+            lamp.type = type;
+            lamp.transform.rotation = Quaternion.Euler(60f, 30f, 0f);
+            BakedGiVolume volume = Volume(1, new BakedGiSwitch[0]);
+            BakedGiBuilder.Result built = BakedGiBuilder.Compute(volume);
+            BakedGiBake bake = BakedGiBake.FromBytes(BakedGiBaker.BakeNow(volume, built.Data).ToBytes());
+            volume.gameObject.SetActive(true);
+            volume.ShowUnsaved(bake, built.Receivers, BakedGiBaker.StaticLights());
+            volume.Compose();
+            int changes = volume.LightChanges[0];
+            float intensity = lamp.intensity;
+
+            lamp.intensity = intensity * 0.2f;
+            lamp.color = Color.red;
+            volume.Compose();
+            Assert.That(volume.LightChanges[0], Is.EqualTo(changes), "strength is the baked one");
+            lamp.enabled = false;
+            volume.Compose();
+            Assert.That(volume.LightChanges[0], Is.EqualTo(changes + 1), "off");
+            lamp.enabled = true;
+            volume.Compose();
+            Assert.That(volume.LightChanges[0], Is.EqualTo(changes + 2), "on again");
+        }
         // One hall with nothing in the middle, which the finder takes for one room, stated as two.
         [Test]
         public void StatedRoomsStayApartWhereTheFinderSeesOne() {
@@ -375,6 +404,8 @@ namespace Acurati.BakedGi.Tests.Editor {
             lamp.intensity = 4f;
             Light sun = Add("B sun", LightType.Directional);
             sun.intensity = 0f;
+            // Only the direct light is measured: the bake keeps the lamp's bounce at the strength it has now.
+            lamp.bounceIntensity = 1e-6f;
             BakedGiVolume volume = Volume(1, new BakedGiSwitch[0]);
             var serialized = new SerializedObject(volume);
             serialized.FindProperty("_size").vector3Value = new Vector3(12f, 5f, 6f);
@@ -385,7 +416,6 @@ namespace Acurati.BakedGi.Tests.Editor {
             Assert.That(bake.MaskLamps, Has.Length.EqualTo(1), "the lamp has a mask and the sun none");
             volume.gameObject.SetActive(true);
             volume.ShowUnsaved(bake, built.Receivers, BakedGiBaker.StaticLights());
-            lamp.bounceIntensity = 1e-6f;
             SphericalHarmonicsL2 sky = RenderSettings.ambientProbe;
             RenderSettings.ambientProbe = default;
             var pipeline = new SerializedObject(UniversalRenderPipeline.asset);

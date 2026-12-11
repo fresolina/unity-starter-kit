@@ -796,6 +796,23 @@ namespace Acurati.DynamicSky.Tests {
         }
 
         [Test]
+        public void CloudsDoNotReachTheAmbientLight() {
+            SkyWeather cloudy = SkyWeather.Overcast;
+            SkyWeather clear = cloudy;
+            clear.CloudCoverage = 0f;
+            clear.Cirrus = 0f;
+            Color Up(SkyWeather weather) {
+                _sky.Weather = weather;
+                _sky.Evaluate();
+                _sky.UpdateAmbientNow();
+                return _sky.AmbientUp;
+            }
+            Color with = Up(cloudy), without = Up(clear);
+            // Not exact: the ground's light, which the sun's cloud cover dims, is in the lower half of the probe and reaches a little up.
+            Assert.AreEqual(without.g, with.g, without.g * 0.03f);
+        }
+
+        [Test]
         public void AmbientOwnershipRestoresTheProbeFromEachAcquisition() {
             _sky.DriveAmbient = false;
             RenderSettings.ambientMode = AmbientMode.Custom;
