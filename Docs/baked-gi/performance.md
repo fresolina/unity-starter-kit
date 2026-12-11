@@ -383,3 +383,17 @@ and without it a second time as a control. The middle of eighteen rounds of 100 
 - Strength, against the bounce the bake finds for the rooms' own lamp in its room: 0.46 from the fill, 0.40 baked (1.14 x).
 - Bakes are version 6. Added per light texture block one int, and 64 values for a block of several rooms: Rooms sample
   9.8 to 10.7 MB (739 of 9,984 blocks), Playground 2 27.6 to 27.9 MB (573 of 31,104).
+
+## 2026-12-11, Playground 2's candle with hard shadows and bounce
+
+Playground 2 at its saved 13:00, Desktop quality at 1920 x 1080, one camera 1.8 m from the candle, CPU and GPU together.
+The candle as it was (no shadows, no bounce) against hard shadows and Baked GI Bounce Light, the middle of fourteen rounds
+of 60 frames.
+
+| Candle | Frame (ms) | Against the first, round by round (middle half) |
+| --- | --- | --- |
+| As it was | 6.06 | |
+| Shadows and bounce | 7.32 | +1.12 (+1.02 to +1.28) |
+| As it was, again | 6.03 | -0.06 (-0.10 to +0.06) |
+
+- The fill is hardly visible there: a large room (192 m2) of dark surfaces (albedo about 0.2) and a light of intensity 0.15.
