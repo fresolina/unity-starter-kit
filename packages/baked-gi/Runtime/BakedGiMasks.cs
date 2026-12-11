@@ -15,6 +15,8 @@ namespace Acurati.BakedGi {
     sealed class BakedGiMasks : IDisposable {
         const string ComputePath = "BakedGi/BakedGiComposeMask";
         const int Tile = BakedGiBake.MaskTileSide;
+        // Added to the main light's number while it also casts realtime shadows: objects with no texels then leave it to those.
+        const int RealtimeShadows = 1 << 16;
         // As many as URP's MAX_VISIBLE_LIGHTS on any platform.
         const int MaxVisibleLights = 256;
 
@@ -34,6 +36,9 @@ namespace Acurati.BakedGi {
         readonly int _tilesWide;
         readonly Dictionary<Light, int> _ids = new Dictionary<Light, int>();
         readonly float[] _visibleIds = new float[MaxVisibleLights];
+        // Per sun, where it was baked: one that has turned since is left to its realtime shadows.
+        readonly Dictionary<Light, BakedGiPlacement> _suns = new Dictionary<Light, BakedGiPlacement>();
+        int _mainId;
         bool _composed;
 
         public int TileCount => _tiled.Count;
@@ -46,15 +51,20 @@ namespace Acurati.BakedGi {
                 int light = bake.MaskLamps[i];
                 if (light >= 0 && light < lights.Length && lights[light] != null) {
                     _ids[lights[light]] = i + 1;
+                    BakedGiBake.Layer layer = Array.Find(bake.Layers, l => l.Source == BakedGiBake.Source.Light && l.Index == light);
+                    if (layer != null && layer.Placement.Type == LightType.Directional) {
+                        _suns[lights[light]] = layer.Placement;
+                    }
                 }
             }
 
-            // Per block of the light texture: its lamps, its tile (0: none) or its one value per lamp.
-            var index = new uint[bake.BlocksWide * bake.BlocksHigh * 4];
+            // Per block of the light texture, for its lamps and then its suns: which they are, their tile (0: none) or their one
+            // value each.
+            var index = new uint[bake.BlocksWide * bake.BlocksHigh * 8];
             int weights = 0, stored = 0;
             var firstWeight = new List<int>();
             foreach (BakedGiBake.MaskBlock mask in bake.MaskBlocks) {
-                int at = mask.Block * 4;
+                int at = mask.Block * 8 + (mask.Suns ? 4 : 0);
                 index[at] = mask.Lamps[0] | (uint)mask.Lamps[1] << 16;
                 index[at + 1] = mask.Lamps[2] | (uint)mask.Lamps[3] << 16;
                 index[at + 3] = mask.Constant;
@@ -206,19 +216,31 @@ namespace Acurati.BakedGi {
 
         public static void Unbind() => Shader.SetGlobalInteger(Ids.On, 0);
 
-        // URP orders its additional lights per camera: the shader learns which of them is which baked lamp (0: none).
+        // A light's number among the masks, 0 for none: for a sun only while it is where it was baked.
+        int IdOf(Light light) {
+            if (light == null || !_ids.TryGetValue(light, out int id)) {
+                return 0;
+            }
+            return _suns.TryGetValue(light, out BakedGiPlacement baked) && BakedGiPlacement.Moved(baked, BakedGiPlacement.Of(light)) ? 0 : id;
+        }
+
+        // URP orders its additional lights per camera: the shader learns which of them is which baked light, and which the
+        // main light is.
         void FillVisible(UniversalLightData lights) {
             Array.Clear(_visibleIds, 0, _visibleIds.Length);
+            _mainId = 0;
             var visible = lights.visibleLights;
-            for (int i = 0, at = 0; i < visible.Length && at < MaxVisibleLights; i++) {
-                if (i == lights.mainLightIndex) {
-                    continue;
-                }
+            for (int i = 0, at = 0; i < visible.Length; i++) {
                 Light light = visible[i].light;
-                if (light != null && _ids.TryGetValue(light, out int id)) {
-                    _visibleIds[at] = id;
+                if (i == lights.mainLightIndex) {
+                    _mainId = IdOf(light);
+                    if (_mainId != 0 && light.shadows != LightShadows.None
+                        && GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset { supportsMainLightShadows: true }) {
+                        _mainId |= RealtimeShadows;
+                    }
+                } else if (at < MaxVisibleLights) {
+                    _visibleIds[at++] = IdOf(light);
                 }
-                at++;
             }
         }
 
@@ -228,6 +250,7 @@ namespace Acurati.BakedGi {
 
             class Data {
                 public float[] Ids;
+                public float MainId;
             }
 
             public Pass() => renderPassEvent = RenderPassEvent.BeforeRendering;
@@ -239,10 +262,13 @@ namespace Acurati.BakedGi {
                 Masks.FillVisible(frameData.Get<UniversalLightData>());
                 using var builder = renderGraph.AddUnsafePass<Data>("Baked GI lamps", out Data data);
                 data.Ids = Masks._visibleIds;
+                data.MainId = Masks._mainId;
                 builder.AllowGlobalStateModification(true);
                 builder.AllowPassCulling(false);
-                builder.SetRenderFunc(static (Data pass, UnsafeGraphContext context) =>
-                    context.cmd.SetGlobalFloatArray(BakedGiMasks.Ids.Lamps, pass.Ids));
+                builder.SetRenderFunc(static (Data pass, UnsafeGraphContext context) => {
+                    context.cmd.SetGlobalFloatArray(BakedGiMasks.Ids.Lamps, pass.Ids);
+                    context.cmd.SetGlobalFloat(BakedGiMasks.Ids.MainLight, pass.MainId);
+                });
             }
         }
 
@@ -255,6 +281,7 @@ namespace Acurati.BakedGi {
             public static readonly int BlocksWide = Shader.PropertyToID("_BakedGiMaskBlocksWide");
             public static readonly int On = Shader.PropertyToID("_BakedGiMaskOn");
             public static readonly int Lamps = Shader.PropertyToID("_BakedGiLampIds");
+            public static readonly int MainLight = Shader.PropertyToID("_BakedGiMainLampId");
         }
     }
 }

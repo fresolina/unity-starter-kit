@@ -1,5 +1,7 @@
-// How much of a lamp each shadow mask texel sees (Docs/baked-gi/design.md, Shadow masks): rays from the texel to points on a
-// small ball around the lamp, against the static triangles and the shut doors' slabs. A job is a tile's texels and a lamp.
+// How much of a lamp or a sun each shadow mask texel sees (Docs/baked-gi/design.md, Shadow masks): rays from the texel to
+// points on a small ball around the lamp, or over the sun's disc, against the static triangles and the shut doors' slabs.
+// The rays start spread over the texel's own square, so that a value is how much of the texel sees the light and a shadow's
+// edge does not step from texel to texel. A job is a tile's texels and one light.
 
 #pragma kernel Trace
 
@@ -11,12 +13,34 @@
 #define SAMPLES 16u
 #define DONT_CARE 256u
 #define LAMP_RADIUS 0.05
+// The tangent of the angle the sun's disc is seen under from its middle, and how far a ray towards it goes, in metres.
+#define SUN_RADIUS 0.0047
+#define SUN_DISTANCE 1000.0
 
 StructuredBuffer<float4> _Points;  // per texel of the batch: position, 1 in w where a surface covers it
 StructuredBuffer<float4> _Normals; // and the surface's normal
-StructuredBuffer<float4> _Lamps;   // per job three: (position, range), (forward, cos of half the outer angle or -2), unused
+StructuredBuffer<float4> _Lamps;   // per job three: (position, range), (forward, cos of half the outer angle or -2), unused;
+                                  // for a sun the first is (towards it, -1)
 RWStructuredBuffer<uint> _Visibility;
 uint _TexelCount;
+
+// The step on the surface from a texel to the next one of its tile along step_ (1: a column, TILE: a row), or none where
+// neither neighbour continues the surface. at is the texel's place along that axis.
+#define TILE 34u
+float3 Step(uint texel, uint step_, uint at) {
+    float3 here = _Points[texel].xyz;
+    for (int side = 1; side >= -1; side -= 2) {
+        if ((side > 0 && at + 1u >= TILE) || (side < 0 && at == 0u)) {
+            continue;
+        }
+        float4 other = _Points[(uint)((int)texel + side * (int)step_)];
+        float3 step3 = (other.xyz - here) * side;
+        if (other.w != 0.0 && dot(step3, step3) < 0.01) {
+            return step3;
+        }
+    }
+    return 0.0;
+}
 
 [numthreads(64, 1, 1)]
 void Trace(uint3 id : SV_DispatchThreadID) {
@@ -29,25 +53,30 @@ void Trace(uint3 id : SV_DispatchThreadID) {
     float3 normal = _Normals[texel].xyz;
     float4 lamp = _Lamps[job * 3u];
     float4 spot = _Lamps[job * 3u + 1u];
-    float3 toLamp = lamp.xyz - point_.xyz;
+    bool sun = lamp.w < 0.0;
+    float3 toLamp = sun ? lamp.xyz : lamp.xyz - point_.xyz;
     float distance_ = length(toLamp);
-    // Not a surface the lamp can light: its value is never seen, and takes a neighbour's.
-    if (point_.w == 0.0 || distance_ >= lamp.w || distance_ < 1e-3 || dot(normal, toLamp) <= 0.0
-        || dot(spot.xyz, -toLamp / distance_) <= spot.w) {
+    // Not a surface the light can reach: its value is never seen, and takes a neighbour's.
+    bool outOfReach = !sun && (distance_ >= lamp.w || distance_ < 1e-3 || dot(spot.xyz, -toLamp / distance_) <= spot.w);
+    if (point_.w == 0.0 || outOfReach || dot(normal, toLamp) <= 0.0) {
         _Visibility[texel] = DONT_CARE;
         return;
     }
-    float3 origin = point_.xyz + normal * 0.005;
+    float3 start = point_.xyz + normal * 0.005;
+    uint local = texel % TEXELS_PER_JOB;
+    float3 across = Step(texel, 1u, local % TILE), up = Step(texel, TILE, local / TILE);
     uint blocked = 0u, inside = 0u;
     for (uint s = 0u; s < SAMPLES; s++) {
         // Points spread evenly over a ball: the same for every texel and door state, so that only the doors differ.
         float z = 1.0 - (2.0 * s + 1.0) / SAMPLES;
         float angle = 2.399963 * s;
         float radius = sqrt(1.0 - z * z);
-        float3 offset = float3(radius * cos(angle), z, radius * sin(angle)) * LAMP_RADIUS;
-        float3 ray = lamp.xyz + offset - origin;
-        float length_ = length(ray);
-        float3 direction = ray / length_;
+        float3 offset = float3(radius * cos(angle), z, radius * sin(angle));
+        float2 square = frac(0.5 + (s + 1.0) * float2(0.7548777, 0.5698403)) - 0.5;
+        float3 origin = start + across * square.x + up * square.y;
+        float3 ray = sun ? lamp.xyz + offset * SUN_RADIUS : lamp.xyz + offset * LAMP_RADIUS - origin;
+        float length_ = sun ? SUN_DISTANCE : length(ray);
+        float3 direction = normalize(ray);
         BakedGiHit hit;
         if (BakedGiTraceNearest(origin, direction, length_ - 1e-3, hit)) {
             blocked++;
@@ -57,5 +86,7 @@ void Trace(uint3 id : SV_DispatchThreadID) {
             blocked++;
         }
     }
-    _Visibility[texel] = inside * 2u > SAMPLES ? DONT_CARE : ((SAMPLES - blocked) * 255u + SAMPLES / 2u) / SAMPLES;
+    // Mostly inside something: no surface to speak of. Else the rays that started inside do not count.
+    uint counted = SAMPLES - inside;
+    _Visibility[texel] = inside * 2u > SAMPLES ? DONT_CARE : ((SAMPLES - blocked) * 255u + counted / 2u) / counted;
 }

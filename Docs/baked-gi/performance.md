@@ -170,3 +170,25 @@ comparable to the entry above):
   not composed again, so it could be dropped from that buffer.
 - House 64 has 15 blocks that more than four lamps reach; the bake reports them.
 - Not measured: a Quest, the compose of mask tiles when a door moves apart from the light's, and Mobile quality.
+
+## 2026-12-11, shadow masks for the sun
+
+The same houses, whose sun is Mixed, built and baked again with the sun's mask added; the setups of a frame as in the entry
+above, taken in turn in one session. "No shadow maps" now covers the sun as well as the lamps.
+
+| Frame (ms) | House 16 | House 64 |
+| --- | --- | --- |
+| No shadows at all | 4.5 | 5.5 |
+| Masks for lamps and sun, no shadow maps | 5.1 | 6.5 |
+| Masks, and the sun's shadow maps | 6.4 | 8.1 |
+| Unity's shadow maps for lamps and sun, no masks | 11.4 | 19.8 |
+
+| Rooms | 8 | 16 | 32 | 64 |
+| --- | --- | --- | --- | --- |
+| Tiles stored, lamps alone (entry above) | 466 | 637 | 1054 | 1882 |
+| Tiles stored, lamps and sun | 573 | 821 | 1225 | 2286 |
+| All mask data in the bake asset (MB) | 2.5 | 3.6 | 5.4 | 10.1 |
+
+- A mask texel's rays now start spread over its square; without that the sun's patch on a floor had a stair-stepped edge.
+  It is softer than the shadow map's.
+- Not measured: a Quest, Mobile quality, and the bake time of the sun's rays by themselves.

@@ -1,7 +1,7 @@
 # Indoor lighting
 
 Status: a direction from brainstorming on 2026-12-10. Steps 1 and 3 of the [order](#order) are built, see
-[Baked GI's design](../baked-gi/design.md) (the masks without mip maps or probe grid visibility, and with the sun left out); the
+[Baked GI's design](../baked-gi/design.md) (the masks without mip maps or probe grid visibility, the sun's among them); the
 rest is not, and its sizes are estimates from sample counts.
 
 ## The game it is for
