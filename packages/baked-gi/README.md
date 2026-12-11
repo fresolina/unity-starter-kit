@@ -32,7 +32,8 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
 5. **Shadows.** The bake also traces which surfaces each baked light sees (**Shadow Masks** on the volume), lamps and suns,
    so their light stops at walls, roofs and shut doors with no shadow map. Turn a light's own shadows on only if moving
    objects should cast them. Give each lamp a range no longer than it needs: at most four may reach the same 2 x 2 m of
-   surface, and the bake reports an error where more do. A baked light must not move or turn.
+   surface, and the bake reports an error where more do. A baked lamp must not move. A sun may turn, as with a day cycle:
+   its baked shadows and bounce stay as baked, so turn its own shadows off or you see two sets.
 6. **Day and night.** Make each a directional light of its own in Mode Mixed, and switch them by their GameObjects or fade
    their intensities (at bake time the Light component must be enabled; its object may be inactive). The sky's baked light
    follows the scene's ambient light, which is yours to change with them.

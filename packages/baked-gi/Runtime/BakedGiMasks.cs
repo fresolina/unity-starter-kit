@@ -36,8 +36,6 @@ namespace Acurati.BakedGi {
         readonly int _tilesWide;
         readonly Dictionary<Light, int> _ids = new Dictionary<Light, int>();
         readonly float[] _visibleIds = new float[MaxVisibleLights];
-        // Per sun, where it was baked: one that has turned since is left to its realtime shadows.
-        readonly Dictionary<Light, BakedGiPlacement> _suns = new Dictionary<Light, BakedGiPlacement>();
         int _mainId;
         bool _composed;
 
@@ -51,10 +49,6 @@ namespace Acurati.BakedGi {
                 int light = bake.MaskLamps[i];
                 if (light >= 0 && light < lights.Length && lights[light] != null) {
                     _ids[lights[light]] = i + 1;
-                    BakedGiBake.Layer layer = Array.Find(bake.Layers, l => l.Source == BakedGiBake.Source.Light && l.Index == light);
-                    if (layer != null && layer.Placement.Type == LightType.Directional) {
-                        _suns[lights[light]] = layer.Placement;
-                    }
                 }
             }
 
@@ -216,13 +210,9 @@ namespace Acurati.BakedGi {
 
         public static void Unbind() => Shader.SetGlobalInteger(Ids.On, 0);
 
-        // A light's number among the masks, 0 for none: for a sun only while it is where it was baked.
-        int IdOf(Light light) {
-            if (light == null || !_ids.TryGetValue(light, out int id)) {
-                return 0;
-            }
-            return _suns.TryGetValue(light, out BakedGiPlacement baked) && BakedGiPlacement.Moved(baked, BakedGiPlacement.Of(light)) ? 0 : id;
-        }
+        // A light's number among the masks, 0 for none. A light moved or turned since the bake keeps its mask: its shadows stay
+        // where they were baked.
+        int IdOf(Light light) => light != null && _ids.TryGetValue(light, out int id) ? id : 0;
 
         // URP orders its additional lights per camera: the shader learns which of them is which baked light, and which the
         // main light is.
