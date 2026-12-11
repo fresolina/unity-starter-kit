@@ -24,7 +24,7 @@ which Unity's whole-scene lighting scenarios do not give us. Nothing is traced i
 | Small and movable objects, characters | a probe grid per room | contact or blob shadows |
 | Sun or moon | real-time direct, baked bounce for a fixed direction | a real-time shadow map |
 | The carried light | a spot or point light, with a bounce limited to the room it hits | real-time shadows (a point light renders six faces, a spot one) |
-| Reflections | a box-projected probe per room and time of day | |
+| Reflections | a box-projected probe per room, [captured while playing](#reflections) | |
 
 ## The carried light
 
@@ -32,6 +32,37 @@ Tried with the sample candle on 2026-12-11: with real-time shadows, hard or soft
 wall or a shut door; without them it does. Its bounce is an even fill of the room it is in (Baked GI Bounce Light), which
 cannot leak and has no direction. Not built: spill through open doorways, and light that is brighter near where the
 carried light points.
+
+## Reflections
+
+Not built. Each room has one box-projected reflection probe, rendered by Unity while playing, as Traced Surface GI does,
+rather than captured at bake time: lamps, doors and the time of day make too many states to capture ahead. Until a probe
+is captured again, the reflections still dim and tint with the room's light (Reflections Follow Light).
+
+**When a probe is captured again.** One test for every kind of change: the room's own baked light, all its sources
+summed, differs by more than about a quarter from what it was at the probe's last capture. So a neighbouring room, a
+door or the sky matters only as far as it changes the light here, and no script has to report a change.
+
+| Change | Rooms captured again |
+|---|---|
+| A lamp switched, dimmed or recoloured | the rooms whose light it changes enough |
+| A door opened or closed | rooms on either side whose light changed enough, once the door has stopped |
+| The sun or the sky | rooms they light; a closed room never |
+| Nothing | none |
+
+**Left out:** flickering lights, the carried light and moving objects. The outdoors has no probe and keeps the sky's
+reflection. A call by hand covers what the light test cannot see, such as moved furniture or a wall destroyed.
+
+**Pace.** Every room is captured once at load. After that one probe at a time, one face a frame, at least 2 s between two
+captures of the same probe; the player's room first, then rooms through open doors, then the rest. The quarter and the
+2 s are starting values, to tune by eye.
+
+**Cost, to settle first.** Traced Surface GI's captures took about 3 ms a face on the development laptop in the Editor,
+mostly the cost of one more camera and its shadow maps. Captures here may not need the lamps' shadow maps, as the
+shadow masks shade them; the sun's are needed by day. Measure one capture on Quest as soon as it runs.
+
+**Known weakness:** a reflection that shows another room through a doorway stays old if that room changes without
+changing the light here.
 
 ## Rules against light leaks
 
@@ -120,7 +151,7 @@ tests, with no bias, cascades or near plane. Rooms with many openings cost more.
 | 2 | Authored rooms and doorways | two rooms and a door go from "Create room" to a finished bake, and the sealed-room test passes |
 | 3 | Shadow masks | lamps cast shadows without shadow maps and follow their switches and the doors |
 | 4 | Probe grid per room | furniture and characters change with their place in the room |
-| 5 | Flashlight bounce and per-room reflections | neither shows through a wall |
+| 5 | Flashlight bounce (built) and [per-room reflections](#reflections) | neither shows through a wall |
 
 Surface tags, the furniture library and then automatic placement follow step 2 when wanted. Measure costs on Quest as
 each step lands.
@@ -129,7 +160,7 @@ each step lands.
 
 - Door combinations: a room that 4 doors affect has 16 variants of each affected light. Level design should avoid it.
 - Lamps that players carry or move cannot be baked, and would be handled like the flashlight.
-- Cost and look of shadow masks and the flashlight bounce are unknown.
+- Costs on Quest of shadow masks, the carried light and reflection captures are unknown.
 - Which room shapes the game needs (angled walls, stairs, several floors) decides how the floor plan works.
 
 ## Not chosen
