@@ -167,6 +167,9 @@ namespace Acurati.Demo {
             var displays = new List<XRDisplaySubsystem>();
             SubsystemManager.GetSubsystems(displays);
             XRDisplaySubsystem display = displays.Find(subsystem => subsystem.running);
+            // Dynamic foveation follows the GPU load, so it would even out the cases being compared.
+            float originalFoveation = display != null ? display.foveatedRenderingLevel : 0f;
+            if (display != null) display.foveatedRenderingLevel = 0f;
             bool originalTextures = DynamicTextureCache.CacheTextures;
             bool originalReflections = sky.DriveReflections;
             var originalQuality = sky.Quality;
@@ -253,6 +256,7 @@ namespace Acurati.Demo {
                 Application.onBeforeRender -= HoldView;
                 if (parent != null) parent.SetPositionAndRotation(parentPosition, parentRotation);
                 pipeline.renderScale = originalScale;
+                if (display != null) display.foveatedRenderingLevel = originalFoveation;
                 if (_measureCosts) {
                     SetAssetFlag(pipeline, "m_AdditionalLightShadowsSupported", originalAdditionalShadows);
                     SetAssetFlag(pipeline, "m_SupportsLightLayers", originalLightLayers);
