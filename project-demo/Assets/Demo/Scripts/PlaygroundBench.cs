@@ -19,7 +19,8 @@ namespace Acurati.Demo {
     /// <c>-playgroundCandleBench</c> for what a candle's light, shadows and bounce cost, from a view beside it. The candle is
     /// the scene's light with Baked GI Bounce Light (Playground 2). <c>-playgroundProbeBench</c> measures what capturing the
     /// scene's reflection probes costs: without and with one capture after another, a face a frame, with the candle's shadowed
-    /// light and without it.
+    /// light and without it. <c>-playgroundCostBench</c> switches what the render pipeline asset pays for even when a
+    /// scene does not use it, one at a time: point and spot lights' shadows, and light layers.
     /// </summary>
     sealed class PlaygroundBench : MonoBehaviour {
         const int Rounds = 2;
@@ -68,8 +69,16 @@ namespace Acurati.Demo {
             ("probe-capture-no-candle", false, true),
         };
 
-        bool _capturing;
-        int _captured;
+        [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
+        static readonly (string Name, bool AdditionalShadows, bool LightLayers)[] s_costCases = {
+            // The first is the one the script takes its picture of.
+            ("asset-as-is", true, true),
+            ("asset-no-additional-shadows", false, true),
+            ("asset-no-light-layers", true, false),
+            ("asset-neither", false, false),
+        };
+
+        bool _capturing;        int _captured;
         Transform _eye;
         Vector3 _position;
         Quaternion _rotation;
@@ -77,6 +86,7 @@ namespace Acurati.Demo {
         bool _measureShadows;
         bool _measureCandle;
         bool _measureProbes;
+        bool _measureCosts;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Begin() {
@@ -86,12 +96,14 @@ namespace Acurati.Demo {
             bool measureShadows = Array.IndexOf(arguments, "-playgroundShadowBench") >= 0;
             bool measureCandle = Array.IndexOf(arguments, "-playgroundCandleBench") >= 0;
             bool measureProbes = Array.IndexOf(arguments, "-playgroundProbeBench") >= 0;
-            if (!measureScale && !measureShadows && !measureCandle && !measureProbes && Array.IndexOf(arguments, "-playgroundBench") < 0) return;
+            bool measureCosts = Array.IndexOf(arguments, "-playgroundCostBench") >= 0;
+            if (!measureScale && !measureShadows && !measureCandle && !measureProbes && !measureCosts && Array.IndexOf(arguments, "-playgroundBench") < 0) return;
             var bench = new GameObject("Playground Benchmark").AddComponent<PlaygroundBench>();
             bench._measureScale = measureScale;
             bench._measureShadows = measureShadows;
             bench._measureCandle = measureCandle;
             bench._measureProbes = measureProbes;
+            bench._measureCosts = measureCosts;
             DontDestroyOnLoad(bench.gameObject);
         }
 
@@ -115,6 +127,8 @@ namespace Acurati.Demo {
             Sky sky = performance.GetComponent<Sky>();
             var pipeline = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             float originalScale = pipeline.renderScale;
+            bool originalAdditionalShadows = GetAssetFlag(pipeline, "m_AdditionalLightShadowsSupported");
+            bool originalLightLayers = GetAssetFlag(pipeline, "m_SupportsLightLayers");
             int originalCascades = pipeline.shadowCascadeCount;
             var cases = _measureShadows ? s_shadowCases : _measureScale ? s_scaleCases : s_renderingCases;
             BakedGiBounceLight bounce = null;
@@ -167,8 +181,8 @@ namespace Acurati.Demo {
 
             try {
                 for (int round = 0; round < Rounds; round++) {
-                    for (int view = 0; view < (_measureCandle || _measureProbes ? 1 : 2); view++) {
-                        bool skyView = !_measureProbes && (round == 0 ? view : 1 - view) == 1;
+                    for (int view = 0; view < (_measureCandle || _measureProbes || _measureCosts ? 1 : 2); view++) {
+                        bool skyView = !_measureProbes && !_measureCosts && (round == 0 ? view : 1 - view) == 1;
                         _position = new Vector3(0f, 1.65f, -6f);
                         _rotation = Quaternion.Euler(skyView ? -45f : 5f, 0f, 0f);
                         string viewName = skyView ? "sky" : "spawn";
@@ -178,15 +192,21 @@ namespace Acurati.Demo {
                             _rotation = Quaternion.LookRotation(flame + Vector3.down * 0.3f - _position);
                             viewName = "candle";
                         }
-                        int count = _measureCandle ? s_candleCases.Length : _measureProbes ? s_probeCases.Length : cases.Length;
+                        int count = _measureCandle ? s_candleCases.Length : _measureProbes ? s_probeCases.Length : _measureCosts ? s_costCases.Length : cases.Length;
                         for (int i = 0; i < count; i++) {
                             int caseIndex = round == 0 ? i : count - 1 - i;
-                            var test = _measureCandle || _measureProbes ? s_renderingCases[1] : cases[caseIndex];
+                            var test = _measureCandle || _measureProbes || _measureCosts ? s_renderingCases[1] : cases[caseIndex];
                             if (_measureProbes) {
                                 var probeCase = s_probeCases[caseIndex];
                                 test.Name = probeCase.Name;
                                 candle.enabled = probeCase.Lit;
                                 _capturing = probeCase.Capturing;
+                            }
+                            if (_measureCosts) {
+                                var cost = s_costCases[caseIndex];
+                                test.Name = cost.Name;
+                                SetAssetFlag(pipeline, "m_AdditionalLightShadowsSupported", cost.AdditionalShadows);
+                                SetAssetFlag(pipeline, "m_SupportsLightLayers", cost.LightLayers);
                             }
                             if (_measureCandle) {
                                 var light = s_candleCases[caseIndex];
@@ -233,6 +253,10 @@ namespace Acurati.Demo {
                 Application.onBeforeRender -= HoldView;
                 if (parent != null) parent.SetPositionAndRotation(parentPosition, parentRotation);
                 pipeline.renderScale = originalScale;
+                if (_measureCosts) {
+                    SetAssetFlag(pipeline, "m_AdditionalLightShadowsSupported", originalAdditionalShadows);
+                    SetAssetFlag(pipeline, "m_SupportsLightLayers", originalLightLayers);
+                }
                 if (_measureShadows) pipeline.shadowCascadeCount = originalCascades;
                 if (candle != null) {
                     candle.enabled = originalLit;
@@ -256,6 +280,13 @@ namespace Acurati.Demo {
                 Destroy(gameObject);
             }
         }
+
+        // The asset's serialized flags have no setters; the pipeline reads them again every frame.
+        static bool GetAssetFlag(UniversalRenderPipelineAsset asset, string field) =>
+            (bool)typeof(UniversalRenderPipelineAsset).GetField(field, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(asset);
+
+        static void SetAssetFlag(UniversalRenderPipelineAsset asset, string field, bool value) =>
+            typeof(UniversalRenderPipelineAsset).GetField(field, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(asset, value);
 
         // The probes in turn, one capture after another while _capturing: Unity renders a face a frame, then filters the mips.
         IEnumerator Capture(ReflectionProbe[] probes, RenderTexture target) {
