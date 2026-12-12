@@ -786,7 +786,9 @@ at 31,800 does not overflow half floats, and there is no full-screen pass of its
 - **Not modelled.** Local adaptation: the eye adapts to each part of the view, so from across a sunny room it sees
   both the room and, through the window, the outside. A global exposure must choose; the centre weighting adapts to
   the window once the eye is on it and it fills the middle of the view, and a local tonemapping pass would be the
-  next step, at the cost of a full-screen pass. Nor glare, or the loss of acuity at night.
+  next step, at the cost of a full-screen pass. The middle's metering may differ from the whole view's by only 2 stops
+  (Centre Bias EV), so that a dark object filling the middle (a black sign in daylight) does not light everything
+  else up. Nor glare, or the loss of acuity at night.
 - **Against Simple GI's.** `SimpleAutoExposureFeature` (Simple GI) predates URP's exposure: it scales the finished HDR
   image in a full-screen pass, needs an HDR target, and stops at EV ±8, too narrow for the sun, whose sun-lit image
   can overflow half floats before it is scaled. It meters on the GPU with no readback, which this one does not.

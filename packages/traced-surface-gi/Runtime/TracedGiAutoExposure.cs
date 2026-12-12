@@ -49,6 +49,9 @@ namespace Acurati.TracedGi {
             "look out of a window and it adapts to the outside, as the eye does, instead of to the room around it. 0 meters " +
             "the whole view evenly.")]
         float _centreWeight = 0.85f;
+        [SerializeField, Min(0f), Tooltip("How many stops the metering of the middle of the view may differ from that of the whole view. " +
+            "Without a limit, a dark object filling the middle (a black sign in daylight) brightens everything else.")]
+        float _centreBiasEv = 2f;
         [SerializeField, Tooltip("EV per second while brightening (adapting to a darker scene) and darkening.")]
         float _speedUp = 1.5f;
         [SerializeField] float _speedDown = 3f;
@@ -435,7 +438,16 @@ namespace Acurati.TracedGi {
                 below += w;
             }
             if (weight > 0) {
-                _measuredLog2 = (float)(sum / weight);
+                float centred = (float)(sum / weight);
+                // The same band of the whole view, unweighted: _logs is sorted. The centre may differ from it by only so much, so
+                // that a dark object in the middle (a black sign in daylight) cannot light the rest of the view up.
+                int lo = Mathf.Min(n - 1, (int)(n * LowPercentile)), hi = Mathf.Max(lo + 1, Mathf.CeilToInt(n * HighPercentile));
+                double whole = 0;
+                for (int i = lo; i < hi; i++) {
+                    whole += _logs[i];
+                }
+                float wholeLog = (float)(whole / (hi - lo));
+                _measuredLog2 = Mathf.Clamp(centred, wholeLog - _centreBiasEv, wholeLog + _centreBiasEv);
                 _measuredAtEv = ev;
             }
         }
