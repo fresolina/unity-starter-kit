@@ -946,15 +946,27 @@ namespace Acurati.BakedGi {
             }
 #endif
             float side = camera != null && Vector3.Dot(camera.transform.position - centre, axis) < 0f ? -1f : 1f;
-            Vector3 reach = axis * (thin + 0.2f);
-            int near = KnownRoomAt(centre + reach * side);
-            int far = KnownRoomAt(centre - reach * side);
+            int near = KnownRoomBeside(centre, axis * side, thin);
+            int far = KnownRoomBeside(centre, -axis * side, thin);
             // No room beside it is the outdoors, but only if the other side is one: a doorway to nowhere keeps its room.
             if (near < 0 && far < 0) {
                 return RoomOf(centre, previous);
             }
             return near >= 0 ? near : _data.RoomCount - 1;
         }
+
+        // The first room found going out from a thin object's face: a wall around it can be thicker than the door.
+        int KnownRoomBeside(Vector3 centre, Vector3 direction, float thin) {
+            foreach (float away in BesideReach) {
+                int room = KnownRoomAt(centre + direction * (thin + away));
+                if (room >= 0) {
+                    return room;
+                }
+            }
+            return -1;
+        }
+
+        static readonly float[] BesideReach = { 0.15f, 0.3f, 0.5f, 0.8f, 1.2f };
 
         int KnownRoomAt(Vector3 point) {
             int room = StatedRoomAt(point);
