@@ -906,7 +906,7 @@ namespace Acurati.BakedGi {
                 if (!_readerRooms.TryGetValue(reader, out int previous)) {
                     previous = -1;
                 }
-                int room = anchor == null ? RoomOfThin(reader.bounds, previous) : RoomOf(position, previous);
+                int room = anchor == null ? RoomOfThin(reader, previous) : RoomOf(position, previous);
                 _readerRooms[reader] = room;
                 reader.SetShaderUserValue(2u + (uint)room);
             }
@@ -926,15 +926,23 @@ namespace Acurati.BakedGi {
         }
 
         // A thin object such as a door stands in a wall's plane, where the grid knows no room and it would take the outdoors'
-        // light, the sky's, into a dark room. With no anchor it takes the room on the camera's side of it: the face
-        // that is seen is the one that room lights. A thick object, or one in a room, goes by RoomOf.
-        int RoomOfThin(Bounds bounds, int previous) {
-            Vector3 centre = bounds.center;
-            Vector3 e = bounds.extents;
-            float thin = Mathf.Min(e.x, e.z);
-            if (thin > 0.25f || KnownRoomAt(centre) >= 0) {
+        // light, the sky's, into a dark room. With no anchor it takes the room on the camera's side of it: the face that is
+        // seen is the one that room lights. A plate (a door) is thin along one axis of its own, measured there so that a door
+        // swinging shut is as thin as when it stands shut, and it never takes the room it passes through; a small object
+        // with no thin axis (a lock plate on a door) looks out along each horizontal axis. A thick object goes by RoomOf.
+        int RoomOfThin(MeshRenderer reader, int previous) {
+            Vector3 centre = reader.bounds.center;
+            Vector3 size = Vector3.Scale(reader.localBounds.extents, Abs(reader.transform.lossyScale));
+            int axis = size.x < size.y ? (size.x < size.z ? 0 : 2) : (size.y < size.z ? 1 : 2);
+            float thin = size[axis];
+            if (thin > 0.25f) {
                 return RoomOf(centre, previous);
             }
+            float second = Mathf.Min(axis == 0 ? size.y : size.x, axis == 2 ? size.y : size.z);
+            Vector3 normal = reader.transform.TransformDirection(axis == 0 ? Vector3.right : axis == 1 ? Vector3.up : Vector3.forward);
+            bool plate = second >= 2f * thin && Mathf.Abs(normal.y) <= 0.7f;
+            normal.y = 0f;
+            normal.Normalize();
             Camera camera = Camera.main;
 #if UNITY_EDITOR
             // Outside play mode, or without a main camera, what the Scene view shows.
@@ -942,13 +950,13 @@ namespace Acurati.BakedGi {
                 camera = UnityEditor.SceneView.lastActiveSceneView.camera;
             }
 #endif
-            // Its face may stand along either horizontal axis (a lock plate on a door is no thinner one way than the other):
-            // look out each way, and take the room on the side the camera is most on.
+            // Look out from each face, and take the room on the side the camera is most on.
             Vector3 toCamera = camera != null ? camera.transform.position - centre : Vector3.zero;
             int room = -1;
             float bestSide = 0f;
             bool anyRoom = false;
-            foreach (Vector3 direction in ThinDirections) {
+            for (int i = 0; i < (plate ? 2 : 4); i++) {
+                Vector3 direction = plate ? (i == 0 ? normal : -normal) : i == 0 ? Vector3.right : i == 1 ? Vector3.left : i == 2 ? Vector3.forward : Vector3.back;
                 int beside = KnownRoomBeside(centre, direction, thin);
                 anyRoom |= beside >= 0;
                 float side = Vector3.Dot(toCamera, direction);
@@ -964,7 +972,7 @@ namespace Acurati.BakedGi {
             return anyRoom ? _data.RoomCount - 1 : RoomOf(centre, previous);
         }
 
-        static readonly Vector3[] ThinDirections = { Vector3.right, Vector3.left, Vector3.forward, Vector3.back };
+        static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
 
         // The first room found going out from a thin object's face: a wall around it can be thicker than the door.
         int KnownRoomBeside(Vector3 centre, Vector3 direction, float thin) {
