@@ -52,6 +52,9 @@ namespace Acurati.TracedGi {
         [SerializeField, Min(0f), Tooltip("How many stops the metering of the middle of the view may differ from that of the whole view. " +
             "Without a limit, a dark object filling the middle (a black sign in daylight) brightens everything else.")]
         float _centreBiasEv = 2f;
+        [SerializeField, Min(1f), Tooltip("The most stops below the bright part of the view that the metering counts: a dark object " +
+            "(a black sign in daylight) counts as this dark, not its true black, so it cannot raise the exposure much.")]
+        float _rangeEv = 5f;
         [SerializeField, Tooltip("EV per second while brightening (adapting to a darker scene) and darkening.")]
         float _speedUp = 1.5f;
         [SerializeField] float _speedDown = 3f;
@@ -79,6 +82,8 @@ namespace Acurati.TracedGi {
         // black pixels of a moonlit room (shadow, and the night outside) and pinned the exposure at its limit, while the few
         // lit ones are what the eye adapts to. The brightest few (a flame, the sun's disc) are left out as well.
         const float LowPercentile = 0.3f, HighPercentile = 0.98f;
+        // The part of the view that counts as its bright part, for the floor under what is metered.
+        const float BrightPercentile = 0.9f;
         // The width of the centre weighting's Gaussian, in fractions of the view's width.
         const float CentreSigma = 0.12f;
         // Seconds after which a readback that has not answered counts as lost.
@@ -427,6 +432,13 @@ namespace Acurati.TracedGi {
                 return;
             }
             System.Array.Sort(_logs, _weights, 0, n);
+            // The eye does not weigh the black of a sign or a shadow as it would a surface of its own: no pixel counts for more than
+            // so many stops below the bright part of the view (its 90th percentile), so a big dark thing cannot raise the exposure
+            // to show it. Still sorted, as the floor only lifts the lowest.
+            float floor = _logs[Mathf.Min(n - 1, (int)(n * BrightPercentile))] - _rangeEv;
+            for (int i = 0; i < n && _logs[i] < floor; i++) {
+                _logs[i] = floor;
+            }
             // The weighted percentiles: the pixels whose cumulative weight lies in the band, the edges partly.
             float from = total * LowPercentile, to = total * HighPercentile, below = 0f;
             double sum = 0, weight = 0;
