@@ -789,7 +789,8 @@ at 31,800 does not overflow half floats, and there is no full-screen pass of its
   next step, at the cost of a full-screen pass. The middle's metering may differ from the whole view's by only 2 stops
   (Centre Bias EV), so that a dark object filling the middle (a black sign in daylight) does not light everything
   else up, and no pixel counts for more than 5 stops (Range EV) below the view's bright part (its 90th percentile), so a
-  big dark thing is not metered as the black it is. Nor glare, or the loss of acuity at night.
+  big dark thing is not metered as the black it is. The view's brightest 2 % may lie at most 1.5 stops (Highlight EV)
+  above the metering, so the sunlit brick beside a black sign filling the view keeps its colour, not white. Nor glare, or the loss of acuity at night.
 - **Against Simple GI's.** `SimpleAutoExposureFeature` (Simple GI) predates URP's exposure: it scales the finished HDR
   image in a full-screen pass, needs an HDR target, and stops at EV ±8, too narrow for the sun, whose sun-lit image
   can overflow half floats before it is scaled. It meters on the GPU with no readback, which this one does not.

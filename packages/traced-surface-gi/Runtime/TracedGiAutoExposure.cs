@@ -55,6 +55,10 @@ namespace Acurati.TracedGi {
         [SerializeField, Min(1f), Tooltip("The most stops below the bright part of the view that the metering counts: a dark object " +
             "(a black sign in daylight) counts as this dark, not its true black, so it cannot raise the exposure much.")]
         float _rangeEv = 5f;
+        [SerializeField, Min(1f), Tooltip("The most stops the brightest 2 % of the view may lie above the metered average. A small sunlit " +
+            "patch seen past a big dark object (a black sign filling the view) is then not raised to white: the exposure is lowered " +
+            "until it is this far above.")]
+        float _highlightEv = 1.5f;
         [SerializeField, Tooltip("EV per second while brightening (adapting to a darker scene) and darkening.")]
         float _speedUp = 1.5f;
         [SerializeField] float _speedDown = 3f;
@@ -459,7 +463,10 @@ namespace Acurati.TracedGi {
                     whole += _logs[i];
                 }
                 float wholeLog = (float)(whole / (hi - lo));
-                _measuredLog2 = Mathf.Clamp(centred, wholeLog - _centreBiasEv, wholeLog + _centreBiasEv);
+                float measured = Mathf.Clamp(centred, wholeLog - _centreBiasEv, wholeLog + _centreBiasEv);
+                // The bright end may not clip: a higher measure is a lower exposure. A few pixels (a sun disc, a lamp) do not count.
+                float bright = _logs[Mathf.Min(n - 1, (int)(n * HighPercentile))];
+                _measuredLog2 = Mathf.Max(measured, bright - _highlightEv);
                 _measuredAtEv = ev;
             }
         }
