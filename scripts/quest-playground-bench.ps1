@@ -9,10 +9,11 @@
 #   scripts\quest-playground-bench.ps1 -Runs 1 -Bench playgroundShadowBench
 #   scripts\quest-playground-bench.ps1 -Bench playgroundCandleBench    # Playground 2 only: its candle's light, shadows and bounce
 #   scripts\quest-playground-bench.ps1 -Bench playgroundProbeBench     # Playground 2 only: capturing its reflection probes
+#   scripts\quest-playground-bench.ps1 -Bench playgroundCostBench      # Playground 2 only: what the pipeline asset's shadow and light layer support cost
 
 param(
     [int]$Runs = 2,
-    [ValidateSet('playgroundBench', 'playgroundScaleBench', 'playgroundShadowBench', 'playgroundCandleBench', 'playgroundProbeBench')]
+    [ValidateSet('playgroundBench', 'playgroundScaleBench', 'playgroundShadowBench', 'playgroundCandleBench', 'playgroundProbeBench', 'playgroundCostBench')]
     [string]$Bench = 'playgroundBench',
     # As in the demo catalogue, with underscores for spaces.
     [string[]]$Scenes = @('Playground', 'Playground_2_(baked_GI)'),
@@ -20,7 +21,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-if ($Bench -in 'playgroundCandleBench', 'playgroundProbeBench' -and -not $PSBoundParameters.ContainsKey('Scenes')) { $Scenes = @('Playground_2_(baked_GI)') }
+if ($Bench -in 'playgroundCandleBench', 'playgroundProbeBench', 'playgroundCostBench' -and -not $PSBoundParameters.ContainsKey('Scenes')) { $Scenes = @('Playground_2_(baked_GI)') }
 $package = 'com.acurati.demo'
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..\project-demo')).Path
 $results = Join-Path $project "Builds\Quest\$Bench"
