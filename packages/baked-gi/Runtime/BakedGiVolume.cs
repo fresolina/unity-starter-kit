@@ -930,14 +930,11 @@ namespace Acurati.BakedGi {
         // that is seen is the one that room lights. A thick object, or one in a room, goes by RoomOf.
         int RoomOfThin(Bounds bounds, int previous) {
             Vector3 centre = bounds.center;
-            int here = KnownRoomAt(centre);
             Vector3 e = bounds.extents;
-            bool alongX = e.x < e.z;
-            float thin = alongX ? e.x : e.z;
-            if (here >= 0 || thin > 0.25f) {
+            float thin = Mathf.Min(e.x, e.z);
+            if (thin > 0.25f || KnownRoomAt(centre) >= 0) {
                 return RoomOf(centre, previous);
             }
-            Vector3 axis = alongX ? Vector3.right : Vector3.forward;
             Camera camera = Camera.main;
 #if UNITY_EDITOR
             // Outside play mode, or without a main camera, what the Scene view shows.
@@ -945,15 +942,29 @@ namespace Acurati.BakedGi {
                 camera = UnityEditor.SceneView.lastActiveSceneView.camera;
             }
 #endif
-            float side = camera != null && Vector3.Dot(camera.transform.position - centre, axis) < 0f ? -1f : 1f;
-            int near = KnownRoomBeside(centre, axis * side, thin);
-            int far = KnownRoomBeside(centre, -axis * side, thin);
-            // No room beside it is the outdoors, but only if the other side is one: a doorway to nowhere keeps its room.
-            if (near < 0 && far < 0) {
-                return RoomOf(centre, previous);
+            // Its face may stand along either horizontal axis (a lock plate on a door is no thinner one way than the other):
+            // look out each way, and take the room on the side the camera is most on.
+            Vector3 toCamera = camera != null ? camera.transform.position - centre : Vector3.zero;
+            int room = -1;
+            float bestSide = 0f;
+            bool anyRoom = false;
+            foreach (Vector3 direction in ThinDirections) {
+                int beside = KnownRoomBeside(centre, direction, thin);
+                anyRoom |= beside >= 0;
+                float side = Vector3.Dot(toCamera, direction);
+                if (beside >= 0 && side > bestSide) {
+                    bestSide = side;
+                    room = beside;
+                }
             }
-            return near >= 0 ? near : _data.RoomCount - 1;
+            if (room >= 0) {
+                return room;
+            }
+            // No room on the camera's side is the outdoors, but only if one is found on another: nowhere keeps its room.
+            return anyRoom ? _data.RoomCount - 1 : RoomOf(centre, previous);
         }
+
+        static readonly Vector3[] ThinDirections = { Vector3.right, Vector3.left, Vector3.forward, Vector3.back };
 
         // The first room found going out from a thin object's face: a wall around it can be thicker than the door.
         int KnownRoomBeside(Vector3 centre, Vector3 direction, float thin) {
