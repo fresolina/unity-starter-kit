@@ -9,8 +9,9 @@ namespace Acurati.Demo
 {
     /// <summary>
     /// What the project settings alone do not turn on in a headset: the foveation level, which Unity starts at 0, and a hint
-    /// for sustained high GPU performance, with which a Quest 3 picks up to GPU level 4, or 5 with the level trading that
-    /// <c>QuestGpuTrading</c> puts in the manifest.
+    /// for sustained high GPU performance. The higher GPU levels of a Quest 3 also come from project settings: the level trading
+    /// that <c>QuestGpuTrading</c> puts in the manifest, and OpenXR's dynamic resolution pinned at 1, as scaling it breaks
+    /// the Mobile renderer's on-tile post-processing.
     /// Starts by itself in every scene.
     /// </summary>
     public class HeadsetRendering : MonoBehaviour
