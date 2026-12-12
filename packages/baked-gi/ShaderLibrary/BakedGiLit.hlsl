@@ -224,9 +224,26 @@ half3 BakedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half3
     bg_DirectOcclusion = 1.0h;
     bg_MaskKind = 0u;
     bool receiver = lightUV.x >= 0.0;
-    uint room = unity_RendererUserValue - 2u;
-    if (!receiver && (unity_RendererUserValue < 2u || room >= _BakedGiRoomCount)) {
+    // A probe reader's value: bits 0-7 2 + the room its front reads, 8-15 the room its back reads + 1 (0: one room), 16-23 the
+    // yaw its front faces in 256 steps (BakedGiVolume.ReaderValue). A pixel facing the back reads the back's room.
+    uint value = unity_RendererUserValue;
+    uint room = (value & 0xFFu) - 2u;
+    if (!receiver && ((value & 0xFFu) < 2u || room >= _BakedGiRoomCount)) {
         return EvaluateAmbientProbe(normalWS);
+    }
+    uint back = (value >> 8) & 0xFFu;
+    if (!receiver && back != 0u && back - 1u < _BakedGiRoomCount) {
+        float yaw = (float)((value >> 16) & 0xFFu) * (6.2831853 / 256.0);
+        float2 facing = float2(sin(yaw), cos(yaw));
+        float side = dot(normalWS.xz, facing);
+        if (abs(side) < 0.5) {
+            // An edge face has no front or back to its normal: the side of the object's pivot it lies on says (the lock plate's
+            // rim on each side of a door).
+            side = dot(positionWS.xz - GetObjectToWorldMatrix()._m03_m23, facing);
+        }
+        if (side < 0.0) {
+            room = back - 1u;
+        }
     }
     half3 light;
     half3 compared;

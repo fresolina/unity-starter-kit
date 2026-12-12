@@ -864,7 +864,7 @@ namespace Acurati.BakedGi {
         static void BindInitialShadowState() => BindShadowState(Active != null);
 
         // The probe readers: every so many frames, the renderers in the box with Baked GI/Lit that are not texel receivers
-        // (small and moving objects); every frame, each is given the room it stands in (user value 2 + room).
+        // (small and moving objects); every frame, each is given the room it stands in, or two (ReaderValue).
         void FindReaders() {
             using var marker = s_readersMarker.Auto();
             if (_data.RoomCount == 0) {
@@ -906,9 +906,9 @@ namespace Acurati.BakedGi {
                 if (!_readerRooms.TryGetValue(reader, out int previous)) {
                     previous = -1;
                 }
-                int room = anchor == null ? RoomOfThin(reader, previous) : RoomOf(position, previous);
-                _readerRooms[reader] = room;
-                reader.SetShaderUserValue(2u + (uint)room);
+                uint value = anchor == null ? ReaderValueOf(reader, previous) : ReaderValue(RoomOf(position, previous));
+                _readerRooms[reader] = (int)(value & 0xFFu) - 2;
+                reader.SetShaderUserValue(value);
             }
         }
 
@@ -925,51 +925,50 @@ namespace Acurati.BakedGi {
             return room >= 0 ? room : previous >= 0 ? previous : _data.RoomCount - 1;
         }
 
+        // What a probe reader's user value holds. Bits 0-7: 2 + the room it reads (1 and 0 are a texel receiver and none, as
+        // Renderer.SetShaderUserValue's other users); 8-15: with two rooms, the room that its back reads + 1, else 0; 16-23: the
+        // direction its front faces, the yaw in 256 steps. BakedGiLit.hlsl picks one of the two for each pixel by the way the
+        // pixel faces.
+        static uint ReaderValue(int front, int back = -1, Vector3 facing = default) {
+            if (back < 0 || back == front) {
+                return 2u + (uint)front;
+            }
+            uint yaw = (uint)(Mathf.RoundToInt(Mathf.Atan2(facing.x, facing.z) / (2f * Mathf.PI) * 256f) & 255);
+            return 2u + (uint)front | (uint)(back + 1) << 8 | yaw << 16;
+        }
+
         // A thin object such as a door stands in a wall's plane, where the grid knows no room and it would take the outdoors'
-        // light, the sky's, into a dark room. With no anchor it takes the room on the camera's side of it: the face that is
-        // seen is the one that room lights. A plate (a door) is thin along one axis of its own, measured there so that a door
-        // swinging shut is as thin as when it stands shut, and it never takes the room it passes through; a small object
-        // with no thin axis (a lock plate on a door) looks out along each horizontal axis. A thick object goes by RoomOf.
-        int RoomOfThin(MeshRenderer reader, int previous) {
+        // light, the sky's, into a dark room. It takes the room beside each face instead: the front's for the pixels that face
+        // front, the back's for those that face back (the outdoors where the grid knows none beside a face, while it knows one
+        // beside the other). A plate (a door) is thin along one axis of its own, measured there so that a door swinging shut is as
+        // thin as when it stands shut, and it never takes the room it passes through; a small object with no thin axis (a lock
+        // plate on a door) faces along its own forward. A thick object goes by RoomOf.
+        uint ReaderValueOf(MeshRenderer reader, int previous) {
             Vector3 centre = reader.bounds.center;
             Vector3 size = Vector3.Scale(reader.localBounds.extents, Abs(reader.transform.lossyScale));
             int axis = size.x < size.y ? (size.x < size.z ? 0 : 2) : (size.y < size.z ? 1 : 2);
             float thin = size[axis];
             if (thin > 0.25f) {
-                return RoomOf(centre, previous);
+                return ReaderValue(RoomOf(centre, previous));
             }
             float second = Mathf.Min(axis == 0 ? size.y : size.x, axis == 2 ? size.y : size.z);
             Vector3 normal = reader.transform.TransformDirection(axis == 0 ? Vector3.right : axis == 1 ? Vector3.up : Vector3.forward);
-            bool plate = second >= 2f * thin && Mathf.Abs(normal.y) <= 0.7f;
+            if (second < 2f * thin || Mathf.Abs(normal.y) > 0.7f) {
+                normal = reader.transform.forward;
+            }
             normal.y = 0f;
+            if (normal.sqrMagnitude < 1e-4f) {
+                return ReaderValue(RoomOf(centre, previous));
+            }
             normal.Normalize();
-            Camera camera = Camera.main;
-#if UNITY_EDITOR
-            // Outside play mode, or without a main camera, what the Scene view shows.
-            if ((camera == null || !Application.isPlaying) && UnityEditor.SceneView.lastActiveSceneView != null) {
-                camera = UnityEditor.SceneView.lastActiveSceneView.camera;
+            int front = KnownRoomBeside(centre, normal, thin);
+            int back = KnownRoomBeside(centre, -normal, thin);
+            if (front < 0 && back < 0) {
+                return ReaderValue(RoomOf(centre, previous));
             }
-#endif
-            // Look out from each face, and take the room on the side the camera is most on.
-            Vector3 toCamera = camera != null ? camera.transform.position - centre : Vector3.zero;
-            int room = -1;
-            float bestSide = 0f;
-            bool anyRoom = false;
-            for (int i = 0; i < (plate ? 2 : 4); i++) {
-                Vector3 direction = plate ? (i == 0 ? normal : -normal) : i == 0 ? Vector3.right : i == 1 ? Vector3.left : i == 2 ? Vector3.forward : Vector3.back;
-                int beside = KnownRoomBeside(centre, direction, thin);
-                anyRoom |= beside >= 0;
-                float side = Vector3.Dot(toCamera, direction);
-                if (beside >= 0 && side > bestSide) {
-                    bestSide = side;
-                    room = beside;
-                }
-            }
-            if (room >= 0) {
-                return room;
-            }
-            // No room on the camera's side is the outdoors, but only if one is found on another: nowhere keeps its room.
-            return anyRoom ? _data.RoomCount - 1 : RoomOf(centre, previous);
+            // A side with no room known is the outdoors, but only if one is found on the other: nowhere keeps its room.
+            int outside = _data.RoomCount - 1;
+            return ReaderValue(front >= 0 ? front : outside, back >= 0 ? back : outside, normal);
         }
 
         static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
