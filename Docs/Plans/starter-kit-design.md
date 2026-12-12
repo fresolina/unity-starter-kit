@@ -209,7 +209,11 @@ Tile-Only Mode off in web builds, where the feature samples a texture instead. A
 or URP adds a final blit that the mode does not allow: the player the demo adds to a scene always has it on. Phone browsers start
 on "Mobile" unless the player has picked a level.
 
-OpenXR's dynamic resolution stays off on Quest: as soon as it scales the viewport, the On Tile Post Processing pass fails
-("Shader requires 1 input attachments"), with Subsampled Layout on or off (6000.7.0f1, URP 17.7). GPU level 5 comes from Meta's
-CPU/GPU level trading instead (`com.oculus.trade_cpu_for_gpu_amount`, written into each Android build's manifest). On a charger
-a Quest 3 already runs level 4 at up to 640 MHz, so the two differ only on battery.
+OpenXR's dynamic resolution is on for Android with both Min and Max Resolution Scalar at 1: the viewport never scales, but a
+Quest 3 gives an app that uses it higher GPU levels, up to 6 with Meta's CPU/GPU level trading
+(`com.oculus.trade_cpu_for_gpu_amount`, written into each Android build's manifest). Do not lower the minimum: once the
+viewport scales, the On Tile Post Processing pass breaks, with errors and a crash under MSAA, and with a wrong or unreadable
+picture and no error without it (6000.7.0f1, URP 17.7). On a charger the headset runs up to 640 MHz already at level 4.
+
+Anti-aliasing is 4x MSAA, nearly free on-tile. Temporal Pixel Synthesis in its place ghosted and cost frames. Application
+SpaceWarp stays off: without it the fireplace filling the view held 90 Hz on a charger.

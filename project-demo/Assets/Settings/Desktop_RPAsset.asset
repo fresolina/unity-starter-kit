@@ -28,7 +28,7 @@ MonoBehaviour:
   m_MSAA: 4
   m_RenderScale: 1
   m_UpscalingFilter: 0
-  m_ScalingMode: 0
+  m_ScalingMode: 1
   m_SelectedUpscalerName: 
   m_UpscalerPriority:
   - upscalerId: unity.auto
