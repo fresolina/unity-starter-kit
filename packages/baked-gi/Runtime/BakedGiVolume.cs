@@ -142,7 +142,17 @@ namespace Acurati.BakedGi {
         bool _composed;
         ComposeCounts _counts;
         int[] _lightChanges = Array.Empty<int>();
+        // What the volume costs a frame, on the CPU: the update as a whole and its parts; the compose's dispatch is also
+        // sampled on the GPU (ComposeGpuMilliseconds).
+        static readonly ProfilerMarker s_updateMarker = new ProfilerMarker("Baked GI Update");
         static readonly ProfilerMarker s_composeMarker = new ProfilerMarker("Baked GI Compose");
+        static readonly ProfilerMarker s_probesMarker = new ProfilerMarker("Baked GI Compose Probes");
+        static readonly ProfilerMarker s_readersMarker = new ProfilerMarker("Baked GI Find Readers");
+        static readonly ProfilerMarker s_fillMarker = new ProfilerMarker("Baked GI Fill");
+        static readonly ProfilerMarker s_castersMarker = new ProfilerMarker("Baked GI Sort Shadow Casters");
+        static readonly ProfilerMarker s_lampsMarker = new ProfilerMarker("Baked GI Number Lamps");
+        static readonly ProfilingSampler s_composeSampler = new ProfilingSampler("Baked GI Compose");
+        static bool s_recording; // ProfilingSampler.enableRecording has no getter
         readonly Vector3[] _sky = new Vector3[4];
         readonly List<MeshRenderer> _readers = new List<MeshRenderer>();
         readonly Dictionary<MeshRenderer, int> _readerRooms = new Dictionary<MeshRenderer, int>();
@@ -199,8 +209,22 @@ namespace Acurati.BakedGi {
         public ComposeCounts Counts => _counts;
         /// <summary>Per light of <see cref="BakedLights"/>, the composes for which its colour or intensity had changed.</summary>
         public IReadOnlyList<int> LightChanges => _lightChanges;
-
-        public float OcclusionStrength {
+        /// <summary>
+        /// Whether the compose's dispatch is timed on the GPU (<see cref="ComposeGpuMilliseconds"/>). Off by default: it adds
+        /// timestamp queries. Turn it on for a benchmark.
+        /// </summary>
+        public static bool Recording {
+            get => s_recording;
+            set {
+                s_recording = value;
+                s_composeSampler.enableRecording = value;
+            }
+        }
+        /// <summary>
+        /// The GPU time of the last compose's dispatch in milliseconds while <see cref="Recording"/> is on, or 0; valid a few
+        /// frames after the compose, and as old as the last compose.
+        /// </summary>
+        public static float ComposeGpuMilliseconds => s_recording ? (float)(s_composeSampler.gpuElapsedTime * 1e-6) : 0f;        public float OcclusionStrength {
             get => _occlusionStrength;
             set { _occlusionStrength = Mathf.Clamp(value, 0f, 4f); BindGlobals(); }
         }
@@ -313,6 +337,7 @@ namespace Acurati.BakedGi {
             if (_masks == null || !_shadowMasks || Active != this) {
                 return;
             }
+            using var marker = s_lampsMarker.Auto();
             _lampPass ??= new BakedGiMasks.Pass();
             _lampPass.Masks = _masks;
             camera.GetUniversalAdditionalCameraData().scriptableRenderer?.EnqueuePass(_lampPass);
@@ -334,6 +359,7 @@ namespace Acurati.BakedGi {
             if (!IsLoaded) {
                 return;
             }
+            using var marker = s_updateMarker.Auto();
             Compose();
             if (Active == this) {
                 FindReaders();
@@ -512,6 +538,7 @@ namespace Acurati.BakedGi {
         // In play mode only: in Edit mode the changed renderers and lights would be saved with the scene. The picture is the
         // same there, as no light has moved.
         void SortShadowCasters() {
+            using var marker = s_castersMarker.Auto();
             uint layer = _movingShadowLayer;
             bool on = layer != 0u && _shadowMasks && _masks != null && (Application.isPlaying || SortsInEditMode)
                 && UniversalRenderPipeline.asset != null && UniversalRenderPipeline.asset.useRenderingLayers;
@@ -665,16 +692,21 @@ namespace Acurati.BakedGi {
                 _counts.Blocks += dirty;
                 _weightBuffer.SetData(_weights);
                 _dirtyBuffer.SetData(_dirty, 0, 0, dirty);
-                _compute.SetBuffer(_kernel, "_Pixels", _pixels);
-                _compute.SetBuffer(_kernel, "_Blocks", _blockRanges);
-                _compute.SetBuffer(_kernel, "_Terms", _blockTerms);
-                _compute.SetBuffer(_kernel, "_Weights", _weightBuffer);
-                _compute.SetBuffer(_kernel, "_Dirty", _dirtyBuffer);
-                _compute.SetTexture(_kernel, "_Result", _light);
-                _compute.SetInt("_DirtyCount", dirty);
-                _compute.SetInt("_BlocksWide", _data.BlocksWide);
-                _compute.SetInts("_Size", _data.Width, _data.Height);
-                _compute.Dispatch(_kernel, Mathf.Min(dirty, GroupsPerRow), (dirty + GroupsPerRow - 1) / GroupsPerRow, 1);
+                CommandBuffer commands = CommandBufferPool.Get("Baked GI Compose");
+                using (new ProfilingScope(commands, s_composeSampler)) {
+                    commands.SetComputeBufferParam(_compute, _kernel, "_Pixels", _pixels);
+                    commands.SetComputeBufferParam(_compute, _kernel, "_Blocks", _blockRanges);
+                    commands.SetComputeBufferParam(_compute, _kernel, "_Terms", _blockTerms);
+                    commands.SetComputeBufferParam(_compute, _kernel, "_Weights", _weightBuffer);
+                    commands.SetComputeBufferParam(_compute, _kernel, "_Dirty", _dirtyBuffer);
+                    commands.SetComputeTextureParam(_compute, _kernel, "_Result", _light);
+                    commands.SetComputeIntParam(_compute, "_DirtyCount", dirty);
+                    commands.SetComputeIntParam(_compute, "_BlocksWide", _data.BlocksWide);
+                    commands.SetComputeIntParams(_compute, "_Size", _data.Width, _data.Height);
+                    commands.DispatchCompute(_compute, _kernel, Mathf.Min(dirty, GroupsPerRow), (dirty + GroupsPerRow - 1) / GroupsPerRow, 1);
+                }
+                Graphics.ExecuteCommandBuffer(commands);
+                CommandBufferPool.Release(commands);
                 Array.Clear(_blockDirty, 0, _blockDirty.Length);
             }
             if (probes) {
@@ -728,6 +760,7 @@ namespace Acurati.BakedGi {
         static float Largest(Vector3 v) => Mathf.Max(Mathf.Abs(v.x), Mathf.Max(Mathf.Abs(v.y), Mathf.Abs(v.z)));
 
         void ComposeProbes() {
+            using var marker = s_probesMarker.Auto();
             Array.Clear(_roomSH, 0, _roomSH.Length);
             for (int p = 0; p < _data.Parts.Length; p++) {
                 BakedGiBake.Part part = _data.Parts[p];
@@ -833,6 +866,7 @@ namespace Acurati.BakedGi {
         // The probe readers: every so many frames, the renderers in the box with Baked GI/Lit that are not texel receivers
         // (small and moving objects); every frame, each is given the room it stands in (user value 2 + room).
         void FindReaders() {
+            using var marker = s_readersMarker.Auto();
             if (_data.RoomCount == 0) {
                 return;
             }
@@ -890,6 +924,7 @@ namespace Acurati.BakedGi {
 
         // The bounce of the lights that were not baked, into the room each is in.
         void UpdateFill() {
+            using var marker = s_fillMarker.Auto();
             if (_data.RoomCount == 0 || _fill == null) {
                 return;
             }

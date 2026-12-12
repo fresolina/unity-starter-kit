@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -135,6 +136,7 @@ namespace Acurati.BakedGi {
 
         /// <summary>Shows the masks with the switches this far open. Call when one of them moved, and once at first.</summary>
         public void Compose(float[] open) {
+            using var marker = s_composeMarker.Auto();
             int dirty = 0;
             for (int t = 0; t < _tiled.Count; t++) {
                 BakedGiBake.MaskBlock mask = _tiled[t];
@@ -223,6 +225,9 @@ namespace Acurati.BakedGi {
         }
 
         /// <summary>The pass that tells a camera's shaders which of its lights are baked lamps.</summary>
+        static readonly ProfilerMarker s_composeMarker = new ProfilerMarker("Baked GI Masks Compose");
+        static readonly ProfilerMarker s_lampsMarker = new ProfilerMarker("Baked GI Lamp Numbers");
+
         public sealed class Pass : ScriptableRenderPass {
             public BakedGiMasks Masks;
 
@@ -236,6 +241,7 @@ namespace Acurati.BakedGi {
                 if (Masks == null) {
                     return;
                 }
+                using var marker = s_lampsMarker.Auto();
                 Masks.FillVisible(frameData.Get<UniversalLightData>());
                 using var builder = renderGraph.AddUnsafePass<Data>("Baked GI lamps", out Data data);
                 data.Ids = Masks._visibleIds;
