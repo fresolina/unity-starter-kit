@@ -53,6 +53,11 @@ namespace Acurati.Demo.Editor {
         public static void RebuildAll() {
             RoomShell[] rooms = Object.FindObjectsByType<RoomShell>();
             foreach (RoomShell room in rooms) {
+                // Unity does not let a prefab instance's children be replaced: rebuild such a room in its prefab.
+                // It still counts as a neighbour, whose openings are cut through the other rooms.
+                if (PrefabUtility.IsPartOfPrefabInstance(room)) {
+                    continue;
+                }
                 Rebuild(room, rooms);
                 EditorSceneManager.MarkSceneDirty(room.gameObject.scene);
             }
