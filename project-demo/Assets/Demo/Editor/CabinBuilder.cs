@@ -21,6 +21,8 @@ namespace Acurati.Demo.Editor {
         const float W = 4.4f, H = 2.5f, D = 5.0f, T = 0.12f, Floor = 0.16f;
         const float HalfW = W / 2, HalfD = D / 2;
         const float Row = 0.19f;
+        // How far in front of the outside logs' middles the chinking between them stands.
+        const float Chinked = 0.015f + 0.075f;
         const float Pitch = 28f;
 
         readonly Dictionary<string, Material> _materials = new Dictionary<string, Material>();
@@ -36,7 +38,7 @@ namespace Acurati.Demo.Editor {
             public readonly List<int> I = new List<int>();
 
             // A flat polygon with vertices of its own, wound to face its normals.
-            public void Face(IList<Vector3> p, IList<Vector3> n) {
+            public void Face(IList<Vector3> p, IList<Vector3> n, IList<Vector2> uv = null) {
                 int start = V.Count;
                 Vector3 flat = Vector3.zero, mean = Vector3.zero;
                 for (int i = 0; i < p.Count; i++) {
@@ -44,7 +46,7 @@ namespace Acurati.Demo.Editor {
                     mean += n[i];
                     V.Add(p[i]);
                     N.Add(n[i]);
-                    Uv.Add(new Vector2(p[i].x + p[i].z, p[i].y));
+                    Uv.Add(uv != null ? uv[i] : new Vector2(p[i].x + p[i].z, p[i].y));
                 }
                 bool turned = Vector3.Dot(flat, mean) < 0f;
                 for (int i = 1; i + 1 < p.Count; i++) {
@@ -79,27 +81,39 @@ namespace Acurati.Demo.Editor {
             }
 
             // A round bar from a to b, faceted but shaded smooth; only the arc of it that faces out, when out is given.
+            // With ends, it is a log: unwrapped in metres along and round it for a LogGenerator, and its cut ends go into
+            // that shape, unwrapped from their middle.
             public void Log(Vector3 a, Vector3 b, float radius, int sides = 10, Vector3 outward = default,
-                float arc = 360f, bool capA = true, bool capB = true) {
+                float arc = 360f, Shape ends = null) {
                 Vector3 along = (b - a).normalized;
                 Vector3 right = outward != default ? outward.normalized
                     : Vector3.Cross(along, Mathf.Abs(along.y) > 0.9f ? Vector3.forward : Vector3.up).normalized;
                 Vector3 up = Vector3.Cross(right, along).normalized;
-                var ring = new List<Vector3>();
+                var angles = new float[sides + 1];
+                var ring = new Vector3[sides + 1];
                 bool whole = arc >= 359f;
                 for (int i = 0; i <= sides; i++) {
-                    float angle = (whole ? (float)i / sides * 360f : -arc / 2 + (float)i / sides * arc) * Mathf.Deg2Rad;
-                    ring.Add(right * Mathf.Cos(angle) + up * Mathf.Sin(angle));
+                    angles[i] = (whole ? (float)i / sides * 360f : -arc / 2 + (float)i / sides * arc) * Mathf.Deg2Rad;
+                    ring[i] = right * Mathf.Cos(angles[i]) + up * Mathf.Sin(angles[i]);
                 }
+                // Each log reads its own place of the texture.
+                var shift = new Vector2(a.x * 0.71f + a.y * 7.3f + a.z * 0.37f, a.y * 3.9f + a.z * 0.53f + a.x * 0.29f);
+                float length = (b - a).magnitude;
                 for (int i = 0; i < sides; i++) {
                     Vector3 p = ring[i], q = ring[i + 1];
-                    Face(new[] { a + p * radius, a + q * radius, b + q * radius, b + p * radius }, new[] { p, q, q, p });
+                    float from = angles[i] * radius, to = angles[i + 1] * radius;
+                    Face(new[] { a + p * radius, a + q * radius, b + q * radius, b + p * radius }, new[] { p, q, q, p },
+                        ends == null ? null : new[] { shift + new Vector2(0f, from), shift + new Vector2(0f, to),
+                            shift + new Vector2(length, to), shift + new Vector2(length, from) });
                 }
                 int count = whole ? sides : sides + 1;
-                if (capA) Face(Enumerable.Range(0, count).Select(i => a + ring[i] * radius).ToArray(),
-                    Enumerable.Repeat(-along, count).ToArray());
-                if (capB) Face(Enumerable.Range(0, count).Select(i => b + ring[i] * radius).ToArray(),
-                    Enumerable.Repeat(along, count).ToArray());
+                Vector2[] disc = ends == null ? null : Enumerable.Range(0, count).Select(i =>
+                    new Vector2(Mathf.Cos(angles[i]), Mathf.Sin(angles[i])) * LogGenerator.EndRadius
+                    + Vector2.one * (1.2f * LogGenerator.EndRadius)).ToArray();
+                foreach ((Vector3 end, Vector3 facing) in new[] { (a, -along), (b, along) }) {
+                    (ends ?? this).Face(Enumerable.Range(0, count).Select(i => end + ring[i] * radius).ToArray(),
+                        Enumerable.Repeat(facing, count).ToArray(), disc);
+                }
             }
         }
 
@@ -181,6 +195,7 @@ namespace Acurati.Demo.Editor {
             _surfaced.Clear();
             Color C(float r, float g, float b) => new Color(r, g, b);
             AddMaterial("Logs", C(0.40f, 0.34f, 0.27f), "Weathered Log");
+            AddMaterial("Log Ends", C(0.38f, 0.30f, 0.22f), "Log End");
             AddMaterial("Chinking", C(0.57f, 0.50f, 0.39f), "Clay Chinking");
             AddMaterial("Floor", C(0.34f, 0.21f, 0.13f), "Dark Varnished Wood");
             AddMaterial("Planks", C(0.30f, 0.23f, 0.17f), "Rough Dark Boards");
@@ -255,9 +270,18 @@ namespace Acurati.Demo.Editor {
             .Where(o => o.side == side && y + radius * 0.5f > o.sill && y - radius * 0.5f < o.sill + o.height)
             .Select(o => new Span { From = o.at - o.width / 2 - margin, To = o.at + o.width / 2 + margin });
 
+        // A strip of chinking along a wall, facing out.
+        static void Band(Shape shape, Vector3 wall, Vector3 along, Vector3 outward, Span s, float y) {
+            Vector3 low = wall + Vector3.up * (y - 0.035f), high = wall + Vector3.up * (y + 0.035f);
+            shape.Quad(low + along * s.From, low + along * s.To, high + along * s.To, high + along * s.From, outward);
+        }
+
         void Walls(Transform outside, Transform inside) {
             var outer = new Shape();
+            var outerEnds = new Shape();
+            var innerEnds = new Shape();
             var inner = new Shape();
+            var chinking = new Shape();
             foreach (RoomShell.Side side in System.Enum.GetValues(typeof(RoomShell.Side))) {
                 (Vector3 outward, Vector3 along) = RoomShell.Axes(side);
                 bool gableEnd = side == RoomShell.Side.North || side == RoomShell.Side.South;
@@ -272,9 +296,20 @@ namespace Acurati.Demo.Editor {
                     if (side == RoomShell.Side.West) {
                         holes.Add(new Span { From = y < 1.7f ? -0.78f : -0.46f, To = y < 1.7f ? 0.78f : 0.46f });
                     }
+                    // Mortar fills the groove between this log and the next one up.
+                    if (gableEnd || y + Row < H + 0.1f) {
+                        float middle = y + Row / 2;
+                        var covered = Holes(side, middle, 0.04f, 0.07f).ToList();
+                        if (side == RoomShell.Side.West) {
+                            covered.Add(new Span { From = middle < 1.7f ? -0.76f : -0.45f, To = middle < 1.7f ? 0.76f : 0.45f });
+                        }
+                        foreach (Span s in Without(-half, half, covered)) {
+                            Band(chinking, outward * (distance + T + Chinked), along, outward, s, Floor + middle);
+                        }
+                    }
                     foreach (Span s in Without(-reach, reach, holes)) {
                         Vector3 at = outward * (distance + T + 0.015f) + Vector3.up * (Floor + y);
-                        outer.Log(at + along * s.From, at + along * s.To, radius, 8, outward, 250f);
+                        outer.Log(at + along * s.From, at + along * s.To, radius, 8, outward, 250f, outerEnds);
                     }
                 }
                 // Inside: half logs that meet in the corners.
@@ -286,12 +321,16 @@ namespace Acurati.Demo.Editor {
                     }
                     foreach (Span s in Without(-half, half, holes)) {
                         Vector3 at = outward * (distance + 0.028f) + Vector3.up * (Floor + y);
-                        inner.Log(at + along * s.From, at + along * s.To, radius, 7, -outward, 150f);
+                        inner.Log(at + along * s.From, at + along * s.To, radius, 7, -outward, 150f, innerEnds);
                     }
                 }
             }
             Part(outside, "Logs", "Logs", outer);
+            Part(outside, "Log Ends", "Log Ends", outerEnds);
+            // Lit by the probe: a lightmap of a strip in a groove bakes black.
+            Part(outside, "Chinking", "Chinking", chinking, 1);
             Part(inside, "Logs", "Logs", inner);
+            Part(inside, "Log Ends", "Log Ends", innerEnds);
         }
 
         // ---------------------------------------------------------------- roof
@@ -303,6 +342,8 @@ namespace Acurati.Demo.Editor {
         void Roof(Transform outside) {
             var gables = new Shape();
             var gableLogs = new Shape();
+            var gableEnds = new Shape();
+            var gableChinking = new Shape();
             foreach (int end in new[] { -1, 1 }) {
                 float z = end * (HalfD + T * 0.5f);
                 float x = HalfW + T;
@@ -316,18 +357,26 @@ namespace Acurati.Demo.Editor {
                 gables.Face(loop.Select(p => p - half).ToArray(), loop.Select(_ => Vector3.back).ToArray());
                 for (float y = PlateY + 0.12f; y < RidgeY - 0.15f; y += Row) {
                     float reach = (RidgeY - y) / Slope - 0.05f;
+                    if (y + Row < RidgeY - 0.15f) {
+                        float width = (RidgeY - y - Row / 2) / Slope - 0.14f;
+                        Band(gableChinking, Vector3.forward * (end * (HalfD + T + Chinked)), Vector3.right, Vector3.forward * end,
+                            new Span { From = -width, To = width }, y + Row / 2);
+                    }
                     var at = new Vector3(0f, y, end * (HalfD + T + 0.015f));
                     gableLogs.Log(at + Vector3.left * reach, at + Vector3.right * reach, Rand(0.096f, 0.105f), 8,
-                        Vector3.forward * end, 210f);
+                        Vector3.forward * end, 210f, gableEnds);
                 }
             }
             Part(outside, "Gables", "Chinking", gables, 1);
             Part(outside, "Gable Logs", "Logs", gableLogs);
+            Part(outside, "Gable Log Ends", "Log Ends", gableEnds);
+            Part(outside, "Gable Chinking", "Chinking", gableChinking, 1);
 
             // Courses of split boards, each lapping the one below.
             var deck = new Shape();
             var shingles = new Shape();
             var beams = new Shape();
+            var beamEnds = new Shape();
             float overhang = 0.42f, gableOverhang = 0.38f;
             float run = HalfW + T + overhang;
             float length = run / Mathf.Cos(Pitch * Mathf.Deg2Rad);
@@ -359,12 +408,13 @@ namespace Acurati.Demo.Editor {
                         new Vector3(length + 0.05f, 0.16f, 0.04f), turn);
                 }
                 float plateX = side * (HalfW + T);
-                beams.Log(new Vector3(plateX, PlateY - 0.05f, -zEnd + 0.05f), new Vector3(plateX, PlateY - 0.05f, zEnd - 0.05f), 0.085f);
+                beams.Log(new Vector3(plateX, PlateY - 0.05f, -zEnd + 0.05f), new Vector3(plateX, PlateY - 0.05f, zEnd - 0.05f), 0.085f, ends: beamEnds);
             }
-            beams.Log(new Vector3(0f, RidgeY + 0.13f, -zEnd - 0.03f), new Vector3(0f, RidgeY + 0.13f, zEnd + 0.03f), 0.075f);
+            beams.Log(new Vector3(0f, RidgeY + 0.13f, -zEnd - 0.03f), new Vector3(0f, RidgeY + 0.13f, zEnd + 0.03f), 0.075f, ends: beamEnds);
             Part(outside, "Roof Deck", "Planks", deck, 1);
             Part(outside, "Shingles", "Planks", shingles, 1);
             Part(outside, "Roof Timbers", "Logs", beams, 1);
+            Part(outside, "Roof Timber Ends", "Log Ends", beamEnds, 1);
         }
 
         // ---------------------------------------------------------------- chimney, footing, fireplace
@@ -422,14 +472,16 @@ namespace Acurati.Demo.Editor {
             iron.Box(new Vector3(face + 0.27f, Floor + 0.68f, 0.09f), new Vector3(0.012f, 0.28f, 0.012f));
             iron.Log(new Vector3(face + 0.27f, Floor + 0.4f, 0.09f), new Vector3(face + 0.27f, Floor + 0.56f, 0.09f), 0.12f, 12);
             var burning = new Shape();
-            burning.Log(new Vector3(face + 0.18f, Floor + 0.15f, -0.3f), new Vector3(face + 0.4f, Floor + 0.15f, 0.2f), 0.045f, 8);
-            burning.Log(new Vector3(face + 0.42f, Floor + 0.15f, -0.24f), new Vector3(face + 0.2f, Floor + 0.16f, 0.28f), 0.05f, 8);
-            burning.Log(new Vector3(face + 0.24f, Floor + 0.23f, -0.24f), new Vector3(face + 0.34f, Floor + 0.22f, 0.25f), 0.04f, 8);
+            var burningEnds = new Shape();
+            burning.Log(new Vector3(face + 0.18f, Floor + 0.15f, -0.3f), new Vector3(face + 0.4f, Floor + 0.15f, 0.2f), 0.045f, 8, ends: burningEnds);
+            burning.Log(new Vector3(face + 0.42f, Floor + 0.15f, -0.24f), new Vector3(face + 0.2f, Floor + 0.16f, 0.28f), 0.05f, 8, ends: burningEnds);
+            burning.Log(new Vector3(face + 0.24f, Floor + 0.23f, -0.24f), new Vector3(face + 0.34f, Floor + 0.22f, 0.25f), 0.04f, 8, ends: burningEnds);
             Part(inside, "Fireplace Stones", "Stone", stone);
             Part(inside, "Firebox", "Soot", soot, 1);
             Part(inside, "Mantel", "Timber", timber);
             Part(inside, "Fire Irons", "Iron", iron, 0);
             Part(inside, "Firewood In Fire", "Logs", burning, 0);
+            Part(inside, "Firewood Ends In Fire", "Log Ends", burningEnds, 0);
             foreach (int side in new[] { -1, 1 }) {
                 Collider(inside, new Vector3(face + 0.29f, Floor + 0.65f, side * 0.59f), new Vector3(0.58f, 1.3f, 0.34f), "Jamb Collider");
             }
@@ -691,13 +743,15 @@ namespace Acurati.Demo.Editor {
         void Extras(Transform inside, Transform outside) {
             // Firewood stacked beside the hearth.
             var wood = new Shape();
+            var woodEnds = new Shape();
             for (int row = 0; row < 4; row++) {
                 for (int k = 0; k < 6 - row; k++) {
                     var at = new Vector3(-HalfW + 0.08f, Floor + 0.07f + row * 0.11f, 0.99f + row * 0.0625f + k * 0.125f - 0.05f);
-                    wood.Log(at + Vector3.right * Rand(0f, 0.03f), at + Vector3.right * Rand(0.36f, 0.42f), Rand(0.05f, 0.065f), 7);
+                    wood.Log(at + Vector3.right * Rand(0f, 0.03f), at + Vector3.right * Rand(0.36f, 0.42f), Rand(0.05f, 0.065f), 7, ends: woodEnds);
                 }
             }
             Part(inside, "Firewood", "Logs", wood, 0);
+            Part(inside, "Firewood Ends", "Log Ends", woodEnds, 0);
             Collider(inside, new Vector3(-HalfW + 0.29f, Floor + 0.22f, 1.27f), new Vector3(0.45f, 0.44f, 0.75f), "Firewood Collider");
 
             // A shelf with jars over the chest, and pegs by the door.
@@ -722,16 +776,18 @@ namespace Acurati.Demo.Editor {
 
             // Outside: a woodpile under the east eave, and a chopping block with an axe.
             var pile = new Shape();
+            var pileEnds = new Shape();
             float east = HalfW + T + 0.14f;
             for (int row = 0; row < 5; row++) {
                 for (int k = 0; k < 9 - row % 2; k++) {
                     var at = new Vector3(east, 0.09f + row * 0.135f, 0.95f + (row % 2) * 0.075f + k * 0.15f);
-                    pile.Log(at + Vector3.right * Rand(0f, 0.04f), at + Vector3.right * Rand(0.4f, 0.48f), Rand(0.065f, 0.08f), 7);
+                    pile.Log(at + Vector3.right * Rand(0f, 0.04f), at + Vector3.right * Rand(0.4f, 0.48f), Rand(0.065f, 0.08f), 7, ends: pileEnds);
                 }
             }
-            pile.Log(new Vector3(3.25f, 0f, -1.6f), new Vector3(3.25f, 0.42f, -1.6f), 0.24f, 12);
-            pile.Log(new Vector3(3.22f, 0.41f, -1.62f), new Vector3(3.55f, 0.86f, -1.52f), 0.022f, 7);
+            pile.Log(new Vector3(3.25f, 0f, -1.6f), new Vector3(3.25f, 0.42f, -1.6f), 0.24f, 12, ends: pileEnds);
+            pile.Log(new Vector3(3.22f, 0.41f, -1.62f), new Vector3(3.55f, 0.86f, -1.52f), 0.022f, 7, ends: pileEnds);
             Part(outside, "Woodpile", "Logs", pile, 1);
+            Part(outside, "Woodpile Ends", "Log Ends", pileEnds, 1);
             var axe = new Shape();
             axe.Box(new Vector3(3.24f, 0.45f, -1.62f), new Vector3(0.05f, 0.11f, 0.17f), Quaternion.Euler(0f, 16f, -36f));
             Part(outside, "Axe", "Iron", axe, 0);
