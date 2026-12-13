@@ -116,6 +116,13 @@ copy of URP's Lit, with its differences marked `Baked GI`) read the light textur
 object, the room's probe selected by a user value. They read the shadow masks the same way, per additional light, so masks
 work in Forward and Forward+, not Deferred, and only on materials with this shader (or one that includes its library).
 
+The forward pass interpolates the position, the normal and the light texture's UV as `centroid`. With multisampling, a pixel
+a triangle only partly covers is otherwise shaded outside the triangle: past an inside corner that point is within the next
+wall, which the sun's shadow map reads as lit, and the light texture's UV reads whatever lies beside the surface's patch.
+Both show as white specks in a dark room. `centroid` does not help where a surface runs through another, as the point can
+be hidden behind it: what passes through a door leaf (a lock plate, the sides of its opening) reads the far side's light
+there, so it ends at the leaf's faces or is covered on the dark side.
+
 ## Costs
 
 Measured in [performance.md](performance.md).
