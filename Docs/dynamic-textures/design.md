@@ -234,8 +234,19 @@ touching the fitter, the cache or the component.
 - **Per pixel and baked**, as the others, with a height range for **Height Map**. Per pixel reads the shared detail
   texture at three larger scales for its outlines and humps, so those differ from the baked ones. Stretched like that it
   is soft, which is why the grain is a texture of its own.
-- **Ready type:** *Cellar Stone*, shown in the *Gallery*'s stone bay as a three sided corner lit by a lantern.
+- **Ready type:** *Cellar Stone*, shown in the *Gallery*'s stone bay as a three sided corner lit by a lantern, and on the
+  walls of the cellar in the demo's *Playground 2*.
 - **Limits:** courses are level and of one height; there is no random rubble without courses, and no dressed quoins.
+
+### Packed earth
+
+The fifth type (`EarthGenerator`, 2026-12-13), a cellar's floor: trodden soil with pale dry patches, grit, pebbles of three
+sizes pressed into it, loose straws and damp patches.
+
+- **No layout:** no joints or courses, so a face starts anywhere in the texture, which covers 2.4 m.
+- **Baked only:** at about 850 texels a metre the grit stays sharp enough, and a floor costs a pixel no more than other
+  baked types.
+- **Ready type:** *Cellar Earth*, on the floor of the cellar in the demo's *Playground 2*.
 
 ### More types
 Each of these is a generator and nothing else. Dressed stone blocks, roof tiles, plaster, concrete, and metal sheet fit
