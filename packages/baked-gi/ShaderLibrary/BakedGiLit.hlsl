@@ -234,6 +234,12 @@ void BakedGiReaderLight(uint room, half3 normalWS, half3 reflection, out half3 l
     }
 }
 
+// From one room's light to another's by equal ratios, which the eye sees as even: mixed by equal amounts, a door between
+// daylight and a cellar would stay bright until the last of its swing.
+half3 BakedGiFadeLight(half3 from, half3 to, half t) {
+    return (half3)exp2(lerp(log2(max((float3)from, 1e-5)), log2(max((float3)to, 1e-5)), (float)t));
+}
+
 // The indirect light at a pixel: the light texture at its UV, a probe reader's room's probe, or URP's ambient probe. Also
 // sets bg_ReflectionScale: a texel receiver compares its light with the probes' at its normal, the only direction the light
 // texture holds; a probe reader, along its reflection.
@@ -299,8 +305,8 @@ half3 BakedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half3
             half3 openLight;
             half3 openCompared;
             BakedGiReaderLight(openRoom, normalWS, direction, openLight, openCompared);
-            light = lerp(light, openLight, open);
-            compared = lerp(compared, openCompared, open);
+            light = BakedGiFadeLight(light, openLight, open);
+            compared = BakedGiFadeLight(compared, openCompared, open);
             bg_MaskOpenRoom = openRoom;
             bg_MaskOpen = open;
         }
