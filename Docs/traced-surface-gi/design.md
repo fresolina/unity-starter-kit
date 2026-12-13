@@ -783,6 +783,12 @@ at 31,800 does not overflow half floats, and there is no full-screen pass of its
   is close to linear), so the curves are rebuilt whenever the EV moves by 0.05. A moonlit room is grey-blue while the
   part the fire lights keeps its colour; by day nothing visible changes. Built for LDR colour grading, where the
   curves see display values.
+- **Following a sudden change.** From a black cellar, daylight is 14 stops over-exposed, and at the usual rate and
+  metering interval a door opening whites the screen out. Game code that knows the light is changing quickly (a door
+  swinging, a lamp switched on) calls `Follow(seconds)`: for that long the view is metered every other frame and shown
+  at most 2 stops brighter than its target, the rest adapting as ever. The extra metering renders cost only then. Two
+  frames of dazzle remain, the light's compose and the readback's delay. Not automatic: detecting the change would
+  take that metering all the time.
 - **Not modelled.** Local adaptation: the eye adapts to each part of the view, so from across a sunny room it sees
   both the room and, through the window, the outside. A global exposure must choose; the centre weighting adapts to
   the window once the eye is on it and it fills the middle of the view, and a local tonemapping pass would be the

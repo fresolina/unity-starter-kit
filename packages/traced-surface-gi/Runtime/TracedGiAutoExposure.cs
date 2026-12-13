@@ -92,6 +92,9 @@ namespace Acurati.TracedGi {
         const float CentreSigma = 0.12f;
         // Seconds after which a readback that has not answered counts as lost.
         const float LostAfter = 2f;
+        // While following (Follow): frames between measurements, and the most stops a brightening view lags behind.
+        const int FollowInterval = 2;
+        const float FollowDazzleEv = 2f;
         static readonly int s_exposureLinear = Shader.PropertyToID("_ExposureLinear");
         // The display values the rod curves are sampled at, denser in the dark where they change.
         static readonly float[] s_curveX = { 0f, 0.001f, 0.0025f, 0.005f, 0.01f, 0.02f, 0.04f, 0.07f, 0.12f, 0.2f, 0.35f, 0.6f, 1f };
@@ -112,6 +115,7 @@ namespace Acurati.TracedGi {
         UniversalAdditionalCameraData _meterData;
         RenderTexture _meterTarget;
         int _framesToMeter;
+        float _followUntil;
         bool _pending;
         float _requestedAt;
         readonly float[] _logs = new float[MeterSize * MeterSize];
@@ -122,6 +126,22 @@ namespace Acurati.TracedGi {
         float _enabledAt;
         bool _warnedUnmeasured;
         int _rendered, _answered;
+
+        /// <summary>
+        /// For the next <paramref name="seconds"/> the view is metered every other frame and a brighter scene is followed to
+        /// within two stops at
+        /// once, the rest as ever. Call it, each frame or once, while something changes the light quickly, a door opening onto daylight or a lamp
+        /// switched on: at the usual rate the dark-adapted view is whited out before the next measurement. Darker scenes are
+        /// adapted to as slowly as ever.
+        /// </summary>
+        public void Follow(float seconds) {
+            if (!Following) {
+                _framesToMeter = 0;
+            }
+            _followUntil = Mathf.Max(_followUntil, Time.unscaledTime + seconds);
+        }
+
+        bool Following => Time.unscaledTime < _followUntil;
 
         /// <summary>The EV in use now.</summary>
         public float Ev => _ev;
@@ -135,6 +155,7 @@ namespace Acurati.TracedGi {
             _enabledAt = Time.realtimeSinceStartup;
             _warnedUnmeasured = false;
             _rendered = _answered = 0;
+            _followUntil = 0f;
             _pending = false;
             _profile = ScriptableObject.CreateInstance<VolumeProfile>();
             _profile.hideFlags = HideFlags.DontSave;
@@ -200,6 +221,8 @@ namespace Acurati.TracedGi {
                 float darker = Mathf.Max(Mathf.Log(_fullAdaptationNits, 2f) - sceneEv, 0f);
                 target = Mathf.Clamp(target + (1f - _adaptation) * darker, _minEv, _maxEv);
                 float speed = target < _ev ? _speedUp : _speedDown;
+                // Following (Follow): never whiter than this, the rest as ever, so that small steps stay gentle.
+                if (Following) _ev = Mathf.Max(_ev, target - FollowDazzleEv);
                 _ev = Mathf.MoveTowards(_ev, target, speed * Mathf.Max(Time.unscaledDeltaTime, 0f) * Mathf.Max(1f, Mathf.Abs(target - _ev)));
             }
             Apply();
@@ -354,7 +377,7 @@ namespace Acurati.TracedGi {
             if (--_framesToMeter > 0) {
                 return;
             }
-            _framesToMeter = _meterInterval;
+            _framesToMeter = Following ? Mathf.Min(FollowInterval, _meterInterval) : _meterInterval;
             Camera source = MeteredCamera();
             if (source == null) {
                 return;
