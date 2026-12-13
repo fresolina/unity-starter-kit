@@ -49,6 +49,16 @@ namespace Acurati.TracedGi {
             "look out of a window and it adapts to the outside, as the eye does, instead of to the room around it. 0 meters " +
             "the whole view evenly.")]
         float _centreWeight = 0.85f;
+        [SerializeField, Min(0f), Tooltip("How many stops the metering of the middle of the view may differ from that of the whole view. " +
+            "Without a limit, a dark object filling the middle (a black sign in daylight) brightens everything else.")]
+        float _centreBiasEv = 2f;
+        [SerializeField, Min(1f), Tooltip("The most stops below the bright part of the view that the metering counts: a dark object " +
+            "(a black sign in daylight) counts as this dark, not its true black, so it cannot raise the exposure much.")]
+        float _rangeEv = 5f;
+        [SerializeField, Min(1f), Tooltip("The most stops the brightest 2 % of the view may lie above the metered average. A small sunlit " +
+            "patch seen past a big dark object (a black sign filling the view) is then not raised to white: the exposure is lowered " +
+            "until it is this far above.")]
+        float _highlightEv = 1.5f;
         [SerializeField, Tooltip("EV per second while brightening (adapting to a darker scene) and darkening.")]
         float _speedUp = 1.5f;
         [SerializeField] float _speedDown = 3f;
@@ -76,10 +86,15 @@ namespace Acurati.TracedGi {
         // black pixels of a moonlit room (shadow, and the night outside) and pinned the exposure at its limit, while the few
         // lit ones are what the eye adapts to. The brightest few (a flame, the sun's disc) are left out as well.
         const float LowPercentile = 0.3f, HighPercentile = 0.98f;
+        // The part of the view that counts as its bright part, for the floor under what is metered.
+        const float BrightPercentile = 0.9f;
         // The width of the centre weighting's Gaussian, in fractions of the view's width.
         const float CentreSigma = 0.12f;
         // Seconds after which a readback that has not answered counts as lost.
         const float LostAfter = 2f;
+        // While following (Follow): frames between measurements, and the most stops a brightening view lags behind.
+        const int FollowInterval = 2;
+        const float FollowDazzleEv = 2f;
         static readonly int s_exposureLinear = Shader.PropertyToID("_ExposureLinear");
         // The display values the rod curves are sampled at, denser in the dark where they change.
         static readonly float[] s_curveX = { 0f, 0.001f, 0.0025f, 0.005f, 0.01f, 0.02f, 0.04f, 0.07f, 0.12f, 0.2f, 0.35f, 0.6f, 1f };
@@ -100,6 +115,7 @@ namespace Acurati.TracedGi {
         UniversalAdditionalCameraData _meterData;
         RenderTexture _meterTarget;
         int _framesToMeter;
+        float _followUntil;
         bool _pending;
         float _requestedAt;
         readonly float[] _logs = new float[MeterSize * MeterSize];
@@ -110,6 +126,22 @@ namespace Acurati.TracedGi {
         float _enabledAt;
         bool _warnedUnmeasured;
         int _rendered, _answered;
+
+        /// <summary>
+        /// For the next <paramref name="seconds"/> the view is metered every other frame and a brighter scene is followed to
+        /// within two stops at
+        /// once, the rest as ever. Call it, each frame or once, while something changes the light quickly, a door opening onto daylight or a lamp
+        /// switched on: at the usual rate the dark-adapted view is whited out before the next measurement. Darker scenes are
+        /// adapted to as slowly as ever.
+        /// </summary>
+        public void Follow(float seconds) {
+            if (!Following) {
+                _framesToMeter = 0;
+            }
+            _followUntil = Mathf.Max(_followUntil, Time.unscaledTime + seconds);
+        }
+
+        bool Following => Time.unscaledTime < _followUntil;
 
         /// <summary>The EV in use now.</summary>
         public float Ev => _ev;
@@ -123,6 +155,7 @@ namespace Acurati.TracedGi {
             _enabledAt = Time.realtimeSinceStartup;
             _warnedUnmeasured = false;
             _rendered = _answered = 0;
+            _followUntil = 0f;
             _pending = false;
             _profile = ScriptableObject.CreateInstance<VolumeProfile>();
             _profile.hideFlags = HideFlags.DontSave;
@@ -188,6 +221,8 @@ namespace Acurati.TracedGi {
                 float darker = Mathf.Max(Mathf.Log(_fullAdaptationNits, 2f) - sceneEv, 0f);
                 target = Mathf.Clamp(target + (1f - _adaptation) * darker, _minEv, _maxEv);
                 float speed = target < _ev ? _speedUp : _speedDown;
+                // Following (Follow): never whiter than this, the rest as ever, so that small steps stay gentle.
+                if (Following) _ev = Mathf.Max(_ev, target - FollowDazzleEv);
                 _ev = Mathf.MoveTowards(_ev, target, speed * Mathf.Max(Time.unscaledDeltaTime, 0f) * Mathf.Max(1f, Mathf.Abs(target - _ev)));
             }
             Apply();
@@ -342,7 +377,7 @@ namespace Acurati.TracedGi {
             if (--_framesToMeter > 0) {
                 return;
             }
-            _framesToMeter = _meterInterval;
+            _framesToMeter = Following ? Mathf.Min(FollowInterval, _meterInterval) : _meterInterval;
             Camera source = MeteredCamera();
             if (source == null) {
                 return;
@@ -424,6 +459,13 @@ namespace Acurati.TracedGi {
                 return;
             }
             System.Array.Sort(_logs, _weights, 0, n);
+            // The eye does not weigh the black of a sign or a shadow as it would a surface of its own: no pixel counts for more than
+            // so many stops below the bright part of the view (its 90th percentile), so a big dark thing cannot raise the exposure
+            // to show it. Still sorted, as the floor only lifts the lowest.
+            float floor = _logs[Mathf.Min(n - 1, (int)(n * BrightPercentile))] - _rangeEv;
+            for (int i = 0; i < n && _logs[i] < floor; i++) {
+                _logs[i] = floor;
+            }
             // The weighted percentiles: the pixels whose cumulative weight lies in the band, the edges partly.
             float from = total * LowPercentile, to = total * HighPercentile, below = 0f;
             double sum = 0, weight = 0;
@@ -435,7 +477,19 @@ namespace Acurati.TracedGi {
                 below += w;
             }
             if (weight > 0) {
-                _measuredLog2 = (float)(sum / weight);
+                float centred = (float)(sum / weight);
+                // The same band of the whole view, unweighted: _logs is sorted. The centre may differ from it by only so much, so
+                // that a dark object in the middle (a black sign in daylight) cannot light the rest of the view up.
+                int lo = Mathf.Min(n - 1, (int)(n * LowPercentile)), hi = Mathf.Max(lo + 1, Mathf.CeilToInt(n * HighPercentile));
+                double whole = 0;
+                for (int i = lo; i < hi; i++) {
+                    whole += _logs[i];
+                }
+                float wholeLog = (float)(whole / (hi - lo));
+                float measured = Mathf.Clamp(centred, wholeLog - _centreBiasEv, wholeLog + _centreBiasEv);
+                // The bright end may not clip: a higher measure is a lower exposure. A few pixels (a sun disc, a lamp) do not count.
+                float bright = _logs[Mathf.Min(n - 1, (int)(n * HighPercentile))];
+                _measuredLog2 = Mathf.Max(measured, bright - _highlightEv);
                 _measuredAtEv = ev;
             }
         }

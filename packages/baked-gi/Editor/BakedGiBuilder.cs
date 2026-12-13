@@ -2246,6 +2246,49 @@ namespace Acurati.BakedGi.Editor {
             }
             return doorways;
         }
+        // The game's grid of rooms: the room finder's own labels over the volume's box, at its voxel size, doorways and all.
+        // A solid voxel takes the nearest room, to half a metre, so each side of a wall between rooms belongs to the room it faces.
+        static void BuildRoomGrid(BakedGiData data, BakedGiRoomFinder.Result rooms, int[] cellOfRoom, Bounds box) {
+            float spacing = rooms.VoxelSize;
+            var dims = new Vector3Int(Mathf.Max(1, Mathf.CeilToInt(box.size.x / spacing)),
+                Mathf.Max(1, Mathf.CeilToInt(box.size.y / spacing)), Mathf.Max(1, Mathf.CeilToInt(box.size.z / spacing)));
+            var grid = new byte[dims.x * dims.y * dims.z];
+            for (int i = 0; i < grid.Length; i++) {
+                var voxel = new Vector3Int(i % dims.x, i / dims.x % dims.y, i / (dims.x * dims.y));
+                int room = BakedGiRoomFinder.RoomAt(rooms, box.min + (voxel + new Vector3(0.5f, 0.5f, 0.5f)) * spacing);
+                grid[i] = room < 0 || rooms.Rooms[room].Hidden ? BakedGiData.RoomSolid
+                    : rooms.Rooms[room].Exterior ? BakedGiData.RoomOutside
+                    : cellOfRoom[room] < BakedGiData.RoomOutside ? (byte)cellOfRoom[room] : BakedGiData.RoomSolid;
+            }
+            var steps = new[] { -1, 1, -dims.x, dims.x, -dims.x * dims.y, dims.x * dims.y };
+            // The rooms fill first and the outdoors what they do not reach: an object that dips into an outer wall stays in its room.
+            foreach (bool outdoors in new[] { false, true }) {
+                var front = new List<int>();
+                for (int i = 0; i < grid.Length; i++) {
+                    if (grid[i] != BakedGiData.RoomSolid && (grid[i] == BakedGiData.RoomOutside) == outdoors) front.Add(i);
+                }
+                for (int ring = Mathf.CeilToInt(0.5f / spacing); ring > 0 && front.Count > 0; ring--) {
+                    var next = new List<int>();
+                    foreach (int from in front) {
+                        for (int s = 0; s < steps.Length; s++) {
+                            int to = from + steps[s];
+                            // Not across the grid's edge: a step along x stays in its row, along y in its slice.
+                            if (to < 0 || to >= grid.Length || s < 2 && to / dims.x != from / dims.x
+                                || s is 2 or 3 && to / (dims.x * dims.y) != from / (dims.x * dims.y)
+                                || grid[to] != BakedGiData.RoomSolid) continue;
+                            grid[to] = grid[from];
+                            next.Add(to);
+                        }
+                    }
+                    front = next;
+                }
+            }
+            data.RoomGridOrigin = box.min;
+            data.RoomGridDims = dims;
+            data.RoomGridSpacing = spacing;
+            data.RoomGrid = grid;
+        }
+
 
         // A doorway plane splits the cells it joins: the cell that a point of this cell belongs to, by its side. -1 is
         // outside; a doorway that leads there takes nothing from it.
@@ -2386,6 +2429,7 @@ namespace Acurati.BakedGi.Editor {
             data.CellGridSpacing = spacing;
             data.CellGridDims = gridDims;
             data.CellGrid = grid;
+            BuildRoomGrid(data, rooms, cellOfRoom, work.Box);
 
             if (work.BuildRoomShading) {
                 data.RoomSurfaceIds = new ushort[data.TexelCount];

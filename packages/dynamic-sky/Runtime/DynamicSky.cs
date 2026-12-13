@@ -633,13 +633,17 @@ namespace Acurati.DynamicSky {
         // How many times the moonlight the sunlight is, both without clouds, from where the moon light is switched off.
         const float MoonOutshone = 1000f;
 
+        // The least share of its light the sun's light keeps behind cloud: the shadows stay, faint.
+        const float SunCloudFloor = 0.08f;
+
         void UpdateLights(float sunSin, float moonSin, float moonLux, float haze) {
             float sunPeak = 0f;
             if (_sun != null) {
                 Vector3 t = _sunThroughAir.Of(_atmosphere, sunSin, haze);
                 float fade = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.02f, 0.01f, sunSin));
                 sunPeak = Mathf.Max(t.x, Mathf.Max(t.y, t.z)) * _sunIlluminance * fade;
-                SetLight(_sun, _bodies.SunDirection, t * (_sunIlluminance * _sunCloud * fade), Vector3.one);
+                // Behind a thick cloud the light keeps a share of the sun's, so that it still casts a faint shadow.
+                SetLight(_sun, _bodies.SunDirection, t * (_sunIlluminance * Mathf.Max(_sunCloud, SunCloudFloor) * fade), Vector3.one);
             }
             if (_moon != null) {
                 Vector3 t = _moonThroughAir.Of(_atmosphere, Mathf.Max(moonSin, 0f), haze);

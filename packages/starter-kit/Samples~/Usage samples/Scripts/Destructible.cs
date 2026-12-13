@@ -70,6 +70,12 @@ namespace Acurati.StarterKit.Samples {
         void ShowModel() {
             if (_intact != null) _intact.SetActive(!IsBroken);
             if (_broken != null) _broken.SetActive(IsBroken);
+            // A Touch Area is a trigger the aim ray hits too: left on, it keeps the broken door's
+            // interactions (an invisible "Open") pointable.
+            foreach (TouchArea area in GetComponentsInChildren<TouchArea>(true)) {
+                if (_broken != null && area.transform.IsChildOf(_broken.transform)) continue;
+                foreach (Collider collider in area.GetComponents<Collider>()) collider.enabled = !IsBroken;
+            }
         }
     }
 }

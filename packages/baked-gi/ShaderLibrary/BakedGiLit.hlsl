@@ -40,6 +40,9 @@ static half bg_DirectOcclusion = 1.0h;
 // outside the volume), 1: a texel receiver, 2: a probe reader, which takes its room's value.
 static uint bg_MaskKind = 0u;
 static uint bg_MaskRoom = 0u;
+// A partly open door's second room, and how far it has faded to it.
+static uint bg_MaskOpenRoom = 0u;
+static half bg_MaskOpen = 0.0h;
 static uint4 bg_MaskLamps = 0u;
 static half4 bg_Mask = 0.0h;
 // Per additional light of this camera, 1 + the baked lamp it is, or 0 (BakedGiMasks).
@@ -56,7 +59,11 @@ half BakedGiLampVisibility(int lightIndex) {
         return 1.0h;
     }
     if (bg_MaskKind == 2u) {
-        return LOAD_TEXTURE2D_LOD(_BakedGiLampRooms, uint2(lamp - 1u, bg_MaskRoom), 0).r;
+        half visible = LOAD_TEXTURE2D_LOD(_BakedGiLampRooms, uint2(lamp - 1u, bg_MaskRoom), 0).r;
+        if (bg_MaskOpen > 0.0h) {
+            visible = lerp(visible, LOAD_TEXTURE2D_LOD(_BakedGiLampRooms, uint2(lamp - 1u, bg_MaskOpenRoom), 0).r, bg_MaskOpen);
+        }
+        return visible;
     }
     // A lamp the block does not hold is seen nowhere in it.
     return dot(bg_Mask, (half4)(bg_MaskLamps == lamp));
@@ -216,6 +223,23 @@ half3 BakedGiRoomLight(uint room, half3 direction) {
         dot(LOAD_TEXTURE2D_LOD(_BakedGiRoomProbes, uint2(2u, room), 0), basis)));
 }
 
+// A probe reader's light from one room: at its normal, and along its reflection for the probes' to be compared with.
+void BakedGiReaderLight(uint room, half3 normalWS, half3 reflection, out half3 light, out half3 compared) {
+    light = BakedGiRoomLight(room, normalWS);
+    compared = BakedGiRoomLight(room, reflection);
+    if (_BakedGiFillOn != 0u) {
+        half3 fill = BakedGiRoomFill(room);
+        light += fill;
+        compared += fill;
+    }
+}
+
+// From one room's light to another's by equal ratios, which the eye sees as even: mixed by equal amounts, a door between
+// daylight and a cellar would stay bright until the last of its swing.
+half3 BakedGiFadeLight(half3 from, half3 to, half t) {
+    return (half3)exp2(lerp(log2(max((float3)from, 1e-5)), log2(max((float3)to, 1e-5)), (float)t));
+}
+
 // The indirect light at a pixel: the light texture at its UV, a probe reader's room's probe, or URP's ambient probe. Also
 // sets bg_ReflectionScale: a texel receiver compares its light with the probes' at its normal, the only direction the light
 // texture holds; a probe reader, along its reflection.
@@ -224,9 +248,33 @@ half3 BakedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half3
     bg_DirectOcclusion = 1.0h;
     bg_MaskKind = 0u;
     bool receiver = lightUV.x >= 0.0;
-    uint room = unity_RendererUserValue - 2u;
-    if (!receiver && (unity_RendererUserValue < 2u || room >= _BakedGiRoomCount)) {
+    // A probe reader's value: bits 0-7 2 + the room its front reads, 8-15 the room its back reads + 1 (0: one room), 16-23 the
+    // yaw its front faces in 256 steps (BakedGiVolume.ReaderValue). A pixel facing the back reads the back's room.
+    uint value = unity_RendererUserValue;
+    uint room = (value & 0xFFu) - 2u;
+    if (!receiver && ((value & 0xFFu) < 2u || room >= _BakedGiRoomCount)) {
         return EvaluateAmbientProbe(normalWS);
+    }
+    uint back = (value >> 8) & 0xFFu;
+    // A door in a switch's doorway: bits 24-30 how open the switch is, bit 31 whether it swings into the back's room.
+    uint openRoom = (value >> 31) != 0u ? back - 1u : room;
+    half open = 0.0h;
+    if (!receiver && back != 0u && back - 1u < _BakedGiRoomCount) {
+        open = (half)((value >> 24) & 0x7Fu) / 127.0h;
+        float yaw = (float)((value >> 16) & 0xFFu) * (6.2831853 / 256.0);
+        float2 facing = float2(sin(yaw), cos(yaw));
+        float side = dot(normalWS.xz, facing);
+        if (abs(side) < 0.5) {
+            // An edge face has no front or back to its normal: the side of the object's pivot it lies on says (the lock plate's
+            // rim on each side of a door).
+            side = dot(positionWS.xz - GetObjectToWorldMatrix()._m03_m23, facing);
+        }
+        if (side < 0.0) {
+            room = back - 1u;
+        }
+        if (openRoom == room) {
+            open = 0.0h;
+        }
     }
     half3 light;
     half3 compared;
@@ -250,13 +298,17 @@ half3 BakedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half3
             bg_MaskKind = 2u;
             bg_MaskRoom = room;
         }
-        light = BakedGiRoomLight(room, normalWS);
         direction = reflect(-viewDirectionWS, normalWS);
-        compared = BakedGiRoomLight(room, direction);
-        if (_BakedGiFillOn != 0u) {
-            half3 fill = BakedGiRoomFill(room);
-            light += fill;
-            compared += fill;
+        BakedGiReaderLight(room, normalWS, direction, light, compared);
+        // Partly open (BakedGiVolume.TryDoorwayValue): faded to the room the door swings into, its lamps' visibility too.
+        if (open > 0.0h) {
+            half3 openLight;
+            half3 openCompared;
+            BakedGiReaderLight(openRoom, normalWS, direction, openLight, openCompared);
+            light = BakedGiFadeLight(light, openLight, open);
+            compared = BakedGiFadeLight(compared, openCompared, open);
+            bg_MaskOpenRoom = openRoom;
+            bg_MaskOpen = open;
         }
     }
 
