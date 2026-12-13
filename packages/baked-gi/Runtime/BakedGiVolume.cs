@@ -937,12 +937,11 @@ namespace Acurati.BakedGi {
             return 2u + (uint)front | (uint)(back + 1) << 8 | yaw << 16;
         }
 
-        // A thin object such as a door stands in a wall's plane, where the grid knows no room and it would take the outdoors'
-        // light, the sky's, into a dark room. It takes the room beside each face instead: the front's for the pixels that face
-        // front, the back's for those that face back (the outdoors where the grid knows none beside a face, while it knows one
-        // beside the other). A plate (a door) is thin along one axis of its own, measured there so that a door swinging shut is as
-        // thin as when it stands shut, and it never takes the room it passes through; a small object with no thin axis (a lock
-        // plate on a door) faces along its own forward. A thick object goes by RoomOf.
+        // A thin object such as a door stands in a wall's plane between two rooms. It takes the room just beyond each
+        // face: the front's for the pixels that face front, the back's for those that face back. A plate (a door) is thin along
+        // one axis of its own, measured there so that a door swinging shut is as thin as when it stands shut. What has no thin
+        // axis takes one room, the one it is in, when it is a loose thing on a Rigidbody (a carried candle); fixed to something
+        // (a lock plate on a door) it faces along its own forward. A thick object goes by RoomOf.
         uint ReaderValueOf(MeshRenderer reader, int previous) {
             Vector3 centre = reader.bounds.center;
             Vector3 size = Vector3.Scale(reader.localBounds.extents, Abs(reader.transform.lossyScale));
@@ -954,6 +953,9 @@ namespace Acurati.BakedGi {
             float second = Mathf.Min(axis == 0 ? size.y : size.x, axis == 2 ? size.y : size.z);
             Vector3 normal = reader.transform.TransformDirection(axis == 0 ? Vector3.right : axis == 1 ? Vector3.up : Vector3.forward);
             if (second < 2f * thin || Mathf.Abs(normal.y) > 0.7f) {
+                if (reader.GetComponentInParent<Rigidbody>() != null) {
+                    return ReaderValue(RoomOf(centre, previous));
+                }
                 normal = reader.transform.forward;
             }
             normal.y = 0f;
@@ -961,30 +963,17 @@ namespace Acurati.BakedGi {
                 return ReaderValue(RoomOf(centre, previous));
             }
             normal.Normalize();
-            int front = KnownRoomBeside(centre, normal, thin);
-            int back = KnownRoomBeside(centre, -normal, thin);
+            // Past a double wall of 10 cm each, which a door hangs in one half of, and two voxels of a coarse grid.
+            float past = thin + Mathf.Max(0.25f, 2f * _data.RoomSpacing);
+            int front = KnownRoomAt(centre + normal * past);
+            int back = KnownRoomAt(centre - normal * past);
             if (front < 0 && back < 0) {
                 return ReaderValue(RoomOf(centre, previous));
             }
-            // A side with no room known is the outdoors, but only if one is found on the other: nowhere keeps its room.
-            int outside = _data.RoomCount - 1;
-            return ReaderValue(front >= 0 ? front : outside, back >= 0 ? back : outside, normal);
+            return ReaderValue(front >= 0 ? front : back, back >= 0 ? back : front, normal);
         }
 
         static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
-
-        // The first room found going out from a thin object's face: a wall around it can be thicker than the door.
-        int KnownRoomBeside(Vector3 centre, Vector3 direction, float thin) {
-            foreach (float away in BesideReach) {
-                int room = KnownRoomAt(centre + direction * (thin + away));
-                if (room >= 0) {
-                    return room;
-                }
-            }
-            return -1;
-        }
-
-        static readonly float[] BesideReach = { 0.15f, 0.3f, 0.5f, 0.8f, 1.2f };
 
         int KnownRoomAt(Vector3 point) {
             int room = StatedRoomAt(point);

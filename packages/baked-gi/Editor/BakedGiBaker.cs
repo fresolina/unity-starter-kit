@@ -767,14 +767,28 @@ namespace Acurati.BakedGi.Editor {
             }
             names[exterior] = "Exterior";
             bake.RoomNames = names;
+            ushort Room(int cell) => cell < job.RoomByCell.Length && job.RoomByCell[cell] >= 0
+                ? (ushort)job.RoomByCell[cell] : BakedGiBake.NoRoom;
+            // The room finder's fine grid, doorways and walls included; geometry built before it has the coarse one of cells.
+            if (data.RoomGrid.Length != 0) {
+                bake.RoomOrigin = data.RoomGridOrigin;
+                bake.RoomDims = data.RoomGridDims;
+                bake.RoomSpacing = data.RoomGridSpacing;
+                bake.RoomVoxels = new ushort[data.RoomGrid.Length];
+                for (int i = 0; i < bake.RoomVoxels.Length; i++) {
+                    byte cell = data.RoomGrid[i];
+                    bake.RoomVoxels[i] = cell == BakedGiData.RoomOutside ? (ushort)exterior
+                        : cell == BakedGiData.RoomSolid ? BakedGiBake.NoRoom : Room(cell);
+                }
+                return;
+            }
             bake.RoomOrigin = data.CellGridOrigin;
             bake.RoomDims = data.CellGridDims;
             bake.RoomSpacing = data.CellGridSpacing;
             bake.RoomVoxels = new ushort[data.CellGrid.Length];
             for (int i = 0; i < bake.RoomVoxels.Length; i++) {
                 int cell = data.CellGrid[i];
-                bake.RoomVoxels[i] = cell == BakedGiData.NoCell || cell >= job.RoomByCell.Length || job.RoomByCell[cell] < 0
-                    ? BakedGiBake.NoRoom : (ushort)job.RoomByCell[cell];
+                bake.RoomVoxels[i] = cell == BakedGiData.NoCell ? BakedGiBake.NoRoom : Room(cell);
             }
         }
 

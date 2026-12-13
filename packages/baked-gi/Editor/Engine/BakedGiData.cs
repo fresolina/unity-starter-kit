@@ -211,7 +211,7 @@ namespace Acurati.BakedGi.Editor {
         public const ushort NoCell = ushort.MaxValue;
 
         // The room analyzer's fine labels for shading, where solid and exterior have different meanings.
-        public const byte RoomSolid = 255;
+        public const byte RoomSolid = 255, RoomOutside = 254;
         public const ushort RoomExterior = ushort.MaxValue - 1;
         public Vector3 RoomGridOrigin;
         public Vector3Int RoomGridDims;
