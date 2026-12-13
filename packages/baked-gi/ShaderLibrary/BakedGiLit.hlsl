@@ -40,6 +40,9 @@ static half bg_DirectOcclusion = 1.0h;
 // outside the volume), 1: a texel receiver, 2: a probe reader, which takes its room's value.
 static uint bg_MaskKind = 0u;
 static uint bg_MaskRoom = 0u;
+// A partly open door's second room, and how far it has faded to it.
+static uint bg_MaskOpenRoom = 0u;
+static half bg_MaskOpen = 0.0h;
 static uint4 bg_MaskLamps = 0u;
 static half4 bg_Mask = 0.0h;
 // Per additional light of this camera, 1 + the baked lamp it is, or 0 (BakedGiMasks).
@@ -56,7 +59,11 @@ half BakedGiLampVisibility(int lightIndex) {
         return 1.0h;
     }
     if (bg_MaskKind == 2u) {
-        return LOAD_TEXTURE2D_LOD(_BakedGiLampRooms, uint2(lamp - 1u, bg_MaskRoom), 0).r;
+        half visible = LOAD_TEXTURE2D_LOD(_BakedGiLampRooms, uint2(lamp - 1u, bg_MaskRoom), 0).r;
+        if (bg_MaskOpen > 0.0h) {
+            visible = lerp(visible, LOAD_TEXTURE2D_LOD(_BakedGiLampRooms, uint2(lamp - 1u, bg_MaskOpenRoom), 0).r, bg_MaskOpen);
+        }
+        return visible;
     }
     // A lamp the block does not hold is seen nowhere in it.
     return dot(bg_Mask, (half4)(bg_MaskLamps == lamp));
@@ -216,6 +223,17 @@ half3 BakedGiRoomLight(uint room, half3 direction) {
         dot(LOAD_TEXTURE2D_LOD(_BakedGiRoomProbes, uint2(2u, room), 0), basis)));
 }
 
+// A probe reader's light from one room: at its normal, and along its reflection for the probes' to be compared with.
+void BakedGiReaderLight(uint room, half3 normalWS, half3 reflection, out half3 light, out half3 compared) {
+    light = BakedGiRoomLight(room, normalWS);
+    compared = BakedGiRoomLight(room, reflection);
+    if (_BakedGiFillOn != 0u) {
+        half3 fill = BakedGiRoomFill(room);
+        light += fill;
+        compared += fill;
+    }
+}
+
 // The indirect light at a pixel: the light texture at its UV, a probe reader's room's probe, or URP's ambient probe. Also
 // sets bg_ReflectionScale: a texel receiver compares its light with the probes' at its normal, the only direction the light
 // texture holds; a probe reader, along its reflection.
@@ -232,7 +250,11 @@ half3 BakedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half3
         return EvaluateAmbientProbe(normalWS);
     }
     uint back = (value >> 8) & 0xFFu;
+    // A door in a switch's doorway: bits 24-30 how open the switch is, bit 31 whether it swings into the back's room.
+    uint openRoom = (value >> 31) != 0u ? back - 1u : room;
+    half open = 0.0h;
     if (!receiver && back != 0u && back - 1u < _BakedGiRoomCount) {
+        open = (half)((value >> 24) & 0x7Fu) / 127.0h;
         float yaw = (float)((value >> 16) & 0xFFu) * (6.2831853 / 256.0);
         float2 facing = float2(sin(yaw), cos(yaw));
         float side = dot(normalWS.xz, facing);
@@ -243,6 +265,9 @@ half3 BakedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half3
         }
         if (side < 0.0) {
             room = back - 1u;
+        }
+        if (openRoom == room) {
+            open = 0.0h;
         }
     }
     half3 light;
@@ -267,13 +292,17 @@ half3 BakedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS, half3
             bg_MaskKind = 2u;
             bg_MaskRoom = room;
         }
-        light = BakedGiRoomLight(room, normalWS);
         direction = reflect(-viewDirectionWS, normalWS);
-        compared = BakedGiRoomLight(room, direction);
-        if (_BakedGiFillOn != 0u) {
-            half3 fill = BakedGiRoomFill(room);
-            light += fill;
-            compared += fill;
+        BakedGiReaderLight(room, normalWS, direction, light, compared);
+        // Partly open (BakedGiVolume.TryDoorwayValue): faded to the room the door swings into, its lamps' visibility too.
+        if (open > 0.0h) {
+            half3 openLight;
+            half3 openCompared;
+            BakedGiReaderLight(openRoom, normalWS, direction, openLight, openCompared);
+            light = lerp(light, openLight, open);
+            compared = lerp(compared, openCompared, open);
+            bg_MaskOpenRoom = openRoom;
+            bg_MaskOpen = open;
         }
     }
 

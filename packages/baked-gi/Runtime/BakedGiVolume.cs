@@ -927,7 +927,8 @@ namespace Acurati.BakedGi {
 
         // What a probe reader's user value holds. Bits 0-7: 2 + the room it reads (1 and 0 are a texel receiver and none, as
         // Renderer.SetShaderUserValue's other users); 8-15: with two rooms, the room that its back reads + 1, else 0; 16-23: the
-        // direction its front faces, the yaw in 256 steps. BakedGiLit.hlsl picks one of the two for each pixel by the way the
+        // direction its front faces, the yaw in 256 steps; for a door in a switch's doorway 24-30: how open the switch is, in 127
+        // steps, and 31: whether the room it swings into is the back's. BakedGiLit.hlsl picks one of the two for each pixel by the way the
         // pixel faces.
         static uint ReaderValue(int front, int back = -1, Vector3 facing = default) {
             if (back < 0 || back == front) {
@@ -963,6 +964,9 @@ namespace Acurati.BakedGi {
                 return ReaderValue(RoomOf(centre, previous));
             }
             normal.Normalize();
+            if (TryDoorwayValue(reader.transform, centre, normal, out uint doorway)) {
+                return doorway;
+            }
             // Past a double wall of 10 cm each, which a door hangs in one half of, and two voxels of a coarse grid.
             float past = thin + Mathf.Max(0.25f, 2f * _data.RoomSpacing);
             int front = KnownRoomAt(centre + normal * past);
@@ -972,6 +976,48 @@ namespace Acurati.BakedGi {
             }
             return ReaderValue(front >= 0 ? front : back, back >= 0 ? back : front, normal);
         }
+
+        // A door in a switch's doorway, and what is fixed to it (a lock plate): shut, each face reads its side of the doorway, and
+        // as the switch opens both fade to the side the door has swung to, in step with the rooms' own light. The rooms come from
+        // the doorway, not from where the door is, so nothing changes in one step as it swings. A door here is what hangs from a
+        // parent on the doorway's jamb or in it: its hinge.
+        bool TryDoorwayValue(Transform reader, Vector3 centre, Vector3 front, out uint value) {
+            value = 0u;
+            if (reader.parent == null) {
+                return false;
+            }
+            foreach (BakedGiSwitch door in _switches) {
+                if (door == null || !door.TryGetDoorway(out Plane plane, out _)) {
+                    continue;
+                }
+                (Vector3 bottom, _, _, Vector2 size) = door.Opening();
+                Vector3 hinge = reader.parent.position;
+                Vector3 shutArm = Flat(bottom - hinge);
+                if (shutArm.magnitude > size.x * 0.5f + 0.2f || Flat(centre - bottom).magnitude > size.x
+                    || centre.y < bottom.y - 0.2f || centre.y > bottom.y + size.y + 0.2f) {
+                    continue;
+                }
+                Vector3 outward = plane.normal;
+                Vector3 middle = bottom + Vector3.up * (size.y * 0.5f);
+                float past = door.Thickness * 0.5f + Mathf.Max(0.25f, 2f * _data.RoomSpacing);
+                int beyond = KnownRoomAt(middle + outward * past), behind = KnownRoomAt(middle - outward * past);
+                if (beyond < 0 || behind < 0 || beyond == behind) {
+                    return false;
+                }
+                // The way the front faced when shut: the door as it is, or, swung far, turned back by the swing of its arm.
+                Vector3 shut = Mathf.Abs(Vector3.Dot(front, outward)) >= 0.7f ? front
+                    : Quaternion.AngleAxis(Vector3.SignedAngle(Flat(centre - hinge), shutArm, Vector3.up), Vector3.up) * front;
+                bool frontIsBeyond = Vector3.Dot(shut, outward) > 0f;
+                bool swungBeyond = Vector3.Dot(centre - bottom, outward) > 0f;
+                uint open = (uint)Mathf.RoundToInt(door.Open * 127f);
+                value = ReaderValue(frontIsBeyond ? beyond : behind, frontIsBeyond ? behind : beyond, front)
+                    | open << 24 | (frontIsBeyond != swungBeyond ? 1u << 31 : 0u);
+                return true;
+            }
+            return false;
+        }
+
+        static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
 
         static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
 
