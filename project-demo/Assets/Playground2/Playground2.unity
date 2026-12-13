@@ -8229,6 +8229,7 @@ MonoBehaviour:
   _centreWeight: 0.5
   _centreBiasEv: 1
   _rangeEv: 3
+  _highlightEv: 1.5
   _speedUp: 1.5
   _speedDown: 3
   _startEv: 8
