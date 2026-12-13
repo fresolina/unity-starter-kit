@@ -213,8 +213,32 @@ The third type (`TileGenerator`), added without touching the fitter, the cache o
 - **Measured** 2026-12-03, as under [Per pixel](#per-pixel), one run, a screen of white tiles: URP Lit without textures
   0.76 ms, per pixel 1.17, baked compressed 1.40, baked uncompressed 3.29.
 
+### Rubble stone
+
+The fourth type (`StoneGenerator`, 2026-12-13), for cellars and other walls of rough stone in mortar, again without
+touching the fitter, the cache or the component.
+
+- **Layout:** courses of one height (0.24 m). Every course has a joint at each module (0.48 m), shifted half a module in
+  every other course, so walls end with a stone and corners interlock, as bricks do. Between two such joints lies one
+  stone, two side by side, or one beside two on top of each other. The layout is shared by the baked and per pixel
+  shaders (`DynamicTexturesStoneLayout.hlsl`).
+- **Look:** outlines bent by noise, rounded shoulders into the mortar, humps, greys with a share of a warm rock
+  (**Warm Share**), **Roughness** and dark **Damp** patches.
+- **Grain** of its own (`DynamicTexturesStoneGrain.hlsl`): grit from noise at every size down to the texel, creases
+  where the rock split, and light and dark flecks. No cells: a first version of Voronoi grains looked like polygons up
+  close. Compared by eye with *Free Texture Stone Wall (22817933)* on Wikimedia Commons (C Avery, CC BY 3.0), 2026-12-13;
+  ochre patches and a dark crevice beside some stones come from the same comparison. A generator names such a texture
+  with `GrainShaderResource`; it is made as the shared detail texture is, over the same 0.4 m (2,560 texels a metre,
+  1.4 MB more), and only per pixel surfaces of that kind use it. Each stone reads its own place of it. The baked
+  textures draw the same grain.
+- **Per pixel and baked**, as the others, with a height range for **Height Map**. Per pixel reads the shared detail
+  texture at three larger scales for its outlines and humps, so those differ from the baked ones. Stretched like that it
+  is soft, which is why the grain is a texture of its own.
+- **Ready type:** *Cellar Stone*, shown in the *Gallery*'s stone bay as a three sided corner lit by a lantern.
+- **Limits:** courses are level and of one height; there is no random rubble without courses, and no dressed quoins.
+
 ### More types
-Each of these is a generator and nothing else. Stone blocks, roof tiles, plaster, concrete, and metal sheet fit
+Each of these is a generator and nothing else. Dressed stone blocks, roof tiles, plaster, concrete, and metal sheet fit
 the pattern above. Rock, bark and anything else on rounded shapes need [Baked surfaces](#baked-surfaces) as well.
 Faces, characters, signs and labels are not surfaces of a material: they stay ordinary textures.
 
@@ -608,7 +632,7 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.
-- The *Gallery* scene shows one wall of each ready type and its floor, per pixel, in a row for each of three bays round the viewer (brick,
+- The *Gallery* scene shows one wall of each ready type and its floor, per pixel, in a bay each round the viewer (stone behind, brick,
   wood, tiles). Its `SurfaceGallery` component uses world-space UI Toolkit panels for the signs and a screen-space UI
   Toolkit **Cache textures** toggle. Baking is spread over frames (131,072 texels a frame), and each wall changes over
   when its textures are ready ([caching at runtime](#caching-at-runtime)).

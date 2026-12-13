@@ -1,6 +1,6 @@
 # Dynamic Textures
 
-Textures generated for objects instead of made by hand, for URP: give an object a surface type, such as bricks, wood or tiles,
+Textures generated for objects instead of made by hand, for URP: give an object a surface type, such as bricks, wood, tiles or rubble stone,
 and its texture is drawn once on the GPU, with UVs laid out at true scale that start at the object's edges. No texture
 files and no UV mapping. See [its design document](../../Docs/dynamic-textures/design.md), which also says what is not
 built yet. Baked textures are compressed on Windows (Direct3D, BC7 and BC5), on Vulkan devices with ASTC, such as
@@ -11,7 +11,7 @@ Quest, and on the web (WebGPU, some frames after they first show); elsewhere the
 1. Add the **Dynamic Surface** component (`Rendering/Dynamic Surface`) to an object's root, not to the GameObject with
    the Mesh Renderer.
 2. Pick a **Type** from the package (red, old, yellow, dark and white painted brick; pine, oak, dark varnished, white
-   painted and weathered wood; white, blue subway, terracotta and stone tiles; the *Gallery* scene of the sample shows a wall of each, per pixel, and baked with its **Cache textures** checkbox), or your own from **Create > Dynamic Textures >
+   painted and weathered wood; white, blue subway, terracotta and stone tiles; rubble stone for cellars; the *Gallery* scene of the sample shows a wall of each, per pixel, and baked with its **Cache textures** checkbox), or your own from **Create > Dynamic Textures >
    Surface Type**.
 
 A building takes one component on its root: walls then run on across its objects, courses meet round it and bricks
@@ -40,8 +40,8 @@ for bricks and tiles. Changed from that, or with another type, it is fitted whil
 
 A surface type's **Generator** dropdown picks the kind of surface, and the Inspector shows its settings.
 
-**Per Pixel** (bricks and wood, on by default) works the surface out in every pixel instead of baking a texture: sharp up close,
-without repeats, and one small shared texture (1.4 MB) instead of 11 MB a brick type. Wood costs about twice the GPU time of its baked textures. It uses the package's own lit shader, so a Dynamic
+**Per Pixel** (on by default) works the surface out in every pixel instead of baking a texture: sharp up close,
+without repeats, and one small shared texture (1.4 MB; rubble stone has a grain texture of its own, 1.4 MB more) instead of 11 MB a brick type. Wood costs about twice the GPU time of its baked textures. It uses the package's own lit shader, so a Dynamic
 Surface with a **Template** (a GI package's Lit, say) bakes instead. With
 [Traced Surface GI](../traced-surface-gi/README.md) installed, per pixel surfaces read its light by themselves and need no
 Template; as with its own shader, a single-sided mesh then casts shadows only with **Cast Shadows** set to **Two Sided**. For [Baked GI](../baked-gi/README.md), tick **Baked GI** on the Dynamic Surface: its materials read the baked light, per pixel and with baked or cached textures.

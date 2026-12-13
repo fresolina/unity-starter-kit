@@ -1,0 +1,46 @@
+# Dynamic Textures performance log
+
+Ordered by measurement date, oldest first. Earlier measurements are in [the design document](design.md), Per pixel and
+On a Quest 3.
+
+## 2026-12-13: rubble stone
+
+Dev laptop (AMD Radeon integrated), Editor, Direct3D 12, "Desktop" quality level, build target Android, 1920 x 1080.
+The CPU's time for `Camera.Render` and a one pixel readback, 4 and 24 wall-filling quads on top of each other, the
+difference divided by 20; cases in random order, median of 15 rounds, two runs. ms a screen:
+
+| | Run 1 | Run 2 |
+| --- | --- | --- |
+| URP Lit, no textures | 0.22 | 0.23 |
+| Cellar Stone, per pixel | 0.41 | 0.41 |
+| Cellar Stone, baked | 0.25 | 0.25 |
+| Red Brick, per pixel | 0.39 | 0.39 |
+| Red Brick, baked | 0.25 | 0.24 |
+
+Generating, best of 5: Cellar Stone 49 and 46 ms, Red Brick 43 and 43 ms. The commit before had no stone, so bricks in the
+same run are the reference. These absolute times are far below the design document's for the same kind of page, which
+was measured another way: compare only within this table. Not measured on a Quest or the web.
+
+## 2026-12-13: rubble stone's own grain
+
+The same method and machine as above, later the same day, two runs. Per pixel stone now reads a grain texture of its own
+in place of one of its reads of the shared one, and one more read for the mortar. The entry above is the one before it,
+not interleaved with these. ms a screen:
+
+| | Run 1 | Run 2 |
+| --- | --- | --- |
+| URP Lit, no textures | 0.23 | 0.23 |
+| Cellar Stone, per pixel | 0.42 | 0.43 |
+| Cellar Stone, baked | 0.25 | 0.25 |
+| Red Brick, per pixel | 0.38 | 0.38 |
+| Red Brick, baked | 0.25 | 0.24 |
+
+Generating, best of 5: Cellar Stone 54 and 56 ms (49 and 46 before), Red Brick 45 and 46 ms. The grain texture is 1.4 MB
+compressed. Not measured on a Quest or the web.
+
+## 2026-12-13: rubble stone's grain from noise
+
+The same method and machine, later again, two runs: the grain texture is drawn from noise instead of cells, and per
+pixel adds ochre patches and a crevice beside the stones, without new texture reads. ms a screen: Cellar Stone per pixel
+0.44 and 0.44 (0.42 and 0.43 before, not interleaved), baked 0.24 and 0.25; Red Brick per pixel 0.38 and 0.38. Generating,
+best of 5: Cellar Stone 50 and 51 ms. Not measured on a Quest or the web.
