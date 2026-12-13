@@ -17,6 +17,9 @@ namespace Acurati.DynamicTextures {
         Level,
         /// <summary>Along the face's longest side, as boards and beams do.</summary>
         AlongLongest,
+        /// <summary>As the mesh's own UVs say, taken as metres: for round things such as logs, unwrapped where the mesh is
+        /// made. Nothing is fitted. The mesh needs tangents.</summary>
+        Mesh,
     }
 
     /// <summary>

@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Acurati.DynamicTextures::Acurati.DynamicTextures.SurfaceType
   _generator:
     rid: 1903640827808186498
-  _perPixel: 1
+  _perPixel: 0
   _resolution: 0
   _heightMap: 0
   _heightScale: 1
@@ -22,18 +22,14 @@ MonoBehaviour:
     version: 2
     RefIds:
     - rid: 1903640827808186498
-      type: {class: WoodGenerator, ns: Acurati.DynamicTextures, asm: Acurati.DynamicTextures}
+      type: {class: LogGenerator, ns: Acurati.DynamicTextures, asm: Acurati.DynamicTextures}
       data:
         Seed: 21
-        Layout: 1
-        BoardWidth: 0.14
-        BoardLength: 2.24
-        EndJoints: 0
-        Gap: 0.002
-        RingWidth: 0.006
-        EarlyWood: {r: 0.47, g: 0.4, b: 0.32, a: 1}
-        LateWood: {r: 0.3, g: 0.25, b: 0.2, a: 1}
-        Knot: {r: 0.17, g: 0.13, b: 0.1, a: 1}
-        Knots: 0.6
-        Finish: 0
-        Paint: {r: 0.85, g: 0.85, b: 0.82, a: 1}
+        CutEnd: 0
+        Wood: {r: 0.36, g: 0.29, b: 0.21, a: 1}
+        Silver: {r: 0.55, g: 0.52, b: 0.46, a: 1}
+        Bark: {r: 0.2, g: 0.13, b: 0.09, a: 1}
+        InnerBark: {r: 0.45, g: 0.27, b: 0.14, a: 1}
+        BarkAmount: 0.35
+        Cracks: 0.6
+        Knots: 0.55

@@ -66,6 +66,22 @@ namespace Acurati.DynamicTextures.Tests {
         }
 
         [Test]
+        public void UvsInMetresOfTheMeshsOwnBecomeTilesAndNothingElseChanges() {
+            SurfacePattern logs = new LogGenerator().Pattern;
+            SurfaceFitter.Piece piece = Piece(new[] { Vector3.zero, Vector3.right, Vector3.up, Vector3.one },
+                new[] { 0, 2, 1, 2, 3, 1 }, logs, Matrix4x4.Scale(Vector3.one * 3f));
+            piece.Uvs = new[] { Vector2.zero, new Vector2(1.2f, 0f), new Vector2(0f, 0.3f), new Vector2(4.8f, 0.6f) };
+            var tangent = new Vector4(0f, 1f, 0f, -1f);
+            piece.Tangents = new[] { tangent, tangent, tangent, tangent };
+            SurfaceFitter.Fit(new[] { piece }, Vector3.zero);
+            // Once each, though two triangles share two of them.
+            Assert.AreEqual(new Vector2(1.2f / logs.TileSize.x, 0f), piece.Uvs[1]);
+            Assert.AreEqual(new Vector2(0f, 0.3f / logs.TileSize.y), piece.Uvs[2]);
+            Assert.AreEqual(new Vector2(4.8f / logs.TileSize.x, 0.6f / logs.TileSize.y), piece.Uvs[3]);
+            Assert.AreEqual(tangent, piece.Tangents[1]);
+        }
+
+        [Test]
         public void ARectangularHouseInterlocksAtEveryCorner([Values(3.5f, 4f, 4.07f, 5.33f)] float width,
             [Values(3.1f, 3.86f, 6.02f)] float depth) {
             List<SurfaceFitter.Piece> walls = Footprint(2.4f, new Vector2(0f, 0f), new Vector2(width, 0f),

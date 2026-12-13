@@ -151,6 +151,7 @@ How the two types, and later ones, fill it in:
 | **Wood**, solid (a beam, a table leg) | none                                       | none            | no          | free: starts at a random board's edge | along the longest side |
 | **Ceramic tiles**                     | a tile x a tile, or half a tile across     | the grout, 3 mm | when offset | centred                               | level                  |
 | **Plaster and clay**, **woven cloth** | none                                       | none            | no          | free                                  | level                  |
+| **Logs**                              | none                                       | none            | no          | not fitted                            | the mesh's own UVs     |
 | Concrete (later)                      | none                                       | none            | no          | free                                  | level                  |
 
 ## The two types
@@ -262,10 +263,25 @@ and a thin line both ways, with uneven threads and worn patches. The tile is two
 texels, with an even count of threads of at least 4 texels each, so that over and under meet at the tile's edge.
 **Baked only.** **Ready types:** _Plaid Wool_, _Linen_, _Woven Rug_.
 
+### Logs
+
+The seventh type (`LogGenerator`): a weathered round log, with grain parting round knots, drying cracks, silvered wood
+and ridged patches of bark over a rim of inner bark (**Bark Amount**); or with **Cut End** its sawn end, with rings,
+splits from the pith and a rim of bark. Compared by eye with The Cabin's log wall texture and photographs of log cabins.
+
+- **Laid by the mesh's own UVs** (`PatternUp.Mesh`): fitting flat faces cannot follow a round log, so whoever makes the
+  mesh unwraps it in metres, along the log and round it, with tangents to match. The fitter only scales them to tiles.
+  An end is unwrapped from its middle, which lies at half the tile, with a radius of 0.1 m. A shifted start for each log
+  keeps them from repeating. A mesh not unwrapped like this, such as Unity's cylinder, shows one tile to a UV unit,
+  stretched.
+- **Tiles:** 2.4 x 1.2 m at 2048 x 1024 for the side, 0.24 m square at 512 x 512 for an end. **Baked only.**
+- **Ready types:** *Weathered Log*, *Log End*.
+
 ### More types
 
 Each of these is a generator and nothing else. Dressed stone blocks, roof tiles, concrete, and metal sheet fit
-the pattern above. Rock, bark and anything else on rounded shapes need [Baked surfaces](#baked-surfaces) as well.
+the pattern above. Rock and anything else on rounded shapes that nobody unwraps needs [Baked surfaces](#baked-surfaces)
+as well.
 Faces, characters, signs and labels are not surfaces of a material: they stay ordinary textures.
 
 ## Fitting: UVs without anyone making them

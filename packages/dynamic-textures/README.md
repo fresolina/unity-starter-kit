@@ -11,8 +11,8 @@ Quest, and on the web (WebGPU, some frames after they first show); elsewhere the
 1. Add the **Dynamic Surface** component (`Rendering/Dynamic Surface`) to an object's root, not to the GameObject with
    the Mesh Renderer.
 2. Pick a **Type** from the package (red, old, yellow, dark and white painted brick; pine, oak, dark varnished, white
-   painted and weathered wood; white, blue subway, terracotta and stone tiles; rubble stone and packed earth for cellars and field stone; rough dark boards and weathered logs; clay chinking, plaid wool, linen and a
-   woven rug, which are baked only; the _Gallery_ scene of the sample shows a wall of many of them of the others, per pixel, and baked with its **Cache textures** checkbox), or your own from **Create > Dynamic Textures >
+   painted and weathered wood; white, blue subway, terracotta and stone tiles; rubble stone for cellars and field stone, and packed earth; rough dark boards; clay chinking, plaid wool, linen and a woven rug, which are baked
+   only; weathered logs and their sawn ends, for meshes unwrapped in metres, which **Log**'s generator describes; the *Gallery* scene of the sample shows a wall of many of them, per pixel, and baked with its **Cache textures** checkbox), or your own from **Create > Dynamic Textures >
    Surface Type**.
 
 A building takes one component on its root: walls then run on across its objects, courses meet round it and bricks

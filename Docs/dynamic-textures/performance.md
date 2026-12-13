@@ -58,3 +58,10 @@ into a 1 x 1 target and waiting for its readback, best of 5: Clay Chinking 33 an
 29 and 29 ms, Woven Rug 28 and 27 ms; Red Brick in the same runs 87 and 83 ms. Each of the new types takes 2.7 MB
 compressed (1024 x 1024), a brick type 10.7 MB. They have no per pixel shader and change no existing one, so no frame time was measured: they are drawn as any
 other baked texture. Not measured on a Quest or the web.
+
+## 2026-12-13: log sides and ends
+
+The same method and machine as the entry above, two runs. *Weathered Log* (2048 x 1024, 5.3 MB compressed) generates in
+61 and 60 ms and *Log End* (512 x 512, 0.7 MB) in 23 and 14 ms, best of 5; Red Brick in the same runs 75 and 78 ms. Both
+are baked only and drawn as any other baked texture. Laying a mesh's own UVs only scales them. No frame time was
+measured, and nothing on a Quest or the web.

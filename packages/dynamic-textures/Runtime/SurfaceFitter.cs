@@ -121,7 +121,12 @@ namespace Acurati.DynamicTextures {
                 }
                 var own = new List<Face>();
                 foreach (Part part in piece.Parts) {
-                    if (part.Pattern.HasValue) {
+                    if (!part.Pattern.HasValue) {
+                        continue;
+                    }
+                    if (part.Pattern.Value.Up == PatternUp.Mesh) {
+                        KeepUvs(piece, part);
+                    } else {
                         FindFaces(p, points[p], part, Handedness(piece), own);
                     }
                 }
@@ -166,6 +171,14 @@ namespace Acurati.DynamicTextures {
         }
 
         static float Handedness(Piece piece) => piece.ToMetres.determinant < 0f ? -1f : 1f;
+
+        // The mesh's own UVs are metres: from them to tiles of the texture. Its tangents already follow them.
+        static void KeepUvs(Piece piece, Part part) {
+            Vector2 tile = part.Pattern.Value.TileSize;
+            foreach (int vertex in new HashSet<int>(part.Triangles)) {
+                piece.Uvs[vertex] = new Vector2(piece.Uvs[vertex].x / tile.x, piece.Uvs[vertex].y / tile.y);
+            }
+        }
 
         // A thin object of a solid material is one piece of it: the boards are laid on its broadest face, and every other
         // face of the object cuts through those same boards, so that what reaches an edge goes on round it.

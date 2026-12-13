@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 79b5d32a7847c0b4987440d03e59de60, type: 3}
+  m_Name: Log End
+  m_EditorClassIdentifier: Acurati.DynamicTextures::Acurati.DynamicTextures.SurfaceType
+  _generator:
+    rid: 1903640827808186510
+  _perPixel: 0
+  _resolution: 0
+  _heightMap: 0
+  _heightScale: 1
+  references:
+    version: 2
+    RefIds:
+    - rid: 1903640827808186510
+      type: {class: LogGenerator, ns: Acurati.DynamicTextures, asm: Acurati.DynamicTextures}
+      data:
+        Seed: 33
+        CutEnd: 1
+        Wood: {r: 0.36, g: 0.29, b: 0.21, a: 1}
+        Silver: {r: 0.55, g: 0.52, b: 0.46, a: 1}
+        Bark: {r: 0.2, g: 0.13, b: 0.09, a: 1}
+        InnerBark: {r: 0.45, g: 0.27, b: 0.14, a: 1}
+        BarkAmount: 1
+        Cracks: 0.8
+        Knots: 0
