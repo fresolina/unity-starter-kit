@@ -65,3 +65,9 @@ The same method and machine as the entry above, two runs. *Weathered Log* (2048 
 61 and 60 ms and *Log End* (512 x 512, 0.7 MB) in 23 and 14 ms, best of 5; Red Brick in the same runs 75 and 78 ms. Both
 are baked only and drawn as any other baked texture. Laying a mesh's own UVs only scales them. No frame time was
 measured, and nothing on a Quest or the web.
+
+## 2026-12-13: moss
+
+The same method and machine as the entries above, two runs. *Moss* (1024 x 1024, 2.7 MB compressed) generates in 35 and
+35 ms, best of 5; Red Brick in the same runs 82 and 80 ms. Baked only and drawn as any other baked texture, so no frame
+time was measured. Nothing on a Quest or the web.

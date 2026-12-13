@@ -152,6 +152,7 @@ How the two types, and later ones, fill it in:
 | **Ceramic tiles**                     | a tile x a tile, or half a tile across     | the grout, 3 mm | when offset | centred                               | level                  |
 | **Plaster and clay**, **woven cloth** | none                                       | none            | no          | free                                  | level                  |
 | **Logs**                              | none                                       | none            | no          | not fitted                            | the mesh's own UVs     |
+| **Moss**                              | none                                       | none            | no          | free                                  | level, or own UVs      |
 | Concrete (later)                      | none                                       | none            | no          | free                                  | level                  |
 
 ## The two types
@@ -252,20 +253,20 @@ sizes pressed into it, loose straws and damp patches.
 
 ### Plaster and clay
 
-The fifth type (`PlasterGenerator`), for the clay chinking between a cabin's logs and for plastered walls: trowelled
+The sixth type (`PlasterGenerator`), for clay chinking between a log house's logs and for plastered walls: trowelled
 lumps, grit, pits, hairline **Cracks**, darker stains and pieces of straw. No pieces, so nothing is fitted. A 1.2 m
 tile of 1024 x 1024 texels. **Baked only:** it has no per pixel shader. **Ready type:** _Clay Chinking_.
 
 ### Woven cloth
 
-The sixth type (`WeaveGenerator`): warp and weft threads over and under each other, plain, or a plaid of a broad stripe
+The seventh type (`WeaveGenerator`): warp and weft threads over and under each other, plain, or a plaid of a broad stripe
 and a thin line both ways, with uneven threads and worn patches. The tile is two repeats of the plaid, 1024 x 1024
 texels, with an even count of threads of at least 4 texels each, so that over and under meet at the tile's edge.
 **Baked only.** **Ready types:** _Plaid Wool_, _Linen_, _Woven Rug_.
 
 ### Logs
 
-The seventh type (`LogGenerator`): a weathered round log, with grain parting round knots, drying cracks, silvered wood
+The eighth type (`LogGenerator`): a weathered round log, with grain parting round knots, drying cracks, silvered wood
 and ridged patches of bark over a rim of inner bark (**Bark Amount**); or with **Cut End** its sawn end, with rings,
 splits from the pith and a rim of bark. Compared by eye with The Cabin's log wall texture and photographs of log cabins.
 
@@ -276,6 +277,17 @@ splits from the pith and a rim of bark. Compared by eye with The Cabin's log wal
   stretched.
 - **Tiles:** 2.4 x 1.2 m at 2048 x 1024 for the side, 0.24 m square at 512 x 512 for an end. **Baked only.**
 - **Ready types:** *Weathered Log*, *Log End*.
+
+### Moss
+
+The ninth type (`MossGenerator`): clumps of short curved shoots, green where alive and brown where dried, with pale old
+tips. For the moss packed between a log house's logs, as such houses are sealed, and for damp stones and ground.
+
+- **No pieces**, so it is laid without fitting. With **Own UVs** it is laid by a shaped mesh's UVs in metres instead, as
+  logs are: the shape of a packed groove, tufted and bulging, is the mesh's, not the texture's.
+- **The relief is shallow** (about 5 mm between shoots and hollows): sharper normals did not survive ASTC, which gave
+  26 dB against the 32 the tests ask for.
+- **Baked only.** **Ready types:** *Moss*, and *Chinking Moss* with Own UVs.
 
 ### More types
 
