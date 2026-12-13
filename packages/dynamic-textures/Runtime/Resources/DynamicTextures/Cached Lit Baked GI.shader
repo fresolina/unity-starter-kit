@@ -28,7 +28,7 @@ Shader "Dynamic Textures/Cached Lit Baked GI" {
 
             HLSLPROGRAM
             #pragma target 3.5
-            #pragma vertex LitPassVertex
+            #pragma vertex BakedGiLitPassVertex
             #pragma fragment BakedGiLitPassFragment
 
             #pragma shader_feature_local _NORMALMAP
