@@ -1,6 +1,6 @@
 # Dynamic Textures
 
-Textures generated for objects instead of made by hand, for URP: give an object a surface type, such as bricks, wood, tiles, rubble stone or packed earth,
+Textures generated for objects instead of made by hand, for URP: give an object a surface type, such as bricks, wood, tiles, rubble stone,clay or cloth, or packed earth,
 and its texture is drawn once on the GPU, with UVs laid out at true scale that start at the object's edges. No texture
 files and no UV mapping. See [its design document](../../Docs/dynamic-textures/design.md), which also says what is not
 built yet. Baked textures are compressed on Windows (Direct3D, BC7 and BC5), on Vulkan devices with ASTC, such as
@@ -11,7 +11,8 @@ Quest, and on the web (WebGPU, some frames after they first show); elsewhere the
 1. Add the **Dynamic Surface** component (`Rendering/Dynamic Surface`) to an object's root, not to the GameObject with
    the Mesh Renderer.
 2. Pick a **Type** from the package (red, old, yellow, dark and white painted brick; pine, oak, dark varnished, white
-   painted and weathered wood; white, blue subway, terracotta and stone tiles; rubble stone and packed earth for cellars; the *Gallery* scene of the sample shows a wall of each of the others, per pixel, and baked with its **Cache textures** checkbox), or your own from **Create > Dynamic Textures >
+   painted and weathered wood; white, blue subway, terracotta and stone tiles; rubble stone and packed earth for cellars and field stone; rough dark boards and weathered logs; clay chinking, plaid wool, linen and a
+   woven rug, which are baked only; the _Gallery_ scene of the sample shows a wall of many of them of the others, per pixel, and baked with its **Cache textures** checkbox), or your own from **Create > Dynamic Textures >
    Surface Type**.
 
 A building takes one component on its root: walls then run on across its objects, courses meet round it and bricks
@@ -26,17 +27,17 @@ same size and face the same way, and so look alike. Under one surface for all of
 own.
 
 **Prefabs spawned while the game runs** would be fitted then, which needs **Read/Write** on their meshes. Turn on **Fit In
-Prefab** on the prefab's Dynamic Surface instead: the fitted meshes are made in the Editor, kept in a *`<name>` Fit*
+Prefab** on the prefab's Dynamic Surface instead: the fitted meshes are made in the Editor, kept in a _`<name>` Fit_
 asset beside the prefab (commit it too), and made again when the prefab is saved and before Play mode and builds. A copy
 uses them when it is spawned at the prefab's size, anywhere, and turned any way for boards, or only round the vertical
 for bricks and tiles. Changed from that, or with another type, it is fitted while the game runs, as without the option.
 
-| Field | What it does |
-| --- | --- |
-| Type | The surface type. |
-| Exceptions | Optional: where a renderer has a given material, it gets another type. |
-| Direction | Which way courses or boards run. Automatic: courses are level, boards follow each face's longest side. |
-| Template | The material to copy, which decides the shader. Empty: URP Lit. A template needs **Normal Map** assigned and **Source** of the smoothness set to **Albedo Alpha**. |
+| Field      | What it does                                                                                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Type       | The surface type.                                                                                                                                                  |
+| Exceptions | Optional: where a renderer has a given material, it gets another type.                                                                                             |
+| Direction  | Which way courses or boards run. Automatic: courses are level, boards follow each face's longest side.                                                             |
+| Template   | The material to copy, which decides the shader. Empty: URP Lit. A template needs **Normal Map** assigned and **Source** of the smoothness set to **Albedo Alpha**. |
 
 A surface type's **Generator** dropdown picks the kind of surface, and the Inspector shows its settings.
 
@@ -47,7 +48,7 @@ Surface with a **Template** (a GI package's Lit, say) bakes instead. With
 Template; as with its own shader, a single-sided mesh then casts shadows only with **Cast Shadows** set to **Two Sided**. For [Baked GI](../baked-gi/README.md), tick **Baked GI** on the Dynamic Surface: its materials read the baked light, per pixel and with baked or cached textures.
 
 A game can also switch per pixel surfaces to baked textures while it runs, with `DynamicTextureCache.CacheTextures`
-(below): the *Gallery*'s **Cache textures** checkbox does. To edit its world-space UI Toolkit signs, select the
+(below): the _Gallery_'s **Cache textures** checkbox does. To edit its world-space UI Toolkit signs, select the
 **Gallery** object in the sample scene and edit **Signs** on its **Surface Gallery** component.
 
 A surface type's **Resolution** (Double, Full, Half, Quarter) sizes its baked textures, and the Inspector says what that
@@ -55,7 +56,7 @@ comes to in texels and memory. Phones and headsets halve it again, unless the ga
 
 **Height Map** (bricks, off by default) also bakes the surface's height, which shifts the textures with the angle of view,
 so that joints look sunk in; the mesh stays flat. **Height Scale** exaggerates it; above 2 or so, edges start to smear. It
-needs baked textures: turn **Per Pixel** off, as the ready type *Red Brick Relief* has it. A **Template** of your own
+needs baked textures: turn **Per Pixel** off, as the ready type _Red Brick Relief_ has it. A **Template** of your own
 needs a texture in its **Height Map** slot, any one. `DynamicTextureCache.HeightMaps = false` turns height maps off
 everywhere, for materials acquired afterwards.
 
