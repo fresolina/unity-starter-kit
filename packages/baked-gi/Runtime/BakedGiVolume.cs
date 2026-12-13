@@ -983,15 +983,23 @@ namespace Acurati.BakedGi {
         // parent on the doorway's jamb or in it: its hinge.
         bool TryDoorwayValue(Transform reader, Vector3 centre, Vector3 front, out uint value) {
             value = 0u;
-            if (reader.parent == null) {
+            // What is fixed to a door panel goes by the panel: its hinge, and where it has swung to.
+            Transform panel = reader;
+            while (panel.parent != null && panel.parent.TryGetComponent(out MeshRenderer _)) {
+                panel = panel.parent;
+            }
+            if (panel.parent == null) {
                 return false;
+            }
+            if (panel != reader) {
+                centre = panel.GetComponent<MeshRenderer>().bounds.center;
             }
             foreach (BakedGiSwitch door in _switches) {
                 if (door == null || !door.TryGetDoorway(out Plane plane, out _)) {
                     continue;
                 }
                 (Vector3 bottom, _, _, Vector2 size) = door.Opening();
-                Vector3 hinge = reader.parent.position;
+                Vector3 hinge = panel.parent.position;
                 Vector3 shutArm = Flat(bottom - hinge);
                 if (shutArm.magnitude > size.x * 0.5f + 0.2f || Flat(centre - bottom).magnitude > size.x
                     || centre.y < bottom.y - 0.2f || centre.y > bottom.y + size.y + 0.2f) {
