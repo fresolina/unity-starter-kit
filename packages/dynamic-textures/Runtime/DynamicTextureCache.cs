@@ -49,8 +49,9 @@ namespace Acurati.DynamicTextures {
         // Templates already said to lack parallax.
         static readonly HashSet<Material> s_flatTemplates = new HashSet<Material>();
         static bool s_cacheTextures;
-        static Texture s_detail;
-        static long s_detailBytes;
+        // The grain textures by their shader in Resources, and their memory.
+        static readonly Dictionary<string, Texture> s_grains = new Dictionary<string, Texture>();
+        static long s_grainBytes;
         static long s_clock;
         static int s_generated;
         // Textures shown uncompressed while their blocks come back from the GPU.
@@ -278,7 +279,10 @@ namespace Acurati.DynamicTextures {
         static Material PerPixelMaterial(SurfaceGenerator generator, Shader shader) {
             var material = new Material(shader);
             SetValues(material, generator, Vector2Int.one);
-            material.SetTexture("_Detail", Detail());
+            material.SetTexture("_Detail", Grain(DetailResource));
+            if (generator.GrainShaderResource != null) {
+                material.SetTexture("_Grain", Grain(generator.GrainShaderResource));
+            }
             material.SetColor("_BaseColor", generator.MeanColour);
             return material;
         }
@@ -290,12 +294,13 @@ namespace Acurati.DynamicTextures {
             generator.SetProperties(material);
         }
 
-        // The grain that the per pixel shaders share: one small texture, made when first needed and kept until Clear.
-        static Texture Detail() {
-            if (s_detail != null) {
-                return s_detail;
+        // A small texture of grain that per pixel shaders read: the one they all share, or a generator's own. Made when
+        // first needed and kept until Clear.
+        static Texture Grain(string resource) {
+            if (s_grains.TryGetValue(resource, out Texture made) && made != null) {
+                return made;
             }
-            var material = new Material(Load<Shader>(DetailResource)) { hideFlags = HideFlags.HideAndDontSave };
+            var material = new Material(Load<Shader>(resource)) { hideFlags = HideFlags.HideAndDontSave };
             var size = new Vector2Int(DetailTexels, DetailTexels);
             material.SetVector("_Tile", new Vector4(DetailMetres, DetailMetres, size.x, size.y));
             material.SetFloat("_Seed", 1f);
@@ -309,32 +314,37 @@ namespace Acurati.DynamicTextures {
             }
             Destroy(material);
             bool compress = Compression && TextureCompressor.Supported;
-            s_detail = Finished(target, false, compress, "Surface Detail");
-            s_detailBytes = (long)DetailTexels * DetailTexels * (compress ? 1 : 4) * 4 / 3;
-            Bytes += s_detailBytes;
+            Texture grain = Finished(target, false, compress,
+                resource == DetailResource ? "Surface Detail" : "Surface Grain");
+            s_grains[resource] = grain;
+            long bytes = (long)DetailTexels * DetailTexels * (compress ? 1 : 4) * 4 / 3;
+            s_grainBytes += bytes;
+            Bytes += bytes;
             if (compress && TextureCompressor.ThroughCpu) {
-                CompressDetailLater(s_detail);
+                CompressGrainLater(resource, grain);
             }
-            return s_detail;
+            return grain;
         }
 
-        // Puts a compressed copy of the detail texture in its place, once its blocks are back.
-        static async void CompressDetailLater(Texture shown) {
+        // Puts a compressed copy of a grain texture in its place, once its blocks are back.
+        static async void CompressGrainLater(string resource, Texture shown) {
             s_compressing++;
             try {
                 Texture2D compressed = await TextureCompressor.CompressThroughCpu(shown, false);
                 // Freed meanwhile.
-                if (s_detail != shown || shown == null) {
+                if (shown == null || !s_grains.TryGetValue(resource, out Texture current) || current != shown) {
                     Destroy(compressed);
                     return;
                 }
                 Configure(compressed, shown.name);
                 foreach (Material material in s_materials.Keys) {
-                    if (material.HasProperty("_Detail") && material.GetTexture("_Detail") == shown) {
-                        material.SetTexture("_Detail", compressed);
+                    foreach (string property in new[] { "_Detail", "_Grain" }) {
+                        if (material.HasProperty(property) && material.GetTexture(property) == shown) {
+                            material.SetTexture(property, compressed);
+                        }
                     }
                 }
-                s_detail = compressed;
+                s_grains[resource] = compressed;
                 Destroy(shown);
             } finally {
                 s_compressing--;
@@ -367,11 +377,14 @@ namespace Acurati.DynamicTextures {
             foreach (TextureSet set in new List<TextureSet>(s_sets.Values)) {
                 Free(set);
             }
-            if (s_detail != null) {
-                Destroy(s_detail);
-                s_detail = null;
-                Bytes -= s_detailBytes;
+            foreach (Texture grain in s_grains.Values) {
+                if (grain != null) {
+                    Destroy(grain);
+                }
             }
+            s_grains.Clear();
+            Bytes -= s_grainBytes;
+            s_grainBytes = 0;
         }
 
         static void Trim() {

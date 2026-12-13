@@ -32,6 +32,12 @@ namespace Acurati.DynamicTextures {
         /// </summary>
         public virtual string PixelShaderResource => null;
 
+        /// <summary>
+        /// A shader, in Resources, that draws a grain texture of this kind of surface's own, which the per pixel shader reads
+        /// as _Grain beside the shared _Detail, or null for none. It repeats over the same metres as the shared one.
+        /// </summary>
+        public virtual string GrainShaderResource => null;
+
         /// <summary>The per pixel shader that reads Baked GI's light: the same, in Resources, with " Baked GI" after its name.</summary>
         public string BakedGiPixelShaderResource => PixelShaderResource == null ? null : PixelShaderResource + " Baked GI";
 
