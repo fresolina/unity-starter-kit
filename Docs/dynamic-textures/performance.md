@@ -53,8 +53,8 @@ baked type does; that was not measured again, and neither was Playground 2's fra
 
 ## 2026-12-13: plaster and woven cloth
 
-Dev laptop (AMD Radeon integrated), Editor, Direct3D 12, two runs. Generating a type's baked textures and reading one
-texel back, best of 5: Clay Chinking 22 and 30 ms, Plaid Wool 24 and 29 ms, Linen 22 and 29 ms, Woven Rug 40 and 31 ms;
-Red Brick in the same runs 67 and 46 ms. Each of the new types takes 2.7 MB compressed (1024 x 1024), a brick type
-10.7 MB. They have no per pixel shader and change no existing one, so no frame time was measured: they are drawn as any
+Dev laptop (AMD Radeon integrated), Editor, Direct3D 12, two runs. Generating a type's baked textures, then drawing one
+into a 1 x 1 target and waiting for its readback, best of 5: Clay Chinking 33 and 30 ms, Plaid Wool 27 and 46 ms, Linen
+29 and 29 ms, Woven Rug 28 and 27 ms; Red Brick in the same runs 87 and 83 ms. Each of the new types takes 2.7 MB
+compressed (1024 x 1024), a brick type 10.7 MB. They have no per pixel shader and change no existing one, so no frame time was measured: they are drawn as any
 other baked texture. Not measured on a Quest or the web.
