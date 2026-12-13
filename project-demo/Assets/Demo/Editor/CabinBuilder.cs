@@ -21,8 +21,6 @@ namespace Acurati.Demo.Editor {
         const float W = 4.4f, H = 2.5f, D = 5.0f, T = 0.12f, Floor = 0.16f;
         const float HalfW = W / 2, HalfD = D / 2;
         const float Row = 0.19f;
-        // How far in front of the outside logs' middles the chinking between them stands.
-        const float Chinked = 0.015f + 0.075f;
         const float Pitch = 28f;
 
         readonly Dictionary<string, Material> _materials = new Dictionary<string, Material>();
@@ -196,7 +194,8 @@ namespace Acurati.Demo.Editor {
             Color C(float r, float g, float b) => new Color(r, g, b);
             AddMaterial("Logs", C(0.40f, 0.34f, 0.27f), "Weathered Log");
             AddMaterial("Log Ends", C(0.38f, 0.30f, 0.22f), "Log End");
-            AddMaterial("Chinking", C(0.57f, 0.50f, 0.39f), "Clay Chinking");
+            AddMaterial("Chinking", C(0.33f, 0.28f, 0.13f), "Moss");
+            AddMaterial("Moss", C(0.33f, 0.28f, 0.13f), "Chinking Moss");
             AddMaterial("Floor", C(0.34f, 0.21f, 0.13f), "Dark Varnished Wood");
             AddMaterial("Planks", C(0.30f, 0.23f, 0.17f), "Rough Dark Boards");
             AddMaterial("Ceiling", C(0.30f, 0.23f, 0.16f), "Rough Dark Boards");
@@ -270,10 +269,38 @@ namespace Acurati.Demo.Editor {
             .Where(o => o.side == side && y + radius * 0.5f > o.sill && y - radius * 0.5f < o.sill + o.height)
             .Select(o => new Span { From = o.at - o.width / 2 - margin, To = o.at + o.width / 2 + margin });
 
-        // A strip of chinking along a wall, facing out.
-        static void Band(Shape shape, Vector3 wall, Vector3 along, Vector3 outward, Span s, float y) {
-            Vector3 low = wall + Vector3.up * (y - 0.035f), high = wall + Vector3.up * (y + 0.035f);
-            shape.Quad(low + along * s.From, low + along * s.To, high + along * s.To, high + along * s.From, outward);
+        // The moss packed into the groove between two logs, whose middles are at two heights in the plane of the logs'
+        // axes. It is tufted, and ends deep inside both logs, so that nothing shows past it from any side.
+        static void Packing(Shape shape, Vector3 axes, Vector3 along, Vector3 outward, Span s, float below, float above) {
+            var random = new System.Random(Mathf.RoundToInt((s.From * 71f + below * 997f + axes.x * 13f + axes.z * 29f) * 100f));
+            float Jitter(float from, float to) => Mathf.Lerp(from, to, (float)random.NextDouble());
+            float[] tilts = { -0.7f, -0.2f, 0.2f, 0.7f };
+            // The profile up the groove at one place along it: how far out, and how high.
+            Vector2[] Across() => new[] {
+                new Vector2(0.03f, below + 0.065f),
+                new Vector2(Jitter(0.046f, 0.082f), Mathf.Lerp(below, above, 0.4f) + Jitter(-0.01f, 0.01f)),
+                new Vector2(Jitter(0.046f, 0.082f), Mathf.Lerp(below, above, 0.6f) + Jitter(-0.01f, 0.01f)),
+                new Vector2(0.03f, above - 0.065f),
+            };
+            int segments = Mathf.Max(1, Mathf.RoundToInt((s.To - s.From) / 0.06f));
+            Vector2[] last = Across();
+            float x = s.From;
+            for (int k = 1; k <= segments; k++) {
+                Vector2[] next = Across();
+                float to = Mathf.Lerp(s.From, s.To, (float)k / segments);
+                for (int i = 0; i + 1 < tilts.Length; i++) {
+                    Vector3 At(Vector2 p, float place) => axes + outward * p.x + Vector3.up * p.y + along * place;
+                    Vector3 lower = (outward + Vector3.up * tilts[i]).normalized;
+                    Vector3 upper = (outward + Vector3.up * tilts[i + 1]).normalized;
+                    // In metres along the groove and up it, for the moss type that reads the mesh's own UVs.
+                    shape.Face(new[] { At(last[i], x), At(next[i], to), At(next[i + 1], to), At(last[i + 1], x) },
+                        new[] { lower, lower, upper, upper },
+                        new[] { new Vector2(x, last[i].y), new Vector2(to, next[i].y), new Vector2(to, next[i + 1].y),
+                            new Vector2(x, last[i + 1].y) });
+                }
+                last = next;
+                x = to;
+            }
         }
 
         void Walls(Transform outside, Transform inside) {
@@ -281,7 +308,7 @@ namespace Acurati.Demo.Editor {
             var outerEnds = new Shape();
             var innerEnds = new Shape();
             var inner = new Shape();
-            var chinking = new Shape();
+            var moss = new Shape();
             foreach (RoomShell.Side side in System.Enum.GetValues(typeof(RoomShell.Side))) {
                 (Vector3 outward, Vector3 along) = RoomShell.Axes(side);
                 bool gableEnd = side == RoomShell.Side.North || side == RoomShell.Side.South;
@@ -296,15 +323,19 @@ namespace Acurati.Demo.Editor {
                     if (side == RoomShell.Side.West) {
                         holes.Add(new Span { From = y < 1.7f ? -0.78f : -0.46f, To = y < 1.7f ? 0.78f : 0.46f });
                     }
-                    // Mortar fills the groove between this log and the next one up.
-                    if (gableEnd || y + Row < H + 0.1f) {
+                    // Moss fills the groove between this log and the next one up: on a gable end, the top one's is the
+                    // first log of the gable, which is shorter than the wall.
+                    bool top = y + Row >= H + 0.1f;
+                    if (gableEnd || !top) {
+                        float above = top ? PlateY + 0.12f : Floor + y + Row;
+                        float corner = top ? (RidgeY - above) / Slope - 0.07f : half + T + 0.07f;
                         float middle = y + Row / 2;
                         var covered = Holes(side, middle, 0.04f, 0.07f).ToList();
                         if (side == RoomShell.Side.West) {
                             covered.Add(new Span { From = middle < 1.7f ? -0.76f : -0.45f, To = middle < 1.7f ? 0.76f : 0.45f });
                         }
-                        foreach (Span s in Without(-half, half, covered)) {
-                            Band(chinking, outward * (distance + T + Chinked), along, outward, s, Floor + middle);
+                        foreach (Span s in Without(-corner, corner, covered)) {
+                            Packing(moss, outward * (distance + T + 0.015f), along, outward, s, Floor + y, above);
                         }
                     }
                     foreach (Span s in Without(-reach, reach, holes)) {
@@ -325,10 +356,10 @@ namespace Acurati.Demo.Editor {
                     }
                 }
             }
-            Part(outside, "Logs", "Logs", outer);
-            Part(outside, "Log Ends", "Log Ends", outerEnds);
-            // Lit by the probe: a lightmap of a strip in a groove bakes black.
-            Part(outside, "Chinking", "Chinking", chinking, 1);
+            // Lit by the probe, as the moss: a log's narrow facets in the grooves bake black in a lightmap.
+            Part(outside, "Logs", "Logs", outer, 1);
+            Part(outside, "Log Ends", "Log Ends", outerEnds, 1);
+            Part(outside, "Moss", "Moss", moss, 1);
             Part(inside, "Logs", "Logs", inner);
             Part(inside, "Log Ends", "Log Ends", innerEnds);
         }
@@ -343,7 +374,7 @@ namespace Acurati.Demo.Editor {
             var gables = new Shape();
             var gableLogs = new Shape();
             var gableEnds = new Shape();
-            var gableChinking = new Shape();
+            var gableMoss = new Shape();
             foreach (int end in new[] { -1, 1 }) {
                 float z = end * (HalfD + T * 0.5f);
                 float x = HalfW + T;
@@ -358,9 +389,9 @@ namespace Acurati.Demo.Editor {
                 for (float y = PlateY + 0.12f; y < RidgeY - 0.15f; y += Row) {
                     float reach = (RidgeY - y) / Slope - 0.05f;
                     if (y + Row < RidgeY - 0.15f) {
-                        float width = (RidgeY - y - Row / 2) / Slope - 0.14f;
-                        Band(gableChinking, Vector3.forward * (end * (HalfD + T + Chinked)), Vector3.right, Vector3.forward * end,
-                            new Span { From = -width, To = width }, y + Row / 2);
+                        float width = (RidgeY - y - Row) / Slope - 0.07f;
+                        Packing(gableMoss, Vector3.forward * (end * (HalfD + T + 0.015f)), Vector3.right, Vector3.forward * end,
+                            new Span { From = -width, To = width }, y, y + Row);
                     }
                     var at = new Vector3(0f, y, end * (HalfD + T + 0.015f));
                     gableLogs.Log(at + Vector3.left * reach, at + Vector3.right * reach, Rand(0.096f, 0.105f), 8,
@@ -368,9 +399,9 @@ namespace Acurati.Demo.Editor {
                 }
             }
             Part(outside, "Gables", "Chinking", gables, 1);
-            Part(outside, "Gable Logs", "Logs", gableLogs);
-            Part(outside, "Gable Log Ends", "Log Ends", gableEnds);
-            Part(outside, "Gable Chinking", "Chinking", gableChinking, 1);
+            Part(outside, "Gable Logs", "Logs", gableLogs, 1);
+            Part(outside, "Gable Log Ends", "Log Ends", gableEnds, 1);
+            Part(outside, "Gable Moss", "Moss", gableMoss, 1);
 
             // Courses of split boards, each lapping the one below.
             var deck = new Shape();
