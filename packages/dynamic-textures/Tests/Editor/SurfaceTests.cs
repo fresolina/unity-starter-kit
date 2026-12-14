@@ -401,7 +401,9 @@ namespace Acurati.DynamicTextures.Tests {
                 foreach (string map in new[] { "_BaseMap", "_BumpMap" }) {
                     Texture a = plain.GetTexture(map), b = packed.GetTexture(map);
                     bool normal = map == "_BumpMap";
-                    Assert.AreEqual(normal ? "RG_BC5_UNorm" : "RGBA_BC7_SRGB", b.graphicsFormat.ToString());
+                    // BC5 only where the build target's shaders read a normal there, such as not on Android.
+                    bool bc5 = TextureCompressor.NormalFitsTwoChannels();
+                    Assert.AreEqual(normal ? bc5 ? "RG_BC5_UNorm" : "RGBA_BC7_UNorm" : "RGBA_BC7_SRGB", b.graphicsFormat.ToString());
                     for (int mip = 0; Math.Min(a.width, a.height) >> mip >= 16; mip++) {
                         double psnr = Psnr(Sampled(a, mip), Sampled(b, mip), normal ? 2 : 4);
                         report.Append($"{map} mip {mip}: {psnr:F1} dB; ");
@@ -415,7 +417,8 @@ namespace Acurati.DynamicTextures.Tests {
                 TestContext.WriteLine(report.ToString());
                 Debug.Log($"{generator.Name} compressed: {report}");
                 Assert.Greater(worstColour, 32, report.ToString());
-                Assert.Greater(worstNormal, 32, report.ToString());
+                // BC7 puts x and y on one line per block and BC5 does not, so rough normal maps lose more in BC7.
+                Assert.Greater(worstNormal, TextureCompressor.NormalFitsTwoChannels() ? 32 : 29, report.ToString());
             } finally {
                 Object.DestroyImmediate(type);
             }
