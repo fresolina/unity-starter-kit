@@ -656,7 +656,8 @@ namespace Acurati.DynamicTextures.Tests {
                 Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), Path, true));
                 string text = File.ReadAllText(Path);
                 StringAssert.Contains("m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000", text);
-                StringAssert.Contains("_changes: []", text);
+                Assert.IsTrue(System.Text.RegularExpressions.Regex.IsMatch(text, "_dressed: *\r?\n"), "no key to changes");
+                StringAssert.DoesNotContain("_changes", text);
                 Assert.AreNotSame(Resources.GetBuiltinResource<Mesh>("Cube.fbx"), _filter.sharedMesh, "applied again");
             } finally {
                 AssetDatabase.DeleteAsset(Path);

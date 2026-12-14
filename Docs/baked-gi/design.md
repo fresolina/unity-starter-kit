@@ -20,7 +20,7 @@ openness changes, and nothing otherwise.
   a wide opening stay two, and what is left of a found room around the boxes goes to the nearest. Boxes with one name are one
   room. A moving object reads the light of the room it is in, or of the room its renderer's Anchor Override is in. A thin one with no anchor, such as a door standing in the plane of a wall where no room is found, reads two rooms, the one just past each face (25 cm or two voxels, past a double wall of 10 cm), and each pixel takes the room its face looks into, so the dark side of a door is not lit by the outdoors' light, and no camera is involved. The value that carries them (`BakedGiVolume.ReaderValue`) holds the room of the front, the room of the back and the yaw the front faces; an edge face, whose normal has no front or back, goes by the side of the object's pivot it lies on. Thin is measured along the object's own axes, so a door swinging shut keeps both rooms all the way (no flash as it passes through the doorway's cells). A small object with no thin axis on a Rigidbody (a carried candle) reads the one room it is in; fixed to something (a lock plate) it faces along its own forward. The grid is the room finder's own labels over the volume's box, at its voxel size, doorways included, and a wall's voxels belong to the nearest room, so each side of a wall between rooms is its own room's (rooms fill before the outdoors, so an outer wall is its room's). A door hanging in a switch's doorway (and what is fixed to it) takes its two rooms from the doorway instead, and fades each face, by the switch's Open, to the room it swings into (the light by equal ratios, not amounts, or it would stay bright between daylight and a cellar until the last of the swing), lamps' shadow masks too, so nothing changes in one step as it swings and it keeps step with the rooms' own light. Stated boxes answer that first, as the
   baked room grid is coarse and knows no room close to a wall; an object there otherwise keeps the room it was last in. There is no grid of probes: each room has up to eight sample sites, chosen by farthest-point sampling over its empty
-  voxels, and its probe is the SH the bake gathers at them (the exterior has its own).
+  voxels, and its probe is the SH the bake gathers at them (the exterior has its own). A probe keeps each colour's average and which way its light comes from, and the two are combined by Geomerics' non-linear L1 reconstruction, not added: added, a room lit mostly from one side, such as by a window, gives less than no light to whatever faces away, which shows as black.
 - **Contact occlusion** at the build, finer than the texels.
 
 ## What it drops
@@ -49,7 +49,9 @@ Which room's light a surface follows is decided in one place (`BakedGiBuilder.Ad
 
 The exterior's light does not follow the doors to a room, so a room's surface filed as exterior glows once they are shut.
 A found room's box comes after what a surface sees, since an L-shaped room's also holds outdoor ground. State such a room
-as two boxes of one name; boxes should reach through doorways to the next room's.
+as two boxes of one name that touch or overlap; boxes should reach through doorways to the next room's. Boxes of one name
+that are apart are rooms of their own (the later ones numbered), at bake and at runtime, so that rooms named alike by a
+tool, or in copies of a building, never share their light.
 
 ## Switches: lighting that follows the doors
 

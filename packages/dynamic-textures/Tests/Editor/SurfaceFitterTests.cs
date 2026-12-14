@@ -66,6 +66,22 @@ namespace Acurati.DynamicTextures.Tests {
         }
 
         [Test]
+        public void UvsInMetresOfTheMeshsOwnBecomeTilesAndNothingElseChanges() {
+            SurfacePattern logs = new LogGenerator().Pattern;
+            SurfaceFitter.Piece piece = Piece(new[] { Vector3.zero, Vector3.right, Vector3.up, Vector3.one },
+                new[] { 0, 2, 1, 2, 3, 1 }, logs, Matrix4x4.Scale(Vector3.one * 3f));
+            piece.Uvs = new[] { Vector2.zero, new Vector2(1.2f, 0f), new Vector2(0f, 0.3f), new Vector2(4.8f, 0.6f) };
+            var tangent = new Vector4(0f, 1f, 0f, -1f);
+            piece.Tangents = new[] { tangent, tangent, tangent, tangent };
+            SurfaceFitter.Fit(new[] { piece }, Vector3.zero);
+            // Once each, though two triangles share two of them.
+            Assert.AreEqual(new Vector2(1.2f / logs.TileSize.x, 0f), piece.Uvs[1]);
+            Assert.AreEqual(new Vector2(0f, 0.3f / logs.TileSize.y), piece.Uvs[2]);
+            Assert.AreEqual(new Vector2(4.8f / logs.TileSize.x, 0.6f / logs.TileSize.y), piece.Uvs[3]);
+            Assert.AreEqual(tangent, piece.Tangents[1]);
+        }
+
+        [Test]
         public void ARectangularHouseInterlocksAtEveryCorner([Values(3.5f, 4f, 4.07f, 5.33f)] float width,
             [Values(3.1f, 3.86f, 6.02f)] float depth) {
             List<SurfaceFitter.Piece> walls = Footprint(2.4f, new Vector2(0f, 0f), new Vector2(width, 0f),
@@ -281,6 +297,30 @@ namespace Acurati.DynamicTextures.Tests {
             for (int a = 1; a < piece.Positions.Length; a++) {
                 float metres = Vector3.Scale(piece.Positions[a] - piece.Positions[0], new Vector3(x, y, z)).magnitude;
                 Assert.AreEqual(metres, Vector3.Distance(piece.Solid[a], piece.Solid[0]), metres * 0.2f + 0.001f);
+            }
+        }
+
+        // A mesh of several boards is as thick as they reach, on whichever side of the broadest face they are.
+        [TestCase(1f)]
+        [TestCase(-1f)]
+        public void BoardsMergedIntoOneMeshAreNotOneThinPiece(float other) {
+            Mesh cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            var mesh = new Mesh();
+            try {
+                mesh.CombineMeshes(new[] {
+                    new CombineInstance { mesh = cube, transform = Matrix4x4.Scale(new Vector3(1.8f, 0.04f, 1.1f)) },
+                    new CombineInstance {
+                        mesh = cube, transform = Matrix4x4.TRS(Vector3.up * other, Quaternion.identity, new Vector3(0.9f, 0.04f, 0.5f)),
+                    },
+                });
+                SurfaceFitter.Piece piece = Piece(mesh.vertices, mesh.triangles, s_boards, Matrix4x4.identity);
+                piece.Solid = new Vector3[mesh.vertexCount];
+                SurfaceFitter.Fit(new[] { piece }, Vector3.zero);
+                foreach (Vector3 solid in piece.Solid) {
+                    Assert.AreEqual(0f, solid.y, "every face is the surface of its own boards");
+                }
+            } finally {
+                Object.DestroyImmediate(mesh);
             }
         }
 

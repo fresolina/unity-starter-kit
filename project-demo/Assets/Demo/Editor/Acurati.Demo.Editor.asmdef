@@ -4,6 +4,7 @@
     "references": [
         "Acurati.Demo",
         "Acurati.BakedGi",
+        "Acurati.DynamicTextures",
         "Acurati.StarterKit.Samples"
     ],
     "includePlatforms": [

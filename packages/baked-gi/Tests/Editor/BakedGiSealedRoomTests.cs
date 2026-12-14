@@ -203,6 +203,26 @@ namespace Acurati.BakedGi.Tests.Editor {
         }
 
         // Open ground and one wall: nothing encloses a room, so the exterior's probe is the only one.
+        // Rooms made by one tool, or copied with their building, share a name: merged, they would share their light.
+        [Test]
+        public void BoxesOfOneNameAreOneRoomOnlyWhereTheyTouch() {
+            void State(string name, Vector3 centre) {
+                var go = new GameObject(name);
+                _created.Add(go);
+                go.AddComponent<BakedGiRoom>().SetBox(centre, new Vector3(2f, 2f, 2f));
+            }
+            State("Room", new Vector3(0f, 1f, 0f));
+            State("Room", new Vector3(2.12f, 1f, 0f)); // beside the first, a wall between them
+            State("Room", new Vector3(30f, 1f, 0f));
+            State("L room", new Vector3(0f, 1f, 10f));
+            State("L room", new Vector3(2f, 1f, 10f));
+
+            List<(Bounds box, string name)> stated = BakedGiRoomFinder.Stated(Volume(new Vector3(8f, 5f, 8f)));
+
+            CollectionAssert.AreEquivalent(new[] { "Room", "Room (2)", "Room (3)", "L room", "L room" },
+                stated.Select(s => s.name).ToArray());
+        }
+
         [Test]
         public void AVolumeWithNoRoomsHasTheExteriorsProbeAlone() {
             Box("Ground", new Vector3(0f, -0.05f, 0f), new Vector3(8f, 0.1f, 8f));
