@@ -6466,7 +6466,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0ea714388c4e2ab4f8ec246a4c669a41, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Acurati.Demo::Acurati.Demo.DetailSwitch
-  _lowDetail: 0
+  _detail: 0
+  _lowQuality: Mobile
   _full:
   - {fileID: 4836843882369733164}
   _low:
