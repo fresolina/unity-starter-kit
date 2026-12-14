@@ -270,6 +270,13 @@ Use automatic discovery by leaving **Explicit Rooms** empty, or define the entir
    generates the required render mesh while preserving the original. Expect zero shared charts and mixed
    pixels in an explicit layout. Rebuild and rebake after changing boundaries, connections or fitted meshes.
 
+When geometry needs cutting, the builder logs one warning. Expand **Built geometry > Cut meshes** on the
+volume to locate each renderer and compare source and generated vertex counts. A shared floor is a normal
+reason for cuts. To reduce them, give each room its own lightmap UV island with separate vertices at the
+boundary. Simply adding an edge while keeping its vertices shared still requires a split. Keep material UVs
+continuous where the texture should match. The generated geometry lives inside the Editor geometry file
+and the final bake next to the scene. Only the final bake ships.
+
 To return to automatic discovery clear **Portals** and **Explicit Rooms**, check **Switches** and rebuild
 and rebake. Enabled room components still guide discovery. Remove or disable those hints for fully automatic rooms.
 

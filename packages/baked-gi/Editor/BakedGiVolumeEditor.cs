@@ -25,6 +25,8 @@ namespace Acurati.BakedGi.Editor {
         bool _wasBuilding;
         // The built data's statistics, computed once per data read (BakedGiBuilder.BuiltData caches it by file).
         BakedGiData _statsData;
+        string _cutWarning;
+        bool _showCuts;
         BakedGiInspection _inspection;
         bool _inspect;
         List<(string label, string value)> _stats;
@@ -269,6 +271,20 @@ namespace Acurati.BakedGi.Editor {
             }
             List<(string label, string value)> stats = Stats(volume);
             using (new EditorGUI.IndentLevelScope()) {
+                if (_cutWarning != null) {
+                    EditorGUILayout.HelpBox(_cutWarning, MessageType.Warning);
+                    _showCuts = EditorGUILayout.Foldout(_showCuts, "Cut meshes", true);
+                    if (_showCuts) {
+                        foreach (var cut in _statsData.RenderMeshes) {
+                            using var row = new EditorGUILayout.HorizontalScope();
+                            EditorGUILayout.LabelField($"{cut.SourceCount:N0} → {_statsData.ReceiverUv[cut.Receiver].Length:N0} vertices",
+                                GUILayout.Width(155f));
+                            if (cut.Receiver < volume.Receivers.Count)
+                                EditorGUILayout.ObjectField(volume.Receivers[cut.Receiver], typeof(MeshRenderer), true);
+                            else EditorGUILayout.LabelField("Missing receiver");
+                        }
+                    }
+                }
                 foreach ((string label, string value) in stats) {
                     EditorGUILayout.LabelField(label, value);
                 }
@@ -284,6 +300,8 @@ namespace Acurati.BakedGi.Editor {
             try {
                 data = BakedGiBuilder.BuiltData(volume);
             } catch (System.IO.InvalidDataException e) {
+                _statsData = null;
+                _cutWarning = null;
                 return new List<(string, string)> { ("Data", e.Message) };
             }
             if (data == _statsData && _stats != null) {
@@ -314,6 +332,7 @@ namespace Acurati.BakedGi.Editor {
             long other = data.Padding.LongLength * 4 + data.Refined.LongLength * 4 + data.HitTexels.LongLength * 4 + data.ProbeGrid.LongLength * 4
                 + data.ProbePositions.LongLength * 12 + data.Blocks.LongLength * 4;
             _statsData = data;
+            _cutWarning = BakedGiBuilder.CutWarning(data);
             _stats = new List<(string, string)> {
                 ("Receivers", $"{volume.Receivers.Count:N0}"),
                 ("Triangles", occluding > 0 ? $"{triangles:N0}, {occluding:N0} of them occluders" : $"{triangles:N0}"),

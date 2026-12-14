@@ -281,6 +281,16 @@ namespace Acurati.BakedGi.Editor {
             return objects.Length;
         }
 
+        internal static string CutWarning(BakedGiData data) {
+            var cuts = data.RenderMeshes;
+            if (cuts.Length == 0) return null;
+            long before = cuts.Sum(c => (long)c.SourceCount);
+            long after = cuts.Sum(c => (long)data.ReceiverUv[c.Receiver].Length);
+            return $"Room boundaries required mesh cuts on {cuts.Length:N0} of {data.ReceiverUv.Length:N0} receivers. " +
+                $"The affected meshes have {before:N0} source vertices and {after:N0} generated vertices. " +
+                "The bake stores the generated geometry. Source assets are unchanged.";
+        }
+
         /// <summary>Writes a build's data next to the scene and hands it to the volume. Returns a summary.</summary>
         internal static string Apply(BakedGiVolume volume, Result result, Work work, double seconds) {
             work.Begin("Writing");
@@ -293,6 +303,9 @@ namespace Acurati.BakedGi.Editor {
             work.End();
 
             BakedGiData data = result.Data;
+            string warning = CutWarning(data);
+            if (warning != null)
+                Debug.LogWarning($"{volume.name}: {warning} See Built geometry > Cut meshes on the volume.", volume);
             int[] perLevel = RecordsPerLevel(data);
             string times;
             lock (work.Times) {

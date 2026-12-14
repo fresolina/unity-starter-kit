@@ -68,6 +68,16 @@ namespace Acurati.BakedGi.Tests.Editor {
         }
 
         [Test]
+        public void CutWarningCountsOnlyAffectedReceivers() {
+            var data = new BakedGiData { ReceiverUv = new[] { new Vector2[100], new Vector2[12] } };
+            Assert.IsNull(BakedGiBuilder.CutWarning(data));
+            data.RenderMeshes = new[] { new BakedGiRenderMesh { Receiver = 1, SourceCount = 4 } };
+            var warning = BakedGiBuilder.CutWarning(data);
+            StringAssert.Contains("1 of 2 receivers", warning);
+            StringAssert.Contains("4 source vertices and 12 generated vertices", warning);
+        }
+
+        [Test]
         public void ExplicitRoomReferencesSurviveBuildBakeAndRename() {
             var door = Corridor(2, 1)[0];
             Lamp(0);
