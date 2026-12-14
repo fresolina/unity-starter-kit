@@ -63,12 +63,20 @@ the same room. Light still travels through physical openings. Where neighbouring
 but no hidden gap can be measured, explicit charts refine at 4×. This can soften very thin details inside
 one room. Measured gaps retain adaptive refinement.
 
-Only receivers that need separate vertices get a generated mesh (`CUT1` in geometry and bake data).
+Only receivers that need separate vertices get a generated mesh (`CUT1` in Editor geometry).
 New vertices interpolate local position, normals, tangents, colours and fitted texture coordinates from the
 source triangle. Submesh slots, materials and transforms stay on the original renderer. The original mesh
 and its UV1 remain untouched. Unity renders the generated copy with atlas UV1. In the Editor the volume swaps
 meshes for the render context and restores them afterwards so saves and subsequent builds see the originals.
-In a player it binds them once on load and restores the originals on unload. No new scene objects are needed.
+The Editor caches only the preview inputs under `Library/BakedGI`, keyed by geometry hash. A missing cache
+is regenerated from the tracked geometry file. Preview meshes are released on unload.
+
+The scene build processor runs after mesh fitting. It reads matching built geometry directly, validates
+the receivers and installs ordinary Unity meshes on the build copy's MeshFilters. Each cut receiver has
+an empty UV slot in the lighting bake. In the player this selects the mesh's own atlas UV1 with no mesh
+creation or swapping. Colliders and other references can still keep an original mesh in the build.
+Version 8 omits the cut mesh payload. Version 7 bakes without embedded meshes remain readable.
+Rebake any old layout with embedded meshes before building a player.
 
 Free voxels supply probe sites. The player bake stores the same boxes and portal endpoints instead of the
 voxel grid. Moving readers use the same point lookup. A switched door and its fittings use the baked endpoint
@@ -153,7 +161,7 @@ Two assets next to the scene:
 
 - **Built geometry** (`<Volume>.bakedgi.bytes`): everything the Editor traces against. It is Editor-only (the field exists
   under `UNITY_EDITOR`), so it never enters a player build.
-- **Bake** (`<Volume> Bake.bakedgi.bytes`): what a player holds. The atlas size, each receiver's UV1, contact occlusion, the
+- **Bake** (`<Volume> Bake.bakedgi.bytes`): what a player holds. The atlas size, uncut receivers' UV1, contact occlusion, the
   rooms with their surface areas and colours, the layers, the parts (per part its blocks, R11G11B10, see `BakedGiPacking`, and SH probe, in each variant), and the
   shadow masks.
 

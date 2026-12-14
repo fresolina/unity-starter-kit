@@ -274,8 +274,9 @@ When geometry needs cutting, the builder logs one warning. Expand **Built geomet
 volume to locate each renderer and compare source and generated vertex counts. A shared floor is a normal
 reason for cuts. To reduce them, give each room its own lightmap UV island with separate vertices at the
 boundary. Simply adding an edge while keeping its vertices shared still requires a split. Keep material UVs
-continuous where the texture should match. The generated geometry lives inside the Editor geometry file
-and the final bake next to the scene. Only the final bake ships.
+continuous where the texture should match. Keep the Editor geometry file and lighting bake together in
+source control. The player build copies cut meshes into its scene. The lighting bake contains no cut meshes.
+The Editor regenerates its local preview cache under `Library/BakedGI` when needed.
 
 To return to automatic discovery clear **Portals** and **Explicit Rooms**, check **Switches** and rebuild
 and rebake. Enabled room components still guide discovery. Remove or disable those hints for fully automatic rooms.

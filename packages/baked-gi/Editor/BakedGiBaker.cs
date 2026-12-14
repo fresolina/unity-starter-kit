@@ -616,11 +616,11 @@ namespace Acurati.BakedGi.Editor {
             var bake = new BakedGiBake {
                 BuildHash = buildHash,
                 Layout = data.Layout,
-                RenderMeshes = data.RenderMeshes,
                 Width = data.AtlasWidth, Height = data.AtlasHeight,
-                ReceiverUv = data.ReceiverUv,
+                ReceiverUv = (Vector2[][])data.ReceiverUv.Clone(),
                 SwitchNames = job.Switches.Select(s => s != null ? s.name : "").ToArray(),
             };
+            foreach (var cut in data.RenderMeshes) bake.ReceiverUv[cut.Receiver] = Array.Empty<Vector2>();
             SparseOcclusion(job.Ao, data.AtlasWidth, data.AtlasHeight, out bake.AoPixels, out bake.AoBlocks);
             Rooms(job, bake);
             Surfaces(job, bake);

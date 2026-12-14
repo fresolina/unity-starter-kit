@@ -105,18 +105,25 @@ namespace Acurati.BakedGi.Tests.Editor {
             }
             Assert.That(counts, Is.All.GreaterThan(0));
             var bake = BakedGiBake.FromBytes(BakedGiBaker.BakeNow(volume, data).ToBytes());
-            Assert.IsNotEmpty(bake.RenderMeshes);
-            Assert.AreEqual(data.RenderMeshes.Length, bake.RenderMeshes.Length);
+            Assert.IsTrue(bake.HasSceneMeshes);
+            Assert.AreEqual(data.RenderMeshes.Length, bake.ReceiverUv.Count(uv => uv.Length == 0));
             int floor = System.Array.FindIndex(built.Receivers, r => r.name == "Floor");
-            Assert.That(bake.RenderMeshes.Any(m => m.Receiver == floor), Is.True);
-            foreach (var cut in bake.RenderMeshes) {
-                var mesh = cut.Create(bake.ReceiverUv[cut.Receiver]);
+            Assert.That(data.RenderMeshes.Any(m => m.Receiver == floor), Is.True);
+            var originals = built.Receivers.Select(r => r.GetComponent<MeshFilter>().sharedMesh).ToArray();
+            volume.SetBuilt(null, built.Receivers, built.OccluderRenderers);
+            BakedGiSceneMeshes.Install(volume, bake, data);
+            foreach (var cut in data.RenderMeshes) {
+                var mesh = built.Receivers[cut.Receiver].GetComponent<MeshFilter>().sharedMesh;
+                Assert.AreNotSame(originals[cut.Receiver], mesh);
                 _created.Add(mesh);
-                Assert.AreEqual(bake.ReceiverUv[cut.Receiver].Length, mesh.vertexCount);
+                Assert.IsEmpty(bake.ReceiverUv[cut.Receiver]);
+                Assert.AreEqual(HideFlags.None, mesh.hideFlags);
+                Assert.AreEqual(data.ReceiverUv[cut.Receiver].Length, mesh.vertexCount);
                 Assert.AreEqual(mesh.vertexCount, mesh.normals.Length);
                 Assert.AreEqual(mesh.vertexCount, mesh.tangents.Length);
                 Assert.AreEqual(mesh.vertexCount, mesh.uv.Length);
-                Assert.AreEqual(bake.ReceiverUv[cut.Receiver], mesh.uv2);
+                Assert.AreEqual(data.ReceiverUv[cut.Receiver], mesh.uv2);
+                built.Receivers[cut.Receiver].GetComponent<MeshFilter>().sharedMesh = originals[cut.Receiver];
                 if (cut.Receiver == floor) CheckFloor(data, mesh, built.Receivers[floor]);
             }
             left.name = "Renamed";

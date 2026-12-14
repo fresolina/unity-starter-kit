@@ -4,7 +4,7 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace Acurati.BakedGi {
+namespace Acurati.BakedGi.Editor {
     // Only receivers cut at a room boundary need topology in addition to the UV stream.
     sealed class BakedGiRenderMesh {
         internal const uint Tag = 0x31545543; // CUT1
@@ -13,8 +13,8 @@ namespace Acurati.BakedGi {
         internal float[] Vertices;
         internal int[][] Submeshes;
 
-        internal Mesh Create(Vector2[] atlas) {
-            var mesh = new Mesh { name = "Baked GI room charts", hideFlags = HideFlags.DontSave,
+        internal Mesh Create(Vector2[] atlas, HideFlags flags = HideFlags.DontSave) {
+            var mesh = new Mesh { name = "Baked GI room charts", hideFlags = flags,
                 indexFormat = atlas.Length > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.SetVertexBufferParams(atlas.Length, Attributes);
             mesh.SetVertexBufferData(Vertices, 0, 0, Vertices.Length);

@@ -763,3 +763,16 @@ seam. These views do not cover every contact or a standalone player.
 All 36 Baked GI EditMode tests passed. The saved Rooms geometry passed the same chart rectangle,
 padding donor and refinement checks as the shared-floor test. A separate two-material floor cut down the
 middle retained both submeshes, interpolated colours and three-component fitted coordinates in UV channel 3.
+
+## 2026-12-15 00:23 — Rooms player scene meshes
+
+The version 8 Rooms bake takes 4,173,387 bytes, down from 4,266,495 on the previous bake. The
+geometry file stayed identical. The player bake omits 147,528 bytes of mesh data and 21,504 bytes
+of atlas UVs. Recomputing lighting also changes compressed sizes, so the file delta differs from
+the omitted payload. The disposable Editor cache takes 169,216 bytes.
+
+The Android scene copy contained 46 generated mesh names for the 46 cut receivers. This moves
+geometry to scene storage and eliminates its reconstruction on player load. It does not imply
+an equivalent saving in APK size. No compute stage, shader or dispatch size changed. The timings
+above exclude the affected load and swap work. Editor previews in room 7 with the door closed,
+half open and open showed no obvious lighting change.

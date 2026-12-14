@@ -28,7 +28,9 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
    the **Rooms** sample. List every room once under **Explicit Rooms**, using connected **Extensions** for
    irregular rooms. Fit the axis-aligned boxes to the inside walls. Uncovered space is exterior. The same
    renderer can cross several rooms. The builder splits charts and their padding by room, generating a
-   render mesh only when needed. Run **Build Geometry** and **Bake** to upgrade an older explicit layout.
+   render mesh only when needed. The Editor previews cut meshes from a local cache. Unity installs them
+   in the player scene during the build. Keep both data files in source control. Run **Build Geometry**
+   and **Bake** to upgrade an older explicit layout.
 3. **Doors.** For a door that changes the light, add a **Baked GI Switch** where it stands (its opening, and a point inside
    the room behind it). In automatic mode press **Find Switches**. With explicit rooms add a **Portals** entry
    for each opening. Set **From**, **To** (or **To Exterior**) and **Door**. For a permanent passage use

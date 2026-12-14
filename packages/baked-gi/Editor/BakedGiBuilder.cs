@@ -288,7 +288,7 @@ namespace Acurati.BakedGi.Editor {
             long after = cuts.Sum(c => (long)data.ReceiverUv[c.Receiver].Length);
             return $"Room boundaries required mesh cuts on {cuts.Length:N0} of {data.ReceiverUv.Length:N0} receivers. " +
                 $"The affected meshes have {before:N0} source vertices and {after:N0} generated vertices. " +
-                "The bake stores the generated geometry. Source assets are unchanged.";
+                "The player build stores the generated meshes in its scene copy. Source assets are unchanged.";
         }
 
         /// <summary>Writes a build's data next to the scene and hands it to the volume. Returns a summary.</summary>

@@ -13,7 +13,7 @@ The starter kit gives a new Unity game a playable first scene with one player pr
 - [Saved games](Plans/save-games.md) preserve player state and opted-in scene objects across restarts.
 - [Dialogue and localization](Plans/dialogue.md) support voiced lines, branching conversations and translations. The sample ships in English, Swedish and Simplified Chinese.
 - [Networking](Plans/networking.md) uses an authoritative server and shares the physics simulation with the predicting Unity client.
-- [Baked GI](baked-gi/plan.md) supports explicit rooms and portals alongside automatic discovery. In an explicit layout each lighting chart and its padding belong to one room, even on a mesh shared by rooms. The Rooms sample uses this layout.
+- [Baked GI](baked-gi/plan.md) supports explicit rooms and portals alongside automatic discovery. In an explicit layout each lighting chart and its padding belong to one room, even on a mesh shared by rooms. The player build installs cut meshes in its scene copy and the Editor previews them without changing source assets.
 - [Indoor lighting](Plans/indoor-lighting.md) (built so far: Baked GI stores light per room, with no limit on lamps, doors or rooms, and bakes shadow masks, so lamps stop at walls and shut doors without shadow maps; at most four lamps per 2 x 2 m of surface) is for a mainly indoor game where lamps and doors change the light: rooms that cannot leak by construction (a first tool for box rooms is in the demo), baked light and shadows, one real-time light the player carries, and reflections captured per room while playing (not built).
 - Each package works on its own. Integration between packages belongs in the demo. Rendering designs live with the [GI and rendering documentation](../README.md).
 

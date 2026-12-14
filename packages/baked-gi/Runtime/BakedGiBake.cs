@@ -13,7 +13,7 @@ namespace Acurati.BakedGi {
     /// </summary>
     sealed class BakedGiBake {
         const uint Magic = 0x4B474B42; // "BKGK"
-        const int Version = 7;
+        const int Version = 8;
 
         /// <summary>Contact occlusion's values per light texture pixel and axis.</summary>
         public const int AoSide = 4;
@@ -117,7 +117,8 @@ namespace Acurati.BakedGi {
 
         public int RoomCount => RoomNames.Length;
         internal BakedGiLayout Layout;
-        internal BakedGiRenderMesh[] RenderMeshes = Array.Empty<BakedGiRenderMesh>();
+        // An empty UV slot means the scene mesh already carries atlas UV1.
+        internal bool HasSceneMeshes => Array.Exists(ReceiverUv, uv => uv.Length == 0);
         public int BlocksWide => (Width + BlockSide - 1) / BlockSide;
         public int BlocksHigh => (Height + BlockSide - 1) / BlockSide;
 
@@ -229,7 +230,6 @@ namespace Acurati.BakedGi {
                     writer.Write(room.Values);
                 }
                 Layout?.Write(writer);
-                if (RenderMeshes.Length > 0) BakedGiRenderMesh.Write(writer, RenderMeshes);
             }
             return stream.ToArray();
         }
@@ -242,7 +242,7 @@ namespace Acurati.BakedGi {
                     throw new InvalidDataException("This is not baked GI.");
                 }
                 int version = reader.ReadInt32();
-                if (version != Version) {
+                if (version != Version && version != 7) {
                     throw new InvalidDataException($"The baked GI is version {version}, this package reads {Version}: bake it again.");
                 }
                 var bake = new BakedGiBake { BuildHash = reader.ReadUInt64(), Width = reader.ReadInt32(), Height = reader.ReadInt32() };
@@ -320,10 +320,8 @@ namespace Acurati.BakedGi {
                     if (reader.ReadUInt32() != BakedGiLayout.Tag) throw new InvalidDataException("Unknown Baked GI layout.");
                     bake.Layout = BakedGiLayout.Read(reader, bake.RoomCount - 1);
                     if (bake.Layout.Portals.Length < bake.SwitchNames.Length) throw new InvalidDataException("Missing Baked GI switch endpoints.");
-                    if (reader.BaseStream.Position < reader.BaseStream.Length) {
-                        if (reader.ReadUInt32() != BakedGiRenderMesh.Tag) throw new InvalidDataException("Unknown Baked GI topology.");
-                        bake.RenderMeshes = BakedGiRenderMesh.Read(reader, bake.ReceiverUv);
-                    }
+                    if (reader.BaseStream.Position < reader.BaseStream.Length)
+                        throw new InvalidDataException("This bake embeds cut meshes. Bake again to move them into the player scene.");
                 }
                 return bake;
             } catch (EndOfStreamException) {

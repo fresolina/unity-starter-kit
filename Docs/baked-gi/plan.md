@@ -34,6 +34,10 @@ measure mesh memory and compare shared and separate floor meshes in larger scene
 
 ### 6. Editor-only generated asset cache
 
+Implemented for cut receivers. The Editor caches preview data by geometry hash in `Library/BakedGI`.
+Player builds take meshes directly from the matching Editor geometry and serialize them in the scene copy.
+The lighting bake keeps UV streams only for uncut receivers. Other generated previews remain future work.
+
 Own previews in memory and persist reconstructible intermediate data under Library, keyed by volume, input hashes and format version. Keep authored references and the final player bake separate. Ordinary Resources folders ship with the player. Release temporary meshes, materials, streams and GPU resources on invalidation, scene close and reload. Restore original renderer state across save, prefab editing, play transitions and cancellation. Test a clean checkout, deletion of the cache and a player build without preview dependencies. Keep Dynamic Textures independent.
 
 ### 4. Dedicated offline solver
