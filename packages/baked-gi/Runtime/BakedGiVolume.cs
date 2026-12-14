@@ -157,7 +157,7 @@ namespace Acurati.BakedGi {
         readonly List<MeshRenderer> _readers = new List<MeshRenderer>();
         readonly Dictionary<MeshRenderer, int> _readerRooms = new Dictionary<MeshRenderer, int>();
         // The scene's stated rooms, found with the readers: they know to the centimetre where the baked grid does not.
-        BakedGiRoom[] _statedRooms = Array.Empty<BakedGiRoom>();
+        List<(BakedGiRoom room, string name)> _statedRooms = new List<(BakedGiRoom, string)>();
         int _sinceReaderSearch = ReaderSearchInterval;
         readonly HashSet<Renderer> _casters = new HashSet<Renderer>();
         bool _castersSorted;
@@ -893,7 +893,7 @@ namespace Acurati.BakedGi {
                 foreach (MeshRenderer reader in _readers) {
                     _readerRooms.Add(reader, rooms.TryGetValue(reader, out int was) ? was : -1);
                 }
-                _statedRooms = FindObjectsByType<BakedGiRoom>();
+                _statedRooms = BakedGiRoom.Named(FindObjectsByType<BakedGiRoom>());
                 _fill.Find(FindObjectsByType<BakedGiBounceLight>());
             }
             foreach (MeshRenderer reader in _readers) {
@@ -1049,9 +1049,9 @@ namespace Acurati.BakedGi {
 
         // The baked room of the stated room box a point is in, or -1.
         int StatedRoomAt(Vector3 point) {
-            foreach (BakedGiRoom stated in _statedRooms) {
+            foreach ((BakedGiRoom stated, string name) in _statedRooms) {
                 if (stated != null && stated.Box.Contains(point)) {
-                    int room = Array.IndexOf(_data.RoomNames, stated.RoomName);
+                    int room = Array.IndexOf(_data.RoomNames, name);
                     if (room >= 0) {
                         return room;
                     }

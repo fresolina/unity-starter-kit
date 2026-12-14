@@ -641,9 +641,9 @@ namespace Acurati.BakedGi.Editor {
 
         /// <summary>The boxes the volume's scene states as rooms (<see cref="BakedGiRoom"/>), in a stable order. Main thread.</summary>
         internal static List<(Bounds box, string name)> Stated(BakedGiVolume volume) =>
-            UnityEngine.Object.FindObjectsByType<BakedGiRoom>()
-                .Where(r => r.isActiveAndEnabled && r.gameObject.scene == volume.gameObject.scene)
-                .Select(r => (box: r.Box, name: r.RoomName))
+            BakedGiRoom.Named(UnityEngine.Object.FindObjectsByType<BakedGiRoom>()
+                .Where(r => r.gameObject.scene == volume.gameObject.scene))
+                .Select(r => (box: r.room.Box, r.name))
                 .OrderBy(r => r.name, StringComparer.Ordinal).ThenBy(r => r.box.center.x).ThenBy(r => r.box.center.z).ToList();
 
         /// <summary>Where the volume's scene names rooms (<see cref="IBakedGiRoomName"/>), and what. Main thread.</summary>

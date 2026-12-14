@@ -49,7 +49,9 @@ Which room's light a surface follows is decided in one place (`BakedGiBuilder.Ad
 
 The exterior's light does not follow the doors to a room, so a room's surface filed as exterior glows once they are shut.
 A found room's box comes after what a surface sees, since an L-shaped room's also holds outdoor ground. State such a room
-as two boxes of one name; boxes should reach through doorways to the next room's.
+as two boxes of one name that touch or overlap; boxes should reach through doorways to the next room's. Boxes of one name
+that are apart are rooms of their own (the later ones numbered), at bake and at runtime, so that rooms named alike by a
+tool, or in copies of a building, never share their light.
 
 ## Switches: lighting that follows the doors
 
