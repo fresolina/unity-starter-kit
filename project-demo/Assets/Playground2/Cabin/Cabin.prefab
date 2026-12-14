@@ -6518,7 +6518,7 @@ MonoBehaviour:
   _direction: 0
   _template: {fileID: 0}
   _bakedGi: 1
-  _changes: []
+  _dressed: 
   _fitted: []
 --- !u!1 &7563043629423278744
 GameObject:
@@ -8331,5 +8331,5 @@ MonoBehaviour:
   _direction: 0
   _template: {fileID: 0}
   _bakedGi: 1
-  _changes: []
+  _dressed: 
   _fitted: []
