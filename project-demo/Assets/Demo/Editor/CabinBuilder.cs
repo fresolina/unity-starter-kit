@@ -458,7 +458,9 @@ namespace Acurati.Demo.Editor {
                 }
                 // Barge boards along the gable ends, and the eave's beam.
                 foreach (int end in new[] { -1, 1 }) {
-                    beams.Box(ridge + down * (length / 2) + up * 0.03f + Vector3.forward * (end * (zEnd + 0.02f)),
+                    // Sawn, so planks like the deck, not the logs' texture. One slope's board stands a little proud: in one plane the two
+                    // would be fitted as one surface, with the grain of one of them running across it.
+                    deck.Box(ridge + down * (length / 2) + up * 0.03f + Vector3.forward * (end * (zEnd + 0.02f + (side > 0 ? 0.006f : 0f))),
                         new Vector3(length + 0.05f, 0.16f, 0.04f), turn);
                 }
                 float plateX = side * (HalfW + T);
