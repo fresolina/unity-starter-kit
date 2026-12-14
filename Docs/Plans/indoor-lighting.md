@@ -98,10 +98,14 @@ probably mostly for prototyping. So the bake must not depend on the tool: a mode
 generated one (which room it is, its portals, lightmap UVs and surface tags) and follows the same rules against leaks.
 How a model carries them through import is still to be designed, and the sealed-room test checks the result.
 
-Built so far: a scene states its rooms to the bake with **Baked GI Room** boxes, and the demo has a first **Room Shell**
-tool (**GameObject > Demo > Room**) for box rooms with openings, which makes their solids, stated room, doors and door switches. Its solids are occluders and each door has an Occlusion Portal that opens with the door, for Unity's own occlusion culling (bake it in the Occlusion window). A door is two faces, each lit by the room it looks into.
-Not yet: other floor plans, surface tags, lightmap UVs (Baked GI needs none), reflection probes, and how a Blender model states
-its rooms and doors.
+The demo's [Room Shell tool](../GUIDE.md#generate-box-rooms-in-the-demo) creates a Baked GI Room per
+box and can populate the volume's explicit layout. It uses a shared quad with separate material and
+lighting UV channels. Inside faces stop at the room box. Sills, lintels and jambs stop at the portal
+midpoint, even for walls of different thicknesses. Lighting seams do not split the box colliders.
+Doors retain their two lit faces, switches and Unity occlusion portals. The bake assigns ownership
+from the same explicit layout used for imported surfaces. The generator stores no second room ID.
+
+Other floor plans, surface tags, reflection probes and Blender authoring remain open.
 
 A "Create room" tool where the room is the source of truth: floor plan, height, openings, and a surface tag per face.
 It generates the meshes, lightmap UVs, portals, door switches, colliders, probe grid and reflection probe, so such a

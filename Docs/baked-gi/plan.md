@@ -27,6 +27,10 @@ per chart. The chart determines its texels, refinement and padding. Only affecte
 render mesh. The source mesh stays intact. See [the design](design.md#explicit-layout) and
 [measurements](performance.md). The shared-floor test checks triangle coverage, UVs and gutter donors.
 
+The demo's [Room Shell generator](../GUIDE.md#generate-box-rooms-in-the-demo) now makes independent
+surfaces at room and portal boundaries. The same explicit layout assigns their chart owners.
+The general splitter remains available for imported meshes and surfaces shared across rooms.
+
 Keep automatic discovery compatible. Before changing defaults, test a standalone player with fitted surfaces,
 measure mesh memory and compare shared and separate floor meshes in larger scenes.
 

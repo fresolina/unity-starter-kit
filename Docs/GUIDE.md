@@ -252,6 +252,24 @@ surface lighting is showing during a transition.
 
 ## Baked GI rooms and portals
 
+### Generate box rooms in the demo
+
+Use **GameObject > Demo > Room**. Keep the shells axis aligned at unit scale. Leave the sum of
+the two wall thicknesses between their inside faces. Declare a shared opening on just one side.
+Tick **Door** for a switched door. Leave it clear for a passage or window. Openings on a wall
+must fit inside it and have disjoint horizontal spans.
+
+For a layout made entirely from scene shells, enclose them in one Baked GI Volume. Select a shell
+and press **Rebuild Rooms and Set Up Baked GI**. This replaces the volume's room and portal lists
+from the shells. Repeat after changing openings or moving rooms. Then **Build Geometry** and
+**Bake** on the volume. A door or window facing no neighbour connects to the exterior.
+
+For mixed or manually edited layouts use **Rebuild Rooms** and maintain the lists yourself.
+Rebuild prefab shells in their prefab. Both actions regenerate the **Model** children, so keep
+hand-authored objects elsewhere. Existing scenes and prefabs keep their geometry until rebuilt.
+
+### Define rooms by hand
+
 The Baked GI **Rooms** sample shows seven rooms, two switched doors, four open passages and two windows.
 Use automatic discovery by leaving **Explicit Rooms** empty, or define the entire volume as follows.
 

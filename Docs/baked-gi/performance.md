@@ -776,3 +776,13 @@ geometry to scene storage and eliminates its reconstruction on player load. It d
 an equivalent saving in APK size. No compute stage, shader or dispatch size changed. The timings
 above exclude the affected load and swap work. Editor previews in room 7 with the door closed,
 half open and open showed no obvious lighting change.
+
+## 2026-12-15 — Generated room surfaces
+
+[RoomShellCheck](../../scripts/RoomShellCheck.cs) builds two rooms with a shared door, a permanent
+passage and a window to the exterior. Two 10 cm walls produced 98 receivers and 98 charts. Changing
+one wall to 20 cm produced 106 receivers and 106 charts. Both builds needed zero cut meshes. The
+test checks floor, threshold and sill owners and portal references after a rebuild.
+
+All faces share a four-vertex mesh. Each has a separate renderer and UV stream, so these results
+establish geometry and ownership only. Measure submission cost before adopting this for large levels.
