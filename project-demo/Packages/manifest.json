@@ -61,9 +61,6 @@
     "com.acurati.baked-gi",
     "com.acurati.dynamic-sky",
     "com.acurati.dynamic-textures",
-    "com.acurati.precomputed-radiosity",
-    "com.acurati.simple-gi",
-    "com.acurati.starter-kit",
-    "com.acurati.traced-surface-gi"
+    "com.acurati.starter-kit"
   ]
 }
