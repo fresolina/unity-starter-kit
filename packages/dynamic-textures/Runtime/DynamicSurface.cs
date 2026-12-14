@@ -423,7 +423,31 @@ namespace Acurati.DynamicTextures {
             renderer.sharedMaterials = given;
         }
 
+#if UNITY_EDITOR
+        // A prefab instance lists what differs from its prefab, and is rebuilt from that list when the prefab is imported
+        // again, as after a reload that changed what a script serializes. A generated material left in the list would be
+        // gone by then, and the renderer left without one. Recording takes in the whole instance, this surface included,
+        // so it is done once the changes are forgotten.
+        static void ListOriginals(List<Component> restored) {
+            if (Application.isPlaying) {
+                return;
+            }
+            foreach (Component component in restored) {
+                if (component != null && UnityEditor.PrefabUtility.IsPartOfPrefabInstance(component)) {
+                    UnityEditor.PrefabUtility.RecordPrefabInstancePropertyModifications(component);
+                }
+            }
+        }
+#endif
+
         void Restore() {
+#if UNITY_EDITOR
+            var restored = new List<Component>();
+            foreach (Change change in _changes) {
+                restored.Add(change.Renderer);
+                restored.Add(change.Filter);
+            }
+#endif
             foreach (Change change in _changes) {
                 // Only what is still as it was given: a mesh or material set by hand since stays. In a prefab made from a
                 // surfaced object both are missing, and compare equal.
@@ -455,6 +479,9 @@ namespace Acurati.DynamicTextures {
             }
             _watched.Clear();
             _report = null;
+#if UNITY_EDITOR
+            ListOriginals(restored);
+#endif
         }
 
         void Watch(SurfaceType type) {
