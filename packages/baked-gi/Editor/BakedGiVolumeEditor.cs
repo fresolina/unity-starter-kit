@@ -25,6 +25,8 @@ namespace Acurati.BakedGi.Editor {
         bool _wasBuilding;
         // The built data's statistics, computed once per data read (BakedGiBuilder.BuiltData caches it by file).
         BakedGiData _statsData;
+        BakedGiInspection _inspection;
+        bool _inspect;
         List<(string label, string value)> _stats;
 
         // A few times a second, so the warnings follow changes made in the scene, not only to the volume.
@@ -47,10 +49,44 @@ namespace Acurati.BakedGi.Editor {
             var volume = (BakedGiVolume)target;
             DrawDefaultInspector();
             Geometry(volume);
+            Inspect(volume);
             Baking(volume);
             Rooms(volume);
             Switches(volume);
         }
+
+        void Inspect(BakedGiVolume volume) {
+            if (volume.BuiltData == null || BakedGiBuildJob.Building) {
+                _inspection = null;
+                return;
+            }
+            _inspect = EditorGUILayout.Foldout(_inspect, "Room and chart diagnostics", true);
+            if (!_inspect) {
+                if (_inspection != null) SceneView.RepaintAll();
+                _inspection = null;
+                return;
+            }
+            BakedGiData data;
+            try {
+                data = BakedGiBuilder.BuiltData(volume);
+            } catch (System.IO.InvalidDataException e) {
+                _inspection = null;
+                EditorGUILayout.HelpBox(e.Message, MessageType.Error);
+                return;
+            }
+            if (GeometryStale(volume).Count != 0) {
+                EditorGUILayout.HelpBox("Showing the last build. Sample positions and assignments may differ from the current scene. Portal boxes use current transforms.", MessageType.Warning);
+            }
+            if (data.RoomSurfaceIds.Length != data.TexelCount || data.ReceiverUv.Length != volume.Receivers.Count) {
+                _inspection = null;
+                EditorGUILayout.HelpBox("Build geometry with room assignments first.", MessageType.Warning);
+                return;
+            }
+            if (_inspection?.Data != data) _inspection = new BakedGiInspection(data);
+            _inspection.Inspector(volume, Repaint);
+        }
+
+        void OnSceneGUI() => _inspection?.Draw((BakedGiVolume)target, Repaint);
 
         // The doors and doorways whose openness the bake keeps variants for.
         static void Switches(BakedGiVolume volume) {

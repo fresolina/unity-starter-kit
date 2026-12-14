@@ -179,7 +179,7 @@ namespace Acurati.BakedGi.Editor {
             return reasons;
         }
 
-        static BakedGiBake Read(TextAsset asset) {
+        internal static BakedGiBake Read(TextAsset asset) {
             string path = AssetDatabase.GetAssetPath(asset);
             DateTime written = File.GetLastWriteTimeUtc(Path.GetFullPath(path));
             if (s_bakeCache.bake == null || s_bakeCache.path != path || s_bakeCache.written != written) {

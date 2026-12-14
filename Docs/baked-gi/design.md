@@ -139,6 +139,28 @@ Both show as white specks in a dark room. `centroid` does not help where a surfa
 be hidden behind it: what passes through a door leaf (a lock plate, the sides of its opening) reads the far side's light
 there, so it ends at the leaf's faces or is covered on the dark side.
 
+## Inspecting room ownership
+
+Select the volume and expand **Room and chart diagnostics**. Choose a view under **Inspect geometry**. Stale geometry
+shows the last build with a warning. Each stroke starts at the texel's first surface sample and follows its normal. Shift-click near a stroke to
+inspect the closest projected sample, including its renderer, chart, owning room and tracing cell. Use **Frame sample**
+to find it. Overlapping samples can project to the same point, so check the label and orbit if needed.
+
+- **Ownership**, **Charts** and **Exterior** show the saved assignments. **Atlas Density** shows refinement.
+  **Portals** labels the two sides of each switch with an arrow facing out.
+- **Conflicts** marks texels contributing to a mixed-room refined pixel, having an invalid owner or lacking an interior
+  probe in red. Use **Next suspect chart** and **Frame sample** to visit each affected chart.
+  Amber marks the other samples on charts spanning rooms. A multi-room chart can have entirely separate filtering.
+  A mixed pixel can lie under a wall. Check both sides in a rendered view before diagnosing a leak.
+  Whole-scene tracing is valid for a room-owned surface whose tracing cell was discarded.
+- With a matching bake, **Source** shows one unit response and **Shadow Mask** shows one lamp's visibility.
+  Toggle all doors open or closed. These sample the atlas at the texel origin, which can differ from its other
+  refined pixels. **Door** highlights blocks with a stored dependency and **Stored Variants** counts light terms
+  per block. The latter is a storage indicator, not elapsed time.
+
+The overlays read saved data in the Editor. They create no scene assets and do not change the bake.
+See the [implementation plan](plan.md) for the next steps.
+
 ## Costs
 
 Measured in [performance.md](performance.md).

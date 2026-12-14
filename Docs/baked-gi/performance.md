@@ -670,3 +670,18 @@ filling a 3840 x 2160 HDR camera, 100 renders then a readback, the median of fiv
 
 The render times drift far more than the change can cost, so it is not measured apart from the noise; only that no slowdown
 shows. Not measured: a Quest, Mobile quality.
+
+## 2026-12-14, Phase 1 ownership baseline
+
+The [room diagnostics](design.md#inspecting-room-ownership) scanned both saved geometry files at `b116b2a` without
+rebuilding. These are counts of potential issues. Neither the visibility of these pixels nor a frame cost was measured.
+
+| Geometry | Texels | Charts spanning owners / all charts | Refined pixels blending owners | Unresolved assignments |
+|---|---:|---:|---:|---:|
+| Playground 2 with cellar and cabin | 14,940 | 15 / 1,652 | 2,222 | 0 |
+| Rooms | 16,580 | 18 / 361 | 6,781 | 16 |
+
+All seven Rooms cells have probe sites. Its 16 unresolved texels have owner ID zero. The current builder writes
+one-based cell IDs or 65534 for exterior. Compare a fresh build before attributing these legacy values to current
+geometry processing. Only nonzero donor weights count toward mixing. A chart spanning two owners can have zero
+mixed pixels, and a mixed pixel hidden inside a wall need not produce a visible leak.
