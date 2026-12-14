@@ -2660,8 +2660,8 @@ MonoBehaviour:
   _bake: {fileID: 4900000, guid: af86d467faea74148a47e6cbf4b8368d, type: 3}
   _bakedLights:
   - {fileID: 447671831}
-  - {fileID: 415254334}
   - {fileID: 2107839420}
+  - {fileID: 415254334}
   - {fileID: 523615706}
   - {fileID: 3517940663267139757}
   - {fileID: 1792753613}
@@ -10325,8 +10325,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Acurati.BakedGi::Acurati.BakedGi.BakedGiRoom
   _roomName: 
-  _centre: {x: 0, y: 1.35, z: 0}
-  _size: {x: 5, y: 2.7, z: 4.1}
+  _centre: {x: 0, y: 1.35, z: 0.012499332}
+  _size: {x: 5, y: 2.7, z: 4.1249986}
 --- !u!114 &964911162
 MonoBehaviour:
   m_ObjectHideFlags: 0
