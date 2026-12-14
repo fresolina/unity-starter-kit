@@ -117,6 +117,7 @@ namespace Acurati.Demo.Editor {
 
         // ---------------------------------------------------------------- objects
 
+        readonly Shape _lowMoss = new Shape();
         readonly List<Mesh> _meshes = new List<Mesh>();
         readonly HashSet<Renderer> _indoors = new HashSet<Renderer>();
 
@@ -303,6 +304,24 @@ namespace Acurati.Demo.Editor {
             }
         }
 
+        // The same groove for low detail: a plain ridge of two faces, in one piece from end to end.
+        void PlainPacking(Vector3 axes, Vector3 along, Vector3 outward, Span s, float below, float above) {
+            (float depth, float y, float tilt)[] profile = {
+                (0.03f, below + 0.065f, -0.6f),
+                (0.068f, Mathf.Lerp(below, above, 0.5f), 0f),
+                (0.03f, above - 0.065f, 0.6f),
+            };
+            for (int i = 0; i + 1 < profile.Length; i++) {
+                var (depth, y, tilt) = profile[i];
+                var (nextDepth, nextY, nextTilt) = profile[i + 1];
+                Vector3 low = axes + outward * depth + Vector3.up * y, high = axes + outward * nextDepth + Vector3.up * nextY;
+                Vector3 lower = (outward + Vector3.up * tilt).normalized, upper = (outward + Vector3.up * nextTilt).normalized;
+                _lowMoss.Face(new[] { low + along * s.From, low + along * s.To, high + along * s.To, high + along * s.From },
+                    new[] { lower, lower, upper, upper },
+                    new[] { new Vector2(s.From, y), new Vector2(s.To, y), new Vector2(s.To, nextY), new Vector2(s.From, nextY) });
+            }
+        }
+
         void Walls(Transform outside, Transform inside) {
             var outer = new Shape();
             var outerEnds = new Shape();
@@ -336,6 +355,7 @@ namespace Acurati.Demo.Editor {
                         }
                         foreach (Span s in Without(-corner, corner, covered)) {
                             Packing(moss, outward * (distance + T + 0.015f), along, outward, s, Floor + y, above);
+                            PlainPacking(outward * (distance + T + 0.015f), along, outward, s, Floor + y, above);
                         }
                     }
                     foreach (Span s in Without(-reach, reach, holes)) {
@@ -360,7 +380,7 @@ namespace Acurati.Demo.Editor {
             // Lit by the probe, as the moss: a log's narrow facets in the grooves bake black in a lightmap.
             Part(outside, "Logs", "Logs", outer, 1);
             Part(outside, "Log Ends", "Log Ends", outerEnds, 1);
-            Part(outside, "Moss", "Moss", moss, 1);
+            Part(outside, "Moss", "Moss", moss, 0);
             Part(inside, "Logs", "Logs", inner);
             Part(inside, "Log Ends", "Log Ends", innerEnds);
         }
@@ -393,6 +413,8 @@ namespace Acurati.Demo.Editor {
                         float width = (RidgeY - y - Row) / Slope - 0.07f;
                         Packing(gableMoss, Vector3.forward * (end * (HalfD + T + 0.015f)), Vector3.right, Vector3.forward * end,
                             new Span { From = -width, To = width }, y, y + Row);
+                            PlainPacking(Vector3.forward * (end * (HalfD + T + 0.015f)), Vector3.right, Vector3.forward * end,
+                                new Span { From = -width, To = width }, y, y + Row);
                     }
                     var at = new Vector3(0f, y, end * (HalfD + T + 0.015f));
                     gableLogs.Log(at + Vector3.left * reach, at + Vector3.right * reach, Rand(0.096f, 0.105f), 8,
@@ -402,7 +424,7 @@ namespace Acurati.Demo.Editor {
             Part(outside, "Gables", "Chinking", gables, 1);
             Part(outside, "Gable Logs", "Logs", gableLogs, 1);
             Part(outside, "Gable Log Ends", "Log Ends", gableEnds, 1);
-            Part(outside, "Gable Moss", "Moss", gableMoss, 1);
+            Part(outside, "Gable Moss", "Moss", gableMoss, 0);
 
             // Courses of split boards, each lapping the one below.
             var deck = new Shape();
@@ -928,6 +950,19 @@ namespace Acurati.Demo.Editor {
                     _indoors.Add(made.GetComponent<MeshRenderer>());
                 }
             }
+            // The moss has a low detail version, which the switch on the cabin shows instead. Neither is in the bake.
+            var full = building.Find("Outside Moss Small").GetComponent<MeshRenderer>();
+            var low = Part(building, "Outside Moss Low", "Moss", _lowMoss, 0).GetComponent<MeshRenderer>();
+            low.enabled = false;
+            // The logs on both sides hide whatever a shadow of the moss would fall on.
+            full.shadowCastingMode = low.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var detail = new SerializedObject(cabin.AddComponent<DetailSwitch>());
+            foreach ((string set, Renderer renderer) in new[] { ("_full", (Renderer)full), ("_low", low) }) {
+                SerializedProperty list = detail.FindProperty(set);
+                list.arraySize = 1;
+                list.GetArrayElementAtIndex(0).objectReferenceValue = renderer;
+            }
+            detail.ApplyModifiedPropertiesWithoutUndo();
             var furniture = Group(root, "Furniture").transform;
             var shelf = Group(furniture, "Bookshelf");
             shelf.transform.localPosition = new Vector3(-1.3f, Floor, HalfD - 0.25f);
