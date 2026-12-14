@@ -589,3 +589,70 @@ twilight, and not at all with the sun above 30 degrees.
 | Probe with the new steps   | 9.49 ms  | 0 in six seconds      |
 
 - The same as the probe without clouds, as the view stands still in a morning's light.
+
+<a id="bake-storage"></a>
+## 2026-12-13, bake storage
+
+**Try lossless compression first.** On the stone-cellar Playground 2 bake, plain Brotli reduced 29.92 MiB to 3.09 MiB. A reversible lighting encoding before Brotli brought it to 2.48 MiB. That last step saves another 0.61 MiB and adds a custom decoder. Measure its load time and temporary memory before committing to a new format.
+
+The [three-package performance review](../rendering-performance-review.md) covers runtime performance and the earlier Playground 2 bake at `13c8110`. These disk tests use the later stone cellar at `3a1f26b`. Both files were read in memory. The tests used the version 7 **Bake** files consumed by the player, excluding Editor-only geometry. No Unity builds, visual comparisons or runtime timing runs were made.
+
+### Lossless file tests
+
+Node.js 26.4.0, one stream per file, sizes in bytes. Each codec was decoded and checked against the original. Deflate used raw streams. Zstandard used the Node default.
+
+| Representation | Rooms | Playground 2 |
+|---|---:|---:|
+| Original | 11,264,927 | 31,372,256 |
+| Deflate level 1 | 2,077,860 | 4,669,799 |
+| Deflate default | 1,766,909 | 3,862,628 |
+| Zstandard default | 1,857,174 | 4,193,225 |
+| Brotli quality 5 | 1,516,988 | 3,242,437 |
+| Predictive encoding alone | 8,548,801 | 21,069,808 |
+| Predictive encoding then Brotli quality 5 | 1,200,858 | 2,605,496 |
+
+The predictive transform also round-tripped byte for byte. It reduced the Brotli result by 20.8% in Rooms and 19.6% in Playground 2. The table excludes any future container header. It measures the source asset on disk. Check final player, download and installed sizes separately because a build may already compress the asset. A disk-only decoder can keep the existing GPU layout and shader. That leaves GPU storage unchanged.
+
+### How to reproduce the transform
+
+Read the two sample files with the layout in [BakedGiBake.cs](../../packages/baked-gi/Runtime/BakedGiBake.cs). Leave all bytes except the packed pixel arrays unchanged, including room probes, shadow masks and contact occlusion. Playground 2 has 5,632,512 stored light pixels across all part variants, of which 1,811,007 are zero. Rooms has 1,601,216 pixels, of which 446,299 are zero.
+
+1. For each part variant in file order, write one occupancy bit per pixel, low bit first, eight bytes per 8 × 8 block. Skip zero words in the following streams.
+2. Extract the unsigned R11G11B10 bit fields as integers before float conversion. Write three separate streams in order, containing G, R − G and B − floor(G / 2). Blue has one fewer mantissa bit.
+3. In each stream subtract the previous value, starting from zero per variant and continuing across blocks. Zigzag encode the signed differences and write unsigned base-128 varints, low group first.
+4. Reverse the transform using the occupancy count to delimit each channel stream. Verify identical packed words and file bytes, then compare whole-file compression with the same codec settings.
+
+The largest remaining target is lighting. Compressed independently with Brotli quality 5, Playground 2's original lamp pixels took 1,610,554 bytes, sky pixels 1,165,994, sparse contact occlusion 261,893 and the mask section 52,875. These separate streams exclude other fields and do not sum to the whole-file result. The dense AO allocation discussed in the review is created at load time.
+
+### What constraints could save
+
+These are **size simulations** using modified copies of the pixel arrays, then the same predictor and Brotli quality 5. Values in MiB use 1,048,576 bytes per MiB. The tests retained metadata and probe coefficients. They estimate storage without implementing a new baker or measuring image error.
+
+| Lighting representation | Rooms | Playground 2 |
+|---|---:|---:|
+| All capabilities, lossless reference | 1.15 | 2.48 |
+| Four mantissa bits per channel | 0.85 | 1.78 |
+| Uniform and vertical sky | 0.80 | 2.06 |
+| Uniform sky only | 0.64 | 1.85 |
+| Fixed doors | 0.85 | 1.95 |
+| Uniform and vertical sky plus four mantissa bits | 0.63 | 1.50 |
+
+- **Precision.** Round each packed red and green field to a multiple of four and blue to a multiple of two, clamping to the largest finite representable value at that precision. Keep the five exponent bits. Inspect dark gradients, exposure changes, colored bounce and door fades. Approximation error may be amplified when sky terms cancel.
+- **Sky.** The current patterns are 1, 1 + x, 1 + y and 1 + z. The test zeroed the horizontal responses, then all directional responses for the uniform case. An implementation must also drop the corresponding directional terms from the constant multiplier in [SkyMultipliers](../../packages/baked-gi/Runtime/BakedGiVolume.cs). Keep realtime direct sun and moon. Compare opposite windows at sunrise and sunset. A clear ambient probe can still have strong horizontal directionality.
+- **Doors.** Keep variant zero and zero the other pixel and mask tile arrays. This estimates the value of giving up door-dependent lighting. Treat it as a comparison point for scenes with permanently fixed openings. Moving doors would lose their change in bounce and baked visibility.
+
+### Algorithm alternatives to test
+
+| Approach | How it would work | Main constraint or test |
+|---|---|---|
+| Adaptive block resolution | Bake full resolution, then try black, constant, bilinear corners, 4 × 4 and 8 × 8 representations. At four bytes per sample they cost 0, 4, 16, 64 and 256 bytes plus tags before compression. Pick the smallest passing an error bound. | Start with expansion at load. Keep AO and masks separate. Check filtering across blocks, room boundaries and final composed light over several source and door states. |
+| Door differences | Store a base and sparse signed changes. For one door, interpolate as base + openness × (open − closed). | Exact arithmetic preserves the blend. The current unsigned pixel format cannot hold negative differences directly. Compare exact integer residuals and decode before composition. Measure against compressed variants since many entries do change. |
+| Sparse door interactions | Add pair and higher-order corrections only where necessary. Eight influencing switches require 256 full combinations versus nine terms for a base plus independent effects. | Independent terms miss light passing through doors in series. Validate jointly open and shut states and partial openings. Keep exact variants where required. Measuring every combination still costs bake time. |
+| Linked lamps | Bake one indirect layer for lamps with fixed relative strengths that always switch together. Keep direct lights and mask identities separate. | Provide explicit groups. Do not combine independent lights. Check per-room pruning, overlapping masks and switch behavior. |
+| Shared block color | Store a four-byte reference color plus 64 one-byte intensities, about 68 bytes per block before tags. Fall back to RGB for colored gradients. | Compare against the already compressed reference. Test saturated lights, mixed materials and dim regions. |
+
+### Recommended order
+
+1. Compare plain Deflate and Brotli with the lossless predictor on Quest, desktop and WebGPU. Check decoder availability, cold load time, peak managed memory and shipped size. Retain the version 7 reader. Stream into final arrays where possible to avoid holding another full raw file.
+2. Prototype adaptive blocks with a bounded lighting error, then linked lamps for larger buildings. Measure compressed bytes, bake time and composition cost separately.
+3. Offer reduced precision or fewer sky layers only after matched image comparisons. Test sparse door interactions in a building with several connected switches before simplifying the existing door model.
