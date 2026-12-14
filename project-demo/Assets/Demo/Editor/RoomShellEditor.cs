@@ -11,7 +11,7 @@ namespace Acurati.Demo.Editor {
     [CustomEditor(typeof(RoomShell))]
     public sealed class RoomShellEditor : UnityEditor.Editor {
         const string ModelName = "Model", DoorPrefix = "Door ", LeafName = "Door", PortalName = "Occlusion Portal";
-        const string BackName = "Far Face", NearName = "Near Light", FarName = "Far Light";
+        const string BackName = "Far Face";
         const string DoorPrefab = "Assets/_Samples/starter-kit/Usage samples/Prefabs/Door.prefab";
         // The door model must take its light from the volume, as the walls do.
         const string DoorMaterial = "Assets/Playground2/Materials/Wood.mat";
@@ -252,7 +252,8 @@ namespace Acurati.Demo.Editor {
             Vector3 right = leaf.localRotation * Vector3.right;
             leaf.localPosition = -right * (opening.Width * 0.5f) - outward * (room.Wall * 0.5f - LeafThickness * 0.5f);
             PrefabUtility.RecordPrefabInstancePropertyModifications(leaf);
-            // The leaf is two faces, each lit by the room it looks into: the model, with the collider, and a copy beyond it.
+            // The leaf is two faces, the model with the collider and a copy beyond it. Neither has a probe anchor: Baked GI then
+            // lights each face by the room it looks into, and fades it as the door swings into another.
             Transform model = leaf.Find(ModelName);
             Transform back = leaf.Find(BackName);
             if (back == null) {
@@ -264,18 +265,24 @@ namespace Acurati.Demo.Editor {
                 back = copy.transform;
             }
             var material = AssetDatabase.LoadAssetAtPath<Material>(DoorMaterial);
-            void Face(Transform face, float depth, Transform anchor) {
+            void Face(Transform face, float depth) {
                 face.localPosition = new Vector3(opening.Width * 0.5f, opening.Height * 0.5f, depth);
                 face.localScale = new Vector3(opening.Width, opening.Height, LeafThickness * 0.5f);
                 var renderer = face.GetComponent<MeshRenderer>();
                 renderer.sharedMaterial = material;
-                renderer.probeAnchor = anchor;
+                renderer.probeAnchor = null;
                 PrefabUtility.RecordPrefabInstancePropertyModifications(face);
                 PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
             }
-            float half = room.Wall * 0.5f;
-            Face(model, -LeafThickness * 0.25f, Point(doorway, NearName, -outward * (half + 0.5f)));
-            Face(back, LeafThickness * 0.25f, Point(doorway, FarName, outward * (half + room.Wall + 0.5f)));
+            Face(model, -LeafThickness * 0.25f);
+            Face(back, LeafThickness * 0.25f);
+            // The points that older builds anchored the faces to.
+            foreach (string old in new[] { "Near Light", "Far Light" }) {
+                Transform point = doorway.Find(old);
+                if (point != null) {
+                    Undo.DestroyObjectImmediate(point.gameObject);
+                }
+            }
             // The collider keeps the whole thickness.
             var box = model.GetComponent<BoxCollider>();
             box.size = new Vector3(1f, 1f, 2f);
@@ -288,19 +295,6 @@ namespace Acurati.Demo.Editor {
             Undo.RecordObject(light, "Rebuild Rooms");
             light.Door = leaf.GetComponent<Door>();
             light.Portal = doorway.Find(PortalName)?.GetComponent<OcclusionPortal>();
-        }
-
-        // A point a metre up on one side of the doorway, which stays put while the door swings.
-        static Transform Point(Transform doorway, string name, Vector3 away) {
-            Transform point = doorway.Find(name);
-            if (point == null) {
-                var go = new GameObject(name);
-                Undo.RegisterCreatedObjectUndo(go, "Rebuild Rooms");
-                go.transform.SetParent(doorway, false);
-                point = go.transform;
-            }
-            point.localPosition = away + Vector3.up;
-            return point;
         }
     }
 }

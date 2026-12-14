@@ -2696,11 +2696,11 @@ MonoBehaviour:
   _bakedLights:
   - {fileID: 447671831}
   - {fileID: 760590940}
-  - {fileID: 523615706}
   - {fileID: 3517940663267139757}
-  - {fileID: 2107839420}
-  - {fileID: 760590939}
   - {fileID: 415254334}
+  - {fileID: 760590939}
+  - {fileID: 2107839420}
+  - {fileID: 523615706}
   - {fileID: 1792753613}
   - {fileID: 1486389590}
   _bakeRaysPerTexel: 16384
