@@ -206,10 +206,14 @@ namespace Acurati.DynamicTextures {
                 Vector3[] at = points[face.Piece];
                 Vector3 normal = best.face.Normal;
                 float front = Vector3.Dot(at[best.face.Corners[0]], normal), back = front;
+                // Further out than the broadest face counts too: in a mesh of several boards that face may look inwards.
+                float furthest = front;
                 foreach (Vector3 point in at) {
-                    back = Mathf.Min(back, Vector3.Dot(point, normal));
+                    float along = Vector3.Dot(point, normal);
+                    back = Mathf.Min(back, along);
+                    furthest = Mathf.Max(furthest, along);
                 }
-                if (front - back > ThickestSolid) {
+                if (furthest - back > ThickestSolid) {
                     continue;
                 }
                 Run run = best.face.Run;

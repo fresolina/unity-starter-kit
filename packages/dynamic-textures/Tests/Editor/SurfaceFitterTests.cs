@@ -300,6 +300,30 @@ namespace Acurati.DynamicTextures.Tests {
             }
         }
 
+        // A mesh of several boards is as thick as they reach, on whichever side of the broadest face they are.
+        [TestCase(1f)]
+        [TestCase(-1f)]
+        public void BoardsMergedIntoOneMeshAreNotOneThinPiece(float other) {
+            Mesh cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            var mesh = new Mesh();
+            try {
+                mesh.CombineMeshes(new[] {
+                    new CombineInstance { mesh = cube, transform = Matrix4x4.Scale(new Vector3(1.8f, 0.04f, 1.1f)) },
+                    new CombineInstance {
+                        mesh = cube, transform = Matrix4x4.TRS(Vector3.up * other, Quaternion.identity, new Vector3(0.9f, 0.04f, 0.5f)),
+                    },
+                });
+                SurfaceFitter.Piece piece = Piece(mesh.vertices, mesh.triangles, s_boards, Matrix4x4.identity);
+                piece.Solid = new Vector3[mesh.vertexCount];
+                SurfaceFitter.Fit(new[] { piece }, Vector3.zero);
+                foreach (Vector3 solid in piece.Solid) {
+                    Assert.AreEqual(0f, solid.y, "every face is the surface of its own boards");
+                }
+            } finally {
+                Object.DestroyImmediate(mesh);
+            }
+        }
+
         [Test]
         public void ABroadBoxIsPlankedFaceByFace() {
             SurfaceFitter.Piece piece = Timber(new Vector3(0.9f, 0.6f, 0.6f));
