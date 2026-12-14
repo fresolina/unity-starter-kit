@@ -2664,6 +2664,7 @@ MonoBehaviour:
   - {fileID: 415254334}
   - {fileID: 523615706}
   - {fileID: 3517940663267139757}
+  - {fileID: 593297202}
   - {fileID: 1792753613}
   - {fileID: 1486389590}
   _bakeRaysPerTexel: 16384

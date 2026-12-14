@@ -340,7 +340,8 @@ namespace Acurati.Demo.Editor {
                     }
                     foreach (Span s in Without(-reach, reach, holes)) {
                         Vector3 at = outward * (distance + T + 0.015f) + Vector3.up * (Floor + y);
-                        outer.Log(at + along * s.From, at + along * s.To, radius, 8, outward, 250f, outerEnds);
+                        // All round, as their ends stick out past the corners; the texture's seam is turned to the wall.
+                        outer.Log(at + along * s.From, at + along * s.To, radius, 11, -outward, 360f, outerEnds);
                     }
                 }
                 // Inside: half logs that meet in the corners.
