@@ -58,11 +58,14 @@ namespace Acurati.BakedGi.Editor {
 
         internal sealed class Receiver {
             public MeshRenderer Renderer;
+            public Mesh Source;
             public Vector3[] Positions;
             public Vector3[] Normals;
             public Vector2[] Uv1;
             public List<int> Triangles;
             public List<int> TriangleMaterial = new List<int>();
+            public List<int> TriangleSubmesh;
+            public BakedGiChartSplitter.Cut Cut;
             public Color[] Albedo;
             public Color[] Emission;
             public float Scale = 1f;
@@ -71,6 +74,7 @@ namespace Acurati.BakedGi.Editor {
         }
 
         internal sealed class Chart {
+            public int Room = -1;
             public int Receiver;
             public List<int> Triangles = new List<int>();
             public Vector2 UvMin;
@@ -366,6 +370,7 @@ namespace Acurati.BakedGi.Editor {
                 for (int r = 0; r < receivers.Count; r++) {
                     FindCharts(receivers[r], r, charts);
                 }
+                if (work.Layout != null) BakedGiChartSplitter.Split(work, charts, token);
                 foreach (Chart chart in charts) {
                     SizeChart(receivers[chart.Receiver], chart, work.TexelSize, work.Levels, work.RoomOpenings);
                 }
@@ -423,7 +428,6 @@ namespace Acurati.BakedGi.Editor {
                     work.Begin("Cells");
                     AddCells(data, work, receivers, charts, bvh);
                 }
-                if (work.Layout != null) RestrictTaps(refined, data.RoomSurfaceIds);
                 data.Refined = PackRefined(refined, charts);
                 work.End();
                 work.Charts = charts;
@@ -441,6 +445,8 @@ namespace Acurati.BakedGi.Editor {
         /// <summary>The build's last stage: the data's inputs, and the summary's counts.</summary>
         internal static Result Finish(Work work) {
             BakedGiData data = work.Data;
+            data.RenderMeshes = work.Receivers.Select((r, i) => (r, i)).Where(x => x.r.Cut != null)
+                .Select(x => BakedGiChartSplitter.RenderMesh(x.r, x.i, data)).ToArray();
             data.InputNames = work.Inputs.Select(i => i.name).ToArray();
             data.InputHashes = work.Inputs.Select(i => i.hash).ToArray();
             return new Result {
@@ -504,10 +510,12 @@ namespace Acurati.BakedGi.Editor {
                     // texels like any other, at least one per chart.
                     Receiver receiver = uvArea > 1e-8f ? new Receiver {
                         Renderer = renderer,
+                        Source = mesh,
                         Positions = new Vector3[md.vertexCount],
                         Normals = new Vector3[md.vertexCount],
                         Uv1 = uv1.ToArray(),
                         Triangles = triangles,
+                        TriangleSubmesh = triangleSubmesh,
                         Albedo = new Color[Mathf.Max(materials.Length, 1)],
                         Emission = new Color[Mathf.Max(materials.Length, 1)],
                         Scale = ScaleInLightmap(renderer),
@@ -589,7 +597,7 @@ namespace Acurati.BakedGi.Editor {
             }
             BakedGiLayout layout = BakedGiAuthoring.Capture(volume);
             if (layout != null) {
-                settings.Add("Explicit rooms").Add(layout.Exterior).Add(BakedGiBaker.SwitchesOf(volume).Length);
+                settings.Add("Room charts 1").Add(layout.Exterior).Add(BakedGiBaker.SwitchesOf(volume).Length);
                 foreach (var piece in layout.Boxes) settings.Add(piece.Room).Add(piece.Bounds.center).Add(piece.Bounds.size);
                 foreach (var portal in layout.Portals) {
                     settings.Add(portal.From).Add(portal.To).Add(portal.Bounds.center).Add(portal.Bounds.size).Add(portal.Outward);
@@ -1764,6 +1772,10 @@ namespace Acurati.BakedGi.Editor {
             // Padding extends either side into the wall. Two pixel widths let the ownership
             // boundary land on the pixel grid with a full interpolation footprint under the wall.
             float gap = padRoomSeams ? longestRun / (2f * steps) : hidden / (float)steps;
+            // A contact with no measurable gap (for example a ball resting on the floor) used to
+            // trigger 32x along both axes in case it hid another room. Split charts cannot cross
+            // that boundary. Keep sub-texel detail at the contact without enlarging the whole floor.
+            if (chart.Room >= 0 && hidden == 0) return 4;
             foreach (int scale in s_scales) {
                 if (1f / scale <= gap) {
                     return scale;
@@ -2012,27 +2024,6 @@ namespace Acurati.BakedGi.Editor {
             }
         }
 
-        // The geometric hit owner, interpolation, gutters and the mask baker must all see the same room.
-        static void RestrictTaps(List<RefinedPixel> pixels, ushort[] rooms) {
-            foreach (var pixel in pixels) {
-                ushort owner = rooms[pixel.Owner.Records[0]];
-                float sum = 0f;
-                for (int k = 0; k < 4; k++) {
-                    if (pixel.Taps[k] == null) continue;
-                    if (rooms[pixel.Taps[k].Records[0]] != owner) {
-                        pixel.Taps[k] = null;
-                        pixel.Weights[k] = 0f;
-                    }
-                    sum += pixel.Weights[k];
-                }
-                if (sum == 0f) {
-                    pixel.Taps[0] = pixel.Owner;
-                    pixel.Weights[0] = 1f;
-                } else {
-                    for (int k = 0; k < 4; k++) pixel.Weights[k] /= sum;
-                }
-            }
-        }
 
         // The refined pixels as BakedGiData.Refined: the pixel, four texels (NoRecord for none) and their weights in bytes
         // summing to 255.
@@ -2281,27 +2272,6 @@ namespace Acurati.BakedGi.Editor {
             return cell;
         }
 
-        // Resolve once on the exposed side of the surface. Each texel keeps at most four sample points.
-        // Ties use the first sample in build order, independent of room names and list order.
-        internal static int SurfaceOwner(BakedGiLayout layout, BakedGiData data, int texel) {
-            Span<int> owners = stackalloc int[BakedGiData.MaxSamplePoints];
-            int count = data.TexelSampleCount[texel];
-            if (count == 0) throw new InvalidOperationException($"Surface texel {texel} has no sample points.");
-            for (int i = 0; i < count; i++) {
-                int at = texel * BakedGiData.MaxSamplePoints + i;
-                owners[i] = layout.RoomAt(data.SamplePositions[at] + data.SampleNormals[at] * 0.001f);
-            }
-            int best = 0, most = 0;
-            for (int i = 0; i < count; i++) {
-                int votes = 0;
-                for (int j = 0; j < count; j++) if (owners[i] == owners[j]) votes++;
-                if (votes > most) {
-                    best = owners[i];
-                    most = votes;
-                }
-            }
-            return best;
-        }
 
         // Cells (Docs/baked-gi/design.md, Cells): the rooms the room finder sees in the build's own triangles, each a cell with a
         // hierarchy of only the triangles bordering its space, appended after the whole scene's; and per texel, the cell
@@ -2461,12 +2431,10 @@ namespace Acurati.BakedGi.Editor {
             // the stated room whose box it is in or on; else the room it sees; else outdoors if it sees that; else, seeing
             // neither, as under a rack, the found room whose box holds it.
             if (work.Layout != null) {
-                data.RoomSurfaceIds = new ushort[data.TexelCount];
-                for (int t = 0; t < data.TexelCount; t++) {
-                    int slot = SurfaceOwner(work.Layout, data, t);
-                    data.RoomSurfaceIds[t] = slot == work.Layout.Exterior ? BakedGiData.RoomExterior : (ushort)(slot + 1);
-                    if (data.TexelCell[t] != slot) data.TexelCell[t] = BakedGiData.NoRecord;
-                }
+                data.ChartRooms = charts.Select(c => c.Room).ToArray();
+                data.AssignChartRooms();
+                for (int t = 0; t < data.TexelCount; t++)
+                    if (data.TexelCell[t] != data.ChartRooms[data.RecordChart[t]]) data.TexelCell[t] = BakedGiData.NoRecord;
             } else if (work.BuildRoomShading) {
                 var stated = new List<(Bounds box, int cell)>();
                 foreach ((Bounds box, string name) in work.StatedRooms) {
@@ -2985,7 +2953,7 @@ namespace Acurati.BakedGi.Editor {
                                 continue;
                             }
                             Texel across = seam.Across(chart, texel, dx, dy);
-                            if (across != null) {
+                            if (across != null && charts[across.Chart].Room == chart.Room) {
                                 source[gy * w + gx] = across.Records[0];
                             }
                         }
@@ -2996,7 +2964,7 @@ namespace Acurati.BakedGi.Editor {
                                     continue;
                                 }
                                 Texel across = seam.Corner(chart, texel, dx, dy);
-                                if (across != null) {
+                                if (across != null && charts[across.Chart].Room == chart.Room) {
                                     source[(j + dy + Gutter) * w + i + dx + Gutter] = across.Records[0];
                                 }
                             }

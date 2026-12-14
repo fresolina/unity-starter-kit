@@ -616,6 +616,7 @@ namespace Acurati.BakedGi.Editor {
             var bake = new BakedGiBake {
                 BuildHash = buildHash,
                 Layout = data.Layout,
+                RenderMeshes = data.RenderMeshes,
                 Width = data.AtlasWidth, Height = data.AtlasHeight,
                 ReceiverUv = data.ReceiverUv,
                 SwitchNames = job.Switches.Select(s => s != null ? s.name : "").ToArray(),

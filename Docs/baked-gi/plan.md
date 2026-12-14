@@ -13,9 +13,8 @@ Extend inspection to a selected source, door dependencies, shadow masks and meas
 ### 1. Explicit rooms and portals
 
 Implemented as an opt-in layout in the [Rooms sample](../../packages/baked-gi/Samples~/Rooms/Rooms.unity).
-The [authoring guide](../GUIDE.md#baked-gi-rooms-and-portals) covers migration. The geometry build stores
-one owner per texel and restricts refinement to it. Box layouts support quarter turns and up to 253 interiors.
-Automatic discovery remains available. The next step is splitting charts that span rooms.
+The [authoring guide](../GUIDE.md#baked-gi-rooms-and-portals) covers migration. Box layouts support
+quarter turns and up to 253 interiors. Automatic discovery remains available.
 
 Give each authored room an identity independent of its display name. Allow connected volumes and independent prefab instances. Use one explicit exterior. A portal connects two different sides, either two interiors or an interior and exterior. Support permanent openings and openings controlled by a switch. Validate topology, direction, dimensions, overlaps and unresolved endpoints before tracing. Retain automatic discovery for existing scenes and as an authoring suggestion. Make migration explicit and reversible.
 
@@ -23,9 +22,13 @@ Resolve this information once in the builder. Lighting parts, masks, probes, roo
 
 ### 2. Room-owned lighting charts
 
-A renderer can span rooms. Give each lighting chart, its texels and its padding exactly one owner. Split chart topology at room boundaries, cutting triangles and duplicating render vertices where separate UVs are required. Preserve the source mesh, transforms, materials, normals, tangents, submeshes, lightmap UVs and fitted surface data. A UV-only stream cannot add vertices. Design the generated mesh path and its restoration before changing topology. Keep receivers and their occluding geometry aligned.
+Implemented for explicit layouts. The builder cuts triangles before rasterisation and stores a single owner
+per chart. The chart determines its texels, refinement and padding. Only affected receivers get a generated
+render mesh. The source mesh stays intact. See [the design](design.md#explicit-layout) and
+[measurements](performance.md). The shared-floor test checks triangle coverage, UVs and gutter donors.
 
-Constrain refinement, interpolation, dilation and mask gutters to the owning side. Keep valid physical transfer through openings. Verify ownership at every stage, comparing isolated and shared meshes. Require sealed-room tests and sample rebakes before switching defaults. Measure runtime lookup and memory against the previous representation.
+Keep automatic discovery compatible. Before changing defaults, test a standalone player with fitted surfaces,
+measure mesh memory and compare shared and separate floor meshes in larger scenes.
 
 ## Phase 2 — Development workflow
 

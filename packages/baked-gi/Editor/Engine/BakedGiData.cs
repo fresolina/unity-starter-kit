@@ -221,6 +221,20 @@ namespace Acurati.BakedGi.Editor {
         const uint RoomSurfaceExtension = 0x44495352; // RSID
         public ushort[] RoomSurfaceIds = Array.Empty<ushort>();
         internal BakedGiLayout Layout;
+        internal BakedGiRenderMesh[] RenderMeshes = Array.Empty<BakedGiRenderMesh>();
+        const uint ChartRoomsExtension = 0x314d5243; // CRM1
+        internal int[] ChartRooms = Array.Empty<int>();
+
+        internal void AssignChartRooms() {
+            if (Layout == null || ChartRooms.Length != Charts.Length ||
+                Array.Exists(ChartRooms, room => room < 0 || room > Layout.Exterior))
+                throw new InvalidDataException("Invalid Baked GI chart ownership.");
+            RoomSurfaceIds = new ushort[TexelCount];
+            for (int t = 0; t < TexelCount; t++) {
+                int room = ChartRooms[RecordChart[t]];
+                RoomSurfaceIds[t] = room == Layout.Exterior ? RoomExterior : (ushort)(room + 1);
+            }
+        }
 
         // The only translation from surface ownership to a probe row. Tracing cells are acceleration hints.
         internal int SurfaceRoom(int texel, int[] roomByCell, int exterior) {
@@ -416,7 +430,10 @@ namespace Acurati.BakedGi.Editor {
                     writer.Write(RoomGrid.Length);
                     writer.Write(RoomGrid);
                 }
-                if (RoomSurfaceIds.Length != 0) {
+                if (ChartRooms.Length != 0) {
+                    writer.Write(ChartRoomsExtension);
+                    Write(writer, ChartRooms);
+                } else if (RoomSurfaceIds.Length != 0) {
                     writer.Write(RoomSurfaceExtension);
                     writer.Write(RoomSurfaceIds.Length);
                     foreach (ushort id in RoomSurfaceIds) writer.Write(id);
@@ -431,6 +448,7 @@ namespace Acurati.BakedGi.Editor {
                     }
                 }
                 Layout?.Write(writer);
+                if (RenderMeshes.Length > 0) BakedGiRenderMesh.Write(writer, RenderMeshes);
                 if (PaddedRoomSeams) writer.Write(RoomPaddingExtension);
                 if (HitTexels.Length > 0) {
                     writer.Write(HitTexelsExtension);
@@ -586,6 +604,10 @@ namespace Acurati.BakedGi.Editor {
                             data.Doorways[i] = new Doorway { Cell = reader.ReadInt32(), OtherCell = reader.ReadInt32() };
                             for (int k = 0; k < 4; k++) data.Doorways[i].Plane[k] = reader.ReadSingle();
                         }
+                    } else if (extension == ChartRoomsExtension) {
+                        data.ChartRooms = ReadInts(reader);
+                    } else if (extension == BakedGiRenderMesh.Tag) {
+                        data.RenderMeshes = BakedGiRenderMesh.Read(reader, data.ReceiverUv);
                     } else if (extension == BakedGiLayout.Tag) {
                         data.Layout = BakedGiLayout.Read(reader, data.CellNames.Length);
                     } else if (extension == RoomPaddingExtension) {
@@ -601,6 +623,7 @@ namespace Acurati.BakedGi.Editor {
                     }
                 }
 
+                if (data.ChartRooms.Length != 0) data.AssignChartRooms();
                 return data;
             } catch (EndOfStreamException) {
                 throw new InvalidDataException("The baked GI data ends early: build it again.");

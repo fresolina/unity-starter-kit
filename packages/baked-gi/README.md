@@ -27,7 +27,8 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
    Rooms are found automatically by default. A **Baked GI Room** can guide discovery. For full control, follow
    the **Rooms** sample. List every room once under **Explicit Rooms**, using connected **Extensions** for
    irregular rooms. Fit the axis-aligned boxes to the inside walls. Uncovered space is exterior. The same
-   renderer can cross several rooms. The builder assigns each surface texel once.
+   renderer can cross several rooms. The builder splits charts and their padding by room, generating a
+   render mesh only when needed. Run **Build Geometry** and **Bake** to upgrade an older explicit layout.
 3. **Doors.** For a door that changes the light, add a **Baked GI Switch** where it stands (its opening, and a point inside
    the room behind it). In automatic mode press **Find Switches**. With explicit rooms add a **Portals** entry
    for each opening. Set **From**, **To** (or **To Exterior**) and **Door**. For a permanent passage use

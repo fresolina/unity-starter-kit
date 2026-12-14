@@ -117,6 +117,7 @@ namespace Acurati.BakedGi {
 
         public int RoomCount => RoomNames.Length;
         internal BakedGiLayout Layout;
+        internal BakedGiRenderMesh[] RenderMeshes = Array.Empty<BakedGiRenderMesh>();
         public int BlocksWide => (Width + BlockSide - 1) / BlockSide;
         public int BlocksHigh => (Height + BlockSide - 1) / BlockSide;
 
@@ -228,6 +229,7 @@ namespace Acurati.BakedGi {
                     writer.Write(room.Values);
                 }
                 Layout?.Write(writer);
+                if (RenderMeshes.Length > 0) BakedGiRenderMesh.Write(writer, RenderMeshes);
             }
             return stream.ToArray();
         }
@@ -318,6 +320,10 @@ namespace Acurati.BakedGi {
                     if (reader.ReadUInt32() != BakedGiLayout.Tag) throw new InvalidDataException("Unknown Baked GI layout.");
                     bake.Layout = BakedGiLayout.Read(reader, bake.RoomCount - 1);
                     if (bake.Layout.Portals.Length < bake.SwitchNames.Length) throw new InvalidDataException("Missing Baked GI switch endpoints.");
+                    if (reader.BaseStream.Position < reader.BaseStream.Length) {
+                        if (reader.ReadUInt32() != BakedGiRenderMesh.Tag) throw new InvalidDataException("Unknown Baked GI topology.");
+                        bake.RenderMeshes = BakedGiRenderMesh.Read(reader, bake.ReceiverUv);
+                    }
                 }
                 return bake;
             } catch (EndOfStreamException) {
@@ -325,10 +331,10 @@ namespace Acurati.BakedGi {
             }
         }
 
-        static void WriteArray<T>(BinaryWriter writer, T[] values) where T : unmanaged =>
+        internal static void WriteArray<T>(BinaryWriter writer, T[] values) where T : unmanaged =>
             writer.Write(MemoryMarshal.AsBytes(new ReadOnlySpan<T>(values)));
 
-        static T[] ReadArray<T>(BinaryReader reader, int count) where T : unmanaged {
+        internal static T[] ReadArray<T>(BinaryReader reader, int count) where T : unmanaged {
             var values = new T[count];
             Span<byte> bytes = MemoryMarshal.AsBytes(new Span<T>(values));
             for (int read = 0; read < bytes.Length;) {

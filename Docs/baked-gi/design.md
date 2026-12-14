@@ -9,13 +9,14 @@ openness changes, and nothing otherwise.
 
 - **Texel charts and one atlas.** One detail level: every surface is sampled at `_texelSize` (scaled by the renderer's Scale
   In Lightmap). The built geometry is the same, minus the coarser levels, the refinement hierarchy of records and the
-  runtime update machinery. Each receiver's UV1 addresses the atlas through the mesh's additional vertex streams.
+  runtime update machinery. Each receiver's UV1 addresses the atlas. A receiver with unchanged topology uses
+  an additional vertex stream. A cut receiver carries those coordinates in its generated mesh.
 - **Light layers.** The light of the scene is a sum of layers: emission, the baked lights, and the sky's four
   spherical-harmonic patterns. Each is baked at unit strength. The runtime light texture is the sum of each layer times its
   multiplier (a baked light's strength while it is enabled, and nothing while it is off; the sky's current ambient probe; the emission scale), so
   switching a light off is changing a multiplier. For the same reason a bake holds every Mixed light, on or off, where it
   stands. The engine holds eight lights at once, so a bake runs them in groups; a scene may have any number.
-- **Rooms.** The room finder, the cells and the doorways are unchanged, except that a scene can state its rooms (**Baked
+- **Automatic rooms.** The room finder, the cells and the doorways are unchanged, except that a scene can state its rooms (**Baked
   GI Room**, a named box of empty space): the box's space is that room whatever the finder made of it, so two rooms joined by
   a wide opening stay two, and what is left of a found room around the boxes goes to the nearest. Boxes with one name are one
   room. A moving object reads the light of the room it is in, or of the room its renderer's Anchor Override is in. A thin one with no anchor, such as a door standing in the plane of a wall where no room is found, reads two rooms, the one just past each face (25 cm or two voxels, past a double wall of 10 cm), and each pixel takes the room its face looks into, so the dark side of a door is not lit by the outdoors' light, and no camera is involved. The value that carries them (`BakedGiVolume.ReaderValue`) holds the room of the front, the room of the back and the yaw the front faces; an edge face, whose normal has no front or back, goes by the side of the object's pivot it lies on. Thin is measured along the object's own axes, so a door swinging shut keeps both rooms all the way (no flash as it passes through the doorway's cells). A small object with no thin axis on a Rigidbody (a carried candle) reads the one room it is in; fixed to something (a lock plate) it faces along its own forward. The grid is the room finder's own labels over the volume's box, at its voxel size, doorways included, and a wall's voxels belong to the nearest room, so each side of a wall between rooms is its own room's (rooms fill before the outdoors, so an outer wall is its room's). A door hanging in a switch's doorway (and what is fixed to it) takes its two rooms from the doorway instead, and fades each face, by the switch's Open, to the room it swings into (the light by equal ratios, not amounts, or it would stay bright between daylight and a cellar until the last of the swing), lamps' shadow masks too, so nothing changes in one step as it swings and it keeps step with the rooms' own light. Stated boxes answer that first, as the
@@ -37,7 +38,7 @@ exactly. A layer is stored for a room only where it gives it more than 1/2000 of
 fainter light is not seen, and open doorways would otherwise carry every lamp to every room. A volume has no fixed number of
 lamps, doors or rooms; its cost is what its parts take, which the bake logs per room.
 
-The geometry build writes one owner per surface texel in `RoomSurfaceIds`. A tracing cell only speeds up
+The geometry build exposes one owner per surface texel in `RoomSurfaceIds`. A tracing cell only speeds up
 ray traversal. Discarding that cell leaves the owner intact. Lighting blocks, shadow masks, room fill and
 diagnostics use the saved assignment. A shared mesh can have different owners on opposite faces.
 
@@ -48,10 +49,26 @@ have several connected boxes. Only the listed components participate, even when 
 names. A rename changes the displayed label on the next geometry build and leaves the lighting valid.
 
 `BakedGiLayout.RoomAt` first checks the bounds of each opening. Its plane selects one of the two authored
-endpoints only there. Else the containing box wins, with uncovered space assigned to exterior. The builder
-tests each surface sample 1 mm along its normal and stores the most frequent result, breaking ties in sample
-order. Refined pixels discard contributors with a different owner from the hit and normalize the remaining
-weights. A chart can still span several rooms. The solver still traces physical openings and gaps in geometry.
+endpoints only there. Else the containing box wins, with uncovered space assigned to exterior.
+
+Before rasterisation the builder clips triangles against room boxes, portal bounds and portal midplanes.
+For faces coincident with a boundary it samples 1 mm toward the exposed side. It classifies each resulting
+polygon using the same point lookup, then groups pieces by source chart and room. Triangles that remain in
+one room stay intact. The same geometry feeds rendering, shadow masks and ray tracing.
+
+**One chart owns its entire atlas rectangle**, including the gutter. The geometry file stores the room once
+per chart (`CRM1`). The builder and loader derive texel owners by indexing through `RecordChart`. Refinement
+and dilation stay within that chart. Seam padding may copy an adjacent chart only when both belong to
+the same room. Light still travels through physical openings. Where neighbouring texels lack line of sight
+but no hidden gap can be measured, explicit charts refine at 4×. This can soften very thin details inside
+one room. Measured gaps retain adaptive refinement.
+
+Only receivers that need separate vertices get a generated mesh (`CUT1` in geometry and bake data).
+New vertices interpolate local position, normals, tangents, colours and fitted texture coordinates from the
+source triangle. Submesh slots, materials and transforms stay on the original renderer. The original mesh
+and its UV1 remain untouched. Unity renders the generated copy with atlas UV1. In the Editor the volume swaps
+meshes for the render context and restores them afterwards so saves and subsequent builds see the originals.
+In a player it binds them once on load and restores the originals on unload. No new scene objects are needed.
 
 Free voxels supply probe sites. The player bake stores the same boxes and portal endpoints instead of the
 voxel grid. Moving readers use the same point lookup. A switched door and its fittings use the baked endpoint

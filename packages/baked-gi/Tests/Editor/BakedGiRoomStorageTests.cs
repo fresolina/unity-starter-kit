@@ -75,11 +75,14 @@ namespace Acurati.BakedGi.Tests.Editor {
             var left = ExplicitRoom(0);
             var right = ExplicitRoom(Pitch);
             SetLayout(volume, new[] { right, left }, new BakedGiVolume.Portal { From = left, To = right, Door = door });
-            var data = BakedGiData.FromBytes(BakedGiBuilder.Compute(volume).Data.ToBytes());
+            var built = BakedGiBuilder.Compute(volume);
+            var data = BakedGiData.FromBytes(built.Data.ToBytes());
             Assert.AreEqual(2, data.CellNames.Length);
             Assert.AreEqual(1, data.Doorways.Single().Cell);
             Assert.AreEqual(0, data.Doorways.Single().OtherCell);
             Assert.AreEqual(0, new BakedGiInspection(data).MixedPixels);
+            Assert.AreEqual(0, new BakedGiInspection(data).SharedCount);
+            CheckChartPadding(data);
             Assert.AreEqual(0, new BakedGiInspection(data).UnresolvedCount);
             var counts = new int[2];
             for (int t = 0; t < data.TexelCount; t++) {
@@ -92,6 +95,20 @@ namespace Acurati.BakedGi.Tests.Editor {
             }
             Assert.That(counts, Is.All.GreaterThan(0));
             var bake = BakedGiBake.FromBytes(BakedGiBaker.BakeNow(volume, data).ToBytes());
+            Assert.IsNotEmpty(bake.RenderMeshes);
+            Assert.AreEqual(data.RenderMeshes.Length, bake.RenderMeshes.Length);
+            int floor = System.Array.FindIndex(built.Receivers, r => r.name == "Floor");
+            Assert.That(bake.RenderMeshes.Any(m => m.Receiver == floor), Is.True);
+            foreach (var cut in bake.RenderMeshes) {
+                var mesh = cut.Create(bake.ReceiverUv[cut.Receiver]);
+                _created.Add(mesh);
+                Assert.AreEqual(bake.ReceiverUv[cut.Receiver].Length, mesh.vertexCount);
+                Assert.AreEqual(mesh.vertexCount, mesh.normals.Length);
+                Assert.AreEqual(mesh.vertexCount, mesh.tangents.Length);
+                Assert.AreEqual(mesh.vertexCount, mesh.uv.Length);
+                Assert.AreEqual(bake.ReceiverUv[cut.Receiver], mesh.uv2);
+                if (cut.Receiver == floor) CheckFloor(data, mesh, built.Receivers[floor]);
+            }
             left.name = "Renamed";
             Assert.IsEmpty(BakedGiBuilder.StaleReasons(data, BakedGiBuilder.Inputs(volume)));
             Assert.AreEqual(1, bake.RoomAt(Vector3.up));
@@ -101,6 +118,69 @@ namespace Acurati.BakedGi.Tests.Editor {
             Assert.AreEqual(0, bake.Layout.Portals[0].To);
             Assert.That(bake.Parts.Any(p => p.Switches.Contains(0)), Is.True);
             Assert.That(bake.MaskBlocks.Any(m => m.Switches.Contains(0)), Is.True);
+        }
+
+        // Check the actual triangles consumed by the renderer, independently of the stored texel IDs.
+        // The shared floor's original top is just two triangles, both crossing the wall and doorway.
+        static void CheckFloor(BakedGiData data, Mesh mesh, MeshRenderer renderer) {
+            Mesh source = renderer.GetComponent<MeshFilter>().sharedMesh;
+            Assert.Greater(mesh.vertexCount, source.vertexCount);
+            var points = mesh.vertices.Select(renderer.transform.TransformPoint).ToArray();
+            var uv = mesh.uv2;
+            var indices = mesh.triangles;
+            var rooms = new HashSet<int>();
+            float area = 0;
+            for (int i = 0; i < indices.Length; i += 3) {
+                int a = indices[i], b = indices[i + 1], c = indices[i + 2];
+                Vector3 centre = (points[a] + points[b] + points[c]) / 3;
+                if (Mathf.Abs(centre.y) > 0.0001f) continue;
+                int room = data.Layout.RoomAt(centre + Vector3.up * 0.001f);
+                rooms.Add(room);
+                area += Vector3.Cross(points[b] - points[a], points[c] - points[a]).y / 2;
+                int chart = ChartAt(uv[a]);
+                Assert.AreEqual(chart, ChartAt(uv[b]));
+                Assert.AreEqual(chart, ChartAt(uv[c]));
+                Assert.AreEqual(room, data.ChartRooms[chart]);
+                for (int k = 0; k < 3; k++) {
+                    Vector3 inside = Vector3.Lerp(points[indices[i + k]], centre, 0.01f);
+                    Assert.AreEqual(room, data.Layout.RoomAt(inside + Vector3.up * 0.001f));
+                }
+            }
+            CollectionAssert.AreEquivalent(new[] { 0, 1, data.Layout.Exterior }, rooms);
+            Assert.AreEqual((2 * Pitch + Wall) * (Pitch + Wall), area, 0.0001f);
+
+            int ChartAt(Vector2 p) {
+                float x = p.x * data.AtlasWidth, y = p.y * data.AtlasHeight;
+                return System.Array.FindIndex(data.Charts, chart =>
+                    x >= chart.AtlasX - 0.01f && x <= chart.AtlasX + chart.Width * chart.ScaleX + 0.01f &&
+                    y >= chart.AtlasY - 0.01f && y <= chart.AtlasY + chart.Height * chart.ScaleY + 0.01f);
+            }
+        }
+
+        static void CheckChartPadding(BakedGiData data) {
+            Assert.AreEqual(data.Charts.Length, data.ChartRooms.Length);
+            var owners = Enumerable.Repeat(-1, data.AtlasWidth * data.AtlasHeight).ToArray();
+            const int g = BakedGiData.Gutter;
+            for (int i = 0; i < data.Charts.Length; i++) {
+                var chart = data.Charts[i];
+                for (int y = -g; y < chart.Height * chart.ScaleY + g; y++) {
+                    for (int x = -g; x < chart.Width * chart.ScaleX + g; x++) {
+                        int at = (chart.AtlasY + y) * data.AtlasWidth + chart.AtlasX + x;
+                        if (owners[at] >= 0) Assert.Fail($"Overlapping chart gutters at {at}");
+                        owners[at] = data.ChartRooms[i];
+                    }
+                }
+            }
+            void Check(uint pixel, uint donor) {
+                int at = (int)(pixel >> 16) * data.AtlasWidth + (int)(pixel & 65535);
+                if (owners[at] != data.ChartRooms[data.RecordChart[donor]])
+                    Assert.Fail($"Pixel {at} samples another room through texel {donor}");
+            }
+            Assert.IsNotEmpty(data.Padding);
+            for (int i = 0; i < data.Padding.Length; i += 2) Check(data.Padding[i], data.Padding[i + 1]);
+            for (int i = 0; i < data.Refined.Length; i += BakedGiData.RefinedStride)
+                for (int k = 0; k < 4; k++)
+                    if (((data.Refined[i + 5] >> (8 * k)) & 255) != 0) Check(data.Refined[i], data.Refined[i + 1 + k]);
         }
 
         [Test]

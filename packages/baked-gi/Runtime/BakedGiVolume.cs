@@ -147,6 +147,7 @@ namespace Acurati.BakedGi {
         Texture2D _ao;
         Texture2D _roomProbes;
         Mesh[] _streams = Array.Empty<Mesh>();
+        readonly List<(MeshFilter filter, Mesh original, Mesh cut)> _cuts = new();
         string _status = "";
 
         // Per part, the first of its variants' weights; the weights now, a float4 each; per block, whether it is to be composed.
@@ -416,6 +417,8 @@ namespace Acurati.BakedGi {
                 return;
             }
             Show(bake);
+            // The uploaded meshes now own this data. No need to keep a second copy in player memory.
+            bake.RenderMeshes = Array.Empty<BakedGiRenderMesh>();
         }
 
         // Makes what a bake needs on the GPU, composes it and gives it to the shaders.
@@ -532,11 +535,12 @@ namespace Acurati.BakedGi {
             _ao.Apply(false, true);
         }
 
-        // Each receiver's UV1 in the atlas, as an additional vertex stream that overrides the mesh's own UV1 without
-        // changing the mesh asset (Docs/baked-gi/design.md, Atlas). The streams are not saved with the scene: they are made at
-        // every load from the bake.
+        // Uncut receivers only need an additional UV1 stream. A cut needs its own indices and vertex count.
+        // Both are rebuilt from the bake on load and leave the mesh asset untouched.
         void AttachStreams() {
             _streams = new Mesh[_receivers.Length];
+            var cuts = new BakedGiRenderMesh[_receivers.Length];
+            foreach (var cut in _data.RenderMeshes) cuts[cut.Receiver] = cut;
             for (int r = 0; r < _receivers.Length; r++) {
                 MeshRenderer receiver = _receivers[r];
                 if (receiver == null || !receiver.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null) {
@@ -548,9 +552,17 @@ namespace Acurati.BakedGi {
                         "Batching Static (building the volume does). It keeps URP's ambient light until then.", receiver);
                     continue;
                 }
-                if (filter.sharedMesh.vertexCount != uvs.Length) {
+                if (filter.sharedMesh.vertexCount != (cuts[r]?.SourceCount ?? uvs.Length)) {
                     Debug.LogWarning($"{receiver.name}'s mesh has changed since the baked GI was built: build it again. " +
                         "It keeps URP's ambient light until then.", receiver);
+                    continue;
+                }
+                if (cuts[r] != null) {
+                    Mesh mesh = cuts[r].Create(uvs);
+                    mesh.UploadMeshData(true);
+                    _cuts.Add((filter, filter.sharedMesh, mesh));
+                    receiver.SetShaderUserValue(1u);
+                    _streams[r] = mesh;
                     continue;
                 }
                 var stream = new Mesh { name = $"{receiver.name} (baked GI UV1)", hideFlags = HideFlags.DontSave };
@@ -561,6 +573,37 @@ namespace Acurati.BakedGi {
                 receiver.SetShaderUserValue(1u);
                 _streams[r] = stream;
             }
+            if (_cuts.Count == 0) return;
+#if UNITY_EDITOR
+            // Scene saves, fitting tools and subsequent builds must always see the source meshes.
+            RenderPipelineManager.beginContextRendering += BeginCuts;
+            RenderPipelineManager.endContextRendering += EndCuts;
+#else
+            foreach (var cut in _cuts) cut.filter.sharedMesh = cut.cut;
+#endif
+        }
+
+#if UNITY_EDITOR
+        int _renderDepth;
+        void BeginCuts(ScriptableRenderContext context, List<Camera> cameras) {
+            if (_renderDepth++ != 0) return;
+            for (int i = 0; i < _cuts.Count; i++) {
+                var entry = _cuts[i];
+                if (entry.filter == null) continue;
+                entry.original = entry.filter.sharedMesh;
+                _cuts[i] = entry;
+                entry.filter.sharedMesh = entry.cut;
+            }
+        }
+
+        void EndCuts(ScriptableRenderContext context, List<Camera> cameras) {
+            if (--_renderDepth == 0) RestoreCuts();
+        }
+#endif
+
+        void RestoreCuts() {
+            foreach (var entry in _cuts)
+                if (entry.filter != null && entry.filter.sharedMesh == entry.cut) entry.filter.sharedMesh = entry.original;
         }
 
         // With a Moving Shadow Layer: the baked lamps' shadow maps draw that layer only, and every renderer not in the bake
@@ -619,6 +662,13 @@ namespace Acurati.BakedGi {
         }
 
         void Unload() {
+#if UNITY_EDITOR
+            RenderPipelineManager.beginContextRendering -= BeginCuts;
+            RenderPipelineManager.endContextRendering -= EndCuts;
+            _renderDepth = 0;
+#endif
+            RestoreCuts();
+            _cuts.Clear();
             RestoreShadowCasters();
             for (int r = 0; r < _streams.Length; r++) {
                 if (_streams[r] == null) {

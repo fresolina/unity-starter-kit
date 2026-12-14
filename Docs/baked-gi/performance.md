@@ -717,3 +717,49 @@ All 36 Baked GI EditMode tests passed. A fixed HDR view from Room 7 toward Room 
 the previous and explicit bakes at 0%, 50% and 100% open. With the door shut a small bright patch on the
 floor remained in both views. The ceiling has a 20 cm opening and the patch disappeared when the directional
 light was disabled. This was a spot check of one doorway.
+
+## 2026-12-14 23:50 Stockholm, room-owned charts
+
+Rooms with the same seven explicit interiors, three lamps, two switches and 16,384 rays per texel.
+The baseline is the saved sample at `62a8a4a`. Geometry and bake times are individual runs at different
+times. They indicate the cost on this scene. Only the GPU dispatch measurements below were interleaved.
+
+| Metric | Previous explicit layout | Room-owned charts |
+|---|---:|---:|
+| Triangles | 1,476 | 2,266 |
+| Charts spanning rooms / total | 16 / 361 | 0 / 445 |
+| Mixed refined pixels / unresolved texels | 0 / 0 | 0 / 0 |
+| Surface texels | 16,580 | 16,141 |
+| Light atlas | 512 × 1,244 | 512 × 232 |
+| Stored response blocks | 28,405 | 10,424 |
+| Player bake bytes | 10,404,687 | 4,266,495 |
+| Geometry build | 28.6 s | 21.7 s |
+| Light bake | 25.8 s | 8.2 s |
+
+Splitting alone initially increased the bake to 12,977 KiB. A single Wing Floor chart occupied 261,120
+pixels because contact with no measurable gap requested 32× on both axes. With rooms already separated,
+the new 4× rule for those contacts brought that chart to 4,080 pixels. The combined changes saved 59% of
+the player asset. Refined pixel generation took 0.5 s in the final build. Measured gaps retain the old rule.
+
+46 of 60 receivers needed render meshes. Their topology and vertex payload added 147,528 bytes to the
+bake. These meshes replace 1,104 source vertices with 2,688 vertices and 4,026 indices. Raw generated
+buffers including atlas UVs and 16-bit indices total about 155 KiB, excluding Unity overhead and the
+original meshes. The runtime drops the decoded mesh payload after upload.
+
+The previous and new bakes were replayed in the same Editor session using the same compose kernel.
+Five alternating pairs, 24 updates per pass, first ten discarded, first door alternating between 0.2
+and 0.8. Best light atlas compose GPU times in ms for each pass follow.
+
+| Bake | Pair 1 | Pair 2 | Pair 3 | Pair 4 | Pair 5 |
+|---|---:|---:|---:|---:|---:|
+| Previous | 1.030 | 1.008 | 0.987 | 1.010 | 0.989 |
+| Room-owned charts | 0.453 | 0.453 | 0.444 | 0.446 | 0.428 |
+
+The best dispatch was 57% cheaper in this comparison. Absolute times drifted considerably from the earlier
+session. The sampler excludes masks, scene rendering, mesh upload and Editor mesh swaps. HDR comparisons
+from rooms 4 and 7 at 0%, 50% and 100% door openness showed similar lighting and no obvious new bright
+seam. These views do not cover every contact or a standalone player.
+
+All 36 Baked GI EditMode tests passed. The saved Rooms geometry passed the same chart rectangle,
+padding donor and refinement checks as the shared-floor test. A separate two-material floor cut down the
+middle retained both submeshes, interpolated colours and three-component fitted coordinates in UV channel 3.

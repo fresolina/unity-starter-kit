@@ -266,7 +266,9 @@ Use automatic discovery by leaving **Explicit Rooms** empty, or define the entir
    point its blue axis through the wall and enter width, height and wall depth in metres.
 4. Fix any layout errors, then **Build Geometry** and **Bake**. Check **Room and chart diagnostics** in
    [the design guide](baked-gi/design.md#inspecting-room-ownership). Portals describe openings. The meshes
-   must still close the walls. Rebuild and rebake after changing boundaries or connections.
+   must still close the walls. A floor or wall can span rooms. The builder splits its lighting charts and
+   generates the required render mesh while preserving the original. Expect zero shared charts and mixed
+   pixels in an explicit layout. Rebuild and rebake after changing boundaries, connections or fitted meshes.
 
 To return to automatic discovery clear **Portals** and **Explicit Rooms**, check **Switches** and rebuild
 and rebake. Enabled room components still guide discovery. Remove or disable those hints for fully automatic rooms.
