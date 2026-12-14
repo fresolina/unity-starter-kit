@@ -124,7 +124,8 @@ namespace Acurati.BakedGi.Editor {
             BakedGiPlacement.InGi(light) && light.lightmapBakeType == LightmapBakeType.Mixed;
 
         /// <summary>The switches a bake of this volume holds: its listed ones.</summary>
-        public static BakedGiSwitch[] SwitchesOf(BakedGiVolume volume) => volume.Switches.ToArray();
+        public static BakedGiSwitch[] SwitchesOf(BakedGiVolume volume) => volume.ExplicitRooms.Length == 0
+            ? volume.Switches.ToArray() : volume.Portals.Where(p => p.Door != null).Select(p => p.Door).ToArray();
 
         // The last bake read and the last built data hashed, kept while their files are unchanged: the inspector asks
         // every time it draws, and a megabyte of built data is not hashed again each time.
@@ -153,6 +154,9 @@ namespace Acurati.BakedGi.Editor {
             }
             if (bake.SwitchNames.Length != SwitchesOf(volume).Length) {
                 reasons.Add("the volume's switches changed");
+            }
+            if (bake.Layout != null && !volume.Switches.SequenceEqual(SwitchesOf(volume))) {
+                reasons.Add("portal switch references changed");
             }
             var baked = new HashSet<Light>();
             foreach (BakedGiBake.Layer layer in bake.Layers) {
@@ -213,6 +217,10 @@ namespace Acurati.BakedGi.Editor {
         }
 
         static Job Begin(BakedGiVolume volume, BakedGiData data) {
+            if ((data.Layout != null || volume.ExplicitRooms.Length > 0) &&
+                BakedGiBuilder.StaleReasons(data, BakedGiBuilder.Inputs(volume)).Count != 0) {
+                throw new InvalidOperationException("The explicit layout or its geometry changed. Build Geometry before baking.");
+            }
             var job = new Job {
                 Volume = volume, Data = data, Baked = StaticLights(), Switches = SwitchesOf(volume), Clock = Stopwatch.StartNew(),
             };
@@ -459,6 +467,10 @@ namespace Acurati.BakedGi.Editor {
             if (job.Rooms == null) {
                 job.Ao = runtime.AoTexture != null ? ReadBytes(runtime.AoTexture) : Enumerable.Repeat((byte)255, data.AtlasWidth * data.AtlasHeight * BakedGiBake.AoSide * BakedGiBake.AoSide).ToArray();
                 job.RoomByCell = (int[])runtime.RoomByCell.Clone();
+                if (data.Layout != null && (runtime.RoomProbeCount != data.Layout.Exterior + 1 ||
+                    job.RoomByCell.Where((row, slot) => row != slot).Any())) {
+                    throw new InvalidOperationException("Explicit room slots and baked probe rows disagree.");
+                }
                 job.PixelRooms = runtime.PixelRooms();
                 job.Rooms = BlocksOfRooms(job.PixelRooms, data.AtlasWidth, data.AtlasHeight, runtime.RoomProbeCount);
             }
@@ -603,6 +615,7 @@ namespace Acurati.BakedGi.Editor {
             BakedGiData data = job.Data;
             var bake = new BakedGiBake {
                 BuildHash = buildHash,
+                Layout = data.Layout,
                 Width = data.AtlasWidth, Height = data.AtlasHeight,
                 ReceiverUv = data.ReceiverUv,
                 SwitchNames = job.Switches.Select(s => s != null ? s.name : "").ToArray(),
@@ -767,6 +780,7 @@ namespace Acurati.BakedGi.Editor {
             }
             names[exterior] = "Exterior";
             bake.RoomNames = names;
+            if (data.Layout != null) return; // Explicit bounds replace the voxel lookup in the player.
             ushort Room(int cell) => cell < job.RoomByCell.Length && job.RoomByCell[cell] >= 0
                 ? (ushort)job.RoomByCell[cell] : BakedGiBake.NoRoom;
             // The room finder's fine grid, doorways and walls included; geometry built before it has the coarse one of cells.
@@ -800,8 +814,7 @@ namespace Acurati.BakedGi.Editor {
             bake.RoomArea = new float[job.Rooms.Length];
             bake.RoomAlbedo = new Vector3[job.Rooms.Length];
             for (int texel = 0; texel < data.TexelCount; texel++) {
-                int cell = data.RoomSurfaceIds.Length == data.TexelCount ? data.RoomSurfaceIds[texel] - 1 : -1;
-                int room = Row(job, cell);
+                int room = data.SurfaceRoom(texel, job.RoomByCell, exterior);
                 if (room == exterior) {
                     continue;
                 }

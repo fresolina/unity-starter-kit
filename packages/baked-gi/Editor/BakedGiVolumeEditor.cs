@@ -47,12 +47,25 @@ namespace Acurati.BakedGi.Editor {
 
         public override void OnInspectorGUI() {
             var volume = (BakedGiVolume)target;
-            DrawDefaultInspector();
+            serializedObject.Update();
+            if (volume.ExplicitRooms.Length > 0 || volume.Portals.Length > 0)
+                DrawPropertiesExcluding(serializedObject, "m_Script", "_switches");
+            else DrawPropertiesExcluding(serializedObject, "m_Script", "_portals");
+            serializedObject.ApplyModifiedProperties();
+            if (volume.ExplicitRooms.Length > 0 || volume.Portals.Length > 0) {
+                try {
+                    BakedGiAuthoring.Capture(volume);
+                } catch (InvalidOperationException e) {
+                    _inspection = null;
+                    EditorGUILayout.HelpBox(e.Message, MessageType.Error);
+                    return;
+                }
+            }
             Geometry(volume);
             Inspect(volume);
             Baking(volume);
             Rooms(volume);
-            Switches(volume);
+            if (volume.ExplicitRooms.Length == 0) Switches(volume);
         }
 
         void Inspect(BakedGiVolume volume) {
@@ -75,7 +88,7 @@ namespace Acurati.BakedGi.Editor {
                 return;
             }
             if (GeometryStale(volume).Count != 0) {
-                EditorGUILayout.HelpBox("Showing the last build. Sample positions and assignments may differ from the current scene. Portal boxes use current transforms.", MessageType.Warning);
+                EditorGUILayout.HelpBox("Showing the last build. Sample positions and assignments may differ from the current scene.", MessageType.Warning);
             }
             if (data.RoomSurfaceIds.Length != data.TexelCount || data.ReceiverUv.Length != volume.Receivers.Count) {
                 _inspection = null;
@@ -159,7 +172,8 @@ namespace Acurati.BakedGi.Editor {
                 return;
             }
             BakedGiRoomFinder.Result result = BakedGiRoomFinder.ResultOf(volume);
-            if (result == null && !BakedGiRoomFinder.Running && !BakedGiBuildJob.Building && s_roomsAskedFor.Add(volume)) {
+            if (result == null && volume.ExplicitRooms.Length == 0 && volume.Portals.Length == 0 &&
+                !BakedGiRoomFinder.Running && !BakedGiBuildJob.Building && s_roomsAskedFor.Add(volume)) {
                 BakedGiRoomFinder.Start(volume);
             }
             if (result == null || result.Error != null) {

@@ -176,6 +176,7 @@ namespace Acurati.BakedGi.Editor {
             public float OcclusionRadius;
             public bool SplitIntoRooms;
             public bool BuildRoomShading;
+            public BakedGiLayout Layout;
             public (Plane plane, Vector3 inside)[] RoomDoorways;
             public (Vector3 bottom, Vector3 up, Vector3 right, Vector2 size)[] RoomOpenings;
             /// <summary>The rooms the cells were made from, when the volume is split into rooms.</summary>
@@ -334,11 +335,14 @@ namespace Acurati.BakedGi.Editor {
         /// settings and the inputs the data will record (<see cref="Inputs"/>). The stages after it touch no Unity object.
         /// </summary>
         internal static Work Gather(BakedGiVolume volume) {
+            BakedGiLayout layout = BakedGiAuthoring.Capture(volume);
+            BakedGiSwitch[] switches = BakedGiBaker.SwitchesOf(volume);
             var work = new Work {
                 TexelSize = volume.TexelSize, Levels = volume.LevelCount, Box = volume.Bounds, OcclusionRadius = volume.OcclusionRadius, SplitIntoRooms = volume.SplitIntoRooms,
                 BuildRoomShading = volume.BuildRoomShading,
-                RoomDoorways = Doorways(volume),
-                RoomOpenings = Enumerable.Range(0, volume.RoomDoorwayCount).Select(volume.RoomOpening).ToArray(),
+                Layout = layout,
+                RoomDoorways = layout == null ? Doorways(volume) : Array.Empty<(Plane, Vector3)>(),
+                RoomOpenings = switches.Select(s => s.Opening()).ToArray(),
             };
             work.Begin("Reading the scene");
             work.Occluders = Collect(volume, work.Receivers, work.OccluderRenderers, work.Vertices, work.Indices, work.Owners);
@@ -383,8 +387,8 @@ namespace Acurati.BakedGi.Editor {
                 if (work.SplitIntoRooms) {
                     // The rooms, before the records: texels facing only cavities are dropped, and cells are made of them.
                     work.Begin("Rooms");
-                    work.Rooms = BakedGiRoomFinder.Find(work.Box, work.Vertices.ToArray(), work.Indices.ToArray(), work.StatedRooms);
-                    BakedGiRoomFinder.Rename(work.Rooms, work.RoomNames);
+                    work.Rooms = BakedGiRoomFinder.Find(work.Box, work.Vertices.ToArray(), work.Indices.ToArray(), work.StatedRooms, work.Layout);
+                    if (work.Layout == null) BakedGiRoomFinder.Rename(work.Rooms, work.RoomNames);
                     token.ThrowIfCancellationRequested();
                 }
                 work.Begin("Buried sample points");
@@ -407,7 +411,6 @@ namespace Acurati.BakedGi.Editor {
                 token.ThrowIfCancellationRequested();
                 work.Begin("Refined pixels");
                 List<RefinedPixel> refined = RefinePixels(charts, bvh, shut);
-                data.Refined = PackRefined(refined, charts);
                 AddHitTexels(data, refined, charts);
                 data.PaddedRoomSeams = padRoomSeams;
                 work.Begin("Hierarchy for the GPU");
@@ -420,6 +423,8 @@ namespace Acurati.BakedGi.Editor {
                     work.Begin("Cells");
                     AddCells(data, work, receivers, charts, bvh);
                 }
+                if (work.Layout != null) RestrictTaps(refined, data.RoomSurfaceIds);
+                data.Refined = PackRefined(refined, charts);
                 work.End();
                 work.Charts = charts;
                 work.Blocks = blocks;
@@ -582,7 +587,14 @@ namespace Acurati.BakedGi.Editor {
             if (volume.LevelCount != BakedGiData.Levels) {
                 settings = settings.Add(volume.LevelCount);
             }
-            if (volume.BuildRoomShading) {
+            BakedGiLayout layout = BakedGiAuthoring.Capture(volume);
+            if (layout != null) {
+                settings.Add("Explicit rooms").Add(layout.Exterior).Add(BakedGiBaker.SwitchesOf(volume).Length);
+                foreach (var piece in layout.Boxes) settings.Add(piece.Room).Add(piece.Bounds.center).Add(piece.Bounds.size);
+                foreach (var portal in layout.Portals) {
+                    settings.Add(portal.From).Add(portal.To).Add(portal.Bounds.center).Add(portal.Bounds.size).Add(portal.Outward);
+                }
+            } else if (volume.BuildRoomShading) {
                 settings = settings.Add(1);
                 for (int i = 0; i < volume.RoomDoorwayCount; i++) {
                     if (volume.TryGetRoomDoorway(i, out Plane doorway, out Vector3 inside)) {
@@ -591,10 +603,13 @@ namespace Acurati.BakedGi.Editor {
                 }
             }
             inputs.Add((SettingsInput, settings.Value));
-            List<(Bounds box, string name)> stated = BakedGiRoomFinder.Stated(volume);
-            for (int i = 0; i < stated.Count; i++) {
-                var room = new Hasher().Add(stated[i].box.center).Add(stated[i].box.size);
-                inputs.Add(($"Room box {i + 1} ({stated[i].name}): {PlacementAspect}", room.Value));
+            // Explicit boxes are hashed above by slot. Renaming a label cannot change ownership.
+            if (layout == null) {
+                List<(Bounds box, string name)> stated = BakedGiRoomFinder.Stated(volume);
+                for (int i = 0; i < stated.Count; i++) {
+                    var room = new Hasher().Add(stated[i].box.center).Add(stated[i].box.size);
+                    inputs.Add(($"Room box {i + 1} ({stated[i].name}): {PlacementAspect}", room.Value));
+                }
             }
             var names = new Dictionary<string, int>();
             foreach (MeshRenderer renderer in StaticRenderers(volume)) {
@@ -1997,6 +2012,28 @@ namespace Acurati.BakedGi.Editor {
             }
         }
 
+        // The geometric hit owner, interpolation, gutters and the mask baker must all see the same room.
+        static void RestrictTaps(List<RefinedPixel> pixels, ushort[] rooms) {
+            foreach (var pixel in pixels) {
+                ushort owner = rooms[pixel.Owner.Records[0]];
+                float sum = 0f;
+                for (int k = 0; k < 4; k++) {
+                    if (pixel.Taps[k] == null) continue;
+                    if (rooms[pixel.Taps[k].Records[0]] != owner) {
+                        pixel.Taps[k] = null;
+                        pixel.Weights[k] = 0f;
+                    }
+                    sum += pixel.Weights[k];
+                }
+                if (sum == 0f) {
+                    pixel.Taps[0] = pixel.Owner;
+                    pixel.Weights[0] = 1f;
+                } else {
+                    for (int k = 0; k < 4; k++) pixel.Weights[k] /= sum;
+                }
+            }
+        }
+
         // The refined pixels as BakedGiData.Refined: the pixel, four texels (NoRecord for none) and their weights in bytes
         // summing to 255.
         static uint[] PackRefined(List<RefinedPixel> pixels, List<Chart> charts) {
@@ -2244,6 +2281,28 @@ namespace Acurati.BakedGi.Editor {
             return cell;
         }
 
+        // Resolve once on the exposed side of the surface. Each texel keeps at most four sample points.
+        // Ties use the first sample in build order, independent of room names and list order.
+        internal static int SurfaceOwner(BakedGiLayout layout, BakedGiData data, int texel) {
+            Span<int> owners = stackalloc int[BakedGiData.MaxSamplePoints];
+            int count = data.TexelSampleCount[texel];
+            if (count == 0) throw new InvalidOperationException($"Surface texel {texel} has no sample points.");
+            for (int i = 0; i < count; i++) {
+                int at = texel * BakedGiData.MaxSamplePoints + i;
+                owners[i] = layout.RoomAt(data.SamplePositions[at] + data.SampleNormals[at] * 0.001f);
+            }
+            int best = 0, most = 0;
+            for (int i = 0; i < count; i++) {
+                int votes = 0;
+                for (int j = 0; j < count; j++) if (owners[i] == owners[j]) votes++;
+                if (votes > most) {
+                    best = owners[i];
+                    most = votes;
+                }
+            }
+            return best;
+        }
+
         // Cells (Docs/baked-gi/design.md, Cells): the rooms the room finder sees in the build's own triangles, each a cell with a
         // hierarchy of only the triangles bordering its space, appended after the whole scene's; and per texel, the cell
         // its sample points look into. A ray traces its texel's cell first and the whole scene when it misses there,
@@ -2266,8 +2325,18 @@ namespace Acurati.BakedGi.Editor {
                 return;
             }
 
-            data.Doorways = new BakedGiData.Doorway[work.RoomDoorways.Length];
+            data.Layout = work.Layout;
+            data.Doorways = new BakedGiData.Doorway[work.RoomOpenings.Length];
             for (int i = 0; i < data.Doorways.Length; i++) {
+                if (work.Layout != null) {
+                    var link = work.Layout.Portals[i];
+                    Vector3 direction = link.Outward;
+                    data.Doorways[i] = new BakedGiData.Doorway {
+                        Cell = link.From, OtherCell = link.To == work.Layout.Exterior ? -1 : link.To,
+                        Plane = new Vector4(direction.x, direction.y, direction.z, -Vector3.Dot(direction, link.Bounds.center)),
+                    };
+                    continue;
+                }
                 (Plane plane, Vector3 inside) = work.RoomDoorways[i];
                 int room = BakedGiRoomFinder.RoomAt(rooms, inside);
                 int behind = room >= 0 ? cellOfRoom[room] : -1;
@@ -2324,7 +2393,7 @@ namespace Acurati.BakedGi.Editor {
                 for (int k = 1; k <= 4 && step * k < clear; k++) {
                     int room = BakedGiRoomFinder.RoomAt(rooms, p + direction * (step * k));
                     if (room < 0 || cellOfRoom[room] < 0 && !rooms.Rooms[room].Exterior) continue;
-                    int cell = DoorSide(data, cellOfRoom[room], p);
+                    int cell = work.Layout == null ? DoorSide(data, cellOfRoom[room], p) : cellOfRoom[room];
                     if (cell >= 0) votes[cell]++;
                     else seesOutside[texel] = true;
                     return true;
@@ -2391,7 +2460,14 @@ namespace Acurati.BakedGi.Editor {
             // Which room's light each texel follows, the exterior's being the one no door dims (Docs/baked-gi/design.md, Rooms):
             // the stated room whose box it is in or on; else the room it sees; else outdoors if it sees that; else, seeing
             // neither, as under a rack, the found room whose box holds it.
-            if (work.BuildRoomShading) {
+            if (work.Layout != null) {
+                data.RoomSurfaceIds = new ushort[data.TexelCount];
+                for (int t = 0; t < data.TexelCount; t++) {
+                    int slot = SurfaceOwner(work.Layout, data, t);
+                    data.RoomSurfaceIds[t] = slot == work.Layout.Exterior ? BakedGiData.RoomExterior : (ushort)(slot + 1);
+                    if (data.TexelCell[t] != slot) data.TexelCell[t] = BakedGiData.NoRecord;
+                }
+            } else if (work.BuildRoomShading) {
                 var stated = new List<(Bounds box, int cell)>();
                 foreach ((Bounds box, string name) in work.StatedRooms) {
                     int room = rooms.Rooms.FindIndex(r => r.Stated && r.Name == name);

@@ -37,7 +37,30 @@ exactly. A layer is stored for a room only where it gives it more than 1/2000 of
 fainter light is not seen, and open doorways would otherwise carry every lamp to every room. A volume has no fixed number of
 lamps, doors or rooms; its cost is what its parts take, which the bake logs per room.
 
-Which room's light a surface follows is decided in one place (`BakedGiBuilder.AddCells`), the first of these that holds:
+The geometry build writes one owner per surface texel in `RoomSurfaceIds`. A tracing cell only speeds up
+ray traversal. Discarding that cell leaves the owner intact. Lighting blocks, shadow masks, room fill and
+diagnostics use the saved assignment. A shared mesh can have different owners on opposite faces.
+
+### Explicit layout
+
+The volume's ordered room references define the interior IDs. The last slot is exterior. A component can
+have several connected boxes. Only the listed components participate, even when two instances have identical
+names. A rename changes the displayed label on the next geometry build and leaves the lighting valid.
+
+`BakedGiLayout.RoomAt` first checks the bounds of each opening. Its plane selects one of the two authored
+endpoints only there. Else the containing box wins, with uncovered space assigned to exterior. The builder
+tests each surface sample 1 mm along its normal and stores the most frequent result, breaking ties in sample
+order. Refined pixels discard contributors with a different owner from the hit and normalize the remaining
+weights. A chart can still span several rooms. The solver still traces physical openings and gaps in geometry.
+
+Free voxels supply probe sites. The player bake stores the same boxes and portal endpoints instead of the
+voxel grid. Moving readers use the same point lookup. A switched door and its fittings use the baked endpoint
+pair and the switch's open fraction. Permanent openings have no switch or extra variants. The optional
+`LYT1` section in geometry and bake data distinguishes this path from automatic layouts.
+
+### Automatic discovery
+
+With an empty explicit list the builder keeps the previous rules, taking the first of these that holds:
 
 1. The stated room (**Baked GI Room**) whose box it is in or on, with a centimetre to spare.
 2. The room it sees: open space a little way out, stopping at the first surface in the way (through a wall the first found
@@ -147,7 +170,7 @@ inspect the closest projected sample, including its renderer, chart, owning room
 to find it. Overlapping samples can project to the same point, so check the label and orbit if needed.
 
 - **Ownership**, **Charts** and **Exterior** show the saved assignments. **Atlas Density** shows refinement.
-  **Portals** labels the two sides of each switch with an arrow facing out.
+  **Portals** labels switched and permanent openings with an arrow facing out.
 - **Conflicts** marks texels contributing to a mixed-room refined pixel, having an invalid owner or lacking an interior
   probe in red. Use **Next suspect chart** and **Frame sample** to visit each affected chart.
   Amber marks the other samples on charts spanning rooms. A multi-room chart can have entirely separate filtering.

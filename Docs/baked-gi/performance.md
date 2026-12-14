@@ -685,3 +685,35 @@ All seven Rooms cells have probe sites. Its 16 unresolved texels have owner ID z
 one-based cell IDs or 65534 for exterior. Compare a fresh build before attributing these legacy values to current
 geometry processing. Only nonzero donor weights count toward mixing. A chart spanning two owners can have zero
 mixed pixels, and a mixed pixel hidden inside a wall need not produce a visible leak.
+
+## 2026-12-14 19:14 Stockholm, Rooms with explicit ownership
+
+The sample now lists seven interiors, two switches and six permanent openings including two windows.
+Compared with the saved Rooms assets at `fb39e59`, the geometry still has 16,580 texels on 361 charts.
+Charts spanning owners fell from 18 to 16. Refined pixels blending owners fell from 6,781 to zero and
+unresolved assignments from 16 to zero. A fresh build replaces old IDs too, so the change in unresolved
+assignments cannot be attributed solely to explicit authoring. These counts do not measure visible leaks.
+
+Geometry took 28.6 s including 8.8 s for rooms. The final bake took 25.8 s with three lamps, four passes and
+16,384 rays per texel. The player asset went from 11,264,927 to 10,404,687 bytes (−7.6%). Explicit layouts
+replace the player voxel grid with boxes and links. Source and variant counts also affect size. A preceding
+run produced 10,320,983 bytes, so this is a sample comparison rather than an isolated codec saving.
+
+The Editor replayed the previous and final bakes using the same runtime and unchanged compute shader.
+Five interleaved pairs, 24 updates per pass, first ten discarded, first door alternating between 0.2 and
+0.8. Best GPU time in milliseconds per pass for the light atlas compose dispatch follows.
+
+| Bake | Pair 1 | Pair 2 | Pair 3 | Pair 4 | Pair 5 |
+|---|---:|---:|---:|---:|---:|
+| Previous | 0.088 | 0.086 | 0.088 | 0.088 | 0.086 |
+| Explicit | 0.109 | 0.111 | 0.111 | 0.109 | 0.111 |
+
+Budget about 0.023 ms more for this door change on this machine. Check dirty blocks and terms after chart
+splitting. This comparison measures the effect of the saved data. It excludes the separate mask dispatch,
+CPU reader lookup and scene rendering. The installed SRP sampler already returns milliseconds. The volume's
+timing accessor now returns that value directly.
+
+All 36 Baked GI EditMode tests passed. A fixed HDR view from Room 7 toward Room 6 looked similar with
+the previous and explicit bakes at 0%, 50% and 100% open. With the door shut a small bright patch on the
+floor remained in both views. The ceiling has a 20 cm opening and the patch disappeared when the directional
+light was disabled. This was a spot check of one doorway.

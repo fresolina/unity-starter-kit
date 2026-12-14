@@ -116,11 +116,13 @@ namespace Acurati.BakedGi {
         public MaskRoom[] MaskRooms = Array.Empty<MaskRoom>();
 
         public int RoomCount => RoomNames.Length;
+        internal BakedGiLayout Layout;
         public int BlocksWide => (Width + BlockSide - 1) / BlockSide;
         public int BlocksHigh => (Height + BlockSide - 1) / BlockSide;
 
         /// <summary>The room holding a point, or -1 where the grid knows none (in a wall, in a doorway, outside it).</summary>
         public int RoomAt(Vector3 point) {
+            if (Layout != null) return Layout.RoomAt(point);
             if (RoomVoxels.Length == 0) {
                 return -1;
             }
@@ -225,6 +227,7 @@ namespace Acurati.BakedGi {
                     WriteArray(writer, room.Switches);
                     writer.Write(room.Values);
                 }
+                Layout?.Write(writer);
             }
             return stream.ToArray();
         }
@@ -310,6 +313,11 @@ namespace Acurati.BakedGi {
                     room.Switches = ReadArray<int>(reader, reader.ReadInt32());
                     room.Values = ReadArray<byte>(reader, 1 << room.Switches.Length);
                     bake.MaskRooms[m] = room;
+                }
+                if (reader.BaseStream.Position < reader.BaseStream.Length) {
+                    if (reader.ReadUInt32() != BakedGiLayout.Tag) throw new InvalidDataException("Unknown Baked GI layout.");
+                    bake.Layout = BakedGiLayout.Read(reader, bake.RoomCount - 1);
+                    if (bake.Layout.Portals.Length < bake.SwitchNames.Length) throw new InvalidDataException("Missing Baked GI switch endpoints.");
                 }
                 return bake;
             } catch (EndOfStreamException) {

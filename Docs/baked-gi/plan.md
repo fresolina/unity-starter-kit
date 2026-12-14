@@ -12,6 +12,11 @@ Extend inspection to a selected source, door dependencies, shadow masks and meas
 
 ### 1. Explicit rooms and portals
 
+Implemented as an opt-in layout in the [Rooms sample](../../packages/baked-gi/Samples~/Rooms/Rooms.unity).
+The [authoring guide](../GUIDE.md#baked-gi-rooms-and-portals) covers migration. The geometry build stores
+one owner per texel and restricts refinement to it. Box layouts support quarter turns and up to 253 interiors.
+Automatic discovery remains available. The next step is splitting charts that span rooms.
+
 Give each authored room an identity independent of its display name. Allow connected volumes and independent prefab instances. Use one explicit exterior. A portal connects two different sides, either two interiors or an interior and exterior. Support permanent openings and openings controlled by a switch. Validate topology, direction, dimensions, overlaps and unresolved endpoints before tracing. Retain automatic discovery for existing scenes and as an authoring suggestion. Make migration explicit and reversible.
 
 Resolve this information once in the builder. Lighting parts, masks, probes, room fill, door sides and inspection must agree. Moving objects normally use a single room chosen by position or anchor. Doors and attachments can use the portal pair and their opening fraction. Validate that duplicate names, renamed rooms, room boundaries and rotated or copied buildings never merge independent rooms.

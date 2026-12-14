@@ -250,6 +250,27 @@ and the exterior on its own row. The Inspector reports the finest record level t
 has reached half fade in that room, or indicates when the room probe or previous
 surface lighting is showing during a transition.
 
+## Baked GI rooms and portals
+
+The Baked GI **Rooms** sample shows seven rooms, two switched doors, four open passages and two windows.
+Use automatic discovery by leaving **Explicit Rooms** empty, or define the entire volume as follows.
+
+1. Add **Baked GI Room** to one object per room. Fit its box to the inside faces of walls, floor and ceiling.
+   Add connected **Extensions** in local space for an L shape. Keep boxes axis aligned and inside the volume.
+   Different rooms can touch but their interiors must be disjoint.
+2. Drag each room once into the volume's **Explicit Rooms** list. References determine identity. Names can
+   repeat. Space left outside the listed interiors and openings counts as exterior, including accidental gaps.
+3. Add each opening to **Portals**. Set **From** and **To**, or leave **To** empty and tick **To Exterior**.
+   Point the opening from the first side toward the second. Use **Door** for a Baked GI Switch. For an
+   always-open passage or window use **Passage** instead. Place an empty transform at the bottom centre,
+   point its blue axis through the wall and enter width, height and wall depth in metres.
+4. Fix any layout errors, then **Build Geometry** and **Bake**. Check **Room and chart diagnostics** in
+   [the design guide](baked-gi/design.md#inspecting-room-ownership). Portals describe openings. The meshes
+   must still close the walls. Rebuild and rebake after changing boundaries or connections.
+
+To return to automatic discovery clear **Portals** and **Explicit Rooms**, check **Switches** and rebuild
+and rebake. Enabled room components still guide discovery. Remove or disable those hints for fully automatic rooms.
+
 ## HUD
 
 Shows a crosshair on desktop, compact action prompts beside the crosshair, with the target name, optional description, and drop action at the bottom. The HUD shows a binding or tap button for each

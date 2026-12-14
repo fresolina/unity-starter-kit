@@ -238,6 +238,15 @@ namespace Acurati.BakedGi.Editor {
             Event e = Event.current;
             if (_view == View.Portals) {
                 if (e.type != EventType.Repaint) return;
+                if (Data.Layout != null) {
+                    using var saved = new Handles.DrawingScope(Color.cyan);
+                    foreach (var portal in Data.Layout.Portals) {
+                        Handles.DrawWireCube(portal.Bounds.center, portal.Bounds.size);
+                        Handles.ArrowHandleCap(0, portal.Bounds.center, Quaternion.LookRotation(portal.Outward), 0.6f, EventType.Repaint);
+                        Handles.Label(portal.Bounds.center, $"{Cell(portal.From)} → {Cell(portal.To == Data.Layout.Exterior ? -1 : portal.To)}");
+                    }
+                    return;
+                }
                 for (int i = 0; i < Data.Doorways.Length && i < volume.Switches.Count; i++) {
                     var door = volume.Switches[i];
                     if (door == null) continue;

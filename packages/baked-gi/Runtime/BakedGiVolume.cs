@@ -59,6 +59,29 @@ namespace Acurati.BakedGi {
         [SerializeField] BakedGiSwitch[] _switches = Array.Empty<BakedGiSwitch>();
 
 #if UNITY_EDITOR
+        [Tooltip("Leave empty for automatic discovery. Otherwise list every interior room once. Uncovered space is exterior. Names are labels only.")]
+        [SerializeField] BakedGiRoom[] _explicitRooms = Array.Empty<BakedGiRoom>();
+
+        [Serializable]
+        internal struct Portal {
+            public BakedGiRoom From;
+            public BakedGiRoom To;
+            [Tooltip("Leave To empty and tick this for a portal to the exterior.")]
+            public bool ToExterior;
+            [Tooltip("A switched opening uses the switch's geometry. Leave Passage empty.")]
+            public BakedGiSwitch Door;
+            [Tooltip("For a permanent opening, place this transform at bottom center, facing out from From. Leave Door empty.")]
+            public Transform Passage;
+            [Tooltip("Width and height of a permanent opening, in metres.")]
+            public Vector2 PassageSize;
+            [Tooltip("Distance across the wall, between the two room interiors.")]
+            public float PassageDepth;
+        }
+
+        [SerializeField] Portal[] _portals = Array.Empty<Portal>();
+        internal BakedGiRoom[] ExplicitRooms => _explicitRooms;
+        internal Portal[] Portals => _portals;
+
         // Only the Editor reads what a build derived from the static geometry (the BVH and everything to trace it): a field
         // that does not exist in the player does not pull the asset into a build.
         [Header("Built")]
@@ -224,7 +247,9 @@ namespace Acurati.BakedGi {
         /// The GPU time of the last compose's dispatch in milliseconds while <see cref="Recording"/> is on, or 0; valid a few
         /// frames after the compose, and as old as the last compose.
         /// </summary>
-        public static float ComposeGpuMilliseconds => s_recording ? (float)(s_composeSampler.gpuElapsedTime * 1e-6) : 0f;        public float OcclusionStrength {
+        public static float ComposeGpuMilliseconds => s_recording ? s_composeSampler.gpuElapsedTime : 0f;
+
+        public float OcclusionStrength {
             get => _occlusionStrength;
             set { _occlusionStrength = Mathf.Clamp(value, 0f, 4f); BindGlobals(); }
         }
@@ -395,6 +420,11 @@ namespace Acurati.BakedGi {
 
         // Makes what a bake needs on the GPU, composes it and gives it to the shaders.
         void Show(BakedGiBake bake) {
+            if (bake.Layout != null && bake.SwitchNames.Length != _switches.Length) {
+                _status = "The portal switches no longer match the bake. Build geometry and bake again.";
+                Debug.LogError($"{name}: {_status}", this);
+                return;
+            }
             _data = bake;
             if (_data.ReceiverUv.Length != _receivers.Length) {
                 _status = $"The bake has {_data.ReceiverUv.Length} receivers and the volume lists {_receivers.Length}: build and bake again.";
@@ -893,7 +923,7 @@ namespace Acurati.BakedGi {
                 foreach (MeshRenderer reader in _readers) {
                     _readerRooms.Add(reader, rooms.TryGetValue(reader, out int was) ? was : -1);
                 }
-                _statedRooms = BakedGiRoom.Named(FindObjectsByType<BakedGiRoom>());
+                if (_data.Layout == null) _statedRooms = BakedGiRoom.Named(FindObjectsByType<BakedGiRoom>());
                 _fill.Find(FindObjectsByType<BakedGiBounceLight>());
             }
             foreach (MeshRenderer reader in _readers) {
@@ -967,6 +997,8 @@ namespace Acurati.BakedGi {
             if (TryDoorwayValue(reader.transform, centre, normal, out uint doorway)) {
                 return doorway;
             }
+            // In an authored layout only a portal has two sides. A thin object near a wall stays in its own room.
+            if (_data.Layout != null) return ReaderValue(_data.RoomAt(centre));
             // Past a double wall of 10 cm each, which a door hangs in one half of, and two voxels of a coarse grid.
             float past = thin + Mathf.Max(0.25f, 2f * _data.RoomSpacing);
             int front = KnownRoomAt(centre + normal * past);
@@ -994,7 +1026,8 @@ namespace Acurati.BakedGi {
             if (panel != reader) {
                 centre = panel.GetComponent<MeshRenderer>().bounds.center;
             }
-            foreach (BakedGiSwitch door in _switches) {
+            for (int i = 0; i < _switches.Length; i++) {
+                BakedGiSwitch door = _switches[i];
                 if (door == null || !door.TryGetDoorway(out Plane plane, out _)) {
                     continue;
                 }
@@ -1006,9 +1039,18 @@ namespace Acurati.BakedGi {
                     continue;
                 }
                 Vector3 outward = plane.normal;
-                Vector3 middle = bottom + Vector3.up * (size.y * 0.5f);
-                float past = door.Thickness * 0.5f + Mathf.Max(0.25f, 2f * _data.RoomSpacing);
-                int beyond = KnownRoomAt(middle + outward * past), behind = KnownRoomAt(middle - outward * past);
+                int behind, beyond;
+                if (_data.Layout != null) {
+                    var link = _data.Layout.Portals[i];
+                    outward = link.Outward;
+                    behind = link.From;
+                    beyond = link.To;
+                } else {
+                    Vector3 middle = bottom + Vector3.up * (size.y * 0.5f);
+                    float past = door.Thickness * 0.5f + Mathf.Max(0.25f, 2f * _data.RoomSpacing);
+                    beyond = KnownRoomAt(middle + outward * past);
+                    behind = KnownRoomAt(middle - outward * past);
+                }
                 if (beyond < 0 || behind < 0 || beyond == behind) {
                     return false;
                 }
@@ -1049,6 +1091,7 @@ namespace Acurati.BakedGi {
 
         // The baked room of the stated room box a point is in, or -1.
         int StatedRoomAt(Vector3 point) {
+            if (_data.Layout != null) return _data.Layout.RoomAt(point);
             foreach ((BakedGiRoom stated, string name) in _statedRooms) {
                 if (stated != null && stated.Box.Contains(point)) {
                     int room = Array.IndexOf(_data.RoomNames, name);

@@ -48,6 +48,117 @@ namespace Acurati.BakedGi.Tests.Editor {
             _switchedOff.Clear();
         }
 
+        BakedGiRoom ExplicitRoom(float x) {
+            var go = new GameObject("Duplicate name");
+            _created.Add(go);
+            go.transform.position = new Vector3(x, 0, 0);
+            var room = go.AddComponent<BakedGiRoom>();
+            room.SetBox(Vector3.up * (Height * 0.5f), new Vector3(Room, Height, Room));
+            return room;
+        }
+
+        static void SetLayout(BakedGiVolume volume, BakedGiRoom[] rooms, params BakedGiVolume.Portal[] portals) {
+            var serialized = new SerializedObject(volume);
+            var list = serialized.FindProperty("_explicitRooms");
+            list.arraySize = rooms.Length;
+            for (int i = 0; i < rooms.Length; i++) list.GetArrayElementAtIndex(i).objectReferenceValue = rooms[i];
+            serialized.FindProperty("_portals").arraySize = portals.Length;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            portals.CopyTo(volume.Portals, 0);
+        }
+
+        [Test]
+        public void ExplicitRoomReferencesSurviveBuildBakeAndRename() {
+            var door = Corridor(2, 1)[0];
+            Lamp(0);
+            var volume = Volume(2, new BakedGiSwitch[0]);
+            var left = ExplicitRoom(0);
+            var right = ExplicitRoom(Pitch);
+            SetLayout(volume, new[] { right, left }, new BakedGiVolume.Portal { From = left, To = right, Door = door });
+            var data = BakedGiData.FromBytes(BakedGiBuilder.Compute(volume).Data.ToBytes());
+            Assert.AreEqual(2, data.CellNames.Length);
+            Assert.AreEqual(1, data.Doorways.Single().Cell);
+            Assert.AreEqual(0, data.Doorways.Single().OtherCell);
+            Assert.AreEqual(0, new BakedGiInspection(data).MixedPixels);
+            Assert.AreEqual(0, new BakedGiInspection(data).UnresolvedCount);
+            var counts = new int[2];
+            for (int t = 0; t < data.TexelCount; t++) {
+                Vector3 p = data.SamplePositions[t * BakedGiData.MaxSamplePoints];
+                if (Mathf.Abs(p.y) > 0.001f || Mathf.Abs(p.z) > 0.9f || Mathf.Abs(p.x - Pitch / 2) < 0.2f) continue;
+                int slot = p.x < Pitch / 2 ? 1 : 0;
+                if (Mathf.Abs(p.x - (1 - slot) * Pitch) > 0.9f) continue;
+                Assert.AreEqual(slot + 1, data.RoomSurfaceIds[t]);
+                counts[slot]++;
+            }
+            Assert.That(counts, Is.All.GreaterThan(0));
+            var bake = BakedGiBake.FromBytes(BakedGiBaker.BakeNow(volume, data).ToBytes());
+            left.name = "Renamed";
+            Assert.IsEmpty(BakedGiBuilder.StaleReasons(data, BakedGiBuilder.Inputs(volume)));
+            Assert.AreEqual(1, bake.RoomAt(Vector3.up));
+            Assert.AreEqual(0, bake.RoomAt(Vector3.up + Vector3.right * Pitch));
+            Assert.AreEqual(2, bake.RoomAt(Vector3.left * 10));
+            Assert.AreEqual(1, bake.Layout.Portals[0].From);
+            Assert.AreEqual(0, bake.Layout.Portals[0].To);
+            Assert.That(bake.Parts.Any(p => p.Switches.Contains(0)), Is.True);
+            Assert.That(bake.MaskBlocks.Any(m => m.Switches.Contains(0)), Is.True);
+        }
+
+        [Test]
+        public void ExplicitPassageIsBoundedAndAddsNoSwitch() {
+            var volume = Volume(2, new BakedGiSwitch[0]);
+            var left = ExplicitRoom(0);
+            var right = ExplicitRoom(Pitch);
+            var go = new GameObject("Passage");
+            _created.Add(go);
+            go.transform.position = Vector3.right * (Pitch / 2);
+            go.transform.forward = Vector3.right;
+            var link = new BakedGiVolume.Portal { From = left, To = right, Passage = go.transform,
+                PassageSize = new Vector2(0.8f, 2), PassageDepth = Wall };
+            SetLayout(volume, new[] { left, right }, link);
+            var layout = BakedGiAuthoring.Capture(volume);
+            Assert.IsEmpty(BakedGiBaker.SwitchesOf(volume));
+            Vector3 centre = go.transform.position + Vector3.up;
+            Assert.AreEqual(0, layout.RoomAt(centre - Vector3.right * 0.05f));
+            Assert.AreEqual(1, layout.RoomAt(centre + Vector3.right * 0.05f));
+            Assert.AreEqual(2, layout.RoomAt(centre + Vector3.forward * 0.8f));
+            link.To = null;
+            link.ToExterior = true;
+            SetLayout(volume, new[] { left }, link);
+            Assert.AreEqual(1, BakedGiAuthoring.Capture(volume).RoomAt(centre + Vector3.right * 0.05f));
+            go.transform.forward = Vector3.left;
+            Assert.Throws<System.InvalidOperationException>(() => BakedGiAuthoring.Capture(volume));
+        }
+
+        [Test]
+        public void ExplicitExtensionsFollowOneRoomThroughQuarterTurns() {
+            var volume = Volume(2, new BakedGiSwitch[0]);
+            var room = ExplicitRoom(0);
+            room.transform.rotation = Quaternion.Euler(0, 90, 0);
+            SetLayout(volume, new[] { room });
+            var serialized = new SerializedObject(room);
+            var pieces = serialized.FindProperty("_extensions");
+            pieces.arraySize = 1;
+            var box = pieces.GetArrayElementAtIndex(0);
+            box.boundsValue = new Bounds(new Vector3(0, 1, Room / 2 + 0.5f), Vector3.one);
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            var layout = BakedGiAuthoring.Capture(volume);
+            Assert.AreEqual(0, layout.RoomAt(new Vector3(Room / 2 + 0.5f, 1, 0)));
+            Assert.AreEqual(layout.Exterior, layout.RoomAt(new Vector3(Room / 2 + 0.5f, 1, 0.8f)));
+            box.boundsValue = new Bounds(new Vector3(0, 1, Room / 2 + 1), Vector3.one);
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            Assert.Throws<System.InvalidOperationException>(() => BakedGiAuthoring.Capture(volume));
+        }
+
+        [Test]
+        public void ExplicitLayoutRejectsOverlapsAndMissingOrRepeatedRooms() {
+            var volume = Volume(2, new BakedGiSwitch[0]);
+            var room = ExplicitRoom(0);
+            foreach (var other in new[] { ExplicitRoom(0.5f), room, null }) {
+                SetLayout(volume, new[] { room, other });
+                Assert.Throws<System.InvalidOperationException>(() => BakedGiAuthoring.Capture(volume));
+            }
+        }
+
         // A row of rooms, a doorway with a switch between each pair of the first six, and a lamp in each of the first ten.
         [Test]
         public void ComposedLightIsTheEnginesWithTheSameDoors() {

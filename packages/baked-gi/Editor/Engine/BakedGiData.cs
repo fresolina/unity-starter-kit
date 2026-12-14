@@ -220,6 +220,14 @@ namespace Acurati.BakedGi.Editor {
         const uint RoomGridExtension = 0x4D4F4F52; // ROOM
         const uint RoomSurfaceExtension = 0x44495352; // RSID
         public ushort[] RoomSurfaceIds = Array.Empty<ushort>();
+        internal BakedGiLayout Layout;
+
+        // The only translation from surface ownership to a probe row. Tracing cells are acceleration hints.
+        internal int SurfaceRoom(int texel, int[] roomByCell, int exterior) {
+            if (RoomSurfaceIds.Length == 0) return exterior; // Legacy geometry without assignments.
+            int cell = RoomSurfaceIds[texel] - 1;
+            return cell >= 0 && cell < roomByCell.Length && roomByCell[cell] >= 0 ? roomByCell[cell] : exterior;
+        }
         const uint RoomDoorwayExtension = 0x524F4F44; // DOOR, the one doorway of older data
         const uint RoomDoorwaysExtension = 0x53524F44; // DORS
         const uint RoomPaddingExtension = 0x44415052; // RPAD
@@ -422,6 +430,7 @@ namespace Acurati.BakedGi.Editor {
                         for (int k = 0; k < 4; k++) writer.Write(doorway.Plane[k]);
                     }
                 }
+                Layout?.Write(writer);
                 if (PaddedRoomSeams) writer.Write(RoomPaddingExtension);
                 if (HitTexels.Length > 0) {
                     writer.Write(HitTexelsExtension);
@@ -577,6 +586,8 @@ namespace Acurati.BakedGi.Editor {
                             data.Doorways[i] = new Doorway { Cell = reader.ReadInt32(), OtherCell = reader.ReadInt32() };
                             for (int k = 0; k < 4; k++) data.Doorways[i].Plane[k] = reader.ReadSingle();
                         }
+                    } else if (extension == BakedGiLayout.Tag) {
+                        data.Layout = BakedGiLayout.Read(reader, data.CellNames.Length);
                     } else if (extension == RoomPaddingExtension) {
                         data.PaddedRoomSeams = true;
                     } else if (extension == HitTexelsExtension) {
