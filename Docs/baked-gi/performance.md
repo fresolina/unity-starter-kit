@@ -656,3 +656,17 @@ These are **size simulations** using modified copies of the pixel arrays, then t
 1. Compare plain Deflate and Brotli with the lossless predictor on Quest, desktop and WebGPU. Check decoder availability, cold load time, peak managed memory and shipped size. Retain the version 7 reader. Stream into final arrays where possible to avoid holding another full raw file.
 2. Prototype adaptive blocks with a bounded lighting error, then linked lamps for larger buildings. Measure compressed bytes, bake time and composition cost separately.
 3. Offer reduced precision or fewer sky layers only after matched image comparisons. Test sparse door interactions in a building with several connected switches before simplifying the existing door model.
+
+## 2026-12-14, a probe that never goes below zero
+
+The probe's two terms are combined by the non-linear L1 reconstruction instead of added, which costs a few operations and a
+`pow` per colour in the pixels lit by a probe. Playground 2 in the Editor on the dev laptop (Direct3D12), the cabin's door
+filling a 3840 x 2160 HDR camera, 100 renders then a readback, the median of five such runs, old and new formula interleaved:
+
+| Round | Added | Non-linear |
+| --- | --- | --- |
+| 1 | 23.6 ms per render | 22.4 ms |
+| 2 | 19.2 ms | 13.7 ms |
+
+The render times drift far more than the change can cost, so it is not measured apart from the noise; only that no slowdown
+shows. Not measured: a Quest, Mobile quality.

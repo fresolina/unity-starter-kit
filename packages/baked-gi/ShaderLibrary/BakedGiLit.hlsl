@@ -10,7 +10,7 @@
 //     additional vertex stream, already placed in the light texture's atlas (Docs/baked-gi/design.md, Atlas);
 //   - InitializeBakedGI, in the fragment shader, samples the light texture there: the indirect light the surface receives.
 // A probe reader (user value 2 + the index of its room: a renderer with this shader that is not a texel receiver, a small or
-// moving object) takes its light from its room's probe, as SH L1 at the pixel's normal, from _BakedGiRoomProbes. Any other
+// moving object) takes its light from its room's probe, as SH L1 at the pixel's normal (BakedGiProbeChannel), from _BakedGiRoomProbes. Any other
 // renderer (user value 0, the default) keeps URP's ambient probe: its UV1, if it has one, means nothing in the atlas.
 //
 // And it scales Lit's environment reflection by the baked light (Docs/baked-gi/design.md, Reflections): URP reflects the
@@ -215,12 +215,26 @@ uint BakedGiRoomOfPixel(float2 lightUV) {
     return (uint)LOAD_TEXTURE2D_LOD(_BakedGiMixedRooms, texel, 0).r;
 }
 
+// One colour of a room's probe (xyz: which way its light comes from, w: its average) at a direction. Adding the two, as SH
+// L1 does, goes below zero facing away from light that comes mostly from one side, such as a window: black, where the room
+// has bounced light. So they are combined as Geomerics' non-linear L1 reconstruction, which keeps the average, is exact for
+// light from one point and never goes below zero.
+half BakedGiProbeChannel(float4 sh, float3 direction) {
+    float average = max(sh.w, 0.0);
+    float3 towards = 0.5 * sh.xyz;
+    float reach = length(towards);
+    float focus = saturate(reach / max(average, 1e-6));
+    float facing = saturate(0.5 + 0.5 * dot(towards / max(reach, 1e-6), direction));
+    float power = 1.0 + 2.0 * focus;
+    float lowest = (1.0 - focus) / (1.0 + focus);
+    return (half)(average * (lowest + (1.0 - lowest) * (power + 1.0) * pow(max(facing, 1e-5), power)));
+}
+
 // A room's probe at a direction.
 half3 BakedGiRoomLight(uint room, half3 direction) {
-    float4 basis = float4(direction, 1.0);
-    return max(0.0, half3(dot(LOAD_TEXTURE2D_LOD(_BakedGiRoomProbes, uint2(0u, room), 0), basis),
-        dot(LOAD_TEXTURE2D_LOD(_BakedGiRoomProbes, uint2(1u, room), 0), basis),
-        dot(LOAD_TEXTURE2D_LOD(_BakedGiRoomProbes, uint2(2u, room), 0), basis)));
+    return half3(BakedGiProbeChannel(LOAD_TEXTURE2D_LOD(_BakedGiRoomProbes, uint2(0u, room), 0), direction),
+        BakedGiProbeChannel(LOAD_TEXTURE2D_LOD(_BakedGiRoomProbes, uint2(1u, room), 0), direction),
+        BakedGiProbeChannel(LOAD_TEXTURE2D_LOD(_BakedGiRoomProbes, uint2(2u, room), 0), direction));
 }
 
 // A probe reader's light from one room: at its normal, and along its reflection for the probes' to be compared with.
