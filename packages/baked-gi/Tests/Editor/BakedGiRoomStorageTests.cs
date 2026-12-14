@@ -182,6 +182,35 @@ namespace Acurati.BakedGi.Tests.Editor {
             Assert.That(BakedGiBuilder.StaleReasons(before, BakedGiBuilder.Inputs(volume)), Is.Not.Empty, "stating rooms asks for a build");
         }
 
+        // Under a low shelf and beside a rail by a wall no empty voxel is in sight, and in a doorway two rooms meet: every
+        // surface inside must still follow the room on its side of the doorway, never the exterior, whose light no door dims.
+        [Test]
+        public void EverySurfaceInsideFollowsTheRoomOnItsSideOfTheDoorway() {
+            BakedGiSwitch[] switches = Corridor(2, 1);
+            Box("Shelf", new Vector3(-0.6f, 0.06f, 0f), new Vector3(0.8f, 0.04f, Room));
+            Box("Rail", new Vector3(Pitch + 0.88f, 0.045f, 0f), new Vector3(0.1f, 0.09f, Room));
+            BakedGiData data = BakedGiBuilder.Compute(Volume(2, switches)).Data;
+
+            var inside = new Bounds();
+            inside.SetMinMax(new Vector3(-Room / 2f, 0f, -Room / 2f), new Vector3(Pitch + Room / 2f, Height, Room / 2f));
+            inside.Expand(0.002f);
+            var ids = new[] { new HashSet<ushort>(), new HashSet<ushort>() };
+            int underShelf = 0;
+            for (int texel = 0; texel < data.TexelCount; texel++) {
+                if (data.TexelSampleCount[texel] == 0) continue;
+                Vector3 p = data.SamplePositions[texel * BakedGiData.MaxSamplePoints];
+                if (!inside.Contains(p) || Mathf.Abs(p.x - Pitch / 2f) < 0.001f) continue;
+                ids[p.x < Pitch / 2f ? 0 : 1].Add(data.RoomSurfaceIds[texel]);
+                underShelf += p.x < -0.2f && p.y < 0.03f ? 1 : 0;
+            }
+
+            Assert.That(underShelf, Is.GreaterThan(0), "surfaces under the shelf");
+            Assert.That(ids[0], Has.Count.EqualTo(1), "one room west of the doorway: " + string.Join(",", ids[0]));
+            Assert.That(ids[1], Has.Count.EqualTo(1), "one room east of the doorway: " + string.Join(",", ids[1]));
+            Assert.That(ids[0].Concat(ids[1]), Is.All.InRange((ushort)1, (ushort)data.CellNames.Length), "rooms, not the exterior");
+            Assert.That(ids[0].Single(), Is.Not.EqualTo(ids[1].Single()));
+        }
+
         // A light that was not baked bounces in its own room only, and about as much as the bake finds that the same lamp
         // does.
         [Test]

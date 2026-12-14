@@ -65,6 +65,23 @@ namespace Acurati.BakedGi.Tests.Editor {
             Assert.That(inside.Count, Is.GreaterThan(100000), "points on the rooms' surfaces");
             Assert.That(outside.Count, Is.GreaterThan(1000), "points on the ground outside");
 
+            // Each room's surfaces follow that room's light, also against a wall as thin as one is meant to be.
+            var followed = new List<ushort>();
+            foreach (Bounds room in rooms) {
+                Bounds near = room;
+                near.Expand(0.002f);
+                var ids = new HashSet<ushort>(Enumerable.Range(0, data.TexelCount).Where(t => data.TexelSampleCount[t] > 0
+                    && near.Contains(data.SamplePositions[t * BakedGiData.MaxSamplePoints])).Select(t => data.RoomSurfaceIds[t]));
+                Assert.That(ids, Has.Count.EqualTo(1), "one room's surfaces: " + string.Join(",", ids));
+                followed.Add(ids.Single());
+            }
+            Assert.That(followed, Is.Unique.And.All.InRange((ushort)1, (ushort)data.CellNames.Length), "rooms, not the exterior");
+            // And what stands outdoors, the outer faces of the walls among it, follows the exterior's.
+            int indoors = Enumerable.Range(0, data.TexelCount).Count(t => data.TexelSampleCount[t] > 0
+                && data.SamplePositions[t * BakedGiData.MaxSamplePoints].x > rooms[1].max.x + wall - 0.001f
+                && data.RoomSurfaceIds[t] != 0 && data.RoomSurfaceIds[t] != BakedGiData.RoomExterior);
+            Assert.That(indoors, Is.Zero, "outdoor surfaces that follow a room");
+
             var compute = Resources.Load<ComputeShader>(BakedGiRuntime.ComputeResourcePath);
             using var runtime = new BakedGiRuntime(compute, data, roomProbes: true) {
                 RaysPerTexel = Rays, Budget = 65535, ProbeBudget = int.MaxValue,
@@ -118,6 +135,71 @@ namespace Acurati.BakedGi.Tests.Editor {
             Assert.That(runtime.RoomProbeCount, Is.GreaterThanOrEqualTo(3), "two rooms and the exterior have probes");
             Assert.That(litOutside, Has.Count.GreaterThanOrEqualTo(lights.Count), "the lights and the sky reach the ground outside");
             Assert.That(failures, Is.Empty, "light inside sealed rooms:\n" + string.Join("\n", failures));
+        }
+
+        // A table leg 1.5 cm from a wall: straight out from the face towards the wall, open space is first found beyond it,
+        // outdoors. Stated or found, the room is what its surfaces follow.
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ASurfaceCloseToAWallFollowsItsRoom(bool stated) {
+            const float height = 1.5f;
+            Box("Floor", new Vector3(0f, -0.05f, 0f), new Vector3(2f, 0.1f, 2f));
+            Box("Ceiling", new Vector3(0f, height + 0.05f, 0f), new Vector3(2.2f, 0.1f, 2.2f));
+            Box("North", new Vector3(0f, height / 2f, 1.05f), new Vector3(2.2f, height + 0.2f, 0.1f));
+            Box("South", new Vector3(0f, height / 2f, -1.05f), new Vector3(2.2f, height + 0.2f, 0.1f));
+            Box("East", new Vector3(1.05f, height / 2f, 0f), new Vector3(0.1f, height + 0.2f, 2f));
+            Box("West", new Vector3(-1.05f, height / 2f, 0f), new Vector3(0.1f, height + 0.2f, 2f));
+            Box("Leg", new Vector3(0f, 0.5f, 0.955f), new Vector3(0.06f, 1f, 0.06f));
+            if (stated) {
+                var go = new GameObject("Stated room");
+                _created.Add(go);
+                go.AddComponent<BakedGiRoom>().SetBox(new Vector3(0f, height / 2f, 0f), new Vector3(2f, height, 2f));
+            }
+            // A size that puts a face of the grid's cells 2.5 cm inside the wall, so that they clear its outside.
+            BakedGiData data = BakedGiBuilder.Compute(Volume(new Vector3(4.05f, 4f, 4.05f))).Data;
+
+            var room = new Bounds(new Vector3(0f, height / 2f, 0f), new Vector3(2.002f, height + 0.002f, 2.002f));
+            var ids = new HashSet<ushort>(Enumerable.Range(0, data.TexelCount).Where(t => data.TexelSampleCount[t] > 0
+                && room.Contains(data.SamplePositions[t * BakedGiData.MaxSamplePoints])).Select(t => data.RoomSurfaceIds[t]));
+
+            Assert.That(ids, Is.EquivalentTo(new ushort[] { 1 }), "every surface inside follows the one room: " + string.Join(",", ids));
+        }
+
+        // An L-shaped room's box takes in the ground and the walls' outer faces in its notch, which stay outdoors'.
+        // Stated as two boxes of one name, the room is exactly its L, and even a spot that sees nothing under a low bench in
+        // the notch stays outdoors.
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TheOutdoorsInAnLShapedRoomsBoxStaysOutdoors(bool stated) {
+            const float height = 1.5f;
+            Box("Floor", new Vector3(0f, -0.05f, 0f), new Vector3(6f, 0.1f, 6f));
+            Box("Ceiling A", new Vector3(-1f, height + 0.05f, 0f), new Vector3(2.2f, 0.1f, 4.2f));
+            Box("Ceiling B", new Vector3(1f, height + 0.05f, -1f), new Vector3(2.2f, 0.1f, 2.2f));
+            Box("West", new Vector3(-2.05f, height / 2f, 0f), new Vector3(0.1f, height, 4.2f));
+            Box("South", new Vector3(0f, height / 2f, -2.05f), new Vector3(4f, height, 0.1f));
+            Box("North", new Vector3(-1f, height / 2f, 2.05f), new Vector3(2f, height, 0.1f));
+            Box("East", new Vector3(2.05f, height / 2f, -1f), new Vector3(0.1f, height, 2.2f));
+            Box("Inner east", new Vector3(0.05f, height / 2f, 1.05f), new Vector3(0.1f, height, 1.9f));
+            Box("Inner north", new Vector3(1f, height / 2f, 0.05f), new Vector3(2f, height, 0.1f));
+            if (stated) {
+                foreach ((Vector3 centre, Vector3 size) in new[] {
+                             (new Vector3(-1f, height / 2f, 0f), new Vector3(2f, height, 4f)),
+                             (new Vector3(1f, height / 2f, -1f), new Vector3(2f, height, 2f)) }) {
+                    var go = new GameObject("L room");
+                    _created.Add(go);
+                    go.AddComponent<BakedGiRoom>().SetBox(centre, size);
+                }
+                Box("Bench", new Vector3(1.1f, 0.06f, 1.1f), new Vector3(0.8f, 0.04f, 0.8f));
+            }
+            BakedGiData data = BakedGiBuilder.Compute(Volume(new Vector3(8f, 5f, 8f))).Data;
+
+            var notch = new Bounds();
+            notch.SetMinMax(new Vector3(0.099f, -0.001f, 0.099f), new Vector3(2f, height, 2f));
+            var ids = new HashSet<ushort>(Enumerable.Range(0, data.TexelCount).Where(t => data.TexelSampleCount[t] > 0
+                && notch.Contains(data.SamplePositions[t * BakedGiData.MaxSamplePoints])).Select(t => data.RoomSurfaceIds[t]));
+
+            Assert.That(data.CellNames, Has.Length.EqualTo(1), "one room");
+            Assert.That(ids, Is.EquivalentTo(new[] { BakedGiData.RoomExterior }), "in the notch: " + string.Join(",", ids));
         }
 
         // Open ground and one wall: nothing encloses a room, so the exterior's probe is the only one.

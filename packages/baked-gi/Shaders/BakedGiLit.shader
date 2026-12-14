@@ -124,7 +124,7 @@ Shader "Baked GI/Lit" // Baked GI
 
             // -------------------------------------
             // Shader Stages
-            #pragma vertex LitPassVertex
+            #pragma vertex BakedGiLitPassVertex
             #pragma fragment BakedGiLitPassFragment // Baked GI
 
             // -------------------------------------

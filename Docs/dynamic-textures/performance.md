@@ -44,3 +44,9 @@ The same method and machine, later again, two runs: the grain texture is drawn f
 pixel adds ochre patches and a crevice beside the stones, without new texture reads. ms a screen: Cellar Stone per pixel
 0.44 and 0.44 (0.42 and 0.43 before, not interleaved), baked 0.24 and 0.25; Red Brick per pixel 0.38 and 0.38. Generating,
 best of 5: Cellar Stone 50 and 51 ms. Not measured on a Quest or the web.
+
+## 2026-12-13: packed earth
+
+Generating a type's baked textures, best of 5 in the Editor on the same laptop, Direct3D 12, two runs: Cellar Earth 44 and
+44 ms, Cellar Stone 47 and 47 ms, Red Brick 36 and 37 ms. Earth is only baked, so a pixel of it costs what one of any
+baked type does; that was not measured again, and neither was Playground 2's frame with the rebuilt cellar.

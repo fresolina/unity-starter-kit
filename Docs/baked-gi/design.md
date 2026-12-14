@@ -37,6 +37,20 @@ exactly. A layer is stored for a room only where it gives it more than 1/2000 of
 fainter light is not seen, and open doorways would otherwise carry every lamp to every room. A volume has no fixed number of
 lamps, doors or rooms; its cost is what its parts take, which the bake logs per room.
 
+Which room's light a surface follows is decided in one place (`BakedGiBuilder.AddCells`), the first of these that holds:
+
+1. The stated room (**Baked GI Room**) whose box it is in or on, with a centimetre to spare.
+2. The room it sees: open space a little way out, stopping at the first surface in the way (through a wall the first found
+   is outdoors), straight out or, seeing nothing, at a slant.
+3. The exterior, if that is what it sees.
+4. Seeing neither, as under a rack, the room not stated whose found box holds it, the smallest first, with a voxel to
+   spare: the box ends at whole voxels. A stated room's found box is left out, as its own boxes are its shape.
+5. Else the exterior.
+
+The exterior's light does not follow the doors to a room, so a room's surface filed as exterior glows once they are shut.
+A found room's box comes after what a surface sees, since an L-shaped room's also holds outdoor ground. State such a room
+as two boxes of one name; boxes should reach through doorways to the next room's.
+
 ## Switches: lighting that follows the doors
 
 A `BakedGiSwitch` is a door or doorway whose openness changes the light. The bake works out, per part, which switches change
@@ -115,6 +129,13 @@ The rooms' probes are summed on the CPU into a texture of three texels a room. M
 copy of URP's Lit, with its differences marked `Baked GI`) read the light texture through UV1 and, if they belong to a moving
 object, the room's probe selected by a user value. They read the shadow masks the same way, per additional light, so masks
 work in Forward and Forward+, not Deferred, and only on materials with this shader (or one that includes its library).
+
+The forward pass interpolates the position, the normal and the light texture's UV as `centroid`. With multisampling, a pixel
+a triangle only partly covers is otherwise shaded outside the triangle: past an inside corner that point is within the next
+wall, which the sun's shadow map reads as lit, and the light texture's UV reads whatever lies beside the surface's patch.
+Both show as white specks in a dark room. `centroid` does not help where a surface runs through another, as the point can
+be hidden behind it: what passes through a door leaf (a lock plate, the sides of its opening) reads the far side's light
+there, so it ends at the leaf's faces or is covered on the dark side.
 
 ## Costs
 

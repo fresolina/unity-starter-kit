@@ -39,7 +39,7 @@ Shader "Dynamic Textures/Bricks Lit Baked GI" {
 
             HLSLPROGRAM
             #pragma target 3.5
-            #pragma vertex LitPassVertex
+            #pragma vertex BakedGiLitPassVertex
             #pragma fragment BakedGiLitPassFragment
 
             #include_with_pragmas "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesLitKeywords.hlsl"

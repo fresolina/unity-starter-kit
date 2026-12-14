@@ -800,10 +800,7 @@ namespace Acurati.BakedGi.Editor {
             bake.RoomArea = new float[job.Rooms.Length];
             bake.RoomAlbedo = new Vector3[job.Rooms.Length];
             for (int texel = 0; texel < data.TexelCount; texel++) {
-                int cell = data.TexelCell.Length > texel ? data.TexelCell[texel] : -1;
-                if (cell < 0 && data.RoomSurfaceIds.Length == data.TexelCount) {
-                    cell = data.RoomSurfaceIds[texel] - 1;
-                }
+                int cell = data.RoomSurfaceIds.Length == data.TexelCount ? data.RoomSurfaceIds[texel] - 1 : -1;
                 int room = Row(job, cell);
                 if (room == exterior) {
                     continue;

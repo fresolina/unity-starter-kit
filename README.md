@@ -11,7 +11,7 @@ them all on desktop, VR and the web.
 | [`com.acurati.traced-surface-gi`](packages/traced-surface-gi/README.md) | Global illumination for static scenes with dynamic lights, traced against the triangles at runtime |
 | [`com.acurati.baked-gi`](packages/baked-gi/README.md) | Global illumination for static interiors baked in the Editor, with lights and doors that switch the baked light on and off |
 | [`com.acurati.dynamic-sky`](packages/dynamic-sky/README.md) | A day and night sky with clouds, sun, moon and stars that lights the scene |
-| [`com.acurati.dynamic-textures`](packages/dynamic-textures/README.md) | Brick, wood, tile and stone surfaces generated for objects, with UVs laid out by themselves |
+| [`com.acurati.dynamic-textures`](packages/dynamic-textures/README.md) | Brick, wood, tile, stone and earth surfaces generated for objects, with UVs laid out by themselves |
 
 No package needs another. The three GI packages are alternatives: use one at a time.
 

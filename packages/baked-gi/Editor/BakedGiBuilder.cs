@@ -2178,64 +2178,6 @@ namespace Acurati.BakedGi.Editor {
             return dropped;
         }
 
-        static void ResolveUnassignedRoomTexels(BakedGiData data, TriangleBvh bvh, BakedGiRoomFinder.Result rooms, int[] cellOfRoom) {
-            ushort[] ids = data.RoomSurfaceIds;
-            var known = new Dictionary<(int chart, int x, int y), int>();
-            for (int texel = 0; texel < ids.Length; texel++) {
-                if (ids[texel] == 0) continue;
-                uint grid = data.TexelCells[texel];
-                known[(data.RecordChart[texel], (int)(grid & 65535u), (int)(grid >> 16))] = texel;
-            }
-            for (int texel = 0; texel < ids.Length; texel++) {
-                if (ids[texel] != 0 || data.TexelSampleCount[texel] == 0) continue;
-                uint grid = data.TexelCells[texel];
-                int chartX = (int)(grid & 65535u), chartY = (int)(grid >> 16), chart = data.RecordChart[texel];
-                int at = texel * BakedGiData.MaxSamplePoints;
-                Vector3 p = data.SamplePositions[at], n = data.SampleNormals[at];
-                float bestDistance = float.PositiveInfinity;
-                ushort best = 0;
-                for (int dy = -2; dy <= 2; dy++) {
-                    for (int dx = -2; dx <= 2; dx++) {
-                        if (!known.TryGetValue((chart, chartX + dx, chartY + dy), out int candidate)) continue;
-                        ushort id = ids[candidate];
-                        int other = candidate * BakedGiData.MaxSamplePoints;
-                        Vector3 q = data.SamplePositions[other], m = data.SampleNormals[other];
-                        float distance = (p - q).sqrMagnitude;
-                        if (distance >= bestDistance || Vector3.Dot(n, m) < 0.9f) continue;
-                        if (DoorSide(data, id - 1, p) != id - 1) continue;
-                        if (!SeeEachOther(p, n, q, m, bvh)) continue;
-                        bestDistance = distance;
-                        best = id;
-                    }
-                }
-                if (best == 0) {
-                    // A nearby physical surface may have no labeled voxel directly above it.
-                    // Consider only free space on its lit side with an unobstructed segment.
-                    Vector3Int voxel = Vector3Int.FloorToInt((p - rooms.Origin) / rooms.VoxelSize);
-                    for (int z = Mathf.Max(0, voxel.z - 5); z <= Mathf.Min(rooms.Dims.z - 1, voxel.z + 5); z++) {
-                        for (int y = Mathf.Max(0, voxel.y - 5); y <= Mathf.Min(rooms.Dims.y - 1, voxel.y + 5); y++) {
-                            for (int x = Mathf.Max(0, voxel.x - 5); x <= Mathf.Min(rooms.Dims.x - 1, voxel.x + 5); x++) {
-                                int label = rooms.Labels[x + rooms.Dims.x * (y + rooms.Dims.y * z)];
-                                if (label < 0 || rooms.Rooms[label].Hidden) continue;
-                                int cell = cellOfRoom[label];
-                                if (cell < 0 && !rooms.Rooms[label].Exterior) continue;
-                                Vector3 site = rooms.Origin + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * rooms.VoxelSize;
-                                Vector3 delta = site - p;
-                                float distance = delta.sqrMagnitude;
-                                if (distance >= bestDistance || Vector3.Dot(delta, n) <= SideLift) continue;
-                                if (cell >= 0 && (DoorSide(data, cell, p) != cell || DoorSide(data, cell, site) != cell)) continue;
-                                if (!SeeEachOther(p, n, site, Vector3.zero, bvh)) continue;
-                                bestDistance = distance;
-                                best = cell >= 0 ? (ushort)(cell + 1) : BakedGiData.RoomExterior;
-                            }
-                        }
-                    }
-                }
-                ids[texel] = best;
-            }
-        }
-
-
         static (Plane, Vector3)[] Doorways(BakedGiVolume volume) {
             var doorways = new (Plane, Vector3)[volume.RoomDoorwayCount];
             for (int i = 0; i < doorways.Length; i++) {
@@ -2351,19 +2293,18 @@ namespace Acurati.BakedGi.Editor {
             data.TexelCell = new int[data.TexelCount];
             float step = rooms.VoxelSize * 0.5f;
             var votes = new int[cells.Count];
+            var seesOutside = new bool[data.TexelCount];
             for (int texel = 0; texel < data.TexelCount; texel++) {
                 Array.Clear(votes, 0, votes.Length);
                 for (int s = 0; s < data.TexelSampleCount[texel]; s++) {
                     Vector3 p = data.SamplePositions[texel * BakedGiData.MaxSamplePoints + s];
                     Vector3 n = data.SampleNormals[texel * BakedGiData.MaxSamplePoints + s];
-                    for (int k = 1; k <= 4; k++) {
-                        int room = BakedGiRoomFinder.RoomAt(rooms, p + n * (step * k));
-                        if (room >= 0 && cellOfRoom[room] >= 0) {
-                            int cell = cellOfRoom[room];
-                            cell = DoorSide(data, cell, p);
-                            if (cell >= 0) votes[cell]++;
-                            break;
-                        }
+                    if (Look(texel, p, n)) continue;
+                    // Nothing straight out, as at the foot of a wall, whose grid cells it cuts: at a slant, eight ways, for a corner.
+                    Vector3 side = Vector3.Cross(n, Mathf.Abs(n.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+                    Vector3 other = Vector3.Cross(n, side);
+                    foreach (Vector3 slant in new[] { side, -side, other, -other, side + other, side - other, other - side, -side - other }) {
+                        Look(texel, p, (n + slant.normalized).normalized);
                     }
                 }
                 int best = BakedGiData.NoRecord;
@@ -2373,6 +2314,22 @@ namespace Acurati.BakedGi.Editor {
                     }
                 }
                 data.TexelCell[texel] = best;
+            }
+
+            // The open space a surface sample sees one way, a vote for its cell or for outdoors; false for none. Looking
+            // stops at the first surface: through a wall, the first open space may be outdoors.
+            bool Look(int texel, Vector3 p, Vector3 direction) {
+                float clear = bvh.Trace(p + direction * 0.001f, direction, 0f, step * 4f, out TriangleBvh.Hit hit)
+                    ? hit.T : float.PositiveInfinity;
+                for (int k = 1; k <= 4 && step * k < clear; k++) {
+                    int room = BakedGiRoomFinder.RoomAt(rooms, p + direction * (step * k));
+                    if (room < 0 || cellOfRoom[room] < 0 && !rooms.Rooms[room].Exterior) continue;
+                    int cell = DoorSide(data, cellOfRoom[room], p);
+                    if (cell >= 0) votes[cell]++;
+                    else seesOutside[texel] = true;
+                    return true;
+                }
+                return false;
             }
 
             // A probe's cell: the room it stands in.
@@ -2431,39 +2388,49 @@ namespace Acurati.BakedGi.Editor {
             data.CellGrid = grid;
             BuildRoomGrid(data, rooms, cellOfRoom, work.Box);
 
+            // Which room's light each texel follows, the exterior's being the one no door dims (Docs/baked-gi/design.md, Rooms):
+            // the stated room whose box it is in or on; else the room it sees; else outdoors if it sees that; else, seeing
+            // neither, as under a rack, the found room whose box holds it.
             if (work.BuildRoomShading) {
-                data.RoomSurfaceIds = new ushort[data.TexelCount];
-                for (int texel = 0; texel < data.TexelCount; texel++) {
-                    int cell = data.TexelCell[texel];
-                    if (cell >= 0) {
-                        data.RoomSurfaceIds[texel] = (ushort)(cell + 1);
-                        continue;
-                    }
-                    // Unassigned surface samples may face exterior, or may only see solid/cavity.
-                    for (int s = 0; s < data.TexelSampleCount[texel] && data.RoomSurfaceIds[texel] == 0; s++) {
-                        int at = texel * BakedGiData.MaxSamplePoints + s;
-                        Vector3 p = data.SamplePositions[at], n = data.SampleNormals[at];
-                        for (int k = 1; k <= 4; k++) {
-                            int label = BakedGiRoomFinder.RoomAt(rooms, p + n * (step * k));
-                            if (label < 0) continue;
-                            int found = cellOfRoom[label];
-                            bool outsideDoor = false;
-                            if (found >= 0) {
-                                found = DoorSide(data, found, p);
-                                outsideDoor = found < 0;
-                            }
-                            if (outsideDoor || rooms.Rooms[label].Exterior) data.RoomSurfaceIds[texel] = BakedGiData.RoomExterior;
-                            else if (found >= 0) data.RoomSurfaceIds[texel] = (ushort)(found + 1);
-                            if (data.RoomSurfaceIds[texel] != 0) break;
+                var stated = new List<(Bounds box, int cell)>();
+                foreach ((Bounds box, string name) in work.StatedRooms) {
+                    int room = rooms.Rooms.FindIndex(r => r.Stated && r.Name == name);
+                    Bounds spared = box;
+                    spared.Expand(0.02f);
+                    if (room >= 0 && cellOfRoom[room] >= 0) stated.Add((spared, cellOfRoom[room]));
+                }
+                // For the rooms not stated, whose own boxes are their shape. The finder's end at whole voxels, short of the
+                // surfaces by one at most. The smallest first.
+                var found = new List<(Bounds box, int cell)>();
+                foreach (int room in Enumerable.Range(0, rooms.Rooms.Count).Where(r => cellOfRoom[r] >= 0 && !rooms.Rooms[r].Stated)
+                             .OrderBy(r => rooms.Rooms[r].Volume)) {
+                    Bounds spared = rooms.Rooms[room].Box;
+                    spared.Expand(rooms.VoxelSize * 2.02f);
+                    found.Add((spared, cellOfRoom[room]));
+                }
+
+                int Holding(List<(Bounds box, int cell)> boxes, int texel) {
+                    for (int s = 0; s < data.TexelSampleCount[texel]; s++) {
+                        Vector3 p = data.SamplePositions[texel * BakedGiData.MaxSamplePoints + s];
+                        foreach ((Bounds box, int cell) in boxes) {
+                            if (box.Contains(p) && DoorSide(data, cell, p) == cell) return cell;
                         }
                     }
+                    return -1;
+                }
+
+                data.RoomSurfaceIds = new ushort[data.TexelCount];
+                for (int texel = 0; texel < data.TexelCount; texel++) {
+                    int cell = Holding(stated, texel);
+                    if (cell >= 0 && cell != data.TexelCell[texel]) {
+                        // Another room's cell is wrong, and in none its rays trace the whole scene.
+                        data.TexelCell[texel] = BakedGiData.NoRecord;
+                    }
+                    if (cell < 0) cell = data.TexelCell[texel];
+                    if (cell < 0 && !seesOutside[texel]) cell = Holding(found, texel);
+                    data.RoomSurfaceIds[texel] = cell >= 0 ? (ushort)(cell + 1) : BakedGiData.RoomExterior;
                 }
             }
-
-            // Near a floor/wall seam all samples can fall in voxels marked solid even
-            // when the surface is visible. Extend the nearest known label on this chart
-            // only if a segment just above the surface does not cross geometry.
-            ResolveUnassignedRoomTexels(data, bvh, rooms, cellOfRoom);
 
             // Each cell's hierarchy, over the triangles bordering its room, appended: its skip links and leaves' first
             // triangles moved past what is already there, its triangles copied with their charts and grid places.
