@@ -402,9 +402,11 @@ The texture repeats every 1.8 m. Two things hide it without a shader of our own:
   draws the objects cheaply anyway.
 - **When:**
     - _Editing:_ live, on the open scene. While the scene or a prefab is saved, and while Play mode starts or stops, the
-      originals are put back. The component also stores what it changed, so that a duplicate of the object can put the
-      originals back, and a prefab made from a surfaced object is repaired when it is imported. A saved scene with an
-      instance of a surfaced prefab has no overrides for it.
+      originals are put back. What the component changed is kept in memory and found by a short key that it stores, so
+      that a duplicate of the object can put the originals back, and a prefab made from a surfaced object is repaired
+      when it is imported in the same session. The list itself is not stored: Unity keeps a prefab instance's overrides
+      for the entries of a list after it is emptied, and after a script reload saved them into the scene. A saved scene
+      with an instance of a surfaced prefab has no overrides for it.
     - _Player and Play mode:_ a scene's own objects are fitted as Unity processes the scene for the build or for Play
       mode (`OnProcessScene`), and the fitted meshes become the built scene's: no readable meshes and no fitting at load.
       At load the component only makes the materials. Changing such a surface's type at runtime keeps the fit it was built

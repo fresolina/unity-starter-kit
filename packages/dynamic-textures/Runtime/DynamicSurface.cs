@@ -42,14 +42,14 @@ namespace Acurati.DynamicTextures {
             public SurfaceType Type;
         }
 
-        // What one renderer had, and was given. Serialized, so that a duplicate of this object, or a prefab made from
-        // it, which both copy the generated references, can put the originals back. Empty in a saved scene.
-        [Serializable]
+        // What one renderer had, and was given.
         class Change {
             public MeshRenderer Renderer;
             public MeshFilter Filter;
             public Mesh Mesh, Copy;
             public Material[] Materials, Given;
+            // The way to the renderer from its surface, child by child, by which a copy of the surface finds its own.
+            public int[] Path;
         }
 
         [SerializeField] SurfaceType _type;
@@ -60,7 +60,16 @@ namespace Acurati.DynamicTextures {
         Material _template;
         [SerializeField, Tooltip("The surfaces read the light of the com.acurati.baked-gi package, per pixel and, when textures are baked or cached, with them. Without the package they are lit as URP's Lit. Not for a Template of your own, which decides its shader.")]
         bool _bakedGi;
-        [SerializeField, HideInInspector] List<Change> _changes = new List<Change>();
+        // A duplicate of this object, or a prefab made from it, copies the generated references and needs the changes to
+        // put the originals back: it finds them in s_made by this key. The list itself is not serialized: Unity keeps a
+        // prefab instance's overrides for the entries of a list after it is emptied, and saves them into the scene.
+        // Empty in a saved scene.
+        [SerializeField, HideInInspector] string _dressed = "";
+        // Every surface's changes as it last made them. Kept when Play mode starts and stops, for a prefab made just before.
+        [NoAutoStaticsCleanup]
+        static readonly Dictionary<string, List<Change>> s_made = new Dictionary<string, List<Change>>();
+        string _key;
+        readonly List<Change> _changes = new List<Change>();
         // The renderers whose meshes were fitted as the scene was built, or loaded for Play mode: they need materials only.
         [SerializeField, HideInInspector] List<MeshRenderer> _fitted = new List<MeshRenderer>();
 
@@ -218,15 +227,22 @@ namespace Acurati.DynamicTextures {
         }
 
         /// <summary>
-        /// Writes the originals back into a prefab asset that was made from a surfaced object, which stored the list of
+        /// Writes the originals back into a prefab asset that was made from a surfaced object, which stored the key to the
         /// changes and nothing where the generated meshes and materials were. False if there was nothing to repair.
         /// </summary>
         internal bool RepairAsset() {
-            if (_changes.Count == 0) {
+            if (_dressed.Length == 0 || !s_made.ContainsKey(_dressed)) {
                 return false;
             }
             Restore();
             return true;
+        }
+
+        // A player makes no prefabs, and has copied what it will of a destroyed surface.
+        void OnDestroy() {
+            if (!Application.isEditor && _key != null) {
+                s_made.Remove(_key);
+            }
         }
 
         void MarkDirty() {
@@ -282,6 +298,11 @@ namespace Acurati.DynamicTextures {
                     target.Filter.sharedMesh = target.Copy;
                     Materials(target.Renderer, target.Filter, target, target.Materials);
                 }
+            }
+            if (_changes.Count > 0) {
+                _key ??= Guid.NewGuid().ToString("N");
+                s_made[_key] = new List<Change>(_changes);
+                _dressed = _key;
             }
             _signature = Signature();
             // Those that are ready at once are swapped before anything is drawn.
@@ -419,8 +440,41 @@ namespace Acurati.DynamicTextures {
             }
             _changes.Add(new Change {
                 Renderer = renderer, Filter = filter, Mesh = target?.Mesh, Copy = target?.Copy, Materials = materials, Given = given,
+                Path = PathTo(renderer.transform),
             });
             renderer.sharedMaterials = given;
+        }
+
+        int[] PathTo(Transform t) {
+            var path = new List<int>();
+            for (; t != transform; t = t.parent) {
+                path.Add(t.GetSiblingIndex());
+            }
+            path.Reverse();
+            return path.ToArray();
+        }
+
+        // The changes of the surface this one was copied from, as they apply to this one's renderers.
+        List<Change> CopiedChanges() {
+            var copied = new List<Change>();
+            if (!s_made.TryGetValue(_dressed, out List<Change> made)) {
+                return copied;
+            }
+            foreach (Change change in made) {
+                Transform t = transform;
+                foreach (int child in change.Path) {
+                    t = t != null && child < t.childCount ? t.GetChild(child) : null;
+                }
+                if (t == null || !t.TryGetComponent(out MeshRenderer renderer)) {
+                    continue;
+                }
+                t.TryGetComponent(out MeshFilter filter);
+                copied.Add(new Change {
+                    Renderer = renderer, Filter = filter, Mesh = change.Mesh, Copy = change.Copy,
+                    Materials = change.Materials, Given = change.Given, Path = change.Path,
+                });
+            }
+            return copied;
         }
 
 #if UNITY_EDITOR
@@ -441,23 +495,28 @@ namespace Acurati.DynamicTextures {
 #endif
 
         void Restore() {
+            bool copied = _changes.Count == 0 && _dressed.Length > 0 && _dressed != _key;
+            List<Change> changes = copied ? CopiedChanges() : _changes;
+            // A prefab asset holds nothing where the generated meshes and materials were.
+            bool asset = copied && !gameObject.scene.IsValid();
 #if UNITY_EDITOR
-            var restored = new List<Component>();
-            foreach (Change change in _changes) {
+            // This surface too, for its key.
+            var restored = new List<Component> { this };
+            foreach (Change change in changes) {
                 restored.Add(change.Renderer);
                 restored.Add(change.Filter);
             }
 #endif
-            foreach (Change change in _changes) {
-                // Only what is still as it was given: a mesh or material set by hand since stays. In a prefab made from a
-                // surfaced object both are missing, and compare equal.
-                if (change.Filter != null && change.Filter.sharedMesh == change.Copy) {
+            foreach (Change change in changes) {
+                // Only what is still as it was given: a mesh or material set by hand since stays.
+                if (change.Filter != null
+                    && (change.Filter.sharedMesh == change.Copy || asset && change.Filter.sharedMesh == null)) {
                     change.Filter.sharedMesh = change.Mesh;
                 }
                 if (change.Renderer != null) {
                     Material[] current = change.Renderer.sharedMaterials;
                     for (int i = 0; i < current.Length && i < change.Materials.Length; i++) {
-                        if (current[i] == change.Given[i]) {
+                        if (current[i] == change.Given[i] || asset && current[i] == null) {
                             current[i] = change.Materials[i];
                         }
                     }
@@ -465,6 +524,7 @@ namespace Acurati.DynamicTextures {
                 }
             }
             _changes.Clear();
+            _dressed = "";
             _waiting.Clear();
             foreach (Material material in _held) {
                 DynamicTextureCache.Release(material);
