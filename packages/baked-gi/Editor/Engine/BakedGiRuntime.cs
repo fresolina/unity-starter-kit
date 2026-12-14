@@ -569,10 +569,7 @@ namespace Acurati.BakedGi.Editor {
             }
             var texelRooms = new int[data.TexelCount];
             for (int texel = 0; texel < texelRooms.Length; texel++) {
-                int cell = data.TexelCell.Length > texel ? data.TexelCell[texel] : -1;
-                if (cell < 0 && data.RoomSurfaceIds.Length == data.TexelCount) {
-                    cell = data.RoomSurfaceIds[texel] - 1;
-                }
+                int cell = data.RoomSurfaceIds.Length == data.TexelCount ? data.RoomSurfaceIds[texel] - 1 : -1;
                 int room = cell >= 0 && cell < _roomByCell.Length ? _roomByCell[cell] : -1;
                 texelRooms[texel] = room >= 0 ? room : exterior;
             }
