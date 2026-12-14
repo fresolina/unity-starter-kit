@@ -31,6 +31,11 @@ The requirement names no version yet: once a release holds what such a SubShader
 `unity command "test run" --mode editor --filter <assembly>.Tests.Editor --filter-type Assembly`. The GI and sky
 tests need a graphics device. Explicit performance tests need `--include-explicit true`.
 
+**Tests switched off:** to keep test runs short, `testables` in `project-demo/Packages/manifest.json` lists only what the
+current work on Playground2 needs: starter kit, Baked GI, Dynamic Sky and Dynamic Textures. Simple GI, Precomputed
+Radiosity and Traced Surface GI are left out (Playground2 uses only Traced Surface GI's `TracedGiAutoExposure`, which has
+no tests). Add a package back to `testables` before changing it.
+
 **Implementation plan**: [Docs/PLAN.md](Docs/PLAN.md) — update it when a change adds, removes, or materially changes player-facing behavior or a design constraint. Describe the intended outcome in a few sentences. When editing a section, replace or remove outdated detail and move useful detail that does not belong in the overview to a sub-plan under `Docs/Plans/`. Put Inspector setup in the guide and implementation details in code or API comments. How the packages came to share this repository:
 [Docs/Plans/monorepo.md](Docs/Plans/monorepo.md).
 
@@ -50,7 +55,7 @@ state and measured costs. Update it with changes to the design. Keep measured re
 ## Repository layout
 
 - `packages/<package>/Runtime/`, `Editor/`, `Tests/Editor/` — runtime code, editor-only code, EditMode tests;
-  the demo lists every package under `testables`.
+  the demo's `testables` says whose tests run (see **Tests switched off**).
 - `packages/<package>/Shaders/`, `ShaderLibrary/`, `Runtime/Resources/` — shaders, shared HLSL, and the compute
   shaders and style sheets loaded by name.
 - `packages/<package>/Samples~/` — sample content (scenes, UI, sample scripts).

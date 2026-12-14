@@ -75,8 +75,8 @@ Each package has a runtime assembly (`Runtime/`, all platforms) and, where it ne
 assembly, not behind `#if UNITY_EDITOR` in `Runtime/`, which drags editor types into player builds'
 dependency graph.
 
-EditMode tests are in each package's `Tests/Editor/`; the demo lists the packages under `testables`, so
-the Test Runner shows them. The starter kit's settings tests swap in a `MemorySettingsStore` and never touch
+EditMode tests are in each package's `Tests/Editor/`; the Test Runner shows those of the packages the demo
+lists under `testables` (see [AGENTS.md](AGENTS.md) for which are switched off). The starter kit's settings tests swap in a `MemorySettingsStore` and never touch
 PlayerPrefs. A component attached in a test must come from a runtime assembly — Unity refuses to
 attach a MonoBehaviour defined in an Editor assembly — so the interaction tests use the kit's
 `Grab`.
