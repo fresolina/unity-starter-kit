@@ -10,11 +10,41 @@
 
 #define AshCells(metres) max((int2)round(_Tile.xy / (metres)), 1)
 
+// Smooth fields from waves, where lattice noise would take several octaves of hashes: each wave is a sine across the tile, a
+// whole number of cycles in x and y (for a tile of 0.8 m, and scaled with the tile, so that a lump keeps its size), so
+// the field repeats with the tile. They go in directions and at sizes spread out so that nothing lines up, and what
+// they add up to is as smooth as the noise, with no grid. x and y are the cycles, z the phase in turns, w the weight; a field
+// is some of them in a row, and its spread is that of the noise it replaced.
+static const float4 s_ashWaves[] = {
+    // Lumps: first 0, count 10
+    float4(2, 1, 0.688, 0.1407),
+    float4(1, -2, 0.306, 0.1501),
+    float4(1, 3, 0.924, 0.1501),
+    float4(4, -1, 0.542, 0.1313),
+    float4(0, 6, 0.160, 0.1032),
+    float4(5, -4, 0.778, 0.0750),
+    float4(3, 4, 0.396, 0.0657),
+    float4(8, 1, 0.014, 0.0563),
+    float4(10, -5, 0.632, 0.0469),
+    float4(11, 9, 0.250, 0.0375),
+};
+
+float AshWaves(float2 uv, int first, int count) {
+    float2 scale = _Tile.xy * 1.25;
+    // The seed moves the whole field, as far apart for each field: the waves are set so that any place in them looks right.
+    uv += frac(_Seed * float2(0.318, 0.618) + float2(0.43, 0.17) * first);
+    float sum = 0.0;
+    [unroll] for (int k = 0; k < count; k++) {
+        float4 w = s_ashWaves[first + k];
+        float turns = dot(round(w.xy * scale), uv) + w.z;
+        sum += w.w * sin(6.2831853 * frac(turns));
+    }
+    return sum;
+}
+
 // Above 0 where a piece of charcoal lies: ragged lumps of a hand's size, more of them with more Pieces.
 float AshLumps(float2 uv, float jitter) {
-    float2 p = uv + DtFastNoise(uv, AshCells(0.09), 24u) * float2(1.0, 0.7) * 0.02 / _Tile.xy;
-    // Two octaves and the block's own random value make the edge ragged, where more octaves would cost more.
-    return DtFastFbm(p, AshCells(0.1), 30u, 2) + 0.1 * (jitter - 0.5) - (0.68 - 0.9 * _Look.x);
+    return AshWaves(uv, 0, 10) + 0.1 * (jitter - 0.5) - (0.712 - 0.9 * _Look.x);
 }
 
 struct AshBlock {
