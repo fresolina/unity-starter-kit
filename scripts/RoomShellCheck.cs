@@ -38,7 +38,24 @@ public static class RoomShellCheck {
             if (!door || !passage || door != west.GetComponentInChildren<BakedGiSwitch>() ||
                 passage != west.transform.Find("Baked GI Passage 1"))
                 throw new Exception("Rebuilding replaced a portal anchor.");
-            return equal + " / " + Check(volume, 0.05f);
+            string unequal = Check(volume, 0.05f);
+            var timings = new System.Collections.Generic.List<string>();
+            var timer = new System.Diagnostics.Stopwatch();
+            for (int i = 0; i < 6; i++) {
+                foreach (int side in new[] { i % 2, 1 - i % 2 }) {
+                    settings.Update();
+                    settings.FindProperty("_wall").floatValue = side == 0 ? 0.1f : 0.2f;
+                    settings.ApplyModifiedPropertiesWithoutUndo();
+                    east.transform.position = Vector3.right * (side == 0 ? 2.1f : 2.2f);
+                    timer.Restart();
+                    RoomShellEditor.RebuildLayout(volume);
+                    timer.Stop();
+                    double layout = timer.Elapsed.TotalMilliseconds;
+                    Check(volume, side * 0.05f, ms => timings.Add(
+                        FormattableString.Invariant($"wall {side + 1} layout {layout:F2} compute {ms:F2} ms")));
+                }
+            }
+            return equal + " / " + unequal + "\n" + string.Join("\n", timings);
         } finally {
             SceneManager.SetActiveScene(previous);
             EditorSceneManager.CloseScene(scene, true);
@@ -46,14 +63,17 @@ public static class RoomShellCheck {
     }
 
     // Use the real geometry builder without saving a scene or writing a bake.
-    static string Check(BakedGiVolume volume, float split) {
+    static string Check(BakedGiVolume volume, float split, Action<double> report = null) {
         var portals = new SerializedObject(volume).FindProperty("_portals");
         if (portals.arraySize != 3) throw new Exception("Expected three portals.");
         var compute = typeof(BakedGiBuilder).GetMethods(BindingFlags.Static | BindingFlags.NonPublic)
             .Single(m => m.Name == "Compute" && m.GetParameters().Length == 1);
         object Field(object obj, string name) => obj.GetType().GetField(name,
             BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).GetValue(obj);
+        var timer = System.Diagnostics.Stopwatch.StartNew();
         var built = compute.Invoke(null, new object[] { volume });
+        timer.Stop();
+        report?.Invoke(timer.Elapsed.TotalMilliseconds);
         var data = Field(built, "Data");
         var receivers = (MeshRenderer[])Field(built, "Receivers");
         var charts = (Array)Field(data, "Charts");
