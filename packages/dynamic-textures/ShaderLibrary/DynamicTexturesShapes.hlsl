@@ -45,7 +45,7 @@ DtCell DtVoronoi(float2 uv, int2 count, float2 size, float jitter, uint salt) {
     [loop] for (int j = -1; j <= 1; j++) {
         [loop] for (int i = -1; i <= 1; i++) {
             int2 g = int2(i, j);
-            float3 h = DtHash(DtWrapNear(home + g, count), salt);
+            float3 h = DtHash(DtWrap(home + g, count), salt);
             float2 r = (g + 0.5 + (h.xy - 0.5) * jitter - f) * cell;
             float d = dot(r, r);
             if (d < best) {
@@ -61,7 +61,7 @@ DtCell DtVoronoi(float2 uv, int2 count, float2 size, float jitter, uint salt) {
     [loop] for (int j = -DT_VORONOI_REACH; j <= DT_VORONOI_REACH; j++) {
         [loop] for (int i = -DT_VORONOI_REACH; i <= DT_VORONOI_REACH; i++) {
             int2 g = mg + int2(i, j);
-            float3 h = DtHash(DtWrapNear(home + g, count), salt);
+            float3 h = DtHash(DtWrap(home + g, count), salt);
             float2 r = (g + 0.5 + (h.xy - 0.5) * jitter - f) * cell;
             float2 away = r - mr;
             float far = dot(away, away);
