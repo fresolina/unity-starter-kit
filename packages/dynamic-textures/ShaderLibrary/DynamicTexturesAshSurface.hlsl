@@ -11,6 +11,7 @@
 TEXTURE2D(_Field);
 SAMPLER(sampler_Field);
 
+#define DT_VORONOI_REACH 1
 #define ASH_LUMPS(uv) (SAMPLE_TEXTURE2D_LOD(_Field, sampler_Field, (uv), 0).r - 0.5)
 #include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesAsh.hlsl"
 

@@ -44,16 +44,24 @@ int2 DtWrap(int2 cell, int2 count) {
     return (int2)((uint2)(cell + count * 0x10000) % (uint2)count);
 }
 
+// DtWrap for a cell a little outside the tile, as a neighbour of a cell inside it: a compare and a subtraction instead of
+// the division. The same cell as DtWrap gives, which it falls back to for a cell further out.
+int2 DtWrapNear(int2 cell, int2 count) {
+    int2 inside = cell + count * (int2)(cell < 0);
+    inside -= count * (int2)(inside >= count);
+    return all(inside >= 0 && inside < count) ? inside : DtWrap(cell, count);
+}
+
 // Value noise, -1 to 1, with count cells over the tile.
 float DtNoise(float2 uv, int2 count, uint salt) {
     float2 x = uv * count;
     int2 i = (int2)floor(x);
     float2 f = x - i;
     f = f * f * (3.0 - 2.0 * f);
-    float a = DtHash(DtWrap(i, count), salt).x;
-    float b = DtHash(DtWrap(i + int2(1, 0), count), salt).x;
-    float c = DtHash(DtWrap(i + int2(0, 1), count), salt).x;
-    float d = DtHash(DtWrap(i + int2(1, 1), count), salt).x;
+    float a = DtHash(DtWrapNear(i, count), salt).x;
+    float b = DtHash(DtWrapNear(i + int2(1, 0), count), salt).x;
+    float c = DtHash(DtWrapNear(i + int2(0, 1), count), salt).x;
+    float d = DtHash(DtWrapNear(i + int2(1, 1), count), salt).x;
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y) * 2.0 - 1.0;
 }
 

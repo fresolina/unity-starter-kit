@@ -17,6 +17,12 @@ float DtSegment(float2 p, float2 a, float2 b) {
     return length(pa - ba * t);
 }
 
+// How many cells round the nearest one are looked at for the nearest border: 2 finds it exactly. A shader that draws in every
+// pixel may define 1 before including this, which misses a border only where points are very uneven.
+#ifndef DT_VORONOI_REACH
+#define DT_VORONOI_REACH 2
+#endif
+
 // The cell of a point among scattered points, one in each cell of a grid of count over the tile.
 struct DtCell {
     float edge;     // metres to the nearest border of the cell
@@ -39,7 +45,7 @@ DtCell DtVoronoi(float2 uv, int2 count, float2 size, float jitter, uint salt) {
     [loop] for (int j = -1; j <= 1; j++) {
         [loop] for (int i = -1; i <= 1; i++) {
             int2 g = int2(i, j);
-            float3 h = DtHash(DtWrap(home + g, count), salt);
+            float3 h = DtHash(DtWrapNear(home + g, count), salt);
             float2 r = (g + 0.5 + (h.xy - 0.5) * jitter - f) * cell;
             float d = dot(r, r);
             if (d < best) {
@@ -52,10 +58,10 @@ DtCell DtVoronoi(float2 uv, int2 count, float2 size, float jitter, uint salt) {
     }
     float edge = 1e9;
     float2 towards = 0.0;
-    [loop] for (int j = -2; j <= 2; j++) {
-        [loop] for (int i = -2; i <= 2; i++) {
+    [loop] for (int j = -DT_VORONOI_REACH; j <= DT_VORONOI_REACH; j++) {
+        [loop] for (int i = -DT_VORONOI_REACH; i <= DT_VORONOI_REACH; i++) {
             int2 g = mg + int2(i, j);
-            float3 h = DtHash(DtWrap(home + g, count), salt);
+            float3 h = DtHash(DtWrapNear(home + g, count), salt);
             float2 r = (g + 0.5 + (h.xy - 0.5) * jitter - f) * cell;
             float2 away = r - mr;
             float far = dot(away, away);
