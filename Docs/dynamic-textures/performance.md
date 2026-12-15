@@ -61,27 +61,66 @@ other baked texture. Not measured on a Quest or the web.
 
 ## 2026-12-13: log sides and ends
 
-The same method and machine as the entry above, two runs. *Weathered Log* (2048 x 1024, 5.3 MB compressed) generates in
-61 and 60 ms and *Log End* (512 x 512, 0.7 MB) in 23 and 14 ms, best of 5; Red Brick in the same runs 75 and 78 ms. Both
+The same method and machine as the entry above, two runs. _Weathered Log_ (2048 x 1024, 5.3 MB compressed) generates in
+61 and 60 ms and _Log End_ (512 x 512, 0.7 MB) in 23 and 14 ms, best of 5; Red Brick in the same runs 75 and 78 ms. Both
 are baked only and drawn as any other baked texture. Laying a mesh's own UVs only scales them. No frame time was
 measured, and nothing on a Quest or the web.
 
 ## 2026-12-13: moss
 
-The same method and machine as the entries above, two runs. *Moss* (1024 x 1024, 2.7 MB compressed) generates in 35 and
+The same method and machine as the entries above, two runs. _Moss_ (1024 x 1024, 2.7 MB compressed) generates in 35 and
 35 ms, best of 5; Red Brick in the same runs 82 and 80 ms. Baked only and drawn as any other baked texture, so no frame
 time was measured. Nothing on a Quest or the web.
 
-## 2026-12-15 — Playground2 Editor fitting
+## 2026-12-15 10:30: metal and emission maps, and a library of surface types
 
-Unity 6000.7.0f1 on the development laptop. Stopwatch around each DynamicSurface.Refresh in
-the open scene, one pass before and one with warm fit results. Cabin took 1,834 ms before and
-26 ms warm. Barrels took 87 ms before and at most 5 ms warm. These are individual main-thread
-samples including material refresh. The Editor profiler also attributed 1,999 ms to a single
-DynamicSurface.OnEnable on returning to Edit Mode before the change. The cache is Editor-only.
+Dev laptop (AMD Radeon integrated), Editor, Direct3D 12, "Desktop" quality level, build target Windows, 1920 x 1080, with
+`scripts/TextureCost.cs`. One session, one run after another: the commit with the pottery surface (`a30de29`: the maps and
+every ready type after them), the commit before the maps (`ee433f8`), and the first again. Only types that both have can
+be compared.
 
-Playground2, both reloads disabled. Stopwatch from ExitingEditMode to EnteredPlayMode.
-Two profiled baseline entries took 6,948 and 5,671 ms. After reusing fits, four successive
-unprofiled entries took 3,503, 1,683, 1,736 and 1,747 ms. The first entry after compilation
-remained slower. These timings include Unity startup and XR, so compare the isolated refresh
-above for the cost attributable to surface fitting.
+_Frame:_ 4 and 24 wall-filling quads on top of each other, drawn back to front so that every layer is shaded, each with the
+material. The time of `Camera.Render` and a one pixel readback, the difference divided by 20; the cases in random order,
+median of 15 rounds. ms a screen:
+
+|                         | After | Before | After again |
+| ----------------------- | ----- | ------ | ----------- |
+| URP Lit, no textures    | 0.54  | 0.50   | 0.51        |
+| Red Brick, per pixel    | 1.37  | 1.30   | 1.32        |
+| Red Brick, baked        | 0.85  | 0.82   | 0.84        |
+| Cellar Stone, per pixel | 1.63  | 1.55   | 1.58        |
+| Moss, baked             | 0.75  | 0.72   | 0.74        |
+
+_Generating_ a type's baked textures all at once, then a one pixel readback to wait for the GPU; the types in random order,
+best / median of 9 rounds after one to warm up. ms:
+
+|              | After       | Before      | After again |
+| ------------ | ----------- | ----------- | ----------- |
+| Red Brick    | 73.9 / 82.0 | 79.0 / 81.5 | 72.0 / 79.7 |
+| Moss         | 31.4 / 39.5 | 32.5 / 40.3 | 31.7 / 39.5 |
+| Cellar Stone | 113 / 115   | 113 / 120   | 113 / 118   |
+
+The types that existed before the maps cost what they did, in frame and in generating: the frame times differ by as much as
+URP Lit's, which the package does not touch, and the generating times by less than the rounds do.
+
+_A type with a map of its own_ generates in 11 to 17 ms more than one of the same size without (the third target, its
+mipmaps and its BC7) and takes 1.3 MB more (4.0 MB against 2.7 MB for 1024 x 1024). Drawn, it costs a pixel no more: in a
+run of its own, not interleaved with the above (URP Lit read 0.61 in it), Wrought Iron (a metal map) 0.86 ms a screen and
+Hearth Ash (an emission map) 0.85, against 0.90 for Worn Leather and 0.89 for Red Brick baked.
+
+_Generating the ready types of the library_, with their memory, compressed with mipmaps; Red Brick in the same runs 75 to
+80 ms best (10.7 MB). All are baked only. ms, best / median of 7 or 9 rounds:
+
+| Types                                                                                        | Texels      | MB   | ms, best / median      |
+| -------------------------------------------------------------------------------------------- | ----------- | ---- | ---------------------- |
+| Burlap Sacking, Sooty Stone, Aged Paper, Glazed Pottery (Terracotta, the same), Worn Leather | 1024 x 1024 | 2.7  | 32 / 36 to 41 / 45     |
+| Wrought Iron, Rusty Iron (metal map), Charred Logs, Hearth Ash (emission map)                | 1024 x 1024 | 4.0  | 48 / 52 to 56 / 58     |
+| Pine Bark, Spruce Bark, Birch Bark, Rotten Timber                                            | 1024 x 2048 | 5.3  | 50 / 54 to 64 / 73     |
+| Snow, Dirt Path, Mud                                                                         | 2048 x 2048 | 10.7 | 85 / 93 to 106 / 115   |
+| Forest Floor, Gravel, Rooted Earth, Flagstones                                               | 2048 x 2048 | 10.7 | 114 / 121 to 130 / 137 |
+| Granite, Cave Rock                                                                           | 2048 x 2048 | 10.7 | 134 / 143 to 143 / 147 |
+| Grass                                                                                        | 2048 x 2048 | 10.7 | 237 / 240              |
+
+Grass takes twice as long as the next, once, when its textures are first asked for: each texel tests the blades of the
+nine tufts round it. Not measured on a Quest or the web, and no frame time for the ready types other than the three
+named above: they are drawn as any other baked texture.

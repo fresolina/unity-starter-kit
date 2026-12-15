@@ -122,6 +122,10 @@ public abstract class SurfaceGenerator {
     public abstract string ShaderResource { get; }
     /// <summary>The shader's own values.</summary>
     public abstract void SetProperties(Material material);
+    /// <summary>A map drawn besides colour, smoothness and normal: none, metal or emission. Pass 1 writes it to target 2.</summary>
+    public virtual ExtraMap ExtraMap => ExtraMap.None;
+    /// <summary>How many times as bright as its emission map a surface glows.</summary>
+    public virtual float Glow => 1f;
 }
 
 public struct SurfacePattern {
@@ -142,6 +146,15 @@ public struct SurfacePattern {
 The cache's key is the generator's class, `Version` and its serialized fields (`JsonUtility`), so a new setting cannot be
 forgotten in it.
 
+**A map of its own.** A generator that overrides `ExtraMap` with `Metallic` (URP's metal map: red is how much of the
+surface is bare metal) or `Emission` (the colour a surface gives off by itself, in linear light, which `Glow` multiplies)
+writes it with `DtWriteExtra` in place of `DtWrite`, to a third target. The set then has a third texture, compressed like the
+colour and counted with the others ([textures of a set](#textures-of-a-set)), black until it is drawn. Its materials are
+copies of *Surface Template Maps* (and *Surface Template Maps Baked GI*), which have URP's metal map and emission on; a
+template of a game's own needs the same, and the cache warns once when it has not. A surface with a map of its own has no
+[height map](#height-map): the templates have the one or the other. Iron has a metal map; charred wood and ash have
+emission.
+
 How the two types, and later ones, fill it in:
 
 | Type                                  | Step                                       | Gap             | Alternates  | Cut                                   | Up                     |
@@ -153,6 +166,7 @@ How the two types, and later ones, fill it in:
 | **Plaster and clay**, **woven cloth** | none                                       | none            | no          | free                                  | level                  |
 | **Logs**                              | none                                       | none            | no          | not fitted                            | the mesh's own UVs     |
 | **Moss**                              | none                                       | none            | no          | free                                  | level, or own UVs      |
+| **The [library](#the-library-for-woods-cellars-and-cabins)**: earth, rock, bark, iron, leather, ash and the rest | none | none | no | free | level, or own UVs for a shaped mesh |
 | Concrete (later)                      | none                                       | none            | no          | free                                  | level                  |
 
 ## The two types
@@ -249,7 +263,9 @@ sizes pressed into it, loose straws and damp patches.
 - **No layout:** no joints or courses, so a face starts anywhere in the texture, which covers 2.4 m.
 - **Baked only:** at about 850 texels a metre the grit stays sharp enough, and a floor costs a pixel no more than other
   baked types.
-- **Ready type:** _Cellar Earth_, on the floor of the cellar in the demo's _Playground 2_.
+- **Ready type:** _Cellar Earth_, on the floor of the cellar in the demo's _Playground 2_. With **Gravel**, **Puddles** and
+  **Roots** it also makes the [library](#the-library-for-woods-cellars-and-cabins)'s _Dirt Path_, _Mud_, _Gravel_ and
+  _Rooted Earth_.
 
 ### Plaster and clay
 
@@ -288,6 +304,43 @@ tips. For the moss packed between a log house's logs, as such houses are sealed,
 - **The relief is shallow** (about 5 mm between shoots and hollows): sharper normals did not survive ASTC, which gave
   26 dB against the 32 the tests ask for.
 - **Baked only.** **Ready types:** *Moss*, and *Chinking Moss* with Own UVs.
+
+### The library for woods, cellars and cabins
+
+2026-12-15. Surfaces for a cabin in the woods with a cellar and tunnels under it, built one at a time: each a generator, a
+shader and ready types. All are **baked only** and laid without fitting (**free**, level), and take **Own UVs** where a mesh
+is shaped and its UVs are in metres. The fitter, the cache and the compressor did not change for them; only the
+[map of its own](#what-a-generator-provides) that iron, charred wood and ash use added to them. Their shaders share
+`DynamicTexturesShapes.hlsl`: the cells of a Voronoi scatter with their borders, a value for each cell and the way to the
+nearest border, line segments and rotation. The *Gallery* shows them in two more bays, *Woods* and *Cellar and cabin*, on
+walls, floors, trunks, a boulder, a sack, a pot and logs.
+
+| Generator                                       | Ready types                        | Draws                                                                                        |
+| ----------------------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------- |
+| `ForestFloorGenerator`                          | Forest Floor                       | Soil under needles and leaves, twigs, cones and moss                                         |
+| `GrassGenerator`                                | Grass                              | Tufts of curved blades from above, dry ones, clover, thin soil                               |
+| `SnowGenerator`                                 | Snow                               | Drifts, wind ripples, a crust that glints, what fell from the trees                          |
+| `EarthGenerator`, with Gravel, Puddles, Roots   | Dirt Path, Mud, Gravel, Rooted Earth | Trodden soil, standing water, loose stones, roots hanging in a dug wall                    |
+| `RockGenerator`                                 | Granite, Cave Rock                 | Rock broken along planes: boulders, outcrops, the walls of caves and tunnels                 |
+| `BarkGenerator`, `BirchBarkGenerator`           | Pine Bark, Spruce Bark, Birch Bark | Plates parted by furrows, with lichen; white paper with lenticels and peeling strips         |
+| `FlagstoneGenerator`                            | Flagstones                         | Split slabs worn flat, grit in the joints, damp and moss                                     |
+| `WoodGenerator`, with Rot and Mould             | Rotten Timber                      | Soft dark wood in small blocks, beetle holes and pale mould; baked, since per pixel knows no decay |
+| `WeaveGenerator`, with Gaps, Hairs and Own UVs  | Burlap Sacking                     | Sacking with open gaps and loose fibres, on a sack's own UVs                                 |
+| `IronGenerator`                                 | Wrought Iron, Rusty Iron           | Forged iron with hammer marks, to iron that rust has all but taken, with a **metal map**     |
+| `LeatherGenerator`                              | Worn Leather                       | A pebbled grain, folds where the hide bends, tops rubbed pale                                |
+| `CharGenerator`                                 | Charred Logs                       | Charcoal cracked into blocks, ash, embers in the cracks, with an **emission map**            |
+| `AshGenerator`                                  | Hearth Ash                         | A bed of ash with charcoal and glowing embers, with an **emission map**                      |
+| `SootGenerator`                                 | Sooty Stone                        | Stonework blackened by smoke, trails up the wall, glossy creosote                            |
+| `PaperGenerator`                                | Aged Paper                         | A yellowed, folded, stained sheet written on, on a mesh's UVs from 0 to 1                    |
+| `PotteryGenerator`                              | Glazed Pottery, Terracotta         | Throwing rings, glaze thin on their crests and pooling in the grooves, drips, crazing, iron specks |
+
+- **Sizes:** 2048 x 2048 for ground and rock (10.7 MB each), 1024 x 2048 for bark and timber (5.3 MB), 1024 x 1024 for the
+  rest (2.7 MB, or 4.0 MB with a map of its own). The costs of generating are in the
+  [performance log](performance.md).
+- **The compression tests set how strong a contrast may be.** Light blocks on dark ones at the scale of a stone, or a gloss
+  that comes and goes from block to block, came to about 30 dB at the coarse mips, under the 32 dB that the tests ask
+  for, as the encoders cannot keep them. The fix was less contrast in the type, not a looser test.
+- **Left out:** fur, as asked, and claw marks and tracks, which are decals on a surface and not surfaces.
 
 ### More types
 
@@ -449,8 +502,9 @@ as without it; the component notes for each renderer what its fit was made from 
 | `_BumpMap`                                                               | normal                                 | BC5 | ASTC 4x4          |
 | `_OcclusionMap`, only at the highest quality                             | occlusion                              | BC7 | not used          |
 | `_ParallaxMap`, only where the type asks for a [height map](#height-map) | height, a quarter of the size each way | BC7 | ASTC 4x4          |
+| `_MetallicGlossMap` or `_EmissionMap`, only for a generator with a [map of its own](#what-a-generator-provides) | metal in red, or the colour it glows (sRGB) | BC7 | ASTC 4x4 |
 
-Two fetches per pixel, as an ordinary normal-mapped material. Smoothness in the colour's alpha is a stock URP Lit option
+Two fetches per pixel, as an ordinary normal-mapped material, three with a map of its own. Smoothness in the colour's alpha is a stock URP Lit option
 (`_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A`). Without an occlusion map, a third of the occlusion is multiplied into the colour,
 which keeps the joints dark. A normal map is stored differently per platform; the pass that writes it tests the same shader
 defines as URP's `UnpackNormalScale`, which reads it.
@@ -458,10 +512,12 @@ defines as URP's `UnpackNormalScale`, which reads it.
 ### Steps
 
 1. Height and ids, into a half-float target.
-2. Colour with smoothness, and normal with occlusion, into two targets in one pass.
+2. Colour with smoothness, and normal with occlusion, into two targets in one pass, or three where the generator has a
+   [map of its own](#what-a-generator-provides).
 3. Mipmaps, made by our own passes (`TextureMips`): colour is averaged as light; where the normals under a texel disagree,
    the mean normal comes out short, and the smoothness goes down by as much (Toksvig), or distant bumps would glitter.
-4. Compression of every mip, and copying into the final `Texture2D`.
+   A map of its own gets Unity's own (`GenerateMips`).
+4. Compression of every mip, and copying into the final `Texture2D`. A map of its own is compressed as the colour is.
 5. The targets are released.
 
 All are fragment passes, not compute, as in Dynamic Sky, so they run on every platform.
@@ -658,6 +714,11 @@ Wall.JPG_, and end grain close ups).
 
 Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6000.7.0b11, Direct3D 12.
 
+- The library, 2026-12-15: [twenty-four ready types](#the-library-for-woods-cellars-and-cabins) for woods, cellars and
+  cabins, and [metal and emission maps](#what-a-generator-provides). Each has the generator tests, and was looked at in
+  the Gallery's two new bays on the desktop. Measured on the laptop only, in the [performance log](performance.md):
+  nothing on a Quest or the web, and no per pixel shaders for them.
+
 - Milestone 3: our own mipmaps and generating spread over frames. They add about 10 ms to generating the bricks
   (101 ms compressed, 112 ms not, CPU time to a GPU fence). [ASTC compression](#compression) on a Quest 3.
 - Quest 3, 2026-12-03: both sample scenes run in the demo at the headset's 72 Hz, 5.4 ms of GPU time in the house
@@ -689,7 +750,7 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
   spawned copies of a mesh without Read/Write, one turned 30 degrees round the vertical, showed the stored mesh and the
   per pixel material, read from the player's log. Not looked at on screen, and not tried with baked textures there, a
   surface over several renderers, or a prefab variant or nested prefab.
-- Tests (EditMode, 89): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
+- Tests (EditMode, 216 on 2026-12-15): the fitter, every generator's seams and seeds, the colours, compression, the per pixel shader, the cache, and that saving, duplicating and making a
   prefab keep the original meshes and materials.
 - Seen in the Editor's sample scene, in Edit mode and after starting and stopping Play mode, which left the scene
   unchanged.
@@ -917,6 +978,9 @@ mipmaps. Times are the best of 7 rounds of 10 draws; two runs agreed within 3 %.
 | Bricks, Quest | 11 MB        | 2.7 MB     |
 | Wood, Quest   | 5 MB         | 1.3 MB     |
 
+The [library](#the-library-for-woods-cellars-and-cabins)'s types take 10.7 MB on PC for ground and rock, 5.3 MB for bark and
+timber and 2.7 MB for the rest, and 4.0 MB with a map of its own (a third more, for 1024 x 1024).
+
 While a 2048 x 2048 type is generated, its targets take about 80 MB more. One type is generated at a time, so this is once, not per type.
 
 ### Budgets
@@ -978,7 +1042,8 @@ demo's Playground; the rest is read from their source.
   placeholder, the mean colour is the one stored.
 - **Cache:** two objects of one type generate once; changing the type from Bricks to Wood and back generates nothing the second time;
   everything is released at the end.
-- **Compression:** over 32 dB against the uncompressed texture, per format and for every mip down to 16 x 16.
+- **Compression:** over 32 dB against the uncompressed texture, per format and for every mip down to 16 x 16, for the map
+  of its own as well.
 - **Saving a scene** with a Dynamic Surface leaves its file without generated meshes or materials.
 - **By eye:** a scene in the demo with a brick house (corners, windows, a short pier, a wall of several boxes) and a wooden room (floor,
   panelling, beams, a door, a crate), rendered from fixed views before and after a change.
