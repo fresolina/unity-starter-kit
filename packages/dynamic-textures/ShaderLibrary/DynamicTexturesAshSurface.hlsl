@@ -139,7 +139,6 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
     int2 medium = AshCells(0.05);
     float2 drifts = 0.5 * DtFastNoise2(uv, broad, 8u) + 0.25 * DtFastNoise2(uv, broad * 2, 9u);
     float2 mottling = 0.5 * DtFastNoise2(uv, medium, 12u) + 0.25 * DtFastNoise2(uv, medium * 2, 13u);
-    mottling.y += 0.125 * DtFastNoise(uv, medium * 4, 14u);
 
     // The height in metres: mounds and drifts, then the pieces standing above them.
     float mounds = _Look.y * (0.008 * drifts.x + 0.003 * mottling.x);
