@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using Acurati.DynamicTextures;
@@ -8,23 +9,30 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// What Dynamic Textures costs on this GPU, for Docs/dynamic-textures/performance.md. Run in the open Editor, in an empty
-// scene, with the "Desktop" quality level (it switches to it and back):
-//   unity command "script run" --file C:/path/to/scripts/TextureCost.cs --entry TextureCost.Generation --args '[["Red Brick","Moss"], 9]'
-//   unity command "script run" --file C:/path/to/scripts/TextureCost.cs --entry TextureCost.Frame --args '[["URP Lit","Red Brick","Red Brick baked"], 15]'
+// What Dynamic Textures costs on this GPU, for Docs/dynamic-textures/performance.md. Do not run it by hand for a log entry:
+// scripts/compare-cost.sh runs it on two commits in one session, one after the other, and prints the entry.
+// Run in the open Editor, in an empty scene; it switches to the "Desktop" quality level and back:
+//   unity command "script run" --file C:/path/to/scripts/TextureCost.cs --entry TextureCost.Run --args '[["Red Brick","Moss"], ["URP Lit","Red Brick"], 9, 15]'
+// (Generation and Frame alone take one list of names and the rounds.) The result is lines "@@kind|name|numbers", ms, with
+// "." as the decimal mark: setup|description, gen|name|best|median, frame|name|median|lowest|highest.
 // Generation: a type's baked textures, all at once, then a one pixel readback to wait for the GPU: ms, best and median of
 // the rounds, the types in random order each round after one round to warm up.
 // Frame: 4 and 24 wall-filling quads on top of each other (back to front, so that every one is shaded), each with the type's
 // material, drawn by a camera into a 1920 x 1080 target. The time of Camera.Render and a one pixel readback, the
 // difference divided by 20, so ms a screen: the median of the rounds, the cases in random order each round. A name is a
 // surface type's (per pixel if it is, else baked), with " baked" after it its baked textures, or "URP Lit" for a material
-// without textures. Compare two versions only in one session: the GPU's clock drifts up to twice over a session.
+// without textures. The GPU's clock drifts up to twice over a session: judge by ratio to a reference row, within a session.
 public static class TextureCost {
     const string Folder = "Packages/com.acurati.dynamic-textures/Runtime/Types/";
     const int Few = 4;
     const int Many = 24;
 
     public static string Generation(string[] names, int rounds) {
+        int quality = QualitySettings.GetQualityLevel();
+        int desktop = Array.IndexOf(QualitySettings.names, "Desktop");
+        if (desktop >= 0) {
+            QualitySettings.SetQualityLevel(desktop, true);
+        }
         var report = new StringBuilder(Setup()).AppendLine();
         int texels = DynamicTextureCache.TexelsPerFrame;
         DynamicTextureCache.TexelsPerFrame = 0;
@@ -45,11 +53,12 @@ public static class TextureCost {
                 }
             }
             foreach (string name in names) {
-                report.AppendLine($"{name}: best {times[name].Min():F1} ms, median {Median(times[name]):F1} ms");
+                report.AppendLine(Line("gen", name, times[name].Min(), Median(times[name])));
             }
         } finally {
             DynamicTextureCache.TexelsPerFrame = texels;
             DynamicTextureCache.Clear();
+            QualitySettings.SetQualityLevel(quality, true);
         }
         return report.ToString();
     }
@@ -116,7 +125,7 @@ public static class TextureCost {
             }
             foreach (string name in names) {
                 List<double> times = perScreen[name];
-                report.AppendLine($"{name}: median {Median(times):F3} ms a screen (lowest {times.Min():F3}, highest {times.Max():F3})");
+                report.AppendLine(Line("frame", name, Median(times), times.Min(), times.Max()));
             }
         } finally {
             foreach (UnityEngine.Object thing in made) {
@@ -129,9 +138,16 @@ public static class TextureCost {
         return report.ToString();
     }
 
-    static string Setup() =>
+    // Both parts, as compare-cost.sh runs them: generating the types, then the frame cost of the cases.
+    public static string Run(string[] generating, string[] drawing, int generatingRounds, int drawingRounds) =>
+        Generation(generating, generatingRounds) + Frame(drawing, drawingRounds);
+
+    static string Setup() => Line("setup",
         $"{SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsDeviceType}, build target {EditorUserBuildSettings.activeBuildTarget}, " +
-        $"quality level {QualitySettings.names[QualitySettings.GetQualityLevel()]}, Quality {DynamicTextureCache.Quality}";
+        $"quality level {QualitySettings.names[QualitySettings.GetQualityLevel()]}, Quality {DynamicTextureCache.Quality}");
+
+    static string Line(string kind, string name, params double[] numbers) =>
+        "@@" + kind + "|" + name + string.Concat(numbers.Select(n => "|" + n.ToString("F3", CultureInfo.InvariantCulture)));
 
     static SurfaceType Load(string name) =>
         AssetDatabase.LoadAssetAtPath<SurfaceType>(Folder + name.Replace(" baked", "") + ".asset");
