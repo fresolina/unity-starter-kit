@@ -108,3 +108,28 @@ eight neighbours, 4 to 5 ms. A cell wrap without division (compare and subtract)
 on this GPU, and was taken out again.
 
 Not measured: Quest, the web.
+
+## 2026-12-15 13:26: Hearth Ash per pixel without a field texture
+
+Same setup and method as the entry above, commits after `79498f9`, before `512085c` (Hearth Ash baked only), in the order
+after, before, after again. The per pixel shader no longer reads the field or the shared detail texture: its noise comes
+from a lookup table, with fewer octaves.
+
+Frame, ms a screen:
+
+| case             | after | before       | after again |
+| ---------------- | ----- | ------------ | ----------- |
+| URP Lit          | 0.49  | 0.49         | 0.52        |
+| Red Brick        | 1.31  | 1.33         | 1.35        |
+| Red Brick baked  | 0.80  | 0.80         | 0.82        |
+| Cellar Stone     | 1.59  | 1.60         | 1.59        |
+| Moss             | 0.71  | 0.70         | 0.73        |
+| Hearth Ash       | 5.54  | 0.83 (baked) | 5.55        |
+| Hearth Ash baked | 0.69  | 0.81         | 0.72        |
+
+Generating, ms (best / median): Red Brick 77 / 81, 77 / 81, 78 / 85; Moss 33 / 40, 33 / 39, 34 / 40; Cellar Stone
+110 / 116, 110 / 115, 113 / 119; Hearth Ash 54 / 61, 53 / 60, 57 / 62.
+
+Drift from URP Lit: +0 %. No regression for the existing types. Per pixel Hearth Ash is 5.5 ms a screen, a third more
+than with the field texture (4.0 ms) and seven times its baked textures, three and a half times Cellar Stone per pixel.
+It makes no texture of its own, and the shared detail texture is not made for it either. Not profiled by stage.

@@ -335,15 +335,15 @@ walls, floors, trunks, a boulder, a sack, a pot and logs.
 | `PotteryGenerator`                              | Glazed Pottery, Terracotta         | Throwing rings, glaze thin on their crests and pooling in the grooves, drips, crazing, iron specks |
 
 - **Hearth ash is also per pixel** (2026-12-15), the one of these that is: the blocks of charcoal, their edges and cracks
-  stay sharp close up. A shader that worked all of it out in every pixel took 78 ms a screen, so the look is split. What
-  changes slowly (where the lumps of charcoal lie, the mounds, the patches that were hottest, the flecks) is drawn once
-  into a **field** of 512 x 512 texels, a texture of the generator's own (`FieldShaderResource`, `Ash Field.shader`,
-  0.35 MB compressed, made with the first surface of the type and given back with the last). The blocks come from the
-  scatter of cells worked out per pixel, which asks the field only which side of a lump a block's point is on. The fine
-  grain is read from the shared detail texture, so it is not the baked grain. The normal is the slope of the height from
-  the pixel's neighbours (`ddx`, `ddy`), not from more evaluations of it, so edges are two pixels soft. Both shaders
-  take the layout from `DynamicTexturesAsh.hlsl`, so it is the same. It costs 4 ms a screen, five times its baked
-  textures ([performance log](performance.md)), so a hearth wants **Per Pixel** only where it is seen close.
+  stay sharp close up. It reads **no texture**, not the shared detail one either (`PixelShaderReadsDetail`), and draws
+  none to read back: a low resolution texture of the lumps or the grain would look soft. Everything is worked out in the
+  pixel, with its noise taken from a table of 256 numbers in the shader (`DynamicTexturesLookup.hlsl`) in place of a
+  computed hash, with fewer octaves than the baked textures', and what only shows in some places (the charcoal's grain,
+  the embers) worked out only there. The layout is of the same kind as the baked one but not the same, since the noise
+  differs. The nearest border of a block is looked for among the eight neighbours of its nearest point, and the normal is
+  the slope of the height from the pixel's neighbours (`ddx`, `ddy`), so edges are two pixels soft. It costs 5.5 ms a
+  screen, seven times its baked textures ([performance log](performance.md)), so a hearth wants **Per Pixel** only where
+  it is seen close. Reading a field texture of the slow noise instead came to 4 ms; that was dropped as it is a texture.
 
 - **Sizes:** 2048 x 2048 for ground and rock (10.7 MB each), 1024 x 2048 for bark and timber (5.3 MB), 1024 x 1024 for the
   rest (2.7 MB, or 4.0 MB with a map of its own). The costs of generating are in the
@@ -788,9 +788,6 @@ can instead be worked out in every pixel, much as a vector drawing is:
   itself that bricks cover, and one wider than a brick the bricks' mean colour.
 - **Nothing repeats:** every place on a wall has a brick of its own, where a baked texture comes round every 1.8 m.
 - **UVs are the baked ones,** in tiles, so the fitter does not know the difference.
-- **A generator may add a field** (`FieldShaderResource`): one small texture of what changes slowly, drawn once with the
-  first surface and read by its shader as `_Field`, so that the shader works out only what has to be sharp. Hearth ash
-  has one.
 
 A generator offers it with `PixelShaderResource`; the surface type's **Per Pixel** switches it (on by default). It is
 used only where the Dynamic Surface has no **Template**: a template, such as one of a GI package's Lit, gets baked
