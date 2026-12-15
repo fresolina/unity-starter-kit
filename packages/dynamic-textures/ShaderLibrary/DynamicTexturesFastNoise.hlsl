@@ -67,8 +67,26 @@ float DtFastDots(float2 uv, int2 count, uint salt, float share, float size, floa
     float2 cell = _Tile.xy / count;
     float radius = size * (0.4 + 0.6 * h.z / share) * min(cell.x, cell.y);
     float distance = length((f - (0.3 + 0.4 * h.xy)) * cell);
-    float soft = max(0.6 * reach, 1e-5);
+    float soft = max(0.6 * reach, 0.3 * radius);
     return step(h.z, share) * (1.0 - smoothstep(radius - soft, radius + soft, distance));
+}
+
+// Noise with as many octaves as the eye can tell apart: an octave whose cells are under two pixels is left out, and the one
+// before fades in, so that there is always detail at the size of a pixel, however close the camera comes, and nothing that
+// would shimmer. reach is the metres across a pixel; persistence how much of each octave is kept for the next (0.5 is the
+// fractal sum above, more keeps the fine grain strong). About -1 to 1.
+float DtFastFbmReach(float2 uv, int2 count, uint salt, int octaves, float reach, float persistence) {
+    float amplitude = 1.0 - persistence, sum = 0.0;
+    [loop] for (int k = 0; k < octaves; k++) {
+        float cell = _Tile.x / count.x;
+        if (cell < 1.5 * reach) {
+            break;
+        }
+        sum += amplitude * smoothstep(1.5 * reach, 4.0 * reach, cell) * DtFastNoise(uv, count, salt + (uint)k);
+        count *= 2;
+        amplitude *= persistence;
+    }
+    return sum;
 }
 
 #endif

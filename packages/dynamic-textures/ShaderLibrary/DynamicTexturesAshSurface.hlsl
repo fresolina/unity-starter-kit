@@ -96,6 +96,8 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
     // The height in metres: mounds and drifts, then the pieces standing above them.
     float mounds = _Look.y * (0.008 * DtFastFbm(uv, AshCells(0.16), 8u, 2) + 0.003 * DtFastFbm(uv, AshCells(0.045), 12u, 2));
     // Grain of a few millimetres, as round specks: light and dark ones, and larger dark flecks. They fade out as a pixel grows.
+    // Grain from the size of a hand down to the size of a pixel: it goes on getting finer as the camera comes closer.
+    float grain = DtFastFbmReach(uv, AshCells(0.02), 90u, 8, reach, 0.72);
     float light = 0.0, dark = 0.0, flecks = 0.0, pit = 0.0, glint = 0.0;
     [branch] if (fine > 0.0) {
         [branch] if (top > 0.0) {
@@ -106,18 +108,18 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
         dark = fine * DtFastDots(uv, AshCells(0.004), 44u, 0.5, 0.3, reach);
         flecks = fine * DtFastDots(uv, AshCells(0.008), 60u, 0.3, 0.3, reach);
     }
-    float height = mounds + 0.0004 * (light - dark) + top * 0.0008 * (glint - pit) + top * (0.004 + 0.002 * DtFastNoise(uv, AshCells(0.06), 46u) - 0.0011 * crack) - 0.0016 * rim;
+    float height = mounds + 0.0006 * grain + top * (0.0008 * (glint - pit) + 0.0008 * grain) + top * (0.004 + 0.002 * DtFastNoise(uv, AshCells(0.06), 46u) - 0.0011 * crack) - 0.0016 * rim;
 
     // Ash is paler on the heights and greyer in the hollows, with flecks in it.
     float low = smoothstep(-0.006, 0.008, height);
     float3 colour = lerp(_Deep.rgb, _Ash.rgb, low);
     colour *= 0.86 + 0.34 * DtFastFbm(uv, AshCells(0.05), 40u, 3);
-    colour *= 1.0 + 0.22 * light - 0.25 * dark - 0.45 * flecks;
+    colour *= 1.0 + 0.45 * grain + 0.22 * light - 0.25 * dark - 0.45 * flecks;
     float smoothness = 0.04;
 
     // Charcoal is black with a little shine, grey in its cracks, and dusted with ash.
     [branch] if (top > 0.0) {
-        float3 coal = _Charcoal.rgb * (0.75 + 0.5 * DtFastFbm(uv, AshCells(0.02), 48u, 2) + 0.45 * light - 0.35 * dark - 0.55 * pit + 0.6 * glint);
+        float3 coal = _Charcoal.rgb * (0.75 + 0.5 * DtFastFbm(uv, AshCells(0.02), 48u, 2) + 0.6 * grain + 0.45 * light - 0.35 * dark - 0.55 * pit + 0.6 * glint);
         float dust = smoothstep(0.1, 0.7, DtFastFbm(uv, AshCells(0.03), 52u, 2) + 0.15);
         coal = lerp(coal, _Ash.rgb * 0.75, 0.3 * dust);
         coal = lerp(coal, _Deep.rgb * 0.9, 0.55 * crack);
