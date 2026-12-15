@@ -12,8 +12,6 @@ Shader "Dynamic Textures/Ash Lit Baked GI" {
         _Deep("Deep", Color) = (0.30, 0.29, 0.28, 1)
         _Charcoal("Charcoal", Color) = (0.10, 0.09, 0.085, 1)
         _Ember("Ember", Color) = (1, 0.38, 0.06, 1)
-        _Field("Field", 2D) = "gray" {}
-        _Detail("Detail", 2D) = "gray" {}
         _Glow("Glow", Float) = 3
         _Seed("Seed", Float) = 1
     }

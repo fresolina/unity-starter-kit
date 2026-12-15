@@ -32,8 +32,6 @@ namespace Acurati.DynamicTextures {
         class TextureSet {
             public string Key;
             public Texture BaseMap, NormalMap, HeightMap, Extra;
-            // A per pixel surface's field, which its shader reads: SurfaceGenerator.FieldShaderResource.
-            public Texture Field;
             // What Extra is, if anything.
             public ExtraMap Kind;
             public long Bytes;
@@ -188,7 +186,7 @@ namespace Acurati.DynamicTextures {
             }
             if (!s_sets.TryGetValue(key, out TextureSet set)) {
                 if (perPixel) {
-                    set = PerPixelSet(generator, type.name);
+                    set = new TextureSet();
                 } else {
                     set = Begin(generator, texels, compress, height, type.name);
                     s_generated++;
@@ -203,7 +201,7 @@ namespace Acurati.DynamicTextures {
             float depth = height ? type.HeightScale : 0f;
             if (!set.Materials.TryGetValue((source, depth), out Material material) || material == null) {
                 if (perPixel) {
-                    material = PerPixelMaterial(generator, (Shader)source, set);
+                    material = PerPixelMaterial(generator, (Shader)source);
                 } else {
                     material = new Material((Material)source);
                     material.SetTexture("_BaseMap", set.BaseMap);
@@ -322,42 +320,16 @@ namespace Acurati.DynamicTextures {
             return loaded;
         }
 
-        // A per pixel set: its field, when the generator has one, drawn at once, as it is small and per pixel surfaces
-        // have to show from the first frame.
-        static TextureSet PerPixelSet(SurfaceGenerator generator, string name) {
-            var set = new TextureSet();
-            if (generator.FieldShaderResource == null) {
-                return set;
-            }
-            var texels = new Vector2Int(generator.FieldTexels, generator.FieldTexels);
-            var material = new Material(Load<Shader>(generator.FieldShaderResource)) { hideFlags = HideFlags.HideAndDontSave };
-            SetValues(material, generator, texels);
-            RenderTexture target = Target(texels, GraphicsFormat.R8G8B8A8_UNorm, true);
-            using (var commands = new CommandBuffer { name = "Dynamic Textures Field" }) {
-                commands.BeginSample(commands.name);
-                commands.SetRenderTarget(target);
-                commands.DrawProcedural(Matrix4x4.identity, material, 0, MeshTopology.Triangles, 3);
-                commands.GenerateMips(target);
-                Execute(commands);
-            }
-            Destroy(material);
-            bool compress = Compression && TextureCompressor.Supported;
-            set.Field = Finished(target, false, compress, name + " Field");
-            set.Bytes = (long)texels.x * texels.y * (compress ? 1 : 4) * 4 / 3;
-            return set;
-        }
-
-        static Material PerPixelMaterial(SurfaceGenerator generator, Shader shader, TextureSet set) {
+        static Material PerPixelMaterial(SurfaceGenerator generator, Shader shader) {
             var material = new Material(shader);
             SetValues(material, generator, Vector2Int.one);
-            material.SetTexture("_Detail", Grain(DetailResource));
+            if (generator.PixelShaderReadsDetail) {
+                material.SetTexture("_Detail", Grain(DetailResource));
+            }
             if (generator.GrainShaderResource != null) {
                 material.SetTexture("_Grain", Grain(generator.GrainShaderResource));
             }
             material.SetColor("_BaseColor", generator.MeanColour);
-            if (set.Field != null) {
-                material.SetTexture("_Field", set.Field);
-            }
             return material;
         }
 
@@ -487,10 +459,7 @@ namespace Acurati.DynamicTextures {
                 s_materials.Remove(material);
                 Destroy(material);
             }
-            // A per pixel set has at most its field, and an unfinished one only its placeholder.
-            if (set.Field != null) {
-                Destroy(set.Field);
-            }
+            // A per pixel set has no textures of its own, and an unfinished one only its placeholder.
             if (set.BaseMap != null) {
                 Destroy(set.BaseMap);
             }

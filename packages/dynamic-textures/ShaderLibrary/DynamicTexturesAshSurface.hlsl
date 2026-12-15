@@ -1,19 +1,77 @@
-// The surface of "Dynamic Textures/Ash Lit": AshGenerator's look with the sharp parts worked out in every pixel, the blocks
-// of charcoal, their edges and cracks, so that they stay sharp at any distance. What changes slowly comes from the field
-// (Ash Field.shader), once for the tile, and the fine grain from the shared detail texture: the same layout as the baked
-// textures (DynamicTexturesAsh.hlsl), with the fractal sums read instead of summed, which is what makes it affordable. The
-// normal is the slope of the height from the pixel's neighbours, not from more evaluations of it.
+// The surface of "Dynamic Textures/Ash Lit": AshGenerator's look worked out in every pixel, with no texture read. Its noise
+// comes from a lookup table (DynamicTexturesLookup.hlsl) and has fewer octaves than the baked textures', and what only
+// shows where the eye is close or where charcoal lies is worked out only there. The layout is the baked one in kind, not
+// in detail: the blocks of charcoal, their edges, cracks and embers are as sharp at any distance. The normal is the slope
+// of the height from the pixel's neighbours (ddx, ddy), so edges are two pixels soft.
 #ifndef DYNAMIC_TEXTURES_ASH_SURFACE_INCLUDED
 #define DYNAMIC_TEXTURES_ASH_SURFACE_INCLUDED
 
-#include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesSurface.hlsl"
+#include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesLookup.hlsl"
 
-TEXTURE2D(_Field);
-SAMPLER(sampler_Field);
+#define AshCells(metres) max((int2)round(_Tile.xy / (metres)), 1)
 
-#define DT_VORONOI_REACH 1
-#define ASH_LUMPS(uv) (SAMPLE_TEXTURE2D_LOD(_Field, sampler_Field, (uv), 0).r - 0.5)
-#include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesAsh.hlsl"
+// Above 0 where a piece of charcoal lies: ragged lumps of a hand's size, more of them with more Pieces.
+float AshLumps(float2 uv) {
+    float2 p = uv + float2(DtLookupNoise(uv, AshCells(0.09), 24u), DtLookupNoise(uv, AshCells(0.09), 28u)) * 0.02 / _Tile.xy;
+    return DtLookupFbm(p, AshCells(0.1), 30u, 3) - (0.72 - 0.9 * _Look.x);
+}
+
+struct AshBlock {
+    float inside;   // 1 if the point's block is part of a piece
+    float beyond;   // 1 if the block across the nearest border is
+    float edge;     // metres to that border
+};
+
+// Charcoal cracks into blocks of a few centimetres, and a piece is the blocks that lie in a lump: a Voronoi scatter, whose
+// nearest border is looked for among the eight neighbours of the nearest point.
+AshBlock AshBlocks(float2 uv) {
+    int2 count = AshCells(0.03);
+    float2 x = uv * count;
+    int2 home = (int2)floor(x);
+    float2 f = x - home;
+    float2 cell = _Tile.xy / count;
+    float best = 1e9;
+    int2 mg = 0;
+    float2 mr = 0.0;
+    [unroll] for (int j = -1; j <= 1; j++) {
+        [unroll] for (int i = -1; i <= 1; i++) {
+            int2 g = int2(i, j);
+            float3 h = DtLookup3(DtWrapOnce(home + g, count), 40u);
+            float2 r = (g + 0.5 + (h.xy - 0.5) * 0.9 - f) * cell;
+            float d = dot(r, r);
+            if (d < best) {
+                best = d;
+                mg = g;
+                mr = r;
+            }
+        }
+    }
+    float edge = 1e9;
+    float2 towards = 0.0;
+    [unroll] for (int j = -1; j <= 1; j++) {
+        [unroll] for (int i = -1; i <= 1; i++) {
+            int2 g = mg + int2(i, j);
+            float3 h = DtLookup3(DtWrapOnce(home + g, count), 40u);
+            float2 r = (g + 0.5 + (h.xy - 0.5) * 0.9 - f) * cell;
+            float2 away = r - mr;
+            float far = dot(away, away);
+            if (far > 1e-8) {
+                float border = dot(0.5 * (mr + r), away / sqrt(far));
+                if (border < edge) {
+                    edge = border;
+                    towards = away / sqrt(far);
+                }
+            }
+        }
+    }
+    // The metres from the point to the other block's point: across the border and as far again.
+    float2 across = mr + 2.0 * (edge - dot(mr, towards)) * towards;
+    AshBlock o;
+    o.inside = step(0.0, AshLumps(uv + mr / _Tile.xy)) * step(0.001, _Look.x);
+    o.beyond = step(0.0, AshLumps(uv + across / _Tile.xy)) * step(0.001, _Look.x);
+    o.edge = edge;
+    return o;
+}
 
 void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
     float2 m = uv * _Tile.xy;
@@ -22,46 +80,60 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
     float reach = max(length(dmx), length(dmy));
     float far = smoothstep(0.015, 0.05, reach);
     float fine = 1.0 - smoothstep(0.003, 0.012, reach);
+    uv = frac(uv);
 
-    float4 field = SAMPLE_TEXTURE2D(_Field, sampler_Field, uv);
-    float4 grain = SAMPLE_TEXTURE2D(_Detail, sampler_Detail, m / DT_DETAIL_METRES);
     AshBlock b = AshBlocks(uv);
-    float crack = AshCracks(b, uv, reach);
-
-    // The height in metres, as AshHeight has it.
+    float wide = b.edge + 0.0014 * (0.4 - DtLookupNoise(uv, AshCells(0.05), 42u));
+    float crack = b.inside * b.beyond * (1.0 - smoothstep(0.0004, 0.0016 + reach, wide)) * (1.0 - smoothstep(0.002, 0.01, reach));
     float top = b.inside * lerp(smoothstep(0.0, 0.0035 + reach, b.edge), 1.0, b.beyond);
     float rim = (1.0 - b.inside) * b.beyond * (1.0 - smoothstep(0.0, 0.008 + reach, b.edge));
-    float height = (field.g - 0.5) * 0.02 + 0.0008 * fine * (grain.b - 0.5)
-        + top * (0.004 + 0.004 * (grain.a - 0.5) - 0.0011 * crack) - 0.0016 * rim;
 
-    // Colour as AshShade has it.
+    // The height in metres: mounds and drifts, then the pieces standing above them.
+    float mounds = _Look.y * (0.008 * DtLookupFbm(uv, AshCells(0.16), 8u, 2) + 0.003 * DtLookupFbm(uv, AshCells(0.045), 12u, 2));
+    float height = mounds + top * (0.004 + 0.002 * DtLookupNoise(uv, AshCells(0.06), 46u) - 0.0011 * crack) - 0.0016 * rim;
+
+    // Ash is paler on the heights and greyer in the hollows, with flecks in it.
     float low = smoothstep(-0.006, 0.008, height);
     float3 colour = lerp(_Deep.rgb, _Ash.rgb, low);
-    colour *= 0.78 + 0.5 * (field.a * 2.0 - 1.0) + 0.15 * fine * (grain.b - 0.5);
-    colour *= 1.0 - 0.5 * fine * smoothstep(0.7, 0.9, grain.a);
+    colour *= 0.78 + 0.5 * DtLookupFbm(uv, AshCells(0.05), 40u, 3);
+    float speck = 0.0;
+    [branch] if (fine > 0.0) {
+        speck = fine * DtLookupNoise(uv, AshCells(0.004), 44u);
+        colour *= 1.0 + 0.13 * speck;
+        colour *= 1.0 - 0.5 * fine * smoothstep(0.78, 0.92, DtLookupNoise(uv, AshCells(0.007), 60u));
+    }
     float smoothness = 0.04;
 
-    float3 coal = _Charcoal.rgb * (0.75 + 0.5 * (grain.b - 0.5));
-    float dust = smoothstep(0.1, 0.7, 0.9 * (grain.a - 0.5) + 0.15);
-    coal = lerp(coal, _Ash.rgb * 0.75, 0.3 * dust);
-    coal = lerp(coal, _Deep.rgb * 0.9, 0.55 * crack);
-    colour = lerp(colour, coal, smoothstep(0.0, 0.6, top));
-    smoothness = lerp(smoothness, 0.3 * (1.0 - dust) * (1.0 - crack), smoothstep(0.0, 0.6, top));
+    // Charcoal is black with a little shine, grey in its cracks, and dusted with ash.
+    [branch] if (top > 0.0) {
+        float3 coal = _Charcoal.rgb * (0.75 + 0.5 * DtLookupFbm(uv, AshCells(0.02), 48u, 2) + 0.3 * speck);
+        float dust = smoothstep(0.1, 0.7, DtLookupFbm(uv, AshCells(0.03), 52u, 2) + 0.15);
+        coal = lerp(coal, _Ash.rgb * 0.75, 0.3 * dust);
+        coal = lerp(coal, _Deep.rgb * 0.9, 0.55 * crack);
+        colour = lerp(colour, coal, smoothstep(0.0, 0.6, top));
+        smoothness = lerp(smoothness, 0.3 * (1.0 - dust) * (1.0 - crack), smoothstep(0.0, 0.6, top));
+    }
 
-    float flicker = saturate(0.65 + 0.8 * (grain.b - grain.a));
-    float heat = saturate((rim + 0.8 * crack) * field.b * flicker * 1.3);
-    float3 glow = lerp(float3(0.2, 0.005, 0.0), _Ember.rgb, smoothstep(0.2, 0.8, heat));
-    glow = lerp(glow, float3(1.0, 0.6, 0.15), smoothstep(0.8, 1.0, heat)) * smoothstep(0.02, 0.5, heat);
-    glow += float3(0.045, 0.004, 0.0) * field.b * flicker * (1.0 - top) * smoothstep(0.1, 0.9, 1.0 - low);
-    colour *= 1.0 - 0.6 * saturate(heat * 1.5);
-    glow = saturate(glow);
+    // Embers glow in the gaps under the pieces and through their cracks, hottest where the fire was.
+    float3 glow = 0.0;
+    float hot = smoothstep(0.0, 0.3, DtLookupFbm(uv, AshCells(0.21), 36u, 2) + 0.8 * (_Look.z - 0.5)) * step(0.001, _Look.z);
+    [branch] if (hot > 0.0) {
+        float flicker = saturate(0.65 + 1.6 * DtLookupFbm(uv, AshCells(0.018), 56u, 2));
+        float heat = saturate((rim + 0.8 * crack) * hot * flicker * 1.3);
+        glow = lerp(float3(0.2, 0.005, 0.0), _Ember.rgb, smoothstep(0.2, 0.8, heat));
+        glow = lerp(glow, float3(1.0, 0.6, 0.15), smoothstep(0.8, 1.0, heat)) * smoothstep(0.02, 0.5, heat);
+        // Ash over a bed of embers glows dull red.
+        glow += float3(0.045, 0.004, 0.0) * hot * flicker * (1.0 - top) * smoothstep(0.1, 0.9, 1.0 - low);
+        colour *= 1.0 - 0.6 * saturate(heat * 1.5);
+        glow = saturate(glow);
+    }
 
     // The slope of the height across the surface, from how it changes to the next pixel in x and in y.
     float2 change = float2(ddx(height), ddy(height));
     float det = dmx.x * dmy.y - dmx.y * dmy.x;
     float2 slope = abs(det) > 1e-12 ? float2(change.x * dmy.y - change.y * dmx.y, change.y * dmx.x - change.x * dmy.x) / det
         : 0.0;
-    slope = clamp(slope, -2.0, 2.0) * (1.0 - far) + (grain.rg * 2.0 - 1.0) * 0.012 * (1.0 - far);
+    slope = clamp(slope, -2.0, 2.0) * (1.0 - far);
 
     // Where one pixel holds many blocks, the mean.
     colour = lerp(colour, _BaseColor.rgb, far);

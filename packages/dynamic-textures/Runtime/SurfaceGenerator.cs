@@ -42,21 +42,16 @@ namespace Acurati.DynamicTextures {
         public virtual string PixelShaderResource => null;
 
         /// <summary>
+        /// Whether the per pixel shader reads the shared _Detail texture. A shader that works everything out in the pixel
+        /// says no, and the texture is not made for it.
+        /// </summary>
+        public virtual bool PixelShaderReadsDetail => true;
+
+        /// <summary>
         /// A shader, in Resources, that draws a grain texture of this kind of surface's own, which the per pixel shader reads
         /// as _Grain beside the shared _Detail, or null for none. It repeats over the same metres as the shared one.
         /// </summary>
         public virtual string GrainShaderResource => null;
-
-        /// <summary>
-        /// A shader, in Resources, that draws one texture of this kind of surface's own, which its per pixel shader reads as
-        /// _Field: the slowly changing values that are worked out once for the whole tile, so that the shader works out in
-        /// every pixel only what has to be sharp. It is drawn with the generator's values, covers <see cref="SurfacePattern.TileSize"/>
-        /// (_Tile as for the textures) and is made for each surface type that differs. Null for none.
-        /// </summary>
-        public virtual string FieldShaderResource => null;
-
-        /// <summary>The texels each way of the field.</summary>
-        public virtual int FieldTexels => 512;
 
         /// <summary>The per pixel shader that reads Baked GI's light: the same, in Resources, with " Baked GI" after its name.</summary>
         public string BakedGiPixelShaderResource => PixelShaderResource == null ? null : PixelShaderResource + " Baked GI";

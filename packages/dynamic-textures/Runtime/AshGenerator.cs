@@ -34,7 +34,7 @@ namespace Acurati.DynamicTextures {
 
         public override string PixelShaderResource => "DynamicTextures/Ash Lit";
 
-        public override string FieldShaderResource => "DynamicTextures/Ash Field";
+        public override bool PixelShaderReadsDetail => false;
 
         public override ExtraMap ExtraMap => ExtraMap.Emission;
 

@@ -19,12 +19,6 @@ float AshLumps(float2 uv) {
     return DtFbm(AshWarp(uv, 0.05, 0.02, 24u), DtCells(_Tile.xy, 0.1), 28u, 4) - (0.72 - 0.9 * _Look.x);
 }
 
-// The ragged lumps: above 0 where a piece lies. The per pixel shader reads them from its field instead, where a point's
-// block asks for them (a few times a pixel, where the fractal sum is dozens of hashes).
-#ifndef ASH_LUMPS
-#define ASH_LUMPS(uv) AshLumps(uv)
-#endif
-
 // The height of the mounds and drifts in the ash, in metres.
 float AshMounds(float2 uv) {
     float2 w = AshWarp(uv, 0.09, 0.012, 3u);
@@ -56,8 +50,8 @@ AshBlock AshBlocks(float2 uv) {
     // The metres from the point to the other block's point: across the border and as far again.
     float2 across = -block.local + 2.0 * (block.edge + dot(block.local, block.towards)) * block.towards;
     AshBlock o;
-    o.inside = step(0.0, ASH_LUMPS(uv - block.local / _Tile.xy)) * step(0.001, _Look.x);
-    o.beyond = step(0.0, ASH_LUMPS(uv + across / _Tile.xy)) * step(0.001, _Look.x);
+    o.inside = step(0.0, AshLumps(uv - block.local / _Tile.xy)) * step(0.001, _Look.x);
+    o.beyond = step(0.0, AshLumps(uv + across / _Tile.xy)) * step(0.001, _Look.x);
     o.edge = block.edge;
     return o;
 }
