@@ -172,3 +172,41 @@ and four values from a hash: 4.6 ms either way in that session). Not usable: sin
 stripes, and the cheap hash for the finest octaves of the grain, whose lattices are past 640 cells across, where it repeats.
 
 Not measured: the planks at 5 m and 1 m, the far fade, Quest, the web.
+
+## 2026-12-15 17:10: per pixel hearth ash filters its specks
+
+AMD Radeon(TM) Graphics, Direct3D12, build target StandaloneWindows64, quality level Desktop, Quality 0, 2026-12-15, with `scripts/compare-cost.sh` (`scripts/TextureCost.cs`). Commits: after `e56ea0e`, before `ca91df8`,
+run in the order after, before, after again.
+
+Method: *frame* is 4 and 24 wall-filling layers of the material, drawn back to front into 1920 x 1080: the time of
+`Camera.Render` and a one pixel readback, the difference divided by 20, median of 15 rounds, cases in random order.
+*Generating* is a type's baked textures all at once to a one pixel readback, best / median of 9 rounds.
+
+Frame, ms a screen:
+
+| case | e56ea0e | ca91df8 | e56ea0e again |
+| --- | --- | --- | --- |
+| URP Lit | 0.49 | 0.50 | 0.50 |
+| Red Brick | 1.31 | 1.32 | 1.31 |
+| Red Brick baked | 0.82 | 0.81 | 0.80 |
+| Cellar Stone | 1.57 | 1.59 | 1.57 |
+| Moss | 0.71 | 0.72 | 0.71 |
+| Hearth Ash | 3.67 | 3.63 | 3.64 |
+| Hearth Ash baked | 0.68 | 0.70 | 0.68 |
+| Oak Floor | 2.01 | 2.05 | 2.07 |
+| Hearth Ash@2 | 3.48 | 3.43 | 3.45 |
+| Hearth Ash@0.4 | 3.84 | 3.79 | 3.89 |
+
+Generating, ms (best / median):
+
+| type | e56ea0e | ca91df8 | e56ea0e again |
+| --- | --- | --- | --- |
+| Red Brick | 74 / 86 | 76 / 82 | 75 / 83 |
+| Moss | 32 / 42 | 32 / 41 | 32 / 42 |
+| Cellar Stone | 113 / 117 | 110 / 119 | 112 / 120 |
+
+Drift in this session, from URP Lit, which the package does not touch: -2 %. Verdict: no change in cost. Per pixel Hearth Ash is 3.67 and 3.64 ms a screen after against 3.63 before, at 2 m 3.48 and 3.45 against 3.43, at 0.4 m 3.84 and 3.89 against 3.79: within the 0.15 ms between runs and the drift. Nothing else moved.
+
+What the change was for, measured with `scripts/Shimmer.cs` (jittered renders; the variation of a pixel in steps of 0 to 255, over the region and on the charcoal alone; a plain colour measures 0.5): from 0.5 m 2.2 and 5.9 before, 1.4 and 2.7 after; from 1.7 m 3.6 and 6.6 before, 1.8 and 2.8 after; from 2.5 m 4.2 and 5.7 before, 2.6 and 3.5 after. The mean picture holds a third less detail at 1.7 m (3.1 against 4.7), mostly strength that specks under a pixel had too much of.
+
+Not measured: Quest, the web.

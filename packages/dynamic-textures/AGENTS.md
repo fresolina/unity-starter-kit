@@ -85,7 +85,7 @@ the charcoal alone, before and after:
 | 2.5 m | 4.2, charcoal 5.7 | 2.6, charcoal 3.5 |
 
 Filtering costs detail: the mean picture of the ash holds a third less (3.1 against 4.7 at 1.7 m), mostly strength that sub pixel
-specks had too much of. Specks a few pixels across look as before.
+specks had too much of. Specks a few pixels across look as before, and the cost did not move (3.64 against 3.63 ms a screen).
 
 ## Making it cheap
 
