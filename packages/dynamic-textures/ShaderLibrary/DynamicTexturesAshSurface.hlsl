@@ -14,7 +14,7 @@
 float AshLumps(float2 uv, float jitter) {
     float2 p = uv + DtFastNoise(uv, AshCells(0.09), 24u) * float2(1.0, 0.7) * 0.02 / _Tile.xy;
     // Two octaves and the block's own random value make the edge ragged, where more octaves would cost more.
-    return DtFastFbm(p, AshCells(0.1), 30u, 2) + 0.1 * (jitter - 0.5) - (0.8 - 0.9 * _Look.x);
+    return DtFastFbm(p, AshCells(0.1), 30u, 2) + 0.1 * (jitter - 0.5) - (0.68 - 0.9 * _Look.x);
 }
 
 struct AshBlock {
@@ -25,7 +25,7 @@ struct AshBlock {
 
 // Charcoal cracks into blocks of a few centimetres, and a piece is the blocks that lie in a lump: a Voronoi scatter, whose
 // nearest border is looked for among the eight neighbours of the nearest point.
-AshBlock AshBlocks(float2 uv) {
+AshBlock AshBlocks(float2 uv, float reach) {
     int2 count = AshCells(0.03);
     float2 x = uv * count;
     int2 home = (int2)floor(x);
@@ -52,19 +52,22 @@ AshBlock AshBlocks(float2 uv) {
     float edge = 1e9;
     float2 towards = 0.0;
     float bz = 0.0;
-    [unroll] for (int j = -1; j <= 1; j++) {
-        [unroll] for (int i = -1; i <= 1; i++) {
-            int2 g = mg + int2(i, j);
-            float3 h = DtFast3(DtWrapOnce(home + g, count), 40u);
-            float2 r = (g + 0.5 + (h.xy - 0.5) * 0.9 - f) * cell;
-            float2 away = r - mr;
-            float far = dot(away, away);
-            if (far > 1e-8) {
-                float border = dot(0.5 * (mr + r), away / sqrt(far));
-                if (border < edge) {
-                    edge = border;
-                    towards = away / sqrt(far);
-                    bz = h.z;
+    {
+        [unroll] for (int j = -1; j <= 1; j++) {
+            [unroll] for (int i = -1; i <= 1; i++) {
+                int2 g = mg + int2(i, j);
+                float3 h = DtFast3(DtWrapOnce(home + g, count), 40u);
+                float2 r = (g + 0.5 + (h.xy - 0.5) * 0.9 - f) * cell;
+                float2 away = r - mr;
+                float far = dot(away, away);
+                if (far > 1e-8) {
+                    float2 unit = away * rsqrt(far);
+                    float border = dot(0.5 * (mr + r), unit);
+                    if (border < edge) {
+                        edge = border;
+                        towards = unit;
+                        bz = h.z;
+                    }
                 }
             }
         }
@@ -73,7 +76,11 @@ AshBlock AshBlocks(float2 uv) {
     float2 across = mr + 2.0 * (edge - dot(mr, towards)) * towards;
     AshBlock o;
     o.inside = step(0.0, AshLumps(uv + mr / _Tile.xy, mz)) * step(0.001, _Look.x);
-    o.beyond = step(0.0, AshLumps(uv + across / _Tile.xy, bz)) * step(0.001, _Look.x);
+    // What lies across the border matters only near it: the crack, the bevel and the hollow are all within 8.5 mm.
+    o.beyond = 0.0;
+    [branch] if (edge < 0.0085 + reach) {
+        o.beyond = step(0.0, AshLumps(uv + across / _Tile.xy, bz)) * step(0.001, _Look.x);
+    }
     o.edge = edge;
     return o;
 }
@@ -87,7 +94,7 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
     float fine = 1.0 - smoothstep(0.003, 0.012, reach);
     uv = frac(uv);
 
-    AshBlock b = AshBlocks(uv);
+    AshBlock b = AshBlocks(uv, reach);
     float wide = b.edge + 0.0014 * (0.4 - DtFastNoise(uv, AshCells(0.05), 42u));
     float crack = b.inside * b.beyond * (1.0 - smoothstep(0.0004, 0.0016 + reach, wide)) * (1.0 - smoothstep(0.002, 0.01, reach));
     float top = b.inside * lerp(smoothstep(0.0, 0.0035 + reach, b.edge), 1.0, b.beyond);

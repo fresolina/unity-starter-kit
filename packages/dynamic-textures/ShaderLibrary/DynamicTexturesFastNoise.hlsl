@@ -1,5 +1,5 @@
-// Noise for the per pixel shaders, cheaper than the baked textures' (DynamicTexturesNoise.hlsl): a hash of one integer
-// multiplication round a word, which is a quarter of the work of DtPcg, and a wrap by compare instead of by division. It
+// Noise for the per pixel shaders, cheaper than the baked textures' (DynamicTexturesNoise.hlsl): a hash on floats,
+// which a GPU runs at full rate, and a wrap by compare instead of by division. It
 // is computed, so it has no table, texture or repeat to show, and the same on every GPU. Lattice noise is
 // still smooth between its cells: a shader that wants a sharp grain puts several octaves of it, or a threshold, on top.
 #ifndef DYNAMIC_TEXTURES_FAST_NOISE_INCLUDED
@@ -10,38 +10,39 @@ int2 DtWrapOnce(int2 cell, int2 count) {
     return cell + count * ((int2)(cell < 0) - (int2)(cell >= count));
 }
 
-uint DtFastHash(int2 cell, uint salt) {
-    uint h = (uint)(cell.x + 0x1000) * 0x9E3779B1u ^ (uint)(cell.y + 0x1000) * 0x85EBCA77u
-        ^ (salt + (uint)_Seed * 7919u) * 0xC2B2AE3Du;
-    h ^= h >> 15;
-    h *= 0x2C1B3C6Du;
-    h ^= h >> 12;
-    h *= 0x297A2D39u;
-    h ^= h >> 15;
-    return h;
+// A hash on floats (after Dave Hoskins' hash without sine), which a GPU runs at full rate: its 32 bit integer multiplies run
+// at a quarter of it. A cell and a salt give a point on the plane that is far from the next salt's.
+float2 DtFastPoint(int2 cell, uint salt) {
+    return float2(cell) + float2(salt * 17.0 + (uint)_Seed * 53.0, salt * 31.0 + (uint)_Seed * 29.0);
 }
 
 // One value 0 to 1 for a lattice cell and a salt. The cell is taken as it is: wrap it first.
 float DtFast1(int2 cell, uint salt) {
-    return (DtFastHash(cell, salt) >> 8) * (1.0 / 16777216.0);
+    float3 p3 = frac(DtFastPoint(cell, salt).xyx * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return frac((p3.x + p3.y) * p3.z);
 }
 
-// Three values 0 to 1 (ten bits each).
+// Three values 0 to 1.
 float3 DtFast3(int2 cell, uint salt) {
-    uint h = DtFastHash(cell, salt);
-    return float3(h & 1023u, (h >> 10) & 1023u, h >> 20) * (1.0 / 1023.0);
+    float3 p3 = frac(DtFastPoint(cell, salt).xyx * float3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yxz + 33.33);
+    return frac((p3.xxy + p3.yzz) * p3.zyx);
 }
 
 // Value noise, -1 to 1, repeating over the tile with count cells. uv within one tile of 0 to 1, or a little outside.
 float DtFastNoise(float2 uv, int2 count, uint salt) {
     float2 x = uv * count;
-    int2 i = (int2)floor(x);
-    float2 f = x - i;
+    float2 fl = floor(x);
+    float2 f = x - fl;
     f = f * f * (3.0 - 2.0 * f);
-    float a = DtFast1(DtWrapOnce(i, count), salt);
-    float b = DtFast1(DtWrapOnce(i + int2(1, 0), count), salt);
-    float c = DtFast1(DtWrapOnce(i + int2(0, 1), count), salt);
-    float d = DtFast1(DtWrapOnce(i + int2(1, 1), count), salt);
+    // The cell and the next one, each wrapped once.
+    int2 i0 = DtWrapOnce((int2)fl, count);
+    int2 i1 = i0 + 1 - count * (int2)(i0 + 1 >= count);
+    float a = DtFast1(i0, salt);
+    float b = DtFast1(int2(i1.x, i0.y), salt);
+    float c = DtFast1(int2(i0.x, i1.y), salt);
+    float d = DtFast1(i1, salt);
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y) * 2.0 - 1.0;
 }
 
