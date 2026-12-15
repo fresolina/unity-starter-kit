@@ -120,6 +120,15 @@ public static class TextureCost {
             }
             Wait(Texture2D.blackTexture);
 
+            // A cost "a screen" is that only if one layer covers the whole view: the farthest layer of each case is checked.
+            foreach (string name in names) {
+                double covered = Covered(camera, target, piles[name][0]);
+                if (covered < 100.0) {
+                    throw new InvalidOperationException($"{name}: a layer covers {covered:F3} % of the view, not all of it");
+                }
+                report.AppendLine(Line("covered", name, covered));
+            }
+
             var perScreen = names.ToDictionary(name => name, name => new List<double>());
             var random = new System.Random(1);
             for (int round = -1; round < rounds; round++) {
@@ -193,6 +202,31 @@ public static class TextureCost {
         Graphics.Blit(texture, one);
         AsyncGPUReadback.Request(one, 0, 0, 1, 0, 1, 0, 1).WaitForCompletion();
         RenderTexture.ReleaseTemporary(one);
+    }
+
+    // The share of the target that a quad covers, %: it is drawn over a magenta clear and the target's pixels that are not
+    // magenta are counted.
+    static double Covered(Camera camera, RenderTexture target, GameObject quad) {
+        Color background = camera.backgroundColor;
+        camera.backgroundColor = Color.magenta;
+        quad.SetActive(true);
+        camera.Render();
+        quad.SetActive(false);
+        camera.backgroundColor = background;
+        RenderTexture previous = RenderTexture.active;
+        RenderTexture.active = target;
+        var image = new Texture2D(target.width, target.height, TextureFormat.RGBA32, false);
+        image.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+        RenderTexture.active = previous;
+        Color32[] pixels = image.GetPixels32();
+        UnityEngine.Object.DestroyImmediate(image);
+        int clear = 0;
+        foreach (Color32 pixel in pixels) {
+            if (pixel.r > 250 && pixel.g < 5 && pixel.b > 250) {
+                clear++;
+            }
+        }
+        return 100.0 * (pixels.Length - clear) / pixels.Length;
     }
 
     // The median of three renders of the first quads of a pile, ms.
