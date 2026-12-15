@@ -259,7 +259,9 @@ public static class TextureCost {
         for (int i = 0; i < 4; i++) {
             var watch = Stopwatch.StartNew();
             camera.Render();
-            AsyncGPUReadback.Request(target, 0, 0, 1, 0, 1, 0, 1).WaitForCompletion();
+            // Through a one pixel target: a readback of the 1080p target itself holds a buffer of its whole size (8 MB) until
+            // this script returns, so that 15 cases of 16 rounds fill the GPU's memory (16 GB) and the Editor dies.
+            Wait(target);
             watch.Stop();
             if (i > 0) {
                 times.Add(watch.Elapsed.TotalMilliseconds);
