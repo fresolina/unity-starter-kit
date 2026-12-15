@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Text;
+using Acurati.DynamicTextures;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+// What Dynamic Textures costs on this GPU, for Docs/dynamic-textures/performance.md. Run in the open Editor, in an empty
+// scene, with the "Desktop" quality level (it switches to it and back):
+//   unity command "script run" --file C:/path/to/scripts/TextureCost.cs --entry TextureCost.Generation --args '[["Red Brick","Moss"], 9]'
+//   unity command "script run" --file C:/path/to/scripts/TextureCost.cs --entry TextureCost.Frame --args '[["URP Lit","Red Brick","Red Brick baked"], 15]'
+// Generation: a type's baked textures, all at once, then a one pixel readback to wait for the GPU: ms, best and median of
+// the rounds, the types in random order each round after one round to warm up.
+// Frame: 4 and 24 wall-filling quads on top of each other (back to front, so that every one is shaded), each with the type's
+// material, drawn by a camera into a 1920 x 1080 target. The time of Camera.Render and a one pixel readback, the
+// difference divided by 20, so ms a screen: the median of the rounds, the cases in random order each round. A name is a
+// surface type's (per pixel if it is, else baked), with " baked" after it its baked textures, or "URP Lit" for a material
+// without textures. Compare two versions only in one session: the GPU's clock drifts up to twice over a session.
+public static class TextureCost {
+    const string Folder = "Packages/com.acurati.dynamic-textures/Runtime/Types/";
+    const int Few = 4;
+    const int Many = 24;
+
+    public static string Generation(string[] names, int rounds) {
+        var report = new StringBuilder(Setup()).AppendLine();
+        int texels = DynamicTextureCache.TexelsPerFrame;
+        DynamicTextureCache.TexelsPerFrame = 0;
+        try {
+            var times = names.ToDictionary(name => name, name => new List<double>());
+            var random = new System.Random(1);
+            for (int round = 0; round <= rounds; round++) {
+                foreach (string name in names.OrderBy(_ => random.Next())) {
+                    DynamicTextureCache.Clear();
+                    SurfaceType type = Load(name);
+                    var watch = Stopwatch.StartNew();
+                    Material material = Bake(type);
+                    Wait(material);
+                    watch.Stop();
+                    if (round > 0) {
+                        times[name].Add(watch.Elapsed.TotalMilliseconds);
+                    }
+                }
+            }
+            foreach (string name in names) {
+                report.AppendLine($"{name}: best {times[name].Min():F1} ms, median {Median(times[name]):F1} ms");
+            }
+        } finally {
+            DynamicTextureCache.TexelsPerFrame = texels;
+            DynamicTextureCache.Clear();
+        }
+        return report.ToString();
+    }
+
+    public static string Frame(string[] names, int rounds) {
+        int quality = QualitySettings.GetQualityLevel();
+        int desktop = Array.IndexOf(QualitySettings.names, "Desktop");
+        if (desktop >= 0) {
+            QualitySettings.SetQualityLevel(desktop, true);
+        }
+        var report = new StringBuilder(Setup()).AppendLine();
+        int texels = DynamicTextureCache.TexelsPerFrame;
+        DynamicTextureCache.TexelsPerFrame = 0;
+        var made = new List<UnityEngine.Object>();
+        var target = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32);
+        made.Add(target);
+        try {
+            var host = new GameObject("Texture Cost") { hideFlags = HideFlags.HideAndDontSave };
+            made.Add(host);
+            var camera = new GameObject("Camera", typeof(Camera)).GetComponent<Camera>();
+            camera.transform.SetParent(host.transform);
+            camera.targetTexture = target;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.black;
+            camera.fieldOfView = 60;
+            var sun = new GameObject("Sun", typeof(Light)).GetComponent<Light>();
+            sun.transform.SetParent(host.transform);
+            sun.type = LightType.Directional;
+            sun.shadows = LightShadows.None;
+            sun.transform.rotation = Quaternion.Euler(30, 200, 0);
+
+            // A pile of quads for each case; only the case measured is active, and only some of its quads.
+            var piles = new Dictionary<string, GameObject[]>();
+            foreach (string name in names) {
+                Material material = name == "URP Lit" ? new Material(Shader.Find("Universal Render Pipeline/Lit")) : Bake(name);
+                var pile = new GameObject[Many];
+                for (int i = 0; i < Many; i++) {
+                    GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                    quad.transform.SetParent(host.transform);
+                    quad.transform.localPosition = new Vector3(0, 0, 5 - 0.02f * i);
+                    quad.transform.localScale = new Vector3(11.5f, 6.5f, 1);
+                    UnityEngine.Object.DestroyImmediate(quad.GetComponent<Collider>());
+                    // Each with a queue of its own, later for the nearer, so that the layers are drawn back to front.
+                    var layer = new Material(material) { renderQueue = 2000 + i };
+                    made.Add(layer);
+                    quad.GetComponent<Renderer>().sharedMaterial = layer;
+                    quad.SetActive(false);
+                    pile[i] = quad;
+                }
+                piles[name] = pile;
+            }
+            Wait(Texture2D.blackTexture);
+
+            var perScreen = names.ToDictionary(name => name, name => new List<double>());
+            var random = new System.Random(1);
+            for (int round = -1; round < rounds; round++) {
+                foreach (string name in names.OrderBy(_ => random.Next())) {
+                    double few = Render(camera, target, piles[name], Few);
+                    double many = Render(camera, target, piles[name], Many);
+                    if (round >= 0) {
+                        perScreen[name].Add((many - few) / (Many - Few));
+                    }
+                }
+            }
+            foreach (string name in names) {
+                List<double> times = perScreen[name];
+                report.AppendLine($"{name}: median {Median(times):F3} ms a screen (lowest {times.Min():F3}, highest {times.Max():F3})");
+            }
+        } finally {
+            foreach (UnityEngine.Object thing in made) {
+                UnityEngine.Object.DestroyImmediate(thing);
+            }
+            DynamicTextureCache.TexelsPerFrame = texels;
+            DynamicTextureCache.Clear();
+            QualitySettings.SetQualityLevel(quality, true);
+        }
+        return report.ToString();
+    }
+
+    static string Setup() =>
+        $"{SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsDeviceType}, build target {EditorUserBuildSettings.activeBuildTarget}, " +
+        $"quality level {QualitySettings.names[QualitySettings.GetQualityLevel()]}, Quality {DynamicTextureCache.Quality}";
+
+    static SurfaceType Load(string name) =>
+        AssetDatabase.LoadAssetAtPath<SurfaceType>(Folder + name.Replace(" baked", "") + ".asset");
+
+    // Baked textures for any type: a per pixel type with the package's plain template, which also bakes its own.
+    static Material Bake(SurfaceType type) => type.Generator.PixelShaderResource == null
+        ? DynamicTextureCache.Acquire(type)
+        : DynamicTextureCache.Acquire(type, Resources.Load<Material>("DynamicTextures/Surface Template"));
+
+    static Material Bake(string name) {
+        SurfaceType type = Load(name);
+        return name.EndsWith(" baked") ? Bake(type) : DynamicTextureCache.Acquire(type);
+    }
+
+    // Draws the texture into one pixel and reads it back, which waits for all the GPU work before it.
+    static void Wait(Material material) => Wait(material.GetTexture("_BaseMap"));
+
+    static void Wait(Texture texture) {
+        RenderTexture one = RenderTexture.GetTemporary(1, 1, 0, RenderTextureFormat.ARGB32);
+        Graphics.Blit(texture, one);
+        AsyncGPUReadback.Request(one, 0, 0, 1, 0, 1, 0, 1).WaitForCompletion();
+        RenderTexture.ReleaseTemporary(one);
+    }
+
+    // The median of three renders of the first quads of a pile, ms.
+    static double Render(Camera camera, RenderTexture target, GameObject[] pile, int count) {
+        for (int i = 0; i < pile.Length; i++) {
+            pile[i].SetActive(i < count);
+        }
+        var times = new List<double>();
+        for (int i = 0; i < 4; i++) {
+            var watch = Stopwatch.StartNew();
+            camera.Render();
+            AsyncGPUReadback.Request(target, 0, 0, 1, 0, 1, 0, 1).WaitForCompletion();
+            watch.Stop();
+            if (i > 0) {
+                times.Add(watch.Elapsed.TotalMilliseconds);
+            }
+        }
+        foreach (GameObject quad in pile) {
+            quad.SetActive(false);
+        }
+        return Median(times);
+    }
+
+    static double Median(List<double> values) {
+        List<double> sorted = values.OrderBy(v => v).ToList();
+        int n = sorted.Count;
+        return n % 2 == 1 ? sorted[n / 2] : 0.5 * (sorted[n / 2 - 1] + sorted[n / 2]);
+    }
+}
