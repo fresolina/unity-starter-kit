@@ -67,22 +67,28 @@ namespace Acurati.DynamicTextures.Tests {
                 Assert.Ignore("This device cannot compress.");
             }
             DynamicTextureCache.Compression = true;
-            string[] maps = { "_BaseMap", "_BumpMap" };
-            Material copied = DynamicTextureCache.Acquire(_bricks);
-            var expected = maps.Select(map => (copied.GetTexture(map).graphicsFormat,
-                Sampled(copied.GetTexture(map), 0), Sampled(copied.GetTexture(map), 2))).ToArray();
-            DynamicTextureCache.Clear();
+            // With a metal map, so that there are three maps to bring back.
+            SurfaceType iron = Make(new IronGenerator { Seed = 5 });
+            try {
+                string[] maps = Maps(iron);
+                Material copied = DynamicTextureCache.Acquire(iron);
+                var expected = maps.Select(map => (copied.GetTexture(map).graphicsFormat,
+                    Sampled(copied.GetTexture(map), 0), Sampled(copied.GetTexture(map), 2))).ToArray();
+                DynamicTextureCache.Clear();
 
-            TextureCompressor.ForceThroughCpu = true;
-            Material read = DynamicTextureCache.Acquire(_bricks);
-            Assert.IsFalse(UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsCompressedFormat(
-                read.mainTexture.graphicsFormat), "shown uncompressed until the blocks are back");
-            yield return Compressed();
-            for (int i = 0; i < maps.Length; i++) {
-                Texture texture = read.GetTexture(maps[i]);
-                Assert.AreEqual(expected[i].graphicsFormat, texture.graphicsFormat, maps[i]);
-                CollectionAssert.AreEqual(expected[i].Item2, Sampled(texture, 0), maps[i]);
-                CollectionAssert.AreEqual(expected[i].Item3, Sampled(texture, 2), maps[i]);
+                TextureCompressor.ForceThroughCpu = true;
+                Material read = DynamicTextureCache.Acquire(iron);
+                Assert.IsFalse(UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsCompressedFormat(
+                    read.mainTexture.graphicsFormat), "shown uncompressed until the blocks are back");
+                yield return Compressed();
+                for (int i = 0; i < maps.Length; i++) {
+                    Texture texture = read.GetTexture(maps[i]);
+                    Assert.AreEqual(expected[i].graphicsFormat, texture.graphicsFormat, maps[i]);
+                    CollectionAssert.AreEqual(expected[i].Item2, Sampled(texture, 0), maps[i]);
+                    CollectionAssert.AreEqual(expected[i].Item3, Sampled(texture, 2), maps[i]);
+                }
+            } finally {
+                Object.DestroyImmediate(iron);
             }
         }
 
@@ -127,28 +133,54 @@ namespace Acurati.DynamicTextures.Tests {
 
         static int Difference(Color32 a, Color32 b) => Math.Abs(a.r - b.r) + Math.Abs(a.g - b.g) + Math.Abs(a.b - b.b);
 
+        // The maps a type's materials show, the one of SurfaceGenerator.ExtraMap last.
+        static string[] Maps(SurfaceType type) => type.Generator.ExtraMap switch {
+            ExtraMap.Metallic => new[] { "_BaseMap", "_BumpMap", "_MetallicGlossMap" },
+            ExtraMap.Emission => new[] { "_BaseMap", "_BumpMap", "_EmissionMap" },
+            _ => new[] { "_BaseMap", "_BumpMap" },
+        };
+
+        static Type[] GeneratorsWithAnExtraMap() => Generators()
+            .Where(t => ((SurfaceGenerator)Activator.CreateInstance(t)).ExtraMap != ExtraMap.None).ToArray();
+
+        static void AssertAPictureWithoutSeams(Texture texture) {
+            Color32[] pixels = Pixels(texture);
+            int width = texture.width, height = texture.height;
+            Assert.Greater(pixels.Select(p => p.r + p.g * 256).Distinct().Count(), 16, "a picture");
+            // Opposite edges are neighbours: they differ no more than the most different neighbouring columns or
+            // rows inside. Not than the average ones: a gap between boards lies on the edge, as others lie inside.
+            var columns = new double[width];
+            var rows = new double[height];
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    // The last column and row are compared with the first.
+                    columns[x] += Difference(pixels[y * width + x], pixels[y * width + (x + 1) % width]);
+                    rows[y] += Difference(pixels[y * width + x], pixels[(y + 1) % height * width + x]);
+                }
+            }
+            Assert.LessOrEqual(columns[width - 1], columns.Take(width - 1).Max() * 1.2 + height, "left and right");
+            Assert.LessOrEqual(rows[height - 1], rows.Take(height - 1).Max() * 1.2 + width, "top and bottom");
+        }
+
         [Test]
         public void EveryGeneratorDrawsATextureWithoutSeams([ValueSource(nameof(Generators))] Type generator,
             [Values("_BaseMap", "_BumpMap")] string map) {
             SurfaceType type = Make((SurfaceGenerator)Activator.CreateInstance(generator));
             try {
-                Texture texture = DynamicTextureCache.Acquire(type).GetTexture(map);
-                Color32[] pixels = Pixels(texture);
-                int width = texture.width, height = texture.height;
-                Assert.Greater(pixels.Select(p => p.r + p.g * 256).Distinct().Count(), 16, "a picture");
-                // Opposite edges are neighbours: they differ no more than the most different neighbouring columns or
-                // rows inside. Not than the average ones: a gap between boards lies on the edge, as others lie inside.
-                var columns = new double[width];
-                var rows = new double[height];
-                for (int y = 0; y < height; y++) {
-                    for (int x = 0; x < width; x++) {
-                        // The last column and row are compared with the first.
-                        columns[x] += Difference(pixels[y * width + x], pixels[y * width + (x + 1) % width]);
-                        rows[y] += Difference(pixels[y * width + x], pixels[(y + 1) % height * width + x]);
-                    }
-                }
-                Assert.LessOrEqual(columns[width - 1], columns.Take(width - 1).Max() * 1.2 + height, "left and right");
-                Assert.LessOrEqual(rows[height - 1], rows.Take(height - 1).Max() * 1.2 + width, "top and bottom");
+                AssertAPictureWithoutSeams(DynamicTextureCache.Acquire(type).GetTexture(map));
+            } finally {
+                Object.DestroyImmediate(type);
+            }
+        }
+
+        [Test]
+        public void AnExtraMapIsShownWithoutSeams([ValueSource(nameof(GeneratorsWithAnExtraMap))] Type generator) {
+            SurfaceType type = Make((SurfaceGenerator)Activator.CreateInstance(generator));
+            try {
+                Material material = DynamicTextureCache.Acquire(type);
+                Assert.IsTrue(material.IsKeywordEnabled(type.Generator.ExtraMap == ExtraMap.Metallic
+                    ? "_METALLICSPECGLOSSMAP" : "_EMISSION"));
+                AssertAPictureWithoutSeams(material.GetTexture(Maps(type)[2]));
             } finally {
                 Object.DestroyImmediate(type);
             }
@@ -398,12 +430,14 @@ namespace Acurati.DynamicTextures.Tests {
                 Assert.AreNotSame(plain, packed);
                 var report = new System.Text.StringBuilder();
                 double worstColour = 99, worstNormal = 99;
-                foreach (string map in new[] { "_BaseMap", "_BumpMap" }) {
+                foreach (string map in Maps(type)) {
                     Texture a = plain.GetTexture(map), b = packed.GetTexture(map);
                     bool normal = map == "_BumpMap";
                     // BC5 only where the build target's shaders read a normal there, such as not on Android.
                     bool bc5 = TextureCompressor.NormalFitsTwoChannels();
-                    Assert.AreEqual(normal ? bc5 ? "RG_BC5_UNorm" : "RGBA_BC7_UNorm" : "RGBA_BC7_SRGB", b.graphicsFormat.ToString());
+                    // Metal is a number, and stays one.
+                    string colourFormat = map == "_MetallicGlossMap" ? "RGBA_BC7_UNorm" : "RGBA_BC7_SRGB";
+                    Assert.AreEqual(normal ? bc5 ? "RG_BC5_UNorm" : "RGBA_BC7_UNorm" : colourFormat, b.graphicsFormat.ToString());
                     for (int mip = 0; Math.Min(a.width, a.height) >> mip >= 16; mip++) {
                         double psnr = Psnr(Sampled(a, mip), Sampled(b, mip), normal ? 2 : 4);
                         report.Append($"{map} mip {mip}: {psnr:F1} dB; ");
@@ -504,10 +538,13 @@ namespace Acurati.DynamicTextures.Tests {
 
                 var report = new System.Text.StringBuilder();
                 double worstColour = 99;
-                for (int mip = 0; Math.Min(colour.width, colour.height) >> mip >= 16; mip++) {
-                    double psnr = Psnr(Sampled(colour, mip), ThroughAstc(colour, mip, TextureCompressor.AstcColourPass), 4);
-                    report.Append($"colour mip {mip}: {psnr:F1} dB; ");
-                    worstColour = Math.Min(worstColour, psnr);
+                foreach (string map in Maps(type).Where(m => m != "_BumpMap")) {
+                    Texture picture = plain.GetTexture(map);
+                    for (int mip = 0; Math.Min(picture.width, picture.height) >> mip >= 16; mip++) {
+                        double psnr = Psnr(Sampled(picture, mip), ThroughAstc(picture, mip, TextureCompressor.AstcColourPass), 4);
+                        report.Append($"{map} mip {mip}: {psnr:F1} dB; ");
+                        worstColour = Math.Min(worstColour, psnr);
+                    }
                 }
                 Color32[] wanted = Sampled(two, 0), got = ThroughAstc(two, 0, TextureCompressor.AstcTwoPass);
                 // Green and alpha only.
