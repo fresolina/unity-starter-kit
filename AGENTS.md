@@ -166,6 +166,22 @@ Simple Auto Exposure: add the feature to `Desktop_Renderer` for the render if th
 After every new feature or large change to a package's runtime, measure its per-stage GPU cost against the commit before it. Record the results in the package's own `Docs/<package>/performance.md` file. Keep performance logs out of the implementation plan, sub-plans, and design documents. Order entries by measurement date and time, oldest first. Record the time when known and keep related before/after measurements together. If no time was recorded, preserve the known run order. GPU timings on the dev laptop
 drift up to 2x within a session: compare versions interleaved in one session (stash the change, measure, restore).
 
+**Format of a performance log entry** (so that it can be compared later, not just read):
+
+- **Heading:** `## <date> <time>: <what changed>`.
+- **Setup line:** machine and GPU, Editor or player, graphics API, quality level, resolution, and the commits compared
+  (short hashes).
+- **Method in one or two sentences, and the script that ran it**, which must be in `scripts/` and work on both commits.
+  A measurement that cannot be repeated is not logged.
+- **One table per measurement**, a row per case and a column per commit or run, in the order run: after, before, after
+  again. Say the unit in the header (ms a screen, ms to generate, MB) and the statistic (median or best of N rounds).
+- **Always include a reference row** that the change does not touch (plain URP Lit, a long-standing type), and judge by
+  ratios to it, never by absolute milliseconds across sessions.
+- **A verdict sentence:** regression, none, or the cost of the new thing, with the noise it is judged against.
+- **Say what was not measured** (Quest, web, per pixel).
+- Do not log a single-session number with no comparison. When entries become obsolete, replace them with a short summary
+  of their ratios instead of keeping raw numbers that cannot be compared.
+
 ### Shadow leak sweep
 
 `scripts/LeakSweep.cs` uses camera poses calibrated for the former Rooms Sky scene. To reproduce the measurements,
