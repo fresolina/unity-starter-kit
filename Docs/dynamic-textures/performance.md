@@ -133,3 +133,18 @@ Generating, ms (best / median): Red Brick 77 / 81, 77 / 81, 78 / 85; Moss 33 / 4
 Drift from URP Lit: +0 %. No regression for the existing types. Per pixel Hearth Ash is 5.5 ms a screen, a third more
 than with the field texture (4.0 ms) and seven times its baked textures, three and a half times Cellar Stone per pixel.
 It makes no texture of its own, and the shared detail texture is not made for it either. Not profiled by stage.
+
+## 2026-12-15 14:00: Hearth Ash per pixel, computed hash, grain down to a pixel
+
+Same setup and method as above, commits after `3c6d4e1`, before `512085c` (Hearth Ash baked only), in the order after,
+before, after again. The 13:26 shader's lookup table is gone (its slants showed), the noise is a computed hash, the grain
+is round specks, and the ash and charcoal get octaves of noise down to the size of a pixel, so that nothing looks
+enlarged close up.
+
+Frame, ms a screen: URP Lit 0.49, 0.49, 0.49; Red Brick 1.30, 1.33, 1.31; Red Brick baked 0.77, 0.85, 0.81; Cellar Stone
+1.58, 1.58, 1.59; Moss 0.69, 0.69, 0.70; Hearth Ash 9.74, 0.83 (baked), 10.04; Hearth Ash baked 0.71, 0.81, 0.70.
+
+No drift, no regression for the existing types. Per pixel Hearth Ash is about 10 ms a screen, twelve times its baked
+textures. The screen in the test is far enough for the finest octaves to be left out, so close up costs more. On the way:
+a first version with the specks and four octaves of lumps took 10.4 ms; two octaves of lumps with each block's own random
+value brought it to 9 ms, and the octaves for the finest grain took that back up. Not profiled by stage.
