@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 79b5d32a7847c0b4987440d03e59de60, type: 3}
+  m_Name: Cave Rock
+  m_EditorClassIdentifier: Acurati.DynamicTextures::Acurati.DynamicTextures.SurfaceType
+  _generator:
+    rid: 1903640885954347645
+  _perPixel: 0
+  _resolution: 0
+  _heightMap: 0
+  _heightScale: 1
+  references:
+    version: 2
+    RefIds:
+    - rid: 1903640885954347645
+      type: {class: RockGenerator, ns: Acurati.DynamicTextures, asm: Acurati.DynamicTextures}
+      data:
+        Seed: 4
+        Covered: 2
+        Colour: {r: 0.34, g: 0.3, b: 0.26, a: 1}
+        Second: {r: 0.44, g: 0.34, b: 0.25, a: 1}
+        Lichen: {r: 0.62, g: 0.65, b: 0.5, a: 1}
+        Relief: 0.85
+        Cracks: 0.5
+        Speckle: 0.04
+        Strata: 0.75
+        Lichens: 0
+        Damp: 0.55
+        OwnUvs: 0
