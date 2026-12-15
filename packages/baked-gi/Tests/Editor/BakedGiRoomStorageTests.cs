@@ -48,6 +48,214 @@ namespace Acurati.BakedGi.Tests.Editor {
             _switchedOff.Clear();
         }
 
+        BakedGiRoom ExplicitRoom(float x) {
+            var go = new GameObject("Duplicate name");
+            _created.Add(go);
+            go.transform.position = new Vector3(x, 0, 0);
+            var room = go.AddComponent<BakedGiRoom>();
+            room.SetBox(Vector3.up * (Height * 0.5f), new Vector3(Room, Height, Room));
+            return room;
+        }
+
+        static void SetLayout(BakedGiVolume volume, BakedGiRoom[] rooms, params BakedGiVolume.Portal[] portals) {
+            var serialized = new SerializedObject(volume);
+            var list = serialized.FindProperty("_explicitRooms");
+            list.arraySize = rooms.Length;
+            for (int i = 0; i < rooms.Length; i++) list.GetArrayElementAtIndex(i).objectReferenceValue = rooms[i];
+            serialized.FindProperty("_portals").arraySize = portals.Length;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            portals.CopyTo(volume.Portals, 0);
+        }
+
+        [Test]
+        public void CutWarningCountsOnlyAffectedReceivers() {
+            var data = new BakedGiData { ReceiverUv = new[] { new Vector2[100], new Vector2[12] } };
+            Assert.IsNull(BakedGiBuilder.CutWarning(data));
+            data.RenderMeshes = new[] { new BakedGiRenderMesh { Receiver = 1, SourceCount = 4 } };
+            var warning = BakedGiBuilder.CutWarning(data);
+            StringAssert.Contains("1 of 2 receivers", warning);
+            StringAssert.Contains("4 source vertices and 12 generated vertices", warning);
+        }
+
+        [Test]
+        public void ExplicitRoomReferencesSurviveBuildBakeAndRename() {
+            var door = Corridor(2, 1)[0];
+            Lamp(0);
+            var volume = Volume(2, new BakedGiSwitch[0]);
+            var left = ExplicitRoom(0);
+            var right = ExplicitRoom(Pitch);
+            SetLayout(volume, new[] { right, left }, new BakedGiVolume.Portal { From = left, To = right, Door = door });
+            var built = BakedGiBuilder.Compute(volume);
+            var data = BakedGiData.FromBytes(built.Data.ToBytes());
+            Assert.AreEqual(2, data.CellNames.Length);
+            Assert.AreEqual(1, data.Doorways.Single().Cell);
+            Assert.AreEqual(0, data.Doorways.Single().OtherCell);
+            Assert.AreEqual(0, new BakedGiInspection(data).MixedPixels);
+            Assert.AreEqual(0, new BakedGiInspection(data).SharedCount);
+            CheckChartPadding(data);
+            Assert.AreEqual(0, new BakedGiInspection(data).UnresolvedCount);
+            var counts = new int[2];
+            for (int t = 0; t < data.TexelCount; t++) {
+                Vector3 p = data.SamplePositions[t * BakedGiData.MaxSamplePoints];
+                if (Mathf.Abs(p.y) > 0.001f || Mathf.Abs(p.z) > 0.9f || Mathf.Abs(p.x - Pitch / 2) < 0.2f) continue;
+                int slot = p.x < Pitch / 2 ? 1 : 0;
+                if (Mathf.Abs(p.x - (1 - slot) * Pitch) > 0.9f) continue;
+                Assert.AreEqual(slot + 1, data.RoomSurfaceIds[t]);
+                counts[slot]++;
+            }
+            Assert.That(counts, Is.All.GreaterThan(0));
+            var bake = BakedGiBake.FromBytes(BakedGiBaker.BakeNow(volume, data).ToBytes());
+            Assert.IsTrue(bake.HasSceneMeshes);
+            Assert.AreEqual(data.RenderMeshes.Length, bake.ReceiverUv.Count(uv => uv.Length == 0));
+            int floor = System.Array.FindIndex(built.Receivers, r => r.name == "Floor");
+            Assert.That(data.RenderMeshes.Any(m => m.Receiver == floor), Is.True);
+            var originals = built.Receivers.Select(r => r.GetComponent<MeshFilter>().sharedMesh).ToArray();
+            volume.SetBuilt(null, built.Receivers, built.OccluderRenderers);
+            BakedGiSceneMeshes.Install(volume, bake, data);
+            foreach (var cut in data.RenderMeshes) {
+                var mesh = built.Receivers[cut.Receiver].GetComponent<MeshFilter>().sharedMesh;
+                Assert.AreNotSame(originals[cut.Receiver], mesh);
+                _created.Add(mesh);
+                Assert.IsEmpty(bake.ReceiverUv[cut.Receiver]);
+                Assert.AreEqual(HideFlags.None, mesh.hideFlags);
+                Assert.AreEqual(data.ReceiverUv[cut.Receiver].Length, mesh.vertexCount);
+                Assert.AreEqual(mesh.vertexCount, mesh.normals.Length);
+                Assert.AreEqual(mesh.vertexCount, mesh.tangents.Length);
+                Assert.AreEqual(mesh.vertexCount, mesh.uv.Length);
+                Assert.AreEqual(data.ReceiverUv[cut.Receiver], mesh.uv2);
+                built.Receivers[cut.Receiver].GetComponent<MeshFilter>().sharedMesh = originals[cut.Receiver];
+                if (cut.Receiver == floor) CheckFloor(data, mesh, built.Receivers[floor]);
+            }
+            left.name = "Renamed";
+            Assert.IsEmpty(BakedGiBuilder.StaleReasons(data, BakedGiBuilder.Inputs(volume)));
+            Assert.AreEqual(1, bake.RoomAt(Vector3.up));
+            Assert.AreEqual(0, bake.RoomAt(Vector3.up + Vector3.right * Pitch));
+            Assert.AreEqual(2, bake.RoomAt(Vector3.left * 10));
+            Assert.AreEqual(1, bake.Layout.Portals[0].From);
+            Assert.AreEqual(0, bake.Layout.Portals[0].To);
+            Assert.That(bake.Parts.Any(p => p.Switches.Contains(0)), Is.True);
+            Assert.That(bake.MaskBlocks.Any(m => m.Switches.Contains(0)), Is.True);
+        }
+
+        // Check the actual triangles consumed by the renderer, independently of the stored texel IDs.
+        // The shared floor's original top is just two triangles, both crossing the wall and doorway.
+        static void CheckFloor(BakedGiData data, Mesh mesh, MeshRenderer renderer) {
+            Mesh source = renderer.GetComponent<MeshFilter>().sharedMesh;
+            Assert.Greater(mesh.vertexCount, source.vertexCount);
+            var points = mesh.vertices.Select(renderer.transform.TransformPoint).ToArray();
+            var uv = mesh.uv2;
+            var indices = mesh.triangles;
+            var rooms = new HashSet<int>();
+            float area = 0;
+            for (int i = 0; i < indices.Length; i += 3) {
+                int a = indices[i], b = indices[i + 1], c = indices[i + 2];
+                Vector3 centre = (points[a] + points[b] + points[c]) / 3;
+                if (Mathf.Abs(centre.y) > 0.0001f) continue;
+                int room = data.Layout.RoomAt(centre + Vector3.up * 0.001f);
+                rooms.Add(room);
+                area += Vector3.Cross(points[b] - points[a], points[c] - points[a]).y / 2;
+                int chart = ChartAt(uv[a]);
+                Assert.AreEqual(chart, ChartAt(uv[b]));
+                Assert.AreEqual(chart, ChartAt(uv[c]));
+                Assert.AreEqual(room, data.ChartRooms[chart]);
+                for (int k = 0; k < 3; k++) {
+                    Vector3 inside = Vector3.Lerp(points[indices[i + k]], centre, 0.01f);
+                    Assert.AreEqual(room, data.Layout.RoomAt(inside + Vector3.up * 0.001f));
+                }
+            }
+            CollectionAssert.AreEquivalent(new[] { 0, 1, data.Layout.Exterior }, rooms);
+            Assert.AreEqual((2 * Pitch + Wall) * (Pitch + Wall), area, 0.0001f);
+
+            int ChartAt(Vector2 p) {
+                float x = p.x * data.AtlasWidth, y = p.y * data.AtlasHeight;
+                return System.Array.FindIndex(data.Charts, chart =>
+                    x >= chart.AtlasX - 0.01f && x <= chart.AtlasX + chart.Width * chart.ScaleX + 0.01f &&
+                    y >= chart.AtlasY - 0.01f && y <= chart.AtlasY + chart.Height * chart.ScaleY + 0.01f);
+            }
+        }
+
+        static void CheckChartPadding(BakedGiData data) {
+            Assert.AreEqual(data.Charts.Length, data.ChartRooms.Length);
+            var owners = Enumerable.Repeat(-1, data.AtlasWidth * data.AtlasHeight).ToArray();
+            const int g = BakedGiData.Gutter;
+            for (int i = 0; i < data.Charts.Length; i++) {
+                var chart = data.Charts[i];
+                for (int y = -g; y < chart.Height * chart.ScaleY + g; y++) {
+                    for (int x = -g; x < chart.Width * chart.ScaleX + g; x++) {
+                        int at = (chart.AtlasY + y) * data.AtlasWidth + chart.AtlasX + x;
+                        if (owners[at] >= 0) Assert.Fail($"Overlapping chart gutters at {at}");
+                        owners[at] = data.ChartRooms[i];
+                    }
+                }
+            }
+            void Check(uint pixel, uint donor) {
+                int at = (int)(pixel >> 16) * data.AtlasWidth + (int)(pixel & 65535);
+                if (owners[at] != data.ChartRooms[data.RecordChart[donor]])
+                    Assert.Fail($"Pixel {at} samples another room through texel {donor}");
+            }
+            Assert.IsNotEmpty(data.Padding);
+            for (int i = 0; i < data.Padding.Length; i += 2) Check(data.Padding[i], data.Padding[i + 1]);
+            for (int i = 0; i < data.Refined.Length; i += BakedGiData.RefinedStride)
+                for (int k = 0; k < 4; k++)
+                    if (((data.Refined[i + 5] >> (8 * k)) & 255) != 0) Check(data.Refined[i], data.Refined[i + 1 + k]);
+        }
+
+        [Test]
+        public void ExplicitPassageIsBoundedAndAddsNoSwitch() {
+            var volume = Volume(2, new BakedGiSwitch[0]);
+            var left = ExplicitRoom(0);
+            var right = ExplicitRoom(Pitch);
+            var go = new GameObject("Passage");
+            _created.Add(go);
+            go.transform.position = Vector3.right * (Pitch / 2);
+            go.transform.forward = Vector3.right;
+            var link = new BakedGiVolume.Portal { From = left, To = right, Passage = go.transform,
+                PassageSize = new Vector2(0.8f, 2), PassageDepth = Wall };
+            SetLayout(volume, new[] { left, right }, link);
+            var layout = BakedGiAuthoring.Capture(volume);
+            Assert.IsEmpty(BakedGiBaker.SwitchesOf(volume));
+            Vector3 centre = go.transform.position + Vector3.up;
+            Assert.AreEqual(0, layout.RoomAt(centre - Vector3.right * 0.05f));
+            Assert.AreEqual(1, layout.RoomAt(centre + Vector3.right * 0.05f));
+            Assert.AreEqual(2, layout.RoomAt(centre + Vector3.forward * 0.8f));
+            link.To = null;
+            link.ToExterior = true;
+            SetLayout(volume, new[] { left }, link);
+            Assert.AreEqual(1, BakedGiAuthoring.Capture(volume).RoomAt(centre + Vector3.right * 0.05f));
+            go.transform.forward = Vector3.left;
+            Assert.Throws<System.InvalidOperationException>(() => BakedGiAuthoring.Capture(volume));
+        }
+
+        [Test]
+        public void ExplicitExtensionsFollowOneRoomThroughQuarterTurns() {
+            var volume = Volume(2, new BakedGiSwitch[0]);
+            var room = ExplicitRoom(0);
+            room.transform.rotation = Quaternion.Euler(0, 90, 0);
+            SetLayout(volume, new[] { room });
+            var serialized = new SerializedObject(room);
+            var pieces = serialized.FindProperty("_extensions");
+            pieces.arraySize = 1;
+            var box = pieces.GetArrayElementAtIndex(0);
+            box.boundsValue = new Bounds(new Vector3(0, 1, Room / 2 + 0.5f), Vector3.one);
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            var layout = BakedGiAuthoring.Capture(volume);
+            Assert.AreEqual(0, layout.RoomAt(new Vector3(Room / 2 + 0.5f, 1, 0)));
+            Assert.AreEqual(layout.Exterior, layout.RoomAt(new Vector3(Room / 2 + 0.5f, 1, 0.8f)));
+            box.boundsValue = new Bounds(new Vector3(0, 1, Room / 2 + 1), Vector3.one);
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            Assert.Throws<System.InvalidOperationException>(() => BakedGiAuthoring.Capture(volume));
+        }
+
+        [Test]
+        public void ExplicitLayoutRejectsOverlapsAndMissingOrRepeatedRooms() {
+            var volume = Volume(2, new BakedGiSwitch[0]);
+            var room = ExplicitRoom(0);
+            foreach (var other in new[] { ExplicitRoom(0.5f), room, null }) {
+                SetLayout(volume, new[] { room, other });
+                Assert.Throws<System.InvalidOperationException>(() => BakedGiAuthoring.Capture(volume));
+            }
+        }
+
         // A row of rooms, a doorway with a switch between each pair of the first six, and a lamp in each of the first ten.
         [Test]
         public void ComposedLightIsTheEnginesWithTheSameDoors() {

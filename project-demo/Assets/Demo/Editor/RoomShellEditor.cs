@@ -12,6 +12,7 @@ namespace Acurati.Demo.Editor {
     public sealed class RoomShellEditor : UnityEditor.Editor {
         const string ModelName = "Model", DoorPrefix = "Door ", LeafName = "Door", PortalName = "Occlusion Portal";
         const string BackName = "Far Face";
+        const string PassagePrefix = "Baked GI Passage ";
         const string DoorPrefab = "Assets/_Samples/starter-kit/Usage samples/Prefabs/Door.prefab";
         // The door model must take its light from the volume, as the walls do.
         const string DoorMaterial = "Assets/Playground2/Materials/Wood.mat";
@@ -22,6 +23,13 @@ namespace Acurati.Demo.Editor {
             if (GUILayout.Button(new GUIContent("Rebuild Rooms",
                     "Make every Room Shell's walls and doors again: an opening is cut through the neighbour's wall too."))) {
                 RebuildAll();
+            }
+            RoomShell shell = (RoomShell)target;
+            var volumes = Object.FindObjectsByType<BakedGiVolume>()
+                .Where(v => v.gameObject.scene == shell.gameObject.scene && v.Bounds.Contains(shell.transform.position)).ToArray();
+            if (volumes.Length == 1 && GUILayout.Button(new GUIContent("Rebuild Rooms and Set Up Baked GI",
+                    "Replace the volume's room and portal lists from its scene shells. Use Rebuild Rooms for manual layouts."))) {
+                RebuildLayout(volumes[0]);
             }
         }
 
@@ -35,7 +43,7 @@ namespace Acurati.Demo.Editor {
             shell.WallMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Playground2/Materials/Wall.mat");
             shell.CeilingMaterial = shell.WallMaterial;
             // Beside the rooms there are, a shared wall's two thicknesses apart.
-            RoomShell last = Object.FindObjectsByType<RoomShell>().Where(r => r != shell)
+            RoomShell last = Object.FindObjectsByType<RoomShell>().Where(r => r != shell && r.gameObject.scene == go.scene)
                 .OrderBy(r => r.transform.position.x + r.Size.x * 0.5f).LastOrDefault();
             if (last != null) {
                 go.transform.position = last.transform.position
@@ -51,23 +59,110 @@ namespace Acurati.Demo.Editor {
 
         /// <summary>Rebuilds every room in the open scenes.</summary>
         public static void RebuildAll() {
-            RoomShell[] rooms = Object.FindObjectsByType<RoomShell>();
+            foreach (var scene in Object.FindObjectsByType<RoomShell>().GroupBy(r => r.gameObject.scene))
+                RebuildShells(scene.ToArray());
+        }
+
+        static void RebuildShells(RoomShell[] rooms, Queue<Transform> anchors = null) {
+            Mesh quad = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Demo/Room Surface.asset");
+            if (quad == null) throw new System.InvalidOperationException("The shared Room Surface mesh is missing.");
+            // Validate every opening, including those received from neighbours, before replacing any model.
+            var walls = new Dictionary<(RoomShell, RoomShell.Side), List<Hole>>();
+            foreach (var room in rooms) {
+                foreach (RoomShell.Side side in System.Enum.GetValues(typeof(RoomShell.Side))) {
+                    var holes = Holes(room, side, rooms);
+                    float half = room.Extent(side).length / 2;
+                    float reached = -half;
+                    foreach (var hole in holes) {
+                        if (hole.From < reached || hole.To > half || hole.To <= hole.From || hole.Bottom < 0 ||
+                            hole.Top > room.Size.y || hole.Top <= hole.Bottom)
+                            throw new System.InvalidOperationException($"{room.name} has an overlapping or invalid opening on {side}.");
+                        reached = hole.To;
+                    }
+                    walls.Add((room, side), holes);
+                }
+            }
             foreach (RoomShell room in rooms) {
                 // Unity does not let a prefab instance's children be replaced: rebuild such a room in its prefab.
                 // It still counts as a neighbour, whose openings are cut through the other rooms.
                 if (PrefabUtility.IsPartOfPrefabInstance(room)) {
                     continue;
                 }
-                Rebuild(room, rooms);
+                Rebuild(room, quad, side => walls[(room, side)]);
+                Doors(room, rooms, anchors);
                 EditorSceneManager.MarkSceneDirty(room.gameObject.scene);
             }
         }
 
-        struct Hole {
-            public float From, To, Bottom, Top;
+        // Generate the explicit layout only on request. Ordinary rebuilds also serve prefab generation
+        // and scenes which mix hand-built geometry with shells.
+        public static void RebuildLayout(BakedGiVolume volume) {
+            var rooms = volume.gameObject.scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<RoomShell>())
+                .Where(r => volume.Bounds.Contains(r.transform.position)).ToArray();
+            if (rooms.Length == 0) throw new System.InvalidOperationException("The volume contains no Room Shells.");
+            if (rooms.Any(PrefabUtility.IsPartOfPrefabInstance))
+                throw new System.InvalidOperationException("Set up prefab rooms in the volume by hand.");
+            bool Generated(Transform t, string prefix) => t != null && t.name.StartsWith(prefix) &&
+                t.parent != null && rooms.Contains(t.parent.GetComponent<RoomShell>());
+            var serialized = new SerializedObject(volume);
+            var list = serialized.FindProperty("_explicitRooms");
+            var portals = serialized.FindProperty("_portals");
+            for (int i = 0; i < list.arraySize; i++) {
+                var room = list.GetArrayElementAtIndex(i).objectReferenceValue as BakedGiRoom;
+                if (room != null && !rooms.Contains(room.GetComponent<RoomShell>()))
+                    throw new System.InvalidOperationException("This volume already contains hand-authored rooms. Keep its explicit layout and use Rebuild Rooms.");
+            }
+            for (int i = 0; i < portals.arraySize; i++) {
+                var link = portals.GetArrayElementAtIndex(i);
+                var door = link.FindPropertyRelative("Door").objectReferenceValue as BakedGiSwitch;
+                var passage = link.FindPropertyRelative("Passage").objectReferenceValue as Transform;
+                if (!(door != null && Generated(door.transform, DoorPrefix) && passage == null ||
+                      door == null && Generated(passage, PassagePrefix)))
+                    throw new System.InvalidOperationException("This volume already contains hand-authored portals. Use Rebuild Rooms.");
+            }
+            foreach (var room in rooms) {
+                var corners = new Bounds(room.Size.y * 0.5f * Vector3.up, room.Size);
+                if (!volume.Bounds.Contains(room.transform.TransformPoint(corners.min)) ||
+                    !volume.Bounds.Contains(room.transform.TransformPoint(corners.max)))
+                    throw new System.InvalidOperationException($"Fit {room.name} inside the Baked GI volume.");
+            }
+            var anchors = new Queue<Transform>();
+            RebuildShells(rooms, anchors);
+            list.arraySize = rooms.Length;
+            portals.ClearArray();
+            for (int i = 0; i < rooms.Length; i++) {
+                var room = rooms[i];
+                var from = room.GetComponent<BakedGiRoom>();
+                list.GetArrayElementAtIndex(i).objectReferenceValue = from;
+                foreach (var o in room.Openings) {
+                    var anchor = anchors.Dequeue();
+                    var other = Neighbour(room, o, rooms);
+                    int index = portals.arraySize;
+                    portals.arraySize = index + 1;
+                    var link = portals.GetArrayElementAtIndex(index);
+                    link.FindPropertyRelative("Door").objectReferenceValue = null;
+                    link.FindPropertyRelative("Passage").objectReferenceValue = null;
+                    link.FindPropertyRelative("From").objectReferenceValue = from;
+                    link.FindPropertyRelative("To").objectReferenceValue = other == null ? null : other.GetComponent<BakedGiRoom>();
+                    link.FindPropertyRelative("ToExterior").boolValue = other == null;
+                    if (o.Door) {
+                        link.FindPropertyRelative("Door").objectReferenceValue = anchor.GetComponent<BakedGiSwitch>();
+                    } else {
+                        link.FindPropertyRelative("Passage").objectReferenceValue = anchor;
+                        link.FindPropertyRelative("PassageSize").vector2Value = new Vector2(o.Width, o.Height);
+                        link.FindPropertyRelative("PassageDepth").floatValue = Depth(room, other);
+                    }
+                }
+            }
+            serialized.ApplyModifiedProperties();
         }
 
-        static void Rebuild(RoomShell room, RoomShell[] rooms) {
+        struct Hole {
+            public float From, To, Bottom, Top, Depth;
+        }
+
+        static void Rebuild(RoomShell room, Mesh quad, System.Func<RoomShell.Side, List<Hole>> holes) {
             Transform root = room.transform;
             Transform old = root.Find(ModelName);
             if (old != null) {
@@ -79,10 +174,11 @@ namespace Acurati.Demo.Editor {
 
             Vector3 size = room.Size;
             float t = room.Wall;
-            Box(model.transform, "Floor", new Vector3(0f, -t * 0.5f, 0f), new Vector3(size.x, t, size.z), room.FloorMaterial);
-            Box(model.transform, "Ceiling", new Vector3(0f, size.y + t * 0.5f, 0f), new Vector3(size.x, t, size.z), room.CeilingMaterial);
+            var surfaces = new Surfaces(model.transform, quad);
+            surfaces.Slab("Floor", -t, t, size, room.FloorMaterial);
+            surfaces.Slab("Ceiling", size.y, t, size, room.CeilingMaterial);
             foreach (RoomShell.Side side in System.Enum.GetValues(typeof(RoomShell.Side))) {
-                Wall(model.transform, room, side, Holes(room, side, rooms));
+                Wall(surfaces, room, side, holes(side));
             }
 
             var stated = root.GetComponent<BakedGiRoom>();
@@ -91,14 +187,14 @@ namespace Acurati.Demo.Editor {
             }
             Undo.RecordObject(stated, "Rebuild Rooms");
             stated.SetBox(new Vector3(0f, size.y * 0.5f, 0f), size);
-            Doors(room);
         }
 
         // The holes of a wall: the room's own openings in it, and those a neighbour has facing it.
         static List<Hole> Holes(RoomShell room, RoomShell.Side side, RoomShell[] rooms) {
             (Vector3 outward, Vector3 along) = RoomShell.Axes(side);
             var holes = room.Openings.Where(o => o.Wall == side)
-                .Select(o => new Hole { From = o.Offset - o.Width * 0.5f, To = o.Offset + o.Width * 0.5f, Bottom = o.Sill, Top = o.Sill + o.Height })
+                .Select(o => new Hole { From = o.Offset - o.Width * 0.5f, To = o.Offset + o.Width * 0.5f, Bottom = o.Sill,
+                    Top = o.Sill + o.Height, Depth = Depth(room, Neighbour(room, o, rooms)) })
                 .ToList();
             foreach (RoomShell other in rooms) {
                 if (other == room) {
@@ -114,7 +210,8 @@ namespace Acurati.Demo.Editor {
                         continue;
                     }
                     float middle = Vector3.Dot(foot, along);
-                    holes.Add(new Hole { From = middle - o.Width * 0.5f, To = middle + o.Width * 0.5f, Bottom = foot.y, Top = foot.y + o.Height });
+                    holes.Add(new Hole { From = middle - o.Width * 0.5f, To = middle + o.Width * 0.5f, Bottom = foot.y,
+                        Top = foot.y + o.Height, Depth = Depth(room, other) });
                 }
             }
             return holes.OrderBy(h => h.From).ToList();
@@ -123,63 +220,123 @@ namespace Acurati.Demo.Editor {
         // The room on the far side of an opening, or null when it leads outdoors.
         static RoomShell Neighbour(RoomShell room, RoomShell.Opening opening, RoomShell[] rooms) {
             Vector3 outward = room.transform.TransformDirection(RoomShell.Axes(opening.Wall).outward);
-            Vector3 beyond = room.Foot(opening) + outward * (2f * room.Wall + 0.05f) + Vector3.up * (opening.Height * 0.5f);
-            return rooms.FirstOrDefault(r => r != room && r.Contains(beyond));
+            Vector3 foot = room.Foot(opening) + Vector3.up * (opening.Height * 0.5f);
+            return rooms.FirstOrDefault(r => r != room && r.Contains(foot + outward * (Depth(room, r) + 0.001f))
+                && !r.Contains(foot + outward * (Depth(room, r) - 0.001f)));
         }
 
-        // The wall in pieces around its holes. The north and south walls take the corners.
-        static void Wall(Transform model, RoomShell room, RoomShell.Side side, List<Hole> holes) {
+        static float Depth(RoomShell room, RoomShell other) => room.Wall + (other == null ? 0f : other.Wall);
+
+        // Keep the solid collision pieces. Emit only the exposed sides, with one chart per quad.
+        sealed class Surfaces {
+            readonly Transform _model;
+            readonly Mesh _quad;
+
+            public Surfaces(Transform model, Mesh quad) {
+                _model = model;
+                _quad = quad;
+            }
+
+            public void Solid(Vector3 centre, Vector3 size) {
+                var collider = _model.gameObject.AddComponent<BoxCollider>();
+                collider.center = centre;
+                collider.size = size;
+            }
+
+            public void Face(string name, Vector3 centre, Vector3 normal, Vector3 up, float width, float height, Material material) {
+                if (width < 0.001f || height < 0.001f) return;
+                var face = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+                face.transform.SetParent(_model, false);
+                face.transform.localPosition = centre;
+                face.transform.localRotation = Quaternion.LookRotation(-normal, up);
+                face.transform.localScale = new Vector3(width, height, 1f);
+                face.GetComponent<MeshFilter>().sharedMesh = _quad;
+                face.GetComponent<MeshRenderer>().sharedMaterial = material != null ? material : AssetDatabase.GetBuiltinExtraResource<Material>("Default-Material.mat");
+                GameObjectUtility.SetStaticEditorFlags(face, StaticEditorFlags.ContributeGI | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
+            }
+
+            public void Slab(string name, float bottom, float t, Vector3 size, Material material) {
+                Solid(Vector3.up * (bottom + t * 0.5f), new Vector3(size.x, t, size.z));
+                Face(name + " Top", Vector3.up * (bottom + t), Vector3.up, Vector3.forward, size.x, size.z, material);
+                Face(name + " Bottom", Vector3.up * bottom, Vector3.down, Vector3.forward, size.x, size.z, material);
+            }
+        }
+
+        static void Wall(Surfaces surfaces, RoomShell room, RoomShell.Side side, List<Hole> holes) {
             (Vector3 outward, Vector3 along) = RoomShell.Axes(side);
             (float distance, float length) = room.Extent(side);
             float t = room.Wall, height = room.Size.y;
-            float corner = side == RoomShell.Side.North || side == RoomShell.Side.South ? t : 0f;
-            Vector3 middle = outward * (distance + t * 0.5f);
+            float half = length * 0.5f;
+            float end = side == RoomShell.Side.North || side == RoomShell.Side.South ? half + t : half;
+            Vector3 Point(float x, float y, float z) => along * x + Vector3.up * y + outward * (distance + z);
             int piece = 0;
-            void Piece(float from, float to, float bottom, float top) {
-                if (to - from < 1e-3f || top - bottom < 1e-3f) {
-                    return;
-                }
-                Vector3 centre = middle + along * ((from + to) * 0.5f) + Vector3.up * ((bottom + top) * 0.5f);
-                var size = new Vector3(Mathf.Abs(along.x) * (to - from) + Mathf.Abs(outward.x) * t, top - bottom,
-                    Mathf.Abs(along.z) * (to - from) + Mathf.Abs(outward.z) * t);
-                Box(model, $"{side} {++piece}", centre, size, room.WallMaterial);
-            }
-            float reached = -length * 0.5f - corner;
-            foreach (Hole hole in holes) {
-                float from = Mathf.Max(hole.From, -length * 0.5f), to = Mathf.Min(hole.To, length * 0.5f);
-                if (from < reached || to <= from) {
-                    Debug.LogWarning($"{room.name}: an opening in the {side} wall overlaps another or lies outside it, and is left out.", room);
-                    continue;
-                }
-                Piece(reached, from, -t, height + t);
-                // Under a doorway this is the threshold: the floor stops at the walls.
-                Piece(from, to, -t, Mathf.Max(0f, hole.Bottom));
-                Piece(from, to, Mathf.Min(height, hole.Top), height + t);
-                reached = to;
-            }
-            Piece(reached, length * 0.5f + corner, -t, height + t);
-        }
+            void Face(Vector3 centre, Vector3 normal, Vector3 up, float width, float h) =>
+                surfaces.Face($"{side} {++piece}", centre, normal, up, width, h, room.WallMaterial);
 
-        static void Box(Transform parent, string name, Vector3 centre, Vector3 size, Material material) {
-            GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            box.name = name;
-            box.transform.SetParent(parent, false);
-            box.transform.localPosition = centre;
-            box.transform.localScale = size;
-            if (material != null) {
-                box.GetComponent<MeshRenderer>().sharedMaterial = material;
+            // The outside covers the edges of the floor and ceiling. The inside stops at the room box.
+            void Piece(float from, float to, float bottom, float top) {
+                if (to <= from || top <= bottom) return;
+                var size = along * (to - from) + Vector3.up * (top - bottom) + new Vector3(Mathf.Abs(outward.x), 0, Mathf.Abs(outward.z)) * t;
+                surfaces.Solid(Point((from + to) / 2, (bottom + top) / 2, t / 2), size);
+                Face(Point((from + to) / 2, (bottom + top) / 2, t), outward, Vector3.up, to - from, top - bottom);
+                from = Mathf.Max(from, -half);
+                to = Mathf.Min(to, half);
+                bottom = Mathf.Max(bottom, 0);
+                top = Mathf.Min(top, height);
+                Face(Point((from + to) / 2, (bottom + top) / 2, 0), -outward, Vector3.up, to - from, top - bottom);
             }
-            // Occluder and occludee, so that Unity's occlusion culling hides what lies behind a room's walls.
-            GameObjectUtility.SetStaticEditorFlags(box, StaticEditorFlags.ContributeGI | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
+
+            Face(Point(0, -t, t / 2), Vector3.down, outward, 2 * end, t);
+            Face(Point(0, height + t, t / 2), Vector3.up, outward, 2 * end, t);
+            if (end > half) {
+                Face(Point(-end, height / 2, t / 2), -along, Vector3.up, t, height + 2 * t);
+                Face(Point(end, height / 2, t / 2), along, Vector3.up, t, height + 2 * t);
+            }
+            float reached = -end;
+            foreach (Hole hole in holes) {
+                float from = hole.From, to = hole.To;
+                Piece(reached, from, -t, height + t);
+                Piece(from, to, -t, hole.Bottom);
+                Piece(from, to, hole.Top, height + t);
+                reached = to;
+
+                // Both rooms supply their own part of the jambs, sill and lintel. An exterior
+                // opening, or the thicker of two walls, also contains the far half of the portal.
+                void Reveal(float start, float stop) {
+                    float z = (start + stop) / 2, depth = stop - start;
+                    float middle = (hole.Bottom + hole.Top) / 2, h = hole.Top - hole.Bottom;
+                    Face(Point(from, middle, z), along, Vector3.up, depth, h);
+                    Face(Point(to, middle, z), -along, Vector3.up, depth, h);
+                    Face(Point((from + to) / 2, hole.Bottom, z), Vector3.up, outward, to - from, depth);
+                    Face(Point((from + to) / 2, hole.Top, z), Vector3.down, outward, to - from, depth);
+                }
+                float split = Mathf.Min(t, hole.Depth / 2);
+                Reveal(0, split);
+                if (split < t) Reveal(split, t);
+            }
+            Piece(reached, end, -t, height + t);
         }
 
         // A switch and a door per door opening, kept by name over rebuilds so that what refers to them still does.
-        static void Doors(RoomShell room) {
+        static void Doors(RoomShell room, RoomShell[] rooms, Queue<Transform> anchors) {
             Transform root = room.transform;
             var wanted = new HashSet<string>();
+            int passageIndex = 0;
             var count = new Dictionary<RoomShell.Side, int>();
             foreach (RoomShell.Opening opening in room.Openings) {
                 if (!opening.Door) {
+                    string key = PassagePrefix + ++passageIndex;
+                    wanted.Add(key);
+                    Transform passage = root.Find(key);
+                    if (passage == null) {
+                        passage = new GameObject(key).transform;
+                        Undo.RegisterCreatedObjectUndo(passage.gameObject, "Rebuild Rooms");
+                        passage.SetParent(root, false);
+                    }
+                    Undo.RecordObject(passage, "Rebuild Rooms");
+                    anchors?.Enqueue(passage);
+                    passage.forward = root.TransformDirection(RoomShell.Axes(opening.Wall).outward);
+                    passage.position = room.Foot(opening) + passage.forward * (Depth(room, Neighbour(room, opening, rooms)) / 2);
                     continue;
                 }
                 count[opening.Wall] = count.TryGetValue(opening.Wall, out int n) ? n + 1 : 1;
@@ -196,30 +353,34 @@ namespace Acurati.Demo.Editor {
                     added.ApplyModifiedPropertiesWithoutUndo();
                     door = go.transform;
                 }
-                // The door stands in this room's own wall, which the closed slab fills.
+                // The light switch spans both wall thicknesses. The leaf stays on the declaring side.
+                anchors?.Enqueue(door);
+                Undo.RecordObject(door, "Rebuild Rooms");
                 Vector3 outward = RoomShell.Axes(opening.Wall).outward;
-                door.position = room.Foot(opening) + root.TransformDirection(outward) * (room.Wall * 0.5f);
+                float depth = Depth(room, Neighbour(room, opening, rooms));
+                door.position = room.Foot(opening) + root.TransformDirection(outward) * (depth * 0.5f);
                 door.localRotation = Quaternion.identity;
                 var serialized = new SerializedObject(door.GetComponent<BakedGiSwitch>());
                 serialized.FindProperty("_point").vector3Value = Vector3.zero;
                 serialized.FindProperty("_outward").vector3Value = outward;
-                serialized.FindProperty("_inside").vector3Value = -outward * (room.Wall * 0.5f + 0.5f) + Vector3.up;
+                serialized.FindProperty("_inside").vector3Value = -outward * (depth * 0.5f + 0.5f) + Vector3.up;
                 serialized.FindProperty("_size").vector2Value = new Vector2(opening.Width, opening.Height);
-                serialized.FindProperty("_thickness").floatValue = room.Wall;
+                serialized.FindProperty("_thickness").floatValue = depth;
                 serialized.ApplyModifiedProperties();
-                Portal(room, door, opening, outward);
-                Leaf(room, door, opening, outward);
+                Portal(depth, door, opening, outward);
+                Leaf(door, opening, outward, depth);
             }
             for (int i = root.childCount - 1; i >= 0; i--) {
                 Transform child = root.GetChild(i);
-                if (child.name.StartsWith(DoorPrefix) && child.GetComponent<BakedGiSwitch>() != null && !wanted.Contains(child.name)) {
+                if (!wanted.Contains(child.name) && (child.name.StartsWith(PassagePrefix) ||
+                    child.name.StartsWith(DoorPrefix) && child.GetComponent<BakedGiSwitch>() != null)) {
                     Undo.DestroyObjectImmediate(child.gameObject);
                 }
             }
         }
 
         // The opening as an occlusion portal, shut with the door, for Unity's occlusion culling: a unit box in the wall's slab.
-        static void Portal(RoomShell room, Transform doorway, RoomShell.Opening opening, Vector3 outward) {
+        static void Portal(float depth, Transform doorway, RoomShell.Opening opening, Vector3 outward) {
             Transform child = doorway.Find(PortalName);
             if (child == null) {
                 var go = new GameObject(PortalName);
@@ -230,16 +391,16 @@ namespace Acurati.Demo.Editor {
             }
             child.localPosition = Vector3.up * (opening.Height * 0.5f);
             child.localRotation = Quaternion.LookRotation(outward);
-            child.localScale = new Vector3(opening.Width, opening.Height, room.Wall);
+            child.localScale = new Vector3(opening.Width, opening.Height, depth);
         }
 
         // The usage samples' door, hinged at one side of the opening, flush with the room's wall and swinging into the room.
-        static void Leaf(RoomShell room, Transform doorway, RoomShell.Opening opening, Vector3 outward) {
+        static void Leaf(Transform doorway, RoomShell.Opening opening, Vector3 outward, float depth) {
             Transform leaf = doorway.Find(LeafName);
             if (leaf == null) {
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(DoorPrefab);
                 if (prefab == null) {
-                    Debug.LogWarning($"No door at {DoorPrefab}: import the samples (scripts/setup-samples-link).", room);
+                    Debug.LogWarning($"No door at {DoorPrefab}: import the samples (scripts/setup-samples-link).", doorway);
                     return;
                 }
                 var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, doorway);
@@ -250,7 +411,7 @@ namespace Acurati.Demo.Editor {
             // The door turns its +X towards its -Z as it opens.
             leaf.localRotation = Quaternion.LookRotation(outward);
             Vector3 right = leaf.localRotation * Vector3.right;
-            leaf.localPosition = -right * (opening.Width * 0.5f) - outward * (room.Wall * 0.5f - LeafThickness * 0.5f);
+            leaf.localPosition = -right * (opening.Width * 0.5f) - outward * (depth * 0.5f - LeafThickness * 0.5f);
             PrefabUtility.RecordPrefabInstancePropertyModifications(leaf);
             // The leaf is two faces, the model with the collider and a copy beyond it. Neither has a probe anchor: Baked GI then
             // lights each face by the room it looks into, and fades it as the door swings into another.

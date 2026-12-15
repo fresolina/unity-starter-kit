@@ -13,7 +13,7 @@ namespace Acurati.BakedGi {
     /// </summary>
     sealed class BakedGiBake {
         const uint Magic = 0x4B474B42; // "BKGK"
-        const int Version = 7;
+        const int Version = 8;
 
         /// <summary>Contact occlusion's values per light texture pixel and axis.</summary>
         public const int AoSide = 4;
@@ -116,11 +116,15 @@ namespace Acurati.BakedGi {
         public MaskRoom[] MaskRooms = Array.Empty<MaskRoom>();
 
         public int RoomCount => RoomNames.Length;
+        internal BakedGiLayout Layout;
+        // An empty UV slot means the scene mesh already carries atlas UV1.
+        internal bool HasSceneMeshes => Array.Exists(ReceiverUv, uv => uv.Length == 0);
         public int BlocksWide => (Width + BlockSide - 1) / BlockSide;
         public int BlocksHigh => (Height + BlockSide - 1) / BlockSide;
 
         /// <summary>The room holding a point, or -1 where the grid knows none (in a wall, in a doorway, outside it).</summary>
         public int RoomAt(Vector3 point) {
+            if (Layout != null) return Layout.RoomAt(point);
             if (RoomVoxels.Length == 0) {
                 return -1;
             }
@@ -134,7 +138,9 @@ namespace Acurati.BakedGi {
         }
 
         /// <summary>FNV-1a over bytes.</summary>
-        public static ulong Hash(byte[] bytes) {
+        public static ulong Hash(byte[] bytes) => Hash(bytes.AsSpan());
+
+        internal static ulong Hash(ReadOnlySpan<byte> bytes) {
             ulong hash = 14695981039346656037ul;
             foreach (byte b in bytes) {
                 hash = (hash ^ b) * 1099511628211ul;
@@ -225,6 +231,7 @@ namespace Acurati.BakedGi {
                     WriteArray(writer, room.Switches);
                     writer.Write(room.Values);
                 }
+                Layout?.Write(writer);
             }
             return stream.ToArray();
         }
@@ -237,7 +244,7 @@ namespace Acurati.BakedGi {
                     throw new InvalidDataException("This is not baked GI.");
                 }
                 int version = reader.ReadInt32();
-                if (version != Version) {
+                if (version != Version && version != 7) {
                     throw new InvalidDataException($"The baked GI is version {version}, this package reads {Version}: bake it again.");
                 }
                 var bake = new BakedGiBake { BuildHash = reader.ReadUInt64(), Width = reader.ReadInt32(), Height = reader.ReadInt32() };
@@ -311,16 +318,23 @@ namespace Acurati.BakedGi {
                     room.Values = ReadArray<byte>(reader, 1 << room.Switches.Length);
                     bake.MaskRooms[m] = room;
                 }
+                if (reader.BaseStream.Position < reader.BaseStream.Length) {
+                    if (reader.ReadUInt32() != BakedGiLayout.Tag) throw new InvalidDataException("Unknown Baked GI layout.");
+                    bake.Layout = BakedGiLayout.Read(reader, bake.RoomCount - 1);
+                    if (bake.Layout.Portals.Length < bake.SwitchNames.Length) throw new InvalidDataException("Missing Baked GI switch endpoints.");
+                    if (reader.BaseStream.Position < reader.BaseStream.Length)
+                        throw new InvalidDataException("This bake embeds cut meshes. Bake again to move them into the player scene.");
+                }
                 return bake;
             } catch (EndOfStreamException) {
                 throw new InvalidDataException("The baked GI ends early: bake it again.");
             }
         }
 
-        static void WriteArray<T>(BinaryWriter writer, T[] values) where T : unmanaged =>
+        internal static void WriteArray<T>(BinaryWriter writer, T[] values) where T : unmanaged =>
             writer.Write(MemoryMarshal.AsBytes(new ReadOnlySpan<T>(values)));
 
-        static T[] ReadArray<T>(BinaryReader reader, int count) where T : unmanaged {
+        internal static T[] ReadArray<T>(BinaryReader reader, int count) where T : unmanaged {
             var values = new T[count];
             Span<byte> bytes = MemoryMarshal.AsBytes(new Span<T>(values));
             for (int read = 0; read < bytes.Length;) {

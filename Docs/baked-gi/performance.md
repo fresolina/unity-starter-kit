@@ -595,7 +595,7 @@ twilight, and not at all with the sun above 30 degrees.
 
 **Try lossless compression first.** On the stone-cellar Playground 2 bake, plain Brotli reduced 29.92 MiB to 3.09 MiB. A reversible lighting encoding before Brotli brought it to 2.48 MiB. That last step saves another 0.61 MiB and adds a custom decoder. Measure its load time and temporary memory before committing to a new format.
 
-The [three-package performance review](../rendering-performance-review.md) covers runtime performance and the earlier Playground 2 bake at `13c8110`. These disk tests use the later stone cellar at `3a1f26b`. Both files were read in memory. The tests used the version 7 **Bake** files consumed by the player, excluding Editor-only geometry. No Unity builds, visual comparisons or runtime timing runs were made.
+The runtime inventory below covers an earlier Playground 2 bake at `13c8110`. These disk tests use the later stone cellar at `3a1f26b`. Both files were read in memory. The tests used the version 7 **Bake** files consumed by the player, excluding Editor-only geometry. No Unity builds, visual comparisons or runtime timing runs were made.
 
 ### Lossless file tests
 
@@ -641,21 +641,27 @@ These are **size simulations** using modified copies of the pixel arrays, then t
 - **Sky.** The current patterns are 1, 1 + x, 1 + y and 1 + z. The test zeroed the horizontal responses, then all directional responses for the uniform case. An implementation must also drop the corresponding directional terms from the constant multiplier in [SkyMultipliers](../../packages/baked-gi/Runtime/BakedGiVolume.cs). Keep realtime direct sun and moon. Compare opposite windows at sunrise and sunset. A clear ambient probe can still have strong horizontal directionality.
 - **Doors.** Keep variant zero and zero the other pixel and mask tile arrays. This estimates the value of giving up door-dependent lighting. Treat it as a comparison point for scenes with permanently fixed openings. Moving doors would lose their change in bounce and baked visibility.
 
-### Algorithm alternatives to test
+### Runtime payload inventory at `13c8110`
 
-| Approach | How it would work | Main constraint or test |
-|---|---|---|
-| Adaptive block resolution | Bake full resolution, then try black, constant, bilinear corners, 4 × 4 and 8 × 8 representations. At four bytes per sample they cost 0, 4, 16, 64 and 256 bytes plus tags before compression. Pick the smallest passing an error bound. | Start with expansion at load. Keep AO and masks separate. Check filtering across blocks, room boundaries and final composed light over several source and door states. |
-| Door differences | Store a base and sparse signed changes. For one door, interpolate as base + openness × (open − closed). | Exact arithmetic preserves the blend. The current unsigned pixel format cannot hold negative differences directly. Compare exact integer residuals and decode before composition. Measure against compressed variants since many entries do change. |
-| Sparse door interactions | Add pair and higher-order corrections only where necessary. Eight influencing switches require 256 full combinations versus nine terms for a base plus independent effects. | Independent terms miss light passing through doors in series. Validate jointly open and shut states and partial openings. Keep exact variants where required. Measuring every combination still costs bake time. |
-| Linked lamps | Bake one indirect layer for lamps with fixed relative strengths that always switch together. Keep direct lights and mask identities separate. | Provide explicit groups. Do not combine independent lights. Check per-room pruning, overlapping masks and switch behavior. |
-| Shared block color | Store a four-byte reference color plus 64 one-byte intensities, about 68 bytes per block before tags. Fall back to RGB for colored gradients. | Compare against the already compressed reference. Test saturated lights, mixed materials and dim regions. |
+On 13 December 2026 the review decoded the two version 7 **Bake** files using [BakedGiBake.FromBytes](../../packages/baked-gi/Runtime/BakedGiBake.cs) as the layout, excluding the Editor geometry. Both reads ended exactly at file length. The numbers include exterior room entries. MiB means 1,048,576 bytes.
 
-### Recommended order
+| Quantity | Rooms | Playground 2 |
+|---|---:|---:|
+| Serialized bytes | 11,264,927 | 28,938,423 |
+| Atlas and allocated 8 × 8 blocks | 512 × 1244, 9,984 | 1024 × 1940, 31,104 |
+| Receivers / room entries / switches | 60 / 8 / 2 | 33 / 4 / 1 |
+| Layers / parts / part variants | 8 / 44 / 71 | 11 / 37 / 47 |
+| Block references before / after variants | 16,617 / 25,019 | 78,041 / 85,730 |
+| Stored light pixels, 256 bytes per block variant | 6.11 MiB | 20.93 MiB |
+| Composed light, packed 4 bytes per pixel | 2.43 MiB | 7.58 MiB |
+| Dense R8 contact occlusion | 9.72 MiB | 30.31 MiB |
+| Stored AO locations / occupied 8 × 8 blocks | 59,025 / 1,729 | 47,252 / 1,331 |
+| Tiled masks / those with variants / total stored tiles | 315 / 59 / 374 | 738 / 82 / 820 |
+| Stored mask pixels, 34 × 34 × 4 bytes each | 1.65 MiB | 3.62 MiB |
+| Distinct blocks touched by any sky part | 2,833 | 9,457 |
+| Distinct blocks per switch in file order | 2,335 and 400 | 3,951 |
 
-1. Compare plain Deflate and Brotli with the lossless predictor on Quest, desktop and WebGPU. Check decoder availability, cold load time, peak managed memory and shipped size. Retain the version 7 reader. Stream into final arrays where possible to avoid holding another full raw file.
-2. Prototype adaptive blocks with a bounded lighting error, then linked lamps for larger buildings. Measure compressed bytes, bake time and composition cost separately.
-3. Offer reduced precision or fewer sky layers only after matched image comparisons. Test sparse door interactions in a building with several connected switches before simplifying the existing door model.
+For reproduction, sum each part's block count multiplied by two raised to its switch count. Union block IDs separately for each switch and for source Sky. These unions bound affected blocks, since zero weights or unchanged sources may leave fewer dirty. Round each atlas dimension up independently for block counts. The composed texture doubles in size on the half-float fallback. The table excludes the composed mask atlas, indexes, term buffers, room data, CPU objects and temporary allocations.
 
 ## 2026-12-14, a probe that never goes below zero
 
@@ -670,3 +676,164 @@ filling a 3840 x 2160 HDR camera, 100 renders then a readback, the median of fiv
 
 The render times drift far more than the change can cost, so it is not measured apart from the noise; only that no slowdown
 shows. Not measured: a Quest, Mobile quality.
+
+## 2026-12-14, Phase 1 ownership baseline
+
+The [room diagnostics](design.md#inspecting-room-ownership) scanned both saved geometry files at `b116b2a` without
+rebuilding. These are counts of potential issues. Neither the visibility of these pixels nor a frame cost was measured.
+
+| Geometry | Texels | Charts spanning owners / all charts | Refined pixels blending owners | Unresolved assignments |
+|---|---:|---:|---:|---:|
+| Playground 2 with cellar and cabin | 14,940 | 15 / 1,652 | 2,222 | 0 |
+| Rooms | 16,580 | 18 / 361 | 6,781 | 16 |
+
+All seven Rooms cells have probe sites. Its 16 unresolved texels have owner ID zero. The current builder writes
+one-based cell IDs or 65534 for exterior. Compare a fresh build before attributing these legacy values to current
+geometry processing. Only nonzero donor weights count toward mixing. A chart spanning two owners can have zero
+mixed pixels, and a mixed pixel hidden inside a wall need not produce a visible leak.
+
+## 2026-12-14 19:14 Stockholm, Rooms with explicit ownership
+
+The sample now lists seven interiors, two switches and six permanent openings including two windows.
+Compared with the saved Rooms assets at `fb39e59`, the geometry still has 16,580 texels on 361 charts.
+Charts spanning owners fell from 18 to 16. Refined pixels blending owners fell from 6,781 to zero and
+unresolved assignments from 16 to zero. A fresh build replaces old IDs too, so the change in unresolved
+assignments cannot be attributed solely to explicit authoring. These counts do not measure visible leaks.
+
+Geometry took 28.6 s including 8.8 s for rooms. The final bake took 25.8 s with three lamps, four passes and
+16,384 rays per texel. The player asset went from 11,264,927 to 10,404,687 bytes (−7.6%). Explicit layouts
+replace the player voxel grid with boxes and links. Source and variant counts also affect size. A preceding
+run produced 10,320,983 bytes, so this is a sample comparison rather than an isolated codec saving.
+
+The Editor replayed the previous and final bakes using the same runtime and unchanged compute shader.
+Five interleaved pairs, 24 updates per pass, first ten discarded, first door alternating between 0.2 and
+0.8. Best GPU time in milliseconds per pass for the light atlas compose dispatch follows.
+
+| Bake | Pair 1 | Pair 2 | Pair 3 | Pair 4 | Pair 5 |
+|---|---:|---:|---:|---:|---:|
+| Previous | 0.088 | 0.086 | 0.088 | 0.088 | 0.086 |
+| Explicit | 0.109 | 0.111 | 0.111 | 0.109 | 0.111 |
+
+Budget about 0.023 ms more for this door change on this machine. Check dirty blocks and terms after chart
+splitting. This comparison measures the effect of the saved data. It excludes the separate mask dispatch,
+CPU reader lookup and scene rendering. The installed SRP sampler already returns milliseconds. The volume's
+timing accessor now returns that value directly.
+
+All 36 Baked GI EditMode tests passed. A fixed HDR view from Room 7 toward Room 6 looked similar with
+the previous and explicit bakes at 0%, 50% and 100% open. With the door shut a small bright patch on the
+floor remained in both views. The ceiling has a 20 cm opening and the patch disappeared when the directional
+light was disabled. This was a spot check of one doorway.
+
+## 2026-12-14 23:50 Stockholm, room-owned charts
+
+Rooms with the same seven explicit interiors, three lamps, two switches and 16,384 rays per texel.
+The baseline is the saved sample at `62a8a4a`. Geometry and bake times are individual runs at different
+times. They indicate the cost on this scene. Only the GPU dispatch measurements below were interleaved.
+
+| Metric | Previous explicit layout | Room-owned charts |
+|---|---:|---:|
+| Triangles | 1,476 | 2,266 |
+| Charts spanning rooms / total | 16 / 361 | 0 / 445 |
+| Mixed refined pixels / unresolved texels | 0 / 0 | 0 / 0 |
+| Surface texels | 16,580 | 16,141 |
+| Light atlas | 512 × 1,244 | 512 × 232 |
+| Stored response blocks | 28,405 | 10,424 |
+| Player bake bytes | 10,404,687 | 4,266,495 |
+| Geometry build | 28.6 s | 21.7 s |
+| Light bake | 25.8 s | 8.2 s |
+
+Splitting alone initially increased the bake to 12,977 KiB. A single Wing Floor chart occupied 261,120
+pixels because contact with no measurable gap requested 32× on both axes. With rooms already separated,
+the new 4× rule for those contacts brought that chart to 4,080 pixels. The combined changes saved 59% of
+the player asset. Refined pixel generation took 0.5 s in the final build. Measured gaps retain the old rule.
+
+46 of 60 receivers needed render meshes. Their topology and vertex payload added 147,528 bytes to the
+bake. These meshes replace 1,104 source vertices with 2,688 vertices and 4,026 indices. Raw generated
+buffers including atlas UVs and 16-bit indices total about 155 KiB, excluding Unity overhead and the
+original meshes. The runtime drops the decoded mesh payload after upload.
+
+The previous and new bakes were replayed in the same Editor session using the same compose kernel.
+Five alternating pairs, 24 updates per pass, first ten discarded, first door alternating between 0.2
+and 0.8. Best light atlas compose GPU times in ms for each pass follow.
+
+| Bake | Pair 1 | Pair 2 | Pair 3 | Pair 4 | Pair 5 |
+|---|---:|---:|---:|---:|---:|
+| Previous | 1.030 | 1.008 | 0.987 | 1.010 | 0.989 |
+| Room-owned charts | 0.453 | 0.453 | 0.444 | 0.446 | 0.428 |
+
+The best dispatch was 57% cheaper in this comparison. Absolute times drifted considerably from the earlier
+session. The sampler excludes masks, scene rendering, mesh upload and Editor mesh swaps. HDR comparisons
+from rooms 4 and 7 at 0%, 50% and 100% door openness showed similar lighting and no obvious new bright
+seam. These views do not cover every contact or a standalone player.
+
+## 2026-12-15 00:23 — Rooms player scene meshes
+
+The version 8 Rooms bake takes 4,173,387 bytes, down from 4,266,495 on the previous bake. The
+geometry file stayed identical. The player bake omits 147,528 bytes of mesh data and 21,504 bytes
+of atlas UVs. Recomputing lighting also changes compressed sizes, so the file delta differs from
+the omitted payload. The disposable Editor cache takes 169,216 bytes.
+
+These are bake file sizes. The player scene also stores generated geometry, so the file delta
+cannot predict the APK delta.
+
+## 2026-12-15 — Rooms preview setup and render cost
+
+Unity Editor 6000.7.0f1, Rooms sample, 46 cut receivers and 14 ordinary UV streams.
+Elapsed main-thread time in milliseconds, measured with Stopwatch. The median setup time fell
+by **104.25 ms (66%)** with the disk entry present. One disk hit took 180.55 ms, so the cache
+did not make every load faster.
+
+| Operation | Median ms | Min ms | Max ms |
+|---|---:|---:|---:|
+| Enable volume, no preview file or decoded data | 157.74 | 114.40 | 249.23 |
+| Enable volume, preview file present, no decoded data | 53.49 | 48.09 | 180.55 |
+| Enable volume, preview file and decoded bake in memory | 34.48 | 28.61 | 63.88 |
+| Apply and restore all 60 previews once | 0.258 | 0.253 | 0.322 |
+
+[PreviewCost.Run](../../scripts/PreviewCost.cs) discards one warm-up round, then alternates the
+order of file hits and misses over 12 rounds. The memory case runs last each round. Each enable
+includes decoding as needed, mesh creation, GPU resource setup and initial composition submission.
+The timer excludes disabling, cache eviction and scene opening. OS file caches remain warm.
+The binding row is the median of 12 batches of 100 callback pairs, divided by 100. It excludes
+drawing and GPU execution. These are cache-state comparisons on the same revision, with no
+measurement of the previous implementation.
+
+## 2026-12-15 10:45 Stockholm — Two generated rooms
+
+| Wall thicknesses | Renderers | Generate layout, median ms (range) | Compute geometry, median ms (range) |
+|---|---:|---:|---:|
+| 10 and 10 cm | 98 | 10.04 (9.58–10.91) | 4,491.85 (4,332.16–4,731.39) |
+| 10 and 20 cm | 106 | 10.75 (10.13–16.09) | 4,411.42 (4,322.44–4,575.56) |
+
+[RoomShellCheck.Run](../../scripts/RoomShellCheck.cs) warms up once per layout and measures
+six pairs in alternating order. Both layouts contain a door, passage and exterior window.
+The first timer covers RebuildLayout. The second covers BakedGiBuilder.Compute including
+contact occlusion, excluding file writes and lighting bake. Geometry computation accounted
+for over 99% of the combined time in both cases. The overlapping ranges give no clear evidence
+that the extra eight faces changed build time. Renderer submission cost remains unmeasured.
+
+Run either script from project-demo with
+`unity command "script run" --file <absolute-script-path> --entry <class>.Run --timeout 300`.
+PreviewCost regenerates the disposable Rooms preview file.
+
+## 2026-12-15 — Playground2 Play Mode entry
+
+Unity 6000.7.0f1 on the development laptop with scene and domain reload disabled.
+One isolated volume reload took 814 ms cold. Separately decoding the 86,011,819-byte bake
+took 275 ms, hashing the 45,097,967-byte geometry took 180 ms and enabling the volume with
+those results cached took 365 ms. The [surface fitting measurements](../dynamic-textures/performance.md)
+cover the larger source of repeated work.
+
+Stopwatch from ExitingEditMode to EnteredPlayMode, in milliseconds. Four successive entries
+after recompilation took 4,176, 1,128, 1,075 and 1,115 ms. The same decoded bake survived
+all four round trips. The first entry remained slower even with that data available.
+
+| Same session, alternating pair order | Pair 1 | Pair 2 | Pair 3 | Median |
+|---|---:|---:|---:|---:|
+| Fit results and decoded GI entries cleared before Play | 3,737 | 3,755 | 3,746 | 3,746 |
+| Entries retained | 2,229 | 1,194 | 1,181 | 1,194 |
+
+The retained case ran first in pairs 1 and 3. Median entry time dropped by 2,552 ms (68%).
+Both rows use the updated code. Clearing the caches still allows reuse within a transition.
+The [earlier profiled runs](../dynamic-textures/performance.md) include profiler overhead.
+These timings exclude compilation and time from EnteredPlayMode to the first interactive frame.

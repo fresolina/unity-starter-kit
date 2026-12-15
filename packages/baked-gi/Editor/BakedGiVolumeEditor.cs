@@ -25,6 +25,10 @@ namespace Acurati.BakedGi.Editor {
         bool _wasBuilding;
         // The built data's statistics, computed once per data read (BakedGiBuilder.BuiltData caches it by file).
         BakedGiData _statsData;
+        string _cutWarning;
+        bool _showCuts;
+        BakedGiInspection _inspection;
+        bool _inspect;
         List<(string label, string value)> _stats;
 
         // A few times a second, so the warnings follow changes made in the scene, not only to the volume.
@@ -45,12 +49,59 @@ namespace Acurati.BakedGi.Editor {
 
         public override void OnInspectorGUI() {
             var volume = (BakedGiVolume)target;
-            DrawDefaultInspector();
+            serializedObject.Update();
+            if (volume.ExplicitRooms.Length > 0 || volume.Portals.Length > 0)
+                DrawPropertiesExcluding(serializedObject, "m_Script", "_switches");
+            else DrawPropertiesExcluding(serializedObject, "m_Script", "_portals");
+            serializedObject.ApplyModifiedProperties();
+            if (volume.ExplicitRooms.Length > 0 || volume.Portals.Length > 0) {
+                try {
+                    BakedGiAuthoring.Capture(volume);
+                } catch (InvalidOperationException e) {
+                    _inspection = null;
+                    EditorGUILayout.HelpBox(e.Message, MessageType.Error);
+                    return;
+                }
+            }
             Geometry(volume);
+            Inspect(volume);
             Baking(volume);
             Rooms(volume);
-            Switches(volume);
+            if (volume.ExplicitRooms.Length == 0) Switches(volume);
         }
+
+        void Inspect(BakedGiVolume volume) {
+            if (volume.BuiltData == null || BakedGiBuildJob.Building) {
+                _inspection = null;
+                return;
+            }
+            _inspect = EditorGUILayout.Foldout(_inspect, "Room and chart diagnostics", true);
+            if (!_inspect) {
+                if (_inspection != null) SceneView.RepaintAll();
+                _inspection = null;
+                return;
+            }
+            BakedGiData data;
+            try {
+                data = BakedGiBuilder.BuiltData(volume);
+            } catch (System.IO.InvalidDataException e) {
+                _inspection = null;
+                EditorGUILayout.HelpBox(e.Message, MessageType.Error);
+                return;
+            }
+            if (GeometryStale(volume).Count != 0) {
+                EditorGUILayout.HelpBox("Showing the last build. Sample positions and assignments may differ from the current scene.", MessageType.Warning);
+            }
+            if (data.RoomSurfaceIds.Length != data.TexelCount || data.ReceiverUv.Length != volume.Receivers.Count) {
+                _inspection = null;
+                EditorGUILayout.HelpBox("Build geometry with room assignments first.", MessageType.Warning);
+                return;
+            }
+            if (_inspection?.Data != data) _inspection = new BakedGiInspection(data);
+            _inspection.Inspector(volume, Repaint);
+        }
+
+        void OnSceneGUI() => _inspection?.Draw((BakedGiVolume)target, Repaint);
 
         // The doors and doorways whose openness the bake keeps variants for.
         static void Switches(BakedGiVolume volume) {
@@ -123,7 +174,8 @@ namespace Acurati.BakedGi.Editor {
                 return;
             }
             BakedGiRoomFinder.Result result = BakedGiRoomFinder.ResultOf(volume);
-            if (result == null && !BakedGiRoomFinder.Running && !BakedGiBuildJob.Building && s_roomsAskedFor.Add(volume)) {
+            if (result == null && volume.ExplicitRooms.Length == 0 && volume.Portals.Length == 0 &&
+                !BakedGiRoomFinder.Running && !BakedGiBuildJob.Building && s_roomsAskedFor.Add(volume)) {
                 BakedGiRoomFinder.Start(volume);
             }
             if (result == null || result.Error != null) {
@@ -219,6 +271,20 @@ namespace Acurati.BakedGi.Editor {
             }
             List<(string label, string value)> stats = Stats(volume);
             using (new EditorGUI.IndentLevelScope()) {
+                if (_cutWarning != null) {
+                    EditorGUILayout.HelpBox(_cutWarning, MessageType.Warning);
+                    _showCuts = EditorGUILayout.Foldout(_showCuts, "Cut meshes", true);
+                    if (_showCuts) {
+                        foreach (var cut in _statsData.RenderMeshes) {
+                            using var row = new EditorGUILayout.HorizontalScope();
+                            EditorGUILayout.LabelField($"{cut.SourceCount:N0} → {_statsData.ReceiverUv[cut.Receiver].Length:N0} vertices",
+                                GUILayout.Width(155f));
+                            if (cut.Receiver < volume.Receivers.Count)
+                                EditorGUILayout.ObjectField(volume.Receivers[cut.Receiver], typeof(MeshRenderer), true);
+                            else EditorGUILayout.LabelField("Missing receiver");
+                        }
+                    }
+                }
                 foreach ((string label, string value) in stats) {
                     EditorGUILayout.LabelField(label, value);
                 }
@@ -234,6 +300,8 @@ namespace Acurati.BakedGi.Editor {
             try {
                 data = BakedGiBuilder.BuiltData(volume);
             } catch (System.IO.InvalidDataException e) {
+                _statsData = null;
+                _cutWarning = null;
                 return new List<(string, string)> { ("Data", e.Message) };
             }
             if (data == _statsData && _stats != null) {
@@ -264,6 +332,7 @@ namespace Acurati.BakedGi.Editor {
             long other = data.Padding.LongLength * 4 + data.Refined.LongLength * 4 + data.HitTexels.LongLength * 4 + data.ProbeGrid.LongLength * 4
                 + data.ProbePositions.LongLength * 12 + data.Blocks.LongLength * 4;
             _statsData = data;
+            _cutWarning = BakedGiBuilder.CutWarning(data);
             _stats = new List<(string, string)> {
                 ("Receivers", $"{volume.Receivers.Count:N0}"),
                 ("Triangles", occluding > 0 ? $"{triangles:N0}, {occluding:N0} of them occluders" : $"{triangles:N0}"),

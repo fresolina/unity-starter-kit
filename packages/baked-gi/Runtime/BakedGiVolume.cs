@@ -59,6 +59,29 @@ namespace Acurati.BakedGi {
         [SerializeField] BakedGiSwitch[] _switches = Array.Empty<BakedGiSwitch>();
 
 #if UNITY_EDITOR
+        [Tooltip("Leave empty for automatic discovery. Otherwise list every interior room once. Uncovered space is exterior. Names are labels only.")]
+        [SerializeField] BakedGiRoom[] _explicitRooms = Array.Empty<BakedGiRoom>();
+
+        [Serializable]
+        internal struct Portal {
+            public BakedGiRoom From;
+            public BakedGiRoom To;
+            [Tooltip("Leave To empty and tick this for a portal to the exterior.")]
+            public bool ToExterior;
+            [Tooltip("A switched opening uses the switch's geometry. Leave Passage empty.")]
+            public BakedGiSwitch Door;
+            [Tooltip("For a permanent opening, place this transform at bottom center, facing out from From. Leave Door empty.")]
+            public Transform Passage;
+            [Tooltip("Width and height of a permanent opening, in metres.")]
+            public Vector2 PassageSize;
+            [Tooltip("Distance across the wall, between the two room interiors.")]
+            public float PassageDepth;
+        }
+
+        [SerializeField] Portal[] _portals = Array.Empty<Portal>();
+        internal BakedGiRoom[] ExplicitRooms => _explicitRooms;
+        internal Portal[] Portals => _portals;
+
         // Only the Editor reads what a build derived from the static geometry (the BVH and everything to trace it): a field
         // that does not exist in the player does not pull the asset into a build.
         [Header("Built")]
@@ -124,6 +147,16 @@ namespace Acurati.BakedGi {
         Texture2D _ao;
         Texture2D _roomProbes;
         Mesh[] _streams = Array.Empty<Mesh>();
+#if UNITY_EDITOR
+        // Installed by the Editor assembly on domain load. The player scene already contains these meshes.
+        internal static Func<BakedGiVolume, BakedGiBake, Mesh[]> PreviewMeshes;
+        internal static Func<TextAsset, BakedGiBake> ReadPreview;
+        internal static Func<TextAsset, ulong> GeometryHash;
+        readonly List<PreviewBinding> _previews = new();
+        TextAsset _previewBake, _previewGeometry;
+        Hash128 _bakeRevision, _geometryRevision;
+        bool _unsavedPreview;
+#endif
         string _status = "";
 
         // Per part, the first of its variants' weights; the weights now, a float4 each; per block, whether it is to be composed.
@@ -224,7 +257,9 @@ namespace Acurati.BakedGi {
         /// The GPU time of the last compose's dispatch in milliseconds while <see cref="Recording"/> is on, or 0; valid a few
         /// frames after the compose, and as old as the last compose.
         /// </summary>
-        public static float ComposeGpuMilliseconds => s_recording ? (float)(s_composeSampler.gpuElapsedTime * 1e-6) : 0f;        public float OcclusionStrength {
+        public static float ComposeGpuMilliseconds => s_recording ? s_composeSampler.gpuElapsedTime : 0f;
+
+        public float OcclusionStrength {
             get => _occlusionStrength;
             set { _occlusionStrength = Mathf.Clamp(value, 0f, 4f); BindGlobals(); }
         }
@@ -294,6 +329,7 @@ namespace Acurati.BakedGi {
         /// <summary>Shows a bake that is in no asset, on these renderers and lights: for tests.</summary>
         internal void ShowUnsaved(BakedGiBake bake, MeshRenderer[] receivers, Light[] lights) {
             Unload();
+            _unsavedPreview = true;
             _receivers = receivers;
             _occluders = Array.Empty<MeshRenderer>();
             _bakedLights = lights;
@@ -327,6 +363,9 @@ namespace Acurati.BakedGi {
 #endif
 
         void OnEnable() {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.projectChanged += CheckPreview;
+#endif
             RenderPipelineManager.beginCameraRendering += NumberLamps;
             s_volumes.Add(this);
             Load();
@@ -344,6 +383,9 @@ namespace Acurati.BakedGi {
         }
 
         void OnDisable() {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.projectChanged -= CheckPreview;
+#endif
             RenderPipelineManager.beginCameraRendering -= NumberLamps;
             s_volumes.Remove(this);
             Unload();
@@ -356,6 +398,11 @@ namespace Acurati.BakedGi {
         }
 
         void Update() {
+#if UNITY_EDITOR
+            // Inspector edits and Undo bypass SetBuilt and SetBake. Reload on the main thread.
+            if (!_unsavedPreview && (_previewBake != _bake || _previewGeometry != _builtData))
+                ReloadPreview();
+#endif
             if (!IsLoaded) {
                 return;
             }
@@ -368,8 +415,35 @@ namespace Acurati.BakedGi {
             }
         }
 
+#if UNITY_EDITOR
+        internal static Hash128 PreviewRevision(TextAsset asset) {
+            if (asset == null) return default;
+            string path = UnityEditor.AssetDatabase.GetAssetPath(asset);
+            return string.IsNullOrEmpty(path) ? default : UnityEditor.AssetDatabase.GetAssetDependencyHash(path);
+        }
+
+        void CheckPreview() {
+            if (!_unsavedPreview && (_bakeRevision != PreviewRevision(_bake) ||
+                _geometryRevision != PreviewRevision(_builtData))) ReloadPreview();
+        }
+
+        void ReloadPreview() {
+            Unload();
+            Load();
+        }
+#endif
+
         void Load() {
             _status = "";
+#if UNITY_EDITOR
+            _previewBake = _bake;
+            _previewGeometry = _builtData;
+            _bakeRevision = PreviewRevision(_bake);
+            _geometryRevision = PreviewRevision(_builtData);
+            // Prefab contents can be enabled before their stage is registered.
+            if (UnityEditor.BuildPipeline.isBuildingPlayer ||
+                UnityEditor.SceneManagement.EditorSceneManager.IsPreviewSceneObject(gameObject)) return;
+#endif
             if (_bake == null) {
                 return;
             }
@@ -384,17 +458,37 @@ namespace Acurati.BakedGi {
             }
             BakedGiBake bake;
             try {
+#if UNITY_EDITOR
+                bake = ReadPreview(_bake);
+                // A geometry rebuild deliberately leaves the old lighting file in place until Bake.
+                if (_builtData != null && GeometryHash(_builtData) != bake.BuildHash) {
+                    _status = "Built geometry changed. Bake again to preview its lighting.";
+                    Debug.LogWarning($"{name}: {_status}", this);
+                    return;
+                }
+#else
                 bake = BakedGiBake.FromBytes(_bake.bytes);
+#endif
             } catch (InvalidDataException e) {
                 _status = e.Message;
                 Debug.LogError($"{name}: {e.Message}", this);
                 return;
             }
-            Show(bake);
+            try {
+                Show(bake);
+            } catch {
+                Unload();
+                throw;
+            }
         }
 
         // Makes what a bake needs on the GPU, composes it and gives it to the shaders.
         void Show(BakedGiBake bake) {
+            if (bake.Layout != null && bake.SwitchNames.Length != _switches.Length) {
+                _status = "The portal switches no longer match the bake. Build geometry and bake again.";
+                Debug.LogError($"{name}: {_status}", this);
+                return;
+            }
             _data = bake;
             if (_data.ReceiverUv.Length != _receivers.Length) {
                 _status = $"The bake has {_data.ReceiverUv.Length} receivers and the volume lists {_receivers.Length}: build and bake again.";
@@ -402,6 +496,19 @@ namespace Acurati.BakedGi {
                 _data = null;
                 return;
             }
+#if UNITY_EDITOR
+            // Validate and prepare every cut before allocating GPU resources for this preview.
+            if (bake.HasSceneMeshes) {
+                try {
+                    _streams = PreviewMeshes(this, bake);
+                } catch (InvalidDataException e) {
+                    _status = e.Message;
+                    _data = null;
+                    Debug.LogWarning($"{name}: {_status}", this);
+                    return;
+                }
+            }
+#endif
             _kernel = _compute.FindKernel("Compose");
             CreateBuffers();
             CreateTextures();
@@ -502,11 +609,9 @@ namespace Acurati.BakedGi {
             _ao.Apply(false, true);
         }
 
-        // Each receiver's UV1 in the atlas, as an additional vertex stream that overrides the mesh's own UV1 without
-        // changing the mesh asset (Docs/baked-gi/design.md, Atlas). The streams are not saved with the scene: they are made at
-        // every load from the bake.
+        // Only unchanged meshes need an additional UV1 stream. Cut meshes already carry the atlas coordinates.
         void AttachStreams() {
-            _streams = new Mesh[_receivers.Length];
+            if (_streams.Length == 0) _streams = new Mesh[_receivers.Length];
             for (int r = 0; r < _receivers.Length; r++) {
                 MeshRenderer receiver = _receivers[r];
                 if (receiver == null || !receiver.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null) {
@@ -518,20 +623,96 @@ namespace Acurati.BakedGi {
                         "Batching Static (building the volume does). It keeps URP's ambient light until then.", receiver);
                     continue;
                 }
+                if (uvs.Length == 0) {
+#if UNITY_EDITOR
+                    _previews.Add(new PreviewBinding(receiver, filter, _streams[r]));
+#else
+                    receiver.SetShaderUserValue(1u);
+#endif
+                    continue;
+                }
                 if (filter.sharedMesh.vertexCount != uvs.Length) {
                     Debug.LogWarning($"{receiver.name}'s mesh has changed since the baked GI was built: build it again. " +
                         "It keeps URP's ambient light until then.", receiver);
                     continue;
                 }
-                var stream = new Mesh { name = $"{receiver.name} (baked GI UV1)", hideFlags = HideFlags.DontSave };
+                var stream = _streams[r] = new Mesh { name = $"{receiver.name} (baked GI UV1)", hideFlags = HideFlags.DontSave };
                 stream.SetVertexBufferParams(uvs.Length, new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 2));
                 stream.SetVertexBufferData(uvs, 0, 0, uvs.Length);
                 stream.UploadMeshData(true);
+#if UNITY_EDITOR
+                _previews.Add(new PreviewBinding(receiver, null, stream));
+#else
                 receiver.additionalVertexStreams = stream;
                 receiver.SetShaderUserValue(1u);
-                _streams[r] = stream;
+#endif
+            }
+#if UNITY_EDITOR
+            if (_previews.Count == 0) return;
+            // Scene saves, fitting tools and subsequent builds must always see the source meshes.
+            RenderPipelineManager.beginContextRendering += BeginPreview;
+            RenderPipelineManager.endContextRendering += EndPreview;
+#endif
+        }
+
+#if UNITY_EDITOR
+        // Keep authored references visible to scene/prefab serialization, undo and mesh fitting.
+        internal sealed class PreviewBinding {
+            readonly MeshRenderer _receiver;
+            readonly MeshFilter _filter; // Only a cut changes the base mesh.
+            readonly Mesh _preview;
+            Mesh _original, _stream;
+            uint _value;
+            bool _bound;
+
+            internal PreviewBinding(MeshRenderer receiver, MeshFilter filter, Mesh preview) {
+                _receiver = receiver;
+                _filter = filter;
+                _preview = preview;
+            }
+
+            internal void Bind() {
+                if (_receiver == null) return;
+                _stream = _receiver.additionalVertexStreams;
+                _value = _receiver.GetShaderUserValue();
+                _bound = true;
+                if (_filter != null) {
+                    _original = _filter.sharedMesh;
+                    if (_stream != null) _receiver.additionalVertexStreams = null;
+                    _filter.sharedMesh = _preview;
+                } else {
+                    _receiver.additionalVertexStreams = _preview;
+                }
+                _receiver.SetShaderUserValue(1u);
+            }
+
+            internal void Restore() {
+                if (!_bound) return;
+                _bound = false;
+                if (_filter != null && _filter.sharedMesh == _preview) _filter.sharedMesh = _original;
+                if (_receiver != null) {
+                    if (_receiver.additionalVertexStreams == (_filter != null ? null : _preview))
+                        _receiver.additionalVertexStreams = _stream;
+                    if (_receiver.GetShaderUserValue() == 1u) _receiver.SetShaderUserValue(_value);
+                }
+                _original = _stream = null;
             }
         }
+
+        int _renderDepth;
+        void BeginPreview(ScriptableRenderContext context, List<Camera> cameras) {
+            if (_renderDepth++ != 0) return;
+            foreach (var binding in _previews) binding.Bind();
+        }
+
+        void EndPreview(ScriptableRenderContext context, List<Camera> cameras) {
+            if (--_renderDepth == 0) RestorePreview();
+        }
+
+        void RestorePreview() {
+            foreach (var binding in _previews) binding.Restore();
+        }
+#endif
 
         // With a Moving Shadow Layer: the baked lamps' shadow maps draw that layer only, and every renderer not in the bake
         // is put on it, looked for every so many frames. A sun has no mask, so its shadow map keeps drawing everything.
@@ -589,15 +770,24 @@ namespace Acurati.BakedGi {
         }
 
         void Unload() {
+#if UNITY_EDITOR
+            RenderPipelineManager.beginContextRendering -= BeginPreview;
+            RenderPipelineManager.endContextRendering -= EndPreview;
+            _renderDepth = 0;
+            RestorePreview();
+            _previews.Clear();
+            _unsavedPreview = false;
+#endif
             RestoreShadowCasters();
             for (int r = 0; r < _streams.Length; r++) {
-                if (_streams[r] == null) {
-                    continue;
-                }
+#if !UNITY_EDITOR
+                bool sceneMesh = _data.ReceiverUv[r].Length == 0;
+                if (!sceneMesh && _streams[r] == null) continue;
                 if (r < _receivers.Length && _receivers[r] != null) {
-                    _receivers[r].additionalVertexStreams = null;
+                    if (!sceneMesh) _receivers[r].additionalVertexStreams = null;
                     _receivers[r].SetShaderUserValue(0u);
                 }
+#endif
                 DestroyUnityObject(_streams[r]);
             }
             _streams = Array.Empty<Mesh>();
@@ -893,7 +1083,7 @@ namespace Acurati.BakedGi {
                 foreach (MeshRenderer reader in _readers) {
                     _readerRooms.Add(reader, rooms.TryGetValue(reader, out int was) ? was : -1);
                 }
-                _statedRooms = BakedGiRoom.Named(FindObjectsByType<BakedGiRoom>());
+                if (_data.Layout == null) _statedRooms = BakedGiRoom.Named(FindObjectsByType<BakedGiRoom>());
                 _fill.Find(FindObjectsByType<BakedGiBounceLight>());
             }
             foreach (MeshRenderer reader in _readers) {
@@ -967,6 +1157,8 @@ namespace Acurati.BakedGi {
             if (TryDoorwayValue(reader.transform, centre, normal, out uint doorway)) {
                 return doorway;
             }
+            // In an authored layout only a portal has two sides. A thin object near a wall stays in its own room.
+            if (_data.Layout != null) return ReaderValue(_data.RoomAt(centre));
             // Past a double wall of 10 cm each, which a door hangs in one half of, and two voxels of a coarse grid.
             float past = thin + Mathf.Max(0.25f, 2f * _data.RoomSpacing);
             int front = KnownRoomAt(centre + normal * past);
@@ -994,7 +1186,8 @@ namespace Acurati.BakedGi {
             if (panel != reader) {
                 centre = panel.GetComponent<MeshRenderer>().bounds.center;
             }
-            foreach (BakedGiSwitch door in _switches) {
+            for (int i = 0; i < _switches.Length; i++) {
+                BakedGiSwitch door = _switches[i];
                 if (door == null || !door.TryGetDoorway(out Plane plane, out _)) {
                     continue;
                 }
@@ -1006,9 +1199,18 @@ namespace Acurati.BakedGi {
                     continue;
                 }
                 Vector3 outward = plane.normal;
-                Vector3 middle = bottom + Vector3.up * (size.y * 0.5f);
-                float past = door.Thickness * 0.5f + Mathf.Max(0.25f, 2f * _data.RoomSpacing);
-                int beyond = KnownRoomAt(middle + outward * past), behind = KnownRoomAt(middle - outward * past);
+                int behind, beyond;
+                if (_data.Layout != null) {
+                    var link = _data.Layout.Portals[i];
+                    outward = link.Outward;
+                    behind = link.From;
+                    beyond = link.To;
+                } else {
+                    Vector3 middle = bottom + Vector3.up * (size.y * 0.5f);
+                    float past = door.Thickness * 0.5f + Mathf.Max(0.25f, 2f * _data.RoomSpacing);
+                    beyond = KnownRoomAt(middle + outward * past);
+                    behind = KnownRoomAt(middle - outward * past);
+                }
                 if (beyond < 0 || behind < 0 || beyond == behind) {
                     return false;
                 }
@@ -1049,6 +1251,7 @@ namespace Acurati.BakedGi {
 
         // The baked room of the stated room box a point is in, or -1.
         int StatedRoomAt(Vector3 point) {
+            if (_data.Layout != null) return _data.Layout.RoomAt(point);
             foreach ((BakedGiRoom stated, string name) in _statedRooms) {
                 if (stated != null && stated.Box.Contains(point)) {
                     int room = Array.IndexOf(_data.RoomNames, name);

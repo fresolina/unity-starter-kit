@@ -36,8 +36,10 @@ current work on Playground2 needs: starter kit, Baked GI, Dynamic Sky and Dynami
 Radiosity and Traced Surface GI are left out (Playground2 uses only Traced Surface GI's `TracedGiAutoExposure`, which has
 no tests). Add a package back to `testables` before changing it.
 
-**Implementation plan**: [Docs/PLAN.md](Docs/PLAN.md) — update it when a change adds, removes, or materially changes player-facing behavior or a design constraint. Describe the intended outcome in a few sentences. When editing a section, replace or remove outdated detail and move useful detail that does not belong in the overview to a sub-plan under `Docs/Plans/`. Put Inspector setup in the guide and implementation details in code or API comments. How the packages came to share this repository:
+**Implementation plan**: [Docs/PLAN.md](Docs/PLAN.md) — update it when a change adds, removes, or materially changes player-facing behavior or a design constraint. Describe the intended outcome in a few sentences. When editing a section, replace or remove outdated detail and keep permanent design and historical references separate from temporary work. Put Inspector setup in the guide and implementation details in code or API comments. How the packages came to share this repository:
 [Docs/Plans/monorepo.md](Docs/Plans/monorepo.md).
+
+**Temporary work** belongs in `Docs/WIP/`. Reuse an existing plan for the same goal. Write ordered Markdown checkboxes with the files or entry points, dependencies, concrete edits, test cases and acceptance criteria needed to implement each step. Check off work as it passes those checks. Keep verification notes here while needed. Record measured results in the package performance log. As changes land, update the package's `design.md` with the high-level behavior and constraints. Keep steps and test diaries out of the design. When the work is complete, remove its temporary plan and verification notes and fix incoming links.
 
 **Level designer guide**: [Docs/GUIDE.md](Docs/GUIDE.md) — the starter kit's, organised by domain; explains how to
 set things up in the Unity Inspector and Editor at a high level. Keep it updated whenever a

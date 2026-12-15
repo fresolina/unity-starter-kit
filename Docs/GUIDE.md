@@ -250,6 +250,73 @@ and the exterior on its own row. The Inspector reports the finest record level t
 has reached half fade in that room, or indicates when the room probe or previous
 surface lighting is showing during a transition.
 
+## Baked GI rooms and portals
+
+### Generate box rooms in the demo
+
+Use **GameObject > Demo > Room**. Keep the shells axis aligned at unit scale. Leave the sum of
+the two wall thicknesses between their inside faces. Declare a shared opening on just one side.
+Tick **Door** for a switched door. Leave it clear for a passage or window. Openings on a wall
+must fit inside it and have disjoint horizontal spans.
+
+For a layout made entirely from scene shells, enclose them in one Baked GI Volume. Select a shell
+and press **Rebuild Rooms and Set Up Baked GI**. This replaces the volume's room and portal lists
+from the shells. Repeat after changing openings or moving rooms. Then **Build Geometry** and
+**Bake** on the volume. A door or window facing no neighbour connects to the exterior.
+
+For mixed or manually edited layouts use **Rebuild Rooms** and maintain the lists yourself.
+Rebuild prefab shells in their prefab. Both actions regenerate the **Model** children, so keep
+hand-authored objects elsewhere. Existing scenes and prefabs keep their geometry until rebuilt.
+
+### Define rooms by hand
+
+The Baked GI **Rooms** sample shows seven rooms, two switched doors, four open passages and two windows.
+Use automatic discovery by leaving **Explicit Rooms** empty, or define the entire volume as follows.
+
+1. Add **Baked GI Room** to one object per room. Fit its box to the inside faces of walls, floor and ceiling.
+   Add connected **Extensions** in local space for an L shape. Keep boxes axis aligned and inside the volume.
+   Different rooms can touch but their interiors must be disjoint.
+2. Drag each room once into the volume's **Explicit Rooms** list. References determine identity. Names can
+   repeat. Space left outside the listed interiors and openings counts as exterior, including accidental gaps.
+3. Add each opening to **Portals**. Set **From** and **To**, or leave **To** empty and tick **To Exterior**.
+   Point the opening from the first side toward the second. Use **Door** for a Baked GI Switch. For an
+   always-open passage or window use **Passage** instead. Place an empty transform at the bottom centre,
+   point its blue axis through the wall and enter width, height and wall depth in metres.
+4. Fix any layout errors, then **Build Geometry** and **Bake**. Use [the room diagnostics](#inspect-room-ownership). Portals describe openings. The meshes
+   must still close the walls. A floor or wall can span rooms. The builder splits its lighting charts and
+   generates the required render mesh while preserving the original. Expect zero shared charts and mixed
+   pixels in an explicit layout. Rebuild and rebake after changing boundaries, connections or fitted meshes.
+
+When geometry needs cutting, the builder logs one warning. Expand **Built geometry > Cut meshes** on the
+volume to locate each renderer and compare source and generated vertex counts. A shared floor is a normal
+reason for cuts. To reduce them, give each room its own lightmap UV island with separate vertices at the
+boundary. Simply adding an edge while keeping its vertices shared still requires a split. Keep material UVs
+continuous where the texture should match. Keep the Editor geometry file and lighting bake together in
+source control. The player build copies cut meshes into its scene. The lighting bake contains no cut meshes.
+The Editor regenerates its local preview cache under `Library/BakedGI` when needed. You can delete
+that folder with Unity closed. Keep both tracked `.bakedgi.bytes` files. If you rebuild geometry
+and the lighting preview switches off, run **Bake** to match the new geometry. Prefab Mode leaves
+scene lighting previews off. Check the lit result on the instance in the scene.
+
+To return to automatic discovery clear **Portals** and **Explicit Rooms**, check **Switches** and rebuild
+and rebake. Enabled room components still guide discovery. Remove or disable those hints for fully automatic rooms.
+
+### Inspect room ownership
+
+Select the volume and expand **Room and chart diagnostics**. Choose a view under **Inspect geometry**.
+Stale geometry shows the last build with a warning. Shift-click a sample stroke to see its renderer,
+chart, owning room and tracing cell. Use **Frame sample** and orbit when strokes overlap.
+
+- **Ownership**, **Charts** and **Exterior** show saved assignments. **Atlas Density** shows refinement.
+  **Portals** shows switched and permanent openings with an arrow facing out.
+- **Conflicts** marks mixed pixels, invalid owners and missing interior probes in red. Amber shows
+  other samples on shared charts. Use **Next suspect chart** and inspect both sides of the wall.
+  Whole-scene tracing can be valid even when a surface belongs to one room.
+- With a matching bake, **Source** shows one unit response and **Shadow Mask** shows one lamp's
+  visibility. Compare open and closed doors. These views sample the texel origin, which can differ
+  from other refined pixels. **Door** highlights stored dependencies. **Stored Variants** counts
+  light terms per block and cannot tell you how long baking took.
+
 ## HUD
 
 Shows a crosshair on desktop, compact action prompts beside the crosshair, with the target name, optional description, and drop action at the bottom. The HUD shows a binding or tap button for each

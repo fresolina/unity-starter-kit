@@ -364,6 +364,75 @@ namespace Acurati.DynamicTextures {
         }
 
         // Fits all targets together, and takes each its copy of its mesh.
+#if UNITY_EDITOR
+        // Saving and Play transitions restore the authored meshes. Keep only the CPU fit,
+        // never a scene object or generated mesh, so the next copy can reuse the same result.
+        sealed class EditorFit {
+            internal SurfaceFitter.Report Report;
+            internal (Vector2[] uv, Vector4[] tangents, Vector3[] solid)[] Output;
+            internal long Bytes;
+        }
+
+        // Survive no-domain-reload Play transitions. Bound both retained vertex data and report count.
+        [NoAutoStaticsCleanup] static readonly Dictionary<Hash128, EditorFit> s_fits = new();
+        [NoAutoStaticsCleanup] static readonly Queue<Hash128> s_order = new();
+        [NoAutoStaticsCleanup] static long s_fitBytes;
+
+        internal static SurfaceFitter.Report FitForEditor(List<SurfaceFitter.Piece> pieces, Vector3 axis) {
+            const long budget = 32 * 1024 * 1024;
+            var key = new Hash128();
+            key.Append(ref axis);
+            long bytes = 0;
+            foreach (var piece in pieces) {
+                key.Append(ref piece.ToMetres);
+                key.Append(piece.Positions.Length);
+                key.Append(piece.Positions);
+                key.Append(piece.Uvs);
+                key.Append(piece.Tangents);
+                bytes += piece.Positions.Length * (piece.Solid == null ? 24L : 36L);
+                key.Append(piece.Parts.Count);
+                foreach (var part in piece.Parts) {
+                    key.Append(part.Group);
+                    key.Append(part.Triangles.Length);
+                    key.Append(part.Triangles);
+                    var p = part.Pattern.Value;
+                    key.Append(ref p.TileSize);
+                    key.Append(ref p.TileTexels);
+                    key.Append(ref p.Step);
+                    key.Append(p.Gap);
+                    key.Append(ref p.Period);
+                    key.Append(p.Alternates ? 1 : 0);
+                    key.Append(p.Solid ? 1 : 0);
+                    key.Append(ref p.MaxStretch);
+                    key.Append((int)p.CutAcross);
+                    key.Append((int)p.CutUp);
+                    key.Append((int)p.Up);
+                }
+            }
+            if (s_fits.TryGetValue(key, out var cached)) {
+                for (int i = 0; i < pieces.Count; i++) {
+                    var piece = pieces[i];
+                    (piece.Uvs, piece.Tangents, piece.Solid) = cached.Output[i];
+                }
+                return cached.Report;
+            }
+            var report = SurfaceFitter.Fit(pieces, axis);
+            if (bytes > budget || bytes == 0) return report;
+            while (s_fits.Count >= 64 || s_fitBytes + bytes > budget) {
+                var old = s_order.Dequeue();
+                s_fitBytes -= s_fits[old].Bytes;
+                s_fits.Remove(old);
+            }
+            s_order.Enqueue(key);
+            s_fitBytes += bytes;
+            s_fits.Add(key, new EditorFit {
+                Report = report, Bytes = bytes,
+                Output = pieces.Select(p => (p.Uvs, p.Tangents, p.Solid)).ToArray(),
+            });
+            return report;
+        }
+#endif
+
         void FitMeshes(List<Target> targets, FittedMeshes meshes) {
             _origin = transform.position;
             Vector3 runAxis = RunAxis();
@@ -408,7 +477,12 @@ namespace Acurati.DynamicTextures {
                 });
                 _pieces.Add(target.Renderer);
             }
+#if UNITY_EDITOR
+            _report = UnityEditor.BuildPipeline.isBuildingPlayer
+                ? SurfaceFitter.Fit(pieces, runAxis) : FitForEditor(pieces, runAxis);
+#else
             _report = SurfaceFitter.Fit(pieces, runAxis);
+#endif
             for (int i = 0; i < targets.Count; i++) {
                 targets[i].Copy = meshes.Take(targets[i].Mesh, pieces[i]);
             }

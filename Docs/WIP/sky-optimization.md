@@ -1,0 +1,19 @@
+# Additional Dynamic Sky experiments
+
+Start with the [rendering baseline](rendering-performance.md#r0-establish-a-comparable-baseline).
+[R5](rendering-performance.md#r5-dynamic-sky) owns cloud lighting, reflection scheduling, state capture,
+ambient updates and directional caching. This file covers distinct follow-ups. Consult the
+[design](../dynamic-sky/design.md) and [previous trials](../dynamic-sky/performance.md) before choosing a variant.
+
+## S1 Seed-change stalls
+
+- [ ] Measure a cache miss in Runtime/SkyNoise.cs from SkyNoise.Get through Generate and first texture upload. Separate CPU work, main-thread waiting and upload. Compare changing seed with repeated requests for the same seed. The rows already use Parallel.For where supported.
+- [ ] If the synchronous wait is significant, prepare the CPU data asynchronously on supported platforms. Keep Unity texture operations on the main thread. Retain the current sky until the complete replacement is ready and discard superseded results. Preserve synchronous behavior on unsupported platforms.
+- [ ] Switch A → B → A before B finishes, then disable and re-enable the sky. Compare final texture data with synchronous generation. Require no blank frame, stale result or retained temporary buffer. Report worst frame and total latency.
+
+## S2 Optional quality tradeoffs
+
+- [ ] Only if R5 leaves a measured bottleneck, isolate clear-air shading from the cloud pass. Compare a finer dome against the current lookup at the horizon, sunrise and noon. Reject banding or loss of glow. Do not repeat the rejected full-sky half-precision or coarse skybox vertex trials.
+- [ ] In the demo compare foveation and render scale independently against the same fixed sky quality. Check headset support, stereo edges, text and total GPU time. Keep these whole-frame results separate from shader costs.
+- [ ] If cloud shape sampling remains expensive, test a single shape fetch within Super Cheap. Keep the existing lighting taps fixed. Compare cloud distribution, motion and distant shimmer. Reject any visible regression outside the agreed quality target.
+- [ ] Use scripts/SkyCost.cs on desktop and scripts/quest-sky-bench.ps1 on Quest. Repeat applicable shader changes on WebGPU. Record matched views, settings, per-pass costs and decisions in the sky log. Update the design for adopted behavior and remove this file and incoming links.

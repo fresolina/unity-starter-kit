@@ -24,11 +24,18 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
    **Baked GI/Lit** (URP Lit, same properties).
 2. **Volume.** Add a **Baked GI Volume** to a GameObject and size its box around the area. **Build Geometry** (in the
    background), then set the lights to bake to Mode **Mixed** and press **Bake**. Both write assets next to the scene.
-   Rooms are found from the geometry. Where that gets one wrong, such as two rooms joined by a wide opening, add a
-   **Baked GI Room** with the room's box; a tool or a model's import can state every room that way.
+   Rooms are found automatically by default. A **Baked GI Room** can guide discovery. For full control, follow
+   the **Rooms** sample. List every room once under **Explicit Rooms**, using connected **Extensions** for
+   irregular rooms. Fit the axis-aligned boxes to the inside walls. Uncovered space is exterior. The same
+   renderer can cross several rooms. The builder splits charts and their padding by room, generating a
+   render mesh only when needed. The Editor previews cut meshes from a local cache. Unity installs them
+   in the player scene during the build. Keep both data files in source control. Run **Build Geometry**
+   and **Bake** to upgrade an older explicit layout.
 3. **Doors.** For a door that changes the light, add a **Baked GI Switch** where it stands (its opening, and a point inside
-   the room behind it), press **Find Switches** on the volume, then Build Geometry and Bake again. Drive `Open` from 0
-   (closed) to 1 (open) from your door's script: the light blends between the two baked states.
+   the room behind it). In automatic mode press **Find Switches**. With explicit rooms add a **Portals** entry
+   for each opening. Set **From**, **To** (or **To Exterior**) and **Door**. For a permanent passage use
+   **Passage** instead, with a bottom-centre transform facing the destination, width, height and wall depth.
+   Build Geometry and Bake again. Drive the switch's `Open` from 0 (closed) to 1 (open) to blend lighting.
 4. **Lights.** A baked light is on at the colour and intensity it had when you baked, or off: only its enabled state is read
    every frame, and changing its colour or intensity changes the direct light (URP's) and not the bounced light until you bake
    again. A sun may move freely. Keep it in

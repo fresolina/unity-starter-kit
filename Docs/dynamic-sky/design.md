@@ -271,8 +271,7 @@ See the [performance log](performance.md).
 
 ## Known limits and next steps
 
-- **Optimizing:** [Docs/Plans/sky-optimization.md](../Plans/sky-optimization.md) says where the cost stands, what could
-  still make the sky cheaper and what was tried and dropped.
+- [Performance measurements](performance.md) cover rendering cost and quality choices.
 - **Without URP's Use Exposure the sky is not usable**: it and its lights are in nits. With the camera's HDR off it works,
   since the shader applies the exposure itself, but what is over 1 clips before the tonemapper: the glow round a low sun
   turns yellow-grey. HDR display output is not tested.

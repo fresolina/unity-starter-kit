@@ -124,12 +124,8 @@ namespace Acurati.BakedGi.Editor {
             BakedGiPlacement.InGi(light) && light.lightmapBakeType == LightmapBakeType.Mixed;
 
         /// <summary>The switches a bake of this volume holds: its listed ones.</summary>
-        public static BakedGiSwitch[] SwitchesOf(BakedGiVolume volume) => volume.Switches.ToArray();
-
-        // The last bake read and the last built data hashed, kept while their files are unchanged: the inspector asks
-        // every time it draws, and a megabyte of built data is not hashed again each time.
-        static (string path, DateTime written, BakedGiBake bake) s_bakeCache;
-        static (string path, DateTime written, ulong hash) s_dataCache;
+        public static BakedGiSwitch[] SwitchesOf(BakedGiVolume volume) => volume.ExplicitRooms.Length == 0
+            ? volume.Switches.ToArray() : volume.Portals.Where(p => p.Door != null).Select(p => p.Door).ToArray();
 
         /// <summary>
         /// Why a volume's bake no longer holds what it would bake now, one reason each, or none: built again since, a
@@ -153,6 +149,9 @@ namespace Acurati.BakedGi.Editor {
             }
             if (bake.SwitchNames.Length != SwitchesOf(volume).Length) {
                 reasons.Add("the volume's switches changed");
+            }
+            if (bake.Layout != null && !volume.Switches.SequenceEqual(SwitchesOf(volume))) {
+                reasons.Add("portal switch references changed");
             }
             var baked = new HashSet<Light>();
             foreach (BakedGiBake.Layer layer in bake.Layers) {
@@ -179,23 +178,9 @@ namespace Acurati.BakedGi.Editor {
             return reasons;
         }
 
-        static BakedGiBake Read(TextAsset asset) {
-            string path = AssetDatabase.GetAssetPath(asset);
-            DateTime written = File.GetLastWriteTimeUtc(Path.GetFullPath(path));
-            if (s_bakeCache.bake == null || s_bakeCache.path != path || s_bakeCache.written != written) {
-                s_bakeCache = (path, written, BakedGiBake.FromBytes(asset.bytes));
-            }
-            return s_bakeCache.bake;
-        }
+        internal static BakedGiBake Read(TextAsset asset) => BakedGiPreviewCache.Read(asset);
 
-        internal static ulong DataHash(TextAsset asset) {
-            string path = AssetDatabase.GetAssetPath(asset);
-            DateTime written = File.GetLastWriteTimeUtc(Path.GetFullPath(path));
-            if (s_dataCache.path != path || s_dataCache.written != written) {
-                s_dataCache = (path, written, BakedGiBake.Hash(asset.bytes));
-            }
-            return s_dataCache.hash;
-        }
+        internal static ulong DataHash(TextAsset asset) => BakedGiPreviewCache.DataHash(asset);
 
         /// <summary>Starts baking a volume in the background. Throws when it has no built data or a bake is running.</summary>
         public static void Start(BakedGiVolume volume) {
@@ -209,10 +194,15 @@ namespace Acurati.BakedGi.Editor {
                 throw new InvalidOperationException($"{volume.name} is not built: build it before baking.");
             }
             Begin(volume, BakedGiData.FromBytes(volume.BuiltData.bytes));
+            AssemblyReloadEvents.beforeAssemblyReload += Cancel;
             EditorApplication.update += Tick;
         }
 
         static Job Begin(BakedGiVolume volume, BakedGiData data) {
+            if ((data.Layout != null || volume.ExplicitRooms.Length > 0) &&
+                BakedGiBuilder.StaleReasons(data, BakedGiBuilder.Inputs(volume)).Count != 0) {
+                throw new InvalidOperationException("The explicit layout or its geometry changed. Build Geometry before baking.");
+            }
             var job = new Job {
                 Volume = volume, Data = data, Baked = StaticLights(), Switches = SwitchesOf(volume), Clock = Stopwatch.StartNew(),
             };
@@ -459,6 +449,10 @@ namespace Acurati.BakedGi.Editor {
             if (job.Rooms == null) {
                 job.Ao = runtime.AoTexture != null ? ReadBytes(runtime.AoTexture) : Enumerable.Repeat((byte)255, data.AtlasWidth * data.AtlasHeight * BakedGiBake.AoSide * BakedGiBake.AoSide).ToArray();
                 job.RoomByCell = (int[])runtime.RoomByCell.Clone();
+                if (data.Layout != null && (runtime.RoomProbeCount != data.Layout.Exterior + 1 ||
+                    job.RoomByCell.Where((row, slot) => row != slot).Any())) {
+                    throw new InvalidOperationException("Explicit room slots and baked probe rows disagree.");
+                }
                 job.PixelRooms = runtime.PixelRooms();
                 job.Rooms = BlocksOfRooms(job.PixelRooms, data.AtlasWidth, data.AtlasHeight, runtime.RoomProbeCount);
             }
@@ -603,10 +597,12 @@ namespace Acurati.BakedGi.Editor {
             BakedGiData data = job.Data;
             var bake = new BakedGiBake {
                 BuildHash = buildHash,
+                Layout = data.Layout,
                 Width = data.AtlasWidth, Height = data.AtlasHeight,
-                ReceiverUv = data.ReceiverUv,
+                ReceiverUv = (Vector2[][])data.ReceiverUv.Clone(),
                 SwitchNames = job.Switches.Select(s => s != null ? s.name : "").ToArray(),
             };
+            foreach (var cut in data.RenderMeshes) bake.ReceiverUv[cut.Receiver] = Array.Empty<Vector2>();
             SparseOcclusion(job.Ao, data.AtlasWidth, data.AtlasHeight, out bake.AoPixels, out bake.AoBlocks);
             Rooms(job, bake);
             Surfaces(job, bake);
@@ -767,6 +763,7 @@ namespace Acurati.BakedGi.Editor {
             }
             names[exterior] = "Exterior";
             bake.RoomNames = names;
+            if (data.Layout != null) return; // Explicit bounds replace the voxel lookup in the player.
             ushort Room(int cell) => cell < job.RoomByCell.Length && job.RoomByCell[cell] >= 0
                 ? (ushort)job.RoomByCell[cell] : BakedGiBake.NoRoom;
             // The room finder's fine grid, doorways and walls included; geometry built before it has the coarse one of cells.
@@ -800,8 +797,7 @@ namespace Acurati.BakedGi.Editor {
             bake.RoomArea = new float[job.Rooms.Length];
             bake.RoomAlbedo = new Vector3[job.Rooms.Length];
             for (int texel = 0; texel < data.TexelCount; texel++) {
-                int cell = data.RoomSurfaceIds.Length == data.TexelCount ? data.RoomSurfaceIds[texel] - 1 : -1;
-                int room = Row(job, cell);
+                int room = data.SurfaceRoom(texel, job.RoomByCell, exterior);
                 if (room == exterior) {
                     continue;
                 }
@@ -842,6 +838,7 @@ namespace Acurati.BakedGi.Editor {
                 return;
             }
             s_job = null;
+            AssemblyReloadEvents.beforeAssemblyReload -= Cancel;
             EditorApplication.update -= Tick;
             job.Masks?.Dispose();
             job.Runtime?.Dispose();

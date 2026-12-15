@@ -6,13 +6,12 @@ using UnityEngine.SceneManagement;
 
 namespace Acurati.BakedGi {
     /// <summary>
-    /// States that a box of empty space is a room (Docs/baked-gi/design.md, Rooms), for the build to take instead of what
-    /// it would find: two rooms joined by a wide opening stay two. A room that is no box takes one component per box, with
-    /// the same name, touching or overlapping. A tool that generates rooms, or a model's import, adds it; rooms without one are found as before.
+    /// Defines interior space. In an explicit layout one referenced component and its extensions are one room.
+    /// Automatic discovery groups touching components by name and finds the remaining rooms from geometry.
     /// </summary>
     [AddComponentMenu("Rendering/Baked GI Room")]
     public sealed class BakedGiRoom : MonoBehaviour {
-        [Tooltip("The room's name. Boxes with the same name that touch are one room. Empty: the GameObject's name.")]
+        [Tooltip("Display name, defaulting to the GameObject name. Only automatic discovery merges touching boxes by name.")]
         [SerializeField] string _roomName;
         [Tooltip("The middle of the room's empty space, local to this object.")]
         [SerializeField] Vector3 _centre = new Vector3(0f, 1.3f, 0f);
@@ -20,6 +19,28 @@ namespace Acurati.BakedGi {
         [SerializeField] Vector3 _size = new Vector3(4f, 2.6f, 4f);
 
         public string RoomName => string.IsNullOrEmpty(_roomName) ? name : _roomName;
+
+#if UNITY_EDITOR
+        [Tooltip("Only for an explicit layout. Extra local boxes connected to this room, for example the second leg of an L.")]
+        [SerializeField] Bounds[] _extensions = Array.Empty<Bounds>();
+
+        internal IEnumerable<Bounds> ExplicitBoxes() {
+            CheckSize(_size);
+            yield return Box;
+            foreach (Bounds local in _extensions) {
+                CheckSize(local.size);
+                var world = new Bounds(transform.TransformPoint(local.center), Vector3.zero);
+                world.Encapsulate(transform.TransformPoint(local.min));
+                world.Encapsulate(transform.TransformPoint(local.max));
+                yield return world;
+            }
+
+            void CheckSize(Vector3 size) {
+                if (Mathf.Min(size.x, size.y, size.z) <= 0f)
+                    throw new InvalidOperationException($"Room {name} needs positive box dimensions.");
+            }
+        }
+#endif
 
         /// <summary>The room's box in the world. A turned object gives the axis aligned bounds of the turned box.</summary>
         public Bounds Box {
@@ -88,6 +109,9 @@ namespace Acurati.BakedGi {
             Bounds box = Box;
             Gizmos.color = new Color(0.4f, 0.8f, 1f, 0.8f);
             Gizmos.DrawWireCube(box.center, box.size);
+#if UNITY_EDITOR
+            foreach (Bounds extra in ExplicitBoxes().Skip(1)) Gizmos.DrawWireCube(extra.center, extra.size);
+#endif
         }
     }
 }

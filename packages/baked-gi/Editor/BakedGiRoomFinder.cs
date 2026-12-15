@@ -113,10 +113,11 @@ namespace Acurati.BakedGi.Editor {
             (Vector3[] vertices, int[] indices) = Triangles(volume);
             Bounds box = volume.Bounds;
             List<(Vector3, string)> names = Names(volume);
+            BakedGiLayout layout = BakedGiAuthoring.Capture(volume);
             List<(Bounds, string)> stated = Stated(volume);
             s_job = new Job { Volume = volume, Clock = clock, Done = done, Task = Task.Run(() => {
-                Result found = Find(box, vertices, indices, stated);
-                Rename(found, names);
+                Result found = Find(box, vertices, indices, stated, layout);
+                if (layout == null) Rename(found, names);
                 return found;
             }) };
             EditorApplication.update += Tick;
@@ -126,8 +127,9 @@ namespace Acurati.BakedGi.Editor {
         public static Result FindNow(BakedGiVolume volume) {
             var clock = Stopwatch.StartNew();
             (Vector3[] vertices, int[] indices) = Triangles(volume);
-            Result result = Find(volume.Bounds, vertices, indices, Stated(volume));
-            Rename(result, Names(volume));
+            var layout = BakedGiAuthoring.Capture(volume);
+            Result result = Find(volume.Bounds, vertices, indices, Stated(volume), layout);
+            if (layout == null) Rename(result, Names(volume));
             result.Seconds = clock.Elapsed.TotalSeconds;
             s_results[volume] = result;
             return result;
@@ -209,7 +211,7 @@ namespace Acurati.BakedGi.Editor {
         // the grid takes a margin of air around the box, with whatever geometry lies there, and the exterior is the space
         // that reaches the grid's boundary.
         internal static Result Find(Bounds volumeBox, Vector3[] vertices, int[] indices,
-            List<(Bounds box, string name)> stated = null) {
+            List<(Bounds box, string name)> stated = null, BakedGiLayout layout = null) {
             Bounds box = volumeBox;
             box.Expand(2f * Margin(volumeBox.size));
             float voxel = VoxelSize(box.size);
@@ -221,6 +223,42 @@ namespace Acurati.BakedGi.Editor {
             var result = new Result { VoxelSize = voxel, Dims = dims, Triangles = indices.Length / 3 };
 
             byte[] solid = Voxelise(origin, voxel, dims, vertices, indices, out sbyte[] facing);
+            if (layout != null) {
+                // Only free space for probe placement and the tracing hierarchy needs voxelisation.
+                // The authored slots already define the partition, including the exterior.
+                result.Origin = origin;
+                result.Labels = new int[count];
+                for (int i = 0; i < layout.Exterior; i++) {
+                    Bounds bounds = stated[i].box;
+                    foreach (var piece in layout.Boxes) if (piece.Room == i) bounds.Encapsulate(piece.Bounds);
+                    result.Rooms.Add(new Room { Stated = true, Name = stated[i].name, Box = bounds });
+                }
+                result.Rooms.Add(new Room { Exterior = true, Name = "Exterior", Box = box });
+                var totals = new int[result.Rooms.Count];
+                for (int i = 0; i < count; i++) {
+                    if (solid[i] != 0) {
+                        result.Labels[i] = -1;
+                        continue;
+                    }
+                    var centre = new Vector3(i % nx + 0.5f, i / nx % ny + 0.5f, i / (nx * ny) + 0.5f);
+                    int slot = layout.RoomAt(origin + centre * voxel);
+                    result.Labels[i] = slot;
+                    totals[slot]++;
+                }
+                for (int i = 0; i < totals.Length; i++) {
+                    Room r = result.Rooms[i];
+                    if (totals[i] == 0) throw new InvalidOperationException($"Room {r.Name} [{i}] has no free space for a probe.");
+                    r.Volume = totals[i] * voxel * voxel * voxel;
+                    Vector3 size = r.Box.size;
+                    r.Fill = r.Volume / (size.x * size.y * size.z);
+                }
+                foreach (var p in layout.Portals) {
+                    Vector3 size = p.Bounds.size;
+                    result.Openings.Add(new Opening { A = p.From, B = p.To, Box = p.Bounds, Centre = p.Bounds.center,
+                        Area = size.y * (Mathf.Abs(p.Outward.x) > 0.5f ? size.z : size.x) });
+                }
+                return result;
+            }
             float[] sq = DistanceField(solid, dims);
 
             // The watershed, voxel by voxel from the widest space down to the walls: a union-find of regions, each root
@@ -641,6 +679,7 @@ namespace Acurati.BakedGi.Editor {
 
         /// <summary>The boxes the volume's scene states as rooms (<see cref="BakedGiRoom"/>), in a stable order. Main thread.</summary>
         internal static List<(Bounds box, string name)> Stated(BakedGiVolume volume) =>
+            volume.ExplicitRooms.Length > 0 ? volume.ExplicitRooms.Select(r => (r.Box, r.RoomName)).ToList() :
             BakedGiRoom.Named(UnityEngine.Object.FindObjectsByType<BakedGiRoom>()
                 .Where(r => r.gameObject.scene == volume.gameObject.scene))
                 .Select(r => (box: r.room.Box, r.name))

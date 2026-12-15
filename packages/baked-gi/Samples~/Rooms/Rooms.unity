@@ -759,6 +759,37 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 191513849}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &212781850
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 212781851}
+  m_Layer: 0
+  m_Name: Passage 5 to 1
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &212781851
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 212781850}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 0.7071068, z: -0, w: 0.7071068}
+  m_LocalPosition: {x: -0.05000019, y: -1.25, z: 4}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2059198424}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &233175863
 GameObject:
   m_ObjectHideFlags: 0
@@ -849,6 +880,37 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 233175863}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &243148848
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 243148849}
+  m_Layer: 0
+  m_Name: Passage 6 to 5
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &243148849
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 243148848}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 0.7071068, z: -0, w: 0.7071068}
+  m_LocalPosition: {x: -4.1499996, y: -1.25, z: 4}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2059198424}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &244698121
 GameObject:
   m_ObjectHideFlags: 0
@@ -1398,6 +1460,7 @@ GameObject:
   m_Component:
   - component: {fileID: 370639335}
   - component: {fileID: 370639336}
+  - component: {fileID: 370639337}
   m_Layer: 0
   m_Name: Room 2
   m_TagString: Untagged
@@ -1434,6 +1497,22 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Acurati.BakedGi.Samples.RoomLabel
   _number: 2
   _note: dark
+--- !u!114 &370639337
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 370639334}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e747c17e94e8b824abee3bea0a89e9f8, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Acurati.BakedGi::Acurati.BakedGi.BakedGiRoom
+  _roomName:
+  _centre: {x: 0.00999999, y: -0.049999952, z: 0}
+  _size: {x: 3.58, y: 2.5, z: 4}
+  _extensions: []
 --- !u!1 &394124622
 GameObject:
   m_ObjectHideFlags: 0
@@ -2291,6 +2370,7 @@ GameObject:
   m_Component:
   - component: {fileID: 632160660}
   - component: {fileID: 632160661}
+  - component: {fileID: 632160662}
   m_Layer: 0
   m_Name: Room 5
   m_TagString: Untagged
@@ -2327,6 +2407,22 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Acurati.BakedGi.Samples.RoomLabel
   _number: 5
   _note: lamp
+--- !u!114 &632160662
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 632160659}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e747c17e94e8b824abee3bea0a89e9f8, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Acurati.BakedGi::Acurati.BakedGi.BakedGiRoom
+  _roomName:
+  _centre: {x: 0, y: -0.049999952, z: 0}
+  _size: {x: 4, y: 2.5, z: 4}
+  _extensions: []
 --- !u!1 &660692882
 GameObject:
   m_ObjectHideFlags: 0
@@ -3379,6 +3475,37 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1008914107}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &1018093450
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1018093451}
+  m_Layer: 0
+  m_Name: Passage 1 to 2
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1018093451
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1018093450}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 0.7071068, z: -0, w: 0.7071068}
+  m_LocalPosition: {x: 4.37, y: -1.25, z: 4}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2059198424}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1126194197
 GameObject:
   m_ObjectHideFlags: 0
@@ -3479,6 +3606,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1138796591}
   - component: {fileID: 1138796592}
+  - component: {fileID: 1138796593}
   m_Layer: 0
   m_Name: Room 1
   m_TagString: Untagged
@@ -3515,6 +3643,22 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Acurati.BakedGi.Samples.RoomLabel
   _number: 1
   _note: lamp
+--- !u!114 &1138796593
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1138796590}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e747c17e94e8b824abee3bea0a89e9f8, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Acurati.BakedGi::Acurati.BakedGi.BakedGiRoom
+  _roomName:
+  _centre: {x: 0.25999987, y: -0.049999952, z: 0}
+  _size: {x: 4.32, y: 2.5, z: 4}
+  _extensions: []
 --- !u!1 &1141839413
 GameObject:
   m_ObjectHideFlags: 0
@@ -3615,6 +3759,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1187104923}
   - component: {fileID: 1187104924}
+  - component: {fileID: 1187104925}
   m_Layer: 0
   m_Name: Room 6
   m_TagString: Untagged
@@ -3651,6 +3796,22 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Acurati.BakedGi.Samples.RoomLabel
   _number: 6
   _note: lamp
+--- !u!114 &1187104925
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1187104922}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e747c17e94e8b824abee3bea0a89e9f8, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Acurati.BakedGi::Acurati.BakedGi.BakedGiRoom
+  _roomName:
+  _centre: {x: 0, y: -0.049999952, z: 0}
+  _size: {x: 4, y: 2.5, z: 4}
+  _extensions: []
 --- !u!1 &1211731598
 GameObject:
   m_ObjectHideFlags: 0
@@ -3841,6 +4002,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1272825032}
   - component: {fileID: 1272825033}
+  - component: {fileID: 1272825034}
   m_Layer: 0
   m_Name: Room 4
   m_TagString: Untagged
@@ -3877,6 +4039,22 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Acurati.BakedGi.Samples.RoomLabel
   _number: 4
   _note: window
+--- !u!114 &1272825034
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1272825031}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e747c17e94e8b824abee3bea0a89e9f8, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Acurati.BakedGi::Acurati.BakedGi.BakedGiRoom
+  _roomName:
+  _centre: {x: 0.00999999, y: -0.049999952, z: 0}
+  _size: {x: 3.58, y: 2.5, z: 4}
+  _extensions: []
 --- !u!1 &1283424006
 GameObject:
   m_ObjectHideFlags: 0
@@ -5004,6 +5182,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1582962608}
   - component: {fileID: 1582962609}
+  - component: {fileID: 1582962610}
   m_Layer: 0
   m_Name: Room 3
   m_TagString: Untagged
@@ -5040,6 +5219,22 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Acurati.BakedGi.Samples.RoomLabel
   _number: 3
   _note: window
+--- !u!114 &1582962610
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1582962607}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e747c17e94e8b824abee3bea0a89e9f8, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Acurati.BakedGi::Acurati.BakedGi.BakedGiRoom
+  _roomName:
+  _centre: {x: 0.00999999, y: -0.049999952, z: 0}
+  _size: {x: 3.58, y: 2.5, z: 4}
+  _extensions: []
 --- !u!1 &1582965830
 GameObject:
   m_ObjectHideFlags: 0
@@ -5900,6 +6095,68 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1811994832}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &1825824888
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1825824889}
+  m_Layer: 0
+  m_Name: Passage 4 to Exterior
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1825824889
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1825824888}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 1, z: -0, w: 0}
+  m_LocalPosition: {x: 6.21, y: -0.35000002, z: -6.25}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2059198424}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1857399478
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1857399479}
+  m_Layer: 0
+  m_Name: Passage 3 to Exterior
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1857399479
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1857399478}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 0.7071068, z: -0, w: 0.7071068}
+  m_LocalPosition: {x: 8.05, y: -0.049999952, z: -0.099999905}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2059198424}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1862265672
 GameObject:
   m_ObjectHideFlags: 0
@@ -6533,6 +6790,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2039002245}
   - component: {fileID: 2039002246}
+  - component: {fileID: 2039002247}
   m_Layer: 0
   m_Name: Room 7
   m_TagString: Untagged
@@ -6569,6 +6827,22 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Acurati.BakedGi.Samples.RoomLabel
   _number: 7
   _note: pinhole
+--- !u!114 &2039002247
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2039002244}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e747c17e94e8b824abee3bea0a89e9f8, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Acurati.BakedGi::Acurati.BakedGi.BakedGiRoom
+  _roomName:
+  _centre: {x: 0, y: -0.049999952, z: 0.049999714}
+  _size: {x: 4, y: 2.5, z: 4.1}
+  _extensions: []
 --- !u!1 &2053998781
 GameObject:
   m_ObjectHideFlags: 0
@@ -6732,6 +7006,71 @@ MonoBehaviour:
   _switches:
   - {fileID: 900001}
   - {fileID: 900002}
+  _explicitRooms:
+  - {fileID: 1138796593}
+  - {fileID: 370639337}
+  - {fileID: 1582962610}
+  - {fileID: 1272825034}
+  - {fileID: 632160662}
+  - {fileID: 1187104925}
+  - {fileID: 2039002247}
+  _portals:
+  - From: {fileID: 1272825034}
+    To: {fileID: 1582962610}
+    ToExterior: 0
+    Door: {fileID: 900001}
+    Passage: {fileID: 0}
+    PassageSize: {x: 0, y: 0}
+    PassageDepth: 0
+  - From: {fileID: 2039002247}
+    To: {fileID: 1187104925}
+    ToExterior: 0
+    Door: {fileID: 900002}
+    Passage: {fileID: 0}
+    PassageSize: {x: 0, y: 0}
+    PassageDepth: 0
+  - From: {fileID: 1138796593}
+    To: {fileID: 370639337}
+    ToExterior: 0
+    Door: {fileID: 0}
+    Passage: {fileID: 1018093451}
+    PassageSize: {x: 1, y: 2}
+    PassageDepth: 0.1
+  - From: {fileID: 1582962610}
+    To: {fileID: 370639337}
+    ToExterior: 0
+    Door: {fileID: 0}
+    Passage: {fileID: 2139962072}
+    PassageSize: {x: 0.9, y: 2}
+    PassageDepth: 0.1
+  - From: {fileID: 632160662}
+    To: {fileID: 1138796593}
+    ToExterior: 0
+    Door: {fileID: 0}
+    Passage: {fileID: 212781851}
+    PassageSize: {x: 1, y: 2}
+    PassageDepth: 0.1
+  - From: {fileID: 1187104925}
+    To: {fileID: 632160662}
+    ToExterior: 0
+    Door: {fileID: 0}
+    Passage: {fileID: 243148849}
+    PassageSize: {x: 1, y: 2}
+    PassageDepth: 0.1
+  - From: {fileID: 1582962610}
+    To: {fileID: 0}
+    ToExterior: 1
+    Door: {fileID: 0}
+    Passage: {fileID: 1857399479}
+    PassageSize: {x: 0.75, y: 0.6}
+    PassageDepth: 0.1
+  - From: {fileID: 1272825034}
+    To: {fileID: 0}
+    ToExterior: 1
+    Door: {fileID: 0}
+    Passage: {fileID: 1825824889}
+    PassageSize: {x: 1.5, y: 1.2}
+    PassageDepth: 0.1
   _builtData: {fileID: 4900000, guid: 416fac9063eb84b4f88bba8bd14ebc34, type: 3}
   _receivers:
   - {fileID: 92921693}
@@ -6822,7 +7161,13 @@ Transform:
   m_LocalPosition: {x: -4, y: 1.25, z: -4}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 1018093451}
+  - {fileID: 2139962072}
+  - {fileID: 212781851}
+  - {fileID: 243148849}
+  - {fileID: 1857399479}
+  - {fileID: 1825824889}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2063924488
@@ -7365,6 +7710,37 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2123978159}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &2139962071
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2139962072}
+  m_Layer: 0
+  m_Name: Passage 3 to 2
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2139962072
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2139962071}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 4.87, y: -1.25, z: 1.95}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2059198424}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2143283278
 GameObject:
   m_ObjectHideFlags: 0
