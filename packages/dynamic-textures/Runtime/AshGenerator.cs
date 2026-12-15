@@ -4,7 +4,8 @@ using UnityEngine;
 namespace Acurati.DynamicTextures {
     /// <summary>
     /// A bed of ash with pieces of charcoal in it and embers glowing under them: the floor of a hearth, a fire pit or a
-    /// camp fire's ring. It has an emission map, starts anywhere, and is only baked into textures.
+    /// camp fire's ring. It has an emission map and starts anywhere. It can be worked out in every pixel, which keeps the
+    /// charcoal and its cracks sharp close up, or baked into textures.
     /// </summary>
     [Serializable]
     public class AshGenerator : SurfaceGenerator {
@@ -31,6 +32,8 @@ namespace Acurati.DynamicTextures {
 
         public override string ShaderResource => "DynamicTextures/Ash";
 
+        public override string PixelShaderResource => "DynamicTextures/Ash Lit";
+
         public override ExtraMap ExtraMap => ExtraMap.Emission;
 
         public override float Glow => Brightness;
@@ -52,6 +55,8 @@ namespace Acurati.DynamicTextures {
             material.SetColor("_Charcoal", Charcoal);
             material.SetColor("_Ember", Ember);
             material.SetVector("_Look", new Vector4(Pieces, Mounds, Embers, 0f));
+            // For the per pixel shader, which lights it itself; a baked surface has it in its Emission Color.
+            material.SetFloat("_Glow", Brightness);
         }
     }
 }
