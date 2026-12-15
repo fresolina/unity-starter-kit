@@ -34,8 +34,8 @@ A package of its own: `com.acurati.dynamic-textures`, in `packages/dynamic-textu
 4. **Compressed on the GPU after generating.** Uncompressed textures would take four times the memory, and on Quest the
    memory traffic costs frame time too.
 5. **Everything is in metres.** A brick is 215 mm on any object, whatever the object's scale.
-6. **Deterministic.** The same type and seed give the same texture. Random numbers come from integer hashes, not from
-   `sin`, which differs between GPUs.
+6. **Deterministic.** The same type and seed give the same texture. Random numbers come from hashes of integers (of floats
+   made of products and fractions, in the per pixel hearth ash), not from `sin`, which differs between GPUs.
 
 ## How it is used
 
@@ -350,6 +350,15 @@ walls, floors, trunks, a boulder, a sack, a pot and logs.
   pixel's neighbours (`ddx`, `ddy`), so edges are two pixels soft. It costs about 3.7 ms a screen at any distance, 1.8
   times a plank floor and five times its baked textures ([performance log](performance.md)), so a hearth wants **Per
   Pixel** only where it is seen close.
+  What is smaller than a pixel is filtered by hand, as mipmaps would do for a texture, or it shimmers as the camera moves:
+  a speck narrower than a pixel is spread over about a pixel and keeps its area, not its contrast, and the pits that tilt
+  the normal and the glints that raise the smoothness are kept small, since on the black charcoal they sparkled. The
+  outlines of the pieces and the cracks, a pixel or two wide, still crawl a little; only temporal anti-aliasing, a
+  setting of the camera and not of this package, would average them.
+
+- **Every surface type has a per pixel shader** (a rule of 2026-12-15, in the package's
+  [AGENTS.md](../../packages/dynamic-textures/AGENTS.md)), as bricks, wood, tiles, rubble stone and hearth ash do. The types
+  of the library above, but hearth ash, came before it and are baked only until they are worked over.
 
 - **Sizes:** 2048 x 2048 for ground and rock (10.7 MB each), 1024 x 2048 for bark and timber (5.3 MB), 1024 x 1024 for the
   rest (2.7 MB, or 4.0 MB with a map of its own). The costs of generating are in the
@@ -798,7 +807,8 @@ can instead be worked out in every pixel, much as a vector drawing is:
 A generator offers it with `PixelShaderResource`; the surface type's **Per Pixel** switches it (on by default). It is
 used only where the Dynamic Surface has no **Template**: a template, such as one of a GI package's Lit, gets baked
 textures. With Traced Surface GI installed the per pixel shaders read its light
-([With the other packages](#with-the-other-packages)). Bricks, wood and hearth ash have it.
+([With the other packages](#with-the-other-packages)). Bricks, wood, tiles, rubble stone and hearth ash have it, and every
+new surface type gets one.
 
 ### Caching at runtime
 

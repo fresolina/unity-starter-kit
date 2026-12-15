@@ -51,6 +51,10 @@ Not an API reference: what a member does goes in its XML doc comment. Update the
 entry point, an extension point or a cross-cutting rule changes; a member change needs only its
 doc comment.
 
+**Dynamic Textures** has its own [packages/dynamic-textures/AGENTS.md](packages/dynamic-textures/AGENTS.md): how to make a
+surface type (always with a per pixel shader as well as baked textures), keep a per pixel shader cheap, and keep what it
+draws from shimmering. Read it before adding or changing a type.
+
 **Design documents** of the GI packages and the sky: `Docs/<package>/design.md` — each one's design, rules, current
 state and measured costs. Update it with changes to the design. Keep measured results in a separate performance log.
 
