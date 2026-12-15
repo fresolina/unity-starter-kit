@@ -21,12 +21,18 @@ using UnityEngine.Rendering;
 // material, drawn by a camera into a 1920 x 1080 target. The time of Camera.Render and a one pixel readback, the
 // difference divided by 20, so ms a screen: the median of the rounds, the cases in random order each round. A name is a
 // surface type's (per pixel if it is, else baked), with " baked" after it its baked textures, or "URP Lit" for a material
-// without textures. The quads of a solid material (wood) carry the place in the material, as a floor's mesh does. The GPU's clock drifts up to twice over a session: judge by ratio to a reference row, within a session.
+// without textures. The quads of a solid material (wood) carry the place in the material, as a floor's mesh does. The GPU's clock
+// drifts up to twice over a session: judge by ratio to a reference row, within a session.
+// How big the surface is: a name alone puts the layers 5 m off with one tile of the surface across the whole layer, which is
+// the closest view there is (a pixel is under a millimetre of the surface), where a per pixel surface works out its finest detail
+// and costs most. "@" and metres after the name ("Hearth Ash@2") puts the layers that far off with the surface at its true
+// size, as in a scene: a pixel is the size it has there, and the finer detail is left out as it is far.
 public static class TextureCost {
     const string Folder = "Packages/com.acurati.dynamic-textures/Runtime/Types/";
     const int Few = 4;
     const int Many = 24;
-    const float Width = 11.5f, Height = 6.5f;   // metres, of a quad that fills the screen
+    const float Distance = 5f;                  // metres from the camera to the layers, unless a case names another
+    const float Width = 11.5f, Height = 6.5f;   // metres, of a quad that fills the screen at that distance
 
     public static string Generation(string[] names, int rounds) {
         int quality = QualitySettings.GetQualityLevel();
@@ -94,23 +100,32 @@ public static class TextureCost {
             // A pile of quads for each case; only the case measured is active, and only some of its quads.
             var piles = new Dictionary<string, GameObject[]>();
             foreach (string name in names) {
-                Material material = name == "URP Lit" ? new Material(Shader.Find("Universal Render Pipeline/Lit")) : Bake(name);
-                Mesh solid = SolidQuad(name);
+                string type = TypeOf(name);
+                float scale = DistanceOf(name) / Distance;
+                Material material = type == "URP Lit" ? new Material(Shader.Find("Universal Render Pipeline/Lit")) : Bake(type);
+                Mesh solid = SolidQuad(type, scale);
                 if (solid != null) {
                     made.Add(solid);
+                }
+                // At its true size, a tile of the surface is as many metres as its type says; else one tile covers the layer.
+                Vector2 tiles = Vector2.one;
+                if (name.Contains('@') && type != "URP Lit") {
+                    Vector2 tile = Load(type).Generator.Pattern.TileSize;
+                    tiles = new Vector2(Width * scale / tile.x, Height * scale / tile.y);
                 }
                 var pile = new GameObject[Many];
                 for (int i = 0; i < Many; i++) {
                     GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
                     quad.transform.SetParent(host.transform);
-                    quad.transform.localPosition = new Vector3(0, 0, 5 - 0.02f * i);
-                    quad.transform.localScale = new Vector3(Width, Height, 1);
+                    quad.transform.localPosition = new Vector3(0, 0, scale * (Distance - 0.02f * i));
+                    quad.transform.localScale = new Vector3(Width * scale, Height * scale, 1);
                     UnityEngine.Object.DestroyImmediate(quad.GetComponent<Collider>());
                     if (solid != null) {
                         quad.GetComponent<MeshFilter>().sharedMesh = solid;
                     }
                     // Each with a queue of its own, later for the nearer, so that the layers are drawn back to front.
                     var layer = new Material(material) { renderQueue = 2000 + i };
+                    layer.SetTextureScale("_BaseMap", tiles);
                     made.Add(layer);
                     quad.GetComponent<Renderer>().sharedMaterial = layer;
                     quad.SetActive(false);
@@ -183,16 +198,22 @@ public static class TextureCost {
     // SurfaceFitter writes it: across the boards, deeper into them, and along them, in metres. A quad that faces the camera is
     // a floor seen from above, the boards running up the screen. On the plain quad every pixel would have the same place: the
     // same board, the same texels and the same branches, which is cheaper than a floor. Null for any other case.
-    static Mesh SolidQuad(string name) {
-        if (name == "URP Lit" || name.EndsWith(" baked") || !Load(name).Generator.Pattern.Solid) {
+    static Mesh SolidQuad(string type, float scale) {
+        if (type == "URP Lit" || type.EndsWith(" baked") || !Load(type).Generator.Pattern.Solid) {
             return null;
         }
         GameObject primitive = GameObject.CreatePrimitive(PrimitiveType.Quad);
         Mesh mesh = UnityEngine.Object.Instantiate(primitive.GetComponent<MeshFilter>().sharedMesh);
         UnityEngine.Object.DestroyImmediate(primitive);
-        mesh.SetUVs(3, mesh.vertices.Select(v => new Vector3(v.x * Width, 0, v.y * Height)).ToArray());
+        mesh.SetUVs(3, mesh.vertices.Select(v => new Vector3(v.x * Width * scale, 0, v.y * Height * scale)).ToArray());
         return mesh;
     }
+
+    // A case's name is the type's, and may end in "@" and the distance in metres.
+    static string TypeOf(string name) => name.Contains('@') ? name.Substring(0, name.IndexOf('@')) : name;
+
+    static float DistanceOf(string name) =>
+        name.Contains('@') ? float.Parse(name.Substring(name.IndexOf('@') + 1), CultureInfo.InvariantCulture) : Distance;
 
     // Draws the texture into one pixel and reads it back, which waits for all the GPU work before it.
     static void Wait(Material material) => Wait(material.GetTexture("_BaseMap"));
