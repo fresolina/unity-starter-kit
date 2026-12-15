@@ -2,6 +2,15 @@ using System;
 using UnityEngine;
 
 namespace Acurati.DynamicTextures {
+    /// <summary>A map that a kind of surface draws besides its colour, smoothness and normal.</summary>
+    public enum ExtraMap {
+        None,
+        /// <summary>URP's Metallic Map: red is how much of the surface is bare metal.</summary>
+        Metallic,
+        /// <summary>URP's Emission Map: the colour that a surface gives off by itself.</summary>
+        Emission,
+    }
+
     /// <summary>
     /// One kind of surface: what its pattern is and how its texture is drawn. Every non-abstract subclass appears in a
     /// surface type's Generator dropdown. All serialized fields are part of the texture cache's key, so everything that
@@ -40,6 +49,16 @@ namespace Acurati.DynamicTextures {
 
         /// <summary>The per pixel shader that reads Baked GI's light: the same, in Resources, with " Baked GI" after its name.</summary>
         public string BakedGiPixelShaderResource => PixelShaderResource == null ? null : PixelShaderResource + " Baked GI";
+
+        /// <summary>
+        /// The map this kind of surface draws besides the usual ones, which pass 1 writes to target 2: see DtWriteExtra in
+        /// DynamicTexturesDerive.hlsl. None unless overridden. A surface with one is only shown by templates that have it,
+        /// and has no height map.
+        /// </summary>
+        public virtual ExtraMap ExtraMap => ExtraMap.None;
+
+        /// <summary>How many times as bright as its Emission Map a surface glows.</summary>
+        public virtual float Glow => 1f;
 
         /// <summary>The surface's colour seen from afar, sRGB, for what reads a per pixel material's base colour.</summary>
         public virtual Color MeanColour => Color.gray;

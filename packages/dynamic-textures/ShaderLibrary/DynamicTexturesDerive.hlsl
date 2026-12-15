@@ -60,11 +60,27 @@ struct DtSurface {
     float4 normal : SV_Target1;
 };
 
+// With the map of SurfaceGenerator.ExtraMap: metal in red, or the linear colour that glows.
+struct DtSurfaceExtra {
+    float4 colourSmoothness : SV_Target0;
+    float4 normal : SV_Target1;
+    float4 extra : SV_Target2;
+};
+
 DtSurface DtWrite(int2 texel, float height, float3 colour, float smoothness) {
     DtSurface o;
     // Without an occlusion map, a third of the occlusion goes into the colour, which keeps joints dark.
     o.colourSmoothness = float4(colour * lerp(1.0, DtOcclusion(texel, height), 0.35), smoothness);
     o.normal = DtNormal(texel);
+    return o;
+}
+
+DtSurfaceExtra DtWriteExtra(int2 texel, float height, float3 colour, float smoothness, float3 extra) {
+    DtSurface surface = DtWrite(texel, height, colour, smoothness);
+    DtSurfaceExtra o;
+    o.colourSmoothness = surface.colourSmoothness;
+    o.normal = surface.normal;
+    o.extra = float4(extra, 1.0);
     return o;
 }
 
