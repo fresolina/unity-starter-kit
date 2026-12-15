@@ -5,6 +5,67 @@ using UnityEngine;
 namespace Acurati.BakedGi.Tests.Editor {
     public sealed class BakedGiBakerTests {
         [Test]
+        public void PreviewCacheChecksGeometryVersionAndPayload() {
+            var uv = new[] { Vector2.zero, Vector2.right, Vector2.up };
+            var bake = new BakedGiBake { BuildHash = 42, ReceiverUv = new[] { uv, System.Array.Empty<Vector2>() } };
+            var cut = new BakedGiRenderMesh {
+                Receiver = 1, SourceCount = 3,
+                Attributes = new[] { new UnityEngine.Rendering.VertexAttributeDescriptor(UnityEngine.Rendering.VertexAttribute.Position) },
+                Vertices = new float[] { 0, 0, 0, 1, 0, 0, 0, 1, 0 },
+                Submeshes = new[] { new[] { 0, 1, 2 } },
+            };
+            var data = new BakedGiData { ReceiverUv = new[] { uv, uv }, RenderMeshes = new[] { cut } };
+            var bytes = BakedGiPreviewCache.Encode(data, bake);
+            var cached = BakedGiPreviewCache.Decode(bytes, bake);
+            Assert.IsNull(cached.ReceiverUv[0], "Ordinary UVs already live in the lighting bake.");
+            CollectionAssert.AreEqual(uv, cached.ReceiverUv[1]);
+            CollectionAssert.AreEqual(cut.Vertices, cached.RenderMeshes[0].Vertices);
+            CollectionAssert.AreEqual(cut.Submeshes[0], cached.RenderMeshes[0].Submeshes[0]);
+            bake.BuildHash++;
+            Assert.IsNull(BakedGiPreviewCache.Decode(bytes, bake));
+            bake.BuildHash--;
+            bytes[0] ^= 1;
+            Assert.IsNull(BakedGiPreviewCache.Decode(bytes, bake));
+            bytes[0] ^= 1;
+            bytes[bytes.Length / 2] ^= 1;
+            Assert.Throws<System.IO.InvalidDataException>(() => BakedGiPreviewCache.Decode(bytes, bake));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void PreviewRestoresMeshStreamAndShaderValue(bool cut) {
+            var model = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var filter = model.GetComponent<MeshFilter>();
+            var renderer = model.GetComponent<MeshRenderer>();
+            var source = filter.sharedMesh;
+            var authored = Object.Instantiate(source);
+            var preview = Object.Instantiate(source);
+            try {
+                renderer.additionalVertexStreams = authored;
+                renderer.SetShaderUserValue(57u);
+                var binding = new BakedGiVolume.PreviewBinding(renderer, cut ? filter : null, preview);
+                binding.Bind();
+                Assert.AreSame(cut ? preview : source, filter.sharedMesh);
+                Assert.AreSame(cut ? null : preview, renderer.additionalVertexStreams);
+                Assert.AreEqual(1u, renderer.GetShaderUserValue());
+                binding.Restore();
+                Assert.AreSame(source, filter.sharedMesh);
+                Assert.AreSame(authored, renderer.additionalVertexStreams);
+                Assert.AreEqual(57u, renderer.GetShaderUserValue());
+                binding.Bind();
+                renderer.additionalVertexStreams = null;
+                renderer.SetShaderUserValue(21u);
+                binding.Restore();
+                Assert.AreEqual(21u, renderer.GetShaderUserValue());
+                if (!cut) Assert.IsNull(renderer.additionalVertexStreams);
+            } finally {
+                Object.DestroyImmediate(model);
+                Object.DestroyImmediate(preview);
+                Object.DestroyImmediate(authored);
+            }
+        }
+
+        [Test]
         public void InspectionReadsTheChosenSourceDoorAndMaskChannel() {
             var data = new BakedGiData { TexelCount = 2, TexelPixels = new uint[] { BakedGiData.RefinedTexel | 8, 0 } };
             var bake = new BakedGiBake {

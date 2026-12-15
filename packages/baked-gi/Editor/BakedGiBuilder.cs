@@ -701,8 +701,6 @@ namespace Acurati.BakedGi.Editor {
             return reasons;
         }
 
-        static (string path, DateTime written, BakedGiData data) s_dataCache;
-
         /// <summary>
         /// Why a volume's built data no longer matches its scene (<see cref="StaleReasons(BakedGiData, List{ValueTuple{string, ulong}})"/>);
         /// the data read again only when its file changed. A volume not built, or built by an older version, has none.
@@ -728,12 +726,7 @@ namespace Acurati.BakedGi.Editor {
             if (volume.BuiltData == null) {
                 return null;
             }
-            string path = AssetDatabase.GetAssetPath(volume.BuiltData);
-            DateTime written = File.GetLastWriteTimeUtc(Path.GetFullPath(path));
-            if (s_dataCache.data == null || s_dataCache.path != path || s_dataCache.written != written) {
-                s_dataCache = (path, written, BakedGiData.FromBytes(volume.BuiltData.bytes));
-            }
-            return s_dataCache.data;
+            return BakedGiPreviewCache.Geometry(volume.BuiltData);
         }
 
         // A transform's path of names from its root down.

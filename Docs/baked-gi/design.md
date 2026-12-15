@@ -68,8 +68,6 @@ New vertices interpolate local position, normals, tangents, colours and fitted t
 source triangle. Submesh slots, materials and transforms stay on the original renderer. The original mesh
 and its UV1 remain untouched. Unity renders the generated copy with atlas UV1. In the Editor the volume swaps
 meshes for the render context and restores them afterwards so saves and subsequent builds see the originals.
-The Editor caches only the preview inputs under `Library/BakedGI`, keyed by geometry hash. A missing cache
-is regenerated from the tracked geometry file. Preview meshes are released on unload.
 
 The scene build processor runs after mesh fitting. It reads matching built geometry directly, validates
 the receivers and installs ordinary Unity meshes on the build copy's MeshFilters. Each cut receiver has
@@ -186,6 +184,23 @@ wall, which the sun's shadow map reads as lit, and the light texture's UV reads 
 Both show as white specks in a dark room. `centroid` does not help where a surface runs through another, as the point can
 be hidden behind it: what passes through a door leaf (a lock plate, the sides of its opening) reads the far side's light
 there, so it ends at the leaf's faces or is covered on the dark side.
+
+## Editor preview cache
+
+The volume and Inspector share the last decoded bake, geometry and geometry hash, keyed by the
+imported asset and its dependency hash. Scene close and Play Mode changes release these cache
+references. Each enabled volume owns its generated meshes, UV streams and GPU resources. The
+Editor binds cut meshes or UV streams for the outermost render context and restores the original
+mesh, additional stream and shader value afterwards. Prefab preview scenes skip lighting setup.
+Changing the bake or geometry refreshes the preview. A mismatched geometry hash leaves lighting
+off until the next bake. Cancelling a bake leaves the previous preview in place.
+
+`Library/BakedGI/<geometry GUID>.preview` holds cut topology and its atlas UVs. The geometry
+asset identifies the volume's inputs even after a rename. A version, geometry hash, receiver
+indices and payload checksum protect reuse. A miss or damaged entry regenerates from the tracked
+geometry. A write failure leaves the in-memory preview usable. Ordinary UVs come from the lighting
+bake directly. No generated material, texture or mesh asset goes into Resources. The build processor
+reads the tracked geometry independently of this file.
 
 ## Inspecting room ownership
 

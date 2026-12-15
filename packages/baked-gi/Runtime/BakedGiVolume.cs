@@ -150,7 +150,12 @@ namespace Acurati.BakedGi {
 #if UNITY_EDITOR
         // Installed by the Editor assembly on domain load. The player scene already contains these meshes.
         internal static Func<BakedGiVolume, BakedGiBake, Mesh[]> PreviewMeshes;
-        readonly List<(MeshFilter filter, Mesh original, Mesh cut)> _cuts = new();
+        internal static Func<TextAsset, BakedGiBake> ReadPreview;
+        internal static Func<TextAsset, ulong> GeometryHash;
+        readonly List<PreviewBinding> _previews = new();
+        TextAsset _previewBake, _previewGeometry;
+        Hash128 _bakeRevision, _geometryRevision;
+        bool _unsavedPreview;
 #endif
         string _status = "";
 
@@ -324,6 +329,7 @@ namespace Acurati.BakedGi {
         /// <summary>Shows a bake that is in no asset, on these renderers and lights: for tests.</summary>
         internal void ShowUnsaved(BakedGiBake bake, MeshRenderer[] receivers, Light[] lights) {
             Unload();
+            _unsavedPreview = true;
             _receivers = receivers;
             _occluders = Array.Empty<MeshRenderer>();
             _bakedLights = lights;
@@ -357,6 +363,9 @@ namespace Acurati.BakedGi {
 #endif
 
         void OnEnable() {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.projectChanged += CheckPreview;
+#endif
             RenderPipelineManager.beginCameraRendering += NumberLamps;
             s_volumes.Add(this);
             Load();
@@ -374,6 +383,9 @@ namespace Acurati.BakedGi {
         }
 
         void OnDisable() {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.projectChanged -= CheckPreview;
+#endif
             RenderPipelineManager.beginCameraRendering -= NumberLamps;
             s_volumes.Remove(this);
             Unload();
@@ -386,6 +398,11 @@ namespace Acurati.BakedGi {
         }
 
         void Update() {
+#if UNITY_EDITOR
+            // Inspector edits and Undo bypass SetBuilt and SetBake. Reload on the main thread.
+            if (!_unsavedPreview && (_previewBake != _bake || _previewGeometry != _builtData))
+                ReloadPreview();
+#endif
             if (!IsLoaded) {
                 return;
             }
@@ -398,10 +415,34 @@ namespace Acurati.BakedGi {
             }
         }
 
+#if UNITY_EDITOR
+        internal static Hash128 PreviewRevision(TextAsset asset) {
+            if (asset == null) return default;
+            string path = UnityEditor.AssetDatabase.GetAssetPath(asset);
+            return string.IsNullOrEmpty(path) ? default : UnityEditor.AssetDatabase.GetAssetDependencyHash(path);
+        }
+
+        void CheckPreview() {
+            if (!_unsavedPreview && (_bakeRevision != PreviewRevision(_bake) ||
+                _geometryRevision != PreviewRevision(_builtData))) ReloadPreview();
+        }
+
+        void ReloadPreview() {
+            Unload();
+            Load();
+        }
+#endif
+
         void Load() {
             _status = "";
 #if UNITY_EDITOR
-            if (UnityEditor.BuildPipeline.isBuildingPlayer) return;
+            _previewBake = _bake;
+            _previewGeometry = _builtData;
+            _bakeRevision = PreviewRevision(_bake);
+            _geometryRevision = PreviewRevision(_builtData);
+            // Prefab contents can be enabled before their stage is registered.
+            if (UnityEditor.BuildPipeline.isBuildingPlayer ||
+                UnityEditor.SceneManagement.EditorSceneManager.IsPreviewSceneObject(gameObject)) return;
 #endif
             if (_bake == null) {
                 return;
@@ -417,13 +458,28 @@ namespace Acurati.BakedGi {
             }
             BakedGiBake bake;
             try {
+#if UNITY_EDITOR
+                bake = ReadPreview(_bake);
+                // A geometry rebuild deliberately leaves the old lighting file in place until Bake.
+                if (_builtData != null && GeometryHash(_builtData) != bake.BuildHash) {
+                    _status = "Built geometry changed. Bake again to preview its lighting.";
+                    Debug.LogWarning($"{name}: {_status}", this);
+                    return;
+                }
+#else
                 bake = BakedGiBake.FromBytes(_bake.bytes);
+#endif
             } catch (InvalidDataException e) {
                 _status = e.Message;
                 Debug.LogError($"{name}: {e.Message}", this);
                 return;
             }
-            Show(bake);
+            try {
+                Show(bake);
+            } catch {
+                Unload();
+                throw;
+            }
         }
 
         // Makes what a bake needs on the GPU, composes it and gives it to the shaders.
@@ -440,6 +496,19 @@ namespace Acurati.BakedGi {
                 _data = null;
                 return;
             }
+#if UNITY_EDITOR
+            // Validate and prepare every cut before allocating GPU resources for this preview.
+            if (bake.HasSceneMeshes) {
+                try {
+                    _streams = PreviewMeshes(this, bake);
+                } catch (InvalidDataException e) {
+                    _status = e.Message;
+                    _data = null;
+                    Debug.LogWarning($"{name}: {_status}", this);
+                    return;
+                }
+            }
+#endif
             _kernel = _compute.FindKernel("Compose");
             CreateBuffers();
             CreateTextures();
@@ -542,10 +611,7 @@ namespace Acurati.BakedGi {
 
         // Only unchanged meshes need an additional UV1 stream. Cut meshes already carry the atlas coordinates.
         void AttachStreams() {
-            _streams = new Mesh[_receivers.Length];
-#if UNITY_EDITOR
-            if (_data.HasSceneMeshes) _streams = PreviewMeshes(this, _data);
-#endif
+            if (_streams.Length == 0) _streams = new Mesh[_receivers.Length];
             for (int r = 0; r < _receivers.Length; r++) {
                 MeshRenderer receiver = _receivers[r];
                 if (receiver == null || !receiver.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null) {
@@ -559,11 +625,10 @@ namespace Acurati.BakedGi {
                 }
                 if (uvs.Length == 0) {
 #if UNITY_EDITOR
-                    // A geometry rebuild invalidates the previous bake until the new lighting is ready.
-                    if (_streams[r] == null) continue;
-                    _cuts.Add((filter, filter.sharedMesh, _streams[r]));
-#endif
+                    _previews.Add(new PreviewBinding(receiver, filter, _streams[r]));
+#else
                     receiver.SetShaderUserValue(1u);
+#endif
                     continue;
                 }
                 if (filter.sharedMesh.vertexCount != uvs.Length) {
@@ -571,41 +636,81 @@ namespace Acurati.BakedGi {
                         "It keeps URP's ambient light until then.", receiver);
                     continue;
                 }
-                var stream = new Mesh { name = $"{receiver.name} (baked GI UV1)", hideFlags = HideFlags.DontSave };
+                var stream = _streams[r] = new Mesh { name = $"{receiver.name} (baked GI UV1)", hideFlags = HideFlags.DontSave };
                 stream.SetVertexBufferParams(uvs.Length, new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 2));
                 stream.SetVertexBufferData(uvs, 0, 0, uvs.Length);
                 stream.UploadMeshData(true);
+#if UNITY_EDITOR
+                _previews.Add(new PreviewBinding(receiver, null, stream));
+#else
                 receiver.additionalVertexStreams = stream;
                 receiver.SetShaderUserValue(1u);
-                _streams[r] = stream;
+#endif
             }
 #if UNITY_EDITOR
-            if (_cuts.Count == 0) return;
+            if (_previews.Count == 0) return;
             // Scene saves, fitting tools and subsequent builds must always see the source meshes.
-            RenderPipelineManager.beginContextRendering += BeginCuts;
-            RenderPipelineManager.endContextRendering += EndCuts;
+            RenderPipelineManager.beginContextRendering += BeginPreview;
+            RenderPipelineManager.endContextRendering += EndPreview;
 #endif
         }
 
 #if UNITY_EDITOR
-        int _renderDepth;
-        void BeginCuts(ScriptableRenderContext context, List<Camera> cameras) {
-            if (_renderDepth++ != 0) return;
-            for (int i = 0; i < _cuts.Count; i++) {
-                var entry = _cuts[i];
-                if (entry.filter == null) continue;
-                entry.original = entry.filter.sharedMesh;
-                _cuts[i] = entry;
-                entry.filter.sharedMesh = entry.cut;
+        // Keep authored references visible to scene/prefab serialization, undo and mesh fitting.
+        internal sealed class PreviewBinding {
+            readonly MeshRenderer _receiver;
+            readonly MeshFilter _filter; // Only a cut changes the base mesh.
+            readonly Mesh _preview;
+            Mesh _original, _stream;
+            uint _value;
+            bool _bound;
+
+            internal PreviewBinding(MeshRenderer receiver, MeshFilter filter, Mesh preview) {
+                _receiver = receiver;
+                _filter = filter;
+                _preview = preview;
+            }
+
+            internal void Bind() {
+                if (_receiver == null) return;
+                _stream = _receiver.additionalVertexStreams;
+                _value = _receiver.GetShaderUserValue();
+                _bound = true;
+                if (_filter != null) {
+                    _original = _filter.sharedMesh;
+                    if (_stream != null) _receiver.additionalVertexStreams = null;
+                    _filter.sharedMesh = _preview;
+                } else {
+                    _receiver.additionalVertexStreams = _preview;
+                }
+                _receiver.SetShaderUserValue(1u);
+            }
+
+            internal void Restore() {
+                if (!_bound) return;
+                _bound = false;
+                if (_filter != null && _filter.sharedMesh == _preview) _filter.sharedMesh = _original;
+                if (_receiver != null) {
+                    if (_receiver.additionalVertexStreams == (_filter != null ? null : _preview))
+                        _receiver.additionalVertexStreams = _stream;
+                    if (_receiver.GetShaderUserValue() == 1u) _receiver.SetShaderUserValue(_value);
+                }
+                _original = _stream = null;
             }
         }
 
-        void EndCuts(ScriptableRenderContext context, List<Camera> cameras) {
-            if (--_renderDepth == 0) RestoreCuts();
+        int _renderDepth;
+        void BeginPreview(ScriptableRenderContext context, List<Camera> cameras) {
+            if (_renderDepth++ != 0) return;
+            foreach (var binding in _previews) binding.Bind();
         }
-        void RestoreCuts() {
-            foreach (var entry in _cuts)
-                if (entry.filter != null && entry.filter.sharedMesh == entry.cut) entry.filter.sharedMesh = entry.original;
+
+        void EndPreview(ScriptableRenderContext context, List<Camera> cameras) {
+            if (--_renderDepth == 0) RestorePreview();
+        }
+
+        void RestorePreview() {
+            foreach (var binding in _previews) binding.Restore();
         }
 #endif
 
@@ -666,20 +771,23 @@ namespace Acurati.BakedGi {
 
         void Unload() {
 #if UNITY_EDITOR
-            RenderPipelineManager.beginContextRendering -= BeginCuts;
-            RenderPipelineManager.endContextRendering -= EndCuts;
+            RenderPipelineManager.beginContextRendering -= BeginPreview;
+            RenderPipelineManager.endContextRendering -= EndPreview;
             _renderDepth = 0;
-            RestoreCuts();
-            _cuts.Clear();
+            RestorePreview();
+            _previews.Clear();
+            _unsavedPreview = false;
 #endif
             RestoreShadowCasters();
             for (int r = 0; r < _streams.Length; r++) {
+#if !UNITY_EDITOR
                 bool sceneMesh = _data.ReceiverUv[r].Length == 0;
                 if (!sceneMesh && _streams[r] == null) continue;
                 if (r < _receivers.Length && _receivers[r] != null) {
                     if (!sceneMesh) _receivers[r].additionalVertexStreams = null;
                     _receivers[r].SetShaderUserValue(0u);
                 }
+#endif
                 DestroyUnityObject(_streams[r]);
             }
             _streams = Array.Empty<Mesh>();

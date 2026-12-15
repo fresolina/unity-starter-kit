@@ -2,6 +2,21 @@
 
 The priority is predictable lighting in rooms with thin walls, doors and shared meshes. Spend time during baking to keep runtime selection simple and cheap. Keep existing projects usable while introducing explicit authoring. The [design](design.md) describes the implementation today. See the [performance log](performance.md), [storage experiments](performance.md#bake-storage), [rendering review](../rendering-performance-review.md) and [indoor lighting direction](../Plans/indoor-lighting.md) for evidence and context.
 
+## Progress
+
+The numbers below are the original step IDs. The checklist follows implementation order.
+
+- [x] 3. Inspect ownership, charts, conflicts, sources, doors and shadow masks in the Scene view.
+- [ ] Finish the wider leak regression matrix and display measured bake cost per source.
+- [x] 1. Author explicit rooms and portals and resolve surface ownership in the builder.
+- [x] 2. Give every chart and its padding one owner, including across shared meshes.
+- [x] Install cut meshes in player scene copies and generate room-owned surfaces in Room Shell.
+- [x] 6. Cache generated Baked GI previews in the Editor and restore source renderers.
+- [ ] 4. Measure bake stages and implement a dedicated offline solver.
+- [ ] 5. Bake only invalidated work.
+- [ ] 7–10. Improve room-local storage, memory, runtime updates and bake size.
+- [ ] 11–12. Reduce door combinations and investigate portal transport.
+
 ## Phase 1 — Correctness and simplicity
 
 ### 3. Inspect and validate ownership first
@@ -38,11 +53,10 @@ measure mesh memory and compare shared and separate floor meshes in larger scene
 
 ### 6. Editor-only generated asset cache
 
-Implemented for cut receivers. The Editor caches preview data by geometry hash in `Library/BakedGI`.
-Player builds take meshes directly from the matching Editor geometry and serialize them in the scene copy.
-The lighting bake keeps UV streams only for uncut receivers. Other generated previews remain future work.
-
-Own previews in memory and persist reconstructible intermediate data under Library, keyed by volume, input hashes and format version. Keep authored references and the final player bake separate. Ordinary Resources folders ship with the player. Release temporary meshes, materials, streams and GPU resources on invalidation, scene close and reload. Restore original renderer state across save, prefab editing, play transitions and cancellation. Test a clean checkout, deletion of the cache and a player build without preview dependencies. Keep Dynamic Textures independent.
+Implemented for Baked GI. The Inspector and volume share decoded data. Each volume owns its live
+meshes, UV streams and GPU resources. The disposable [preview cache](design.md#editor-preview-cache)
+holds only the extra geometry needed for cut receivers. Save, prefab editing and player builds use
+authored references. Dynamic Textures owns its materials and fitting independently.
 
 ### 4. Dedicated offline solver
 

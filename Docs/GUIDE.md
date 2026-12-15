@@ -294,7 +294,10 @@ reason for cuts. To reduce them, give each room its own lightmap UV island with 
 boundary. Simply adding an edge while keeping its vertices shared still requires a split. Keep material UVs
 continuous where the texture should match. Keep the Editor geometry file and lighting bake together in
 source control. The player build copies cut meshes into its scene. The lighting bake contains no cut meshes.
-The Editor regenerates its local preview cache under `Library/BakedGI` when needed.
+The Editor regenerates its local preview cache under `Library/BakedGI` when needed. You can delete
+that folder with Unity closed. Keep both tracked `.bakedgi.bytes` files. If you rebuild geometry
+and the lighting preview switches off, run **Bake** to match the new geometry. Prefab Mode leaves
+scene lighting previews off. Check the lit result on the instance in the scene.
 
 To return to automatic discovery clear **Portals** and **Explicit Rooms**, check **Switches** and rebuild
 and rebake. Enabled room components still guide discovery. Remove or disable those hints for fully automatic rooms.

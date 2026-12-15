@@ -127,11 +127,6 @@ namespace Acurati.BakedGi.Editor {
         public static BakedGiSwitch[] SwitchesOf(BakedGiVolume volume) => volume.ExplicitRooms.Length == 0
             ? volume.Switches.ToArray() : volume.Portals.Where(p => p.Door != null).Select(p => p.Door).ToArray();
 
-        // The last bake read and the last built data hashed, kept while their files are unchanged: the inspector asks
-        // every time it draws, and a megabyte of built data is not hashed again each time.
-        static (string path, DateTime written, BakedGiBake bake) s_bakeCache;
-        static (string path, DateTime written, ulong hash) s_dataCache;
-
         /// <summary>
         /// Why a volume's bake no longer holds what it would bake now, one reason each, or none: built again since, a
         /// baked light moved or no longer static, a static light not in it (Docs/baked-gi/design.md, Bake). A light's colour,
@@ -183,23 +178,9 @@ namespace Acurati.BakedGi.Editor {
             return reasons;
         }
 
-        internal static BakedGiBake Read(TextAsset asset) {
-            string path = AssetDatabase.GetAssetPath(asset);
-            DateTime written = File.GetLastWriteTimeUtc(Path.GetFullPath(path));
-            if (s_bakeCache.bake == null || s_bakeCache.path != path || s_bakeCache.written != written) {
-                s_bakeCache = (path, written, BakedGiBake.FromBytes(asset.bytes));
-            }
-            return s_bakeCache.bake;
-        }
+        internal static BakedGiBake Read(TextAsset asset) => BakedGiPreviewCache.Read(asset);
 
-        internal static ulong DataHash(TextAsset asset) {
-            string path = AssetDatabase.GetAssetPath(asset);
-            DateTime written = File.GetLastWriteTimeUtc(Path.GetFullPath(path));
-            if (s_dataCache.path != path || s_dataCache.written != written) {
-                s_dataCache = (path, written, BakedGiBake.Hash(asset.bytes));
-            }
-            return s_dataCache.hash;
-        }
+        internal static ulong DataHash(TextAsset asset) => BakedGiPreviewCache.DataHash(asset);
 
         /// <summary>Starts baking a volume in the background. Throws when it has no built data or a bake is running.</summary>
         public static void Start(BakedGiVolume volume) {
@@ -213,6 +194,7 @@ namespace Acurati.BakedGi.Editor {
                 throw new InvalidOperationException($"{volume.name} is not built: build it before baking.");
             }
             Begin(volume, BakedGiData.FromBytes(volume.BuiltData.bytes));
+            AssemblyReloadEvents.beforeAssemblyReload += Cancel;
             EditorApplication.update += Tick;
         }
 
@@ -856,6 +838,7 @@ namespace Acurati.BakedGi.Editor {
                 return;
             }
             s_job = null;
+            AssemblyReloadEvents.beforeAssemblyReload -= Cancel;
             EditorApplication.update -= Tick;
             job.Masks?.Dispose();
             job.Runtime?.Dispose();

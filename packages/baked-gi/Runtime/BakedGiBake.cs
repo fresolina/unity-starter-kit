@@ -138,7 +138,9 @@ namespace Acurati.BakedGi {
         }
 
         /// <summary>FNV-1a over bytes.</summary>
-        public static ulong Hash(byte[] bytes) {
+        public static ulong Hash(byte[] bytes) => Hash(bytes.AsSpan());
+
+        internal static ulong Hash(ReadOnlySpan<byte> bytes) {
             ulong hash = 14695981039346656037ul;
             foreach (byte b in bytes) {
                 hash = (hash ^ b) * 1099511628211ul;
