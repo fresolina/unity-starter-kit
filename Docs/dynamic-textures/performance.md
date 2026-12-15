@@ -197,3 +197,41 @@ A quality switch was tried and dropped: **Low**, which looked for the nearest bo
 and used one octave of lumps, five of grain and two of cloud, was 8 % cheaper (6.5 against 7.1 ms), which is not worth a
 switch and a second compiled variant. The second pass for the nearest border alone is 0.4 ms. What is left is mostly
 noise evaluations (about 30 of them) and the block layout, about half of the total.
+
+## 2026-12-15 14:47: per pixel Hearth Ash against the plank types
+
+AMD Radeon(TM) Graphics, Direct3D12, build target StandaloneWindows64, quality level Desktop, Quality 0, with
+`scripts/TextureCost.cs` (`Frame`, 9 rounds, three runs one after the other in one session; no two commits compared, so not
+from `compare-cost.sh`). Code of `6335648`. Frame is the cost of one layer that fills a 1920 x 1080 view, pixels about 5 mm
+across, ms a screen (the median of the rounds of each run):
+
+| case                      | run 1 | run 2 | run 3 |
+| ------------------------- | ----- | ----- | ----- |
+| URP Lit (reference)       | 0.52  | 0.47  | 0.46  |
+| Hearth Ash, per pixel     | 7.20  | 7.18  | 7.17  |
+| Hearth Ash baked          | 0.66  | 0.66  | 0.68  |
+| Oak Floor, per pixel      | 2.05  | 2.06  | 2.02  |
+| Oak Floor baked           | 0.75  | 0.71  | 0.72  |
+| Pine Floor                | 2.04  | 2.04  | 2.00  |
+| Weathered Boards          | 1.97  | 1.98  | 1.94  |
+| Rough Dark Boards         | 1.95  | 1.98  | 1.94  |
+| White Painted Boards      | 2.00  | 1.95  | 1.98  |
+| Pine Beam                 | 1.90  | 1.89  | 1.91  |
+| Cellar Stone              | 1.55  | 1.56  | 1.55  |
+
+Per pixel Hearth Ash costs 3.5 times a per pixel plank floor (7.2 against 2.0 ms a screen). Take away what drawing any lit
+surface costs (URP Lit, 0.47) and what the surface itself adds is 6.7 against 1.6 ms, 4.3 times. All plank types cost the
+same within the noise, 1.9 to 2.05 ms: the finish, the paint and the beam layout make no difference. Against their own baked
+textures the planks cost 2.8 times and the ash 11 times. The cost follows the share of the screen a surface covers: a hearth
+that fills a tenth of the view costs about 0.7 ms, a floor that fills half of it about 1 ms.
+
+The GPU was in its slow state throughout (URP Lit 0.46 to 0.52, against 0.35 to 0.40 in its fast one). The ash is limited
+by arithmetic and moved from 5.6 to 6.3 ms in the fast state to 7.2 here; how the planks, which fetch the detail texture
+twice, move between the states was not measured, so the ratio holds for this state: say three to four times.
+
+The script drew wood on a plain quad, which has no place in the material (the fourth UV that a fitted mesh carries): every
+pixel was the same board, with the same texels and the same branches. It now gives the quads of a solid material that place,
+a floor seen from above with the boards running up the screen. The planks cost 4 to 7 % more with it (Oak Floor 1.87 to 1.94
+ms before, 2.02 to 2.06 now); Cellar Stone, which has no place to read, did not change (1.56 and 1.55).
+
+Not measured: what the planks' own stages cost (no profile), other distances (one view), Quest, the web.

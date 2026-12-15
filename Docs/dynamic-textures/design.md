@@ -343,8 +343,8 @@ walls, floors, trunks, a boulder, a sack, a pot and logs.
   octaves under two pixels). The lumps are two octaves and each block's own random value, not four octaves. The layout is
   of the same kind as the baked one, not the same. The nearest border of a block is looked for among the eight neighbours
   of its nearest point, and the normal is the slope of the height from the pixel's neighbours (`ddx`, `ddy`), so edges
-  are two pixels soft. It costs about 6 ms a screen, ten times its baked textures
-  ([performance log](performance.md)), so a hearth wants **Per Pixel** only where it is seen close.
+  are two pixels soft. It costs about 6 to 7 ms a screen, three to four times a plank floor and ten times its baked
+  textures ([performance log](performance.md)), so a hearth wants **Per Pixel** only where it is seen close.
 
 - **Sizes:** 2048 x 2048 for ground and rock (10.7 MB each), 1024 x 2048 for bark and timber (5.3 MB), 1024 x 1024 for the
   rest (2.7 MB, or 4.0 MB with a map of its own). The costs of generating are in the
