@@ -1,19 +1,19 @@
 // The surface of "Dynamic Textures/Ash Lit": AshGenerator's look worked out in every pixel, with no texture read. Its noise
-// comes from a lookup table (DynamicTexturesLookup.hlsl) and has fewer octaves than the baked textures', and what only
+// comes from a cheap computed hash (DynamicTexturesFastNoise.hlsl) and has fewer octaves than the baked textures', and what only
 // shows where the eye is close or where charcoal lies is worked out only there. The layout is the baked one in kind, not
 // in detail: the blocks of charcoal, their edges, cracks and embers are as sharp at any distance. The normal is the slope
 // of the height from the pixel's neighbours (ddx, ddy), so edges are two pixels soft.
 #ifndef DYNAMIC_TEXTURES_ASH_SURFACE_INCLUDED
 #define DYNAMIC_TEXTURES_ASH_SURFACE_INCLUDED
 
-#include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesLookup.hlsl"
+#include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesFastNoise.hlsl"
 
 #define AshCells(metres) max((int2)round(_Tile.xy / (metres)), 1)
 
 // Above 0 where a piece of charcoal lies: ragged lumps of a hand's size, more of them with more Pieces.
 float AshLumps(float2 uv) {
-    float2 p = uv + float2(DtLookupNoise(uv, AshCells(0.09), 24u), DtLookupNoise(uv, AshCells(0.09), 28u)) * 0.02 / _Tile.xy;
-    return DtLookupFbm(p, AshCells(0.1), 30u, 3) - (0.72 - 0.9 * _Look.x);
+    float2 p = uv + float2(DtFastNoise(uv, AshCells(0.09), 24u), DtFastNoise(uv, AshCells(0.09), 28u)) * 0.02 / _Tile.xy;
+    return DtFastFbm(p, AshCells(0.1), 30u, 4) - (0.72 - 0.9 * _Look.x);
 }
 
 struct AshBlock {
@@ -36,7 +36,7 @@ AshBlock AshBlocks(float2 uv) {
     [unroll] for (int j = -1; j <= 1; j++) {
         [unroll] for (int i = -1; i <= 1; i++) {
             int2 g = int2(i, j);
-            float3 h = DtLookup3(DtWrapOnce(home + g, count), 40u);
+            float3 h = DtFast3(DtWrapOnce(home + g, count), 40u);
             float2 r = (g + 0.5 + (h.xy - 0.5) * 0.9 - f) * cell;
             float d = dot(r, r);
             if (d < best) {
@@ -51,7 +51,7 @@ AshBlock AshBlocks(float2 uv) {
     [unroll] for (int j = -1; j <= 1; j++) {
         [unroll] for (int i = -1; i <= 1; i++) {
             int2 g = mg + int2(i, j);
-            float3 h = DtLookup3(DtWrapOnce(home + g, count), 40u);
+            float3 h = DtFast3(DtWrapOnce(home + g, count), 40u);
             float2 r = (g + 0.5 + (h.xy - 0.5) * 0.9 - f) * cell;
             float2 away = r - mr;
             float far = dot(away, away);
@@ -83,47 +83,53 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
     uv = frac(uv);
 
     AshBlock b = AshBlocks(uv);
-    float wide = b.edge + 0.0014 * (0.4 - DtLookupNoise(uv, AshCells(0.05), 42u));
+    float wide = b.edge + 0.0014 * (0.4 - DtFastNoise(uv, AshCells(0.05), 42u));
     float crack = b.inside * b.beyond * (1.0 - smoothstep(0.0004, 0.0016 + reach, wide)) * (1.0 - smoothstep(0.002, 0.01, reach));
     float top = b.inside * lerp(smoothstep(0.0, 0.0035 + reach, b.edge), 1.0, b.beyond);
     float rim = (1.0 - b.inside) * b.beyond * (1.0 - smoothstep(0.0, 0.008 + reach, b.edge));
 
     // The height in metres: mounds and drifts, then the pieces standing above them.
-    float mounds = _Look.y * (0.008 * DtLookupFbm(uv, AshCells(0.16), 8u, 2) + 0.003 * DtLookupFbm(uv, AshCells(0.045), 12u, 2));
-    float height = mounds + top * (0.004 + 0.002 * DtLookupNoise(uv, AshCells(0.06), 46u) - 0.0011 * crack) - 0.0016 * rim;
+    float mounds = _Look.y * (0.008 * DtFastFbm(uv, AshCells(0.16), 8u, 2) + 0.003 * DtFastFbm(uv, AshCells(0.045), 12u, 2));
+    // Grain of a few millimetres, as round specks: light and dark ones, and larger dark flecks. They fade out as a pixel grows.
+    float light = 0.0, dark = 0.0, flecks = 0.0, pit = 0.0, glint = 0.0;
+    [branch] if (fine > 0.0) {
+        [branch] if (top > 0.0) {
+            pit = fine * DtFastDots(uv, AshCells(0.003), 70u, 0.6, 0.3, reach);
+            glint = fine * DtFastDots(uv, AshCells(0.0018), 71u, 0.5, 0.3, reach);
+        }
+        light = fine * DtFastDots(uv, AshCells(0.0025), 47u, 0.6, 0.3, reach);
+        dark = fine * DtFastDots(uv, AshCells(0.004), 44u, 0.5, 0.3, reach);
+        flecks = fine * DtFastDots(uv, AshCells(0.008), 60u, 0.3, 0.3, reach);
+    }
+    float height = mounds + 0.0004 * (light - dark) + top * 0.0008 * (glint - pit) + top * (0.004 + 0.002 * DtFastNoise(uv, AshCells(0.06), 46u) - 0.0011 * crack) - 0.0016 * rim;
 
     // Ash is paler on the heights and greyer in the hollows, with flecks in it.
     float low = smoothstep(-0.006, 0.008, height);
     float3 colour = lerp(_Deep.rgb, _Ash.rgb, low);
-    colour *= 0.78 + 0.5 * DtLookupFbm(uv, AshCells(0.05), 40u, 3);
-    float speck = 0.0;
-    [branch] if (fine > 0.0) {
-        speck = fine * DtLookupNoise(uv, AshCells(0.004), 44u);
-        colour *= 1.0 + 0.13 * speck;
-        colour *= 1.0 - 0.5 * fine * smoothstep(0.78, 0.92, DtLookupNoise(uv, AshCells(0.007), 60u));
-    }
+    colour *= 0.86 + 0.34 * DtFastFbm(uv, AshCells(0.05), 40u, 4);
+    colour *= 1.0 + 0.22 * light - 0.25 * dark - 0.45 * flecks;
     float smoothness = 0.04;
 
     // Charcoal is black with a little shine, grey in its cracks, and dusted with ash.
     [branch] if (top > 0.0) {
-        float3 coal = _Charcoal.rgb * (0.75 + 0.5 * DtLookupFbm(uv, AshCells(0.02), 48u, 2) + 0.3 * speck);
-        float dust = smoothstep(0.1, 0.7, DtLookupFbm(uv, AshCells(0.03), 52u, 2) + 0.15);
+        float3 coal = _Charcoal.rgb * (0.75 + 0.5 * DtFastFbm(uv, AshCells(0.02), 48u, 3) + 0.45 * light - 0.35 * dark - 0.55 * pit + 0.6 * glint);
+        float dust = smoothstep(0.1, 0.7, DtFastFbm(uv, AshCells(0.03), 52u, 2) + 0.15);
         coal = lerp(coal, _Ash.rgb * 0.75, 0.3 * dust);
         coal = lerp(coal, _Deep.rgb * 0.9, 0.55 * crack);
         colour = lerp(colour, coal, smoothstep(0.0, 0.6, top));
-        smoothness = lerp(smoothness, 0.3 * (1.0 - dust) * (1.0 - crack), smoothstep(0.0, 0.6, top));
+        smoothness = lerp(smoothness, (0.3 * (1.0 - dust) + 0.3 * glint) * (1.0 - crack), smoothstep(0.0, 0.6, top));
     }
 
     // Embers glow in the gaps under the pieces and through their cracks, hottest where the fire was.
     float3 glow = 0.0;
-    float hot = smoothstep(0.0, 0.3, DtLookupFbm(uv, AshCells(0.21), 36u, 2) + 0.8 * (_Look.z - 0.5)) * step(0.001, _Look.z);
+    float hot = smoothstep(0.0, 0.3, DtFastFbm(uv, AshCells(0.21), 36u, 2) + 0.8 * (_Look.z - 0.5)) * step(0.001, _Look.z);
     [branch] if (hot > 0.0) {
-        float flicker = saturate(0.65 + 1.6 * DtLookupFbm(uv, AshCells(0.018), 56u, 2));
+        float flicker = smoothstep(0.1, 0.9, 0.65 + 1.6 * DtFastFbm(uv, AshCells(0.018), 56u, 3));
         float heat = saturate((rim + 0.8 * crack) * hot * flicker * 1.3);
         glow = lerp(float3(0.2, 0.005, 0.0), _Ember.rgb, smoothstep(0.2, 0.8, heat));
         glow = lerp(glow, float3(1.0, 0.6, 0.15), smoothstep(0.8, 1.0, heat)) * smoothstep(0.02, 0.5, heat);
         // Ash over a bed of embers glows dull red.
-        glow += float3(0.045, 0.004, 0.0) * hot * flicker * (1.0 - top) * smoothstep(0.1, 0.9, 1.0 - low);
+        glow += float3(0.03, 0.003, 0.0) * hot * flicker * (1.0 - top) * smoothstep(0.1, 0.9, 1.0 - low);
         colour *= 1.0 - 0.6 * saturate(heat * 1.5);
         glow = saturate(glow);
     }
