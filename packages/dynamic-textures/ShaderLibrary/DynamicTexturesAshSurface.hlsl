@@ -133,8 +133,16 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
     float top = b.inside * lerp(smoothstep(0.0, 0.0035 + reach, b.edge), 1.0, b.beyond);
     float rim = (1.0 - b.inside) * b.beyond * (1.0 - smoothstep(0.0, 0.008 + reach, b.edge));
 
+    // The smooth fields: drifts of ash and the embers' mask on cells of 16 cm, the ash's mottling and finer mounds on cells of 5 cm. Two
+    // fields on one lattice share its hashes, which is most of what a noise costs.
+    int2 broad = AshCells(0.16);
+    int2 medium = AshCells(0.05);
+    float2 drifts = 0.5 * DtFastNoise2(uv, broad, 8u) + 0.25 * DtFastNoise2(uv, broad * 2, 9u);
+    float2 mottling = 0.5 * DtFastNoise2(uv, medium, 12u) + 0.25 * DtFastNoise2(uv, medium * 2, 13u);
+    mottling.y += 0.125 * DtFastNoise(uv, medium * 4, 14u);
+
     // The height in metres: mounds and drifts, then the pieces standing above them.
-    float mounds = _Look.y * (0.008 * DtFastFbm(uv, AshCells(0.16), 8u, 2) + 0.003 * DtFastFbm(uv, AshCells(0.045), 12u, 2));
+    float mounds = _Look.y * (0.008 * drifts.x + 0.003 * mottling.x);
     // Grain of a few millimetres, as round specks: light and dark ones, and larger dark flecks. They fade out as a pixel grows.
     // Grain from the size of a hand down to the size of a pixel: it goes on getting finer as the camera comes closer.
     float grain = DtFastFbmReach(uv, AshCells(0.02), 90u, 8, reach, 0.72);
@@ -156,7 +164,7 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
     // Ash is paler on the heights and greyer in the hollows, with flecks in it.
     float low = smoothstep(-0.006, 0.008, height);
     float3 colour = lerp(_Deep.rgb, _Ash.rgb, low);
-    colour *= 0.86 + 0.34 * DtFastFbm(uv, AshCells(0.05), 40u, 3);
+    colour *= 0.86 + 0.34 * mottling.y;
     colour *= 1.0 + 0.45 * grain + 0.22 * light - 0.25 * dark - 0.45 * flecks;
     float smoothness = 0.04;
 
@@ -172,7 +180,7 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
 
     // Embers glow in the gaps under the pieces and through their cracks, hottest where the fire was.
     float3 glow = 0.0;
-    float hot = smoothstep(0.0, 0.3, DtFastFbm(uv, AshCells(0.21), 36u, 2) + 0.8 * (_Look.z - 0.5)) * step(0.001, _Look.z);
+    float hot = smoothstep(0.0, 0.3, drifts.y + 0.8 * (_Look.z - 0.5)) * step(0.001, _Look.z);
     [branch] if (hot > 0.0) {
         float flicker = smoothstep(0.1, 0.9, 0.65 + 1.6 * DtFastFbm(uv, AshCells(0.018), 56u, 2));
         float heat = saturate((rim + 0.8 * crack) * hot * flicker * 1.3);
