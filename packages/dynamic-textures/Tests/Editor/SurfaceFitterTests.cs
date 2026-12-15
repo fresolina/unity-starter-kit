@@ -4,6 +4,32 @@ using UnityEngine;
 
 namespace Acurati.DynamicTextures.Tests {
     public class SurfaceFitterTests {
+        [Test]
+        public void EditorFitIsReusedOnlyForMatchingInputs() {
+            var pattern = new SurfacePattern { Up = PatternUp.Mesh, TileSize = Vector2.one * 2 };
+            SurfaceFitter.Piece Make() {
+                var piece = Piece(new[] { Vector3.zero, Vector3.up, Vector3.right }, new[] { 0, 1, 2 }, pattern, Matrix4x4.identity);
+                piece.Uvs[1] = Vector2.one;
+                return piece;
+            }
+            SurfaceFitter.Report Fit(SurfaceFitter.Piece piece) =>
+                DynamicSurface.FitForEditor(new List<SurfaceFitter.Piece> { piece }, Vector3.right);
+            var report = Fit(Make());
+            var copy = Make();
+            Assert.AreSame(report, Fit(copy));
+            Assert.AreEqual(Vector2.one * 0.5f, copy.Uvs[1]);
+            var moved = Make();
+            moved.ToMetres = Matrix4x4.Translate(Vector3.up);
+            Assert.AreNotSame(report, Fit(moved));
+            var edited = Make();
+            edited.Positions[0] = Vector3.left;
+            Assert.AreNotSame(report, Fit(edited));
+            pattern.TileSize = Vector2.one * 4;
+            var changed = Make();
+            Assert.AreNotSame(report, Fit(changed));
+            Assert.AreEqual(Vector2.one * 0.25f, changed.Uvs[1]);
+        }
+
         static readonly SurfacePattern s_bricks = new BrickGenerator().Pattern;
         static readonly SurfacePattern s_boards = new WoodGenerator().Pattern;
 

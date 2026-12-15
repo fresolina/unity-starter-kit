@@ -407,6 +407,10 @@ The texture repeats every 1.8 m. Two things hide it without a shader of our own:
       when it is imported in the same session. The list itself is not stored: Unity keeps a prefab instance's overrides
       for the entries of a list after it is emptied, and after a script reload saved them into the scene. A saved scene
       with an instance of a surfaced prefab has no overrides for it.
+    - _Editor:_ repeated fits reuse CPU results across saves and Play transitions. The key covers the ordered
+      vertices, original UVs and tangents, submesh triangles and groups, transforms in metres, run axis and
+      pattern parameters. The cache holds up to 64 results with a combined 32 MiB vertex budget. Mesh and
+      material lifetimes are independent of these arrays. Building a player always fits from source.
     - _Player and Play mode:_ a scene's own objects are fitted as Unity processes the scene for the build or for Play
       mode (`OnProcessScene`), and the fitted meshes become the built scene's: no readable meshes and no fitting at load.
       At load the component only makes the materials. Changing such a surface's type at runtime keeps the fit it was built

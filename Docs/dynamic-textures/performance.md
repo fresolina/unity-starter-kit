@@ -71,3 +71,17 @@ measured, and nothing on a Quest or the web.
 The same method and machine as the entries above, two runs. *Moss* (1024 x 1024, 2.7 MB compressed) generates in 35 and
 35 ms, best of 5; Red Brick in the same runs 82 and 80 ms. Baked only and drawn as any other baked texture, so no frame
 time was measured. Nothing on a Quest or the web.
+
+## 2026-12-15 — Playground2 Editor fitting
+
+Unity 6000.7.0f1 on the development laptop. Stopwatch around each DynamicSurface.Refresh in
+the open scene, one pass before and one with warm fit results. Cabin took 1,834 ms before and
+26 ms warm. Barrels took 87 ms before and at most 5 ms warm. These are individual main-thread
+samples including material refresh. The Editor profiler also attributed 1,999 ms to a single
+DynamicSurface.OnEnable on returning to Edit Mode before the change. The cache is Editor-only.
+
+Playground2, both reloads disabled. Stopwatch from ExitingEditMode to EnteredPlayMode.
+Two profiled baseline entries took 6,948 and 5,671 ms. After reusing fits, four successive
+unprofiled entries took 3,503, 1,683, 1,736 and 1,747 ms. The first entry after compilation
+remained slower. These timings include Unity startup and XR, so compare the isolated refresh
+above for the cost attributable to surface fitting.
