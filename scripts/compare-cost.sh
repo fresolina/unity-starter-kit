@@ -12,9 +12,15 @@
 # Reference rows: URP Lit, which the package does not touch, and Red Brick.
 set -euo pipefail
 
+# Checking out the commit before changes or removes this file while bash reads it: run a copy.
+if [ -z "${COMPARE_COST_COPY:-}" ]; then
+  copy=$(mktemp); cp "$0" "$copy"
+  COMPARE_COST_COPY=1 COMPARE_COST_ROOT=$(git rev-parse --show-toplevel) exec bash "$copy" "$@"
+fi
+
 before_ref=${1:?usage: compare-cost.sh <before-commit> [title]}
 title=${2:-what changed}
-root=$(git rev-parse --show-toplevel)
+root=${COMPARE_COST_ROOT:-$(git rev-parse --show-toplevel)}
 cd "$root"
 script_source="$root/scripts/TextureCost.cs"
 
