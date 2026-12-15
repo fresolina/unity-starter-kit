@@ -68,3 +68,43 @@ _Generating the ready types of the library_, with their memory, compressed with 
 Grass takes twice as long as the next, once, when its textures are first asked for: each texel tests the blades of the
 nine tufts round it. Not measured on a Quest or the web, and no frame time for the ready types other than the three
 named above: they are drawn as any other baked texture.
+
+## 2026-12-15 12:57: Hearth Ash per pixel
+
+AMD Radeon(TM) Graphics, Direct3D12, build target StandaloneWindows64, quality level Desktop, Quality 0, with
+`scripts/compare-cost.sh` (`scripts/TextureCost.cs`). Commits: after `b2b915a`, before `512085c` (where Hearth Ash was
+baked only), in the order after, before, after again. Frame is 4 and 24 wall-filling layers of the material into 1920 x
+1080, the difference divided by 20, median of 15 rounds; generating is a type's baked textures to a one pixel readback,
+best / median of 9 rounds.
+
+Frame, ms a screen:
+
+| case             | after | before | after again |
+| ---------------- | ----- | ------ | ----------- |
+| URP Lit          | 0.53  | 0.48   | 0.51        |
+| Red Brick        | 1.33  | 1.30   | 1.35        |
+| Red Brick baked  | 0.84  | 0.83   | 0.88        |
+| Cellar Stone     | 1.61  | 1.60   | 1.64        |
+| Moss             | 0.73  | 0.73   | 0.74        |
+| Hearth Ash       | 3.95  | 0.83 (baked) | 3.99  |
+| Hearth Ash baked | 0.71  | 0.83   | 0.76        |
+
+Generating, ms (best / median):
+
+| type         | after   | before   | after again |
+| ------------ | ------- | -------- | ----------- |
+| Red Brick    | 82 / 86 | 74 / 82  | 75 / 82     |
+| Moss         | 35 / 40 | 34 / 41  | 32 / 43     |
+| Cellar Stone | 114 / 118 | 111 / 123 | 116 / 123 |
+| Hearth Ash   | 61 / 65 | 58 / 63  | 57 / 64     |
+
+Drift in this session, from URP Lit: +11 %. No regression: the existing types are within it and within the spread of the
+rounds. Hearth Ash per pixel costs 3.95 ms a screen, five times its baked textures (0.7 ms) and two and a half times
+Cellar Stone per pixel; the field it reads adds 0.35 MB where it is compressed, and takes a few milliseconds the first
+time a surface of the type shows. Getting there, in the same session type (one screen each, drift not corrected):
+worked out in full with the normal from three more evaluations of the height, 78 ms; with the lumps, mounds, hot patches
+and flecks read from the field, the normal from the pixel's neighbours and the nearest border looked for among a cell's
+eight neighbours, 4 to 5 ms. A cell wrap without division (compare and subtract) made baked generating 15 to 20 % slower
+on this GPU, and was taken out again.
+
+Not measured: Quest, the web.
