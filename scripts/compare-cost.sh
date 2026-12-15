@@ -16,7 +16,7 @@ before_ref=${1:?usage: compare-cost.sh <before-commit> [title]}
 title=${2:-what changed}
 root=$(git rev-parse --show-toplevel)
 cd "$root"
-script="$root/scripts/TextureCost.cs"
+script_source="$root/scripts/TextureCost.cs"
 
 [ -z "$(git status --porcelain)" ] || { echo "the working tree is not clean" >&2; exit 1; }
 start=$(git symbolic-ref --short -q HEAD || git rev-parse HEAD)
@@ -54,6 +54,8 @@ echo "$dirty" | grep -q CLEAN || { echo "a scene has unsaved changes" >&2; exit 
 scene=$(unity command "script eval" --code 'return UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;' 2>&1 | grep -E "\.unity" | head -1 | tr -d ' \r' || true)
 
 out=$(mktemp -d)
+# A copy, since checking out the commit before replaces the one in scripts/.
+script="$out/TextureCost.cs"; cp "$script_source" "$script"
 restore() {
   git checkout -q "$start" 2>/dev/null || true
   sync_editor || true
