@@ -1,6 +1,6 @@
 # Dynamic Textures performance log
 
-Ordered by measurement date, oldest first. Format: see "Performance checks" in `AGENTS.md`. Earlier measurements are in
+Ordered by measurement date, oldest first. Entries come from `scripts/compare-cost.sh` (see "Performance checks" in `AGENTS.md`). Earlier measurements are in
 [the design document](design.md), Per pixel and On a Quest 3.
 
 ## 2026-12-13: summary of the first entries (rubble stone to moss)
