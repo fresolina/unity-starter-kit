@@ -338,13 +338,18 @@ walls, floors, trunks, a boulder, a sack, a pot and logs.
   stay sharp close up, and the grain keeps getting finer as the camera comes closer, so it never looks like an enlarged
   image. It reads **no texture**, not the shared detail one either (`PixelShaderReadsDetail`), and makes none: a low
   resolution texture of the lumps or the grain would look soft, and a lookup table of random numbers showed its slants.
-  Everything is computed in the pixel (`DynamicTexturesFastNoise.hlsl`: a hash on floats, value noise, round specks
-  from one hash a cell, and noise with as many octaves as the eye can tell apart, `DtFastFbmReach`, which leaves out the
-  octaves under two pixels). The lumps are two octaves and each block's own random value, not four octaves. The layout is
-  of the same kind as the baked one, not the same. The nearest border of a block is looked for among the eight neighbours
-  of its nearest point, and the normal is the slope of the height from the pixel's neighbours (`ddx`, `ddy`), so edges
-  are two pixels soft. It costs about 6 to 7 ms a screen, three to four times a plank floor and ten times its baked
-  textures ([performance log](performance.md)), so a hearth wants **Per Pixel** only where it is seen close.
+  Everything is computed in the pixel (`DynamicTexturesFastNoise.hlsl`): a hash on floats (the cell, the salt and the
+  seed make one number, which two squarings spread; a float cannot tell cells apart past about 640 across, where the
+  finest octaves of the grain use a second hash, `DtFast1Fine`, at twice the cost), value noise, round specks from one
+  hash a cell, and noise with as many octaves as the eye can tell apart, `DtFastFbmReach`, which leaves out the octaves
+  under two pixels. Fields with cells of one size take their values from one lattice of hashes (`DtFastNoise2`). The
+  lumps of charcoal are ten sine waves with a whole number of cycles across the tile (`AshWaves`), as smooth as noise
+  and cheaper; a sum of waves shows as stripes in a finer field, so the mounds and the mottling stay noise. The layout is
+  of the same kind as the baked one, not the same: the blocks are a Voronoi scatter, and the nearest border of a block is
+  looked for among the nine points its nearest point was picked from. The normal is the slope of the height from the
+  pixel's neighbours (`ddx`, `ddy`), so edges are two pixels soft. It costs about 3.7 ms a screen at any distance, 1.8
+  times a plank floor and five times its baked textures ([performance log](performance.md)), so a hearth wants **Per
+  Pixel** only where it is seen close.
 
 - **Sizes:** 2048 x 2048 for ground and rock (10.7 MB each), 1024 x 2048 for bark and timber (5.3 MB), 1024 x 1024 for the
   rest (2.7 MB, or 4.0 MB with a map of its own). The costs of generating are in the

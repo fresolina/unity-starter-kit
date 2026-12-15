@@ -69,169 +69,106 @@ Grass takes twice as long as the next, once, when its textures are first asked f
 nine tufts round it. Not measured on a Quest or the web, and no frame time for the ready types other than the three
 named above: they are drawn as any other baked texture.
 
-## 2026-12-15 12:57: Hearth Ash per pixel
+## 2026-12-15 12:57 to 14:47: summary of the first entries of per pixel Hearth Ash
 
-AMD Radeon(TM) Graphics, Direct3D12, build target StandaloneWindows64, quality level Desktop, Quality 0, with
-`scripts/compare-cost.sh` (`scripts/TextureCost.cs`). Commits: after `b2b915a`, before `512085c` (where Hearth Ash was
-baked only), in the order after, before, after again. Frame is 4 and 24 wall-filling layers of the material into 1920 x
-1080, the difference divided by 20, median of 15 rounds; generating is a type's baked textures to a one pixel readback,
-best / median of 9 rounds.
+Six entries from one afternoon, each on a shader that has since changed, so only their ratios are kept. Dev laptop, Editor,
+Direct3D 12, a layer that fills a 1920 x 1080 view, ms a screen, in the GPU state where URP Lit reads about 0.5:
+
+- Reading a field texture (the lumps, mounds and hot patches) and the shared detail texture, it cost 3.95 ms: five times its
+  baked textures (0.7) and two and a half times Cellar Stone per pixel (1.6). Without them, from a lookup table of random
+  numbers, 5.5 ms; the table's slants showed, so it was replaced by a hash computed in the pixel, with specks and octaves of
+  noise down to the size of a pixel: 10 ms (10.4 with four octaves of lumps, 9 with two octaves and each block's own random
+  value). That entry said the test screen was far enough for the finest octaves to be left out: it is the closest view, see
+  the entry of 16:27.
+- Where the 10 ms went (a stage switched off at a time, the savings overlap): the block layout (Voronoi, lumps, edges) 4.6
+  of 10.3 ms, the finest grain octaves 1.8, the second pass for the nearest border 1.3, the mounds 1.3, the embers 1.0, the
+  noise of the lumps 0.9, the specks 0.9, the cloud noise 0.9, the charcoal's colour 0.4, the normal from `ddx` and `ddy`
+  nothing.
+- 10.3 to about 6 ms, one change at a time in one session: one integer round less in the hash and each noise cell
+  wrapped once 8.6; a hash on floats, as a 32 bit integer multiply runs at a quarter of the rate on this GPU, 7.2; the block
+  across the nearest border looked at only within 8.5 mm of it, 7.0; the pieces retuned to the same density, 6.0. A quality
+  switch **Low** (the nearest border among the points already worked out, one octave of lumps, five of grain, two of cloud)
+  was 8 % cheaper and was not kept: a switch and a second compiled variant for that.
+- Against the plank types, all per pixel: 2.0 ms a screen, 1.9 to 2.05 whatever the finish, the paint or the beam layout
+  (Oak Floor baked 0.7, Hearth Ash baked 0.7, URP Lit 0.5), so the ash, 7.2, was 3.5 times a plank floor, 4.3 times without
+  what drawing any lit surface costs, and eleven times its baked textures. The cost follows the share of the screen a surface
+  covers: a hearth that fills a tenth of the view about 0.7 ms, a floor that fills half of it about 1 ms. The script drew
+  wood on a plain quad, which has no place in the material, so that every pixel was the same board; it now gives the quads of
+  a solid material that place, and the planks cost 4 to 7 % more with it.
+
+## 2026-12-15 16:27: per pixel Hearth Ash optimised toward the plank cost
+
+AMD Radeon(TM) Graphics, Direct3D12, build target StandaloneWindows64, quality level Desktop, Quality 0, 2026-12-15, with
+`scripts/compare-cost.sh` (`scripts/TextureCost.cs`). Commits: after `bc7587a` (the shader of `2ceaaef`), before `1e7ed18`,
+run in the order after, before, after again. Between them, in the per pixel Hearth Ash shader alone: the nearest border of a
+block is looked for among the nine points its nearest point was picked from (`c5a2230`); the lumps of charcoal are ten sine
+waves, not three octaves of hashed noise (`7fb28ca`); the hash is two squarings of one number, not a hash of three
+components (`8efbd71`); fields with cells of one size share a lattice of hashes (`8897f1b`); the finest octave of the
+mottling is left out, a twentieth of its variance, which no pixel of a capture shows by more than 4 of 255 levels
+(`2ceaaef`).
+
+Method: *frame* is 4 and 24 wall-filling layers of the material, drawn back to front into 1920 x 1080: the time of
+`Camera.Render` and a one pixel readback, the difference divided by 20, median of 15 rounds, cases in random order.
+*Generating* is a type's baked textures all at once to a one pixel readback, best / median of 9 rounds. A case with `@` and
+metres has its layers that far from the camera and the surface at its true size; the others show one tile of the surface
+across the whole layer, so that a pixel is 0.4 to 0.7 mm of surface: the closest view there is, where the finest octaves of
+the grain are worked out. (The entries before this said the pixels were about 5 mm across: that is the layer's size over
+1920 in the world, and what `Hearth Ash@5` has. The planks' boards are always at their true size, as the place in the
+material is in metres.)
 
 Frame, ms a screen:
 
-| case             | after | before | after again |
-| ---------------- | ----- | ------ | ----------- |
-| URP Lit          | 0.53  | 0.48   | 0.51        |
-| Red Brick        | 1.33  | 1.30   | 1.35        |
-| Red Brick baked  | 0.84  | 0.83   | 0.88        |
-| Cellar Stone     | 1.61  | 1.60   | 1.64        |
-| Moss             | 0.73  | 0.73   | 0.74        |
-| Hearth Ash       | 3.95  | 0.83 (baked) | 3.99  |
-| Hearth Ash baked | 0.71  | 0.83   | 0.76        |
+| case | bc7587a | 1e7ed18 | bc7587a again |
+| --- | --- | --- | --- |
+| URP Lit | 0.49 | 0.51 | 0.51 |
+| Red Brick | 1.30 | 1.29 | 1.34 |
+| Red Brick baked | 0.83 | 0.80 | 0.82 |
+| Cellar Stone | 1.59 | 1.57 | 1.58 |
+| Moss | 0.72 | 0.70 | 0.70 |
+| Hearth Ash | 3.80 | 5.83 | 3.59 |
+| Hearth Ash baked | 0.68 | 0.69 | 0.70 |
+| Oak Floor | 2.00 | 1.99 | 2.04 |
+| Oak Floor baked | 0.76 | 0.74 | 0.74 |
+| Hearth Ash@5 | 3.41 | 5.75 | 3.41 |
+| Hearth Ash@2 | 3.54 | 5.71 | 3.36 |
+| Hearth Ash@1 | 3.55 | 5.91 | 3.58 |
+| Hearth Ash@0.4 | 3.84 | 6.09 | 3.77 |
+| Oak Floor@2 | 2.04 | 2.04 | 2.05 |
+| Oak Floor@0.4 | 1.86 | 1.83 | 1.81 |
 
 Generating, ms (best / median):
 
-| type         | after   | before   | after again |
-| ------------ | ------- | -------- | ----------- |
-| Red Brick    | 82 / 86 | 74 / 82  | 75 / 82     |
-| Moss         | 35 / 40 | 34 / 41  | 32 / 43     |
-| Cellar Stone | 114 / 118 | 111 / 123 | 116 / 123 |
-| Hearth Ash   | 61 / 65 | 58 / 63  | 57 / 64     |
+| type | bc7587a | 1e7ed18 | bc7587a again |
+| --- | --- | --- | --- |
+| Red Brick | 76 / 81 | 87 / 94 | 75 / 81 |
+| Moss | 33 / 38 | 39 / 43 | 32 / 39 |
+| Cellar Stone | 112 / 116 | 128 / 131 | 112 / 116 |
+| Hearth Ash | 56 / 59 | 66 / 69 | 58 / 63 |
 
-Drift in this session, from URP Lit: +11 %. No regression: the existing types are within it and within the spread of the
-rounds. Hearth Ash per pixel costs 3.95 ms a screen, five times its baked textures (0.7 ms) and two and a half times
-Cellar Stone per pixel; the field it reads adds 0.35 MB where it is compressed, and takes a few milliseconds the first
-time a surface of the type shows. Getting there, in the same session type (one screen each, drift not corrected):
-worked out in full with the normal from three more evaluations of the height, 78 ms; with the lumps, mounds, hot patches
-and flecks read from the field, the normal from the pixel's neighbours and the nearest border looked for among a cell's
-eight neighbours, 4 to 5 ms. A cell wrap without division (compare and subtract) made baked generating 15 to 20 % slower
-on this GPU, and was taken out again.
+Drift in this session, from URP Lit, which the package does not touch: -4 %. Verdict: per pixel Hearth Ash went from 5.83
+to 3.6 to 3.8 ms a screen, 37 % less, beyond the drift and the spread of the rounds, and half of the 7.2 of the entry of 14:47
+(the same GPU state). It is 1.8 times a per pixel plank floor (3.7 against 2.0; 2.1 times without the 0.5 of drawing any
+lit surface; it was 3.5 and 4.3 times) and 5.4 times its baked textures (0.69). Nothing else moved: the other cases are
+within 4 % across the three runs, which is the drift and the spread. Generating the baked types was 14 to 18 % slower in the
+middle run, all of them alike, the ones this change cannot touch too (Red Brick 87 against 76 and 75, Moss 39 against 33
+and 32, Hearth Ash 66 against 56 and 58): the GPU's state for that work, which URP Lit does not show, not a regression.
 
-Not measured: Quest, the web.
+Distance: the ash costs about the same wherever it is seen from, 3.4 ms at 5 m, 3.5 at 2 m, 3.6 at 1 m and 3.8 at 0.4 m
+(before: 5.75 to 6.09), against 2.0 for the planks at 2 m and 1.8 at 0.4 m: 1.7 to 2.1 times. The finer octaves of grain that come
+with the camera add about 0.4 ms; the rest, the block layout, the lattices and the specks, is worked out at any distance.
+Past a pixel of 12 mm (about 11 m at this view) the specks drop out, and from 15 mm the surface fades to its mean colour: those
+distances were not measured.
 
-## 2026-12-15 13:26: Hearth Ash per pixel without a field texture
+Where the rest goes, from a session when the GPU was in a slower state (URP Lit 1.5 against 0.5 here; the ash, which is
+arithmetic, moved less than that, from 3.7 to 4.6), a stage replaced by a constant at a time, the savings overlapping, ms a
+screen of those 4.6: the grain 0.7, the lumps and the charcoal's work 0.55, the drifts and the embers' mask 0.45, the specks
+0.3, the mottling 0.3 (before its finest octave was left out), the nearest border 0.3. With every stage replaced the shader
+cost 2.3 (Oak Floor 2.9), which is drawing and lighting a surface with a normal map.
 
-Same setup and method as the entry above, commits after `79498f9`, before `512085c` (Hearth Ash baked only), in the order
-after, before, after again. The per pixel shader no longer reads the field or the shared detail texture: its noise comes
-from a lookup table, with fewer octaves.
+Tried without a gain beyond the ±0.15 ms between runs of a session: the octave loop of the grain unrolled, or with its first
+octaves outside the loop and the finer ones behind one branch; the crack, the charcoal and the embers written without
+branches; the cell wraps of the block layout done once an axis; every field with cells of one size on one lattice (three
+and four values from a hash: 4.6 ms either way in that session). Not usable: sine waves for the mounds and the mottling, which show as
+stripes, and the cheap hash for the finest octaves of the grain, whose lattices are past 640 cells across, where it repeats.
 
-Frame, ms a screen:
-
-| case             | after | before       | after again |
-| ---------------- | ----- | ------------ | ----------- |
-| URP Lit          | 0.49  | 0.49         | 0.52        |
-| Red Brick        | 1.31  | 1.33         | 1.35        |
-| Red Brick baked  | 0.80  | 0.80         | 0.82        |
-| Cellar Stone     | 1.59  | 1.60         | 1.59        |
-| Moss             | 0.71  | 0.70         | 0.73        |
-| Hearth Ash       | 5.54  | 0.83 (baked) | 5.55        |
-| Hearth Ash baked | 0.69  | 0.81         | 0.72        |
-
-Generating, ms (best / median): Red Brick 77 / 81, 77 / 81, 78 / 85; Moss 33 / 40, 33 / 39, 34 / 40; Cellar Stone
-110 / 116, 110 / 115, 113 / 119; Hearth Ash 54 / 61, 53 / 60, 57 / 62.
-
-Drift from URP Lit: +0 %. No regression for the existing types. Per pixel Hearth Ash is 5.5 ms a screen, a third more
-than with the field texture (4.0 ms) and seven times its baked textures, three and a half times Cellar Stone per pixel.
-It makes no texture of its own, and the shared detail texture is not made for it either. Not profiled by stage.
-
-## 2026-12-15 14:00: Hearth Ash per pixel, computed hash, grain down to a pixel
-
-Same setup and method as above, commits after `3c6d4e1`, before `512085c` (Hearth Ash baked only), in the order after,
-before, after again. The 13:26 shader's lookup table is gone (its slants showed), the noise is a computed hash, the grain
-is round specks, and the ash and charcoal get octaves of noise down to the size of a pixel, so that nothing looks
-enlarged close up.
-
-Frame, ms a screen: URP Lit 0.49, 0.49, 0.49; Red Brick 1.30, 1.33, 1.31; Red Brick baked 0.77, 0.85, 0.81; Cellar Stone
-1.58, 1.58, 1.59; Moss 0.69, 0.69, 0.70; Hearth Ash 9.74, 0.83 (baked), 10.04; Hearth Ash baked 0.71, 0.81, 0.70.
-
-No drift, no regression for the existing types. Per pixel Hearth Ash is about 10 ms a screen, twelve times its baked
-textures. The screen in the test is far enough for the finest octaves to be left out, so close up costs more. On the way:
-a first version with the specks and four octaves of lumps took 10.4 ms; two octaves of lumps with each block's own random
-value brought it to 9 ms, and the octaves for the finest grain took that back up. Not profiled by stage.
-
-## 2026-12-15 14:20: where per pixel Hearth Ash's 10 ms go
-
-One session, the same frame test (4 and 24 layers, 9 rounds), a stage of the shader switched off at a time by a
-temporary mask and the shader recompiled; URP Lit stayed at 0.50 to 0.57 throughout. The stages overlap in cost, so the
-savings do not add up exactly. Baseline 10.3 to 10.7 ms; everything off 0.7 ms (what drawing the surface costs).
-
-| stage switched off                                   | ms a screen | saved |
-| ---------------------------------------------------- | ----------- | ----- |
-| the whole block layout (Voronoi, lumps, edges)       | 5.7         | 4.6   |
-| the second Voronoi pass (the nearest border)         | 9.0         | 1.3   |
-| the lumps (their noise)                              | 9.5         | 0.9   |
-| the fine grain octaves (to the size of a pixel)      | 8.5         | 1.8   |
-| the specks (light, dark, flecks, pits)               | 9.5         | 0.9   |
-| the mounds (four octaves)                            | 9.0         | 1.3   |
-| the ash's cloud noise and the speck colour           | 9.5         | 0.9   |
-| the charcoal's colour branch                         | 10.0        | 0.4   |
-| the embers                                           | 9.3         | 1.0   |
-| the normal from `ddx` and `ddy`                      | 10.9        | none  |
-
-The block layout is nearly half: the first Voronoi pass and the setup around it are about 2.4 ms of it, the second pass
-1.3, the lumps 0.9. Not profiled by instruction: the GPU's own counters were not read.
-
-## 2026-12-15 14:37: Hearth Ash per pixel, optimised
-
-Same setup and method, commits after `74502ee`, before `512085c`, in the order after, before, after again. This session's
-GPU drifted (URP Lit 0.35, 0.37, 0.42); Hearth Ash is limited by arithmetic, and moved less than the drift in the
-Alu-light rows, so read it as a range.
-
-Frame, ms a screen: Red Brick 0.94, 1.04, 1.11; Red Brick baked 0.64, 0.64, 0.70; Cellar Stone 1.17, 1.23, 1.37; Moss
-0.53, 0.55, 0.58; Hearth Ash 5.56, 0.63 (baked), 6.30; Hearth Ash baked 0.49, 0.62, 0.57. No regression for the existing
-types.
-
-Per pixel Hearth Ash went from about 10.3 ms to about 6 ms a screen, with the look kept (the pieces were retuned to the
-same density). What gave it, measured one at a time in one session while the GPU was in a slow state (Hearth Ash only,
-9 rounds; the first row is the old 10.3 in the faster state, so the rows below it are the ones to compare):
-
-| change                                                              | ms a screen |
-| ------------------------------------------------------------------- | ----------- |
-| the integer hash with five multiplies, as above                     | about 10.3  |
-| one fewer integer round in the hash, and each noise cell wrapped once | 8.6        |
-| a hash on floats: a 32 bit integer multiply runs at a quarter rate on this GPU | 7.2 |
-| the block across the nearest border looked at only within 8.5 mm of it, the one distance it can change anything from | 7.0 |
-| fewer pieces by retuning the threshold (the float hash drew fewer), then back to the same density | 6.0 |
-
-A quality switch was tried and dropped: **Low**, which looked for the nearest border among the points already worked out,
-and used one octave of lumps, five of grain and two of cloud, was 8 % cheaper (6.5 against 7.1 ms), which is not worth a
-switch and a second compiled variant. The second pass for the nearest border alone is 0.4 ms. What is left is mostly
-noise evaluations (about 30 of them) and the block layout, about half of the total.
-
-## 2026-12-15 14:47: per pixel Hearth Ash against the plank types
-
-AMD Radeon(TM) Graphics, Direct3D12, build target StandaloneWindows64, quality level Desktop, Quality 0, with
-`scripts/TextureCost.cs` (`Frame`, 9 rounds, three runs one after the other in one session; no two commits compared, so not
-from `compare-cost.sh`). Code of `6335648`. Frame is the cost of one layer that fills a 1920 x 1080 view, pixels about 5 mm
-across, ms a screen (the median of the rounds of each run):
-
-| case                      | run 1 | run 2 | run 3 |
-| ------------------------- | ----- | ----- | ----- |
-| URP Lit (reference)       | 0.52  | 0.47  | 0.46  |
-| Hearth Ash, per pixel     | 7.20  | 7.18  | 7.17  |
-| Hearth Ash baked          | 0.66  | 0.66  | 0.68  |
-| Oak Floor, per pixel      | 2.05  | 2.06  | 2.02  |
-| Oak Floor baked           | 0.75  | 0.71  | 0.72  |
-| Pine Floor                | 2.04  | 2.04  | 2.00  |
-| Weathered Boards          | 1.97  | 1.98  | 1.94  |
-| Rough Dark Boards         | 1.95  | 1.98  | 1.94  |
-| White Painted Boards      | 2.00  | 1.95  | 1.98  |
-| Pine Beam                 | 1.90  | 1.89  | 1.91  |
-| Cellar Stone              | 1.55  | 1.56  | 1.55  |
-
-Per pixel Hearth Ash costs 3.5 times a per pixel plank floor (7.2 against 2.0 ms a screen). Take away what drawing any lit
-surface costs (URP Lit, 0.47) and what the surface itself adds is 6.7 against 1.6 ms, 4.3 times. All plank types cost the
-same within the noise, 1.9 to 2.05 ms: the finish, the paint and the beam layout make no difference. Against their own baked
-textures the planks cost 2.8 times and the ash 11 times. The cost follows the share of the screen a surface covers: a hearth
-that fills a tenth of the view costs about 0.7 ms, a floor that fills half of it about 1 ms.
-
-The GPU was in its slow state throughout (URP Lit 0.46 to 0.52, against 0.35 to 0.40 in its fast one). The ash is limited
-by arithmetic and moved from 5.6 to 6.3 ms in the fast state to 7.2 here; how the planks, which fetch the detail texture
-twice, move between the states was not measured, so the ratio holds for this state: say three to four times.
-
-The script drew wood on a plain quad, which has no place in the material (the fourth UV that a fitted mesh carries): every
-pixel was the same board, with the same texels and the same branches. It now gives the quads of a solid material that place,
-a floor seen from above with the boards running up the screen. The planks cost 4 to 7 % more with it (Oak Floor 1.87 to 1.94
-ms before, 2.02 to 2.06 now); Cellar Stone, which has no place to read, did not change (1.56 and 1.55).
-
-Not measured: what the planks' own stages cost (no profile), other distances (one view), Quest, the web.
+Not measured: the planks at 5 m and 1 m, the far fade, Quest, the web.
