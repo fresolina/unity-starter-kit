@@ -188,8 +188,10 @@ there, so it ends at the leaf's faces or is covered on the dark side.
 ## Editor preview cache
 
 The volume and Inspector share the last decoded bake, geometry and geometry hash, keyed by the
-imported asset and its dependency hash. Scene close and Play Mode changes release these cache
-references. Each enabled volume owns its generated meshes, UV streams and GPU resources. The
+imported asset and its dependency hash. With domain reload disabled, Play transitions preserve
+the last decoded bake and geometry hash. Entering Play releases the tracing hierarchy. Closing
+a regular scene outside a transition clears all three entries. Each enabled volume owns its
+generated meshes, UV streams and GPU resources. The
 Editor binds cut meshes or UV streams for the outermost render context and restores the original
 mesh, additional stream and shader value afterwards. Prefab preview scenes skip lighting setup.
 Changing the bake or geometry refreshes the preview. A mismatched geometry hash leaves lighting

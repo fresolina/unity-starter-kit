@@ -6,8 +6,8 @@ using UnityEngine;
 
 namespace Acurati.BakedGi.Editor {
     // The Inspector and loaded volume can share immutable CPU data. Never retain a renderer or a GPU object here.
-    // The Editor event subscriptions survive Play Mode without a domain reload. Clear the
-    // decoded values explicitly at transitions and keep the cache containers registered.
+    // Keep the last immutable bake and geometry hash through no-domain-reload Play transitions.
+    // Last.Get still checks the imported asset revision on every use.
     [InitializeOnLoad, Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     static class BakedGiPreviewCache {
         // Keep only the last entry of each kind. An open volume owns its live bake independently.
@@ -39,8 +39,17 @@ namespace Acurati.BakedGi.Editor {
         static BakedGiPreviewCache() {
             BakedGiVolume.ReadPreview = Read;
             BakedGiVolume.GeometryHash = DataHash;
-            EditorSceneManager.sceneClosed += _ => Clear();
-            EditorApplication.playModeStateChanged += _ => Clear();
+            // Both EditorApplication play flags can already be false while Unity is restoring
+            // the scene backup. Use the transition events to distinguish that from closing it.
+            bool transitioning = false;
+            EditorSceneManager.sceneClosed += scene => {
+                if (!transitioning && !EditorSceneManager.IsPreviewScene(scene)) Clear();
+            };
+            // The tracing hierarchy is only needed for editing and baking.
+            EditorApplication.playModeStateChanged += state => {
+                transitioning = state == PlayModeStateChange.ExitingEditMode || state == PlayModeStateChange.ExitingPlayMode;
+                if (state == PlayModeStateChange.ExitingEditMode) s_geometry.Clear();
+            };
         }
 
         internal static BakedGiBake Read(TextAsset asset) => s_bake.Get(asset, BakedGiBake.FromBytes);

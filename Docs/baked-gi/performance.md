@@ -809,3 +809,25 @@ that the extra eight faces changed build time. Renderer submission cost remains 
 Run either script from project-demo with
 `unity command "script run" --file <absolute-script-path> --entry <class>.Run --timeout 300`.
 PreviewCost regenerates the disposable Rooms preview file.
+
+## 2026-12-15 — Playground2 Play Mode entry
+
+Unity 6000.7.0f1 on the development laptop with scene and domain reload disabled.
+One isolated volume reload took 814 ms cold. Separately decoding the 86,011,819-byte bake
+took 275 ms, hashing the 45,097,967-byte geometry took 180 ms and enabling the volume with
+those results cached took 365 ms. The [surface fitting measurements](../dynamic-textures/performance.md)
+cover the larger source of repeated work.
+
+Stopwatch from ExitingEditMode to EnteredPlayMode, in milliseconds. Four successive entries
+after recompilation took 4,176, 1,128, 1,075 and 1,115 ms. The same decoded bake survived
+all four round trips. The first entry remained slower even with that data available.
+
+| Same session, alternating pair order | Pair 1 | Pair 2 | Pair 3 | Median |
+|---|---:|---:|---:|---:|
+| Fit results and decoded GI entries cleared before Play | 3,737 | 3,755 | 3,746 | 3,746 |
+| Entries retained | 2,229 | 1,194 | 1,181 | 1,194 |
+
+The retained case ran first in pairs 1 and 3. Median entry time dropped by 2,552 ms (68%).
+Both rows use the updated code. Clearing the caches still allows reuse within a transition.
+The [earlier profiled runs](../dynamic-textures/performance.md) include profiler overhead.
+These timings exclude compilation and time from EnteredPlayMode to the first interactive frame.
