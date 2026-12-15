@@ -21,6 +21,7 @@ float DtSegment(float2 p, float2 a, float2 b) {
 struct DtCell {
     float edge;     // metres to the nearest border of the cell
     float2 local;   // metres from the cell's point
+    float2 towards; // the unit vector from there to the nearest border, at right angles to it
     float3 hash;    // the cell's random values
 };
 
@@ -50,6 +51,7 @@ DtCell DtVoronoi(float2 uv, int2 count, float2 size, float jitter, uint salt) {
         }
     }
     float edge = 1e9;
+    float2 towards = 0.0;
     [loop] for (int j = -2; j <= 2; j++) {
         [loop] for (int i = -2; i <= 2; i++) {
             int2 g = mg + int2(i, j);
@@ -58,13 +60,18 @@ DtCell DtVoronoi(float2 uv, int2 count, float2 size, float jitter, uint salt) {
             float2 away = r - mr;
             float far = dot(away, away);
             if (far > 1e-8) {
-                edge = min(edge, dot(0.5 * (mr + r), away / sqrt(far)));
+                float border = dot(0.5 * (mr + r), away / sqrt(far));
+                if (border < edge) {
+                    edge = border;
+                    towards = away / sqrt(far);
+                }
             }
         }
     }
     DtCell o;
     o.edge = edge;
     o.local = -mr;
+    o.towards = towards;
     o.hash = frac(mh.z * float3(1.0, 17.0, 263.0) + mh.x * float3(0.0, 0.37, 0.71));
     return o;
 }
