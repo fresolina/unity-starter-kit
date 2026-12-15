@@ -1,8 +1,7 @@
 # Indoor lighting
 
-Status: a direction from brainstorming on 2026-12-10. Steps 1 and 3 of the [order](#order) are built and step 2 is started, see
-[Baked GI's design](../baked-gi/design.md) (the masks without mip maps or probe grid visibility, and for lamps only: the sun keeps realtime shadows); the
-rest is not, and its sizes are estimates from sample counts.
+Use the [order](#order) below. The [Baked GI design](../baked-gi/design.md) describes shipped behavior.
+The remaining sections describe options and constraints for the indoor demo. Treat proposed sizes as estimates.
 
 ## The game it is for
 
@@ -151,13 +150,13 @@ tests, with no bias, cascades or near plane. Rooms with many openings cost more.
 
 ## Order
 
-| Step | Content | Done when |
-|---|---|---|
-| 1 | Per-room storage, no needless limits | a level with more than 8 lamps, 4 doors and 32 rooms bakes, an object in its last room gets that room's light, and the bake reports memory per room |
-| 2 | Authored rooms and doorways | two rooms and a door go from "Create room" to a finished bake, and the sealed-room test passes |
-| 3 | Shadow masks | lamps cast shadows without shadow maps and follow their switches and the doors |
-| 4 | Probe grid per room | furniture and characters change with their place in the room |
-| 5 | Flashlight bounce (built) and [per-room reflections](#reflections) | neither shows through a wall |
+- [x] Implement per-room storage. Exercise the generated house with more than 8 lamps, 4 doors and 32 rooms and inspect the last room's probe.
+- [x] Implement room shells, explicit portals and room-owned charts. Track remaining leak checks in [Baked GI verification](baked-gi-verification.md).
+- [x] Implement lamp shadow masks with door dependencies. Keep sunlight on real-time shadows.
+- [x] Support bounce from the carried light in its current room.
+- [ ] Prototype the probe grid described above in the Baked GI builder and runtime. Traverse the same route with a character and furniture near a wall. Check continuous lighting within rooms and no interpolation through a closed wall.
+- [ ] Prototype [per-room reflections](#reflections) in the demo. Compare a doorway, a shiny indoor surface and a bright exterior with the door shut and open. Check for cross-wall highlights and measure refresh cost on Quest.
+- [ ] Record decisions in the relevant design, keep timings in the performance log and remove this plan when finished.
 
 Surface tags, the furniture library and then automatic placement follow step 2 when wanted. Measure costs on Quest as
 each step lands.

@@ -595,7 +595,7 @@ twilight, and not at all with the sun above 30 degrees.
 
 **Try lossless compression first.** On the stone-cellar Playground 2 bake, plain Brotli reduced 29.92 MiB to 3.09 MiB. A reversible lighting encoding before Brotli brought it to 2.48 MiB. That last step saves another 0.61 MiB and adds a custom decoder. Measure its load time and temporary memory before committing to a new format.
 
-The [three-package performance review](../rendering-performance-review.md) covers runtime performance and the earlier Playground 2 bake at `13c8110`. These disk tests use the later stone cellar at `3a1f26b`. Both files were read in memory. The tests used the version 7 **Bake** files consumed by the player, excluding Editor-only geometry. No Unity builds, visual comparisons or runtime timing runs were made.
+The runtime inventory below covers an earlier Playground 2 bake at `13c8110`. These disk tests use the later stone cellar at `3a1f26b`. Both files were read in memory. The tests used the version 7 **Bake** files consumed by the player, excluding Editor-only geometry. No Unity builds, visual comparisons or runtime timing runs were made.
 
 ### Lossless file tests
 
@@ -641,21 +641,27 @@ These are **size simulations** using modified copies of the pixel arrays, then t
 - **Sky.** The current patterns are 1, 1 + x, 1 + y and 1 + z. The test zeroed the horizontal responses, then all directional responses for the uniform case. An implementation must also drop the corresponding directional terms from the constant multiplier in [SkyMultipliers](../../packages/baked-gi/Runtime/BakedGiVolume.cs). Keep realtime direct sun and moon. Compare opposite windows at sunrise and sunset. A clear ambient probe can still have strong horizontal directionality.
 - **Doors.** Keep variant zero and zero the other pixel and mask tile arrays. This estimates the value of giving up door-dependent lighting. Treat it as a comparison point for scenes with permanently fixed openings. Moving doors would lose their change in bounce and baked visibility.
 
-### Algorithm alternatives to test
+### Runtime payload inventory at `13c8110`
 
-| Approach | How it would work | Main constraint or test |
-|---|---|---|
-| Adaptive block resolution | Bake full resolution, then try black, constant, bilinear corners, 4 × 4 and 8 × 8 representations. At four bytes per sample they cost 0, 4, 16, 64 and 256 bytes plus tags before compression. Pick the smallest passing an error bound. | Start with expansion at load. Keep AO and masks separate. Check filtering across blocks, room boundaries and final composed light over several source and door states. |
-| Door differences | Store a base and sparse signed changes. For one door, interpolate as base + openness × (open − closed). | Exact arithmetic preserves the blend. The current unsigned pixel format cannot hold negative differences directly. Compare exact integer residuals and decode before composition. Measure against compressed variants since many entries do change. |
-| Sparse door interactions | Add pair and higher-order corrections only where necessary. Eight influencing switches require 256 full combinations versus nine terms for a base plus independent effects. | Independent terms miss light passing through doors in series. Validate jointly open and shut states and partial openings. Keep exact variants where required. Measuring every combination still costs bake time. |
-| Linked lamps | Bake one indirect layer for lamps with fixed relative strengths that always switch together. Keep direct lights and mask identities separate. | Provide explicit groups. Do not combine independent lights. Check per-room pruning, overlapping masks and switch behavior. |
-| Shared block color | Store a four-byte reference color plus 64 one-byte intensities, about 68 bytes per block before tags. Fall back to RGB for colored gradients. | Compare against the already compressed reference. Test saturated lights, mixed materials and dim regions. |
+On 13 December 2026 the review decoded the two version 7 **Bake** files using [BakedGiBake.FromBytes](../../packages/baked-gi/Runtime/BakedGiBake.cs) as the layout, excluding the Editor geometry. Both reads ended exactly at file length. The numbers include exterior room entries. MiB means 1,048,576 bytes.
 
-### Recommended order
+| Quantity | Rooms | Playground 2 |
+|---|---:|---:|
+| Serialized bytes | 11,264,927 | 28,938,423 |
+| Atlas and allocated 8 × 8 blocks | 512 × 1244, 9,984 | 1024 × 1940, 31,104 |
+| Receivers / room entries / switches | 60 / 8 / 2 | 33 / 4 / 1 |
+| Layers / parts / part variants | 8 / 44 / 71 | 11 / 37 / 47 |
+| Block references before / after variants | 16,617 / 25,019 | 78,041 / 85,730 |
+| Stored light pixels, 256 bytes per block variant | 6.11 MiB | 20.93 MiB |
+| Composed light, packed 4 bytes per pixel | 2.43 MiB | 7.58 MiB |
+| Dense R8 contact occlusion | 9.72 MiB | 30.31 MiB |
+| Stored AO locations / occupied 8 × 8 blocks | 59,025 / 1,729 | 47,252 / 1,331 |
+| Tiled masks / those with variants / total stored tiles | 315 / 59 / 374 | 738 / 82 / 820 |
+| Stored mask pixels, 34 × 34 × 4 bytes each | 1.65 MiB | 3.62 MiB |
+| Distinct blocks touched by any sky part | 2,833 | 9,457 |
+| Distinct blocks per switch in file order | 2,335 and 400 | 3,951 |
 
-1. Compare plain Deflate and Brotli with the lossless predictor on Quest, desktop and WebGPU. Check decoder availability, cold load time, peak managed memory and shipped size. Retain the version 7 reader. Stream into final arrays where possible to avoid holding another full raw file.
-2. Prototype adaptive blocks with a bounded lighting error, then linked lamps for larger buildings. Measure compressed bytes, bake time and composition cost separately.
-3. Offer reduced precision or fewer sky layers only after matched image comparisons. Test sparse door interactions in a building with several connected switches before simplifying the existing door model.
+For reproduction, sum each part's block count multiplied by two raised to its switch count. Union block IDs separately for each switch and for source Sky. These unions bound affected blocks, since zero weights or unchanged sources may leave fewer dirty. Round each atlas dimension up independently for block counts. The composed texture doubles in size on the half-float fallback. The table excludes the composed mask atlas, indexes, term buffers, room data, CPU objects and temporary allocations.
 
 ## 2026-12-14, a probe that never goes below zero
 
@@ -768,7 +774,7 @@ of atlas UVs. Recomputing lighting also changes compressed sizes, so the file de
 the omitted payload. The disposable Editor cache takes 169,216 bytes.
 
 These are bake file sizes. The player scene also stores generated geometry, so the file delta
-cannot predict the APK delta. See [verification](verification.md) for build and rendering checks.
+cannot predict the APK delta.
 
 ## 2026-12-15 — Rooms preview setup and render cost
 

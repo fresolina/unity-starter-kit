@@ -1,5 +1,7 @@
 # Implementation plan
 
+Temporary checklists live in [Docs/WIP](WIP/). Keep this overview and the package designs current as changes ship.
+
 The starter kit gives a new Unity game a playable first scene with one player prefab. The kit supports desktop mouse, keyboard and gamepad, tracked VR controllers, and web or mobile touch controls with a virtual joystick or point and click. Each mode supports movement, interaction, and a settings menu.
 
 ## Player and interactions
@@ -13,8 +15,8 @@ The starter kit gives a new Unity game a playable first scene with one player pr
 - [Saved games](Plans/save-games.md) preserve player state and opted-in scene objects across restarts.
 - [Dialogue and localization](Plans/dialogue.md) support voiced lines, branching conversations and translations. The sample ships in English, Swedish and Simplified Chinese.
 - [Networking](Plans/networking.md) uses an authoritative server and shares the physics simulation with the predicting Unity client.
-- [Baked GI](baked-gi/plan.md) supports explicit rooms and portals alongside automatic discovery. Each explicit chart and its padding belong to one room. The demo's Room Shell generator can create the layout and separate surfaces at its boundaries. The Editor caches generated previews locally and restores authored renderer state after drawing. Player builds install cut meshes in their scene copies without depending on the preview cache.
-- [Indoor lighting](Plans/indoor-lighting.md) (built so far: Baked GI stores light per room, with no limit on lamps, doors or rooms, and bakes shadow masks, so lamps stop at walls and shut doors without shadow maps; at most four lamps per 2 x 2 m of surface) is for a mainly indoor game where lamps and doors change the light: rooms that cannot leak by construction (a first tool for box rooms is in the demo), baked light and shadows, one real-time light the player carries, and reflections captured per room while playing (not built).
+- [Baked GI](baked-gi/design.md) supports explicit rooms and portals alongside automatic discovery. Each explicit chart and its padding belong to one room. The demo's Room Shell generator can create the layout and separate surfaces at its boundaries. The Editor caches generated previews locally and restores authored renderer state after drawing. Player builds install cut meshes in their scene copies without depending on the preview cache.
+- Indoor lighting uses room-local responses and shadow masks for up to four baked lamps per surface block. A moving light contributes real-time direct light and an approximate room bounce.
 - Each package works on its own. Integration between packages belongs in the demo. Rendering designs live with the [GI and rendering documentation](../README.md).
 
 ## Samples and demo

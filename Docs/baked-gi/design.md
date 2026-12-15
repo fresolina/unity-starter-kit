@@ -187,44 +187,20 @@ there, so it ends at the leaf's faces or is covered on the dark side.
 
 ## Editor preview cache
 
-The volume and Inspector share the last decoded bake, geometry and geometry hash, keyed by the
-imported asset and its dependency hash. With domain reload disabled, Play transitions preserve
-the last decoded bake and geometry hash. Entering Play releases the tracing hierarchy. Closing
-a regular scene outside a transition clears all three entries. Each enabled volume owns its
-generated meshes, UV streams and GPU resources. The
-Editor binds cut meshes or UV streams for the outermost render context and restores the original
-mesh, additional stream and shader value afterwards. Prefab preview scenes skip lighting setup.
-Changing the bake or geometry refreshes the preview. A mismatched geometry hash leaves lighting
-off until the next bake. Cancelling a bake leaves the previous preview in place.
+The Editor shares decoded bake data between the Inspector and the volume. It can reuse this data
+across Play transitions while the imported assets match. Rebuilding geometry invalidates incompatible
+lighting. Each volume owns its live rendering resources and restores authored renderer state after
+drawing. Prefab editing leaves scene lighting off.
 
-`Library/BakedGI/<geometry GUID>.preview` holds cut topology and its atlas UVs. The geometry
-asset identifies the volume's inputs even after a rename. A version, geometry hash, receiver
-indices and payload checksum protect reuse. A miss or damaged entry regenerates from the tracked
-geometry. A write failure leaves the in-memory preview usable. Ordinary UVs come from the lighting
-bake directly. No generated material, texture or mesh asset goes into Resources. The build processor
-reads the tracked geometry independently of this file.
+The local preview cache is disposable. Cut meshes can always be reconstructed from matching tracked
+geometry. Other receivers use the lighting bake's UVs. A player build uses the tracked inputs directly.
 
 ## Inspecting room ownership
 
-Select the volume and expand **Room and chart diagnostics**. Choose a view under **Inspect geometry**. Stale geometry
-shows the last build with a warning. Each stroke starts at the texel's first surface sample and follows its normal. Shift-click near a stroke to
-inspect the closest projected sample, including its renderer, chart, owning room and tracing cell. Use **Frame sample**
-to find it. Overlapping samples can project to the same point, so check the label and orbit if needed.
-
-- **Ownership**, **Charts** and **Exterior** show the saved assignments. **Atlas Density** shows refinement.
-  **Portals** labels switched and permanent openings with an arrow facing out.
-- **Conflicts** marks texels contributing to a mixed-room refined pixel, having an invalid owner or lacking an interior
-  probe in red. Use **Next suspect chart** and **Frame sample** to visit each affected chart.
-  Amber marks the other samples on charts spanning rooms. A multi-room chart can have entirely separate filtering.
-  A mixed pixel can lie under a wall. Check both sides in a rendered view before diagnosing a leak.
-  Whole-scene tracing is valid for a room-owned surface whose tracing cell was discarded.
-- With a matching bake, **Source** shows one unit response and **Shadow Mask** shows one lamp's visibility.
-  Toggle all doors open or closed. These sample the atlas at the texel origin, which can differ from its other
-  refined pixels. **Door** highlights blocks with a stored dependency and **Stored Variants** counts light terms
-  per block. The latter is a storage indicator, not elapsed time.
-
-The overlays read saved data in the Editor. They create no scene assets and do not change the bake.
-See the [implementation plan](plan.md) for the next steps.
+Editor overlays show the last built room assignments, chart boundaries, refinement, portals and
+conflicts. With a matching bake they also show light responses, door dependencies and shadow masks.
+A surface can belong to one room even when tracing uses the entire scene. The overlays distinguish
+these cases and leave the scene unchanged. See the [authoring guide](../GUIDE.md#baked-gi-rooms-and-portals).
 
 ## Costs
 

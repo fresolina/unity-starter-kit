@@ -1,8 +1,20 @@
-# Dynamic Sky: optimization plan
+# Dynamic Sky optimization
 
-Where the sky's cost stands, what could still make it cheaper, and what was tried and dropped. How the sky works is in
-[design.md](../dynamic-sky/design.md), and every measurement behind this page in its [performance log](../dynamic-sky/performance.md). Last updated
-2026-12-03.
+## Execution order
+
+Use [R0](rendering-performance.md#r0-establish-a-comparable-baseline) and [R5](rendering-performance.md#r5-dynamic-sky) for the shared baseline and sky experiments.
+Use the remaining options below only when the corresponding cost is measured.
+
+- [x] Implement the air lookup, cloud variants, quality controls and staged updates listed under Done.
+- [ ] Profile seed changes in SkyRandom.cs and the consuming texture upload. Try preparing noise off the main thread. Retain the old clouds until the replacement is ready. Check rapid seed changes, cancellation and deterministic output.
+- [ ] Isolate the clear-air and atlas cost in SkyRender.hlsl. Test targeted precision changes against Full at sunrise and noon. Reject banding, visible horizon drift or a slower pass.
+- [ ] Test foveation and render scale separately in the demo. Compare stereo edge detail, text and total GPU time on Quest before changing quality settings.
+- [ ] If the target is still missed, try the optional cloud fetch, dome and ray-step reductions one at a time. Compare matched HDR frames and worst GPU times against the same quality setting.
+- [ ] Repeat the adopted variants on WebGPU. Move durable results to the sky performance log, update the high-level design and remove the WIP links and file.
+
+## Historical context from 2026-12-03
+
+See the [current design](../dynamic-sky/design.md) and [performance log](../dynamic-sky/performance.md).
 
 ## Where it stands
 
@@ -58,7 +70,7 @@ takes a day from 0.71 to 1.62 ms.
 | The air in the vertices of a finer dome of our own | under 0.2 ms | a softer horizon and glow round the sun |
 | Fewer ray steps in the sky views (16 instead of 24, a setting) | a view's redraw 0.057 to 0.039 ms on a GTX 1080 | 0.3 to 0.5 % in the tables, under 2 % in the worst 0.1 % |
 
-Foveated rendering is the next thing to try: the demo has the OpenXR feature off (the headset's log shows `Fov=0`), and URP's
+At the time of this measurement the demo had the OpenXR feature off (the headset's log shows `Fov=0`), and URP's
 skybox pass supports it.
 
 ### Not measured
