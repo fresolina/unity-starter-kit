@@ -25,6 +25,12 @@ namespace Acurati.DynamicTextures {
         public float Thread = 0.005f;
         [Range(0f, 1f), Tooltip("Uneven threads and worn patches.")]
         public float Coarseness = 0.5f;
+        [Range(0f, 1f), Tooltip("Open gaps between threads of uneven thickness, as in sacking.")]
+        public float Gaps;
+        [Range(0f, 1f), Tooltip("Loose fibres standing out of the threads.")]
+        public float Hairs;
+        [Tooltip("Lay it by the mesh's own UVs in metres, as a sack needs, instead of from above and along its sides.")]
+        public bool OwnUvs;
 
         public override int Version => 1;
 
@@ -45,7 +51,7 @@ namespace Acurati.DynamicTextures {
             TileTexels = new Vector2Int(Texels, Texels),
             CutAcross = CutRule.Free,
             CutUp = CutRule.Free,
-            Up = PatternUp.Level,
+            Up = OwnUvs ? PatternUp.Mesh : PatternUp.Level,
         };
 
         public override void SetProperties(Material material) {
@@ -55,6 +61,7 @@ namespace Acurati.DynamicTextures {
             material.SetColor("_Stripe", Stripe);
             material.SetColor("_Line", Line);
             material.SetVector("_Weave", new Vector4(threads, StripeShare, LineShare, Coarseness));
+            material.SetVector("_Open", new Vector4(Gaps, Hairs, 0f, 0f));
         }
     }
 }
