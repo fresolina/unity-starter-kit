@@ -11,9 +11,7 @@ variants. This file owns runtime memory, update scheduling and shading across th
 
 ## R0 Establish a comparable baseline
 
-- [x] Inventory the two version 7 bakes at `13c8110`. The [historical counts](../baked-gi/performance.md#runtime-payload-inventory-at-13c8110) explain the estimates below. Recheck them against the current scenes.
-- [x] Measure and reuse Editor surface fits and decoded Baked GI inputs on repeat Play. See [Playground2 timings](../baked-gi/performance.md#2026-12-15--playground2-play-mode-entry). Player streaming remains open.
-- [ ] Capture current Rooms and Playground2 at spawn, in the cellar and facing the sky. Use the scripts and capture matrix below. Record the revision and the exact camera transforms. Separate first entry, warm entry and steady frames. Keep cached surfaces enabled on Mobile for the baseline.
+- [ ] Capture Rooms at the door between interiors. In Playground2 capture spawn, cellar and full sky. Reuse matching [GI validation captures](baked-gi-verification.md#remaining-checks) when the revision and settings agree. Use the scripts and capture matrix below. Record the revision and the exact camera transforms. Separate first entry, warm entry and steady frames. Keep cached surfaces enabled on Mobile for the baseline.
 - [ ] Use Quest 3 at 72 Hz as the primary target (13.89 ms per frame). Keep desktop and WebGPU results separate. Compare CPU and GPU critical paths separately. Repeat with the order reversed and report the run-to-run spread. If a target is unavailable, mark its check pending.
 - [ ] Run `dotnet build project-demo/project-demo.slnx` after code changes. From project-demo run `unity command "test run" --mode editor --filter Acurati.BakedGi.Tests.Editor --filter-type Assembly` for GI. Substitute `Acurati.DynamicSky.Tests.Editor` or `Acurati.DynamicTextures.Tests.Editor` for the other packages. Run one assembly at a time with a graphics device and clean scenes.
 
@@ -25,20 +23,20 @@ when the target metric improves beyond noise without breaking the capture checks
 
 ### R1a Separate upload data from live state
 
-- [ ] [BakedGiVolume.Load, CreateBuffers and CreateTextures](../../packages/baked-gi/Runtime/BakedGiVolume.cs) deserialize `_bake.bytes`, retain `_data`, upload each part variant and expand sparse AO into a full managed byte array. [BakedGiMasks](../../packages/baked-gi/Runtime/BakedGiMasks.cs) also retains the bake and uploads each stored tile separately. In Playground 2 that is 820 small tile uploads plus up to 47 light uploads. Try bounded contiguous staging chunks. Keep switch lists, SH, block IDs, weights and variant counts independently of pixel arrays. Release upload-only arrays on the player path after copying, preserving Editor previews, re-enable and device recreation. Count the managed arrays, native TextAsset and graphics allocations separately. The source bytes and decoded arrays can overlap during load.
+- [ ] [BakedGiVolume.Load, CreateBuffers and CreateTextures](../../packages/baked-gi/Runtime/BakedGiVolume.cs) deserialize `_bake.bytes`, retain `_data`, upload each part variant and expand sparse AO into a full managed byte array. [BakedGiMasks](../../packages/baked-gi/Runtime/BakedGiMasks.cs) also retains the bake and uploads each stored tile separately. Count current uploads first. The [historical inventory](../baked-gi/performance.md#runtime-payload-inventory-at-13c8110) predates the cellar and room-owned charts. Try bounded contiguous staging chunks. Keep switch lists, SH, block IDs, weights and variant counts independently of pixel arrays. Release upload-only arrays on the player path after copying, preserving Editor previews, re-enable and device recreation. Count the managed arrays, native TextAsset and graphics allocations separately. The source bytes and decoded arrays can overlap during load.
 - [ ] **Verify.** Count uploads and peak and settled bytes after load, disable, re-enable and device recreation. Compare decoded pixels, probes and all door states. Never mutate the shared Editor bake.
 
 ### R1b Keep only moving mask sources
 
-- [ ] Initialize fixed tiles directly into the final atlas, retaining GPU source tiles only where doors can change them. That removes 256 and 656 tiles, **1.13 and 2.89 MiB**, independently of CPU retention. Also defer mask resources when disabled, with a tested first-enable path. The constructor runs at load even when the shader switch is off.
+- [ ] Initialize fixed tiles directly into the final atlas, retaining GPU source tiles only where doors can change them. Measure current fixed tile counts and bytes saved independently of CPU retention. Also defer mask resources when disabled, with a tested first-enable path. The constructor runs at load even when the shader switch is off.
 - [ ] **Verify.** In BakedGiMasks compare each fixed and switched tile against the original atlas at 0, 0.5 and 1 openness. Toggle masks off at load and on mid-frame. Require lower GPU bytes with no stale tile or missing shadow.
 
 ## R2 Contact occlusion
 
 ### R2a Make sparse AO stay sparse
 
-- [ ] The version 7 baseline allocated 4096 × 7760 R8 in Playground 2 and a same-sized staging array. First test writing directly into texture CPU storage or clearing and scattering on GPU to remove staging. For residency, compare a platform-supported offline single-channel block format against paging. An 8-byte 4 × 4 format halves dense size but may lose thin contacts. A page per 8 × 8 light block holds 32 × 32 AO samples plus a one-sample gutter on each side. Default missing pages to fully open. Count every block intersecting the 3 × 3 light-pixel neighborhood of each stored AO location, clipped to bounds, so neighboring pages can filter across an edge. This yields 1,935 and 1,599 pages. At 1,156 bytes per page plus a 16-bit index per block, that is **2.15 and 1.82 MiB** before atlas padding. Copy gutters from actual neighbors, clamp at outer edges and compare subpixel pans. Test reusing the mask block lookup when present, preserving AO when masks are off. Keep dense mode if the extra indirection slows fill-bound views.
-- [ ] **Verify.** Change CreateTextures and the sampling path in BakedGiLit.hlsl together. Test staging first, then compare each storage option independently. Report staging peak, final bytes and GPU time at full screen and at wall edges. Reject any new seam or contact loss. Sparse AO is already stored sparsely on disk.
+- [ ] Count occupied pages on current assets. First test writing directly into texture CPU storage or clearing and scattering on GPU to remove staging. For residency, compare a platform-supported offline single-channel block format against paging. An 8-byte 4 × 4 format halves dense size but may lose thin contacts. A page per 8 × 8 light block holds 32 × 32 AO samples plus a one-sample gutter on each side. Default missing pages to fully open. Count every block intersecting the 3 × 3 light-pixel neighborhood of each stored AO location, clipped to bounds, so neighboring pages can filter across an edge. Estimate payload as 1,156 bytes per page plus two bytes per block and include actual atlas padding in measurements. Copy gutters from actual neighbors, clamp at outer edges and compare subpixel pans. Test reusing the mask block lookup when present, preserving AO when masks are off. Keep dense mode if the extra indirection slows fill-bound views.
+- [ ] **Verify.** Leave the shader unchanged for staging-only changes. For paging, change CreateTextures and the sampling path in BakedGiLit.hlsl together. Test staging first, then compare each storage option independently. Report staging peak, final bytes and GPU time at full screen and at wall edges. Reject any new seam or contact loss. Sparse AO is already stored sparsely on disk.
 
 ## R3 Dynamic Textures streaming
 
@@ -56,7 +54,7 @@ when the target metric improves beyond noise without breaking the capture checks
 
 ### R3c Use a warm-hit fast path
 
-- [ ] `Materials` acquires the procedural material before asking for the cached one even when the latter is ready. Look up a ready baked set first, preserving holder counts and template selection. Batch ready slot changes per renderer instead of fetching and assigning shared material arrays per slot. Handle overrides made while waiting. A cache toggle currently calls `Refresh`. Separate material rebinding from fitting when geometry and type layout did not change. Count runtime fit fallbacks, mesh copies and allocated bytes on repeated prefab spawns.
+- [ ] `Materials` acquires the procedural material before asking for the cached one even when the latter is ready. Look up a ready baked set first, preserving holder counts and template selection. Batch ready slot changes per renderer instead of fetching and assigning shared material arrays per slot. Handle overrides made while waiting. For player-spawned surfaces that lack a stored fit, measure whether changing the cache setting invokes FitMeshes. If it does, rebind only materials when geometry and type layout match. Leave the Editor CPU fit cache alone. Count runtime fit fallbacks, mesh copies and allocated bytes on repeated prefab spawns.
 - [ ] **Verify.** Spawn, pool and despawn identical prefabs. Swap one material mid-generation. Verify slot overrides, holder counts and template parity, then compare GC bytes and mesh copies per spawn.
 
 ### R3d Bound WebGPU readbacks
@@ -74,8 +72,8 @@ when the target metric improves beyond noise without breaking the capture checks
 
 ### R4a Skip unrelated work on change
 
-- [ ] `ReadSources` already gates composition. Once triggered, `Compose` visits all parts and variants, calls mask composition even for a sky-only change and rebuilds all room SH when probes change. Masks depend on switch positions. After initialization, gate them on switch changes and index varying tiles and room values by switch. For large volumes, build layer and switch → parts → rooms lists. Re-sum only affected rooms from all their contributing parts to avoid accumulated numerical drift. Keep the existing block deduplication and [compute kernel](../../packages/baked-gi/Runtime/Resources/BakedGi/BakedGiCompose.compute) as the reference. It already skips zero-weight pixel reads. A door can change its mask even if the corresponding light weight is zero.
-- [ ] **Verify.** Log parts visited, mask dispatches, probe rooms and dirty blocks for idle, sky-only, lamp-only and door-only frames. Compare the full atlas and probe values after a long sequence. Require zero sky-only mask dispatches after initialization.
+- [ ] `ReadSources` already gates composition. Once triggered, `Compose` visits all parts and variants, calls mask composition even for a sky-only change and rebuilds all room SH when probes change. Masks depend on switch positions. Keep the existing GPU dirty-tile check. After first composition or reinitialization, skip the CPU scan in BakedGiMasks.Compose unless switches changed. Index varying tiles and room values by switch. For large volumes, build layer and switch → parts → rooms lists. Re-sum only affected rooms from all their contributing parts to avoid accumulated numerical drift. Keep the existing block deduplication and [compute kernel](../../packages/baked-gi/Runtime/Resources/BakedGi/BakedGiCompose.compute) as the reference. It already skips zero-weight pixel reads. A door can change its mask even if the corresponding light weight is zero.
+- [ ] **Verify.** Log parts visited, mask dispatches, probe rooms and dirty blocks for idle, sky-only, lamp-only and door-only frames. Compare the full atlas and probe values after a long sequence. Require zero tile visits as well as zero mask dispatches for sky-only updates after initialization. Test the first enable path from R1b.
 
 ### R4b Address recurring CPU spikes
 
@@ -89,7 +87,7 @@ when the target metric improves beyond noise without breaking the capture checks
 
 ### R4d Avoid blanket shadow changes
 
-- [ ] Historical 64-room Editor frames were 7.9 ms with masks, 21.5 with lamp shadow maps and 22.0 with both. Limit realtime maps to lights where moving shadows matter. Keep moving casters and the moving sun correct. Test stationary and carried lights independently.
+- [ ] Profile the existing Moving Shadow Layer with and without moving casters, a stationary lamp, a carried light and a moving sun. Check whether any static lamp still draws redundant realtime shadows. Change settings only for demonstrated duplicate work. Leave new portal visibility experiments to the indoor plan.
 - [ ] **Verify.** Capture lamp-only, sun-only and mixed cases with a moving caster. Compare shadow passes and leakage on both sides of a closed door before changing defaults.
 
 ## R5 Dynamic Sky
@@ -98,7 +96,7 @@ when the target metric improves beyond noise without breaking the capture checks
 
 ### R5a Optimize clouds by coverage
 
-- [ ] [SkyRender.hlsl](../../packages/dynamic-sky/ShaderLibrary/SkyRender.hlsl) calculates noise and derivatives ahead of divergent branches and samples additional density toward sun and moon. Profile separate variants for cirrus, self-shadow taps and stars. Try one sun tap at small projected cloud detail or use a coarser mip for the second tap. Preserve derivative validity and match CPU cloud transmission for direct lights. Compare low sun, bright moon, thin horizon clouds and head motion. Super Cheap drops stars and a cloud layer. Offer it when the view warrants the quality loss.
+- [ ] [SkyRender.hlsl](../../packages/dynamic-sky/ShaderLibrary/SkyRender.hlsl) calculates noise and derivatives ahead of divergent branches and samples additional density toward sun and moon. Profile separate variants for cirrus, self-shadow taps and stars. Test a distance-dependent second sun tap or a coarser mip for that tap. Avoid the previously rejected unconditional one-tap variant. Preserve derivative validity and match CPU cloud transmission for direct lights. Compare low sun, bright moon, thin horizon clouds and head motion. Super Cheap drops stars and a cloud layer. Offer it when the view warrants the quality loss.
 - [ ] **Verify.** Use identical cloud seeds. Measure sky-pass time at full, window and zero sky coverage. Compare stereo motion and direct-light transmission at sunrise, noon and moonrise.
 
 ### R5b Measure refresh spikes separately from sky pixels
@@ -118,13 +116,13 @@ when the target metric improves beyond noise without breaking the capture checks
 
 ### R5e Alternative for expensive outdoor views
 
-- [ ] Reuse only slow cloud transmittance in a low-resolution directional texture, keeping discs, stars and edges live. Compare against Full and Super Cheap including refresh cost, both eyes, sudden turns and wind. The removed whole-sky cache is a poor baseline for a new default. Start with the one-tap experiment.
+- [ ] Reuse only slow cloud transmittance in a low-resolution directional texture, keeping discs, stars and edges live. Compare against Full and Super Cheap including refresh cost, both eyes, sudden turns and wind. Run only after the adaptive tap comparison in R5a.
 - [ ] **Verify.** Attempt only if R5a still leaves a measured cloud bottleneck. Include texture memory, refresh spikes and stereo error. Reject lagging clouds or drifting highlights.
 
 ## R6 Combined validation and handoff
 
 - [ ] Keep packages independent. Put coordinated experiments in the demo. Avoid scheduling a large texture finalization on the same frame as a nonurgent reflection refresh. Keep door response and direct light changes immediate. Only introduce scheduling if a trace shows overlapping bursts.
-- [ ] Run the matrix below for affected rows. Attach results to the [GI log](../baked-gi/performance.md), [sky log](../dynamic-sky/performance.md) or [texture log](../dynamic-textures/performance.md). Update high-level design for adopted changes and remove the completed WIP plan and incoming links.
+- [ ] Run the matrix below for affected rows. For the editor bake workload, use the results from Baked GI steps 4, 5 and 11. Attach results to the [GI log](../baked-gi/performance.md), [sky log](../dynamic-sky/performance.md) or [texture log](../dynamic-textures/performance.md). Update high-level design for adopted changes and remove the completed WIP plan and incoming links.
 
 | Test | Capture | Decision |
 |---|---|---|
@@ -134,20 +132,4 @@ when the target metric improves beyond noise without breaking the capture checks
 | New material burst, pooled prefabs, quality toggle, WebGPU cold and warm | Fit time, generation stages, compression queue, first visible and final material, GC allocation | Reject changes that move stalls to the final swap or create repeated churn. |
 | 8/32/64 rooms and a junction with 3–5 doors | Bake phase timings, variant histogram, resident bytes, edits per second, exact image differences | Identify the crossover before adopting indexing or approximate variants. |
 
-Start with [HouseCost](../../scripts/HouseCost.cs), [PlaygroundBench](../../project-demo/Assets/Demo/Scripts/PlaygroundBench.cs), [Quest sky](../../scripts/quest-sky-bench.ps1), [surface timing](../../scripts/quest-surface-bench.ps1) and [surface memory](../../scripts/quest-surface-memory.ps1). Extend their coverage where necessary. Record revision, graphics API, quality, resolution, MSAA, device clocks and thermal state. Interleave baseline and candidate in the same session using a temporary switch, reverse order and repeat. Use fixed clocks for attribution and free clocks for user experience. Include enough frames for multiple scan and reflection cycles. Save matched image pairs and absolute differences, especially at page boundaries, mixed-room blocks and moving door edges. Record new measurements in each package's performance log.
-
-
-## Historical evidence for R0
-
-These results predate the current work. Use them to choose experiments. The test matrix above determines whether a change ships.
-
-| Workload | Observed result | Interpretation |
-|---|---|---|
-| Quest 3, Playground 2, Dec 10, after adding cache support for Baked GI | Spawn 11.21 ms procedural vs 9.12–9.15 ms cached in the same build. Cache counter 1.3 → 25.3 MiB. | A good exchange for large visible surfaces. The before/after builds also showed native heap 47 → 75 MB and graphics 369 → 400 MB. Attribute the extra heap with snapshots before claiming a leak. |
-| Quest 3, Playground, Dec 6 | Spawn 14.45–15.30 → 9.85–10.07 ms. Frame interval p95 27.78 → 13.89 ms. | Cache generation was outside the window. Cached Traced GI surfaces have different lighting. Use Playground 2 for closer visual parity. |
-| Quest 3, Playground 2, Dec 11, 545 MHz | Historical 10.39 → 9.46 ms holding compose, then 9.11 disabling fill, 8.80 disabling masks, 8.60 disabling extra light shadows. | Sequential switches, conditional deltas. About 0.8 ms versus the older build remained unexplained. Today's GI already avoids constant sun recomposition. |
-| Same device and view, later rounds | Lights on/off 9.48 ms, cloud-free probe 9.48 ms, coarser steps 9.49 ms. Six logged seconds without composition for the latter two. | Fewer bursts did little for the median in still morning light. Test sunset and door motion separately. |
-| Quest 3 sky-only, Dec 10, 492 MHz | Partly cloudy day 1.76 ms Full, 1.55 cumulus only, 1.06 Super Cheap. Overcast 1.94 / 1.75 / 1.12. Air alone 0.66 / — / 0.64. | Costs above a no-sky view. Clouds dominate the quality difference. A window-sized patch of sky cannot be credited with the full 0.70 ms. |
-| AMD integrated GPU, D3D12 Editor, Dec 13 | Latest Cellar Stone 0.44 ms procedural vs 0.24–0.25 baked per 1080p screen. Generation 50–51 ms best of five. | Screen cost is a stacked-quad slope with CPU readback. Generation is a different operation. Neither is a headset prediction. |
-
-Sources and methods appear in the [GI log](../baked-gi/performance.md), [sky log](../dynamic-sky/performance.md), [texture log](../dynamic-textures/performance.md) and [texture cache study](../dynamic-textures/design.md#caching-at-runtime). These runs use different revisions, clocks, cameras and counters. Do not add rows or infer current frame headroom from them. In particular, the Dec 6 sky comparison used changing clocks and included a sky cache since removed. It gave little whole-scene reason to lower global resolution.
+Start with [HouseCost](../../scripts/HouseCost.cs), [PlaygroundBench](../../project-demo/Assets/Demo/Scripts/PlaygroundBench.cs), [Quest sky](../../scripts/quest-sky-bench.ps1), [surface timing](../../scripts/quest-surface-bench.ps1) and [surface memory](../../scripts/quest-surface-memory.ps1). Extend their coverage where necessary. Record revision, graphics API, quality, resolution, MSAA, device clocks and thermal state. Interleave baseline and candidate in the same session using a temporary switch, reverse order and repeat. Use fixed clocks for attribution and free clocks for user experience. Include enough frames for multiple scan and reflection cycles. Save matched image pairs and absolute differences, especially at page boundaries, mixed-room blocks and moving door edges. Record new measurements in each package's performance log. Let the Baked GI plan own the multi-door fixture and variant comparison. Reuse its fixtures for R4 scaling.
