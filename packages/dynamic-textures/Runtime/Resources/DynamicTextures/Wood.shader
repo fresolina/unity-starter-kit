@@ -7,6 +7,7 @@ Shader "Hidden/Dynamic Textures/Wood" {
         [HideInInspector] _LateWood("LateWood", Color) = (1, 1, 1, 1)
         [HideInInspector] _Knot("Knot", Color) = (1, 1, 1, 1)
         [HideInInspector] _Paint("Paint", Color) = (1, 1, 1, 1)
+        [HideInInspector] _Rotten("Rotten", Color) = (1, 1, 1, 1)
     }
 
     SubShader {
@@ -21,6 +22,47 @@ Shader "Hidden/Dynamic Textures/Wood" {
         float4 _Board;      // width, length, gap, ring width
         float4 _Finish;     // smoothness, darkening, 1 when painted, share of knots
         float4 _EarlyWood, _LateWood, _Knot, _Paint;
+        float4 _Rot;        // rot, mould
+        float4 _Rotten;
+
+        // Decay, from noise alone so that both passes work out the same: how far gone the wood is (0 to 1), the cracks that
+        // break it into small blocks and each block's value, beetle holes, and mould.
+        void DtDecay(float2 uv, out float decay, out float crack, out float block, out float hole, out float mould) {
+            float2 ragged = float2(DtFbm(uv, DtCells(_Tile.xy, 0.045), 300, 3), DtFbm(uv, DtCells(_Tile.xy, 0.045), 304, 3));
+            float2 bent = uv + ragged * 0.018 / _Tile.xy;
+            float low = 0.45 - 0.85 * _Rot.x;
+            decay = smoothstep(low, low + 0.22, DtFbm(bent, DtCells(_Tile.xy, float2(0.25, 0.6)), 308, 4))
+                * saturate(_Rot.x * 4.0);
+
+            // Cubical rot: cracks across the grain and along it, a few centimetres apart.
+            int2 count = DtCells(_Tile.xy, float2(0.028, 0.042));
+            float2 jagged = float2(DtFbm(uv, DtCells(_Tile.xy, 0.02), 312, 3), DtFbm(uv, DtCells(_Tile.xy, 0.02), 316, 3));
+            float2 at = (uv + (ragged * 0.02 + jagged * 0.009) / _Tile.xy) * count;
+            int column = DtWrap(int2((int)floor(at.x), 0), count).x;
+            at.y += DtHash1(int2(column, 0), 320);
+            block = DtHash1(DtWrap((int2)floor(at), count), 321);
+            float2 size = _Tile.xy / count;
+            float2 in_ = frac(at) * size;
+            // Not every block is broken off from the one next to it along the grain.
+            int2 across = (int2)floor(at) + int2(0, in_.y * 2.0 > size.y ? 1 : 0);
+            float crossing = DtHash1(DtWrap(across, count), 327) < 0.6 ? min(in_.y, size.y - in_.y) : 1.0;
+            float edge = min(min(in_.x, size.x - in_.x), crossing);
+            float width = 0.0004 + 0.0022 * saturate(2.0 * DtFbm(uv, DtCells(_Tile.xy, 0.07), 322, 3) + 0.5);
+            crack = (1.0 - smoothstep(width * 0.4, width * 1.7, edge)) * smoothstep(0.35, 0.8, decay);
+
+            // Beetle holes, at most one in each cell.
+            int2 holes = DtCells(_Tile.xy, 0.028);
+            float2 cell = uv * holes;
+            int2 id = DtWrap((int2)floor(cell), holes);
+            float3 h = DtHash(id, 324);
+            float radius = 0.0008 + 0.0012 * h.z;
+            float away = length((frac(cell) - 0.2 - 0.6 * h.xy) * _Tile.xy / holes);
+            hole = DtHash1(id, 325) < 0.35 * _Rot.x ? smoothstep(radius * 1.3, radius * 0.7, away) : 0.0;
+
+            float grown = DtFbm(bent, DtCells(_Tile.xy, 0.16), 340, 3) + 0.45 * DtFbm(uv, DtCells(_Tile.xy, 0.016), 344, 3);
+            float from = 0.62 - 0.7 * _Rot.y;
+            mould = smoothstep(from, from + 0.2, grown) * step(0.001, _Rot.y);
+        }
         ENDHLSL
 
         Pass {
@@ -80,6 +122,13 @@ Shader "Hidden/Dynamic Textures/Wood" {
                 if (gap > 0.0) {
                     height += 0.003 * smoothstep(0.0, -0.002, d) + (h2.x - 0.5) * 0.0008;
                 }
+                if (_Rot.x > 0.0 || _Rot.y > 0.0) {
+                    float decay, crack, block, hole, mould;
+                    DtDecay(uv, decay, crack, block, hole, mould);
+                    // Rot eats the soft early wood first, so that the late wood stands proud.
+                    height += -decay * (0.0008 + 0.0018 * (1.0 - late)) + (block - 0.5) * 0.0018 * decay - 0.0026 * crack
+                        - 0.002 * hole + 0.0007 * mould;
+                }
                 return float4(height, saturate(late + pore * 0.4), gap > 0.0 && d > 0.0 ? -1.0 : knot, h2.y);
             }
             ENDHLSL
@@ -104,6 +153,18 @@ Shader "Hidden/Dynamic Textures/Wood" {
                 if (_Finish.z > 0.5) {
                     colour = _Paint.rgb * (1.0 + 0.05 * DtFbm(uv, DtCells(_Tile.xy, 0.15), 230, 3));
                     smoothness = _Finish.x;
+                }
+                if (_Rot.x > 0.0 || _Rot.y > 0.0) {
+                    float decay, crack, block, hole, mould;
+                    DtDecay(uv, decay, crack, block, hole, mould);
+                    float3 rotten = _Rotten.rgb * (1.0 + 0.6 * DtFbm(uv, DtCells(_Tile.xy, 0.03), 330, 3) + 0.4 * (block - 0.5)
+                        + 0.2 * DtNoise(uv, DtCells(_Tile.xy, float2(0.003, 0.012)), 333)) * (0.8 + 0.5 * grain);
+                    colour = lerp(colour, rotten, decay * 0.92);
+                    colour *= 1.0 - 0.75 * max(crack, hole);
+                    float3 pale = float3(0.30, 0.33, 0.26) * (1.0 + 0.5 * DtNoise(uv, DtCells(_Tile.xy, 0.007), 350));
+                    colour = lerp(colour, pale, mould * 0.8);
+                    // Soft wet wood shines a little; mould and cracks do not.
+                    smoothness = lerp(lerp(smoothness, 0.24, decay), 0.03, max(mould, crack));
                 }
                 if (s.z < -0.5) {
                     colour *= 0.15;

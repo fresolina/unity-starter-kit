@@ -48,13 +48,24 @@ namespace Acurati.DynamicTextures {
         [Tooltip("The paint, when Finish is Painted.")]
         public Color Paint = new Color(0.85f, 0.85f, 0.82f);
 
+        [Range(0f, 1f), Tooltip("Decay: soft dark wood broken into small blocks, with beetle holes. Wood with rot or mould is "
+            + "only baked into textures.")]
+        public float Rot;
+        [Range(0f, 1f), Tooltip("Pale mould growing on it.")]
+        public float Mould;
+        [Tooltip("The colour that rot turns it.")]
+        public Color Rotten = new Color(0.24f, 0.17f, 0.11f);
+
         public override int Version => 5;
 
         public override string ShaderResource => "DynamicTextures/Wood";
 
-        public override string PixelShaderResource => "DynamicTextures/Wood Lit";
+// The shader that works wood out in every pixel knows nothing of decay.
+        public override string PixelShaderResource => Rot > 0f || Mould > 0f ? null : "DynamicTextures/Wood Lit";
 
-        public override Color MeanColour => Finish == WoodFinish.Painted ? Paint
+        public override Color MeanColour => Color.Lerp(SoundColour, Rotten, 0.7f * Rot);
+
+        Color SoundColour => Finish == WoodFinish.Painted ? Paint
             : Color.Lerp(EarlyWood, LateWood, 0.19f) * (Finish == WoodFinish.Oiled ? 0.93f : 1f);
 
         Vector2 Size => new Vector2(BoardsAcross * BoardWidth, BoardsAlong * BoardLength);
@@ -91,6 +102,8 @@ namespace Acurati.DynamicTextures {
                 : Finish == WoodFinish.Varnished ? 0.68f : 0.45f;
             float darken = Finish == WoodFinish.Oiled ? 0.85f : Finish == WoodFinish.Varnished ? 0.9f : 1f;
             material.SetVector("_Finish", new Vector4(smoothness, darken, Finish == WoodFinish.Painted ? 1f : 0f, Knots));
+            material.SetColor("_Rotten", Rotten);
+            material.SetVector("_Rot", new Vector4(Rot, Mould, 0f, 0f));
         }
     }
 }
