@@ -19,6 +19,30 @@ float AshLumps(float2 uv) {
     return DtFbm(AshWarp(uv, 0.05, 0.02, 24u), DtCells(_Tile.xy, 0.1), 28u, 4) - (0.72 - 0.9 * _Look.x);
 }
 
+// The ragged lumps: above 0 where a piece lies. The per pixel shader reads them from its field instead, where a point's
+// block asks for them (a few times a pixel, where the fractal sum is dozens of hashes).
+#ifndef ASH_LUMPS
+#define ASH_LUMPS(uv) AshLumps(uv)
+#endif
+
+// The height of the mounds and drifts in the ash, in metres.
+float AshMounds(float2 uv) {
+    float2 w = AshWarp(uv, 0.09, 0.012, 3u);
+    return _Look.y * (0.008 * DtFbm(w, DtCells(_Tile.xy, 0.16), 8u, 3) + 0.003 * DtFbm(uv, DtCells(_Tile.xy, 0.045), 12u, 4));
+}
+
+// 0 to 1: where the fire was hottest, which glows in patches.
+float AshHot(float2 uv) {
+    return smoothstep(0.0, 0.3,
+        DtFbm(AshWarp(uv, 0.1, 0.03, 32u), DtCells(_Tile.xy, 0.21), 36u, 3) + 0.8 * (_Look.z - 0.5))
+        * step(0.001, _Look.z);
+}
+
+// -1 to 1: the flecks of lighter and darker ash.
+float AshFlecks(float2 uv) {
+    return DtFbm(uv, DtCells(_Tile.xy, 0.05), 40u, 4);
+}
+
 // Charcoal cracks into blocks of a few centimetres, and a piece is the blocks that lie in a lump. A point's block
 // has a point, and the block across the nearest border has one too: those say whether each belongs to a piece.
 struct AshBlock {
@@ -32,8 +56,8 @@ AshBlock AshBlocks(float2 uv) {
     // The metres from the point to the other block's point: across the border and as far again.
     float2 across = -block.local + 2.0 * (block.edge + dot(block.local, block.towards)) * block.towards;
     AshBlock o;
-    o.inside = step(0.0, AshLumps(uv - block.local / _Tile.xy)) * step(0.001, _Look.x);
-    o.beyond = step(0.0, AshLumps(uv + across / _Tile.xy)) * step(0.001, _Look.x);
+    o.inside = step(0.0, ASH_LUMPS(uv - block.local / _Tile.xy)) * step(0.001, _Look.x);
+    o.beyond = step(0.0, ASH_LUMPS(uv + across / _Tile.xy)) * step(0.001, _Look.x);
     o.edge = block.edge;
     return o;
 }
@@ -48,11 +72,8 @@ float AshCracks(AshBlock b, float2 uv, float reach) {
 // the rim of ash round one, and where the fire was hottest.
 float4 AshHeight(float2 uv, float reach) {
     float fine = 1.0 - smoothstep(0.003, 0.012, reach);
-    float2 w = AshWarp(uv, 0.09, 0.012, 3u);
-
     // Ash drifts into mounds and soft clumps.
-    float height = _Look.y * (0.008 * DtFbm(w, DtCells(_Tile.xy, 0.16), 8u, 3)
-        + 0.003 * DtFbm(uv, DtCells(_Tile.xy, 0.045), 12u, 4))
+    float height = AshMounds(uv)
         + 0.0004 * fine * DtFbm(uv, DtCells(_Tile.xy, 0.007), 16u, 2);
 
     // A piece stands above the ash with a bevelled edge, and the ash dips round it.
@@ -63,10 +84,7 @@ float4 AshHeight(float2 uv, float reach) {
         - 0.0016 * rim;
 
     // It glows in patches, where the fire was hottest.
-    float hot = smoothstep(0.0, 0.3,
-        DtFbm(AshWarp(uv, 0.1, 0.03, 32u), DtCells(_Tile.xy, 0.21), 36u, 3) + 0.8 * (_Look.z - 0.5))
-        * step(0.001, _Look.z);
-    return float4(height, top, rim, hot);
+    return float4(height, top, rim, AshHot(uv));
 }
 
 // Pass 1 of the baked shader: colour, smoothness and the light of the embers (linear), from the height and the three
@@ -77,7 +95,7 @@ void AshShade(float2 uv, float4 v, float reach, out float3 colour, out float smo
     // Ash is paler on the heights and greyer in the hollows, with flecks of charcoal in it.
     float low = smoothstep(-0.006, 0.008, v.x);
     colour = lerp(_Deep.rgb, _Ash.rgb, low);
-    colour *= 0.78 + 0.5 * DtFbm(uv, DtCells(_Tile.xy, 0.05), 40u, 4) + 0.13 * fine * DtNoise(uv, DtCells(_Tile.xy, 0.004), 44u);
+    colour *= 0.78 + 0.5 * AshFlecks(uv) + 0.13 * fine * DtNoise(uv, DtCells(_Tile.xy, 0.004), 44u);
     colour *= 1.0 - 0.5 * fine * smoothstep(0.78, 0.92, DtNoise(uv, DtCells(_Tile.xy, 0.007), 60u));
     smoothness = 0.04;
 
