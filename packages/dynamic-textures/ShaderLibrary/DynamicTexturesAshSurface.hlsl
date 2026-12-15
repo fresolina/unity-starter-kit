@@ -95,8 +95,12 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
     uv = frac(uv);
 
     AshBlock b = AshBlocks(uv, reach);
-    float wide = b.edge + 0.0014 * (0.4 - DtFastNoise(uv, AshCells(0.05), 42u));
-    float crack = b.inside * b.beyond * (1.0 - smoothstep(0.0004, 0.0016 + reach, wide)) * (1.0 - smoothstep(0.002, 0.01, reach));
+    // A crack lies only between two blocks of charcoal.
+    float crack = 0.0;
+    [branch] if (b.inside * b.beyond > 0.0) {
+        float wide = b.edge + 0.0014 * (0.4 - DtFastNoise(uv, AshCells(0.05), 42u));
+        crack = (1.0 - smoothstep(0.0004, 0.0016 + reach, wide)) * (1.0 - smoothstep(0.002, 0.01, reach));
+    }
     float top = b.inside * lerp(smoothstep(0.0, 0.0035 + reach, b.edge), 1.0, b.beyond);
     float rim = (1.0 - b.inside) * b.beyond * (1.0 - smoothstep(0.0, 0.008 + reach, b.edge));
 
@@ -115,7 +119,10 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
         dark = fine * DtFastDots(uv, AshCells(0.004), 44u, 0.5, 0.3, reach);
         flecks = fine * DtFastDots(uv, AshCells(0.008), 60u, 0.3, 0.3, reach);
     }
-    float height = mounds + 0.0006 * grain + top * (0.0008 * (glint - pit) + 0.0008 * grain) + top * (0.004 + 0.002 * DtFastNoise(uv, AshCells(0.06), 46u) - 0.0011 * crack) - 0.0016 * rim;
+    float height = mounds + 0.0006 * grain - 0.0016 * rim;
+    [branch] if (top > 0.0) {
+        height += top * (0.0008 * (glint - pit) + 0.0008 * grain) + top * (0.004 + 0.002 * DtFastNoise(uv, AshCells(0.06), 46u) - 0.0011 * crack);
+    }
 
     // Ash is paler on the heights and greyer in the hollows, with flecks in it.
     float low = smoothstep(-0.006, 0.008, height);

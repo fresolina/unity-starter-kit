@@ -7,7 +7,8 @@
 
 // The cell's wrapped x and y, for a cell at most one count outside 0 to count.
 int2 DtWrapOnce(int2 cell, int2 count) {
-    return cell + count * ((int2)(cell < 0) - (int2)(cell >= count));
+    return int2(cell.x < 0 ? cell.x + count.x : (cell.x >= count.x ? cell.x - count.x : cell.x),
+        cell.y < 0 ? cell.y + count.y : (cell.y >= count.y ? cell.y - count.y : cell.y));
 }
 
 // A hash on floats (after Dave Hoskins' hash without sine), which a GPU runs at full rate: its 32 bit integer multiplies run
@@ -38,7 +39,7 @@ float DtFastNoise(float2 uv, int2 count, uint salt) {
     f = f * f * (3.0 - 2.0 * f);
     // The cell and the next one, each wrapped once.
     int2 i0 = DtWrapOnce((int2)fl, count);
-    int2 i1 = i0 + 1 - count * (int2)(i0 + 1 >= count);
+    int2 i1 = int2(i0.x + 1 >= count.x ? 0 : i0.x + 1, i0.y + 1 >= count.y ? 0 : i0.y + 1);
     float a = DtFast1(i0, salt);
     float b = DtFast1(int2(i1.x, i0.y), salt);
     float c = DtFast1(int2(i0.x, i1.y), salt);
