@@ -12,9 +12,9 @@ namespace Acurati.DynamicTextures {
 
         [Tooltip("The metres the texture covers each way before it repeats.")]
         public float Covered = 3f;
-        public Color Snow = new Color(0.90f, 0.92f, 0.95f);
+        public Color Snow = new Color(0.82f, 0.85f, 0.90f);
         [Tooltip("The bluer snow of the hollows.")]
-        public Color Shade = new Color(0.74f, 0.80f, 0.90f);
+        public Color Shade = new Color(0.64f, 0.71f, 0.84f);
         [Tooltip("Needles and bits of twig on the snow.")]
         public Color Debris = new Color(0.30f, 0.22f, 0.13f);
         [Range(0f, 1f), Tooltip("How deep its drifts and hollows are.")]

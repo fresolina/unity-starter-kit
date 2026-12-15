@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Snow
   m_EditorClassIdentifier: Acurati.DynamicTextures::Acurati.DynamicTextures.SurfaceType
   _generator:
-    rid: 1903640885954347654
+    rid: 1903640885954347655
   _perPixel: 0
   _resolution: 0
   _heightMap: 0
@@ -21,13 +21,13 @@ MonoBehaviour:
   references:
     version: 2
     RefIds:
-    - rid: 1903640885954347654
+    - rid: 1903640885954347655
       type: {class: SnowGenerator, ns: Acurati.DynamicTextures, asm: Acurati.DynamicTextures}
       data:
         Seed: 9
         Covered: 3
-        Snow: {r: 0.9, g: 0.92, b: 0.95, a: 1}
-        Shade: {r: 0.74, g: 0.8, b: 0.9, a: 1}
+        Snow: {r: 0.82, g: 0.85, b: 0.9, a: 1}
+        Shade: {r: 0.64, g: 0.71, b: 0.84, a: 1}
         Debris: {r: 0.3, g: 0.22, b: 0.13, a: 1}
         Drifts: 0.6
         Wind: 0.4
