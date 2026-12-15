@@ -170,3 +170,30 @@ savings do not add up exactly. Baseline 10.3 to 10.7 ms; everything off 0.7 ms (
 
 The block layout is nearly half: the first Voronoi pass and the setup around it are about 2.4 ms of it, the second pass
 1.3, the lumps 0.9. Not profiled by instruction: the GPU's own counters were not read.
+
+## 2026-12-15 14:37: Hearth Ash per pixel, optimised
+
+Same setup and method, commits after `74502ee`, before `512085c`, in the order after, before, after again. This session's
+GPU drifted (URP Lit 0.35, 0.37, 0.42); Hearth Ash is limited by arithmetic, and moved less than the drift in the
+Alu-light rows, so read it as a range.
+
+Frame, ms a screen: Red Brick 0.94, 1.04, 1.11; Red Brick baked 0.64, 0.64, 0.70; Cellar Stone 1.17, 1.23, 1.37; Moss
+0.53, 0.55, 0.58; Hearth Ash 5.56, 0.63 (baked), 6.30; Hearth Ash baked 0.49, 0.62, 0.57. No regression for the existing
+types.
+
+Per pixel Hearth Ash went from about 10.3 ms to about 6 ms a screen, with the look kept (the pieces were retuned to the
+same density). What gave it, measured one at a time in one session while the GPU was in a slow state (Hearth Ash only,
+9 rounds; the first row is the old 10.3 in the faster state, so the rows below it are the ones to compare):
+
+| change                                                              | ms a screen |
+| ------------------------------------------------------------------- | ----------- |
+| the integer hash with five multiplies, as above                     | about 10.3  |
+| one fewer integer round in the hash, and each noise cell wrapped once | 8.6        |
+| a hash on floats: a 32 bit integer multiply runs at a quarter rate on this GPU | 7.2 |
+| the block across the nearest border looked at only within 8.5 mm of it, the one distance it can change anything from | 7.0 |
+| fewer pieces by retuning the threshold (the float hash drew fewer), then back to the same density | 6.0 |
+
+A quality switch was tried and dropped: **Low**, which looked for the nearest border among the points already worked out,
+and used one octave of lumps, five of grain and two of cloud, was 8 % cheaper (6.5 against 7.1 ms), which is not worth a
+switch and a second compiled variant. The second pass for the nearest border alone is 0.4 ms. What is left is mostly
+noise evaluations (about 30 of them) and the block layout, about half of the total.

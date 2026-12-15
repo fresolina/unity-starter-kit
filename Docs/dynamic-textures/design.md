@@ -338,12 +338,12 @@ walls, floors, trunks, a boulder, a sack, a pot and logs.
   stay sharp close up, and the grain keeps getting finer as the camera comes closer, so it never looks like an enlarged
   image. It reads **no texture**, not the shared detail one either (`PixelShaderReadsDetail`), and makes none: a low
   resolution texture of the lumps or the grain would look soft, and a lookup table of random numbers showed its slants.
-  Everything is computed in the pixel (`DynamicTexturesFastNoise.hlsl`: a cheap integer hash, value noise, round specks
+  Everything is computed in the pixel (`DynamicTexturesFastNoise.hlsl`: a hash on floats, value noise, round specks
   from one hash a cell, and noise with as many octaves as the eye can tell apart, `DtFastFbmReach`, which leaves out the
   octaves under two pixels). The lumps are two octaves and each block's own random value, not four octaves. The layout is
   of the same kind as the baked one, not the same. The nearest border of a block is looked for among the eight neighbours
   of its nearest point, and the normal is the slope of the height from the pixel's neighbours (`ddx`, `ddy`), so edges
-  are two pixels soft. It costs about 10 ms a screen, twelve times its baked textures
+  are two pixels soft. It costs about 6 ms a screen, ten times its baked textures
   ([performance log](performance.md)), so a hearth wants **Per Pixel** only where it is seen close.
 
 - **Sizes:** 2048 x 2048 for ground and rock (10.7 MB each), 1024 x 2048 for bark and timber (5.3 MB), 1024 x 1024 for the
