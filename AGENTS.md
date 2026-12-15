@@ -175,6 +175,10 @@ rounds. When a change adds a stage, a feature or a case worth measuring, **updat
 in the same commit, so that the next entry covers it. Not logged: a number from one session with nothing to compare it to.
 Replace obsolete entries by a short summary of their ratios. A new package's script follows the same output (a setup line,
 a table per measurement in the order run, a reference row the change does not touch, and what was not measured).
+Extra cases go in `EXTRA_GEN` and `EXTRA_FRAME` as quoted names (`EXTRA_FRAME='"Hearth Ash","Oak Floor"'`). A case name alone
+puts one tile of the surface across the whole screen, the closest view, where a procedural surface costs most; with `@` and
+metres (`"Hearth Ash@2"`) the surface has its true size at that distance. Measure a surface that works out finer detail as
+the camera nears at both.
 
 ### Shadow leak sweep
 
