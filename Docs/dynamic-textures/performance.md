@@ -148,3 +148,25 @@ No drift, no regression for the existing types. Per pixel Hearth Ash is about 10
 textures. The screen in the test is far enough for the finest octaves to be left out, so close up costs more. On the way:
 a first version with the specks and four octaves of lumps took 10.4 ms; two octaves of lumps with each block's own random
 value brought it to 9 ms, and the octaves for the finest grain took that back up. Not profiled by stage.
+
+## 2026-12-15 14:20: where per pixel Hearth Ash's 10 ms go
+
+One session, the same frame test (4 and 24 layers, 9 rounds), a stage of the shader switched off at a time by a
+temporary mask and the shader recompiled; URP Lit stayed at 0.50 to 0.57 throughout. The stages overlap in cost, so the
+savings do not add up exactly. Baseline 10.3 to 10.7 ms; everything off 0.7 ms (what drawing the surface costs).
+
+| stage switched off                                   | ms a screen | saved |
+| ---------------------------------------------------- | ----------- | ----- |
+| the whole block layout (Voronoi, lumps, edges)       | 5.7         | 4.6   |
+| the second Voronoi pass (the nearest border)         | 9.0         | 1.3   |
+| the lumps (their noise)                              | 9.5         | 0.9   |
+| the fine grain octaves (to the size of a pixel)      | 8.5         | 1.8   |
+| the specks (light, dark, flecks, pits)               | 9.5         | 0.9   |
+| the mounds (four octaves)                            | 9.0         | 1.3   |
+| the ash's cloud noise and the speck colour           | 9.5         | 0.9   |
+| the charcoal's colour branch                         | 10.0        | 0.4   |
+| the embers                                           | 9.3         | 1.0   |
+| the normal from `ddx` and `ddy`                      | 10.9        | none  |
+
+The block layout is nearly half: the first Voronoi pass and the setup around it are about 2.4 ms of it, the second pass
+1.3, the lumps 0.9. Not profiled by instruction: the GPU's own counters were not read.
