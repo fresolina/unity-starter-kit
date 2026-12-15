@@ -53,3 +53,9 @@ See the [starter kit and demo design](Plans/starter-kit-design.md) for detailed 
 7. Traced Surface GI on WebGPU, and what else is left of the move to one repository: [Plans/monorepo.md](Plans/monorepo.md).
 8. Much later, once Unity 6.7.0 is released: building and publishing the web demo in CI, also in
    [Plans/monorepo.md](Plans/monorepo.md).
+9. Performance logging: make `scripts/TextureCost.cs` print the finished log entry (setup line with GPU, API, quality
+   level and commit hash, the tables, the reference row), and add a mode that compares against an older commit by
+   itself (run, check out, run, return, run). Then cut the format rules in `AGENTS.md` down to when to measure, which
+   script to use and to update it, and the judgement rules. Bring `SkyCost.cs`, `ComposeCost.cs` and `HouseCost.cs` to
+   the same conventions, and check the Baked GI, Dynamic Sky and Traced Surface GI logs for entries that cannot be
+   compared.
