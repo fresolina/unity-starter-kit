@@ -42,7 +42,7 @@ Shader "Hidden/Dynamic Textures/Char" {
                 // Cracks widen and close along their way.
                 float wide = _Look.x * (0.0006 + 0.0028 * saturate(0.45 + 2.2 * DtFbm(uv, DtCells(_Tile.xy, 0.045), 16u, 3)));
                 float crack = (1.0 - smoothstep(0.5 * wide, 1.5 * wide + 0.0006, block.edge)) * step(0.001, _Look.x);
-                float fine = (1.0 - smoothstep(0.0001, 0.0011, split.edge)) * step(0.55, split.hash.x) * _Look.x;
+                float fine = (1.0 - smoothstep(0.0001, 0.0011, split.edge)) * step(0.82, split.hash.x) * _Look.x;
                 // Faces swell between the cracks, and keep the wood's grain.
                 float face = sqrt(saturate(block.edge / 0.008));
                 float height = _Look.x * (0.0038 * face - 0.0045 * crack - 0.0011 * fine)
@@ -71,8 +71,8 @@ Shader "Hidden/Dynamic Textures/Char" {
                 float grain = DtFbm(uv, DtCells(_Tile.xy, float2(0.004, 0.035)), 44u, 3);
                 float3 colour = _Colour.rgb * (0.85 + 0.9 * DtFbm(uv, DtCells(_Tile.xy, 0.025), 40u, 3) + 0.5 * grain);
                 // Some faces have the shine of graphite.
-                float sheen = smoothstep(0.45, 0.85, v.z + 0.7 * DtFbm(uv, DtCells(_Tile.xy, 0.05), 42u, 3));
-                colour = lerp(colour, _Sheen.rgb * (0.9 + 0.8 * grain), 0.65 * sheen * (1.0 - v.y));
+                float sheen = smoothstep(0.3, 0.7, 0.4 * v.z + 0.9 * DtFbm(uv, DtCells(_Tile.xy, 0.06), 42u, 3));
+                colour = lerp(colour, _Sheen.rgb * (0.9 + 0.8 * grain), 0.45 * sheen * (1.0 - v.y));
                 float smoothness = 0.16 + 0.3 * sheen;
 
                 // Ash lies in pale flakes on the faces.

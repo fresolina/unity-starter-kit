@@ -72,7 +72,9 @@ DtCell DtVoronoi(float2 uv, int2 count, float2 size, float jitter, uint salt) {
     o.edge = edge;
     o.local = -mr;
     o.towards = towards;
-    o.hash = frac(mh.z * float3(1.0, 17.0, 263.0) + mh.x * float3(0.0, 0.37, 0.71));
+    // Three values for the cell, apart from the point's place (which mh.xy gave). Written per component: as one vector
+    // expression the D3D11 compiler dropped the mh.z term, and x was always 0.
+    o.hash = float3(mh.z, frac(mh.z * 17.0 + mh.x * 0.37), frac(mh.z * 263.0 + mh.x * 0.71));
     return o;
 }
 
