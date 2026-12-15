@@ -108,7 +108,9 @@ float DtFastFbm(float2 uv, int2 count, uint salt, int octaves) {
 // Round specks scattered over the tile: one in a cell at most, with its centre and radius from the cell's hash, so it
 // stays inside the cell and no neighbour is looked at. Crisp where noise is soft, and without the lattice's slants. count
 // cells over the tile, share of cells with a speck, size its largest radius in cells (up to 0.3), reach the metres across a
-// pixel, which softens the edge by as much. Returns 0 to 1.
+// pixel. The edge is as soft as the pixel is wide, and a speck smaller than a pixel keeps its area and not its contrast: it is
+// spread over about a pixel, so that it does not blink as it crosses the pixel centres when the camera moves, as a speck that is
+// only sampled does. Returns 0 to 1.
 float DtFastDots(float2 uv, int2 count, uint salt, float share, float size, float reach) {
     float2 x = uv * count;
     int2 i = (int2)floor(x);
@@ -117,8 +119,12 @@ float DtFastDots(float2 uv, int2 count, uint salt, float share, float size, floa
     float2 cell = _Tile.xy / count;
     float radius = size * (0.4 + 0.6 * h.z / share) * min(cell.x, cell.y);
     float distance = length((f - (0.3 + 0.4 * h.xy)) * cell);
-    float soft = max(0.6 * reach, 0.3 * radius);
-    return step(h.z, share) * (1.0 - smoothstep(radius - soft, radius + soft, distance));
+    // What a pixel sees of it: the speck widened by the filter, with as much of its contrast as its area is of the widened one.
+    float blur = 0.8 * reach;
+    float seen = sqrt(radius * radius + blur * blur);
+    float kept = radius * radius / (radius * radius + 1.2 * blur * blur);
+    float soft = max(blur, 0.3 * radius);
+    return step(h.z, share) * kept * (1.0 - smoothstep(seen - soft, seen + soft, distance));
 }
 
 // Noise with as many octaves as the eye can tell apart: an octave whose cells are under two pixels is left out, and the one

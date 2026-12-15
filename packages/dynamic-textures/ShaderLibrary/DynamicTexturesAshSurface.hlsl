@@ -155,9 +155,10 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
         dark = fine * DtFastDots(uv, AshCells(0.004), 44u, 0.5, 0.3, reach);
         flecks = fine * DtFastDots(uv, AshCells(0.008), 60u, 0.3, 0.3, reach);
     }
+    // The specks' relief and gloss stay small: at the size of a pixel they tilt the normal and flash the specular as the camera moves.
     float height = mounds + 0.0006 * grain - 0.0016 * rim;
     [branch] if (top > 0.0) {
-        height += top * (0.0008 * (glint - pit) + 0.0008 * grain) + top * (0.004 + 0.002 * DtFastNoise(uv, AshCells(0.06), 46u) - 0.0011 * crack);
+        height += top * (0.0004 * (glint - pit) + 0.0008 * grain) + top * (0.004 + 0.002 * DtFastNoise(uv, AshCells(0.06), 46u) - 0.0011 * crack);
     }
 
     // Ash is paler on the heights and greyer in the hollows, with flecks in it.
@@ -174,7 +175,7 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
         coal = lerp(coal, _Ash.rgb * 0.75, 0.3 * dust);
         coal = lerp(coal, _Deep.rgb * 0.9, 0.55 * crack);
         colour = lerp(colour, coal, smoothstep(0.0, 0.6, top));
-        smoothness = lerp(smoothness, (0.3 * (1.0 - dust) + 0.3 * glint) * (1.0 - crack), smoothstep(0.0, 0.6, top));
+        smoothness = lerp(smoothness, (0.3 * (1.0 - dust) + 0.15 * glint) * (1.0 - crack), smoothstep(0.0, 0.6, top));
     }
 
     // Embers glow in the gaps under the pieces and through their cracks, hottest where the fire was.
