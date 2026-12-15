@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 79b5d32a7847c0b4987440d03e59de60, type: 3}
+  m_Name: Hearth Ash
+  m_EditorClassIdentifier: Acurati.DynamicTextures::Acurati.DynamicTextures.SurfaceType
+  _generator:
+    rid: 1903640885954347685
+  _perPixel: 0
+  _resolution: 0
+  _heightMap: 0
+  _heightScale: 1
+  references:
+    version: 2
+    RefIds:
+    - rid: 1903640885954347685
+      type: {class: AshGenerator, ns: Acurati.DynamicTextures, asm: Acurati.DynamicTextures}
+      data:
+        Seed: 3
+        Covered: 0.8
+        Ash: {r: 0.52, g: 0.51, b: 0.49, a: 1}
+        Deep: {r: 0.3, g: 0.29, b: 0.28, a: 1}
+        Charcoal: {r: 0.1, g: 0.09, b: 0.085, a: 1}
+        Ember: {r: 1, g: 0.38, b: 0.06, a: 1}
+        Pieces: 0.5
+        Mounds: 0.6
+        Embers: 0.35
+        Brightness: 3
