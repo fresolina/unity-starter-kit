@@ -11,40 +11,88 @@ int2 DtWrapOnce(int2 cell, int2 count) {
         cell.y < 0 ? cell.y + count.y : (cell.y >= count.y ? cell.y - count.y : cell.y));
 }
 
-// A hash on floats (after Dave Hoskins' hash without sine), which a GPU runs at full rate: its 32 bit integer multiplies run
-// at a quarter of it. A cell and a salt give a point on the plane that is far from the next salt's.
-float2 DtFastPoint(int2 cell, uint salt) {
-    return float2(cell) + float2(salt * 17.0 + (uint)_Seed * 53.0, salt * 31.0 + (uint)_Seed * 29.0);
+// Hashes on floats, which a GPU runs at full rate: its 32 bit integer multiplies run at a quarter of it.
+//
+// The cheap one: a cell, the salt and the seed make one number, which two squarings spread over 0 to about 2400, and its
+// fraction is the value. It is as even and as free of patterns as a good hash (the same share of values in every tenth, no
+// pull between a cell and its neighbours) for lattices up to about 640 cells across. Past that a float cannot tell the
+// cells apart and the values repeat: DtFast1Fine below does not, at twice the cost.
+float DtFastChain(int2 cell, uint salt) {
+    float phase = frac(salt * 0.3183099 + (uint)_Seed * 0.618034);
+    float n = frac(dot(float2(cell), float2(0.7548777, 0.5698403)) + phase);
+    n *= n + 33.33;
+    return 2.0 * n * n;
 }
 
 // One value 0 to 1 for a lattice cell and a salt. The cell is taken as it is: wrap it first.
 float DtFast1(int2 cell, uint salt) {
-    float3 p3 = frac(DtFastPoint(cell, salt).xyx * 0.1031);
+    return frac(DtFastChain(cell, salt));
+}
+
+// Two and three values 0 to 1 for the same cell: the number scaled by other irrational numbers, which at its size gives each a
+// fraction of its own, as unrelated to the others' as the values of two cells are.
+float2 DtFast2(int2 cell, uint salt) {
+    return frac(DtFastChain(cell, salt) * float2(1.0, 0.6180339));
+}
+
+float3 DtFast3(int2 cell, uint salt) {
+    return frac(DtFastChain(cell, salt) * float3(1.0, 0.6180339, 0.4142136));
+}
+
+// A hash for lattices of any size (after Dave Hoskins' hash without sine): the cell and salt make a point on the plane
+// whose fraction is taken on each axis, so that cells thousands across still differ.
+float DtFast1Fine(int2 cell, uint salt) {
+    float2 point2 = float2(cell) + float2(salt * 17.0 + (uint)_Seed * 53.0, salt * 31.0 + (uint)_Seed * 29.0);
+    float3 p3 = frac(point2.xyx * 0.1031);
     p3 += dot(p3, p3.yzx + 33.33);
     return frac((p3.x + p3.y) * p3.z);
 }
 
-// Three values 0 to 1.
-float3 DtFast3(int2 cell, uint salt) {
-    float3 p3 = frac(DtFastPoint(cell, salt).xyx * float3(0.1031, 0.1030, 0.0973));
-    p3 += dot(p3, p3.yxz + 33.33);
-    return frac((p3.xxy + p3.yzz) * p3.zyx);
-}
+// The cells of a noise around a point: the cell and the next one each way, wrapped once, and where in it the point lies,
+// eased so that the noise has no creases at the cells' edges. uv within one tile of 0 to 1, or a little outside.
+struct DtLattice {
+    int2 i0;
+    int2 i1;
+    float2 f;
+};
 
-// Value noise, -1 to 1, repeating over the tile with count cells. uv within one tile of 0 to 1, or a little outside.
-float DtFastNoise(float2 uv, int2 count, uint salt) {
+DtLattice DtFastLattice(float2 uv, int2 count) {
     float2 x = uv * count;
     float2 fl = floor(x);
-    float2 f = x - fl;
-    f = f * f * (3.0 - 2.0 * f);
-    // The cell and the next one, each wrapped once.
-    int2 i0 = DtWrapOnce((int2)fl, count);
-    int2 i1 = int2(i0.x + 1 >= count.x ? 0 : i0.x + 1, i0.y + 1 >= count.y ? 0 : i0.y + 1);
-    float a = DtFast1(i0, salt);
-    float b = DtFast1(int2(i1.x, i0.y), salt);
-    float c = DtFast1(int2(i0.x, i1.y), salt);
-    float d = DtFast1(i1, salt);
-    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y) * 2.0 - 1.0;
+    DtLattice l;
+    l.f = x - fl;
+    l.f = l.f * l.f * (3.0 - 2.0 * l.f);
+    l.i0 = DtWrapOnce((int2)fl, count);
+    l.i1 = int2(l.i0.x + 1 >= count.x ? 0 : l.i0.x + 1, l.i0.y + 1 >= count.y ? 0 : l.i0.y + 1);
+    return l;
+}
+
+// The four corners' values to one, -1 to 1.
+float DtFastBlend(DtLattice l, float a, float b, float c, float d) {
+    return lerp(lerp(a, b, l.f.x), lerp(c, d, l.f.x), l.f.y) * 2.0 - 1.0;
+}
+
+float2 DtFastBlend2(DtLattice l, float2 a, float2 b, float2 c, float2 d) {
+    return lerp(lerp(a, b, l.f.x), lerp(c, d, l.f.x), l.f.y) * 2.0 - 1.0;
+}
+
+// Value noise, -1 to 1, repeating over the tile with count cells (up to 640 across: see DtFastChain).
+float DtFastNoise(float2 uv, int2 count, uint salt) {
+    DtLattice l = DtFastLattice(uv, count);
+    return DtFastBlend(l, DtFast1(l.i0, salt), DtFast1(int2(l.i1.x, l.i0.y), salt), DtFast1(int2(l.i0.x, l.i1.y), salt), DtFast1(l.i1, salt));
+}
+
+// Two noises, each -1 to 1, on the same lattice: they have the same cells, and in them unrelated values. It costs little more than
+// one noise, and saves a second one for two fields that can have cells of the same size.
+float2 DtFastNoise2(float2 uv, int2 count, uint salt) {
+    DtLattice l = DtFastLattice(uv, count);
+    return DtFastBlend2(l, DtFast2(l.i0, salt), DtFast2(int2(l.i1.x, l.i0.y), salt), DtFast2(int2(l.i0.x, l.i1.y), salt), DtFast2(l.i1, salt));
+}
+
+// Value noise for lattices of any size.
+float DtFastNoiseFine(float2 uv, int2 count, uint salt) {
+    DtLattice l = DtFastLattice(uv, count);
+    return DtFastBlend(l, DtFast1Fine(l.i0, salt), DtFast1Fine(int2(l.i1.x, l.i0.y), salt), DtFast1Fine(int2(l.i0.x, l.i1.y), salt), DtFast1Fine(l.i1, salt));
 }
 
 float DtFastFbm(float2 uv, int2 count, uint salt, int octaves) {
@@ -84,7 +132,15 @@ float DtFastFbmReach(float2 uv, int2 count, uint salt, int octaves, float reach,
         if (cell < 1.5 * reach) {
             break;
         }
-        sum += amplitude * smoothstep(1.5 * reach, 4.0 * reach, cell) * DtFastNoise(uv, count, salt + (uint)k);
+        float fade = smoothstep(1.5 * reach, 4.0 * reach, cell);
+        // Past 640 cells across (the fifth octave of 40) the cheap hash runs out of different values.
+        float n;
+        if (k < 5) {
+            n = DtFastNoise(uv, count, salt + (uint)k);
+        } else {
+            n = DtFastNoiseFine(uv, count, salt + (uint)k);
+        }
+        sum += amplitude * fade * n;
         count *= 2;
         amplitude *= persistence;
     }
