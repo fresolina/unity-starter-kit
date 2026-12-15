@@ -31,7 +31,8 @@ before=$(git rev-parse --short "$before_ref")
 
 gen='["Red Brick","Moss","Cellar Stone"'
 frame='["URP Lit","Red Brick","Red Brick baked","Cellar Stone","Moss"'
-gen="$gen]"; frame="$frame]"
+# Cases of a type the change adds, as quoted names: EXTRA_GEN='"Hearth Ash"' EXTRA_FRAME='"Hearth Ash","Hearth Ash baked"'.
+gen="$gen${EXTRA_GEN:+,$EXTRA_GEN}]"; frame="$frame${EXTRA_FRAME:+,$EXTRA_FRAME}]"
 args="[$gen, $frame, 9, 15]"
 
 ready() {
