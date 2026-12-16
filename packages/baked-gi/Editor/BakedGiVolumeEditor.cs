@@ -290,6 +290,10 @@ namespace Acurati.BakedGi.Editor {
                 }
                 if (volume.IsLoaded) {
                     EditorGUILayout.LabelField("Baked", $"{volume.LayerCount} sources, {volume.RoomCount} rooms, {volume.PartCount} lit pairs, {volume.StoredBlockCount:N0} blocks");
+                    if (volume.Bake != null) {
+                        EditorGUILayout.LabelField("Last bake took", BakedGiBakeCosts.Total(BakedGiBakeCosts.Load(volume.Bake),
+                            BakedGiBaker.DataHash(volume.Bake)));
+                    }
                 }
             }
         }

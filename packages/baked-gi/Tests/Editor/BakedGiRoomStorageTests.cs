@@ -299,6 +299,26 @@ namespace Acurati.BakedGi.Tests.Editor {
         }
 
         [Test]
+        public void SourceTimesAreOfTheirPassesAndOnlyOfTheirBake() {
+            var times = new BakedGiBakeTimes();
+            times.BeginPass(new int[0], new[] { 0, 1 });
+            using (times.Measure("trace")) System.Threading.Thread.Sleep(5);
+            times.BeginPass(new[] { 0 }, new[] { 1 });
+            using (times.Measure("trace")) System.Threading.Thread.Sleep(5);
+            times.EndPasses();
+            times.Stop();
+            var record = BakedGiBakeCosts.Of(times, 7ul, 3);
+            Assert.AreEqual(1, record.Sources[0].Passes);
+            Assert.AreEqual(2, record.Sources[1].Passes);
+            Assert.AreEqual(times.Stages["trace"], record.Sources[1].Seconds, 1e-9);
+            Assert.AreEqual(record.Sources[0].Seconds / 2, record.Sources[0].Share, 1e-9);
+            StringAssert.Contains("shared by up to 2", BakedGiBakeCosts.Describe(record, 7ul, 1));
+            StringAssert.Contains("not recorded", BakedGiBakeCosts.Describe(record, 7ul, 2));
+            StringAssert.Contains("stale", BakedGiBakeCosts.Describe(record, 8ul, 1));
+            StringAssert.Contains("unavailable", BakedGiBakeCosts.Describe(null, 7ul, 1));
+        }
+
+        [Test]
         public void ExplicitPassageIsBoundedAndAddsNoSwitch() {
             var volume = Volume(2, new BakedGiSwitch[0]);
             var left = ExplicitRoom(0);

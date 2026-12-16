@@ -317,6 +317,9 @@ chart, owning room and tracing cell. Use **Frame sample** and orbit when strokes
   visibility. Compare open and closed doors. These views sample the texel origin, which can differ
   from other refined pixels. **Door** highlights stored dependencies. **Stored Variants** counts
   light terms per block and cannot tell you how long baking took.
+- **Source** also shows **Bake time**: the last bake on this machine, for the passes that traced that source.
+  Sources traced together share their passes, so the even share is an estimate. The volume shows the whole bake's
+  **Last bake took**. Both say when there is no time or it was measured for another bake.
 
 ## HUD
 

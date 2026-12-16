@@ -767,6 +767,7 @@ namespace Acurati.BakedGi.Editor {
                 $"{bake.RoomCount} rooms, {bake.Parts.Length} lit pairs of a source and a room in {blocks:N0} blocks of {bake.Width} x {bake.Height}, " +
                 $"{new FileInfo(Path.GetFullPath(path)).Length / 1024:N0} KB. {Memory(bake, job.Baked)} {Masks(bake)}", volume);
             job.Times.Stop();
+            BakedGiBakeCosts.Save(asset, job.Times, bake.Layers.Length);
             Debug.Log($"Bake times of {volume.name}, CPU seconds: {job.Times.Report()}", volume);
             if (job.Masks.CrowdedBlocks > 0) {
                 Debug.LogError($"{volume.name}: more than {BakedGiBake.MaskChannels} lamps reach the same surface in {job.Masks.CrowdedBlocks} " +
