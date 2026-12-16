@@ -16,10 +16,16 @@ assertions in BakedGiRoomStorageTests as the reference for imported geometry.
 
 ## Remaining checks
 
-- [ ] From a clean checkout with samples linked, open Rooms and Playground2. Save matched HDR baselines in room 7, the stone cellar and cabin. Record camera transform, exposure, pipeline, MSAA, sun, lamps and door settings. Confirm unchanged captures are repeatable before comparing changes.
-- [ ] Add a combined regression in packages/baked-gi/Tests/Editor using two rotated copies with the same room names and separate switches. In BakedGiRoomStorageTests change just one switch and assert that the other copy's ownership and mask values remain stable.
-- [ ] Test moving door attachments crossing a thin frame. Sample both sides through the swing and assert no unrelated room contributes. Reuse the sealed-room fixtures. Investigate physical gaps, assignment, filtering and direct masks separately.
+- [x] From a clean checkout with samples linked, open Rooms and Playground2. Save matched HDR baselines in room 7, the stone cellar and cabin. Record camera transform, exposure, pipeline, MSAA, sun, lamps and door settings. Confirm unchanged captures are repeatable before comparing changes.
+- [x] Add a combined regression in packages/baked-gi/Tests/Editor using two rotated copies with the same room names and separate switches. In BakedGiRoomStorageTests change just one switch and assert that the other copy's ownership and mask values remain stable.
+- [x] Test moving door attachments crossing a thin frame. Sample both sides through the swing and assert no unrelated room contributes. Reuse the sealed-room fixtures. Investigate physical gaps, assignment, filtering and direct masks separately.
 - [ ] Repeat each affected view with doors closed, halfway and open, a bright exterior, lamps toggled and MSAA off and on. Compare linear HDR differences and inspect edges in motion. If light leaks, check physical closure, chart ownership, filter donors and direct masks separately. Record a minimal reproducer and keep the case open until fixed.
+Baselines: `scripts/BakedGiShots.cs` renders and compares the three views with doors closed, halfway and open, lamps on and off,
+and MSAA 1 and 4 (usage in its header). It writes to `project-demo/VisualChecks/Baked GI/<set>/`, which is not committed, and `views.txt`
+there records the cameras, doors, lamps, sun and pipeline. Post processing is off, so no exposure applies. Two renders of one commit
+differ by 0 % in the cabin and room 7, and by at most 0.03 % (10 pixels) in the cellar. The set `before` is the state at this
+branch's start. Edges in motion are not covered by the script: look at them in play mode.
+
 ## Release checks
 
 - [ ] Run standalone desktop and Quest builds and a WebGPU load check. Run the built players through repeated scene entry, disable and re-enable. Verify fitted surfaces and moving door edges on device. Use the standalone comparison from step 2 for the same captures. Compare memory and frame times with the matching baseline. Record untested devices explicitly.
