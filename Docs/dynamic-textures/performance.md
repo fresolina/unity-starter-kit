@@ -331,3 +331,132 @@ Drift in this session, from URP Lit, which the package does not touch: -1 %. Ver
 spread of the rounds.
 
 Not measured: Quest, the web.
+
+## 2026-12-16 05:08: per pixel cloth, logs, bark and ground
+
+AMD Radeon(TM) Graphics, Direct3D12, build target StandaloneWindows64, quality level Desktop, Quality 0, 2026-12-16, with `scripts/compare-cost.sh` (`scripts/TextureCost.cs`). Commits: after `75527d4`, before `16cd790`,
+run in the order after, before, after again.
+
+Method: *frame* is 4 and 24 wall-filling layers of the material, drawn back to front into 1920 x 1080: the time of
+`Camera.Render` and a one pixel readback, the difference divided by 20, median of 15 rounds, cases in random order.
+*Generating* is a type's baked textures all at once to a one pixel readback, best / median of 9 rounds.
+
+Frame, ms a screen:
+
+| case | 75527d4 | 16cd790 | 75527d4 again |
+| --- | --- | --- | --- |
+| URP Lit | 0.34 | 0.35 | 0.34 |
+| Red Brick | 0.92 | 0.95 | 0.94 |
+| Red Brick baked | 0.61 | 0.63 | 0.62 |
+| Cellar Stone | 1.15 | 1.13 | 1.13 |
+| Moss | 2.31 | 0.53 | 2.30 |
+| Linen | 1.16 | 0.52 | 1.18 |
+| Plaid Wool | 1.14 | 0.51 | 1.17 |
+| Woven Rug | 1.16 | 0.51 | 1.16 |
+| Burlap Sacking | 1.51 | 0.52 | 1.49 |
+| Weathered Log | 2.80 | 0.57 | 2.77 |
+| Log End | 1.47 | 0.46 | 1.46 |
+| Pine Bark | 2.83 | 0.57 | 2.85 |
+| Spruce Bark | 2.93 | 0.58 | 2.93 |
+| Birch Bark | 2.82 | 0.56 | 2.83 |
+| Chinking Moss | 2.34 | 0.53 | 2.31 |
+| Snow | 1.96 | 0.60 | 1.97 |
+| Grass | 2.92 | 0.64 | 2.99 |
+| Forest Floor | 2.48 | 0.66 | 2.54 |
+| Dirt Path | 2.57 | 0.63 | 2.58 |
+| Mud | 2.81 | 0.61 | 2.80 |
+| Gravel | 3.03 | 0.62 | 3.05 |
+| Rooted Earth | 3.22 | 0.64 | 3.18 |
+| Cellar Earth | 2.59 | 0.63 | 2.58 |
+| Oak Floor | 1.49 | 1.52 | 1.51 |
+| Grass@2 | 2.95 | 0.59 | 2.94 |
+| Forest Floor@2 | 2.52 | 0.59 | 2.55 |
+| Gravel@2 | 3.01 | 0.71 | 3.05 |
+| Rooted Earth@2 | 3.17 | 0.72 | 3.21 |
+
+Generating, ms (best / median):
+
+| type | 75527d4 | 16cd790 | 75527d4 again |
+| --- | --- | --- | --- |
+| Red Brick | 63 / 66 | 64 / 68 | 64 / 67 |
+| Moss | 28 / 31 | 29 / 31 | 27 / 29 |
+| Cellar Stone | 89 / 92 | 91 / 98 | 92 / 95 |
+
+Drift in this session, from URP Lit, which the package does not touch: -5 %. Verdict: the cloth, log, bark, moss, snow and ground types, now per pixel, cost 1.1 to 3.2 ms a screen where their baked textures cost 0.5 to 0.7. Against the per pixel plank floor (1.5) the cloth is at or under it, most of the rest 1.3 to 2.0 times it, and Gravel (2.0) and Rooted Earth (2.1) at or just over the budget of twice it. 2 m away they cost the same as close up. The cases the change does not touch are unchanged within the spread of the rounds.
+
+Not measured: Quest, the web.
+
+## 2026-12-16 05:12: every ready type per pixel, and the Gallery
+
+AMD Radeon(TM) Graphics, Direct3D12, build target StandaloneWindows64, quality level Desktop, Quality 0, 2026-12-16, at
+`75527d4`. One session: `TextureCost.Frame` (`scripts/TextureCost.cs`) on every ready type that has **Per Pixel** on, each 2 m
+away at its true size beside its own baked textures, 9 rounds, ms a screen as above. _Red Brick Relief_ and _Rotten Timber_
+are baked on purpose and left out. URP Lit, the reference: 0.34.
+
+| type | per pixel | baked |
+| --- | --- | --- |
+| Aged Paper | 1.53 | 0.46 |
+| Birch Bark | 2.88 | 0.57 |
+| Blue Subway Tiles | 0.78 | 0.58 |
+| Burlap Sacking | 1.44 | 0.48 |
+| Cave Rock | 2.75 | 0.57 |
+| Cellar Earth | 2.63 | 0.68 |
+| Cellar Stone | 1.11 | 0.55 |
+| Charred Logs | 2.73 | 0.52 |
+| Chinking Moss | 2.37 | 0.50 |
+| Clay Chinking | 1.83 | 0.58 |
+| Dark Brick | 0.88 | 0.55 |
+| Dark Stone Tiles | 0.74 | 0.56 |
+| Dark Varnished Wood | 1.52 | 0.52 |
+| Dirt Path | 2.64 | 0.72 |
+| Field Stone | 1.09 | 0.58 |
+| Flagstones | 2.89 | 0.67 |
+| Forest Floor | 2.54 | 0.58 |
+| Glazed Pottery | 2.35 | 0.46 |
+| Granite | 2.60 | 0.58 |
+| Grass | 2.92 | 0.59 |
+| Gravel | 3.05 | 0.71 |
+| Hearth Ash | 2.65 | 0.55 |
+| Linen | 1.22 | 0.48 |
+| Log End | 1.48 | 0.47 |
+| Moss | 2.37 | 0.49 |
+| Mud | 2.81 | 0.69 |
+| Oak Floor | 1.48 | 0.57 |
+| Old Brick | 0.89 | 0.55 |
+| Pale Stone Tiles | 0.76 | 0.57 |
+| Pine Bark | 2.85 | 0.58 |
+| Pine Beam | 1.50 | 0.52 |
+| Pine Floor | 1.49 | 0.52 |
+| Plaid Wool | 1.15 | 0.50 |
+| Red Brick | 0.87 | 0.56 |
+| Rooted Earth | 3.20 | 0.70 |
+| Rough Dark Boards | 1.47 | 0.53 |
+| Rusty Iron | 2.56 | 0.55 |
+| Snow | 1.97 | 0.64 |
+| Sooty Stone | 2.93 | 0.56 |
+| Spruce Bark | 2.95 | 0.57 |
+| Terracotta Floor Tiles | 0.76 | 0.57 |
+| Terracotta | 1.98 | 0.49 |
+| Weathered Boards | 1.53 | 0.51 |
+| Weathered Log | 2.83 | 0.70 |
+| White Painted Boards | 1.48 | 0.50 |
+| White Painted Brick | 0.89 | 0.56 |
+| White Wall Tiles | 0.74 | 0.54 |
+| Worn Leather | 2.11 | 0.46 |
+| Woven Rug | 1.18 | 0.51 |
+| Wrought Iron | 2.41 | 0.56 |
+| Yellow Brick | 0.88 | 0.54 |
+
+Per pixel is 0.7 to 3.2 ms a screen and baked 0.5 to 0.7. Bricks, tiles and stones (0.7 to 1.1) cost least, planks, cloth and
+sawn ends about as much as a plank floor (1.5), and the natural surfaces 2 to 3 ms; only Rooted Earth (3.2) and Gravel (3.0)
+reach twice the plank floor.
+
+The Gallery from the viewer's place, six ways round at 1920 x 1080, as it is and in turns with each surface replaced by a plain URP
+Lit material, median of 54 (`Camera.Render` and a one pixel readback, four renders at a time):
+
+| Gallery | ms a frame (min to max) |
+| --- | --- |
+| as it is, every surface per pixel | 3.19 (2.59 to 3.85) |
+| plain URP Lit materials | 2.13 (1.86 to 2.77) |
+
+Not measured: Quest, the web.
