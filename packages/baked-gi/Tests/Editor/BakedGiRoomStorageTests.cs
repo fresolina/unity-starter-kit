@@ -237,6 +237,28 @@ namespace Acurati.BakedGi.Tests.Editor {
             Assert.Greater(times.ReadBytes, 0);
         }
 
+        // Buffers left as the GPU handed them out and a ray budget that followed frame times once made each bake its own. A
+        // guard only: a scene this small rarely picks up stray memory.
+        [Test]
+        public void TwoBakesOfOneSceneAreByteForByteTheSame() {
+            var door = Corridor(2, 1)[0];
+            Lamp(0);
+            Lamp(1);
+            var volume = Volume(2, new[] { door });
+            var data = BakedGiBuilder.Compute(volume).Data;
+            byte[] first = BakedGiBaker.BakeNow(volume, data).ToBytes();
+            CollectionAssert.AreEqual(first, BakedGiBaker.BakeNow(volume, data).ToBytes());
+        }
+
+        [Test]
+        public void LampsOfOneNameAreTakenInTheOrderOfWhereTheyStand() {
+            var lamps = new[] { Lamp(0), Lamp(0), Lamp(0) };
+            lamps[0].transform.position = new Vector3(2f, 1f, 0f);
+            lamps[1].transform.position = new Vector3(-1f, 1f, 0f);
+            lamps[2].transform.position = new Vector3(2f, 0.5f, 0f);
+            CollectionAssert.AreEqual(new[] { lamps[1], lamps[2], lamps[0] }, BakedGiBaker.StaticLights());
+        }
+
         [Test]
         public void ExplicitPassageIsBoundedAndAddsNoSwitch() {
             var volume = Volume(2, new BakedGiSwitch[0]);

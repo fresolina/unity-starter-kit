@@ -933,3 +933,26 @@ runs of one version too (268,215 to 286,166 for Playground2 across four bakes), 
 nothing about the change. A test compares the words read with the words written. The float
 readback it replaces returned values below 2⁻¹⁴ wrongly on this machine (a stored 1 as 32),
 by at most 0.00003. Not measured: the other scenes, peak memory.
+
+## 2026-12-16 — Why two bakes differed
+
+Three causes, now fixed, in the order found:
+
+- The engine's new GPU buffers were not zeroed. Some are read before all of them is written, so a
+  pass could pick up an earlier pass's memory. It added light, mostly to the pass with all doors
+  open, which made rooms seem to follow doors that hardly change them.
+- The ray budget followed how long frames took, which changed what each record's rays read of the
+  others. It is now a full frame of records, halved only when a frame takes over 500 ms.
+- Lamps of one name were ordered as Unity returned them, which moved their layers and pass groups.
+
+With all three, four bakes of Rooms and three of Playground2 were byte for byte the same.
+
+The reference table above was measured with the fault, and is too high where doors are counted:
+
+| Scene | Parts by doors followed, before | after | Light blocks after | Time after |
+|---|---|---|---:|---:|
+| Rooms | 0: 15, 1: 19, 2: 9 | 0: 17, 1: 26 | | |
+| Playground2 | 0: 25, 1: 18, 2: 9 | 0: 32, 1: 20 | 218,636 | 64.6 s |
+| 8-room chain | 0: 4, 1: 2, 2: 10, 3: 14, 4: 12, 5: 8, 6: 7, 7: 11 | 0: 4, 1: 2, 2: 10, 3: 14, 4: 12, 5: 10, 6: 7, 7: 9 | 148,440 | 244 s |
+
+Committed bakes made before this still hold the stray light until baked again.

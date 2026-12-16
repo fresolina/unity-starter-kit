@@ -982,6 +982,11 @@ namespace Acurati.BakedGi.Editor {
 
         GraphicsBuffer Empty(int count, int stride) {
             var buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, count, stride);
+            // A new buffer holds whatever its memory held before, often the last pass's: some are read before the first
+            // frame has written all of them, which put stray light into a bake.
+            using (var zeros = new Unity.Collections.NativeArray<byte>(count * stride, Unity.Collections.Allocator.Persistent)) {
+                buffer.SetData(zeros);
+            }
             _buffers.Add(buffer);
             return buffer;
         }

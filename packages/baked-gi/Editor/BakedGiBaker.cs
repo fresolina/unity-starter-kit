@@ -26,13 +26,12 @@ namespace Acurati.BakedGi.Editor {
     public static class BakedGiBaker {
         // Time spent per Editor update, in milliseconds: frames are recorded and run until it is used up.
         const int SliceMilliseconds = 100;
-        // Records traced per frame at most: the whole volume, below the 65,535 thread groups a dispatch may have. A frame is
-        // waited for, and the budget follows its time: doubled while a frame takes under FrameTargetMs and halved when over
-        // twice that, so that no frame keeps the GPU long enough for the driver to reset it (about 2 s on Windows), however
-        // dear a ray is in the scene.
+        // Records traced per frame: the whole volume, below the 65,535 thread groups a dispatch may have. Which records a
+        // frame traces decides what their rays read of the others, so the budget is the same in every bake and two bakes of
+        // one scene come out alike. Only a frame that takes over SlowFrameMs halves it, so that the driver does not reset a
+        // GPU that takes too long (about 2 s on Windows); such a bake is not repeatable. A frame here takes tens of ms.
         const int BakeBudget = 65535;
-        const int FirstBudget = 4096;
-        const double FrameTargetMs = 100.0;
+        const double SlowFrameMs = 500.0;
         // Updates composed with a layer alone before its light texture is read: the engine fades its records in over some.
         const int ComposeFrames = 24;
         // A switch changes what a source gives a room when the room's light differs between its two states by more than
@@ -122,7 +121,10 @@ namespace Acurati.BakedGi.Editor {
         /// </summary>
         public static Light[] StaticLights() => Object.FindObjectsByType<Light>(FindObjectsInactive.Include)
             .Where(IsStatic)
-            .OrderBy(l => l.name, StringComparer.Ordinal).ToArray();
+            // Lamps of one name by where they stand: the search returns them in no set order, and theirs is the layers'.
+            .OrderBy(l => l.name, StringComparer.Ordinal)
+            .ThenBy(l => l.transform.position.x).ThenBy(l => l.transform.position.y).ThenBy(l => l.transform.position.z)
+            .ToArray();
 
         static bool IsStatic(Light light) =>
             BakedGiPlacement.InGi(light) && light.lightmapBakeType == LightmapBakeType.Mixed;
@@ -287,7 +289,7 @@ namespace Acurati.BakedGi.Editor {
             job.Runtime?.Dispose();
             var compute = Resources.Load<ComputeShader>(BakedGiRuntime.ComputeResourcePath);
             job.Runtime = new BakedGiRuntime(compute, job.Data, roomProbes: true) {
-                RaysPerTexel = job.Volume.BakeRaysPerTexel, Budget = FirstBudget, ProbeBudget = int.MaxValue,
+                RaysPerTexel = job.Volume.BakeRaysPerTexel, Budget = BakeBudget, ProbeBudget = int.MaxValue,
             };
             job.Runtime.SetSlabs(job.Pass.State.Closed.Where(s => job.Switches[s] != null)
                 .Select(s => job.Switches[s].ClosedSlab()).ToArray());
@@ -350,10 +352,7 @@ namespace Acurati.BakedGi.Editor {
             using (job.Times.Measure("trace wait")) {
                 AsyncGPUReadback.WaitAllRequests();
             }
-            double frameMs = frame.Elapsed.TotalMilliseconds;
-            if (frameMs < FrameTargetMs) {
-                job.Runtime.Budget = Mathf.Min(job.Runtime.Budget * 2, BakeBudget);
-            } else if (frameMs > 2.0 * FrameTargetMs) {
+            if (frame.Elapsed.TotalMilliseconds > SlowFrameMs) {
                 job.Runtime.Budget = Mathf.Max(job.Runtime.Budget / 2, 64);
             }
             job.Frames++;

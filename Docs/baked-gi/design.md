@@ -117,6 +117,10 @@ bake (`ClosedSlab`) and the builder separates the rooms on both sides of it as i
 
 Limits: the slab is axis aligned, and a door that is not a switch does not change the light.
 
+A bake is repeatable: the same scene gives the same bytes on the same machine. The engine clears its buffers, traces a fixed
+number of records per frame and takes lamps in an order set by name and place. A frame over half a second halves the budget
+to spare the driver, and that bake is not repeatable.
+
 ## Shadow masks
 
 URP lights a surface with a baked lamp directly; the mask says how much of the lamp the surface sees, so lamps cast shadows
