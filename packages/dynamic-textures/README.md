@@ -18,7 +18,7 @@ Quest, and on the web (WebGPU, some frames after they first show); elsewhere the
    granite and cave rock; pine, spruce and birch bark, for trunks unwrapped in metres; flagstones, rotten timber, burlap
    sacking, wrought and rusty iron, worn leather, charred logs and hearth ash (which glow), sooty stone, aged paper,
    glazed pottery and terracotta. A generator's own description says what it draws and which meshes need **Own UVs**.
-   The *Gallery* shows them in its *Woods* and *Cellar and cabin* bays.
+   The *Gallery* shows them in its *Forest* and *Cellar and cabin* bays.
 
 A building takes one component on its root: walls then run on across its objects, courses meet round it and bricks
 interlock at the corners. Selected, it draws its courses in the Scene view, and its Inspector lists window and door edges

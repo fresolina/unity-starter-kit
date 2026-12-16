@@ -312,7 +312,7 @@ shader and ready types. All their generators are also **per pixel** (below); all
 is shaped and its UVs are in metres. The fitter, the cache and the compressor did not change for them; only the
 [map of its own](#what-a-generator-provides) that iron, charred wood and ash use added to them. Their shaders share
 `DynamicTexturesShapes.hlsl`: the cells of a Voronoi scatter with their borders, a value for each cell and the way to the
-nearest border, line segments and rotation. The *Gallery* shows them in two more bays, *Woods* and *Cellar and cabin*, on
+nearest border, line segments and rotation. The *Gallery* shows them in two more bays, *Forest* and *Cellar and cabin*, on
 walls, floors, trunks, a boulder, a sack, a pot and logs.
 
 | Generator                                       | Ready types                        | Draws                                                                                        |

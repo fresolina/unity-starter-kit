@@ -10914,7 +10914,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1417021986}
   m_Layer: 0
-  m_Name: Woods Bay
+  m_Name: Forest Bay
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -15022,7 +15022,7 @@ MonoBehaviour:
     FontSize: 27.2
     Color: {r: 0.819608, g: 0.839216, b: 0.878431, a: 1}
   - Anchor: {fileID: 788764199}
-    Text: Woods
+    Text: Forest
     Size: {x: 1.35, y: 0.38}
     FontSize: 96
     Color: {r: 1, g: 0.82, b: 0.45, a: 1}
