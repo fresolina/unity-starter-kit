@@ -867,3 +867,24 @@ Chart count, sampled surface area, cuts (none) and wrong-owner samples (none) we
 Grouping is adopted: submission is about a third faster in the 8-room layout and over twice as
 fast in the 32-room one, for under 0.5 MB of mesh data. Not measured: draw call counts, GPU time
 per stage, Play Mode, Quest.
+
+## 2026-12-16 — One floor mesh across rooms or one per room
+
+`scripts/FloorCompare.cs`: 8 explicit rooms of 4 × 4 × 2.5 m in a row joined by 1 m passages, with
+fitted Flagstones floors and ceiling and Granite walls. Partition and long walls are the same in
+both. Only the floor differs: one box across all rooms, or a box per room. Geometry build only,
+Unity 6000.7 on the development laptop.
+
+| Floor | Receivers (cut) | Triangles | Vertices | Charts | Texels | Mesh data | Bundle | Load, median (range) |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| shared | 27 (25) | 1,026 | 2,060 | 229 | 17,840 | 121,516 B | 148,336 B | 1.43 ms (1.23–1.78) |
+| per room | 34 (32) | 1,152 | 2,312 | 271 | 17,860 | 136,384 B | 167,104 B | 1.41 ms (1.26–2.00) |
+
+Both: surface area within 0.0002 m² of the source per renderer, fitted UVs within 0.00002 of the
+source triangle's across the cuts, no wrong chart owner on any exposed face (both sides of every
+partition), no gutter overlap and no padding from another room. Mesh data is vertex and index
+buffers. Load is `AssetBundle.LoadFromFile` and `LoadAllAssets` of an uncompressed Windows bundle
+in the Editor, 7 times, so it is a stand-in for a player's, not a measurement of one.
+
+The shared floor is no worse: about 11 % less mesh data and the same load time. No default changes.
+Not measured: draw calls and frame time, a built player, Quest, captures.

@@ -20,7 +20,7 @@ Check a box only when its tests pass. Mark rejected experiments with the evidenc
 
 ### 2. Standalone chart comparison
 
-- [ ] Before changing defaults, compare shared and separate floor meshes in a larger standalone scene with fitted surfaces. Check both wall faces, UV continuity, triangle coverage and padding. Record mesh bytes and load cost.
+- [x] (Both pass, shared is no worse, defaults unchanged: [measured](../baked-gi/performance.md#2026-12-16--one-floor-mesh-across-rooms-or-one-per-room). Player load and captures are left to the release checks.) Before changing defaults, compare shared and separate floor meshes in a larger standalone scene with fitted surfaces. Check both wall faces, UV continuity, triangle coverage and padding. Record mesh bytes and load cost.
 
 ## Phase 2 — Editor workflow
 
