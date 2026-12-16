@@ -11,6 +11,7 @@ variants. This file owns runtime memory, update scheduling and shading across th
 
 ## R0 Establish a comparable baseline
 
+- [ ] **Isolate demo settings before profiling.** Compare 0221412 with 93fdd9f in project-demo. Both RP assets changed scaling and upscaler priority and disabled light cookies and LOD cross-fading. QualitySettings also disabled LOD cross-fading and ProjectSettings pinned the Windows graphics API. Restore unrelated overrides or document intentional changes separately. Check a cookie light and an LOD transition, confirm the active API and rerun affected comparisons with settings identical.
 - [ ] Capture Rooms at the door between interiors. In Playground2 capture spawn, cellar and full sky. Reuse matching [GI validation captures](baked-gi-verification.md#remaining-checks) when the revision and settings agree. Use the scripts and capture matrix below. Record the revision and the exact camera transforms. Separate first entry, warm entry and steady frames. Keep cached surfaces enabled on Mobile for the baseline.
 - [ ] Use Quest 3 at 72 Hz as the primary target (13.89 ms per frame). Keep desktop and WebGPU results separate. Compare CPU and GPU critical paths separately. Repeat with the order reversed and report the run-to-run spread. If a target is unavailable, mark its check pending.
 - [ ] Run `dotnet build project-demo/project-demo.slnx` after code changes. From project-demo run `unity command "test run" --mode editor --filter Acurati.BakedGi.Tests.Editor --filter-type Assembly` for GI. Substitute `Acurati.DynamicSky.Tests.Editor` or `Acurati.DynamicTextures.Tests.Editor` for the other packages. Run one assembly at a time with a graphics device and clean scenes.
@@ -23,7 +24,7 @@ when the target metric improves beyond noise without breaking the capture checks
 
 ### R1a Separate upload data from live state
 
-- [ ] [BakedGiVolume.Load, CreateBuffers and CreateTextures](../../packages/baked-gi/Runtime/BakedGiVolume.cs) deserialize `_bake.bytes`, retain `_data`, upload each part variant and expand sparse AO into a full managed byte array. [BakedGiMasks](../../packages/baked-gi/Runtime/BakedGiMasks.cs) also retains the bake and uploads each stored tile separately. Count current uploads first. The [historical inventory](../baked-gi/performance.md#runtime-payload-inventory-at-13c8110) predates the cellar and room-owned charts. Try bounded contiguous staging chunks. Keep switch lists, SH, block IDs, weights and variant counts independently of pixel arrays. Release upload-only arrays on the player path after copying, preserving Editor previews, re-enable and device recreation. Count the managed arrays, native TextAsset and graphics allocations separately. The source bytes and decoded arrays can overlap during load.
+- [ ] Compare bounded contiguous uploads against the current per-variant uploads in [BakedGiVolume](../../packages/baked-gi/Runtime/BakedGiVolume.cs) and [BakedGiMasks](../../packages/baked-gi/Runtime/BakedGiMasks.cs). Count buffer writes and separate managed arrays, native TextAsset storage and graphics memory at peak. Retain the current path if staging increases peak memory without improving load time.
 - [ ] **Verify.** Count uploads and peak and settled bytes after load, disable, re-enable and device recreation. Compare decoded pixels, probes and all door states. Never mutate the shared Editor bake.
 
 Progress: upload-only arrays are dropped on the player path, occlusion is filled in the texture's own memory, and a lost
@@ -32,15 +33,17 @@ recovery of lost buffers on a real device.
 
 ### R1b Keep only moving mask sources
 
-- [x] Initialize fixed tiles directly into the final atlas, retaining GPU source tiles only where doors can change them. Measure current fixed tile counts and bytes saved independently of CPU retention. Also defer mask resources when disabled, with a tested first-enable path. The constructor runs at load even when the shader switch is off.
+- [x] Initialize fixed tiles in the final atlas, keep GPU sources for varying tiles and defer mask resources until first enable.
 - [x] **Verify.** In BakedGiMasks compare each fixed and switched tile against the original atlas at 0, 0.5 and 1 openness. Toggle masks off at load and on mid-frame. Require lower GPU bytes with no stale tile or missing shadow.
   Done: tiles checked against the bake's own, worked out on the CPU ([measured](../baked-gi/performance.md#2026-12-16--upload-arrays-and-fixed-mask-tiles)).
+- [ ] **Measure disabled mask memory separately.** In player Load, ReleaseMaskUploads runs only with a live mask atlas. With masks off the decoded tiles stay until EnsureMasks runs. Compare off throughout, on at load and late enable. Record retained tile bytes and first-enable delay. If the retained cost matters, trial a separately decodable mask section and test device recreation without reloading all lighting.
 
 ## R2 Contact occlusion
 
 ### R2a Make sparse AO stay sparse
 
-- [x] Count occupied pages on current assets. First test writing directly into texture CPU storage or clearing and scattering on GPU to remove staging. For residency, compare a platform-supported offline single-channel block format against paging. An 8-byte 4 × 4 format halves dense size but may lose thin contacts. A page per 8 × 8 light block holds 32 × 32 AO samples plus a one-sample gutter on each side. Default missing pages to fully open. Count every block intersecting the 3 × 3 light-pixel neighborhood of each stored AO location, clipped to bounds, so neighboring pages can filter across an edge. Estimate payload as 1,156 bytes per page plus two bytes per block and include actual atlas padding in measurements. Copy gutters from actual neighbors, clamp at outer edges and compare subpixel pans. Test reusing the mask block lookup when present, preserving AO when masks are off. Keep dense mode if the extra indirection slows fill-bound views.
+- [x] Fill texture storage directly. Count occupied pages and compare dense AO with 32 × 32 sample pages, including one-sample gutters copied from neighbours. Verify against dense samples with PagedOcclusionReadsAsTheDenseTextureDoes.
+- [ ] On a target with a supported single-channel block format, compare offline compression with dense and paged AO. Check thin contacts, atlas padding, memory and GPU time. Evaluate sharing the mask lookup only if AO remains correct with masks disabled.
 - [ ] **Verify.** Leave the shader unchanged for staging-only changes. For paging, change CreateTextures and the sampling path in BakedGiLit.hlsl together. Test staging first, then compare each storage option independently. Report staging peak, final bytes and GPU time at full screen and at wall edges. Reject any new seam or contact loss. Sparse AO is already stored sparsely on disk.
   Adopted pages: [measured](../baked-gi/performance.md#2026-12-16--contact-occlusion-in-pages). Open: GPU time on Quest and web, and subpixel pans.
   `BakedGiVolume.PagedOcclusion` keeps the dense texture for that comparison.
@@ -79,14 +82,15 @@ recovery of lost buffers on a real device.
 
 ### R4a Skip unrelated work on change
 
-- [x] `ReadSources` already gates composition. Once triggered, `Compose` visits all parts and variants, calls mask composition even for a sky-only change and rebuilds all room SH when probes change. Masks depend on switch positions. Keep the existing GPU dirty-tile check. After first composition or reinitialization, skip the CPU scan in BakedGiMasks.Compose unless switches changed. Index varying tiles and room values by switch. For large volumes, build layer and switch → parts → rooms lists. Re-sum only affected rooms from all their contributing parts to avoid accumulated numerical drift. Keep the existing block deduplication and [compute kernel](../../packages/baked-gi/Runtime/Resources/BakedGi/BakedGiCompose.compute) as the reference. It already skips zero-weight pixel reads. A door can change its mask even if the corresponding light weight is zero.
+- [x] Skip mask tile scans when switch positions are unchanged after initial composition. Keep the existing block and weight paths.
 - [ ] **Verify.** Log parts visited, mask dispatches, probe rooms and dirty blocks for idle, sky-only, lamp-only and door-only frames. Compare the full atlas and probe values after a long sequence. Require zero tile visits as well as zero mask dispatches for sky-only updates after initialization. Test the first enable path from R1b.
   Mask scans and dispatches now happen only when a door moves (tested by tile visits). Rejected: layer and switch to part
   lists with per-room re-summing, as composing takes at most 0.11 ms median on Playground2 ([measured](../baked-gi/performance.md#2026-12-16--work-per-update)).
 
 ### R4b Address recurring CPU spikes
 
-- [x] Every 30 updates `FindReaders` searches mesh renderers, rooms and bounce lights, reads material arrays, rebuilds collections and clears user values. With moving shadow layers active, `SortShadowCasters` periodically scans all renderers too. Plot markers by frame modulo 30. Reuse collections and material lists, update only changed user values, and track room and light membership via enable/disable. For ordinary renderers retain reconciliation for additive loads, spawned objects, material swaps and pooled objects. Preserve the last known room near walls. Avoid rewriting unchanged lamp shadow settings every frame.
+- [x] Reuse material lists and reader collections. Recompute probe associations on movement, door changes or a staggered refresh. Preserve the previous room across searches.
+- [ ] **Release destroyed readers.** In [SearchReaders](../../packages/baked-gi/Runtime/BakedGiVolume.cs) a destroyed Unity object compares equal to null. The current guard skips both dictionary removals before rebuilding the reader list. Remove every departed key from _readerRooms and _readerPlaces. Guard only SetShaderUserValue on a live renderer. Extend ReadersAndMasksFollowWhatMovesBetweenSearches with repeated spawn, discovery, destruction and reconciliation. Both counts must return to baseline without unloading the volume.
 - [ ] **Verify.** Trace at least ten reconciliation cycles. Compare scan-frame p99 and allocations. Spawn, pool and move a renderer through a door, swap its material and unload an additive scene. Verify its room and layer after each change.
   Done for probe readers: recomputed on movement or in turn, searches reuse their collections ([measured](../baked-gi/performance.md#2026-12-16--work-per-update)).
   Membership stays by search, so spawned and pooled renderers need nothing. Open: a player trace with p99 and allocations,
