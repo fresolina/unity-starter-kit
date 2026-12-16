@@ -482,6 +482,15 @@ namespace Acurati.BakedGi {
             }
         }
 
+#if UNITY_EDITOR
+        // Shows a bake in place of the file's, as a loader of room chunks would (Docs/baked-gi/design.md, Room chunks), by
+        // making everything again. For measuring only: the next reload brings the file back.
+        internal void ShowInstead(BakedGiBake bake) {
+            Unload();
+            Show(bake);
+        }
+#endif
+
         // Makes what a bake needs on the GPU, composes it and gives it to the shaders.
         void Show(BakedGiBake bake) {
             if (bake.Layout != null && bake.SwitchNames.Length != _switches.Length) {

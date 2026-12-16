@@ -59,7 +59,10 @@ Check a box only when its tests pass. Mark rejected experiments with the evidenc
   now takes room boxes by position so that the light stays too. Hierarchy reorders repack the atlas, so block IDs change.
   Open for the next step: the index holds AO and UVs of all rooms, the exterior chunk is half of Playground2's bake, and
   no reader in the player loads chunks.
-- [ ] Load and evict adjacent chunks at a doorway. Compare draw calls, seam captures, peak bytes and transition stalls with full residency. Keep full residency if streaming introduces visible gaps.
+- [x] Load and evict adjacent chunks at a doorway. Compare draw calls, seam captures, peak bytes and transition stalls with full residency. Keep full residency if streaming introduces visible gaps.
+  Rejected: full residency stays ([measured](../baked-gi/performance.md#2026-12-16--room-chunk-residency-at-doorways)). Neighbour residency leaves
+  black rooms beyond doorways. Residency by what the openings let the camera see was not tried; it would need the atlases split
+  too before it saved much on the GPU.
 
 ### 8. Memory
 

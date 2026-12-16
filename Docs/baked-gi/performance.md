@@ -1033,3 +1033,29 @@ build, not authored. Sizes are of the data; nothing loads it yet, so no frame, m
 The third row includes the exterior chunk. The last but one row's low end for Playground2 is a room with almost no
 chunk of its own. One shared chunk for all mixed blocks, instead of one per set of rooms, held 56 % of a three-room test
 scene's chunk bytes.
+
+## 2026-12-16 — Room chunk residency at doorways
+
+`scripts/RoomStreamingShots.cs`, Rooms sample (7 rooms and the exterior; 2 doors and 6 permanent openings), one session,
+in the Editor. 42 views at 960 x 540: both sides of every opening and four directions from each room's middle. Resident:
+the camera's room, the rooms up to n openings away, and the exterior. A pixel differs when off the full bake's by more
+than 2 % + 0.002; two captures of the full bake differ in none.
+
+| Openings away | Rooms resident, mean | Views differing, doors open / shut | Over 1 % of the image | Worst view |
+|---|---:|---:|---:|---:|
+| 1 | 3.7 of 8 | 12 / 10 | 10 / 8 | 1.9 % |
+| 2 | 5.2 of 8 | 5 / 4 | 0 / 0 | 0.6 % |
+| 3 | 6.3 of 8 | 0 / 0 | 0 / 0 | 0.0 % |
+| all | 8 | reference | | |
+
+A room that is not resident renders black through the doorways.
+
+| Openings away | Index and chunks | GPU buffers, largest room | GPU textures, largest room | Loaded at a crossing, most | Held while crossing, most |
+|---|---:|---:|---:|---:|---:|
+| 1 | 1.58–2.45 MB | 2.11 MB | 5.53 MB | 0.64 MB | 2.91 MB |
+| 2 | 1.98–3.25 MB | 2.91 MB | 5.66 MB | 0.61 MB | 3.42 MB |
+| all | 3.73 MB | 3.39 MB | 5.66 MB | 0 | 3.73 MB |
+
+Changing what is resident made everything on the GPU again: median 13–14 ms (max 27), against 14 ms for the full bake;
+joining the chunks, 1 ms (max 39), with no file read. Draw calls were not measured: the renderers are the same. No player,
+Quest or web build was measured.

@@ -191,6 +191,11 @@ listing the rooms in another order leaves the atlas, the rays and every ID as th
 rounding. Reordering objects in the hierarchy still changes the order of the charts: chart IDs hold, but the atlas is
 packed anew and with it the block IDs and the rays' noise.
 
+**The volume keeps everything resident.** Loading only the rooms near the camera was tried on the Rooms sample
+([measured](performance.md#2026-12-16--room-chunk-residency-at-doorways)): with the neighbours alone, rooms seen through
+two doorways render black, and nothing differs only once almost every room is resident, while the light, contact
+occlusion and mask textures hardly shrink.
+
 ## Runtime
 
 The blocks are one GPU buffer, and each block of the light texture lists its terms: a stored block and a weight. When a
