@@ -5,7 +5,7 @@ namespace Acurati.DynamicTextures {
     /// <summary>
     /// Rough stonework blackened by smoke, as round a fireplace and up a chimney: soot in velvet layers and in trails that
     /// run up the wall, stone showing through where it was rubbed, and glossy creosote glaze. Smoke runs up, so a wall is
-    /// laid level. It has no joints to match, so it starts anywhere, and is only baked into textures.
+    /// laid level. It has no joints to match, so it starts anywhere. Per pixel or baked into textures.
     /// </summary>
     [Serializable]
     public class SootGenerator : SurfaceGenerator {
@@ -30,6 +30,10 @@ namespace Acurati.DynamicTextures {
         public override int Version => 1;
 
         public override string ShaderResource => "DynamicTextures/Soot";
+
+        public override string PixelShaderResource => "DynamicTextures/Soot Lit";
+
+        public override bool PixelShaderReadsDetail => false;
 
         public override Color MeanColour => Color.Lerp(Stone, Soot, 0.4f + 0.55f * Coverage);
 

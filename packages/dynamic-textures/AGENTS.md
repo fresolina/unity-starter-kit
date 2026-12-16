@@ -30,8 +30,8 @@ What a per pixel shader is made of, in the shape of Hearth Ash's (read it first:
 - The same look as the baked texture in kind, not in every pixel: the pieces, edges and colours the surface is known for, sharp
   at any distance. The Gallery's **Cache textures** checkbox shows the same wall baked: look at both.
 
-The types of the library that predate this rule are baked only: all but bricks, wood, tiles, rubble stone, hearth ash and charred
-logs. Give one a per pixel shader whenever you change it, and switch **Per Pixel** on on its ready types in `Runtime/Types`
+The types of the library that predate this rule are baked only: all but bricks, wood, tiles, rubble stone, hearth ash, charred
+logs and sooty stone. Give one a per pixel shader whenever you change it, and switch **Per Pixel** on on its ready types in `Runtime/Types`
 (a baked only type has it off, so the new shader would not be seen).
 
 ## A per pixel shader reads no texture
