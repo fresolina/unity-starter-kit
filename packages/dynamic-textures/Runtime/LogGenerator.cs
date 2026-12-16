@@ -34,6 +34,10 @@ namespace Acurati.DynamicTextures {
 
         public override string ShaderResource => "DynamicTextures/Log";
 
+        public override string PixelShaderResource => "DynamicTextures/Log Lit";
+
+        public override bool PixelShaderReadsDetail => false;
+
         public override Color MeanColour => CutEnd ? Wood * 0.9f : Color.Lerp(Color.Lerp(Wood, Silver, 0.3f), Bark, BarkAmount);
 
         public override SurfacePattern Pattern => new SurfacePattern {
