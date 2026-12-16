@@ -288,3 +288,46 @@ Generating, ms (best / median):
 Drift in this session, from URP Lit, which the package does not touch: +1 %. Verdict: Sooty Stone, Flagstones, Granite and Cave Rock gained per pixel shaders, at 3.11 and 3.00, 2.93 and 2.88, 2.82 and 2.70, and 3.04 and 2.96 ms a screen: 1.7 to 2.0 times the per pixel plank floor (Oak Floor), and about the same from 2 m; `8b5834c` had none, so its rows of these four are baked textures. Rock first cost 3.4 (Granite) and 3.9 ms (Cave Rock): a second layer of tilted planes was 0.6 ms a screen, and its cracks now open along the edges of the first. Nothing else moved: Charred Logs 3.02 and 2.90 against 2.92, Hearth Ash 2.92 and 2.79 against 2.86.
 
 Not measured: Quest, the web.
+
+## 2026-12-16 04:35: per pixel plaster, leather, pottery, iron and paper
+
+AMD Radeon(TM) Graphics, Direct3D12, build target StandaloneWindows64, quality level Desktop, Quality 0, 2026-12-16, with `scripts/compare-cost.sh` (`scripts/TextureCost.cs`). Commits: after `3d518a4`, before `4aa4468`,
+run in the order after, before, after again.
+
+Method: *frame* is 4 and 24 wall-filling layers of the material, drawn back to front into 1920 x 1080: the time of
+`Camera.Render` and a one pixel readback, the difference divided by 20, median of 15 rounds, cases in random order.
+*Generating* is a type's baked textures all at once to a one pixel readback, best / median of 9 rounds.
+
+Frame, ms a screen:
+
+| case | 3d518a4 | 4aa4468 | 3d518a4 again |
+| --- | --- | --- | --- |
+| URP Lit | 0.35 | 0.36 | 0.34 |
+| Red Brick | 0.99 | 0.97 | 0.94 |
+| Red Brick baked | 0.66 | 0.64 | 0.65 |
+| Cellar Stone | 1.18 | 1.17 | 1.14 |
+| Moss | 0.55 | 0.55 | 0.52 |
+| Clay Chinking | 2.00 | 0.53 | 1.94 |
+| Worn Leather | 2.53 | 0.53 | 2.47 |
+| Glazed Pottery | 2.54 | 0.51 | 2.49 |
+| Terracotta | 2.19 | 0.50 | 2.10 |
+| Wrought Iron | 2.60 | 0.60 | 2.49 |
+| Rusty Iron | 2.77 | 0.62 | 2.65 |
+| Aged Paper | 1.95 | 0.53 | 1.90 |
+| Oak Floor | 1.57 | 1.57 | 1.52 |
+| Clay Chinking@2 | 1.89 | 0.60 | 1.85 |
+| Rusty Iron@2 | 2.64 | 0.59 | 2.64 |
+
+Generating, ms (best / median):
+
+| type | 3d518a4 | 4aa4468 | 3d518a4 again |
+| --- | --- | --- | --- |
+| Red Brick | 69 / 72 | 67 / 73 | 65 / 71 |
+| Moss | 31 / 35 | 30 / 34 | 30 / 34 |
+| Cellar Stone | 89 / 100 | 91 / 96 | 93 / 96 |
+
+Drift in this session, from URP Lit, which the package does not touch: -1 %. Verdict: the plaster and prop types, now per pixel, cost 1.9 to 2.8 ms a screen where their baked textures cost 0.5 to 0.6: 1.2 to
+1.8 times the per pixel plank floor, within the budget of twice it. The types the change does not touch are unchanged within the
+spread of the rounds.
+
+Not measured: Quest, the web.
