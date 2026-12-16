@@ -101,11 +101,11 @@ Easy and valuable first; each phase teaches what the next one uses.
 - [x] **Burlap Sacking** (`WeaveGenerator`, 126). Threads over and under, open gaps, loose fibres. Threads are periodic: from
   two pixels a thread they must fade to the weave's mean, or the surface moires. Hairs are the scattered, oriented objects of
   P0.2. Own UVs. Size M.
-- [ ] **Logs** (`LogGenerator`, 184). Cut end with rings, side with grain, bark edge; two layouts
+- [x] **Logs** (`LogGenerator`, 184). Cut end with rings, side with grain, bark edge; two layouts
   (`CutEnd`). Rings are periodic in the distance from the centre: filter as the pottery's. Size L.
-- [ ] **Pine Bark, Spruce Bark** (`BarkGenerator`, 159, height ±1.5 cm). Plates parted by furrows, lichen: Voronoi cells
+- [x] **Pine Bark, Spruce Bark** (`BarkGenerator`, 159, height ±1.5 cm). Plates parted by furrows, lichen: Voronoi cells
   stretched along the grain, furrows as borders, lichen as filtered dots. Size M.
-- [ ] **Birch Bark** (`BirchBarkGenerator`, 153). White paper with lenticels (short dark dashes: scattered oriented objects) and
+- [x] **Birch Bark** (`BirchBarkGenerator`, 153). White paper with lenticels (short dark dashes: scattered oriented objects) and
   peeling strips. Size M.
 
 ### P4 Ground: many small objects, the dearest
