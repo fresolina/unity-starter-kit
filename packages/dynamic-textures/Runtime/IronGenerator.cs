@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Acurati.DynamicTextures {
     /// <summary>
     /// Iron, from black forged iron with hammer marks to iron that rust has all but taken: hinges, stoves, tools and old
-    /// drums. It has a metal map, rust being no metal, and starts anywhere, and is only baked into textures. A curved mesh
+    /// drums. It has a metal map, rust being no metal, and starts anywhere, and is drawn per pixel or baked into textures. A curved mesh
     /// needs UVs in metres and <see cref="OwnUvs"/>.
     /// </summary>
     [Serializable]
@@ -32,6 +32,10 @@ namespace Acurati.DynamicTextures {
         public override int Version => 1;
 
         public override string ShaderResource => "DynamicTextures/Iron";
+
+        public override string PixelShaderResource => "DynamicTextures/Iron Lit";
+
+        public override bool PixelShaderReadsDetail => false;
 
         public override ExtraMap ExtraMap => ExtraMap.Metallic;
 
