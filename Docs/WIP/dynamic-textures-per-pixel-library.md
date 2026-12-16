@@ -98,7 +98,7 @@ Easy and valuable first; each phase teaches what the next one uses.
 
 ### P3 Periodic and stretched structure (moire and shimmer are the risk)
 
-- [ ] **Burlap Sacking** (`WeaveGenerator`, 126). Threads over and under, open gaps, loose fibres. Threads are periodic: from
+- [x] **Burlap Sacking** (`WeaveGenerator`, 126). Threads over and under, open gaps, loose fibres. Threads are periodic: from
   two pixels a thread they must fade to the weave's mean, or the surface moires. Hairs are the scattered, oriented objects of
   P0.2. Own UVs. Size M.
 - [ ] **Logs** (`LogGenerator`, 184). Cut end with rings, side with grain, bark edge; two layouts
