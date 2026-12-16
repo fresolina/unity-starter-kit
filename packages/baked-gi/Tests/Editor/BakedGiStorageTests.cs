@@ -1,9 +1,47 @@
 using System;
 using System.IO;
 using NUnit.Framework;
+using Acurati.BakedGi.Editor;
 
 namespace Acurati.BakedGi.Tests.Editor {
     public class BakedGiStorageTests {
+        [Test]
+        public void SolverFingerprintTracksSourcesAcrossPackageLayouts() {
+            byte[] data = { 1, 2 };
+            Assert.IsNotNull(BakedGiBakeCache.GlobalKey(data, 32));
+            string temp = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(temp);
+            try {
+                ulong? previous = null;
+                foreach (string layout in new[] { "packages/baked-gi", "Packages/com.acurati.baked-gi" }) {
+                    string root = Path.Combine(temp, layout);
+                    ulong? Key() => BakedGiBakeCache.GlobalKey(data, 32, root);
+                    Assert.IsNull(Key());
+                    foreach (string file in new[] { "Editor/Solve.compute", "Runtime/Packing.cs", "ShaderLibrary/Trace.hlsl" }) {
+                        Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(root, file)));
+                        File.WriteAllText(Path.Combine(root, file), "a");
+                    }
+                    ulong key = Key().Value;
+                    if (previous.HasValue) Assert.AreEqual(previous.Value, key);
+                    previous = key;
+                    var warm = new BakedGiBakeCache(key) { Engine = new BakedGiBakeCache.Setup {
+                        Ao = Array.Empty<byte>(), RoomByCell = Array.Empty<int>(), PixelRooms = Array.Empty<int>(),
+                    }}.ToBytes();
+                    Assert.NotNull(BakedGiBakeCache.FromBytes(warm, Key().Value).Engine);
+                    Assert.AreNotEqual(key, BakedGiBakeCache.GlobalKey(data, 64, root));
+                    foreach (string file in Directory.GetFiles(root, "*", SearchOption.AllDirectories)) {
+                        File.WriteAllText(file, "b");
+                        Assert.Null(BakedGiBakeCache.FromBytes(warm, Key().Value).Engine);
+                        File.WriteAllText(file, "a");
+                    }
+                    File.Delete(Path.Combine(root, "ShaderLibrary/Trace.hlsl"));
+                    Assert.IsNull(Key());
+                }
+            } finally {
+                Directory.Delete(temp, true);
+            }
+        }
+
         // A real bake of the Rooms sample as written before the container, or whatever it holds now.
         static byte[] Sample() {
             byte[] file = File.ReadAllBytes(Path.GetFullPath(

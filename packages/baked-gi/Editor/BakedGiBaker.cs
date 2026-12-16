@@ -217,14 +217,14 @@ namespace Acurati.BakedGi.Editor {
                 throw new InvalidOperationException($"{volume.name} is not built: build it before baking.");
             }
             byte[] built = volume.BuiltData.bytes;
-            ulong global = BakedGiBakeCache.GlobalKey(built, volume.BakeRaysPerTexel);
+            ulong? global = BakedGiBakeCache.GlobalKey(built, volume.BakeRaysPerTexel);
             // Reading what was kept takes seconds: the job does it on another thread before it plans.
             Func<BakedGiBakeCache> load = null;
-            if (reuse) {
+            if (reuse && global.HasValue) {
                 string path = BakedGiBakeCache.PathOf(volume.BuiltData);
-                load = () => Kept(path, global);
+                load = () => Kept(path, global.Value);
             }
-            Begin(volume, BakedGiData.FromBytes(built), reuse ? null : new BakedGiBakeCache(global), load);
+            Begin(volume, BakedGiData.FromBytes(built), reuse || !global.HasValue ? null : new BakedGiBakeCache(global.Value), load);
             AssemblyReloadEvents.beforeAssemblyReload += Cancel;
             EditorApplication.update += Tick;
         }
@@ -232,11 +232,12 @@ namespace Acurati.BakedGi.Editor {
         /// <summary>What <see cref="StartChanges"/> would trace, without tracing anything.</summary>
         public static Task<Func<string>> PreviewChanges(BakedGiVolume volume) {
             byte[] built = volume.BuiltData.bytes;
-            ulong global = BakedGiBakeCache.GlobalKey(built, volume.BakeRaysPerTexel);
+            ulong? global = BakedGiBakeCache.GlobalKey(built, volume.BakeRaysPerTexel);
+            if (!global.HasValue) return Task.FromResult<Func<string>>(() => "Everything: solver sources unavailable.");
             string path = BakedGiBakeCache.PathOf(volume.BuiltData);
             // Read on another thread; the planning reads the scene, so the caller runs it.
             return Task.Run(() => {
-                BakedGiBakeCache cache = Kept(path, global);
+                BakedGiBakeCache cache = Kept(path, global.Value);
                 BakedGiData data = BakedGiData.FromBytes(built);
                 return (Func<string>)(() => Preview(volume, data, cache));
             });

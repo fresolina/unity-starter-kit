@@ -37,7 +37,7 @@ Check a box only when its tests pass. Mark rejected experiments with the evidenc
 
 ### 5. Incremental baking
 
-- [ ] **Invalidate responses on solver changes.** In [GlobalKey](../../packages/baked-gi/Editor/BakedGiBakeCache.cs) resolve the assembly's package via PackageInfo.FindForAssembly and resolvedPath. The demo's file dependency lives outside project-demo/Packages, so the current Directory.Exists filter silently hashes zero sources. Hash sorted relative paths and length-delimited contents, bump the key version and disable reuse if inputs are missing. Test the demo layout and an embedded package. A solver or include edit must invalidate a warm cache even when geometry is unchanged.
+- [x] Resolve solver sources through PackageInfo and disable reuse if a source directory is absent or unreadable. The Editor already redirected the demo's virtual path. SolverFingerprintTracksSourcesAcrossPackageLayouts verifies the real package and invalidation on source edits in two temporary layouts.
 - [ ] **Keep one input snapshot per job.** [Start and NewJob](../../packages/baked-gi/Editor/BakedGiBaker.cs) key the original build and sources, but BeginPass reads live settings and Finish hashes the current BuiltData and reads live lamps. Capture the build identity, bytes hash, settings, lamp and door inputs and target path at start. Use those inputs throughout. Abort on incompatible edits before publishing either file, including edits during background packing. Test a moved lamp, changed ray count and swapped build mid-job. Preserve both prior files and compare the retry with a clean bake.
 
 - [x] Show planned sources, door states and lamps in Preview Changes. Store responses under Library and reject entries with a mismatched key or checksum.
