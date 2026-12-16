@@ -708,6 +708,244 @@ namespace Acurati.BakedGi.Tests.Editor {
             }
         }
 
+        // Two copies of the same pair of rooms, a door and a lamp, the second turned a quarter turn, with the same room
+        // names and switches of their own. A switch changes nothing in the other copy: not who owns its surfaces, not
+        // its light and not its shadow masks.
+        [Test]
+        public void ARotatedCopyKeepsItsRoomsLightAndMasksWhenTheOtherCopysDoorMoves() {
+            const float away = 10f;
+            var rooms = new List<BakedGiRoom>();
+            var portals = new List<BakedGiVolume.Portal>();
+            var doors = new List<BakedGiSwitch>();
+            for (int copy = 0; copy < 2; copy++) {
+                int first = _created.Count;
+                BakedGiSwitch door = Corridor(2, 1)[0];
+                Lamp(0).name = $"Copy {copy} lamp";
+                BakedGiRoom left = ExplicitRoom(0), right = ExplicitRoom(Pitch);
+                if (copy == 1) {
+                    var root = new GameObject("Turned copy");
+                    foreach (GameObject part in _created.Skip(first).OfType<GameObject>()) {
+                        part.transform.SetParent(root.transform, true);
+                    }
+                    root.transform.SetPositionAndRotation(new Vector3(away, 0f, 0f), Quaternion.Euler(0f, 90f, 0f));
+                    _created.Add(root);
+                }
+                rooms.Add(left);
+                rooms.Add(right);
+                doors.Add(door);
+                portals.Add(new BakedGiVolume.Portal { From = left, To = right, Door = door });
+            }
+            BakedGiVolume volume = Volume(2, new BakedGiSwitch[0]);
+            var serialized = new SerializedObject(volume);
+            serialized.FindProperty("_size").vector3Value = new Vector3(2f * away + 8f, 5f, 2f * away);
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            SetLayout(volume, rooms.ToArray(), portals.ToArray());
+
+            BakedGiBuilder.Result built = BakedGiBuilder.Compute(volume);
+            BakedGiData data = built.Data;
+            Assert.That(new BakedGiInspection(data).MixedPixels, Is.Zero);
+            CheckChartPadding(data);
+            // A surface's copy, by where it stands.
+            int CopyOf(Vector3 p) => p.x > away / 2f ? 1 : 0;
+            int texels = 0;
+            for (int t = 0; t < data.TexelCount; t++) {
+                int room = data.RoomSurfaceIds[t] - 1;
+                if (data.TexelSampleCount[t] == 0 || room < 0 || room >= rooms.Count) {
+                    continue;
+                }
+                Assert.That(room / 2, Is.EqualTo(CopyOf(data.SamplePositions[t * BakedGiData.MaxSamplePoints])),
+                    "a surface follows a room of its own copy");
+                texels++;
+            }
+            Assert.That(texels, Is.GreaterThan(0));
+
+            BakedGiBake bake = BakedGiBake.FromBytes(BakedGiBaker.BakeNow(volume, data).ToBytes());
+            Assert.That(bake.SwitchNames, Has.Length.EqualTo(2));
+            foreach (BakedGiBake.Part part in bake.Parts.Where(p => p.Room < rooms.Count)) {
+                Assert.That(part.Switches, Is.All.EqualTo(part.Room / 2), $"light of room {part.Room} follows its own door only");
+            }
+            Assert.That(bake.Parts.Any(p => p.Switches.Length > 0 && p.Room / 2 == 0), "light follows the first door");
+            Assert.That(bake.Parts.Any(p => p.Switches.Length > 0 && p.Room / 2 == 1), "light follows the second door");
+
+            // A block of the light texture may hold pixels of both copies, so masks are compared pixel by pixel: the texels
+            // of a pixel in one copy are the same whichever way the other copy's door stands.
+            var followed = new HashSet<int>();
+            foreach (BakedGiBake.MaskBlock mask in bake.MaskBlocks) {
+                for (int k = 0; k < mask.Switches.Length; k++) {
+                    int owner = mask.Switches[k];
+                    for (int pixel = 0; pixel < BakedGiBake.BlockPixels; pixel++) {
+                        int entry = bake.BlockRooms[mask.Block];
+                        int room = entry >= 0 ? entry : bake.MixedRooms[(-1 - entry) * BakedGiBake.BlockPixels + pixel];
+                        if (room < rooms.Count && Enumerable.Range(0, mask.Tiles.Length)
+                                .Any(v => !SameTexels(mask.Tiles[v], mask.Tiles[v ^ (1 << k)], pixel))) {
+                            Assert.That(owner, Is.EqualTo(room / 2), $"mask of a surface in room {room} follows its own door only");
+                            followed.Add(owner);
+                        }
+                    }
+                }
+            }
+            Assert.That(followed, Is.EquivalentTo(new[] { 0, 1 }), "a mask follows each door");
+            static bool SameTexels(byte[] first, byte[] second, int pixel) {
+                const int scale = BakedGiBake.MaskScale, side = BakedGiBake.MaskTileSide, channels = BakedGiBake.MaskChannels;
+                // A tile has one texel around the block's own.
+                int x0 = 1 + pixel % BakedGiBake.BlockSide * scale, y0 = 1 + pixel / BakedGiBake.BlockSide * scale;
+                for (int y = y0; y < y0 + scale; y++) {
+                    for (int i = (y * side + x0) * channels; i < (y * side + x0 + scale) * channels; i++) {
+                        if (first[i] != second[i]) {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }
+            foreach (BakedGiBake.MaskRoom mask in bake.MaskRooms.Where(m => m.Room < rooms.Count)) {
+                Assert.That(mask.Switches, Is.All.EqualTo(mask.Room / 2), $"mask of room {mask.Room}'s objects");
+            }
+
+            // And the composed light: the first door shut changes the first copy and leaves the second as it was.
+            ShowWithSceneMeshes(volume, bake, built, BakedGiBaker.StaticLights());
+            var pixels = new List<int>[] { new List<int>(), new List<int>() };
+            for (int i = 0; i < bake.Width * bake.Height; i++) {
+                int x = i % bake.Width, y = i / bake.Width;
+                int block = y / BakedGiBake.BlockSide * bake.BlocksWide + x / BakedGiBake.BlockSide;
+                int entry = bake.BlockRooms[block];
+                int room = entry >= 0 ? entry : bake.MixedRooms[(-1 - entry) * BakedGiBake.BlockPixels
+                    + y % BakedGiBake.BlockSide * BakedGiBake.BlockSide + x % BakedGiBake.BlockSide];
+                if (room < rooms.Count) {
+                    pixels[room / 2].Add(i);
+                }
+            }
+            Color[] Composed(float first) {
+                doors[0].Open = first;
+                doors[1].Open = 1f;
+                volume.Compose();
+                return Read(volume.LightTexture);
+            }
+            Color[] open = Composed(1f), shut = Composed(0f);
+            Assert.That(pixels[0].Any(i => open[i] != shut[i]), "the first copy's light follows its door");
+            Assert.That(pixels[1].Count(i => open[i] != shut[i]), Is.Zero, "the second copy's light stays");
+        }
+
+        // A door with a handle, hinged 10 cm from a thin wall with a third room beyond it, which the handle reaches into
+        // as the door swings. Through the swing, both ways, both sides of the door and of the handle read only the two
+        // rooms the doorway joins.
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ASwingingDoorsAttachmentsNeverReadTheRoomBeyondAThinWall(bool explicitLayout) {
+            const float height = 2.4f, thin = 0.1f;
+            // Rooms A (west) and B (east) with a doorway at x = 0 from z = 0.1 to 0.9, and C north of a thin wall at z = 1.
+            Box("Floor", new Vector3(0f, -0.1f, 1f), new Vector3(4.4f, 0.2f, 4.4f));
+            Box("Ceiling", new Vector3(0f, height + 0.1f, 1f), new Vector3(4.4f, 0.2f, 4.4f));
+            Box("West", new Vector3(-2.1f, height / 2f, 1f), new Vector3(0.2f, height, 4.4f));
+            Box("East", new Vector3(2.1f, height / 2f, 1f), new Vector3(0.2f, height, 4.4f));
+            Box("South", new Vector3(0f, height / 2f, -1.1f), new Vector3(4f, height, 0.2f));
+            Box("North", new Vector3(0f, height / 2f, 3.1f), new Vector3(4f, height, 0.2f));
+            Box("Thin wall", new Vector3(0f, height / 2f, 1f + thin / 2f), new Vector3(4f, height, thin));
+            Box("Jamb south", new Vector3(0f, height / 2f, -0.45f), new Vector3(thin, height, 1.1f));
+            Box("Jamb north", new Vector3(0f, height / 2f, 0.95f), new Vector3(thin, height, 0.1f));
+            Box("Lintel", new Vector3(0f, (2f + height) / 2f, 0.5f), new Vector3(thin, height - 2f, 0.8f));
+
+            var switchObject = new GameObject("Swing test door");
+            _created.Add(switchObject);
+            switchObject.transform.position = new Vector3(0f, 0f, 0.5f);
+            var door = switchObject.AddComponent<BakedGiSwitch>();
+            var serialized = new SerializedObject(door);
+            serialized.FindProperty("_outward").vector3Value = Vector3.right;
+            serialized.FindProperty("_inside").vector3Value = new Vector3(-1f, 1f, 0f);
+            serialized.FindProperty("_size").vector2Value = new Vector2(0.8f, 2f);
+            serialized.FindProperty("_thickness").floatValue = thin;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            // The hinge on the north jamb, the panel south of it, and a handle out of both its faces near the far edge.
+            var hinge = new GameObject("Hinge");
+            _created.Add(hinge);
+            hinge.transform.position = new Vector3(0f, 0f, 0.9f);
+            var material = new Material(Shader.Find("Baked GI/Lit"));
+            _created.Add(material);
+            MeshRenderer Part(string name, Transform parent, Vector3 position, Vector3 size) {
+                GameObject part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                _created.Add(part);
+                part.name = name;
+                Object.DestroyImmediate(part.GetComponent<Collider>());
+                part.transform.position = position;
+                part.transform.localScale = size;
+                part.transform.SetParent(parent, true);
+                var renderer = part.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = material;
+                return renderer;
+            }
+            MeshRenderer panel = Part("Panel", hinge.transform, new Vector3(0f, 1f, 0.5f), new Vector3(0.04f, 2f, 0.8f));
+            MeshRenderer handle = Part("Handle", panel.transform, new Vector3(0f, 1f, 0.2f), new Vector3(0.3f, 0.04f, 0.12f));
+
+            BakedGiVolume volume = Volume(1, new[] { door });
+            var settings = new SerializedObject(volume);
+            settings.FindProperty("_size").vector3Value = new Vector3(6f, 4f, 6f);
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            volume.transform.position = new Vector3(0f, height / 2f, 1f);
+            var rooms = new List<BakedGiRoom>();
+            foreach ((string name, Vector3 centre, Vector3 size) in new[] {
+                         ("A", new Vector3(-1.025f, 0f, -0.0f), new Vector3(1.95f, height, 2f)),
+                         ("B", new Vector3(1.025f, 0f, -0.0f), new Vector3(1.95f, height, 2f)),
+                         ("C", new Vector3(0f, 0f, 2.05f), new Vector3(4f, height, 1.9f)) }) {
+                var go = new GameObject($"Swing room {name}");
+                _created.Add(go);
+                go.transform.position = centre;
+                var room = go.AddComponent<BakedGiRoom>();
+                room.SetBox(Vector3.up * (height * 0.5f), size);
+                rooms.Add(room);
+            }
+            if (explicitLayout) {
+                SetLayout(volume, rooms.ToArray(), new BakedGiVolume.Portal { From = rooms[0], To = rooms[1], Door = door });
+            }
+
+            BakedGiBuilder.Result built = BakedGiBuilder.Compute(volume);
+            BakedGiBake bake = BakedGiBake.FromBytes(BakedGiBaker.BakeNow(volume, built.Data).ToBytes());
+            ShowWithSceneMeshes(volume, bake, built, new Light[0]);
+            int a = bake.RoomAt(new Vector3(-1f, 1f, 0f)), b = bake.RoomAt(new Vector3(1f, 1f, 0f));
+            int c = bake.RoomAt(new Vector3(0f, 1f, 2f));
+            Assert.That(new[] { a, b, c }, Is.Unique, "three rooms");
+            var update = typeof(BakedGiVolume).GetMethod("Update",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+            bool reached = false;
+            foreach (float way in new[] { -1f, 1f }) {
+                for (int degrees = 0; degrees <= 100; degrees += 5) {
+                    hinge.transform.rotation = Quaternion.Euler(0f, way * degrees, 0f);
+                    door.Open = degrees / 100f;
+                    update.Invoke(volume, null);
+                    reached |= handle.bounds.max.z > 1f + thin / 2f;
+                    foreach (MeshRenderer reader in new[] { panel, handle }) {
+                        uint value = reader.GetShaderUserValue();
+                        Assert.That(value, Is.GreaterThan(1u), $"{reader.name} reads a room");
+                        int front = (int)(value & 0xFFu) - 2, back = (int)((value >> 8) & 0xFFu) - 1;
+                        string at = $"{reader.name} at {way * degrees} degrees";
+                        Assert.That(front, Is.EqualTo(a).Or.EqualTo(b), $"{at}: front");
+                        if (back >= 0) {
+                            Assert.That(back, Is.EqualTo(a).Or.EqualTo(b), $"{at}: back");
+                        }
+                    }
+                }
+            }
+            Assert.That(reached, "the handle reaches past the thin wall");
+        }
+
+        // Shows a bake that is not saved, whose cut receivers need their meshes from the player build's step: a preview
+        // makes them only from a built data asset.
+        void ShowWithSceneMeshes(BakedGiVolume volume, BakedGiBake bake, BakedGiBuilder.Result built, Light[] lights) {
+            volume.SetSwitches(BakedGiBaker.SwitchesOf(volume));
+            volume.SetBuilt(null, built.Receivers, built.OccluderRenderers);
+            if (bake.HasSceneMeshes) {
+                BakedGiSceneMeshes.Install(volume, bake, built.Data);
+                foreach (BakedGiRenderMesh cut in built.Data.RenderMeshes) {
+                    _created.Add(built.Receivers[cut.Receiver].GetComponent<MeshFilter>().sharedMesh);
+                    bake.ReceiverUv[cut.Receiver] = built.Data.ReceiverUv[cut.Receiver];
+                }
+            }
+            volume.gameObject.SetActive(true);
+            volume.ShowUnsaved(bake, built.Receivers, lights);
+            Assert.That(volume.LightTexture, Is.Not.Null, "the bake is shown");
+        }
+
         // Lamps are named so that their order by name is the rooms'.
         Light Lamp(int room) {
             var go = new GameObject($"Storage test lamp {room:D2}");
