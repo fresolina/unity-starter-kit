@@ -79,7 +79,7 @@ Easy and valuable first; each phase teaches what the next one uses.
   must not sparkle (T3). Size S.
 - [x] **Flagstones** (`FlagstoneGenerator`, 140). Split slabs worn flat, grit in the joints, damp and moss. A Voronoi layout
   with joints; moss as filtered noise. Size M.
-- [ ] **Granite, Cave Rock** (`RockGenerator`, 164, height range of 10 cm). Rock broken along planes: boulders, outcrops. Planes
+- [x] **Granite, Cave Rock** (`RockGenerator`, 164, height range of 10 cm). Rock broken along planes: boulders, outcrops. Planes
   as cell borders with ridged noise; the relief is large, so the slope from `ddx` carries it, and the far fade must keep
   the silhouette of the planes. Takes **Own UVs**. Size M.
 
