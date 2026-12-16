@@ -962,3 +962,17 @@ Committed bakes made before this still hold the stray light until baked again.
 A pass composed every source 24 times to finish the fades. Now only its first source does, and
 each later one is composed once. Bake files are byte for byte the same for Rooms and Playground2.
 Playground2 took 64.6 s before and 63.0 s after, single runs; readback wait 3.0 and 1.7 s.
+
+## 2026-12-16 — Splitting and door planning on all cores
+
+Splitting each composed image into rooms and judging which doors matter now use every core.
+Bake files are byte for byte the same for Rooms and Playground2. Playground2, single runs, one
+session, seconds:
+
+| Code | Total | Packing | Door planning |
+|---|---:|---:|---:|
+| before | 63.0 | 15.5 | 8.2 |
+| after | 52.8 | 12.5 | 1.0 |
+
+The largest CPU costs left on Playground2 are the image splitting (12.5 s) and setting up the
+shadow masks (mask plan, raster and prepare, about 7 s each), each of which blocks the Editor.

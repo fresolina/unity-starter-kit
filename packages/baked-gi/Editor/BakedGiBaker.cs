@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
@@ -408,27 +410,35 @@ namespace Acurati.BakedGi.Editor {
         static void PlanCombinations(Job job) {
             State open = job.States[""];
             var wanted = new Dictionary<State, SortedSet<int>>();
-            foreach (KeyValuePair<int, Dictionary<int, RoomLight>> source in open.Sources) {
-                foreach (KeyValuePair<int, RoomLight> room in source.Value) {
-                    var follows = new List<int>();
-                    for (int s = 0; s < job.Switches.Length; s++) {
-                        if (StateOf(job, new[] { s }).Sources.TryGetValue(source.Key, out Dictionary<int, RoomLight> shut)
-                            && Differs(room.Value.Pixels, shut[room.Key].Pixels, room.Value.SH, shut[room.Key].SH)) {
-                            follows.Add(s);
-                        }
+            // Comparing the light is the dear part: every source and room at once, each on its own.
+            var shutStates = Enumerable.Range(0, job.Switches.Length).Select(s => StateOf(job, new[] { s })).ToArray();
+            var pairs = open.Sources.SelectMany(source => source.Value.Select(room => (source: source.Key, room: room.Key, light: room.Value)))
+                .ToArray();
+            var followed = new List<int>[pairs.Length];
+            Parallel.For(0, pairs.Length, p => {
+                (int source, int room, RoomLight light) = pairs[p];
+                var follows = followed[p] = new List<int>();
+                for (int s = 0; s < shutStates.Length; s++) {
+                    if (shutStates[s].Sources.TryGetValue(source, out Dictionary<int, RoomLight> shut)
+                        && Differs(light.Pixels, shut[room].Pixels, light.SH, shut[room].SH)) {
+                        follows.Add(s);
                     }
-                    job.Follows[(source.Key, room.Key)] = follows;
-                    for (int v = 0; v < 1 << follows.Count; v++) {
-                        int[] closed = Closed(follows, v);
-                        if (closed.Length < 2) {
-                            continue;
-                        }
-                        State state = StateOf(job, closed);
-                        if (!wanted.TryGetValue(state, out SortedSet<int> sources)) {
-                            wanted[state] = sources = new SortedSet<int>();
-                        }
-                        sources.Add(source.Key);
+                }
+            });
+            for (int p = 0; p < pairs.Length; p++) {
+                (int source, int room, RoomLight _) = pairs[p];
+                List<int> follows = followed[p];
+                job.Follows[(source, room)] = follows;
+                for (int v = 0; v < 1 << follows.Count; v++) {
+                    int[] closed = Closed(follows, v);
+                    if (closed.Length < 2) {
+                        continue;
                     }
+                    State state = StateOf(job, closed);
+                    if (!wanted.TryGetValue(state, out SortedSet<int> sources)) {
+                        wanted[state] = sources = new SortedSet<int>();
+                    }
+                    sources.Add(source);
                 }
             }
             foreach (KeyValuePair<State, SortedSet<int>> state in wanted) {
@@ -542,9 +552,19 @@ namespace Acurati.BakedGi.Editor {
             Dictionary<int, RoomLight> openRooms = null;
             if (open) {
                 float peak = 0f;
-                foreach (uint word in image) {
-                    peak = Mathf.Max(peak, Brightest(word));
-                }
+                // On all cores, here and below: a bake keeps millions of pixels, and unpacks each to judge it. The largest
+                // of them and each room's are the same in any order.
+                object gate = new object();
+                Parallel.ForEach(Partitioner.Create(0, image.Length), () => 0f, (range, _, most) => {
+                    for (int i = range.Item1; i < range.Item2; i++) {
+                        most = Mathf.Max(most, Brightest(image[i]));
+                    }
+                    return most;
+                }, most => {
+                    lock (gate) {
+                        peak = Mathf.Max(peak, most);
+                    }
+                });
                 job.Peaks[source] = peak;
             } else if (!job.States[""].Sources.TryGetValue(source, out openRooms)) {
                 return;
@@ -553,9 +573,10 @@ namespace Acurati.BakedGi.Editor {
             var kept = new Dictionary<int, RoomLight>();
             int width = job.Data.AtlasWidth, side = BakedGiBake.BlockSide;
             int wide = (width + side - 1) / side;
-            for (int r = 0; r < job.Rooms.Length; r++) {
+            var found = new RoomLight[job.Rooms.Length];
+            Parallel.For(0, job.Rooms.Length, r => {
                 if (!open && !openRooms.ContainsKey(r)) {
-                    continue;
+                    return;
                 }
                 RoomBlocks room = job.Rooms[r];
                 var pixels = new uint[room.Blocks.Length * BakedGiBake.BlockPixels];
@@ -576,7 +597,12 @@ namespace Acurati.BakedGi.Editor {
                     brightest = Mathf.Max(brightest, Mathf.Abs(value.w));
                 }
                 if (!open || brightest > visible) {
-                    kept[r] = new RoomLight { Pixels = pixels, SH = sh };
+                    found[r] = new RoomLight { Pixels = pixels, SH = sh };
+                }
+            });
+            for (int r = 0; r < found.Length; r++) {
+                if (found[r] != null) {
+                    kept[r] = found[r];
                 }
             }
             job.Pass.State.Sources[source] = kept;
