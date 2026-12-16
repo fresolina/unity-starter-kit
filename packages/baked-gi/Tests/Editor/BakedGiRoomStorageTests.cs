@@ -200,6 +200,25 @@ namespace Acurati.BakedGi.Tests.Editor {
                     if (((data.Refined[i + 5] >> (8 * k)) & 255) != 0) Check(data.Refined[i], data.Refined[i + 1 + k]);
         }
 
+        // Clipping a shared floor there leaves sides with no area, which once stopped the build.
+        [Test]
+        public void ExplicitRoomsAreBuiltFarFromTheOrigin() {
+            var door = Corridor(2, 1)[0];
+            var volume = Volume(2, new BakedGiSwitch[0]);
+            var left = ExplicitRoom(0);
+            var right = ExplicitRoom(Pitch);
+            SetLayout(volume, new[] { left, right }, new BakedGiVolume.Portal { From = left, To = right, Door = door });
+            // Built at every step out, some 500 m apart. From about 6 km some of them used to fail.
+            for (int step = 0; step < 12; step++) {
+                foreach (var go in _created.OfType<GameObject>())
+                    if (go.transform.parent == null) go.transform.position += Vector3.right * 517.3f;
+                BakedGiBuilder.Compute(volume);
+            }
+            var data = BakedGiBuilder.Compute(volume).Data;
+            Assert.IsNotEmpty(data.RenderMeshes);
+            CheckChartPadding(data);
+        }
+
         [Test]
         public void ExplicitPassageIsBoundedAndAddsNoSwitch() {
             var volume = Volume(2, new BakedGiSwitch[0]);
