@@ -4,8 +4,8 @@ using UnityEngine;
 namespace Acurati.DynamicTextures {
     /// <summary>
     /// Natural rock, broken along planes: granite boulders and outcrops, or the walls of a cave or tunnel. It has no joints
-    /// or courses, so it starts anywhere, and is only baked into textures. A curved mesh needs UVs in metres and
-    /// <see cref="OwnUvs"/>.
+    /// or courses, so it starts anywhere, and it is drawn per pixel or baked into textures. A curved mesh needs UVs in
+    /// metres and <see cref="OwnUvs"/>.
     /// </summary>
     [Serializable]
     public class RockGenerator : SurfaceGenerator {
@@ -35,6 +35,10 @@ namespace Acurati.DynamicTextures {
         public override int Version => 1;
 
         public override string ShaderResource => "DynamicTextures/Rock";
+
+        public override string PixelShaderResource => "DynamicTextures/Rock Lit";
+
+        public override bool PixelShaderReadsDetail => false;
 
         public override Color MeanColour => Color.Lerp(Color.Lerp(Colour, Second, 0.35f), Lichen, 0.2f * Lichens)
             * (1f - 0.2f * Damp);

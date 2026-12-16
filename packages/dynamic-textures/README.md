@@ -15,7 +15,7 @@ Quest, and on the web (WebGPU, some frames after they first show); elsewhere the
    only; weathered logs and their sawn ends, for meshes unwrapped in metres, which **Log**'s generator describes; the *Gallery* scene of the sample shows a wall of many of them, per pixel, and baked with its **Cache textures** checkbox), or your own from **Create > Dynamic Textures >
    Surface Type**.
 
-   **For woods, cellars and cabins**, of which hearth ash, charred logs, sooty stone and flagstones can also be drawn per pixel and the rest are baked only: forest floor, grass, snow, dirt path, mud, gravel, rooted earth,
+   **For woods, cellars and cabins**, of which hearth ash, charred logs, sooty stone, flagstones, granite and cave rock can also be drawn per pixel and the rest are baked only: forest floor, grass, snow, dirt path, mud, gravel, rooted earth,
    granite and cave rock; pine, spruce and birch bark, for trunks unwrapped in metres; flagstones, rotten timber, burlap
    sacking, wrought and rusty iron, worn leather, charred logs and hearth ash (which glow), sooty stone, aged paper,
    glazed pottery and terracotta. A generator's own description says what it draws and which meshes need **Own UVs**.

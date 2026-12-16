@@ -24,7 +24,7 @@ namespace Acurati.DynamicTextures.Tests {
         static string[] LegacyBakedOnly => new[] {
             "BarkGenerator", "BirchBarkGenerator", "EarthGenerator", "ForestFloorGenerator",
             "GrassGenerator", "IronGenerator", "LeatherGenerator", "LogGenerator", "MossGenerator", "PaperGenerator",
-            "PlasterGenerator", "PotteryGenerator", "RockGenerator", "SnowGenerator", "WeaveGenerator",
+            "PlasterGenerator", "PotteryGenerator", "SnowGenerator", "WeaveGenerator",
         };
 
         SurfaceType _bricks, _wood;
