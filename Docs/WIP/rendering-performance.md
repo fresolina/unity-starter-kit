@@ -37,7 +37,8 @@ recovery of lost buffers on a real device.
 - [x] Initialize fixed tiles in the final atlas, keep GPU sources for varying tiles and defer mask resources until first enable.
 - [x] **Verify.** In BakedGiMasks compare each fixed and switched tile against the original atlas at 0, 0.5 and 1 openness. Toggle masks off at load and on mid-frame. Require lower GPU bytes with no stale tile or missing shadow.
   Done: tiles checked against the bake's own, worked out on the CPU ([measured](../baked-gi/performance.md#2026-12-16--upload-arrays-and-fixed-mask-tiles)).
-- [ ] **Measure disabled mask memory separately.** In player Load, ReleaseMaskUploads runs only with a live mask atlas. With masks off the decoded tiles stay until EnsureMasks runs. Compare off throughout, on at load and late enable. Record retained tile bytes and first-enable delay. If the retained cost matters, trial a separately decodable mask section and test device recreation without reloading all lighting.
+- [x] Compress just the mask tiles in players that start with masks disabled. Restore on first enable and release the payload. Verified identical raw and packed tiles and [measured CPU costs](../baked-gi/performance.md#2026-12-16-2352-stockholm--masks-disabled-at-load).
+- [ ] Profile cold first enable including GPU upload on target hardware. Investigate the 136 ms Editor outlier before assuming a fixed frame budget.
 
 ## R2 Contact occlusion
 

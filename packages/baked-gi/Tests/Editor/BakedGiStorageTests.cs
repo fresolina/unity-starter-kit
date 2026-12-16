@@ -42,6 +42,37 @@ namespace Acurati.BakedGi.Tests.Editor {
             }
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DeferredMaskTilesMatchEagerLoad(bool packed) {
+            byte[] data = Sample();
+            byte[] bytes = packed ? BakedGiBake.Pack(data) : data;
+            var expected = BakedGiBake.FromBytes(bytes);
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var bake = BakedGiBake.ReadForUpload(bytes, deferMaskTiles: true);
+            double load = timer.Elapsed.TotalMilliseconds;
+            int retained = bake.DeferredTileBytes;
+            Assert.Greater(retained, 0);
+            foreach (var mask in bake.MaskBlocks) {
+                foreach (var tile in mask.Tiles) Assert.IsNull(tile);
+            }
+            timer.Restart();
+            bake.RestoreMaskTiles();
+            double enable = timer.Elapsed.TotalMilliseconds;
+            Assert.Zero(bake.DeferredTileBytes);
+            long payload = 0;
+            for (int i = 0; i < bake.MaskBlocks.Length; i++) {
+                var mask = bake.MaskBlocks[i];
+                for (int v = 0; v < mask.Tiles.Length; v++) {
+                    payload += mask.Tiles[v].Length;
+                    Assert.IsTrue(mask.Tiles[v].AsSpan().SequenceEqual(expected.MaskBlocks[i].Tiles[v]));
+                }
+            }
+            Assert.Greater(payload, retained);
+            Assert.IsTrue(data.AsSpan().SequenceEqual(bake.ToBytes()));
+            UnityEngine.Debug.Log($"Deferred masks packed={packed}, {payload} tile bytes, {retained} compressed bytes, load {load:F2} ms, restore {enable:F2} ms");
+        }
+
         // A real bake of the Rooms sample as written before the container, or whatever it holds now.
         static byte[] Sample() {
             byte[] file = File.ReadAllBytes(Path.GetFullPath(

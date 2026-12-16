@@ -1208,3 +1208,20 @@ together. "Noise" is full tracing against itself with other rays.
 **Not adopted.** Down to 4 x 8 places and directions the error stays above what the exact variants give (none) and what
 single-door changes give (p99 about 1 %, above), at thousands of elements per doorway side. Not tried: a smoother basis
 than boxes of places and directions, thick walls, furniture (which makes a room's own visibility matter) and coloured light.
+
+## 2026-12-16 23:52 Stockholm — Masks disabled at load
+
+Unity Editor, CPU timings for the player reader. Playground2 used the committed packed file already in memory.
+Each group ran deferred, eager, eager, deferred. The eager path keeps decoded tiles as before. Another Unity process
+was building shaders, so the load numbers include contention. No GPU work changed or was timed here.
+
+| Scene | Decoded tile bytes | Retained compressed bytes | Restore CPU time |
+|---|---:|---:|---:|
+| Rooms, raw | 1,003,408 | 15,947 | 1.62 ms |
+| Rooms, packed | 1,003,408 | 15,947 | 1.44 ms |
+| Playground2, packed | 10,760,048 | 150,189 | 136.35, 13.53, 14.29, 14.65 ms |
+
+These are payload bytes. Both paths keep the block metadata and tile references. The deferred path discards compressed
+bytes after restoring the tiles. Playground2 load times in run order were 416, 476, 496, 529 ms and 449, 610, 585, 449 ms.
+An earlier prototype held 44,128 bytes of offsets but replayed the full stream at first enable (142–311 ms). Rejected.
+The Rooms tests compare every restored tile and the reserialized bake exactly. First-enable timings exclude GPU uploads.

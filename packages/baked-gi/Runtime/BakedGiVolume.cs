@@ -494,7 +494,7 @@ namespace Acurati.BakedGi {
                     return;
                 }
 #else
-                bake = BakedGiBake.FromBytes(_bake.bytes);
+                bake = BakedGiBake.ReadForUpload(_bake.bytes, deferMaskTiles: !_shadowMasks);
 #endif
             } catch (InvalidDataException e) {
                 _status = e.Message;
@@ -539,6 +539,9 @@ namespace Acurati.BakedGi {
         // The masks take their memory only once they are wanted.
         void EnsureMasks() {
             if (!_shadowMasks || _masks != null || _data == null) return;
+#if !UNITY_EDITOR
+            _data.RestoreMaskTiles();
+#endif
             _masks = new BakedGiMasks(_data, _bakedLights);
             _masks.Compose(_open);
 #if !UNITY_EDITOR
