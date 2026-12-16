@@ -1112,3 +1112,23 @@ runs do; single calls reached 2–15 ms in both, which garbage collection would 
 
 Reflections Follow Light, whole camera renders of one Playground2 view at 2560 x 1440, 10 rounds in turn: off 14.10 ms
 (13.24–15.20), on 14.72 ms (14.10–15.87). The ranges overlap; this is not a GPU time and no conclusion is drawn.
+
+## 2026-12-16 — Packed bakes
+
+The two committed player bakes, in one Editor session on the laptop. Every codec round-tripped exactly. Sizes in bytes;
+times are .NET decompression into one array, median of 5. Brotli is at .NET's two levels only.
+
+| | Rooms, 3,689,671 B | unpack | Playground2, 86,011,819 B | unpack |
+|---|---:|---:|---:|---:|
+| Deflate optimal | 514,774 | 7 ms | 8,497,885 | 141 ms |
+| Brotli fastest | 634,017 | 10 ms | 11,336,698 | 191 ms |
+| Brotli optimal | 380,321 | 9 ms | 5,508,368 | 161 ms |
+| Predictor, then Deflate | 385,324 | 6 ms + 8 ms | 7,077,894 | 116 ms + 473 ms |
+| Predictor, then Brotli optimal | 298,161 | 7 ms + 8 ms | 4,790,764 | 115 ms + 473 ms |
+
+Packing took 1.5 s with Deflate and 125 s with Brotli optimal for Playground2. Deflate is what ships.
+
+Reading the whole bake (`BakedGiBake.FromBytes`, median of 7, the two forms in turn): Rooms 1 ms unpacked, 8 ms packed;
+Playground2 212 ms unpacked, 404 ms packed. The time to read the file from storage is not in either figure. The array that
+holds the file while it is read shrinks from 86.0 to 8.5 MB. Not measured: Quest, WebGPU, a built player's size (which
+compresses its assets itself, so the saving there is smaller than on disk).

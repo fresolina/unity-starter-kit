@@ -1037,7 +1037,7 @@ namespace Acurati.BakedGi.Editor {
             byte[] keep = null;
             foreach (Task work in Aside(job, "assemble", () => {
                 Fill(job, bake);
-                bytes = bake.ToBytes();
+                bytes = BakedGiBake.Pack(bake.ToBytes());
                 BakedGiBake.FromBytes(bytes); // never put a bake that does not read in the place of one that does
                 // Nothing traced: what is kept holds it all already.
                 keep = job.Traced > 0 || job.Masks.Traced > 0 ? job.Cache?.ToBytes() : null;

@@ -81,7 +81,11 @@ which need GPU timing on Quest, and a player trace.
 ### 10. Bake storage
 
 - [ ] Reproduce the [storage experiments](../baked-gi/performance.md#lossless-file-tests) on current bakes. Compare plain Deflate and Brotli with the lossless predictor on Quest, desktop and WebGPU. Check decoder availability and stream into final arrays where possible. Version the container in Runtime/BakedGiBake.cs. Retain the old reader and reject truncated payloads before allocating large buffers.
+  Progress 2026-12-16: the bake is packed with Deflate and read as it decompresses ([measured](../baked-gi/performance.md#2026-12-16--packed-bakes)).
+  Open: decoder and decode time on Quest and WebGPU.
 - [ ] Verify exact round trips and compare packed build bytes, decode latency and peak temporary memory. Evaluate adaptive resolution, shared chroma, linked lights, fewer sky directions and reduced precision one at a time only after defining image error limits. Keep exact mode available.
+  Done for the container: exact round trips. Open: packed build bytes and peak memory in a player. The lossy reductions were
+  not evaluated, as they wait for image error limits.
 
 #### Storage experiment options
 
