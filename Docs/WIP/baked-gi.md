@@ -68,6 +68,9 @@ Check a box only when its tests pass. Mark rejected experiments with the evidenc
 
 Follow [R1](rendering-performance.md#r1-baked-gi-loading-and-residency) and [R2](rendering-performance.md#r2-contact-occlusion) for upload staging, mask tiles, sparse AO and recovery tests. Track completion there.
 
+Done on 2026-12-16: fixed mask tiles, occlusion pages, deferred masks, dropped upload arrays and recovery from a lost
+texture. Open there: bounded staging chunks, player memory peaks, lost buffers and GPU time on Quest.
+
 ### 9. Runtime updates
 
 Follow [R4](rendering-performance.md#r4-baked-gi-runtime-work) for reader registration, dirty work, reflection normalization and shadows. Track completion there.

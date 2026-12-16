@@ -560,6 +560,48 @@ namespace Acurati.BakedGi.Tests.Editor {
         }
 
         [Test]
+        public void PagedOcclusionReadsAsTheDenseTextureDoes() {
+            // 3 x 2 blocks of light pixels, with occlusion in the corners, on both sides of block edges and in one middle.
+            const int width = 24, height = 16, side = BakedGiBake.AoSide, page = BakedGiBake.BlockSide * side + 2;
+            var places = new (int x, int y)[] { (0, 0), (23, 15), (7, 3), (8, 3), (16, 8), (12, 4) };
+            var random = new System.Random(1);
+            var pixels = places.Select(p => (uint)(p.x | p.y << 16)).ToArray();
+            var blocks = Enumerable.Range(0, places.Length * side * side).Select(_ => (byte)random.Next(200)).ToArray();
+            var dense = Enumerable.Repeat((byte)255, width * side * height * side).ToArray();
+            for (int i = 0; i < places.Length; i++)
+                for (int j = 0; j < side * side; j++)
+                    dense[(places[i].y * side + j / side) * width * side + places[i].x * side + j % side] = blocks[i * side * side + j];
+
+            Texture2D texture = BakedGiVolume.OcclusionPagesOf(pixels, blocks, width, height, true, out uint[] pages);
+            _created.Add(texture);
+            byte[] paged = texture.GetPixelData<byte>(0).ToArray();
+            int wide = texture.width / page;
+            Assert.That(pages.Count(p => p != 0), Is.LessThan(pages.Length), "a block without occlusion near it has no page");
+
+            static float Sample(byte[] texels, int width, float x, float y) {
+                int height = texels.Length / width;
+                float u = x - 0.5f, v = y - 0.5f;
+                int x0 = Mathf.FloorToInt(u), y0 = Mathf.FloorToInt(v);
+                float At(int i, int j) => texels[Mathf.Clamp(j, 0, height - 1) * width + Mathf.Clamp(i, 0, width - 1)];
+                return Mathf.Lerp(Mathf.Lerp(At(x0, y0), At(x0 + 1, y0), u - x0), Mathf.Lerp(At(x0, y0 + 1), At(x0 + 1, y0 + 1), u - x0), v - y0);
+            }
+            // As BakedGiAo in BakedGiLit.hlsl, at places an eighth of an occlusion texel apart over the whole texture.
+            for (float y = 0f; y <= height; y += 1f / 32f) {
+                for (float x = 0f; x <= width; x += 1f / 32f) {
+                    int bx = (int)(Mathf.Min(x, width - 0.5f) / 8f), by = (int)(Mathf.Min(y, height - 0.5f) / 8f);
+                    uint at = pages[by * 3 + bx];
+                    float value = 255f;
+                    if (at != 0) {
+                        int p = (int)at - 1;
+                        value = Sample(paged, texture.width, p % wide * page + 1 + (x - bx * 8) * side, p / wide * page + 1 + (y - by * 8) * side);
+                    }
+                    float expected = Sample(dense, width * side, x * side, y * side);
+                    if (Mathf.Abs(expected - value) > 0.01f) Assert.Fail($"at light pixel {x}, {y}: {value} for {expected}");
+                }
+            }
+        }
+
+        [Test]
         public void ExplicitPassageIsBoundedAndAddsNoSwitch() {
             var volume = Volume(2, new BakedGiSwitch[0]);
             var left = ExplicitRoom(0);

@@ -119,6 +119,13 @@ TEXTURE2D(_BakedGiLight);
 // filters it in one fetch. _BakedGiAoOn is 0 when it is off.
 TEXTURE2D(_BakedGiAo);
 uint _BakedGiAoOn;
+// The occlusion in pages (BakedGiVolume.CreateOcclusionPages), per block of the light texture its page plus
+// one in _BakedGiAo, or 0: open. A page is 34 texels a side.
+uint _BakedGiAoPaged;
+StructuredBuffer<uint> _BakedGiAoPages;
+float4 _BakedGiAoSize; // the light texture's size, and one over the pages' texture's
+uint _BakedGiAoBlocksWide;
+uint _BakedGiAoPagesWide;
 // The power the occlusion is raised to (the volume's Occlusion Strength), and how much of it darkens the direct light.
 half _BakedGiAoStrength;
 half _BakedGiAoDirect;
@@ -170,7 +177,22 @@ half BakedGiAo(float2 lightUV) {
     if (_BakedGiAoOn == 0u) {
         return 1.0h;
     }
-    half ao = SAMPLE_TEXTURE2D_LOD(_BakedGiAo, sampler_LinearClamp, lightUV, 0).r;
+    float2 at = lightUV;
+    if (_BakedGiAoPaged != 0u) {
+        if (lightUV.x < 0.0) {
+            return 1.0h; // not a texel receiver (BakedGiLightUV)
+        }
+        float2 pixel = lightUV * _BakedGiAoSize.xy;
+        float2 block = floor(clamp(pixel, 0.0, _BakedGiAoSize.xy - 0.5) / 8.0);
+        uint page = _BakedGiAoPages[(uint)block.y * _BakedGiAoBlocksWide + (uint)block.x];
+        if (page == 0u) {
+            return 1.0h;
+        }
+        page -= 1u;
+        float2 origin = float2(page % _BakedGiAoPagesWide, page / _BakedGiAoPagesWide) * 34.0;
+        at = (origin + 1.0 + (pixel - block * 8.0) * 4.0) * _BakedGiAoSize.zw;
+    }
+    half ao = SAMPLE_TEXTURE2D_LOD(_BakedGiAo, sampler_LinearClamp, at, 0).r;
     return pow(max(ao, 1e-3h), _BakedGiAoStrength);
 }
 

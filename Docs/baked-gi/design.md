@@ -220,6 +220,10 @@ A volume keeps on the GPU only what composing reads again: the source tiles of t
 written to the mask atlas once), and nothing of the masks while they are switched off. A player drops the decoded arrays
 after uploading them and reads the file anew to make things again: on enable, and when a render texture has been lost.
 
+Contact occlusion is stored sparsely and held in pages: one per block of the light texture that holds some or lies within a
+pixel of some, 34 occlusion texels a side with its neighbours' around it, found through a table with a word per block. A
+block without a page is open. It reads as the dense texture did ([measured](performance.md#2026-12-16--contact-occlusion-in-pages)).
+
 ## Editor preview cache
 
 The Editor shares decoded bake data between the Inspector and the volume. It can reuse this data

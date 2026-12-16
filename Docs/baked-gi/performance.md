@@ -1073,3 +1073,21 @@ Playground2 (light texture 2048 x 1980), one Editor session: after, before, afte
 
 A player also drops the decoded light (67.6 MB), occlusion and mask tiles after uploading them (not measured in a player:
 the sizes are those of the arrays). Reload times overlap; no difference is claimed. The 90 light uploads were not changed.
+
+## 2026-12-16 — Contact occlusion in pages
+
+`scripts/OcclusionPages.cs`, one Editor session on the laptop, dense and paged in turn.
+
+| | Rooms sample | Playground2 |
+|---|---:|---:|
+| Dense texture | 1.90 MB | 64.88 MB |
+| Pages and table | 0.91 MB | 6.67 MB |
+| Views compared | 2 | 3 |
+| Dense view 0, 2560 x 1440, median of 6, ms a render (min–max) | 10.51 (9.70–10.60) | 11.20 (10.84–11.50) |
+| Paged, the same | 10.24 (9.78–10.67) | 10.92 (10.76–11.26) |
+
+Mean image difference 0.002 % at most. The only pixels off by over 2 % were a candle's flame, which moves between
+captures. Occlusion changes 4,075 and 12,888 pixels of the views it was checked on, so the views hold some. The times are
+of whole camera renders in the Editor, CPU included, and earlier runs ordered the two either way: no cost is visible there,
+which says little about a fill-bound mobile GPU. Quest and web were not measured. A BC4 texture, half the dense size, was
+not tried: Quest has no BC4, and pages save ten times as much on Playground2.

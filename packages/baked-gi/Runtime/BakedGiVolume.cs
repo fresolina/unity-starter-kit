@@ -146,6 +146,10 @@ namespace Acurati.BakedGi {
         GraphicsBuffer _pixels, _blockRanges, _blockTerms, _weightBuffer, _dirtyBuffer;
         RenderTexture _light;
         Texture2D _ao;
+        // With PagedOcclusion: per block of the light texture, its page in _ao plus one, or 0: open all over.
+        GraphicsBuffer _aoPages;
+        /// <summary>Contact occlusion in pages; off for the dense texture, to compare with. Set before the volume loads.</summary>
+        internal bool PagedOcclusion { get; set; } = true;
         Texture2D _roomProbes;
         Mesh[] _streams = Array.Empty<Mesh>();
 #if UNITY_EDITOR
@@ -658,6 +662,11 @@ namespace Acurati.BakedGi {
             };
             _light.Create();
 
+            if (PagedOcclusion) {
+                CreateOcclusionPages();
+                return;
+            }
+            _aoPages = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, 4) { name = "Baked GI occlusion pages" };
             // Contact occlusion: R8, AoSide texels to a light texture pixel per axis, so one filtered fetch reads it.
             int side = BakedGiBake.AoSide;
             int width = _data.Width * side, height = _data.Height * side;
@@ -674,6 +683,73 @@ namespace Acurati.BakedGi {
                 }
             }
             _ao.Apply(false, true);
+        }
+
+        // A page is a block's occlusion texels and one around them for the bilinear fetch.
+        const int AoPageSide = BakedGiBake.BlockSide * BakedGiBake.AoSide + 2;
+
+        // Pages only for the blocks that hold occlusion or lie within a light texture pixel of some: the others are open all
+        // over. A page's surrounding texels are its neighbours', so that filtering crosses from one block to the next.
+        // Static, so that a test can read what it makes.
+        internal static Texture2D OcclusionPagesOf(uint[] aoPixels, byte[] aoBlocks, int lightWidth, int lightHeight, bool readable,
+                out uint[] pages) {
+            const int side = BakedGiBake.AoSide, block = BakedGiBake.BlockSide, span = block * side;
+            int across = (lightWidth + block - 1) / block, down = (lightHeight + block - 1) / block;
+            int width = lightWidth * side, height = lightHeight * side;
+            pages = new uint[across * down];
+            uint count = 0;
+            foreach (uint pixel in aoPixels) {
+                int x = (int)(pixel & 0xFFFFu), y = (int)(pixel >> 16);
+                for (int by = Mathf.Max(0, y - 1) / block; by <= Mathf.Min(lightHeight - 1, y + 1) / block; by++) {
+                    for (int bx = Mathf.Max(0, x - 1) / block; bx <= Mathf.Min(lightWidth - 1, x + 1) / block; bx++) {
+                        if (pages[by * across + bx] == 0) pages[by * across + bx] = ++count;
+                    }
+                }
+            }
+            int wide = Mathf.Max(1, Mathf.CeilToInt(Mathf.Sqrt(count))), tall = Mathf.Max(1, ((int)count + wide - 1) / wide);
+            var texture = new Texture2D(wide * AoPageSide, tall * AoPageSide, GraphicsFormat.R8_UNorm, TextureCreationFlags.None) {
+                name = "Baked GI contact occlusion", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp,
+            };
+            var open = texture.GetPixelData<byte>(0);
+            open.AsSpan().Fill(255);
+
+            // Where one occlusion texel along an axis is kept: in its block's page, around the neighbour's when it is at a
+            // block's edge, and past the texture's edge a copy, as clamping gives.
+            static int Places(int at, int size, Span<(int block, int texel)> places) {
+                int b = at / span, within = at % span, n = 0;
+                places[n++] = (b, within + 1);
+                if (within == 0 && b > 0) places[n++] = (b - 1, span + 1);
+                if (within == span - 1 && at + 1 < size) places[n++] = (b + 1, 0);
+                if (at == 0) places[n++] = (0, 0);
+                if (at == size - 1) places[n++] = (b, within + 2);
+                return n;
+            }
+            Span<(int block, int texel)> xs = stackalloc (int, int)[4], ys = stackalloc (int, int)[4];
+            for (int i = 0; i < aoPixels.Length; i++) {
+                int px = (int)(aoPixels[i] & 0xFFFFu) * side, py = (int)(aoPixels[i] >> 16) * side;
+                for (int j = 0; j < side; j++) {
+                    int rows = Places(py + j, height, ys);
+                    for (int k = 0; k < side; k++) {
+                        byte value = aoBlocks[(i * side + j) * side + k];
+                        int columns = Places(px + k, width, xs);
+                        for (int r = 0; r < rows; r++) {
+                            for (int c = 0; c < columns; c++) {
+                                int page = (int)pages[ys[r].block * across + xs[c].block] - 1;
+                                if (page < 0) continue;
+                                open[(page / wide * AoPageSide + ys[r].texel) * texture.width + page % wide * AoPageSide + xs[c].texel] = value;
+                            }
+                        }
+                    }
+                }
+            }
+            texture.Apply(false, !readable);
+            return texture;
+        }
+
+        void CreateOcclusionPages() {
+            _ao = OcclusionPagesOf(_data.AoPixels, _data.AoBlocks, _data.Width, _data.Height, false, out uint[] pages);
+            _aoPages = new GraphicsBuffer(GraphicsBuffer.Target.Structured, pages.Length, 4) { name = "Baked GI occlusion pages" };
+            _aoPages.SetData(pages);
         }
 
         // Only unchanged meshes need an additional UV1 stream. Cut meshes already carry the atlas coordinates.
@@ -875,6 +951,8 @@ namespace Acurati.BakedGi {
             _blockTerms?.Release();
             _weightBuffer?.Release();
             _dirtyBuffer?.Release();
+            _aoPages?.Release();
+            _aoPages = null;
             DestroyUnityObject(_ao);
             DestroyUnityObject(_roomProbes);
             _pixels = _blockRanges = _blockTerms = _weightBuffer = _dirtyBuffer = null;
@@ -1079,6 +1157,11 @@ namespace Acurati.BakedGi {
             active._fill?.Bind();
             Shader.SetGlobalTexture(Ids.Light, active._light);
             Shader.SetGlobalTexture(Ids.Ao, active._ao);
+            Shader.SetGlobalBuffer(Ids.AoPages, active._aoPages);
+            Shader.SetGlobalInteger(Ids.AoPaged, active.PagedOcclusion ? 1 : 0);
+            Shader.SetGlobalVector(Ids.AoSize, new Vector4(active._data.Width, active._data.Height, 1f / active._ao.width, 1f / active._ao.height));
+            Shader.SetGlobalInteger(Ids.AoBlocksWide, active._data.BlocksWide);
+            Shader.SetGlobalInteger(Ids.AoPagesWide, active._ao.width / AoPageSide);
             Shader.SetGlobalInteger(Ids.AoOn, active._ambientOcclusion ? 1 : 0);
             Shader.SetGlobalFloat(Ids.AoStrength, active._occlusionStrength);
             Shader.SetGlobalFloat(Ids.AoDirect, active._occlusionOnDirect);
@@ -1344,6 +1427,11 @@ namespace Acurati.BakedGi {
             public static readonly int AoOn = Shader.PropertyToID("_BakedGiAoOn");
             public static readonly int AoStrength = Shader.PropertyToID("_BakedGiAoStrength");
             public static readonly int AoDirect = Shader.PropertyToID("_BakedGiAoDirect");
+            public static readonly int AoPages = Shader.PropertyToID("_BakedGiAoPages");
+            public static readonly int AoPaged = Shader.PropertyToID("_BakedGiAoPaged");
+            public static readonly int AoSize = Shader.PropertyToID("_BakedGiAoSize");
+            public static readonly int AoBlocksWide = Shader.PropertyToID("_BakedGiAoBlocksWide");
+            public static readonly int AoPagesWide = Shader.PropertyToID("_BakedGiAoPagesWide");
             public static readonly int ReflectionsFollowLight = Shader.PropertyToID("_BakedGiReflectionsFollowLight");
             public static readonly int RoomProbes = Shader.PropertyToID("_BakedGiRoomProbes");
             public static readonly int RoomCount = Shader.PropertyToID("_BakedGiRoomCount");
