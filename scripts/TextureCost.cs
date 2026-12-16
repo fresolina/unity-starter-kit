@@ -184,10 +184,12 @@ public static class TextureCost {
     static SurfaceType Load(string name) =>
         AssetDatabase.LoadAssetAtPath<SurfaceType>(Folder + name.Replace(" baked", "") + ".asset");
 
-    // Baked textures for any type: a per pixel type with the package's plain template, which also bakes its own.
+    // Baked textures for any type: a per pixel type with the package's plain template, which also bakes its own, or the one that
+    // takes a map of its own, such as the glow of embers.
     static Material Bake(SurfaceType type) => type.Generator.PixelShaderResource == null
         ? DynamicTextureCache.Acquire(type)
-        : DynamicTextureCache.Acquire(type, Resources.Load<Material>("DynamicTextures/Surface Template"));
+        : DynamicTextureCache.Acquire(type, Resources.Load<Material>(type.Generator.ExtraMap == ExtraMap.None
+            ? "DynamicTextures/Surface Template" : "DynamicTextures/Surface Template Maps"));
 
     static Material Bake(string name) {
         SurfaceType type = Load(name);

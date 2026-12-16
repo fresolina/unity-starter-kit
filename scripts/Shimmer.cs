@@ -80,10 +80,11 @@ public static class Shimmer {
         DynamicTextureCache.TexelsPerFrame = 0;
         var made = new System.Collections.Generic.List<Object>();
         try {
-            bool baked = name.EndsWith(" baked") || type.Generator.PixelShaderResource == null;
-            Material material = !baked ? DynamicTextureCache.Acquire(type) : type.Generator.PixelShaderResource == null
+            // A type with a per pixel shader is baked through a template, the one that takes a map of its own (the glow of embers).
+            Material material = !name.EndsWith(" baked") || type.Generator.PixelShaderResource == null
                 ? DynamicTextureCache.Acquire(type)
-                : DynamicTextureCache.Acquire(type, Resources.Load<Material>("DynamicTextures/Surface Template"));
+                : DynamicTextureCache.Acquire(type, Resources.Load<Material>(type.Generator.ExtraMap == ExtraMap.None
+                    ? "DynamicTextures/Surface Template" : "DynamicTextures/Surface Template Maps"));
             const float size = 4f;
             GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
             made.Add(quad);
@@ -100,7 +101,8 @@ public static class Shimmer {
             sun.transform.rotation = Quaternion.Euler(40, 30, 0);
             const float pitch = 40f;
             Quaternion look = Quaternion.Euler(pitch, 0, 0);
-            return Measure(look * new Vector3(0, 0, -distance), look, 60f, frames, new RectInt(320, 180, 640, 360), output);
+            return Measure(look * new Vector3(0, 0, -distance), look, 60f, frames, new RectInt(320, 180, 640, 360), output)
+                + " [" + material.shader.name.Replace("Universal Render Pipeline/", "") + "]";
         } finally {
             foreach (Object thing in made) Object.DestroyImmediate(thing);
             DynamicTextureCache.TexelsPerFrame = texels;
