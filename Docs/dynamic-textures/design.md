@@ -368,6 +368,9 @@ walls, floors, trunks, a boulder, a sack, a pot and logs.
 - **Granite and cave rock are also per pixel** (2026-12-16): the broad planes are one lower envelope, the smaller breaks the
   folds of a noise, and the cracks open along the edges between the planes, which costs nothing more: a second layer of
   planes was 0.6 ms a screen. Its grains of mineral are round specks, not the baked rock's cells.
+- **Plaster, leather, pottery, iron and paper are per pixel too** (2026-12-16). What they share: a scatter of thin strokes (straw,
+  scuffs, scratches) is one to a cell and kept inside it, so that one hash draws it; lines a pixel cannot hold (writing, a pot's
+  rings) fade to their mean, the rings' relief first, which would make a moire; iron writes its metal from the rust.
 
 - **Every surface type has a per pixel shader** (a rule of 2026-12-15, in the package's
   [AGENTS.md](../../packages/dynamic-textures/AGENTS.md)), as bricks, wood, tiles, rubble stone, hearth ash and

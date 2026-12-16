@@ -93,7 +93,7 @@ Easy and valuable first; each phase teaches what the next one uses.
   pools in the grooves, drips, crazing (thin lines), iron specks. Own UVs. Size M.
 - [x] **Wrought Iron, Rusty Iron** (`IronGenerator`, 178). The one with a **metal map**: the shader writes `surface.metallic`,
   and bare metal against rust must not flicker in the specular (smoothness filtered, T3). Hammer marks, rust patches. Size M.
-- [ ] **Aged Paper** (`PaperGenerator`, 138). One sheet on a mesh's UVs from 0 to 1, with folds, stains and lines of ink. Ink
+- [x] **Aged Paper** (`PaperGenerator`, 138). One sheet on a mesh's UVs from 0 to 1, with folds, stains and lines of ink. Ink
   lines under a pixel fade to a grey; the sheet does not repeat, so `far` needs no tiling. Own UVs. Size M.
 
 ### P3 Periodic and stretched structure (moire and shimmer are the risk)
