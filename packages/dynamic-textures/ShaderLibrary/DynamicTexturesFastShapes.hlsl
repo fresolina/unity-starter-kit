@@ -90,4 +90,27 @@ DtFastLine DtFastStripe(float distance, float half, float soft, float reach) {
     return o;
 }
 
+// A dense layer of long thin things, such as grass blades or needles: a grid of long cells turned by an angle, one thing to a
+// cell, which the caller draws inside it, so that a layer costs one hash however thick it lies. Layers turned differently lie
+// across one another. Each column of cells is shifted along by its own amount, so that no rows show. The grid does not repeat
+// with the tile: m is in metres, not wrapped.
+struct DtFastStrand {
+    int2 cell;      // the cell, to hash
+    float s;        // along the cell, -0.5 to 0.5
+    float t;        // across it from its middle, in metres
+};
+
+DtFastStrand DtFastStrands(float2 m, float angle, float2 size) {
+    float2 axis;
+    sincos(angle, axis.y, axis.x);
+    float2 p = float2(dot(m, axis), dot(m, float2(-axis.y, axis.x)));
+    float column = floor(p.y / size.y);
+    float along = p.x / size.x + frac(column * 0.6180339 + angle);
+    DtFastStrand o;
+    o.cell = int2(floor(along), column);
+    o.s = frac(along) - 0.5;
+    o.t = p.y - (column + 0.5) * size.y;
+    return o;
+}
+
 #endif

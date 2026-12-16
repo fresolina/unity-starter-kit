@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Acurati.DynamicTextures {
     /// <summary>
     /// Grass seen from above: tufts of curved blades, some dry, with clover among them and soil where it grows thin. It is
-    /// flat ground, not blades that stand up. It has no joints or courses, so it starts anywhere, and is only baked into
+    /// flat ground, not blades that stand up. It has no joints or courses, so it starts anywhere, and is drawn per pixel or baked into
     /// textures.
     /// </summary>
     [Serializable]
@@ -29,6 +29,10 @@ namespace Acurati.DynamicTextures {
         public override int Version => 1;
 
         public override string ShaderResource => "DynamicTextures/Grass";
+
+        public override string PixelShaderResource => "DynamicTextures/Grass Lit";
+
+        public override bool PixelShaderReadsDetail => false;
 
         public override Color MeanColour => Color.Lerp(Soil, Color.Lerp(Color.Lerp(Green, Young, 0.3f), Dry, DryAmount),
             0.4f + 0.5f * Density);
