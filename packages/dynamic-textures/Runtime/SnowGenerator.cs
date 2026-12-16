@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Acurati.DynamicTextures {
     /// <summary>
     /// Lying snow: soft drifts, ripples left by the wind, a grainy crust that glints, and what has fallen on it from the
-    /// trees. It has no joints or courses, so it starts anywhere, and is only baked into textures.
+    /// trees. It has no joints or courses, so it starts anywhere, and is drawn per pixel or baked into textures.
     /// </summary>
     [Serializable]
     public class SnowGenerator : SurfaceGenerator {
@@ -27,6 +27,10 @@ namespace Acurati.DynamicTextures {
         public override int Version => 1;
 
         public override string ShaderResource => "DynamicTextures/Snow";
+
+        public override string PixelShaderResource => "DynamicTextures/Snow Lit";
+
+        public override bool PixelShaderReadsDetail => false;
 
         public override Color MeanColour => Color.Lerp(Snow, Shade, 0.3f);
 
