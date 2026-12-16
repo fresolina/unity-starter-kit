@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Acurati.DynamicTextures {
     /// <summary>
     /// Leather as use leaves it, for boots, straps, bags, saddles and chairs: a pebbled grain, folds where the hide bends,
-    /// and tops rubbed pale. It starts anywhere, and is only baked into textures. A curved mesh needs UVs in metres and
+    /// and tops rubbed pale. It starts anywhere, and is drawn per pixel or baked into textures. A curved mesh needs UVs in metres and
     /// <see cref="OwnUvs"/>.
     /// </summary>
     [Serializable]
@@ -32,6 +32,10 @@ namespace Acurati.DynamicTextures {
         public override int Version => 1;
 
         public override string ShaderResource => "DynamicTextures/Leather";
+
+        public override string PixelShaderResource => "DynamicTextures/Leather Lit";
+
+        public override bool PixelShaderReadsDetail => false;
 
         public override Color MeanColour => Color.Lerp(Colour, Rubbed, 0.4f * Wear);
 
