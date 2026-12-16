@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text;
+using Acurati.DynamicTextures;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -13,8 +14,8 @@ using UnityEngine.SceneManagement;
 //   hot      the share of pixels that vary by more than 6 steps;
 //   detail   the mean step between neighbouring pixels of the mean of the renders: what a filtered picture keeps.
 // A surface that is filtered as it should be has little shimmer and keeps its detail. Beside the output name it writes
-// _std.png (the variation, eight times as bright: look at where it is before you trust a number), _mean.png and _f0.png (the
-// first render).
+// _std.png (the variation, eight times as bright: look at where it is before you trust a number), _mean.png, _f0.png (the
+// first render's brightness) and _rgb.png (it in colour).
 //
 //   unity command "script run" --file scripts/Shimmer.cs --entry Shimmer.Run \
 //       --args "[x, y, z, yaw, pitch, fov, 12, x0, y0, x1, y1, \"C:/path/name\"]"
@@ -29,6 +30,12 @@ using UnityEngine.SceneManagement;
 //   0.5 m   -5.4 0.5 -5.2 200 62 50     region 100 100 1180 620
 //   2.5 m   -4.41 1.6 -4.37 220 38.7 60 region 480 340 760 440
 // Refuses to run while a scene has unsaved changes, and opens the gallery.
+//
+// A type on its own, for any surface type, in an empty scene (which it opens, so not beside unsaved changes): a floor of 4 x 4 m
+// with the surface at its true size under a sun, seen 40 degrees down from a distance in metres. "Name baked" shows the type's
+// baked textures the same way, which is what the per pixel shader should look like, sharper. The region is the middle of the
+// picture.
+//   unity command "script run" --file scripts/Shimmer.cs --entry Shimmer.Type --args "[\"Charred Logs\", 1.7, 12, \"C:/path/name\"]"
 public static class Shimmer {
     const string ScenePath = "Assets/_Samples/dynamic-textures/Surfaces/Gallery.unity";
     const int Width = 1280, Height = 720;
@@ -57,14 +64,62 @@ public static class Shimmer {
     }
 
     public static string Run(float x, float y, float z, float yaw, float pitch, float fov, int frames, int x0, int y0, int x1, int y1, string output) {
-        for (int i = 0; i < SceneManager.sceneCount; i++) {
-            if (SceneManager.GetSceneAt(i).isDirty) return "a scene has unsaved changes";
-        }
+        if (Dirty()) return "a scene has unsaved changes";
         Scene scene = SceneManager.GetActiveScene();
         if (scene.path != ScenePath) scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        return Measure(new Vector3(x, y, z), Quaternion.Euler(pitch, yaw, 0), fov, frames, new RectInt(x0, y0, x1 - x0, y1 - y0), output);
+    }
+
+    public static string Type(string name, float distance, int frames, string output) {
+        if (Dirty()) return "a scene has unsaved changes";
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        var type = AssetDatabase.LoadAssetAtPath<SurfaceType>(
+            "Packages/com.acurati.dynamic-textures/Runtime/Types/" + name.Replace(" baked", "") + ".asset");
+        if (type == null) return "no surface type " + name;
+        int texels = DynamicTextureCache.TexelsPerFrame;
+        DynamicTextureCache.TexelsPerFrame = 0;
+        var made = new System.Collections.Generic.List<Object>();
+        try {
+            bool baked = name.EndsWith(" baked") || type.Generator.PixelShaderResource == null;
+            Material material = !baked ? DynamicTextureCache.Acquire(type) : type.Generator.PixelShaderResource == null
+                ? DynamicTextureCache.Acquire(type)
+                : DynamicTextureCache.Acquire(type, Resources.Load<Material>("DynamicTextures/Surface Template"));
+            const float size = 4f;
+            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            made.Add(quad);
+            quad.transform.SetPositionAndRotation(Vector3.zero, Quaternion.Euler(90, 0, 0));
+            quad.transform.localScale = new Vector3(size, size, 1);
+            var layer = new Material(material);
+            made.Add(layer);
+            Vector2 tile = type.Generator.Pattern.TileSize;
+            layer.SetTextureScale("_BaseMap", new Vector2(size / tile.x, size / tile.y));
+            quad.GetComponent<Renderer>().sharedMaterial = layer;
+            var sun = new GameObject("Sun").AddComponent<Light>();
+            made.Add(sun.gameObject);
+            sun.type = LightType.Directional;
+            sun.transform.rotation = Quaternion.Euler(40, 30, 0);
+            const float pitch = 40f;
+            Quaternion look = Quaternion.Euler(pitch, 0, 0);
+            return Measure(look * new Vector3(0, 0, -distance), look, 60f, frames, new RectInt(320, 180, 640, 360), output);
+        } finally {
+            foreach (Object thing in made) Object.DestroyImmediate(thing);
+            DynamicTextureCache.TexelsPerFrame = texels;
+            DynamicTextureCache.Clear();
+        }
+    }
+
+    static bool Dirty() {
+        for (int i = 0; i < SceneManager.sceneCount; i++) {
+            if (SceneManager.GetSceneAt(i).isDirty) return true;
+        }
+        return false;
+    }
+
+    static string Measure(Vector3 position, Quaternion rotation, float fov, int frames, RectInt region, string output) {
+        int x0 = region.xMin, y0 = region.yMin, x1 = region.xMax, y1 = region.yMax;
         var host = new GameObject("Shimmer") { hideFlags = HideFlags.HideAndDontSave };
         var camera = host.AddComponent<Camera>();
-        camera.transform.SetPositionAndRotation(new Vector3(x, y, z), Quaternion.Euler(pitch, yaw, 0));
+        camera.transform.SetPositionAndRotation(position, rotation);
         camera.fieldOfView = fov;
         camera.nearClipPlane = 0.05f;
         camera.farClipPlane = 100f;
@@ -90,6 +145,7 @@ public static class Shimmer {
             RenderTexture.active = target;
             read.ReadPixels(new Rect(0, 0, Width, Height), 0, 0);
             RenderTexture.active = previous;
+            if (f == 0) File.WriteAllBytes(output + "_rgb.png", read.EncodeToPNG());
             var data = read.GetRawTextureData<byte>();
             for (int i = 0; i < n; i++) {
                 float luma = 0.299f * data[3 * i] + 0.587f * data[3 * i + 1] + 0.114f * data[3 * i + 2];

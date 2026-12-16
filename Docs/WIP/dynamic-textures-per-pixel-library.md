@@ -39,7 +39,7 @@ Copy these under the type, as written, when starting it. Hearth Ash is the model
   Budget: **at most twice the plank floor** (about 4 ms a screen on the dev laptop's GPU, 1080p). Over it: profile by replacing one
   stage at a time by a constant, apply the AGENTS.md rules, and if it still does not fit, offer a Quality High/Low flag, or record
   in design.md why the type is dear and where it should be used. Log the entry with its verdict sentence.
-- [ ] **T7 Shimmer:** `scripts/Shimmer.cs` from 0.5 m, 1.7 m and 2.5 m over a region of the type; read the picture of the
+- [ ] **T7 Shimmer:** `scripts/Shimmer.cs` (`Shimmer.Type`) from 0.7 m, 1.7 m and 3 m; read the picture of the
   variation first. Accept when the variation is at most about 2 over the region (0.5 is the floor) and no stage, switched off,
   takes more than a fifth off it. Fix what shimmers by T3 before moving on.
 - [ ] **T8 Documents:** the type's row in design.md's library table and, when a design rule came out of it, the section it
@@ -54,18 +54,17 @@ Copy these under the type, as written, when starting it. Hearth Ash is the model
   look) and `compare-cost.sh` shows no change for Hearth Ash.
 - [ ] **P0.2 Other shared pieces, written by the first type that needs them, kept in `DynamicTexturesFastShapes.hlsl`:** the
   slope of a border from the direction to it (an analytic normal at a piece's edge, instead of `ddx` of the height: the
-  one open idea for the ash's remaining outline shimmer; try it on Hearth Ash first and keep it if the jittered
-  variation drops and the cost does not rise); periodic lines and rings filtered by `reach` (Pottery, Weave, Log); oriented
+  one open idea for the ash's remaining outline shimmer; **declined for now, 2026-12-16**); periodic lines and rings filtered by `reach` (Pottery, Weave, Log); oriented
   scattered objects, one per cell (needles, leaves, blades, hairs: Forest Floor, Grass, Weave).
-- [ ] **P0.3 A test that the Baked GI sibling exists and differs from the Traced Surface GI SubShader only in the package
+- [x] **P0.3 A test that the Baked GI sibling exists and differs from the Traced Surface GI SubShader only in the package
   names**, so that eighteen more pairs cannot drift. `DynamicTextureCache` throws when a sibling is missing, and
   `ThePerPixelShadersCompile` does not compile it.
-- [ ] **P0.4 `LegacyBakedOnly` in the tests:** a list of the generators without a per pixel shader (the eighteen at the start).
+- [x] **P0.4 `LegacyBakedOnly` in the tests:** a list of the generators without a per pixel shader (the eighteen at the start).
   `ThePerPixelShadersCompile` stops passing for a generator without `PixelShaderResource` that is not on the list, so a new
   type cannot be added baked only. Each type below removes its name; the list is empty at the end, and goes.
-- [ ] **P0.5 The cost and shimmer cases:** `scripts/TextureCost.cs` takes a type name for its per pixel and baked cases (check
-  that every library type's name works there); `scripts/Shimmer.cs` takes a pose per type (a table in its header, as for the
-  ash).
+- [x] **P0.5 The cost and shimmer cases:** `scripts/TextureCost.cs` takes a type's name for its per pixel and baked cases;
+  `scripts/Shimmer.cs` has `Shimmer.Type(name, metres, ...)`, a floor of any type on its own, baked too, so no pose per type is
+  needed.
 
 ## The order, and what is particular to each type
 
