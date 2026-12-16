@@ -120,7 +120,7 @@ Quality flag for them from the start, and measure each at 0.4 m and 2 m.
   (a smooth, flat, dark surface), loose stones, roots. One `[branch]` for each, so a plain path pays for none. Size L.
 - [x] **Grass** (`GrassGenerator`, 202). Tufts of curved blades from above, dry blades, clover. Thin objects: the worst case for
   shimmer; blades are scattered oriented objects with coverage filtered by `reach`, fading to the mean colour early. Size L.
-- [ ] **Forest Floor** (`ForestFloorGenerator`, 300). Soil under needles, leaves, twigs, cones and moss: layers of scattered
+- [x] **Forest Floor** (`ForestFloorGenerator`, 300). Soil under needles, leaves, twigs, cones and moss: layers of scattered
   oriented objects. The dearest: layers get their own `[branch]`, and a Quality flag is likely. Size L.
 
 ## P5 Close
