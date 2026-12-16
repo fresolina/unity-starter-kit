@@ -602,6 +602,65 @@ namespace Acurati.BakedGi.Tests.Editor {
         }
 
         [Test]
+        public void ReadersAndMasksFollowWhatMovesBetweenSearches() {
+            BakedGiSwitch[] switches = Corridor(2, 1);
+            var lamps = new[] { Lamp(0), Lamp(1) };
+            var volume = Volume(2, switches);
+            var built = BakedGiBuilder.Compute(volume);
+            var bake = BakedGiBake.FromBytes(BakedGiBaker.BakeNow(volume, built.Data).ToBytes());
+            var material = new Material(Shader.Find("Baked GI/Lit"));
+            _created.Add(material);
+            GameObject ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            _created.Add(ball);
+            ball.transform.position = new Vector3(0f, 1f, 0f);
+            ball.transform.localScale = Vector3.one * 0.05f;
+            var reader = ball.GetComponent<MeshRenderer>();
+            reader.sharedMaterial = material;
+            ShowWithSceneMeshes(volume, bake, built, lamps);
+            var find = (System.Action)System.Delegate.CreateDelegate(typeof(System.Action), volume,
+                typeof(BakedGiVolume).GetMethod("FindReaders", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic));
+
+            find();
+            uint first = reader.GetShaderUserValue();
+            Assert.That(first, Is.GreaterThan(1u), "read a room");
+            // Moved into the other room, before the next search: followed at once.
+            ball.transform.position = new Vector3(Pitch, 1f, 0f);
+            find();
+            uint second = reader.GetShaderUserValue();
+            Assert.AreNotEqual(first, second);
+            // Nothing moved: nothing is written again.
+            reader.SetShaderUserValue(0u);
+            find();
+            Assert.AreEqual(0u, reader.GetShaderUserValue());
+            // A door moving works them all out again.
+            switches[0].Open = 0.5f;
+            find();
+            Assert.AreEqual(second, reader.GetShaderUserValue());
+            // Gone from the box, and back, over two searches.
+            reader.enabled = false;
+            for (int i = 0; i < 30; i++) find();
+            Assert.AreEqual(0u, reader.GetShaderUserValue());
+            reader.enabled = true;
+            for (int i = 0; i < 30; i++) find();
+            Assert.AreEqual(second, reader.GetShaderUserValue());
+
+            // The mask tiles are looked at only when a door has moved.
+            volume.Compose();
+            var masks = typeof(BakedGiVolume).GetField("_masks", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .GetValue(volume);
+            long Visits() => (long)masks.GetType().GetProperty("TileVisits", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .GetValue(masks);
+            long before = Visits(), composes = volume.Counts.Composes;
+            lamps[0].enabled = false;
+            volume.Compose();
+            Assert.Greater(volume.Counts.Composes, composes, "the lamp changed the light");
+            Assert.AreEqual(before, Visits());
+            switches[0].Open = 0f;
+            volume.Compose();
+            Assert.AreEqual(before + volume.MaskTileCount, Visits());
+        }
+
+        [Test]
         public void ExplicitPassageIsBoundedAndAddsNoSwitch() {
             var volume = Volume(2, new BakedGiSwitch[0]);
             var left = ExplicitRoom(0);

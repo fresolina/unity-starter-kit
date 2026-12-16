@@ -79,23 +79,31 @@ recovery of lost buffers on a real device.
 
 ### R4a Skip unrelated work on change
 
-- [ ] `ReadSources` already gates composition. Once triggered, `Compose` visits all parts and variants, calls mask composition even for a sky-only change and rebuilds all room SH when probes change. Masks depend on switch positions. Keep the existing GPU dirty-tile check. After first composition or reinitialization, skip the CPU scan in BakedGiMasks.Compose unless switches changed. Index varying tiles and room values by switch. For large volumes, build layer and switch → parts → rooms lists. Re-sum only affected rooms from all their contributing parts to avoid accumulated numerical drift. Keep the existing block deduplication and [compute kernel](../../packages/baked-gi/Runtime/Resources/BakedGi/BakedGiCompose.compute) as the reference. It already skips zero-weight pixel reads. A door can change its mask even if the corresponding light weight is zero.
+- [x] `ReadSources` already gates composition. Once triggered, `Compose` visits all parts and variants, calls mask composition even for a sky-only change and rebuilds all room SH when probes change. Masks depend on switch positions. Keep the existing GPU dirty-tile check. After first composition or reinitialization, skip the CPU scan in BakedGiMasks.Compose unless switches changed. Index varying tiles and room values by switch. For large volumes, build layer and switch → parts → rooms lists. Re-sum only affected rooms from all their contributing parts to avoid accumulated numerical drift. Keep the existing block deduplication and [compute kernel](../../packages/baked-gi/Runtime/Resources/BakedGi/BakedGiCompose.compute) as the reference. It already skips zero-weight pixel reads. A door can change its mask even if the corresponding light weight is zero.
 - [ ] **Verify.** Log parts visited, mask dispatches, probe rooms and dirty blocks for idle, sky-only, lamp-only and door-only frames. Compare the full atlas and probe values after a long sequence. Require zero tile visits as well as zero mask dispatches for sky-only updates after initialization. Test the first enable path from R1b.
+  Mask scans and dispatches now happen only when a door moves (tested by tile visits). Rejected: layer and switch to part
+  lists with per-room re-summing, as composing takes at most 0.11 ms median on Playground2 ([measured](../baked-gi/performance.md#2026-12-16--work-per-update)).
 
 ### R4b Address recurring CPU spikes
 
-- [ ] Every 30 updates `FindReaders` searches mesh renderers, rooms and bounce lights, reads material arrays, rebuilds collections and clears user values. With moving shadow layers active, `SortShadowCasters` periodically scans all renderers too. Plot markers by frame modulo 30. Reuse collections and material lists, update only changed user values, and track room and light membership via enable/disable. For ordinary renderers retain reconciliation for additive loads, spawned objects, material swaps and pooled objects. Preserve the last known room near walls. Avoid rewriting unchanged lamp shadow settings every frame.
+- [x] Every 30 updates `FindReaders` searches mesh renderers, rooms and bounce lights, reads material arrays, rebuilds collections and clears user values. With moving shadow layers active, `SortShadowCasters` periodically scans all renderers too. Plot markers by frame modulo 30. Reuse collections and material lists, update only changed user values, and track room and light membership via enable/disable. For ordinary renderers retain reconciliation for additive loads, spawned objects, material swaps and pooled objects. Preserve the last known room near walls. Avoid rewriting unchanged lamp shadow settings every frame.
 - [ ] **Verify.** Trace at least ten reconciliation cycles. Compare scan-frame p99 and allocations. Spawn, pool and move a renderer through a door, swap its material and unload an additive scene. Verify its room and layer after each change.
+  Done for probe readers: recomputed on movement or in turn, searches reuse their collections ([measured](../baked-gi/performance.md#2026-12-16--work-per-update)).
+  Membership stays by search, so spawned and pooled renderers need nothing. Open: a player trace with p99 and allocations,
+  and the shadow caster search (0.06 ms), left as it was.
 
 ### R4c Measure the reflection path separately
 
 - [ ] Playground 2 enables reflections following light. [BakedGiLit.hlsl](../../packages/baked-gi/ShaderLibrary/BakedGiLit.hlsl) evaluates rough probe irradiance for normalization as well as glossy reflection. Test the switch with fixed sky and screen-space reflection settings. For sky-only environments try a low-order directional approximation of the *same reflection source* for the denominator. The clear ambient probe can differ from a cloudy cubemap and local probes, so keep the exact path there. Check dark interiors, shiny door edges and reflected highlights. When fill is active, test packing the room identifier alongside existing block metadata to save a lookup. Fill already switches off when all rooms are dark.
 - [ ] **Verify.** Use matched HDR views with local and sky-only probes. Measure reflection GPU time with normalization held constant, then vary only the denominator. Preserve the exact path when the probe differs.
+  Open: Editor render times with the switch on and off overlap; the directional approximation was not tried and needs GPU
+  timing on Quest to be judged.
 
 ### R4d Avoid blanket shadow changes
 
 - [ ] Profile the existing Moving Shadow Layer with and without moving casters, a stationary lamp, a carried light and a moving sun. Check whether any static lamp still draws redundant realtime shadows. Change settings only for demonstrated duplicate work. Leave new portal visibility experiments to the indoor plan.
 - [ ] **Verify.** Capture lamp-only, sun-only and mixed cases with a moving caster. Compare shadow passes and leakage on both sides of a closed door before changing defaults.
+  Open: not profiled. Playground2 already has a moving shadow layer (107 casters).
 
 ## R5 Dynamic Sky
 

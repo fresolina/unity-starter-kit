@@ -75,6 +75,9 @@ texture. Open there: bounded staging chunks, player memory peaks, lost buffers a
 
 Follow [R4](rendering-performance.md#r4-baked-gi-runtime-work) for reader registration, dirty work, reflection normalization and shadows. Track completion there.
 
+Done on 2026-12-16: the probe reader pass and idle mask scans. Open there: reflection normalization and shadow profiling,
+which need GPU timing on Quest, and a player trace.
+
 ### 10. Bake storage
 
 - [ ] Reproduce the [storage experiments](../baked-gi/performance.md#lossless-file-tests) on current bakes. Compare plain Deflate and Brotli with the lossless predictor on Quest, desktop and WebGPU. Check decoder availability and stream into final arrays where possible. Version the container in Runtime/BakedGiBake.cs. Retain the old reader and reject truncated payloads before allocating large buffers.

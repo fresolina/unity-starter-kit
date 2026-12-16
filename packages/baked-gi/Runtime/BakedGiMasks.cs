@@ -37,6 +37,9 @@ namespace Acurati.BakedGi {
         readonly Dictionary<Light, int> _ids = new Dictionary<Light, int>();
         readonly float[] _visibleIds = new float[MaxVisibleLights];
         bool _composed;
+        // The doors as last composed, and how many tiles composing has looked at: none while no door moves.
+        float[] _open = Array.Empty<float>();
+        internal long TileVisits { get; private set; }
 
         public int TileCount => _tiled.Count;
         /// <summary>The composed tiles.</summary>
@@ -181,6 +184,10 @@ namespace Acurati.BakedGi {
         /// <summary>Shows the masks with the switches this far open. Call when one of them moved, and once at first.</summary>
         public void Compose(float[] open) {
             using var marker = s_composeMarker.Auto();
+            // Only the doors change the masks: a lamp or the sky changing leaves every tile and room as it is.
+            if (_composed && ((ReadOnlySpan<float>)open).SequenceEqual(_open)) return;
+            _open = (float[])open.Clone();
+            TileVisits += _tiled.Count;
             int dirty = 0;
             for (int t = 0; t < _tiled.Count; t++) {
                 BakedGiBake.MaskBlock mask = _tiled[t];

@@ -224,6 +224,10 @@ Contact occlusion is stored sparsely and held in pages: one per block of the lig
 pixel of some, 34 occlusion texels a side with its neighbours' around it, found through a table with a word per block. A
 block without a page is open. It reads as the dense texture did ([measured](performance.md#2026-12-16--contact-occlusion-in-pages)).
 
+The volume looks for probe readers every 30 frames. Between searches it works a reader's room out again when the reader,
+its anchor or any door has moved, and otherwise in turn, so that each is worked out once between two searches. Composing
+goes over the mask tiles only when a door has moved.
+
 ## Editor preview cache
 
 The Editor shares decoded bake data between the Inspector and the volume. It can reuse this data

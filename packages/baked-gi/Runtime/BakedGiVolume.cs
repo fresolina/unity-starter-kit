@@ -197,6 +197,15 @@ namespace Acurati.BakedGi {
         // The scene's stated rooms, found with the readers: they know to the centimetre where the baked grid does not.
         List<(BakedGiRoom room, string name)> _statedRooms = new List<(BakedGiRoom, string)>();
         int _sinceReaderSearch = ReaderSearchInterval;
+        // Where each reader stood when its value was last worked out, and the doors then: it is worked out again only when
+        // one of them moved, and a few each frame in turn, all of them once between two searches.
+        readonly Dictionary<MeshRenderer, (Matrix4x4 place, Vector3 anchor)> _readerPlaces = new();
+        float[] _readerDoors = Array.Empty<float>();
+        // Kept between searches, so that a search makes no garbage.
+        readonly HashSet<MeshRenderer> _receiverSet = new();
+        readonly HashSet<MeshRenderer> _foundReaders = new();
+        readonly Dictionary<Material, bool> _readsLight = new();
+        readonly List<Material> _materials = new();
         readonly HashSet<Renderer> _casters = new HashSet<Renderer>();
         bool _castersSorted;
         BakedGiFill _fill;
@@ -941,6 +950,7 @@ namespace Acurati.BakedGi {
             }
             _readers.Clear();
             _readerRooms.Clear();
+            _readerPlaces.Clear();
             _sinceReaderSearch = ReaderSearchInterval;
             if (_light != null) {
                 _light.Release();
@@ -1210,46 +1220,79 @@ namespace Acurati.BakedGi {
             if (_data.RoomCount == 0) {
                 return;
             }
-            if (++_sinceReaderSearch >= ReaderSearchInterval) {
-                _sinceReaderSearch = 0;
-                foreach (MeshRenderer reader in _readers) {
-                    if (reader != null) {
-                        reader.SetShaderUserValue(0u);
-                    }
-                }
-                _readers.Clear();
-                var receivers = new HashSet<MeshRenderer>(_receivers);
-                Bounds box = Bounds;
-                foreach (MeshRenderer renderer in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude)) {
-                    if (receivers.Contains(renderer) || !renderer.enabled || !box.Contains(renderer.bounds.center)
-                        || !Array.Exists(renderer.sharedMaterials, ReadsLight)) {
-                        continue;
-                    }
-                    _readers.Add(renderer);
-                }
-                // A reader keeps the room it was last in over a search: the grid knows none close to a wall.
-                var rooms = new Dictionary<MeshRenderer, int>(_readerRooms);
-                _readerRooms.Clear();
-                foreach (MeshRenderer reader in _readers) {
-                    _readerRooms.Add(reader, rooms.TryGetValue(reader, out int was) ? was : -1);
-                }
-                if (_data.Layout == null) _statedRooms = BakedGiRoom.Named(FindObjectsByType<BakedGiRoom>());
-                _fill.Find(FindObjectsByType<BakedGiBounceLight>());
+            bool search = ++_sinceReaderSearch >= ReaderSearchInterval;
+            bool doors = DoorsMoved();
+            if (search) {
+                SearchReaders();
             }
-            foreach (MeshRenderer reader in _readers) {
+            for (int i = 0; i < _readers.Count; i++) {
+                MeshRenderer reader = _readers[i];
                 if (reader == null) {
                     continue;
                 }
                 // Unity's own way to say where an object takes its light from, such as a door's face from the room before it.
                 Transform anchor = reader.probeAnchor;
-                Vector3 position = anchor != null ? anchor.position : reader.bounds.center;
+                var at = (reader.transform.localToWorldMatrix, anchor != null ? anchor.position : default);
+                // Its turn: for what else it goes by, a room box moved or a Rigidbody added.
+                bool turn = i % ReaderSearchInterval == _sinceReaderSearch;
+                if (!turn && !doors && _readerPlaces.TryGetValue(reader, out var was) && was.Equals(at)) {
+                    continue;
+                }
+                _readerPlaces[reader] = at;
                 if (!_readerRooms.TryGetValue(reader, out int previous)) {
                     previous = -1;
                 }
-                uint value = anchor == null ? ReaderValueOf(reader, previous) : ReaderValue(RoomOf(position, previous));
+                uint value = anchor == null ? ReaderValueOf(reader, previous) : ReaderValue(RoomOf(anchor.position, previous));
                 _readerRooms[reader] = (int)(value & 0xFFu) - 2;
                 reader.SetShaderUserValue(value);
             }
+        }
+
+        bool DoorsMoved() {
+            if (_readerDoors.Length != _switches.Length) _readerDoors = new float[_switches.Length];
+            bool moved = false;
+            for (int s = 0; s < _switches.Length; s++) {
+                float open = _switches[s] != null ? _switches[s].Open : 1f;
+                moved |= open != _readerDoors[s];
+                _readerDoors[s] = open;
+            }
+            return moved;
+        }
+
+        void SearchReaders() {
+            _sinceReaderSearch = 0;
+            _receiverSet.Clear();
+            _receiverSet.UnionWith(_receivers);
+            _readsLight.Clear();
+            _foundReaders.Clear();
+            Bounds box = Bounds;
+            foreach (MeshRenderer renderer in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude)) {
+                if (_receiverSet.Contains(renderer) || !renderer.enabled || !box.Contains(renderer.bounds.center)) {
+                    continue;
+                }
+                renderer.GetSharedMaterials(_materials);
+                foreach (Material material in _materials) {
+                    if (material == null) continue;
+                    // Asked once a material: its shader's name is a new string every time.
+                    if (!_readsLight.TryGetValue(material, out bool reads)) _readsLight[material] = reads = ReadsLight(material);
+                    if (reads) {
+                        _foundReaders.Add(renderer);
+                        break;
+                    }
+                }
+            }
+            foreach (MeshRenderer reader in _readers) {
+                if (reader != null && !_foundReaders.Contains(reader)) {
+                    reader.SetShaderUserValue(0u);
+                    _readerRooms.Remove(reader);
+                    _readerPlaces.Remove(reader);
+                }
+            }
+            // A reader keeps the room it was last in over a search: the grid knows none close to a wall.
+            _readers.Clear();
+            _readers.AddRange(_foundReaders);
+            if (_data.Layout == null) _statedRooms = BakedGiRoom.Named(FindObjectsByType<BakedGiRoom>());
+            _fill.Find(FindObjectsByType<BakedGiBounceLight>());
         }
 
         // The room at a point. Beside a wall or in a doorway the grid knows none: what was in one stays there, and what

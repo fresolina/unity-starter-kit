@@ -1091,3 +1091,24 @@ captures. Occlusion changes 4,075 and 12,888 pixels of the views it was checked 
 of whole camera renders in the Editor, CPU included, and earlier runs ordered the two either way: no cost is visible there,
 which says little about a fill-bound mobile GPU. Quest and web were not measured. A BC4 texture, half the dense size, was
 not tried: Quest has no BC4, and pages save ten times as much on Playground2.
+
+## 2026-12-16 — Work per update
+
+`scripts/UpdateCost.cs`, one Editor session on the laptop: CPU time of the volume's own methods, median of 101 calls.
+Playground2 has 113 probe readers, 1,976 mask tiles and 52 parts.
+
+| Playground2 | Before | After |
+|---|---:|---:|
+| Probe readers, a frame between searches | 0.68 ms | 0.06 ms |
+| Probe readers, a frame with a search | 0.93 ms | 0.23 ms |
+| Compose, sky only | 0.13 ms | 0.10 ms |
+| Compose, one lamp switched | 0.09 ms | 0.06 ms |
+| Compose, one door moved | 0.09 ms | 0.11 ms |
+| Shadow caster search (every 30 frames) | 0.05 ms | 0.06 ms |
+
+A frame in which a door moves still works every reader out, about 0.7 ms. The compose figures moved within what such
+runs do; single calls reached 2–15 ms in both, which garbage collection would explain but was not traced. The Rooms sample
+(4 readers) stays under 0.03 ms throughout.
+
+Reflections Follow Light, whole camera renders of one Playground2 view at 2560 x 1440, 10 rounds in turn: off 14.10 ms
+(13.24–15.20), on 14.72 ms (14.10–15.87). The ranges overlap; this is not a GPU time and no conclusion is drawn.
