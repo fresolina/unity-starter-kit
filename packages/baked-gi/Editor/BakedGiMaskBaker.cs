@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -27,13 +30,6 @@ namespace Acurati.BakedGi.Editor {
             public int[] Closed;
         }
 
-        // What a job found: per texel its visibility or DontCare, and per room the sum and number of the texels that count.
-        sealed class Seen {
-            public ushort[] Texels;
-            public (int room, int sum, int count)[] Rooms;
-            public bool Any;
-            public float Score;
-        }
 
         sealed class Block {
             public int Index;
@@ -50,7 +46,10 @@ namespace Acurati.BakedGi.Editor {
         readonly float[] _brightness;
         readonly int[] _lampLights;
         readonly Bounds[] _slabs;
-        readonly BakedGiRuntime _runtime;
+        readonly Func<BakedGiRuntime> _runtime;
+        readonly BakedGiBakeCache _cache;
+        readonly byte[][] _lampKeys;
+        readonly BakedGiBakeTimes _times;
         readonly ComputeShader _compute;
         readonly int _kernel;
         readonly int[] _pixelRooms;
@@ -58,7 +57,7 @@ namespace Acurati.BakedGi.Editor {
         // Per block of the light texture that a surface covers: per mask texel of it, the triangle there, or -1.
         readonly Dictionary<int, int[]> _triangles = new Dictionary<int, int[]>();
         readonly Dictionary<int, Block> _blocks = new Dictionary<int, Block>();
-        readonly Dictionary<(int block, int lamp, string closed), Seen> _seen = new Dictionary<(int, int, string), Seen>();
+        readonly Dictionary<(int block, int lamp, string closed), BakedGiMaskSeen> _seen = new Dictionary<(int, int, string), BakedGiMaskSeen>();
         readonly Queue<Job> _jobs = new Queue<Job>();
         readonly Vector4[] _points = new Vector4[JobsPerBatch * TileTexels];
         readonly Vector4[] _normals = new Vector4[JobsPerBatch * TileTexels];
@@ -67,17 +66,28 @@ namespace Acurati.BakedGi.Editor {
         readonly uint[] _result = new uint[JobsPerBatch * TileTexels];
         readonly GraphicsBuffer _pointBuffer, _normalBuffer, _lampBuffer, _resultBuffer;
         Stage _stage;
+        // Which surfaces the masks cover and what to trace first: seconds of CPU work, done on another thread.
+        Task _preparing;
+        internal Task Working => _preparing;
+        double _rasterSeconds, _planSeconds;
+        volatile bool _disposed;
         int _planned, _done;
 
         /// <summary>The blocks that more than four lamps reach: the dimmest of those are left dark there.</summary>
         public int CrowdedBlocks { get; private set; }
-        public float Progress => _stage == Stage.Done ? 1f : _done / (float)Mathf.Max(1, _planned);
+        public float Progress => _preparing != null ? 0f : _stage == Stage.Done ? 1f : _done / (float)Mathf.Max(1, _planned);
+        /// <summary>Tiles traced, and taken from the last bake.</summary>
+        public int Traced => _done;
+        public int Reused { get; private set; }
 
         /// <summary>
         /// <paramref name="lights"/> are the bake's lights; its point and spot lamps get masks. <paramref name="runtime"/> holds
         /// the geometry the rays are traced against, and <paramref name="pixelRooms"/> the room of each light texture pixel.
         /// </summary>
-        public BakedGiMaskBaker(BakedGiData data, Light[] lights, BakedGiSwitch[] switches, BakedGiRuntime runtime, int[] pixelRooms) {
+        public BakedGiMaskBaker(BakedGiData data, Light[] lights, BakedGiSwitch[] switches, Func<BakedGiRuntime> runtime, int[] pixelRooms,
+                BakedGiBakeTimes times, BakedGiBakeCache cache = null) {
+            _cache = cache;
+            _times = times;
             _data = data;
             _runtime = runtime;
             _pixelRooms = pixelRooms;
@@ -86,6 +96,7 @@ namespace Acurati.BakedGi.Editor {
                 .Where(i => lights[i].type == LightType.Point || lights[i].type == LightType.Spot).ToArray();
             _lamps = _lampLights.Select(i => BakedGiPlacement.Of(lights[i])).ToArray();
             _brightness = _lampLights.Select(i => Mathf.Max(1e-3f, lights[i].intensity * lights[i].color.maxColorComponent)).ToArray();
+            _lampKeys = _lamps.Select(LampKey).ToArray();
             if (_lamps.Length >= ushort.MaxValue) {
                 throw new InvalidOperationException($"{_lamps.Length} lamps: the shadow masks number them in 16 bits.");
             }
@@ -98,14 +109,53 @@ namespace Acurati.BakedGi.Editor {
             _lampBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, _lampData.Length, 16);
             _resultBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, _result.Length, 4);
             if (_lamps.Length > 0) {
-                Rasterise();
-                PlanOpen();
+                _preparing = Task.Run(Prepare);
             } else {
                 _stage = Stage.Done;
             }
         }
 
+        void Prepare() {
+            var time = Stopwatch.StartNew();
+            if (_cache?.Shape != null) {
+                foreach (KeyValuePair<int, int[]> block in _cache.Shape.Triangles) {
+                    _triangles[block.Key] = block.Value;
+                }
+            } else {
+                Rasterise();
+            }
+            _rasterSeconds = time.Elapsed.TotalSeconds;
+            PlanOpen();
+            _planSeconds = time.Elapsed.TotalSeconds - _rasterSeconds;
+        }
+
+        /// <summary>A lamp by where and how it shines.</summary>
+        internal static byte[] LampKey(BakedGiPlacement lamp) {
+            using var stream = new MemoryStream();
+            using (var writer = new BinaryWriter(stream)) {
+                writer.Write((int)lamp.Type);
+                foreach (float value in new[] { lamp.Position.x, lamp.Position.y, lamp.Position.z, lamp.Forward.x, lamp.Forward.y,
+                        lamp.Forward.z, lamp.Range, lamp.SpotAngle }) {
+                    writer.Write(value);
+                }
+            }
+            return stream.ToArray();
+        }
+
+        ulong TileKey(int block, int lamp, int[] closed) => BakedGiBakeCache.Key(writer => {
+            writer.Write(block);
+            writer.Write(_lampKeys[lamp]);
+            foreach (Bounds slab in closed.Select(s => _slabs[s]).OrderBy(b => b.center.x).ThenBy(b => b.center.y).ThenBy(b => b.center.z)) {
+                foreach (Vector3 value in new[] { slab.center, slab.extents }) {
+                    writer.Write(value.x);
+                    writer.Write(value.y);
+                    writer.Write(value.z);
+                }
+            }
+        });
+
         public void Dispose() {
+            _disposed = true;
             _pointBuffer.Dispose();
             _normalBuffer.Dispose();
             _lampBuffer.Dispose();
@@ -114,7 +164,7 @@ namespace Acurati.BakedGi.Editor {
 
         // Which triangle covers each mask texel: the receivers' triangles in the light texture's atlas, MaskScale times finer.
         void Rasterise() {
-            for (int t = 0; t < _data.TriangleChart.Length; t++) {
+            for (int t = 0; t < _data.TriangleChart.Length && !_disposed; t++) {
                 int c = _data.TriangleChart[t];
                 if (c < 0) {
                     continue;
@@ -177,20 +227,28 @@ namespace Acurati.BakedGi.Editor {
 
         // Every covered block under every lamp whose range reaches it, with the doors open.
         void PlanOpen() {
+            var shape = _cache?.Shape ?? new BakedGiBakeCache.MaskShape { Triangles = _triangles };
             foreach (int index in _triangles.Keys.OrderBy(k => k)) {
+                if (_disposed) {
+                    return;
+                }
                 var block = new Block { Index = index };
-                bool first = true;
-                int x0 = index % _blocksWide * Side, y0 = index / _blocksWide * Side;
-                for (int i = 0; i < Side * Side; i++) {
-                    if (Surface(x0 + i % Side, y0 + i / Side, out Vector3 position, out _)) {
-                        if (first) {
-                            block.Bounds = new Bounds(position, Vector3.zero);
-                            first = false;
-                        } else {
-                            block.Bounds.Encapsulate(position);
+                if (!shape.Bounds.TryGetValue(index, out Bounds bounds)) {
+                    bool first = true;
+                    int x0 = index % _blocksWide * Side, y0 = index / _blocksWide * Side;
+                    for (int i = 0; i < Side * Side; i++) {
+                        if (Surface(x0 + i % Side, y0 + i / Side, out Vector3 position, out _)) {
+                            if (first) {
+                                bounds = new Bounds(position, Vector3.zero);
+                                first = false;
+                            } else {
+                                bounds.Encapsulate(position);
+                            }
                         }
                     }
+                    shape.Bounds[index] = bounds;
                 }
+                block.Bounds = bounds;
                 _blocks[index] = block;
                 for (int lamp = 0; lamp < _lamps.Length; lamp++) {
                     float range = _lamps[lamp].Range;
@@ -199,7 +257,11 @@ namespace Acurati.BakedGi.Editor {
                     }
                 }
             }
-            if (_jobs.Count == 0) {
+            if (_cache != null) {
+                _cache.Shape = shape;
+                _cache.Lamps = new HashSet<ulong>(_lampKeys.Select(k => BakedGiBake.Hash(k)));
+            }
+            if (_blocks.Count == 0) {
                 _stage = Stage.Done;
             }
         }
@@ -207,6 +269,11 @@ namespace Acurati.BakedGi.Editor {
         void Plan(int block, int lamp, int[] closed) {
             var key = (block, lamp, string.Join(",", closed));
             if (_seen.ContainsKey(key)) {
+                return;
+            }
+            if (_cache != null && _cache.TryMask(TileKey(block, lamp, closed), out BakedGiMaskSeen kept)) {
+                _seen[key] = kept;
+                Reused++;
                 return;
             }
             _seen[key] = null;
@@ -219,8 +286,8 @@ namespace Acurati.BakedGi.Editor {
             foreach (Block block in _blocks.Values) {
                 var seen = new List<(int lamp, float score)>();
                 for (int lamp = 0; lamp < _lamps.Length; lamp++) {
-                    if (_seen.TryGetValue((block.Index, lamp, ""), out Seen found) && found.Any) {
-                        seen.Add((lamp, found.Score));
+                    if (_seen.TryGetValue((block.Index, lamp, ""), out BakedGiMaskSeen found) && found.Any) {
+                        seen.Add((lamp, found.Score * _brightness[lamp]));
                     }
                 }
                 if (seen.Count > Channels) {
@@ -248,7 +315,7 @@ namespace Acurati.BakedGi.Editor {
             foreach (Block block in _blocks.Values) {
                 for (int s = 0; s < _slabs.Length; s++) {
                     foreach (int lamp in block.Lamps) {
-                        if (_seen.TryGetValue((block.Index, lamp, s.ToString()), out Seen shut)
+                        if (_seen.TryGetValue((block.Index, lamp, s.ToString()), out BakedGiMaskSeen shut)
                             && Differs(_seen[(block.Index, lamp, "")].Texels, shut.Texels)) {
                             block.Follows.Add(s);
                             break;
@@ -281,7 +348,16 @@ namespace Acurati.BakedGi.Editor {
 
         /// <summary>Traces a batch; true once everything is traced.</summary>
         public bool Step() {
+            if (_preparing != null) {
+                if (!BakedGiBaker.Finished(_preparing)) {
+                    return false;
+                }
+                _preparing = null;
+                _times.Add("mask raster", _rasterSeconds);
+                _times.Add("mask plan", _planSeconds);
+            }
             while (_jobs.Count == 0 && _stage != Stage.Done) {
+                using var planning = _times.Measure("mask plan");
                 if (++_stage == Stage.OneShut) {
                     PlanOneShut();
                 } else if (_stage == Stage.Combinations) {
@@ -303,6 +379,8 @@ namespace Acurati.BakedGi.Editor {
         }
 
         void Trace(List<Job> batch, string closed) {
+            using var scoring = _times.Measure("mask score");
+            var preparing = _times.Measure("mask prepare");
             for (int j = 0; j < batch.Count; j++) {
                 Job job = batch[j];
                 int x0 = job.Block % _blocksWide * Side - 1, y0 = job.Block / _blocksWide * Side - 1;
@@ -324,13 +402,16 @@ namespace Acurati.BakedGi.Editor {
                 _lampData[j * 3] = new Vector4(lamp.Position.x, lamp.Position.y, lamp.Position.z, lamp.Range);
                 _lampData[j * 3 + 1] = new Vector4(lamp.Forward.x, lamp.Forward.y, lamp.Forward.z, cone);
             }
+            preparing.Dispose();
+            var tracing = _times.Measure("mask trace submit");
             int texels = batch.Count * TileTexels;
-            _runtime.SetSlabs(batch[0].Closed.Select(s => _slabs[s]).ToArray());
+            BakedGiRuntime runtime = _runtime();
+            runtime.SetSlabs(batch[0].Closed.Select(s => _slabs[s]).ToArray());
             _pointBuffer.SetData(_points, 0, 0, texels);
             _normalBuffer.SetData(_normals, 0, 0, texels);
             _lampBuffer.SetData(_lampData);
             var commands = new CommandBuffer { name = "Baked GI shadow masks" };
-            _runtime.BindTrace(commands, _compute, _kernel);
+            runtime.BindTrace(commands, _compute, _kernel);
             commands.SetComputeBufferParam(_compute, _kernel, "_Points", _pointBuffer);
             commands.SetComputeBufferParam(_compute, _kernel, "_Normals", _normalBuffer);
             commands.SetComputeBufferParam(_compute, _kernel, "_Lamps", _lampBuffer);
@@ -339,12 +420,16 @@ namespace Acurati.BakedGi.Editor {
             commands.DispatchCompute(_compute, _kernel, (texels + 63) / 64, 1, 1);
             Graphics.ExecuteCommandBuffer(commands);
             commands.Release();
-            _resultBuffer.GetData(_result, 0, 0, texels);
+            tracing.Dispose();
+            using (_times.Measure("readback wait")) {
+                _resultBuffer.GetData(_result, 0, 0, texels);
+            }
+            _times.ReadBytes += texels * 4L;
 
             var rooms = new Dictionary<int, (int sum, int count)>();
             for (int j = 0; j < batch.Count; j++) {
                 Job job = batch[j];
-                var seen = new Seen { Texels = new ushort[TileTexels] };
+                var seen = new BakedGiMaskSeen { Texels = new ushort[TileTexels] };
                 rooms.Clear();
                 BakedGiPlacement lamp = _lamps[job.Lamp];
                 for (int i = 0; i < TileTexels; i++) {
@@ -359,18 +444,19 @@ namespace Acurati.BakedGi.Editor {
                     if (value > 0) {
                         seen.Any = true;
                         float squared = ((Vector3)_points[at] - lamp.Position).sqrMagnitude;
-                        seen.Score += value * _brightness[job.Lamp] / Mathf.Max(0.25f, squared);
+                        seen.Score += value / Mathf.Max(0.25f, squared);
                     }
                 }
                 seen.Rooms = rooms.Select(r => (r.Key, r.Value.sum, r.Value.count)).ToArray();
                 _seen[(job.Block, job.Lamp, closed)] = seen;
+                _cache?.Add(TileKey(job.Block, job.Lamp, job.Closed), seen);
             }
         }
 
         // A tile under a lamp with these doors shut: of the block's own doors, as the others do not change it.
-        Seen Under(Block block, int lamp, int[] closed) {
+        BakedGiMaskSeen Under(Block block, int lamp, int[] closed) {
             string key = string.Join(",", closed.Where(block.Follows.Contains).OrderBy(s => s));
-            return _seen.TryGetValue((block.Index, lamp, key), out Seen seen) && seen != null ? seen : _seen[(block.Index, lamp, "")];
+            return _seen.TryGetValue((block.Index, lamp, key), out BakedGiMaskSeen seen) && seen != null ? seen : _seen[(block.Index, lamp, "")];
         }
 
         /// <summary>Puts the masks in the bake.</summary>
@@ -385,7 +471,7 @@ namespace Acurati.BakedGi.Editor {
                 for (int k = 0; k < block.Lamps.Length; k++) {
                     mask.Lamps[k] = (ushort)(block.Lamps[k] + 1);
                 }
-                var variants = new Seen[1 << block.Follows.Count][];
+                var variants = new BakedGiMaskSeen[1 << block.Follows.Count][];
                 for (int v = 0; v < variants.Length; v++) {
                     int[] closed = Closed(block.Follows, v);
                     variants[v] = block.Lamps.Select(lamp => Under(block, lamp, closed)).ToArray();
@@ -394,7 +480,7 @@ namespace Acurati.BakedGi.Editor {
                 uint constant = 0u;
                 for (int k = 0; k < block.Lamps.Length && flat; k++) {
                     int value = -1;
-                    foreach (Seen[] variant in variants) {
+                    foreach (BakedGiMaskSeen[] variant in variants) {
                         foreach (ushort texel in variant[k].Texels) {
                             if (texel == DontCare) {
                                 continue;
@@ -463,7 +549,7 @@ namespace Acurati.BakedGi.Editor {
             var blocks = new Dictionary<(int lamp, int room), List<Block>>();
             foreach (Block block in _blocks.Values) {
                 for (int lamp = 0; lamp < _lamps.Length; lamp++) {
-                    if (!_seen.TryGetValue((block.Index, lamp, ""), out Seen seen)) {
+                    if (!_seen.TryGetValue((block.Index, lamp, ""), out BakedGiMaskSeen seen)) {
                         continue;
                     }
                     foreach ((int room, int _, int _) in seen.Rooms) {

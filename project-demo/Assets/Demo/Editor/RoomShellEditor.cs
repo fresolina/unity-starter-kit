@@ -175,11 +175,12 @@ namespace Acurati.Demo.Editor {
             Vector3 size = room.Size;
             float t = room.Wall;
             var surfaces = new Surfaces(model.transform, quad);
-            surfaces.Slab("Floor", -t, t, size, room.FloorMaterial);
-            surfaces.Slab("Ceiling", size.y, t, size, room.CeilingMaterial);
+            surfaces.Slab(-t, t, size, room.FloorMaterial);
+            surfaces.Slab(size.y, t, size, room.CeilingMaterial);
             foreach (RoomShell.Side side in System.Enum.GetValues(typeof(RoomShell.Side))) {
                 Wall(surfaces, room, side, holes(side));
             }
+            surfaces.Make(room);
 
             var stated = root.GetComponent<BakedGiRoom>();
             if (stated == null) {
@@ -227,10 +228,12 @@ namespace Acurati.Demo.Editor {
 
         static float Depth(RoomShell room, RoomShell other) => room.Wall + (other == null ? 0f : other.Wall);
 
-        // Keep the solid collision pieces. Emit only the exposed sides, with one chart per quad.
+        // Keep the solid collision pieces. Emit only the exposed sides, a quad each with vertices of its own and so a chart
+        // of its own, grouped into one mesh per material: a renderer per quad costs several times as much to draw.
         sealed class Surfaces {
             readonly Transform _model;
             readonly Mesh _quad;
+            readonly Dictionary<Material, List<CombineInstance>> _faces = new Dictionary<Material, List<CombineInstance>>();
 
             public Surfaces(Transform model, Mesh quad) {
                 _model = model;
@@ -243,22 +246,33 @@ namespace Acurati.Demo.Editor {
                 collider.size = size;
             }
 
-            public void Face(string name, Vector3 centre, Vector3 normal, Vector3 up, float width, float height, Material material) {
+            public void Face(Vector3 centre, Vector3 normal, Vector3 up, float width, float height, Material material) {
                 if (width < 0.001f || height < 0.001f) return;
-                var face = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
-                face.transform.SetParent(_model, false);
-                face.transform.localPosition = centre;
-                face.transform.localRotation = Quaternion.LookRotation(-normal, up);
-                face.transform.localScale = new Vector3(width, height, 1f);
-                face.GetComponent<MeshFilter>().sharedMesh = _quad;
-                face.GetComponent<MeshRenderer>().sharedMaterial = material != null ? material : AssetDatabase.GetBuiltinExtraResource<Material>("Default-Material.mat");
-                GameObjectUtility.SetStaticEditorFlags(face, StaticEditorFlags.ContributeGI | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
+                if (material == null) material = AssetDatabase.GetBuiltinExtraResource<Material>("Default-Material.mat");
+                if (!_faces.TryGetValue(material, out var faces)) _faces.Add(material, faces = new List<CombineInstance>());
+                faces.Add(new CombineInstance {
+                    mesh = _quad, transform = Matrix4x4.TRS(centre, Quaternion.LookRotation(-normal, up), new Vector3(width, height, 1f)),
+                });
             }
 
-            public void Slab(string name, float bottom, float t, Vector3 size, Material material) {
+            public void Slab(float bottom, float t, Vector3 size, Material material) {
                 Solid(Vector3.up * (bottom + t * 0.5f), new Vector3(size.x, t, size.z));
-                Face(name + " Top", Vector3.up * (bottom + t), Vector3.up, Vector3.forward, size.x, size.z, material);
-                Face(name + " Bottom", Vector3.up * bottom, Vector3.down, Vector3.forward, size.x, size.z, material);
+                Face(Vector3.up * (bottom + t), Vector3.up, Vector3.forward, size.x, size.z, material);
+                Face(Vector3.up * bottom, Vector3.down, Vector3.forward, size.x, size.z, material);
+            }
+
+            public void Make(RoomShell room) {
+                foreach (var group in _faces) {
+                    var mesh = new Mesh { name = $"Shell {room.name} {group.Key.name}" };
+                    mesh.CombineMeshes(group.Value.ToArray(), true, true);
+                    var go = new GameObject(group.Key.name, typeof(MeshFilter), typeof(MeshRenderer));
+                    go.transform.SetParent(_model, false);
+                    // The scene keeps the mesh. A prefab made from the shell has to save it as an asset (CabinBuilder).
+                    Undo.RegisterCreatedObjectUndo(mesh, "Rebuild Rooms");
+                    go.GetComponent<MeshFilter>().sharedMesh = mesh;
+                    go.GetComponent<MeshRenderer>().sharedMaterial = group.Key;
+                    GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.ContributeGI | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
+                }
             }
         }
 
@@ -269,9 +283,8 @@ namespace Acurati.Demo.Editor {
             float half = length * 0.5f;
             float end = side == RoomShell.Side.North || side == RoomShell.Side.South ? half + t : half;
             Vector3 Point(float x, float y, float z) => along * x + Vector3.up * y + outward * (distance + z);
-            int piece = 0;
             void Face(Vector3 centre, Vector3 normal, Vector3 up, float width, float h) =>
-                surfaces.Face($"{side} {++piece}", centre, normal, up, width, h, room.WallMaterial);
+                surfaces.Face(centre, normal, up, width, h, room.WallMaterial);
 
             // The outside covers the edges of the floor and ceiling. The inside stops at the room box.
             void Piece(float from, float to, float bottom, float top) {

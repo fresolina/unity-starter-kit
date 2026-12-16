@@ -51,7 +51,8 @@ names. A rename changes the displayed label on the next geometry build and leave
 `BakedGiLayout.RoomAt` first checks the bounds of each opening. Its plane selects one of the two authored
 endpoints only there. Else the containing box wins, with uncovered space assigned to exterior.
 
-Before rasterisation the builder clips triangles against room boxes, portal bounds and portal midplanes.
+Before rasterisation the builder clips triangles against room boxes, portal bounds and portal midplanes, the boxes
+taken in the order of where they stand.
 For faces coincident with a boundary it samples 1 mm toward the exposed side. It classifies each resulting
 polygon using the same point lookup, then groups pieces by source chart and room. Triangles that remain in
 one room stay intact. The same geometry feeds rendering, shadow masks and ray tracing.
@@ -108,7 +109,10 @@ for every combination of the switches it follows: behind one door two variants, 
 doubles it, so a room that many doors change is dear; the log names the worst.
 
 The bake runs with all doors open, then with each door shut alone, for the layers that light a room beside it, then the
-combinations that parts need. A door that matters only together with another, and not alone, is missed.
+combinations that parts need. A door that matters only together with another, and not alone, is missed, and so are several
+doors that each change a room's light by under 3 %
+and together by more: 1.8 % with four doors around one room
+([measured](performance.md#2026-12-16--door-combinations)).
 
 At runtime a switch's `Open` (0 to 1) blends the variants: a part is the multilinear blend of its variants by the openness
 of each of its switches, so a swinging door fades the light through rather than popping it. A closed door is a slab for the
@@ -116,6 +120,16 @@ bake (`ClosedSlab`) and the builder separates the rooms on both sides of it as i
 (`WithShutDoors`).
 
 Limits: the slab is axis aligned, and a door that is not a switch does not change the light.
+
+A bake is repeatable: the same scene gives the same bytes on the same machine. The engine clears its buffers, traces a fixed
+number of records per frame and takes lamps in an order set by name and place. A frame over half a second halves the budget
+to spare the driver, and that bake is not repeatable.
+
+**Bake Changes** reuses the last bake: per source and door state its light per room, and per shadow mask tile and lamp what
+it saw. That is exact because a source's light does not depend on which others are traced with it, so only the missing
+ones are traced, and the result is a full bake's. A source is keyed by where and how it shines and by the shut doors'
+boxes; colour and intensity are applied afterwards. The geometry, ray count, GPU, Unity version and every source file of
+the package key the whole cache, which is read only when its checksum holds. It is written after a bake succeeds.
 
 ## Shadow masks
 
@@ -165,6 +179,32 @@ Two assets next to the scene:
 
 Both are in Git LFS (the root `.gitattributes`).
 
+The bake is written **packed**: the data deflated, behind a header with the container's version, the codec and both
+lengths, so that a cut off file is refused before anything is allocated. It is decompressed as it is read, and the data
+without the container still reads. Deflate was chosen over Brotli, whose best setting is a third smaller but takes two
+minutes a bake for Playground2, and over a predictor on the light pixels, which saves a sixth to a quarter more but
+triples the decode time.
+
+## Room chunks
+
+A prototype of room-local storage (`Runtime/BakedGiChunks.cs`). The volume does not load it: the one bake file is what
+ships. It splits a bake into an **index**, which stays resident (everything but parts and masks, and the directory), and
+**chunks**: per room its parts, room fill and the mask blocks of its pixels. The light and mask textures stay shared. A
+mask block with pixels of several interior rooms goes into a chunk for that set of rooms, needed while any of them is
+resident; the exterior beside one room counts as that room's.
+
+IDs do not follow the order anything is listed in. A room's is its boxes to the millimetre (without an explicit layout,
+its name, which must then be its own), a chart's its texels' positions and normals, and a block's the charts that reach
+into it and where. Within a chunk, blocks are named by ID. Charts are cut in the order of the room boxes' positions, so
+listing the rooms in another order leaves the atlas, the rays and every ID as they were; the light then differs only by
+rounding. Reordering objects in the hierarchy still changes the order of the charts: chart IDs hold, but the atlas is
+packed anew and with it the block IDs and the rays' noise.
+
+**The volume keeps everything resident.** Loading only the rooms near the camera was tried on the Rooms sample
+([measured](performance.md#2026-12-16--room-chunk-residency-at-doorways)): with the neighbours alone, rooms seen through
+two doorways render black, and nothing differs only once almost every room is resident, while the light, contact
+occlusion and mask textures hardly shrink.
+
 ## Runtime
 
 The blocks are one GPU buffer, and each block of the light texture lists its terms: a stored block and a weight. When a
@@ -184,6 +224,18 @@ wall, which the sun's shadow map reads as lit, and the light texture's UV reads 
 Both show as white specks in a dark room. `centroid` does not help where a surface runs through another, as the point can
 be hidden behind it: what passes through a door leaf (a lock plate, the sides of its opening) reads the far side's light
 there, so it ends at the leaf's faces or is covered on the dark side.
+
+A volume keeps on the GPU only what composing reads again: the source tiles of the masks a door changes (the others are
+written to the mask atlas once), and nothing of the masks while they are switched off. A player drops the decoded arrays
+after uploading them and reads the file anew to make things again: on enable, and when a render texture has been lost.
+
+Contact occlusion is stored sparsely and held in pages: one per block of the light texture that holds some or lies within a
+pixel of some, 34 occlusion texels a side with its neighbours' around it, found through a table with a word per block. A
+block without a page is open. It reads as the dense texture did ([measured](performance.md#2026-12-16--contact-occlusion-in-pages)).
+
+The volume looks for probe readers every 30 frames. Between searches it works a reader's room out again when the reader,
+its anchor or any door has moved, and otherwise in turn, so that each is worked out once between two searches. Composing
+goes over the mask tiles only when a door has moved.
 
 ## Editor preview cache
 

@@ -265,7 +265,8 @@ from the shells. Repeat after changing openings or moving rooms. Then **Build Ge
 **Bake** on the volume. A door or window facing no neighbour connects to the exterior.
 
 For mixed or manually edited layouts use **Rebuild Rooms** and maintain the lists yourself.
-Rebuild prefab shells in their prefab. Both actions regenerate the **Model** children, so keep
+Neither action rebuilds a shell in a prefab instance or in Prefab Mode: **Demo > Build Cabin Prefab**
+makes the cabin's. Both actions regenerate the **Model** children, a mesh per material, so keep
 hand-authored objects elsewhere. Existing scenes and prefabs keep their geometry until rebuilt.
 
 ### Define rooms by hand
@@ -298,6 +299,17 @@ that folder with Unity closed. Keep both tracked `.bakedgi.bytes` files. If you 
 and the lighting preview switches off, run **Bake** to match the new geometry. Prefab Mode leaves
 scene lighting previews off. Check the lit result on the instance in the scene.
 
+### Bake only what changed
+
+**Bake Changes** on the volume traces only what changed since the last bake on this machine, and gives the same
+result as **Bake**. **Preview Changes** lists what it would trace first.
+
+- Changing a lamp's colour or intensity traces no light. Moving, adding or retargeting a lamp traces that lamp.
+- Moving a switched door traces the passes with it shut. Rebuilt geometry, another ray count or an updated package
+  trace everything, as **Bake** does.
+- What is kept lives under `Library/BakedGI` and is not shared through source control. **Bake** refills it.
+  Shadow masks are kept per lamp, and putting the file together takes as long as before.
+
 To return to automatic discovery clear **Portals** and **Explicit Rooms**, check **Switches** and rebuild
 and rebake. Enabled room components still guide discovery. Remove or disable those hints for fully automatic rooms.
 
@@ -316,6 +328,9 @@ chart, owning room and tracing cell. Use **Frame sample** and orbit when strokes
   visibility. Compare open and closed doors. These views sample the texel origin, which can differ
   from other refined pixels. **Door** highlights stored dependencies. **Stored Variants** counts
   light terms per block and cannot tell you how long baking took.
+- **Source** also shows **Bake time**: the last bake on this machine, for the passes that traced that source.
+  Sources traced together share their passes, so the even share is an estimate. The volume shows the whole bake's
+  **Last bake took**. Both say when there is no time or it was measured for another bake.
 
 ## HUD
 

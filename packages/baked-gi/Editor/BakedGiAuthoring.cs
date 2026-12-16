@@ -91,7 +91,9 @@ namespace Acurati.BakedGi.Editor {
                 }
                 portals.Add(new BakedGiLayout.Portal { From = from, To = to, Bounds = opening, Outward = normal });
             }
-            return new BakedGiLayout { Exterior = rooms.Length, Boxes = boxes.ToArray(), Portals = portals.ToArray() };
+            // By where they stand, not by their slot: charts are cut and numbered in the boxes' order, and so are the rays.
+            var placed = boxes.OrderBy(b => b.Bounds.min.x).ThenBy(b => b.Bounds.min.y).ThenBy(b => b.Bounds.min.z);
+            return new BakedGiLayout { Exterior = rooms.Length, Boxes = placed.ToArray(), Portals = portals.ToArray() };
 
             int At(Vector3 p) {
                 foreach (var box in boxes) if (box.Bounds.Contains(p)) return box.Room;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Unity.Collections;
 using Unity.Profiling;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
@@ -145,6 +146,10 @@ namespace Acurati.BakedGi {
         GraphicsBuffer _pixels, _blockRanges, _blockTerms, _weightBuffer, _dirtyBuffer;
         RenderTexture _light;
         Texture2D _ao;
+        // With PagedOcclusion: per block of the light texture, its page in _ao plus one, or 0: open all over.
+        GraphicsBuffer _aoPages;
+        /// <summary>Contact occlusion in pages; off for the dense texture, to compare with. Set before the volume loads.</summary>
+        internal bool PagedOcclusion { get; set; } = true;
         Texture2D _roomProbes;
         Mesh[] _streams = Array.Empty<Mesh>();
 #if UNITY_EDITOR
@@ -192,6 +197,15 @@ namespace Acurati.BakedGi {
         // The scene's stated rooms, found with the readers: they know to the centimetre where the baked grid does not.
         List<(BakedGiRoom room, string name)> _statedRooms = new List<(BakedGiRoom, string)>();
         int _sinceReaderSearch = ReaderSearchInterval;
+        // Where each reader stood when its value was last worked out, and the doors then: it is worked out again only when
+        // one of them moved, and a few each frame in turn, all of them once between two searches.
+        readonly Dictionary<MeshRenderer, (Matrix4x4 place, Vector3 anchor)> _readerPlaces = new();
+        float[] _readerDoors = Array.Empty<float>();
+        // Kept between searches, so that a search makes no garbage.
+        readonly HashSet<MeshRenderer> _receiverSet = new();
+        readonly HashSet<MeshRenderer> _foundReaders = new();
+        readonly Dictionary<Material, bool> _readsLight = new();
+        readonly List<Material> _materials = new();
         readonly HashSet<Renderer> _casters = new HashSet<Renderer>();
         bool _castersSorted;
         BakedGiFill _fill;
@@ -288,7 +302,11 @@ namespace Acurati.BakedGi {
 
         public bool ShadowMasks {
             get => _shadowMasks;
-            set { _shadowMasks = value; BindGlobals(); }
+            set {
+                _shadowMasks = value;
+                EnsureMasks();
+                BindGlobals();
+            }
         }
 
         /// <summary>The shadow mask tiles on the GPU: blocks whose lamps are not evenly seen or dark over them.</summary>
@@ -407,6 +425,15 @@ namespace Acurati.BakedGi {
                 return;
             }
             using var marker = s_updateMarker.Auto();
+            // A device that drops its render textures drops what was composed: read the bake again.
+            if (!_light.IsCreated() || (_masks != null && !_masks.Atlas.IsCreated())) {
+                Reload();
+                if (!IsLoaded) return;
+            }
+            if (_shadowMasks && _masks == null) {
+                EnsureMasks();
+                BindGlobals();
+            }
             Compose();
             if (Active == this) {
                 FindReaders();
@@ -476,9 +503,62 @@ namespace Acurati.BakedGi {
             }
             try {
                 Show(bake);
+#if !UNITY_EDITOR
+                ReleaseUploads(bake);
+                if (_masks != null) ReleaseMaskUploads(bake);
+#endif
             } catch {
                 Unload();
                 throw;
+            }
+        }
+
+#if UNITY_EDITOR
+        // Shows a bake in place of the file's, as a loader of room chunks would (Docs/baked-gi/design.md, Room chunks), by
+        // making everything again. For measuring only: the next reload brings the file back.
+        internal void ShowInstead(BakedGiBake bake) {
+            Unload();
+            Show(bake);
+        }
+#endif
+
+        // Makes it all again. The Editor still holds what it showed, saved or not; a player dropped the arrays and reads the file.
+        void Reload() {
+#if UNITY_EDITOR
+            BakedGiBake bake = _data;
+            bool unsaved = _unsavedPreview;
+            Unload();
+            _unsavedPreview = unsaved;
+            Show(bake);
+#else
+            Unload();
+            Load();
+#endif
+        }
+
+        // The masks take their memory only once they are wanted.
+        void EnsureMasks() {
+            if (!_shadowMasks || _masks != null || _data == null) return;
+            _masks = new BakedGiMasks(_data, _bakedLights);
+            _masks.Compose(_open);
+#if !UNITY_EDITOR
+            ReleaseMaskUploads(_data);
+#endif
+        }
+
+        // Drops the arrays that only filled the GPU: a player reads the file again whenever it makes that anew. Their counts
+        // stay, which composing goes by. Never for the Editor's bake, which the volume shares with the Inspector.
+        internal static void ReleaseUploads(BakedGiBake bake) {
+            foreach (BakedGiBake.Part part in bake.Parts) {
+                Array.Clear(part.Pixels, 0, part.Pixels.Length);
+            }
+            bake.AoPixels = Array.Empty<uint>();
+            bake.AoBlocks = Array.Empty<byte>();
+        }
+
+        internal static void ReleaseMaskUploads(BakedGiBake bake) {
+            foreach (BakedGiBake.MaskBlock mask in bake.MaskBlocks) {
+                Array.Clear(mask.Tiles, 0, mask.Tiles.Length);
             }
         }
 
@@ -514,7 +594,7 @@ namespace Acurati.BakedGi {
             CreateTextures();
             AttachStreams();
             _composed = false;
-            _masks = new BakedGiMasks(_data, _bakedLights);
+            if (_shadowMasks) _masks = new BakedGiMasks(_data, _bakedLights);
             _fill = new BakedGiFill(_data);
             _status = $"{_data.Layers.Length} sources and {_data.RoomCount} rooms, {_data.Parts.Length} lit pairs of them in {StoredBlockCount:N0} blocks " +
                 $"of a {_data.Width} x {_data.Height} light texture.";
@@ -591,22 +671,94 @@ namespace Acurati.BakedGi {
             };
             _light.Create();
 
+            if (PagedOcclusion) {
+                CreateOcclusionPages();
+                return;
+            }
+            _aoPages = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, 4) { name = "Baked GI occlusion pages" };
             // Contact occlusion: R8, AoSide texels to a light texture pixel per axis, so one filtered fetch reads it.
             int side = BakedGiBake.AoSide;
             int width = _data.Width * side, height = _data.Height * side;
-            var open = new byte[width * height];
-            Array.Fill(open, (byte)255);
-            for (int i = 0; i < _data.AoPixels.Length; i++) {
-                int px = (int)(_data.AoPixels[i] & 0xFFFFu) * side, py = (int)(_data.AoPixels[i] >> 16) * side;
-                for (int j = 0; j < side; j++) {
-                    Array.Copy(_data.AoBlocks, (i * side + j) * side, open, (py + j) * width + px, side);
-                }
-            }
+            // Filled in the texture's own memory: no second copy the size of the texture.
             _ao = new Texture2D(width, height, GraphicsFormat.R8_UNorm, TextureCreationFlags.None) {
                 name = "Baked GI contact occlusion", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp,
             };
-            _ao.SetPixelData(open, 0);
+            var open = _ao.GetPixelData<byte>(0);
+            open.AsSpan().Fill(255);
+            for (int i = 0; i < _data.AoPixels.Length; i++) {
+                int px = (int)(_data.AoPixels[i] & 0xFFFFu) * side, py = (int)(_data.AoPixels[i] >> 16) * side;
+                for (int j = 0; j < side; j++) {
+                    NativeArray<byte>.Copy(_data.AoBlocks, (i * side + j) * side, open, (py + j) * width + px, side);
+                }
+            }
             _ao.Apply(false, true);
+        }
+
+        // A page is a block's occlusion texels and one around them for the bilinear fetch.
+        const int AoPageSide = BakedGiBake.BlockSide * BakedGiBake.AoSide + 2;
+
+        // Pages only for the blocks that hold occlusion or lie within a light texture pixel of some: the others are open all
+        // over. A page's surrounding texels are its neighbours', so that filtering crosses from one block to the next.
+        // Static, so that a test can read what it makes.
+        internal static Texture2D OcclusionPagesOf(uint[] aoPixels, byte[] aoBlocks, int lightWidth, int lightHeight, bool readable,
+                out uint[] pages) {
+            const int side = BakedGiBake.AoSide, block = BakedGiBake.BlockSide, span = block * side;
+            int across = (lightWidth + block - 1) / block, down = (lightHeight + block - 1) / block;
+            int width = lightWidth * side, height = lightHeight * side;
+            pages = new uint[across * down];
+            uint count = 0;
+            foreach (uint pixel in aoPixels) {
+                int x = (int)(pixel & 0xFFFFu), y = (int)(pixel >> 16);
+                for (int by = Mathf.Max(0, y - 1) / block; by <= Mathf.Min(lightHeight - 1, y + 1) / block; by++) {
+                    for (int bx = Mathf.Max(0, x - 1) / block; bx <= Mathf.Min(lightWidth - 1, x + 1) / block; bx++) {
+                        if (pages[by * across + bx] == 0) pages[by * across + bx] = ++count;
+                    }
+                }
+            }
+            int wide = Mathf.Max(1, Mathf.CeilToInt(Mathf.Sqrt(count))), tall = Mathf.Max(1, ((int)count + wide - 1) / wide);
+            var texture = new Texture2D(wide * AoPageSide, tall * AoPageSide, GraphicsFormat.R8_UNorm, TextureCreationFlags.None) {
+                name = "Baked GI contact occlusion", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp,
+            };
+            var open = texture.GetPixelData<byte>(0);
+            open.AsSpan().Fill(255);
+
+            // Where one occlusion texel along an axis is kept: in its block's page, around the neighbour's when it is at a
+            // block's edge, and past the texture's edge a copy, as clamping gives.
+            static int Places(int at, int size, Span<(int block, int texel)> places) {
+                int b = at / span, within = at % span, n = 0;
+                places[n++] = (b, within + 1);
+                if (within == 0 && b > 0) places[n++] = (b - 1, span + 1);
+                if (within == span - 1 && at + 1 < size) places[n++] = (b + 1, 0);
+                if (at == 0) places[n++] = (0, 0);
+                if (at == size - 1) places[n++] = (b, within + 2);
+                return n;
+            }
+            Span<(int block, int texel)> xs = stackalloc (int, int)[4], ys = stackalloc (int, int)[4];
+            for (int i = 0; i < aoPixels.Length; i++) {
+                int px = (int)(aoPixels[i] & 0xFFFFu) * side, py = (int)(aoPixels[i] >> 16) * side;
+                for (int j = 0; j < side; j++) {
+                    int rows = Places(py + j, height, ys);
+                    for (int k = 0; k < side; k++) {
+                        byte value = aoBlocks[(i * side + j) * side + k];
+                        int columns = Places(px + k, width, xs);
+                        for (int r = 0; r < rows; r++) {
+                            for (int c = 0; c < columns; c++) {
+                                int page = (int)pages[ys[r].block * across + xs[c].block] - 1;
+                                if (page < 0) continue;
+                                open[(page / wide * AoPageSide + ys[r].texel) * texture.width + page % wide * AoPageSide + xs[c].texel] = value;
+                            }
+                        }
+                    }
+                }
+            }
+            texture.Apply(false, !readable);
+            return texture;
+        }
+
+        void CreateOcclusionPages() {
+            _ao = OcclusionPagesOf(_data.AoPixels, _data.AoBlocks, _data.Width, _data.Height, false, out uint[] pages);
+            _aoPages = new GraphicsBuffer(GraphicsBuffer.Target.Structured, pages.Length, 4) { name = "Baked GI occlusion pages" };
+            _aoPages.SetData(pages);
         }
 
         // Only unchanged meshes need an additional UV1 stream. Cut meshes already carry the atlas coordinates.
@@ -798,6 +950,7 @@ namespace Acurati.BakedGi {
             }
             _readers.Clear();
             _readerRooms.Clear();
+            _readerPlaces.Clear();
             _sinceReaderSearch = ReaderSearchInterval;
             if (_light != null) {
                 _light.Release();
@@ -808,6 +961,8 @@ namespace Acurati.BakedGi {
             _blockTerms?.Release();
             _weightBuffer?.Release();
             _dirtyBuffer?.Release();
+            _aoPages?.Release();
+            _aoPages = null;
             DestroyUnityObject(_ao);
             DestroyUnityObject(_roomProbes);
             _pixels = _blockRanges = _blockTerms = _weightBuffer = _dirtyBuffer = null;
@@ -876,7 +1031,7 @@ namespace Acurati.BakedGi {
                 }
             }
             _composed = true;
-            _masks.Compose(_open);
+            _masks?.Compose(_open);
             if (dirty > 0) {
                 _counts.Composes++;
                 _counts.Blocks += dirty;
@@ -1012,6 +1167,11 @@ namespace Acurati.BakedGi {
             active._fill?.Bind();
             Shader.SetGlobalTexture(Ids.Light, active._light);
             Shader.SetGlobalTexture(Ids.Ao, active._ao);
+            Shader.SetGlobalBuffer(Ids.AoPages, active._aoPages);
+            Shader.SetGlobalInteger(Ids.AoPaged, active.PagedOcclusion ? 1 : 0);
+            Shader.SetGlobalVector(Ids.AoSize, new Vector4(active._data.Width, active._data.Height, 1f / active._ao.width, 1f / active._ao.height));
+            Shader.SetGlobalInteger(Ids.AoBlocksWide, active._data.BlocksWide);
+            Shader.SetGlobalInteger(Ids.AoPagesWide, active._ao.width / AoPageSide);
             Shader.SetGlobalInteger(Ids.AoOn, active._ambientOcclusion ? 1 : 0);
             Shader.SetGlobalFloat(Ids.AoStrength, active._occlusionStrength);
             Shader.SetGlobalFloat(Ids.AoDirect, active._occlusionOnDirect);
@@ -1060,46 +1220,79 @@ namespace Acurati.BakedGi {
             if (_data.RoomCount == 0) {
                 return;
             }
-            if (++_sinceReaderSearch >= ReaderSearchInterval) {
-                _sinceReaderSearch = 0;
-                foreach (MeshRenderer reader in _readers) {
-                    if (reader != null) {
-                        reader.SetShaderUserValue(0u);
-                    }
-                }
-                _readers.Clear();
-                var receivers = new HashSet<MeshRenderer>(_receivers);
-                Bounds box = Bounds;
-                foreach (MeshRenderer renderer in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude)) {
-                    if (receivers.Contains(renderer) || !renderer.enabled || !box.Contains(renderer.bounds.center)
-                        || !Array.Exists(renderer.sharedMaterials, ReadsLight)) {
-                        continue;
-                    }
-                    _readers.Add(renderer);
-                }
-                // A reader keeps the room it was last in over a search: the grid knows none close to a wall.
-                var rooms = new Dictionary<MeshRenderer, int>(_readerRooms);
-                _readerRooms.Clear();
-                foreach (MeshRenderer reader in _readers) {
-                    _readerRooms.Add(reader, rooms.TryGetValue(reader, out int was) ? was : -1);
-                }
-                if (_data.Layout == null) _statedRooms = BakedGiRoom.Named(FindObjectsByType<BakedGiRoom>());
-                _fill.Find(FindObjectsByType<BakedGiBounceLight>());
+            bool search = ++_sinceReaderSearch >= ReaderSearchInterval;
+            bool doors = DoorsMoved();
+            if (search) {
+                SearchReaders();
             }
-            foreach (MeshRenderer reader in _readers) {
+            for (int i = 0; i < _readers.Count; i++) {
+                MeshRenderer reader = _readers[i];
                 if (reader == null) {
                     continue;
                 }
                 // Unity's own way to say where an object takes its light from, such as a door's face from the room before it.
                 Transform anchor = reader.probeAnchor;
-                Vector3 position = anchor != null ? anchor.position : reader.bounds.center;
+                var at = (reader.transform.localToWorldMatrix, anchor != null ? anchor.position : default);
+                // Its turn: for what else it goes by, a room box moved or a Rigidbody added.
+                bool turn = i % ReaderSearchInterval == _sinceReaderSearch;
+                if (!turn && !doors && _readerPlaces.TryGetValue(reader, out var was) && was.Equals(at)) {
+                    continue;
+                }
+                _readerPlaces[reader] = at;
                 if (!_readerRooms.TryGetValue(reader, out int previous)) {
                     previous = -1;
                 }
-                uint value = anchor == null ? ReaderValueOf(reader, previous) : ReaderValue(RoomOf(position, previous));
+                uint value = anchor == null ? ReaderValueOf(reader, previous) : ReaderValue(RoomOf(anchor.position, previous));
                 _readerRooms[reader] = (int)(value & 0xFFu) - 2;
                 reader.SetShaderUserValue(value);
             }
+        }
+
+        bool DoorsMoved() {
+            if (_readerDoors.Length != _switches.Length) _readerDoors = new float[_switches.Length];
+            bool moved = false;
+            for (int s = 0; s < _switches.Length; s++) {
+                float open = _switches[s] != null ? _switches[s].Open : 1f;
+                moved |= open != _readerDoors[s];
+                _readerDoors[s] = open;
+            }
+            return moved;
+        }
+
+        void SearchReaders() {
+            _sinceReaderSearch = 0;
+            _receiverSet.Clear();
+            _receiverSet.UnionWith(_receivers);
+            _readsLight.Clear();
+            _foundReaders.Clear();
+            Bounds box = Bounds;
+            foreach (MeshRenderer renderer in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude)) {
+                if (_receiverSet.Contains(renderer) || !renderer.enabled || !box.Contains(renderer.bounds.center)) {
+                    continue;
+                }
+                renderer.GetSharedMaterials(_materials);
+                foreach (Material material in _materials) {
+                    if (material == null) continue;
+                    // Asked once a material: its shader's name is a new string every time.
+                    if (!_readsLight.TryGetValue(material, out bool reads)) _readsLight[material] = reads = ReadsLight(material);
+                    if (reads) {
+                        _foundReaders.Add(renderer);
+                        break;
+                    }
+                }
+            }
+            foreach (MeshRenderer reader in _readers) {
+                if (reader != null && !_foundReaders.Contains(reader)) {
+                    reader.SetShaderUserValue(0u);
+                    _readerRooms.Remove(reader);
+                    _readerPlaces.Remove(reader);
+                }
+            }
+            // A reader keeps the room it was last in over a search: the grid knows none close to a wall.
+            _readers.Clear();
+            _readers.AddRange(_foundReaders);
+            if (_data.Layout == null) _statedRooms = BakedGiRoom.Named(FindObjectsByType<BakedGiRoom>());
+            _fill.Find(FindObjectsByType<BakedGiBounceLight>());
         }
 
         // The room at a point. Beside a wall or in a doorway the grid knows none: what was in one stays there, and what
@@ -1277,6 +1470,11 @@ namespace Acurati.BakedGi {
             public static readonly int AoOn = Shader.PropertyToID("_BakedGiAoOn");
             public static readonly int AoStrength = Shader.PropertyToID("_BakedGiAoStrength");
             public static readonly int AoDirect = Shader.PropertyToID("_BakedGiAoDirect");
+            public static readonly int AoPages = Shader.PropertyToID("_BakedGiAoPages");
+            public static readonly int AoPaged = Shader.PropertyToID("_BakedGiAoPaged");
+            public static readonly int AoSize = Shader.PropertyToID("_BakedGiAoSize");
+            public static readonly int AoBlocksWide = Shader.PropertyToID("_BakedGiAoBlocksWide");
+            public static readonly int AoPagesWide = Shader.PropertyToID("_BakedGiAoPagesWide");
             public static readonly int ReflectionsFollowLight = Shader.PropertyToID("_BakedGiReflectionsFollowLight");
             public static readonly int RoomProbes = Shader.PropertyToID("_BakedGiRoomProbes");
             public static readonly int RoomCount = Shader.PropertyToID("_BakedGiRoomCount");

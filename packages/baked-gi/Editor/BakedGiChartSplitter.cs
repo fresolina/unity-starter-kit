@@ -205,6 +205,8 @@ namespace Acurati.BakedGi.Editor {
             foreach (var box in layout.Boxes) if (bounds.Intersects(box.Bounds)) Faces(box.Bounds);
             var result = new List<(int room, List<Vector3> polygon)>();
             foreach (var polygon in polygons) {
+                // Far from the origin float precision can leave a clipped side with no area.
+                if (polygon.Count < 3) continue;
                 Vector3 centre = Vector3.zero;
                 foreach (Vector3 v in polygon) centre += Point(v);
                 result.Add((layout.RoomAt(centre / polygon.Count), polygon));

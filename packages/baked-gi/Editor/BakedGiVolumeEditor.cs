@@ -29,6 +29,9 @@ namespace Acurati.BakedGi.Editor {
         bool _showCuts;
         BakedGiInspection _inspection;
         bool _inspect;
+        // What Bake Changes would do, as last asked for.
+        string _preview;
+        System.Threading.Tasks.Task<Func<string>> _previewing;
         List<(string label, string value)> _stats;
 
         // A few times a second, so the warnings follow changes made in the scene, not only to the volume.
@@ -45,7 +48,7 @@ namespace Acurati.BakedGi.Editor {
             return _stale;
         }
 
-        public override bool RequiresConstantRepaint() => BakedGiBaker.Baking || BakedGiBuildJob.Building;
+        public override bool RequiresConstantRepaint() => BakedGiBaker.Baking || BakedGiBuildJob.Building || _previewing != null;
 
         public override void OnInspectorGUI() {
             var volume = (BakedGiVolume)target;
@@ -290,6 +293,10 @@ namespace Acurati.BakedGi.Editor {
                 }
                 if (volume.IsLoaded) {
                     EditorGUILayout.LabelField("Baked", $"{volume.LayerCount} sources, {volume.RoomCount} rooms, {volume.PartCount} lit pairs, {volume.StoredBlockCount:N0} blocks");
+                    if (volume.Bake != null) {
+                        EditorGUILayout.LabelField("Last bake took", BakedGiBakeCosts.Total(BakedGiBakeCosts.Load(volume.Bake),
+                            BakedGiBaker.DataHash(volume.Bake)));
+                    }
                 }
             }
         }
@@ -369,7 +376,7 @@ namespace Acurati.BakedGi.Editor {
         static string Megabytes(long bytes) => bytes >= 1024 * 1024 ? $"{bytes / (1024f * 1024f):F1} MB" : $"{bytes / 1024f:F0} KB";
 
         // Baking the static light: the sky and emission and the lights whose Mode is Mixed (Docs/baked-gi/design.md, Baked lights).
-        static void Baking(BakedGiVolume volume) {
+        void Baking(BakedGiVolume volume) {
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Baked Light", EditorStyles.boldLabel);
             if (BakedGiBaker.Baking) {
@@ -395,10 +402,34 @@ namespace Acurati.BakedGi.Editor {
                         "They start solved; the other lights converge at runtime."))) {
                     try {
                         BakedGiBaker.Start(volume);
+                        _preview = null;
                     } catch (Exception e) when (e is InvalidOperationException) {
                         Debug.LogError(e.Message, volume);
                     }
                 }
+            }
+            using (new EditorGUI.DisabledScope(volume.BuiltData == null || BakedGiBuildJob.Building || BakedGiBaker.Baking))
+            using (new EditorGUILayout.HorizontalScope()) {
+                try {
+                    if (GUILayout.Button(new GUIContent("Bake Changes", "As Bake, but trace only what changed since the last bake on " +
+                            "this machine. The result is the same as a full bake's."))) {
+                        BakedGiBaker.StartChanges(volume);
+                        _preview = null;
+                    }
+                    if (GUILayout.Button(new GUIContent("Preview Changes", "List what Bake Changes would trace."))) {
+                        _preview = "Reading what the last bake kept...";
+                        _previewing = BakedGiBaker.PreviewChanges(volume);
+                    }
+                } catch (InvalidOperationException e) {
+                    Debug.LogError(e.Message, volume);
+                }
+            }
+            if (_previewing != null && _previewing.IsCompleted) {
+                _preview = _previewing.IsFaulted ? _previewing.Exception.InnerException.Message : _previewing.Result();
+                _previewing = null;
+            }
+            if (_preview != null) {
+                EditorGUILayout.HelpBox(_preview, MessageType.Info);
             }
             EditorGUILayout.LabelField("Static lights", lights.Length > 0
                 ? string.Join(", ", Array.ConvertAll(lights, l => l.name)) : "none (set a light's Mode to Mixed to bake it)");

@@ -933,6 +933,9 @@ namespace Acurati.Demo.Editor {
                 shell.Openings.Add(new RoomShell.Opening { Wall = o.side, Offset = o.at, Width = o.width, Height = o.height, Sill = o.sill, Door = o.door });
             }
             RoomShellEditor.RebuildAll();
+            // The room's faces are saved with the cabin's other meshes, or the prefab would not have them.
+            _meshes.AddRange(room.GetComponentsInChildren<MeshFilter>().Select(f => f.sharedMesh)
+                .Where(m => m.name.StartsWith("Shell ")));
 
             var outside = Group(root, "Outside");
             var inside = Group(root, "Inside");

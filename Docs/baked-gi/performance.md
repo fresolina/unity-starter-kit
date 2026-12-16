@@ -837,3 +837,374 @@ The retained case ran first in pairs 1 and 3. Median entry time dropped by 2,552
 Both rows use the updated code. Clearing the caches still allows reuse within a transition.
 The [earlier profiled runs](../dynamic-textures/performance.md) include profiler overhead.
 These timings exclude compilation and time from EnteredPlayMode to the first interactive frame.
+
+## 2026-12-16 — Generated room faces grouped by material
+
+Unity 6000.7 on the development laptop (AMD Radeon integrated graphics, D3D12), Desktop_RPAsset
+with the SRP Batcher on and the GPU Resident Drawer off. Before: one renderer per generated face,
+all sharing a quad. After: one mesh per room and material. Edit-mode `Camera.Render` at 960×540,
+7 rounds of 100 renders alternating between the two. CPU milliseconds per render, median (range).
+
+| Rooms | Faces | Renderers | Mesh data | Charts | Texels | Build |
+|---|---|---:|---:|---:|---:|---:|
+| 8 | separate | 318 | 3 KB | 318 | 17,236 | 13.4 s |
+| 8 | grouped | 16 | 98 KB | 318 | 17,236 | 12.8 s |
+| 32 | separate | 1,326 | 3 KB | 1,326 | 63,892 | 55.1 s |
+| 32 | grouped | 64 | 405 KB | 1,326 | 63,892 | 55.7 s |
+
+| Rooms | View | Faces | Submit | Submit and GPU wait |
+|---|---|---|---:|---:|
+| 8 | inside | separate | 1.233 (1.094–1.432) | 2.113 |
+| 8 | inside | grouped | 0.814 (0.801–1.208) | 1.590 |
+| 8 | overhead | separate | 1.075 (1.057–1.239) | 1.584 |
+| 8 | overhead | grouped | 0.760 (0.738–0.819) | 1.229 |
+| 32 | inside | separate | 1.858 (1.736–2.308) | 2.826 |
+| 32 | inside | grouped | 0.857 (0.824–1.231) | 1.636 |
+| 32 | overhead | separate | 1.731 (1.698–1.756) | 2.383 |
+| 32 | overhead | grouped | 0.806 (0.767–0.828) | 1.228 |
+
+Chart count, sampled surface area, cuts (none) and wrong-owner samples (none) were identical.
+Grouping is adopted: submission is about a third faster in the 8-room layout and over twice as
+fast in the 32-room one, for under 0.5 MB of mesh data. Not measured: draw call counts, GPU time
+per stage, Play Mode, Quest.
+
+## 2026-12-16 — One floor mesh across rooms or one per room
+
+`scripts/FloorCompare.cs`: 8 explicit rooms of 4 × 4 × 2.5 m in a row joined by 1 m passages, with
+fitted Flagstones floors and ceiling and Granite walls. Partition and long walls are the same in
+both. Only the floor differs: one box across all rooms, or a box per room. Geometry build only,
+Unity 6000.7 on the development laptop.
+
+| Floor | Receivers (cut) | Triangles | Vertices | Charts | Texels | Mesh data | Bundle | Load, median (range) |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| shared | 27 (25) | 1,026 | 2,060 | 229 | 17,840 | 121,516 B | 148,336 B | 1.43 ms (1.23–1.78) |
+| per room | 34 (32) | 1,152 | 2,312 | 271 | 17,860 | 136,384 B | 167,104 B | 1.41 ms (1.26–2.00) |
+
+Both: surface area within 0.0002 m² of the source per renderer, fitted UVs within 0.00002 of the
+source triangle's across the cuts, no wrong chart owner on any exposed face (both sides of every
+partition), no gutter overlap and no padding from another room. Mesh data is vertex and index
+buffers. Load is `AssetBundle.LoadFromFile` and `LoadAllAssets` of an uncompressed Windows bundle
+in the Editor, 7 times, so it is a stand-in for a player's, not a measurement of one.
+
+The shared floor is no worse: about 11 % less mesh data and the same load time. No default changes.
+Not measured: draw calls and frame time, a built player, Quest, captures.
+
+## 2026-12-16 — Full reference bakes
+
+`scripts/BakeReference.cs` runs a full bake through `BakeNow`, which writes to no scene and no
+committed bake, and keeps the whole result in `VisualChecks/Baked GI references/` (not committed).
+Unity 6000.7 on the development laptop (AMD Radeon integrated graphics). The fixtures are
+generated 4 m rooms with a Mixed point lamp each and doors between neighbours in a row. The 8-room
+one is a single row, so seven doors in a chain; the 32-room one is eight rows of four.
+
+| Scene | Sources | Passes | Rooms | Parts (by doors followed) | Light blocks over all variants | Mask blocks / tiles | Bake file | Read back | Time |
+|---|---:|---:|---:|---|---:|---|---:|---:|---:|
+| Rooms | 8 | 4 | 8 | 43 (0: 15, 1: 19, 2: 9) | 10,863 | 322 / 217 | 4.2 MB | 57 MB | 8.5 s |
+| Playground2 | 14 | 7 | 6 | 52 (0: 25, 1: 18, 2: 9) | 280,754 | 5,516 / 2,327 | 90 MB | 2,949 MB | 132 s |
+| 8-room chain | 13 | 128 | 9 | 68 (0: 4, 1: 2, 2: 10, 3: 14, 4: 12, 5: 8, 6: 7, 7: 11) | 161,016 | 360 / 580 | 44 MB | 659 MB | 277 s |
+| 32 rooms, rows of 4 | 37 | 60 | 33 | 132 (0: 4, 1: 25, 2: 41, 3: 62) | 50,594 | 1,344 / 1,778 | 22 MB | 910 MB | 559 s |
+
+CPU seconds by stage, the largest first. Stages do not overlap.
+
+- Rooms: trace wait 5.0, packing 1.1, readback wait 0.6, plan 0.4, mask prepare 0.4, trace submit 0.4.
+- Playground2: packing 57.0, plan 26.9, trace wait 17.9, mask plan 7.2, mask raster 6.8, mask prepare 6.6, readback wait 4.7, engine setup 2.0.
+- 8-room chain: trace wait 232.7, readback wait 14.4, trace submit 12.7, packing 9.7, engine setup 3.9.
+- 32 rooms: trace wait 501.0, readback wait 19.0, trace submit 14.5, packing 10.1, engine setup 5.8, mask prepare 5.3. Geometry built in 42 s before the bake.
+
+Two full bakes of Rooms with no change between them differ: the second had 10,720 light blocks,
+one part fewer following no door and one more following one, and a 4.17 MB file. A later
+comparison of bakes cannot ask for equal bytes until this is explained. Not measured: peak memory,
+GPU time per dispatch, a 64-room layout.
+
+## 2026-12-16 — Light read back as words, unpacking without powers
+
+The bake now reads the light texture in its own B10G11R11 format rather than as four floats that
+it packed again, and `BakedGiPacking.Unpack` builds a float's bits instead of calling `Mathf.Pow`.
+Playground2 full bake through `scripts/BakeReference.cs`, run as before, after, in one session.
+CPU seconds.
+
+| Code | Total | Packing | Plan | Trace wait | Readback wait | Read back | Light blocks |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| before | 125.1 | 54.8 | 25.6 | 15.7 | 4.0 | 2,764 MB | 268,215 |
+| after | 69.0 | 16.8 | 8.3 | 15.8 | 3.2 | 830 MB | 272,591 |
+
+The mask stages, unchanged by this, were 7.3, 6.8 and 6.6 s in both. Block counts differ between
+runs of one version too (268,215 to 286,166 for Playground2 across four bakes), so these say
+nothing about the change. A test compares the words read with the words written. The float
+readback it replaces returned values below 2⁻¹⁴ wrongly on this machine (a stored 1 as 32),
+by at most 0.00003. Not measured: the other scenes, peak memory.
+
+## 2026-12-16 — Why two bakes differed
+
+Three causes, now fixed, in the order found:
+
+- The engine's new GPU buffers were not zeroed. Some are read before all of them is written, so a
+  pass could pick up an earlier pass's memory. It added light, mostly to the pass with all doors
+  open, which made rooms seem to follow doors that hardly change them.
+- The ray budget followed how long frames took, which changed what each record's rays read of the
+  others. It is now a full frame of records, halved only when a frame takes over 500 ms.
+- Lamps of one name were ordered as Unity returned them, which moved their layers and pass groups.
+
+With all three, four bakes of Rooms and three of Playground2 were byte for byte the same.
+
+The reference table above was measured with the fault, and is too high where doors are counted:
+
+| Scene | Parts by doors followed, before | after | Light blocks after | Time after |
+|---|---|---|---:|---:|
+| Rooms | 0: 15, 1: 19, 2: 9 | 0: 17, 1: 26 | | |
+| Playground2 | 0: 25, 1: 18, 2: 9 | 0: 32, 1: 20 | 218,636 | 64.6 s |
+| 8-room chain | 0: 4, 1: 2, 2: 10, 3: 14, 4: 12, 5: 8, 6: 7, 7: 11 | 0: 4, 1: 2, 2: 10, 3: 14, 4: 12, 5: 10, 6: 7, 7: 9 | 148,440 | 244 s |
+
+Committed bakes made before this still hold the stray light until baked again.
+
+## 2026-12-16 — One resolve per source
+
+A pass composed every source 24 times to finish the fades. Now only its first source does, and
+each later one is composed once. Bake files are byte for byte the same for Rooms and Playground2.
+Playground2 took 64.6 s before and 63.0 s after, single runs; readback wait 3.0 and 1.7 s.
+
+## 2026-12-16 — Splitting and door planning on all cores
+
+Splitting each composed image into rooms and judging which doors matter now use every core.
+Bake files are byte for byte the same for Rooms and Playground2. Playground2, single runs, one
+session, seconds:
+
+| Code | Total | Packing | Door planning |
+|---|---:|---:|---:|
+| before | 63.0 | 15.5 | 8.2 |
+| after | 52.8 | 12.5 | 1.0 |
+
+The largest CPU costs left on Playground2 are the image splitting (12.5 s) and setting up the
+shadow masks (mask plan, raster and prepare, about 7 s each), each of which blocks the Editor.
+
+## 2026-12-16 — Editor freezes during a bake
+
+The CPU work between passes and after the last (splitting light into rooms, door planning, shadow
+mask setup, assembly) now runs on other threads; GPU and Unity calls stay on the main thread.
+Playground2 baked through the volume's own bake, timing every gap between Editor updates. One
+session, after then before, then after the last fix. Bake files are byte for byte the same.
+
+| Code | Longest gap | Gaps over 0.25 s | Their sum | Whole bake |
+|---|---:|---:|---:|---:|
+| before | 15.4 s | 8 | 32.6 s | 62.8 s |
+| all but the room block lists | 3.0 s | 6 | 5.3 s | 62.0 s |
+| after | 1.1 s | 7 | 3.1 s | 65.3 s |
+
+Single runs: the whole bake's time differs by no more than such runs do. The longest gap left is
+the last, when the 74 MB bake file is written, imported and loaded. Starting a bake takes 0.5 s.
+
+## 2026-12-16 — Bake Changes
+
+Playground2, one session. Every result of Bake Changes was byte for byte that of a full bake of the same scene.
+
+Baked in memory, without writing the bake:
+
+| Bake | Source states traced / reused | Mask tiles traced / reused | Time |
+|---|---:|---:|---:|
+| full, filling the cache | 38 / 0 | 23,345 / 0 | 55.1 s |
+| nothing changed | 0 / 38 | 0 / 23,345 | 4.5 s |
+| one lamp moved | 3 / 35 | 3,722 / 19,704 | 14.7 s |
+| full, the moved scene | 38 / 0 | 23,426 / 0 | 54.2 s |
+
+Through the volume's buttons, with the files written:
+
+| Button | Time | Longest gap between Editor updates |
+|---|---:|---:|
+| Bake | 68.8 s | 1.5 s |
+| Bake Changes, nothing changed | 10.4 s | 0.7 s |
+
+The cache is 22 MB on disk (775 MB before compression, which takes 4.6 s on another thread).
+
+## 2026-12-16 — Room chunks (prototype)
+
+The two committed bakes, split by room (`BakedGiChunks`); the textures are not split. Playground2's rooms are found by the
+build, not authored. Sizes are of the data; nothing loads it yet, so no frame, memory or stall was measured.
+
+| | Rooms sample | Playground2 |
+|---|---:|---:|
+| Bake file | 3.64 MB | 86.0 MB |
+| Index (always resident) | 0.40 MB | 6.99 MB |
+| Room chunks | 2.96 MB (8) | 78.99 MB (6) |
+| Shared mask chunks | 0.32 MB (22) | 1.00 MB (11) |
+| Exterior chunk | 0.61 MB | 44.68 MB |
+| Index, one room and its shared chunks | 0.57–1.06 MB | 6.8–22.6 MB |
+| Splitting | 0.16 s | 0.84 s |
+
+The third row includes the exterior chunk. The last but one row's low end for Playground2 is a room with almost no
+chunk of its own. One shared chunk for all mixed blocks, instead of one per set of rooms, held 56 % of a three-room test
+scene's chunk bytes.
+
+## 2026-12-16 — Room chunk residency at doorways
+
+`scripts/RoomStreamingShots.cs`, Rooms sample (7 rooms and the exterior; 2 doors and 6 permanent openings), one session,
+in the Editor. 42 views at 960 x 540: both sides of every opening and four directions from each room's middle. Resident:
+the camera's room, the rooms up to n openings away, and the exterior. A pixel differs when off the full bake's by more
+than 2 % + 0.002; two captures of the full bake differ in none.
+
+| Openings away | Rooms resident, mean | Views differing, doors open / shut | Over 1 % of the image | Worst view |
+|---|---:|---:|---:|---:|
+| 1 | 3.7 of 8 | 12 / 10 | 10 / 8 | 1.9 % |
+| 2 | 5.2 of 8 | 5 / 4 | 0 / 0 | 0.6 % |
+| 3 | 6.3 of 8 | 0 / 0 | 0 / 0 | 0.0 % |
+| all | 8 | reference | | |
+
+A room that is not resident renders black through the doorways.
+
+| Openings away | Index and chunks | GPU buffers, largest room | GPU textures, largest room | Loaded at a crossing, most | Held while crossing, most |
+|---|---:|---:|---:|---:|---:|
+| 1 | 1.58–2.45 MB | 2.11 MB | 5.53 MB | 0.64 MB | 2.91 MB |
+| 2 | 1.98–3.25 MB | 2.91 MB | 5.66 MB | 0.61 MB | 3.42 MB |
+| all | 3.73 MB | 3.39 MB | 5.66 MB | 0 | 3.73 MB |
+
+Changing what is resident made everything on the GPU again: median 13–14 ms (max 27), against 14 ms for the full bake;
+joining the chunks, 1 ms (max 39), with no file read. Draw calls were not measured: the renderers are the same. No player,
+Quest or web build was measured.
+
+## 2026-12-16 — Upload arrays and fixed mask tiles
+
+Playground2 (light texture 2048 x 1980), one Editor session: after, before, after.
+
+| | Before | After |
+|---|---:|---:|
+| Mask tile source buffer | 10.76 MB | 3.25 MB |
+| GPU buffers of the volume and its masks | 82.35 MB | 74.83 MB |
+| Contact occlusion's managed copy while loading | 64.9 MB | 0 |
+| Volume reload, median of 5 (min–max) | 249 ms (161–310) | 291 and 280 ms (242–447) |
+
+A player also drops the decoded light (67.6 MB), occlusion and mask tiles after uploading them (not measured in a player:
+the sizes are those of the arrays). Reload times overlap; no difference is claimed. The 90 light uploads were not changed.
+
+## 2026-12-16 — Contact occlusion in pages
+
+`scripts/OcclusionPages.cs`, one Editor session on the laptop, dense and paged in turn.
+
+| | Rooms sample | Playground2 |
+|---|---:|---:|
+| Dense texture | 1.90 MB | 64.88 MB |
+| Pages and table | 0.91 MB | 6.67 MB |
+| Views compared | 2 | 3 |
+| Dense view 0, 2560 x 1440, median of 6, ms a render (min–max) | 10.51 (9.70–10.60) | 11.20 (10.84–11.50) |
+| Paged, the same | 10.24 (9.78–10.67) | 10.92 (10.76–11.26) |
+
+Mean image difference 0.002 % at most. The only pixels off by over 2 % were a candle's flame, which moves between
+captures. Occlusion changes 4,075 and 12,888 pixels of the views it was checked on, so the views hold some. The times are
+of whole camera renders in the Editor, CPU included, and earlier runs ordered the two either way: no cost is visible there,
+which says little about a fill-bound mobile GPU. Quest and web were not measured. A BC4 texture, half the dense size, was
+not tried: Quest has no BC4, and pages save ten times as much on Playground2.
+
+## 2026-12-16 — Work per update
+
+`scripts/UpdateCost.cs`, one Editor session on the laptop: CPU time of the volume's own methods, median of 101 calls.
+Playground2 has 113 probe readers, 1,976 mask tiles and 52 parts.
+
+| Playground2 | Before | After |
+|---|---:|---:|
+| Probe readers, a frame between searches | 0.68 ms | 0.06 ms |
+| Probe readers, a frame with a search | 0.93 ms | 0.23 ms |
+| Compose, sky only | 0.13 ms | 0.10 ms |
+| Compose, one lamp switched | 0.09 ms | 0.06 ms |
+| Compose, one door moved | 0.09 ms | 0.11 ms |
+| Shadow caster search (every 30 frames) | 0.05 ms | 0.06 ms |
+
+A frame in which a door moves still works every reader out, about 0.7 ms. The compose figures moved within what such
+runs do; single calls reached 2–15 ms in both, which garbage collection would explain but was not traced. The Rooms sample
+(4 readers) stays under 0.03 ms throughout.
+
+Reflections Follow Light, whole camera renders of one Playground2 view at 2560 x 1440, 10 rounds in turn: off 14.10 ms
+(13.24–15.20), on 14.72 ms (14.10–15.87). The ranges overlap; this is not a GPU time and no conclusion is drawn.
+
+## 2026-12-16 — Packed bakes
+
+The two committed player bakes, in one Editor session on the laptop. Every codec round-tripped exactly. Sizes in bytes;
+times are .NET decompression into one array, median of 5. Brotli is at .NET's two levels only.
+
+| | Rooms, 3,689,671 B | unpack | Playground2, 86,011,819 B | unpack |
+|---|---:|---:|---:|---:|
+| Deflate optimal | 514,774 | 7 ms | 8,497,885 | 141 ms |
+| Brotli fastest | 634,017 | 10 ms | 11,336,698 | 191 ms |
+| Brotli optimal | 380,321 | 9 ms | 5,508,368 | 161 ms |
+| Predictor, then Deflate | 385,324 | 6 ms + 8 ms | 7,077,894 | 116 ms + 473 ms |
+| Predictor, then Brotli optimal | 298,161 | 7 ms + 8 ms | 4,790,764 | 115 ms + 473 ms |
+
+Packing took 1.5 s with Deflate and 125 s with Brotli optimal for Playground2. Deflate is what ships.
+
+Reading the whole bake (`BakedGiBake.FromBytes`, median of 7, the two forms in turn): Rooms 1 ms unpacked, 8 ms packed;
+Playground2 212 ms unpacked, 404 ms packed. The time to read the file from storage is not in either figure. The array that
+holds the file while it is read shrinks from 86.0 to 8.5 MB. Not measured: Quest, WebGPU, a built player's size (which
+compresses its assets itself, so the saving there is smaller than on disk).
+
+## 2026-12-16 — Door combinations
+
+An offline experiment (`BakedGiDoorExperiment.cs`, an Explicit test; nothing at runtime uses it). Every combination of the
+doors is traced at 4096 rays, so that every part follows every door, and cheaper schemes are compared with that. Two test
+scenes: a room with four doors to four rooms (a lamp in each of the five), and four rooms in a row with three doors.
+
+Error is the difference in composed luminance over the lit light texture pixels, every source at unit strength, as a share
+of the exact value or of a tenth of the mean, whichever is larger. The states are all open and shut combinations. "As it
+ships" follows the doors that change a part by over 3 % on their own. "Singles" adds each shut door's own change to the
+all-open light; "pairs" also what two doors add together. Bytes are the light pixels deflated.
+
+| Junction, 16 states | Stored pixels | Bytes | p99 | Max | p99, exact not black |
+|---|---:|---:|---:|---:|---:|
+| Exact | 70,934,528 | 8,623,909 | 0 | 0 | 0 |
+| Exact, as residuals on singles | 70,934,528 | 8,267,565 | 0 | 0 | 0 |
+| As it ships | 15,843,200 | 1,915,709 | 24.6 % | 600 % | 5.0 % |
+| Singles | 22,167,040 | 4,009,311 | 1.4 % | 23 % | 1.4 % |
+| Singles and pairs | 48,547,840 | 9,663,461 | 1.8 % | 37 % | 1.6 % |
+| Singles and pairs over 3 % | 24,509,056 | 4,564,773 | 1.4 % | 23 % | 1.4 % |
+| Up to threes | 66,135,040 | 13,691,418 | 0.2 % | 22 % | 0.2 % |
+
+| Chain, 8 states | Stored pixels | Bytes | p99 | Max | p99, exact not black |
+|---|---:|---:|---:|---:|---:|
+| Exact | 1,654,784 | 408,245 | 0 | 0 | 0 |
+| Exact, as residuals on singles | 1,654,784 | 360,306 | 0 | 0 | 0 |
+| As it ships | 898,048 | 245,752 | 0.5 % | 2 % | 0.5 % |
+| Singles | 827,392 | 249,996 | 1.3 % | 4 % | 1.3 % |
+| Singles and pairs | 1,342,720 | 447,827 | 2.2 % | 4 % | 0.9 % |
+| Singles and pairs over 3 % | 1,021,824 | 344,739 | 1.9 % | 4 % | 1.4 % |
+
+- **Residuals** save 4 % and 12 % of the bytes. Rejected.
+- **As it ships, junction.** Each lamp's light in its own room follows no door: each door alone changes it by under 3 %, all
+  four together by 1.8 %. 0.49 % of pixels get over 5 % of the mean light where the exact value is under 2 % of it, and
+  0.48 % are exactly black there, most likely inside a shut door's slab (not checked in a render). Eight states with the
+  doors part open: p99 24 %, against 1.1 % for singles. Those buried pixels are no longer exactly black when blended, so
+  they are probably much of that; not checked.
+- **Singles** remove the junction's errors, with no added light in dark places. They store 40 % more pixels than ships today
+  and twice the bytes, and read three terms per exact one, against one for a standing door today. In the chain they are
+  slightly worse than what ships. Not adopted: it needs an accepted error limit, a rendered comparison and GPU timing.
+- **Pairs** add storage and no accuracy worth having.
+
+Bake time: junction 73 s as it ships and 76 s exact, chain 7 s and 8 s. The terms are a count, not a measured update time.
+
+## 2026-12-16 — Portal transport prototype
+
+A CPU prototype (`BakedGiPortalExperiment.cs`, an Explicit test; nothing at runtime uses it) of carrying bounced light
+between rooms through their doorways. Rooms are empty 2 x 2.4 x 2 m boxes with walls of no thickness, diffuse, albedo 0.7,
+one lamp. Each room keeps its exact local response; what passes a doorway is held as radiance per place in the doorway and
+per direction, traced once one room on, so doors open and shut without another bake. It is compared with full ray tracing
+of the same scene, direct light exact in both, after 24 bounces. p99 is over wall patches, of direct and indirect light
+together. "Noise" is full tracing against itself with other rays.
+
+| p99 error | 1 place, 1 direction | 2 x 4, 2 x 4 | 4 x 8, 4 x 8 | 8 x 16, 8 x 16 | Noise |
+|---|---:|---:|---:|---:|---:|
+| One opening | 14.1 % | 12.5 % | 5.4 % | | 2.5 % |
+| Chain of four | 34.0 % | 33.9 % | 23.7 % | 13.7 % | 6.5 % |
+| Loop of four | 20.9 % | 20.2 % | 10.1 % | | 3.5 % |
+| Loop, one door shut | 24.6 % | 27.8 % | 11.9 % | | 4.3 % |
+
+| Loop of four | Elements | Values in the graph, read each bounce | Values from them to surfaces |
+|---|---:|---:|---:|
+| 1 place, 1 direction | 8 | 3,871 | 4,480 |
+| 2 x 4, 2 x 4 | 512 | 50,448 | 54,595 |
+| 4 x 8, 4 x 8 | 8,192 | 287,316 | 225,491 |
+
+- **Energy** per room is within 3 % in the loop and with one opening. The far room of the chain is 29 % short at the coarsest
+  and 8 % at 4 x 8: light down aligned doorways is a narrow beam, which direction bins spread.
+- **Leaks:** a shut door passes nothing, and a room that no open way reaches stays black, at every setting.
+- **Bounces:** the error is largest after one bounce (p99 16–29 % at 4 x 8) and falls as bounces even it out.
+- **Cost:** tracing each scheme took 1–2 s and a bounce 1–3 ms on the CPU at these sizes, which are tiny: a game's rooms
+  have far more surface values, and shipped bounce light would be composed on the GPU. Neither was measured there.
+
+**Not adopted.** Down to 4 x 8 places and directions the error stays above what the exact variants give (none) and what
+single-door changes give (p99 about 1 %, above), at thousands of elements per doorway side. Not tried: a smoother basis
+than boxes of places and directions, thick walls, furniture (which makes a room's own visibility matter) and coloured light.

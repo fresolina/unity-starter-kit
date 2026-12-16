@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -36,6 +37,9 @@ namespace Acurati.BakedGi {
         readonly Dictionary<Light, int> _ids = new Dictionary<Light, int>();
         readonly float[] _visibleIds = new float[MaxVisibleLights];
         bool _composed;
+        // The doors as last composed, and how many tiles composing has looked at: none while no door moves.
+        float[] _open = Array.Empty<float>();
+        internal long TileVisits { get; private set; }
 
         public int TileCount => _tiled.Count;
         /// <summary>The composed tiles.</summary>
@@ -81,12 +85,18 @@ namespace Acurati.BakedGi {
             };
             _atlas.Create();
 
+            // Only the tiles a door changes keep their sources on the GPU. The others are written to the atlas once, below.
+            stored = 0;
+            foreach (BakedGiBake.MaskBlock mask in _tiled) {
+                if (mask.Switches.Length > 0) stored += mask.Tiles.Length;
+            }
             _pixels = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Mathf.Max(1, stored) * Tile * Tile, 4) { name = "Baked GI mask tiles" };
             var ranges = new Vector2Int[Mathf.Max(1, _tiled.Count)];
             var terms = new Vector2Int[Mathf.Max(1, stored)];
             int term = 0;
             var words = new uint[Tile * Tile];
             for (int t = 0; t < _tiled.Count; t++) {
+                if (_tiled[t].Switches.Length == 0) continue;
                 ranges[t] = new Vector2Int(term, _tiled[t].Tiles.Length);
                 for (int v = 0; v < _tiled[t].Tiles.Length; v++) {
                     Buffer.BlockCopy(_tiled[t].Tiles[v], 0, words, 0, words.Length * 4);
@@ -104,14 +114,51 @@ namespace Acurati.BakedGi {
             _dirtyBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Mathf.Max(1, _tiled.Count), 4);
             _dirty = new int[Mathf.Max(1, _tiled.Count)];
 
+            _compute = Resources.Load<ComputeShader>(ComputePath);
+            _kernel = _compute.FindKernel("ComposeMask");
+            WriteFixedTiles();
             int lamps = Mathf.Max(1, bake.MaskLamps.Length), rooms = Mathf.Max(1, bake.RoomCount);
             _roomValues = new byte[lamps * rooms];
             _rooms = new Texture2D(lamps, rooms, GraphicsFormat.R8_UNorm, TextureCreationFlags.None) {
                 name = "Baked GI lamps per room", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp,
             };
 
-            _compute = Resources.Load<ComputeShader>(ComputePath);
-            _kernel = _compute.FindKernel("ComposeMask");
+        }
+
+        void Dispatch(GraphicsBuffer pixels, GraphicsBuffer ranges, GraphicsBuffer terms, GraphicsBuffer weights, int dirty) {
+            _compute.SetBuffer(_kernel, "_Pixels", pixels);
+            _compute.SetBuffer(_kernel, "_Tiles", ranges);
+            _compute.SetBuffer(_kernel, "_Terms", terms);
+            _compute.SetBuffer(_kernel, "_Weights", weights);
+            _compute.SetBuffer(_kernel, "_Dirty", _dirtyBuffer);
+            _compute.SetTexture(_kernel, "_Result", _atlas);
+            _compute.SetInt("_TilesWide", _tilesWide);
+            // A dispatch has at most 65535 groups a side: far more tiles than an atlas holds.
+            _compute.Dispatch(_kernel, Tile, dirty, 1);
+        }
+
+        // The tiles no door changes: composed once from buffers that are dropped again.
+        void WriteFixedTiles() {
+            int[] tiles = Enumerable.Range(0, _tiled.Count).Where(t => _tiled[t].Switches.Length == 0).ToArray();
+            if (tiles.Length == 0) return;
+            var words = new uint[Tile * Tile];
+            using var pixels = new GraphicsBuffer(GraphicsBuffer.Target.Structured, tiles.Length * words.Length, 4);
+            using var ranges = new GraphicsBuffer(GraphicsBuffer.Target.Structured, _tiled.Count, 8);
+            using var terms = new GraphicsBuffer(GraphicsBuffer.Target.Structured, tiles.Length, 8);
+            using var weights = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, 4);
+            var range = new Vector2Int[_tiled.Count];
+            var term = new Vector2Int[tiles.Length];
+            for (int i = 0; i < tiles.Length; i++) {
+                Buffer.BlockCopy(_tiled[tiles[i]].Tiles[0], 0, words, 0, words.Length * 4);
+                pixels.SetData(words, 0, i * words.Length, words.Length);
+                range[tiles[i]] = new Vector2Int(i, 1);
+                term[i] = new Vector2Int(i * words.Length, 0);
+            }
+            ranges.SetData(range);
+            terms.SetData(term);
+            weights.SetData(new[] { 1f });
+            _dirtyBuffer.SetData(tiles);
+            Dispatch(pixels, ranges, terms, weights, tiles.Length);
         }
 
         public void Dispose() {
@@ -137,9 +184,14 @@ namespace Acurati.BakedGi {
         /// <summary>Shows the masks with the switches this far open. Call when one of them moved, and once at first.</summary>
         public void Compose(float[] open) {
             using var marker = s_composeMarker.Auto();
+            // Only the doors change the masks: a lamp or the sky changing leaves every tile and room as it is.
+            if (_composed && ((ReadOnlySpan<float>)open).SequenceEqual(_open)) return;
+            _open = (float[])open.Clone();
+            TileVisits += _tiled.Count;
             int dirty = 0;
             for (int t = 0; t < _tiled.Count; t++) {
                 BakedGiBake.MaskBlock mask = _tiled[t];
+                if (mask.Switches.Length == 0) continue;
                 bool changed = !_composed;
                 for (int v = 0; v < mask.Tiles.Length; v++) {
                     float weight = Weight(mask.Switches, v, open);
@@ -156,15 +208,7 @@ namespace Acurati.BakedGi {
             if (dirty > 0) {
                 _weightBuffer.SetData(_weights);
                 _dirtyBuffer.SetData(_dirty, 0, 0, dirty);
-                _compute.SetBuffer(_kernel, "_Pixels", _pixels);
-                _compute.SetBuffer(_kernel, "_Tiles", _tileRanges);
-                _compute.SetBuffer(_kernel, "_Terms", _terms);
-                _compute.SetBuffer(_kernel, "_Weights", _weightBuffer);
-                _compute.SetBuffer(_kernel, "_Dirty", _dirtyBuffer);
-                _compute.SetTexture(_kernel, "_Result", _atlas);
-                _compute.SetInt("_TilesWide", _tilesWide);
-                // A dispatch has at most 65535 groups a side: far more tiles than an atlas holds.
-                _compute.Dispatch(_kernel, Tile, dirty, 1);
+                Dispatch(_pixels, _tileRanges, _terms, _weightBuffer, dirty);
             }
 
             bool rooms = !_composed;

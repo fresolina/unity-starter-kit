@@ -1,7 +1,9 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
+using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
 
 namespace Acurati.BakedGi {
@@ -14,6 +16,13 @@ namespace Acurati.BakedGi {
     sealed class BakedGiBake {
         const uint Magic = 0x4B474B42; // "BKGK"
         const int Version = 8;
+        // The file the player ships: a header around the data above, deflated. The data alone still reads.
+        const uint PackedMagic = 0x5A474B42; // "BKGZ"
+        const int PackedVersion = 1;
+        const int Deflate = 1;
+        const int PackedHeader = 5 * sizeof(int);
+        // The most deflate can expand by: a length past it is not believed.
+        const int MaxExpansion = 1032;
 
         /// <summary>Contact occlusion's values per light texture pixel and axis.</summary>
         public const int AoSide = 4;
@@ -236,9 +245,74 @@ namespace Acurati.BakedGi {
             return stream.ToArray();
         }
 
-        /// <summary>Reads a bake written by <see cref="ToBytes"/>; throws <see cref="InvalidDataException"/> if it is not one.</summary>
+        /// <summary><see cref="ToBytes"/> in the compressed container that the Editor writes: lossless.</summary>
+        public static byte[] Pack(byte[] data) {
+            using var stream = new MemoryStream();
+            stream.Write(new byte[PackedHeader], 0, PackedHeader);
+            using (var deflate = new DeflateStream(stream, System.IO.Compression.CompressionLevel.Optimal, true)) {
+                deflate.Write(data, 0, data.Length);
+            }
+            byte[] packed = stream.ToArray();
+            MemoryMarshal.Cast<byte, int>(packed.AsSpan(0, PackedHeader))[0] = unchecked((int)PackedMagic);
+            MemoryMarshal.Cast<byte, int>(packed.AsSpan(0, PackedHeader))[1] = PackedVersion;
+            MemoryMarshal.Cast<byte, int>(packed.AsSpan(0, PackedHeader))[2] = Deflate;
+            MemoryMarshal.Cast<byte, int>(packed.AsSpan(0, PackedHeader))[3] = data.Length;
+            MemoryMarshal.Cast<byte, int>(packed.AsSpan(0, PackedHeader))[4] = packed.Length - PackedHeader;
+            return packed;
+        }
+
+        // The data in a packed file, decompressed as it is read: the whole of it is never held. A cut off or made up header
+        // is refused before anything is allocated for it.
+        static Stream Open(byte[] bytes) {
+            if (bytes.Length < sizeof(int) || BitConverter.ToUInt32(bytes, 0) != PackedMagic) {
+                return new MemoryStream(bytes, false);
+            }
+            if (bytes.Length < PackedHeader) {
+                throw new InvalidDataException("The baked GI ends early: bake it again.");
+            }
+            int version = BitConverter.ToInt32(bytes, 4), codec = BitConverter.ToInt32(bytes, 8);
+            if (version != PackedVersion || codec != Deflate) {
+                throw new InvalidDataException($"The baked GI is packed as version {version}, codec {codec}, which this package does not read: bake it again.");
+            }
+            int length = BitConverter.ToInt32(bytes, 12), packed = BitConverter.ToInt32(bytes, 16);
+            if (packed != bytes.Length - PackedHeader || length < 0 || length > (long)packed * MaxExpansion) {
+                throw new InvalidDataException("The baked GI ends early or is damaged: bake it again.");
+            }
+            var data = new MemoryStream(bytes, PackedHeader, packed, false);
+            return new Unpacked(new BufferedStream(new DeflateStream(data, CompressionMode.Decompress), 1 << 16), length);
+        }
+
+        // A decompressed stream that knows its length and how far it is, as the reader asks.
+        sealed class Unpacked : Stream {
+            readonly Stream _source;
+            long _position;
+            public Unpacked(Stream source, long length) { _source = source; Length = length; }
+            public override long Length { get; }
+            public override long Position { get => _position; set => throw new NotSupportedException(); }
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+            public override int Read(Span<byte> buffer) {
+                int got = _source.Read(buffer.Slice(0, (int)Math.Min(buffer.Length, Length - _position)));
+                _position += got;
+                return got;
+            }
+            public bool HoldsMore => _source.ReadByte() >= 0;
+            public override void Flush() { }
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            protected override void Dispose(bool disposing) {
+                if (disposing) _source.Dispose();
+                base.Dispose(disposing);
+            }
+        }
+
+        /// <summary>Reads a bake written by <see cref="ToBytes"/> or <see cref="Pack"/>; throws <see cref="InvalidDataException"/> if it is not one.</summary>
         public static BakedGiBake FromBytes(byte[] bytes) {
-            using var reader = new BinaryReader(new MemoryStream(bytes), Encoding.UTF8);
+            using Stream stream = Open(bytes);
+            using var reader = new BinaryReader(stream, Encoding.UTF8);
             try {
                 if (reader.ReadUInt32() != Magic) {
                     throw new InvalidDataException("This is not baked GI.");
@@ -325,6 +399,9 @@ namespace Acurati.BakedGi {
                     if (reader.BaseStream.Position < reader.BaseStream.Length)
                         throw new InvalidDataException("This bake embeds cut meshes. Bake again to move them into the player scene.");
                 }
+                if (stream is Unpacked unpacked && (unpacked.Position != unpacked.Length || unpacked.HoldsMore)) {
+                    throw new InvalidDataException("The baked GI is not the length it says: bake it again.");
+                }
                 return bake;
             } catch (EndOfStreamException) {
                 throw new InvalidDataException("The baked GI ends early: bake it again.");
@@ -335,6 +412,10 @@ namespace Acurati.BakedGi {
             writer.Write(MemoryMarshal.AsBytes(new ReadOnlySpan<T>(values)));
 
         internal static T[] ReadArray<T>(BinaryReader reader, int count) where T : unmanaged {
+            // No array is made for more than is left to read.
+            if (count < 0 || (long)count * UnsafeUtility.SizeOf<T>() > reader.BaseStream.Length - reader.BaseStream.Position) {
+                throw new EndOfStreamException();
+            }
             var values = new T[count];
             Span<byte> bytes = MemoryMarshal.AsBytes(new Span<T>(values));
             for (int read = 0; read < bytes.Length;) {

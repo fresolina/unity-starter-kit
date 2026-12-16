@@ -95,6 +95,13 @@ namespace Acurati.BakedGi.Editor {
                         view = View.Off;
                     } else if (options != null) {
                         _choice = EditorGUILayout.Popup("Show", Mathf.Min(_choice, options.Length - 1), options);
+                        if (view == View.Source) {
+                            int layer = Mathf.Clamp(_choice, 0, bake.Layers.Length - 1);
+                            EditorGUILayout.LabelField("Bake time", BakedGiBakeCosts.Describe(BakedGiBakeCosts.Load(volume.Bake),
+                                BakedGiBaker.DataHash(volume.Bake), layer), EditorStyles.wordWrappedLabel);
+                            var parts = bake.Parts.Where(p => p.Layer == layer).ToArray();
+                            EditorGUILayout.LabelField("Stored", $"{parts.Length} rooms, {parts.Sum(p => p.VariantCount)} variants");
+                        }
                         if (view != View.Door) _open = EditorGUILayout.Toggle("All doors open", _open);
                     }
                     changed |= EditorGUI.EndChangeCheck();
