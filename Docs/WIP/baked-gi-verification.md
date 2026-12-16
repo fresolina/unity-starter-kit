@@ -30,3 +30,8 @@ branch's start. Edges in motion are not covered by the script: look at them in p
 
 - [ ] Run standalone desktop and Quest builds and a WebGPU load check. Run the built players through repeated scene entry, disable and re-enable. Verify fitted surfaces and moving door edges on device. Use the standalone comparison from step 2 for the same captures. Compare memory and frame times with the matching baseline. Record untested devices explicitly.
 Record failures as regression tests and leave final cleanup to the parent plan.
+
+Release checks, 2026-12-16: **not run**. A Windows development player with the Rooms and Playground2 scenes was still compiling
+shader variants after more than 35 minutes and the build was cancelled, so no player has been run: desktop, Quest and WebGPU
+are all untested, as are repeated scene entry, door edges in motion and the memory and frame-time comparison. The packed bake
+has only been read in the Editor. The WIP files stay until these and the other open boxes are done.

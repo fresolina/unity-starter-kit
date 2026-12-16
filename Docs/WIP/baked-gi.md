@@ -108,5 +108,8 @@ which need GPU timing on Quest, and a player trace.
 
 ### 12. Portal transport research
 
-- [ ] Retain exact local responses. Prototype directional transfer for secondary bounces through one opening, then chains and cycles. Compare against full tracing at several bounce counts and check energy, contrast, leak boundaries, bake time and per-frame graph cost.
+- [x] Retain exact local responses. Prototype directional transfer for secondary bounces through one opening, then chains and cycles. Compare against full tracing at several bounce counts and check energy, contrast, leak boundaries, bake time and per-frame graph cost.
+  **Not adopted** (2026-12-16): portals converge to full tracing only at resolutions whose graph is too costly. Numbers in
+  [performance.md](../baked-gi/performance.md), "Portal transport prototype"; the reference path stays. Test:
+  `BakedGiPortalExperiment` (explicit).
 - [ ] Record the adoption decision. Finish the [release checks](baked-gi-verification.md#release-checks), update only the shipped behavior in the design, retain measurements and tests, remove temporary links and delete both WIP files.

@@ -1175,3 +1175,36 @@ all-open light; "pairs" also what two doors add together. Bytes are the light pi
 - **Pairs** add storage and no accuracy worth having.
 
 Bake time: junction 73 s as it ships and 76 s exact, chain 7 s and 8 s. The terms are a count, not a measured update time.
+
+## 2026-12-16 — Portal transport prototype
+
+A CPU prototype (`BakedGiPortalExperiment.cs`, an Explicit test; nothing at runtime uses it) of carrying bounced light
+between rooms through their doorways. Rooms are empty 2 x 2.4 x 2 m boxes with walls of no thickness, diffuse, albedo 0.7,
+one lamp. Each room keeps its exact local response; what passes a doorway is held as radiance per place in the doorway and
+per direction, traced once one room on, so doors open and shut without another bake. It is compared with full ray tracing
+of the same scene, direct light exact in both, after 24 bounces. p99 is over wall patches, of direct and indirect light
+together. "Noise" is full tracing against itself with other rays.
+
+| p99 error | 1 place, 1 direction | 2 x 4, 2 x 4 | 4 x 8, 4 x 8 | 8 x 16, 8 x 16 | Noise |
+|---|---:|---:|---:|---:|---:|
+| One opening | 14.1 % | 12.5 % | 5.4 % | | 2.5 % |
+| Chain of four | 34.0 % | 33.9 % | 23.7 % | 13.7 % | 6.5 % |
+| Loop of four | 20.9 % | 20.2 % | 10.1 % | | 3.5 % |
+| Loop, one door shut | 24.6 % | 27.8 % | 11.9 % | | 4.3 % |
+
+| Loop of four | Elements | Values in the graph, read each bounce | Values from them to surfaces |
+|---|---:|---:|---:|
+| 1 place, 1 direction | 8 | 3,871 | 4,480 |
+| 2 x 4, 2 x 4 | 512 | 50,448 | 54,595 |
+| 4 x 8, 4 x 8 | 8,192 | 287,316 | 225,491 |
+
+- **Energy** per room is within 3 % in the loop and with one opening. The far room of the chain is 29 % short at the coarsest
+  and 8 % at 4 x 8: light down aligned doorways is a narrow beam, which direction bins spread.
+- **Leaks:** a shut door passes nothing, and a room that no open way reaches stays black, at every setting.
+- **Bounces:** the error is largest after one bounce (p99 16–29 % at 4 x 8) and falls as bounces even it out.
+- **Cost:** tracing each scheme took 1–2 s and a bounce 1–3 ms on the CPU at these sizes, which are tiny: a game's rooms
+  have far more surface values, and shipped bounce light would be composed on the GPU. Neither was measured there.
+
+**Not adopted.** Down to 4 x 8 places and directions the error stays above what the exact variants give (none) and what
+single-door changes give (p99 about 1 %, above), at thousands of elements per doorway side. Not tried: a smoother basis
+than boxes of places and directions, thick walls, furniture (which makes a room's own visibility matter) and coloured light.
