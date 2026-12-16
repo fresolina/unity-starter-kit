@@ -23,6 +23,8 @@ namespace Acurati.Radiosity.Editor {
     public static class RadiosityBaker {
         /// <summary>Links kept per texel: the strongest, scaled up to the texel's whole view (<see cref="WriteLinks"/>).</summary>
         public const int LinksPerTexel = 64;
+        // The slots a texel's strongest clusters get however many parents it must also reach: half of them.
+        const int NearLinks = LinksPerTexel / 2;
         const int ClusterSide = 4;
         /// <summary>Padding pixels around each receiver's rect in the light texture.</summary>
         const int Border = 2;
@@ -1021,8 +1023,9 @@ namespace Acurati.Radiosity.Editor {
                 foreach (KeyValuePair<int, float> link in sorted) {
                     int parent = clusterParent[link.Key];
                     bool lastOfParent = parentLeft[parent] == 1;
-                    // Keeping it takes a slot, and gives one back if it was its parent's last cluster left.
-                    if (kept.Count + 1 + parentsNeeded - (lastOfParent ? 1 : 0) > LinksPerTexel) {
+                    // The strongest are kept whatever it costs the parents. Beyond them, keeping one takes a slot, and gives one
+                    // back if it was its parent's last cluster left.
+                    if (kept.Count >= NearLinks && kept.Count + 1 + parentsNeeded - (lastOfParent ? 1 : 0) > LinksPerTexel) {
                         continue;
                     }
                     kept.Add(link);
@@ -1039,7 +1042,9 @@ namespace Acurati.Radiosity.Editor {
                     }
                 }
                 if (chosen.Count > LinksPerTexel) {
-                    chosen = chosen.OrderByDescending(w => w.Value).ThenBy(w => w.Key).Take(LinksPerTexel).ToList();
+                    int near = Mathf.Min(NearLinks, kept.Count);
+                    chosen = chosen.Take(near).Concat(chosen.Skip(near).OrderByDescending(w => w.Value).ThenBy(w => w.Key)
+                        .Take(LinksPerTexel - near)).ToList();
                 }
             }
             float chosenSum = chosen.Sum(w => w.Value);
