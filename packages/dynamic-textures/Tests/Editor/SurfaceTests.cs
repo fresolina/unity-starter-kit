@@ -20,13 +20,6 @@ namespace Acurati.DynamicTextures.Tests {
         static Type[] PerPixelGenerators() => Generators()
             .Where(t => ((SurfaceGenerator)Activator.CreateInstance(t)).PixelShaderResource != null).ToArray();
 
-        // The types of the library from before every surface type had a per pixel shader: only ever shorter. A new type has one.
-        static string[] LegacyBakedOnly => new[] {
-            "EarthGenerator", 
-            
-            
-        };
-
         SurfaceType _bricks, _wood;
         GameObject _root;
         MeshFilter _filter;
@@ -370,11 +363,7 @@ namespace Acurati.DynamicTextures.Tests {
         public void ThePerPixelShadersCompile([ValueSource(nameof(Generators))] Type generator) {
             var made = (SurfaceGenerator)Activator.CreateInstance(generator);
             string resource = made.PixelShaderResource;
-            if (resource == null) {
-                Assert.Contains(generator.Name, LegacyBakedOnly, "A surface type has a per pixel shader as well as baked textures.");
-                return;
-            }
-            CollectionAssert.DoesNotContain(LegacyBakedOnly, generator.Name, "It has a per pixel shader now: take it off the list.");
+            Assert.IsNotNull(resource, "A surface type has a per pixel shader as well as baked textures.");
             foreach (string name in new[] { resource, made.BakedGiPixelShaderResource }) {
                 var material = new Material(Resources.Load<Shader>(name));
                 try {

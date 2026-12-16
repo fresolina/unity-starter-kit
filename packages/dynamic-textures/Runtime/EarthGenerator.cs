@@ -5,7 +5,7 @@ namespace Acurati.DynamicTextures {
     /// <summary>
     /// Earth: the packed floor of a cellar, a path or mud outdoors, gravel, or the dug wall of a tunnel. Trodden soil
     /// with grit, pebbles pressed into it, loose straws, damp patches and puddles, gravel and roots. It has no joints or
-    /// courses, so it starts anywhere, and is only baked into textures.
+    /// courses, so it starts anywhere, and is drawn per pixel or baked into textures.
     /// </summary>
     [Serializable]
     public class EarthGenerator : SurfaceGenerator {
@@ -35,6 +35,10 @@ namespace Acurati.DynamicTextures {
         public override int Version => 1;
 
         public override string ShaderResource => "DynamicTextures/Earth";
+
+        public override string PixelShaderResource => "DynamicTextures/Earth Lit";
+
+        public override bool PixelShaderReadsDetail => false;
 
         public override Color MeanColour => Color.Lerp(Color.Lerp(Soil, Dust, 0.4f), Pebble, 0.15f * Pebbles + 0.6f * Gravel)
             * Mathf.Lerp(1f, 0.85f, Damp);
