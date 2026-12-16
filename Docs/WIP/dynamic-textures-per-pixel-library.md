@@ -87,7 +87,7 @@ Easy and valuable first; each phase teaches what the next one uses.
 
 - [x] **Plaster** (`PlasterGenerator`, 93). Wall plaster, cracks and stains. Thin cracks are the shimmer risk: widen by `reach` and
   dim by coverage. Size S.
-- [ ] **Worn Leather** (`LeatherGenerator`, 125). A pebbled grain (cells of a millimetre or two: under a pixel from 1 m, so the
+- [x] **Worn Leather** (`LeatherGenerator`, 125). A pebbled grain (cells of a millimetre or two: under a pixel from 1 m, so the
   grain fades to its mean), folds where the hide bends, tops rubbed pale. Own UVs. Size M.
 - [ ] **Glazed Pottery, Terracotta** (`PotteryGenerator`, 118). Throwing rings along U (periodic: filter by `reach`), glaze that
   pools in the grooves, drips, crazing (thin lines), iron specks. Own UVs. Size M.
