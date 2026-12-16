@@ -1,8 +1,8 @@
 # Dynamic Textures: design
 
 Status: milestones 1 and 2 of the [plan](#plan) are built in `packages/dynamic-textures/`: bricks and wood, chosen per object, with
-walls fitted together across objects, and baked textures compressed on Direct3D and on a Quest (part of milestone 3). Bricks and wood can also be drawn [per pixel](#per-pixel),
-which is their default. Baked bricks can have a [height map](#height-map). What exists is under [Current state](#current-state);
+walls fitted together across objects, and baked textures compressed on Direct3D and on a Quest (part of milestone 3). Every surface type can also be drawn [per pixel](#per-pixel),
+which is the default. Baked bricks can have a [height map](#height-map). What exists is under [Current state](#current-state);
 the rest of this document is the design. Items marked **(unverified)** come from documentation, source code or reasoning
 and have not been tested here. 2026-12-03.
 
@@ -26,7 +26,7 @@ A package of its own: `com.acurati.dynamic-textures`, in `packages/dynamic-textu
 
 1. **A baked result is ordinary.** A mesh with UVs, and a material whose `_BaseMap` and `_BumpMap` are textures. So it works
    with URP Lit and with the three GI packages' copies of it, and no shader or package has to know about this one.
-   Patterns of separate pieces may also be drawn [per pixel](#per-pixel), with a shader of this package's own.
+   Every surface may also be drawn [per pixel](#per-pixel), with a shader of this package's own.
 2. **One repeating texture per type, shared by every object of that type.** The fitting is in the UVs, not in the texture:
    each wall shifts and slightly stretches the same texture until bricks meet its ends. A texture per wall would cost
    memory by the square metre; this costs nothing per wall.
@@ -261,8 +261,8 @@ The fifth type (`EarthGenerator`, 2026-12-13), a cellar's floor: trodden soil wi
 sizes pressed into it, loose straws and damp patches.
 
 - **No layout:** no joints or courses, so a face starts anywhere in the texture, which covers 2.4 m.
-- **Baked only:** at about 850 texels a metre the grit stays sharp enough, and a floor costs a pixel no more than other
-  baked types.
+- **Baked,** at about 850 texels a metre the grit stays sharp enough, and a floor costs a pixel no more than other
+  baked types; per pixel it stays sharp at any distance.
 - **Ready type:** _Cellar Earth_, on the floor of the cellar in the demo's _Playground 2_. With **Gravel**, **Puddles** and
   **Roots** it also makes the [library](#the-library-for-woods-cellars-and-cabins)'s _Dirt Path_, _Mud_, _Gravel_ and
   _Rooted Earth_.
@@ -271,14 +271,14 @@ sizes pressed into it, loose straws and damp patches.
 
 The sixth type (`PlasterGenerator`), for clay chinking between a log house's logs and for plastered walls: trowelled
 lumps, grit, pits, hairline **Cracks**, darker stains and pieces of straw. No pieces, so nothing is fitted. A 1.2 m
-tile of 1024 x 1024 texels. **Baked only:** it has no per pixel shader. **Ready type:** _Clay Chinking_.
+tile of 1024 x 1024 texels. **Ready type:** _Clay Chinking_.
 
 ### Woven cloth
 
 The seventh type (`WeaveGenerator`): warp and weft threads over and under each other, plain, or a plaid of a broad stripe
 and a thin line both ways, with uneven threads and worn patches. The tile is two repeats of the plaid, 1024 x 1024
 texels, with an even count of threads of at least 4 texels each, so that over and under meet at the tile's edge.
-**Baked only.** **Ready types:** _Plaid Wool_, _Linen_, _Woven Rug_.
+**Ready types:** _Plaid Wool_, _Linen_, _Woven Rug_.
 
 ### Logs
 
@@ -291,7 +291,7 @@ splits from the pith and a rim of bark. Compared by eye with The Cabin's log wal
   An end is unwrapped from its middle, which lies at half the tile, with a radius of 0.1 m. A shifted start for each log
   keeps them from repeating. A mesh not unwrapped like this, such as Unity's cylinder, shows one tile to a UV unit,
   stretched.
-- **Tiles:** 2.4 x 1.2 m at 2048 x 1024 for the side, 0.24 m square at 512 x 512 for an end. **Baked only.**
+- **Tiles:** 2.4 x 1.2 m at 2048 x 1024 for the side, 0.24 m square at 512 x 512 for an end.
 - **Ready types:** *Weathered Log*, *Log End*.
 
 ### Moss
@@ -303,12 +303,12 @@ tips. For the moss packed between a log house's logs, as such houses are sealed,
   logs are: the shape of a packed groove, tufted and bulging, is the mesh's, not the texture's.
 - **The relief is shallow** (about 5 mm between shoots and hollows): sharper normals did not survive ASTC, which gave
   26 dB against the 32 the tests ask for.
-- **Baked only.** **Ready types:** *Moss*, and *Chinking Moss* with Own UVs.
+- **Ready types:** *Moss*, and *Chinking Moss* with Own UVs.
 
 ### The library for woods, cellars and cabins
 
 2026-12-15. Surfaces for a cabin in the woods with a cellar and tunnels under it, built one at a time: each a generator, a
-shader and ready types. Most are also **per pixel** (below), and those not yet have **Per Pixel** off on their ready types; all are laid without fitting (**free**, level), and take **Own UVs** where a mesh
+shader and ready types. All their generators are also **per pixel** (below); all are laid without fitting (**free**, level), and take **Own UVs** where a mesh
 is shaped and its UVs are in metres. The fitter, the cache and the compressor did not change for them; only the
 [map of its own](#what-a-generator-provides) that iron, charred wood and ash use added to them. Their shaders share
 `DynamicTexturesShapes.hlsl`: the cells of a Voronoi scatter with their borders, a value for each cell and the way to the
@@ -372,9 +372,22 @@ walls, floors, trunks, a boulder, a sack, a pot and logs.
   scuffs, scratches) is one to a cell and kept inside it, so that one hash draws it; lines a pixel cannot hold (writing, a pot's
   rings) fade to their mean, the rings' relief first, which would make a moire; iron writes its metal from the rust.
 
+- **Woven cloth is per pixel too** (2026-12-16): the checker of warp over and under weft is box filtered over the pixel's
+  width along each thread's direction, so that it fades to its mean without a moire, and the thread's slope flattens as the
+  threads get small. The normal, not the colour, was most of its shimmer.
+- **Logs and bark are per pixel too** (2026-12-16): plates and blocks are a Voronoi scatter moved by noise; a furrow's side
+  rises over a pixel at least, so that its edge does not turn dotted. Spruce's round scales are steps, and flatten sooner
+  than other relief.
+- **Moss, snow and grass are per pixel too** (2026-12-16). Moss is round cushions of dots; snow's fallen litter is one to a
+  cell. Grass is strands (`DtFastStrands`): a turned grid of long cells with one blade in each, a few layers at different
+  angles and moved by noise, which fills the ground for one hash a layer. Strands do not repeat with the tile.
+- **The forest floor and earth are per pixel too** (2026-12-16): needles are strands; leaves, cones, twigs, pebbles, straws
+  and roots are one to a cell; gravel is a Voronoi scatter of rounded stones with small pebbles between them. Gravel, water
+  and roots each have their own branch, so that a plain path pays for none of them. The baked dug face's roots fork; these
+  are long wandering ones without forks.
 - **Every surface type has a per pixel shader** (a rule of 2026-12-15, in the package's
-  [AGENTS.md](../../packages/dynamic-textures/AGENTS.md)), as bricks, wood, tiles, rubble stone, hearth ash and
-  charred logs, sooty stone, flagstones and rock do. The other types of the library above came before it; the tests' `LegacyBakedOnly` lists those still without one.
+  [AGENTS.md](../../packages/dynamic-textures/AGENTS.md)). Two ready types are baked on purpose: _Red Brick Relief_,
+  whose height needs a texture, and _Rotten Timber_, since per pixel knows no decay.
 
 - **Sizes:** 2048 x 2048 for ground and rock (10.7 MB each), 1024 x 2048 for bark and timber (5.3 MB), 1024 x 1024 for the
   rest (2.7 MB, or 4.0 MB with a map of its own). The costs of generating are in the
@@ -759,7 +772,7 @@ Milestones 1 and 2, and the parts of 3 that need no headset, 2026-12-03, Unity 6
 - The library, 2026-12-15: [twenty-four ready types](#the-library-for-woods-cellars-and-cabins) for woods, cellars and
   cabins, and [metal and emission maps](#what-a-generator-provides). Each has the generator tests, and was looked at in
   the Gallery's two new bays on the desktop. Measured on the laptop only, in the [performance log](performance.md):
-  nothing on a Quest or the web, and no per pixel shaders for them.
+  nothing on a Quest or the web. Their per pixel shaders came on 2026-12-16.
 
 - Milestone 3: our own mipmaps and generating spread over frames. They add about 10 ms to generating the bricks
   (101 ms compressed, 112 ms not, CPU time to a GPU fence). [ASTC compression](#compression) on a Quest 3.
@@ -823,8 +836,8 @@ can instead be worked out in every pixel, much as a vector drawing is:
 A generator offers it with `PixelShaderResource`; the surface type's **Per Pixel** switches it (on by default). It is
 used only where the Dynamic Surface has no **Template**: a template, such as one of a GI package's Lit, gets baked
 textures. With Traced Surface GI installed the per pixel shaders read its light
-([With the other packages](#with-the-other-packages)). Every type has it but those on the tests' `LegacyBakedOnly` list,
-and every new surface type gets one.
+([With the other packages](#with-the-other-packages)). Every generator of the package has one, and every new surface
+type gets one.
 
 ### Caching at runtime
 

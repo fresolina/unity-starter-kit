@@ -30,9 +30,7 @@ What a per pixel shader is made of, in the shape of Hearth Ash's (read it first:
 - The same look as the baked texture in kind, not in every pixel: the pieces, edges and colours the surface is known for, sharp
   at any distance. The Gallery's **Cache textures** checkbox shows the same wall baked: look at both.
 
-Some types of the library predate this rule and are baked only: the tests' `LegacyBakedOnly` lists them. Give one a per pixel
-shader whenever you change it, and switch **Per Pixel** on on its ready types in `Runtime/Types` (a baked only type has it off,
-so the new shader would not be seen).
+Switch **Per Pixel** on on the new type's ready types in `Runtime/Types`, or the shader is not seen.
 
 ## A per pixel shader reads no texture
 
@@ -70,6 +68,17 @@ pixels blinks as it crosses the pixel centres when the camera moves: it **shimme
   each 2 x 2 pixels) is a part of it: an analytic slope at a piece's edge, from the direction to the border, is the next thing to try. MSAA does
   not help, as it smooths only the edges of triangles. Temporal anti-aliasing (URP's camera option, in place of MSAA) averages them as
   the test below does; it was not tried here.
+
+What the library's later types taught:
+
+- **A regular pattern is box filtered, not faded late.** Weave's checker is integrated over the pixel's width, each axis by its
+  own width, and then holds its mean at any distance with no moire. Rings and writing fade to their mean well before two
+  pixels a line, their relief first.
+- **A normal from `ddx` and `ddy` is the first suspect** where features are a few pixels wide (threads, needles, blades,
+  gravel): flatten the slope sooner, `/ (1 + k * max(reach - r0, 0))` with a large `k`, and sooner still for steps (scales,
+  plates).
+- **Fine clutter shimmers less when covered wider and pulled toward the mean:** grass and needles are filtered over 1.1 to 1.7
+  pixels, not 0.8, and their colour goes to the mean as the pixel grows.
 
 Measure it with `scripts/Shimmer.cs` (its header says how): it renders a pose of the gallery several times with the projection shifted by a
 fraction of a pixel, and reports how much each pixel varies, the *shimmer*, and how much the mean picture holds, the *detail*. Run it from about
@@ -125,6 +134,16 @@ their numbers are in the performance log, 2026-12-15.
 8. **Work only where it shows,** behind `[branch]`: a crack's width where two pieces of charcoal meet, the charcoal's noise where
    there is charcoal, the embers where something glows, the specks while the pixel is small. A branch that no pixel of a wave
    takes costs nothing, and one that some take costs its whole body for all of them: put no branch round work most pixels need.
+
+What the natural surfaces (ground, bark, moss, cloth) taught:
+
+- **One thing to a cell, kept inside it,** costs one hash. Every layer that reads neighbouring cells, and every further Voronoi
+  scatter, is about 0.5 ms a screen.
+- **Dense strands (grass, needles) from turned grids** (`DtFastStrands`): long cells with one blade in each, a few layers at
+  different angles, moved by noise. They do not repeat with the tile.
+- **A feature behind a switch goes behind its own `[branch]`** (gravel, water, roots), so that a type without it pays nothing.
+- **The budget:** most types are at or under twice the plank floor a screen. A surface made of thousands of small objects
+  lands near 3 ms; the performance log says which.
 
 If it cannot be made cheaper without losing quality, offer a **Quality** High/Low setting rather than lower the look for
 everyone. Hearth Ash's Low (fewer octaves, the nearest border among the points already worked out) was only 8 % cheaper, so it
