@@ -247,3 +247,44 @@ Generating, ms (best / median):
 Drift in this session, from URP Lit, which the package does not touch: +3 %. Verdict: Charred Logs gained a per pixel shader, 2.98 and 2.87 ms a screen, 1.9 times the per pixel plank floor (Oak Floor) and near Hearth Ash; `c055f55` had none, so its Charred Logs rows are the baked texture. Its first form cost 3.45 ms: a second Voronoi scatter for the hairline splits was 0.5 ms of it, and a line to a cell from one hash replaced it. Nothing else moved: Hearth Ash, whose Voronoi search became a shared function on the way, is 2.94 and 2.85 against 2.78, within the drift and as much as the rows the change does not touch (Red Brick +2 %, Cellar Stone +4 %).
 
 Not measured: Quest, the web.
+
+## 2026-12-16 04:25: per pixel sooty stone, flagstones, granite and cave rock
+
+AMD Radeon(TM) Graphics, Direct3D12, build target StandaloneWindows64, quality level Desktop, Quality 0, 2026-12-16, with `scripts/compare-cost.sh` (`scripts/TextureCost.cs`). Commits: after `f12235f`, before `8b5834c`,
+run in the order after, before, after again.
+
+Method: *frame* is 4 and 24 wall-filling layers of the material, drawn back to front into 1920 x 1080: the time of
+`Camera.Render` and a one pixel readback, the difference divided by 20, median of 15 rounds, cases in random order.
+*Generating* is a type's baked textures all at once to a one pixel readback, best / median of 9 rounds.
+
+Frame, ms a screen:
+
+| case | f12235f | 8b5834c | f12235f again |
+| --- | --- | --- | --- |
+| URP Lit | 0.36 | 0.36 | 0.35 |
+| Red Brick | 1.00 | 0.96 | 0.96 |
+| Red Brick baked | 0.65 | 0.65 | 0.62 |
+| Cellar Stone | 1.19 | 1.16 | 1.15 |
+| Moss | 0.56 | 0.53 | 0.53 |
+| Sooty Stone | 3.11 | 0.51 | 3.00 |
+| Flagstones | 2.93 | 0.64 | 2.88 |
+| Granite | 2.82 | 0.63 | 2.70 |
+| Cave Rock | 3.04 | 0.62 | 2.96 |
+| Charred Logs | 3.02 | 2.92 | 2.90 |
+| Hearth Ash | 2.92 | 2.86 | 2.79 |
+| Oak Floor | 1.58 | 1.55 | 1.52 |
+| Sooty Stone@2 | 3.02 | 0.59 | 2.94 |
+| Flagstones@2 | 2.94 | 0.69 | 2.86 |
+| Granite@2 | 2.67 | 0.59 | 2.58 |
+
+Generating, ms (best / median):
+
+| type | f12235f | 8b5834c | f12235f again |
+| --- | --- | --- | --- |
+| Red Brick | 66 / 72 | 69 / 70 | 66 / 68 |
+| Moss | 30 / 36 | 29 / 33 | 27 / 30 |
+| Cellar Stone | 91 / 96 | 91 / 95 | 92 / 96 |
+
+Drift in this session, from URP Lit, which the package does not touch: +1 %. Verdict: Sooty Stone, Flagstones, Granite and Cave Rock gained per pixel shaders, at 3.11 and 3.00, 2.93 and 2.88, 2.82 and 2.70, and 3.04 and 2.96 ms a screen: 1.7 to 2.0 times the per pixel plank floor (Oak Floor), and about the same from 2 m; `8b5834c` had none, so its rows of these four are baked textures. Rock first cost 3.4 (Granite) and 3.9 ms (Cave Rock): a second layer of tilted planes was 0.6 ms a screen, and its cracks now open along the edges of the first. Nothing else moved: Charred Logs 3.02 and 2.90 against 2.92, Hearth Ash 2.92 and 2.79 against 2.86.
+
+Not measured: Quest, the web.
