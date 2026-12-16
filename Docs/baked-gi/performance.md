@@ -1132,3 +1132,46 @@ Reading the whole bake (`BakedGiBake.FromBytes`, median of 7, the two forms in t
 Playground2 212 ms unpacked, 404 ms packed. The time to read the file from storage is not in either figure. The array that
 holds the file while it is read shrinks from 86.0 to 8.5 MB. Not measured: Quest, WebGPU, a built player's size (which
 compresses its assets itself, so the saving there is smaller than on disk).
+
+## 2026-12-16 — Door combinations
+
+An offline experiment (`BakedGiDoorExperiment.cs`, an Explicit test; nothing at runtime uses it). Every combination of the
+doors is traced at 4096 rays, so that every part follows every door, and cheaper schemes are compared with that. Two test
+scenes: a room with four doors to four rooms (a lamp in each of the five), and four rooms in a row with three doors.
+
+Error is the difference in composed luminance over the lit light texture pixels, every source at unit strength, as a share
+of the exact value or of a tenth of the mean, whichever is larger. The states are all open and shut combinations. "As it
+ships" follows the doors that change a part by over 3 % on their own. "Singles" adds each shut door's own change to the
+all-open light; "pairs" also what two doors add together. Bytes are the light pixels deflated.
+
+| Junction, 16 states | Stored pixels | Bytes | p99 | Max | p99, exact not black |
+|---|---:|---:|---:|---:|---:|
+| Exact | 70,934,528 | 8,623,909 | 0 | 0 | 0 |
+| Exact, as residuals on singles | 70,934,528 | 8,267,565 | 0 | 0 | 0 |
+| As it ships | 15,843,200 | 1,915,709 | 24.6 % | 600 % | 5.0 % |
+| Singles | 22,167,040 | 4,009,311 | 1.4 % | 23 % | 1.4 % |
+| Singles and pairs | 48,547,840 | 9,663,461 | 1.8 % | 37 % | 1.6 % |
+| Singles and pairs over 3 % | 24,509,056 | 4,564,773 | 1.4 % | 23 % | 1.4 % |
+| Up to threes | 66,135,040 | 13,691,418 | 0.2 % | 22 % | 0.2 % |
+
+| Chain, 8 states | Stored pixels | Bytes | p99 | Max | p99, exact not black |
+|---|---:|---:|---:|---:|---:|
+| Exact | 1,654,784 | 408,245 | 0 | 0 | 0 |
+| Exact, as residuals on singles | 1,654,784 | 360,306 | 0 | 0 | 0 |
+| As it ships | 898,048 | 245,752 | 0.5 % | 2 % | 0.5 % |
+| Singles | 827,392 | 249,996 | 1.3 % | 4 % | 1.3 % |
+| Singles and pairs | 1,342,720 | 447,827 | 2.2 % | 4 % | 0.9 % |
+| Singles and pairs over 3 % | 1,021,824 | 344,739 | 1.9 % | 4 % | 1.4 % |
+
+- **Residuals** save 4 % and 12 % of the bytes. Rejected.
+- **As it ships, junction.** Each lamp's light in its own room follows no door: each door alone changes it by under 3 %, all
+  four together by 1.8 %. 0.49 % of pixels get over 5 % of the mean light where the exact value is under 2 % of it, and
+  0.48 % are exactly black there, most likely inside a shut door's slab (not checked in a render). Eight states with the
+  doors part open: p99 24 %, against 1.1 % for singles. Those buried pixels are no longer exactly black when blended, so
+  they are probably much of that; not checked.
+- **Singles** remove the junction's errors, with no added light in dark places. They store 40 % more pixels than ships today
+  and twice the bytes, and read three terms per exact one, against one for a standing door today. In the chain they are
+  slightly worse than what ships. Not adopted: it needs an accepted error limit, a rendered comparison and GPU timing.
+- **Pairs** add storage and no accuracy worth having.
+
+Bake time: junction 73 s as it ships and 76 s exact, chain 7 s and 8 s. The terms are a count, not a measured update time.

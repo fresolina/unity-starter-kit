@@ -81,6 +81,8 @@ namespace Acurati.BakedGi.Editor {
             public BakedGiLights Lights;
             // What Bake Changes reuses, and every bake fills: null when a bake keeps nothing.
             public BakedGiBakeCache Cache;
+            // Every part follows every switch, so that every combination is traced: what an experiment measures against.
+            public bool EverySwitch;
             // Per source, what of the scene its light depends on beyond the cache's Global, and per switch its shut box.
             public byte[][] SourceKeys;
             public Bounds?[] Slabs;
@@ -408,11 +410,12 @@ namespace Acurati.BakedGi.Editor {
 
         /// <summary>Bakes built data at once, blocking, and writes nothing: for tests.</summary>
         internal static BakedGiBake BakeNow(BakedGiVolume volume, BakedGiData data, Action afterStep = null,
-                BakedGiBakeCache cache = null) {
+                BakedGiBakeCache cache = null, bool everySwitch = false) {
             if (s_job != null) {
                 throw new InvalidOperationException("A baked GI bake is already running.");
             }
             Job job = Begin(volume, data, cache);
+            job.EverySwitch = everySwitch;
             try {
                 while (!Step(job)) {
                     afterStep?.Invoke();
@@ -679,7 +682,7 @@ namespace Acurati.BakedGi.Editor {
                 (int source, int room, BakedGiRoomLight light) = pairs[p];
                 var follows = followed[p] = new List<int>();
                 for (int s = 0; s < shutStates.Length; s++) {
-                    if (shutStates[s].Sources.TryGetValue(source, out Dictionary<int, BakedGiRoomLight> shut)
+                    if (job.EverySwitch || shutStates[s].Sources.TryGetValue(source, out Dictionary<int, BakedGiRoomLight> shut)
                         && Differs(light.Pixels, shut[room].Pixels, light.SH, shut[room].SH)) {
                         follows.Add(s);
                     }
@@ -691,14 +694,14 @@ namespace Acurati.BakedGi.Editor {
                 job.Follows[(source, room)] = follows;
                 for (int v = 0; v < 1 << follows.Count; v++) {
                     int[] closed = Closed(follows, v);
-                    if (closed.Length < 2) {
+                    if (closed.Length < (job.EverySwitch ? 1 : 2)) {
                         continue;
                     }
                     State state = StateOf(job, closed);
                     if (!wanted.TryGetValue(state, out SortedSet<int> sources)) {
                         wanted[state] = sources = new SortedSet<int>();
                     }
-                    sources.Add(source);
+                    if (!state.Sources.ContainsKey(source)) sources.Add(source);
                 }
             }
             foreach (KeyValuePair<State, SortedSet<int>> state in wanted) {

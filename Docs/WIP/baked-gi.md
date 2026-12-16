@@ -100,8 +100,11 @@ which need GPU timing on Quest, and a player trace.
 
 ### 11. Door interactions
 
-- [ ] Bake a junction with three to five doors and a chain of doors. Enumerate every binary combination, including jointly closed doors missed by single-door tests. Record exact costs and compare intermediate openness.
+- [x] Bake a junction with three to five doors and a chain of doors. Enumerate every binary combination, including jointly closed doors missed by single-door tests. Record exact costs and compare intermediate openness.
 - [ ] Test lossless signed residuals decoded before composition because packed light is unsigned. Compare a base plus signed single-door deltas, then significant pairs and higher orders. Measure stored bytes, planning time, update time and HDR error. Use exact variants for any part exceeding the agreed limit or leaking across a closed door.
+  Done 2026-12-16 ([measured](../baked-gi/performance.md#2026-12-16--door-combinations)): residuals rejected (4–12 % smaller);
+  all-open plus single-door changes is close to exact but not adopted. Open: an accepted error limit, a rendered comparison,
+  GPU update time, and exact variants for parts over the limit.
 
 ### 12. Portal transport research
 

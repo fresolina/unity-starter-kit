@@ -109,7 +109,10 @@ for every combination of the switches it follows: behind one door two variants, 
 doubles it, so a room that many doors change is dear; the log names the worst.
 
 The bake runs with all doors open, then with each door shut alone, for the layers that light a room beside it, then the
-combinations that parts need. A door that matters only together with another, and not alone, is missed.
+combinations that parts need. A door that matters only together with another, and not alone, is missed, and so are several
+doors that each change a room's light by under 3 %
+and together by more: 1.8 % with four doors around one room
+([measured](performance.md#2026-12-16--door-combinations)).
 
 At runtime a switch's `Open` (0 to 1) blends the variants: a part is the multilinear blend of its variants by the openness
 of each of its switches, so a swinging door fades the light through rather than popping it. A closed door is a slab for the

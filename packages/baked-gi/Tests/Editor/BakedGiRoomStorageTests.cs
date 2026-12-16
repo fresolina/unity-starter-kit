@@ -14,7 +14,7 @@ namespace Acurati.BakedGi.Tests.Editor {
     /// the same doors: with more lights than the engine holds at once, and with more doors and rooms than a bit mask of one
     /// would hold. Needs a graphics device.
     /// </summary>
-    sealed class BakedGiRoomStorageTests {
+    sealed partial class BakedGiRoomStorageTests {
         const int Rays = 1024;
         const int ComposeFrames = 24;
         const float Room = 2f, Wall = 0.2f, Pitch = Room + Wall, Height = 2.4f;
