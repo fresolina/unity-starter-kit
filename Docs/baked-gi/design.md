@@ -51,7 +51,8 @@ names. A rename changes the displayed label on the next geometry build and leave
 `BakedGiLayout.RoomAt` first checks the bounds of each opening. Its plane selects one of the two authored
 endpoints only there. Else the containing box wins, with uncovered space assigned to exterior.
 
-Before rasterisation the builder clips triangles against room boxes, portal bounds and portal midplanes.
+Before rasterisation the builder clips triangles against room boxes, portal bounds and portal midplanes, the boxes
+taken in the order of where they stand.
 For faces coincident with a boundary it samples 1 mm toward the exposed side. It classifies each resulting
 polygon using the same point lookup, then groups pieces by source chart and room. Triangles that remain in
 one room stay intact. The same geometry feeds rendering, shadow masks and ray tracing.
@@ -174,6 +175,21 @@ Two assets next to the scene:
   shadow masks.
 
 Both are in Git LFS (the root `.gitattributes`).
+
+## Room chunks
+
+A prototype of room-local storage (`Runtime/BakedGiChunks.cs`). The volume does not load it: the one bake file is what
+ships. It splits a bake into an **index**, which stays resident (everything but parts and masks, and the directory), and
+**chunks**: per room its parts, room fill and the mask blocks of its pixels. The light and mask textures stay shared. A
+mask block with pixels of several interior rooms goes into a chunk for that set of rooms, needed while any of them is
+resident; the exterior beside one room counts as that room's.
+
+IDs do not follow the order anything is listed in. A room's is its boxes to the millimetre (without an explicit layout,
+its name, which must then be its own), a chart's its texels' positions and normals, and a block's the charts that reach
+into it and where. Within a chunk, blocks are named by ID. Charts are cut in the order of the room boxes' positions, so
+listing the rooms in another order leaves the atlas, the rays and every ID as they were; the light then differs only by
+rounding. Reordering objects in the hierarchy still changes the order of the charts: chart IDs hold, but the atlas is
+packed anew and with it the block IDs and the rays' noise.
 
 ## Runtime
 

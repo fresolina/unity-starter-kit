@@ -53,7 +53,12 @@ Check a box only when its tests pass. Mark rejected experiments with the evidenc
 
 ### 7. Room-local storage
 
-- [ ] Prototype stable room, chart and block IDs in the writer and reader. Group lighting, probes and masks into addressable chunks while retaining shared atlases. Reorder unrelated rooms and verify untouched chunks retain their IDs and decoded values.
+- [x] Prototype stable room, chart and block IDs in the writer and reader. Group lighting, probes and masks into addressable chunks while retaining shared atlases. Reorder unrelated rooms and verify untouched chunks retain their IDs and decoded values.
+  Done as an offline prototype ([design](../baked-gi/design.md#room-chunks), [sizes](../baked-gi/performance.md#2026-12-16--room-chunks-prototype)):
+  `BakedGiChunks` splits and joins a bake, byte for byte. Listing rooms in another order keeps every ID; the chart cutting
+  now takes room boxes by position so that the light stays too. Hierarchy reorders repack the atlas, so block IDs change.
+  Open for the next step: the index holds AO and UVs of all rooms, the exterior chunk is half of Playground2's bake, and
+  no reader in the player loads chunks.
 - [ ] Load and evict adjacent chunks at a doorway. Compare draw calls, seam captures, peak bytes and transition stalls with full residency. Keep full residency if streaming introduces visible gaps.
 
 ### 8. Memory

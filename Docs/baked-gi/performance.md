@@ -1014,3 +1014,22 @@ Through the volume's buttons, with the files written:
 | Bake Changes, nothing changed | 10.4 s | 0.7 s |
 
 The cache is 22 MB on disk (775 MB before compression, which takes 4.6 s on another thread).
+
+## 2026-12-16 — Room chunks (prototype)
+
+The two committed bakes, split by room (`BakedGiChunks`); the textures are not split. Playground2's rooms are found by the
+build, not authored. Sizes are of the data; nothing loads it yet, so no frame, memory or stall was measured.
+
+| | Rooms sample | Playground2 |
+|---|---:|---:|
+| Bake file | 3.64 MB | 86.0 MB |
+| Index (always resident) | 0.40 MB | 6.99 MB |
+| Room chunks | 2.96 MB (8) | 78.99 MB (6) |
+| Shared mask chunks | 0.32 MB (22) | 1.00 MB (11) |
+| Exterior chunk | 0.61 MB | 44.68 MB |
+| Index, one room and its shared chunks | 0.57–1.06 MB | 6.8–22.6 MB |
+| Splitting | 0.16 s | 0.84 s |
+
+The third row includes the exterior chunk. The last but one row's low end for Playground2 is a room with almost no
+chunk of its own. One shared chunk for all mixed blocks, instead of one per set of rooms, held 56 % of a three-room test
+scene's chunk bytes.

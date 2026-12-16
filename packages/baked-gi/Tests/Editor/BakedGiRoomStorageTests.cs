@@ -419,6 +419,65 @@ namespace Acurati.BakedGi.Tests.Editor {
         }
 
         [Test]
+        public void RoomChunksKeepTheirIdsAndLightWhenTheRoomsAreListedInAnotherOrder() {
+            var doors = Corridor(3, 2);
+            for (int i = 0; i < 3; i++) Lamp(i);
+            var volume = Volume(3, new BakedGiSwitch[0]);
+            var rooms = new[] { ExplicitRoom(0), ExplicitRoom(Pitch), ExplicitRoom(2 * Pitch) };
+            var portals = new[] {
+                new BakedGiVolume.Portal { From = rooms[0], To = rooms[1], Door = doors[0] },
+                new BakedGiVolume.Portal { From = rooms[1], To = rooms[2], Door = doors[1] } };
+
+            (BakedGiBake bake, BakedGiChunks chunks) Chunked(params BakedGiRoom[] listed) {
+                SetLayout(volume, listed, portals);
+                var data = BakedGiBuilder.Compute(volume).Data;
+                var bake = BakedGiBaker.BakeNow(volume, data);
+                return (bake, BakedGiChunks.Split(bake, BakedGiChunkCharts.Of(data)));
+            }
+
+            var (bake, chunks) = Chunked(rooms);
+            var (otherBake, other) = Chunked(rooms[2], rooms[0], rooms[1]);
+
+            // Every chunk joined is the bake again.
+            CollectionAssert.AreEqual(bake.ToBytes(), chunks.Join(chunks.RoomIds).ToBytes());
+            var one = chunks.Join(new[] { chunks.RoomIds[0] });
+            Assert.That(one.Parts, Is.Not.Empty);
+            Assert.That(one.Parts.Select(p => p.Room), Is.All.EqualTo(0));
+            Assert.Less(one.MaskBlocks.Length, bake.MaskBlocks.Length);
+
+            CollectionAssert.AreEqual(new[] { chunks.RoomIds[2], chunks.RoomIds[0], chunks.RoomIds[1], chunks.RoomIds[3] }, other.RoomIds);
+            CollectionAssert.AreEqual(chunks.Chunks.Keys, other.Chunks.Keys);
+            CollectionAssert.AreEquivalent(chunks.BlockIds, other.BlockIds);
+            foreach (ulong id in chunks.Chunks.Keys) {
+                var before = chunks.Join(new[] { id });
+                var after = other.Join(new[] { id });
+                Assert.AreEqual(chunks.Chunks[id].Length, other.Chunks[id].Length);
+                Assert.AreEqual(before.Parts.Length, after.Parts.Length);
+                for (int p = 0; p < before.Parts.Length; p++) {
+                    CollectionAssert.AreEqual(before.Parts[p].Blocks, after.Parts[p].Blocks);
+                    for (int v = 0; v < before.Parts[p].VariantCount; v++) {
+                        // To a step of the stored format: sums taken in another order of rooms round differently.
+                        uint[] x = before.Parts[p].Pixels[v], y = after.Parts[p].Pixels[v];
+                        for (int i = 0; i < x.Length; i++) {
+                            Vector3 a = BakedGiPacking.Unpack(x[i]), b = BakedGiPacking.Unpack(y[i]);
+                            Assert.LessOrEqual((a - b).magnitude, 0.04f * a.magnitude, "pixel");
+                        }
+                        for (int i = 0; i < 3; i++) {
+                            Assert.LessOrEqual((before.Parts[p].SH[v][i] - after.Parts[p].SH[v][i]).magnitude, 1e-5f, "probe");
+                        }
+                    }
+                }
+                CollectionAssert.AreEqual(before.MaskBlocks.Select(m => m.Constant), after.MaskBlocks.Select(m => m.Constant));
+                CollectionAssert.AreEqual(before.MaskBlocks.SelectMany(m => m.Tiles).SelectMany(t => t),
+                    after.MaskBlocks.SelectMany(m => m.Tiles).SelectMany(t => t));
+                CollectionAssert.AreEqual(before.MaskRooms.SelectMany(m => m.Values), after.MaskRooms.SelectMany(m => m.Values));
+            }
+            Debug.Log($"Room chunks: bake {bake.ToBytes().Length} B, index {chunks.Index.Length} B, chunks "
+                + string.Join(" ", chunks.Chunks.Select(c => $"{(chunks.Shared.ContainsKey(c.Key) ? "shared " : "")}{c.Value.Length}"))
+                + $" B, {chunks.Chunks.Count(c => c.Value.SequenceEqual(other.Chunks[c.Key]))}/{chunks.Chunks.Count} byte-identical after the reorder.");
+        }
+
+        [Test]
         public void ExplicitPassageIsBoundedAndAddsNoSwitch() {
             var volume = Volume(2, new BakedGiSwitch[0]);
             var left = ExplicitRoom(0);
