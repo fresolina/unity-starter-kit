@@ -51,6 +51,7 @@ namespace Acurati.BakedGi.Editor {
         readonly int[] _lampLights;
         readonly Bounds[] _slabs;
         readonly BakedGiRuntime _runtime;
+        readonly BakedGiBakeTimes _times;
         readonly ComputeShader _compute;
         readonly int _kernel;
         readonly int[] _pixelRooms;
@@ -77,7 +78,9 @@ namespace Acurati.BakedGi.Editor {
         /// <paramref name="lights"/> are the bake's lights; its point and spot lamps get masks. <paramref name="runtime"/> holds
         /// the geometry the rays are traced against, and <paramref name="pixelRooms"/> the room of each light texture pixel.
         /// </summary>
-        public BakedGiMaskBaker(BakedGiData data, Light[] lights, BakedGiSwitch[] switches, BakedGiRuntime runtime, int[] pixelRooms) {
+        public BakedGiMaskBaker(BakedGiData data, Light[] lights, BakedGiSwitch[] switches, BakedGiRuntime runtime, int[] pixelRooms,
+                BakedGiBakeTimes times) {
+            _times = times;
             _data = data;
             _runtime = runtime;
             _pixelRooms = pixelRooms;
@@ -98,7 +101,9 @@ namespace Acurati.BakedGi.Editor {
             _lampBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, _lampData.Length, 16);
             _resultBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, _result.Length, 4);
             if (_lamps.Length > 0) {
-                Rasterise();
+                using (_times.Measure("mask raster")) {
+                    Rasterise();
+                }
                 PlanOpen();
             } else {
                 _stage = Stage.Done;
@@ -282,6 +287,7 @@ namespace Acurati.BakedGi.Editor {
         /// <summary>Traces a batch; true once everything is traced.</summary>
         public bool Step() {
             while (_jobs.Count == 0 && _stage != Stage.Done) {
+                using var planning = _times.Measure("mask plan");
                 if (++_stage == Stage.OneShut) {
                     PlanOneShut();
                 } else if (_stage == Stage.Combinations) {
@@ -303,6 +309,8 @@ namespace Acurati.BakedGi.Editor {
         }
 
         void Trace(List<Job> batch, string closed) {
+            using var scoring = _times.Measure("mask score");
+            var preparing = _times.Measure("mask prepare");
             for (int j = 0; j < batch.Count; j++) {
                 Job job = batch[j];
                 int x0 = job.Block % _blocksWide * Side - 1, y0 = job.Block / _blocksWide * Side - 1;
@@ -324,6 +332,8 @@ namespace Acurati.BakedGi.Editor {
                 _lampData[j * 3] = new Vector4(lamp.Position.x, lamp.Position.y, lamp.Position.z, lamp.Range);
                 _lampData[j * 3 + 1] = new Vector4(lamp.Forward.x, lamp.Forward.y, lamp.Forward.z, cone);
             }
+            preparing.Dispose();
+            var tracing = _times.Measure("mask trace submit");
             int texels = batch.Count * TileTexels;
             _runtime.SetSlabs(batch[0].Closed.Select(s => _slabs[s]).ToArray());
             _pointBuffer.SetData(_points, 0, 0, texels);
@@ -339,7 +349,11 @@ namespace Acurati.BakedGi.Editor {
             commands.DispatchCompute(_compute, _kernel, (texels + 63) / 64, 1, 1);
             Graphics.ExecuteCommandBuffer(commands);
             commands.Release();
-            _resultBuffer.GetData(_result, 0, 0, texels);
+            tracing.Dispose();
+            using (_times.Measure("readback wait")) {
+                _resultBuffer.GetData(_result, 0, 0, texels);
+            }
+            _times.ReadBytes += texels * 4L;
 
             var rooms = new Dictionary<int, (int sum, int count)>();
             for (int j = 0; j < batch.Count; j++) {

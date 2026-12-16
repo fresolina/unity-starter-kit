@@ -100,9 +100,13 @@ namespace Acurati.BakedGi.Editor {
             public int[] PixelRooms;
             // The shadow masks, traced after the light.
             public BakedGiMaskBaker Masks;
+            public readonly BakedGiBakeTimes Times = new BakedGiBakeTimes();
         }
 
         static Job s_job;
+
+        /// <summary>The timings of the bake running, or of the last one.</summary>
+        internal static BakedGiBakeTimes LastTimes { get; private set; }
 
         /// <summary>Whether a bake is running; one at a time.</summary>
         public static bool Baking => s_job != null;
@@ -214,8 +218,11 @@ namespace Acurati.BakedGi.Editor {
                 return true;
             });
             s_job = job;
+            LastTimes = job.Times;
             try {
-                Plan(job, StateOf(job, Array.Empty<int>()), Enumerable.Range(0, LightSource + job.Baked.Length));
+                using (job.Times.Measure("plan")) {
+                    Plan(job, StateOf(job, Array.Empty<int>()), Enumerable.Range(0, LightSource + job.Baked.Length));
+                }
                 BeginPass(job);
             } catch (Exception) {
                 Stop(UnityEditor.Progress.Status.Failed);
@@ -275,6 +282,8 @@ namespace Acurati.BakedGi.Editor {
         // A fresh engine for the pass: its lights, and its shut doors as slabs in the light's way.
         static void BeginPass(Job job) {
             job.Pass = job.Passes.Dequeue();
+            job.Times.BeginPass(job.Pass.State.Closed, job.Pass.Sources);
+            using var timing = job.Times.Measure("engine setup");
             job.Runtime?.Dispose();
             var compute = Resources.Load<ComputeShader>(BakedGiRuntime.ComputeResourcePath);
             job.Runtime = new BakedGiRuntime(compute, job.Data, roomProbes: true) {
@@ -326,14 +335,21 @@ namespace Acurati.BakedGi.Editor {
         // One frame of the engine; true once the last pass is done.
         static bool Step(Job job) {
             var frame = Stopwatch.StartNew();
-            uint moved = job.Lights.Update(out bool changed, out uint fresh);
-            var commands = new CommandBuffer { name = "Baked GI bake" };
-            job.Runtime.Record(commands, BakedGiView.Off, 0, job.Lights.Occupied, moved, fresh, job.Lights.Data,
-                job.Lights.Multipliers, new SHCoefficients(RenderSettings.ambientProbe), changed);
-            Graphics.ExecuteCommandBuffer(commands);
-            commands.Release();
+            uint moved;
+            bool changed;
+            uint fresh;
+            using (job.Times.Measure("trace submit")) {
+                moved = job.Lights.Update(out changed, out fresh);
+                var commands = new CommandBuffer { name = "Baked GI bake" };
+                job.Runtime.Record(commands, BakedGiView.Off, 0, job.Lights.Occupied, moved, fresh, job.Lights.Data,
+                    job.Lights.Multipliers, new SHCoefficients(RenderSettings.ambientProbe), changed);
+                Graphics.ExecuteCommandBuffer(commands);
+                commands.Release();
+            }
             // The work lists' counts, which tell the runtime it has settled.
-            AsyncGPUReadback.WaitAllRequests();
+            using (job.Times.Measure("trace wait")) {
+                AsyncGPUReadback.WaitAllRequests();
+            }
             double frameMs = frame.Elapsed.TotalMilliseconds;
             if (frameMs < FrameTargetMs) {
                 job.Runtime.Budget = Mathf.Min(job.Runtime.Budget * 2, BakeBudget);
@@ -347,7 +363,9 @@ namespace Acurati.BakedGi.Editor {
             Harvest(job);
             job.Done++;
             // A stage done, the next is planned from what it found.
+            job.Times.EndPasses();
             while (job.Passes.Count == 0 && job.Stage != Stage.Combinations) {
+                using var planning = job.Times.Measure("plan");
                 if (++job.Stage == Stage.OneShut) {
                     PlanOneShut(job);
                 } else {
@@ -355,7 +373,9 @@ namespace Acurati.BakedGi.Editor {
                 }
             }
             if (job.Passes.Count == 0) {
-                job.Masks = new BakedGiMaskBaker(job.Data, job.Baked, job.Switches, job.Runtime, job.PixelRooms);
+                using (job.Times.Measure("mask plan")) {
+                    job.Masks = new BakedGiMaskBaker(job.Data, job.Baked, job.Switches, job.Runtime, job.PixelRooms, job.Times);
+                }
                 return true;
             }
             BeginPass(job);
@@ -446,8 +466,9 @@ namespace Acurati.BakedGi.Editor {
             BakedGiRuntime runtime = job.Runtime;
             BakedGiData data = job.Data;
             job.RayCount += runtime.RecordRays;
+            using var packing = job.Times.Measure("packing");
             if (job.Rooms == null) {
-                job.Ao = runtime.AoTexture != null ? ReadBytes(runtime.AoTexture) : Enumerable.Repeat((byte)255, data.AtlasWidth * data.AtlasHeight * BakedGiBake.AoSide * BakedGiBake.AoSide).ToArray();
+                job.Ao = runtime.AoTexture != null ? ReadBytes(job, runtime.AoTexture) : Enumerable.Repeat((byte)255, data.AtlasWidth * data.AtlasHeight * BakedGiBake.AoSide * BakedGiBake.AoSide).ToArray();
                 job.RoomByCell = (int[])runtime.RoomByCell.Clone();
                 if (data.Layout != null && (runtime.RoomProbeCount != data.Layout.Exterior + 1 ||
                     job.RoomByCell.Where((row, slot) => row != slot).Any())) {
@@ -473,14 +494,14 @@ namespace Acurati.BakedGi.Editor {
                 var multipliers = new Vector4[BakedGiLights.Layers];
                 multipliers[layer] = new Vector4(1f, 1f, 1f, 0f);
                 runtime.ComposeMultipliers = multipliers;
-                for (int i = 0; i < ComposeFrames; i++) {
+                using (job.Times.Measure("compose")) for (int i = 0; i < ComposeFrames; i++) {
                     var commands = new CommandBuffer { name = "Baked GI harvest" };
                     runtime.Record(commands, BakedGiView.Off, 0, occupied, 0u, 0u, job.Lights.Data, multipliers,
                         new SHCoefficients(RenderSettings.ambientProbe), true);
                     Graphics.ExecuteCommandBuffer(commands);
                     commands.Release();
                 }
-                Keep(job, source, ReadLight(runtime.LightTexture), ReadRooms(runtime.RoomLighting));
+                Keep(job, source, ReadLight(job, runtime.LightTexture), ReadRooms(job, runtime.RoomLighting));
             }
             runtime.ComposeMultipliers = null;
         }
@@ -563,9 +584,12 @@ namespace Acurati.BakedGi.Editor {
         }
 
         // The light texture as R11G11B10 words, as the GPU stores them and the volume uploads them.
-        static uint[] ReadLight(RenderTexture texture) {
+        static uint[] ReadLight(Job job, RenderTexture texture) {
             AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(texture, 0, GraphicsFormat.R32G32B32A32_SFloat);
-            request.WaitForCompletion();
+            using (job.Times.Measure("readback wait")) {
+                request.WaitForCompletion();
+            }
+            job.Times.ReadBytes += request.layerDataSize;
             var floats = request.GetData<float>();
             var words = new uint[texture.width * texture.height];
             for (int i = 0; i < words.Length; i++) {
@@ -575,9 +599,12 @@ namespace Acurati.BakedGi.Editor {
         }
 
         // The rooms' probes: a texture of three texels (the colours' SH) a row per room.
-        static Vector4[] ReadRooms(RenderTexture texture) {
+        static Vector4[] ReadRooms(Job job, RenderTexture texture) {
             AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(texture, 0, GraphicsFormat.R32G32B32A32_SFloat);
-            request.WaitForCompletion();
+            using (job.Times.Measure("readback wait")) {
+                request.WaitForCompletion();
+            }
+            job.Times.ReadBytes += request.layerDataSize;
             var floats = request.GetData<float>();
             var sh = new Vector4[texture.width * texture.height];
             for (int i = 0; i < sh.Length; i++) {
@@ -586,14 +613,18 @@ namespace Acurati.BakedGi.Editor {
             return sh;
         }
 
-        static byte[] ReadBytes(Texture2D texture) {
+        static byte[] ReadBytes(Job job, Texture2D texture) {
             AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(texture, 0);
-            request.WaitForCompletion();
+            using (job.Times.Measure("readback wait")) {
+                request.WaitForCompletion();
+            }
+            job.Times.ReadBytes += request.layerDataSize;
             return request.GetData<byte>().ToArray();
         }
 
         // The bake of what the passes found.
         static BakedGiBake Assemble(Job job, ulong buildHash) {
+            using var assembling = job.Times.Measure("assemble");
             BakedGiData data = job.Data;
             var bake = new BakedGiBake {
                 BuildHash = buildHash,
@@ -655,8 +686,10 @@ namespace Acurati.BakedGi.Editor {
 
             string dataPath = AssetDatabase.GetAssetPath(volume.BuiltData);
             string path = $"{Path.GetDirectoryName(dataPath).Replace('\\', '/')}/{volume.name} Bake.bakedgi.bytes";
-            File.WriteAllBytes(Path.GetFullPath(path), bake.ToBytes());
-            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            using (job.Times.Measure("write")) {
+                File.WriteAllBytes(Path.GetFullPath(path), bake.ToBytes());
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            }
             var asset = AssetDatabase.LoadAssetAtPath<TextAsset>(path);
 
             Undo.RecordObject(volume, "Bake Baked GI");
@@ -670,6 +703,8 @@ namespace Acurati.BakedGi.Editor {
                 $"{volume.BakeRaysPerTexel:N0} rays per texel, {job.Done} passes, {job.RayCount / 1e6:F0}M rays in {job.Clock.Elapsed.TotalSeconds:F1} s; " +
                 $"{bake.RoomCount} rooms, {bake.Parts.Length} lit pairs of a source and a room in {blocks:N0} blocks of {bake.Width} x {bake.Height}, " +
                 $"{new FileInfo(Path.GetFullPath(path)).Length / 1024:N0} KB. {Memory(bake, job.Baked)} {Masks(bake)}", volume);
+            job.Times.Stop();
+            Debug.Log($"Bake times of {volume.name}, CPU seconds: {job.Times.Report()}", volume);
             if (job.Masks.CrowdedBlocks > 0) {
                 Debug.LogError($"{volume.name}: more than {BakedGiBake.MaskChannels} lamps reach the same surface in {job.Masks.CrowdedBlocks} " +
                     "places (2 x 2 m squares at 25 cm texels). The dimmest of them are left dark there: shorten the lamps' ranges or move some.",

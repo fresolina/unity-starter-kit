@@ -220,6 +220,24 @@ namespace Acurati.BakedGi.Tests.Editor {
         }
 
         [Test]
+        public void ABakeIsTimedByStageAndByPass() {
+            var door = Corridor(2, 1)[0];
+            Lamp(0);
+            var volume = Volume(2, new[] { door });
+            BakedGiBaker.BakeNow(volume, BakedGiBuilder.Compute(volume).Data);
+            var times = BakedGiBaker.LastTimes;
+            foreach (string stage in new[] { "plan", "engine setup", "trace submit", "compose", "readback wait", "packing", "mask plan" }) {
+                Assert.That(times.Stages.ContainsKey(stage), Is.True, stage);
+            }
+            // Each second counts to one stage.
+            Assert.That(times.Stages.Values.Sum(), Is.LessThanOrEqualTo(times.Total));
+            Assert.That(times.Passes.Count, Is.GreaterThan(1), "the doors open and shut");
+            Assert.That(times.Passes.Any(p => p.Closed.Length == 1), Is.True);
+            Assert.That(times.Passes.All(p => p.Stages.ContainsKey("trace submit")), Is.True);
+            Assert.Greater(times.ReadBytes, 0);
+        }
+
+        [Test]
         public void ExplicitPassageIsBoundedAndAddsNoSwitch() {
             var volume = Volume(2, new BakedGiSwitch[0]);
             var left = ExplicitRoom(0);
