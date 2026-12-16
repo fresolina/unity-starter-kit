@@ -128,6 +128,42 @@ namespace Acurati.Radiosity.Tests {
         }
 
         [Test]
+        public void TheStrongestClustersKeepTheirOwnLinksAmongMoreParentsThanSlots() {
+            // A hundred small slabs, each with a surface of its own facing up: the ceiling above sees more parents than
+            // it has link slots. Its strongest clusters must still have links of their own, not only their parents'
+            // average, which loses a bright spot nearby.
+            Material material = Material(Albedo, 0f);
+            for (int x = 0; x < 10; x++) {
+                for (int z = 0; z < 10; z++) {
+                    Slab(new Vector3(0.3f, 0.1f, 0.3f), new Vector3((x - 4.5f) * 0.5f, 0f, (z - 4.5f) * 0.5f), material);
+                }
+            }
+            Slab(new Vector3(5f, 0.1f, 5f), new Vector3(0f, 1.5f, 0f), material);
+            Volume(new Vector3(8f, 4f, 8f));
+            RadiosityData data = RadiosityBaker.Compute(_volume).Data;
+
+            int crowded = 0;
+            for (int p = 0; p < data.TexelCount; p++) {
+                int clusters = 0, parents = 0;
+                for (int k = 0; k < data.LinksPerTexel; k++) {
+                    uint link = data.Links[k * data.TexelCount + p];
+                    if (link >> 16 != 0u) {
+                        if ((link & 0xFFFFu) < data.ClusterCount) {
+                            clusters++;
+                        } else {
+                            parents++;
+                        }
+                    }
+                }
+                if (parents >= 20) {
+                    crowded++;
+                    Assert.That(clusters, Is.GreaterThanOrEqualTo(data.LinksPerTexel / 2), $"texel {p}, with {parents} parents");
+                }
+            }
+            Assert.That(crowded, Is.GreaterThan(100));
+        }
+
+        [Test]
         public void NoTexelOutsideAClosedRoomLinksToItsInside() {
             Room(Material(Albedo, 0f), true);
             RadiosityData data = RadiosityBaker.Compute(_volume).Data;
