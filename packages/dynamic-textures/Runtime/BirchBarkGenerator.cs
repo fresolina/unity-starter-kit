@@ -27,6 +27,10 @@ namespace Acurati.DynamicTextures {
 
         public override string ShaderResource => "DynamicTextures/BirchBark";
 
+        public override string PixelShaderResource => "DynamicTextures/BirchBark Lit";
+
+        public override bool PixelShaderReadsDetail => false;
+
         public override Color MeanColour => Color.Lerp(Paper, Dark, 0.1f + 0.1f * Age);
 
         public override Vector2 HeightRange => new Vector2(-0.01f, 0.01f);
