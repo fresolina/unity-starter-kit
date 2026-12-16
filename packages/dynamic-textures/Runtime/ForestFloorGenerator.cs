@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Acurati.DynamicTextures {
     /// <summary>
     /// The floor of a wood: dark soil under fallen needles and leaves, twigs, cones and clumps of moss. It has no joints or
-    /// courses, so it starts anywhere, and is only baked into textures.
+    /// courses, so it starts anywhere, and is drawn per pixel or baked into textures.
     /// </summary>
     [Serializable]
     public class ForestFloorGenerator : SurfaceGenerator {
@@ -37,6 +37,10 @@ namespace Acurati.DynamicTextures {
         public override int Version => 1;
 
         public override string ShaderResource => "DynamicTextures/ForestFloor";
+
+        public override string PixelShaderResource => "DynamicTextures/ForestFloor Lit";
+
+        public override bool PixelShaderReadsDetail => false;
 
         public override Color MeanColour => Color.Lerp(Color.Lerp(Soil, Color.Lerp(Needle, OldNeedle, 0.5f), 0.6f * Needles),
             Color.Lerp(Leaf, OldLeaf, 0.5f), 0.2f * Leaves);
