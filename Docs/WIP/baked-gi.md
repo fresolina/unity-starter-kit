@@ -16,7 +16,7 @@ Check a box only when its tests pass. Mark rejected experiments with the evidenc
 
 ### 1. Generated room submission
 
-- [ ] Profile renderer submission on identical layouts before batching. Group only by compatible room, material and renderer settings. Preserve independent chart islands, normals, texture coordinates, colliders and door anchors. Run RoomShellCheck before changing grouping. Its one-chart-per-renderer assertion and face-name checks assume separate quads. Before testing batching, assert ownership and coverage per chart using sample positions, retaining the zero-cut requirement. Compare frame time, draw calls, mesh memory and cut count. Keep the original grouping if it wins.
+- [x] (Grouped per room and material, [measured](../baked-gi/performance.md#2026-12-16--generated-room-faces-grouped-by-material); draw calls and Quest not measured. Playground2 and the committed cabin prefab keep separate quads until rebuilt.) Profile renderer submission on identical layouts before batching. Group only by compatible room, material and renderer settings. Preserve independent chart islands, normals, texture coordinates, colliders and door anchors. Run RoomShellCheck before changing grouping. Its one-chart-per-renderer assertion and face-name checks assume separate quads. Before testing batching, assert ownership and coverage per chart using sample positions, retaining the zero-cut requirement. Compare frame time, draw calls, mesh memory and cut count. Keep the original grouping if it wins.
 
 ### 2. Standalone chart comparison
 

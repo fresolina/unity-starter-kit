@@ -78,27 +78,36 @@ public static class RoomShellCheck {
         var receivers = (MeshRenderer[])Field(built, "Receivers");
         var charts = (Array)Field(data, "Charts");
         var owners = (int[])Field(data, "ChartRooms");
-        if (((Array)Field(data, "RenderMeshes")).Length != 0 || owners.Length != receivers.Length ||
-            owners.Distinct().Count() != 3) throw new Exception("Expected one uncut chart per face and three owners.");
-        int thresholds = 0, floors = 0, sills = 0;
-        for (int i = 0; i < charts.Length; i++) {
-            var face = receivers[(int)Field(charts.GetValue(i), "Receiver")].transform;
-            Vector3 p = face.position;
-            if (Vector3.Dot(-face.forward, Vector3.up) < 0.99f) continue;
-            int expected;
-            if (face.name == "Floor Top") {
-                floors++;
-                expected = p.x < 0 ? 0 : 1;
-            } else if (Mathf.Abs(p.y) < 0.001f && Mathf.Abs(p.x) < 0.25f) {
-                thresholds++;
-                expected = p.x < split ? 0 : 1;
-            } else if (Mathf.Abs(p.y - 1) < 0.001f && p.z > 2) {
-                sills++;
-                expected = p.z < 2.05f + split ? 1 : 2;
-            } else continue;
-            if (owners[i] != expected) throw new Exception($"Wrong chart owner at {p}. Got {owners[i]}, expected {expected}.");
+        if (((Array)Field(data, "RenderMeshes")).Length != 0 || owners.Length != charts.Length ||
+            owners.Distinct().Count() != 3) throw new Exception("Expected uncut charts and three owners.");
+        // By chart, from where its samples lie: a renderer holds many faces.
+        var recordChart = (int[])Field(data, "RecordChart");
+        var positions = (Vector3[])Field(data, "SamplePositions");
+        var normals = (Vector3[])Field(data, "SampleNormals");
+        var samples = (byte[])Field(data, "TexelSampleCount");
+        var thresholds = new System.Collections.Generic.HashSet<int>();
+        var floors = new System.Collections.Generic.HashSet<int>();
+        var sills = new System.Collections.Generic.HashSet<int>();
+        for (int t = 0; t < (int)Field(data, "TexelCount"); t++) {
+            int chart = recordChart[t];
+            for (int s = 0; s < samples[t]; s++) {
+                Vector3 p = positions[t * 4 + s];
+                if (normals[t * 4 + s].y < 0.99f) continue;
+                int expected;
+                if (Mathf.Abs(p.y) < 0.001f && Mathf.Abs(p.x) < 0.25f) {
+                    thresholds.Add(chart);
+                    expected = p.x < split ? 0 : 1;
+                } else if (Mathf.Abs(p.y) < 0.001f) {
+                    floors.Add(chart);
+                    expected = p.x < 0 ? 0 : 1;
+                } else if (Mathf.Abs(p.y - 1) < 0.001f && p.z > 2) {
+                    sills.Add(chart);
+                    expected = p.z < 2.05f + split ? 1 : 2;
+                } else continue;
+                if (owners[chart] != expected) throw new Exception($"Wrong chart owner at {p}. Got {owners[chart]}, expected {expected}.");
+            }
         }
-        if (floors != 2 || thresholds < 4 || sills != 2) throw new Exception("Missing floor, threshold or sill.");
-        return $"{receivers.Length} faces, {owners.Length} charts, zero cuts";
+        if (floors.Count < 2 || thresholds.Count < 4 || sills.Count < 2) throw new Exception("Missing floor, threshold or sill.");
+        return $"{receivers.Length} renderers, {owners.Length} charts, zero cuts";
     }
 }

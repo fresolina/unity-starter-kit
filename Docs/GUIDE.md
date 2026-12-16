@@ -265,7 +265,8 @@ from the shells. Repeat after changing openings or moving rooms. Then **Build Ge
 **Bake** on the volume. A door or window facing no neighbour connects to the exterior.
 
 For mixed or manually edited layouts use **Rebuild Rooms** and maintain the lists yourself.
-Rebuild prefab shells in their prefab. Both actions regenerate the **Model** children, so keep
+Neither action rebuilds a shell in a prefab instance or in Prefab Mode: **Demo > Build Cabin Prefab**
+makes the cabin's. Both actions regenerate the **Model** children, a mesh per material, so keep
 hand-authored objects elsewhere. Existing scenes and prefabs keep their geometry until rebuilt.
 
 ### Define rooms by hand

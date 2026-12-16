@@ -837,3 +837,33 @@ The retained case ran first in pairs 1 and 3. Median entry time dropped by 2,552
 Both rows use the updated code. Clearing the caches still allows reuse within a transition.
 The [earlier profiled runs](../dynamic-textures/performance.md) include profiler overhead.
 These timings exclude compilation and time from EnteredPlayMode to the first interactive frame.
+
+## 2026-12-16 — Generated room faces grouped by material
+
+Unity 6000.7 on the development laptop (AMD Radeon integrated graphics, D3D12), Desktop_RPAsset
+with the SRP Batcher on and the GPU Resident Drawer off. Before: one renderer per generated face,
+all sharing a quad. After: one mesh per room and material. Edit-mode `Camera.Render` at 960×540,
+7 rounds of 100 renders alternating between the two. CPU milliseconds per render, median (range).
+
+| Rooms | Faces | Renderers | Mesh data | Charts | Texels | Build |
+|---|---|---:|---:|---:|---:|---:|
+| 8 | separate | 318 | 3 KB | 318 | 17,236 | 13.4 s |
+| 8 | grouped | 16 | 98 KB | 318 | 17,236 | 12.8 s |
+| 32 | separate | 1,326 | 3 KB | 1,326 | 63,892 | 55.1 s |
+| 32 | grouped | 64 | 405 KB | 1,326 | 63,892 | 55.7 s |
+
+| Rooms | View | Faces | Submit | Submit and GPU wait |
+|---|---|---|---:|---:|
+| 8 | inside | separate | 1.233 (1.094–1.432) | 2.113 |
+| 8 | inside | grouped | 0.814 (0.801–1.208) | 1.590 |
+| 8 | overhead | separate | 1.075 (1.057–1.239) | 1.584 |
+| 8 | overhead | grouped | 0.760 (0.738–0.819) | 1.229 |
+| 32 | inside | separate | 1.858 (1.736–2.308) | 2.826 |
+| 32 | inside | grouped | 0.857 (0.824–1.231) | 1.636 |
+| 32 | overhead | separate | 1.731 (1.698–1.756) | 2.383 |
+| 32 | overhead | grouped | 0.806 (0.767–0.828) | 1.228 |
+
+Chart count, sampled surface area, cuts (none) and wrong-owner samples (none) were identical.
+Grouping is adopted: submission is about a third faster in the 8-room layout and over twice as
+fast in the 32-room one, for under 0.5 MB of mesh data. Not measured: draw call counts, GPU time
+per stage, Play Mode, Quest.
