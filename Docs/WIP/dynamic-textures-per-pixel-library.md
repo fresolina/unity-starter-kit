@@ -89,7 +89,7 @@ Easy and valuable first; each phase teaches what the next one uses.
   dim by coverage. Size S.
 - [x] **Worn Leather** (`LeatherGenerator`, 125). A pebbled grain (cells of a millimetre or two: under a pixel from 1 m, so the
   grain fades to its mean), folds where the hide bends, tops rubbed pale. Own UVs. Size M.
-- [ ] **Glazed Pottery, Terracotta** (`PotteryGenerator`, 118). Throwing rings along U (periodic: filter by `reach`), glaze that
+- [x] **Glazed Pottery, Terracotta** (`PotteryGenerator`, 118). Throwing rings along U (periodic: filter by `reach`), glaze that
   pools in the grooves, drips, crazing (thin lines), iron specks. Own UVs. Size M.
 - [ ] **Wrought Iron, Rusty Iron** (`IronGenerator`, 178). The one with a **metal map**: the shader writes `surface.metallic`,
   and bare metal against rust must not flicker in the specular (smoothness filtered, T3). Hammer marks, rust patches. Size M.
