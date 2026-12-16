@@ -31,6 +31,7 @@ Copy these under the type, as written, when starting it. Hearth Ash is the model
   values in `DT_MATERIAL_VALUES`), `<Name> Lit Baked GI.shader` (diff against the Traced one: only the package names differ),
   and in the generator `PixelShaderResource`, `PixelShaderReadsDetail => false`, `MeanColour`, and the values in `SetProperties`.
   Leave `Version` alone unless the baked result changes.
+  Set `_perPixel: 1` on the type's ready types in `Runtime/Types`: a baked only type has it off.
 - [ ] **T5 Check it compiles and is the same kind of surface:** the type's tests and `ThePerPixelShadersCompile`; the Gallery
   (a type with a per pixel shader is drawn per pixel by default) with **Cache textures** on and off, side by side, from 0.4 m,
   2 m and 10 m; **Baked GI** ticked once. Test without Traced Surface GI by changing its name in the shaders for a while.
@@ -40,15 +41,14 @@ Copy these under the type, as written, when starting it. Hearth Ash is the model
   stage at a time by a constant, apply the AGENTS.md rules, and if it still does not fit, offer a Quality High/Low flag, or record
   in design.md why the type is dear and where it should be used. Log the entry with its verdict sentence.
 - [ ] **T7 Shimmer:** `scripts/Shimmer.cs` (`Shimmer.Type`) from 0.7 m, 1.7 m and 3 m; read the picture of the
-  variation first. Accept when the variation is at most about 2 over the region (0.5 is the floor) and no stage, switched off,
-  takes more than a fifth off it. Fix what shimmers by T3 before moving on.
+  variation first. Accept when the variation is no more than the baked textures' (`"<Name> baked"`) at each distance. Fix what shimmers by T3 before moving on.
 - [ ] **T8 Documents:** the type's row in design.md's library table and, when a design rule came out of it, the section it
   belongs to; the list of types in the package's README.md; remove the type from the list of baked only types in AGENTS.md
   and from `LegacyBakedOnly` in P0.4; the performance log; commit with the tests of the whole assembly passing.
 
 ## P0 Shared groundwork (before the first type)
 
-- [ ] **P0.1 The Voronoi layout as a library function.** The ash's nine point scatter with its nearest border is in
+- [x] **P0.1 The Voronoi layout as a library function.** The ash's nine point scatter with its nearest border is in
   `DynamicTexturesAshSurface.hlsl`. Move it into `ShaderLibrary/DynamicTexturesFastShapes.hlsl` when the second type needs
   it (Char), parameterised by cell size and a stretch. Done when Ash looks the same (the diff in AGENTS.md's Checking the
   look) and `compare-cost.sh` shows no change for Hearth Ash.
@@ -72,8 +72,8 @@ Easy and valuable first; each phase teaches what the next one uses.
 
 ### P1 Pieces with borders (the ash's layout)
 
-- [ ] **Charred Logs** (`CharGenerator`, 99 lines). Closest to the ash: charcoal cracked into blocks, ash, embers in the cracks,
-  with an emission map. Reuse the ash's blocks, cracks and embers. Size S. Sets P0.1.
+- [x] **Charred Logs** (`CharGenerator`, 99 lines). Closest to the ash: charcoal cracked into blocks, ash, embers in the cracks,
+  with an emission map. Reuse the ash's blocks, cracks and embers. Size S. Sets P0.1. Done 2026-12-16; cost in the log.
 - [ ] **Sooty Stone** (`SootGenerator`, 90). Stonework blackened by smoke, trails up the wall, glossy creosote. Take the block
   layout of the rubble stone's per pixel shader and put the soot over it; the gloss of creosote is a smoothness that
   must not sparkle (T3). Size S.

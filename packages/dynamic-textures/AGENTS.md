@@ -30,8 +30,9 @@ What a per pixel shader is made of, in the shape of Hearth Ash's (read it first:
 - The same look as the baked texture in kind, not in every pixel: the pieces, edges and colours the surface is known for, sharp
   at any distance. The Gallery's **Cache textures** checkbox shows the same wall baked: look at both.
 
-The types of the library that predate this rule are baked only: all but bricks, wood, tiles, rubble stone and hearth ash.
-Give one a per pixel shader whenever you change it.
+The types of the library that predate this rule are baked only: all but bricks, wood, tiles, rubble stone, hearth ash and charred
+logs. Give one a per pixel shader whenever you change it, and switch **Per Pixel** on on its ready types in `Runtime/Types`
+(a baked only type has it off, so the new shader would not be seen).
 
 ## A per pixel shader reads no texture
 
@@ -112,6 +113,8 @@ their numbers are in the performance log, 2026-12-15.
    distances), take the nearest, and the nearest border is the closest bisector to another of the same nine: a border near the
    pixel is always to one of them. A second search around the nearest point hashes cells again, costs more and can miss a
    border. What lies across a border matters only near it (within a few millimetres and a pixel): look only there.
+   A second scatter for fine cracks is not worth it: charred wood's hairline splits cost 0.5 ms as one, and nothing to speak
+   of as a tapered line to a cell, placed by one hash and kept inside its cell.
 6. **Octaves as far as the eye can tell.** `DtFastFbmReach` stops where a cell is under a pixel and a half and fades the octave
    before it in, so that there is detail at the size of a pixel and a far view costs less. `DtFastDots` makes round specks from
    one hash a cell, kept inside the cell so that no neighbour is read, and filtered as described above: use it for grain that noise

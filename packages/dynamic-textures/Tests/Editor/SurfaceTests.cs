@@ -22,7 +22,7 @@ namespace Acurati.DynamicTextures.Tests {
 
         // The types of the library from before every surface type had a per pixel shader: only ever shorter. A new type has one.
         static string[] LegacyBakedOnly => new[] {
-            "BarkGenerator", "BirchBarkGenerator", "CharGenerator", "EarthGenerator", "FlagstoneGenerator", "ForestFloorGenerator",
+            "BarkGenerator", "BirchBarkGenerator", "EarthGenerator", "FlagstoneGenerator", "ForestFloorGenerator",
             "GrassGenerator", "IronGenerator", "LeatherGenerator", "LogGenerator", "MossGenerator", "PaperGenerator",
             "PlasterGenerator", "PotteryGenerator", "RockGenerator", "SnowGenerator", "SootGenerator", "WeaveGenerator",
         };

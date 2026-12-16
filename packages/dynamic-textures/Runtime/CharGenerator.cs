@@ -4,8 +4,9 @@ using UnityEngine;
 namespace Acurati.DynamicTextures {
     /// <summary>
     /// Charred wood, cracked into blocks as fire leaves it, with ash on it and embers glowing in the cracks: logs in a
-    /// hearth, a burnt beam or a camp fire. Its grain runs up the texture. It has an emission map, and is only baked into
-    /// textures. A curved mesh needs UVs in metres, v along the grain, and <see cref="OwnUvs"/>.
+    /// hearth, a burnt beam or a camp fire. Its grain runs up the texture. It has an emission map. It can be worked out in every
+    /// pixel, which keeps the cracks sharp close up, or baked into textures. A curved mesh needs UVs in metres, v along the grain,
+    /// and <see cref="OwnUvs"/>.
     /// </summary>
     [Serializable]
     public class CharGenerator : SurfaceGenerator {
@@ -34,6 +35,10 @@ namespace Acurati.DynamicTextures {
 
         public override string ShaderResource => "DynamicTextures/Char";
 
+        public override string PixelShaderResource => "DynamicTextures/Char Lit";
+
+        public override bool PixelShaderReadsDetail => false;
+
         public override ExtraMap ExtraMap => ExtraMap.Emission;
 
         public override float Glow => Brightness;
@@ -55,6 +60,8 @@ namespace Acurati.DynamicTextures {
             material.SetColor("_Ash", Ash);
             material.SetColor("_Ember", Ember);
             material.SetVector("_Look", new Vector4(Cracks, Ashen, Embers, 0f));
+            // For the per pixel shader, which lights it itself; a baked surface has it in its Emission Color.
+            material.SetFloat("_Glow", Brightness);
         }
     }
 }
