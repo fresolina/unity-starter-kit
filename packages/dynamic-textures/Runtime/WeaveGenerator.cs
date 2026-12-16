@@ -36,6 +36,10 @@ namespace Acurati.DynamicTextures {
 
         public override string ShaderResource => "DynamicTextures/Weave";
 
+        public override string PixelShaderResource => "DynamicTextures/Weave Lit";
+
+        public override bool PixelShaderReadsDetail => false;
+
         public override Color MeanColour {
             get {
                 Color mean = Color.Lerp(Colour, Stripe, StripeShare);
