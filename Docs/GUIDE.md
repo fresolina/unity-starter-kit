@@ -299,6 +299,17 @@ that folder with Unity closed. Keep both tracked `.bakedgi.bytes` files. If you 
 and the lighting preview switches off, run **Bake** to match the new geometry. Prefab Mode leaves
 scene lighting previews off. Check the lit result on the instance in the scene.
 
+### Bake only what changed
+
+**Bake Changes** on the volume traces only what changed since the last bake on this machine, and gives the same
+result as **Bake**. **Preview Changes** lists what it would trace first.
+
+- Changing a lamp's colour or intensity traces no light. Moving, adding or retargeting a lamp traces that lamp.
+- Moving a switched door traces the passes with it shut. Rebuilt geometry, another ray count or an updated package
+  trace everything, as **Bake** does.
+- What is kept lives under `Library/BakedGI` and is not shared through source control. **Bake** refills it.
+  Shadow masks are kept per lamp, and putting the file together takes as long as before.
+
 To return to automatic discovery clear **Portals** and **Explicit Rooms**, check **Switches** and rebuild
 and rebake. Enabled room components still guide discovery. Remove or disable those hints for fully automatic rooms.
 

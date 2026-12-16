@@ -38,6 +38,8 @@ namespace Acurati.BakedGi.Editor {
         public readonly List<Pass> Passes = new List<Pass>();
         /// <summary>Bytes copied back from the GPU.</summary>
         public long ReadBytes;
+        /// <summary>Sources in a state of the doors, and shadow mask tiles: traced, and taken from the last bake.</summary>
+        public int Traced, Reused, TilesTraced, TilesReused;
 
         public double Total => _clock.Elapsed.TotalSeconds;
 

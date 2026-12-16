@@ -36,9 +36,9 @@ Check a box only when its tests pass. Mark rejected experiments with the evidenc
 
 ### 5. Incremental baking
 
-- [ ] Extend the existing StaleReasons display in BakedGiVolumeEditor with a dry run listing affected stages, sources and mask blocks. Build stable keys from geometry, reflectance, solver version, settings, source identity and door dependencies. Keep intermediate responses under Library. Missing, corrupt or incompatible entries fall back to a clean bake.
-- [ ] Implement the rules below in the job planner before exposing **Bake Changes**. Use the existing full bake as the reference and route both paths through the existing Cancel control. Count traces, mask rebuilds and reused responses. Preserve a forced clean path.
-- [ ] Add one EditMode case per row. Apply the edit to the same starting scene, run both modes and compare decoded layers, probe SH, door variants and mask rankings. Include cancellation followed by retry. An unchanged warm bake must dispatch zero traces.
+- [x] (**Preview Changes** lists sources, door states and lamps to retrace; which doors matter is known only once a changed source is traced, and mask blocks are not counted.) Extend the existing StaleReasons display in BakedGiVolumeEditor with a dry run listing affected stages, sources and mask blocks. Build stable keys from geometry, reflectance, solver version, settings, source identity and door dependencies. Keep intermediate responses under Library. Missing, corrupt or incompatible entries fall back to a clean bake.
+- [x] ([Measured](../baked-gi/performance.md#2026-12-16--bake-changes). Kept per source and door state, and per mask tile and lamp, which a test showed to be exact.) Implement the rules below in the job planner before exposing **Bake Changes**. Use the existing full bake as the reference and route both paths through the existing Cancel control. Count traces, mask rebuilds and reused responses. Preserve a forced clean path.
+- [x] (Cases: nothing changed, colour and intensity, moved, added and deleted lamp, moved door, stop and retry, damage and another build, which is what rebuilt geometry is. Each compares whole bakes with a full one.) Add one EditMode case per row. Apply the edit to the same starting scene, run both modes and compare decoded layers, probe SH, door variants and mask rankings. Include cancellation followed by retry. An unchanged warm bake must dispatch zero traces.
 
 | Edit | Expected work |
 |---|---|

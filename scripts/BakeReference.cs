@@ -85,7 +85,7 @@ public static class BakeReference {
     }
 
     static string Bake(string name, BakedGiVolume volume, object data) {
-        var bake = typeof(BakedGiBaker).GetMethod("BakeNow", Any).Invoke(null, new[] { volume, data, null });
+        var bake = typeof(BakedGiBaker).GetMethod("BakeNow", Any).Invoke(null, new[] { volume, data, null, null });
         var times = typeof(BakedGiBaker).GetProperty("LastTimes", Any).GetValue(null);
         times.GetType().GetMethod("Stop", Any).Invoke(times, null);
 

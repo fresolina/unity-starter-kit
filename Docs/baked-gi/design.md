@@ -121,6 +121,12 @@ A bake is repeatable: the same scene gives the same bytes on the same machine. T
 number of records per frame and takes lamps in an order set by name and place. A frame over half a second halves the budget
 to spare the driver, and that bake is not repeatable.
 
+**Bake Changes** reuses the last bake: per source and door state its light per room, and per shadow mask tile and lamp what
+it saw. That is exact because a source's light does not depend on which others are traced with it, so only the missing
+ones are traced, and the result is a full bake's. A source is keyed by where and how it shines and by the shut doors'
+boxes; colour and intensity are applied afterwards. The geometry, ray count, GPU, Unity version and every source file of
+the package key the whole cache, which is read only when its checksum holds. It is written after a bake succeeds.
+
 ## Shadow masks
 
 URP lights a surface with a baked lamp directly; the mask says how much of the lamp the surface sees, so lamps cast shadows

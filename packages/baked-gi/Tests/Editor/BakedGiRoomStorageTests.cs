@@ -318,6 +318,106 @@ namespace Acurati.BakedGi.Tests.Editor {
             StringAssert.Contains("unavailable", BakedGiBakeCosts.Describe(null, 7ul, 1));
         }
 
+        // Two lit rooms and a door between them; baked once into a cache that the later bakes start from.
+        (BakedGiVolume volume, Light[] lamps) TwoLitRooms() {
+            var door = Corridor(2, 1)[0];
+            var lamps = new[] { Lamp(0), Lamp(1) };
+            return (Volume(2, new[] { door }), lamps);
+        }
+
+        // Bakes from what the cache holds, and in full: the two must be the same bytes. Returns the first bake's counts.
+        static BakedGiBakeTimes SameAsFull(BakedGiVolume volume, BakedGiData data, ref BakedGiBakeCache cache) {
+            var next = BakedGiBakeCache.FromBytes(cache.ToBytes(), cache.Global);
+            byte[] changed = BakedGiBaker.BakeNow(volume, data, null, next).ToBytes();
+            BakedGiBakeTimes times = BakedGiBaker.LastTimes;
+            cache = next;
+            CollectionAssert.AreEqual(BakedGiBaker.BakeNow(volume, data).ToBytes(), changed, "against a full bake");
+            return times;
+        }
+
+        static BakedGiBakeCache Baked(BakedGiVolume volume, BakedGiData data) {
+            var cache = new BakedGiBakeCache(1ul);
+            BakedGiBaker.BakeNow(volume, data, null, cache);
+            return cache;
+        }
+
+        [Test]
+        public void BakeChangesWithNothingChangedTracesNothing() {
+            var (volume, _) = TwoLitRooms();
+            var data = BakedGiBuilder.Compute(volume).Data;
+            var cache = Baked(volume, data);
+            StringAssert.Contains("Traces no light", BakedGiBaker.Preview(volume, data, cache));
+            var times = SameAsFull(volume, data, ref cache);
+            Assert.AreEqual(0, times.Traced);
+            Assert.AreEqual(0, times.TilesTraced);
+            Assert.Greater(times.Reused, 0);
+            // What it kept serves the next one too.
+            Assert.AreEqual(0, SameAsFull(volume, data, ref cache).Traced);
+        }
+
+        [Test]
+        public void BakeChangesKeepsTheLightOfALampThatOnlyChangedItsColour() {
+            var (volume, lamps) = TwoLitRooms();
+            var data = BakedGiBuilder.Compute(volume).Data;
+            var cache = Baked(volume, data);
+            lamps[0].color = Color.red;
+            lamps[0].intensity = 3f;
+            var times = SameAsFull(volume, data, ref cache);
+            Assert.AreEqual(0, times.Traced);
+        }
+
+        [Test]
+        public void BakeChangesTracesAMovedAnAddedAndADeletedLampAlone() {
+            var (volume, lamps) = TwoLitRooms();
+            var data = BakedGiBuilder.Compute(volume).Data;
+            var cache = Baked(volume, data);
+            lamps[1].transform.position += new Vector3(0.4f, -0.3f, 0.2f);
+            StringAssert.Contains(lamps[1].name, BakedGiBaker.Preview(volume, data, cache));
+            StringAssert.DoesNotContain(lamps[0].name, BakedGiBaker.Preview(volume, data, cache));
+            var moved = SameAsFull(volume, data, ref cache);
+            Assert.Greater(moved.Traced, 0);
+            Assert.Greater(moved.Reused, moved.Traced);
+
+            var added = Lamp(0);
+            added.name = "Storage test lamp added";
+            added.transform.position += new Vector3(-0.5f, -0.2f, 0.4f);
+            Assert.Greater(SameAsFull(volume, data, ref cache).Traced, 0);
+
+            Object.DestroyImmediate(added.gameObject);
+            Assert.AreEqual(0, SameAsFull(volume, data, ref cache).Traced, "what was kept of the others still serves");
+        }
+
+        [Test]
+        public void BakeChangesTracesAMovedDoorsPasses() {
+            var (volume, _) = TwoLitRooms();
+            var data = BakedGiBuilder.Compute(volume).Data;
+            var cache = Baked(volume, data);
+            volume.Switches[0].transform.position += new Vector3(0f, 0f, 0.15f);
+            var times = SameAsFull(volume, data, ref cache);
+            Assert.Greater(times.Traced, 0);
+            Assert.Greater(times.Reused, 0, "the light with all doors open does not depend on where a door shuts");
+        }
+
+        [Test]
+        public void BakeChangesTracesAgainAfterAStopAndAfterDamageOrAnotherBuild() {
+            var (volume, lamps) = TwoLitRooms();
+            var data = BakedGiBuilder.Compute(volume).Data;
+            var cache = Baked(volume, data);
+            byte[] kept = cache.ToBytes();
+            lamps[0].transform.position += new Vector3(0.3f, 0f, 0.3f);
+            // Stopped part way: the cache is only written from a finished bake, so the retry starts from the old one.
+            int step = 0;
+            Assert.Throws<System.OperationCanceledException>(() => BakedGiBaker.BakeNow(volume, data, () => {
+                if (++step == 3) throw new System.OperationCanceledException();
+            }, BakedGiBakeCache.FromBytes(kept, 1ul)));
+            Assert.Greater(SameAsFull(volume, data, ref cache).Traced, 0);
+
+            kept[kept.Length / 2] ^= 1;
+            Assert.IsNull(BakedGiBakeCache.FromBytes(kept, 1ul).Engine, "damaged");
+            Assert.IsNull(BakedGiBakeCache.FromBytes(cache.ToBytes(), 2ul).Engine, "of another build, ray count or package");
+            StringAssert.StartsWith("Everything", BakedGiBaker.Preview(volume, data, new BakedGiBakeCache(1ul)));
+        }
+
         [Test]
         public void ExplicitPassageIsBoundedAndAddsNoSwitch() {
             var volume = Volume(2, new BakedGiSwitch[0]);

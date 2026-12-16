@@ -992,3 +992,25 @@ session, after then before, then after the last fix. Bake files are byte for byt
 
 Single runs: the whole bake's time differs by no more than such runs do. The longest gap left is
 the last, when the 74 MB bake file is written, imported and loaded. Starting a bake takes 0.5 s.
+
+## 2026-12-16 — Bake Changes
+
+Playground2, one session. Every result of Bake Changes was byte for byte that of a full bake of the same scene.
+
+Baked in memory, without writing the bake:
+
+| Bake | Source states traced / reused | Mask tiles traced / reused | Time |
+|---|---:|---:|---:|
+| full, filling the cache | 38 / 0 | 23,345 / 0 | 55.1 s |
+| nothing changed | 0 / 38 | 0 / 23,345 | 4.5 s |
+| one lamp moved | 3 / 35 | 3,722 / 19,704 | 14.7 s |
+| full, the moved scene | 38 / 0 | 23,426 / 0 | 54.2 s |
+
+Through the volume's buttons, with the files written:
+
+| Button | Time | Longest gap between Editor updates |
+|---|---:|---:|
+| Bake | 68.8 s | 1.5 s |
+| Bake Changes, nothing changed | 10.4 s | 0.7 s |
+
+The cache is 22 MB on disk (775 MB before compression, which takes 4.6 s on another thread).
