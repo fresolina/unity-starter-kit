@@ -118,7 +118,7 @@ Quality flag for them from the start, and measure each at 0.4 m and 2 m.
   charcoal: filtered, and as roughness), what fell from the trees. Size M.
 - [ ] **Dirt Path, Mud, Gravel, Rooted Earth** (`EarthGenerator`, 288). Four features behind switches: trodden soil, standing water
   (a smooth, flat, dark surface), loose stones, roots. One `[branch]` for each, so a plain path pays for none. Size L.
-- [ ] **Grass** (`GrassGenerator`, 202). Tufts of curved blades from above, dry blades, clover. Thin objects: the worst case for
+- [x] **Grass** (`GrassGenerator`, 202). Tufts of curved blades from above, dry blades, clover. Thin objects: the worst case for
   shimmer; blades are scattered oriented objects with coverage filtered by `reach`, fading to the mean colour early. Size L.
 - [ ] **Forest Floor** (`ForestFloorGenerator`, 300). Soil under needles, leaves, twigs, cones and moss: layers of scattered
   oriented objects. The dearest: layers get their own `[branch]`, and a Quality flag is likely. Size L.
