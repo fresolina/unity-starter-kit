@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Acurati.DynamicTextures {
     /// <summary>
     /// A floor of flagstones, as in a cellar or on a garden path: irregular slabs of split stone, worn flat, with grit in
-    /// their joints, cracks, damp and moss. It has no courses, so a floor starts anywhere in it, and it is only baked into
+    /// their joints, cracks, damp and moss. It has no courses, so a floor starts anywhere in it, and it is drawn per pixel or baked into
     /// textures. A wall of coursed rubble is <see cref="StoneGenerator"/>.
     /// </summary>
     [Serializable]
@@ -39,6 +39,10 @@ namespace Acurati.DynamicTextures {
         public override int Version => 1;
 
         public override string ShaderResource => "DynamicTextures/Flagstones";
+
+        public override string PixelShaderResource => "DynamicTextures/Flagstones Lit";
+
+        public override bool PixelShaderReadsDetail => false;
 
         public override Color MeanColour =>
             Color.Lerp(Color.Lerp(DarkStone, LightStone, 0.5f), WarmStone, WarmShare) * Mathf.Lerp(1f, 0.85f, Damp);
