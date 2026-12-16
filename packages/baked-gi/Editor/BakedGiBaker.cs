@@ -32,7 +32,8 @@ namespace Acurati.BakedGi.Editor {
         // GPU that takes too long (about 2 s on Windows); such a bake is not repeatable. A frame here takes tens of ms.
         const int BakeBudget = 65535;
         const double SlowFrameMs = 500.0;
-        // Updates composed with a layer alone before its light texture is read: the engine fades its records in over some.
+        // Updates composed before a pass's first light texture is read: the engine fades its records in over some, and
+        // a level published late in the pass may still be fading. Every source after it is composed once.
         const int ComposeFrames = 24;
         // A switch changes what a source gives a room when the room's light differs between its two states by more than
         // this share of it, summed over its pixels: the rays of two bakes differ by noise below it.
@@ -479,6 +480,7 @@ namespace Acurati.BakedGi.Editor {
                 job.Rooms = BlocksOfRooms(job.PixelRooms, data.AtlasWidth, data.AtlasHeight, runtime.RoomProbeCount);
             }
             uint occupied = job.Lights.Occupied | BakedGiLights.SkyMask;
+            int composes = ComposeFrames;
             foreach (int source in job.Pass.Sources) {
                 int layer = source == EmissionSource ? 0 : source < LightSource ? BakedGiLights.SkyFirst + source - SkySource : -1;
                 if (layer < 0) {
@@ -495,7 +497,7 @@ namespace Acurati.BakedGi.Editor {
                 var multipliers = new Vector4[BakedGiLights.Layers];
                 multipliers[layer] = new Vector4(1f, 1f, 1f, 0f);
                 runtime.ComposeMultipliers = multipliers;
-                using (job.Times.Measure("compose")) for (int i = 0; i < ComposeFrames; i++) {
+                using (job.Times.Measure("compose")) for (int i = 0; i < composes; i++) {
                     var commands = new CommandBuffer { name = "Baked GI harvest" };
                     runtime.Record(commands, BakedGiView.Off, 0, occupied, 0u, 0u, job.Lights.Data, multipliers,
                         new SHCoefficients(RenderSettings.ambientProbe), true);
@@ -503,6 +505,7 @@ namespace Acurati.BakedGi.Editor {
                     commands.Release();
                 }
                 Keep(job, source, ReadLight(runtime.LightTexture, job.Times), ReadRooms(job, runtime.RoomLighting));
+                composes = 1;
             }
             runtime.ComposeMultipliers = null;
         }

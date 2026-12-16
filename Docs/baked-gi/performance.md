@@ -956,3 +956,9 @@ The reference table above was measured with the fault, and is too high where doo
 | 8-room chain | 0: 4, 1: 2, 2: 10, 3: 14, 4: 12, 5: 8, 6: 7, 7: 11 | 0: 4, 1: 2, 2: 10, 3: 14, 4: 12, 5: 10, 6: 7, 7: 9 | 148,440 | 244 s |
 
 Committed bakes made before this still hold the stray light until baked again.
+
+## 2026-12-16 — One resolve per source
+
+A pass composed every source 24 times to finish the fades. Now only its first source does, and
+each later one is composed once. Bake files are byte for byte the same for Rooms and Playground2.
+Playground2 took 64.6 s before and 63.0 s after, single runs; readback wait 3.0 and 1.7 s.
