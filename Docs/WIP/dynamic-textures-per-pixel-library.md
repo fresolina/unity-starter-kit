@@ -113,8 +113,8 @@ Easy and valuable first; each phase teaches what the next one uses.
 These cover the most screen and are seen close, so they gain most, and they are the likeliest to miss the budget (T6): plan a
 Quality flag for them from the start, and measure each at 0.4 m and 2 m.
 
-- [ ] **Moss** (`MossGenerator`, 93, Own UVs). Cushions of dots over noise. Size S.
-- [ ] **Snow** (`SnowGenerator`, 123, ±4 cm). Drifts, wind ripples, a crust that glints (the glints are exactly what shimmered on the
+- [x] **Moss** (`MossGenerator`, 93, Own UVs). Cushions of dots over noise. Size S.
+- [x] **Snow** (`SnowGenerator`, 123, ±4 cm). Drifts, wind ripples, a crust that glints (the glints are exactly what shimmered on the
   charcoal: filtered, and as roughness), what fell from the trees. Size M.
 - [ ] **Dirt Path, Mud, Gravel, Rooted Earth** (`EarthGenerator`, 288). Four features behind switches: trodden soil, standing water
   (a smooth, flat, dark surface), loose stones, roots. One `[branch]` for each, so a plain path pays for none. Size L.
