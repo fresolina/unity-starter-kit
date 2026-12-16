@@ -308,7 +308,7 @@ tips. For the moss packed between a log house's logs, as such houses are sealed,
 ### The library for woods, cellars and cabins
 
 2026-12-15. Surfaces for a cabin in the woods with a cellar and tunnels under it, built one at a time: each a generator, a
-shader and ready types. Hearth ash, charred logs, sooty stone, flagstones and rock (below) are also **per pixel**, the rest **baked only** so far; all are laid without fitting (**free**, level), and take **Own UVs** where a mesh
+shader and ready types. Most are also **per pixel** (below), and those not yet have **Per Pixel** off on their ready types; all are laid without fitting (**free**, level), and take **Own UVs** where a mesh
 is shaped and its UVs are in metres. The fitter, the cache and the compressor did not change for them; only the
 [map of its own](#what-a-generator-provides) that iron, charred wood and ash use added to them. Their shaders share
 `DynamicTexturesShapes.hlsl`: the cells of a Voronoi scatter with their borders, a value for each cell and the way to the
@@ -371,7 +371,7 @@ walls, floors, trunks, a boulder, a sack, a pot and logs.
 
 - **Every surface type has a per pixel shader** (a rule of 2026-12-15, in the package's
   [AGENTS.md](../../packages/dynamic-textures/AGENTS.md)), as bricks, wood, tiles, rubble stone, hearth ash and
-  charred logs, sooty stone, flagstones and rock do. The other types of the library above came before it and are baked only until they are worked over.
+  charred logs, sooty stone, flagstones and rock do. The other types of the library above came before it; the tests' `LegacyBakedOnly` lists those still without one.
 
 - **Sizes:** 2048 x 2048 for ground and rock (10.7 MB each), 1024 x 2048 for bark and timber (5.3 MB), 1024 x 1024 for the
   rest (2.7 MB, or 4.0 MB with a map of its own). The costs of generating are in the
@@ -820,7 +820,7 @@ can instead be worked out in every pixel, much as a vector drawing is:
 A generator offers it with `PixelShaderResource`; the surface type's **Per Pixel** switches it (on by default). It is
 used only where the Dynamic Surface has no **Template**: a template, such as one of a GI package's Lit, gets baked
 textures. With Traced Surface GI installed the per pixel shaders read its light
-([With the other packages](#with-the-other-packages)). Bricks, wood, tiles, rubble stone, hearth ash, charred logs, sooty stone, flagstones and rock have it,
+([With the other packages](#with-the-other-packages)). Every type has it but those on the tests' `LegacyBakedOnly` list,
 and every new surface type gets one.
 
 ### Caching at runtime
