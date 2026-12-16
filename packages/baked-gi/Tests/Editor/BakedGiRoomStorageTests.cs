@@ -32,6 +32,40 @@ namespace Acurati.BakedGi.Tests.Editor {
             }
         }
 
+        [Test]
+        public void BakeInputsRejectChangesBeforePublication() {
+            var (volume, lamps) = TwoLitRooms();
+            var build = AssetDatabase.LoadAssetAtPath<TextAsset>("Packages/com.acurati.baked-gi/Runtime/BakedGiVolume.cs");
+            var other = AssetDatabase.LoadAssetAtPath<TextAsset>("Packages/com.acurati.baked-gi/Runtime/BakedGiSwitch.cs");
+            Assert.NotNull(build);
+            Assert.NotNull(other);
+            void Use(TextAsset asset) => volume.SetBuilt(asset, System.Array.Empty<MeshRenderer>(), System.Array.Empty<MeshRenderer>());
+            Use(build);
+            var inputs = new BakedGiBaker.BakeInputs(volume, build.bytes);
+            inputs.Validate(true);
+            var original = lamps[0].transform.position;
+            lamps[0].transform.position += Vector3.right;
+            Assert.Throws<System.InvalidOperationException>(() => inputs.Validate(false));
+            lamps[0].transform.position = original;
+            var door = volume.Switches[0].transform;
+            var doorPosition = door.position;
+            door.position += Vector3.right;
+            Assert.Throws<System.InvalidOperationException>(() => inputs.Validate(true));
+            door.position = doorPosition;
+            var settings = new SerializedObject(volume);
+            int rays = volume.BakeRaysPerTexel;
+            void SetRays(int value) {
+                settings.FindProperty("_bakeRaysPerTexel").intValue = value;
+                settings.ApplyModifiedPropertiesWithoutUndo();
+            }
+            SetRays(rays * 2);
+            Assert.Throws<System.InvalidOperationException>(() => inputs.Validate(false));
+            SetRays(rays);
+            inputs.Validate(true);
+            Use(other);
+            Assert.Throws<System.InvalidOperationException>(() => inputs.Validate(true));
+        }
+
         [TearDown]
         public void DestroyCreated() {
             foreach (Object created in _created) {

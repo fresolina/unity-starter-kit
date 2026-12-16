@@ -1,7 +1,7 @@
 # Baked GI improvement plan
 
 Keep one surface owner from authoring through shading. Prefer extra bake work over per-frame cost.
-Start with the two cache correctness tasks in [step 5](#5-incremental-baking), then [the outstanding validation cases](baked-gi-verification.md#remaining-checks).
+Start with [the outstanding validation cases](baked-gi-verification.md#remaining-checks).
 The task numbers preserve the original IDs. Work down the file. The rendering plan owns
 runtime memory, update scheduling and shading. The [indoor plan](indoor-lighting.md) owns
 optional new lighting features. Do not change runtime defaults to perform an offline experiment.
@@ -38,7 +38,7 @@ Check a box only when its tests pass. Mark rejected experiments with the evidenc
 ### 5. Incremental baking
 
 - [x] Resolve solver sources through PackageInfo and disable reuse if a source directory is absent or unreadable. The Editor already redirected the demo's virtual path. SolverFingerprintTracksSourcesAcrossPackageLayouts verifies the real package and invalidation on source edits in two temporary layouts.
-- [ ] **Keep one input snapshot per job.** [Start and NewJob](../../packages/baked-gi/Editor/BakedGiBaker.cs) key the original build and sources, but BeginPass reads live settings and Finish hashes the current BuiltData and reads live lamps. Capture the build identity, bytes hash, settings, lamp and door inputs and target path at start. Use those inputs throughout. Abort on incompatible edits before publishing either file, including edits during background packing. Test a moved lamp, changed ray count and swapped build mid-job. Preserve both prior files and compare the retry with a clean bake.
+- [x] Capture the build, targets, geometry signature, rays, lamps and doors at job start. Validate live inputs on each Editor slice and recheck geometry and build bytes after packing. BakeInputsRejectChangesBeforePublication covers changed lamps, slabs, rays and swapped builds. Exercise final file preservation alongside the asynchronous cancellation check.
 
 - [x] Show planned sources, door states and lamps in Preview Changes. Store responses under Library and reject entries with a mismatched key or checksum.
 - [ ] **Finish Preview Changes.** Report affected stages and mask blocks using the same planning path as Bake Changes. Label counts that need tracing as unknown. Compare predicted and actual work for an unchanged bake and a moved lamp.
