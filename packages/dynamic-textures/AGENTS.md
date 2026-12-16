@@ -172,9 +172,12 @@ of embers, the mean and the spread, and look. And look at it moving: a change to
 `scripts/Shimmer.cs`.
 
 While iterating, run only the type's own tests (`unity command "test run" --mode editor --filter AshGenerator`); run the
-package's whole assembly before the commit (`--filter Acurati.DynamicTextures.Tests.Editor --filter-type Assembly`). The test
-`ThePerPixelShadersCompile` compiles each generator's `PixelShaderResource` but not its Baked GI sibling: open the Gallery with
-**Baked GI** ticked on a surface of the type.
+package's whole assembly before the commit (`--filter Acurati.DynamicTextures.Tests.Editor --filter-type Assembly`). The tests
+`ThePerPixelShadersCompile` compiles each generator's per pixel shader and its Baked GI sibling, and fails for a new generator without
+one; `TheBakedGiSiblingDiffersOnlyInThePackage` holds the two files together.
+
+To look at a type on its own, and at its baked textures the same way, `scripts/Shimmer.cs`, `Shimmer.Type("<name>", metres, ...)`, draws
+a floor of it in an empty scene and saves the picture and the variation.
 
 ## When a type is added or changed
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -15,6 +16,16 @@ namespace Acurati.DynamicTextures.Tests {
     /// <summary>Generating, caching and applying, which need a graphics device.</summary>
     public class SurfaceTests {
         static Type[] Generators() => TypeCache.GetTypesDerivedFrom<SurfaceGenerator>().Where(t => !t.IsAbstract).ToArray();
+
+        static Type[] PerPixelGenerators() => Generators()
+            .Where(t => ((SurfaceGenerator)Activator.CreateInstance(t)).PixelShaderResource != null).ToArray();
+
+        // The types of the library from before every surface type had a per pixel shader: only ever shorter. A new type has one.
+        static string[] LegacyBakedOnly => new[] {
+            "BarkGenerator", "BirchBarkGenerator", "CharGenerator", "EarthGenerator", "FlagstoneGenerator", "ForestFloorGenerator",
+            "GrassGenerator", "IronGenerator", "LeatherGenerator", "LogGenerator", "MossGenerator", "PaperGenerator",
+            "PlasterGenerator", "PotteryGenerator", "RockGenerator", "SnowGenerator", "SootGenerator", "WeaveGenerator",
+        };
 
         SurfaceType _bricks, _wood;
         GameObject _root;
@@ -357,19 +368,49 @@ namespace Acurati.DynamicTextures.Tests {
 
         [Test]
         public void ThePerPixelShadersCompile([ValueSource(nameof(Generators))] Type generator) {
-            string resource = ((SurfaceGenerator)Activator.CreateInstance(generator)).PixelShaderResource;
+            var made = (SurfaceGenerator)Activator.CreateInstance(generator);
+            string resource = made.PixelShaderResource;
             if (resource == null) {
-                Assert.Pass("Only baked.");
+                Assert.Contains(generator.Name, LegacyBakedOnly, "A surface type has a per pixel shader as well as baked textures.");
+                return;
             }
-            var material = new Material(Resources.Load<Shader>(resource));
-            try {
-                for (int pass = 0; pass < material.passCount; pass++) {
-                    UnityEditor.ShaderUtil.CompilePass(material, pass, true);
+            CollectionAssert.DoesNotContain(LegacyBakedOnly, generator.Name, "It has a per pixel shader now: take it off the list.");
+            foreach (string name in new[] { resource, made.BakedGiPixelShaderResource }) {
+                var material = new Material(Resources.Load<Shader>(name));
+                try {
+                    for (int pass = 0; pass < material.passCount; pass++) {
+                        UnityEditor.ShaderUtil.CompilePass(material, pass, true);
+                    }
+                    Assert.IsFalse(UnityEditor.ShaderUtil.ShaderHasError(material.shader), name);
+                } finally {
+                    Object.DestroyImmediate(material);
                 }
-                Assert.IsFalse(UnityEditor.ShaderUtil.ShaderHasError(material.shader));
-            } finally {
-                Object.DestroyImmediate(material);
             }
+        }
+
+        // A shader file's lines without comments and blank lines.
+        static string Code(string resource) {
+            string path = Path.GetFullPath(AssetDatabase.GetAssetPath(Resources.Load<Shader>(resource)));
+            return string.Join("\n", File.ReadAllLines(path).Select(line => line.Trim())
+                .Where(line => line.Length > 0 && !line.StartsWith("//")));
+        }
+
+        [Test]
+        public void TheBakedGiSiblingDiffersOnlyInThePackage([ValueSource(nameof(PerPixelGenerators))] Type generator) {
+            var made = (SurfaceGenerator)Activator.CreateInstance(generator);
+            string traced = Code(made.PixelShaderResource);
+            // The optional SubShader comes first and the plain one, the same in both, second.
+            int plain = traced.LastIndexOf("SubShader {", StringComparison.Ordinal);
+            string optional = traced.Substring(0, plain)
+                .Replace("#pragma multi_compile_fragment _ _TRACED_GI_FLICKER\n", "")
+                .Replace("_TRACED_SURFACE_GI", "_BAKED_GI")
+                .Replace("DT_TRACED_GI", "DT_BAKED_GI")
+                .Replace("com.acurati.traced-surface-gi", "com.acurati.baked-gi")
+                .Replace("TracedSurfaceGi", "BakedGi")
+                .Replace("#pragma vertex LitPassVertex", "#pragma vertex BakedGiLitPassVertex")
+                .Replace("TracedGi", "BakedGi");
+            string name = Regex.Replace(optional, "^(Shader \"[^\"]+)\"", "$1 Baked GI\"");
+            Assert.AreEqual(name + traced.Substring(plain), Code(made.BakedGiPixelShaderResource));
         }
 
         [Test]
