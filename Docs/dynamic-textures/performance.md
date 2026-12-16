@@ -210,3 +210,40 @@ Drift in this session, from URP Lit, which the package does not touch: -2 %. Ver
 What the change was for, measured with `scripts/Shimmer.cs` (jittered renders; the variation of a pixel in steps of 0 to 255, over the region and on the charcoal alone; a plain colour measures 0.5): from 0.5 m 2.2 and 5.9 before, 1.4 and 2.7 after; from 1.7 m 3.6 and 6.6 before, 1.8 and 2.8 after; from 2.5 m 4.2 and 5.7 before, 2.6 and 3.5 after. The mean picture holds a third less detail at 1.7 m (3.1 against 4.7), mostly strength that specks under a pixel had too much of.
 
 Not measured: Quest, the web.
+
+## 2026-12-16 04:10: per pixel charred logs
+
+AMD Radeon(TM) Graphics, Direct3D12, build target StandaloneWindows64, quality level Desktop, Quality 0, 2026-12-16, with `scripts/compare-cost.sh` (`scripts/TextureCost.cs`). Commits: after `eaa3bf9`, before `c055f55`,
+run in the order after, before, after again.
+
+Method: *frame* is 4 and 24 wall-filling layers of the material, drawn back to front into 1920 x 1080: the time of
+`Camera.Render` and a one pixel readback, the difference divided by 20, median of 15 rounds, cases in random order.
+*Generating* is a type's baked textures all at once to a one pixel readback, best / median of 9 rounds.
+
+Frame, ms a screen:
+
+| case | eaa3bf9 | c055f55 | eaa3bf9 again |
+| --- | --- | --- | --- |
+| URP Lit | 0.35 | 0.34 | 0.35 |
+| Red Brick | 0.97 | 0.94 | 0.96 |
+| Red Brick baked | 0.65 | 0.63 | 0.62 |
+| Cellar Stone | 1.19 | 1.12 | 1.15 |
+| Moss | 0.54 | 0.53 | 0.52 |
+| Charred Logs | 2.98 | 0.59 | 2.87 |
+| Charred Logs baked | 0.61 | 0.60 | 0.60 |
+| Oak Floor | 1.58 | 1.52 | 1.51 |
+| Hearth Ash | 2.94 | 2.78 | 2.85 |
+| Charred Logs@2 | 2.80 | 0.52 | 2.70 |
+| Charred Logs@0.4 | 2.96 | 0.60 | 2.90 |
+
+Generating, ms (best / median):
+
+| type | eaa3bf9 | c055f55 | eaa3bf9 again |
+| --- | --- | --- | --- |
+| Red Brick | 67 / 72 | 65 / 70 | 65 / 69 |
+| Moss | 29 / 33 | 28 / 32 | 29 / 31 |
+| Cellar Stone | 89 / 94 | 92 / 98 | 90 / 94 |
+
+Drift in this session, from URP Lit, which the package does not touch: +3 %. Verdict: Charred Logs gained a per pixel shader, 2.98 and 2.87 ms a screen, 1.9 times the per pixel plank floor (Oak Floor) and near Hearth Ash; `c055f55` had none, so its Charred Logs rows are the baked texture. Its first form cost 3.45 ms: a second Voronoi scatter for the hairline splits was 0.5 ms of it, and a line to a cell from one hash replaced it. Nothing else moved: Hearth Ash, whose Voronoi search became a shared function on the way, is 2.94 and 2.85 against 2.78, within the drift and as much as the rows the change does not touch (Red Brick +2 %, Cellar Stone +4 %).
+
+Not measured: Quest, the web.
