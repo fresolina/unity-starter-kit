@@ -77,7 +77,7 @@ Easy and valuable first; each phase teaches what the next one uses.
 - [x] **Sooty Stone** (`SootGenerator`, 90). Stonework blackened by smoke, trails up the wall, glossy creosote. Take the block
   layout of the rubble stone's per pixel shader and put the soot over it; the gloss of creosote is a smoothness that
   must not sparkle (T3). Size S.
-- [ ] **Flagstones** (`FlagstoneGenerator`, 140). Split slabs worn flat, grit in the joints, damp and moss. A Voronoi layout
+- [x] **Flagstones** (`FlagstoneGenerator`, 140). Split slabs worn flat, grit in the joints, damp and moss. A Voronoi layout
   with joints; moss as filtered noise. Size M.
 - [ ] **Granite, Cave Rock** (`RockGenerator`, 164, height range of 10 cm). Rock broken along planes: boulders, outcrops. Planes
   as cell borders with ridged noise; the relief is large, so the slope from `ddx` carries it, and the far fade must keep
