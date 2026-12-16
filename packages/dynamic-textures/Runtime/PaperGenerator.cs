@@ -5,7 +5,7 @@ namespace Acurati.DynamicTextures {
     /// <summary>
     /// An aged sheet of paper: yellowed and spotted, folded in thirds and halves, stained with rings of tea or water, and
     /// written on in lines of ink. The texture is one sheet, so a mesh that wants one sheet needs <see cref="OwnUvs"/>
-    /// with UVs from 0 to 1 over it, and anything bigger shows the sheet again and again. It is only baked into textures.
+    /// with UVs from 0 to 1 over it, and anything bigger shows the sheet again and again. It is drawn per pixel or baked into textures.
     /// </summary>
     [Serializable]
     public class PaperGenerator : SurfaceGenerator {
@@ -31,6 +31,10 @@ namespace Acurati.DynamicTextures {
         public override int Version => 1;
 
         public override string ShaderResource => "DynamicTextures/Paper";
+
+        public override string PixelShaderResource => "DynamicTextures/Paper Lit";
+
+        public override bool PixelShaderReadsDetail => false;
 
         public override Color MeanColour => Color.Lerp(Color.Lerp(Paper, Stain, 0.25f * Age), Ink, 0.08f * Writing);
 
