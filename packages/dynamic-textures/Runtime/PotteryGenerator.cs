@@ -5,7 +5,7 @@ namespace Acurati.DynamicTextures {
     /// <summary>
     /// Wheel-thrown pottery: jugs, bowls, crocks and tiles of fired clay, glazed or bare. Rings run round the pot where the
     /// potter's fingers drew it up, the glaze is thin on their crests and pools in their grooves, and runs down in drips.
-    /// A pot is turned, so a mesh needs UVs in metres with the rings along U (<see cref="OwnUvs"/>). It is only baked into
+    /// A pot is turned, so a mesh needs UVs in metres with the rings along U (<see cref="OwnUvs"/>). It is drawn per pixel or baked into
     /// textures.
     /// </summary>
     [Serializable]
@@ -33,6 +33,10 @@ namespace Acurati.DynamicTextures {
         public override int Version => 1;
 
         public override string ShaderResource => "DynamicTextures/Pottery";
+
+        public override string PixelShaderResource => "DynamicTextures/Pottery Lit";
+
+        public override bool PixelShaderReadsDetail => false;
 
         public override Color MeanColour => Color.Lerp(Clay, Glaze, 0.85f * Glazed);
 
