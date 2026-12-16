@@ -460,3 +460,22 @@ Lit material, median of 54 (`Camera.Render` and a one pixel readback, four rende
 | plain URP Lit materials | 2.13 (1.86 to 2.77) |
 
 Not measured: Quest, the web.
+
+## 2026-12-16 05:15: Playground 2 with the ready types switched to per pixel
+
+AMD Radeon(TM) Graphics, Direct3D12, quality level Desktop, at `0949b21`. One session in the Editor, `Camera.Render` into
+1920 x 1080 and a one pixel readback, three states of the same scene taken in turns, median of 9 rounds (four ways round
+in the cabin and the cellar), ms a frame (min to max). _Newly switched cached_ has Playground 2's logs, moss, cloth and
+earth on baked textures and the rest per pixel, as before the types got per pixel shaders.
+
+| view | every surface per pixel | newly switched cached | all cached |
+| --- | --- | --- | --- |
+| spawn, outside | 5.62 (5.31 to 6.42) | 5.87 (5.32 to 6.62) | 4.68 (4.48 to 5.32) |
+| in the cabin | 12.02 (10.89 to 13.36) | 7.58 (6.46 to 9.23) | 6.51 (5.76 to 8.51) |
+| in the cellar | 6.20 (5.38 to 7.57) | 6.08 (5.34 to 8.51) | 5.17 (4.51 to 6.86) |
+
+Verdict: inside the cabin, whose walls are logs sealed with moss, the newly switched types add 4.4 ms a frame on this GPU;
+the spawn and the cellar are unchanged within the spread. Playground 2 caches its surfaces on the Mobile quality level by
+default, and has **Cache surface textures** in its settings for the others.
+
+Not measured: a player build, Quest, the web.
