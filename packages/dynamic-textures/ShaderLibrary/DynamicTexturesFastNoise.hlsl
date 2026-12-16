@@ -139,9 +139,9 @@ float DtFastFbmReach(float2 uv, int2 count, uint salt, int octaves, float reach,
             break;
         }
         float fade = smoothstep(1.5 * reach, 4.0 * reach, cell);
-        // Past 640 cells across (the fifth octave of 40) the cheap hash runs out of different values.
+        // Past 640 cells across the cheap hash runs out of different values.
         float n;
-        if (k < 5) {
+        if (max(count.x, count.y) <= 640) {
             n = DtFastNoise(uv, count, salt + (uint)k);
         } else {
             n = DtFastNoiseFine(uv, count, salt + (uint)k);
