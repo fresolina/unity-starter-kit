@@ -976,3 +976,19 @@ session, seconds:
 
 The largest CPU costs left on Playground2 are the image splitting (12.5 s) and setting up the
 shadow masks (mask plan, raster and prepare, about 7 s each), each of which blocks the Editor.
+
+## 2026-12-16 — Editor freezes during a bake
+
+The CPU work between passes and after the last (splitting light into rooms, door planning, shadow
+mask setup, assembly) now runs on other threads; GPU and Unity calls stay on the main thread.
+Playground2 baked through the volume's own bake, timing every gap between Editor updates. One
+session, after then before, then after the last fix. Bake files are byte for byte the same.
+
+| Code | Longest gap | Gaps over 0.25 s | Their sum | Whole bake |
+|---|---:|---:|---:|---:|
+| before | 15.4 s | 8 | 32.6 s | 62.8 s |
+| all but the room block lists | 3.0 s | 6 | 5.3 s | 62.0 s |
+| after | 1.1 s | 7 | 3.1 s | 65.3 s |
+
+Single runs: the whole bake's time differs by no more than such runs do. The longest gap left is
+the last, when the 74 MB bake file is written, imported and loaded. Starting a bake takes 0.5 s.

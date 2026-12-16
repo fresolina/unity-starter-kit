@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -68,11 +70,16 @@ namespace Acurati.BakedGi.Editor {
         readonly uint[] _result = new uint[JobsPerBatch * TileTexels];
         readonly GraphicsBuffer _pointBuffer, _normalBuffer, _lampBuffer, _resultBuffer;
         Stage _stage;
+        // Which surfaces the masks cover and what to trace first: seconds of CPU work, done on another thread.
+        Task _preparing;
+        internal Task Working => _preparing;
+        double _rasterSeconds, _planSeconds;
+        volatile bool _disposed;
         int _planned, _done;
 
         /// <summary>The blocks that more than four lamps reach: the dimmest of those are left dark there.</summary>
         public int CrowdedBlocks { get; private set; }
-        public float Progress => _stage == Stage.Done ? 1f : _done / (float)Mathf.Max(1, _planned);
+        public float Progress => _preparing != null ? 0f : _stage == Stage.Done ? 1f : _done / (float)Mathf.Max(1, _planned);
 
         /// <summary>
         /// <paramref name="lights"/> are the bake's lights; its point and spot lamps get masks. <paramref name="runtime"/> holds
@@ -101,16 +108,22 @@ namespace Acurati.BakedGi.Editor {
             _lampBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, _lampData.Length, 16);
             _resultBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, _result.Length, 4);
             if (_lamps.Length > 0) {
-                using (_times.Measure("mask raster")) {
-                    Rasterise();
-                }
-                PlanOpen();
+                _preparing = Task.Run(Prepare);
             } else {
                 _stage = Stage.Done;
             }
         }
 
+        void Prepare() {
+            var time = Stopwatch.StartNew();
+            Rasterise();
+            _rasterSeconds = time.Elapsed.TotalSeconds;
+            PlanOpen();
+            _planSeconds = time.Elapsed.TotalSeconds - _rasterSeconds;
+        }
+
         public void Dispose() {
+            _disposed = true;
             _pointBuffer.Dispose();
             _normalBuffer.Dispose();
             _lampBuffer.Dispose();
@@ -119,7 +132,7 @@ namespace Acurati.BakedGi.Editor {
 
         // Which triangle covers each mask texel: the receivers' triangles in the light texture's atlas, MaskScale times finer.
         void Rasterise() {
-            for (int t = 0; t < _data.TriangleChart.Length; t++) {
+            for (int t = 0; t < _data.TriangleChart.Length && !_disposed; t++) {
                 int c = _data.TriangleChart[t];
                 if (c < 0) {
                     continue;
@@ -183,6 +196,9 @@ namespace Acurati.BakedGi.Editor {
         // Every covered block under every lamp whose range reaches it, with the doors open.
         void PlanOpen() {
             foreach (int index in _triangles.Keys.OrderBy(k => k)) {
+                if (_disposed) {
+                    return;
+                }
                 var block = new Block { Index = index };
                 bool first = true;
                 int x0 = index % _blocksWide * Side, y0 = index / _blocksWide * Side;
@@ -286,6 +302,14 @@ namespace Acurati.BakedGi.Editor {
 
         /// <summary>Traces a batch; true once everything is traced.</summary>
         public bool Step() {
+            if (_preparing != null) {
+                if (!BakedGiBaker.Finished(_preparing)) {
+                    return false;
+                }
+                _preparing = null;
+                _times.Add("mask raster", _rasterSeconds);
+                _times.Add("mask plan", _planSeconds);
+            }
             while (_jobs.Count == 0 && _stage != Stage.Done) {
                 using var planning = _times.Measure("mask plan");
                 if (++_stage == Stage.OneShut) {

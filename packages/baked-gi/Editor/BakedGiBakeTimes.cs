@@ -54,6 +54,14 @@ namespace Acurati.BakedGi.Editor {
             Passes.Add(_pass = new Pass { Closed = closed, Sources = sources.ToArray() });
         }
 
+        /// <summary>Counts time spent on another thread, while the stages here only waited, to a stage.</summary>
+        public void Add(string stage, double seconds) {
+            Add(Stages, stage, seconds);
+            if (_pass != null) {
+                Add(_pass.Stages, stage, seconds);
+            }
+        }
+
         public void EndPasses() {
             Charge();
             _pass = null;
