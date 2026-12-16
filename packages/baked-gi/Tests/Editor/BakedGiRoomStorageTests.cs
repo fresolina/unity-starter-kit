@@ -678,6 +678,22 @@ namespace Acurati.BakedGi.Tests.Editor {
             for (int i = 0; i < 30; i++) find();
             Assert.AreEqual(second, reader.GetShaderUserValue());
 
+            int Count(string field) => ((System.Collections.IDictionary)typeof(BakedGiVolume)
+                .GetField(field, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .GetValue(volume)).Count;
+            int rooms = Count("_readerRooms"), places = Count("_readerPlaces");
+            for (int cycle = 0; cycle < 3; cycle++) {
+                var spawned = Object.Instantiate(ball);
+                _created.Add(spawned);
+                for (int i = 0; i < 30; i++) find();
+                Assert.AreEqual(rooms + 1, Count("_readerRooms"));
+                Assert.AreEqual(places + 1, Count("_readerPlaces"));
+                Object.DestroyImmediate(spawned);
+                for (int i = 0; i < 30; i++) find();
+                Assert.AreEqual(rooms, Count("_readerRooms"));
+                Assert.AreEqual(places, Count("_readerPlaces"));
+            }
+
             // The mask tiles are looked at only when a door has moved.
             volume.Compose();
             var masks = typeof(BakedGiVolume).GetField("_masks", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)

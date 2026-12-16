@@ -90,7 +90,7 @@ recovery of lost buffers on a real device.
 ### R4b Address recurring CPU spikes
 
 - [x] Reuse material lists and reader collections. Recompute probe associations on movement, door changes or a staggered refresh. Preserve the previous room across searches.
-- [ ] **Release destroyed readers.** In [SearchReaders](../../packages/baked-gi/Runtime/BakedGiVolume.cs) a destroyed Unity object compares equal to null. The current guard skips both dictionary removals before rebuilding the reader list. Remove every departed key from _readerRooms and _readerPlaces. Guard only SetShaderUserValue on a live renderer. Extend ReadersAndMasksFollowWhatMovesBetweenSearches with repeated spawn, discovery, destruction and reconciliation. Both counts must return to baseline without unloading the volume.
+- [x] Release departed readers from both lookup tables even after Unity destroys the renderer. ReadersAndMasksFollowWhatMovesBetweenSearches verifies both counts across three spawn and destruction cycles.
 - [ ] **Verify.** Trace at least ten reconciliation cycles. Compare scan-frame p99 and allocations. Spawn, pool and move a renderer through a door, swap its material and unload an additive scene. Verify its room and layer after each change.
   Done for probe readers: recomputed on movement or in turn, searches reuse their collections ([measured](../baked-gi/performance.md#2026-12-16--work-per-update)).
   Membership stays by search, so spawned and pooled renderers need nothing. Open: a player trace with p99 and allocations,

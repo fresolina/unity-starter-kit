@@ -1282,8 +1282,9 @@ namespace Acurati.BakedGi {
                 }
             }
             foreach (MeshRenderer reader in _readers) {
-                if (reader != null && !_foundReaders.Contains(reader)) {
-                    reader.SetShaderUserValue(0u);
+                if (!_foundReaders.Contains(reader)) {
+                    // Destroyed renderers still have managed dictionary keys, but no native renderer to reset.
+                    if (reader != null) reader.SetShaderUserValue(0u);
                     _readerRooms.Remove(reader);
                     _readerPlaces.Remove(reader);
                 }
