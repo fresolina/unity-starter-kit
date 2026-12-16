@@ -1059,3 +1059,17 @@ A room that is not resident renders black through the doorways.
 Changing what is resident made everything on the GPU again: median 13–14 ms (max 27), against 14 ms for the full bake;
 joining the chunks, 1 ms (max 39), with no file read. Draw calls were not measured: the renderers are the same. No player,
 Quest or web build was measured.
+
+## 2026-12-16 — Upload arrays and fixed mask tiles
+
+Playground2 (light texture 2048 x 1980), one Editor session: after, before, after.
+
+| | Before | After |
+|---|---:|---:|
+| Mask tile source buffer | 10.76 MB | 3.25 MB |
+| GPU buffers of the volume and its masks | 82.35 MB | 74.83 MB |
+| Contact occlusion's managed copy while loading | 64.9 MB | 0 |
+| Volume reload, median of 5 (min–max) | 249 ms (161–310) | 291 and 280 ms (242–447) |
+
+A player also drops the decoded light (67.6 MB), occlusion and mask tiles after uploading them (not measured in a player:
+the sizes are those of the arrays). Reload times overlap; no difference is claimed. The 90 light uploads were not changed.

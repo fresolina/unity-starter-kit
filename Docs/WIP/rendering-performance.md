@@ -26,10 +26,15 @@ when the target metric improves beyond noise without breaking the capture checks
 - [ ] [BakedGiVolume.Load, CreateBuffers and CreateTextures](../../packages/baked-gi/Runtime/BakedGiVolume.cs) deserialize `_bake.bytes`, retain `_data`, upload each part variant and expand sparse AO into a full managed byte array. [BakedGiMasks](../../packages/baked-gi/Runtime/BakedGiMasks.cs) also retains the bake and uploads each stored tile separately. Count current uploads first. The [historical inventory](../baked-gi/performance.md#runtime-payload-inventory-at-13c8110) predates the cellar and room-owned charts. Try bounded contiguous staging chunks. Keep switch lists, SH, block IDs, weights and variant counts independently of pixel arrays. Release upload-only arrays on the player path after copying, preserving Editor previews, re-enable and device recreation. Count the managed arrays, native TextAsset and graphics allocations separately. The source bytes and decoded arrays can overlap during load.
 - [ ] **Verify.** Count uploads and peak and settled bytes after load, disable, re-enable and device recreation. Compare decoded pixels, probes and all door states. Never mutate the shared Editor bake.
 
+Progress: upload-only arrays are dropped on the player path, occlusion is filled in the texture's own memory, and a lost
+render texture makes the volume again. Open: bounded staging chunks (not tried), peak and settled bytes in a player, and
+recovery of lost buffers on a real device.
+
 ### R1b Keep only moving mask sources
 
-- [ ] Initialize fixed tiles directly into the final atlas, retaining GPU source tiles only where doors can change them. Measure current fixed tile counts and bytes saved independently of CPU retention. Also defer mask resources when disabled, with a tested first-enable path. The constructor runs at load even when the shader switch is off.
-- [ ] **Verify.** In BakedGiMasks compare each fixed and switched tile against the original atlas at 0, 0.5 and 1 openness. Toggle masks off at load and on mid-frame. Require lower GPU bytes with no stale tile or missing shadow.
+- [x] Initialize fixed tiles directly into the final atlas, retaining GPU source tiles only where doors can change them. Measure current fixed tile counts and bytes saved independently of CPU retention. Also defer mask resources when disabled, with a tested first-enable path. The constructor runs at load even when the shader switch is off.
+- [x] **Verify.** In BakedGiMasks compare each fixed and switched tile against the original atlas at 0, 0.5 and 1 openness. Toggle masks off at load and on mid-frame. Require lower GPU bytes with no stale tile or missing shadow.
+  Done: tiles checked against the bake's own, worked out on the CPU ([measured](../baked-gi/performance.md#2026-12-16--upload-arrays-and-fixed-mask-tiles)).
 
 ## R2 Contact occlusion
 

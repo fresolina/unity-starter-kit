@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Unity.Collections;
 using Unity.Profiling;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
@@ -288,7 +289,11 @@ namespace Acurati.BakedGi {
 
         public bool ShadowMasks {
             get => _shadowMasks;
-            set { _shadowMasks = value; BindGlobals(); }
+            set {
+                _shadowMasks = value;
+                EnsureMasks();
+                BindGlobals();
+            }
         }
 
         /// <summary>The shadow mask tiles on the GPU: blocks whose lamps are not evenly seen or dark over them.</summary>
@@ -407,6 +412,15 @@ namespace Acurati.BakedGi {
                 return;
             }
             using var marker = s_updateMarker.Auto();
+            // A device that drops its render textures drops what was composed: read the bake again.
+            if (!_light.IsCreated() || (_masks != null && !_masks.Atlas.IsCreated())) {
+                Reload();
+                if (!IsLoaded) return;
+            }
+            if (_shadowMasks && _masks == null) {
+                EnsureMasks();
+                BindGlobals();
+            }
             Compose();
             if (Active == this) {
                 FindReaders();
@@ -476,6 +490,10 @@ namespace Acurati.BakedGi {
             }
             try {
                 Show(bake);
+#if !UNITY_EDITOR
+                ReleaseUploads(bake);
+                if (_masks != null) ReleaseMaskUploads(bake);
+#endif
             } catch {
                 Unload();
                 throw;
@@ -490,6 +508,46 @@ namespace Acurati.BakedGi {
             Show(bake);
         }
 #endif
+
+        // Makes it all again. The Editor still holds what it showed, saved or not; a player dropped the arrays and reads the file.
+        void Reload() {
+#if UNITY_EDITOR
+            BakedGiBake bake = _data;
+            bool unsaved = _unsavedPreview;
+            Unload();
+            _unsavedPreview = unsaved;
+            Show(bake);
+#else
+            Unload();
+            Load();
+#endif
+        }
+
+        // The masks take their memory only once they are wanted.
+        void EnsureMasks() {
+            if (!_shadowMasks || _masks != null || _data == null) return;
+            _masks = new BakedGiMasks(_data, _bakedLights);
+            _masks.Compose(_open);
+#if !UNITY_EDITOR
+            ReleaseMaskUploads(_data);
+#endif
+        }
+
+        // Drops the arrays that only filled the GPU: a player reads the file again whenever it makes that anew. Their counts
+        // stay, which composing goes by. Never for the Editor's bake, which the volume shares with the Inspector.
+        internal static void ReleaseUploads(BakedGiBake bake) {
+            foreach (BakedGiBake.Part part in bake.Parts) {
+                Array.Clear(part.Pixels, 0, part.Pixels.Length);
+            }
+            bake.AoPixels = Array.Empty<uint>();
+            bake.AoBlocks = Array.Empty<byte>();
+        }
+
+        internal static void ReleaseMaskUploads(BakedGiBake bake) {
+            foreach (BakedGiBake.MaskBlock mask in bake.MaskBlocks) {
+                Array.Clear(mask.Tiles, 0, mask.Tiles.Length);
+            }
+        }
 
         // Makes what a bake needs on the GPU, composes it and gives it to the shaders.
         void Show(BakedGiBake bake) {
@@ -523,7 +581,7 @@ namespace Acurati.BakedGi {
             CreateTextures();
             AttachStreams();
             _composed = false;
-            _masks = new BakedGiMasks(_data, _bakedLights);
+            if (_shadowMasks) _masks = new BakedGiMasks(_data, _bakedLights);
             _fill = new BakedGiFill(_data);
             _status = $"{_data.Layers.Length} sources and {_data.RoomCount} rooms, {_data.Parts.Length} lit pairs of them in {StoredBlockCount:N0} blocks " +
                 $"of a {_data.Width} x {_data.Height} light texture.";
@@ -603,18 +661,18 @@ namespace Acurati.BakedGi {
             // Contact occlusion: R8, AoSide texels to a light texture pixel per axis, so one filtered fetch reads it.
             int side = BakedGiBake.AoSide;
             int width = _data.Width * side, height = _data.Height * side;
-            var open = new byte[width * height];
-            Array.Fill(open, (byte)255);
-            for (int i = 0; i < _data.AoPixels.Length; i++) {
-                int px = (int)(_data.AoPixels[i] & 0xFFFFu) * side, py = (int)(_data.AoPixels[i] >> 16) * side;
-                for (int j = 0; j < side; j++) {
-                    Array.Copy(_data.AoBlocks, (i * side + j) * side, open, (py + j) * width + px, side);
-                }
-            }
+            // Filled in the texture's own memory: no second copy the size of the texture.
             _ao = new Texture2D(width, height, GraphicsFormat.R8_UNorm, TextureCreationFlags.None) {
                 name = "Baked GI contact occlusion", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp,
             };
-            _ao.SetPixelData(open, 0);
+            var open = _ao.GetPixelData<byte>(0);
+            open.AsSpan().Fill(255);
+            for (int i = 0; i < _data.AoPixels.Length; i++) {
+                int px = (int)(_data.AoPixels[i] & 0xFFFFu) * side, py = (int)(_data.AoPixels[i] >> 16) * side;
+                for (int j = 0; j < side; j++) {
+                    NativeArray<byte>.Copy(_data.AoBlocks, (i * side + j) * side, open, (py + j) * width + px, side);
+                }
+            }
             _ao.Apply(false, true);
         }
 
@@ -885,7 +943,7 @@ namespace Acurati.BakedGi {
                 }
             }
             _composed = true;
-            _masks.Compose(_open);
+            _masks?.Compose(_open);
             if (dirty > 0) {
                 _counts.Composes++;
                 _counts.Blocks += dirty;

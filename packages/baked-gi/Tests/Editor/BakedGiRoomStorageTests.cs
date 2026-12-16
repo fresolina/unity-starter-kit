@@ -477,6 +477,88 @@ namespace Acurati.BakedGi.Tests.Editor {
                 + $" B, {chunks.Chunks.Count(c => c.Value.SequenceEqual(other.Chunks[c.Key]))}/{chunks.Chunks.Count} byte-identical after the reorder.");
         }
 
+        // The mask atlas as the bake's tiles give it, worked out here: each tile's variants by how far its doors are open.
+        static void CheckMaskTiles(BakedGiVolume volume, BakedGiBake bake, float[] open, string when) {
+            BakedGiBake.MaskBlock[] tiled = bake.MaskBlocks.Where(m => m.Tiles.Length > 0).ToArray();
+            int side = BakedGiBake.MaskTileSide, wide = Mathf.CeilToInt(Mathf.Sqrt(tiled.Length));
+            Color[] atlas = Read(volume.MaskTexture);
+            int width = volume.MaskTexture.width, off = 0;
+            for (int t = 0; t < tiled.Length; t++) {
+                BakedGiBake.MaskBlock mask = tiled[t];
+                for (int i = 0; i < side * side; i++) {
+                    Color at = atlas[(t / wide * side + i / side) * width + t % wide * side + i % side];
+                    for (int c = 0; c < BakedGiBake.MaskChannels; c++) {
+                        float sum = 0f;
+                        for (int v = 0; v < mask.Tiles.Length; v++) {
+                            float weight = 1f;
+                            for (int bit = 0; bit < mask.Switches.Length; bit++) {
+                                weight *= ((v >> bit) & 1) == 1 ? open[mask.Switches[bit]] : 1f - open[mask.Switches[bit]];
+                            }
+                            sum += weight * mask.Tiles[v][i * BakedGiBake.MaskChannels + c];
+                        }
+                        if (Mathf.Abs(at[c] * 255f - Mathf.Min(sum, 255f)) > 1f) off++;
+                    }
+                }
+            }
+            Assert.AreEqual(0, off, $"mask texels off, {when}");
+        }
+
+        [Test]
+        public void MasksAndLightSurviveDroppedUploadsALateSwitchOnAndALostTexture() {
+            BakedGiSwitch[] switches = Corridor(3, 2);
+            var lamps = new[] { Lamp(0), Lamp(1), Lamp(2) };
+            var volume = Volume(3, switches);
+            var built = BakedGiBuilder.Compute(volume);
+            var bake = BakedGiBaker.BakeNow(volume, built.Data);
+            Assert.That(bake.MaskBlocks.Count(m => m.Tiles.Length > 0 && m.Switches.Length == 0), Is.GreaterThan(0), "fixed tiles");
+            Assert.That(bake.MaskBlocks.Count(m => m.Switches.Length > 0), Is.GreaterThan(0), "tiles a door changes");
+            var reference = BakedGiBake.FromBytes(bake.ToBytes());
+            var shown = BakedGiBake.FromBytes(bake.ToBytes());
+            ShowWithSceneMeshes(volume, shown, built, lamps);
+
+            var open = new float[2];
+            void Set(float first, float second) {
+                switches[0].Open = open[0] = first;
+                switches[1].Open = open[1] = second;
+                volume.Compose();
+            }
+            var states = new[] { (0f, 0f), (0.5f, 1f), (1f, 0.5f), (1f, 1f), (0f, 1f) };
+            var light = new List<Color[]>();
+            foreach (var (first, second) in states) {
+                Set(first, second);
+                CheckMaskTiles(volume, reference, open, $"open {first} {second}");
+                light.Add(Read(volume.LightTexture));
+            }
+
+            // What a player drops after uploading: composing goes on without it.
+            BakedGiVolume.ReleaseUploads(shown);
+            BakedGiVolume.ReleaseMaskUploads(shown);
+            Assert.IsNull(shown.Parts[0].Pixels[0]);
+            for (int s = 0; s < states.Length; s++) {
+                Set(states[s].Item1, states[s].Item2);
+                CheckMaskTiles(volume, reference, open, "after the arrays were dropped");
+                CollectionAssert.AreEqual(light[s], Read(volume.LightTexture));
+            }
+
+            // Off when shown: no mask memory until they are switched on.
+            volume.ShadowMasks = false;
+            volume.ShowUnsaved(BakedGiBake.FromBytes(bake.ToBytes()), built.Receivers, lamps);
+            Assert.IsNull(volume.MaskTexture);
+            Set(0.5f, 0f);
+            volume.ShadowMasks = true;
+            CheckMaskTiles(volume, reference, open, "switched on late");
+
+            // A device that drops the textures' content.
+            volume.MaskTexture.Release();
+            volume.LightTexture.Release();
+            Set(1f, 0.5f);
+            typeof(BakedGiVolume).GetMethod("Update", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(volume, null);
+            Assert.IsTrue(volume.LightTexture.IsCreated());
+            CheckMaskTiles(volume, reference, open, "after the textures were lost");
+            CollectionAssert.AreEqual(light[2], Read(volume.LightTexture));
+        }
+
         [Test]
         public void ExplicitPassageIsBoundedAndAddsNoSwitch() {
             var volume = Volume(2, new BakedGiSwitch[0]);

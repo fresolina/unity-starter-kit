@@ -216,6 +216,10 @@ Both show as white specks in a dark room. `centroid` does not help where a surfa
 be hidden behind it: what passes through a door leaf (a lock plate, the sides of its opening) reads the far side's light
 there, so it ends at the leaf's faces or is covered on the dark side.
 
+A volume keeps on the GPU only what composing reads again: the source tiles of the masks a door changes (the others are
+written to the mask atlas once), and nothing of the masks while they are switched off. A player drops the decoded arrays
+after uploading them and reads the file anew to make things again: on enable, and when a render texture has been lost.
+
 ## Editor preview cache
 
 The Editor shares decoded bake data between the Inspector and the volume. It can reuse this data
