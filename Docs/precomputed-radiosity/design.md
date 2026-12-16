@@ -116,7 +116,8 @@ The bake runs in the Editor, per GI volume (a box around the area it lights). It
    reached the cluster. Each texel has exactly N link slots, 64. Clusters are grouped into **parents**: the clusters of
    a 4 × 4 tile of clusters of one surface (4 m), split like the clusters where something stands on the surface, at
    most 16 each. A texel that sees more clusters than it has slots keeps the strongest one by one, and reaches the rest
-   through their parents: a parent's link weighs as much as its clusters the texel did not keep, and brings the
+   through their parents. Its 32 strongest keep their own links however many parents it then has to reach: near light
+   is uneven, and a 4 m average loses a bright spot beside the texel. A parent's link weighs as much as its clusters the texel did not keep, and brings the
    parent's light, its clusters' averaged by area. Only if even the parents outnumber the slots are the weakest
    dropped and the kept scaled up to the texel's whole view. A small, bright surface (the fire-lit hearth seen across
    the room) so counts on every texel, through its own link or its parent's. Dropping such links and scaling up the
@@ -414,7 +415,7 @@ on the floor. Measured on the cabin, 51 static renderers of 612 triangles:
 | Rays | 1,024 per texel, 5.75 million |
 | Baked data | 4.5 MB: visibility maps 2.7 MB, links 1.4 MB |
 | Bake | 9–11 s, on the CPU of the laptop it was developed on |
-| A texel's view reached through parents | 40 % on average: each piece of furniture is a small parent of its own, and a parent's slot is one less for a cluster linked one by one; at most all of it |
+| A texel's view reached through parents | 11 % on average, at most 43 % (40 % and all of it before the strongest clusters had 32 slots of their own) |
 
 Where it differs from the design above, for now:
 
@@ -438,6 +439,11 @@ Where it differs from the design above, for now:
   the fire-lit hearth, 0.4 % of a texel's view and 40 % of its light, was kept by the texels above and dropped by
   those below. At 128 links the seam went and faint patches stayed; at 256 (nothing dropped, four times the gather)
   both went, and so they do with parents at 64.
+- **Near clusters before parents.** A slot for every parent a texel saw left many texels in the cabin no links to
+  clusters at all, and a flashlight's bounce beside its spot was lost. Against a reference with a link to every
+  texel, with a flashlight as the only light, the bounce differed by 57 % of its mean, and changed 48 % as much as
+  the reference's as the flashlight moved; with 32 slots for the strongest clusters, 27 % and 95 %, at the same cost.
+  The 4 m parents themselves matter little there: dropping the weakest clusters instead gave 31 %. 256 links give 10 %.
 - **Buried sample points** are those whose rays hit back faces more than 10 % of 32 times. Of a texel straddling a
   wall thinner than a texel, with open sample points on both sides, the side with more of them is kept.
 - **Bakes are reproducible:** the renderers are taken in the hierarchy's order, so a scene bakes to the same data
