@@ -25,6 +25,10 @@ namespace Acurati.DynamicTextures {
 
         public override string ShaderResource => "DynamicTextures/Moss";
 
+        public override string PixelShaderResource => "DynamicTextures/Moss Lit";
+
+        public override bool PixelShaderReadsDetail => false;
+
         public override Color MeanColour => Color.Lerp(Green, Brown, Dry);
 
         public override SurfacePattern Pattern => new SurfacePattern {

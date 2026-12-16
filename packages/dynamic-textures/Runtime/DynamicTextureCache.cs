@@ -17,10 +17,13 @@ namespace Acurati.DynamicTextures {
     public static class DynamicTextureCache {
         const string TemplateResource = "DynamicTextures/Surface Template";
         const string HeightTemplateResource = "DynamicTextures/Surface Template Height";
+        // For surfaces with a map of their own, metal or glow: both keywords are on, and both maps black unless drawn.
+        const string MapsTemplateResource = "DynamicTextures/Surface Template Maps";
         // Added to a template's name for the one whose shader reads Baked GI's light.
         const string BakedGiSuffix = " Baked GI";
         const string HeightResource = "DynamicTextures/Height";
         const string ParallaxKeyword = "_PARALLAXMAP";
+        const string MetallicKeyword = "_METALLICSPECGLOSSMAP", EmissionKeyword = "_EMISSION";
         const string DetailResource = "DynamicTextures/Detail";
         // DT_DETAIL_METRES in the per pixel shaders.
         const float DetailMetres = 0.4f;
@@ -28,7 +31,9 @@ namespace Acurati.DynamicTextures {
 
         class TextureSet {
             public string Key;
-            public Texture BaseMap, NormalMap, HeightMap;
+            public Texture BaseMap, NormalMap, HeightMap, Extra;
+            // What Extra is, if anything.
+            public ExtraMap Kind;
             public long Bytes;
             public int Holders;
             // Made only because of CacheTextures: freed with it.
@@ -48,6 +53,8 @@ namespace Acurati.DynamicTextures {
         static bool s_ticking;
         // Templates already said to lack parallax.
         static readonly HashSet<Material> s_flatTemplates = new HashSet<Material>();
+        // And those said to lack the map a surface has.
+        static readonly HashSet<Material> s_plainTemplates = new HashSet<Material>();
         static bool s_cacheTextures;
         // The grain textures by their shader in Resources, and their memory.
         static readonly Dictionary<string, Texture> s_grains = new Dictionary<string, Texture>();
@@ -137,6 +144,7 @@ namespace Acurati.DynamicTextures {
         /// The material showing a type. A per pixel type without a template gets its generator's own lit shader; with <paramref name="bakedGi"/> the one that reads Baked GI's light; otherwise
         /// the textures are baked, into a copy of the template material (when none is given, the package's URP Lit one, or
         /// with <paramref name="bakedGi"/> its one that reads Baked GI's light). A type with a height map needs a template with a height map of its own, which has URP's parallax switched on.
+        /// Likewise a surface with a metal or emission map needs a template with that map.
         /// </summary>
         public static Material Acquire(SurfaceType type, Material template = null, bool bakedGi = false) {
             if (type == null || type.Generator == null) {
@@ -168,8 +176,10 @@ namespace Acurati.DynamicTextures {
                 key = (bakedGi ? "pixel-bakedgi:" : "pixel:") + generator.KeyText();
             } else {
                 height = HeightMaps && type.HeightMap && HasHeight(generator) && TakesHeight(template);
-                source = template != null ? template
-                    : Load<Material>((height ? HeightTemplateResource : TemplateResource) + (bakedGi ? BakedGiSuffix : ""));
+                CheckTakesExtra(template, generator.ExtraMap);
+                string own = height ? HeightTemplateResource
+                    : generator.ExtraMap != ExtraMap.None ? MapsTemplateResource : TemplateResource;
+                source = template != null ? template : Load<Material>(own + (bakedGi ? BakedGiSuffix : ""));
                 texels = BakedTexels(type, Quality);
                 compress = Compression && TextureCompressor.Supported;
                 key = generator.KeyText() + ":" + texels.x + "x" + texels.y + (compress ? ":bc" : "") + (height ? ":height" : "");
@@ -201,6 +211,7 @@ namespace Acurati.DynamicTextures {
                     if (set.NormalMap != null) {
                         material.SetTexture("_BumpMap", set.NormalMap);
                     }
+                    SetExtra(material, set, generator);
                     if (height) {
                         material.SetFloat("_Parallax", Parallax(generator, depth));
                         if (set.HeightMap != null) {
@@ -219,7 +230,40 @@ namespace Acurati.DynamicTextures {
             return material;
         }
 
-        internal static bool HasHeight(SurfaceGenerator generator) => generator.HeightRange.y > generator.HeightRange.x;
+        // A surface with a map of its own has no height map: the templates have the one or the other.
+        internal static bool HasHeight(SurfaceGenerator generator) =>
+            generator.ExtraMap == ExtraMap.None && generator.HeightRange.y > generator.HeightRange.x;
+
+        // Gives a new material the extra map of a set, black until it is drawn, and black for the map it does not have.
+        static void SetExtra(Material material, TextureSet set, SurfaceGenerator generator) {
+            if (set.Kind == ExtraMap.None) {
+                return;
+            }
+            material.SetTexture("_MetallicGlossMap", Texture2D.blackTexture);
+            material.SetTexture("_EmissionMap", Texture2D.blackTexture);
+            float glow = set.Kind == ExtraMap.Emission ? generator.Glow : 0f;
+            material.SetColor("_EmissionColor", new Color(glow, glow, glow, 1f));
+            if (set.Extra != null) {
+                material.SetTexture(Property(set.Kind), set.Extra);
+            }
+        }
+
+        static string Property(ExtraMap map) => map == ExtraMap.Metallic ? "_MetallicGlossMap" : "_EmissionMap";
+
+        // A template without the keyword shows the surface without its map. It is not switched on from here, for the
+        // same reason as parallax.
+        static void CheckTakesExtra(Material template, ExtraMap map) {
+            if (template == null || map == ExtraMap.None
+                || template.IsKeywordEnabled(map == ExtraMap.Metallic ? MetallicKeyword : EmissionKeyword)
+                || !s_plainTemplates.Add(template)) {
+                return;
+            }
+            Debug.LogWarning(map == ExtraMap.Metallic
+                ? $"{template.name} has no metal map, so surfaces using it as their template show no metal: assign any " +
+                    "texture to its Metallic Map."
+                : $"{template.name} has no emission, so surfaces using it as their template do not glow: tick its Emission.",
+                template);
+        }
 
         // Whether a template can show a height map. The keyword is not switched on from here: a build would not have the
         // shader variant.
@@ -257,10 +301,10 @@ namespace Acurati.DynamicTextures {
         internal static Vector2Int HeightTexels(Vector2Int texels) =>
             new Vector2Int(Mathf.Max(4, texels.x / 4), Mathf.Max(4, texels.y / 4));
 
-        // The memory of a set: two maps, and a smaller height map where there is one, of one byte a texel compressed,
-        // four uncompressed, and a third more for mipmaps.
-        internal static long SetBytes(Vector2Int texels, bool compressed, bool height = false) {
-            long all = (long)texels.x * texels.y * 2;
+        // The memory of a set: two maps, a third for metal or glow, and a smaller height map where there is one, of one
+        // byte a texel compressed, four uncompressed, and a third more for mipmaps.
+        internal static long SetBytes(Vector2Int texels, bool compressed, bool height = false, bool extra = false) {
+            long all = (long)texels.x * texels.y * (extra ? 3 : 2);
             if (height) {
                 Vector2Int small = HeightTexels(texels);
                 all += (long)small.x * small.y;
@@ -279,7 +323,9 @@ namespace Acurati.DynamicTextures {
         static Material PerPixelMaterial(SurfaceGenerator generator, Shader shader) {
             var material = new Material(shader);
             SetValues(material, generator, Vector2Int.one);
-            material.SetTexture("_Detail", Grain(DetailResource));
+            if (generator.PixelShaderReadsDetail) {
+                material.SetTexture("_Detail", Grain(DetailResource));
+            }
             if (generator.GrainShaderResource != null) {
                 material.SetTexture("_Grain", Grain(generator.GrainShaderResource));
             }
@@ -423,6 +469,9 @@ namespace Acurati.DynamicTextures {
             if (set.HeightMap != null) {
                 Destroy(set.HeightMap);
             }
+            if (set.Extra != null) {
+                Destroy(set.Extra);
+            }
             s_sets.Remove(set.Key);
             Bytes -= set.Bytes;
         }
@@ -431,7 +480,8 @@ namespace Acurati.DynamicTextures {
         static TextureSet Begin(SurfaceGenerator generator, Vector2Int texels, bool compress, bool withHeight,
             string name) {
             var set = new TextureSet {
-                Bytes = SetBytes(texels, compress, withHeight),
+                Bytes = SetBytes(texels, compress, withHeight, generator.ExtraMap != ExtraMap.None),
+                Kind = generator.ExtraMap,
             };
             bool spread = TexelsPerFrame > 0;
             // Rows drawn before each pause.
@@ -458,6 +508,11 @@ namespace Acurati.DynamicTextures {
             RenderTexture colour = Target(texels, GraphicsFormat.R8G8B8A8_SRGB, true);
             RenderTexture normal = Target(texels, GraphicsFormat.R8G8B8A8_UNorm, true);
             RenderTexture relief = withHeight ? Target(HeightTexels(texels), GraphicsFormat.R8G8B8A8_UNorm, true) : null;
+            // Metal is a number and glow a colour.
+            RenderTexture extra = set.Kind == ExtraMap.None ? null : Target(texels,
+                set.Kind == ExtraMap.Emission ? GraphicsFormat.R8G8B8A8_SRGB : GraphicsFormat.R8G8B8A8_UNorm, true);
+            RenderTargetIdentifier[] surfaces = extra == null ? new RenderTargetIdentifier[] { colour, normal }
+                : new RenderTargetIdentifier[] { colour, normal, extra };
             var surface = new MaterialPropertyBlock();
             surface.SetTexture("_Height", height);
             bool done = false;
@@ -472,7 +527,7 @@ namespace Acurati.DynamicTextures {
                                 commands.SetRenderTarget(height);
                             } else {
                                 // With no depth buffer named for two colour targets, only a corner of them was drawn.
-                                commands.SetRenderTarget(new RenderTargetIdentifier[] { colour, normal }, colour.depthBuffer);
+                                commands.SetRenderTarget(surfaces, colour.depthBuffer);
                             }
                             commands.EnableScissorRect(strip);
                             commands.DrawProcedural(Matrix4x4.identity, material, pass, MeshTopology.Triangles, 3, 1,
@@ -484,6 +539,10 @@ namespace Acurati.DynamicTextures {
                     }
                 }
                 TextureMips.Fill(colour, normal);
+                if (extra != null) {
+                    // Metal and glow average as they are.
+                    extra.GenerateMips();
+                }
                 yield return texels.x * texels.y / 4;
                 if (withHeight) {
                     FillHeight(material, height, relief, generator.HeightRange);
@@ -494,6 +553,9 @@ namespace Acurati.DynamicTextures {
                 set.NormalMap = Finished(normal, true, compress, name + " Normal");
                 if (withHeight) {
                     set.HeightMap = Finished(relief, false, compress, name + " Height");
+                }
+                if (extra != null) {
+                    set.Extra = Finished(extra, false, compress, name + " " + set.Kind);
                 }
                 done = true;
                 Show(set);
@@ -511,6 +573,9 @@ namespace Acurati.DynamicTextures {
                     if (withHeight) {
                         Destroy(relief);
                     }
+                    if (extra != null) {
+                        Destroy(extra);
+                    }
                 }
                 Destroy(height);
                 Destroy(material);
@@ -525,13 +590,16 @@ namespace Acurati.DynamicTextures {
                 if (set.HeightMap != null) {
                     shown.SetTexture("_ParallaxMap", set.HeightMap);
                 }
+                if (set.Extra != null) {
+                    shown.SetTexture(Property(set.Kind), set.Extra);
+                }
             }
         }
 
         // Puts compressed copies of a set's textures in their places, one after the other, as their blocks come back.
         static async void CompressLater(TextureSet set) {
             s_compressing++;
-            Texture colour = set.BaseMap, normal = set.NormalMap, height = set.HeightMap;
+            Texture colour = set.BaseMap, normal = set.NormalMap, height = set.HeightMap, extra = set.Extra;
             try {
                 if (!await Replace(set, colour, false, compressed => set.BaseMap = compressed)
                     || !await Replace(set, normal, true, compressed => set.NormalMap = compressed)) {
@@ -539,6 +607,9 @@ namespace Acurati.DynamicTextures {
                 }
                 if (height != null) {
                     await Replace(set, height, false, compressed => set.HeightMap = compressed);
+                }
+                if (extra != null) {
+                    await Replace(set, extra, false, compressed => set.Extra = compressed);
                 }
             } finally {
                 s_compressing--;

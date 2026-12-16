@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 79b5d32a7847c0b4987440d03e59de60, type: 3}
+  m_Name: Mud
+  m_EditorClassIdentifier: Acurati.DynamicTextures::Acurati.DynamicTextures.SurfaceType
+  _generator:
+    rid: 1903640885954347647
+  _perPixel: 1
+  _resolution: 0
+  _heightMap: 0
+  _heightScale: 1
+  references:
+    version: 2
+    RefIds:
+    - rid: 1903640885954347647
+      type: {class: EarthGenerator, ns: Acurati.DynamicTextures, asm: Acurati.DynamicTextures}
+      data:
+        Seed: 12
+        Covered: 2.4
+        Soil: {r: 0.24, g: 0.18, b: 0.12, a: 1}
+        Dust: {r: 0.33, g: 0.25, b: 0.17, a: 1}
+        Pebble: {r: 0.36, g: 0.31, b: 0.25, a: 1}
+        Straw: {r: 0.62, g: 0.5, b: 0.27, a: 1}
+        Pebbles: 0.15
+        Straws: 0.18
+        Damp: 0.85
+        Gravel: 0
+        Puddles: 0.6
+        Roots: 0
+        Root: {r: 0.5, g: 0.37, b: 0.24, a: 1}

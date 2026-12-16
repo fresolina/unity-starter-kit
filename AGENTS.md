@@ -51,6 +51,10 @@ Not an API reference: what a member does goes in its XML doc comment. Update the
 entry point, an extension point or a cross-cutting rule changes; a member change needs only its
 doc comment.
 
+**Dynamic Textures** has its own [packages/dynamic-textures/AGENTS.md](packages/dynamic-textures/AGENTS.md): how to make a
+surface type (always with a per pixel shader as well as baked textures), keep a per pixel shader cheap, and keep what it
+draws from shimmering. Read it before adding or changing a type.
+
 **Design documents** of the GI packages and the sky: `Docs/<package>/design.md` — each one's design, rules, current
 state and measured costs. Update it with changes to the design. Keep measured results in a separate performance log.
 
@@ -165,6 +169,20 @@ Simple Auto Exposure: add the feature to `Desktop_Renderer` for the render if th
 
 After every new feature or large change to a package's runtime, measure its per-stage GPU cost against the commit before it. Record the results in the package's own `Docs/<package>/performance.md` file. Keep performance logs out of the implementation plan, sub-plans, and design documents. Order entries by measurement date and time, oldest first. Record the time when known and keep related before/after measurements together. If no time was recorded, preserve the known run order. GPU timings on the dev laptop
 drift up to 2x within a session: compare versions interleaved in one session (stash the change, measure, restore).
+
+**Logging a measurement.** A package's cost script prints the log entry itself, so that every entry has the same shape and
+can be compared later. Dynamic Textures has one: `scripts/compare-cost.sh <commit-before> "<what changed>"` measures the
+current commit, the one before and the current again in one session, and prints the entry (setup line, tables with a
+reference row, drift) for `Docs/dynamic-textures/performance.md`. Use it for a change to that package, and add the
+verdict sentence it leaves open: a regression is a change beyond the drift of the reference row and the spread of the
+rounds. When a change adds a stage, a feature or a case worth measuring, **update the script** (`scripts/TextureCost.cs`)
+in the same commit, so that the next entry covers it. Not logged: a number from one session with nothing to compare it to.
+Replace obsolete entries by a short summary of their ratios. A new package's script follows the same output (a setup line,
+a table per measurement in the order run, a reference row the change does not touch, and what was not measured).
+Extra cases go in `EXTRA_GEN` and `EXTRA_FRAME` as quoted names (`EXTRA_FRAME='"Hearth Ash","Oak Floor"'`). A case name alone
+puts one tile of the surface across the whole screen, the closest view, where a procedural surface costs most; with `@` and
+metres (`"Hearth Ash@2"`) the surface has its true size at that distance. Measure a surface that works out finer detail as
+the camera nears at both.
 
 ### Shadow leak sweep
 

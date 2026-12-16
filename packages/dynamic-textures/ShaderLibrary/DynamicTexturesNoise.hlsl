@@ -44,6 +44,7 @@ int2 DtWrap(int2 cell, int2 count) {
     return (int2)((uint2)(cell + count * 0x10000) % (uint2)count);
 }
 
+
 // Value noise, -1 to 1, with count cells over the tile.
 float DtNoise(float2 uv, int2 count, uint salt) {
     float2 x = uv * count;

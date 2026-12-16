@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 79b5d32a7847c0b4987440d03e59de60, type: 3}
+  m_Name: Glazed Pottery
+  m_EditorClassIdentifier: Acurati.DynamicTextures::Acurati.DynamicTextures.SurfaceType
+  _generator:
+    rid: 1903640885954347698
+  _perPixel: 1
+  _resolution: 0
+  _heightMap: 0
+  _heightScale: 1
+  references:
+    version: 2
+    RefIds:
+    - rid: 1903640885954347698
+      type: {class: PotteryGenerator, ns: Acurati.DynamicTextures, asm: Acurati.DynamicTextures}
+      data:
+        Seed: 3
+        Covered: 0.8
+        Clay: {r: 0.62, g: 0.38, b: 0.24, a: 1}
+        Glaze: {r: 0.17, g: 0.26, b: 0.13, a: 1}
+        Glazed: 0.7
+        Rings: 0.6
+        Drips: 0.5
+        Crazing: 0.3
+        Speckle: 0.5
+        OwnUvs: 1

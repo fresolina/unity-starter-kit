@@ -11,9 +11,14 @@ Quest, and on the web (WebGPU, some frames after they first show); elsewhere the
 1. Add the **Dynamic Surface** component (`Rendering/Dynamic Surface`) to an object's root, not to the GameObject with
    the Mesh Renderer.
 2. Pick a **Type** from the package (red, old, yellow, dark and white painted brick; pine, oak, dark varnished, white
-   painted and weathered wood; white, blue subway, terracotta and stone tiles; rubble stone for cellars and field stone, and packed earth; rough dark boards; clay chinking, moss, plaid wool, linen and a woven rug, which are baked
-   only; weathered logs and their sawn ends, for meshes unwrapped in metres, which **Log**'s generator describes; the *Gallery* scene of the sample shows a wall of many of them, per pixel, and baked with its **Cache textures** checkbox), or your own from **Create > Dynamic Textures >
+   painted and weathered wood; white, blue subway, terracotta and stone tiles; rubble stone for cellars and field stone, and packed earth; rough dark boards; clay chinking, moss, plaid wool, linen and a woven rug; weathered logs and their sawn ends, for meshes unwrapped in metres, which **Log**'s generator describes; the *Gallery* scene of the sample shows a wall of many of them, per pixel, and baked with its **Cache textures** checkbox), or your own from **Create > Dynamic Textures >
    Surface Type**.
+
+   **For woods, cellars and cabins**, drawn per pixel but for rotten timber, which is baked: forest floor, grass, snow, dirt path, mud, gravel, rooted earth,
+   granite and cave rock; pine, spruce and birch bark, for trunks unwrapped in metres; flagstones, rotten timber, burlap
+   sacking, wrought and rusty iron, worn leather, charred logs and hearth ash (which glow), sooty stone, aged paper,
+   glazed pottery and terracotta. A generator's own description says what it draws and which meshes need **Own UVs**.
+   The *Gallery* shows them in its *Forest* and *Cellar and cabin* bays.
 
 A building takes one component on its root: walls then run on across its objects, courses meet round it and bricks
 interlock at the corners. Selected, it draws its courses in the Scene view, and its Inspector lists window and door edges
@@ -40,6 +45,11 @@ for bricks and tiles. Changed from that, or with another type, it is fitted whil
 | Template   | The material to copy, which decides the shader. Empty: URP Lit. A template needs **Normal Map** assigned and **Source** of the smoothness set to **Albedo Alpha**. |
 
 A surface type's **Generator** dropdown picks the kind of surface, and the Inspector shows its settings.
+
+Some kinds of surface also draw a **metal map** (iron) or an **emission map** (charred logs and ash, which glow, brighter
+or dimmer with their **Brightness**). The package's own template for them, *Surface Template Maps*, has URP's metal map
+and emission switched on; a **Template** of your own needs **Metallic Map** or **Emission** on, which the console says once
+if it is not. Such a surface has no height map.
 
 **Per Pixel** (on by default) works the surface out in every pixel instead of baking a texture: sharp up close,
 without repeats, and one small shared texture (1.4 MB; rubble stone has a grain texture of its own, 1.4 MB more) instead of 11 MB a brick type. Wood costs about twice the GPU time of its baked textures. It uses the package's own lit shader, so a Dynamic
@@ -88,4 +98,5 @@ A type with **Height Map** on gets its height map when cached.
 
 Subclass `SurfaceGenerator`: its `Pattern` tells how the texture may be laid on a face, its shader draws it, and its
 serialized fields are its settings. It appears in the dropdown by itself. `BrickGenerator` and `WoodGenerator`, with
-their shaders in `Runtime/Resources/DynamicTextures/`, are the examples.
+their shaders in `Runtime/Resources/DynamicTextures/`, are the examples. Override `ExtraMap` to draw a metal or an emission
+map besides the others, which the shader writes with `DtWriteExtra` (`IronGenerator` and `CharGenerator` do).

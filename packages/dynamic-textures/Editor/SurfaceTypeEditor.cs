@@ -63,9 +63,10 @@ namespace Acurati.DynamicTextures.Editor {
                 Vector2Int texels = DynamicTextureCache.BakedTexels(type, quality);
                 float perMetre = texels.x / type.Generator.Pattern.TileSize.x;
                 bool height = type.HeightMap && DynamicTextureCache.HasHeight(type.Generator);
+                bool extra = type.Generator.ExtraMap != ExtraMap.None;
                 return $"{where}: {texels.x} x {texels.y}, {perMetre:F0} texels a metre, " +
-                    $"{DynamicTextureCache.SetBytes(texels, true, height) / 1048576f:F1} MB compressed, " +
-                    $"{DynamicTextureCache.SetBytes(texels, false, height) / 1048576f:F1} MB where not";
+                    $"{DynamicTextureCache.SetBytes(texels, true, height, extra) / 1048576f:F1} MB compressed, " +
+                    $"{DynamicTextureCache.SetBytes(texels, false, height, extra) / 1048576f:F1} MB where not";
             }
             string when = type.PerPixel && type.Generator.PixelShaderResource != null
                 ? "Baked only where a Dynamic Surface has a Template.\n" : "";

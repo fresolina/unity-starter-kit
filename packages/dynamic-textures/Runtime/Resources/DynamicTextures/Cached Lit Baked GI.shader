@@ -11,6 +11,9 @@ Shader "Dynamic Textures/Cached Lit Baked GI" {
         _Metallic("Metallic", Range(0.0, 1.0)) = 0.0
         _BumpScale("Scale", Float) = 1.0
         _BumpMap("Normal Map", 2D) = "bump" {}
+        _MetallicGlossMap("Metallic", 2D) = "black" {}
+        [HDR] _EmissionColor("Emission Color", Color) = (0, 0, 0, 1)
+        _EmissionMap("Emission", 2D) = "black" {}
         _Parallax("Height", Range(0.005, 0.08)) = 0.005
         _ParallaxMap("Height Map", 2D) = "black" {}
     }
@@ -34,6 +37,8 @@ Shader "Dynamic Textures/Cached Lit Baked GI" {
             #pragma shader_feature_local _NORMALMAP
             #pragma shader_feature_local _PARALLAXMAP
             #pragma shader_feature_local_fragment _SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
+            #pragma shader_feature_local_fragment _METALLICSPECGLOSSMAP
+            #pragma shader_feature_local_fragment _EMISSION
             #include_with_pragmas "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesLitKeywords.hlsl"
             #pragma multi_compile _ _BAKED_GI
             // Baked GI's light texture is read through URP's lightmap path, which reads LIGHTMAP_ON as a value.
@@ -126,6 +131,8 @@ Shader "Dynamic Textures/Cached Lit Baked GI" {
             #pragma shader_feature_local _NORMALMAP
             #pragma shader_feature_local _PARALLAXMAP
             #pragma shader_feature_local_fragment _SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
+            #pragma shader_feature_local_fragment _METALLICSPECGLOSSMAP
+            #pragma shader_feature_local_fragment _EMISSION
             #include_with_pragmas "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesLitKeywords.hlsl"
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"

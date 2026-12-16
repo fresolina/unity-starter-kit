@@ -26,6 +26,10 @@ namespace Acurati.DynamicTextures {
 
         public override string ShaderResource => "DynamicTextures/Plaster";
 
+        public override string PixelShaderResource => "DynamicTextures/Plaster Lit";
+
+        public override bool PixelShaderReadsDetail => false;
+
         public override Color MeanColour => Color.Lerp(Colour, Stain, 0.3f);
 
         public override SurfacePattern Pattern => new SurfacePattern {
