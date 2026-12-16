@@ -259,6 +259,45 @@ namespace Acurati.BakedGi.Tests.Editor {
             CollectionAssert.AreEqual(new[] { lamps[1], lamps[2], lamps[0] }, BakedGiBaker.StaticLights());
         }
 
+        // Stopped early and late in the light, and in the shadow masks.
+        [Test]
+        public void ABakeStoppedPartWayLeavesNothingThatChangesTheNext() {
+            var door = Corridor(2, 1)[0];
+            Lamp(0);
+            var volume = Volume(2, new[] { door });
+            var data = BakedGiBuilder.Compute(volume).Data;
+            int steps = 0;
+            byte[] whole = BakedGiBaker.BakeNow(volume, data, () => steps++).ToBytes();
+            foreach (int stopAt in new[] { 1, steps / 2, steps }) {
+                int step = 0;
+                Assert.Throws<System.OperationCanceledException>(() => BakedGiBaker.BakeNow(volume, data, () => {
+                    if (++step == stopAt) throw new System.OperationCanceledException();
+                }));
+                Assert.IsFalse(BakedGiBaker.Baking);
+                CollectionAssert.AreEqual(whole, BakedGiBaker.BakeNow(volume, data).ToBytes(), $"after stopping at step {stopAt}");
+            }
+        }
+
+        [Test]
+        public void ABakeThatCannotBeWrittenKeepsTheOldFile() {
+            string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "baked-gi-" + System.Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(folder);
+            string path = System.IO.Path.Combine(folder, "Bake.bakedgi.bytes");
+            try {
+                BakedGiBaker.Replace(path, new byte[] { 1 });
+                BakedGiBaker.Replace(path, new byte[] { 2, 3 });
+                CollectionAssert.AreEqual(new byte[] { 2, 3 }, System.IO.File.ReadAllBytes(path));
+                // Held open by another, the file cannot be replaced.
+                using (System.IO.File.Open(path, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.None)) {
+                    Assert.Catch<System.IO.IOException>(() => BakedGiBaker.Replace(path, new byte[] { 4 }));
+                }
+                CollectionAssert.AreEqual(new byte[] { 2, 3 }, System.IO.File.ReadAllBytes(path));
+                CollectionAssert.AreEqual(new[] { path }, System.IO.Directory.GetFiles(folder));
+            } finally {
+                System.IO.Directory.Delete(folder, true);
+            }
+        }
+
         [Test]
         public void ExplicitPassageIsBoundedAndAddsNoSwitch() {
             var volume = Volume(2, new BakedGiSwitch[0]);

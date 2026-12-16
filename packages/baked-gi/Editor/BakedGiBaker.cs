@@ -234,15 +234,17 @@ namespace Acurati.BakedGi.Editor {
         }
 
         /// <summary>Bakes built data at once, blocking, and writes nothing: for tests.</summary>
-        internal static BakedGiBake BakeNow(BakedGiVolume volume, BakedGiData data) {
+        internal static BakedGiBake BakeNow(BakedGiVolume volume, BakedGiData data, Action afterStep = null) {
             if (s_job != null) {
                 throw new InvalidOperationException("A baked GI bake is already running.");
             }
             Job job = Begin(volume, data);
             try {
                 while (!Step(job)) {
+                    afterStep?.Invoke();
                 }
                 while (!job.Masks.Step()) {
+                    afterStep?.Invoke();
                 }
                 return Assemble(job, 0ul);
             } finally {
@@ -591,6 +593,7 @@ namespace Acurati.BakedGi.Editor {
             using (times.Measure("readback wait")) {
                 request.WaitForCompletion();
             }
+            Check(request);
             times.ReadBytes += request.layerDataSize;
             if (packed) {
                 return request.GetData<uint>().ToArray();
@@ -609,6 +612,7 @@ namespace Acurati.BakedGi.Editor {
             using (job.Times.Measure("readback wait")) {
                 request.WaitForCompletion();
             }
+            Check(request);
             job.Times.ReadBytes += request.layerDataSize;
             var floats = request.GetData<float>();
             var sh = new Vector4[texture.width * texture.height];
@@ -623,8 +627,31 @@ namespace Acurati.BakedGi.Editor {
             using (job.Times.Measure("readback wait")) {
                 request.WaitForCompletion();
             }
+            Check(request);
             job.Times.ReadBytes += request.layerDataSize;
             return request.GetData<byte>().ToArray();
+        }
+
+        static void Check(AsyncGPUReadbackRequest request) {
+            if (request.hasError) {
+                throw new InvalidOperationException("Reading the baked light back from the GPU failed: the bake is stopped.");
+            }
+        }
+
+        // Writes beside the file and then puts it in its place in one step, so that a write that fails or is cut short leaves
+        // the old one. Unity ignores files named .tmp.
+        internal static void Replace(string path, byte[] bytes) {
+            string written = path + ".tmp";
+            try {
+                File.WriteAllBytes(written, bytes);
+                if (File.Exists(path)) {
+                    File.Replace(written, path, null);
+                } else {
+                    File.Move(written, path);
+                }
+            } finally {
+                File.Delete(written);
+            }
         }
 
         // The bake of what the passes found.
@@ -692,7 +719,9 @@ namespace Acurati.BakedGi.Editor {
             string dataPath = AssetDatabase.GetAssetPath(volume.BuiltData);
             string path = $"{Path.GetDirectoryName(dataPath).Replace('\\', '/')}/{volume.name} Bake.bakedgi.bytes";
             using (job.Times.Measure("write")) {
-                File.WriteAllBytes(Path.GetFullPath(path), bake.ToBytes());
+                byte[] bytes = bake.ToBytes();
+                BakedGiBake.FromBytes(bytes); // never put a bake that does not read in the place of one that does
+                Replace(Path.GetFullPath(path), bytes);
                 AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
             }
             var asset = AssetDatabase.LoadAssetAtPath<TextAsset>(path);
