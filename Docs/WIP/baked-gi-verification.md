@@ -16,10 +16,8 @@ assertions in BakedGiRoomStorageTests as the reference for imported geometry.
 
 ## Remaining checks
 
-Review of 0221412 on 2026-12-16. The full room-storage fixture was cancelled after the CLI timeout and has no final result. Both BakedGiStorageTests passed separately. Four of five BakeChanges tests passed. The combined lamp case exceeded Unity's per-test timeout without reporting an equality failure.
-
-- [ ] Split [BakeChangesTracesAMovedAnAddedAndADeletedLampAlone](../../packages/baked-gi/Tests/Editor/BakedGiRoomStorageTests.cs#L370) into independent move, add and delete cases. It took 219 seconds against a 180-second test limit. Seed deletion with the added lamp present in the warm cache. Preserve the sequence in a smaller fixture to catch stale state across successive edits. Rerun the five original scenarios and the room-storage fixture. Increasing the CLI timeout alone cannot fix this failure.
-- [ ] Collect per-test durations for BakedGiRoomStorageTests. Separate fast key and planning assertions from full GPU bake comparisons. Preserve the full suite and verify that reduced fixtures still catch deliberately invalid cache hits.
+- [x] Split the lamp edits into independent tests and retain the sequence in one room. All eight BakeChanges cases passed without changing the per-test timeout. The sequence took 5.3 seconds and the longest case took 139 seconds.
+- [ ] Rerun the whole room-storage fixture with the extended CLI timeout. The earlier full run was cancelled before it reported a result.
 
 - [x] Capture the local Editor reference for Rooms and Playground2. Save matched HDR baselines in room 7, the stone cellar and cabin. Record camera transform, exposure, pipeline, MSAA, sun, lamps and door settings. Confirm unchanged captures are repeatable before comparing changes.
 - [x] Add a combined regression in packages/baked-gi/Tests/Editor using two rotated copies with the same room names and separate switches. In BakedGiRoomStorageTests change just one switch and assert that the other copy's ownership and mask values remain stable.

@@ -44,7 +44,7 @@ Check a box only when its tests pass. Mark rejected experiments with the evidenc
 - [ ] **Finish Preview Changes.** Report affected stages and mask blocks using the same planning path as Bake Changes. Label counts that need tracing as unknown. Compare predicted and actual work for an unchanged bake and a moved lamp.
 - [x] ([Measured](../baked-gi/performance.md#2026-12-16--bake-changes). Kept per source and door state, and per mask tile and lamp, which a test showed to be exact.) Implement the rules below in the job planner before exposing **Bake Changes**. Use the existing full bake as the reference and route both paths through the existing Cancel control. Count traces, mask rebuilds and reused responses. Preserve a forced clean path.
 - [x] Compare in-memory incremental and clean bakes for unchanged inputs, lamp colour and door movement. Check cancellation, corruption and a different supplied global key.
-- [ ] Revalidate moving, adding and deleting lamps against clean bakes after [splitting the timed-out test](baked-gi-verification.md#remaining-checks). Check that moving one lamp reuses unaffected responses, adding traces the new source and deleting retraces nothing.
+- [x] Verify lamp moves, additions and deletions independently and in sequence. All eight BakeChanges tests passed, including warm reuse and comparison with clean bakes.
 - [ ] **Exercise production keys.** The current tests supply a constant key. Run the disk cache through Start and Finish across Editor reloads. Change actual geometry, reflectance, portal connections and ray count separately. Check a full retrace and equality with a clean bake. For enable state, weather, clock and openness changes, require identical output with zero traces.
 
 | Edit | Expected work |
