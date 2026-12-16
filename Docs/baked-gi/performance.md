@@ -888,3 +888,28 @@ in the Editor, 7 times, so it is a stand-in for a player's, not a measurement of
 
 The shared floor is no worse: about 11 % less mesh data and the same load time. No default changes.
 Not measured: draw calls and frame time, a built player, Quest, captures.
+
+## 2026-12-16 — Full reference bakes
+
+`scripts/BakeReference.cs` runs a full bake through `BakeNow`, which writes to no scene and no
+committed bake, and keeps the whole result in `VisualChecks/Baked GI references/` (not committed).
+Unity 6000.7 on the development laptop (AMD Radeon integrated graphics). The fixtures are
+generated 4 m rooms with a Mixed point lamp each and doors between neighbours in a row. The 8-room
+one is a single row, so seven doors in a chain.
+
+| Scene | Sources | Passes | Rooms | Parts (by doors followed) | Light blocks over all variants | Mask blocks / tiles | Bake file | Read back | Time |
+|---|---:|---:|---:|---|---:|---|---:|---:|---:|
+| Rooms | 8 | 4 | 8 | 43 (0: 15, 1: 19, 2: 9) | 10,863 | 322 / 217 | 4.2 MB | 57 MB | 8.5 s |
+| Playground2 | 14 | 7 | 6 | 52 (0: 25, 1: 18, 2: 9) | 280,754 | 5,516 / 2,327 | 90 MB | 2,949 MB | 132 s |
+| 8-room chain | 13 | 128 | 9 | 68 (0: 4, 1: 2, 2: 10, 3: 14, 4: 12, 5: 8, 6: 7, 7: 11) | 161,016 | 360 / 580 | 44 MB | 659 MB | 277 s |
+
+CPU seconds by stage, the largest first. Stages do not overlap.
+
+- Rooms: trace wait 5.0, packing 1.1, readback wait 0.6, plan 0.4, mask prepare 0.4, trace submit 0.4.
+- Playground2: packing 57.0, plan 26.9, trace wait 17.9, mask plan 7.2, mask raster 6.8, mask prepare 6.6, readback wait 4.7, engine setup 2.0.
+- 8-room chain: trace wait 232.7, readback wait 14.4, trace submit 12.7, packing 9.7, engine setup 3.9.
+
+Two full bakes of Rooms with no change between them differ: the second had 10,720 light blocks,
+one part fewer following no door and one more following one, and a 4.17 MB file. A later
+comparison of bakes cannot ask for equal bytes until this is explained. Not measured: peak memory,
+GPU time per dispatch, a 64-room layout.
