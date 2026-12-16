@@ -6,7 +6,7 @@
 #ifndef DYNAMIC_TEXTURES_ASH_SURFACE_INCLUDED
 #define DYNAMIC_TEXTURES_ASH_SURFACE_INCLUDED
 
-#include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesFastNoise.hlsl"
+#include "Packages/com.acurati.dynamic-textures/ShaderLibrary/DynamicTexturesFastShapes.hlsl"
 
 #define AshCells(metres) max((int2)round(_Tile.xy / (metres)), 1)
 
@@ -53,64 +53,17 @@ struct AshBlock {
     float edge;     // metres to that border
 };
 
-// Charcoal cracks into blocks of a few centimetres, and a piece is the blocks that lie in a lump: a Voronoi scatter. The
-// nearest border is looked for among the nine points around the pixel, the ones the nearest point was picked from: a
-// border near the pixel is always to one of them, which a search around the nearest point, that has to hash its eight
-// neighbours again, does not always find.
+// Charcoal cracks into blocks of a few centimetres, and a piece is the blocks that lie in a lump: a Voronoi scatter.
 AshBlock AshBlocks(float2 uv, float reach) {
-    int2 count = AshCells(0.03);
-    float2 x = uv * count;
-    int2 home = (int2)floor(x);
-    float2 f = x - home;
-    float2 cell = _Tile.xy / count;
-    // Each point's place from the pixel in metres, its random value, and its squared distance.
-    float2 points[9];
-    float values[9];
-    float distances[9];
-    float best = 1e9;
-    int nearest = 0;
-    float2 mr = 0.0;
-    float mz = 0.0;
-    [unroll] for (int j = -1; j <= 1; j++) {
-        [unroll] for (int i = -1; i <= 1; i++) {
-            int k = (j + 1) * 3 + i + 1;
-            float3 h = DtFast3(DtWrapOnce(home + int2(i, j), count), 40u);
-            float2 r = (int2(i, j) + 0.5 + (h.xy - 0.5) * 0.9 - f) * cell;
-            float d = dot(r, r);
-            points[k] = r;
-            values[k] = h.z;
-            distances[k] = d;
-            if (d < best) {
-                best = d;
-                nearest = k;
-                mr = r;
-                mz = h.z;
-            }
-        }
-    }
-    // The border to another point is where the pixel is as far from both: (|r|^2 - |mr|^2) / (2 |r - mr|) metres away.
-    float edge2 = 1e9;
-    float2 other = 0.0;
-    float oz = 0.0;
-    [unroll] for (int k = 0; k < 9; k++) {
-        float2 away = points[k] - mr;
-        float gap = distances[k] - best;
-        float border2 = gap * gap / (4.0 * max(dot(away, away), 1e-12));
-        if (k != nearest && border2 < edge2) {
-            edge2 = border2;
-            other = points[k];
-            oz = values[k];
-        }
-    }
-    float edge = sqrt(edge2);
+    DtFastCell c = DtFastVoronoi(uv, AshCells(0.03), 0.9, 40u);
     AshBlock o;
-    o.inside = step(0.0, AshLumps(uv + mr / _Tile.xy, mz)) * step(0.001, _Look.x);
+    o.inside = step(0.0, AshLumps(c.centre, c.value)) * step(0.001, _Look.x);
     // What lies across the border matters only near it: the crack, the bevel and the hollow are all within 8.5 mm.
     o.beyond = 0.0;
-    [branch] if (edge < 0.0085 + reach) {
-        o.beyond = step(0.0, AshLumps(uv + other / _Tile.xy, oz)) * step(0.001, _Look.x);
+    [branch] if (c.edge < 0.0085 + reach) {
+        o.beyond = step(0.0, AshLumps(c.across, c.acrossValue)) * step(0.001, _Look.x);
     }
-    o.edge = edge;
+    o.edge = c.edge;
     return o;
 }
 
