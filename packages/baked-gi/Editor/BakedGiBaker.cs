@@ -501,7 +501,7 @@ namespace Acurati.BakedGi.Editor {
                     Graphics.ExecuteCommandBuffer(commands);
                     commands.Release();
                 }
-                Keep(job, source, ReadLight(job, runtime.LightTexture), ReadRooms(job, runtime.RoomLighting));
+                Keep(job, source, ReadLight(runtime.LightTexture, job.Times), ReadRooms(job, runtime.RoomLighting));
             }
             runtime.ComposeMultipliers = null;
         }
@@ -584,12 +584,18 @@ namespace Acurati.BakedGi.Editor {
         }
 
         // The light texture as R11G11B10 words, as the GPU stores them and the volume uploads them.
-        static uint[] ReadLight(Job job, RenderTexture texture) {
-            AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(texture, 0, GraphicsFormat.R32G32B32A32_SFloat);
-            using (job.Times.Measure("readback wait")) {
+        internal static uint[] ReadLight(RenderTexture texture, BakedGiBakeTimes times) {
+            // In the format's own words where the texture has them: a quarter of the bytes, and nothing to convert.
+            bool packed = texture.graphicsFormat == GraphicsFormat.B10G11R11_UFloatPack32;
+            AsyncGPUReadbackRequest request = packed ? AsyncGPUReadback.Request(texture, 0)
+                : AsyncGPUReadback.Request(texture, 0, GraphicsFormat.R32G32B32A32_SFloat);
+            using (times.Measure("readback wait")) {
                 request.WaitForCompletion();
             }
-            job.Times.ReadBytes += request.layerDataSize;
+            times.ReadBytes += request.layerDataSize;
+            if (packed) {
+                return request.GetData<uint>().ToArray();
+            }
             var floats = request.GetData<float>();
             var words = new uint[texture.width * texture.height];
             for (int i = 0; i < words.Length; i++) {

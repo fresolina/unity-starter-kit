@@ -37,11 +37,12 @@ namespace Acurati.BakedGi {
             return Math.Min(packed, (uint)((30 << mantissa) | ((1 << mantissa) - 1)));
         }
 
+        // The value's bits are built, not raised to a power: the bake unpacks every pixel it keeps and compares.
         static float Channel(uint packed, int mantissa) {
             uint exponent = packed >> mantissa, fraction = packed & ((1u << mantissa) - 1u);
             return exponent == 0u
-                ? fraction * Mathf.Pow(2f, -14 - mantissa)
-                : (1f + fraction / (float)(1 << mantissa)) * Mathf.Pow(2f, (int)exponent - 15);
+                ? fraction * (1f / (1 << (14 + mantissa)))
+                : BitConverter.Int32BitsToSingle((int)(((exponent + 112u) << 23) | (fraction << (23 - mantissa))));
         }
     }
 }

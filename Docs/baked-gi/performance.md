@@ -895,21 +895,41 @@ Not measured: draw calls and frame time, a built player, Quest, captures.
 committed bake, and keeps the whole result in `VisualChecks/Baked GI references/` (not committed).
 Unity 6000.7 on the development laptop (AMD Radeon integrated graphics). The fixtures are
 generated 4 m rooms with a Mixed point lamp each and doors between neighbours in a row. The 8-room
-one is a single row, so seven doors in a chain.
+one is a single row, so seven doors in a chain; the 32-room one is eight rows of four.
 
 | Scene | Sources | Passes | Rooms | Parts (by doors followed) | Light blocks over all variants | Mask blocks / tiles | Bake file | Read back | Time |
 |---|---:|---:|---:|---|---:|---|---:|---:|---:|
 | Rooms | 8 | 4 | 8 | 43 (0: 15, 1: 19, 2: 9) | 10,863 | 322 / 217 | 4.2 MB | 57 MB | 8.5 s |
 | Playground2 | 14 | 7 | 6 | 52 (0: 25, 1: 18, 2: 9) | 280,754 | 5,516 / 2,327 | 90 MB | 2,949 MB | 132 s |
 | 8-room chain | 13 | 128 | 9 | 68 (0: 4, 1: 2, 2: 10, 3: 14, 4: 12, 5: 8, 6: 7, 7: 11) | 161,016 | 360 / 580 | 44 MB | 659 MB | 277 s |
+| 32 rooms, rows of 4 | 37 | 60 | 33 | 132 (0: 4, 1: 25, 2: 41, 3: 62) | 50,594 | 1,344 / 1,778 | 22 MB | 910 MB | 559 s |
 
 CPU seconds by stage, the largest first. Stages do not overlap.
 
 - Rooms: trace wait 5.0, packing 1.1, readback wait 0.6, plan 0.4, mask prepare 0.4, trace submit 0.4.
 - Playground2: packing 57.0, plan 26.9, trace wait 17.9, mask plan 7.2, mask raster 6.8, mask prepare 6.6, readback wait 4.7, engine setup 2.0.
 - 8-room chain: trace wait 232.7, readback wait 14.4, trace submit 12.7, packing 9.7, engine setup 3.9.
+- 32 rooms: trace wait 501.0, readback wait 19.0, trace submit 14.5, packing 10.1, engine setup 5.8, mask prepare 5.3. Geometry built in 42 s before the bake.
 
 Two full bakes of Rooms with no change between them differ: the second had 10,720 light blocks,
 one part fewer following no door and one more following one, and a 4.17 MB file. A later
 comparison of bakes cannot ask for equal bytes until this is explained. Not measured: peak memory,
 GPU time per dispatch, a 64-room layout.
+
+## 2026-12-16 — Light read back as words, unpacking without powers
+
+The bake now reads the light texture in its own B10G11R11 format rather than as four floats that
+it packed again, and `BakedGiPacking.Unpack` builds a float's bits instead of calling `Mathf.Pow`.
+Playground2 full bake through `scripts/BakeReference.cs`, run as before, after, in one session.
+CPU seconds.
+
+| Code | Total | Packing | Plan | Trace wait | Readback wait | Read back | Light blocks |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| before | 125.1 | 54.8 | 25.6 | 15.7 | 4.0 | 2,764 MB | 268,215 |
+| after | 69.0 | 16.8 | 8.3 | 15.8 | 3.2 | 830 MB | 272,591 |
+
+The mask stages, unchanged by this, were 7.3, 6.8 and 6.6 s in both. Block counts differ between
+runs of one version too (268,215 to 286,166 for Playground2 across four bakes), so these say
+nothing about the change. A test compares the words read with the words written. The float
+readback it replaces returned values below 2⁻¹⁴ wrongly on this machine (a stored 1 as 32),
+by at most 0.00003. Not measured: the other scenes, peak memory.
