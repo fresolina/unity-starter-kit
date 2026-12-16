@@ -91,7 +91,7 @@ Easy and valuable first; each phase teaches what the next one uses.
   grain fades to its mean), folds where the hide bends, tops rubbed pale. Own UVs. Size M.
 - [x] **Glazed Pottery, Terracotta** (`PotteryGenerator`, 118). Throwing rings along U (periodic: filter by `reach`), glaze that
   pools in the grooves, drips, crazing (thin lines), iron specks. Own UVs. Size M.
-- [ ] **Wrought Iron, Rusty Iron** (`IronGenerator`, 178). The one with a **metal map**: the shader writes `surface.metallic`,
+- [x] **Wrought Iron, Rusty Iron** (`IronGenerator`, 178). The one with a **metal map**: the shader writes `surface.metallic`,
   and bare metal against rust must not flicker in the specular (smoothness filtered, T3). Hammer marks, rust patches. Size M.
 - [ ] **Aged Paper** (`PaperGenerator`, 138). One sheet on a mesh's UVs from 0 to 1, with folds, stains and lines of ink. Ink
   lines under a pixel fade to a grey; the sheet does not repeat, so `far` needs no tiling. Own UVs. Size M.
