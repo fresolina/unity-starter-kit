@@ -50,7 +50,7 @@ this design uses it:
 | 3 | Update only the visible modules and their inputs; other modules at other rates, staggered | [The update](#the-update) |
 | 3 | Cache the input of lights that are not moving | [Layers](#layers) |
 | 3 | Bake once per set of close neighbours a module can have; reuse a module's bake where the layout repeats | [Baked data](#baked-data) |
-| 3 | One coarse radiosity mesh with the detailed geometry projected into it; baked ambient occlusion for detail | [Projected receivers](#projected-receivers), [Reading the light](#reading-the-light) |
+| 3 | One coarse radiosity mesh with the detailed geometry projected into it; baked ambient occlusion for detail | [Projected receivers](#projected-receivers), [Ambient occlusion](#ambient-occlusion) |
 | 3 | LOD: gather at higher levels further away | [The update](#the-update) |
 | 3 | About 8,000 texels a frame on one 2.4 GHz core: 1.8 ms to draw the cube map and put in the direct light, 0.4 ms to propagate (not optimised), 0.1 ms to assemble the light map | [Costs](#costs) |
 
@@ -110,6 +110,7 @@ and projected onto the detailed ones, and light probes for moving objects. All t
    first.
 8. **Compose** sums the layers into the light texture, which a copy of URP Lit reads as its ambient light. Moving objects
    read probes per room.
+9. **Ambient occlusion** finer than the texels is baked; moving objects can carry occluders; screen-space GTAO is URP's.
 
 ## Rooms and openings
 
@@ -390,7 +391,8 @@ every reader (0.7 ms), which keeping to the door's rooms avoids. The SH reaches 
 - **any other shader** (a skinned animal's own) gets it through `LightProbeUsage.CustomProvided`, read back a few frames
   late, with the L1 band scaled down wherever it would go below zero.
 
-Moving objects neither block nor bounce the GI, except as optional blockers of direct light.
+Moving objects neither block nor bounce the GI, except as optional blockers of direct light; occluders on them shade the
+surfaces near them (see [Ambient occlusion](#ambient-occlusion)).
 
 ## Reading the light
 
@@ -405,10 +407,58 @@ Moving objects neither block nor bounce the GI, except as optional blockers of d
   mirror the sky. It costs a probe sample a pixel, to be measured on Quest: Baked GI's Editor renders with it on and off
   overlapped. If it costs, its denominator can come from the ambient probe's SH where no local reflection probe applies,
   keeping the exact read near local probes (an option open in the rendering plan for Baked GI too).
-- **Contact occlusion,** built later: Baked GI's, finer than the texels, in pages. Barringer's game uses baked ambient
-  occlusion for detail the same way.
+- **Ambient occlusion** goes into the surface's occlusion: see [Ambient occlusion](#ambient-occlusion).
 - **Procedural Materials:** sibling shaders `<Name> Lit Texel Linked GI.shader` and `Cached Lit Texel Linked GI.shader`, and templates,
   as for the other GI packages, chosen per `ProceduralSurface`, whose two GI ticks become one choice.
+
+## Ambient occlusion
+
+The links already hold occlusion at the texels' scale: a texel in a corner or under a table gathers less light. What 25 cm
+texels cannot show is finer: the dark line where a box meets the floor, or where two walls meet. Of the three parts below,
+the first two are this package's; screen-space occlusion is URP's.
+
+**Contact occlusion, baked:** Traced Surface GI's method, Baked GI's storage, and what Barringer's game uses for detail.
+
+- **Traced at bake time:** 4 × 4 values per texel (about 6 cm), each the mean of the seen ones among its 2 × 2 of the
+  texel's 8 × 8 subsamples. From each subsample, 256 cosine-weighted rays only as long as the **Occlusion Radius**, 12 cm by
+  default; a hit at distance t blocks by 1 − t / radius. Short rays shade only what the texels miss: at a 25 cm radius,
+  Traced Surface GI's corners showed broad grey bands, their occlusion counted twice.
+- **Buried subsamples** (most of their rays on back faces) are left out, and a value with no seen subsample takes the mean
+  of its nearest seen values. Kept black, buried points spread a heavy band onto one side of every corner (Traced Surface
+  GI).
+- **Stored in pages,** as Baked GI's: a page for each 8 × 8 block of the light texture that holds any occlusion, found
+  through a table of a word per block; an open block takes none. Baked GI's Playground 2 went from 64.9 MB dense to 6.7 MB,
+  with the same image.
+- **Read** per pixel with one table read and one bilinear fetch, raised to the **Occlusion Strength** (2 by default: open
+  floor stays open, seams deepen), and lightened on bright surfaces, which bounce light back out of their own corners, by the
+  GTAO paper's fit to multiple bounces (Jimenez and others), ρ being the albedo:
+
+  ```
+  a = 2.0404 ρ − 0.3324,   b = −4.7951 ρ + 0.6417,   c = 2.7552 ρ + 0.6903
+  ao' = max(ao, ((ao · a + b) · ao + c) · ao)
+  ```
+
+- **Applied** as the surface's occlusion, multiplied with the material's occlusion map, so that URP's Lit darkens the
+  indirect light and its reflection by it. **Occlusion On Direct Light** (0.5 by default) darkens the lights' direct light
+  too, as URP's SSAO does by its Direct Lighting Strength: where a lamp lights a table leg, the bounce is too small a part of
+  what shows for contact shading to read. The Lit copy wraps URP's `MainLightShadow` and `AdditionalLightShadow` for it, as
+  Traced Surface GI's and Baked GI's copies do.
+- Probe readers have no texels and take none of it.
+
+**Occluders on moving objects.** Baked occlusion knows nothing of an animal on the floor. A `TexelLinkedGiOccluder` gives a
+moving object a capsule or a few spheres. Each frame the volume puts the occluders nearest the camera, at most 16, in a small
+buffer, and sets a bit in the user value of the renderers within their reach, so that every other renderer pays only a
+uniform branch. A sphere of radius r at distance d, at an angle φ from the surface's normal, fills (r / d)² · cos φ of a
+pixel's view while wholly above the surface; a capsule counts as a sphere at the nearest point of its segment. That share
+darkens the indirect light out to three radii, with no temporal filter, so it holds steady in VR. Built after the rest, and
+kept only if it pays.
+
+**Screen-space occlusion is URP's.** URP 17.7's Screen Space Ambient Occlusion renderer feature, whose volume override's Mode
+is GTAO by default, works with the Lit copy unchanged and shades moving objects too. URP takes the smaller of its occlusion
+and the surface's (`CreateAmbientOcclusionFactor`), so with both on, a corner is not darkened twice. On desktop it can be
+used as wanted. On Quest it is unmeasured, and doubtful: a full-screen pass per eye that needs the depth texture written out
+of tile memory, and a temporal filter that needs motion vectors and may ghost as the head moves. Neither of the demo's
+renderers uses it now.
 
 ## Baked data
 
@@ -454,7 +504,7 @@ the moon, the sky and a flashlight.
 | Nothing changing | nothing dispatched |
 | The flashlight moving | one drawn face, then about half a million link reads over its rooms: 0.3–0.6 ms on Quest 3 |
 | A door swinging | within the budget, about 1 ms a frame, the light settling a few frames after |
-| Per pixel | one bilinear fetch, and a probe sample with Reflections Follow Light |
+| Per pixel | one bilinear fetch for the light; a table read and a fetch for contact occlusion; a probe sample with Reflections Follow Light |
 
 For scale: Barringer's 8,000 texels took 2.3 ms on one core of an old laptop, 0.4 ms of it for the bounce. Precomputed
 Radiosity's synthetic benchmark updated 40,960 texels with 64 links in 0.61 ms on a desktop integrated GPU. Baked GI's bake
@@ -464,7 +514,7 @@ covers every door.
 ## Limits
 
 - Static geometry carries the light. Moving objects receive it and may block direct light, but neither block nor bounce the
-  bounce.
+  bounce; they shade the surfaces near them only through occluders.
 - Diffuse light only.
 - A partly open door fades its light: the leaf's swing is not modelled. A link crosses at most two openings.
 - A room holds at most 65,536 sender nodes. At most four layers are worked on at once; others wait.
@@ -482,6 +532,7 @@ covers every door.
 | `TexelLinkedGiOpening` | a window, doorway or hatch; for a door, `Open` and its leaf's renderers |
 | `TexelLinkedGiEmission` | a group of glowing renderers with a scale, to keep a fire's embers in step with its flicker |
 | `TexelLinkedGiLight` | optional: marks a light constant, or gives it more bounces per update |
+| `TexelLinkedGiOccluder` | optional: a capsule or a few spheres on a moving object, which shade the surfaces near it |
 | `Texel Linked GI/Lit` | the copy of URP Lit; `ShaderLibrary/TexelLinkedGiLit.hlsl` gives custom shaders the same read |
 | `Runtime/Resources/TexelLinkedGi/TexelLinkedGiUpdate.compute` | the update's kernels |
 | `Editor/TexelLinkedGiBaker.cs` | the bake |
@@ -512,12 +563,18 @@ CPU solver in the tests to check its links before the runtime exists.
 ## Open questions
 
 - Precomputed Radiosity: retire it once this package passes its checks, or keep it as the smaller of the two?
-- Unity's own light map slot: copying the light texture into a `Texture2D` in `LightmapSettings.lightmaps` each update, with
-  each renderer's `lightmapIndex` and `lightmapScaleOffset`, would let any shader that reads light maps read the GI (URP Lit,
-  Shader Graph) without a copy of Lit or siblings. It loses Reflections Follow Light, and static batching and Unity's own
-  lighting data would need checking. The copy is GPU to GPU, only on frames the light changed: about 1.3 MB at Playground
-  2's size, expected well under 0.1 ms on Quest. Procedural Materials' per pixel shaders have no light map variant yet; adding
-  one would also let them read Unity's own baked lightmaps. Step 19 of the plan prototypes both.
+- Unity's own light map slot, so that any shader that reads light maps reads the GI (URP Lit, Simple Lit, Shader Graph)
+  without a copy of Lit or siblings. Traced Surface GI tried it on its Rooms sample (2026-11-26, in the Editor on Direct3D
+  12): with each receiver's `lightmapIndex` set in code and its `lightmapScaleOffset` (1, 1, 0, 0), as its UV1 already held
+  atlas coordinates, the indirect light matched its Lit copy pixel for pixel. It found that `Texture2D.CreateExternalTexture`
+  shares the light texture with Unity with no copy at all, but that a `Texture2D` cannot be R11G11B10, so the light texture
+  must be RGBA half; that Android's default lightmap encoding is Low, whose decode multiplies by about 4.59, so it must be set
+  to High or the light divided when composing; that an index set in code is not saved with the scene, so the volume assigns
+  it in `OnEnable`; and that probe readers work through `LightProbeUsage.CustomProvided`, outside the SRP Batcher. Not
+  tried: Vulkan, Quest and builds, where Lightmap Modes left at Automatic strip the light map variant from a scene with no
+  baked lightmaps (set them to Custom). Stock shaders read neither the contact occlusion nor Reflections Follow Light, so
+  they would lean on URP's GTAO. Procedural Materials' per pixel shaders have no light map variant yet; adding one would also
+  let them read Unity's own baked lightmaps. Step 19 of the plan tries both on Quest.
 - A door's swing: per marked link, how much light passes at a few angles of the leaf, interpolated by its angle.
 - A directional light texture (the light's main direction per texel), so that normal maps show where the bounce comes from.
   The direction from each sender's centre needs no storage; the output needs a second texture.
@@ -537,6 +594,8 @@ CPU solver in the tests to check its links before the runtime exists.
   Real-Time Rendering.
 - Pat Hanrahan, David Salzman and Larry Aupperle, A rapid hierarchical radiosity algorithm, SIGGRAPH 1991.
 - Miloš Hašan, Fabio Pellacini and Kavita Bala, Direct-to-indirect transfer for cinematic relighting, SIGGRAPH 2006.
+- Jorge Jimenez, Xian-Chun Wu, Angelo Pesce and Adrian Jarabo, Practical real-time strategies for accurate indirect
+  occlusion, SIGGRAPH 2016 course Physically Based Shading in Theory and Practice.
 - Andrew Kensler, Correlated multi-jittered sampling, Pixar technical memo 13-01, 2013.
 - Carsten Wächter and Nikolaus Binder, A fast and robust method for avoiding self-intersection, Ray Tracing Gems, chapter 6,
   2019.

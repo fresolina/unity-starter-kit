@@ -31,6 +31,8 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
 Lessons of Baked GI's optimization work (pull requests 63 and 64) are in steps 1, 3, 4, 5, 7, 8, 10, 13 and 17; the design
 gives their measurements.
 
+Step numbers stay as first given: step 16 now comes after step 5, and the file lists the steps in the order to do them.
+
 ## Phase 0: the package
 
 ### 0. Name and skeleton
@@ -149,6 +151,28 @@ gives their measurements.
   after a warm-up).
 - [ ] **Done when** the tests pass and the Cabin, lit by its sky and embers, renders in the Editor with `Texel Linked GI/Lit`.
 
+### 16. Contact occlusion
+
+Moved into the core; after step 5. The method from Traced Surface GI (`Editor/TracedGiContactOcclusion.compute` and its
+design, Contact occlusion), the storage from Baked GI (`Editor/BakedGiContactOcclusion.compute`, `BakedGiAo` in
+`ShaderLibrary/BakedGiLit.hlsl`, the pages in `Runtime/BakedGiVolume.cs`).
+
+- [ ] **Bake:** per texel 4 × 4 values from 8 × 8 subsamples, 256 cosine-weighted rays each, as long as the Occlusion Radius
+  (12 cm), a hit at distance t blocking by 1 − t / radius, on the GPU; buried subsamples left out, a value with no seen
+  subsample taking the mean of its nearest seen ones; a page per 8 × 8 block of the light texture that holds any occlusion,
+  and a table of a word per block, in the bake file.
+- [ ] **Shader:** one table read and one bilinear fetch; Occlusion Strength (a power, 2); the GTAO paper's multi-bounce fit by
+  albedo; the result multiplied into `surfaceData.occlusion` with the material's occlusion map, so that URP's
+  `CreateAmbientOcclusionFactor` takes the smaller of it and URP's SSAO; Occlusion On Direct Light (0.5) through wrappers of
+  `MainLightShadow` and `AdditionalLightShadow`, as `TracedGiLit.hlsl` and `BakedGiLit.hlsl` have; a volume setting that
+  switches it off and skips the fetch.
+- [ ] **Tests:** `TheFloorBesideAWallDarkensTowardsIt` (a wall standing into a slab: the floor reads within 0.05 of 0.6, 0.81,
+  0.94 and 0.99 going out from it, as Traced Surface GI's test does); `PagedOcclusionReadsAsTheDenseTextureDoes` (Baked
+  GI's); `AnOpenBlockTakesNoPage`; `ABrightCornerIsLighterThanADarkOne` (the multi-bounce fit); `WithSsaoOnTheDarkerWins` (a
+  render with URP's occlusion texture set to a known value gives the smaller of the two); `ProbeReadersAreNotDarkened`.
+- [ ] **Done when** the tests pass, the Cabin's corners and table legs show narrow contact shading at 12 cm and strength 2,
+  and the pages' bytes are in the performance log. Its cost per pixel on Quest is measured in step 13.
+
 ### 6. Direct light drawn from each light
 
 - [ ] **Drawing:** the bake's GI mesh (static triangles with atlas coordinates); `Shaders/TexelLinkedGiTexelId.shader` (a front
@@ -246,9 +270,13 @@ Needs only the Lit copy (step 5); in Procedural Materials commits.
 ### 13. Costs on the laptop and on Quest 3
 
 - [ ] **Cost script** `scripts/TexelLinkedGiCost.cs`, printing entries in the repository's format (a setup line, a table per
-  case with a reference row, drift): the stages drawing, scatter, inject, pyramid, gather, compose and probes; the cases
-  nothing changing, the flashlight moving, a door swinging, the sun moving, a lamp switched and the sky changing; the Cabin,
-  Playground 4, and houses of 8 and 32 rooms built as `scripts/HouseCost.cs` builds them for Baked GI.
+  case with a reference row, drift): the stages drawing, scatter, inject, pyramid, gather, compose and probes, and per pixel
+  the light, contact occlusion and occluders; the cases nothing changing, the flashlight moving, a door swinging, the sun
+  moving, a lamp switched and the sky changing; the Cabin, Playground 4, and houses of 8 and 32 rooms built as
+  `scripts/HouseCost.cs` builds them for Baked GI.
+- [ ] **URP's GTAO,** for comparison only, not part of the package: Playground 4 on Quest 3 and the laptop with URP's Screen
+  Space Ambient Occlusion in GTAO mode on and off, with and without the baked contact occlusion. Record its GPU time, and
+  whether its temporal filter ghosts as the head moves.
 - [ ] **Quest 3** with `scripts/quest-playground-bench.ps1` and `scripts/quest-gpu-profile.ps1`, Playground 2, 3 and 4 in
   turn: with the GPU clock pinned (`debug.oculus.gpuLevel 4`) to tell what costs what, and free for what the player gets.
   Baked GI's compose raised Quest's clock a step, which hid its cost at a free clock. Scripted Quest builds skip the Unity
@@ -262,7 +290,7 @@ Needs only the Lit copy (step 5); in Procedural Materials commits.
   nothing while nothing changes, and a door swing at most 1 ms a frame. Otherwise record what misses, and what a CPU version
   of the update (the design's alternatives) would save.
 
-## Phase 5: Barringer's other improvements
+## Phase 5: improvements that must pay their way
 
 Each is measured and kept only if it pays.
 
@@ -276,11 +304,6 @@ Each is measured and kept only if it pays.
 
 - [ ] The second UV stream of **Projected** renderers, into their room's receivers; proxies never drawn. Measure the texels
   saved on the Cabin's log walls and compare the light on them. **Keep** if texels fall by a quarter with no visible change.
-
-### 16. Contact occlusion
-
-- [ ] From Baked GI's, in pages. **Keep** if the Cabin's corners and the floor under furniture read better at an acceptable
-  cost per pixel, measured on Quest.
 
 ### 17. Bake Changes
 
@@ -296,28 +319,49 @@ Each is measured and kept only if it pays.
 
 ### 19. Unity's lightmap slot
 
-Needs steps 5 and 7. The Procedural Materials part is in Procedural Materials commits.
+Needs steps 5 and 7. Traced Surface GI tried this on its Rooms sample in the Editor (its design: Standard URP instead of the Lit
+copy), and the light matched its Lit copy pixel for pixel; what is left is Vulkan, Quest and builds. The Procedural Materials
+part is in Procedural Materials commits.
 
-- [ ] **Prototype the output.** After each compose, copy the light texture into a `Texture2D` (`Graphics.CopyTexture`, GPU to
-  GPU, only the changed rooms' regions) registered in `LightmapSettings.lightmaps`; give each receiver its `lightmapIndex` and
-  `lightmapScaleOffset` once at load. Lightmap Encoding set to High Quality on Android, so the copy needs no conversion.
-- [ ] **Check:** URP Lit and a Shader Graph Lit material read the light, matching `Texel Linked GI/Lit` within 1 % (Reflections
-  Follow Light off in both); the settings survive scene loads and Play mode; static batching (in the Editor and in a player
-  build) keeps the right lightmap offsets; on Quest 3, the copy and any per-renderer work Unity does after a change of
-  lightmap settings, measured with the GPU clock pinned.
+- [ ] **Output:** the light texture as RGBA half (a `Texture2D` cannot be R11G11B10), shared with Unity through
+  `Texture2D.CreateExternalTexture`, with no copy, and registered in `LightmapSettings.lightmaps`; each receiver's
+  `lightmapIndex` assigned, and its `lightmapScaleOffset` set to (1, 1, 0, 0) since its UV1 holds atlas coordinates, in
+  `OnEnable`, as an index set in code is not saved with the scene; probe readers through `LightProbeUsage.CustomProvided`.
+  Android's lightmap encoding set to High, or compose divided by the Low encoding's decode factor (about 4.59); Lightmap
+  Modes set to Custom, keeping Baked Non-Directional, so that builds keep the light map variant. If sharing fails on a
+  platform, copy with `Graphics.CopyTexture` on frames the light changed (the same image in Traced Surface GI's test).
+- [ ] **Check:** URP Lit and a Shader Graph Lit material read the same light as `Texel Linked GI/Lit` within 1 % (contact
+  occlusion and Reflections Follow Light off in both); after scene loads, Play mode and a domain reload; in player builds on
+  Windows, Quest 3 (Vulkan) and WebGPU, with the shared texture following the light as it changes; statically batched
+  receivers reading the right texels. Stock shaders read no contact occlusion and no reflection scale: compare them with
+  URP's GTAO on where it is affordable (step 13).
 - [ ] **Procedural Materials:** `#pragma multi_compile _ LIGHTMAP_ON` in the forward pass of every `<Name> Lit.shader` and
   `Cached Lit.shader`, through the lightmap path its setup already has for the Baked GI and Radiosity siblings. Tests:
   `ThePerPixelShadersCompile` with the new variant; a surface reads a lightmap texel's value. Measure with
   `scripts/compare-cost.sh`: build size, shader compile time, and the cost per pixel against the variant without.
-- [ ] **Keep** if the light matches, nothing resets, the copy costs under 0.1 ms on Quest and Procedural Materials' per pixel
-  cost does not rise beyond the drift. Then the Texel Linked GI siblings of step 12 are not needed; record the decision in
-  the design. Procedural Materials' surfaces would also read Unity's own baked lightmaps.
+- [ ] **Keep** if the light matches on all three platforms, nothing resets, and Procedural Materials' per pixel cost does not
+  rise beyond the drift. Then the Texel Linked GI siblings of step 12 are not needed; record the decision in the design.
+  Procedural Materials' surfaces would also read Unity's own baked lightmaps.
+
+### 20. Occluders on moving objects
+
+Needs steps 10 and 16.
+
+- [ ] `Runtime/TexelLinkedGiOccluder.cs`: a capsule or up to four spheres on a moving object. Each frame the volume puts the
+  occluders nearest the camera (at most 16) in a buffer, and sets a bit in the user value of the renderers within their
+  reach; the Lit copy darkens those renderers' indirect light by (r / d)² · cos φ per sphere, a capsule counting as a sphere
+  at its segment's nearest point, out to three radii.
+- [ ] **Tests:** `ASphereAboveAFloorDarkensItAsItsShare` (within 5 % of (r / d)² · cos φ on a plane);
+  `NothingBeyondThreeRadiiIsDarkened`; `RenderersOutOfReachSkipTheOccluders` (their bit clear); `AnOccluderMovingAwayClearsItsBits`.
+- [ ] **Keep** if an animal on the Cabin's floor reads as standing on it, and four of them in view add under 0.2 ms to a frame
+  on Quest 3 (measured as in step 13).
 
 ## Phase 6: documentation
 
 - [ ] `Docs/GUIDE.md`: a Texel Linked GI section (rooms, openings, doors, the volume, baking). `Docs/SCRIPTING.md`: setting `Open`,
   emission groups, registering moving objects. The package's README.
 - [ ] `AGENTS.md`: the package table, the files that mirror each other (the compute and its runtime, the Lit copy and its
-  HLSL, Procedural Materials' siblings), the Lit copy's marked lines, rebaking the samples. `README.md`: both tables.
+  HLSL, Procedural Materials' siblings), the Lit copy's marked lines and the URP functions it replaces (`InitializeBakedGI`,
+  `TransformLightmapUV`, the wrappers of `MainLightShadow` and `AdditionalLightShadow`), rebaking the samples. `README.md`: both tables.
   `Docs/PLAN.md`: what the player sees.
 - [ ] The design's Current state brought up to date; this plan and its links removed.
