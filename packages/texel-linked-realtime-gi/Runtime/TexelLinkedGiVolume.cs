@@ -46,6 +46,12 @@ namespace Acurati.TexelLinkedGi {
             "there. More gives coarser links, fewer of them and smoother light; less, sharper bounce and more noise.")]
         [SerializeField, Range(0.25f, 8f)] float _smoothing = 1f;
 
+        [Header("Reading")]
+        [Tooltip("Scale the reflections to the light received, so a closed room does not mirror the bright sky " +
+            "(Docs/texel-linked-realtime-gi/design.md, Reading the light). It evaluates the reflection probes a second time per pixel; off, " +
+            "the reflections are the probes' as they are.")]
+        [SerializeField] bool _reflectionsFollowLight = true;
+
         [Header("Baked")]
         [Tooltip("The baked occlusion and materials, written by Bake. It holds no light.")]
         [SerializeField] TextAsset _bakedData;
@@ -66,6 +72,12 @@ namespace Acurati.TexelLinkedGi {
         public int LinkBudget => _linkBudget;
         public float Smoothing => _smoothing;
         public TextAsset BakedData => _bakedData;
+
+        /// <summary>Whether Texel Linked GI/Lit scales the environment reflection to the light a surface receives.</summary>
+        public bool ReflectionsFollowLight {
+            get => _reflectionsFollowLight;
+            set { _reflectionsFollowLight = value; BindGlobals(); }
+        }
         /// <summary>True when baked data is loaded and the light is being updated.</summary>
         public bool IsRunning => _runtime != null;
         internal TexelLinkedGiRuntime Runtime => _runtime;
@@ -189,7 +201,7 @@ namespace Acurati.TexelLinkedGi {
         }
 
         /// <summary>Points Texel Linked GI/Lit at the active volume's light, or turns its keyword off when there is none.</summary>
-        static void BindGlobals() {
+        internal static void BindGlobals() {
             TexelLinkedGiVolume active = Active;
             if (active == null) {
                 Shader.DisableKeyword(Keyword);
@@ -198,6 +210,7 @@ namespace Acurati.TexelLinkedGi {
             Shader.SetGlobalTexture(Ids.Light, active._runtime.LightTexture);
             Shader.SetGlobalBuffer(Ids.Rects, active._rects);
             Shader.SetGlobalInteger(Ids.RectCount, active._rects.count);
+            Shader.SetGlobalInteger(Ids.ReflectionsFollowLight, active._reflectionsFollowLight ? 1 : 0);
             Shader.EnableKeyword(Keyword);
         }
 
@@ -213,6 +226,12 @@ namespace Acurati.TexelLinkedGi {
             context.ExecuteCommandBuffer(_commands);
         }
 
+        void OnValidate() {
+            if (Active == this) {
+                BindGlobals();
+            }
+        }
+
         void OnDrawGizmosSelected() {
             Gizmos.color = new Color(1f, 0.8f, 0.3f, 0.8f);
             Gizmos.DrawWireCube(transform.position, _size);
@@ -222,6 +241,7 @@ namespace Acurati.TexelLinkedGi {
             public static readonly int Light = Shader.PropertyToID("_TexelLinkedGiLight");
             public static readonly int Rects = Shader.PropertyToID("_TexelLinkedGiRects");
             public static readonly int RectCount = Shader.PropertyToID("_TexelLinkedGiRectCount");
+            public static readonly int ReflectionsFollowLight = Shader.PropertyToID("_TexelLinkedGiReflectionsFollowLight");
         }
     }
 }

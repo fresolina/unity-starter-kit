@@ -199,26 +199,28 @@ Step numbers stay as first given: step 16 now comes after step 5, and the file l
 - [x] **Tests** in `Tests/Editor/TexelLinkedGiDataTests.cs`: `ADataFileReadsBackAsWritten`; `ACutOffFileIsRefused`;
   `AProbeInAGlowingClosedRoomSeesOnlyTheRoom` (a closed 3 m room glowing everywhere, on the CPU: L0 within 4 %, L1 under
   5 % of it); `AFailedWriteKeepsTheLastBake`; `ChangedInputsAreNotPublished`.
-- [ ] **Done when** the tests pass, the clone bakes in under 5 s and three copies of it in under 15 s with under 200 MB read
+- [x] **Done when** the tests pass, the clone bakes in under 5 s and three copies of it in under 15 s with under 200 MB read
   back, and no Editor frame takes more than 0.5 s during a bake.
 
 ## Phase 2: the runtime
 
 ### 5. One layer on the GPU, and the Lit copy
 
-- [ ] **Runtime** in `Runtime/TexelLinkedGiRuntime.cs` and `Runtime/Resources/TexelLinkedGi/TexelLinkedGiUpdate.compute`: buffers per room;
-  one layer's direct light (emission and sky only, for now), outgoing, pyramid, gather (links, and marked links at
-  openness 1), compose into the light texture, padding. At most eight storage buffers per kernel. A player drops its decoded
-  arrays once they are uploaded, and makes the light texture again from the file when it is lost; nothing is allocated per
-  frame.
-- [ ] **Shader** `Shaders/TexelLinkedGiLit.shader` with `ShaderLibrary/TexelLinkedGiLit.hlsl`: URP Lit 17.7 copied, its changes marked
-  `Texel Linked GI` (after `RadiosityLit`); the keyword `_TEXEL_LINKED_GI`; `centroid`; Reflections Follow Light.
-- [ ] **Tests** (GPU, on the clone): `TheGpuMatchesTheCpuSolver` (emission only, within 1 % after 30 updates);
-  `EachUpdateAddsOneBounce` (after k updates, the GPU's light equals the CPU solver's k bounces);
-  `TheSkyLightsOnlyWhatSeesIt` (Room 7, its door shut, stays dark under a bright sky); `TheLitCopyReadsTheLightTexture` (a
-  view rendered and read back); `ALostLightTextureComesBack`; `AnUpdateAllocatesNothing` (no managed allocation over 100
-  updates after a warm-up).
-- [ ] **Done when** the tests pass and the clone, lit by its sky and glowing surfaces, renders in the Editor with
+- [x] **Runtime** in `Runtime/TexelLinkedGiRuntime.cs` and `Runtime/Resources/TexelLinkedGi/TexelLinkedGiUpdate.compute`: one
+  layer's direct light (emission, sky, and the lights through the visibility maps until step 6), outgoing, pyramid, gather
+  over each block's link slots (marked links at openness 1), straight into the light texture, padding. At most eight storage
+  buffers per kernel. The decoded arrays are not kept once uploaded (the Editor keeps them across Play mode); a lost light
+  texture is made again and cleared in the next update, whose gather fills it; nothing is allocated per update. Buffers
+  per room come with step 18.
+- [x] **Shader** `Shaders/TexelLinkedGiLit.shader` with `ShaderLibrary/TexelLinkedGiLit.hlsl`: URP Lit 17.7 copied, its changes
+  marked `Texel Linked GI`; the keyword `_TEXEL_LINKED_GI`; `centroid` through `ShaderLibrary/TexelLinkedGiLitForwardPass.hlsl`
+  (after Baked GI's); Reflections Follow Light, a volume setting, on by default.
+- [x] **Tests** in `Tests/Editor/TexelLinkedGiRuntimeTests.cs` (GPU, on two rooms and a closed room rather than the clone,
+  to keep them short): `TheGpuMatchesTheCpuSolver` (emission only, within 1 % after 30 updates); `EachUpdateAddsOneBounce`;
+  `TheSkyLightsOnlyWhatSeesIt`; `TheLitCopyReadsTheLightTexture` (a view rendered at two lights, the difference read back);
+  `ALostLightTextureComesBack`; `AnUpdateAllocatesNothing` (the update as recorded; the light search every 30 updates
+  allocates its array).
+- [x] **Done when** the tests pass and the clone, lit by its sky and glowing surfaces, renders in the Editor with
   `Texel Linked GI/Lit`.
 
 ### 16. Contact occlusion

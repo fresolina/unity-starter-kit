@@ -1,5 +1,5 @@
-#ifndef PRECOMPUTED_TEXEL_LINKED_GI_COMMON_INCLUDED
-#define PRECOMPUTED_TEXEL_LINKED_GI_COMMON_INCLUDED
+#ifndef TEXEL_LINKED_GI_COMMON_INCLUDED
+#define TEXEL_LINKED_GI_COMMON_INCLUDED
 
 // Shared by the update's compute passes. Mirrors TexelLinkedGiData.cs (layouts) and HemiOct.cs (directions): keep them
 // identical.

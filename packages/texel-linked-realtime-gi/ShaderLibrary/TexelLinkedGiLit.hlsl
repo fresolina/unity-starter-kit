@@ -1,7 +1,7 @@
-#ifndef PRECOMPUTED_TEXEL_LINKED_GI_LIT_INCLUDED
-#define PRECOMPUTED_TEXEL_LINKED_GI_LIT_INCLUDED
+#ifndef TEXEL_LINKED_GI_LIT_INCLUDED
+#define TEXEL_LINKED_GI_LIT_INCLUDED
 
-// Feeds the radiosity light texture to URP Lit's own pass code, for Texel Linked GI/Lit.
+// Feeds the light texture to URP Lit's own pass code, for Texel Linked GI/Lit.
 //
 // Include it after LitInput.hlsl and before LitForwardPass.hlsl or LitGBufferPass.hlsl. Under _TEXEL_LINKED_GI the
 // pass turns on LIGHTMAP_ON, so URP's Varyings carry the mesh's UV1 to the fragment shader; this file points URP's two
@@ -22,6 +22,7 @@
 // Per renderer index: UV1's scale (xy) and offset (zw) into the light texture. Index 0 has none (zero scale).
 StructuredBuffer<float4> _TexelLinkedGiRects;
 uint _TexelLinkedGiRectCount;
+uint _TexelLinkedGiReflectionsFollowLight;
 TEXTURE2D(_TexelLinkedGiLight);
 
 // UV1 placed in the renderer's rect of the light texture, or (-1, -1) for a renderer without one.
@@ -41,7 +42,8 @@ half3 TexelLinkedGiIrradiance(float2 lightUV, half3 normalWS) {
 
 // How strong the environment reflection is at this pixel: the light it receives against the reflection probes' own from the
 // same direction. URP reflects the probes, by default the sky's, which nothing occludes: without this every smooth surface
-// in a closed room mirrors the bright sky, most at grazing angles. Set by InitializeBakedGI; 1 for a renderer without a rect.
+// in a closed room mirrors the bright sky, most at grazing angles. Set by InitializeBakedGI; 1 for a renderer without a rect,
+// or with the volume's Reflections Follow Light off.
 static half3 tlg_ReflectionScale = 1.0h;
 
 // The light the reflection probes hold from a direction, as diffuse light: their blurriest mip there.
@@ -64,7 +66,7 @@ void TexelLinkedGiInitializeBakedGI(GIParams giParams, float2 normalizedScreenSp
     bakedGI = TexelLinkedGiIrradiance(giParams.staticLightmapUV, giParams.normalWS);
     shadowMask = SampleShadowMask(giParams.staticLightmapUV);
     tlg_ReflectionScale = 1.0h;
-    if (giParams.staticLightmapUV.x >= 0.0) {
+    if (giParams.staticLightmapUV.x >= 0.0 && _TexelLinkedGiReflectionsFollowLight != 0u) {
         tlg_ReflectionScale = min((half3)bakedGI
             / max(TexelLinkedGiProbeLight(giParams.normalWS, giParams.positionWS, normalizedScreenSpaceUV), 1e-3h), 1.0h);
     }
@@ -74,8 +76,8 @@ void TexelLinkedGiInitializeBakedGI(GIParams giParams, float2 normalizedScreenSp
     TexelLinkedGiInitializeBakedGI(giParams, inputData.normalizedScreenSpaceUV, bakedGI, shadowMask)
 #define TransformLightmapUV(lightmapUV, lightmapScaleOffset) TexelLinkedGiLightUV(lightmapUV)
 
-// URP's eleven-argument GlobalIllumination (GlobalIllumination.hlsl, URP 17.7) with one change, marked Precomputed
-// TexelLinkedGi: the environment reflection is scaled by tlg_ReflectionScale. Redo the copy on a URP upgrade.
+// URP's eleven-argument GlobalIllumination (GlobalIllumination.hlsl, URP 17.7) with one change, marked Texel
+// Linked GI: the environment reflection is scaled by tlg_ReflectionScale. Redo the copy on a URP upgrade.
 URP_LIGHT_ACCUM3 TexelLinkedGiGlobalIllumination(BRDFData brdfData, BRDFData brdfDataClearCoat, float clearCoatMask,
     URP_LIGHT_ACCUM3 bakedGI, half occlusion, float3 positionWS,
     half3 normalWS, half3 viewDirectionWS, float2 normalizedScreenSpaceUV, bool useClearCoat, bool useEnvironmentReflections)

@@ -1,10 +1,12 @@
 // Texel Linked GI/Lit: URP Lit (com.unity.render-pipelines.universal 17.7.0, Shaders/Lit.shader) with the
-// radiosity light texture as its ambient light. Every change from URP's file is marked "Texel Linked GI"; to
+// light texture as its ambient light. Every change from URP's file is marked "Texel Linked GI"; to
 // follow a URP upgrade, copy the new Lit.shader and apply them again:
 //   - the name;
+//   - ForwardLit: its entry points, TexelLinkedGiLitForwardPass.hlsl's, which interpolate the position, the normal and
+//     UV1 as `centroid` too;
 //   - ForwardLit and GBuffer: the _TEXEL_LINKED_GI keyword, which turns on LIGHTMAP_ON so URP's pass carries UV1 to
 //     the fragment shader, and the include of TexelLinkedGiLit.hlsl, which points URP's lightmap UV and baked GI at the
-//     radiosity light texture.
+//     light texture.
 Shader "Texel Linked GI/Lit" // Texel Linked GI
 {
     Properties
@@ -123,8 +125,8 @@ Shader "Texel Linked GI/Lit" // Texel Linked GI
 
             // -------------------------------------
             // Shader Stages
-            #pragma vertex LitPassVertex
-            #pragma fragment LitPassFragment
+            #pragma vertex TexelLinkedGiLitPassVertex // Texel Linked GI
+            #pragma fragment TexelLinkedGiLitPassFragment // Texel Linked GI
 
             // -------------------------------------
             // Material Keywords
@@ -209,7 +211,7 @@ Shader "Texel Linked GI/Lit" // Texel Linked GI
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
             #include "Packages/com.acurati.texel-linked-realtime-gi/ShaderLibrary/TexelLinkedGiLit.hlsl" // Texel Linked GI
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
+            #include "Packages/com.acurati.texel-linked-realtime-gi/ShaderLibrary/TexelLinkedGiLitForwardPass.hlsl" // Texel Linked GI
             ENDHLSL
         }
 

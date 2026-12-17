@@ -83,13 +83,7 @@ namespace Acurati.TexelLinkedGi {
                 wrapMode = TextureWrapMode.Clamp,
                 hideFlags = HideFlags.HideAndDontSave,
             };
-            LightTexture.Create();
-            // Pixels no texel writes (gaps between charts) stay black, not whatever the memory held.
-            var clear = new CommandBuffer { name = "TexelLinkedGi Clear" };
-            clear.SetRenderTarget(LightTexture);
-            clear.ClearRenderTarget(false, true, Color.clear);
-            Graphics.ExecuteCommandBuffer(clear);
-            clear.Release();
+            CreateLightTexture(null);
         }
 
         public int TexelCount { get; }
@@ -108,6 +102,11 @@ namespace Acurati.TexelLinkedGi {
         public void Record(CommandBuffer commands, Vector4[] lights, int lightCount, SHCoefficients sky) {
             if (TexelCount == 0) {
                 return;
+            }
+            // A render texture is lost with the device (a reset, a driver update, Android pausing): made again and
+            // cleared, this update's gather and padding fill it, as every update does.
+            if (!LightTexture.IsCreated()) {
+                CreateLightTexture(commands);
             }
             _skyVectors[0] = sky.SHAr;
             _skyVectors[1] = sky.SHAg;
@@ -159,6 +158,31 @@ namespace Acurati.TexelLinkedGi {
                 commands.DispatchCompute(_compute, _paddingKernel, CeilDiv(PaddingCount, GroupSize), 1, 1);
                 commands.EndSample(s_paddingSampler);
             }
+        }
+
+        // Creates the light texture and clears it, so that pixels no texel writes (gaps between charts) stay black, not
+        // whatever the memory held: at once, or in the given commands.
+        void CreateLightTexture(CommandBuffer commands) {
+            LightTexture.Create();
+            CommandBuffer clear = commands ?? new CommandBuffer { name = "TexelLinkedGi Clear" };
+            clear.SetRenderTarget(LightTexture);
+            clear.ClearRenderTarget(false, true, Color.clear);
+            if (commands == null) {
+                Graphics.ExecuteCommandBuffer(clear);
+                clear.Release();
+            }
+        }
+
+        /// <summary>Reads the light texture back, waiting for the GPU. For tests and debugging only.</summary>
+        public Color[] ReadLight() {
+            var texture = new Texture2D(LightTexture.width, LightTexture.height, TextureFormat.RGBAHalf, false, true);
+            RenderTexture active = RenderTexture.active;
+            RenderTexture.active = LightTexture;
+            texture.ReadPixels(new Rect(0, 0, LightTexture.width, LightTexture.height), 0, 0);
+            RenderTexture.active = active;
+            Color[] pixels = texture.GetPixels();
+            UnityEngine.Object.DestroyImmediate(texture);
+            return pixels;
         }
 
         /// <summary>Reads every texel's incoming light back, waiting for the GPU. For tests and debugging only.</summary>
