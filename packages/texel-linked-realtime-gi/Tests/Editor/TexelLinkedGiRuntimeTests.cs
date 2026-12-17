@@ -197,7 +197,7 @@ namespace Acurati.TexelLinkedGi.Tests {
 
         // A runtime starting dark, not from the bake's light, that bounces every update.
         static TexelLinkedGiRuntime Runtime(TexelLinkedGiData data) {
-            var runtime = new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), data, false) {
+            var runtime = new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), data) {
                 SettleBounces = 1000,
             };
             runtime.Work();

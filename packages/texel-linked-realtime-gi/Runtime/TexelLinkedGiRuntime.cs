@@ -71,9 +71,7 @@ namespace Acurati.TexelLinkedGi {
             internal bool Draw;
         }
 
-        /// <param name="loadSettled">Start from the bake's settled light (<see cref="TexelLinkedGiData.SettledLight"/>), if it
-        /// has one, rather than dark.</param>
-        public TexelLinkedGiRuntime(ComputeShader compute, TexelLinkedGiData data, bool loadSettled = true) {
+        public TexelLinkedGiRuntime(ComputeShader compute, TexelLinkedGiData data) {
             CreateSamplers();
             _compute = compute;
             _outgoingKernel = compute.FindKernel("CSOutgoing");
@@ -96,9 +94,9 @@ namespace Acurati.TexelLinkedGi {
             _linkBlocks = Buffer(data.LinkBlocks, 8);
             _nodeChildren = Buffer(data.NodeChildren, 8);
             _padding = Buffer(data.Padding, 8);
-            // The light starts from the bake's, or dark; a new buffer holds whatever was in that memory before, not zeros.
-            bool settled = loadSettled && data.SettledLight.Length == TexelCount * 2 && TexelCount > 0;
-            _incoming = Buffer(settled ? data.SettledLight : new uint[Mathf.Max(TexelCount, 1) * 2], 8);
+            // The light starts dark, and the first updates bounce it in; a new buffer holds whatever was in that memory
+            // before, not zeros.
+            _incoming = Buffer(new uint[Mathf.Max(TexelCount, 1) * 2], 8);
             _outgoing = Buffer(new uint[Mathf.Max(NodeCount, 1) * 2], 8);
             _direct = Buffer(new Vector4[Mathf.Max(TexelCount, 1)], 16);
             _scales = new float[Mathf.Max(data.EmissionGroupCount, 1)];
@@ -338,15 +336,6 @@ namespace Acurati.TexelLinkedGi {
             var words = new uint[Mathf.Max(TexelCount, 1) * 2];
             _incoming.GetData(words);
             return Unpack(words, TexelCount);
-        }
-
-        /// <summary>Reads every texel's incoming light back, packed as <see cref="TexelLinkedGiData.SettledLight"/>. For the bake.</summary>
-        public uint[] ReadIncomingWords() {
-            var words = new uint[TexelCount * 2];
-            if (TexelCount > 0) {
-                _incoming.GetData(words);
-            }
-            return words;
         }
 
         /// <summary>Reads every texel's direct light from the lights back, waiting for the GPU. For tests and debugging only.</summary>

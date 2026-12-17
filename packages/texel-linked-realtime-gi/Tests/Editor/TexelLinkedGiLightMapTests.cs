@@ -7,7 +7,7 @@ namespace Acurati.TexelLinkedGi.Tests {
     /// <summary>
     /// Barringer's light map (Docs/texel-linked-realtime-gi/design.md, The update): a switched light's bounce builds up over
     /// the updates without the light being drawn again; once settled nothing is dispatched; the sky's light follows the sky; a
-    /// light that moves is drawn again; and the bake's light loads settled.
+    /// light that moves is drawn again; and from dark the light converges within a few updates of loading.
     /// </summary>
     public class TexelLinkedGiLightMapTests {
         static readonly Vector3 s_centre = new Vector3(800f, 2f, -300f);
@@ -123,24 +123,27 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         [Test]
-        public void TheBakedLightLoadsSettled() {
-            // The bake bounces the scene as saved, its lights and sky and the walls' glow, until it settles; a runtime with the
-            // same light then starts from it, and its first bounce changes nothing.
+        public void TheLightConvergesWithinTwelveUpdatesOfLoading() {
+            // Nothing is baked of the light: a runtime starts dark, with a lamp, the sky and the walls' glow, and within twelve
+            // updates (0.6^12, a fifth of a percent of the bounce still to come) every texel is within 1 % of its settled light.
             _scene.TwoRooms(s_centre, _scene.Material(0.6f, 0.2f));
             TexelLinkedGiData data = TexelLinkedGiBaker.Compute(_scene.Volume).Data;
-            Assert.That(data.SettledLight.Length, Is.EqualTo(data.TexelCount * 2));
-            using var runtime = new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), data);
-            Vector3[] loaded = runtime.ReadIncoming();
-            foreach (Light light in TexelLinkedGiBaker.SceneLights(_scene.Volume)) {
-                runtime.AddLight(TexelLinkedGiLights.Read(light));
-            }
-            runtime.SetSky(new SHCoefficients(RenderSettings.ambientProbe));
-            Update(runtime, 1);
-            Vector3[] light1 = runtime.ReadIncoming();
-            float brightest = Brightest(loaded);
-            Assert.That(brightest, Is.GreaterThan(0.05f), "the walls' glow is there at load");
-            for (int t = 0; t < loaded.Length; t++) {
-                Assert.That(light1[t].x, Is.EqualTo(loaded[t].x).Within(loaded[t].x * 0.01f + brightest * 1e-3f), $"texel {t}");
+            SphericalHarmonicsL2 sky = Sky(new Color(0.3f, 0.4f, 0.6f), new Vector3(0.3f, 1f, 0.2f));
+            using var reference = Runtime(data);
+            reference.AddLight(Lamp());
+            reference.SetSky(new SHCoefficients(sky));
+            Settle(reference);
+            Vector3[] settled = reference.ReadIncoming();
+
+            using var runtime = Runtime(data);
+            runtime.AddLight(Lamp());
+            runtime.SetSky(new SHCoefficients(sky));
+            Update(runtime, 12);
+            Vector3[] light = runtime.ReadIncoming();
+            float brightest = Brightest(settled);
+            Assert.That(brightest, Is.GreaterThan(0.05f), "lit");
+            for (int t = 0; t < settled.Length; t++) {
+                Assert.That(light[t].x, Is.EqualTo(settled[t].x).Within(settled[t].x * 0.01f + brightest * 1e-3f), $"texel {t}");
             }
         }
 
@@ -175,7 +178,7 @@ namespace Acurati.TexelLinkedGi.Tests {
 
         // A runtime starting dark, that bounces 64 times after a change.
         static TexelLinkedGiRuntime Runtime(TexelLinkedGiData data) =>
-            new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), data, false);
+            new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), data);
 
         // Updates until the runtime has no bounces left.
         static void Settle(TexelLinkedGiRuntime runtime) {

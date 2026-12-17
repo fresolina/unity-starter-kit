@@ -282,7 +282,7 @@ namespace Acurati.TexelLinkedGi.Tests {
 
         // The direct light per texel the one light draws, in its colour.
         static Vector3[] Inject(TexelLinkedGiData data, TexelLinkedGiLights.Source light) {
-            using var runtime = new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), data, false);
+            using var runtime = new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), data);
             using var commands = new CommandBuffer();
             runtime.AddLight(light);
             runtime.Record(commands);

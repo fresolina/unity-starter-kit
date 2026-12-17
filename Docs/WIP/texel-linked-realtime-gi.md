@@ -291,11 +291,11 @@ four patterns and switch fades, and was reworked to this, simpler and with one g
   (`Runtime/TexelLinkedGiEmission.cs`, the top 16 bits of a texel's emission) scaled in `CSOutgoing`. Any change bounces the
   light again, a fixed 64 updates until step 8, and a settled light dispatches nothing. `TexelLinkedGiLights` reads the
   scene's lights into it. Texels lie in order of room, with each room's reach (`RoomFirst`, `RoomReach`), for step 8.
-- [x] **Ready at load:** the bake bounces the scene as saved, its lights, sky and glow, 128 times, and stores the light it
-  settles to (`TexelLinkedGiData.SettledLight`, data version 9); the runtime starts from it.
+- [x] **Nothing baked of the light:** the runtime starts dark and bounces the light in over its first updates (data
+  version 10; version 9 had stored a settled light, removed: this is realtime GI).
 - [x] **Tests** in `Tests/Editor/TexelLinkedGiLightMapTests.cs`: `ASwitchedLightsBounceBuildsUpOverTheUpdates` (the first
   bounce at once, the rest over the updates, nothing drawn); `NothingIsDispatchedOnceSettled`; `TheSkysLightFollowsTheSky`;
-  `AMovedLightIsDrawnAgain`; `TheBakedLightLoadsSettled`.
+  `AMovedLightIsDrawnAgain`; `TheLightConvergesWithinTwelveUpdatesOfLoading`.
 - [x] **Done when** the tests pass: they do, with the rest of the suite (62). The Rooms sample, rebaked (2.3 MB), renders as
   at step 6, with fainter lines at its walls' feet.
 

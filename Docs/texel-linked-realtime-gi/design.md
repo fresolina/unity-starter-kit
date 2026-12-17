@@ -320,8 +320,9 @@ higher one an update later.
   bounces, and a flickering one keeps the bounce working.
 - **Memory:** per light, its direct light per texel (16 bytes a texel); the light map, outgoing light per node and the
   summed direct light once.
-- **Ready at load:** the bake bounces the scene as saved (its lights, sky and glow, 128 bounces) and stores the light it
-  settles to; the runtime starts from it, and with the same sources its first bounce changes nothing.
+- **Nothing baked of the light:** the runtime starts dark and bounces the light in over its first updates, as after any
+  change: within 1 % in about 9 updates at an albedo of 0.6 (the missing share is about albedo^n). The bake holds only
+  geometry: texels, links, rooms, emission.
 
 ## Direct light: drawn from each light
 
@@ -500,7 +501,6 @@ rooms with identical surroundings could share a section (Barringer's reuse): not
 | Probe link | as a link, and the mean of its rays' directions (octahedral, 2 × 12 bits, and its length) | 12 |
 | Probe site | position and room, sky patterns, map of how far it sees | about 300 |
 | Per room | its first texel (texels lie in order of room), and a bit per room its texels link to | 4 + a bit a room |
-| Settled light | per texel, the light the bake's bounces settled to for the scene as saved, RGB halves | 8 |
 
 Links are stored per block of 64 texels, slot by slot (the block's first slot and slot count, then slot k of each texel
 in turn), so that a GPU wave reads them side by side; a texel with fewer links than the block's most pads with zero
@@ -575,7 +575,7 @@ contact occlusion in pages; the data packed, checked when written and against th
 geometry when it is added or moves, adding its direct light to the texels without crossing a wall's foot, and the runtime
 keeps it. One light map holds the light of every light, the sky and the glow, a bounce gathered an update while anything
 changed: a switch or a flicker changes only the colour a light's kept direct light is summed in, and its bounce follows over
-the updates. The bake's settled light of the scene as saved loads ready. The runtime's update on the GPU matches a CPU solver bounce for bounce, and the Lit copy reads its
+the updates. Nothing of the light is baked: it bounces in over the first updates. The runtime's update on the GPU matches a CPU solver bounce for bounce, and the Lit copy reads its
 light and occlusion. At 64 links the light is within 16 % of a reference along four times the rays, agreed as good
 enough. Not built yet: visible rooms first and measured settling (the light is bounced a fixed 64 times after a change
 until then),

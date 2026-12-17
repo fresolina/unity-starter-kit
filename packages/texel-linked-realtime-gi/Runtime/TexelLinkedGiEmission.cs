@@ -3,10 +3,10 @@ using UnityEngine;
 
 namespace Acurati.TexelLinkedGi {
     /// <summary>
-    /// A group of glowing static renderers whose glow changes together (Docs/texel-linked-realtime-gi/design.md, Layers): a
-    /// fire's embers, a lampshade. Their emission is its own layer, settled in the bake, and <see cref="Scale"/> multiplies
-    /// it, so flickering a fire costs no bounce. Glowing renderers in no group are in the constant layer, which never changes.
-    /// Bake again after changing the renderers.
+    /// A group of glowing static renderers whose glow changes together (Docs/texel-linked-realtime-gi/design.md, Light
+    /// sources): a fire's embers, a lampshade. <see cref="Scale"/> multiplies their emission where the bounce reads it, and a
+    /// change to it is bounced over the next updates like any other light. Glowing renderers in no group always glow as
+    /// baked. Bake again after changing the renderers.
     /// </summary>
     [AddComponentMenu("Rendering/Texel Linked GI Emission")]
     public sealed class TexelLinkedGiEmission : MonoBehaviour {

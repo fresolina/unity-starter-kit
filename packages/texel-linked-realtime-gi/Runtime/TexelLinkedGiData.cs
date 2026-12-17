@@ -13,7 +13,7 @@ namespace Acurati.TexelLinkedGi {
     /// </summary>
     sealed class TexelLinkedGiData {
         const uint Magic = 0x31474C54; // "TLG1"
-        const int Version = 9;
+        const int Version = 10;
         const uint PackedMagic = 0x5A474C54; // "TLGZ"
         const int PackedVersion = 1;
         const int PackedHeader = 16;
@@ -123,11 +123,6 @@ namespace Acurati.TexelLinkedGi {
         /// lighting it can bounce into.
         /// </summary>
         public uint[] RoomReach = Array.Empty<uint>();
-        /// <summary>
-        /// Per texel, the light it received once the bake had bounced the scene as it was saved (its lights, sky and glow)
-        /// until it settled: rgb halves in two words, or empty. The runtime starts from it, so that the light is there at load.
-        /// </summary>
-        public uint[] SettledLight = Array.Empty<uint>();
         /// <summary>
         /// The sky a texel sees through openings, per texel and path, four words: the texel, the path (first | second
         /// &lt;&lt; 8), and its share and summed directions as four halves (as <see cref="TexelSky"/>).
@@ -293,7 +288,6 @@ namespace Acurati.TexelLinkedGi {
                 writer.Write(AoCount);
                 writer.Write(GiVertexCount);
                 writer.Write(EmissionGroupCount);
-                writer.Write(SettledLight.Length);
                 writer.Write(LevelFirst.Length);
                 writer.Write(Links.Length);
                 writer.Write(ProbeLinks.Length);
@@ -326,7 +320,6 @@ namespace Acurati.TexelLinkedGi {
                 Write(writer, AoPixels);
                 Write(writer, AoBlocks);
                 Write(writer, GiVertices);
-                Write(writer, SettledLight);
             }
             return stream.ToArray();
         }
@@ -357,7 +350,6 @@ namespace Acurati.TexelLinkedGi {
                 GiVertexCount = reader.Int(),
                 EmissionGroupCount = reader.Int(),
             };
-            int settledWords = reader.Int();
             int levels = reader.Int(), linkWords = reader.Int(), probeLinkWords = reader.Int();
             if (reader.Int() != VisibilityCells || reader.Int() != ChildSlots || reader.Int() != LinkBlock) {
                 throw new InvalidDataException("Baked Texel Linked GI data of another layout. Bake again.");
@@ -390,7 +382,6 @@ namespace Acurati.TexelLinkedGi {
             data.AoPixels = reader.UInts(data.AoCount);
             data.AoBlocks = reader.UInts(data.AoCount * AoBlockWords);
             data.GiVertices = reader.Vectors(data.GiVertexCount * 3);
-            data.SettledLight = reader.UInts(settledWords);
             reader.End();
             return data;
         }

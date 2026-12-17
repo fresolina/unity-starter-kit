@@ -18,11 +18,6 @@ namespace Acurati.TexelLinkedGi.Editor {
     public static partial class TexelLinkedGiBaker {
         /// <summary>The most links a texel keeps, whatever the volume asks: what a Quest 3 gathers in its frame.</summary>
         public const int MaxLinks = 64;
-        /// <summary>Bounces of the light the runtime starts from: more than it gathers after a change, for a bake costs nothing at runtime.</summary>
-        public const int BakeBounces = 128;
-        // Bounces per step of the Editor, so that a step stays short.
-        const int SettleUpdatesPerStep = 8;
-
         // The volume's emission groups, in order of their place in the hierarchy, each receiver given its group's place + 1.
         static TexelLinkedGiEmission[] EmissionGroups(TexelLinkedGiVolume volume, List<Receiver> receivers) {
             TexelLinkedGiEmission[] groups = UnityEngine.Object.FindObjectsByType<TexelLinkedGiEmission>(FindObjectsInactive.Exclude)
@@ -38,17 +33,6 @@ namespace Acurati.TexelLinkedGi.Editor {
                 }
             }
             return groups;
-        }
-
-        // The lights that light the scene as saved and can reach the volume, in order of their place in the hierarchy: the
-        // light the runtime starts from is theirs.
-        internal static Light[] SceneLights(TexelLinkedGiVolume volume) {
-            Bounds bounds = volume.Bounds;
-            var lights = UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude)
-                .Where(l => l.isActiveAndEnabled && l.intensity > 0f && TexelLinkedGiLights.Bounces(l) && l.gameObject.scene == volume.gameObject.scene
-                    && (l.type == LightType.Directional || bounds.SqrDistance(l.transform.position) <= l.range * l.range))
-                .OrderBy(l => HierarchyPath(l.transform), Comparer<int[]>.Create(CompareHierarchy)).ToArray();
-            return lights;
         }
 
         // A bake running in the Editor's updates, and the summary of the last one to end.
@@ -264,7 +248,6 @@ namespace Acurati.TexelLinkedGi.Editor {
                 Trace,
                 Occlusion,
                 Finish,
-                Settle,
                 Done,
             }
 
@@ -294,10 +277,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             TexelLinkedGiRays.Opening[] _openings;
             int _occluders;
             Vector2Int _atlas;
-            Light[] _sceneLights;
             TexelLinkedGiEmission[] _groups;
-            TexelLinkedGiRuntime _settle;
-            CommandBuffer _settleCommands;
             LinkSettings _settings;
             List<Texel> _texels;
             TriangleBvh _bvh;
@@ -387,16 +367,6 @@ namespace Acurati.TexelLinkedGi.Editor {
                         if (!Ready(_task, wait)) {
                             return true;
                         }
-                        if (CanSettle) {
-                            StartSettle();
-                            return true;
-                        }
-                        Build();
-                        return false;
-                    case Phase.Settle:
-                        if (StepSettle()) {
-                            return true;
-                        }
                         Build();
                         return false;
                     default:
@@ -419,7 +389,6 @@ namespace Acurati.TexelLinkedGi.Editor {
                 _clock.Start();
                 var inputs = new List<(Bounds, ulong)>();
                 _groups = EmissionGroups(_volume, _receivers);
-                _sceneLights = SceneLights(_volume);
                 _occluders = TexelLinkedGiBaker.Collect(_volume, _origin, _receivers, _vertices, _indices, _owners, inputs);
                 _atlas = Pack(_receivers, _volume, _layout);
                 _settings = new LinkSettings {
@@ -628,49 +597,6 @@ namespace Acurati.TexelLinkedGi.Editor {
                 _phase = Phase.Finish;
             }
 
-            // The light the runtime starts from (Docs/texel-linked-realtime-gi/design.md, The update) needs the GPU; a
-            // reference bake has no use for it.
-            bool CanSettle => _useGpu && ReferenceIncoming == null && SystemInfo.supportsComputeShaders
-                && Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath) != null;
-
-            // On the main thread: the runtime on the bake's data, with the scene's lights, sky and glow as saved.
-            void StartSettle() {
-                Stage = "Bouncing the scene's light until it settles";
-                Fraction = 0.98f;
-                _settle = new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), _tracing.Data, false) {
-                    SettleBounces = BakeBounces,
-                };
-                foreach (Light light in _sceneLights) {
-                    _settle.AddLight(TexelLinkedGiLights.Read(light));
-                }
-                _settle.SetSky(new SHCoefficients(RenderSettings.ambientProbe));
-                for (int g = 0; g < _groups.Length; g++) {
-                    _settle.SetGroupScale(g + 1, _groups[g].Scale);
-                }
-                _settleCommands = new CommandBuffer { name = "Texel Linked GI bake" };
-                _phase = Phase.Settle;
-            }
-
-            // On the main thread: a few bounces, and once they are done, the light written into the data. Returns whether
-            // there is more to do.
-            bool StepSettle() {
-                for (int i = 0; i < SettleUpdatesPerStep && _settle.WorkLeft > 0; i++) {
-                    _settleCommands.Clear();
-                    _settle.Record(_settleCommands);
-                    Graphics.ExecuteCommandBuffer(_settleCommands);
-                }
-                if (_settle.WorkLeft > 0) {
-                    return true;
-                }
-                _tracing.Data.SettledLight = _settle.ReadIncomingWords();
-                _settle.Dispose();
-                _settle = null;
-                _settleCommands.Release();
-                _settleCommands = null;
-                Mark("bouncing the scene's light");
-                return false;
-            }
-
             // On the main thread: the result, with the renderers that read it.
             void Build() {
                 var rects = new Vector4[_receivers.Count];
@@ -744,10 +670,6 @@ namespace Acurati.TexelLinkedGi.Editor {
             }
 
             public void Dispose() {
-                _settle?.Dispose();
-                _settle = null;
-                _settleCommands?.Release();
-                _settleCommands = null;
                 _cancel.Cancel();
                 foreach ((Task task, _) in _inFlight) {
                     try {
