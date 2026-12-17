@@ -105,6 +105,8 @@ namespace Acurati.DynamicTextures.Tests {
             TextureCompressor.ForceThroughCpu = true;
             DynamicTextureCache.Acquire(_bricks);
             DynamicTextureCache.Clear();
+            // A scene change can collect unreferenced native textures before the readbacks complete.
+            EditorUtility.UnloadUnusedAssetsImmediate();
             yield return Compressed();
             Assert.AreEqual(0, DynamicTextureCache.Count);
             Assert.AreEqual(0, DynamicTextureCache.Bytes);

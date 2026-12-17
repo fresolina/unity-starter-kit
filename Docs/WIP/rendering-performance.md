@@ -52,6 +52,8 @@ recovery of lost buffers on a real device.
 
 ## R3 Dynamic Textures streaming
 
+- [x] Keep compression destinations and temporary normal maps alive while WebGPU readbacks are pending across scene changes. Both repeated player runs completed without readback exceptions. The cache still disposes results for released sets.
+
 [DynamicSurface](../../packages/dynamic-textures/Runtime/DynamicSurface.cs) uses built scene fits or stored prefab fits where available. It can otherwise collect renderers, copy meshes and fit at runtime. Per-pixel types can display procedural materials until a generated set is ready. [DynamicTextureCache](../../packages/dynamic-textures/Runtime/DynamicTextureCache.cs) shares generated maps by generator settings, size, compression and height, while material selection preserves the lighting template.
 
 ### R3a Budget peak bytes as well as cache bytes
