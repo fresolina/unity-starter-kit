@@ -27,12 +27,19 @@ namespace Acurati.Demo.Editor {
 
         public static void Quest() {
             string output = Output("Builds/Quest/demo.apk");
-            Check(BuildTarget.Android, output, BuildPipeline.BuildPlayer(new BuildPlayerOptions {
-                scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray(),
-                locationPathName = output,
-                target = BuildTarget.Android,
-                options = BuildOptions.Development,
-            }));
+            // The splash camera asks URP for a final blit before the Quest tile-only renderer can present.
+            bool splash = PlayerSettings.SplashScreen.show;
+            try {
+                PlayerSettings.SplashScreen.show = false;
+                Check(BuildTarget.Android, output, BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+                    scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray(),
+                    locationPathName = output,
+                    target = BuildTarget.Android,
+                    options = BuildOptions.Development,
+                }));
+            } finally {
+                PlayerSettings.SplashScreen.show = splash;
+            }
         }
 
         static string Output(string defaultOutput) {
