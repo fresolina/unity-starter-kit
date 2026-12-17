@@ -4,6 +4,9 @@
     "references": [
         "Acurati.Demo",
         "Acurati.BakedGi",
+        "Acurati.SimpleGi",
+        "Acurati.Radiosity",
+        "Acurati.TracedGi",
         "Acurati.ProceduralMaterials",
         "Acurati.StarterKit.Samples"
     ],
