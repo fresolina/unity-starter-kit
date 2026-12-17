@@ -1,4 +1,4 @@
-# Measures how many 2048 x 2048 baked texture sets of Dynamic Textures a connected Quest holds: installs the demo, has it make
+# Measures how many 2048 x 2048 baked texture sets of Procedural Materials a connected Quest holds: installs the demo, has it make
 # one more every few seconds (project-demo/Assets/Demo/Scripts/SurfaceMemory.cs), and reads the device's memory after each.
 # It stops the app when the system warns of low memory, when less than -FloorMB is available, when the app dies or at -Most.
 # The headset has to be awake and unlocked, worn or kept awake.
@@ -72,7 +72,7 @@ $recorder = Start-Process $adb -ArgumentList "-s $serial logcat" -RedirectStanda
 $rows = @()
 $end = 'timed out'
 try {
-    & $adb -s $serial shell "am start -n '$activity' -e unity '-demoScene Dynamic_textures_gallery -surfaceMemory $Most'" | Out-Null
+    & $adb -s $serial shell "am start -n '$activity' -e unity '-demoScene Procedural_materials_gallery -surfaceMemory $Most'" | Out-Null
     $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
     $seen = @{}
     $started = $false

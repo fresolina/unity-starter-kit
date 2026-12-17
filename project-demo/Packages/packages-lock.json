@@ -16,8 +16,8 @@
         "com.unity.render-pipelines.universal": "17.7.0"
       }
     },
-    "com.acurati.dynamic-textures": {
-      "version": "file:../../packages/dynamic-textures",
+    "com.acurati.procedural-materials": {
+      "version": "file:../../packages/procedural-materials",
       "depth": 0,
       "source": "local",
       "dependencies": {

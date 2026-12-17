@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 79b5d32a7847c0b4987440d03e59de60, type: 3}
+  m_Name: Pine Bark
+  m_EditorClassIdentifier: Acurati.ProceduralMaterials::Acurati.ProceduralMaterials.SurfaceType
+  _generator:
+    rid: 1903640885954347656
+  _perPixel: 1
+  _resolution: 0
+  _heightMap: 0
+  _heightScale: 1
+  references:
+    version: 2
+    RefIds:
+    - rid: 1903640885954347656
+      type: {class: BarkGenerator, ns: Acurati.ProceduralMaterials, asm: Acurati.ProceduralMaterials}
+      data:
+        Seed: 3
+        Bark: {r: 0.4, g: 0.33, b: 0.28, a: 1}
+        Inner: {r: 0.55, g: 0.36, b: 0.22, a: 1}
+        Furrow: {r: 0.17, g: 0.12, b: 0.09, a: 1}
+        PlateWidth: 0.06
+        Stretch: 2.6
+        Furrows: 0.8
+        Flaking: 0.7
+        Curl: 0.1
+        Lichens: 0.2

@@ -18,7 +18,7 @@ EditorBuildSettings:
     path: Assets/Playground/Playground.unity
     guid: 4b5b575aaf0d20b49a658897a37c916e
   - enabled: 1
-    path: Assets/_Samples/dynamic-textures/Surfaces/Gallery.unity
+    path: Assets/_Samples/procedural-materials/Surfaces/Gallery.unity
     guid: 1984e958c004a2044b95f50f8899528f
   - enabled: 1
     path: Assets/_Samples/starter-kit/Usage samples/Scenes/PlayerDemo.unity

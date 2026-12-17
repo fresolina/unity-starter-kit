@@ -1,13 +1,13 @@
 using System.IO;
 using System.Text;
-using Acurati.DynamicTextures;
+using Acurati.ProceduralMaterials;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// How much a surface flickers when the camera moves, for what is worked out in the pixel (Dynamic Textures' per pixel shaders),
-// which a texture's mipmaps do not filter. It renders the Dynamic Textures gallery from a pose several times, the projection
+// How much a surface flickers when the camera moves, for what is worked out in the pixel (Procedural Materials' per pixel shaders),
+// which a texture's mipmaps do not filter. It renders the Procedural Materials gallery from a pose several times, the projection
 // shifted by a fraction of a pixel each time (the jitter that temporal anti-aliasing uses), and reports, over a region of the picture:
 //   shimmer  how much a pixel's value varies over the renders (its standard deviation, in steps of 0 to 255, mean over the region),
 //            and the same for the dark, mid and bright pixels (by their mean) on their own;
@@ -37,7 +37,7 @@ using UnityEngine.SceneManagement;
 // picture.
 //   unity command "script run" --file scripts/Shimmer.cs --entry Shimmer.Type --args "[\"Charred Logs\", 1.7, 12, \"C:/path/name\"]"
 public static class Shimmer {
-    const string ScenePath = "Assets/_Samples/dynamic-textures/Surfaces/Gallery.unity";
+    const string ScenePath = "Assets/_Samples/procedural-materials/Surfaces/Gallery.unity";
     const int Width = 1280, Height = 720;
 
     // A low discrepancy sequence: the offsets cover a pixel evenly however many renders there are.
@@ -74,17 +74,17 @@ public static class Shimmer {
         if (Dirty()) return "a scene has unsaved changes";
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var type = AssetDatabase.LoadAssetAtPath<SurfaceType>(
-            "Packages/com.acurati.dynamic-textures/Runtime/Types/" + name.Replace(" baked", "") + ".asset");
+            "Packages/com.acurati.procedural-materials/Runtime/Types/" + name.Replace(" baked", "") + ".asset");
         if (type == null) return "no surface type " + name;
-        int texels = DynamicTextureCache.TexelsPerFrame;
-        DynamicTextureCache.TexelsPerFrame = 0;
+        int texels = ProceduralTextureCache.TexelsPerFrame;
+        ProceduralTextureCache.TexelsPerFrame = 0;
         var made = new System.Collections.Generic.List<Object>();
         try {
             // A type with a per pixel shader is baked through a template, the one that takes a map of its own (the glow of embers).
             Material material = !name.EndsWith(" baked") || type.Generator.PixelShaderResource == null
-                ? DynamicTextureCache.Acquire(type)
-                : DynamicTextureCache.Acquire(type, Resources.Load<Material>(type.Generator.ExtraMap == ExtraMap.None
-                    ? "DynamicTextures/Surface Template" : "DynamicTextures/Surface Template Maps"));
+                ? ProceduralTextureCache.Acquire(type)
+                : ProceduralTextureCache.Acquire(type, Resources.Load<Material>(type.Generator.ExtraMap == ExtraMap.None
+                    ? "ProceduralMaterials/Surface Template" : "ProceduralMaterials/Surface Template Maps"));
             const float size = 4f;
             GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
             made.Add(quad);
@@ -105,8 +105,8 @@ public static class Shimmer {
                 + " [" + material.shader.name.Replace("Universal Render Pipeline/", "") + "]";
         } finally {
             foreach (Object thing in made) Object.DestroyImmediate(thing);
-            DynamicTextureCache.TexelsPerFrame = texels;
-            DynamicTextureCache.Clear();
+            ProceduralTextureCache.TexelsPerFrame = texels;
+            ProceduralTextureCache.Clear();
         }
     }
 

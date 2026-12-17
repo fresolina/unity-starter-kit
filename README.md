@@ -11,7 +11,7 @@ them all on desktop, VR and the web.
 | [`com.acurati.traced-surface-gi`](packages/traced-surface-gi/README.md) | Global illumination for static scenes with dynamic lights, traced against the triangles at runtime |
 | [`com.acurati.baked-gi`](packages/baked-gi/README.md) | Global illumination for static interiors baked in the Editor, with lights and doors that switch the baked light on and off |
 | [`com.acurati.dynamic-sky`](packages/dynamic-sky/README.md) | A day and night sky with clouds, sun, moon and stars that lights the scene |
-| [`com.acurati.dynamic-textures`](packages/dynamic-textures/README.md) | Brick, wood, tile, stone and earth surfaces generated for objects, with UVs laid out by themselves |
+| [`com.acurati.procedural-materials`](packages/procedural-materials/README.md) | Brick, wood, tile, stone and earth surfaces generated for objects, with UVs laid out by themselves |
 
 No package needs another. The three GI packages are alternatives: use one at a time.
 
@@ -24,7 +24,7 @@ No package needs another. The three GI packages are alternatives: use one at a t
   as a native plugin. See [server/README.md](server/README.md).
 - `scripts/` — developer setup and measuring scripts.
 - `Docs/` — the [implementation plan](Docs/PLAN.md), the starter kit's [level designer guide](Docs/GUIDE.md)
-  and [scripting guide](Docs/SCRIPTING.md), and a design document for each GI package, the sky and the dynamic textures.
+  and [scripting guide](Docs/SCRIPTING.md), and a design document for each GI package, the sky and the procedural materials.
 
 ## Verified
 
@@ -33,7 +33,7 @@ As of 2026-12-02, on Unity 6000.7.0b11. The network demo's scene was opened with
 | Package | Windows Editor | Web (WebGPU, Chrome) | Quest 3 |
 | --- | --- | --- | --- |
 | Starter kit | tests, played | played | runs, 3.8 ms |
-| Dynamic Textures | tests, seen | not checked | runs, 3.7 to 5.4 ms |
+| Procedural Materials | tests, seen | not checked | runs, 3.7 to 5.4 ms |
 | Dynamic Sky | tests, played | not checked: the only scene with it also needs Traced Surface GI | runs with Traced Surface GI, 10.2 ms |
 | Simple GI | tests, played, looks as before the move | played | runs, but too slow: 16 ms in a box room, 88 ms in Sponza |
 | Precomputed Radiosity | tests, played, looks as before the move | played | runs, 6.1 ms |
@@ -103,7 +103,7 @@ scripts\quest-smoke.ps1
 builds for the Quest, lets the demo visit every scene on a connected headset, and saves screenshots, frame times and the log. Without
 a headset it says so and succeeds. Close the Editor before either.
 
-`scripts\quest-surface-bench.ps1` and `scripts\quest-sky-bench.ps1` measure on a connected headset what Dynamic Textures and Dynamic
+`scripts\quest-surface-bench.ps1` and `scripts\quest-sky-bench.ps1` measure on a connected headset what Procedural Materials and Dynamic
 Sky cost, and `scripts\quest-surface-memory.ps1` how many large baked textures it holds.
 
 A build rewrites a few pipeline and XR settings files in `project-demo`: discard those changes.

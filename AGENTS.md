@@ -12,12 +12,12 @@ meant to be imported one by one via Package Manager.
 | `com.acurati.traced-surface-gi` | `packages/traced-surface-gi` | `Acurati.TracedGi` |
 | `com.acurati.baked-gi` | `packages/baked-gi` | `Acurati.BakedGi` |
 | `com.acurati.dynamic-sky` | `packages/dynamic-sky` | `Acurati.DynamicSky` |
-| `com.acurati.dynamic-textures` | `packages/dynamic-textures` | `Acurati.DynamicTextures` |
+| `com.acurati.procedural-materials` | `packages/procedural-materials` | `Acurati.ProceduralMaterials` |
 
 **No package depends on another**: each works alone, none lists another as a dependency, and no C# refers across
 packages. The GI packages and the sky meet in `RenderSettings.ambientProbe` and in ordinary lights, and code that combines
 packages belongs in the demo. A shader may support another package optionally, in a SubShader with
-`PackageRequirements { "<package>" }` before a plain one: Dynamic Textures' per pixel shaders read Traced Surface GI that
+`PackageRequirements { "<package>" }` before a plain one: Procedural Materials' per pixel shaders read Traced Surface GI that
 way. Only the starter kit may depend on XR packages.
 
 **Optional SubShaders** (`PackageRequirements`): such a SubShader has no `HLSLINCLUDE`, as Unity hands a left-out
@@ -32,7 +32,7 @@ The requirement names no version yet: once a release holds what such a SubShader
 tests need a graphics device. Explicit performance tests need `--include-explicit true`.
 
 **Tests switched off:** to keep test runs short, `testables` in `project-demo/Packages/manifest.json` lists only what the
-current work on Playground2 needs: starter kit, Baked GI, Dynamic Sky and Dynamic Textures. Simple GI, Precomputed
+current work on Playground2 needs: starter kit, Baked GI, Dynamic Sky and Procedural Materials. Simple GI, Precomputed
 Radiosity and Traced Surface GI are left out (Playground2 uses only Traced Surface GI's `TracedGiAutoExposure`, which has
 no tests). Add a package back to `testables` before changing it.
 
@@ -51,7 +51,7 @@ Not an API reference: what a member does goes in its XML doc comment. Update the
 entry point, an extension point or a cross-cutting rule changes; a member change needs only its
 doc comment.
 
-**Dynamic Textures** has its own [packages/dynamic-textures/AGENTS.md](packages/dynamic-textures/AGENTS.md): how to make a
+**Procedural Materials** has its own [packages/procedural-materials/AGENTS.md](packages/procedural-materials/AGENTS.md): how to make a
 surface type (always with a per pixel shader as well as baked textures), keep a per pixel shader cheap, and keep what it
 draws from shimmering. Read it before adding or changing a type.
 
@@ -130,16 +130,16 @@ URP functions in `ShaderLibrary/`, which must keep URP's signatures:
 - Radiosity: `ShaderLibrary/RadiosityCommon.hlsl` and `RadiosityData.cs`, `HemiOct.cs`.
 - Traced GI: `Runtime/Resources/TracedGi/TracedGiUpdate.compute` and `TracedGiRuntime.cs`; `ShaderLibrary/TracedGiTrace.hlsl`
   and `GpuBvh.cs`.
-- Traced GI and Dynamic Textures: the shadow caster pass of `Shaders/TracedGiLit.shader` and the one of the optional
-  SubShaders of `Runtime/Resources/DynamicTextures/* Lit.shader`, which share `TracedGiVolume.BindShadowState`'s state and
+- Traced GI and Procedural Materials: the shadow caster pass of `Shaders/TracedGiLit.shader` and the one of the optional
+  SubShaders of `Runtime/Resources/ProceduralMaterials/* Lit.shader`, which share `TracedGiVolume.BindShadowState`'s state and
   `ShaderLibrary/TracedGiShadowPass.hlsl`; their forward pass and tag follow `TracedGiLit.shader` too.
 - Baked GI: `ShaderLibrary/BakedGiTrace.hlsl` (Editor-only use, the bake's slab globals) and `Editor/Resources/BakedGi/BakedGiUpdate.compute`
   with `Editor/Engine/BakedGiRuntime.cs`; `Runtime/Resources/BakedGi/BakedGiCompose.compute` and `BakedGiVolume.cs`, `BakedGiPacking.cs`;
   the shadow masks: `Editor/Resources/BakedGi/BakedGiMask.compute` and `Editor/BakedGiMaskBaker.cs`, `Runtime/Resources/BakedGi/BakedGiComposeMask.compute`,
   `ShaderLibrary/BakedGiLit.hlsl` and `BakedGiBake.cs`, `BakedGiMasks.cs`.
-- Baked GI and Dynamic Textures: the shadow caster pass and forward pass of `Shaders/BakedGiLit.shader` and the ones of `Runtime/Resources/DynamicTextures/* Lit Baked GI.shader` (`Cached Lit Baked GI.shader` among them), which share `BakedGiVolume.BindShadowState`'s state and
+- Baked GI and Procedural Materials: the shadow caster pass and forward pass of `Shaders/BakedGiLit.shader` and the ones of `Runtime/Resources/ProceduralMaterials/* Lit Baked GI.shader` (`Cached Lit Baked GI.shader` among them), which share `BakedGiVolume.BindShadowState`'s state and
   `ShaderLibrary/BakedGiShadowPass.hlsl`; the SubShaders of `* Lit.shader` (Traced Surface GI) and `* Lit Baked GI.shader` differ in the package only.
-- Radiosity and Dynamic Textures: `ShaderLibrary/RadiosityLit.hlsl` and `Runtime/Resources/DynamicTextures/* Lit Radiosity.shader` (`Cached Lit Radiosity.shader` among them); the forward pass follows `RadiosityLit.shader`.
+- Radiosity and Procedural Materials: `ShaderLibrary/RadiosityLit.hlsl` and `Runtime/Resources/ProceduralMaterials/* Lit Radiosity.shader` (`Cached Lit Radiosity.shader` among them); the forward pass follows `RadiosityLit.shader`.
 - Sky: `ShaderLibrary/SkyCommon.hlsl` and `SkyLuts.cs`' `SkyAtlasLayout`, `SkyRandom.cs`' hash; `SkyRender.hlsl`'s cloud shapes
   and `SkyClouds.cs`; `SkyRender.hlsl`'s mapping of the cloud layers and `SkySnapshot.cs`' `ShiftTo`.
 
@@ -172,9 +172,9 @@ After every new feature or large change to a package's runtime, measure its per-
 drift up to 2x within a session: compare versions interleaved in one session (stash the change, measure, restore).
 
 **Logging a measurement.** A package's cost script prints the log entry itself, so that every entry has the same shape and
-can be compared later. Dynamic Textures has one: `scripts/compare-cost.sh <commit-before> "<what changed>"` measures the
+can be compared later. Procedural Materials has one: `scripts/compare-cost.sh <commit-before> "<what changed>"` measures the
 current commit, the one before and the current again in one session, and prints the entry (setup line, tables with a
-reference row, drift) for `Docs/dynamic-textures/performance.md`. Use it for a change to that package, and add the
+reference row, drift) for `Docs/procedural-materials/performance.md`. Use it for a change to that package, and add the
 verdict sentence it leaves open: a regression is a change beyond the drift of the reference row and the spread of the
 rounds. When a change adds a stage, a feature or a case worth measuring, **update the script** (`scripts/TextureCost.cs`)
 in the same commit, so that the next entry covers it. Not logged: a number from one session with nothing to compare it to.

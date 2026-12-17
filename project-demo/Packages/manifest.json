@@ -2,7 +2,7 @@
   "dependencies": {
     "com.acurati.baked-gi": "file:../../packages/baked-gi",
     "com.acurati.dynamic-sky": "file:../../packages/dynamic-sky",
-    "com.acurati.dynamic-textures": "file:../../packages/dynamic-textures",
+    "com.acurati.procedural-materials": "file:../../packages/procedural-materials",
     "com.acurati.precomputed-radiosity": "file:../../packages/precomputed-radiosity",
     "com.acurati.simple-gi": "file:../../packages/simple-gi",
     "com.acurati.starter-kit": "file:../../packages/starter-kit",
@@ -60,7 +60,7 @@
   "testables": [
     "com.acurati.baked-gi",
     "com.acurati.dynamic-sky",
-    "com.acurati.dynamic-textures",
+    "com.acurati.procedural-materials",
     "com.acurati.starter-kit"
   ]
 }

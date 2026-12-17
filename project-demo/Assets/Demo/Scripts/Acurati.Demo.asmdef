@@ -3,7 +3,7 @@
     "rootNamespace": "Acurati.Demo",
     "references": [
         "Acurati.DynamicSky",
-        "Acurati.DynamicTextures",
+        "Acurati.ProceduralMaterials",
         "Acurati.StarterKit",
         "Acurati.StarterKit.Samples",
         "Acurati.BakedGi",

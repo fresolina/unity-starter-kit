@@ -1802,7 +1802,7 @@ backstop closes this line instead (The backstop, above).
 With Desktop's splits a texel is 23 cm past 8 m, and a 10 cm floor's underside is less than a texel behind its top: the
 soft filter reached it and striped the floor. Where a texel is over 12.5 mm, `TracedGiShadowPass.hlsl`'s vertex shader
 moves the sun's back faces away by the excess times their slope, so a far contact shadow can start about a texel from its
-caster. Nothing changes where a texel is finer. Dynamic Textures' per pixel shaders cast with the same vertex shader.
+caster. Nothing changes where a texel is finer. Procedural Materials' per pixel shaders cast with the same vertex shader.
 
 ### The bright line along the top edges of Room 7 (2026-12-01)
 
@@ -2018,7 +2018,7 @@ The headset's own GPU time (median of VrApi's `App`), one thing switched off at 
 | `TracedGiAutoExposure` off | 22.3, 20.2 | 45, 44 |
 | `DynamicSky` off (too short for the light to settle) | 20.4, 21.1 | 43, 40 |
 | MSAA 4x to 1x, set on the pipeline asset (not checked that the eye buffers followed) | 22.2, 21.8 | 40, 41 |
-| Dynamic Textures cached, not per pixel | 17.8, 18.0 | 48, 47 |
+| Procedural Materials cached, not per pixel | 17.8, 18.0 | 48, 47 |
 | Traced GI volume off (no update, no traced light in the shaders) | 9.8, 10.1 | 72, 73 |
 
 So Traced GI is about half the frame, and Probe Trace its largest stage: probes are not within the texels' budget, so each
@@ -2035,7 +2035,7 @@ sampled again. Not looked at: how a probe-lit object follows the sun, now that i
 
 **Probes after the records (2026-12-06).** A layer's probes trace only once its records have converged (`LayerIdle`: no record of it wanted rays for `IdleFrames` frames), as they read the records' light, and then run to the end: `_probeWork` holds the frames a layer's run has left (all sweeps x 96), a move, restart or new layer sets it, and a layer's directional move waits in `_pendingMoves` until the layer's run is done as well, so a run is never cut off by the next move. `Converging` is the records' layers plus the layers with a run left. Playground's point lights are Mixed and baked (the sun stays dynamic), so only the sun layer solves and runs probes at runtime. Measured as above, Playground alone: median 16.0 ms (14.0-18.3) against 18.3 ms with the budget alone and 22.2 ms before; mean frame rate 55. The trace: eye pass 12.2 ms, compute 4.8-6.5 ms a frame, which is the sun's layer (its day is 10 minutes, so it is never idle for long). A longer day, or a bigger move step for the sun, is the lever left.
 
-**What the eye pass costs on a Quest 3 (2026-12-06).** One thing switched off at a time in a build (a temporary harness, two rounds interleaved, 10 s each, the headset's `App` GPU time median, the rounds within 0.5 ms), Playground against the Sky sample (the Dynamic Sky alone) as a baseline, in ms: base 16.0 / 4.0; MSAA 4x to 1x 14.3 / 3.2; render scale 0.5 9.8 / 1.4; no shadows 16.2 / 4.0; every material plain URP Lit 9.6 / 3.1; Traced GI volume off 10.7 / 4.0. So 4x MSAA is not free (1.7 ms of Playground, 0.8 ms of the bare sky), the sun's shadows cost nothing measurable, and what is left after the sky's 4 ms is fragment work: the Dynamic Textures' and Traced GI Lit's pixel shaders (about 6.4 ms against plain Lit) and the volume (about 5.3 ms, its compute and its lookups).
+**What the eye pass costs on a Quest 3 (2026-12-06).** One thing switched off at a time in a build (a temporary harness, two rounds interleaved, 10 s each, the headset's `App` GPU time median, the rounds within 0.5 ms), Playground against the Sky sample (the Dynamic Sky alone) as a baseline, in ms: base 16.0 / 4.0; MSAA 4x to 1x 14.3 / 3.2; render scale 0.5 9.8 / 1.4; no shadows 16.2 / 4.0; every material plain URP Lit 9.6 / 3.1; Traced GI volume off 10.7 / 4.0. So 4x MSAA is not free (1.7 ms of Playground, 0.8 ms of the bare sky), the sun's shadows cost nothing measurable, and what is left after the sky's 4 ms is fragment work: the Procedural Materials' and Traced GI Lit's pixel shaders (about 6.4 ms against plain Lit) and the volume (about 5.3 ms, its compute and its lookups).
 
 ### Light runs on across the seams of a smooth surface (2026-12-08)
 

@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
-using Acurati.DynamicTextures;
+using Acurati.ProceduralMaterials;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -16,7 +16,7 @@ namespace Acurati.Demo.Editor {
     /// </summary>
     sealed class CabinBuilder {
         const string Dir = "Assets/Playground2/Cabin";
-        const string Types = "Packages/com.acurati.dynamic-textures/Runtime/Types/";
+        const string Types = "Packages/com.acurati.procedural-materials/Runtime/Types/";
         // The room: inside size, wall thickness, floor height above the ground.
         const float W = 4.4f, H = 2.5f, D = 5.0f, T = 0.12f, Floor = 0.16f;
         const float HalfW = W / 2, HalfD = D / 2;
@@ -995,7 +995,7 @@ namespace Acurati.Demo.Editor {
             Object.DestroyImmediate(bed.transform.Find("Model").gameObject);
             Bed(bed.transform);
 
-            Object.DestroyImmediate(fire.GetComponent<DynamicSurface>());
+            Object.DestroyImmediate(fire.GetComponent<ProceduralSurface>());
             fire.transform.localPosition = new Vector3(-HalfW + 0.29f, Floor + 0.6f, 0f);
             Transform model = fire.transform.Find("Model");
             Object.DestroyImmediate(model.GetComponent<MeshRenderer>());
@@ -1047,7 +1047,7 @@ namespace Acurati.Demo.Editor {
             Transform leaf = doorway.Find("Door");
             var d = Openings.First(o => o.door);
             DoorIrons(leaf, d.width, d.height);
-            var leafSurface = leaf.TryGetComponent(out DynamicSurface had) ? had : leaf.gameObject.AddComponent<DynamicSurface>();
+            var leafSurface = leaf.TryGetComponent(out ProceduralSurface had) ? had : leaf.gameObject.AddComponent<ProceduralSurface>();
             var leafData = new SerializedObject(leafSurface);
             SerializedProperty exceptions = leafData.FindProperty("_exceptions");
             var doorMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Playground2/Materials/Wood.mat");
@@ -1079,7 +1079,7 @@ namespace Acurati.Demo.Editor {
 
             SaveMeshes(cabin);
 
-            var surface = cabin.AddComponent<DynamicSurface>();
+            var surface = cabin.AddComponent<ProceduralSurface>();
             var so = new SerializedObject(surface);
             so.FindProperty("_bakedGi").boolValue = true;
             SerializedProperty types = so.FindProperty("_exceptions");

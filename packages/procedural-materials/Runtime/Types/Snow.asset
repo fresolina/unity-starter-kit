@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 79b5d32a7847c0b4987440d03e59de60, type: 3}
+  m_Name: Snow
+  m_EditorClassIdentifier: Acurati.ProceduralMaterials::Acurati.ProceduralMaterials.SurfaceType
+  _generator:
+    rid: 1903640885954347655
+  _perPixel: 1
+  _resolution: 0
+  _heightMap: 0
+  _heightScale: 1
+  references:
+    version: 2
+    RefIds:
+    - rid: 1903640885954347655
+      type: {class: SnowGenerator, ns: Acurati.ProceduralMaterials, asm: Acurati.ProceduralMaterials}
+      data:
+        Seed: 9
+        Covered: 3
+        Snow: {r: 0.82, g: 0.85, b: 0.9, a: 1}
+        Shade: {r: 0.64, g: 0.71, b: 0.84, a: 1}
+        Debris: {r: 0.3, g: 0.22, b: 0.13, a: 1}
+        Drifts: 0.6
+        Wind: 0.4
+        Litter: 0.16
