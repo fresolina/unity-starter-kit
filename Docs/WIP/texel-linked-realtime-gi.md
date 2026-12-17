@@ -229,20 +229,22 @@ Moved into the core; after step 5. The method from Traced Surface GI (`Editor/Tr
 design, Contact occlusion), the storage from Baked GI (`Editor/BakedGiContactOcclusion.compute`, `BakedGiAo` in
 `ShaderLibrary/BakedGiLit.hlsl`, the pages in `Runtime/BakedGiVolume.cs`).
 
-- [ ] **Bake:** per texel 4 × 4 values from 8 × 8 subsamples, 256 cosine-weighted rays each, as long as the Occlusion Radius
-  (12 cm), a hit at distance t blocking by 1 − t / radius, on the GPU; buried subsamples left out, a value with no seen
-  subsample taking the mean of its nearest seen ones; a page per 8 × 8 block of the light texture that holds any occlusion,
-  and a table of a word per block, in the bake file.
-- [ ] **Shader:** one table read and one bilinear fetch; Occlusion Strength (a power, 2); the GTAO paper's multi-bounce fit by
-  albedo; the result multiplied into `surfaceData.occlusion` with the material's occlusion map, so that URP's
-  `CreateAmbientOcclusionFactor` takes the smaller of it and URP's SSAO; Occlusion On Direct Light (0.5) through wrappers of
-  `MainLightShadow` and `AdditionalLightShadow`, as `TracedGiLit.hlsl` and `BakedGiLit.hlsl` have; a volume setting that
-  switches it off and skips the fetch.
-- [ ] **Tests:** `TheFloorBesideAWallDarkensTowardsIt` (a wall of the clone standing on its floor slab: the floor reads
-  within 0.05 of 0.6, 0.81, 0.94 and 0.99 going out from it, as Traced Surface GI's test does); `PagedOcclusionReadsAsTheDenseTextureDoes` (Baked
-  GI's); `AnOpenBlockTakesNoPage`; `ABrightCornerIsLighterThanADarkOne` (the multi-bounce fit); `WithSsaoOnTheDarkerWins` (a
-  render with URP's occlusion texture set to a known value gives the smaller of the two); `ProbeReadersAreNotDarkened`.
-- [ ] **Done when** the tests pass, the clone's corners and its table's legs show narrow contact shading at 12 cm and
+- [x] **Bake** (`Editor/TexelLinkedGiContactOcclusion.cs`, `CSOcclusion` in `TexelLinkedGiTrace.compute`): per texel 4 × 4
+  values from 8 × 8 subsamples, 256 cosine-weighted rays each, as long as the Occlusion Radius (12 cm), a hit at distance t
+  blocking by 1 − t / radius, on the GPU, 16,384 points an Editor update; buried subsamples left out, a value with no seen
+  subsample taking the mean of its nearest seen ones; padding pixels stretch their texel's edge. The file holds a block per
+  pixel with occlusion (as Baked GI's); the volume cuts them into pages, a page per 8 × 8 block of the light texture near any
+  occlusion, and a table of a word per block (`Runtime/TexelLinkedGiOcclusion.cs`). Without the GPU the bake has none.
+- [x] **Shader:** one table read and one bilinear fetch; Occlusion Strength (a power, 2); the GTAO paper's multi-bounce fit by
+  albedo; multiplied into the surface's occlusion through a wrapper of URP's `CreateAmbientOcclusionFactor`, which then
+  takes the smaller of it and URP's SSAO; Occlusion On Direct Light (0.5) through wrappers of `MainLightShadow` and
+  `AdditionalLightShadow`; Contact Occlusion, a volume setting that switches it off and skips the fetch.
+- [x] **Tests** in `Tests/Editor/TexelLinkedGiOcclusionTests.cs`: `TheFloorBesideAWallDarkensTowardsIt` (every floor point in
+  front of a wall within 0.05 of an integral over the hemisphere at its distance); `PagedOcclusionReadsAsTheDenseTextureDoes`
+  (Baked GI's); `AnOpenBlockTakesNoPage`; `ABrightCornerIsLighterThanADarkOne` (rendered, against the fit);
+  `ProbeReadersAreNotDarkened`. `WithSsaoOnTheDarkerWins` is left out: URP sets its SSAO keyword per camera from its
+  renderer feature, so a test cannot set the occlusion texture; the smaller of the two is URP's own code.
+- [x] **Done when** the tests pass, the clone's corners and its table's legs show narrow contact shading at 12 cm and
   strength 2, and the pages' bytes are in the performance log. Its cost per pixel on Quest is measured in step 13.
 
 ### 6. Direct light drawn from each light

@@ -11,8 +11,43 @@
 //   - InitializeBakedGI, in the fragment shader, samples the light texture there: the indirect light the surface
 //     receives.
 // A renderer without a rect (index 0, or none set) keeps URP's ambient probe.
+//
+// And contact occlusion (Docs/texel-linked-realtime-gi/design.md, Ambient occlusion), finer than the texels, read in
+// InitializeBakedGI too:
+//   - on the indirect light and its reflection, through URP's CreateAmbientOcclusionFactor, wrapped to multiply it into the
+//     surface's occlusion, lightened on bright surfaces by the GTAO paper's fit to multiple bounces; URP then takes the
+//     smaller of that and its screen space occlusion, so a corner is not darkened twice;
+//   - on the direct light by the volume's Occlusion On Direct Light, through wrappers of MainLightShadow and
+//     AdditionalLightShadow, as Baked GI's copy does. Shadows.hlsl is included first, the wrappers call the originals, and
+//     the names are redirected before RealtimeLights.hlsl (included by GlobalIllumination.hlsl below), whose GetMainLight
+//     and GetAdditionalLight call them.
+// Forward and Forward+ only: deferred lighting evaluates the lights in a pass of its own.
 
 #if defined(_TEXEL_LINKED_GI)
+
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+
+// The contact occlusion at this pixel, and its share on the direct light: set by InitializeBakedGI; 1 for a renderer without
+// a rect (a probe reader) or with contact occlusion off.
+static half tlg_Ao = 1.0h;
+static half tlg_DirectOcclusion = 1.0h;
+
+half TexelLinkedGiMainLightShadow(float4 shadowCoord, float3 positionWS, half4 shadowMask, half4 occlusionProbeChannels,
+    bool receiveShadows, bool isSurfaceTypeTransparent) {
+    return MainLightShadow(shadowCoord, positionWS, shadowMask, occlusionProbeChannels, receiveShadows, isSurfaceTypeTransparent)
+        * tlg_DirectOcclusion;
+}
+
+half TexelLinkedGiAdditionalLightShadow(int lightIndex, float3 positionWS, half3 lightDirection, half4 shadowMask,
+    half4 occlusionProbeChannels, bool receiveShadows) {
+    return AdditionalLightShadow(lightIndex, positionWS, lightDirection, shadowMask, occlusionProbeChannels, receiveShadows)
+        * tlg_DirectOcclusion;
+}
+
+#define MainLightShadow(shadowCoord, positionWS, shadowMask, occlusionProbeChannels, receiveShadows, isSurfaceTypeTransparent) \
+    TexelLinkedGiMainLightShadow(shadowCoord, positionWS, shadowMask, occlusionProbeChannels, receiveShadows, isSurfaceTypeTransparent)
+#define AdditionalLightShadow(lightIndex, positionWS, lightDirection, shadowMask, occlusionProbeChannels, receiveShadows) \
+    TexelLinkedGiAdditionalLightShadow(lightIndex, positionWS, lightDirection, shadowMask, occlusionProbeChannels, receiveShadows)
 
 // GlobalIllumination.hlsl defines the functions replaced here (the lightmap UV's by Lightmaps.hlsl); it is included here, before
 // Lighting.hlsl below and the pass (include guards keep it to once), so that their calls can be redirected.
@@ -24,6 +59,48 @@ StructuredBuffer<float4> _TexelLinkedGiRects;
 uint _TexelLinkedGiRectCount;
 uint _TexelLinkedGiReflectionsFollowLight;
 TEXTURE2D(_TexelLinkedGiLight);
+
+// Contact occlusion in pages (TexelLinkedGiOcclusion.cs): per block of 8 x 8 light texture pixels, its page + 1 in
+// _TexelLinkedGiAo, or 0: open. A page holds 4 x 4 values a pixel and one around them, 34 a side.
+#define TEXEL_LINKED_GI_AO_BLOCK 8.0
+#define TEXEL_LINKED_GI_AO_SIDE 4.0
+#define TEXEL_LINKED_GI_AO_PAGE 34.0
+TEXTURE2D(_TexelLinkedGiAo);
+StructuredBuffer<uint> _TexelLinkedGiAoTable;
+float4 _TexelLinkedGiAoSize; // the light texture's size, and one over the pages' texture's
+uint _TexelLinkedGiAoBlocksWide;
+uint _TexelLinkedGiAoPagesWide;
+uint _TexelLinkedGiAoOn;
+// The power the occlusion is raised to (the volume's Occlusion Strength), and how much of it darkens the direct light.
+half _TexelLinkedGiAoStrength;
+half _TexelLinkedGiAoDirect;
+
+// The contact occlusion at a light texture UV: 1 open, 0 shut.
+half TexelLinkedGiAo(float2 lightUV) {
+    if (_TexelLinkedGiAoOn == 0u || lightUV.x < 0.0) {
+        return 1.0h;
+    }
+    float2 pixel = lightUV * _TexelLinkedGiAoSize.xy;
+    float2 block = floor(clamp(pixel, 0.0, _TexelLinkedGiAoSize.xy - 0.5) / TEXEL_LINKED_GI_AO_BLOCK);
+    uint page = _TexelLinkedGiAoTable[(uint)block.y * _TexelLinkedGiAoBlocksWide + (uint)block.x];
+    if (page == 0u) {
+        return 1.0h;
+    }
+    page -= 1u;
+    float2 origin = float2(page % _TexelLinkedGiAoPagesWide, page / _TexelLinkedGiAoPagesWide) * TEXEL_LINKED_GI_AO_PAGE;
+    float2 at = (origin + 1.0 + (pixel - block * TEXEL_LINKED_GI_AO_BLOCK) * TEXEL_LINKED_GI_AO_SIDE) * _TexelLinkedGiAoSize.zw;
+    half ao = SAMPLE_TEXTURE2D_LOD(_TexelLinkedGiAo, sampler_LinearClamp, at, 0).r;
+    return pow(max(ao, 1e-3h), _TexelLinkedGiAoStrength);
+}
+
+// Occlusion lightened by the light a bright surface bounces back out of its own corner: the GTAO paper's fit to multiple
+// bounces (Jimenez and others, Practical Realtime Strategies for Accurate Indirect Occlusion, 2016), per colour.
+half3 TexelLinkedGiMultiBounce(half ao, half3 albedo) {
+    half3 a = 2.0404h * albedo - 0.3324h;
+    half3 b = -4.7951h * albedo + 0.6417h;
+    half3 c = 2.7552h * albedo + 0.6903h;
+    return max((half3)ao, ((ao * a + b) * ao + c) * ao);
+}
 
 // UV1 placed in the renderer's rect of the light texture, or (-1, -1) for a renderer without one.
 float2 TexelLinkedGiLightUV(float2 uv1) {
@@ -65,6 +142,8 @@ void TexelLinkedGiInitializeBakedGI(GIParams giParams, float2 normalizedScreenSp
     out half4 shadowMask) {
     bakedGI = TexelLinkedGiIrradiance(giParams.staticLightmapUV, giParams.normalWS);
     shadowMask = SampleShadowMask(giParams.staticLightmapUV);
+    tlg_Ao = TexelLinkedGiAo(giParams.staticLightmapUV);
+    tlg_DirectOcclusion = lerp(1.0h, tlg_Ao, _TexelLinkedGiAoDirect);
     tlg_ReflectionScale = 1.0h;
     if (giParams.staticLightmapUV.x >= 0.0 && _TexelLinkedGiReflectionsFollowLight != 0u) {
         tlg_ReflectionScale = min((half3)bakedGI
@@ -74,6 +153,21 @@ void TexelLinkedGiInitializeBakedGI(GIParams giParams, float2 normalizedScreenSp
 
 #define InitializeBakedGI(giParams, bakedGI, shadowMask) \
     TexelLinkedGiInitializeBakedGI(giParams, inputData.normalizedScreenSpaceUV, bakedGI, shadowMask)
+
+// In place of URP's CreateAmbientOcclusionFactor (AmbientOcclusion.hlsl, URP 17.7, included above by RealtimeLights.hlsl),
+// which UniversalFragmentPBR calls: the contact occlusion multiplied into the surface's, with the multi-bounce fit by the
+// surface's albedo (its mean, as URP's occlusion is one number), before URP takes the smaller of it and SSAO's.
+AmbientOcclusionFactor TexelLinkedGiAoFactor(InputData inputData, SurfaceData surfaceData, bool isSurfaceTypeTransparent) {
+    half3 bounced = TexelLinkedGiMultiBounce(tlg_Ao, surfaceData.albedo);
+    surfaceData.occlusion *= (bounced.r + bounced.g + bounced.b) / 3.0h;
+    return CreateAmbientOcclusionFactor(inputData, surfaceData, isSurfaceTypeTransparent);
+}
+
+AmbientOcclusionFactor TexelLinkedGiAoFactor(float2 normalizedScreenSpaceUV, half occlusion, bool isSurfaceTypeTransparent) {
+    return CreateAmbientOcclusionFactor(normalizedScreenSpaceUV, occlusion * tlg_Ao, isSurfaceTypeTransparent);
+}
+
+#define CreateAmbientOcclusionFactor(first, second, isSurfaceTypeTransparent) TexelLinkedGiAoFactor(first, second, isSurfaceTypeTransparent)
 #define TransformLightmapUV(lightmapUV, lightmapScaleOffset) TexelLinkedGiLightUV(lightmapUV)
 
 // URP's eleven-argument GlobalIllumination (GlobalIllumination.hlsl, URP 17.7) with one change, marked Texel

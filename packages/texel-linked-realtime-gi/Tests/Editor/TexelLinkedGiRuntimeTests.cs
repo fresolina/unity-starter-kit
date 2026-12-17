@@ -100,6 +100,8 @@ namespace Acurati.TexelLinkedGi.Tests {
                 renderer.sharedMaterial = material;
                 renderer.SetShaderUserValue(1u);
                 var rects = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 2, 16);
+                var table = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, 4);
+                table.SetData(new uint[1]);
                 rects.SetData(new[] { Vector4.zero, new Vector4(1f, 1f, 0f, 0f) });
                 var light = new Texture2D(4, 4, TextureFormat.RGBAHalf, false, true) { filterMode = FilterMode.Bilinear };
                 var cameraObject = new GameObject("Camera");
@@ -117,6 +119,10 @@ namespace Acurati.TexelLinkedGi.Tests {
                     Shader.SetGlobalInteger("_TexelLinkedGiRectCount", 2);
                     // Off: scaled to the light, the reflection would change with it.
                     Shader.SetGlobalInteger("_TexelLinkedGiReflectionsFollowLight", 0);
+                    // Contact occlusion off, its table bound all the same: a draw whose shader has a buffer unbound does not draw.
+                    Shader.SetGlobalInteger("_TexelLinkedGiAoOn", 0);
+                    Shader.SetGlobalBuffer("_TexelLinkedGiAoTable", table);
+                    Shader.SetGlobalTexture("_TexelLinkedGiAo", Texture2D.whiteTexture);
                     Shader.SetGlobalTexture("_TexelLinkedGiLight", light);
                     Shader.EnableKeyword(TexelLinkedGiVolume.Keyword);
                     float once = Render(camera, light, 0.25f), twice = Render(camera, light, 0.5f);
@@ -128,6 +134,7 @@ namespace Acurati.TexelLinkedGi.Tests {
                     Object.DestroyImmediate(target);
                     Object.DestroyImmediate(light);
                     rects.Release();
+                    table.Release();
                     Object.DestroyImmediate(mesh);
                 }
             } finally {

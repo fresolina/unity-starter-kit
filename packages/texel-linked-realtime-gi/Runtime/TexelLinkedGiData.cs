@@ -13,7 +13,7 @@ namespace Acurati.TexelLinkedGi {
     /// </summary>
     sealed class TexelLinkedGiData {
         const uint Magic = 0x31474C54; // "TLG1"
-        const int Version = 5;
+        const int Version = 6;
         const uint PackedMagic = 0x5A474C54; // "TLGZ"
         const int PackedVersion = 1;
         const int PackedHeader = 16;
@@ -39,6 +39,12 @@ namespace Acurati.TexelLinkedGi {
         /// <summary>Cells per side of a probe site's map of how far it sees, over the sphere (octahedral).</summary>
         public const int ProbeCells = 16;
         public const int ProbeDistanceWords = ProbeCells * ProbeCells / 4;
+        /// <summary>Contact occlusion values per side of a light texture pixel (Docs/texel-linked-realtime-gi/design.md, Ambient occlusion).</summary>
+        public const int AoSide = 4;
+        /// <summary>Words of a pixel's block of AoSide x AoSide bytes.</summary>
+        public const int AoBlockWords = AoSide * AoSide / 4;
+        /// <summary>A block whose every value is at least this is open, and not kept.</summary>
+        public const byte AoOpen = 250;
 
         public int TexelCount;
         /// <summary>
@@ -54,6 +60,8 @@ namespace Acurati.TexelLinkedGi {
         /// <summary>Entries of <see cref="OpeningSky"/>.</summary>
         public int OpeningSkyCount;
         public int ProbeCount;
+        /// <summary>Light texture pixels with contact occlusion: entries of <see cref="AoPixels"/>.</summary>
+        public int AoCount;
         /// <summary>Per level of the pyramid, its first node, and <see cref="NodeCount"/> at the end; level 0 is the texels.</summary>
         public uint[] LevelFirst = Array.Empty<uint>();
         /// <summary>Per texel: its centroid (xyz) and its area in square metres (w).</summary>
@@ -118,6 +126,20 @@ namespace Acurati.TexelLinkedGi {
         public uint[] ProbeLinks = Array.Empty<uint>();
         /// <summary>Per probe site, <see cref="ProbeDistanceWords"/> words: how far it sees, a byte a cell (<see cref="EncodeDistance"/>).</summary>
         public uint[] ProbeDistances = Array.Empty<uint>();
+        /// <summary>Per light texture pixel with contact occlusion: the pixel, x | y &lt;&lt; 16.</summary>
+        public uint[] AoPixels = Array.Empty<uint>();
+        /// <summary>
+        /// Per entry of <see cref="AoPixels"/>, its <see cref="AoSide"/> x <see cref="AoSide"/> values, row by row, a byte each
+        /// (255 open), in <see cref="AoBlockWords"/> words.
+        /// </summary>
+        public uint[] AoBlocks = Array.Empty<uint>();
+
+        /// <summary>The blocks as bytes, <see cref="AoSide"/> squared a pixel.</summary>
+        public byte[] AoBytes() {
+            var bytes = new byte[AoBlocks.Length * 4];
+            Buffer.BlockCopy(AoBlocks, 0, bytes, 0, bytes.Length);
+            return bytes;
+        }
 
         /// <summary>The levels of the pyramid, the texels' included.</summary>
         public int LevelCount => Mathf.Max(LevelFirst.Length - 1, 0);
@@ -204,6 +226,7 @@ namespace Acurati.TexelLinkedGi {
                 writer.Write(RoomCount);
                 writer.Write(OpeningSkyCount);
                 writer.Write(ProbeCount);
+                writer.Write(AoCount);
                 writer.Write(LevelFirst.Length);
                 writer.Write(Links.Length);
                 writer.Write(ProbeLinks.Length);
@@ -230,6 +253,8 @@ namespace Acurati.TexelLinkedGi {
                 Write(writer, ProbeLinkRanges);
                 Write(writer, ProbeLinks);
                 Write(writer, ProbeDistances);
+                Write(writer, AoPixels);
+                Write(writer, AoBlocks);
             }
             return stream.ToArray();
         }
@@ -256,6 +281,7 @@ namespace Acurati.TexelLinkedGi {
                 RoomCount = reader.Int(),
                 OpeningSkyCount = reader.Int(),
                 ProbeCount = reader.Int(),
+                AoCount = reader.Int(),
             };
             int levels = reader.Int(), linkWords = reader.Int(), probeLinkWords = reader.Int();
             if (reader.Int() != VisibilityCells || reader.Int() != ChildSlots || reader.Int() != LinkBlock) {
@@ -283,6 +309,8 @@ namespace Acurati.TexelLinkedGi {
             data.ProbeLinkRanges = reader.UInts(data.ProbeCount * 2);
             data.ProbeLinks = reader.UInts(probeLinkWords);
             data.ProbeDistances = reader.UInts(data.ProbeCount * ProbeDistanceWords);
+            data.AoPixels = reader.UInts(data.AoCount);
+            data.AoBlocks = reader.UInts(data.AoCount * AoBlockWords);
             reader.End();
             return data;
         }

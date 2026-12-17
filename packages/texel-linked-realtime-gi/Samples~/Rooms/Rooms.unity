@@ -7247,6 +7247,11 @@ MonoBehaviour:
   _raysPerTexel: 4096
   _linkBudget: 64
   _smoothing: 1
+  _occlusionRadius: 0.12
+  _reflectionsFollowLight: 1
+  _contactOcclusion: 1
+  _occlusionStrength: 2
+  _occlusionOnDirect: 0.5
   _bakedData: {fileID: 4900000, guid: 3bb6a43e7958cf740b2da2b5f10e3b21, type: 3}
   _receivers:
   - {fileID: 92921693}

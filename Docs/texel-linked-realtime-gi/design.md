@@ -1,6 +1,7 @@
 # Texel Linked Realtime GI: design
 
-Status: being built; the bake and its data are done (steps 1 to 4 of [the plan](../WIP/texel-linked-realtime-gi.md)). 2026-12-17.
+Status: being built; the bake, its data, one layer of the runtime and contact occlusion are done (steps 1 to 5 and 16 of [the
+plan](../WIP/texel-linked-realtime-gi.md)). 2026-12-17.
 
 `com.acurati.texel-linked-realtime-gi` (`Acurati.TexelLinkedGi`; Texel Linked GI for short in shaders and menus): realtime diffuse global illumination after Rasmus Barringer's
 light map radiosity (three blog posts, 2016), with what this project learnt building [Precomputed
@@ -439,7 +440,8 @@ the first two are this package's; screen-space occlusion is URP's.
   of its nearest seen values. Kept black, buried points spread a heavy band onto one side of every corner (Traced Surface
   GI).
 - **Stored in pages,** as Baked GI's: a page for each 8 × 8 block of the light texture that holds any occlusion, found
-  through a table of a word per block; an open block takes none. Baked GI's Playground 2 went from 64.9 MB dense to 6.7 MB,
+  through a table of a word per block; an open block takes none. The file holds a block per pixel with occlusion, and the
+  volume cuts them into pages when it loads. Baked GI's Playground 2 went from 64.9 MB dense to 6.7 MB,
   with the same image.
 - **Read** per pixel with one table read and one bilinear fetch, raised to the **Occlusion Strength** (2 by default: open
   floor stays open, seams deepen), and lightened on bright surfaces, which bounce light back out of their own corners, by the
@@ -557,10 +559,11 @@ Requirements: URP 17.7, compute shaders, UV1 on static meshes.
 
 Built: the bake and its data. Texels, rooms and openings; the GPU traces each texel's rays and filters them into the
 pyramid, the CPU merges them and holds each texel to its budget of at most 64 links; probe sites with directional links;
-the data packed, checked when written and against the scene. A CPU solver checks the links before the runtime exists: at
-64 links the light is within 16 % of the reference, agreed as good enough. Not built yet: the runtime update and shader
-past the first gather, direct light, ambient occlusion, moving objects, Bake Changes. The
-[plan](../WIP/texel-linked-realtime-gi.md) builds them in steps, each checked by tests.
+contact occlusion in pages; the data packed, checked when written and against the scene. The runtime's update on the GPU
+matches a CPU solver bounce for bounce, and the Lit copy reads its light and occlusion. At 64 links the light is within
+16 % of a reference along four times the rays, agreed as good enough. Not built yet: direct light drawn from each light,
+layers, openings that open and shut, moving objects, Bake Changes. The [plan](../WIP/texel-linked-realtime-gi.md) builds
+them in steps, each checked by tests.
 
 The package's sample and demo scene is a clone of the Rooms scene: Baked GI's Rooms sample, the scene Baked GI and Traced
 Surface GI are also shown and measured on, with its static geometry unchanged, so that the three packages' light and costs

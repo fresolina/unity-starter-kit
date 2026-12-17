@@ -9,6 +9,7 @@
 #pragma kernel CSTraceRays
 #pragma kernel CSFilter
 #pragma kernel CSReference
+#pragma kernel CSOcclusion
 
 #define NO_TRIANGLE 0xFFFFFFFFu
 #define NO_OPENING 0xFFu
@@ -793,4 +794,54 @@ void CSReference(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
         }
         _Results[group.x * REFERENCE_LIGHTS + lane] = asuint(total / (float)_Rays);
     }
+}
+
+// Contact occlusion (Docs/texel-linked-realtime-gi/design.md, Ambient occlusion), from Baked GI's: per point, finer than
+// the texels, how open it is to its surroundings within _AoRadius, from cosine-weighted rays (the CMJ pattern of
+// _Columns x _PatternRows, one per point), each blocking by how near it hits, 1 - t / _AoRadius. 1 is open, 0 shut. A point
+// whose rays hit back faces more than AO_BURIED_SHARE of the time lies under or inside geometry, where nothing sees it:
+// -1, left out of its value's mean. A point no triangle covers: -2.
+#define AO_RAYS 256u
+#define AO_BURIED_SHARE 0.1
+
+StructuredBuffer<float4> _AoPoints;  // xyz: position; w: 1, or 0 for no point
+StructuredBuffer<float4> _AoNormals;
+RWStructuredBuffer<float> _AoOpen;   // per point of the slice
+uint _AoFirst;
+uint _AoCount;
+float _AoRadius;
+
+uint AoHash(uint x) {
+    x ^= x >> 16;
+    x *= 0x7FEB352Du;
+    x ^= x >> 15;
+    x *= 0x846CA68Bu;
+    x ^= x >> 16;
+    return x;
+}
+
+[numthreads(64, 1, 1)]
+void CSOcclusion(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= _AoCount) {
+        return;
+    }
+    uint i = _AoFirst + id.x;
+    float4 p = _AoPoints[i];
+    if (p.w == 0.0) {
+        _AoOpen[id.x] = -2.0;
+        return;
+    }
+    float3 n = _AoNormals[i].xyz;
+    float3 origin = OffsetRayOrigin(p.xyz, n);
+    uint pattern = AoHash(i * 2u + 0x68E31DA4u);
+    float blocked = 0.0;
+    uint back = 0u;
+    for (uint r = 0u; r < AO_RAYS; r++) {
+        Hit hit;
+        if (TraceNearest(origin, CosineDirection(r, pattern, n), _AoRadius, hit)) {
+            blocked += hit.backFace ? 1.0 : 1.0 - hit.t / _AoRadius;
+            back += hit.backFace ? 1u : 0u;
+        }
+    }
+    _AoOpen[id.x] = (float)back > (float)AO_RAYS * AO_BURIED_SHARE ? -1.0 : 1.0 - blocked / (float)AO_RAYS;
 }

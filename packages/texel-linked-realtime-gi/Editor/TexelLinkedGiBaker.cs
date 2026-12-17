@@ -164,6 +164,9 @@ namespace Acurati.TexelLinkedGi.Editor {
             public long GpuRaysTraced;
             /// <summary>How long each stage of the bake took.</summary>
             public string Stages;
+            /// <summary>Contact occlusion's points relative to the volume's centre (w 0: none) and how open each is, for tests; null without the GPU.</summary>
+            public Vector4[] AoPoints;
+            public float[] AoOpen;
             /// <summary>The bytes read back from the GPU.</summary>
             public long BytesReadBack;
         }
@@ -1174,10 +1177,10 @@ namespace Acurati.TexelLinkedGi.Editor {
         // Per room and then the exterior, a hash of what its part of the bake depends on, two words each: the renderers
         // touching its boxes (the exterior's, those touching none) in hierarchy order, every opening, and the bake's settings.
         static uint[] RoomHashes(TexelLinkedGiLayout layout, List<(Bounds bounds, ulong hash)> inputs, TexelLinkedGiRays.Opening[] openings,
-            LinkSettings settings, float texelSize, float exteriorTexelSize) {
+            LinkSettings settings, float texelSize, float exteriorTexelSize, float occlusionRadius) {
             ulong common = Fnv(Fnv(Fnv(Fnv(Fnv(14695981039346656037UL, (uint)settings.Rays), (uint)settings.Budget), Bits(settings.Smoothing)),
                 Bits(texelSize)), Bits(exteriorTexelSize));
-            common = Fnv(common, settings.Merge ? 1u : 0u);
+            common = Fnv(Fnv(common, settings.Merge ? 1u : 0u), Bits(occlusionRadius));
             foreach (TexelLinkedGiRays.Opening opening in openings) {
                 common = Fnv(Fnv(Fnv(Fnv(Fnv(common, Bits(opening.Centre.x)), Bits(opening.Centre.y)), Bits(opening.Centre.z)), Bits(opening.HalfWidth)),
                     Bits(opening.HalfHeight));
@@ -1234,7 +1237,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             TexelLinkedGiRays.Opening[] openings = layout.Openings.Select(o => new TexelLinkedGiRays.Opening(o, origin)).ToArray();
             var inputs = new List<(Bounds, ulong)>();
             Collect(volume, origin, new List<Receiver>(), new List<Vector3>(), new List<int>(), new List<TriangleOwner>(), inputs);
-            return RoomHashes(layout, inputs, openings, settings, volume.TexelSize, volume.ExteriorTexelSize);
+            return RoomHashes(layout, inputs, openings, settings, volume.TexelSize, volume.ExteriorTexelSize, volume.OcclusionRadius);
         }
 
         static ulong Fnv(ulong hash, uint value) {

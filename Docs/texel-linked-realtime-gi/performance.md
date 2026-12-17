@@ -83,3 +83,10 @@ Against step 3's entry above (3.2 s and 10.6 s), the probes add about 0.5 s a co
 Step 4's targets are met: the clone under 5 s, three copies under 15 s with under 200 MB read back, no Editor update over
 0.5 s. The Rooms sample's data packs to 2.3 MB. A node is now a 20-bit index on the GPU, up to 1,048,575 a volume, so
 more copies fit. Not measured: the bytes read back before the candidates were compacted, the file's size before packing.
+
+## 2026-12-17 22:40: contact occlusion's pages (step 16)
+
+The Rooms sample baked with contact occlusion at its default radius of 12 cm (4,096 rays a texel, 256 rays a subsample, 8 ×
+8 subsamples a texel): occlusion on 5,579 of the light texture's 256 × 188 pixels, padding included, kept in 343 pages of
+34 × 34 bytes, 387 KB on the GPU, against 752 KB for the dense texture of 4 × 4 values a pixel. The bake took 3.9 s in
+all, against 3.3 s without it in the entry above. Not measured: its cost per pixel, on the laptop or on Quest (step 13).

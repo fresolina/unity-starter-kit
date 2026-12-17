@@ -46,11 +46,26 @@ namespace Acurati.TexelLinkedGi {
             "there. More gives coarser links, fewer of them and smoother light; less, sharper bounce and more noise.")]
         [SerializeField, Range(0.25f, 8f)] float _smoothing = 1f;
 
+        [Tooltip("How far contact occlusion looks for surfaces near a point, in metres: the dark line where a box meets the " +
+            "floor, finer than the texels. Larger gives broader bands, which the texels' own links already darken.")]
+        [SerializeField, Range(0.02f, 0.5f)] float _occlusionRadius = 0.12f;
+
         [Header("Reading")]
         [Tooltip("Scale the reflections to the light received, so a closed room does not mirror the bright sky " +
             "(Docs/texel-linked-realtime-gi/design.md, Reading the light). It evaluates the reflection probes a second time per pixel; off, " +
             "the reflections are the probes' as they are.")]
         [SerializeField] bool _reflectionsFollowLight = true;
+
+        [Tooltip("Darken the light where surfaces meet, finer than the texels (Docs/texel-linked-realtime-gi/design.md, Ambient " +
+            "occlusion). Off, the shader skips its fetch.")]
+        [SerializeField] bool _contactOcclusion = true;
+
+        [Tooltip("The power contact occlusion is raised to: more deepens the seams and keeps open floor open.")]
+        [SerializeField, Range(0.5f, 4f)] float _occlusionStrength = 2f;
+
+        [Tooltip("How much contact occlusion darkens the lights' direct light too, as URP's SSAO does by its Direct Lighting " +
+            "Strength: where a lamp lights a table leg, the bounce is too small a part of what shows for contact shading to read.")]
+        [SerializeField, Range(0f, 1f)] float _occlusionOnDirect = 0.5f;
 
         [Header("Baked")]
         [Tooltip("The baked occlusion and materials, written by Bake. It holds no light.")]
@@ -63,6 +78,10 @@ namespace Acurati.TexelLinkedGi {
         TexelLinkedGiLights _lights;
         CommandBuffer _commands;
         GraphicsBuffer _rects;
+        Texture2D _ao;
+        GraphicsBuffer _aoTable;
+        int _lightWidth;
+        int _lightHeight;
 
         /// <summary>The box whose static geometry is baked, in world space.</summary>
         public Bounds Bounds => new Bounds(transform.position, _size);
@@ -71,6 +90,7 @@ namespace Acurati.TexelLinkedGi {
         public int RaysPerTexel => _raysPerTexel;
         public int LinkBudget => _linkBudget;
         public float Smoothing => _smoothing;
+        public float OcclusionRadius => _occlusionRadius;
         public TextAsset BakedData => _bakedData;
 
         /// <summary>Whether Texel Linked GI/Lit scales the environment reflection to the light a surface receives.</summary>
@@ -157,6 +177,11 @@ namespace Acurati.TexelLinkedGi {
             }
             _rects = new GraphicsBuffer(GraphicsBuffer.Target.Structured, rects.Length, 16);
             _rects.SetData(rects);
+            _lightWidth = Mathf.Max(data.AtlasWidth, 1);
+            _lightHeight = Mathf.Max(data.AtlasHeight, 1);
+            _ao = TexelLinkedGiOcclusion.Pages(data.AoPixels, data.AoBytes(), _lightWidth, _lightHeight, false, out uint[] table);
+            _aoTable = new GraphicsBuffer(GraphicsBuffer.Target.Structured, table.Length, 4) { name = "Texel Linked GI occlusion table" };
+            _aoTable.SetData(table);
             BindGlobals();
         }
 
@@ -170,6 +195,12 @@ namespace Acurati.TexelLinkedGi {
             _runtime = null;
             _rects?.Release();
             _rects = null;
+            _aoTable?.Release();
+            _aoTable = null;
+            if (_ao != null) {
+                DestroyImmediate(_ao);
+                _ao = null;
+            }
             _commands?.Release();
             _commands = null;
             BindGlobals();
@@ -211,6 +242,14 @@ namespace Acurati.TexelLinkedGi {
             Shader.SetGlobalBuffer(Ids.Rects, active._rects);
             Shader.SetGlobalInteger(Ids.RectCount, active._rects.count);
             Shader.SetGlobalInteger(Ids.ReflectionsFollowLight, active._reflectionsFollowLight ? 1 : 0);
+            Shader.SetGlobalTexture(Ids.Ao, active._ao);
+            Shader.SetGlobalBuffer(Ids.AoTable, active._aoTable);
+            Shader.SetGlobalVector(Ids.AoSize, new Vector4(active._lightWidth, active._lightHeight, 1f / active._ao.width, 1f / active._ao.height));
+            Shader.SetGlobalInteger(Ids.AoBlocksWide, TexelLinkedGiOcclusion.BlocksWide(active._lightWidth));
+            Shader.SetGlobalInteger(Ids.AoPagesWide, active._ao.width / TexelLinkedGiOcclusion.PageSide);
+            Shader.SetGlobalInteger(Ids.AoOn, active._contactOcclusion ? 1 : 0);
+            Shader.SetGlobalFloat(Ids.AoStrength, active._occlusionStrength);
+            Shader.SetGlobalFloat(Ids.AoDirect, active._occlusionOnDirect);
             Shader.EnableKeyword(Keyword);
         }
 
@@ -242,6 +281,14 @@ namespace Acurati.TexelLinkedGi {
             public static readonly int Rects = Shader.PropertyToID("_TexelLinkedGiRects");
             public static readonly int RectCount = Shader.PropertyToID("_TexelLinkedGiRectCount");
             public static readonly int ReflectionsFollowLight = Shader.PropertyToID("_TexelLinkedGiReflectionsFollowLight");
+            public static readonly int Ao = Shader.PropertyToID("_TexelLinkedGiAo");
+            public static readonly int AoTable = Shader.PropertyToID("_TexelLinkedGiAoTable");
+            public static readonly int AoSize = Shader.PropertyToID("_TexelLinkedGiAoSize");
+            public static readonly int AoBlocksWide = Shader.PropertyToID("_TexelLinkedGiAoBlocksWide");
+            public static readonly int AoPagesWide = Shader.PropertyToID("_TexelLinkedGiAoPagesWide");
+            public static readonly int AoOn = Shader.PropertyToID("_TexelLinkedGiAoOn");
+            public static readonly int AoStrength = Shader.PropertyToID("_TexelLinkedGiAoStrength");
+            public static readonly int AoDirect = Shader.PropertyToID("_TexelLinkedGiAoDirect");
         }
     }
 }

@@ -105,6 +105,10 @@ namespace Acurati.TexelLinkedGi.Editor {
         int _referenceTexels;
         GraphicsBuffer _candidates;
         GraphicsBuffer _candidateCount;
+        int _occlusionKernel;
+        GraphicsBuffer _aoPoints;
+        GraphicsBuffer _aoNormals;
+        GraphicsBuffer _aoOpen;
         Pending _pending;
 
         /// <summary>The bytes read back from the GPU so far.</summary>
@@ -128,6 +132,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             _rayKernel = _shader.FindKernel("CSTraceRays");
             _filterKernel = _shader.FindKernel("CSFilter");
             _referenceKernel = _shader.FindKernel("CSReference");
+            _occlusionKernel = _shader.FindKernel("CSOcclusion");
             (uint[] nodes, Vector4[] triangles, int[] order) = GpuBvh.Build(vertices, indices);
             _order = order;
             _nodeCount = nodes.Length / 8;
@@ -370,6 +375,43 @@ namespace Acurati.TexelLinkedGi.Editor {
             return pending;
         }
 
+        /// <summary>Contact occlusion's rays per point (TexelLinkedGiTrace.compute's AO_RAYS), a 16 x 16 pattern.</summary>
+        public const int OcclusionRays = 256;
+
+        /// <summary>The points <see cref="TraceOcclusion"/> traces from: position (xyz) and 1, or 0 for none (w); normals.</summary>
+        public void SetOcclusionPoints(Vector4[] positions, Vector4[] normals) {
+            _aoPoints?.Dispose();
+            _aoNormals?.Dispose();
+            _aoPoints = Upload(positions, 16);
+            _aoNormals = Upload(normals, 16);
+        }
+
+        /// <summary>
+        /// How open each of <paramref name="count"/> points from <paramref name="first"/> on is within <paramref name="radius"/>
+        /// (TexelLinkedGiTrace.compute's CSOcclusion): 1 open, 0 shut, -1 buried, -2 no point. Waits for the GPU.
+        /// </summary>
+        public float[] TraceOcclusion(int first, int count, float radius) {
+            var open = new float[count];
+            if (count == 0) {
+                return open;
+            }
+            Grow(ref _aoOpen, count, 4);
+            int kernel = _occlusionKernel;
+            Bind(kernel);
+            _shader.SetBuffer(kernel, "_AoPoints", _aoPoints);
+            _shader.SetBuffer(kernel, "_AoNormals", _aoNormals);
+            _shader.SetBuffer(kernel, "_AoOpen", _aoOpen);
+            _shader.SetInt("_AoFirst", first);
+            _shader.SetInt("_AoCount", count);
+            _shader.SetFloat("_AoRadius", radius);
+            _shader.SetInt("_Columns", 16);
+            _shader.SetInt("_PatternRows", OcclusionRays / 16);
+            _shader.Dispatch(kernel, (count + 63) / 64, 1, 1);
+            _aoOpen.GetData(open, 0, 0, count);
+            BytesReadBack += count * 4L;
+            return open;
+        }
+
         /// <summary>A pending reference slice's light: per texel of the slice, <see cref="ReferenceLights"/> values.</summary>
         public float[] CollectReference(Pending pending) {
             uint[] words = null;
@@ -519,6 +561,9 @@ namespace Acurati.TexelLinkedGi.Editor {
             _results?.Dispose();
             _candidates?.Dispose();
             _candidateCount?.Dispose();
+            _aoPoints?.Dispose();
+            _aoNormals?.Dispose();
+            _aoOpen?.Dispose();
             _referenceLight?.Dispose();
             foreach (GraphicsBuffer buffer in _sceneBuffers) {
                 buffer.Dispose();

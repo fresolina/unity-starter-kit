@@ -183,14 +183,16 @@ namespace Acurati.TexelLinkedGi.Editor {
             EditorUtility.SetDirty(volume);
             EditorSceneManager.MarkSceneDirty(volume.gameObject.scene);
             TexelLinkedGiData data = result.Data;
+            int pages = TexelLinkedGiOcclusion.PageCount(data.AoPixels, data.AtlasWidth, data.AtlasHeight);
             return string.Format(CultureInfo.InvariantCulture,
                 "Baked {0}: {1} receivers and {2} occluders, {3:N0} triangles; {4} rooms and {5} openings; {6:N0} texels and " +
                 "{7:N0} nodes above them, a {8} x {9} light texture; {10:N0} rays, {11:P1} lost; {12:N1} links a texel, {13} at most; " +
-                "{14:N1} MB of data, in {15:N1} s.",
+                "contact occlusion on {16:N0} pixels in {17:N0} pages of {18:N0} KB; {14:N1} MB of data, in {15:N1} s.",
                 volume.name, result.Receivers.Length, result.Occluders, result.Triangles, result.Layout.RoomCount,
                 result.Layout.Openings.Length, data.TexelCount, data.NodeCount - data.TexelCount, data.AtlasWidth, data.AtlasHeight,
                 result.RayFates.Sum(), result.RayFates.Sum() > 0 ? (double)result.RayFates[(int)RayFate.Lost] / result.RayFates.Sum() : 0.0,
-                result.LinksMean, result.LinksMost, asset.dataSize / (1024f * 1024f), seconds);
+                result.LinksMean, result.LinksMost, asset.dataSize / (1024f * 1024f), seconds, data.AoCount, pages,
+                pages * TexelLinkedGiOcclusion.PageSide * TexelLinkedGiOcclusion.PageSide / 1024f);
         }
 
         // The CPU's share of a bake: half its cores, so that the Editor, and whatever else runs, stay responsive.
@@ -210,6 +212,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 Collect,
                 Prepare,
                 Trace,
+                Occlusion,
                 Finish,
                 Done,
             }
@@ -257,6 +260,10 @@ namespace Acurati.TexelLinkedGi.Editor {
             float _linksMean;
             int _linksMost;
             uint[] _hashes;
+            Vector4[] _aoPositions;
+            Vector4[] _aoNormals;
+            float[] _aoOpen;
+            int _aoNext;
 
             /// <param name="gpu">Trace and filter the rays on the GPU where it can; else, or false, on the CPU.</param>
             /// <param name="sliceRays">About how many rays the GPU takes at once; 0 sizes each slice by the time the one before took.</param>
@@ -318,6 +325,9 @@ namespace Acurati.TexelLinkedGi.Editor {
                     case Phase.Trace:
                         StepTrace(wait);
                         return true;
+                    case Phase.Occlusion:
+                        StepOcclusion();
+                        return true;
                     case Phase.Finish:
                         if (!Ready(_task, wait)) {
                             return true;
@@ -352,7 +362,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     Merge = _merge,
                 };
                 _useGpu = _gpu && TexelLinkedGiTracer.Supported;
-                _hashes = RoomHashes(_layout, inputs, _openings, _settings, _volume.TexelSize, _volume.ExteriorTexelSize);
+                _hashes = RoomHashes(_layout, inputs, _openings, _settings, _volume.TexelSize, _volume.ExteriorTexelSize, _volume.OcclusionRadius);
                 Mark("reading the scene");
                 CancellationToken cancel = _cancel.Token;
                 _task = Task.Run(() => Prepare(cancel), cancel);
@@ -386,6 +396,9 @@ namespace Acurati.TexelLinkedGi.Editor {
                         "a volume holds at most 1,048,575 together. Make it smaller or its texels larger.");
                 }
                 MapPixels(_receivers, texels);
+                if (_useGpu && ReferenceLight == null) {
+                    OcclusionPoints(texels, _receivers, out _aoPositions, out _aoNormals);
+                }
                 foreach (Texel texel in texels) {
                     texel.Pattern = TexelLinkedGiRays.Pattern(texel.Position, texel.Normal);
                 }
@@ -489,6 +502,34 @@ namespace Acurati.TexelLinkedGi.Editor {
                     }
                     return;
                 }
+                Mark("tracing, filtering and finishing links");
+                if (_tracer != null && _aoPositions != null) {
+                    _tracer.SetOcclusionPoints(_aoPositions, _aoNormals);
+                    _aoOpen = new float[_aoPositions.Length];
+                    Stage = string.Format(CultureInfo.InvariantCulture, "Tracing contact occlusion from {0:N0} points", _aoPositions.Length);
+                    _phase = Phase.Occlusion;
+                    return;
+                }
+                StartFinish();
+            }
+
+            // Contact occlusion on the GPU, a slice an update (Docs/texel-linked-realtime-gi/design.md, Ambient occlusion).
+            void StepOcclusion() {
+                int count = Mathf.Min(AoSlice, _aoPositions.Length - _aoNext);
+                float[] open = _tracer.TraceOcclusion(_aoNext, count, _volume.OcclusionRadius);
+                Array.Copy(open, 0, _aoOpen, _aoNext, count);
+                _aoNext += count;
+                Fraction = 0.95f + 0.01f * _aoNext / Mathf.Max(_aoPositions.Length, 1);
+                if (_aoNext < _aoPositions.Length) {
+                    return;
+                }
+                Mark("tracing contact occlusion");
+                StartFinish();
+            }
+
+            // On a worker thread: the links written, the light texture's padding, contact occlusion's blocks and the probes.
+            void StartFinish() {
+                CancellationToken cancel = _cancel.Token;
                 Stage = "Writing the links and baking the probes";
                 Fraction = 0.96f;
                 _task = Task.Run(() => {
@@ -499,6 +540,9 @@ namespace Acurati.TexelLinkedGi.Editor {
                     _tracing.Data.AtlasHeight = _atlas.y;
                     _tracing.Data.Padding = Padding(_receivers, out _tracing.Data.PaddingCount);
                     _tracing.Data.RoomHashes = _hashes;
+                    if (_aoOpen != null) {
+                        OcclusionBlocks(_texels, _aoOpen, _tracing.Data);
+                    }
                     if (ReferenceIncoming == null) {
                         ProbeSet probes = BakeProbes(_texels, _receivers, _owners, _bvh, _origin, _pyramid, _settings, _layout, _openings, Workers(cancel));
                         TexelLinkedGiData data = _tracing.Data;
@@ -510,7 +554,6 @@ namespace Acurati.TexelLinkedGi.Editor {
                         data.ProbeDistances = probes.Distances.ToArray();
                     }
                 }, cancel);
-                Mark("tracing, filtering and finishing links");
                 _phase = Phase.Finish;
             }
 
@@ -532,6 +575,8 @@ namespace Acurati.TexelLinkedGi.Editor {
                     LinksMean = _linksMean,
                     LinksMost = _linksMost,
                     Pyramid = _pyramid,
+                    AoPoints = _aoPositions,
+                    AoOpen = _aoOpen,
                     Layout = _layout,
                     TraceSeconds = _traceWatch.Elapsed.TotalSeconds,
                     RayFates = _tracing.Fates,
