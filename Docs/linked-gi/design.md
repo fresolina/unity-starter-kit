@@ -1,0 +1,497 @@
+# Linked GI: design
+
+Status: a design; nothing is built. The steps to build it are in [the plan](../WIP/linked-gi.md). 2026-12-17.
+
+`com.acurati.linked-gi` (`Acurati.LinkedGi`), a working name: realtime diffuse global illumination after Rasmus Barringer's
+light map radiosity (three blog posts, 2016), with what this project learnt building [Precomputed
+Radiosity](../precomputed-radiosity/design.md), [Traced Surface GI](../traced-surface-gi/design.md) and [Baked
+GI](../baked-gi/design.md). The bake stores how the static surfaces see each other, as links from each texel to a hierarchy
+of senders. The runtime moves light along those links, a bounce per update, and does nothing while nothing changes.
+
+## Goal
+
+Diffuse global illumination for static scenes lit by lights that move, switch and flicker, in URP, at a cost Meta Quest 3
+carries at 72 Hz. The reference is the game's: a cabin in the woods with a cellar and maybe tunnels, mostly at night.
+
+- A carried flashlight bounces light where it points, every frame, without strobing as it moves.
+- Lamps, a fire and candles switch, dim and flicker at no cost per frame.
+- Doors and shutters change the bounced light as they swing, smoothly.
+- The sun, the moon and Dynamic Sky's sky change over the day, and the bounce follows.
+- Moving objects (animals, the player's body) get the light of the room they are in.
+- Nothing is computed while nothing changes; a light that changes costs only where its light goes.
+- No limit on lights, rooms or doors other than memory and a budget per frame.
+
+Not goals: glossy GI (reflections stay reflection probes), moving geometry in the light transport, open worlds.
+
+## Where the ideas come from
+
+### Barringer's three posts
+
+The posts describe one system in his own engine, run on one core of an old Core 2 Duo laptop. Each of his ideas, and where
+this design uses it:
+
+| Part | His idea | Here |
+| --- | --- | --- |
+| 1 | Patches are light map texels, not tessellated geometry | [Texels](#texels) |
+| 1 | Form factors from rays: samples spread over each texel's clipped triangles, cosine-weighted directions, each hit worth 1/N to the texel it lands on | [Rays](#rays) |
+| 1 | A gather every frame from the previous frame's light: a bounce per frame, and over time all of them | [The update](#the-update) |
+| 1 | Emissive surfaces by putting light in their texels | [Layers](#layers) |
+| 1 | Direct light by drawing texel IDs from the light (six cube faces for a point light, a frustum for a spot) and adding each pixel's light to its texel. Every pixel's light lands somewhere, so the total holds as a light moves and 128 × 128 faces are enough; dividing by texel area gives irradiance. Tracing from texels and reading shadow maps needed many samples and popped. | [Direct light](#direct-light-drawn-from-each-light) |
+| 2 | Ray-traced form factors are noisy, even at 6,400 rays a texel. A mip hierarchy over each UV island's texels, light filtered as radiance weighted by the texels' areas | [Senders](#senders-a-pyramid-per-chart) |
+| 2 | Each sample is put in at the level whose size matches the sample density where it hit: from the ray's angle, its length and the hit surface's slope, capped so that no filter reaches behind the receiving texel | [Filtering](#filtering-rays-into-links) |
+| 2 | Overlapping levels, so that links do not jump from one level to the next | [Filtering](#filtering-rays-into-links) |
+| 2 | The filter compresses: 76 %, 15 % and 3 % of the form factors kept at densities 0.001, 0.01 and 0.1; 0.01 looked best, less noisy than no filter | [Filtering](#filtering-rays-into-links) |
+| 2 | A texel's triangles found by conservative rasterisation in UV space and clipped to the texel; samples by correlated multi-jittered sampling | [Texels](#texels), [Rays](#rays) |
+| 2 | Direct light put in at the hierarchy level that matches its footprint | [Direct light](#direct-light-drawn-from-each-light) |
+| 2 | Listed, not built: merge neighbouring form factors of similar weight; drop a coarse one whose finer ones are all there; delta-encode neighbouring texels' lists; split a sample over four texels and two levels instead of taking the nearest | [Filtering](#filtering-rays-into-links), [Baked data](#baked-data) |
+| 2 | Partial texels along chart edges hurt quality | [Texels](#texels) |
+| 3 | Shared links: a form factor that varies little across a group of texels is gathered once for the group. 27 down to 16 per texel in his test scene, 13 in his game. Upsampling the group's light with a bilinear filter left seams. | [Shared links](#shared-links) |
+| 3 | Modules exchange light with a set of input modules, through a form factor set per input, which can be modulated, replaced or animated at runtime: doors | [Rooms and openings](#rooms-and-openings) |
+| 3 | Update only the visible modules and their inputs; other modules at other rates, staggered | [The update](#the-update) |
+| 3 | Cache the input of lights that are not moving | [Layers](#layers) |
+| 3 | Bake once per set of close neighbours a module can have; reuse a module's bake where the layout repeats | [Baked data](#baked-data) |
+| 3 | One coarse radiosity mesh with the detailed geometry projected into it; baked ambient occlusion for detail | [Projected receivers](#projected-receivers), [Reading the light](#reading-the-light) |
+| 3 | LOD: gather at higher levels further away | [The update](#the-update) |
+| 3 | About 8,000 texels a frame on one 2.4 GHz core: 1.8 ms to draw the cube map and put in the direct light, 0.4 ms to propagate (not optimised), 0.1 ms to assemble the light map | [Costs](#costs) |
+
+He cites Martin and Einarsson's talk on Enlighten (SIGGRAPH 2010): low-resolution light maps, light computed on simple meshes
+and projected onto the detailed ones, and light probes for moving objects. All three are here too.
+
+### This project
+
+- **Precomputed Radiosity** is the same method with fixed senders (1 m clusters, 4 m parents), 64 links per texel and baked
+  visibility maps for direct light. What carries over: texels on UV1 charts, links traced from texels, its leak rules, a
+  bounce per update in compute before the first camera, the light texture read by a copy of URP Lit, and the reflection
+  scale. What it taught:
+  - With a flashlight as the only light, its bounce differs by 27 % from a link to every texel; it was 57 % before 32 of
+    the 64 links were kept for the strongest nearby clusters.
+  - A hierarchy of senders after Barringer, prototyped on the branch `experiment/radiosity-adaptive-links` (with
+    `scripts/RadiosityPatchTest.cs` there), gave 15 % at 64 links, 26–28 % at 32 and 39–44 % at 16. It first grouped
+    surfaces that could not see each other, and light leaked through walls. Grouping only surfaces that see each other
+    stopped closed rooms leaking, but openings could still, and a floor running under a wall in an open room failed.
+  - Its CPU bake of Playground 3 (46 million rays) took 128.5 s, and 22.5 s with a tree split by surface area and searched
+    nearest branch first.
+  - Its visibility maps take 512 bytes a texel, most of Playground 3's 36.6 MB.
+  - Its Cabin sample ran at 72 Hz on Quest 3, at 6.1 to 10.5 ms a frame over December's runs; the GI's own share was not
+    measured.
+- **Baked GI:** rooms stated as boxes, and an exterior; surfaces cut at room boundaries, so that a chart belongs to one
+  room; layers at unit strength, the sky as four non-negative patterns; a probe per room, reconstructed with Geomerics'
+  non-linear L1; reflections scaled to the light received; `centroid` interpolation against specks with MSAA; bounce colour
+  as the base colour times the base map's mean; contact occlusion finer than the texels; packed, repeatable bakes and Bake
+  Changes. On Quest, composing only after a change of more than 1 % saved 0.9 ms a frame. Its [door
+  experiments](../baked-gi/performance.md#2026-12-16--door-combinations) and [portal transport
+  prototype](../baked-gi/performance.md#2026-12-16--portal-transport-prototype) shaped the openings below.
+- **Traced Surface GI:** a layer per light, so that switching, dimming and flickering are exact in the same frame; its
+  leak rules for rays (an offset scaled to the origin, a hit that must see the texel it reads).
+- **The discussion behind this design:** links through openings marked, so that a shut door is read through the same links;
+  no emissive openings and no second baked set per door (both below); the flashlight's light drawn rather than looked up.
+
+## Overview
+
+1. **Texels.** Static surfaces hold light in texels of 25 cm (coarser outdoors), on UV1 charts, each chart in one room.
+2. **Senders.** Each chart's texels form a pyramid: 25 cm, 50 cm, 1 m, 2 m, 4 m. A node sends the mean light of its texels.
+   No node spans two rooms or both sides of something standing on its surface.
+3. **Links.** The bake traces thousands of rays per texel and filters each hit into the pyramid at the level its sample
+   density supports. A texel keeps a few dozen links: fine where its light comes from nearby, coarse where from far away.
+4. **Rooms and openings.** Links stay within their room except through openings: windows, doorways and hatches. A link
+   through an opening is marked with it, and reads the door instead of the far room as the door shuts.
+5. **Layers.** The light is a sum of layers, one per source at unit strength: each light, each of the sky's patterns, each
+   group of glowing surfaces. Switching, dimming, flickering and changes of the sky change only multipliers. A layer is
+   worked on only while its light moves or a door changes it.
+6. **Direct light** is drawn from each light into texel IDs, conserving its energy, only when the light moves.
+7. **The update** adds a bounce to each layer being worked on, in the rooms that need it, within a budget, visible rooms
+   first.
+8. **Compose** sums the layers into the light texture, which a copy of URP Lit reads as its ambient light. Moving objects
+   read probes per room.
+
+## Rooms and openings
+
+**Rooms.** A `LinkedGiRoom` states a room as boxes of empty space, as Baked GI's room does; boxes of one name are one room.
+What no box holds is the exterior, a room of its own. The bake cuts triangles at room boxes and at openings' planes, so that
+a chart, its texels and its senders belong to one room (as in Baked GI's explicit layout). Each room has its own texel size:
+25 cm inside by default, 1 m for the exterior.
+
+**Openings.** A `LinkedGiOpening` is a rectangle in a wall between two rooms: a window, a doorway or a hatch. Rays and light
+pass through it. A door is an opening with an openness, `Open` from 0 to 1, set by game code (in the demo, by a door script,
+as `RoomDoorLight` sets Baked GI's switch), and the renderers of its leaf. Shutters are doors. Window glass is not in the
+bake: it neither blocks nor holds light.
+
+Each opening has a face on each side: a chart of texels on its rectangle, in the room it faces, with the albedo of its leaf
+(none for a window). A face is a receiver like any wall: it gathers its room's light as if the door were shut. It sends
+light only along links that cross a shut door.
+
+**Marked links.** The bake traces with every door open. A ray that crosses an opening's rectangle records the opening and
+where it crossed, for up to two openings. Its link is marked: it reads its sender while the openings are open, and the face
+it would have hit while they are shut:
+
+```
+one opening:   light = (1 − o1) · face1 + o1 · sender
+two openings:  light = (1 − o1) · face1 + o1 · ((1 − o2) · face2 + o2 · sender)
+```
+
+`o` is an opening's openness, `face` the outgoing light of the face cell the ray crossed, on the side that faces the
+receiver, and `sender` the node the ray reached. The sky seen through an opening works the same way. So one bake serves
+every state of every door. The links through a doorway are what Barringer calls a module's input from its neighbour,
+modulated by the door, and a shut door gives back its own bounce instead of nothing. A link that would cross a third opening
+ends at the second's face.
+
+**Input sets.** A room's links reach its own surfaces and, through openings, those of rooms up to two openings away
+(**Reach**, a volume setting). Links are stored by the room they reach, so that a room can be baked, updated and measured on
+its own: Barringer's modules.
+
+Partly open, a door fades between its two states; the shape of the swinging leaf is not modelled (see [Open
+questions](#open-questions)).
+
+## Texels
+
+Receivers are static renderers (Contribute Global Illumination) inside the volume, as for the other GI packages; **Scale In
+Lightmap** scales a renderer's texel size.
+
+- **Charts** come from UV1, cut at rooms and openings, in one atlas with two-texel gutters (as Baked GI). A renderer with
+  fewer than 2 × 2 texels on its largest face reads probes instead. A texel lies in one chart.
+- **Whole texels.** A flat rectangular chart (a wall, a floor, a ceiling) takes a texel size between 0.8 and 1.25 times its
+  room's, so that its sides hold whole texels: no partial texels along its edges, which Barringer names as a cause of
+  artifacts. Other charts keep partial texels at their edges, with their sample points on the covered part.
+- **Per texel:** the triangles overlapping it in UV space, found by conservative rasterisation and clipped to its edges
+  (Barringer, part 2); their area, which turns direct light into irradiance; up to four sample points spread over the
+  clipped polygons by area; its normal; its albedo, the material's base colour times its base map's mean colour, clamped to
+  0.95 (Baked GI's, so that Procedural Materials' surfaces bounce their mean colour, also before their textures are ready);
+  and its emission.
+- **Buried and split texels** follow Precomputed Radiosity's rules: a sample point whose rays mostly hit back faces is
+  dropped; a texel with sample points on both sides of a thin wall keeps the side holding more of its area; its neighbours
+  are those on its own side of anything standing on the surface (their nearest sample points see each other 2 cm above it).
+
+### Projected receivers
+
+A renderer marked **Projected** (thin trim, the rounded logs of a log wall, small furniture) gets no texels. Its vertices
+take the UV of the nearest receiver texel of its room along their normal, in a second UV stream
+(`MeshRenderer.additionalVertexStreams`, as Traced Surface GI's remapped UV1). It still blocks light, as a probe reader does,
+unless a proxy stands in for it: a coarse static renderer that is never drawn (`Renderer.forceRenderingOff`), such as a flat
+wall in place of the logs, which then blocks and holds the light instead. This is Barringer's single radiosity mesh with the
+detail projected into it, and Enlighten's detail meshes.
+
+## Senders: a pyramid per chart
+
+Level 0 is the texel. Each level above merges 2 × 2 nodes of the one below, up to the chart's size: 25 cm, 50 cm, 1 m, 2 m,
+4 m, 8 m at 25 cm texels. A node's outgoing light is the area-weighted mean of its texels' (Barringer filters radiance,
+weighted by the texels' areas). The runtime rebuilds the pyramid at every update of a layer.
+
+**A node is a sender only if its texels see each other:** all in one room, and on one side of anything standing on the
+surface (each pair of neighbouring texels' sample points see each other 2 cm above it, the rule Precomputed Radiosity's
+clusters use). A floor running under a wall, or under a fireplace's jambs, so splits at the wall's foot. A node that fails
+is no sender; a sample filtered to it goes to its valid children. This is the rule that stopped the prototype hierarchy
+leaking.
+
+## Rays
+
+- **How many:** 4,096 per texel by default (Barringer's figures use 6,400), from the sample points, cosine-weighted, by
+  correlated multi-jittered sampling over sample points and directions.
+- **On the GPU,** against the static triangles, with a bounding volume hierarchy built on the CPU, as Baked GI's bake does:
+  its `GpuBvh.cs` and `BakedGiTrace.hlsl` are the starting point, copied, not referenced. A ray leaves its surface by an
+  offset scaled to its origin's magnitude (Wächter and Binder).
+- **Hits:** a front face of a receiver names its chart and texel through UV1 at the hit. A hit on a texel that lost sample
+  points must see one of them, else takes the nearest texel it sees, else nothing (Precomputed Radiosity's rule). A back
+  face ends the ray dark and counts toward the buried test. A probe reader or a projected renderer ends the ray without a
+  link.
+- **Escapes** add to the texel's sky visibility.
+- **Openings:** a ray that crosses an opening's rectangle records it, as above.
+- **Repeatable:** the same scene bakes to the same bytes. Renderers are taken in hierarchy order, sample patterns are
+  seeded by a hash of the texel's place, and every sum is taken in a fixed order.
+
+## Filtering rays into links
+
+Each hit is a sample worth 1/N of the texel's view. It goes into the pyramid at the level whose size matches how densely the
+texel's rays land there. Barringer's formulas are in images; ours are derived the same way:
+
+```
+ω = π / (N · max(cos θ, 0.1))     solid angle per ray at angle θ from the texel's normal (cosine-weighted rays)
+a = ω · t² / |d · n_hit|          area per ray on the hit surface, t the ray's length, d its direction
+r = s · √(a / π)                  filter radius; s, the smoothing, plays the part of his density
+r ≤ t · cos θ / max(|n_hit × n_texel|, 0.05)    the footprint stays in front of the receiving texel's plane
+L = log2(2 · r · k)               level, k the hit triangle's texels per metre (its UV's largest rate of change)
+```
+
+- **Overlapping levels:** the sample's weight is split between levels ⌊L⌋ and ⌊L⌋ + 1 by the fraction of L, so that a link
+  does not jump a level between neighbouring texels.
+- **Bilinear within a level:** the sample is split over the four nearest nodes that are valid in the hit's chart, instead of
+  going to the nearest (from Barringer's list).
+- **Merges** (also from his list): links to all four children of a node, with weights in proportion to the children's areas
+  within 10 %, become one link to the node. That is exact whatever the light, as a node sends its children's area-weighted
+  mean. A link to a node whose four children are all linked is pushed down into them by area.
+- **Budget:** at most 64 links per texel by default, 32 on average the target. Over the budget, the weakest links merge into
+  their parents first. The strongest nearby links keep their level, so that a flashlight's bounce beside its spot is not
+  averaged away (Precomputed Radiosity's lesson).
+- **Units:** a weight is a fraction of the texel's cosine-weighted rays, so a texel surrounded by senders of outgoing light B
+  receives B. Its links and its sky add up to at most 1.
+
+### Shared links
+
+Barringer's part 3; built after the rest, and kept only if it pays. A 2 × 2 group of texels that forms a valid level-1 node
+shares the links whose weights vary across its four texels by less than τ (the smallest against the largest): the group
+gathers them once, and each texel adds its group's sum to its own links. Each texel takes its own group's sum unfiltered,
+so no light is carried across a chart's edge or a wall, where his bilinear upsampling left seams; the shared part differs
+from each texel's own by at most τ.
+
+## Sky
+
+Per texel, the bake integrates the escaping rays against the four non-negative patterns 1, 1 + x, 1 + y and 1 + z, as Traced
+Surface GI and Baked GI do: four halves. Rays that escape through openings go into a short list per opening path instead,
+which the openings' openness scales at runtime; shut, they read the door's face, as marked links do. The sky's four layers
+take their multipliers from URP's ambient probe every frame, so any sky (Dynamic Sky's day, night and clouds) is exact at
+the cost of a compose.
+
+## Probes
+
+For moving objects, and renderers too small for texels. Each room has sites on a 1 m grid inside its boxes; a site whose
+rays mostly hit back faces is inside something and dropped. A site traces 2,048 rays over the whole sphere. Its hits are
+filtered into links as a texel's are, and each link keeps the mean direction of its rays (16 bits, octahedral), so that its
+gather projects into SH L1. Its sky is the four patterns, as for texels. A room's sites gather only from its input set. As
+Precomputed Radiosity's probes do, each site also keeps a map over the sphere of how far it sees (16 × 16 cells, 512 bytes),
+so that a reader can skip a site with a wall between them.
+
+## Layers
+
+Light transport is linear in its sources, and each colour channel is independent of the others. So the light is a sum of
+layers, each a source's light at white and unit strength, times a multiplier (Traced Surface GI's layers, and Barringer's
+cache for lights that are not moving):
+
+```
+light texture = sum over layers (multiplier × layer's incoming light)
+```
+
+| Source | Multiplier | Its layer is worked on when |
+| --- | --- | --- |
+| A light (point, spot or directional) with an Indirect Multiplier above 0 | colour × intensity × Indirect Multiplier, faded | it moves, or a door its light passes changes |
+| The sky, four patterns | from the ambient probe: ax = 1.5 L1x (and y, z), a0 = L0 − ax − ay − az, per colour | a door it is seen through changes |
+| A group of glowing surfaces (`LinkedGiEmission`: embers, a lampshade) | the group's scale | a door changes |
+| Sources marked constant (`LinkedGiLight`), sharing one layer | 1 | a door changes |
+
+- **Free:** switching, dimming, recolouring and flickering a light, scaling a glow, any change of the sky. Only multipliers
+  change, and compose runs where one moved by more than 1 % (Baked GI's lesson). A switched light fades in or out over
+  **Switch Fade**, 0.15 s by default.
+- **Worked on:** a light that moves (a flashlight, a carried candle, the sun) and a door that moves. The layer is worked on
+  in the rooms its light reaches, a bounce per update, until it settles; then it costs nothing again. A light that stops
+  settles where it is.
+- **The sun and the moon** turn slowly. A directional light is drawn again when its direction has moved by 0.5° (two
+  minutes of a real day), and its new layer is cross-faded from the old over the updates it takes to settle.
+- **Where a layer is kept:** in the rooms where it gives more than 1/2000 of its brightest light with the doors open (Baked
+  GI's rule). A lamp's layer costs its own room and what it reaches through doorways, not the house.
+- **Memory:** in each room it is kept for, a layer holds its texels' incoming light (RGB halves, 8 bytes) and direct light (a
+  half). A layer being worked on also needs its senders' outgoing light: those working sets are pooled, four by default,
+  and further layers wait their turn.
+- **Ready at load:** the layers of Mixed lights, of emission and of the sky converge in the bake, for the doors as saved, and
+  load ready. Realtime lights converge after load.
+
+## Direct light: drawn from each light
+
+Barringer's injection, on the GPU. A light's direct light is drawn into a small target of texel IDs from the light's point of
+view:
+
+- a point light into six cube faces of 128 × 128, a spot light into one frustum of 128 × 128, a directional light into an
+  orthographic view of the rooms it lights at about two pixels a texel;
+- the static geometry is one mesh written by the bake, whose vertices carry their atlas coordinates. A front face writes its
+  texel's ID; a back face writes none, so it blocks without receiving: a single-sided wall seen from outside must not light
+  its inside;
+- a shut door's leaf writes the cells of its opening's face on the light's side; a door partly open blocks; window glass is
+  not drawn;
+- optionally, renderers on a chosen rendering layer (animals, the player's body) are drawn as blockers and shade the
+  bounce, as Barringer wanted moving objects to do.
+
+A compute pass adds each pixel's light to its texel: the light's intensity times the pixel's solid angle, times URP's range
+fade at the pixel's depth and the spot's cone, as URP's Lit attenuates a light. Where a pixel covers more than a texel (far
+from the light), its light goes to the pyramid node of its footprint and is spread over that node's texels by area
+(Barringer, part 2). Divided by the texel's area it is irradiance (part 1). Every pixel's light lands somewhere, so the total
+does not change as a light moves across texel edges, and 128 × 128 is enough: Barringer compared it with 2,048 × 2,048 and
+found the bounce hardly differed.
+
+A light is drawn when its layer is made and after it moves: every update for a moving flashlight (one face), every 0.5° for
+the sun, never for a light that only switches or flickers.
+
+This replaces Precomputed Radiosity's visibility maps, which take 512 bytes a texel, are soft over their 9° cells and are
+read at the texel's centre, so that a narrow beam lights a texel or not as it moves. It needs no shadow maps. The direct
+light the player sees is still URP's, per pixel, with its own shadows.
+
+## The update
+
+All GPU work runs in one command buffer before the first camera renders (`RenderPipelineManager.beginContextRendering`), once
+a frame for both eyes, and only when there is work: a frame in which nothing changed dispatches nothing.
+
+**The scheduler** (CPU) keeps a list of tasks, each a layer in a room, and picks each frame's work within a budget of link
+reads and drawn faces (on Quest, a million links and two faces to start with):
+
+1. layers of moving lights in the rooms the camera sees: its own, and those it sees through open openings in its frustum;
+2. layers settling after a change, in those rooms and in their input rooms (Barringer's visible modules and their inputs);
+3. everything else every fourth frame, staggered so that frames cost alike. A room out of view is so never stale when the
+   player opens its door.
+
+**A task's update** (its dispatches batched with other tasks'):
+
+```
+direct        from the drawn targets, when the light was drawn; else the last update's
+outgoing[t] = emission[t] + albedo[t] · (direct[t] + incoming[t])     incoming from the last update
+pyramid       outgoing per node, area-weighted, level by level
+incoming[t] = sum over its links of weight · outgoing[node],
+              plus its group's shared links and its marked links, read through the openings
+```
+
+As in Precomputed Radiosity, outgoing is worked out before the gather, so that the first bounce is current and each higher
+one follows an update later. A moving light's layer may take two bounces an update (**Bounces Per Update**).
+
+**Settling.** Per task, the largest change of incoming against its mean is reduced on the GPU and read back asynchronously;
+a task under 0.5 % for two updates has settled. The answer arrives a few frames late, which costs a few updates more.
+
+**Compose** writes the light texture for the rooms whose layers or multipliers changed, then its padding, each padding pixel
+copying one texel (as in Precomputed Radiosity).
+
+**On Quest and WebGPU:** dispatch before the first render pass, so that no tiled pass is split; as few dispatches as
+possible, as each has a fixed cost on a tiled GPU; light stored as halves and summed in 32 bits; links stored per 8 × 8
+tile of texels, slot by slot, so that a wave reads neighbouring words; at most eight storage buffers per kernel, WebGPU's
+default limit (Traced Surface GI exceeds it and does not run there).
+
+## Moving objects
+
+A moving renderer reads the probes of its room: the room its bounds' centre is in, or its Anchor Override's (Baked GI's
+rules, including a door leaf reading the rooms on both its faces). A kernel blends, per reader, its room's sites around its
+centre, skipping a site whose map shows a wall between them; the CPU uploads the centres of readers that moved. The SH
+reaches the shader in two ways:
+
+- **`Linked GI/Lit`** reads it from a buffer by the renderer's user value (`Renderer.SetShaderUserValue`), which keeps the
+  SRP Batcher, and reconstructs it with Geomerics' non-linear L1 (Baked GI's `BakedGiProbeChannel`), which never goes below
+  zero;
+- **any other shader** (a skinned animal's own) gets it through `LightProbeUsage.CustomProvided`, read back a few frames
+  late, with the L1 band scaled down wherever it would go below zero.
+
+Moving objects neither block nor bounce the GI, except as optional blockers of direct light.
+
+## Reading the light
+
+- **`Linked GI/Lit`** is a copy of URP Lit 17.7 with its changes marked `Linked GI`, like the other GI packages' copies:
+  `InitializeBakedGI` and `TransformLightmapUV` replaced, `LIGHTMAP_ON` defined under the package's keyword, the renderer's
+  rect in the light texture found by its user value. One bilinear fetch a pixel, as for a baked light map.
+- **`centroid`** on the position, the normal and the light texture's UV in the forward pass. Without it, MSAA shades a partly
+  covered pixel outside its triangle, where it reads the next chart or the wall behind: white specks in a dark room (Baked
+  GI).
+- **Reflections Follow Light** (a volume setting, on by default): the environment reflection is scaled by the light received
+  against the reflection probes' own from that direction, as in Baked GI and Precomputed Radiosity. Without it, closed rooms
+  mirror the sky. It costs a probe sample a pixel, to be measured.
+- **Contact occlusion,** built later: Baked GI's, finer than the texels, in pages. Barringer's game uses baked ambient
+  occlusion for detail the same way.
+- **Procedural Materials:** sibling shaders `<Name> Lit Linked GI.shader` and `Cached Lit Linked GI.shader`, and templates,
+  as for the other GI packages, chosen per `ProceduralSurface`, whose two GI ticks become one choice.
+
+## Baked data
+
+`<Volume>.linkedgi.bytes` next to the scene, in Git LFS, packed with deflate behind a header with its version and lengths, as
+Baked GI's. It is held in sections per room, each with a hash of what it depends on (its geometry and its input set's,
+albedo, settings), so that Bake Changes bakes a changed room again on its own, with the rooms that link into it. Identical
+rooms with identical surroundings could share a section (Barringer's reuse): not planned for the cabin.
+
+| Data | Format | Bytes |
+| --- | --- | --- |
+| Per texel | position, octahedral normal, area, albedo, emission, sky patterns, where its links start | about 40 |
+| Link | sender node within its room (16 bits), weight (unorm16) | 4 |
+| Marked link | sender, weight, opening path, the face cells crossed | 8 |
+| Per node | first texel, share of the area | 4 |
+| Probe link | as a link, and a direction | 6 |
+| Probe site | position, sky patterns, map of how far it sees | about 530 |
+
+Links are sorted by sender and stored per tile. Neighbouring texels' lists are alike, which is where deflate gains
+(Barringer's delta encoding). A room holds at most 65,536 sender nodes, so that a link fits in 4 bytes: about 3,000 m² of
+surface at 25 cm. The bake stops with an error for a larger room, to be split or given a larger texel size.
+
+## Costs
+
+Expected, not measured, at Playground 2's size: about 45,000 texels; a cabin, a cellar and the exterior; its lamps, the sun,
+the moon, the sky and a flashlight.
+
+| | Expected |
+| --- | --- |
+| Bake | 184 million rays on the GPU in seconds, under 15 s in all (Precomputed Radiosity: 22.5 s on the CPU for a quarter of the rays; Baked GI: 69 s) |
+| GPU memory | about 15–20 MB, of which the links 6–7 MB (Precomputed Radiosity: 36.6 MB for the same scene) |
+| Nothing changing | nothing dispatched |
+| The flashlight moving | one drawn face, then about half a million link reads over its rooms: 0.3–0.6 ms on Quest 3 |
+| A door swinging | within the budget, about 1 ms a frame, the light settling a few frames after |
+| Per pixel | one bilinear fetch, and a probe sample with Reflections Follow Light |
+
+For scale: Barringer's 8,000 texels took 2.3 ms on one core of an old laptop, 0.4 ms of it for the bounce. Precomputed
+Radiosity's synthetic benchmark updated 40,960 texels with 64 links in 0.61 ms on a desktop integrated GPU.
+
+## Limits
+
+- Static geometry carries the light. Moving objects receive it and may block direct light, but neither block nor bounce the
+  bounce.
+- Diffuse light only.
+- A partly open door fades its light: the leaf's swing is not modelled. A link crosses at most two openings.
+- A room holds at most 65,536 sender nodes. At most four layers are worked on at once; others wait.
+- The light is as soft as the texels: 25 cm inside.
+- A rebake after a change to static geometry, albedo, rooms or openings; Bake Changes bakes only the rooms it affects.
+- One volume; volumes do not exchange light.
+- Only materials with `Linked GI/Lit` or a sibling read the texels; any shader can read the probes.
+
+## Package
+
+| Part | What it is |
+| --- | --- |
+| `LinkedGiVolume` | the box, its settings, Bake and Bake Changes, the baked asset; at runtime the scheduler and the GPU work |
+| `LinkedGiRoom` | a room, as boxes of empty space |
+| `LinkedGiOpening` | a window, doorway or hatch; for a door, `Open` and its leaf's renderers |
+| `LinkedGiEmission` | a group of glowing renderers with a scale, to keep a fire's embers in step with its flicker |
+| `LinkedGiLight` | optional: marks a light constant, or gives it more bounces per update |
+| `Linked GI/Lit` | the copy of URP Lit; `ShaderLibrary/LinkedGiLit.hlsl` gives custom shaders the same read |
+| `Runtime/Resources/LinkedGi/LinkedGiUpdate.compute` | the update's kernels |
+| `Editor/LinkedGiBaker.cs` | the bake |
+
+Requirements: URP 17.7, compute shaders, UV1 on static meshes.
+
+## Current state
+
+Nothing is built. The [plan](../WIP/linked-gi.md) builds it in steps, each checked by tests; the bake comes first, with a
+CPU solver in the tests to check its links before the runtime exists.
+
+## Alternatives not chosen
+
+| Instead of | Because |
+| --- | --- |
+| Fixed 1 m clusters and 4 m parents (Precomputed Radiosity) | 27 % error at 64 links, where the prototype hierarchy gave 15 % |
+| A link to every texel | about a million links for the cabin at 0.5 m texels |
+| Baked visibility maps for direct light | 512 bytes a texel; soft; a narrow beam lights a texel or not as it moves; doors and moving objects do not block |
+| Shadow maps read at the texels, or rays from texels to the lights | Barringer: many samples, and popping as lights move |
+| A second set of links per door state (Baked GI's variants) | duplicate data, doubled by each door that reaches a room |
+| An opening as a glowing surface fed from its other side | the light through it loses its direction: the frame's shadows and the far room's layout are lost |
+| Light held per place and direction in a doorway (Baked GI's portal prototype) | p99 errors of 5–34 % at thousands of values per doorway side; marked links keep each ray's own direction |
+| All bounces baked into the weights (direct-to-indirect transfer) | no lag, but each door state needs a bake of its own |
+| The solver on the CPU (Barringer, Enlighten) | the result goes straight into a texture on the GPU; the web build has one thread; Precomputed Radiosity's GPU update already held 72 Hz on Quest. The data's layout keeps a CPU version possible if the GPU turns out short. |
+| 10 cm texels | six times the texels, links and update cost, for light that is soft anyway |
+
+## Open questions
+
+- The name: Linked GI is a working name.
+- Precomputed Radiosity: retire it once this package passes its checks, or keep it as the smaller of the two?
+- Unity's own light map slot: copying the light texture into a `Texture2D` in `LightmapSettings.lightmaps` each update, with
+  each renderer's `lightmapIndex` and `lightmapScaleOffset`, would let any shader that reads light maps read the GI (URP Lit,
+  Shader Graph) without a copy of Lit or siblings. It loses Reflections Follow Light, and static batching and Unity's own
+  lighting data would need checking. Procedural Materials' per pixel shaders have no light map variants.
+- A door's swing: per marked link, how much light passes at a few angles of the leaf, interpolated by its angle.
+- A directional light texture (the light's main direction per texel), so that normal maps show where the bounce comes from.
+  The direction from each sender's centre needs no storage; the output needs a second texture.
+- Shadows for direct light: lamps and the flashlight still need URP's shadow maps (on Quest, point and spot shadows cost
+  2.5 ms of the 3.6 ms added in Baked GI's Rooms). Could the drawn targets, which hold depth, serve fixed lamps as static
+  shadow maps, or should Baked GI's shadow masks be copied?
+- Far rooms: gather at coarse levels only, or update them less often?
+- Probe density: a 1 m grid per room, against Baked GI's eight sites per room (its I1 experiment tries 0.5 m).
+- Which moving objects block direct light, and at what cost.
+
+## Sources
+
+- Rasmus Barringer, Realtime global illumination, [part 1](https://rasmusbarr.github.io/blog/realtimegi-pt1.html),
+  [part 2](https://rasmusbarr.github.io/blog/realtimegi-pt2.html) and [part
+  3](https://rasmusbarr.github.io/blog/realtimegi-pt3.html), August 2016.
+- Sam Martin and Per Einarsson, A real-time radiosity architecture for video games, SIGGRAPH 2010 course Advances in
+  Real-Time Rendering.
+- Pat Hanrahan, David Salzman and Larry Aupperle, A rapid hierarchical radiosity algorithm, SIGGRAPH 1991.
+- Miloš Hašan, Fabio Pellacini and Kavita Bala, Direct-to-indirect transfer for cinematic relighting, SIGGRAPH 2006.
+- Andrew Kensler, Correlated multi-jittered sampling, Pixar technical memo 13-01, 2013.
+- Carsten Wächter and Nikolaus Binder, A fast and robust method for avoiding self-intersection, Ray Tracing Gems, chapter 6,
+  2019.
+- In this repository: [Precomputed Radiosity](../precomputed-radiosity/design.md), [Baked GI](../baked-gi/design.md) and its
+  [performance log](../baked-gi/performance.md), [Traced Surface GI](../traced-surface-gi/design.md).
