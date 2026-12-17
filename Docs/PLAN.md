@@ -29,6 +29,7 @@ The starter kit gives a new Unity game a playable first scene with one player pr
 - Playground 2 has a one-room log cabin, a prefab, its logs sealed with moss (in a plain version on the Mobile quality level), with surfaces from Dynamic Textures and light from Baked GI: a door that opens, two windows, a stone fireplace and chimney that can be lit, a bed to sleep in, a shelf of books, a table, a chest and firewood.
 - A plaque by Playground 2's start says what sets each package it uses apart, in the player's language. The demo starts in English until the player picks another language.
 - Playground 2's locked cellar is a stone cellar: rubble walls, a packed earth floor, old timber beams, barrels, a shelf of bottles and jars, and warm light from a lantern and a candle. It is made with the demo's Room tool and generated textures.
+- Playground 3 is Playground 2 lit by Precomputed Radiosity instead of Baked GI, to compare the two. Its doors do not change the bounced light.
 - The demo always starts in Playground 2, lit by Baked GI, without remembering the last scene shown, and offers scenes compatible with the current device.
 - The web demo built with a web build profile is an installable app that keeps its build in the browser, so it starts without a connection. When the server has a newer build, it asks at start whether to download and start it; declining keeps the current one. An update downloads only the game files that changed. On phones and tablets it fills the screen in landscape where the browser allows it.
 
