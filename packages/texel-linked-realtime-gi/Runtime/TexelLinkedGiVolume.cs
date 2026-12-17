@@ -50,6 +50,11 @@ namespace Acurati.TexelLinkedGi {
             "floor, finer than the texels. Larger gives broader bands, which the texels' own links already darken.")]
         [SerializeField, Range(0.02f, 0.5f)] float _occlusionRadius = 0.12f;
 
+        [Header("Lights")]
+        [Tooltip("Seconds a switched light takes to fade its bounce in or out. Switching costs no bounce: only the light's layer's " +
+            "multiplier changes (Docs/texel-linked-realtime-gi/design.md, Layers).")]
+        [SerializeField, Range(0f, 2f)] float _switchFade = 0.15f;
+
         [Header("Reading")]
         [Tooltip("Scale the reflections to the light received, so a closed room does not mirror the bright sky " +
             "(Docs/texel-linked-realtime-gi/design.md, Reading the light). It evaluates the reflection probes a second time per pixel; off, " +
@@ -73,6 +78,9 @@ namespace Acurati.TexelLinkedGi {
 
         [SerializeField, HideInInspector] MeshRenderer[] _receivers = Array.Empty<MeshRenderer>();
         [SerializeField, HideInInspector] Vector4[] _receiverRects = Array.Empty<Vector4>();
+        // The lights whose layers the bake settled (Mixed), and the emission groups, in the order of the baked data's.
+        [SerializeField, HideInInspector] Light[] _bakedLights = Array.Empty<Light>();
+        [SerializeField, HideInInspector] TexelLinkedGiEmission[] _emissionGroups = Array.Empty<TexelLinkedGiEmission>();
 
         TexelLinkedGiRuntime _runtime;
         TexelLinkedGiLights _lights;
@@ -82,6 +90,7 @@ namespace Acurati.TexelLinkedGi {
         GraphicsBuffer _aoTable;
         int _lightWidth;
         int _lightHeight;
+        float _lastUpdate = -1f;
 
         /// <summary>The box whose static geometry is baked, in world space.</summary>
         public Bounds Bounds => new Bounds(transform.position, _size);
@@ -116,11 +125,13 @@ namespace Acurati.TexelLinkedGi {
         }
 
         /// <summary>Replaces the baked data and the renderers that read it, and loads them. Called by the bake.</summary>
-        internal void SetBaked(TextAsset data, MeshRenderer[] receivers, Vector4[] rects) {
+        internal void SetBaked(TextAsset data, MeshRenderer[] receivers, Vector4[] rects, Light[] bakedLights, TexelLinkedGiEmission[] groups) {
             Unload();
             _bakedData = data;
             _receivers = receivers;
             _receiverRects = rects;
+            _bakedLights = bakedLights ?? Array.Empty<Light>();
+            _emissionGroups = groups ?? Array.Empty<TexelLinkedGiEmission>();
             if (isActiveAndEnabled) {
                 Load();
             }
@@ -164,7 +175,8 @@ namespace Acurati.TexelLinkedGi {
                 return;
             }
             _runtime = new TexelLinkedGiRuntime(compute, data);
-            _lights = new TexelLinkedGiLights();
+            _lights = new TexelLinkedGiLights(_runtime, _bakedLights, _emissionGroups) { SwitchFade = _switchFade };
+            _lastUpdate = -1f;
             _commands = new CommandBuffer { name = "Texel Linked GI" };
 
             // Index 0 is no rect, so a renderer whose user value Unity left at 0 keeps URP's ambient light.
@@ -259,9 +271,16 @@ namespace Acurati.TexelLinkedGi {
             if (_runtime == null || Active != this) {
                 return;
             }
-            int lightCount = _lights.Update();
+            // The time since the last update moves switch fades; a first update or a long pause moves them at most a quarter
+            // second.
+            float now = Time.realtimeSinceStartup;
+            float elapsed = _lastUpdate < 0f ? 0f : Mathf.Clamp(now - _lastUpdate, 0f, 0.25f);
+            _lastUpdate = now;
+            _lights.SwitchFade = _switchFade;
+            _lights.Update(elapsed);
+            _runtime.SetSky(new SHCoefficients(RenderSettings.ambientProbe));
             _commands.Clear();
-            _runtime.Record(_commands, _lights.Sources, lightCount, new SHCoefficients(RenderSettings.ambientProbe));
+            _runtime.Record(_commands);
             context.ExecuteCommandBuffer(_commands);
         }
 

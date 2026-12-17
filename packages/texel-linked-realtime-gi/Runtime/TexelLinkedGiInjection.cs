@@ -31,7 +31,6 @@ namespace Acurati.TexelLinkedGi {
         GraphicsBuffer _nodeInfo;
         GraphicsBuffer _sides;
         GraphicsBuffer _flux;
-        GraphicsBuffer _direct;
         Bounds _bounds;
         float _texelSide;
         int _atlasWidth;
@@ -77,7 +76,6 @@ namespace Acurati.TexelLinkedGi {
             }
             _nodeInfo = Buffer(info, 4);
             _flux = Buffer(new uint[Mathf.Max(data.NodeCount, 1)], 4);
-            _direct = Buffer(new Vector4[Mathf.Max(data.TexelCount, 1)], 16);
 
             // The GI mesh: three vertices a triangle, positions in the world.
             int vertices = data.GiVertexCount;
@@ -135,15 +133,17 @@ namespace Acurati.TexelLinkedGi {
         }
 
         /// <summary>
-        /// Records each light's injection into <paramref name="commands"/>: drawn, its flux scattered to the texels and their
-        /// direct light summed, ready for the outgoing pass.
+        /// Records the drawing of a layer's lights into <paramref name="direct"/>: each drawn, its flux scattered to the texels
+        /// and their direct light summed, ready for the outgoing pass; in white for a light's layer, whose colour is its
+        /// multiplier, else in each light's colour. With no lights, the direct light is cleared.
         /// </summary>
-        void RecordInjection(CommandBuffer commands, TexelLinkedGiLights.Source[] sources, int count) {
+        void RecordDraw(CommandBuffer commands, GraphicsBuffer direct, TexelLinkedGiLights.Source[] sources, bool white) {
+            int count = sources.Length;
             commands.SetComputeIntParam(_compute, Ids.TexelCount, TexelCount);
             commands.SetComputeIntParam(_compute, Ids.NodeCount, NodeCount);
             commands.SetComputeIntParam(_compute, Ids.AtlasWidth, _atlasWidth);
             commands.SetComputeIntParam(_compute, Ids.AtlasHeight, _atlasHeight);
-            commands.SetComputeBufferParam(_compute, _clearDirectKernel, Ids.WritableDirect, _direct);
+            commands.SetComputeBufferParam(_compute, _clearDirectKernel, Ids.WritableDirect, direct);
             commands.DispatchCompute(_compute, _clearDirectKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
             if (_idMaterial == null || _giMesh.vertexCount == 0) {
                 return;
@@ -189,8 +189,8 @@ namespace Acurati.TexelLinkedGi {
                 }
                 commands.SetComputeBufferParam(_compute, _directKernel, Ids.Flux, _flux);
                 commands.SetComputeBufferParam(_compute, _directKernel, Ids.TexelPositions, _positions);
-                commands.SetComputeBufferParam(_compute, _directKernel, Ids.WritableDirect, _direct);
-                commands.SetComputeVectorParam(_compute, Ids.LightColour, source.Colour);
+                commands.SetComputeBufferParam(_compute, _directKernel, Ids.WritableDirect, direct);
+                commands.SetComputeVectorParam(_compute, Ids.LightColour, white ? Color.white : source.Colour);
                 commands.SetComputeFloatParam(_compute, Ids.FluxScale, scale);
                 commands.DispatchCompute(_compute, _directKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
             }
@@ -261,10 +261,16 @@ namespace Acurati.TexelLinkedGi {
             return Vector3.Cross(Vector3.Cross(v, candidate), v).normalized;
         }
 
-        /// <summary>Reads every texel's direct light back, waiting for the GPU. For tests and debugging only.</summary>
-        public Vector3[] ReadDirect() {
+        /// <summary>
+        /// Reads a layer's direct light per texel back, while it is worked on (null after), waiting for the GPU. For tests and
+        /// debugging only.
+        /// </summary>
+        public Vector3[] ReadDirect(TexelLinkedGiLayer layer) {
+            if (layer.WorkingSet < 0) {
+                return null;
+            }
             var values = new Vector4[Mathf.Max(TexelCount, 1)];
-            _direct.GetData(values);
+            _sets[layer.WorkingSet].Direct.GetData(values);
             var direct = new Vector3[TexelCount];
             for (int t = 0; t < TexelCount; t++) {
                 direct[t] = values[t];

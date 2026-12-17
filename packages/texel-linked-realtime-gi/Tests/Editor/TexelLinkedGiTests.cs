@@ -425,12 +425,16 @@ namespace Acurati.TexelLinkedGi.Tests {
         // Runs the given number of updates with no sky and returns every texel's incoming light.
         static Vector3[] Run(TexelLinkedGiData data, TexelLinkedGiLights.Source[] lights, int lightCount, int updates) {
             var compute = Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath);
-            using var runtime = new TexelLinkedGiRuntime(compute, data);
+            using var runtime = new TexelLinkedGiRuntime(compute, data, false);
             using var commands = new CommandBuffer();
-            var sky = new SHCoefficients(new SphericalHarmonicsL2());
+            runtime.SetSky(new SHCoefficients(new SphericalHarmonicsL2()));
+            for (int l = 0; l < lightCount; l++) {
+                Color colour = lights[l].Colour;
+                runtime.SetMultiplier(runtime.AddLight(lights[l]), new Vector3(colour.r, colour.g, colour.b), true);
+            }
             for (int i = 0; i < updates; i++) {
                 commands.Clear();
-                runtime.Record(commands, lights, lightCount, sky);
+                runtime.Record(commands);
                 Graphics.ExecuteCommandBuffer(commands);
             }
             return runtime.ReadIncoming();

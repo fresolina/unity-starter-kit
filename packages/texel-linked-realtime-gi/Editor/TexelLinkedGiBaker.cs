@@ -53,6 +53,8 @@ namespace Acurati.TexelLinkedGi.Editor {
 
         sealed class Receiver {
             public MeshRenderer Renderer;
+            /// <summary>Its emission group (TexelLinkedGiData.EmissionGroupCount): 0 for none, else its TexelLinkedGiEmission's place + 1.</summary>
+            public int Group;
             public Vector3[] Positions;
             public Vector3[] Normals;
             public Vector2[] Uv1;
@@ -183,6 +185,9 @@ namespace Acurati.TexelLinkedGi.Editor {
             public Vector3[] SplitTexels;
             /// <summary>The bytes read back from the GPU.</summary>
             public long BytesReadBack;
+            /// <summary>The lights whose layers were settled (Mixed), and the emission groups, in the order of the data's.</summary>
+            public Light[] BakedLights;
+            public TexelLinkedGiEmission[] EmissionGroups;
         }
 
         /// <summary>
@@ -880,7 +885,17 @@ namespace Acurati.TexelLinkedGi.Editor {
                     Data.TexelPixels[i] = (uint)(receiver.AtlasX + texel.X) | ((uint)(receiver.AtlasY + texel.Y) << 16);
                     Data.TexelRooms[i] = (uint)texel.Room;
                     Data.TexelSides[i] = (uint)texel.Neighbours | ((uint)texel.Across << 16);
+                    Data.TexelEmission[i * 2 + 1] |= (uint)receiver.Group << 16;
                 }
+                // Texels lie in order of room (Prepare sorts them): each room's first texel, and the count at the end.
+                Data.RoomFirst = new uint[layout.RoomCount + 2];
+                for (int r = 0, t = 0; r <= layout.RoomCount + 1; r++) {
+                    while (t < count && texels[t].Room < r) {
+                        t++;
+                    }
+                    Data.RoomFirst[r] = (uint)t;
+                }
+                Data.EmissionGroupCount = receivers.Count == 0 ? 1 : receivers.Max(x => x.Group) + 1;
             }
 
             public int Count => _texels.Count;
@@ -1128,6 +1143,37 @@ namespace Acurati.TexelLinkedGi.Editor {
                 position /= texel.SamplePositions.Count;
                 texel.Room = layout.RoomAt(origin + position + normal.normalized * SideLift);
             }
+        }
+
+        // Per room, then the exterior, a bit per room its texels link to (TexelLinkedGiData.RoomReach): where a light lighting
+        // the room bounces to. A node lies in one room, its texels'.
+        internal static uint[] RoomReach(TexelLinkedGiData data) {
+            int rooms = data.RoomCount + 1, words = TexelLinkedGiData.ReachWords(data.RoomCount);
+            var nodeRoom = new int[data.NodeCount];
+            for (int t = 0; t < data.TexelCount; t++) {
+                nodeRoom[t] = (int)data.TexelRooms[t];
+            }
+            for (int node = data.TexelCount; node < data.NodeCount; node++) {
+                nodeRoom[node] = data.RoomCount;
+                for (int slot = 0; slot < TexelLinkedGiData.ChildSlots; slot++) {
+                    if (data.Child(node, slot, out int child, out _)) {
+                        nodeRoom[node] = nodeRoom[child];
+                        break;
+                    }
+                }
+            }
+            var reach = new uint[rooms * words];
+            for (int r = 0; r < rooms; r++) {
+                reach[r * words + r / 32] |= 1u << (r % 32);
+            }
+            for (int t = 0; t < data.TexelCount; t++) {
+                int room = (int)data.TexelRooms[t];
+                foreach ((int node, float _, int _) in data.LinksOf(t)) {
+                    int other = nodeRoom[node];
+                    reach[room * words + other / 32] |= 1u << (other % 32);
+                }
+            }
+            return reach;
         }
 
         // Whether a point on a surface sees the nearest of a texel's sample points just above their surfaces.

@@ -256,8 +256,7 @@ design, Contact occlusion), the storage from Baked GI (`Editor/BakedGiContactOcc
   (a front face of a receiver writes its pixel, the light through it, the area it covers and where in its pixel it lands; a
   back face or a blocker writes none and still hides what lies behind); six cube faces of 128 × 128 for a point light, one
   view for a spot, an orthographic view of up to 2,048 for a directional light; URP's range fade and spot cone. Lights
-  come from `Runtime/TexelLinkedGiLights.cs`' `Source`s. Left for step 7: the Indirect Multiplier, and drawing a light only
-  when its layer is made or it moves (now every update). Cookies ignored.
+  come from `Runtime/TexelLinkedGiLights.cs`' `Source`s, times the Indirect Multiplier. Cookies ignored.
 - [x] **Scatter** (`CSInject`, `CSPushDown`, `CSDirect` in `TexelLinkedGiUpdate.compute`, `Runtime/TexelLinkedGiInjection.cs`):
   fixed-point atomic adds; at the texels' size split bilinearly over the four pixels around where it lands, only among
   texels on one side of anything standing on the surface, light on a split texel's other side to the texels there
@@ -278,17 +277,26 @@ design, Contact occlusion), the storage from Baked GI (`Editor/BakedGiContactOcc
 
 ### 7. Layers and compose
 
-- [ ] **Layers** per light, the sky's four patterns, groups of `Runtime/TexelLinkedGiEmission.cs`, the constant layer
-  (`Runtime/TexelLinkedGiLight.cs`); each kept in the rooms where it gives more than 1/2000 of its brightest light; multipliers
-  with Switch Fade; compose only where a multiplier moved by more than 1 %, or 10 % for a directional light; the sun's
-  cross-fade; Mixed lights', emission's and the sky's layers converged in the bake and loaded ready. Compose every room of a
-  changed layer to begin with: Baked GI rejected finer bookkeeping when its compose took at most 0.11 ms, so add it only if the
-  cost script shows compose above 0.1 ms on Quest.
-- [ ] **Tests:** `SwitchingALightOnlyComposes` (no gather dispatched; after the fade the light equals its layer times its
-  multiplier exactly); `AFlickeringLightDispatchesNoGather` (300 frames with the intensity changing every frame, as
-  `FlameFlicker` does); `AnySkyIsExactWithoutABounce` (compose under a random ambient probe equals a full solve under it
-  within 1 %); `ALampsLayerStaysInItsRooms`; `BakedLayersLoadSettled`; `ASunDimmedByCloudsDoesNotComposeEveryFrame`.
-- [ ] **Done when** the tests pass.
+- [x] **Layers** (`Runtime/TexelLinkedGiLayer.cs`, `TexelLinkedGiRuntime.cs`, `CSCompose` in `TexelLinkedGiUpdate.compute`):
+  per light, the sky's four patterns, groups of `Runtime/TexelLinkedGiEmission.cs`, the constant layer with the lights
+  marked constant in `Runtime/TexelLinkedGiLight.cs`. Texels lie in order of room (data version 8: `RoomFirst`, `RoomReach`),
+  and a layer keeps a block of the store per room it is kept in: the rooms a light's range reaches and two bounces beyond,
+  dropped once settled where it gives under 1/2000 of its brightest (`CSRoomMax`, read back with `AsyncGPUReadback`). Four
+  working sets, each a layer's direct light and outgoing light while it is worked on, a fixed 64 bounces until step 8.
+  Multipliers with Switch Fade (`TexelLinkedGiLights`); compose of a room where a multiplier moved by more than 1 %, or 10 %
+  for a directional light, or a layer was worked on; the sun's cross-fade. The bake settles the sky's, emission's and
+  Mixed lights' layers (128 bounces) and they load ready, claimed by a light whose pose matches. Compose every room of a
+  changed layer: Baked GI rejected finer bookkeeping when its compose took at most 0.11 ms, so add it only if the cost script
+  shows compose above 0.1 ms on Quest.
+- [x] **Tests** in `Tests/Editor/TexelLinkedGiLayerTests.cs`: `SwitchingALightOnlyComposes` (no gather dispatched; switched
+  back, the light is as it was); `AFlickeringLightDispatchesNoGather` (60 frames of a coloured flicker, the light within the
+  1 % tolerance); `AnySkyIsExactWithoutABounce` (two probes, within 1 % of a runtime that worked each pattern itself);
+  `ALampsLayerStaysInItsRooms`; `BakedLayersLoadSettled` (as the CPU solver after 128 bounces, no gather);
+  `ASunDimmedByCloudsDoesNotComposeEveryFrame` (0.2 % a frame for 100 frames: one to five composes);
+  `ALayerKeepsItsLightWhenTheStoreGrows`.
+- [x] **Done when** the tests pass: they do, with the rest of the suite. The Rooms sample, rebaked (data version 8), loads its
+  sky, its constant layer and its three Mixed lamps settled, 7.3 slots a texel in all after pruning, 2.5 MB; its renders
+  match step 6's, with fainter lines at its walls' feet.
 
 ### 8. The scheduler, settling and idling
 

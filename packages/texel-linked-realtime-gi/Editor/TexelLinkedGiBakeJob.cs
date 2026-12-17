@@ -10,6 +10,7 @@ using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Debug = UnityEngine.Debug;
 
 namespace Acurati.TexelLinkedGi.Editor {
@@ -17,6 +18,40 @@ namespace Acurati.TexelLinkedGi.Editor {
     public static partial class TexelLinkedGiBaker {
         /// <summary>The most links a texel keeps, whatever the volume asks: what a Quest 3 gathers in its frame.</summary>
         public const int MaxLinks = 64;
+        /// <summary>Bounces of the layers that load settled: more than the runtime works, for a bake costs nothing at runtime.</summary>
+        public const int BakeBounces = 128;
+        // Updates of the layers settled per step of the Editor: each a few gathers, so a step stays short.
+        const int SettleUpdatesPerStep = 8;
+
+        // The volume's emission groups, in order of their place in the hierarchy, each receiver given its group's place + 1.
+        static TexelLinkedGiEmission[] EmissionGroups(TexelLinkedGiVolume volume, List<Receiver> receivers) {
+            TexelLinkedGiEmission[] groups = UnityEngine.Object.FindObjectsByType<TexelLinkedGiEmission>(FindObjectsInactive.Exclude)
+                .Where(g => g.isActiveAndEnabled && g.gameObject.scene == volume.gameObject.scene)
+                .OrderBy(g => HierarchyPath(g.transform), Comparer<int[]>.Create(CompareHierarchy)).ToArray();
+            foreach (Receiver receiver in receivers) {
+                receiver.Group = 0;
+                for (int g = 0; g < groups.Length; g++) {
+                    if (Array.IndexOf(groups[g].Renderers, receiver.Renderer) >= 0) {
+                        receiver.Group = g + 1;
+                        break;
+                    }
+                }
+            }
+            return groups;
+        }
+
+        // The lights whose layers the bake settles: Mixed lights that can light the volume, in order of their place in the
+        // hierarchy; and the constant lights (TexelLinkedGiLight), in their colours, for the constant layer.
+        static Light[] BakedLights(TexelLinkedGiVolume volume, out TexelLinkedGiLights.Source[] constant) {
+            Bounds bounds = volume.Bounds;
+            var lights = UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude)
+                .Where(l => l.isActiveAndEnabled && l.intensity > 0f && TexelLinkedGiLights.Bounces(l) && l.gameObject.scene == volume.gameObject.scene
+                    && (l.type == LightType.Directional || bounds.SqrDistance(l.transform.position) <= l.range * l.range))
+                .OrderBy(l => HierarchyPath(l.transform), Comparer<int[]>.Create(CompareHierarchy)).ToList();
+            constant = lights.Where(l => l.TryGetComponent(out TexelLinkedGiLight settings) && settings.Constant).Select(TexelLinkedGiLights.Read).ToArray();
+            return lights.Where(l => !(l.TryGetComponent(out TexelLinkedGiLight settings) && settings.Constant) && l.lightmapBakeType == LightmapBakeType.Mixed)
+                .ToArray();
+        }
 
         // A bake running in the Editor's updates, and the summary of the last one to end.
         sealed class Running {
@@ -179,7 +214,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             CheckInputs(volume, result.Data);
             TextAsset asset = Write(volume, scenePath, result.Data);
             Undo.RecordObject(volume, "Bake Texel Linked GI");
-            volume.SetBaked(asset, result.Receivers, result.Rects);
+            volume.SetBaked(asset, result.Receivers, result.Rects, result.BakedLights, result.EmissionGroups);
             EditorUtility.SetDirty(volume);
             EditorSceneManager.MarkSceneDirty(volume.gameObject.scene);
             TexelLinkedGiData data = result.Data;
@@ -231,6 +266,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 Trace,
                 Occlusion,
                 Finish,
+                Settle,
                 Done,
             }
 
@@ -260,6 +296,12 @@ namespace Acurati.TexelLinkedGi.Editor {
             TexelLinkedGiRays.Opening[] _openings;
             int _occluders;
             Vector2Int _atlas;
+            Light[] _bakedLights;
+            TexelLinkedGiEmission[] _groups;
+            TexelLinkedGiLights.Source[] _constantLights;
+            TexelLinkedGiRuntime _settle;
+            TexelLinkedGiLayer[] _settleLights;
+            CommandBuffer _settleCommands;
             LinkSettings _settings;
             List<Texel> _texels;
             TriangleBvh _bvh;
@@ -349,6 +391,16 @@ namespace Acurati.TexelLinkedGi.Editor {
                         if (!Ready(_task, wait)) {
                             return true;
                         }
+                        if (CanSettle) {
+                            StartSettle();
+                            return true;
+                        }
+                        Build();
+                        return false;
+                    case Phase.Settle:
+                        if (StepSettle()) {
+                            return true;
+                        }
                         Build();
                         return false;
                     default:
@@ -370,6 +422,8 @@ namespace Acurati.TexelLinkedGi.Editor {
                 _owners = new List<TriangleOwner>();
                 _clock.Start();
                 var inputs = new List<(Bounds, ulong)>();
+                _groups = EmissionGroups(_volume, _receivers);
+                _bakedLights = BakedLights(_volume, out _constantLights);
                 _occluders = TexelLinkedGiBaker.Collect(_volume, _origin, _receivers, _vertices, _indices, _owners, inputs);
                 _atlas = Pack(_receivers, _volume, _layout);
                 _settings = new LinkSettings {
@@ -404,6 +458,8 @@ namespace Acurati.TexelLinkedGi.Editor {
                 FindNeighbours(texels, _bvh, _openings, Workers(cancel));
                 Mark("finding neighbours");
                 AssignRooms(texels, _layout, _origin);
+                // In order of room, so that a layer keeps its light per room in one block (TexelLinkedGiData.RoomFirst).
+                texels = texels.OrderBy(t => t.Room).ToList();
                 Stage = "Building the pyramid";
                 _pyramid = new TexelLinkedGiPyramid(texels.Select(t => new TexelLinkedGiPyramid.Texel {
                     Receiver = t.Receiver, X = t.X - Border, Y = t.Y - Border, Chart = t.Chart, Room = t.Room, Area = t.Area, Neighbours = t.Neighbours,
@@ -557,6 +613,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     _tracing.Data.AtlasHeight = _atlas.y;
                     _tracing.Data.Padding = Padding(_receivers, out _tracing.Data.PaddingCount);
                     _tracing.Data.RoomHashes = _hashes;
+                    _tracing.Data.RoomReach = RoomReach(_tracing.Data);
                     GiMesh(_vertices, _indices, _owners, _receivers, _origin, _tracing.Data);
                     if (_aoOpen != null) {
                         OcclusionBlocks(_texels, _aoOpen, _tracing.Data);
@@ -573,6 +630,84 @@ namespace Acurati.TexelLinkedGi.Editor {
                     }
                 }, cancel);
                 _phase = Phase.Finish;
+            }
+
+            // The layers that load settled (Docs/texel-linked-realtime-gi/design.md, Layers: ready at load) need the GPU; a
+            // reference bake has no use for them.
+            bool CanSettle => _useGpu && ReferenceIncoming == null && SystemInfo.supportsComputeShaders
+                && Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath) != null;
+
+            // On the main thread: the runtime on the bake's data, with the layers that load settled: the sky's four
+            // patterns, the constant layer with its constant lights, each emission group, and each Mixed light, in white.
+            void StartSettle() {
+                Stage = "Settling the sky's, the glow's and the Mixed lights' light";
+                Fraction = 0.98f;
+                _settle = new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), _tracing.Data, false) {
+                    SettleBounces = BakeBounces,
+                };
+                if (_constantLights.Length > 0) {
+                    _settle.SetLights(_settle.EmissionLayers[0], _constantLights);
+                }
+                _settleLights = new TexelLinkedGiLayer[_bakedLights.Length];
+                for (int i = 0; i < _bakedLights.Length; i++) {
+                    TexelLinkedGiLights.Source source = TexelLinkedGiLights.Read(_bakedLights[i]);
+                    source.Colour = Color.white;
+                    _settleLights[i] = _settle.AddLight(source);
+                }
+                _settleCommands = new CommandBuffer { name = "Texel Linked GI bake" };
+                _phase = Phase.Settle;
+            }
+
+            // On the main thread: a few updates of the layers, and once all settled, their light written into the data.
+            // Returns whether there is more to do.
+            bool StepSettle() {
+                for (int i = 0; i < SettleUpdatesPerStep; i++) {
+                    if (AllSettled()) {
+                        break;
+                    }
+                    _settleCommands.Clear();
+                    _settle.Record(_settleCommands);
+                    Graphics.ExecuteCommandBuffer(_settleCommands);
+                }
+                if (!AllSettled()) {
+                    return true;
+                }
+                _settle.FinishPruning();
+                TexelLinkedGiData data = _tracing.Data;
+                data.BakedLightCount = _bakedLights.Length;
+                for (int p = 0; p < _settle.SkyLayers.Length; p++) {
+                    AddBaked(data, _settle.SkyLayers[p], TexelLinkedGiLayer.LayerKind.Sky, p);
+                }
+                for (int g = 0; g < _settle.EmissionLayers.Length; g++) {
+                    AddBaked(data, _settle.EmissionLayers[g], TexelLinkedGiLayer.LayerKind.Emission, g);
+                }
+                for (int i = 0; i < _settleLights.Length; i++) {
+                    AddBaked(data, _settleLights[i], TexelLinkedGiLayer.LayerKind.Light, i);
+                }
+                _settle.Dispose();
+                _settle = null;
+                _settleCommands.Release();
+                _settleCommands = null;
+                Mark("settling the layers that load ready");
+                return false;
+            }
+
+            bool AllSettled() {
+                foreach (TexelLinkedGiLayer layer in _settle.Layers) {
+                    if (!layer.Settled) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            void AddBaked(TexelLinkedGiData data, TexelLinkedGiLayer layer, TexelLinkedGiLayer.LayerKind kind, int source) {
+                if (layer == null) {
+                    return;
+                }
+                uint[] light = _settle.ReadLayerWords(layer);
+                TexelLinkedGiLights.Source pose = layer.Kind == TexelLinkedGiLayer.LayerKind.Light ? layer.Lights[0] : default;
+                data.AddBaked(new TexelLinkedGiData.BakedLayer(kind, source, light.Length / 2, layer.Rooms, pose), light);
             }
 
             // On the main thread: the result, with the renderers that read it.
@@ -601,6 +736,8 @@ namespace Acurati.TexelLinkedGi.Editor {
                     Overflow = _tracing.Overflow / (double)TexelLinkedGiLinks.One,
                     GpuRaysTraced = _tracing.Traced,
                     BytesReadBack = _tracer?.BytesReadBack ?? 0,
+                    BakedLights = _bakedLights ?? Array.Empty<Light>(),
+                    EmissionGroups = _groups ?? Array.Empty<TexelLinkedGiEmission>(),
                     SplitTexels = _texels.Where(t => t.Split).Select(t => origin + t.Position).ToArray(),
                     SampleCentres = _texels.Select(t => origin + t.SamplePositions.Aggregate(Vector3.zero, (sum, p) => sum + p) / t.SamplePositions.Count)
                         .ToArray(),
@@ -647,6 +784,10 @@ namespace Acurati.TexelLinkedGi.Editor {
             }
 
             public void Dispose() {
+                _settle?.Dispose();
+                _settle = null;
+                _settleCommands?.Release();
+                _settleCommands = null;
                 _cancel.Cancel();
                 foreach ((Task task, _) in _inFlight) {
                     try {

@@ -332,13 +332,17 @@ light texture = sum over layers (multiplier × layer's incoming light)
   settles where it is.
 - **The sun and the moon** turn slowly. A directional light is drawn again when its direction has moved by 0.5° (two
   minutes of a real day), and its new layer is cross-faded from the old over the updates it takes to settle.
-- **Where a layer is kept:** in the rooms where it gives more than 1/2000 of its brightest light with the doors open (Baked
-  GI's rule). A lamp's layer costs its own room and what it reaches through doorways, not the house.
-- **Memory:** in each room it is kept for, a layer holds its texels' incoming light (RGB halves, 8 bytes) and direct light (a
-  half). A layer being worked on also needs its senders' outgoing light: those working sets are pooled, four by default,
-  and further layers wait their turn.
-- **Ready at load:** the layers of Mixed lights, of emission and of the sky converge in the bake, for the doors as saved, and
-  load ready. Realtime lights converge after load.
+- **Where a layer is kept:** to begin with, in the rooms its light's range reaches and those two bounces beyond them (the
+  bake records which rooms each room's texels link to); once it settles, only in those where it gives more than 1/2000 of
+  its brightest light with the doors open (Baked GI's rule). A lamp's layer costs its own room and what it reaches
+  through doorways, not the house. The bake lays texels out in order of room, so that a layer keeps a block per room.
+- **Memory:** in each room it is kept for, a layer holds its texels' incoming light, RGB halves, 8 bytes a texel. A layer
+  being worked on also needs its texels' direct light and its senders' outgoing light: those working sets are pooled, four,
+  and further layers wait their turn, the ones that show first.
+- **Ready at load:** the layers of Mixed lights, of emission and of the sky converge in the bake (128 bounces), for the
+  doors as saved, and load ready: a light claims its baked layer when it stands where the bake drew it, and works on a new
+  one from where it is when it does not. Realtime lights converge after load. Lights marked constant join the constant
+  layer, and cost nothing at runtime.
 
 ## Direct light: drawn from each light
 
@@ -519,6 +523,8 @@ rooms with identical surroundings could share a section (Barringer's reuse): not
 | Per node | four children, each with its share of the area | 32 |
 | Probe link | as a link, and the mean of its rays' directions (octahedral, 2 × 12 bits, and its length) | 12 |
 | Probe site | position and room, sky patterns, map of how far it sees | about 300 |
+| Per room | its first texel (texels lie in order of room), and a bit per room its texels link to | 4 + a bit a room |
+| Settled layer | its kind, pose and rooms, and its incoming light per texel in those rooms, RGB halves | 8 a texel kept |
 
 Links are stored per block of 64 texels, slot by slot (the block's first slot and slot count, then slot k of each texel
 in turn), so that a GPU wave reads them side by side; a texel with fewer links than the block's most pads with zero
@@ -591,17 +597,20 @@ Requirements: URP 17.7, compute shaders, UV1 on static meshes.
 Built: the bake and its data. Texels, rooms and openings; the GPU traces each texel's rays and filters them into the
 pyramid, the CPU merges them and holds each texel to its budget of at most 64 links; probe sites with directional links;
 contact occlusion in pages; the data packed, checked when written and against the scene. Each light draws the static
-geometry every update and adds its direct light to the texels, without crossing a wall's foot. The runtime's update on the GPU
-matches a CPU solver bounce for bounce, and the Lit copy reads its light and occlusion. At 64 links the light is within
-16 % of a reference along four times the rays, agreed as good enough. Not built yet: layers (a light is drawn every
-update until then), openings that open and shut, moving objects, Bake Changes. The [plan](../WIP/texel-linked-realtime-gi.md) builds
+geometry when its layer is worked on, adding its direct light to the texels without crossing a wall's foot. The light is a sum
+of layers (lights, the sky's four patterns, emission groups, the constant layer), each kept in the rooms it lights, and
+switching, flickering or dimming a light or changing the sky only composes; the sky's, emission's and Mixed lights' layers
+load settled from the bake. The runtime's update on the GPU matches a CPU solver bounce for bounce, and the Lit copy reads its
+light and occlusion. At 64 links the light is within 16 % of a reference along four times the rays, agreed as good
+enough. Not built yet: the scheduler (a layer is bounced a fixed 64 times after it changes, four at a time, until then),
+openings that open and shut, moving objects, Bake Changes. The [plan](../WIP/texel-linked-realtime-gi.md) builds
 them in steps, each checked by tests.
 
 The package's sample and demo scene is a clone of the Rooms scene: Baked GI's Rooms sample, the scene Baked GI and Traced
 Surface GI are also shown and measured on, with its static geometry unchanged, so that the three packages' light and costs
 can be compared view for view. Measurements of scale use copies of it side by side. Its floors and ceilings run on under
-its walls (146 split texels): its walls' feet show thin bright lines and its cellar, the hatch room, is brighter than Baked
-GI's, from the split texels' light and gather, which cutting charts at rooms is to end.
+its walls (146 split texels): its cellar, the hatch room, is brighter than Baked GI's, and its walls' feet show faint lines,
+from the split texels' light and gather, which cutting charts at rooms is to end.
 
 ## Alternatives not chosen
 

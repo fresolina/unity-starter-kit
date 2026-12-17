@@ -280,13 +280,19 @@ namespace Acurati.TexelLinkedGi.Tests {
             }
         }
 
-        // One update's direct light per texel from the one light.
+        // The direct light per texel the one light draws, in its colour: its layer drawn in white, times the colour.
         static Vector3[] Inject(TexelLinkedGiData data, TexelLinkedGiLights.Source light) {
-            using var runtime = new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), data);
+            using var runtime = new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), data, false);
             using var commands = new CommandBuffer();
-            runtime.Record(commands, new[] { light }, 1, new SHCoefficients(new SphericalHarmonicsL2()));
+            TexelLinkedGiLayer layer = runtime.AddLight(light);
+            runtime.SetMultiplier(layer, new Vector3(light.Colour.r, light.Colour.g, light.Colour.b), true);
+            runtime.Record(commands);
             Graphics.ExecuteCommandBuffer(commands);
-            return runtime.ReadDirect();
+            Vector3[] direct = runtime.ReadDirect(layer);
+            for (int t = 0; t < direct.Length; t++) {
+                direct[t] = Vector3.Scale(direct[t], new Vector3(light.Colour.r, light.Colour.g, light.Colour.b));
+            }
+            return direct;
         }
 
         // Irradiance times area, summed over the texels: the flux they receive.
