@@ -272,7 +272,10 @@ the project's URP asset had shadows for additional lights off, the fire lit the 
   Per pixel: a small shadow, updated every second frame if it must be cheap. Without one it lights the floor through
   the table top, and the snow through the west wall within its 3 m.
 
-Glossy reflections are out of scope: this is diffuse light only. Use reflection probes (re-rendered on large light
+The bake holds diffuse light only. Reflections stay URP's reflection probes, by default the sky's, which nothing
+occludes, so the shader scales a texel receiver's reflection down to the light it receives against the probes' own
+from the same direction: without this a closed room is washed out by the sky at grazing angles. Its cost, a probe
+sample per pixel, has not been measured. Use reflection probes (re-rendered on large light
 changes) and SSR where needed.
 
 ## Leakage
