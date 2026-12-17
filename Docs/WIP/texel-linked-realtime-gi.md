@@ -29,9 +29,11 @@ links when the package is done.
 sample (`packages/baked-gi/Samples~/Rooms`: the scene, its materials and its scripts), which is Traced Surface GI's Rooms
 with its rooms stated: seven rooms and the exterior; doors between Rooms 3 and 4 and between Rooms 6 and 7; six passages;
 windows in Rooms 3 and 4; a sun and three lamps; a table, a cabinet and balls. Its Baked GI components are replaced by this
-package's, and its static geometry stays the original's, so that its light can be compared view for view with Baked GI's
-and Traced Surface GI's on the same scene. Visual checks, side-by-side renders and measurements use it: one copy, or for
-scale copies of it side by side (three come to about Playground 2's 45,000 texels, four to 28 rooms). Unit tests may build
+package's, and its rooms were remade with the starter kit's Room Generator: the same insides, openings, lights and furniture,
+but each room its own floor, ceiling and walls (5 cm a side, so that two make the original 10 cm), clean meshes with a UV1
+chart per face. Its light can still be compared view for view with Baked GI's and Traced Surface GI's, but for the walls of
+Rooms 2 to 4, all the cool colour now, and the small hatch in Room 7's ceiling, left out. Visual checks, side-by-side renders and measurements use it: one copy, or for
+scale copies of it side by side (one is 16,642 texels, so three come to about 50,000, a little above Playground 2's 45,000, and four to 28 rooms). Unit tests may build
 whatever geometry suits them; where a test below names one of the clone's rooms, that is a suggestion, not a rule.
 
 Carried over from the Radiosity note it replaces (`radiosity-hierarchy.md`): the hierarchy of senders (step 3), portals and
@@ -77,9 +79,8 @@ steps 10, 11b, 12, 13b, 17, 19 and 20 are under Later.
   whole texels on flat rectangular charts (a texel size 0.8 to 1.25 times the room's); the atlas with two-texel gutters; per
   texel its clipped polygons by conservative rasterisation in UV space, its area, up to four sample points by area, its
   normal, albedo (base colour times base map mean, linear, clamped to 0.95) and emission; a face chart on each side of each
-  opening. The Rooms sample needs it: its floors and ceilings run on under its walls (146 split texels), and step 6's
-  render shows thin bright lines at its walls' feet and its hatch room brighter than Baked GI's, as at step 16, from the
-  split texels' light texture and gather. Direct light already keeps to its side.
+  opening. The Rooms sample no longer needs it: remade with the Room Generator, each room has its own floor and walls,
+  and 30 split texels are left, under its table's top where the legs stand. Geometry built without such care still does.
 - [ ] **Atlas coordinates per vertex,** from Baked GI's cut receivers and scene build processor: an additional vertex stream
   for an unchanged mesh; a generated mesh for a cut one and for one that static batching would combine; swapped in for
   rendering in the Editor and restored for saving; installed in a player build's copy of the scene after Procedural
@@ -92,9 +93,13 @@ steps 10, 11b, 12, 13b, 17, 19 and 20 are under Later.
   from Precomputed Radiosity's `FlashlightToggle.cs`. Converted and baked: 7 rooms, 8 openings, 11,837 texels, 4.4 s on the CPU;
   its light matches Baked GI's Rooms but for Room 7 behind its shut door (doors come in step 9), and the sun's bright line at
   a wall's foot, which Baked GI's shadow caster pass avoids (step 5).
+- [x] **Remade with the Room Generator** (the starter kit's, `RoomGenerator.Generate`): each room its own floor, ceiling and
+  walls, 5 cm a side, the faces between walls back to back left out, UV1 a chart per face; 16,642 texels (25 cm inside, where
+  Unity's cube had stretched them to 37 cm on average, and 7,854 on the house's outside, which a walls mesh takes at the
+  rooms' texel size), 3.7 MB, 8.2 s. Room 7 stays brighter than Baked GI's: its shut door is open to the light until step 9.
 - [ ] **Tests,** on the clone: `EveryFlatFaceGetsWholeTexels` (its walls, floors and ceilings: whole texels on every side,
-  the texels' areas summing to each face's within 0.1 %); `AFloorUnderAWallBelongsToTwoRooms` (`Room 5 6 Floor`, one slab
-  under the wall between Rooms 5 and 6: two charts, no texel in both); `AnOpeningHasAFaceChartOnEachSide`;
+  the texels' areas summing to each face's within 0.1 %); `AFloorUnderAWallBelongsToTwoRooms` (a slab built in
+  code under the wall between two rooms: two charts, no texel in both); `AnOpeningHasAFaceChartOnEachSide`;
   `AlbedoIsTheBaseColourTimesTheBaseMapMean`; `SamplePointsUnderAWallAreDropped`; `SavingTheSceneKeepsTheOriginalMeshes`;
   `RoomsListedInAnotherOrderBuildTheSame`; `ARoomFarFromTheOriginBuilds` (the clone moved 5 km out, where Baked GI's clipping
   once failed). Written so far (`TexelLinkedGiRoomTests`, on two rooms built in code, 9 tests): texels take the room they

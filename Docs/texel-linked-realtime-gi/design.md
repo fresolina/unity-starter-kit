@@ -582,11 +582,11 @@ until then),
 openings that open and shut, moving objects, Bake Changes. The [plan](../WIP/texel-linked-realtime-gi.md) builds
 them in steps, each checked by tests.
 
-The package's sample and demo scene is a clone of the Rooms scene: Baked GI's Rooms sample, the scene Baked GI and Traced
-Surface GI are also shown and measured on, with its static geometry unchanged, so that the three packages' light and costs
-can be compared view for view. Measurements of scale use copies of it side by side. Its floors and ceilings run on under
-its walls (146 split texels): its cellar, the hatch room, is brighter than Baked GI's, and its walls' feet show faint lines,
-from the split texels' light and gather, which cutting charts at rooms is to end.
+The package's sample and demo scene is the Rooms scene, Baked GI's Rooms sample, the scene Baked GI and Traced Surface GI
+are also shown and measured on, with the same rooms, openings, lights and furniture, so that the three packages' light can
+be compared view for view. Its rooms were remade with the starter kit's Room Generator as this package's geometry wants
+them (Geometry that suits it): each room its own floor, ceiling and walls, so no texel straddles a wall's foot. Measurements
+of scale use copies of it side by side. Room 7, behind its shut door, is brighter than Baked GI's until doors shut.
 
 ## Alternatives not chosen
 
