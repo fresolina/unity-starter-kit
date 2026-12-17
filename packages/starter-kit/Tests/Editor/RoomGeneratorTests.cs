@@ -118,6 +118,29 @@ namespace Acurati.StarterKit.Tests {
             Assert.That(floor.size.x, Is.EqualTo(5f).Within(1e-4f));
         }
 
+        [Test]
+        public void GeneratingAgainIntoAFolderReshapesTheSavedMeshes() {
+            const string Folder = "Assets/Room Generator Test";
+            try {
+                var room = new RoomGenerator.Room { Name = "Saved" };
+                room.Openings.Add(RoomGenerator.Opening.Door(RoomGenerator.Side.North));
+                RoomGenerator.Generate(new[] { room }, _parent.transform, Folder);
+                var walls = UnityEditor.AssetDatabase.LoadAssetAtPath<Mesh>($"{Folder}/Saved Walls.asset");
+                int before = walls.triangles.Length;
+                room.Openings.Clear();
+                RoomGenerator.Generate(new[] { room }, _parent.transform, Folder);
+                Mesh now = _parent.transform.Find("Saved/Walls").GetComponent<MeshFilter>().sharedMesh;
+                Assert.That(now, Is.SameAs(walls), "the same asset, so what uses it still does");
+                Assert.That(now.triangles.Length, Is.LessThan(before), "without its doorway");
+                Assert.That(now.GetIndexCount(0), Is.EqualTo((uint)now.triangles.Length), "the loaded mesh holds the new triangles");
+            } finally {
+                for (int i = _parent.transform.childCount - 1; i >= 0; i--) {
+                    UnityEngine.Object.DestroyImmediate(_parent.transform.GetChild(i).gameObject);
+                }
+                UnityEditor.AssetDatabase.DeleteAsset(Folder);
+            }
+        }
+
         // Every triangle in the world.
         static IEnumerable<Vector3[]> Triangles(GameObject root) {
             foreach (MeshFilter filter in root.GetComponentsInChildren<MeshFilter>()) {

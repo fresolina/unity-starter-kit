@@ -432,8 +432,21 @@ namespace Acurati.StarterKit.Editor {
                 AssetDatabase.CreateAsset(mesh, path);
                 return mesh;
             }
+            // Through the mesh's own methods: EditorUtility.CopySerialized changes the asset but leaves the mesh the Editor has
+            // loaded drawing its old buffers, so walls vanish until the asset is imported again.
             Undo.RecordObject(existing, "Generate Rooms");
-            EditorUtility.CopySerialized(mesh, existing);
+            existing.Clear();
+            existing.indexFormat = mesh.indexFormat;
+            existing.SetVertices(mesh.vertices);
+            existing.SetNormals(mesh.normals);
+            existing.SetTangents(mesh.tangents);
+            var uv = new List<Vector2>();
+            mesh.GetUVs(0, uv);
+            existing.SetUVs(0, uv);
+            mesh.GetUVs(1, uv);
+            existing.SetUVs(1, uv);
+            existing.SetTriangles(mesh.triangles, 0);
+            existing.RecalculateBounds();
             UnityEngine.Object.DestroyImmediate(mesh);
             EditorUtility.SetDirty(existing);
             AssetDatabase.SaveAssetIfDirty(existing);
