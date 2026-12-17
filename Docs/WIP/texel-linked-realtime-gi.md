@@ -270,13 +270,21 @@ design, Contact occlusion), the storage from Baked GI (`Editor/BakedGiContactOcc
 
 - [ ] **Rooms sample** finished and baked, with a Demo Catalog entry ("Rooms, texel linked GI") beside the two Rooms already
   listed, then **Demo > Write Build Scene List**, so that the Quest scripts reach it.
-- [ ] **Playground 4** (`project-demo/Assets/Playground4/Playground4.unity`), a commit of its own and for the demo only, as
-  every test and measurement stays on the clone: Playground 2 lit by Texel Linked GI, made as Playground 3 was (a copy;
-  materials and Procedural Surfaces switched; rooms and openings from the Baked GI rooms and switches; baked). A Demo Catalog
-  entry. Let the Room Shell tool (`project-demo/Assets/Demo/Editor/RoomShellEditor.cs`) add Texel Linked GI rooms and
-  openings too.
-- [ ] **Done when** both run in Play mode with no errors logged, and a contact sheet of the clone's views beside the same
-  views of Baked GI's and Traced Surface GI's Rooms is in the performance log.
+- [ ] **Playground 2's GI Selector,** a demo commit of its own. No new Playground scene (no Playground 4, and no more copies
+  like Playground 3): Playground 2 is where the GI packages are compared, through the GI Selector (`Docs/WIP/gi-selector.md`,
+  `project-demo/Assets/Demo/Scripts/GiSelector.cs` and `Editor/GiSelectorEditor.cs`, `Editor/GiMaterialResolver.cs`):
+  - `TexelLinkedGi` added to `GiSelector.Solution`, at the end so that saved choices keep their values;
+  - a Texel Linked GI volume as a child of the selector in `Assets/Playground2/Playground2.unity`, beside the other four, with
+    its rooms and openings taken from Baked GI's rooms and switches, and 50 cm texels as the other solutions use there;
+  - `GiMaterialResolver` mapping Lit materials to `Texel Linked GI/Lit`, and Procedural Surfaces to the Texel Linked GI choice
+    of step 12; Playground 2's doors setting `TexelLinkedGiOpening.Open` through step 9's door script, beside
+    `RoomDoorLight`, which sets Baked GI's switches;
+  - **Bake** from the selector, and the new choice in `GiSelectorBuild.OnProcessScene` and `scripts/CheckGiSelector.cs`.
+  
+  Let the Room Shell tool (`project-demo/Assets/Demo/Editor/RoomShellEditor.cs`) add Texel Linked GI rooms and openings too.
+- [ ] **Done when** the sample and Playground 2 with Texel Linked GI selected run in Play mode with no errors logged,
+  `scripts/CheckGiSelector.cs` passes for all six choices, and a contact sheet of the clone's views beside the same views of
+  Baked GI's and Traced Surface GI's Rooms is in the performance log.
 
 ### 12. Procedural Materials
 
