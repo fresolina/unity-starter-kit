@@ -495,7 +495,8 @@ What Baked GI's optimization work settled for its own bake file:
 ## Costs
 
 Expected, not measured, at Playground 2's size: about 45,000 texels; a cabin, a cellar and the exterior; its lamps, the sun,
-the moon, the sky and a flashlight.
+the moon, the sky and a flashlight. Three copies of the Rooms clone, on which it will be measured, come to about as many
+texels.
 
 | | Expected |
 | --- | --- |
@@ -543,6 +544,10 @@ Requirements: URP 17.7, compute shaders, UV1 on static meshes.
 
 Nothing is built. The [plan](../WIP/texel-linked-realtime-gi.md) builds it in steps, each checked by tests; the bake comes first, with a
 CPU solver in the tests to check its links before the runtime exists.
+
+The package's sample and demo scene is a clone of the Rooms scene: Baked GI's Rooms sample, the scene Baked GI and Traced
+Surface GI are also shown and measured on, with its static geometry unchanged, so that the three packages' light and costs
+can be compared view for view. Measurements of scale use copies of it side by side.
 
 ## Alternatives not chosen
 
