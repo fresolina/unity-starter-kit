@@ -30,6 +30,10 @@ namespace Acurati.TexelLinkedGi {
         [Tooltip("The size of a light texel on a surface, in metres. Each renderer's Scale In Lightmap scales it.")]
         [SerializeField, Min(0.05f)] float _texelSize = 0.25f;
 
+        [Tooltip("The size of a light texel on surfaces outside every room (no Texel Linked GI Room holds them), in metres: " +
+            "bounce light outdoors is soft, so coarser texels cost less for the same look.")]
+        [SerializeField, Min(0.05f)] float _exteriorTexelSize = 1f;
+
         [Tooltip("Rays traced from each texel at bake time. More gives less noise in how surfaces see each other and a " +
             "slower bake.")]
         [SerializeField, Range(64, 4096)] int _raysPerTexel = 1024;
@@ -49,6 +53,7 @@ namespace Acurati.TexelLinkedGi {
         /// <summary>The box whose static geometry is baked, in world space.</summary>
         public Bounds Bounds => new Bounds(transform.position, _size);
         public float TexelSize => _texelSize;
+        public float ExteriorTexelSize => _exteriorTexelSize;
         public int RaysPerTexel => _raysPerTexel;
         public TextAsset BakedData => _bakedData;
         /// <summary>True when baked data is loaded and the light is being updated.</summary>

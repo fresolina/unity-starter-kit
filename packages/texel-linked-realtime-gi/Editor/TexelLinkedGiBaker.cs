@@ -84,6 +84,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             public Color Albedo;
             public Color Emission;
             public int Cluster;
+            /// <summary>The room it lies in (TexelLinkedGiLayout.RoomAt), the layout's Exterior when in none.</summary>
+            public int Room;
             /// <summary>
             /// The neighbouring texels on its own side of anything standing on its surface: bit (dy + 1) * 3 + dx + 1
             /// for the texel at (X + dx, Y + dy) (<see cref="FindNeighbours"/>).
@@ -120,6 +122,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             /// straddling the foot of a wall is not its centroid. Not saved; for tests.
             /// </summary>
             public Vector3[] SampleCentres;
+            /// <summary>The rooms and openings the bake found.</summary>
+            public TexelLinkedGiLayout Layout;
         }
 
         /// <summary>Bakes the volume, writes its data next to the scene and loads it. Returns a summary.</summary>
@@ -140,12 +144,13 @@ namespace Acurati.TexelLinkedGi.Editor {
 
                 TexelLinkedGiData data = result.Data;
                 return string.Format(CultureInfo.InvariantCulture,
-                    "Baked {0}: {1} receivers and {2} occluders, {3:N0} triangles; {4:N0} texels in {5:N0} clusters, a {6} x {7} light texture; " +
+                    "Baked {0}: {1} receivers and {2} occluders, {3:N0} triangles; {15} rooms and {16} openings; {4:N0} texels in {5:N0} clusters, a {6} x {7} light texture; " +
                     "{8:N0} rays; {9:P0} of a texel's view reached through the {14:N0} parent clusters on average, {11:P0} at most, " +
                     "{10} links each; {12:N1} MB of data, in {13:N1} s.",
                     volume.name, result.Receivers.Length, result.Occluders, result.Triangles, data.TexelCount, data.ClusterCount,
                     data.AtlasWidth, data.AtlasHeight, (long)data.TexelCount * volume.RaysPerTexel, result.FoldedMean, LinksPerTexel,
-                    result.FoldedMost, asset.dataSize / (1024f * 1024f), watch.Elapsed.TotalSeconds, data.ParentCount);
+                    result.FoldedMost, asset.dataSize / (1024f * 1024f), watch.Elapsed.TotalSeconds, data.ParentCount,
+                    result.Layout.RoomCount, result.Layout.Openings.Length);
             } finally {
                 EditorUtility.ClearProgressBar();
             }
@@ -163,10 +168,11 @@ namespace Acurati.TexelLinkedGi.Editor {
             var vertices = new List<Vector3>();
             var indices = new List<int>();
             var owners = new List<TriangleOwner>();
+            TexelLinkedGiLayout layout = TexelLinkedGiLayout.Of(volume);
             int occluders = Collect(volume, receivers, vertices, indices, owners);
 
             Progress("Laying out texels", 0.1f);
-            Vector2Int atlas = Pack(receivers, volume.TexelSize);
+            Vector2Int atlas = Pack(receivers, volume, layout);
             var texels = new List<Texel>();
             for (int r = 0; r < receivers.Count; r++) {
                 Rasterise(receivers[r], r, texels);
@@ -178,6 +184,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             Progress("Finding texels inside geometry", 0.25f);
             texels = DropBuried(texels, bvh);
             FindNeighbours(texels, bvh);
+            AssignRooms(texels, layout);
 
             List<int> clusterFirst = Cluster(texels);
             List<List<int>> parents = Parents(texels, clusterFirst.Count, out int[] clusterParent);
@@ -188,7 +195,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             MapPixels(receivers, texels);
 
             Progress($"Tracing {texels.Count * volume.RaysPerTexel:N0} rays", 0.3f);
-            TexelLinkedGiData data = Trace(texels, receivers, owners, bvh, clusterFirst, parents, clusterParent, volume.RaysPerTexel,
+            TexelLinkedGiData data = Trace(texels, receivers, owners, bvh, clusterFirst, parents, clusterParent, volume.RaysPerTexel, layout,
                 out float foldedMean, out float foldedMost);
             data.AtlasWidth = atlas.x;
             data.AtlasHeight = atlas.y;
@@ -208,6 +215,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 Triangles = bvh.TriangleCount,
                 FoldedMean = foldedMean,
                 FoldedMost = foldedMost,
+                Layout = layout,
                 SampleCentres = texels.Select(t => t.SamplePositions.Aggregate(Vector3.zero, (sum, p) => sum + p) / t.SamplePositions.Count).ToArray(),
             };
         }
@@ -216,6 +224,7 @@ namespace Acurati.TexelLinkedGi.Editor {
         // Transparent submeshes (glass) neither block nor receive. Returns the number of occluders.
         static int Collect(TexelLinkedGiVolume volume, List<Receiver> receivers, List<Vector3> vertices, List<int> indices, List<TriangleOwner> owners) {
             Bounds box = volume.Bounds;
+            var means = new Dictionary<Texture, Color>();
             int occluders = 0;
             // In the hierarchy's order. FindObjectsByType follows instance IDs, which change when the scene is opened
             // again, and with the renderers' order would change the texels' order, their ray patterns and so the data:
@@ -309,7 +318,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                         receiver.Triangles = triangles;
                         for (int m = 0; m < receiver.Albedo.Length; m++) {
                             Material material = m < materials.Length ? materials[m] : null;
-                            receiver.Albedo[m] = Albedo(material);
+                            receiver.Albedo[m] = Albedo(material, means);
                             receiver.Emission[m] = Emission(material);
                         }
                         foreach (int s in triangleSubmesh) {
@@ -368,8 +377,9 @@ namespace Acurati.TexelLinkedGi.Editor {
         }
 
         // Each receiver's rect: sized so a texel covers about the volume's texel size (scaled by the renderer's Scale In
-        // Lightmap) on its surface, and packed in shelves with its border.
-        static Vector2Int Pack(List<Receiver> receivers, float texelSize) {
+        // Lightmap) on its surface, and packed in shelves with its border. Where the scene states rooms, a receiver that
+        // reaches into none of them is outdoors and takes the exterior's coarser texels.
+        static Vector2Int Pack(List<Receiver> receivers, TexelLinkedGiVolume volume, TexelLinkedGiLayout layout) {
             long area = 0;
             foreach (Receiver receiver in receivers) {
                 for (int t = 0; t < receiver.Triangles.Count; t += 3) {
@@ -378,6 +388,9 @@ namespace Acurati.TexelLinkedGi.Editor {
                     Vector3 c = receiver.Positions[receiver.Triangles[t + 2]];
                     receiver.WorldArea += Vector3.Cross(b - a, c - a).magnitude * 0.5f;
                 }
+                Bounds bounds = receiver.Renderer.bounds;
+                bool outdoors = layout.RoomCount > 0 && !layout.Boxes.Any(b => b.Bounds.Intersects(bounds));
+                float texelSize = outdoors ? volume.ExteriorTexelSize : volume.TexelSize;
                 receiver.Size = Mathf.Clamp(Texels(receiver.Renderer, receiver.WorldArea, receiver.UvArea, texelSize), MinRectSize, MaxRectSize);
                 area += (long)receiver.Side * receiver.Side;
             }
@@ -701,7 +714,7 @@ namespace Acurati.TexelLinkedGi.Editor {
         }
 
         static (int, int, int, int) TileKey(Texel texel) =>
-            (texel.Receiver, texel.Chart, (texel.Y - Border) / ClusterSide, (texel.X - Border) / ClusterSide);
+            (texel.Receiver, texel.Chart * 1024 + texel.Room, (texel.Y - Border) / ClusterSide, (texel.X - Border) / ClusterSide);
 
         // Every pixel of each receiver's bordered rect gets the valid texel it holds, or else the nearest one (by steps
         // through neighbouring pixels), so a ray hitting a gap between texels still finds a texel, and the padding knows
@@ -784,7 +797,8 @@ namespace Acurati.TexelLinkedGi.Editor {
         // share to the link to the hit texel's cluster. Every ray's direction and distance fill the visibility map, and
         // a cell no ray landed in gets one through its centre.
         static TexelLinkedGiData Trace(List<Texel> texels, List<Receiver> receivers, List<TriangleOwner> owners, TriangleBvh bvh,
-            List<int> clusterFirst, List<List<int>> parents, int[] clusterParent, int rays, out float foldedMean, out float foldedMost) {
+            List<int> clusterFirst, List<List<int>> parents, int[] clusterParent, int rays, TexelLinkedGiLayout layout, out float foldedMean,
+            out float foldedMost) {
             int count = texels.Count;
             int clusters = clusterFirst.Count;
             var data = new TexelLinkedGiData {
@@ -799,6 +813,8 @@ namespace Acurati.TexelLinkedGi.Editor {
                 TexelEmission = new uint[count * 2],
                 TexelSky = new uint[count * 2],
                 TexelPixels = new uint[count],
+                TexelRooms = new uint[count],
+                RoomCount = layout.RoomCount,
                 Visibility = new uint[count * TexelLinkedGiData.VisibilityWordsPerTexel],
                 Links = new uint[count * LinksPerTexel],
                 ClusterTexels = Enumerable.Repeat(TexelLinkedGiData.NoTexel, clusters * TexelLinkedGiData.ClusterSlots).ToArray(),
@@ -825,6 +841,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 PackHalf3(data.TexelAlbedo, i, texel.Albedo);
                 PackHalf3(data.TexelEmission, i, texel.Emission);
                 data.TexelPixels[i] = (uint)(receiver.AtlasX + texel.X) | ((uint)(receiver.AtlasY + texel.Y) << 16);
+                data.TexelRooms[i] = (uint)texel.Room;
             }
 
             const int cells = TexelLinkedGiData.CellsPerTexel;
@@ -981,6 +998,21 @@ namespace Acurati.TexelLinkedGi.Editor {
             return -1;
         }
 
+        // Each texel's room: where its kept sample points are, just above its surface. A texel on a floor running under
+        // the wall between two rooms has kept one side's points (KeepOneSide), so it takes that side's room; one in a
+        // doorway takes the side of the opening's plane it faces.
+        static void AssignRooms(List<Texel> texels, TexelLinkedGiLayout layout) {
+            foreach (Texel texel in texels) {
+                Vector3 position = Vector3.zero, normal = Vector3.zero;
+                for (int s = 0; s < texel.SamplePositions.Count; s++) {
+                    position += texel.SamplePositions[s];
+                    normal += texel.SampleNormals[s];
+                }
+                position /= texel.SamplePositions.Count;
+                texel.Room = layout.RoomAt(position + normal.normalized * SideLift);
+            }
+        }
+
         // Whether a point on a surface sees the nearest of a texel's sample points just above their surfaces.
         static bool Reaches(Vector3 point, Vector3 normal, Texel texel, TriangleBvh bvh) {
             int nearest = 0;
@@ -1070,7 +1102,7 @@ namespace Acurati.TexelLinkedGi.Editor {
         // wall standing on its surface, and cut into runs of at most ParentSlots. Every cluster has one parent.
         static List<List<int>> Parents(List<Texel> texels, int clusterCount, out int[] clusterParent) {
             const int tile = ClusterSide * 4;
-            (int, int, int, int) ParentKey(Texel t) => (t.Receiver, t.Chart, (t.Y - Border) / tile, (t.X - Border) / tile);
+            (int, int, int, int) ParentKey(Texel t) => (t.Receiver, t.Chart * 1024 + t.Room, (t.Y - Border) / tile, (t.X - Border) / tile);
             Dictionary<(int, int, int), Texel> byPixel = texels.ToDictionary(t => (t.Receiver, t.X, t.Y));
             var root = Enumerable.Range(0, clusterCount).ToArray();
             int Find(int c) {
@@ -1144,9 +1176,10 @@ namespace Acurati.TexelLinkedGi.Editor {
             material != null && (material.renderQueue >= (int)RenderQueue.Transparent - 500
                 || (material.HasProperty("_Surface") && material.GetFloat("_Surface") > 0.5f));
 
-        // A material's albedo: its base colour, linear, clamped below 1 so light bouncing back and forth fades out.
-        // Textures are not read yet.
-        static Color Albedo(Material material) {
+        // A material's albedo: its base colour times its base map's mean colour (as Baked GI's), linear, clamped below 1 so
+        // light bouncing back and forth fades out. Procedural Materials' surfaces show their type's mean colour in their
+        // base map until their textures are ready, so their bounce is about right from the start.
+        internal static Color Albedo(Material material, Dictionary<Texture, Color> means) {
             Color colour = material == null ? Color.gray
                 : material.HasProperty("_BaseColor") ? material.GetColor("_BaseColor")
                 : material.HasProperty("_Color") ? material.GetColor("_Color")
@@ -1154,7 +1187,46 @@ namespace Acurati.TexelLinkedGi.Editor {
             if (QualitySettings.activeColorSpace == ColorSpace.Linear) {
                 colour = colour.linear;
             }
+            Texture map = material == null ? null
+                : material.HasProperty("_BaseMap") ? material.GetTexture("_BaseMap")
+                : material.HasProperty("_MainTex") ? material.GetTexture("_MainTex")
+                : null;
+            if (map != null) {
+                if (!means.TryGetValue(map, out Color mean)) {
+                    mean = TextureMean(map);
+                    means.Add(map, mean);
+                }
+                colour *= mean;
+            }
             return new Color(Mathf.Min(colour.r, MaxAlbedo), Mathf.Min(colour.g, MaxAlbedo), Mathf.Min(colour.b, MaxAlbedo), 1f);
+        }
+
+        // A 2D texture's mean colour, as the shader samples it (linear in a linear project): drawn into 16 x 16 pixels, the
+        // GPU picking the mip that fits, then averaged. Textures are usually compressed and not readable on the CPU, so
+        // the GPU reads them. Other shapes count as white. From Baked GI's builder.
+        static Color TextureMean(Texture texture) {
+            if (texture.dimension != TextureDimension.Tex2D) {
+                return Color.white;
+            }
+            const int Size = 16;
+            RenderTexture target = RenderTexture.GetTemporary(Size, Size, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+            Color mean = Color.white;
+            try {
+                Graphics.Blit(texture, target);
+                AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(target, 0, TextureFormat.RGBAFloat);
+                request.WaitForCompletion();
+                if (!request.hasError) {
+                    var sum = Vector3.zero;
+                    foreach (Color c in request.GetData<Color>()) {
+                        sum += new Vector3(c.r, c.g, c.b);
+                    }
+                    sum /= Size * Size;
+                    mean = new Color(sum.x, sum.y, sum.z, 1f);
+                }
+            } finally {
+                RenderTexture.ReleaseTemporary(target);
+            }
+            return mean;
         }
 
         static Color Emission(Material material) {

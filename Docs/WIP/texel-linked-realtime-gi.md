@@ -63,10 +63,11 @@ Step numbers stay as first given: step 16 now comes after step 5, and the file l
 
 ### 1. Rooms, openings, charts and texels
 
-- [ ] **Components.** `Runtime/TexelLinkedGiVolume.cs` (box; texel size; rays per texel; link budget; smoothing; Reach; the baked
+- [x] **Components.** `Runtime/TexelLinkedGiVolume.cs` (box; texel size; rays per texel; link budget; smoothing; Reach; the baked
   asset), `Runtime/TexelLinkedGiRoom.cs` (named boxes, as `BakedGiRoom`), `Runtime/TexelLinkedGiOpening.cs` (a rectangle; Window or
   Door; `Open`; the leaf's renderers; its two rooms worked out from the rectangle's sides, as `BakedGiLayout.RoomAt`).
-- [ ] **Geometry** in `Editor/TexelLinkedGiGeometry.cs`: receivers and blockers (Contribute Global Illumination, in the box, in
+- [ ] **Geometry** in `Editor/TexelLinkedGiGeometry.cs` (done in `TexelLinkedGiBaker.cs` for now: rooms per texel, by where its kept
+  sample points are; the exterior's texel size; albedo with the base map's mean. Left: clipping, whole texels, face charts): receivers and blockers (Contribute Global Illumination, in the box, in
   hierarchy order); triangles clipped at room boxes and opening planes (from `BakedGiBuilder`); charts per room from UV1;
   whole texels on flat rectangular charts (a texel size 0.8 to 1.25 times the room's); the atlas with two-texel gutters; per
   texel its clipped polygons by conservative rasterisation in UV space, its area, up to four sample points by area, its
@@ -77,18 +78,23 @@ Step numbers stay as first given: step 16 now comes after step 5, and the file l
   rendering in the Editor and restored for saving; installed in a player build's copy of the scene after Procedural
   Materials has fitted its meshes. Charts are cut in the order of where the rooms stand, in coordinates relative to the
   volume.
-- [ ] **Buried, split and neighbouring texels** from `RadiosityBaker`, on the CPU tree for now.
-- [ ] **The Rooms sample** in `Samples~/Rooms`, the clone described above: Baked GI's Rooms copied; its Baked GI Volume, rooms
+- [x] **Buried, split and neighbouring texels** from `RadiosityBaker`, on the CPU tree for now.
+- [x] **The Rooms sample** in `Samples~/Rooms`, the clone described above: Baked GI's Rooms copied; its Baked GI Volume, rooms
   and door switches replaced by this package's volume, its rooms (from the same boxes) and openings (the six passages, the
   two windows, and the two doors with their leaves); `RoomsDoor.cs` setting `Open`; a flashlight on F and the lamps on L,
-  from Precomputed Radiosity's `FlashlightToggle.cs`.
+  from Precomputed Radiosity's `FlashlightToggle.cs`. Converted and baked: 7 rooms, 8 openings, 11,837 texels, 4.4 s on the CPU;
+  its light matches Baked GI's Rooms but for Room 7 behind its shut door (doors come in step 9), and the sun's bright line at
+  a wall's foot, which Baked GI's shadow caster pass avoids (step 5).
 - [ ] **Tests,** on the clone: `EveryFlatFaceGetsWholeTexels` (its walls, floors and ceilings: whole texels on every side,
   the texels' areas summing to each face's within 0.1 %); `AFloorUnderAWallBelongsToTwoRooms` (`Room 5 6 Floor`, one slab
   under the wall between Rooms 5 and 6: two charts, no texel in both); `AnOpeningHasAFaceChartOnEachSide`;
   `AlbedoIsTheBaseColourTimesTheBaseMapMean`; `SamplePointsUnderAWallAreDropped`; `SavingTheSceneKeepsTheOriginalMeshes`;
   `RoomsListedInAnotherOrderBuildTheSame`; `ARoomFarFromTheOriginBuilds` (the clone moved 5 km out, where Baked GI's clipping
-  once failed).
-- [ ] **Done when** the tests pass and the clone's texels are built, their count and the time logged.
+  once failed). Written so far (`TexelLinkedGiRoomTests`, on two rooms built in code, 9 tests): texels take the room they
+  face, a floor running under a wall included; an opening finds its two rooms, and inside it its plane decides; touching boxes
+  of one name are one room; the hierarchy's order changes no room's number; 5 km out works; albedo; the exterior's texel size.
+- [ ] **Done when** the tests pass and the clone's texels are built, their count and the time logged. All 24 of the package's tests
+  pass; left for this step: whole texels, clipping and face charts, atlas coordinates per vertex, and their tests.
 
 ### 2. Rays on the GPU
 

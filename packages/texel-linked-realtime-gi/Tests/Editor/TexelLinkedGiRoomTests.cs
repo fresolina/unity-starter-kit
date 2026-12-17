@@ -1,0 +1,240 @@
+using System.Collections.Generic;
+using Acurati.TexelLinkedGi.Editor;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+
+namespace Acurati.TexelLinkedGi.Tests {
+    /// <summary>
+    /// Rooms and openings: which room a point and a texel are in, and each opening's two rooms. Two rooms 2 m inside side
+    /// by side along x, a wall between them with a doorway, on one floor slab that runs under the wall.
+    /// </summary>
+    public class TexelLinkedGiRoomTests {
+        static readonly Vector3 s_centre = new Vector3(-1000f, 1f, 40f);
+
+        readonly List<Object> _created = new List<Object>();
+        TexelLinkedGiVolume _volume;
+
+        [TearDown]
+        public void TearDown() {
+            foreach (Object created in _created) {
+                if (created != null) {
+                    Object.DestroyImmediate(created);
+                }
+            }
+            _created.Clear();
+        }
+
+        [Test]
+        public void APointTakesTheRoomWhoseBoxHoldsIt() {
+            TwoRooms(s_centre, westFirst: true);
+            TexelLinkedGiLayout layout = TexelLinkedGiLayout.Of(_volume);
+            Assert.That(layout.RoomCount, Is.EqualTo(2));
+            Assert.That(layout.RoomAt(s_centre + new Vector3(-1f, 1f, 0f)), Is.EqualTo(0), "west");
+            Assert.That(layout.RoomAt(s_centre + new Vector3(1f, 1f, 0f)), Is.EqualTo(1), "east");
+            Assert.That(layout.RoomAt(s_centre + new Vector3(0f, 4f, 3f)), Is.EqualTo(layout.Exterior), "outside");
+        }
+
+        [Test]
+        public void AnOpeningFindsItsTwoRooms() {
+            TwoRooms(s_centre, westFirst: true);
+            TexelLinkedGiLayout layout = TexelLinkedGiLayout.Of(_volume);
+            Assert.That(layout.Portals.Length, Is.EqualTo(1));
+            Assert.That(layout.Portals[0].Front, Is.EqualTo(0), "the room in front, against the outward direction");
+            Assert.That(layout.Portals[0].Back, Is.EqualTo(1), "the room behind");
+        }
+
+        [Test]
+        public void InsideAnOpeningThePlaneDecides() {
+            TwoRooms(s_centre, westFirst: true);
+            TexelLinkedGiLayout layout = TexelLinkedGiLayout.Of(_volume);
+            Assert.That(layout.RoomAt(s_centre + new Vector3(-0.02f, 0.5f, 0f)), Is.EqualTo(0));
+            Assert.That(layout.RoomAt(s_centre + new Vector3(0.02f, 0.5f, 0f)), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TouchingBoxesOfOneNameAreOneRoom() {
+            Room("Hall", s_centre + new Vector3(-1f, 1f, 0f), new Vector3(2f, 2f, 2f));
+            Room("Hall", s_centre + new Vector3(1f, 1f, 0f), new Vector3(2f, 2f, 2f));
+            Room("Hall", s_centre + new Vector3(10f, 1f, 0f), new Vector3(2f, 2f, 2f));
+            Volume(s_centre, new Vector3(30f, 6f, 10f));
+            TexelLinkedGiLayout layout = TexelLinkedGiLayout.Of(_volume);
+            Assert.That(layout.RoomCount, Is.EqualTo(2), "two touching boxes are one room, the one apart its own");
+            Assert.That(layout.RoomAt(s_centre + new Vector3(-1f, 1f, 0f)), Is.EqualTo(layout.RoomAt(s_centre + new Vector3(1f, 1f, 0f))));
+        }
+
+        [Test]
+        public void RoomsInAnotherHierarchyOrderKeepTheirNumbers() {
+            TwoRooms(s_centre, westFirst: false);
+            TexelLinkedGiLayout layout = TexelLinkedGiLayout.Of(_volume);
+            Assert.That(layout.RoomAt(s_centre + new Vector3(-1f, 1f, 0f)), Is.EqualTo(0), "west is room 0 whatever the order");
+            Assert.That(layout.RoomAt(s_centre + new Vector3(1f, 1f, 0f)), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TexelsTakeTheRoomTheyFace() {
+            Bake(s_centre);
+        }
+
+        [Test]
+        public void ARoomFarFromTheOriginTakesItsTexels() {
+            Bake(s_centre + new Vector3(5000f, 0f, 5000f));
+        }
+
+        [Test]
+        public void AlbedoIsTheBaseColourTimesTheBaseMapMean() {
+            bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            var texture = new Texture2D(4, 4, TextureFormat.RGBA32, false, !linear);
+            _created.Add(texture);
+            var wanted = new Color(0.5f, 0.25f, 1f);
+            var pixels = new Color[16];
+            for (int i = 0; i < pixels.Length; i++) {
+                pixels[i] = linear ? wanted.gamma : wanted;
+            }
+            texture.SetPixels(pixels);
+            texture.Apply();
+            Material material = Material();
+            material.SetTexture("_BaseMap", texture);
+            Color albedo = TexelLinkedGiBaker.Albedo(material, new Dictionary<Texture, Color>());
+            Assert.That(albedo.r, Is.EqualTo(0.25f).Within(0.02f));
+            Assert.That(albedo.g, Is.EqualTo(0.125f).Within(0.02f));
+            Assert.That(albedo.b, Is.EqualTo(0.5f).Within(0.02f));
+        }
+
+        [Test]
+        public void AReceiverOutdoorsTakesTheExteriorTexelSize() {
+            TwoRooms(s_centre, westFirst: true);
+            Slab(s_centre + new Vector3(0f, -3f, 0f), new Vector3(8f, 0.1f, 8f));
+            TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_volume);
+            int ground = 0;
+            for (int t = 0; t < result.Data.TexelCount; t++) {
+                if (result.SampleCentres[t].y < s_centre.y - 2.5f) {
+                    ground++;
+                    Assert.That(result.Data.TexelRooms[t], Is.EqualTo((uint)result.Layout.Exterior));
+                }
+            }
+            // At 1 m an 8 m slab's top and bottom are about 128 texels with their sides; at 25 cm they would be about 2,000.
+            Assert.That(ground, Is.InRange(64, 400));
+        }
+
+        // Bakes the two rooms around a centre and checks each texel's room by where it gathers its light.
+        void Bake(Vector3 centre) {
+            TwoRooms(centre, westFirst: true);
+            TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_volume);
+            TexelLinkedGiData data = result.Data;
+            int exterior = result.Layout.Exterior;
+            int floorWest = 0, floorEast = 0, wallWest = 0, wallEast = 0, outside = 0;
+            for (int t = 0; t < data.TexelCount; t++) {
+                Vector3 local = result.SampleCentres[t] - centre;
+                Vector3 normal = data.TexelNormals[t];
+                uint room = data.TexelRooms[t];
+                if (normal.y > 0.9f && Mathf.Abs(local.y) < 0.01f && Mathf.Abs(local.z) < 0.95f) {
+                    if (local.x < -0.06f) {
+                        floorWest++;
+                        Assert.That(room, Is.EqualTo(0u), $"floor texel at {local} west of the wall");
+                    } else if (local.x > 0.06f) {
+                        floorEast++;
+                        Assert.That(room, Is.EqualTo(1u), $"floor texel at {local} east of the wall");
+                    }
+                } else if (Mathf.Abs(normal.x) > 0.9f && Mathf.Abs(local.x) < 0.06f && local.y > 0.1f && local.y < 1.7f
+                    && Mathf.Abs(local.z) > 0.5f && Mathf.Abs(local.z) < 0.95f) {
+                    if (normal.x < 0f) {
+                        wallWest++;
+                        Assert.That(room, Is.EqualTo(0u), $"the wall's west face at {local}");
+                    } else {
+                        wallEast++;
+                        Assert.That(room, Is.EqualTo(1u), $"the wall's east face at {local}");
+                    }
+                } else if (Mathf.Abs(local.x) > 2.14f && Vector3.Dot(normal, new Vector3(local.x, 0f, 0f)) > 0f) {
+                    outside++;
+                    Assert.That(room, Is.EqualTo((uint)exterior), $"an outer wall's outside at {local}");
+                }
+            }
+            Assert.That(floorWest, Is.GreaterThan(20));
+            Assert.That(floorEast, Is.GreaterThan(20));
+            Assert.That(wallWest, Is.GreaterThan(5));
+            Assert.That(wallEast, Is.GreaterThan(5));
+            Assert.That(outside, Is.GreaterThan(20));
+        }
+
+        // Two rooms 2 m inside around a centre, west and east of a 0.1 m wall at x = 0 with a doorway 0.8 m wide and 1.8 m
+        // high, on one floor slab that runs on under the wall. The floor's top is at the centre's height.
+        void TwoRooms(Vector3 centre, bool westFirst) {
+            Slab(centre + new Vector3(0f, -0.05f, 0f), new Vector3(4.3f, 0.1f, 2.2f));
+            Slab(centre + new Vector3(0f, 2.05f, 0f), new Vector3(4.3f, 0.1f, 2.2f));
+            Slab(centre + new Vector3(-2.1f, 1f, 0f), new Vector3(0.1f, 2f, 2.2f));
+            Slab(centre + new Vector3(2.1f, 1f, 0f), new Vector3(0.1f, 2f, 2.2f));
+            Slab(centre + new Vector3(0f, 1f, -1.05f), new Vector3(4.3f, 2f, 0.1f));
+            Slab(centre + new Vector3(0f, 1f, 1.05f), new Vector3(4.3f, 2f, 0.1f));
+            Slab(centre + new Vector3(0f, 1f, -0.7f), new Vector3(0.1f, 2f, 0.6f));
+            Slab(centre + new Vector3(0f, 1f, 0.7f), new Vector3(0.1f, 2f, 0.6f));
+            Slab(centre + new Vector3(0f, 1.9f, 0f), new Vector3(0.1f, 0.2f, 0.8f));
+            if (westFirst) {
+                Room("West", centre + new Vector3(-1.05f, 1f, 0f), new Vector3(2f, 2f, 2f));
+                Room("East", centre + new Vector3(1.05f, 1f, 0f), new Vector3(2f, 2f, 2f));
+            } else {
+                Room("East", centre + new Vector3(1.05f, 1f, 0f), new Vector3(2f, 2f, 2f));
+                Room("West", centre + new Vector3(-1.05f, 1f, 0f), new Vector3(2f, 2f, 2f));
+            }
+            var go = new GameObject("Doorway");
+            _created.Add(go);
+            go.transform.position = centre;
+            TexelLinkedGiOpening opening = go.AddComponent<TexelLinkedGiOpening>();
+            opening.Set(Vector3.zero, Vector3.right, new Vector2(0.8f, 1.8f), 0.1f);
+            Volume(centre + new Vector3(0f, 1f, 0f), new Vector3(12f, 8f, 12f));
+        }
+
+        void Room(string name, Vector3 position, Vector3 size) {
+            var go = new GameObject(name);
+            _created.Add(go);
+            go.transform.position = position;
+            TexelLinkedGiRoom room = go.AddComponent<TexelLinkedGiRoom>();
+            room.SetBox(Vector3.zero, size);
+        }
+
+        void Volume(Vector3 position, Vector3 size) {
+            var go = new GameObject("Texel Linked GI Volume");
+            _created.Add(go);
+            go.transform.position = position;
+            _volume = go.AddComponent<TexelLinkedGiVolume>();
+            var serialized = new SerializedObject(_volume);
+            serialized.FindProperty("_size").vector3Value = size;
+            serialized.FindProperty("_texelSize").floatValue = 0.25f;
+            serialized.FindProperty("_raysPerTexel").intValue = 64;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        void Slab(Vector3 position, Vector3 size) {
+            var go = new GameObject("Slab");
+            _created.Add(go);
+            go.transform.position = position;
+            Mesh mesh = BoxMesh(size);
+            _created.Add(mesh);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = Material();
+            GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.ContributeGI);
+        }
+
+        Material Material() {
+            var material = new Material(Shader.Find("Texel Linked GI/Lit"));
+            _created.Add(material);
+            material.SetColor("_BaseColor", QualitySettings.activeColorSpace == ColorSpace.Linear ? new Color(0.5f, 0.5f, 0.5f).gamma : new Color(0.5f, 0.5f, 0.5f));
+            return material;
+        }
+
+        // The built-in cube's faces scaled to the size, with lightmap UVs generated for it.
+        static Mesh BoxMesh(Vector3 size) {
+            Mesh cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            Vector3[] vertices = cube.vertices;
+            for (int i = 0; i < vertices.Length; i++) {
+                vertices[i] = Vector3.Scale(vertices[i], size);
+            }
+            var mesh = new Mesh { vertices = vertices, normals = cube.normals, uv = cube.uv, triangles = cube.triangles };
+            UnwrapParam.SetDefaults(out UnwrapParam settings);
+            settings.packMargin = 0.1f;
+            Unwrapping.GenerateSecondaryUVSet(mesh, settings);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+    }
+}

@@ -10,7 +10,7 @@ namespace Acurati.TexelLinkedGi {
     /// </summary>
     sealed class TexelLinkedGiData {
         const uint Magic = 0x31474C54; // "TLG1"
-        const int Version = 2;
+        const int Version = 3;
 
         /// <summary>Directions per side of a texel's visibility map (TEXEL_LINKED_GI_CELLS).</summary>
         public const int VisibilityCells = 16;
@@ -34,6 +34,8 @@ namespace Acurati.TexelLinkedGi {
         public int PaddingCount;
         /// <summary>Parents: larger clusters, each the area-weighted average of up to <see cref="ParentSlots"/> clusters.</summary>
         public int ParentCount;
+        /// <summary>Interior rooms (Docs/texel-linked-realtime-gi/design.md, Rooms and openings); the exterior is room RoomCount.</summary>
+        public int RoomCount;
         /// <summary>Per texel: its centroid (xyz) and its share of its cluster's area (w).</summary>
         public Vector4[] TexelPositions = Array.Empty<Vector4>();
         /// <summary>Per texel: its normal (xyz).</summary>
@@ -67,6 +69,8 @@ namespace Acurati.TexelLinkedGi {
         /// high 16 bits), <see cref="NoCluster"/> for an empty slot.
         /// </summary>
         public uint[] ParentClusters = Array.Empty<uint>();
+        /// <summary>Per texel: its room, RoomCount for the exterior.</summary>
+        public uint[] TexelRooms = Array.Empty<uint>();
         /// <summary>Per padding or invalid pixel of the light texture, two words: the pixel (x | y &lt;&lt; 16) and the texel it copies.</summary>
         public uint[] Padding = Array.Empty<uint>();
 
@@ -94,6 +98,7 @@ namespace Acurati.TexelLinkedGi {
                 writer.Write(AtlasHeight);
                 writer.Write(PaddingCount);
                 writer.Write(ParentCount);
+                writer.Write(RoomCount);
                 writer.Write(VisibilityCells);
                 writer.Write(ClusterSlots);
                 writer.Write(ParentSlots);
@@ -107,6 +112,7 @@ namespace Acurati.TexelLinkedGi {
                 Write(writer, Links);
                 Write(writer, ClusterTexels);
                 Write(writer, ParentClusters);
+                Write(writer, TexelRooms);
                 Write(writer, Padding);
             }
             return stream.ToArray();
@@ -129,6 +135,7 @@ namespace Acurati.TexelLinkedGi {
                 AtlasHeight = reader.Int(),
                 PaddingCount = reader.Int(),
                 ParentCount = reader.Int(),
+                RoomCount = reader.Int(),
             };
             if (reader.Int() != VisibilityCells || reader.Int() != ClusterSlots || reader.Int() != ParentSlots) {
                 throw new InvalidDataException("Baked Texel Linked GI data of another layout. Bake again.");
@@ -144,6 +151,7 @@ namespace Acurati.TexelLinkedGi {
             data.Links = reader.UInts(texels * data.LinksPerTexel);
             data.ClusterTexels = reader.UInts(data.ClusterCount * ClusterSlots);
             data.ParentClusters = reader.UInts(data.ParentCount * ParentSlots);
+            data.TexelRooms = reader.UInts(texels);
             data.Padding = reader.UInts(data.PaddingCount * 2);
             return data;
         }
