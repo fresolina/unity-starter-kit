@@ -13,7 +13,7 @@ namespace Acurati.TexelLinkedGi {
     /// </summary>
     sealed class TexelLinkedGiData {
         const uint Magic = 0x31474C54; // "TLG1"
-        const int Version = 8;
+        const int Version = 9;
         const uint PackedMagic = 0x5A474C54; // "TLGZ"
         const int PackedVersion = 1;
         const int PackedHeader = 16;
@@ -66,10 +66,6 @@ namespace Acurati.TexelLinkedGi {
         public int GiVertexCount;
         /// <summary>Emission groups (TexelLinkedGiEmission), group 0 the texels in none: the top 16 bits of a texel's second emission word.</summary>
         public int EmissionGroupCount = 1;
-        /// <summary>The lights the bake settled layers of (Mixed lights), in the order of the volume's list of them.</summary>
-        public int BakedLightCount;
-        /// <summary>Layers settled in the bake: entries of <see cref="BakedLayers"/>.</summary>
-        public int BakedLayerCount;
         /// <summary>Per level of the pyramid, its first node, and <see cref="NodeCount"/> at the end; level 0 is the texels.</summary>
         public uint[] LevelFirst = Array.Empty<uint>();
         /// <summary>Per texel: its centroid (xyz) and its area in square metres (w).</summary>
@@ -128,15 +124,10 @@ namespace Acurati.TexelLinkedGi {
         /// </summary>
         public uint[] RoomReach = Array.Empty<uint>();
         /// <summary>
-        /// Per layer settled in the bake, <see cref="BakedLayerWords"/> words: its kind (TexelLinkedGiLayer.LayerKind), its
-        /// source (a sky pattern, an emission group, or the light's place in the volume's list), its slots in
-        /// <see cref="BakedLight"/>, then <see cref="ReachWords"/> words of a bit per room it is kept in.
+        /// Per texel, the light it received once the bake had bounced the scene as it was saved (its lights, sky and glow)
+        /// until it settled: rgb halves in two words, or empty. The runtime starts from it, so that the light is there at load.
         /// </summary>
-        public uint[] BakedLayers = Array.Empty<uint>();
-        /// <summary>Per baked layer, three vectors: its light's position and kind (w), its direction and range (w), its spot's outer and inner angles.</summary>
-        public Vector4[] BakedPoses = Array.Empty<Vector4>();
-        /// <summary>The baked layers' light, layer by layer, each room it is kept in in turn: per texel, rgb halves in two words.</summary>
-        public uint[] BakedLight = Array.Empty<uint>();
+        public uint[] SettledLight = Array.Empty<uint>();
         /// <summary>
         /// The sky a texel sees through openings, per texel and path, four words: the texel, the path (first | second
         /// &lt;&lt; 8), and its share and summed directions as four halves (as <see cref="TexelSky"/>).
@@ -187,9 +178,6 @@ namespace Acurati.TexelLinkedGi {
         /// <summary>Words of a bit per room, the exterior included.</summary>
         public static int ReachWords(int roomCount) => (roomCount + 1 + 31) / 32;
 
-        /// <summary>Words per entry of <see cref="BakedLayers"/>.</summary>
-        public int BakedLayerWords => 3 + ReachWords(RoomCount);
-
         /// <summary>
         /// Per room, then the exterior, its first texel, and the texel count at the end; from <see cref="RoomFirst"/>, or
         /// worked out from <see cref="TexelRooms"/>, which must then be in order of room.
@@ -215,79 +203,6 @@ namespace Acurati.TexelLinkedGi {
                 throw new InvalidDataException("Baked Texel Linked GI data whose texels are not in order of room. Bake again.");
             }
             return first;
-        }
-
-        /// <summary>Whether any texel of an emission group glows.</summary>
-        public bool Glows(int group) {
-            for (int t = 0; t < TexelCount; t++) {
-                if ((TexelEmission[t * 2 + 1] >> 16) == (uint)group && ((TexelEmission[t * 2] & 0x7FFF7FFFu) != 0u || (TexelEmission[t * 2 + 1] & 0x7FFFu) != 0u)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        /// <summary>A layer the bake settled, as <see cref="BakedLayers"/> and <see cref="BakedPoses"/> hold it.</summary>
-        public readonly struct BakedLayer {
-            public readonly TexelLinkedGiLayer.LayerKind Kind;
-            /// <summary>Its sky pattern, emission group, or light's place in the volume's list of baked lights.</summary>
-            public readonly int Source;
-            /// <summary>Its texels in <see cref="TexelLinkedGiData.BakedLight"/>: those of the rooms it is kept in.</summary>
-            public readonly int Slots;
-            public readonly bool[] Rooms;
-            /// <summary>For a light's layer, the light as it was drawn, in white.</summary>
-            public readonly TexelLinkedGiLights.Source Light;
-
-            public BakedLayer(TexelLinkedGiLayer.LayerKind kind, int source, int slots, bool[] rooms, TexelLinkedGiLights.Source light) {
-                Kind = kind;
-                Source = source;
-                Slots = slots;
-                Rooms = rooms;
-                Light = light;
-            }
-        }
-
-        public BakedLayer Baked(int index) {
-            int words = BakedLayerWords, at = index * words;
-            var rooms = new bool[RoomCount + 1];
-            for (int r = 0; r <= RoomCount; r++) {
-                rooms[r] = (BakedLayers[at + 3 + r / 32] & (1u << (r % 32))) != 0u;
-            }
-            Vector4 a = BakedPoses[index * 3], b = BakedPoses[index * 3 + 1], c = BakedPoses[index * 3 + 2];
-            var light = new TexelLinkedGiLights.Source {
-                Kind = (TexelLinkedGiLights.Kind)Mathf.RoundToInt(a.w), Position = a, Forward = b, Range = b.w, SpotAngle = c.x,
-                InnerSpotAngle = c.y, Colour = Color.white,
-            };
-            return new BakedLayer((TexelLinkedGiLayer.LayerKind)BakedLayers[at], (int)BakedLayers[at + 1], (int)BakedLayers[at + 2], rooms, light);
-        }
-
-        /// <summary>Adds a layer the bake settled, with its light per texel of its rooms, room by room.</summary>
-        public void AddBaked(BakedLayer layer, uint[] light) {
-            int words = BakedLayerWords;
-            var entry = new uint[words];
-            entry[0] = (uint)layer.Kind;
-            entry[1] = (uint)layer.Source;
-            entry[2] = (uint)(light.Length / 2);
-            for (int r = 0; r <= RoomCount; r++) {
-                if (layer.Rooms[r]) {
-                    entry[3 + r / 32] |= 1u << (r % 32);
-                }
-            }
-            TexelLinkedGiLights.Source s = layer.Light;
-            BakedLayers = Concat(BakedLayers, entry);
-            BakedPoses = Concat(BakedPoses, new[] {
-                new Vector4(s.Position.x, s.Position.y, s.Position.z, (int)s.Kind), new Vector4(s.Forward.x, s.Forward.y, s.Forward.z, s.Range),
-                new Vector4(s.SpotAngle, s.InnerSpotAngle, 0f, 0f),
-            });
-            BakedLight = Concat(BakedLight, light);
-            BakedLayerCount++;
-        }
-
-        static T[] Concat<T>(T[] a, T[] b) {
-            var all = new T[a.Length + b.Length];
-            Array.Copy(a, all, a.Length);
-            Array.Copy(b, 0, all, a.Length, b.Length);
-            return all;
         }
 
         /// <summary>The levels of the pyramid, the texels' included.</summary>
@@ -378,9 +293,7 @@ namespace Acurati.TexelLinkedGi {
                 writer.Write(AoCount);
                 writer.Write(GiVertexCount);
                 writer.Write(EmissionGroupCount);
-                writer.Write(BakedLightCount);
-                writer.Write(BakedLayerCount);
-                writer.Write(BakedLight.Length);
+                writer.Write(SettledLight.Length);
                 writer.Write(LevelFirst.Length);
                 writer.Write(Links.Length);
                 writer.Write(ProbeLinks.Length);
@@ -413,9 +326,7 @@ namespace Acurati.TexelLinkedGi {
                 Write(writer, AoPixels);
                 Write(writer, AoBlocks);
                 Write(writer, GiVertices);
-                Write(writer, BakedLayers);
-                Write(writer, BakedPoses);
-                Write(writer, BakedLight);
+                Write(writer, SettledLight);
             }
             return stream.ToArray();
         }
@@ -445,10 +356,8 @@ namespace Acurati.TexelLinkedGi {
                 AoCount = reader.Int(),
                 GiVertexCount = reader.Int(),
                 EmissionGroupCount = reader.Int(),
-                BakedLightCount = reader.Int(),
-                BakedLayerCount = reader.Int(),
             };
-            int bakedLightWords = reader.Int();
+            int settledWords = reader.Int();
             int levels = reader.Int(), linkWords = reader.Int(), probeLinkWords = reader.Int();
             if (reader.Int() != VisibilityCells || reader.Int() != ChildSlots || reader.Int() != LinkBlock) {
                 throw new InvalidDataException("Baked Texel Linked GI data of another layout. Bake again.");
@@ -481,9 +390,7 @@ namespace Acurati.TexelLinkedGi {
             data.AoPixels = reader.UInts(data.AoCount);
             data.AoBlocks = reader.UInts(data.AoCount * AoBlockWords);
             data.GiVertices = reader.Vectors(data.GiVertexCount * 3);
-            data.BakedLayers = reader.UInts(data.BakedLayerCount * data.BakedLayerWords);
-            data.BakedPoses = reader.Vectors(data.BakedLayerCount * 3);
-            data.BakedLight = reader.UInts(bakedLightWords);
+            data.SettledLight = reader.UInts(settledWords);
             reader.End();
             return data;
         }

@@ -133,9 +133,8 @@ namespace Acurati.TexelLinkedGi {
         }
 
         /// <summary>
-        /// Records the drawing of a layer's lights into <paramref name="direct"/>: each drawn, its flux scattered to the texels
-        /// and their direct light summed, ready for the outgoing pass; in white for a light's layer, whose colour is its
-        /// multiplier, else in each light's colour. With no lights, the direct light is cleared.
+        /// Records the drawing of lights into <paramref name="direct"/>: each drawn, its flux scattered to the texels and their
+        /// direct light summed; in white, or in each light's colour. With no lights, the direct light is cleared.
         /// </summary>
         void RecordDraw(CommandBuffer commands, GraphicsBuffer direct, TexelLinkedGiLights.Source[] sources, bool white) {
             int count = sources.Length;
@@ -259,23 +258,6 @@ namespace Acurati.TexelLinkedGi {
         static Vector3 Perpendicular(Vector3 v) {
             Vector3 candidate = Mathf.Abs(v.y) < 0.99f ? Vector3.up : Vector3.forward;
             return Vector3.Cross(Vector3.Cross(v, candidate), v).normalized;
-        }
-
-        /// <summary>
-        /// Reads a layer's direct light per texel back, while it is worked on (null after), waiting for the GPU. For tests and
-        /// debugging only.
-        /// </summary>
-        public Vector3[] ReadDirect(TexelLinkedGiLayer layer) {
-            if (layer.WorkingSet < 0) {
-                return null;
-            }
-            var values = new Vector4[Mathf.Max(TexelCount, 1)];
-            _sets[layer.WorkingSet].Direct.GetData(values);
-            var direct = new Vector3[TexelCount];
-            for (int t = 0; t < TexelCount; t++) {
-                direct[t] = values[t];
-            }
-            return direct;
         }
 
         void DisposeInjection() {

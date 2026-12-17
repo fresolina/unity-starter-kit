@@ -163,23 +163,21 @@ namespace Acurati.TexelLinkedGi.Tests {
 
         [Test]
         public void AnUpdateAllocatesNothing() {
-            // The update as the volume records it every frame, a light's layer worked on and its multiplier flickering, the
-            // sky set (TexelLinkedGiLights searches the scene for lights every 30 updates, which allocates, and is not part of
+            // The update as the volume records it every frame, a light flickering and its light bounced, the sky set (TexelLinkedGiLights searches the scene for lights every 30 updates, which allocates, and is not part of
             // this).
             _scene.TwoRooms(s_centre, _scene.Material(0.6f, 0.2f));
             TexelLinkedGiData data = TexelLinkedGiBaker.Compute(_scene.Volume).Data;
             using var runtime = Runtime(data);
-            runtime.SettleBounces = 1000;
-            TexelLinkedGiLayer layer = runtime.AddLight(TexelLinkedGiLights.Source.Directional(Vector3.down, Color.white));
+            TexelLinkedGiRuntime.DrawnLight light = runtime.AddLight(TexelLinkedGiLights.Source.Directional(Vector3.down, Color.white));
             var commands = new CommandBuffer();
             SHCoefficients sky = Dark;
             try {
                 for (int i = 0; i < 10; i++) {
-                    Step(runtime, commands, layer, i, sky);
+                    Step(runtime, commands, light, i, sky);
                 }
                 long allocated = GC.GetAllocatedBytesForCurrentThread();
                 for (int i = 0; i < 100; i++) {
-                    Step(runtime, commands, layer, i, sky);
+                    Step(runtime, commands, light, i, sky);
                 }
                 Assert.That(GC.GetAllocatedBytesForCurrentThread() - allocated, Is.Zero);
             } finally {
@@ -187,9 +185,9 @@ namespace Acurati.TexelLinkedGi.Tests {
             }
         }
 
-        static void Step(TexelLinkedGiRuntime runtime, CommandBuffer commands, TexelLinkedGiLayer layer, int i, SHCoefficients sky) {
+        static void Step(TexelLinkedGiRuntime runtime, CommandBuffer commands, TexelLinkedGiRuntime.DrawnLight light, int i, SHCoefficients sky) {
             commands.Clear();
-            runtime.SetMultiplier(layer, Vector3.one * (1f + 0.5f * (i % 2)));
+            runtime.SetColour(light, Vector3.one * (1f + 0.5f * (i % 2)));
             runtime.SetSky(sky);
             runtime.Record(commands);
             Graphics.ExecuteCommandBuffer(commands);
@@ -197,9 +195,14 @@ namespace Acurati.TexelLinkedGi.Tests {
 
         static SHCoefficients Dark => new SHCoefficients(new SphericalHarmonicsL2());
 
-        // A runtime whose layers start dark, to be worked on: not loaded settled from the bake.
-        static TexelLinkedGiRuntime Runtime(TexelLinkedGiData data) =>
-            new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), data, false);
+        // A runtime starting dark, not from the bake's light, that bounces every update.
+        static TexelLinkedGiRuntime Runtime(TexelLinkedGiData data) {
+            var runtime = new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), data, false) {
+                SettleBounces = 1000,
+            };
+            runtime.Work();
+            return runtime;
+        }
 
         static void Update(TexelLinkedGiRuntime runtime, int updates, SHCoefficients sky) {
             using var commands = new CommandBuffer();

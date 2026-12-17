@@ -41,8 +41,7 @@ Lessons of Baked GI's optimization work (pull requests 63 and 64) are in steps 1
 gives their measurements.
 
 **Barringer first.** The package is his three posts built: steps 0 to 9 and 14, 15 and 18, with step 11 and 13 to run and
-measure it. What steps 7 and 16 already took from the other packages (the sky's patterns, switch fades, layers kept per
-room, contact occlusion) stays. The other improvements wait under Later, each taken up on its own, measured, and kept only
+measure it. Contact occlusion (step 16), taken from the other packages, stays. The other improvements wait under Later, each taken up on its own, measured, and kept only
 if it pays.
 
 Step numbers stay as first given, and the file lists the steps in the order to do them: step 16 comes after step 5, and
@@ -281,50 +280,46 @@ design, Contact occlusion), the storage from Baked GI (`Editor/BakedGiContactOcc
   the same views side by side: they do, except where its floors run under its walls (step 1's Geometry, above); and a
   spot light on the camera bounces as in Traced Surface GI's Rooms, room for room.
 
-### 7. Layers and compose
+### 7. Lights, sky and glow in one light map
 
-- [x] **Layers** (`Runtime/TexelLinkedGiLayer.cs`, `TexelLinkedGiRuntime.cs`, `CSCompose` in `TexelLinkedGiUpdate.compute`):
-  per light, the sky's four patterns, groups of `Runtime/TexelLinkedGiEmission.cs`, the constant layer with the lights
-  marked constant in `Runtime/TexelLinkedGiLight.cs`. Texels lie in order of room (data version 8: `RoomFirst`, `RoomReach`),
-  and a layer keeps a block of the store per room it is kept in: the rooms a light's range reaches and two bounces beyond,
-  dropped once settled where it gives under 1/2000 of its brightest (`CSRoomMax`, read back with `AsyncGPUReadback`). Four
-  working sets, each a layer's direct light and outgoing light while it is worked on, a fixed 64 bounces until step 8.
-  Multipliers with Switch Fade (`TexelLinkedGiLights`); compose of a room where a multiplier moved by more than 1 %, or 10 %
-  for a directional light, or a layer was worked on; the sun's cross-fade. The bake settles the sky's, emission's and
-  Mixed lights' layers (128 bounces) and they load ready, claimed by a light whose pose matches. Compose every room of a
-  changed layer: Baked GI rejected finer bookkeeping when its compose took at most 0.11 ms, so add it only if the cost script
-  shows compose above 0.1 ms on Quest.
-- [x] **Tests** in `Tests/Editor/TexelLinkedGiLayerTests.cs`: `SwitchingALightOnlyComposes` (no gather dispatched; switched
-  back, the light is as it was); `AFlickeringLightDispatchesNoGather` (60 frames of a coloured flicker, the light within the
-  1 % tolerance); `AnySkyIsExactWithoutABounce` (two probes, within 1 % of a runtime that worked each pattern itself);
-  `ALampsLayerStaysInItsRooms`; `BakedLayersLoadSettled` (as the CPU solver after 128 bounces, no gather);
-  `ASunDimmedByCloudsDoesNotComposeEveryFrame` (0.2 % a frame for 100 frames: one to five composes);
-  `ALayerKeepsItsLightWhenTheStoreGrows`.
-- [x] **Done when** the tests pass: they do, with the rest of the suite. The Rooms sample, rebaked (data version 8), loads its
-  sky, its constant layer and its three Mixed lamps settled, 7.3 slots a texel in all after pruning, 2.5 MB; its renders
-  match step 6's, with fainter lines at its walls' feet.
+Barringer's part 3, "cache the input of lights that are not moving": step 7 first built a layer per source, with the sky as
+four patterns and switch fades, and was reworked to this, simpler and with one gather an update however many sources change.
+
+- [x] **Light map** (`Runtime/TexelLinkedGiRuntime.cs`, `TexelLinkedGiUpdate.compute`): each light's direct light drawn in
+  white when it is added or moves and kept (`DrawnLight`); their sum in their colours made again (`CSAddDirect`) when one is
+  switched, dimmed or recoloured by more than 1 %; the sky read by the gather from the ambient probe; emission groups
+  (`Runtime/TexelLinkedGiEmission.cs`, the top 16 bits of a texel's emission) scaled in `CSOutgoing`. Any change bounces the
+  light again, a fixed 64 updates until step 8, and a settled light dispatches nothing. `TexelLinkedGiLights` reads the
+  scene's lights into it. Texels lie in order of room, with each room's reach (`RoomFirst`, `RoomReach`), for step 8.
+- [x] **Ready at load:** the bake bounces the scene as saved, its lights, sky and glow, 128 times, and stores the light it
+  settles to (`TexelLinkedGiData.SettledLight`, data version 9); the runtime starts from it.
+- [x] **Tests** in `Tests/Editor/TexelLinkedGiLightMapTests.cs`: `ASwitchedLightsBounceBuildsUpOverTheUpdates` (the first
+  bounce at once, the rest over the updates, nothing drawn); `NothingIsDispatchedOnceSettled`; `TheSkysLightFollowsTheSky`;
+  `AMovedLightIsDrawnAgain`; `TheBakedLightLoadsSettled`.
+- [x] **Done when** the tests pass: they do, with the rest of the suite (62). The Rooms sample, rebaked (2.3 MB), renders as
+  at step 6, with fainter lines at its walls' feet.
 
 ## Phase 3: Barringer's part 3
 
 ### 8. Visible rooms first, and settling
 
-His "update only the visible modules and their inputs; other modules at other rates, staggered", and a layer that stops once
-its light no longer changes, in place of step 7's fixed 64 bounces.
+His "update only the visible modules and their inputs; other modules at other rates, staggered", and a bounce that stops
+once the light no longer changes, in place of step 7's fixed 64 bounces.
 
 - [ ] **Visible rooms** in `Runtime/TexelLinkedGiRuntime.cs` (or a `TexelLinkedGiScheduler.cs` beside it, if it grows): the
   camera's room and the rooms it sees through open openings in its frustum (both eyes), and their input rooms (the data's
-  `RoomReach`). A layer being worked on gathers its visible rooms every update and its other rooms every fourth, staggered by
-  room so that updates cost alike; a room skipped keeps its last light (the working set's `Bases`, a room flag the gather
-  reads). Several cameras: the union of their rooms.
-- [ ] **Settling:** per layer and room, the largest change of incoming light against its mean, reduced on the GPU and read
-  back with `AsyncGPUReadback` (as `CSRoomMax` is); a room under 0.5 % for two read-backs has settled, and a layer whose rooms
-  all have frees its working set. `SettleBounces` stays as a ceiling.
+  `RoomReach`). While the light is bounced, the gather takes its visible rooms every update and its other rooms every fourth,
+  staggered by room so that updates cost alike; a room skipped keeps its last light (a room flag the gather reads).
+  Several cameras: the union of their rooms.
+- [ ] **Settling:** per room, the largest change of incoming light against its mean, reduced on the GPU and read back with
+  `AsyncGPUReadback`; a room under 0.5 % for two read-backs has settled, and once all have the bounce stops.
+  `SettleBounces` stays as a ceiling.
 - [ ] **Tests** in `Tests/Editor/TexelLinkedGiSchedulerTests.cs`: `NothingIsDispatchedWhenNothingChanges` (300 updates after
-  settling, `Gathers` and `Composes` unchanged); `ASettledLayerStopsWithinFiveUpdates` (of falling under 0.5 %);
-  `ARoomOutOfViewUpdatesEveryFourthFrame`; `ARoomInViewMatchesEveryRoomEveryFrame` (after settling, within 1 % of the same
-  layer worked with every room every update); `AReusedWorkingSetStartsClean`.
+  settling, `Gathers` and `Draws` unchanged); `TheBounceStopsWithinFiveUpdatesOfSettling` (of falling under 0.5 %);
+  `ARoomOutOfViewUpdatesEveryFourthFrame`; `ARoomInViewMatchesEveryRoomEveryFrame` (after settling, within 1 % of the light
+  bounced with every room every update).
 - [ ] **Done when** the tests pass, and in the sample the flashlight's bounce follows it in the rooms in view as it did at step 7.
-  Budgets of link reads and drawn faces per frame, and priorities among layers, wait until step 13 shows they are needed.
+  A budget of link reads and drawn faces per frame waits until step 13 shows it is needed.
 
 ### 9. Doors
 
@@ -333,7 +328,7 @@ openness.
 
 - [ ] **Runtime:** openness per opening in a buffer, set from `TexelLinkedGiOpening.Open`; marked links read as in the
   design; an opening's faces as receivers; a door's leaf drawn into the direct light's targets (shut, its face cells; partly
-  open, a blocker); a change of openness queues the layers of the rooms on both sides and of their input rooms (step 8).
+  open, a blocker); a change of openness bounces the light again, in the rooms on both sides and their input rooms first (step 8).
 - [ ] **Sample:** the Rooms sample's door script (`Samples~/Rooms/Scripts/RoomsDoor.cs`) sets `Open` as its door swings.
 - [ ] **Tests,** on the clone: `AShutDoorKeepsALampsLightInItsRoom` (Room 6's lamp with the door to Room 7 shut: Room 7
   gets under 1 % of what it gets with the door open); `AnOpenDoorChangesNothing` (with and without the opening component,
@@ -356,7 +351,7 @@ A demo commit of its own.
 ### 13. Costs on the laptop
 
 - [ ] **Cost script** `scripts/TexelLinkedGiCost.cs`, printing entries in the repository's format (a setup line, a table per
-  case with a reference row, drift): the stages drawing, scatter, pyramid, gather and compose, and per pixel the light and
+  case with a reference row, drift): the stages drawing, scatter, summing the direct light, pyramid and gather, and per pixel the light and
   contact occlusion; the cases nothing changing, the flashlight moving, a door swinging, the sun moving, a lamp switched and
   the sky changing; on the clone, and for scale on two to four copies of it side by side. CPU time per frame of the volume's
   methods, measured as `scripts/UpdateCost.cs` does.
@@ -405,7 +400,7 @@ it pays.
 
 ### 10. Probes and moving objects
 
-- [ ] **Probes:** SH per layer gathered and composed on the GPU; a kernel per reader blending its room's sites around its
+- [ ] **Probes:** SH gathered on the GPU; a kernel per reader blending its room's sites around its
   centre (centres uploaded when they move; rooms from the boxes and Anchor Override, a door leaf reading the rooms of its two
   faces, as `BakedGiVolume.ReaderValue`); `Texel Linked GI/Lit` reading the reader's SH by user value with the non-linear L1;
   other shaders through `LightProbeUsage.CustomProvided`, the L1 band scaled to stay non-negative. A reader's room worked out
@@ -414,7 +409,7 @@ it pays.
 - [ ] **Blockers** (optional): renderers on a chosen rendering layer drawn into the direct light's targets.
 - [ ] **Tests,** on the clone: `AReaderInAGlowingRoomGetsTheRoomsLight` (a ball in Room 7, shut and glowing);
   `AReaderCarriedThroughADoorChangesSmoothly` (a ball carried through the door between Rooms 3 and 4: no step over 5 % a
-  frame); `ProbeLightIsNeverNegative` (the least over the sphere at least 0, for random layers);
+  frame); `ProbeLightIsNeverNegative` (the least over the sphere at least 0, for random light);
   `ASkinnedRendererGetsItsRoomsProbe` (one added to a room); `ABlockerShadesTheFlashlightsBounce` (a ball in the beam); `ADestroyedReaderIsReleased`;
   `ReadersAreWorkedOutOnlyWhenSomethingMoves` (under 0.1 ms a frame for 100 readers, measured as `scripts/UpdateCost.cs`
   measures Baked GI's).

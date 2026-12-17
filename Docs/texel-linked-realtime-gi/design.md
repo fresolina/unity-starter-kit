@@ -1,7 +1,7 @@
 # Texel Linked Realtime GI: design
 
-Status: being built; the bake, its data, one layer of the runtime and contact occlusion are done (steps 1 to 5 and 16 of [the
-plan](../WIP/texel-linked-realtime-gi.md)). 2026-12-17.
+Status: being built; the bake, its data, the runtime's light map with its lights, sky and glow, and contact occlusion are done
+(steps 1 to 7 and 16 of [the plan](../WIP/texel-linked-realtime-gi.md)). 2026-12-18.
 
 `com.acurati.texel-linked-realtime-gi` (`Acurati.TexelLinkedGi`; Texel Linked GI for short in shaders and menus): realtime diffuse global illumination after Rasmus Barringer's
 light map radiosity (three blog posts, 2016), with what this project learnt building [Precomputed
@@ -36,7 +36,7 @@ this design uses it:
 | 1 | Patches are light map texels, not tessellated geometry | [Texels](#texels) |
 | 1 | Form factors from rays: samples spread over each texel's clipped triangles, cosine-weighted directions, each hit worth 1/N to the texel it lands on | [Rays](#rays) |
 | 1 | A gather every frame from the previous frame's light: a bounce per frame, and over time all of them | [The update](#the-update) |
-| 1 | Emissive surfaces by putting light in their texels | [Layers](#layers) |
+| 1 | Emissive surfaces by putting light in their texels | [Light sources](#light-sources) |
 | 1 | Direct light by drawing texel IDs from the light (six cube faces for a point light, a frustum for a spot) and adding each pixel's light to its texel. Every pixel's light lands somewhere, so the total holds as a light moves and 128 × 128 faces are enough; dividing by texel area gives irradiance. Tracing from texels and reading shadow maps needed many samples and popped. | [Direct light](#direct-light-drawn-from-each-light) |
 | 2 | Ray-traced form factors are noisy, even at 6,400 rays a texel. A mip hierarchy over each UV island's texels, light filtered as radiance weighted by the texels' areas | [Senders](#senders-a-pyramid-per-chart) |
 | 2 | Each sample is put in at the level whose size matches the sample density where it hit: from the ray's angle, its length and the hit surface's slope, capped so that no filter reaches behind the receiving texel | [Filtering](#filtering-rays-into-links) |
@@ -49,7 +49,7 @@ this design uses it:
 | 3 | Shared links: a form factor that varies little across a group of texels is gathered once for the group. 27 down to 16 per texel in his test scene, 13 in his game. Upsampling the group's light with a bilinear filter left seams. | [Shared links](#shared-links) |
 | 3 | Modules exchange light with a set of input modules, through a form factor set per input, which can be modulated, replaced or animated at runtime: doors | [Rooms and openings](#rooms-and-openings) |
 | 3 | Update only the visible modules and their inputs; other modules at other rates, staggered | [The update](#the-update) |
-| 3 | Cache the input of lights that are not moving | [Layers](#layers) |
+| 3 | Cache the input of lights that are not moving | [Light sources](#light-sources) |
 | 3 | Bake once per set of close neighbours a module can have; reuse a module's bake where the layout repeats | [Baked data](#baked-data) |
 | 3 | One coarse radiosity mesh with the detailed geometry projected into it; baked ambient occlusion for detail | [Projected receivers](#projected-receivers), [Ambient occlusion](#ambient-occlusion) |
 | 3 | LOD: gather at higher levels further away | [The update](#the-update) |
@@ -103,13 +103,11 @@ and projected onto the detailed ones, and light probes for moving objects. All t
    density supports. A texel keeps a few dozen links: fine where its light comes from nearby, coarse where from far away.
 4. **Rooms and openings.** Links stay within their room except through openings: windows, doorways and hatches. A link
    through an opening is marked with it, and reads the door instead of the far room as the door shuts.
-5. **Layers.** The light is a sum of layers, one per source at unit strength: each light, each of the sky's patterns, each
-   group of glowing surfaces. Switching, dimming, flickering and changes of the sky change only multipliers. A layer is
-   worked on only while its light moves or a door changes it.
-6. **Direct light** is drawn from each light into texel IDs, conserving its energy, only when the light moves.
-7. **The update** adds a bounce to each layer being worked on, in the rooms that need it, within a budget, visible rooms
-   first.
-8. **Compose** sums the layers into the light texture, which a copy of URP Lit reads as its ambient light. Moving objects
+5. **One light map** (Barringer's): every light, the sky and the glowing surfaces light it together.
+6. **Direct light** is drawn from each light into texel IDs, conserving its energy, and kept: drawn again only when the
+   light moves, while a switch or a flicker changes only the colour it is summed in.
+7. **The update** gathers a bounce from the last while anything changed, until the light settles, visible rooms first.
+8. **The light texture** holds what the bounce gathers; a copy of URP Lit reads it as its ambient light. Moving objects
    read probes per room.
 9. **Ambient occlusion** finer than the texels is baked; moving objects can carry occluders; screen-space GTAO is URP's.
 
@@ -210,7 +208,7 @@ detail projected into it, and Enlighten's detail meshes.
 
 Level 0 is the texel. Each level above merges 2 × 2 nodes of the one below, up to the chart's size: 25 cm, 50 cm, 1 m, 2 m,
 4 m, 8 m at 25 cm texels. A node's outgoing light is the area-weighted mean of its texels' (Barringer filters radiance,
-weighted by the texels' areas). The runtime rebuilds the pyramid at every update of a layer.
+weighted by the texels' areas). The runtime rebuilds the pyramid at every update.
 
 **A node is a sender only if its texels see each other:** all in one room, and on one side of anything standing on the
 surface (each pair of neighbouring texels' sample points see each other 2 cm above it, the rule Precomputed Radiosity's
@@ -291,9 +289,8 @@ from each texel's own by at most τ.
 
 Per texel, the bake integrates the escaping rays against the four non-negative patterns 1, 1 + x, 1 + y and 1 + z, as Traced
 Surface GI and Baked GI do: four halves. Rays that escape through openings go into a short list per opening path instead,
-which the openings' openness scales at runtime; shut, they read the door's face, as marked links do. The sky's four layers
-take their multipliers from URP's ambient probe every frame, so any sky (Dynamic Sky's day, night and clouds) is exact at
-the cost of a compose.
+which the openings' openness scales at runtime; shut, they read the door's face, as marked links do. The gather weighs them
+with URP's ambient probe as it is, so the sky's light follows Dynamic Sky's day, night and clouds, a bounce an update.
 
 ## Probes
 
@@ -306,43 +303,25 @@ glowing evenly read an L1 of 7 % of its L0. Its sky is the four patterns, as for
 Precomputed Radiosity's probes do, each site also keeps a map over the sphere of how far it sees (16 × 16 cells, 512 bytes),
 so that a reader can skip a site with a wall between them.
 
-## Layers
+## Light sources
 
-Light transport is linear in its sources, and each colour channel is independent of the others. So the light is a sum of
-layers, each a source's light at white and unit strength, times a multiplier (Traced Surface GI's layers, and Barringer's
-cache for lights that are not moving):
+One light map, Barringer's: each update gathers a bounce from the last, so the light of every source is in it together, and
+a change of any source reaches the light over the updates that follow, as light does, the first bounce at once and each
+higher one an update later.
 
-```
-light texture = sum over layers (multiplier × layer's incoming light)
-```
-
-| Source | Multiplier | Its layer is worked on when |
+| Source | Kept | A change |
 | --- | --- | --- |
-| A light (point, spot or directional) with an Indirect Multiplier above 0 | colour × intensity × Indirect Multiplier, faded | it moves, or a door its light passes changes |
-| The sky, four patterns | from the ambient probe: ax = 1.5 L1x (and y, z), a0 = L0 − ax − ay − az, per colour | a door it is seen through changes |
-| A group of glowing surfaces (`TexelLinkedGiEmission`: embers, a lampshade) | the group's scale | a door changes |
-| Sources marked constant (`TexelLinkedGiLight`), sharing one layer | 1 | a door changes |
+| A light (point, spot or directional) with an Indirect Multiplier above 0 | its direct light, drawn in white when it is added and after it moves | a switch, dimming, flicker or new colour changes only the colour its kept light is summed in |
+| The sky | nothing: the gather reads URP's ambient probe, L0 + 1.5 L1 · direction, against each texel's escaped share and directions | a new ambient probe |
+| Glowing surfaces | their emission, in the baked data; a group of them (`TexelLinkedGiEmission`: embers, a lampshade) with its scale | a new scale |
 
-- **Free:** switching, dimming, recolouring and flickering a light, scaling a glow, any change of the sky. Only multipliers
-  change, and compose runs where one moved by more than 1 % (Baked GI's lesson). A switched light fades in or out over
-  **Switch Fade**, 0.15 s by default. A directional light composes only after a 10 % change, as Baked GI's suns do: clouds
-  and the clock change a sun's strength a little every frame.
-- **Worked on:** a light that moves (a flashlight, a carried candle, the sun) and a door that moves. The layer is worked on
-  in the rooms its light reaches, a bounce per update, until it settles; then it costs nothing again. A light that stops
-  settles where it is.
-- **The sun and the moon** turn slowly. A directional light is drawn again when its direction has moved by 0.5° (two
-  minutes of a real day), and its new layer is cross-faded from the old over the updates it takes to settle.
-- **Where a layer is kept:** to begin with, in the rooms its light's range reaches and those two bounces beyond them (the
-  bake records which rooms each room's texels link to); once it settles, only in those where it gives more than 1/2000 of
-  its brightest light with the doors open (Baked GI's rule). A lamp's layer costs its own room and what it reaches
-  through doorways, not the house. The bake lays texels out in order of room, so that a layer keeps a block per room.
-- **Memory:** in each room it is kept for, a layer holds its texels' incoming light, RGB halves, 8 bytes a texel. A layer
-  being worked on also needs its texels' direct light and its senders' outgoing light: those working sets are pooled, four,
-  and further layers wait their turn, the ones that show first.
-- **Ready at load:** the layers of Mixed lights, of emission and of the sky converge in the bake (128 bounces), for the
-  doors as saved, and load ready: a light claims its baked layer when it stands where the bake drew it, and works on a new
-  one from where it is when it does not. Realtime lights converge after load. Lights marked constant join the constant
-  layer, and cost nothing at runtime.
+- **Bounced again** after any change of more than 1 % (a colour, the sky, a scale), a switch, or a light that moved, for 64
+  updates until the scheduler measures settling (the plan's step 8). A switched light so fades in and out by its own
+  bounces, and a flickering one keeps the bounce working.
+- **Memory:** per light, its direct light per texel (16 bytes a texel); the light map, outgoing light per node and the
+  summed direct light once.
+- **Ready at load:** the bake bounces the scene as saved (its lights, sky and glow, 128 bounces) and stores the light it
+  settles to; the runtime starts from it, and with the same sources its first bounce changes nothing.
 
 ## Direct light: drawn from each light
 
@@ -376,8 +355,8 @@ somewhere, so the total does not change as a light moves across texel edges (und
 128 × 128 is enough: Barringer compared it with 2,048 × 2,048 and found the bounce hardly differed. On a plane it is within
 2 % of URP's light at each texel's centre.
 
-A light is drawn when its layer is made and after it moves: every update for a moving flashlight (one face), every 0.5° for
-the sun, never for a light that only switches or flickers.
+A light is drawn when it is added and after it moves: every update for a moving flashlight (one face), every 0.5° for the
+sun, never for a light that only switches or flickers.
 
 This replaces Precomputed Radiosity's visibility maps, which take 512 bytes a texel, are soft over their 9° cells and are
 read at the texel's centre, so that a narrow beam lights a texel or not as it moves. It needs no shadow maps. The direct
@@ -388,34 +367,33 @@ light the player sees is still URP's, per pixel, with its own shadows.
 All GPU work runs in one command buffer before the first camera renders (`RenderPipelineManager.beginContextRendering`), once
 a frame for both eyes, and only when there is work: a frame in which nothing changed dispatches nothing.
 
-**Which rooms** (Barringer's visible modules and their inputs): a layer being worked on gathers every update in the
+**Which rooms** (Barringer's visible modules and their inputs): while the light is bounced, it gathers every update in the
 rooms the camera sees (its own, and those it sees through open openings in its frustum, for both eyes) and in their input
 rooms, and every fourth update elsewhere, staggered so that updates cost alike. A room out of view is so never stale when
-the player opens its door. Four layers are worked on at a time, those that show first. A budget of link reads and drawn
-faces per frame, and priorities among layers, are added only if the measured costs show a frame's work spiking.
+the player opens its door. A budget of link reads and drawn faces per frame is added only if the measured costs show a
+frame's work spiking.
 
-**A task's update** (its dispatches batched with other tasks'):
+**An update:**
 
 ```
-direct        from the drawn targets, when the light was drawn; else the last update's
-outgoing[t] = emission[t] + albedo[t] · (direct[t] + incoming[t])     incoming from the last update
+direct        each light's kept direct light times its colour, summed again when one changed or was drawn again
+outgoing[t] = emission[t] · scale[group] + albedo[t] · (direct[t] + incoming[t])     incoming from the last update
 pyramid       outgoing per node, area-weighted, level by level
-incoming[t] = sum over its links of weight · outgoing[node],
+incoming[t] = the sky through its escaped rays + sum over its links of weight · outgoing[node],
               plus its group's shared links and its marked links, read through the openings
 ```
 
 As in Precomputed Radiosity, outgoing is worked out before the gather, so that the first bounce is current and each higher
-one follows an update later. A moving light's layer may take two bounces an update (**Bounces Per Update**).
+one follows an update later.
 
-**Settling.** Per task, the largest change of incoming against its mean is reduced on the GPU and read back asynchronously;
-a task under 0.5 % for two updates has settled. The answer arrives a few frames late, which costs a few updates more.
+**Settling.** Per room, the largest change of incoming against its mean is reduced on the GPU and read back asynchronously;
+a room under 0.5 % for two updates has settled. The answer arrives a few frames late, which costs a few updates more.
 
-**Compose** writes the light texture for the rooms whose layers or multipliers changed, then its padding, each padding pixel
-copying one texel (as in Precomputed Radiosity).
+**The light texture** is written by the gather, then its padding, each padding pixel copying one texel (as in Precomputed
+Radiosity).
 
-**Nothing allocated, nothing stale.** The scheduler and compose reuse their lists and allocate nothing per frame: single
-calls of Baked GI's compose took 2–15 ms now and then, which garbage collection would explain. A pooled working set is
-cleared when it passes to another layer, the runtime's form of the bake's rule above.
+**Nothing allocated.** The update reuses its lists and allocates nothing per frame: single calls of Baked GI's compose took
+2–15 ms now and then, which garbage collection would explain.
 
 **On Quest and WebGPU:** dispatch before the first render pass, so that no tiled pass is split; as few dispatches as
 possible, as each has a fixed cost on a tiled GPU; light stored as halves and summed in 32 bits; links stored per 8 × 8
@@ -522,7 +500,7 @@ rooms with identical surroundings could share a section (Barringer's reuse): not
 | Probe link | as a link, and the mean of its rays' directions (octahedral, 2 × 12 bits, and its length) | 12 |
 | Probe site | position and room, sky patterns, map of how far it sees | about 300 |
 | Per room | its first texel (texels lie in order of room), and a bit per room its texels link to | 4 + a bit a room |
-| Settled layer | its kind, pose and rooms, and its incoming light per texel in those rooms, RGB halves | 8 a texel kept |
+| Settled light | per texel, the light the bake's bounces settled to for the scene as saved, RGB halves | 8 |
 
 Links are stored per block of 64 texels, slot by slot (the block's first slot and slot count, then slot k of each texel
 in turn), so that a GPU wave reads them side by side; a texel with fewer links than the block's most pads with zero
@@ -568,7 +546,7 @@ covers every door.
   bounce; they shade the surfaces near them only through occluders.
 - Diffuse light only.
 - A partly open door fades its light: the leaf's swing is not modelled. A link crosses at most two openings.
-- A room holds at most 65,536 sender nodes. At most four layers are worked on at once; others wait.
+- A room holds at most 65,536 sender nodes.
 - The light is as soft as the texels: 25 cm inside.
 - A rebake after a change to static geometry, albedo, rooms or openings; Bake Changes bakes only the rooms it affects.
 - One volume; volumes do not exchange light.
@@ -582,7 +560,6 @@ covers every door.
 | `TexelLinkedGiRoom` | a room, as boxes of empty space |
 | `TexelLinkedGiOpening` | a window, doorway or hatch; for a door, `Open` and its leaf's renderers |
 | `TexelLinkedGiEmission` | a group of glowing renderers with a scale, to keep a fire's embers in step with its flicker |
-| `TexelLinkedGiLight` | optional: marks a light constant, or gives it more bounces per update |
 | `TexelLinkedGiOccluder` | optional: a capsule or a few spheres on a moving object, which shade the surfaces near it |
 | `Texel Linked GI/Lit` | the copy of URP Lit; `ShaderLibrary/TexelLinkedGiLit.hlsl` gives custom shaders the same read |
 | `Runtime/Resources/TexelLinkedGi/TexelLinkedGiUpdate.compute` | the update's kernels |
@@ -595,12 +572,13 @@ Requirements: URP 17.7, compute shaders, UV1 on static meshes.
 Built: the bake and its data. Texels, rooms and openings; the GPU traces each texel's rays and filters them into the
 pyramid, the CPU merges them and holds each texel to its budget of at most 64 links; probe sites with directional links;
 contact occlusion in pages; the data packed, checked when written and against the scene. Each light draws the static
-geometry when its layer is worked on, adding its direct light to the texels without crossing a wall's foot. The light is a sum
-of layers (lights, the sky's four patterns, emission groups, the constant layer), each kept in the rooms it lights, and
-switching, flickering or dimming a light or changing the sky only composes; the sky's, emission's and Mixed lights' layers
-load settled from the bake. The runtime's update on the GPU matches a CPU solver bounce for bounce, and the Lit copy reads its
+geometry when it is added or moves, adding its direct light to the texels without crossing a wall's foot, and the runtime
+keeps it. One light map holds the light of every light, the sky and the glow, a bounce gathered an update while anything
+changed: a switch or a flicker changes only the colour a light's kept direct light is summed in, and its bounce follows over
+the updates. The bake's settled light of the scene as saved loads ready. The runtime's update on the GPU matches a CPU solver bounce for bounce, and the Lit copy reads its
 light and occlusion. At 64 links the light is within 16 % of a reference along four times the rays, agreed as good
-enough. Not built yet: the scheduler (a layer is bounced a fixed 64 times after it changes, four at a time, until then),
+enough. Not built yet: visible rooms first and measured settling (the light is bounced a fixed 64 times after a change
+until then),
 openings that open and shut, moving objects, Bake Changes. The [plan](../WIP/texel-linked-realtime-gi.md) builds
 them in steps, each checked by tests.
 

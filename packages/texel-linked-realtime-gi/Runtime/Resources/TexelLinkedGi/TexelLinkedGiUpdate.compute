@@ -1,20 +1,15 @@
-// The work on a volume's light (Docs/texel-linked-realtime-gi/design.md, Layers and The update). The light is a sum of
-// layers, each a source's light at unit strength, kept per room in one store. A layer being worked on bounces once an
-// update: each texel's outgoing light from the light its layer drew on it and the light it received last update; the
-// pyramid's levels, each node its children's mean by area; and every texel's incoming light gathered from the nodes it
-// links to, back into the store. Compose sums the layers times their multipliers into the light texture, in the rooms
-// whose light changed, and padding copies texels to the pixels around their charts. Each pass reads what it only reads
-// through read-only bindings and writes its outputs, so no pass needs atomics or a barrier inside it.
+// One update of a volume's light (Docs/texel-linked-realtime-gi/design.md, The update), Barringer's bounce a frame: each
+// texel's outgoing light from the lights and the light it received last update; the pyramid's levels, each node its children's mean by area; every
+// texel's incoming light gathered from the nodes it links to; and the light texture's padding. Each pass reads what it
+// only reads through read-only bindings and writes its outputs, so no pass needs atomics or a barrier inside it;
+// `incoming` and `outgoing` swap roles between the first passes and the gather.
 
 #pragma kernel CSOutgoing
 #pragma kernel CSLevel
 #pragma kernel CSGather
-#pragma kernel CSCompose
 #pragma kernel CSPadding
-#pragma kernel CSClearStore
-#pragma kernel CSCopyStore
-#pragma kernel CSRoomMax
 #pragma kernel CSClearDirect
+#pragma kernel CSAddDirect
 #pragma kernel CSClearFlux
 #pragma kernel CSInject
 #pragma kernel CSPushDown
@@ -27,73 +22,47 @@
 // Per texel (TexelLinkedGiData).
 StructuredBuffer<float4> _TexelPositions; // xyz: centroid; w: area
 StructuredBuffer<uint2> _TexelAlbedo;
-StructuredBuffer<uint2> _TexelEmission;    // rgb halves; its emission group in the top 16 bits of y (TexelLinkedGiData.TexelGroups)
+StructuredBuffer<uint2> _TexelEmission;    // rgb halves; its emission group in the top 16 bits of y
+StructuredBuffer<float> _GroupScales;      // per emission group: its scale (group 0, glow in no group: 1)
 StructuredBuffer<uint2> _TexelSky;         // escaped share, escaped directions summed over all rays (four halves)
 StructuredBuffer<uint> _TexelPixels;       // x | y << 16
-StructuredBuffer<uint> _TexelRooms;        // its room; texels are in order of room
 StructuredBuffer<uint2> _LinkBlocks;       // per block of TEXEL_LINKED_GI_LINK_BLOCK texels: its first slot, its slots
 StructuredBuffer<uint2> _Links;            // per slot: node, weight (unorm16) | path << 16
 StructuredBuffer<uint2> _NodeChildren;     // TEXEL_LINKED_GI_CHILD_SLOTS per node above the texels: child, area share (float)
 StructuredBuffer<uint2> _Padding;          // pixel, the texel it copies
 
-// The store: per layer and room it is kept in, the incoming light of the room's texels (rgb halves), from where it starts.
-RWStructuredBuffer<uint2> _Store;
-// The layer worked on: per room, the store's slot of its texel t at t + x (wrapping), and y 1 where it is kept.
-StructuredBuffer<uint2> _Bases;
-// Per node: the light it sends, for the layer worked on; texels written by outgoing, then each level by level.
-StructuredBuffer<uint2> _Outgoing;
-RWStructuredBuffer<uint2> _WritableOutgoing;
-RWTexture2D<float4> _WritableLight;        // the light texture, written by compose and padding, never read here
+// The light, rebuilt every update and never saved.
+StructuredBuffer<uint2> _Incoming;          // per texel, read by outgoing and padding
+RWStructuredBuffer<uint2> _WritableIncoming; // per texel, written by gather
+StructuredBuffer<uint2> _Outgoing;          // per node, read by gather
+RWStructuredBuffer<uint2> _WritableOutgoing; // per node: the texels written by outgoing, each level by level
+RWTexture2D<float4> _WritableLight;          // the light texture, written by gather and padding, never read here
 
-// Direct light (Docs/texel-linked-realtime-gi/design.md, Direct light: drawn from each light), drawn when the layer is
-// worked on after a change.
-StructuredBuffer<float4> _Direct;           // per texel: the layer's irradiance from its light (rgb), read by outgoing
-RWStructuredBuffer<float4> _WritableDirect;  // per texel, summed over the layer's lights by CSDirect
+// Direct light (Docs/texel-linked-realtime-gi/design.md, Direct light: drawn from each light): each light's drawn in white
+// when it is added or moves, and kept; their sum in their colours made again when one changes.
+StructuredBuffer<float4> _Direct;           // per texel: irradiance from the lights (rgb), read by outgoing
+RWStructuredBuffer<float4> _WritableDirect;  // per texel: one light's, drawn by CSDirect, or the sum, by CSAddDirect
+StructuredBuffer<float4> _CachedDirect;     // per texel: one light's, in white, added by CSAddDirect
 RWStructuredBuffer<uint> _Flux;             // per node: one light's flux on it, in fixed point (_FluxScale to a watt)
-
-// Compose.
-StructuredBuffer<uint2> _RoomLayers;        // per room: its first entry, its entries | 1 << 31 when it is to be composed
-StructuredBuffer<uint2> _LayerEntries;      // per entry: the layer, and the store's slot of the room's texel t at t + y
-StructuredBuffer<float4> _Multipliers;      // per layer: its multiplier (rgb)
-RWStructuredBuffer<uint2> _Composed;        // per texel: the light it shows (rgb halves), read by padding
-RWStructuredBuffer<uint> _RoomMax;          // per room: the layer's brightest texel there (a float's bits)
 
 uint _TexelCount;
 uint _LevelFirst;
 uint _LevelEnd;
 uint _PaddingCount;
-uint _StoreFirst;
-uint _StoreCount;
-// The layer worked on: the sky pattern it gathers (its weights of the escaped share and each summed direction), and the
-// emission group it glows with (0xFFFF: none).
-float4 _SkyPattern;
-uint _EmissionGroup;
+float4 _Sky[3];
 
-uint TexelLinkedGiSlot(uint texel, out bool kept) {
-    uint2 base = _Bases[_TexelRooms[texel]];
-    kept = base.y != 0u;
-    return texel + base.x;
-}
-
-// One thread per texel: the light it sends, its emission if it glows in this layer and its albedo times all the light it
-// receives (direct, as the injection drew it, and indirect from the last update), as the pyramid's first level. Outside
-// the layer's rooms it sends nothing: the layer's light is too faint there to matter.
+// One thread per texel: the light it sends, emission and its albedo times all the light it receives (direct, as the
+// injection below drew it this update, and indirect from the last update), as the pyramid's first level.
 [numthreads(GROUP_SIZE, 1, 1)]
 void CSOutgoing(uint3 id : SV_DispatchThreadID) {
     uint texel = id.x;
     if (texel >= _TexelCount) {
         return;
     }
-    bool kept;
-    uint slot = TexelLinkedGiSlot(texel, kept);
-    float3 leaving = 0.0;
-    if (kept) {
-        uint2 emission = _TexelEmission[texel];
-        float3 glow = (emission.y >> 16) == _EmissionGroup ? TexelLinkedGiUnpackHalf3(uint2(emission.x, emission.y & 0xFFFFu)) : 0.0;
-        float3 received = _Direct[texel].rgb + TexelLinkedGiUnpackHalf3(_Store[slot]);
-        leaving = glow + TexelLinkedGiUnpackHalf3(_TexelAlbedo[texel]) * received;
-    }
-    _WritableOutgoing[texel] = TexelLinkedGiPackHalf3(leaving);
+    float3 received = _Direct[texel].rgb + TexelLinkedGiUnpackHalf3(_Incoming[texel]);
+    uint2 emission = _TexelEmission[texel];
+    float3 glow = TexelLinkedGiUnpackHalf3(uint2(emission.x, emission.y & 0xFFFFu)) * _GroupScales[emission.y >> 16];
+    _WritableOutgoing[texel] = TexelLinkedGiPackHalf3(glow + TexelLinkedGiUnpackHalf3(_TexelAlbedo[texel]) * received);
 }
 
 // One thread per node of a level of the pyramid: the light it sends, its children's averaged by area, from the level
@@ -115,23 +84,22 @@ void CSLevel(uint3 id : SV_DispatchThreadID) {
     _WritableOutgoing[node] = TexelLinkedGiPackHalf3(leaving);
 }
 
-// One thread per texel of the layer's rooms: the sky pattern it sees, and the light leaving every node it links to,
-// weighted by how much of its view each fills, into the store. URP's lights add the direct light per pixel.
+// One thread per texel: the sky it sees, and the light leaving every node it links to, weighted by how much of its
+// view each fills. The light texture holds this indirect light; URP's lights add the direct light per pixel.
 [numthreads(GROUP_SIZE, 1, 1)]
 void CSGather(uint3 id : SV_DispatchThreadID) {
     uint texel = id.x;
     if (texel >= _TexelCount) {
         return;
     }
-    bool kept;
-    uint slot = TexelLinkedGiSlot(texel, kept);
-    if (!kept) {
-        return;
-    }
-    // A sky pattern's radiance is 1, or 1 + a direction's x, y or z: never negative. The texel's escaped share and summed
-    // escaped directions give the light it receives from it directly.
-    float incomingSky = dot(_SkyPattern, TexelLinkedGiUnpackHalf4(_TexelSky[texel]));
-    float3 incoming = max(incomingSky, 0.0);
+    // The sky's radiance in SH L1 is L0 + 1.5 * L1 . direction (the ambient probe is stored convolved for diffuse
+    // light), so the texel's escaped share and summed escaped directions give its sky light directly.
+    float4 sky = TexelLinkedGiUnpackHalf4(_TexelSky[texel]);
+    float3 incoming = float3(
+        sky.x * _Sky[0].w + 1.5 * dot(sky.yzw, _Sky[0].xyz),
+        sky.x * _Sky[1].w + 1.5 * dot(sky.yzw, _Sky[1].xyz),
+        sky.x * _Sky[2].w + 1.5 * dot(sky.yzw, _Sky[2].xyz));
+    incoming = max(incoming, 0.0);
     // Its block's links, slot by slot: neighbouring texels' links in neighbouring words.
     uint2 block = _LinkBlocks[texel / TEXEL_LINKED_GI_LINK_BLOCK];
     uint lane = texel % TEXEL_LINKED_GI_LINK_BLOCK;
@@ -139,78 +107,20 @@ void CSGather(uint3 id : SV_DispatchThreadID) {
         uint2 link = _Links[block.x + k * TEXEL_LINKED_GI_LINK_BLOCK + lane];
         incoming += ((float)(link.y & 0xFFFFu) / 65535.0) * TexelLinkedGiUnpackHalf3(_Outgoing[link.x]);
     }
-    _Store[slot] = TexelLinkedGiPackHalf3(incoming);
-}
-
-// One thread per texel of the rooms to compose: the sum of the layers kept in its room, each times its multiplier.
-[numthreads(GROUP_SIZE, 1, 1)]
-void CSCompose(uint3 id : SV_DispatchThreadID) {
-    uint texel = id.x;
-    if (texel >= _TexelCount) {
-        return;
-    }
-    uint2 room = _RoomLayers[_TexelRooms[texel]];
-    if ((room.y >> 31) == 0u) {
-        return;
-    }
-    float3 light = 0.0;
-    uint end = room.x + (room.y & 0x7FFFFFFFu);
-    for (uint e = room.x; e < end; e++) {
-        uint2 entry = _LayerEntries[e];
-        light += _Multipliers[entry.x].rgb * TexelLinkedGiUnpackHalf3(_Store[texel + entry.y]);
-    }
-    light = max(light, 0.0);
-    _Composed[texel] = TexelLinkedGiPackHalf3(light);
+    _WritableIncoming[texel] = TexelLinkedGiPackHalf3(incoming);
     uint pixel = _TexelPixels[texel];
-    _WritableLight[uint2(pixel & 0xFFFFu, pixel >> 16)] = float4(light, 1.0);
+    _WritableLight[uint2(pixel & 0xFFFFu, pixel >> 16)] = float4(incoming, 1.0);
 }
 
-// One thread per padding or invalid pixel of the light texture: a copy of the texel it records, as composed, so that
-// bilinear sampling at chart edges reads sensible light.
+// One thread per padding or invalid pixel of the light texture: a copy of the texel it records, from the incoming
+// light the gather just wrote, so that bilinear sampling at chart edges reads sensible light.
 [numthreads(GROUP_SIZE, 1, 1)]
 void CSPadding(uint3 id : SV_DispatchThreadID) {
     if (id.x >= _PaddingCount) {
         return;
     }
     uint2 entry = _Padding[id.x];
-    _WritableLight[uint2(entry.x & 0xFFFFu, entry.x >> 16)] = float4(TexelLinkedGiUnpackHalf3(_Composed[entry.y]), 1.0);
-}
-
-// One thread per slot of a new block of the store: dark.
-[numthreads(GROUP_SIZE, 1, 1)]
-void CSClearStore(uint3 id : SV_DispatchThreadID) {
-    if (id.x < _StoreCount) {
-        _Store[_StoreFirst + id.x] = uint2(0u, 0u);
-    }
-}
-
-// One thread per slot: the store copied into a larger one, when it grows.
-StructuredBuffer<uint2> _StoreSource;
-
-[numthreads(GROUP_SIZE, 1, 1)]
-void CSCopyStore(uint3 id : SV_DispatchThreadID) {
-    if (id.x < _StoreCount) {
-        _Store[_StoreFirst + id.x] = _StoreSource[_StoreFirst + id.x];
-    }
-}
-
-// One thread per texel of the layer's rooms: the brightest light it receives in each room (its largest channel of
-// direct and indirect light), for dropping the rooms where the layer gives too little to keep.
-[numthreads(GROUP_SIZE, 1, 1)]
-void CSRoomMax(uint3 id : SV_DispatchThreadID) {
-    uint texel = id.x;
-    if (texel >= _TexelCount) {
-        return;
-    }
-    bool kept;
-    uint slot = TexelLinkedGiSlot(texel, kept);
-    if (!kept) {
-        return;
-    }
-    float3 light = _Direct[texel].rgb + TexelLinkedGiUnpackHalf3(_Store[slot]);
-    float brightest = max(max(light.r, light.g), max(light.b, 0.0));
-    // Positive floats order as their bits do.
-    InterlockedMax(_RoomMax[_TexelRooms[texel]], asuint(brightest));
+    _WritableLight[uint2(entry.x & 0xFFFFu, entry.x >> 16)] = float4(TexelLinkedGiUnpackHalf3(_Incoming[entry.y]), 1.0);
 }
 
 // The injection of one light's direct light: its view drawn into _Ids by TexelLinkedGiTexelId.shader, one slice a cube
@@ -367,5 +277,13 @@ void CSDirect(uint3 id : SV_DispatchThreadID) {
     uint flux = _Flux[texel];
     if (flux != 0u) {
         _WritableDirect[texel] += float4(_LightColour.rgb * ((float)flux / (_FluxScale * max(_TexelPositions[texel].w, 1e-12))), 0.0);
+    }
+}
+
+// One thread per texel: one light's cached direct light, in white, added to the sum in its colour.
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSAddDirect(uint3 id : SV_DispatchThreadID) {
+    if (id.x < _TexelCount) {
+        _WritableDirect[id.x] += float4(_LightColour.rgb * _CachedDirect[id.x].rgb, 0.0);
     }
 }

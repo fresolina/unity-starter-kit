@@ -185,8 +185,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             public Vector3[] SplitTexels;
             /// <summary>The bytes read back from the GPU.</summary>
             public long BytesReadBack;
-            /// <summary>The lights whose layers were settled (Mixed), and the emission groups, in the order of the data's.</summary>
-            public Light[] BakedLights;
+            /// <summary>The emission groups, in the order of the data's.</summary>
             public TexelLinkedGiEmission[] EmissionGroups;
         }
 

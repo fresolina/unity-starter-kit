@@ -7248,7 +7248,6 @@ MonoBehaviour:
   _linkBudget: 64
   _smoothing: 1
   _occlusionRadius: 0.12
-  _switchFade: 0.15
   _reflectionsFollowLight: 1
   _contactOcclusion: 1
   _occlusionStrength: 2
@@ -7368,10 +7367,6 @@ MonoBehaviour:
   - {x: 0.0234375, y: 0.031914894, z: 0.203125, w: 0.94148934}
   - {x: 0.0390625, y: 0.05319149, z: 0.51953125, w: 0.8351064}
   - {x: 0.02734375, y: 0.03723404, z: 0.88671875, w: 0.8351064}
-  _bakedLights:
-  - {fileID: 1912355263}
-  - {fileID: 411640435}
-  - {fileID: 1627993846}
   _emissionGroups: []
 --- !u!1 &2063924488
 GameObject:
