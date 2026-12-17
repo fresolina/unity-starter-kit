@@ -1,0 +1,279 @@
+// The bake's rays on the GPU (Docs/texel-linked-realtime-gi/design.md, Rays). One thread per ray, written as a record the
+// CPU turns into links: the triangle it hit, its distance, barycentrics and side, and the openings it crossed before it
+// ended. CSTrace makes each texel's rays as TexelLinkedGiRays does on the CPU (correlated multi-jittered, cosine-weighted
+// around the sample point's normal, the origin moved off the surface as Waechter and Binder do); CSTraceRays traces rays
+// given. The hierarchy and its traversal are Baked GI's (GpuBvh.cs), copied: binary, depth first, each node two uint4
+// (min.xyz, skip) and (max.xyz, leaf); a ray walks it without a stack. Every ray writes its own slot, every slot is
+// written, so a slice's size never changes a record. Mirrors GpuBvh.cs, TexelLinkedGiRays.cs and TexelLinkedGiTracer.cs.
+#pragma kernel CSTrace
+#pragma kernel CSTraceRays
+
+#define NO_TRIANGLE 0xFFFFFFFFu
+#define NO_OPENING 0xFFu
+
+StructuredBuffer<uint4> _BvhNodes;
+// Per triangle, three: its first vertex, its edge to the second, its edge to the third (xyz).
+StructuredBuffer<float4> _BvhTriangles;
+uint _BvhNodeCount;
+
+// CSTrace: per texel of the slice its first sample point, its sample point count and its pattern (TexelLinkedGiRays.Pattern).
+StructuredBuffer<uint4> _Texels;
+StructuredBuffer<float4> _SamplePositions;
+StructuredBuffer<float4> _SampleNormals;
+uint _TexelCount;
+uint _Rays;
+// The pattern's columns and rows for _Rays samples (TexelLinkedGiRays.Columns), worked out on the CPU.
+uint _Columns;
+uint _PatternRows;
+
+// CSTraceRays: per ray its origin and longest distance (w), and its direction.
+StructuredBuffer<float4> _RayOrigins;
+StructuredBuffer<float4> _RayDirections;
+uint _RayCount;
+
+// Per opening, four float4: its centre and half width (w), its right and half height (w), its up, its outward.
+StructuredBuffer<float4> _Openings;
+uint _OpeningCount;
+float _MaxDistance;
+// Rays per row of groups: the dispatch is two-dimensional when a slice has more groups than an axis holds.
+uint _RowRays;
+
+// Per ray, four words: the hit triangle in the hierarchy's order (NO_TRIANGLE for none); its distance; its barycentrics u and
+// v as 16-bit fractions, u low; the first opening crossed (bits 0-7) and the second (8-15), NO_OPENING for none, and bit 31
+// set for a back face.
+RWStructuredBuffer<uint4> _Records;
+
+struct Hit {
+    uint tri;
+    float t;
+    float u;
+    float v;
+    bool backFace;
+};
+
+bool Slab(float3 boxMin, float3 boxMax, float3 origin, float3 inverse, float tMax) {
+    float3 t1 = (boxMin - origin) * inverse;
+    float3 t2 = (boxMax - origin) * inverse;
+    float3 tNear = min(t1, t2);
+    float3 tFar = max(t1, t2);
+    float near = max(max(tNear.x, tNear.y), max(tNear.z, 0.0));
+    float far = min(min(tFar.x, tFar.y), min(tFar.z, tMax));
+    return near <= far;
+}
+
+// Moller-Trumbore, as the CPU's TriangleBvh. Returns the distance, or a negative value for no hit within (0, tMax).
+float Intersect(uint tri, float3 origin, float3 direction, float tMax, out float u, out float v, out bool backFace) {
+    float3 v0 = _BvhTriangles[tri * 3].xyz;
+    float3 e1 = _BvhTriangles[tri * 3 + 1].xyz;
+    float3 e2 = _BvhTriangles[tri * 3 + 2].xyz;
+    float3 p = cross(direction, e2);
+    float det = dot(e1, p);
+    u = 0.0;
+    v = 0.0;
+    backFace = det < 0.0;
+    float hit = -1.0;
+    if (abs(det) >= 1e-12) {
+        float inverseDet = 1.0 / det;
+        float3 s = origin - v0;
+        u = dot(s, p) * inverseDet;
+        float3 q = cross(s, e1);
+        v = dot(direction, q) * inverseDet;
+        float t = dot(e2, q) * inverseDet;
+        bool inside = u >= 0.0 && v >= 0.0 && u + v <= 1.0 && t > 0.0 && t < tMax;
+        hit = inside ? t : -1.0;
+    }
+    return hit;
+}
+
+float3 Inverse(float3 direction) {
+    float3 safe = abs(direction) < 1e-12 ? (direction < 0.0 ? -1e-12 : 1e-12) : direction;
+    return 1.0 / safe;
+}
+
+bool TraceNearest(float3 origin, float3 direction, float tMax, out Hit hit) {
+    hit.tri = NO_TRIANGLE;
+    hit.t = tMax;
+    hit.u = 0.0;
+    hit.v = 0.0;
+    hit.backFace = false;
+    float3 inverse = Inverse(direction);
+    uint node = 0u;
+    for (uint step = 0u; step < _BvhNodeCount && node < _BvhNodeCount; step++) {
+        uint4 a = _BvhNodes[node * 2];
+        uint4 b = _BvhNodes[node * 2 + 1];
+        if (!Slab(asfloat(a.xyz), asfloat(b.xyz), origin, inverse, hit.t)) {
+            node = a.w;
+            continue;
+        }
+        if (b.w == 0u) {
+            node++;
+            continue;
+        }
+        uint first = b.w >> 3, count = b.w & 7u;
+        for (uint i = first; i < first + count; i++) {
+            float u, v;
+            bool back;
+            float t = Intersect(i, origin, direction, hit.t, u, v, back);
+            if (t >= 0.0) {
+                hit.tri = i;
+                hit.t = t;
+                hit.u = u;
+                hit.v = v;
+                hit.backFace = back;
+            }
+        }
+        node = a.w;
+    }
+    return hit.tri != NO_TRIANGLE;
+}
+
+// TexelLinkedGiRays.Permute: Kensler's permutation of 0 .. l - 1 by pattern p.
+uint Permute(uint i, uint l, uint p) {
+    if (l <= 1u) {
+        return 0u;
+    }
+    uint w = l - 1u;
+    w |= w >> 1;
+    w |= w >> 2;
+    w |= w >> 4;
+    w |= w >> 8;
+    w |= w >> 16;
+    [loop] do {
+        i ^= p;
+        i *= 0xE170893Du;
+        i ^= p >> 16;
+        i ^= (i & w) >> 4;
+        i ^= p >> 8;
+        i *= 0x0929EB3Fu;
+        i ^= p >> 23;
+        i ^= (i & w) >> 1;
+        i *= 1u | (p >> 27);
+        i *= 0x6935FA69u;
+        i ^= (i & w) >> 11;
+        i *= 0x74DCB303u;
+        i ^= (i & w) >> 2;
+        i *= 0x9E501CC3u;
+        i ^= (i & w) >> 2;
+        i *= 0xC860A3DFu;
+        i &= w;
+        i ^= i >> 5;
+    } while (i >= l);
+    return (i + p) % l;
+}
+
+// TexelLinkedGiRays.Jitter.
+float Jitter(uint i, uint p) {
+    i ^= p;
+    i ^= i >> 17;
+    i ^= i >> 10;
+    i *= 0xB36534E5u;
+    i ^= i >> 12;
+    i ^= i >> 21;
+    i *= 0x93FC4795u;
+    i ^= 0xDF6E307Fu;
+    i ^= i >> 17;
+    i *= 1u | (p >> 18);
+    return (float)i * (1.0 / 4294967808.0);
+}
+
+// TexelLinkedGiRays.Sample.
+float2 Sample(uint s, uint pattern) {
+    uint m = _Columns, rows = _PatternRows;
+    uint index = Permute(s, m * rows, pattern * 0x51633E2Du);
+    uint column = index % m, row = index / m;
+    uint sx = Permute(column, m, pattern * 0xA511E9B3u);
+    uint sy = Permute(row, rows, pattern * 0x63D83595u);
+    float jx = Jitter(index, pattern * 0xA399D265u);
+    float jy = Jitter(index, pattern * 0x711AD6A5u);
+    return float2(((float)column + ((float)sy + jx) / (float)rows) / (float)m, ((float)row + ((float)sx + jy) / (float)m) / (float)rows);
+}
+
+// HemiOct.Basis.
+void Basis(float3 n, out float3 tangent, out float3 bitangent) {
+    tangent = abs(n.y) < 0.99 ? normalize(cross(float3(0.0, 1.0, 0.0), n)) : normalize(float3(1.0, 0.0, 0.0) - n * n.x);
+    bitangent = cross(n, tangent);
+}
+
+// TexelLinkedGiRays.CosineDirection.
+float3 CosineDirection(uint s, uint pattern, float3 normal) {
+    float2 u = Sample(s, pattern);
+    float radius = sqrt(u.x);
+    float angle = 6.28318530718 * u.y;
+    float3 tangent, bitangent;
+    Basis(normal, tangent, bitangent);
+    return normalize(tangent * (radius * cos(angle)) + bitangent * (radius * sin(angle)) + normal * sqrt(max(0.0, 1.0 - u.x)));
+}
+
+// TexelLinkedGiRays.Offset (Waechter and Binder, Ray Tracing Gems, chapter 6).
+float3 OffsetRayOrigin(float3 p, float3 n) {
+    const float origin = 1.0 / 32.0;
+    const float floatScale = 1.0 / 65536.0;
+    const float intScale = 256.0;
+    int3 ofi = int3(intScale * n);
+    float3 moved = asfloat(asint(p) + (p < 0.0 ? -ofi : ofi));
+    return abs(p) < origin ? p + floatScale * n : moved;
+}
+
+// Traces a ray and writes its record: the hit, and the openings it crosses before it ends, nearest first.
+void TraceAndWrite(uint index, float3 origin, float3 direction, float tMax) {
+    Hit hit;
+    bool found = TraceNearest(origin, direction, tMax, hit);
+    float end = found ? hit.t : tMax;
+    uint first = NO_OPENING, second = NO_OPENING;
+    float firstT = 1e30, secondT = 1e30;
+    for (uint o = 0u; o < _OpeningCount; o++) {
+        float4 centre = _Openings[o * 4];
+        float4 right = _Openings[o * 4 + 1];
+        float3 up = _Openings[o * 4 + 2].xyz;
+        float3 outward = _Openings[o * 4 + 3].xyz;
+        float facing = dot(direction, outward);
+        if (abs(facing) < 1e-6) {
+            continue;
+        }
+        float t = dot(centre.xyz - origin, outward) / facing;
+        if (t <= 0.0 || t >= end) {
+            continue;
+        }
+        float3 at = origin + direction * t - centre.xyz;
+        if (abs(dot(at, right.xyz)) > centre.w || abs(dot(at, up)) > right.w) {
+            continue;
+        }
+        if (t < firstT) {
+            second = first;
+            secondT = firstT;
+            first = o;
+            firstT = t;
+        } else if (t < secondT) {
+            second = o;
+            secondT = t;
+        }
+    }
+    uint uv = (uint)(saturate(hit.u) * 65535.0 + 0.5) | ((uint)(saturate(hit.v) * 65535.0 + 0.5) << 16);
+    uint flags = (first & 0xFFu) | ((second & 0xFFu) << 8) | (found && hit.backFace ? 0x80000000u : 0u);
+    _Records[index] = uint4(found ? hit.tri : NO_TRIANGLE, asuint(found ? hit.t : tMax), uv, flags);
+}
+
+[numthreads(64, 1, 1)]
+void CSTrace(uint3 id : SV_DispatchThreadID) {
+    uint index = id.y * _RowRays + id.x;
+    if (index >= _TexelCount * _Rays) {
+        return;
+    }
+    uint texel = index / _Rays;
+    uint r = index - texel * _Rays;
+    uint4 info = _Texels[texel];
+    uint sampleIndex = info.x + r % info.y;
+    float3 position = _SamplePositions[sampleIndex].xyz;
+    float3 normal = _SampleNormals[sampleIndex].xyz;
+    TraceAndWrite(index, OffsetRayOrigin(position, normal), CosineDirection(r, info.z, normal), _MaxDistance);
+}
+
+[numthreads(64, 1, 1)]
+void CSTraceRays(uint3 id : SV_DispatchThreadID) {
+    uint index = id.y * _RowRays + id.x;
+    if (index >= _RayCount) {
+        return;
+    }
+    float4 origin = _RayOrigins[index];
+    TraceAndWrite(index, origin.xyz, _RayDirections[index].xyz, origin.w);
+}

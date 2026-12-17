@@ -202,7 +202,9 @@ leaking.
   correlated multi-jittered sampling over sample points and directions.
 - **On the GPU,** against the static triangles, with a bounding volume hierarchy built on the CPU, as Baked GI's bake does:
   its `GpuBvh.cs` and `BakedGiTrace.hlsl` are the starting point, copied, not referenced. A ray leaves its surface by an
-  offset scaled to its origin's magnitude (Wächter and Binder).
+  offset scaled to its origin's magnitude (Wächter and Binder), so the bake works relative to the volume's centre: 5 km from
+  the world's origin the offset would be 12 cm, more than a wall. Slices of rays are sized by their time, about 100 ms each,
+  so that Windows never resets the GPU, and the CPU traces where there is no GPU, with the same rays.
 - **Filtered on the GPU too.** The GPU works out each hit's texel, level and weights (see the next section) and merges a
   texel's hits into candidate links, so that only those come back to the CPU, as packed words. Baked GI read Playground 2's
   light back as floats, 2.8 GB of them, and repacking them took most of its 125 s bake; read as its own packed words it was

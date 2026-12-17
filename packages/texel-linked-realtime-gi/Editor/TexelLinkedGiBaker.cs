@@ -36,8 +36,6 @@ namespace Acurati.TexelLinkedGi.Editor {
         /// <summary>Rays per sample point that decide whether it lies inside geometry, and the share of back faces that says it does.</summary>
         const int ClassifyRays = 32;
         const float MaxBackFaceShare = 0.1f;
-        /// <summary>How far off its surface a ray starts, in metres.</summary>
-        const float RayOffset = 0.002f;
         /// <summary>
         /// How far above their surfaces two sample points are joined to see whether something stands between them (a
         /// wall on a floor that runs on under it), in metres.
@@ -47,6 +45,14 @@ namespace Acurati.TexelLinkedGi.Editor {
         const float NeighbourNormalDot = 0.9f;
         const float MaxRayDistance = 10000f;
         const float MaxAlbedo = 0.95f;
+        /// <summary>
+        /// About how long the GPU traces at once: each slice of texels is sized by the time the one before took, so that no
+        /// submission keeps the GPU long enough for Windows to reset it, as Baked GI's bake does. The first slice has
+        /// <see cref="FirstSliceRays"/> rays, none more than <see cref="MaxSliceRays"/>.
+        /// </summary>
+        const double SliceSeconds = 0.1;
+        const int FirstSliceRays = 1 << 20;
+        const int MaxSliceRays = 1 << 22;
 
         sealed class Receiver {
             public MeshRenderer Renderer;
@@ -95,6 +101,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             public int Group;
             /// <summary>It lost sample points under geometry or to a wall's other side: it gathers for part of its area only.</summary>
             public bool Partial;
+            /// <summary>Its rays' pattern (<see cref="TexelLinkedGiRays.Pattern"/>).</summary>
+            public uint Pattern;
 
             public bool HasNeighbour(int dx, int dy) => (Neighbours & (1 << ((dy + 1) * 3 + dx + 1))) != 0;
         }
@@ -124,6 +132,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             public Vector3[] SampleCentres;
             /// <summary>The rooms and openings the bake found.</summary>
             public TexelLinkedGiLayout Layout;
+            /// <summary>The time spent tracing the texels' rays on the GPU, their records read back included; 0 on the CPU.</summary>
+            public double TraceSeconds;
         }
 
         /// <summary>Bakes the volume, writes its data next to the scene and loads it. Returns a summary.</summary>
@@ -157,7 +167,12 @@ namespace Acurati.TexelLinkedGi.Editor {
         }
 
         /// <summary>Computes the volume's baked data without writing or loading it: for <see cref="Bake"/>, and for tests.</summary>
-        internal static Result Compute(TexelLinkedGiVolume volume, bool showProgress = false) {
+        /// <param name="gpu">Trace the rays on the GPU where it can; else, or false, on the CPU.</param>
+        /// <param name="sliceRays">
+        /// About how many rays the GPU traces at once; 0 sizes each slice by the time the one before took
+        /// (<see cref="SliceSeconds"/>).
+        /// </param>
+        internal static Result Compute(TexelLinkedGiVolume volume, bool showProgress = false, bool gpu = true, int sliceRays = 0) {
             void Progress(string stage, float done) {
                 if (showProgress) {
                     EditorUtility.DisplayProgressBar("Texel Linked GI", stage, done);
@@ -169,7 +184,11 @@ namespace Acurati.TexelLinkedGi.Editor {
             var indices = new List<int>();
             var owners = new List<TriangleOwner>();
             TexelLinkedGiLayout layout = TexelLinkedGiLayout.Of(volume);
-            int occluders = Collect(volume, receivers, vertices, indices, owners);
+            // The bake works relative to the volume's centre, and only what it writes is in the world: a ray leaves its
+            // surface by a few units in the last place of its coordinates (TexelLinkedGiRays.Offset), which 5 km from the
+            // world's origin would be 12 cm, more than a wall.
+            Vector3 origin = volume.transform.position;
+            int occluders = Collect(volume, origin, receivers, vertices, indices, owners);
 
             Progress("Laying out texels", 0.1f);
             Vector2Int atlas = Pack(receivers, volume, layout);
@@ -184,7 +203,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             Progress("Finding texels inside geometry", 0.25f);
             texels = DropBuried(texels, bvh);
             FindNeighbours(texels, bvh);
-            AssignRooms(texels, layout);
+            AssignRooms(texels, layout, origin);
 
             List<int> clusterFirst = Cluster(texels);
             List<List<int>> parents = Parents(texels, clusterFirst.Count, out int[] clusterParent);
@@ -193,9 +212,14 @@ namespace Acurati.TexelLinkedGi.Editor {
                     "65,535 together. Make it smaller or its texels larger.");
             }
             MapPixels(receivers, texels);
+            foreach (Texel texel in texels) {
+                texel.Pattern = TexelLinkedGiRays.Pattern(texel.Position, texel.Normal);
+            }
 
-            Progress($"Tracing {texels.Count * volume.RaysPerTexel:N0} rays", 0.3f);
-            TexelLinkedGiData data = Trace(texels, receivers, owners, bvh, clusterFirst, parents, clusterParent, volume.RaysPerTexel, layout,
+            Progress($"Tracing {(long)texels.Count * volume.RaysPerTexel:N0} rays", 0.3f);
+            var traceWatch = new Stopwatch();
+            TexelLinkedGiData data = Trace(texels, receivers, owners, bvh, vertices, indices, origin, gpu, sliceRays, traceWatch, clusterFirst,
+                parents, clusterParent, volume.RaysPerTexel, layout,
                 out float foldedMean, out float foldedMost);
             data.AtlasWidth = atlas.x;
             data.AtlasHeight = atlas.y;
@@ -216,13 +240,16 @@ namespace Acurati.TexelLinkedGi.Editor {
                 FoldedMean = foldedMean,
                 FoldedMost = foldedMost,
                 Layout = layout,
-                SampleCentres = texels.Select(t => t.SamplePositions.Aggregate(Vector3.zero, (sum, p) => sum + p) / t.SamplePositions.Count).ToArray(),
+                TraceSeconds = traceWatch.Elapsed.TotalSeconds,
+                SampleCentres = texels.Select(t => origin + t.SamplePositions.Aggregate(Vector3.zero, (sum, p) => sum + p) / t.SamplePositions.Count).ToArray(),
             };
         }
 
         // Every static renderer in the volume: receivers (with lightmap UVs) get texels; the rest only block light.
-        // Transparent submeshes (glass) neither block nor receive. Returns the number of occluders.
-        static int Collect(TexelLinkedGiVolume volume, List<Receiver> receivers, List<Vector3> vertices, List<int> indices, List<TriangleOwner> owners) {
+        // Transparent submeshes (glass) neither block nor receive. Positions are relative to the origin. Returns the number
+        // of occluders.
+        static int Collect(TexelLinkedGiVolume volume, Vector3 origin, List<Receiver> receivers, List<Vector3> vertices, List<int> indices,
+            List<TriangleOwner> owners) {
             Bounds box = volume.Bounds;
             var means = new Dictionary<Texture, Color>();
             int occluders = 0;
@@ -253,8 +280,8 @@ namespace Acurati.TexelLinkedGi.Editor {
                 if (hasUv1) {
                     md.GetUVs(1, uv1);
                 }
-                Matrix4x4 toWorld = renderer.localToWorldMatrix;
-                Matrix4x4 normalToWorld = toWorld.inverse.transpose;
+                Matrix4x4 toVolume = Matrix4x4.Translate(-origin) * renderer.localToWorldMatrix;
+                Matrix4x4 normalToVolume = toVolume.inverse.transpose;
                 Material[] materials = renderer.sharedMaterials;
 
                 // The opaque triangles, with their submesh.
@@ -286,7 +313,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     // room's light, made the four ceiling texels whose rays happened to hit it four times brighter than
                     // their neighbours. Such a renderer is for probes (not built yet); until then it keeps URP's ambient.
                     bool receives = uvArea > 1e-8f
-                        && (RectSize(renderer, triangles, local, toWorld, uvArea, volume.TexelSize) >= MinRectSize
+                        && (RectSize(renderer, triangles, local, toVolume, uvArea, volume.TexelSize) >= MinRectSize
                             || materials.Any(m => Emission(m).maxColorComponent > 0f));
                     Receiver receiver = receives ? new Receiver {
                         Renderer = renderer,
@@ -299,11 +326,11 @@ namespace Acurati.TexelLinkedGi.Editor {
                     } : null;
                     int baseVertex = vertices.Count;
                     for (int v = 0; v < md.vertexCount; v++) {
-                        Vector3 world = toWorld.MultiplyPoint3x4(local[v]);
-                        vertices.Add(world);
+                        Vector3 point = toVolume.MultiplyPoint3x4(local[v]);
+                        vertices.Add(point);
                         if (receiver != null) {
-                            receiver.Positions[v] = world;
-                            receiver.Normals[v] = normalToWorld.MultiplyVector(localNormals[v]).normalized;
+                            receiver.Positions[v] = point;
+                            receiver.Normals[v] = normalToVolume.MultiplyVector(localNormals[v]).normalized;
                         }
                     }
                     for (int t = 0; t < triangles.Count; t += 3) {
@@ -365,12 +392,12 @@ namespace Acurati.TexelLinkedGi.Editor {
             return Mathf.CeilToInt(Mathf.Sqrt(worldArea / Mathf.Max(uvArea, 1e-6f)) / (texelSize / scale));
         }
 
-        static int RectSize(Renderer renderer, List<int> triangles, NativeArray<Vector3> local, Matrix4x4 toWorld, float uvArea, float texelSize) {
+        static int RectSize(Renderer renderer, List<int> triangles, NativeArray<Vector3> local, Matrix4x4 toVolume, float uvArea, float texelSize) {
             float worldArea = 0f;
             for (int t = 0; t < triangles.Count; t += 3) {
-                Vector3 a = toWorld.MultiplyPoint3x4(local[triangles[t]]);
-                Vector3 b = toWorld.MultiplyPoint3x4(local[triangles[t + 1]]);
-                Vector3 c = toWorld.MultiplyPoint3x4(local[triangles[t + 2]]);
+                Vector3 a = toVolume.MultiplyPoint3x4(local[triangles[t]]);
+                Vector3 b = toVolume.MultiplyPoint3x4(local[triangles[t + 1]]);
+                Vector3 c = toVolume.MultiplyPoint3x4(local[triangles[t + 2]]);
                 worldArea += Vector3.Cross(b - a, c - a).magnitude * 0.5f;
             }
             return Texels(renderer, worldArea, uvArea, texelSize);
@@ -539,10 +566,10 @@ namespace Acurati.TexelLinkedGi.Editor {
                 int sampled = texel.SamplePositions.Count;
                 for (int s = texel.SamplePositions.Count - 1; s >= 0; s--) {
                     int back = 0;
-                    var rotation = new Vector2(Hash01((uint)(i * 8 + s * 2)), Hash01((uint)(i * 8 + s * 2 + 1)));
+                    uint pattern = TexelLinkedGiRays.Hash((uint)(i * MaxSamplePoints + s) ^ 0x9E3779B9u);
+                    Vector3 origin = TexelLinkedGiRays.Offset(texel.SamplePositions[s], texel.SampleNormals[s]);
                     for (int r = 0; r < ClassifyRays; r++) {
-                        Vector3 direction = CosineDirection(r, ClassifyRays, rotation, texel.SampleNormals[s]);
-                        Vector3 origin = texel.SamplePositions[s] + texel.SampleNormals[s] * RayOffset;
+                        Vector3 direction = TexelLinkedGiRays.CosineDirection(r, ClassifyRays, pattern, texel.SampleNormals[s]);
                         if (bvh.Trace(origin, direction, 0f, MaxRayDistance, out TriangleBvh.Hit hit) && hit.BackFace) {
                             back++;
                         }
@@ -797,6 +824,7 @@ namespace Acurati.TexelLinkedGi.Editor {
         // share to the link to the hit texel's cluster. Every ray's direction and distance fill the visibility map, and
         // a cell no ray landed in gets one through its centre.
         static TexelLinkedGiData Trace(List<Texel> texels, List<Receiver> receivers, List<TriangleOwner> owners, TriangleBvh bvh,
+            List<Vector3> vertices, List<int> indices, Vector3 origin, bool gpu, int sliceRays, Stopwatch traceWatch,
             List<int> clusterFirst, List<List<int>> parents, int[] clusterParent, int rays, TexelLinkedGiLayout layout, out float foldedMean,
             out float foldedMost) {
             int count = texels.Count;
@@ -836,7 +864,8 @@ namespace Acurati.TexelLinkedGi.Editor {
                 Receiver receiver = receivers[texel.Receiver];
                 int slot = i - clusterFirst[texel.Cluster];
                 data.ClusterTexels[texel.Cluster * TexelLinkedGiData.ClusterSlots + slot] = (uint)i;
-                data.TexelPositions[i] = new Vector4(texel.Position.x, texel.Position.y, texel.Position.z, texel.Area / clusterArea[texel.Cluster]);
+                Vector3 position = origin + texel.Position;
+                data.TexelPositions[i] = new Vector4(position.x, position.y, position.z, texel.Area / clusterArea[texel.Cluster]);
                 data.TexelNormals[i] = texel.Normal;
                 PackHalf3(data.TexelAlbedo, i, texel.Albedo);
                 PackHalf3(data.TexelEmission, i, texel.Emission);
@@ -847,62 +876,93 @@ namespace Acurati.TexelLinkedGi.Editor {
             const int cells = TexelLinkedGiData.CellsPerTexel;
             var texelWeights = new Dictionary<int, float>[count];
             var texelSky = new Vector4[count];
-            Parallel.For(0, count, i => {
-                Texel texel = texels[i];
-                // Each texel's own rotation of the ray pattern, from a hash: seeds that follow one another would give
-                // neighbouring texels alike rays, and their errors would line up into stripes.
-                var rotation = new Vector2(Hash01((uint)i * 2u + 0x9E3779B9u), Hash01((uint)i * 2u + 0x7F4A7C15u));
-                var weights = new Dictionary<int, float>();
-                var cellRays = new int[cells];
-                var cellSky = new int[cells];
-                var cellNearest = Enumerable.Repeat(float.PositiveInfinity, cells).ToArray();
-                int skyRays = 0;
-                Vector3 skyDirections = Vector3.zero;
-                float share = 1f / rays;
-                for (int r = 0; r < rays; r++) {
-                    int s = r % texel.SamplePositions.Count;
-                    Vector3 direction = CosineDirection(r, rays, rotation, texel.SampleNormals[s]);
-                    Vector3 origin = texel.SamplePositions[s] + texel.SampleNormals[s] * RayOffset;
-                    int cell = HemiOct.Cell(direction, texel.Normal, TexelLinkedGiData.VisibilityCells);
-                    cellRays[cell]++;
-                    if (!bvh.Trace(origin, direction, 0f, MaxRayDistance, out TriangleBvh.Hit hit)) {
-                        skyRays++;
-                        skyDirections += direction;
-                        cellSky[cell]++;
-                        continue;
+            // The rays on the GPU where it can, a slice of texels at a time, each ray a record the CPU reads below; else
+            // traced here. A ray's record does not depend on the slice it was traced in, so neither does the bake.
+            TexelLinkedGiTracer tracer = gpu && TexelLinkedGiTracer.Supported ? new TexelLinkedGiTracer(vertices, indices, layout.Openings, origin) : null;
+            int maxSlice = Mathf.Max(1, MaxSliceRays / Mathf.Max(1, rays));
+            int slice = Mathf.Clamp((sliceRays > 0 ? sliceRays : FirstSliceRays) / Mathf.Max(1, rays), 1, maxSlice);
+            try {
+                for (int sliceFirst = 0, sliceCount; sliceFirst < count; sliceFirst += sliceCount) {
+                    sliceCount = Mathf.Min(slice, count - sliceFirst);
+                    TexelLinkedGiTracer.Records records = default;
+                    if (tracer != null) {
+                        double before = traceWatch.Elapsed.TotalSeconds;
+                        traceWatch.Start();
+                        records = TraceSlice(tracer, texels, sliceFirst, sliceCount, rays);
+                        traceWatch.Stop();
+                        double took = traceWatch.Elapsed.TotalSeconds - before;
+                        if (sliceRays <= 0 && sliceCount == slice) {
+                            slice = Mathf.Clamp((int)(slice * SliceSeconds / Math.Max(took, 1e-3)), 1, maxSlice);
+                        }
                     }
-                    cellNearest[cell] = Mathf.Min(cellNearest[cell], hit.T);
-                    if (hit.BackFace) {
-                        continue;
-                    }
-                    int target = HitTexel(owners[hit.Triangle], hit, origin + direction * hit.T, receivers, texels, bvh);
-                    if (target >= 0) {
-                        int cluster = texels[target].Cluster;
-                        weights[cluster] = (weights.TryGetValue(cluster, out float w) ? w : 0f) + share;
-                    }
+                    int start = sliceFirst;
+                    Parallel.For(sliceFirst, sliceFirst + sliceCount, i => {
+                        Texel texel = texels[i];
+                        uint pattern = texel.Pattern;
+                        var weights = new Dictionary<int, float>();
+                        var cellRays = new int[cells];
+                        var cellSky = new int[cells];
+                        var cellNearest = Enumerable.Repeat(float.PositiveInfinity, cells).ToArray();
+                        int skyRays = 0;
+                        Vector3 skyDirections = Vector3.zero;
+                        float share = 1f / rays;
+                        for (int r = 0; r < rays; r++) {
+                            int s = r % texel.SamplePositions.Count;
+                            Vector3 direction = TexelLinkedGiRays.CosineDirection(r, rays, pattern, texel.SampleNormals[s]);
+                            Vector3 origin = TexelLinkedGiRays.Offset(texel.SamplePositions[s], texel.SampleNormals[s]);
+                            int cell = HemiOct.Cell(direction, texel.Normal, TexelLinkedGiData.VisibilityCells);
+                            cellRays[cell]++;
+                            bool found;
+                            TriangleBvh.Hit hit;
+                            if (tracer != null) {
+                                TexelLinkedGiTracer.Ray record = records[(i - start) * rays + r];
+                                found = record.Triangle != TexelLinkedGiTracer.NoTriangle;
+                                hit = new TriangleBvh.Hit { Triangle = (int)record.Triangle, T = record.T, U = record.U, V = record.V, BackFace = record.BackFace };
+                            } else {
+                                found = bvh.Trace(origin, direction, 0f, MaxRayDistance, out hit);
+                            }
+                            if (!found) {
+                                skyRays++;
+                                skyDirections += direction;
+                                cellSky[cell]++;
+                                continue;
+                            }
+                            cellNearest[cell] = Mathf.Min(cellNearest[cell], hit.T);
+                            if (hit.BackFace) {
+                                continue;
+                            }
+                            int target = HitTexel(owners[hit.Triangle], hit, origin + direction * hit.T, receivers, texels, bvh);
+                            if (target >= 0) {
+                                int cluster = texels[target].Cluster;
+                                weights[cluster] = (weights.TryGetValue(cluster, out float w) ? w : 0f) + share;
+                            }
+                        }
+                        for (int cell = 0; cell < cells; cell++) {
+                            if (cellRays[cell] > 0) {
+                                continue;
+                            }
+                            Vector3 direction = HemiOct.CellCentre(cell, texel.Normal, TexelLinkedGiData.VisibilityCells);
+                            Vector3 origin = TexelLinkedGiRays.Offset(texel.SamplePositions[0], texel.SampleNormals[0]);
+                            cellRays[cell] = 1;
+                            if (bvh.Trace(origin, direction, 0f, MaxRayDistance, out TriangleBvh.Hit hit)) {
+                                cellNearest[cell] = hit.T;
+                            } else {
+                                cellSky[cell] = 1;
+                            }
+                        }
+                        texelWeights[i] = weights;
+                        texelSky[i] = new Vector4(skyRays * share, skyDirections.x * share, skyDirections.y * share, skyDirections.z * share);
+                        int first = i * TexelLinkedGiData.VisibilityWordsPerTexel;
+                        for (int cell = 0; cell < cells; cell++) {
+                            uint value = TexelLinkedGiData.EncodeDistance(cellNearest[cell])
+                                | ((uint)Mathf.RoundToInt(255f * cellSky[cell] / cellRays[cell]) << 8);
+                            data.Visibility[first + cell / 2] |= value << (16 * (cell % 2));
+                        }
+                    });
                 }
-                for (int cell = 0; cell < cells; cell++) {
-                    if (cellRays[cell] > 0) {
-                        continue;
-                    }
-                    Vector3 direction = HemiOct.CellCentre(cell, texel.Normal, TexelLinkedGiData.VisibilityCells);
-                    Vector3 origin = texel.SamplePositions[0] + texel.SampleNormals[0] * RayOffset;
-                    cellRays[cell] = 1;
-                    if (bvh.Trace(origin, direction, 0f, MaxRayDistance, out TriangleBvh.Hit hit)) {
-                        cellNearest[cell] = hit.T;
-                    } else {
-                        cellSky[cell] = 1;
-                    }
-                }
-                texelWeights[i] = weights;
-                texelSky[i] = new Vector4(skyRays * share, skyDirections.x * share, skyDirections.y * share, skyDirections.z * share);
-                int first = i * TexelLinkedGiData.VisibilityWordsPerTexel;
-                for (int cell = 0; cell < cells; cell++) {
-                    uint value = TexelLinkedGiData.EncodeDistance(cellNearest[cell])
-                        | ((uint)Mathf.RoundToInt(255f * cellSky[cell] / cellRays[cell]) << 8);
-                    data.Visibility[first + cell / 2] |= value << (16 * (cell % 2));
-                }
-            });
+            } finally {
+                tracer?.Dispose();
+            }
 
             // Each texel's links and sky visibility, averaged with those of its neighbours on its own side of anything
             // standing on its surface (FindNeighbours): nine texels' rays for every texel, against a blur of 3 x 3 texels in
@@ -944,15 +1004,6 @@ namespace Acurati.TexelLinkedGi.Editor {
             return data;
         }
 
-        // A float in [0, 1) from an integer, well mixed (a 32-bit integer hash).
-        static float Hash01(uint x) {
-            x ^= x >> 16;
-            x *= 0x7FEB352Du;
-            x ^= x >> 15;
-            x *= 0x846CA68Bu;
-            x ^= x >> 16;
-            return (x >> 8) * (1f / 16777216f);
-        }
 
         // The texel at a hit on a receiver's triangle: UV1 there, in the receiver's rect, and the texel that pixel holds
         // or copies. A pixel without a texel of its own copies the nearest one in the rect, and a texel that lost sample
@@ -1001,7 +1052,7 @@ namespace Acurati.TexelLinkedGi.Editor {
         // Each texel's room: where its kept sample points are, just above its surface. A texel on a floor running under
         // the wall between two rooms has kept one side's points (KeepOneSide), so it takes that side's room; one in a
         // doorway takes the side of the opening's plane it faces.
-        static void AssignRooms(List<Texel> texels, TexelLinkedGiLayout layout) {
+        static void AssignRooms(List<Texel> texels, TexelLinkedGiLayout layout, Vector3 origin) {
             foreach (Texel texel in texels) {
                 Vector3 position = Vector3.zero, normal = Vector3.zero;
                 for (int s = 0; s < texel.SamplePositions.Count; s++) {
@@ -1009,7 +1060,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     normal += texel.SampleNormals[s];
                 }
                 position /= texel.SamplePositions.Count;
-                texel.Room = layout.RoomAt(position + normal.normalized * SideLift);
+                texel.Room = layout.RoomAt(origin + position + normal.normalized * SideLift);
             }
         }
 
@@ -1143,25 +1194,20 @@ namespace Acurati.TexelLinkedGi.Editor {
             return parents;
         }
 
-        // Stratified, cosine-weighted direction r of n around a normal: a Hammersley point, rotated per texel.
-        static Vector3 CosineDirection(int r, int n, Vector2 rotation, Vector3 normal) {
-            float u1 = Frac((r + 0.5f) / n + rotation.x);
-            float u2 = Frac(RadicalInverse((uint)r) + rotation.y);
-            float radius = Mathf.Sqrt(u1);
-            float angle = 2f * Mathf.PI * u2;
-            HemiOct.Basis(normal, out Vector3 tangent, out Vector3 bitangent);
-            return (tangent * (radius * Mathf.Cos(angle)) + bitangent * (radius * Mathf.Sin(angle)) + normal * Mathf.Sqrt(Mathf.Max(0f, 1f - u1))).normalized;
-        }
-
-        static float Frac(float value) => value - Mathf.Floor(value);
-
-        static float RadicalInverse(uint bits) {
-            bits = (bits << 16) | (bits >> 16);
-            bits = ((bits & 0x55555555u) << 1) | ((bits & 0xAAAAAAAAu) >> 1);
-            bits = ((bits & 0x33333333u) << 2) | ((bits & 0xCCCCCCCCu) >> 2);
-            bits = ((bits & 0x0F0F0F0Fu) << 4) | ((bits & 0xF0F0F0F0u) >> 4);
-            bits = ((bits & 0x00FF00FFu) << 8) | ((bits & 0xFF00FF00u) >> 8);
-            return bits * 2.3283064365386963e-10f;
+        // The rays of a slice of texels on the GPU: their sample points and patterns, and back each ray's record.
+        static TexelLinkedGiTracer.Records TraceSlice(TexelLinkedGiTracer tracer, List<Texel> texels, int first, int count, int rays) {
+            var info = new (int first, int count, uint pattern)[count];
+            var positions = new List<Vector4>(count * MaxSamplePoints);
+            var normals = new List<Vector4>(count * MaxSamplePoints);
+            for (int t = 0; t < count; t++) {
+                Texel texel = texels[first + t];
+                info[t] = (positions.Count, texel.SamplePositions.Count, texel.Pattern);
+                for (int s = 0; s < texel.SamplePositions.Count; s++) {
+                    positions.Add(texel.SamplePositions[s]);
+                    normals.Add(texel.SampleNormals[s]);
+                }
+            }
+            return tracer.Trace(info, positions.ToArray(), normals.ToArray(), rays, MaxRayDistance);
         }
 
         static bool Barycentric(Vector2 p, Vector2 a, Vector2 b, Vector2 c, out float wa, out float wb, out float wc) {

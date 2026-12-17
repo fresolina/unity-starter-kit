@@ -98,18 +98,30 @@ Step numbers stay as first given: step 16 now comes after step 5, and the file l
 
 ### 2. Rays on the GPU
 
-- [ ] **Tracer** in `Editor/TexelLinkedGiTracer.cs` and `Editor/Resources/TexelLinkedGi/TexelLinkedGiTrace.compute`, from Baked GI's
+- [x] **Tracer** in `Editor/TexelLinkedGiTracer.cs` and `Editor/Resources/TexelLinkedGi/TexelLinkedGiTrace.compute`, from Baked GI's
   `GpuBvh.cs` and `BakedGiTrace.hlsl`: rays per texel from its sample points, cosine-weighted, by correlated multi-jittered
   sampling, offset as Wächter and Binder; per ray its hit (triangle, barycentrics, distance, back face) or its escape, and the
   openings it crossed (up to two, with where). In slices sized by their time (about 100 ms), as Baked GI's bake, so that
   Windows never resets the GPU. Every buffer is cleared before it is used, and each ray writes its own slot, so that the size
-  of a slice never changes a result.
-- [ ] **Tests:** `TheGpuTracerFindsTheCpuTreesHits` (a million rays from the clone's surfaces: the same hits and misses,
+  of a slice never changes a result. Done: `Editor/TexelLinkedGiRays.cs` makes the rays on the CPU as the kernel does
+  (Kensler's patterns, one per texel from a hash of where it is; the classification rays use them too); the whole bake works
+  relative to the volume's centre, as the offset is 256 units in the last place, 12 cm at 5 km; a record is four words
+  (barycentrics as 16-bit fractions; the openings by index, not where), read where the baker needs it; every slot of the
+  records buffer is written before it is read, so it is not cleared. A second kernel traces rays given, for the probes of
+  step 4. The CPU still turns the records into links (step 3 moves that to the GPU), and traces the visibility map's empty
+  cells and the hit-to-texel checks on its tree.
+- [x] **Tests:** `TheGpuTracerFindsTheCpuTreesHits` (a million rays from the clone's surfaces: the same hits and misses,
   distances within 0.1 mm, another triangle only at an equal distance, the check Precomputed Radiosity's tree passed);
   `ARayThroughTwoOpeningsRecordsBoth` (from Room 7 through its door, and on through the passage from Room 6 to Room 5);
   `ABakeIsTheSameTwice` (byte for byte); `TheSliceSizeDoesNotChangeTheBake` (slices an eighth the size give the same bytes).
-- [ ] **Done when** the tests pass and 4,096 rays per texel over three copies of the clone (about Playground 2's 45,000
-  texels: 184 million rays) trace in under 5 s on the dev laptop.
+  Written in `TexelLinkedGiTraceTests` on scenes built in code rather than the clone: a room of 60 boxes for the million rays
+  (at most 1 in 100,000 may differ), the GPU's per-texel rays against the CPU's (`TheGpuMakesEachTexelsRaysAsTheCpuDoes`, at
+  most 1 in 1,000: the GPU's sines are not the CPU's to the bit), and two openings in a row for the openings; all 29 of the
+  package's tests pass.
+- [x] **Done when** the tests pass and 4,096 rays per texel over three copies of the clone (about Playground 2's 45,000
+  texels: 184 million rays) trace in under 5 s on the dev laptop. Four copies, 192 million rays, trace in 3.25 s
+  (`scripts/TexelLinkedGiBakeTime.cs`; the performance log, 2026-12-17). The bake in all takes 25.5 s; step 4's target for
+  three copies is 15 s.
 
 ### 3. The pyramid and filtered links
 
