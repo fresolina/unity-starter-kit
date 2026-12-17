@@ -61,5 +61,5 @@ See the [starter kit and demo design](Plans/starter-kit-design.md) for detailed 
    `scripts/compare-cost.sh` for their package, then go through the Baked GI, Dynamic Sky and Traced Surface GI
    performance logs and replace entries that cannot be compared (no before and after in one run, no script) by a short
    summary of their ratios.
-10. Linked GI, a new GI package after Rasmus Barringer's light map radiosity, for lights that move, doors that swing and a
-    cost of nothing while nothing changes: [design](linked-gi/design.md), [plan](WIP/linked-gi.md).
+10. Texel Linked Realtime GI, a new GI package after Rasmus Barringer's light map radiosity, for lights that move, doors that swing and a
+    cost of nothing while nothing changes: [design](texel-linked-realtime-gi/design.md), [plan](WIP/texel-linked-realtime-gi.md).

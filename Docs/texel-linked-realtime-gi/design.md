@@ -1,8 +1,8 @@
-# Linked GI: design
+# Texel Linked Realtime GI: design
 
-Status: a design; nothing is built. The steps to build it are in [the plan](../WIP/linked-gi.md). 2026-12-17.
+Status: a design; nothing is built. The steps to build it are in [the plan](../WIP/texel-linked-realtime-gi.md). 2026-12-17.
 
-`com.acurati.linked-gi` (`Acurati.LinkedGi`), a working name: realtime diffuse global illumination after Rasmus Barringer's
+`com.acurati.texel-linked-realtime-gi` (`Acurati.TexelLinkedGi`; Texel Linked GI for short in shaders and menus): realtime diffuse global illumination after Rasmus Barringer's
 light map radiosity (three blog posts, 2016), with what this project learnt building [Precomputed
 Radiosity](../precomputed-radiosity/design.md), [Traced Surface GI](../traced-surface-gi/design.md) and [Baked
 GI](../baked-gi/design.md). The bake stores how the static surfaces see each other, as links from each texel to a hierarchy
@@ -106,12 +106,12 @@ and projected onto the detailed ones, and light probes for moving objects. All t
 
 ## Rooms and openings
 
-**Rooms.** A `LinkedGiRoom` states a room as boxes of empty space, as Baked GI's room does; boxes of one name are one room.
+**Rooms.** A `TexelLinkedGiRoom` states a room as boxes of empty space, as Baked GI's room does; boxes of one name are one room.
 What no box holds is the exterior, a room of its own. The bake cuts triangles at room boxes and at openings' planes, so that
 a chart, its texels and its senders belong to one room (as in Baked GI's explicit layout). Each room has its own texel size:
 25 cm inside by default, 1 m for the exterior.
 
-**Openings.** A `LinkedGiOpening` is a rectangle in a wall between two rooms: a window, a doorway or a hatch. Rays and light
+**Openings.** A `TexelLinkedGiOpening` is a rectangle in a wall between two rooms: a window, a doorway or a hatch. Rays and light
 pass through it. A door is an opening with an openness, `Open` from 0 to 1, set by game code (in the demo, by a door script,
 as `RoomDoorLight` sets Baked GI's switch), and the renderers of its leaf. Shutters are doors. Window glass is not in the
 bake: it neither blocks nor holds light.
@@ -263,8 +263,8 @@ light texture = sum over layers (multiplier × layer's incoming light)
 | --- | --- | --- |
 | A light (point, spot or directional) with an Indirect Multiplier above 0 | colour × intensity × Indirect Multiplier, faded | it moves, or a door its light passes changes |
 | The sky, four patterns | from the ambient probe: ax = 1.5 L1x (and y, z), a0 = L0 − ax − ay − az, per colour | a door it is seen through changes |
-| A group of glowing surfaces (`LinkedGiEmission`: embers, a lampshade) | the group's scale | a door changes |
-| Sources marked constant (`LinkedGiLight`), sharing one layer | 1 | a door changes |
+| A group of glowing surfaces (`TexelLinkedGiEmission`: embers, a lampshade) | the group's scale | a door changes |
+| Sources marked constant (`TexelLinkedGiLight`), sharing one layer | 1 | a door changes |
 
 - **Free:** switching, dimming, recolouring and flickering a light, scaling a glow, any change of the sky. Only multipliers
   change, and compose runs where one moved by more than 1 % (Baked GI's lesson). A switched light fades in or out over
@@ -355,7 +355,7 @@ rules, including a door leaf reading the rooms on both its faces). A kernel blen
 centre, skipping a site whose map shows a wall between them; the CPU uploads the centres of readers that moved. The SH
 reaches the shader in two ways:
 
-- **`Linked GI/Lit`** reads it from a buffer by the renderer's user value (`Renderer.SetShaderUserValue`), which keeps the
+- **`Texel Linked GI/Lit`** reads it from a buffer by the renderer's user value (`Renderer.SetShaderUserValue`), which keeps the
   SRP Batcher, and reconstructs it with Geomerics' non-linear L1 (Baked GI's `BakedGiProbeChannel`), which never goes below
   zero;
 - **any other shader** (a skinned animal's own) gets it through `LightProbeUsage.CustomProvided`, read back a few frames
@@ -365,7 +365,7 @@ Moving objects neither block nor bounce the GI, except as optional blockers of d
 
 ## Reading the light
 
-- **`Linked GI/Lit`** is a copy of URP Lit 17.7 with its changes marked `Linked GI`, like the other GI packages' copies:
+- **`Texel Linked GI/Lit`** is a copy of URP Lit 17.7 with its changes marked `Texel Linked GI`, like the other GI packages' copies:
   `InitializeBakedGI` and `TransformLightmapUV` replaced, `LIGHTMAP_ON` defined under the package's keyword, the renderer's
   rect in the light texture found by its user value. One bilinear fetch a pixel, as for a baked light map.
 - **`centroid`** on the position, the normal and the light texture's UV in the forward pass. Without it, MSAA shades a partly
@@ -376,12 +376,12 @@ Moving objects neither block nor bounce the GI, except as optional blockers of d
   mirror the sky. It costs a probe sample a pixel, to be measured.
 - **Contact occlusion,** built later: Baked GI's, finer than the texels, in pages. Barringer's game uses baked ambient
   occlusion for detail the same way.
-- **Procedural Materials:** sibling shaders `<Name> Lit Linked GI.shader` and `Cached Lit Linked GI.shader`, and templates,
+- **Procedural Materials:** sibling shaders `<Name> Lit Texel Linked GI.shader` and `Cached Lit Texel Linked GI.shader`, and templates,
   as for the other GI packages, chosen per `ProceduralSurface`, whose two GI ticks become one choice.
 
 ## Baked data
 
-`<Volume>.linkedgi.bytes` next to the scene, in Git LFS, packed with deflate behind a header with its version and lengths, as
+`<Volume>.texellinkedgi.bytes` next to the scene, in Git LFS, packed with deflate behind a header with its version and lengths, as
 Baked GI's. It is held in sections per room, each with a hash of what it depends on (its geometry and its input set's,
 albedo, settings), so that Bake Changes bakes a changed room again on its own, with the rooms that link into it. Identical
 rooms with identical surroundings could share a section (Barringer's reuse): not planned for the cabin.
@@ -426,26 +426,26 @@ Radiosity's synthetic benchmark updated 40,960 texels with 64 links in 0.61 ms o
 - The light is as soft as the texels: 25 cm inside.
 - A rebake after a change to static geometry, albedo, rooms or openings; Bake Changes bakes only the rooms it affects.
 - One volume; volumes do not exchange light.
-- Only materials with `Linked GI/Lit` or a sibling read the texels; any shader can read the probes.
+- Only materials with `Texel Linked GI/Lit` or a sibling read the texels; any shader can read the probes.
 
 ## Package
 
 | Part | What it is |
 | --- | --- |
-| `LinkedGiVolume` | the box, its settings, Bake and Bake Changes, the baked asset; at runtime the scheduler and the GPU work |
-| `LinkedGiRoom` | a room, as boxes of empty space |
-| `LinkedGiOpening` | a window, doorway or hatch; for a door, `Open` and its leaf's renderers |
-| `LinkedGiEmission` | a group of glowing renderers with a scale, to keep a fire's embers in step with its flicker |
-| `LinkedGiLight` | optional: marks a light constant, or gives it more bounces per update |
-| `Linked GI/Lit` | the copy of URP Lit; `ShaderLibrary/LinkedGiLit.hlsl` gives custom shaders the same read |
-| `Runtime/Resources/LinkedGi/LinkedGiUpdate.compute` | the update's kernels |
-| `Editor/LinkedGiBaker.cs` | the bake |
+| `TexelLinkedGiVolume` | the box, its settings, Bake and Bake Changes, the baked asset; at runtime the scheduler and the GPU work |
+| `TexelLinkedGiRoom` | a room, as boxes of empty space |
+| `TexelLinkedGiOpening` | a window, doorway or hatch; for a door, `Open` and its leaf's renderers |
+| `TexelLinkedGiEmission` | a group of glowing renderers with a scale, to keep a fire's embers in step with its flicker |
+| `TexelLinkedGiLight` | optional: marks a light constant, or gives it more bounces per update |
+| `Texel Linked GI/Lit` | the copy of URP Lit; `ShaderLibrary/TexelLinkedGiLit.hlsl` gives custom shaders the same read |
+| `Runtime/Resources/TexelLinkedGi/TexelLinkedGiUpdate.compute` | the update's kernels |
+| `Editor/TexelLinkedGiBaker.cs` | the bake |
 
 Requirements: URP 17.7, compute shaders, UV1 on static meshes.
 
 ## Current state
 
-Nothing is built. The [plan](../WIP/linked-gi.md) builds it in steps, each checked by tests; the bake comes first, with a
+Nothing is built. The [plan](../WIP/texel-linked-realtime-gi.md) builds it in steps, each checked by tests; the bake comes first, with a
 CPU solver in the tests to check its links before the runtime exists.
 
 ## Alternatives not chosen
@@ -465,7 +465,6 @@ CPU solver in the tests to check its links before the runtime exists.
 
 ## Open questions
 
-- The name: Linked GI is a working name.
 - Precomputed Radiosity: retire it once this package passes its checks, or keep it as the smaller of the two?
 - Unity's own light map slot: copying the light texture into a `Texture2D` in `LightmapSettings.lightmaps` each update, with
   each renderer's `lightmapIndex` and `lightmapScaleOffset`, would let any shader that reads light maps read the GI (URP Lit,

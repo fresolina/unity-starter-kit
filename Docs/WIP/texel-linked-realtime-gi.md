@@ -1,9 +1,9 @@
-# Linked GI: implementation plan
+# Texel Linked Realtime GI: implementation plan
 
-Builds the package described in [the design](../linked-gi/design.md). Work down the file: each step depends on the ones above
+Builds the package described in [the design](../texel-linked-realtime-gi/design.md). Work down the file: each step depends on the ones above
 it unless it says otherwise. Commit each step on its own, `feat:` for the package; Procedural Materials and the demo go in
 commits of their own, as a commit counts for every package whose folder it touches. Check a box only when its tests pass.
-Record measured results in `Docs/linked-gi/performance.md`, update the design as steps land, and remove this plan and its
+Record measured results in `Docs/texel-linked-realtime-gi/performance.md`, update the design as steps land, and remove this plan and its
 links when the package is done.
 
 **Code to start from.** Copy it, never reference it: no package depends on another.
@@ -22,8 +22,8 @@ links when the package is done.
   files); `Editor/BakedGiBakeCache.cs` (Bake Changes); `ShaderLibrary/BakedGiLit.hlsl` (`BakedGiProbeChannel`, Reflections
   Follow Light) and `Shaders/BakedGiLit.shader` (`centroid`).
 
-**Tests:** `unity command "test run" --mode editor --filter Acurati.LinkedGi.Tests.Editor --filter-type Assembly`, with
-`com.acurati.linked-gi` in the demo's `testables` while this plan runs. The GPU tests need a graphics device.
+**Tests:** `unity command "test run" --mode editor --filter Acurati.TexelLinkedGi.Tests.Editor --filter-type Assembly`, with
+`com.acurati.texel-linked-realtime-gi` in the demo's `testables` while this plan runs. The GPU tests need a graphics device.
 
 Carried over from the Radiosity note it replaces (`radiosity-hierarchy.md`): the hierarchy of senders (step 3), portals and
 doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cause unknown (step 3).
@@ -32,25 +32,25 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
 
 ### 0. Name and skeleton
 
-- [ ] **Confirm** the name (Linked GI, `com.acurati.linked-gi`, `Acurati.LinkedGi`), and that Precomputed Radiosity stays at
-  least until step 13. If the name changes, rename the design's folder and this file.
-- [ ] **Skeleton.** `packages/linked-gi/package.json` (as Precomputed Radiosity's: `unity` 6000.7, URP 17.7.0, a Cabin
-  sample), `Runtime/Acurati.LinkedGi.asmdef` (URP and Core runtime), `Editor/Acurati.LinkedGi.Editor.asmdef`,
-  `Tests/Editor/Acurati.LinkedGi.Tests.Editor.asmdef`, `AssemblyInfo.cs` with `InternalsVisibleTo` for the Editor and tests,
+- [x] **Name** decided: Texel Linked Realtime GI (`com.acurati.texel-linked-realtime-gi`, `Acurati.TexelLinkedGi`). Precomputed Radiosity stays at
+  least until step 13.
+- [ ] **Skeleton.** `packages/texel-linked-realtime-gi/package.json` (as Precomputed Radiosity's: `unity` 6000.7, URP 17.7.0, a Cabin
+  sample), `Runtime/Acurati.TexelLinkedGi.asmdef` (URP and Core runtime), `Editor/Acurati.TexelLinkedGi.Editor.asmdef`,
+  `Tests/Editor/Acurati.TexelLinkedGi.Tests.Editor.asmdef`, `AssemblyInfo.cs` with `InternalsVisibleTo` for the Editor and tests,
   `README.md`, `CHANGELOG.md` and `LICENSE.md` as the other packages have them. Add the package to
   `project-demo/Packages/manifest.json` (dependency and `testables`), `.release-please-config.json` and
-  `.release-please-manifest.json` (0.0.0), `*.linkedgi.bytes lfs` to the root `.gitattributes`, and create
-  `Docs/linked-gi/performance.md`.
+  `.release-please-manifest.json` (0.0.0), `*.texellinkedgi.bytes lfs` to the root `.gitattributes`, and create
+  `Docs/texel-linked-realtime-gi/performance.md`.
 - [ ] **Done when** `dotnet build project-demo/project-demo.slnx` passes and the empty test assembly runs.
 
 ## Phase 1: the bake
 
 ### 1. Rooms, openings, charts and texels
 
-- [ ] **Components.** `Runtime/LinkedGiVolume.cs` (box; texel size; rays per texel; link budget; smoothing; Reach; the baked
-  asset), `Runtime/LinkedGiRoom.cs` (named boxes, as `BakedGiRoom`), `Runtime/LinkedGiOpening.cs` (a rectangle; Window or
+- [ ] **Components.** `Runtime/TexelLinkedGiVolume.cs` (box; texel size; rays per texel; link budget; smoothing; Reach; the baked
+  asset), `Runtime/TexelLinkedGiRoom.cs` (named boxes, as `BakedGiRoom`), `Runtime/TexelLinkedGiOpening.cs` (a rectangle; Window or
   Door; `Open`; the leaf's renderers; its two rooms worked out from the rectangle's sides, as `BakedGiLayout.RoomAt`).
-- [ ] **Geometry** in `Editor/LinkedGiGeometry.cs`: receivers and blockers (Contribute Global Illumination, in the box, in
+- [ ] **Geometry** in `Editor/TexelLinkedGiGeometry.cs`: receivers and blockers (Contribute Global Illumination, in the box, in
   hierarchy order); triangles clipped at room boxes and opening planes (from `BakedGiBuilder`); charts per room from UV1;
   whole texels on flat rectangular charts (a texel size 0.8 to 1.25 times the room's); the atlas with two-texel gutters; per
   texel its clipped polygons by conservative rasterisation in UV space, its area, up to four sample points by area, its
@@ -67,7 +67,7 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
 
 ### 2. Rays on the GPU
 
-- [ ] **Tracer** in `Editor/LinkedGiTracer.cs` and `Editor/Resources/LinkedGi/LinkedGiTrace.compute`, from Baked GI's
+- [ ] **Tracer** in `Editor/TexelLinkedGiTracer.cs` and `Editor/Resources/TexelLinkedGi/TexelLinkedGiTrace.compute`, from Baked GI's
   `GpuBvh.cs` and `BakedGiTrace.hlsl`: rays per texel from its sample points, cosine-weighted, by correlated multi-jittered
   sampling, offset as Wächter and Binder; per ray its hit (triangle, barycentrics, distance, back face) or its escape, and the
   openings it crossed (up to two, with where). In slices sized by their time (about 100 ms), as Baked GI's bake, so that
@@ -80,7 +80,7 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
 
 ### 3. The pyramid and filtered links
 
-- [ ] **Links** in `Editor/LinkedGiLinks.cs`: a pyramid per chart; valid nodes (one room, texels that see each other 2 cm
+- [ ] **Links** in `Editor/TexelLinkedGiLinks.cs`: a pyramid per chart; valid nodes (one room, texels that see each other 2 cm
   above the surface); a hit's texel through UV1, with the check that the hit sees it; the filter (ω, a, r, its clamp, L,
   overlapping levels, bilinear among valid nodes); the merges; the budget, keeping the strongest nearby links; the sky's four
   patterns, with escapes through openings listed per opening path; marked links (path, face cells crossed).
@@ -91,7 +91,7 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
   sum to 1 within 2 % and sky to under 0.5 %); `AFloorRunningOutUnderAWallKeepsItsTwoSidesApart` (no node holds both sides,
   in a closed and in an open room, which the prototype failed); `ASliverOfRoofOverhangingTheWallsLinksNothingOutsideToTheInside`;
   `MergedLinksGiveTheLightOfTheirChildren` (the CPU solver's result changes by under 1 % with merges on).
-- [ ] **Error against the reference:** `scripts/LinkedGiLinkError.cs`, from `RadiosityPatchTest.cs`: the Cabin with the
+- [ ] **Error against the reference:** `scripts/TexelLinkedGiLinkError.cs`, from `RadiosityPatchTest.cs`: the Cabin with the
   flashlight as its only light, against a link to every texel, for budgets of 64, 32 and 16 and smoothing from 0.5 to 4.
 - [ ] **The Cabin's chimney:** look for the prototype's bluish blotches, and find their cause if they show.
 - [ ] **Done when** the tests pass and the error is at most 15 % at 32 links on average, which the prototype needed 64 for.
@@ -101,10 +101,10 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
 
 - [ ] **Probe sites** per room on a 1 m grid, dropped inside geometry; rays over the sphere; links with their directions; the
   sky's patterns and a 16 × 16 map of how far each site sees.
-- [ ] **Data** in `Runtime/LinkedGiData.cs`: the format in the design (sections per room; links per 8 × 8 tile of texels,
+- [ ] **Data** in `Runtime/TexelLinkedGiData.cs`: the format in the design (sections per room; links per 8 × 8 tile of texels,
   slot by slot; marked links; probes), packed with deflate behind a header (from `BakedGiPacking`); a hash per room section,
   and a warning in the volume when the scene no longer matches it.
-- [ ] **Bake** in `Editor/LinkedGiBaker.cs` and `Editor/LinkedGiVolumeEditor.cs`: Bake, a progress bar, Cancel, the time of
+- [ ] **Bake** in `Editor/TexelLinkedGiBaker.cs` and `Editor/TexelLinkedGiVolumeEditor.cs`: Bake, a progress bar, Cancel, the time of
   each stage in the summary, the CPU work off the main thread between the GPU's slices.
 - [ ] **Tests:** `ADataFileReadsBackAsWritten`; `ACutOffFileIsRefused`; `AProbeInAGlowingClosedRoomSeesOnlyTheRoom` (on the
   CPU: L0 equals the room's light within 4 %, L1 near 0).
@@ -115,20 +115,20 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
 
 ### 5. One layer on the GPU, and the Lit copy
 
-- [ ] **Runtime** in `Runtime/LinkedGiRuntime.cs` and `Runtime/Resources/LinkedGi/LinkedGiUpdate.compute`: buffers per room;
+- [ ] **Runtime** in `Runtime/TexelLinkedGiRuntime.cs` and `Runtime/Resources/TexelLinkedGi/TexelLinkedGiUpdate.compute`: buffers per room;
   one layer's direct light (emission and sky only, for now), outgoing, pyramid, gather (links, and marked links at
   openness 1), compose into the light texture, padding. At most eight storage buffers per kernel.
-- [ ] **Shader** `Shaders/LinkedGiLit.shader` with `ShaderLibrary/LinkedGiLit.hlsl`: URP Lit 17.7 copied, its changes marked
-  `Linked GI` (after `RadiosityLit`); the keyword `_LINKED_GI`; `centroid`; Reflections Follow Light.
+- [ ] **Shader** `Shaders/TexelLinkedGiLit.shader` with `ShaderLibrary/TexelLinkedGiLit.hlsl`: URP Lit 17.7 copied, its changes marked
+  `Texel Linked GI` (after `RadiosityLit`); the keyword `_TEXEL_LINKED_GI`; `centroid`; Reflections Follow Light.
 - [ ] **Tests** (GPU): `TheGpuMatchesTheCpuSolver` (the hall, emission only, within 1 % after 30 updates);
   `EachUpdateAddsOneBounce` (after k updates, the GPU's light equals the CPU solver's k bounces);
   `TheSkyLightsOnlyWhatSeesIt` (a closed room under a bright sky stays dark); `TheLitCopyReadsTheLightTexture` (a quad
   rendered and read back).
-- [ ] **Done when** the tests pass and the Cabin, lit by its sky and embers, renders in the Editor with `Linked GI/Lit`.
+- [ ] **Done when** the tests pass and the Cabin, lit by its sky and embers, renders in the Editor with `Texel Linked GI/Lit`.
 
 ### 6. Direct light drawn from each light
 
-- [ ] **Drawing:** the bake's GI mesh (static triangles with atlas coordinates); `Shaders/LinkedGiTexelId.shader` (a front
+- [ ] **Drawing:** the bake's GI mesh (static triangles with atlas coordinates); `Shaders/TexelLinkedGiTexelId.shader` (a front
   face writes its texel, a back face none); cube, frustum and orthographic targets of 128 × 128 (orthographic at about two
   pixels a texel); point, spot and directional lights, with URP's range fade and spot cone (from `DirectLight` in
   `RadiosityUpdate.compute`) and the Indirect Multiplier; cookies ignored.
@@ -143,8 +143,8 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
 
 ### 7. Layers and compose
 
-- [ ] **Layers** per light, the sky's four patterns, groups of `Runtime/LinkedGiEmission.cs`, the constant layer
-  (`Runtime/LinkedGiLight.cs`); each kept in the rooms where it gives more than 1/2000 of its brightest light; multipliers
+- [ ] **Layers** per light, the sky's four patterns, groups of `Runtime/TexelLinkedGiEmission.cs`, the constant layer
+  (`Runtime/TexelLinkedGiLight.cs`); each kept in the rooms where it gives more than 1/2000 of its brightest light; multipliers
   with Switch Fade; compose only where a multiplier moved by more than 1 %; the sun's cross-fade; Mixed lights', emission's
   and the sky's layers converged in the bake and loaded ready.
 - [ ] **Tests:** `SwitchingALightOnlyComposes` (no gather dispatched; after the fade the light equals its layer times its
@@ -155,7 +155,7 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
 
 ### 8. The scheduler, settling and idling
 
-- [ ] **Scheduler** in `Runtime/LinkedGiScheduler.cs`: tasks of a layer in a room; the visible rooms, by walking open openings
+- [ ] **Scheduler** in `Runtime/TexelLinkedGiScheduler.cs`: tasks of a layer in a room; the visible rooms, by walking open openings
   in the camera's frustum (both eyes); priorities; budgets of link reads and drawn faces; every fourth frame for the rest,
   staggered; the pool of four working sets; settling by a reduction on the GPU read back with `AsyncGPUReadback`.
 - [ ] **Counters** for tests and the cost script: tasks, links read and faces drawn per frame.
@@ -168,7 +168,7 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
 - [ ] **Runtime:** openness per opening in a buffer; marked links read as in the design; faces as receivers; a door's leaf
   drawn into the direct light's targets (shut, its face cells; partly open, a blocker); a change of openness queues the layers
   of the rooms on both sides and of their input rooms.
-- [ ] **Demo** (a commit of its own): a script in `project-demo/Assets/Demo/Scripts` that sets `LinkedGiOpening.Open` from the
+- [ ] **Demo** (a commit of its own): a script in `project-demo/Assets/Demo/Scripts` that sets `TexelLinkedGiOpening.Open` from the
   starter kit's `Door`, as `RoomDoorLight.cs` does for Baked GI's switch.
 - [ ] **Tests:** `AShutDoorKeepsALampsLightInItsRoom` (the next room gets under 1 % of what it gets with the door open);
   `AnOpenDoorChangesNothing` (with and without the opening component, within 2 %); `AHalfOpenDoorLiesBetweenShutAndOpen`;
@@ -181,7 +181,7 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
 
 - [ ] **Probes:** SH per layer gathered and composed on the GPU; a kernel per reader blending its room's sites around its
   centre (centres uploaded when they move; rooms from the boxes and Anchor Override, a door leaf reading the rooms of its two
-  faces, as `BakedGiVolume.ReaderValue`); `Linked GI/Lit` reading the reader's SH by user value with the non-linear L1;
+  faces, as `BakedGiVolume.ReaderValue`); `Texel Linked GI/Lit` reading the reader's SH by user value with the non-linear L1;
   other shaders through `LightProbeUsage.CustomProvided`, the L1 band scaled to stay non-negative.
 - [ ] **Blockers** (optional): renderers on a chosen rendering layer drawn into the direct light's targets.
 - [ ] **Tests:** `AReaderInAGlowingRoomGetsTheRoomsLight`; `AReaderCarriedThroughADoorChangesSmoothly` (no step over 5 % a
@@ -195,7 +195,7 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
 - [ ] **Playground 4** (`project-demo/Assets/Playground4/Playground4.unity`), a commit of its own: Playground 2 lit by Linked
   GI, made as Playground 3 was (a copy; materials and Procedural Surfaces switched; rooms and openings from the Baked GI rooms
   and switches; baked). A Demo Catalog entry, then **Demo > Write Build Scene List**. Let the Room Shell tool
-  (`project-demo/Assets/Demo/Editor/RoomShellEditor.cs`) add Linked GI rooms and openings too.
+  (`project-demo/Assets/Demo/Editor/RoomShellEditor.cs`) add Texel Linked GI rooms and openings too.
 - [ ] **Done when** both run in Play mode with no errors logged, and a contact sheet of the same views of Playground 2, 3 and
   4 is in the performance log.
 
@@ -203,9 +203,9 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
 
 Needs only the Lit copy (step 5); in Procedural Materials commits.
 
-- [ ] **Siblings:** `<Name> Lit Linked GI.shader` for every per pixel type, `Cached Lit Linked GI.shader`, and
-  `Surface Template{, Height, Maps} Linked GI.mat`. `ProceduralSurface`'s Baked GI and Radiosity ticks become one choice
-  (Traced GI, Baked GI, Radiosity, Linked GI), with old scenes migrated; `ProceduralTextureCache` keyed by it;
+- [ ] **Siblings:** `<Name> Lit Texel Linked GI.shader` for every per pixel type, `Cached Lit Texel Linked GI.shader`, and
+  `Surface Template{, Height, Maps} Texel Linked GI.mat`. `ProceduralSurface`'s Baked GI and Radiosity ticks become one choice
+  (Traced GI, Baked GI, Radiosity, Texel Linked GI), with old scenes migrated; `ProceduralTextureCache` keyed by it;
   `packages/procedural-materials/AGENTS.md` and `Docs/procedural-materials/design.md` updated.
 - [ ] **Tests:** `ThePerPixelShadersCompile` with the new siblings; a test that each sibling differs from its Baked GI one in
   the package only, as `TheBakedGiSiblingDiffersOnlyInThePackage`; `AnOldSurfaceKeepsItsGiChoice`.
@@ -214,7 +214,7 @@ Needs only the Lit copy (step 5); in Procedural Materials commits.
 
 ### 13. Costs on the laptop and on Quest 3
 
-- [ ] **Cost script** `scripts/LinkedGiCost.cs`, printing entries in the repository's format (a setup line, a table per
+- [ ] **Cost script** `scripts/TexelLinkedGiCost.cs`, printing entries in the repository's format (a setup line, a table per
   case with a reference row, drift): the stages drawing, scatter, inject, pyramid, gather, compose and probes; the cases
   nothing changing, the flashlight moving, a door swinging, the sun moving, a lamp switched and the sky changing; the Cabin,
   Playground 4, and houses of 8 and 32 rooms built as `scripts/HouseCost.cs` builds them for Baked GI.
@@ -256,7 +256,7 @@ Each is measured and kept only if it pays.
 
 ## Phase 6: documentation
 
-- [ ] `Docs/GUIDE.md`: a Linked GI section (rooms, openings, doors, the volume, baking). `Docs/SCRIPTING.md`: setting `Open`,
+- [ ] `Docs/GUIDE.md`: a Texel Linked GI section (rooms, openings, doors, the volume, baking). `Docs/SCRIPTING.md`: setting `Open`,
   emission groups, registering moving objects. The package's README.
 - [ ] `AGENTS.md`: the package table, the files that mirror each other (the compute and its runtime, the Lit copy and its
   HLSL, Procedural Materials' siblings), the Lit copy's marked lines, rebaking the samples. `README.md`: both tables.
