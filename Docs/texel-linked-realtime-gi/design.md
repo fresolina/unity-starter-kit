@@ -388,13 +388,11 @@ light the player sees is still URP's, per pixel, with its own shadows.
 All GPU work runs in one command buffer before the first camera renders (`RenderPipelineManager.beginContextRendering`), once
 a frame for both eyes, and only when there is work: a frame in which nothing changed dispatches nothing.
 
-**The scheduler** (CPU) keeps a list of tasks, each a layer in a room, and picks each frame's work within a budget of link
-reads and drawn faces (on Quest, a million links and two faces to start with):
-
-1. layers of moving lights in the rooms the camera sees: its own, and those it sees through open openings in its frustum;
-2. layers settling after a change, in those rooms and in their input rooms (Barringer's visible modules and their inputs);
-3. everything else every fourth frame, staggered so that frames cost alike. A room out of view is so never stale when the
-   player opens its door.
+**Which rooms** (Barringer's visible modules and their inputs): a layer being worked on gathers every update in the
+rooms the camera sees (its own, and those it sees through open openings in its frustum, for both eyes) and in their input
+rooms, and every fourth update elsewhere, staggered so that updates cost alike. A room out of view is so never stale when
+the player opens its door. Four layers are worked on at a time, those that show first. A budget of link reads and drawn
+faces per frame, and priorities among layers, are added only if the measured costs show a frame's work spiking.
 
 **A task's update** (its dispatches batched with other tasks'):
 

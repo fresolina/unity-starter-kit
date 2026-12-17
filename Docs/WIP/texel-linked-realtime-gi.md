@@ -40,7 +40,13 @@ doors (steps 1 and 9), and the faint bluish blotches seen on Precomputed Radiosi
 Lessons of Baked GI's optimization work (pull requests 63 and 64) are in steps 1, 3, 4, 5, 7, 8, 10, 13 and 17; the design
 gives their measurements.
 
-Step numbers stay as first given: step 16 now comes after step 5, and the file lists the steps in the order to do them.
+**Barringer first.** The package is his three posts built: steps 0 to 9 and 14, 15 and 18, with step 11 and 13 to run and
+measure it. What steps 7 and 16 already took from the other packages (the sky's patterns, switch fades, layers kept per
+room, contact occlusion) stays. The other improvements wait under Later, each taken up on its own, measured, and kept only
+if it pays.
+
+Step numbers stay as first given, and the file lists the steps in the order to do them: step 16 comes after step 5, and
+steps 10, 11b, 12, 13b, 17, 19 and 20 are under Later.
 
 ## Phase 0: the package
 
@@ -188,7 +194,7 @@ Step numbers stay as first given: step 16 now comes after step 5, and the file l
 - [x] **Data** in `Runtime/TexelLinkedGiData.cs`, version 5: links per block of 64 texels, slot by slot, each 8 bytes (node,
   weight, opening path); child nodes with their shares; probes; packed with deflate behind a header ("TLGZ"). A hash per
   room and the exterior (`TexelLinkedGiBaker.RoomHashes`), and a warning in the volume naming the rooms whose scene no
-  longer matches. Sections per room, and links per 8 × 8 tile delta-coded, are left to step 18 (Bake Changes), where they
+  longer matches. Sections per room, and links per 8 × 8 tile delta-coded, are left to step 17 (Bake Changes), where they
   pay.
 - [x] **Bake** in `Editor/TexelLinkedGiBaker.cs` and `Editor/TexelLinkedGiVolumeEditor.cs`: Bake in the Editor's updates
   (`TexelLinkedGiBakeJob.cs`) with Unity's progress bar and Cancel, the CPU's work on worker threads, half the cores, the
@@ -213,7 +219,7 @@ Step numbers stay as first given: step 16 now comes after step 5, and the file l
   over each block's link slots (marked links at openness 1), straight into the light texture, padding. At most eight storage
   buffers per kernel. The decoded arrays are not kept once uploaded (the Editor keeps them across Play mode); a lost light
   texture is made again and cleared in the next update, whose gather fills it; nothing is allocated per update. Buffers
-  per room come with step 18.
+  per room come with step 17.
 - [x] **Shader** `Shaders/TexelLinkedGiLit.shader` with `ShaderLibrary/TexelLinkedGiLit.hlsl`: URP Lit 17.7 copied, its changes
   marked `Texel Linked GI`; the keyword `_TEXEL_LINKED_GI`; `centroid` through `ShaderLibrary/TexelLinkedGiLitForwardPass.hlsl`
   (after Baked GI's); Reflections Follow Light, a volume setting, on by default.
@@ -247,7 +253,7 @@ design, Contact occlusion), the storage from Baked GI (`Editor/BakedGiContactOcc
   `ProbeReadersAreNotDarkened`. `WithSsaoOnTheDarkerWins` is left out: URP sets its SSAO keyword per camera from its
   renderer feature, so a test cannot set the occlusion texture; the smaller of the two is URP's own code.
 - [x] **Done when** the tests pass, the clone's corners and its table's legs show narrow contact shading at 12 cm and
-  strength 2, and the pages' bytes are in the performance log. Its cost per pixel on Quest is measured in step 13.
+  strength 2, and the pages' bytes are in the performance log. Its cost per pixel is measured in step 13, on Quest in step 13b.
 
 ### 6. Direct light drawn from each light
 
@@ -298,25 +304,37 @@ design, Contact occlusion), the storage from Baked GI (`Editor/BakedGiContactOcc
   sky, its constant layer and its three Mixed lamps settled, 7.3 slots a texel in all after pruning, 2.5 MB; its renders
   match step 6's, with fainter lines at its walls' feet.
 
-### 8. The scheduler, settling and idling
+## Phase 3: Barringer's part 3
 
-- [ ] **Scheduler** in `Runtime/TexelLinkedGiScheduler.cs`: tasks of a layer in a room; the visible rooms, by walking open openings
-  in the camera's frustum (both eyes); priorities; budgets of link reads and drawn faces; every fourth frame for the rest,
-  staggered; the pool of four working sets, each cleared when it passes to another layer; settling by a reduction on the GPU
-  read back with `AsyncGPUReadback`.
-- [ ] **Counters** for tests and the cost script: tasks, links read and faces drawn per frame.
-- [ ] **Tests:** `NothingIsDispatchedWhenNothingChanges` (300 frames after settling); `AMovingLightWorksOnlyInTheRoomsItReaches`;
-  `TheBudgetCapsTheLinksPerFrame`; `ARoomOutOfViewSettlesAtItsRate`; `ASettledLayerStopsWithinFiveUpdates`;
-  `AReusedWorkingSetStartsClean`.
-- [ ] **Done when** the tests pass.
+### 8. Visible rooms first, and settling
 
-### 9. Openings at runtime
+His "update only the visible modules and their inputs; other modules at other rates, staggered", and a layer that stops once
+its light no longer changes, in place of step 7's fixed 64 bounces.
 
-- [ ] **Runtime:** openness per opening in a buffer; marked links read as in the design; faces as receivers; a door's leaf
-  drawn into the direct light's targets (shut, its face cells; partly open, a blocker); a change of openness queues the layers
-  of the rooms on both sides and of their input rooms.
-- [ ] **Demo** (a commit of its own): a script in `project-demo/Assets/Demo/Scripts` that sets `TexelLinkedGiOpening.Open` from the
-  starter kit's `Door`, as `RoomDoorLight.cs` does for Baked GI's switch.
+- [ ] **Visible rooms** in `Runtime/TexelLinkedGiRuntime.cs` (or a `TexelLinkedGiScheduler.cs` beside it, if it grows): the
+  camera's room and the rooms it sees through open openings in its frustum (both eyes), and their input rooms (the data's
+  `RoomReach`). A layer being worked on gathers its visible rooms every update and its other rooms every fourth, staggered by
+  room so that updates cost alike; a room skipped keeps its last light (the working set's `Bases`, a room flag the gather
+  reads). Several cameras: the union of their rooms.
+- [ ] **Settling:** per layer and room, the largest change of incoming light against its mean, reduced on the GPU and read
+  back with `AsyncGPUReadback` (as `CSRoomMax` is); a room under 0.5 % for two read-backs has settled, and a layer whose rooms
+  all have frees its working set. `SettleBounces` stays as a ceiling.
+- [ ] **Tests** in `Tests/Editor/TexelLinkedGiSchedulerTests.cs`: `NothingIsDispatchedWhenNothingChanges` (300 updates after
+  settling, `Gathers` and `Composes` unchanged); `ASettledLayerStopsWithinFiveUpdates` (of falling under 0.5 %);
+  `ARoomOutOfViewUpdatesEveryFourthFrame`; `ARoomInViewMatchesEveryRoomEveryFrame` (after settling, within 1 % of the same
+  layer worked with every room every update); `AReusedWorkingSetStartsClean`.
+- [ ] **Done when** the tests pass, and in the sample the flashlight's bounce follows it in the rooms in view as it did at step 7.
+  Budgets of link reads and drawn faces per frame, and priorities among layers, wait until step 13 shows they are needed.
+
+### 9. Doors
+
+His form factors per input module, modulated at runtime: here the links whose rays crossed an opening, read times its
+openness.
+
+- [ ] **Runtime:** openness per opening in a buffer, set from `TexelLinkedGiOpening.Open`; marked links read as in the
+  design; an opening's faces as receivers; a door's leaf drawn into the direct light's targets (shut, its face cells; partly
+  open, a blocker); a change of openness queues the layers of the rooms on both sides and of their input rooms (step 8).
+- [ ] **Sample:** the Rooms sample's door script (`Samples~/Rooms/Scripts/RoomsDoor.cs`) sets `Open` as its door swings.
 - [ ] **Tests,** on the clone: `AShutDoorKeepsALampsLightInItsRoom` (Room 6's lamp with the door to Room 7 shut: Room 7
   gets under 1 % of what it gets with the door open); `AnOpenDoorChangesNothing` (with and without the opening component,
   within 2 %); `AHalfOpenDoorLiesBetweenShutAndOpen`; `LightThroughTwoDoorsNeedsBoth` (a door leaf added in the passage from
@@ -324,7 +342,66 @@ design, Contact occlusion), the storage from Baked GI (`Editor/BakedGiContactOcc
   the passage from Room 4 to the exterior); `AShutDoorBouncesItsRoomsLight`.
 - [ ] **Done when** the tests pass and the clone's doors fade the bounce through their swing with no step over 5 % a frame.
 
-## Phase 3: moving objects, samples, Procedural Materials
+## Phase 4: run it and measure it on the laptop
+
+### 11. The Rooms sample in the demo
+
+A demo commit of its own.
+
+- [ ] A Demo Catalog entry ("Rooms, texel linked GI") beside the two Rooms already listed, then **Demo > Write Build Scene
+  List**.
+- [ ] **Done when** the sample runs in Play mode with no errors logged, its lamps switch and its doors swing, and a contact
+  sheet of its views beside the same views of Baked GI's and Traced Surface GI's Rooms is in the performance log.
+
+### 13. Costs on the laptop
+
+- [ ] **Cost script** `scripts/TexelLinkedGiCost.cs`, printing entries in the repository's format (a setup line, a table per
+  case with a reference row, drift): the stages drawing, scatter, pyramid, gather and compose, and per pixel the light and
+  contact occlusion; the cases nothing changing, the flashlight moving, a door swinging, the sun moving, a lamp switched and
+  the sky changing; on the clone, and for scale on two to four copies of it side by side. CPU time per frame of the volume's
+  methods, measured as `scripts/UpdateCost.cs` does.
+- [ ] **Method,** as `Docs/WIP/rendering-performance.md` sets it: record the revision, graphics API, quality level,
+  resolution, MSAA and clocks; run the candidate and the baseline in one session, then in reverse order, and repeat.
+- [ ] **Player check** on Windows, as `scripts/GiPlayerProbe.cs` does for Baked GI: the first enable, a disable and enable,
+  a lost light texture, and a scene unloaded and loaded again giving the same image.
+- [ ] **Done when** the entries are in the performance log, with what each stage costs while the flashlight moves and that
+  nothing is dispatched while nothing changes. Quest 3 waits for step 13b, on another computer.
+
+## Phase 5: Barringer's optimizations, kept if they pay
+
+Each is measured on the laptop with step 13's script and kept only if it pays.
+
+### 14. Shared links
+
+- [ ] Groups of 2 × 2 texels sharing links that vary by less than τ, gathered in the same kernel through shared memory.
+  Measure links per texel and the error for τ from 2 % to 20 % on the clone, and look for seams on its contact sheet. **Keep** if the
+  links fall by 30 % or more with no visible seam.
+
+### 15. Projected receivers and proxies
+
+- [ ] The second UV stream of **Projected** renderers, into their room's receivers; proxies never drawn. Measure the texels
+  saved on the clone's table, cabinet and door and window trims, and compare the light on them. **Keep** if texels fall by a quarter with no visible change.
+
+### 18. Far rooms
+
+- [ ] Rooms beyond the camera room's input set gather at coarse levels only. **Keep** if the clone's exterior and farthest
+  rooms update for less with no visible change.
+
+## Phase 6: documentation
+
+- [ ] `Docs/GUIDE.md`: a Texel Linked GI section (rooms, openings, doors, the volume, lights, emission groups, baking).
+  `Docs/SCRIPTING.md`: setting `Open`, an emission group's `Scale`. The package's README.
+- [ ] `AGENTS.md`: the package table, the files that mirror each other (the compute and its runtime, the Lit copy and its
+  HLSL), the Lit copy's marked lines and the URP functions it replaces (`InitializeBakedGI`, `TransformLightmapUV`, the
+  wrappers of `MainLightShadow` and `AdditionalLightShadow`), rebaking the samples. `README.md`: both tables.
+  `Docs/PLAN.md`: what the player sees.
+- [ ] The design's Current state brought up to date; the steps left in Later moved to a plan of their own, and this plan
+  and its links removed.
+
+## Later: improvements from the other packages, one at a time
+
+Not part of the work above. Each is taken up on its own when asked for, after the steps above, measured, and kept only if
+it pays.
 
 ### 10. Probes and moving objects
 
@@ -343,25 +420,22 @@ design, Contact occlusion), the storage from Baked GI (`Editor/BakedGiContactOcc
   measures Baked GI's).
 - [ ] **Done when** the tests pass.
 
-### 11. Samples and the demo
+### 11b. Playground 2's GI Selector
 
-- [ ] **Rooms sample** finished and baked, with a Demo Catalog entry ("Rooms, texel linked GI") beside the two Rooms already
-  listed, then **Demo > Write Build Scene List**, so that the Quest scripts reach it.
-- [ ] **Playground 2's GI Selector,** a demo commit of its own. No new Playground scene (no Playground 4, and no more copies
-  like Playground 3): Playground 2 is where the GI packages are compared, through the GI Selector (`Docs/WIP/gi-selector.md`,
-  `project-demo/Assets/Demo/Scripts/GiSelector.cs` and `Editor/GiSelectorEditor.cs`, `Editor/GiMaterialResolver.cs`):
-  - `TexelLinkedGi` added to `GiSelector.Solution`, at the end so that saved choices keep their values;
-  - a Texel Linked GI volume as a child of the selector in `Assets/Playground2/Playground2.unity`, beside the other four, with
-    its rooms and openings taken from Baked GI's rooms and switches, and 50 cm texels as the other solutions use there;
-  - `GiMaterialResolver` mapping Lit materials to `Texel Linked GI/Lit`, and Procedural Surfaces to the Texel Linked GI choice
-    of step 12; Playground 2's doors setting `TexelLinkedGiOpening.Open` through step 9's door script, beside
-    `RoomDoorLight`, which sets Baked GI's switches;
-  - **Bake** from the selector, and the new choice in `GiSelectorBuild.OnProcessScene` and `scripts/CheckGiSelector.cs`.
-  
+A demo commit of its own. No new Playground scene (no Playground 4, and no more copies like Playground 3): Playground 2 is
+where the GI packages are compared, through the GI Selector (`Docs/WIP/gi-selector.md`,
+`project-demo/Assets/Demo/Scripts/GiSelector.cs` and `Editor/GiSelectorEditor.cs`, `Editor/GiMaterialResolver.cs`):
+
+- [ ] `TexelLinkedGi` added to `GiSelector.Solution`, at the end so that saved choices keep their values; a Texel Linked GI
+  volume as a child of the selector in `Assets/Playground2/Playground2.unity`, beside the other four, with its rooms and
+  openings taken from Baked GI's rooms and switches, and 50 cm texels as the other solutions use there.
+- [ ] `GiMaterialResolver` mapping Lit materials to `Texel Linked GI/Lit`, and Procedural Surfaces to the Texel Linked GI
+  choice of step 12; a script in `project-demo/Assets/Demo/Scripts` setting `TexelLinkedGiOpening.Open` from the starter
+  kit's `Door`, beside `RoomDoorLight`, which sets Baked GI's switches.
+- [ ] **Bake** from the selector, and the new choice in `GiSelectorBuild.OnProcessScene` and `scripts/CheckGiSelector.cs`.
   Let the Room Shell tool (`project-demo/Assets/Demo/Editor/RoomShellEditor.cs`) add Texel Linked GI rooms and openings too.
-- [ ] **Done when** the sample and Playground 2 with Texel Linked GI selected run in Play mode with no errors logged,
-  `scripts/CheckGiSelector.cs` passes for all six choices, and a contact sheet of the clone's views beside the same views of
-  Baked GI's and Traced Surface GI's Rooms is in the performance log.
+- [ ] **Done when** Playground 2 with Texel Linked GI selected runs in Play mode with no errors logged, and
+  `scripts/CheckGiSelector.cs` passes for all six choices.
 
 ### 12. Procedural Materials
 
@@ -374,45 +448,22 @@ Needs only the Lit copy (step 5); in Procedural Materials commits.
 - [ ] **Tests:** `ThePerPixelShadersCompile` with the new siblings; a test that each sibling differs from its Baked GI one in
   the package only, as `TheBakedGiSiblingDiffersOnlyInThePackage`; `AnOldSurfaceKeepsItsGiChoice`.
 
-## Phase 4: measure
+### 13b. Quest 3
 
-### 13. Costs on the laptop and on Quest 3
+On another computer.
 
-- [ ] **Cost script** `scripts/TexelLinkedGiCost.cs`, printing entries in the repository's format (a setup line, a table per
-  case with a reference row, drift): the stages drawing, scatter, inject, pyramid, gather, compose and probes, and per pixel
-  the light, contact occlusion and occluders; the cases nothing changing, the flashlight moving, a door swinging, the sun
-  moving, a lamp switched and the sky changing; on the clone, and for scale on two to four copies of it side by side.
+- [ ] **Quest 3** with `scripts/quest-smoke.ps1` (each scene's own start view) and `scripts/quest-gpu-profile.ps1`: the clone,
+  Baked GI's Rooms and Traced Surface GI's Rooms in turn, the same scene under three GI packages; with the GPU clock pinned
+  (`debug.oculus.gpuLevel 4`) to tell what costs what, and free for what the player gets. Baked GI's compose raised Quest's
+  clock a step, which hid its cost at a free clock. Scripted Quest builds skip the Unity splash, which made the tile-only
+  renderer assert. Step 13's method, with thermal state recorded too.
 - [ ] **URP's GTAO,** for comparison only, not part of the package: the clone on Quest 3 and the laptop with URP's Screen
   Space Ambient Occlusion in GTAO mode on and off, with and without the baked contact occlusion. Record its GPU time, and
   whether its temporal filter ghosts as the head moves.
-- [ ] **Quest 3** with `scripts/quest-smoke.ps1` (each scene's own start view) and `scripts/quest-gpu-profile.ps1`: the clone,
-  Baked GI's Rooms and Traced Surface GI's Rooms in turn, the same scene under three GI packages; with the GPU clock pinned
-  (`debug.oculus.gpuLevel 4`) to tell what costs what, and free for what the player gets.
-  Baked GI's compose raised Quest's clock a step, which hid its cost at a free clock. Scripted Quest builds skip the Unity
-  splash, which made the tile-only renderer assert.
-- [ ] **Method,** as `Docs/WIP/rendering-performance.md` sets it: record the revision, graphics API, quality level,
-  resolution, MSAA, clocks and thermal state; run the candidate and the baseline in one session with a temporary switch,
-  then in reverse order, and repeat. CPU time per frame of the volume's methods measured as `scripts/UpdateCost.cs` does.
-- [ ] **Player checks,** as `scripts/GiPlayerProbe.cs` does for Baked GI, on Windows, Quest 3 and WebGPU: the first enable, a
-  disable and enable, a lost light texture, and a scene unloaded and loaded again giving the same image.
+- [ ] **Player checks** on Quest 3 and WebGPU, as step 13's on Windows.
 - [ ] **Done when** the clone holds 72 Hz on Quest 3 with the flashlight moving, the GI costs at most 0.6 ms while it moves
   and nothing while nothing changes, and a door swing at most 1 ms a frame. Otherwise record what misses, and what a CPU version
   of the update (the design's alternatives) would save.
-
-## Phase 5: improvements that must pay their way
-
-Each is measured and kept only if it pays.
-
-### 14. Shared links
-
-- [ ] Groups of 2 × 2 texels sharing links that vary by less than τ, gathered in the same kernel through shared memory.
-  Measure links per texel and the error for τ from 2 % to 20 % on the clone, and look for seams on its contact sheet. **Keep** if the
-  links fall by 30 % or more with no visible seam.
-
-### 15. Projected receivers and proxies
-
-- [ ] The second UV stream of **Projected** renderers, into their room's receivers; proxies never drawn. Measure the texels
-  saved on the clone's table, cabinet and door and window trims, and compare the light on them. **Keep** if texels fall by a quarter with no visible change.
 
 ### 17. Bake Changes
 
@@ -420,11 +471,6 @@ Each is measured and kept only if it pays.
   bake when they cannot be read (Baked GI's solver fingerprint, pull request 64); Preview Changes lists what would be traced.
   **Tests:** a change in one room bakes that room and the rooms linking into it, and nothing else; the result equals a full
   bake byte for byte; `AChangedBakerBakesClean`.
-
-### 18. Far rooms
-
-- [ ] Rooms beyond the camera room's input set gather at coarse levels only. **Keep** if the clone's exterior and farthest
-  rooms update for less with no visible change.
 
 ### 19. Unity's lightmap slot
 
@@ -443,7 +489,7 @@ part is in Procedural Materials commits.
   occlusion and Reflections Follow Light off in both); after scene loads, Play mode and a domain reload; in player builds on
   Windows, Quest 3 (Vulkan) and WebGPU, with the shared texture following the light as it changes; statically batched
   receivers reading the right texels. Stock shaders read no contact occlusion and no reflection scale: compare them with
-  URP's GTAO on where it is affordable (step 13).
+  URP's GTAO on where it is affordable (step 13b).
 - [ ] **Procedural Materials:** `#pragma multi_compile _ LIGHTMAP_ON` in the forward pass of every `<Name> Lit.shader` and
   `Cached Lit.shader`, through the lightmap path its setup already has for the Baked GI and Radiosity siblings. Tests:
   `ThePerPixelShadersCompile` with the new variant; a surface reads a lightmap texel's value. Measure with
@@ -463,14 +509,5 @@ Needs steps 10 and 16.
 - [ ] **Tests:** `ASphereAboveAFloorDarkensItAsItsShare` (within 5 % of (r / d)² · cos φ on a plane);
   `NothingBeyondThreeRadiiIsDarkened`; `RenderersOutOfReachSkipTheOccluders` (their bit clear); `AnOccluderMovingAwayClearsItsBits`.
 - [ ] **Keep** if the clone's balls, and an animal added to it, read as standing on its floor, and four of them in view add
-  under 0.2 ms to a frame on Quest 3 (measured as in step 13).
+  under 0.2 ms to a frame on Quest 3 (measured as in step 13b).
 
-## Phase 6: documentation
-
-- [ ] `Docs/GUIDE.md`: a Texel Linked GI section (rooms, openings, doors, the volume, baking). `Docs/SCRIPTING.md`: setting `Open`,
-  emission groups, registering moving objects. The package's README.
-- [ ] `AGENTS.md`: the package table, the files that mirror each other (the compute and its runtime, the Lit copy and its
-  HLSL, Procedural Materials' siblings), the Lit copy's marked lines and the URP functions it replaces (`InitializeBakedGI`,
-  `TransformLightmapUV`, the wrappers of `MainLightShadow` and `AdditionalLightShadow`), rebaking the samples. `README.md`: both tables.
-  `Docs/PLAN.md`: what the player sees.
-- [ ] The design's Current state brought up to date; this plan and its links removed.
