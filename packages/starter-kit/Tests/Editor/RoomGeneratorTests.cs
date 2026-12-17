@@ -36,7 +36,19 @@ namespace Acurati.StarterKit.Tests {
             Assert.That(flux.magnitude, Is.LessThan(1e-3f), "closed: the faces' areas times normals sum to nothing");
             float solid = 4.2f * 2.85f * 3.2f - 4f * 2.5f * 3f - 0.9f * 2f * 0.1f - 1f * 1f * 0.1f;
             Assert.That(volume, Is.EqualTo(solid).Within(1e-3f), "the walls, floor and ceiling, less the openings");
-            Assert.That(_parent.transform.Find("Hall").GetComponentsInChildren<MeshCollider>().Length, Is.EqualTo(3));
+            Assert.That(_parent.transform.Find("Hall").GetComponentsInChildren<MeshCollider>().Length, Is.EqualTo(4));
+            // The Outside holds every face that looks out of the room, and nothing else does.
+            var inside = new Bounds(_parent.transform.TransformPoint(room.Position + Vector3.up * 1.25f), room.Size);
+            foreach (MeshFilter part in _parent.transform.Find("Hall").GetComponentsInChildren<MeshFilter>()) {
+                foreach (Vector3[] t in Triangles(part.gameObject)) {
+                    Vector3 front = (t[0] + t[1] + t[2]) / 3f + Vector3.Cross(t[1] - t[0], t[2] - t[0]).normalized * 0.01f;
+                    if (part.name == "Outside") {
+                        Assert.That(inside.Contains(front), Is.False, "an Outside face looks out");
+                    } else if (part.name != "Walls") {
+                        Assert.That(inside.Contains(front), Is.True, $"{part.name} looks into the room");
+                    }
+                }
+            }
         }
 
         [Test]

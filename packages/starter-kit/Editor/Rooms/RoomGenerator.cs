@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Acurati.StarterKit.Editor {
     /// <summary>
-    /// Makes box rooms as plain meshes: per room a Floor, Walls and Ceiling object, each a mesh renderer with a mesh collider,
+    /// Makes box rooms as plain meshes: per room a Floor, Walls, Ceiling and Outside object, each a mesh renderer with a mesh collider,
     /// and nothing else, so what it makes needs no script of this kit. Each room has its own floor, ceiling and walls, which
     /// are solids with thickness; rooms side by side stand their walls' thicknesses apart. A face that touches another room's
     /// face is left out, so two walls back to back make one solid with no faces inside it, and an opening declared by one room
@@ -61,9 +61,11 @@ namespace Acurati.StarterKit.Editor {
             public Material FloorMaterial;
             public Material WallMaterial;
             public Material CeilingMaterial;
+            [Tooltip("The outside of the walls, the roof and the underside of the floor; the wall material when empty.")]
+            public Material OutsideMaterial;
 
             /// <summary>The outside of the room: walls, floor and ceiling included, in the parent's space.</summary>
-            public Bounds Outside => new Bounds(Position + Vector3.up * ((Size.y + Ceiling - Floor) * 0.5f),
+            public Bounds OuterBounds => new Bounds(Position + Vector3.up * ((Size.y + Ceiling - Floor) * 0.5f),
                 new Vector3(Size.x + 2f * Wall, Size.y + Floor + Ceiling, Size.z + 2f * Wall));
         }
 
@@ -107,7 +109,7 @@ namespace Acurati.StarterKit.Editor {
                     root.transform.SetParent(parent, false);
                 }
                 root.transform.localPosition = room.Position;
-                foreach (Part part in new[] { Part.Floor, Part.Walls, Part.Ceiling }) {
+                foreach (Part part in new[] { Part.Floor, Part.Walls, Part.Ceiling, Part.Outside }) {
                     Face[] own = faces[r].Where(f => f.Part == part).ToArray();
                     Mesh mesh = Build(own, room.Position, chartGap);
                     if (mesh == null) {
@@ -121,7 +123,8 @@ namespace Acurati.StarterKit.Editor {
                     go.GetComponent<MeshRenderer>().sharedMaterial = (part switch {
                         Part.Floor => room.FloorMaterial,
                         Part.Walls => room.WallMaterial,
-                        _ => room.CeilingMaterial,
+                        Part.Ceiling => room.CeilingMaterial,
+                        _ => room.OutsideMaterial != null ? room.OutsideMaterial : room.WallMaterial,
                     }) ?? AssetDatabase.GetBuiltinExtraResource<Material>("Default-Material.mat");
                     go.GetComponent<MeshCollider>().sharedMesh = mesh;
                     GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.ContributeGI);
@@ -132,7 +135,7 @@ namespace Acurati.StarterKit.Editor {
             return made;
         }
 
-        enum Part { Floor, Walls, Ceiling }
+        enum Part { Floor, Walls, Ceiling, Outside }
 
         // An axis-aligned rectangle in the parent's space: the plane where coordinate Axis (0 x, 1 y, 2 z) is Plane, facing
         // +Axis when Sign > 0, spanning Area in (u, v), the two other axes: (z, y) for x, (x, z) for y, (x, y) for z. An outer
@@ -276,6 +279,11 @@ namespace Acurati.StarterKit.Editor {
                         }
                     }
                 }
+            }
+
+            // What faces out of the room, rather than into it or into an opening, is the room's Outside.
+            foreach (Face face in faces.SelectMany(f => f).Where(f => f.Outer)) {
+                face.Part = Part.Outside;
             }
 
             // What of an outer face touches another room's outer face, facing it, is hidden, unless that face has a hole there.

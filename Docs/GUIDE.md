@@ -26,7 +26,8 @@ bootstrap scene is played as it is instead of loading the default one.
 ### Box rooms from the Room Generator
 
 **Window > Acurati Starter Kit > Room Generator** makes box rooms as plain meshes, with no script of the kit on them: per
-room a *Floor*, *Walls* and *Ceiling* object, each with a Mesh Collider and Contribute GI ticked. List the rooms (the middle
+room a *Floor*, *Walls*, *Ceiling* and *Outside* object (the outside of its walls, its roof and the underside of its floor,
+in *Outside Material* or the wall material), each with a Mesh Collider and Contribute GI ticked. List the rooms (the middle
 of the floor's top as *Position*, the inside as *Size*, the thickness of walls, floor and ceiling) and their openings (a
 wall, an offset from its middle, a size, and a *Sill* of 0 for a doorway), then press **Generate**. **Add Room East** adds
 a room beside the last one, joined by a doorway.
