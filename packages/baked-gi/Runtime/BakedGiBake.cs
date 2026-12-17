@@ -121,6 +121,10 @@ namespace Acurati.BakedGi {
         public Part[] Parts = Array.Empty<Part>();
         /// <summary>The lamps with shadow masks (the point and spot lights): each an index into the volume's baked lights.</summary>
         public int[] MaskLamps = Array.Empty<int>();
+        // A player starting with masks off keeps only the compressed tile payload until first enable.
+        byte[] _deferredTiles;
+        internal int DeferredTileBytes => _deferredTiles?.Length ?? 0;
+
         public MaskBlock[] MaskBlocks = Array.Empty<MaskBlock>();
         public MaskRoom[] MaskRooms = Array.Empty<MaskRoom>();
 
@@ -310,7 +314,65 @@ namespace Acurati.BakedGi {
         }
 
         /// <summary>Reads a bake written by <see cref="ToBytes"/> or <see cref="Pack"/>; throws <see cref="InvalidDataException"/> if it is not one.</summary>
-        public static BakedGiBake FromBytes(byte[] bytes) {
+        public static BakedGiBake FromBytes(byte[] bytes) => ReadForUpload(bytes, false);
+
+        const int TileBytes = MaskTileSide * MaskTileSide * MaskChannels;
+
+        // Keeping just the tiles avoids decompressing the whole lighting file again on first enable.
+        internal void RestoreMaskTiles() {
+            if (_deferredTiles == null) return;
+            using var stream = new MemoryStream(_deferredTiles, false);
+            using var inflate = new DeflateStream(stream, CompressionMode.Decompress);
+            foreach (MaskBlock mask in MaskBlocks) {
+                for (int v = 0; v < mask.Tiles.Length; v++) {
+                    var tile = new byte[TileBytes];
+                    ReadTile(inflate, tile);
+                    mask.Tiles[v] = tile;
+                }
+            }
+            _deferredTiles = null;
+        }
+
+        static void ReadTile(Stream source, byte[] tile) {
+            for (int offset = 0; offset < tile.Length;) {
+                int read = source.Read(tile, offset, tile.Length - offset);
+                if (read == 0) throw new EndOfStreamException();
+                offset += read;
+            }
+        }
+
+        void ReadMasks(BinaryReader reader, bool defer) {
+            Stream stream = reader.BaseStream;
+            MaskBlocks = new MaskBlock[reader.ReadInt32()];
+            using var payload = defer ? new MemoryStream() : null;
+            byte[] scratch = defer ? new byte[TileBytes] : null;
+            bool stored = false;
+            using (var compressor = defer ? new DeflateStream(payload, System.IO.Compression.CompressionLevel.Fastest, true) : null) {
+                for (int m = 0; m < MaskBlocks.Length; m++) {
+                    var mask = new MaskBlock { Block = reader.ReadInt32() };
+                    mask.Lamps = ReadArray<ushort>(reader, MaskChannels);
+                    mask.Constant = reader.ReadUInt32();
+                    mask.Switches = ReadArray<int>(reader, reader.ReadInt32());
+                    int variants = reader.ReadInt32();
+                    if (variants < 0 || (long)variants * TileBytes > stream.Length - stream.Position)
+                        throw new EndOfStreamException();
+                    mask.Tiles = new byte[variants][];
+                    for (int v = 0; v < variants; v++) {
+                        if (defer) {
+                            ReadTile(stream, scratch);
+                            compressor.Write(scratch, 0, TileBytes);
+                            stored = true;
+                        } else {
+                            mask.Tiles[v] = ReadArray<byte>(reader, TileBytes);
+                        }
+                    }
+                    MaskBlocks[m] = mask;
+                }
+            }
+            if (stored) _deferredTiles = payload.ToArray();
+        }
+
+        internal static BakedGiBake ReadForUpload(byte[] bytes, bool deferMaskTiles) {
             using Stream stream = Open(bytes);
             using var reader = new BinaryReader(stream, Encoding.UTF8);
             try {
@@ -373,18 +435,7 @@ namespace Acurati.BakedGi {
                     bake.Parts[p] = part;
                 }
                 bake.MaskLamps = ReadArray<int>(reader, reader.ReadInt32());
-                bake.MaskBlocks = new MaskBlock[reader.ReadInt32()];
-                for (int m = 0; m < bake.MaskBlocks.Length; m++) {
-                    var mask = new MaskBlock { Block = reader.ReadInt32() };
-                    mask.Lamps = ReadArray<ushort>(reader, MaskChannels);
-                    mask.Constant = reader.ReadUInt32();
-                    mask.Switches = ReadArray<int>(reader, reader.ReadInt32());
-                    mask.Tiles = new byte[reader.ReadInt32()][];
-                    for (int v = 0; v < mask.Tiles.Length; v++) {
-                        mask.Tiles[v] = ReadArray<byte>(reader, MaskTileSide * MaskTileSide * MaskChannels);
-                    }
-                    bake.MaskBlocks[m] = mask;
-                }
+                bake.ReadMasks(reader, deferMaskTiles);
                 bake.MaskRooms = new MaskRoom[reader.ReadInt32()];
                 for (int m = 0; m < bake.MaskRooms.Length; m++) {
                     var room = new MaskRoom { Lamp = reader.ReadInt32(), Room = reader.ReadInt32() };

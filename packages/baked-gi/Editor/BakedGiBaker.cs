@@ -72,7 +72,64 @@ namespace Acurati.BakedGi.Editor {
 
         enum Stage { Open, OneShut, Combinations }
 
+        // The engine reads Unity lights on the main thread. Check them before each Editor slice,
+        // then check the expensive scene and file inputs once, after packing and before publication.
+        internal sealed class BakeInputs {
+            readonly BakedGiVolume _volume;
+            readonly TextAsset _built;
+            readonly string _name, _dataPath;
+            readonly List<(string name, ulong hash)> _geometry;
+            readonly (BakedGiPlacement placement, Color color, float intensity, float bounce)[] _lamps;
+            readonly Bounds?[] _slabs;
+            public readonly Light[] Lights;
+            public readonly BakedGiSwitch[] Doors;
+            public readonly int Rays;
+            public readonly ulong BuildHash;
+            public readonly string PathToBake, PathToCache;
+
+            public BakeInputs(BakedGiVolume volume, byte[] bytes) {
+                _volume = volume;
+                _name = volume.name;
+                _built = volume.BuiltData;
+                _dataPath = AssetDatabase.GetAssetPath(_built);
+                PathToBake = $"{Path.GetDirectoryName(_dataPath)?.Replace('\\', '/')}/{_name} Bake.bakedgi.bytes";
+                PathToCache = BakedGiBakeCache.PathOf(_built);
+                BuildHash = BakedGiBake.Hash(bytes);
+                Rays = volume.BakeRaysPerTexel;
+                Lights = StaticLights();
+                Doors = SwitchesOf(volume);
+                _lamps = Lights.Select(Lamp).ToArray();
+                _slabs = Doors.Select(Slab).ToArray();
+                _geometry = BakedGiBuilder.Inputs(volume);
+            }
+
+            static (BakedGiPlacement, Color, float, float) Lamp(Light light) =>
+                (BakedGiPlacement.Of(light), light.color, light.intensity, light.bounceIntensity);
+
+            static Bounds? Slab(BakedGiSwitch door) => door != null ? door.ClosedSlab() : null;
+
+            public void Validate(bool publishing) {
+                if (_volume == null || _built == null || _volume.BuiltData != _built || _volume.BakeRaysPerTexel != Rays)
+                    throw Changed();
+                for (int i = 0; i < Lights.Length; i++) {
+                    if (Lights[i] == null || !IsStatic(Lights[i]) || !_lamps[i].Equals(Lamp(Lights[i]))) throw Changed();
+                }
+                for (int i = 0; i < Doors.Length; i++) {
+                    if (!Nullable.Equals(_slabs[i], Slab(Doors[i]))) throw Changed();
+                }
+                if (!publishing) return;
+                if (_volume.name != _name || AssetDatabase.GetAssetPath(_built) != _dataPath ||
+                    BakedGiBakeCache.PathOf(_built) != PathToCache || BakedGiBake.Hash(_built.bytes) != BuildHash ||
+                    !Lights.SequenceEqual(StaticLights()) || !Doors.SequenceEqual(SwitchesOf(_volume)) ||
+                    !_geometry.SequenceEqual(BakedGiBuilder.Inputs(_volume))) throw Changed();
+            }
+
+            static InvalidOperationException Changed() => new InvalidOperationException(
+                "Baked GI inputs changed during baking. Previous files kept. Check Build Geometry and bake again.");
+        }
+
         sealed class Job {
+            public BakeInputs Inputs;
             public BakedGiVolume Volume;
             public BakedGiData Data;
             public BakedGiSwitch[] Switches;
@@ -217,14 +274,14 @@ namespace Acurati.BakedGi.Editor {
                 throw new InvalidOperationException($"{volume.name} is not built: build it before baking.");
             }
             byte[] built = volume.BuiltData.bytes;
-            ulong global = BakedGiBakeCache.GlobalKey(built, volume.BakeRaysPerTexel);
+            ulong? global = BakedGiBakeCache.GlobalKey(built, volume.BakeRaysPerTexel);
+            var inputs = new BakeInputs(volume, built);
             // Reading what was kept takes seconds: the job does it on another thread before it plans.
             Func<BakedGiBakeCache> load = null;
-            if (reuse) {
-                string path = BakedGiBakeCache.PathOf(volume.BuiltData);
-                load = () => Kept(path, global);
+            if (reuse && global.HasValue) {
+                load = () => Kept(inputs.PathToCache, global.Value);
             }
-            Begin(volume, BakedGiData.FromBytes(built), reuse ? null : new BakedGiBakeCache(global), load);
+            Begin(volume, BakedGiData.FromBytes(built), reuse || !global.HasValue ? null : new BakedGiBakeCache(global.Value), load, inputs);
             AssemblyReloadEvents.beforeAssemblyReload += Cancel;
             EditorApplication.update += Tick;
         }
@@ -232,11 +289,12 @@ namespace Acurati.BakedGi.Editor {
         /// <summary>What <see cref="StartChanges"/> would trace, without tracing anything.</summary>
         public static Task<Func<string>> PreviewChanges(BakedGiVolume volume) {
             byte[] built = volume.BuiltData.bytes;
-            ulong global = BakedGiBakeCache.GlobalKey(built, volume.BakeRaysPerTexel);
+            ulong? global = BakedGiBakeCache.GlobalKey(built, volume.BakeRaysPerTexel);
+            if (!global.HasValue) return Task.FromResult<Func<string>>(() => "Everything: solver sources unavailable.");
             string path = BakedGiBakeCache.PathOf(volume.BuiltData);
             // Read on another thread; the planning reads the scene, so the caller runs it.
             return Task.Run(() => {
-                BakedGiBakeCache cache = Kept(path, global);
+                BakedGiBakeCache cache = Kept(path, global.Value);
                 BakedGiData data = BakedGiData.FromBytes(built);
                 return (Func<string>)(() => Preview(volume, data, cache));
             });
@@ -293,9 +351,9 @@ namespace Acurati.BakedGi.Editor {
             }
         }
 
-        static Job NewJob(BakedGiVolume volume, BakedGiData data, BakedGiBakeCache cache) {
+        static Job NewJob(BakedGiVolume volume, BakedGiData data, BakedGiBakeCache cache, BakeInputs inputs = null) {
             var job = new Job {
-                Volume = volume, Data = data, Baked = StaticLights(), Switches = SwitchesOf(volume), Clock = Stopwatch.StartNew(),
+                Volume = volume, Data = data, Inputs = inputs, Baked = inputs?.Lights ?? StaticLights(), Switches = inputs?.Doors ?? SwitchesOf(volume), Clock = Stopwatch.StartNew(),
                 Cache = cache,
             };
             job.Peaks = new float[LightSource + job.Baked.Length];
@@ -349,12 +407,12 @@ namespace Acurati.BakedGi.Editor {
             }
         });
 
-        static Job Begin(BakedGiVolume volume, BakedGiData data, BakedGiBakeCache cache, Func<BakedGiBakeCache> load = null) {
+        static Job Begin(BakedGiVolume volume, BakedGiData data, BakedGiBakeCache cache, Func<BakedGiBakeCache> load = null, BakeInputs inputs = null) {
             if ((data.Layout != null || volume.ExplicitRooms.Length > 0) &&
                 BakedGiBuilder.StaleReasons(data, BakedGiBuilder.Inputs(volume)).Count != 0) {
                 throw new InvalidOperationException("The explicit layout or its geometry changed. Build Geometry before baking.");
             }
-            Job job = NewJob(volume, data, cache);
+            Job job = NewJob(volume, data, cache, inputs);
             job.ProgressId = UnityEditor.Progress.Start($"Baking GI: {volume.name}",
                 $"the sky, emission and {job.Baked.Length} static light{(job.Baked.Length == 1 ? "" : "s")}, {job.Switches.Length} door{(job.Switches.Length == 1 ? "" : "s")}");
             UnityEditor.Progress.RegisterCancelCallback(job.ProgressId, () => {
@@ -492,7 +550,7 @@ namespace Acurati.BakedGi.Editor {
 
         static BakedGiRuntime NewRuntime(Job job) =>
             new BakedGiRuntime(Resources.Load<ComputeShader>(BakedGiRuntime.ComputeResourcePath), job.Data, roomProbes: true) {
-                RaysPerTexel = job.Volume.BakeRaysPerTexel, Budget = BakeBudget, ProbeBudget = int.MaxValue,
+                RaysPerTexel = job.Inputs?.Rays ?? job.Volume.BakeRaysPerTexel, Budget = BakeBudget, ProbeBudget = int.MaxValue,
             };
 
         static void Tick() {
@@ -503,6 +561,7 @@ namespace Acurati.BakedGi.Editor {
             }
             var slice = Stopwatch.StartNew();
             try {
+                job.Inputs.Validate(false);
                 while (slice.ElapsedMilliseconds < SliceMilliseconds) {
                     if (job.Conclusion != null && job.Masks != null) {
                         // The masks are done: the bake is being put together.
@@ -1034,7 +1093,7 @@ namespace Acurati.BakedGi.Editor {
             BakedGiVolume volume = job.Volume;
             BakedGiBake bake;
             using (job.Times.Measure("assemble")) {
-                bake = Header(job, BakedGiBake.Hash(volume.BuiltData.bytes));
+                bake = Header(job, job.Inputs.BuildHash);
             }
             byte[] bytes = null;
             byte[] keep = null;
@@ -1048,8 +1107,8 @@ namespace Acurati.BakedGi.Editor {
                 yield return work;
             }
 
-            string dataPath = AssetDatabase.GetAssetPath(volume.BuiltData);
-            string path = $"{Path.GetDirectoryName(dataPath).Replace('\\', '/')}/{volume.name} Bake.bakedgi.bytes";
+            job.Inputs.Validate(true);
+            string path = job.Inputs.PathToBake;
             using (job.Times.Measure("write")) {
                 Replace(Path.GetFullPath(path), bytes);
                 AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
@@ -1057,7 +1116,7 @@ namespace Acurati.BakedGi.Editor {
             // What Bake Changes starts from: losing it only makes the next one trace everything.
             if (keep != null) {
                 using var writing = job.Times.Measure("write");
-                string cached = BakedGiBakeCache.PathOf(volume.BuiltData);
+                string cached = job.Inputs.PathToCache;
                 try {
                     Directory.CreateDirectory(Path.GetDirectoryName(cached));
                     Replace(cached, keep);

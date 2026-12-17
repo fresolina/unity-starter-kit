@@ -79,23 +79,43 @@ namespace Acurati.BakedGi.Editor {
             return BakedGiBake.Hash(stream.ToArray());
         }
 
-        internal static ulong GlobalKey(byte[] data, int raysPerTexel) {
-            // Any change to the package may change the solver: its sources are part of the key.
-            string package = Path.GetFullPath("Packages/com.acurati.baked-gi");
-            var sources = new[] { "Editor", "Runtime", "ShaderLibrary" }.Select(f => Path.Combine(package, f))
-                .Where(Directory.Exists).SelectMany(f => Directory.GetFiles(f, "*", SearchOption.AllDirectories))
-                .Where(f => f.EndsWith(".cs") || f.EndsWith(".compute") || f.EndsWith(".hlsl"))
-                .OrderBy(f => f, StringComparer.Ordinal).ToArray();
-            return Key(writer => {
-                writer.Write(BakedGiBake.Hash(data));
-                writer.Write(raysPerTexel);
-                writer.Write(SystemInfo.graphicsDeviceName);
-                writer.Write(SystemInfo.graphicsDeviceVersion);
-                writer.Write(Application.unityVersion);
-                foreach (string source in sources) {
-                    writer.Write(File.ReadAllBytes(source));
+        internal static ulong? GlobalKey(byte[] data, int raysPerTexel) {
+            var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(BakedGiBakeCache).Assembly);
+            return GlobalKey(data, raysPerTexel, package?.resolvedPath);
+        }
+
+        // Without a complete solver fingerprint a clean bake is still safe, but reuse is not.
+        internal static ulong? GlobalKey(byte[] data, int raysPerTexel, string root) {
+            if (string.IsNullOrEmpty(root)) return null;
+            try {
+                var files = new List<string>();
+                foreach (string folder in new[] { "Editor", "Runtime", "ShaderLibrary" }) {
+                    string path = Path.Combine(root, folder);
+                    if (!Directory.Exists(path)) return null;
+                    int count = files.Count;
+                    files.AddRange(Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)
+                        .Where(f => Path.GetExtension(f) is ".cs" or ".compute" or ".hlsl"));
+                    if (files.Count == count) return null;
                 }
-            });
+                return Key(writer => {
+                    writer.Write(2); // fingerprint format
+                    writer.Write(BakedGiBake.Hash(data));
+                    writer.Write(raysPerTexel);
+                    writer.Write(SystemInfo.graphicsDeviceName);
+                    writer.Write(SystemInfo.graphicsDeviceVersion);
+                    writer.Write(Application.unityVersion);
+                    writer.Write((int)QualitySettings.activeColorSpace);
+                    foreach (string file in files.OrderBy(f => f, StringComparer.Ordinal)) {
+                        byte[] bytes = File.ReadAllBytes(file);
+                        writer.Write(Path.GetRelativePath(root, file).Replace('\\', '/'));
+                        writer.Write(bytes.Length);
+                        writer.Write(bytes);
+                    }
+                });
+            } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) {
+                Debug.LogWarning($"Baked GI cannot read solver sources. Cache disabled. {e.Message}");
+                return null;
+            }
         }
 
         internal static string PathOf(UnityEngine.Object builtData) =>

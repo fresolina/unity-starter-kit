@@ -1208,3 +1208,45 @@ together. "Noise" is full tracing against itself with other rays.
 **Not adopted.** Down to 4 x 8 places and directions the error stays above what the exact variants give (none) and what
 single-door changes give (p99 about 1 %, above), at thousands of elements per doorway side. Not tried: a smoother basis
 than boxes of places and directions, thick walls, furniture (which makes a room's own visibility matter) and coloured light.
+
+## 2026-12-16 23:52 Stockholm — Masks disabled at load
+
+Unity Editor, CPU timings for the player reader. Playground2 used the committed packed file already in memory.
+Each group ran deferred, eager, eager, deferred. The eager path keeps decoded tiles as before. Another Unity process
+was building shaders, so the load numbers include contention. No GPU work changed or was timed here.
+
+| Scene | Decoded tile bytes | Retained compressed bytes | Restore CPU time |
+|---|---:|---:|---:|
+| Rooms, raw | 1,003,408 | 15,947 | 1.62 ms |
+| Rooms, packed | 1,003,408 | 15,947 | 1.44 ms |
+| Playground2, packed | 10,760,048 | 150,189 | 136.35, 13.53, 14.29, 14.65 ms |
+
+These are payload bytes. Both paths keep the block metadata and tile references. The deferred path discards compressed
+bytes after restoring the tiles. Playground2 load times in run order were 416, 476, 496, 529 ms and 449, 610, 585, 449 ms.
+An earlier prototype held 44,128 bytes of offsets but replayed the full stream at first enable (142–311 ms). Rejected.
+The Rooms tests compare every restored tile and the reserialized bake exactly. First-enable timings exclude GPU uploads.
+
+## 2026-12-17 — Player load checks
+
+The [development player probe](../../scripts/GiPlayerProbe.cs) alternated Rooms and Playground2 twice.
+On each visit it disabled the volume, re-enabled it without masks, timed the ShadowMasks setter, moved the doors,
+released the light texture and checked recovery. Every visit restored the same number of tiles, 189 in Rooms and
+1,976 in Playground2. Times include CPU submission of uploads. They exclude subsequent GPU execution.
+
+| Target and run order | Rooms first enable, ms | Playground2 first enable, ms |
+|---|---:|---:|
+| Windows D3D12, Dec 16 23:59 Stockholm | 2.91, 1.74 | 23.44, 23.49 |
+| Quest 3 Vulkan, Dec 17 13:02 | 5.03, 2.14 | 36.27, 34.05 |
+| Headless WebGPU, Dec 17 13:03 | 3.90, 3.00 | 25.90, 25.50 |
+| Headless WebGPU, Dec 17 13:05 | 5.20, 2.90 | 26.50, 44.60 |
+| Quest 3 Vulkan, Dec 17 13:08, splash off | 2.77, 2.50 | 30.21, 37.83 |
+
+These isolated builds retained one graphics variant per pass and compiler platform. They kept the compute kernels.
+They establish load and recovery behavior only. The first Quest build reported a tile-only renderer assertion during
+startup before the probe began (334 occurrences). With the Unity splash disabled the Quest rerun logged zero Unity
+errors. Windows used desktop mode after OpenXR reported no headset. The WebGPU runs above
+include the Dynamic Textures readback fix. The exposure meter warned about a delayed reading during initial load.
+
+The full-shader Desktop Editor captures at ae44a98 used two sets of 21 views. Room 7 and the cabin matched exactly.
+The cellar varied by at most 0.031% in the HDR comparison and up to 13 pixels exceeded the comparison threshold.
+These are repeat captures on one revision.

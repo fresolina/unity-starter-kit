@@ -32,6 +32,40 @@ namespace Acurati.BakedGi.Tests.Editor {
             }
         }
 
+        [Test]
+        public void BakeInputsRejectChangesBeforePublication() {
+            var (volume, lamps) = TwoLitRooms();
+            var build = AssetDatabase.LoadAssetAtPath<TextAsset>("Packages/com.acurati.baked-gi/Runtime/BakedGiVolume.cs");
+            var other = AssetDatabase.LoadAssetAtPath<TextAsset>("Packages/com.acurati.baked-gi/Runtime/BakedGiSwitch.cs");
+            Assert.NotNull(build);
+            Assert.NotNull(other);
+            void Use(TextAsset asset) => volume.SetBuilt(asset, System.Array.Empty<MeshRenderer>(), System.Array.Empty<MeshRenderer>());
+            Use(build);
+            var inputs = new BakedGiBaker.BakeInputs(volume, build.bytes);
+            inputs.Validate(true);
+            var original = lamps[0].transform.position;
+            lamps[0].transform.position += Vector3.right;
+            Assert.Throws<System.InvalidOperationException>(() => inputs.Validate(false));
+            lamps[0].transform.position = original;
+            var door = volume.Switches[0].transform;
+            var doorPosition = door.position;
+            door.position += Vector3.right;
+            Assert.Throws<System.InvalidOperationException>(() => inputs.Validate(true));
+            door.position = doorPosition;
+            var settings = new SerializedObject(volume);
+            int rays = volume.BakeRaysPerTexel;
+            void SetRays(int value) {
+                settings.FindProperty("_bakeRaysPerTexel").intValue = value;
+                settings.ApplyModifiedPropertiesWithoutUndo();
+            }
+            SetRays(rays * 2);
+            Assert.Throws<System.InvalidOperationException>(() => inputs.Validate(false));
+            SetRays(rays);
+            inputs.Validate(true);
+            Use(other);
+            Assert.Throws<System.InvalidOperationException>(() => inputs.Validate(true));
+        }
+
         [TearDown]
         public void DestroyCreated() {
             foreach (Object created in _created) {
@@ -366,8 +400,15 @@ namespace Acurati.BakedGi.Tests.Editor {
             Assert.AreEqual(0, times.Traced);
         }
 
+        Light AddedLamp() {
+            var added = Lamp(0);
+            added.name = "Storage test lamp added";
+            added.transform.position += new Vector3(-0.5f, -0.2f, 0.4f);
+            return added;
+        }
+
         [Test]
-        public void BakeChangesTracesAMovedAnAddedAndADeletedLampAlone() {
+        public void BakeChangesTracesAMovedLampAlone() {
             var (volume, lamps) = TwoLitRooms();
             var data = BakedGiBuilder.Compute(volume).Data;
             var cache = Baked(volume, data);
@@ -377,14 +418,41 @@ namespace Acurati.BakedGi.Tests.Editor {
             var moved = SameAsFull(volume, data, ref cache);
             Assert.Greater(moved.Traced, 0);
             Assert.Greater(moved.Reused, moved.Traced);
+        }
 
-            var added = Lamp(0);
-            added.name = "Storage test lamp added";
-            added.transform.position += new Vector3(-0.5f, -0.2f, 0.4f);
-            Assert.Greater(SameAsFull(volume, data, ref cache).Traced, 0);
+        [TestCase(true)]
+        [TestCase(false)]
+        public void BakeChangesAddsOrDeletesALamp(bool add) {
+            var (volume, _) = TwoLitRooms();
+            var data = BakedGiBuilder.Compute(volume).Data;
+            var extra = add ? null : AddedLamp();
+            var cache = Baked(volume, data);
+            if (add) AddedLamp();
+            else Object.DestroyImmediate(extra.gameObject);
+            var result = SameAsFull(volume, data, ref cache);
+            Assert.Greater(result.Reused, 0);
+            if (add) Assert.Greater(result.Traced, 0);
+            else Assert.AreEqual(0, result.Traced, "what was kept of the others still serves");
+        }
 
+        [Test]
+        public void BakeChangesKeepsAMovedLampAcrossAdditionAndDeletion() {
+            // One room without door variants keeps the successive disk-cache round trips inexpensive.
+            var volume = Volume(1, Corridor(1, 0));
+            var lamp = Lamp(0);
+            var data = BakedGiBuilder.Compute(volume).Data;
+            var cache = Baked(volume, data);
+            lamp.transform.position += new Vector3(0.4f, -0.3f, 0.2f);
+            BakedGiBakeTimes Update() {
+                cache = BakedGiBakeCache.FromBytes(cache.ToBytes(), cache.Global);
+                BakedGiBaker.BakeNow(volume, data, null, cache);
+                return BakedGiBaker.LastTimes;
+            }
+            Assert.Greater(Update().Traced, 0);
+            var added = AddedLamp();
+            Assert.Greater(Update().Traced, 0);
             Object.DestroyImmediate(added.gameObject);
-            Assert.AreEqual(0, SameAsFull(volume, data, ref cache).Traced, "what was kept of the others still serves");
+            Assert.AreEqual(0, SameAsFull(volume, data, ref cache).Traced);
         }
 
         [Test]
@@ -643,6 +711,22 @@ namespace Acurati.BakedGi.Tests.Editor {
             reader.enabled = true;
             for (int i = 0; i < 30; i++) find();
             Assert.AreEqual(second, reader.GetShaderUserValue());
+
+            int Count(string field) => ((System.Collections.IDictionary)typeof(BakedGiVolume)
+                .GetField(field, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .GetValue(volume)).Count;
+            int rooms = Count("_readerRooms"), places = Count("_readerPlaces");
+            for (int cycle = 0; cycle < 3; cycle++) {
+                var spawned = Object.Instantiate(ball);
+                _created.Add(spawned);
+                for (int i = 0; i < 30; i++) find();
+                Assert.AreEqual(rooms + 1, Count("_readerRooms"));
+                Assert.AreEqual(places + 1, Count("_readerPlaces"));
+                Object.DestroyImmediate(spawned);
+                for (int i = 0; i < 30; i++) find();
+                Assert.AreEqual(rooms, Count("_readerRooms"));
+                Assert.AreEqual(places, Count("_readerPlaces"));
+            }
 
             // The mask tiles are looked at only when a door has moved.
             volume.Compose();

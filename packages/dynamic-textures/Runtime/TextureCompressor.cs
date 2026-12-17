@@ -121,7 +121,7 @@ namespace Acurati.DynamicTextures {
                 if (s_normalFits == null) {
                     // The source may be gone when the answer arrives: keep what it holds.
                     copy = new Texture2D(source.width, source.height, source.graphicsFormat, source.mipmapCount,
-                        TextureCreationFlags.DontInitializePixels);
+                        TextureCreationFlags.DontInitializePixels) { hideFlags = HideFlags.HideAndDontSave };
                     copy.Apply(false, true);
                     Graphics.CopyTexture(source, copy);
                     source = copy;
@@ -132,6 +132,9 @@ namespace Acurati.DynamicTextures {
             bool astc = PrefersAstc(normal, twoChannels);
             (GraphicsFormat format, int pass) = Choose(srgb, normal, astc, twoChannels);
             Texture2D result = Empty(source, format);
+            // Scene unload can collect a texture held only by readback callbacks. Protect it until
+            // the cache takes ownership or releases the result of a cancelled request.
+            result.hideFlags = HideFlags.HideAndDontSave;
             RenderTexture[] targets = EncodeMips(source, result.mipmapCount, pass);
             for (int mip = 0; mip < targets.Length; mip++) {
                 RenderTexture blocks = targets[mip];

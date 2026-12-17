@@ -128,8 +128,9 @@ to spare the driver, and that bake is not repeatable.
 **Bake Changes** reuses the last bake: per source and door state its light per room, and per shadow mask tile and lamp what
 it saw. That is exact because a source's light does not depend on which others are traced with it, so only the missing
 ones are traced, and the result is a full bake's. A source is keyed by where and how it shines and by the shut doors'
-boxes; colour and intensity are applied afterwards. The geometry, ray count, GPU, Unity version and every source file of
-the package key the whole cache, which is read only when its checksum holds. It is written after a bake succeeds.
+boxes. Colour and intensity are applied afterwards. Geometry, ray count, GPU, colour space, Unity version and solver
+sources identify the cache. Missing source directories disable reuse. The baker checks the checksum before reuse and
+checks the original scene inputs again before publishing the bake and its cache.
 
 ## Shadow masks
 
@@ -225,9 +226,10 @@ Both show as white specks in a dark room. `centroid` does not help where a surfa
 be hidden behind it: what passes through a door leaf (a lock plate, the sides of its opening) reads the far side's light
 there, so it ends at the leaf's faces or is covered on the dark side.
 
-A volume keeps on the GPU only what composing reads again: the source tiles of the masks a door changes (the others are
-written to the mask atlas once), and nothing of the masks while they are switched off. A player drops the decoded arrays
-after uploading them and reads the file anew to make things again: on enable, and when a render texture has been lost.
+Fixed mask tiles go straight into the atlas. Only tiles changed by doors need GPU source data. A player starting with
+masks disabled keeps a compressed copy of just the tiles until first enable. This saves CPU memory and avoids decoding
+the entire bake when masks turn on. The atlas then stays available until unload. A player drops decoded upload arrays
+after use and reloads the bake on re-enable or loss of a render texture.
 
 Contact occlusion is stored sparsely and held in pages: one per block of the light texture that holds some or lies within a
 pixel of some, 34 occlusion texels a side with its neighbours' around it, found through a table with a word per block. A

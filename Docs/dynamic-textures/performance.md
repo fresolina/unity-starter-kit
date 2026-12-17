@@ -479,3 +479,10 @@ the spawn and the cellar are unchanged within the spread. Playground 2 caches it
 default, and has **Cache surface textures** in its settings for the others.
 
 Not measured: a player build, Quest, the web.
+
+## 2026-12-17 13:05 Stockholm — WebGPU scene transitions
+
+Headless WebGPU development player, Rooms and Playground2 twice per run, reduced graphics shader variants.
+Before protecting temporary textures, two runs each logged 18 null-reference exceptions from GPU readback callbacks
+during scene changes. Both reruns logged zero. No shader or dispatch change. This measures callback failures only.
+Traced GI auto exposure separately warned about waiting for a meter reading on the first Playground2 visit.
