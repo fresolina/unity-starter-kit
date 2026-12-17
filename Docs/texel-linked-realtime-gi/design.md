@@ -469,7 +469,9 @@ CPU solver in the tests to check its links before the runtime exists.
 - Unity's own light map slot: copying the light texture into a `Texture2D` in `LightmapSettings.lightmaps` each update, with
   each renderer's `lightmapIndex` and `lightmapScaleOffset`, would let any shader that reads light maps read the GI (URP Lit,
   Shader Graph) without a copy of Lit or siblings. It loses Reflections Follow Light, and static batching and Unity's own
-  lighting data would need checking. Procedural Materials' per pixel shaders have no light map variants.
+  lighting data would need checking. The copy is GPU to GPU, only on frames the light changed: about 1.3 MB at Playground
+  2's size, expected well under 0.1 ms on Quest. Procedural Materials' per pixel shaders have no light map variant yet; adding
+  one would also let them read Unity's own baked lightmaps. Step 19 of the plan prototypes both.
 - A door's swing: per marked link, how much light passes at a few angles of the leaf, interpolated by its angle.
 - A directional light texture (the light's main direction per texel), so that normal maps show where the bounce comes from.
   The direction from each sender's centre needs no storage; the output needs a second texture.

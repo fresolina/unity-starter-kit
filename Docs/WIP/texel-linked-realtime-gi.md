@@ -254,6 +254,25 @@ Each is measured and kept only if it pays.
 - [ ] Rooms beyond the camera room's input set gather at coarse levels only. **Keep** if Playground 4's exterior updates for
   less with no visible change.
 
+### 19. Unity's lightmap slot
+
+Needs steps 5 and 7. The Procedural Materials part is in Procedural Materials commits.
+
+- [ ] **Prototype the output.** After each compose, copy the light texture into a `Texture2D` (`Graphics.CopyTexture`, GPU to
+  GPU, only the changed rooms' regions) registered in `LightmapSettings.lightmaps`; give each receiver its `lightmapIndex` and
+  `lightmapScaleOffset` once at load. Lightmap Encoding set to High Quality on Android, so the copy needs no conversion.
+- [ ] **Check:** URP Lit and a Shader Graph Lit material read the light, matching `Texel Linked GI/Lit` within 1 % (Reflections
+  Follow Light off in both); the settings survive scene loads and Play mode; static batching (in the Editor and in a player
+  build) keeps the right lightmap offsets; on Quest 3, the copy and any per-renderer work Unity does after a change of
+  lightmap settings, measured with the GPU clock pinned.
+- [ ] **Procedural Materials:** `#pragma multi_compile _ LIGHTMAP_ON` in the forward pass of every `<Name> Lit.shader` and
+  `Cached Lit.shader`, through the lightmap path its setup already has for the Baked GI and Radiosity siblings. Tests:
+  `ThePerPixelShadersCompile` with the new variant; a surface reads a lightmap texel's value. Measure with
+  `scripts/compare-cost.sh`: build size, shader compile time, and the cost per pixel against the variant without.
+- [ ] **Keep** if the light matches, nothing resets, the copy costs under 0.1 ms on Quest and Procedural Materials' per pixel
+  cost does not rise beyond the drift. Then the Texel Linked GI siblings of step 12 are not needed; record the decision in
+  the design. Procedural Materials' surfaces would also read Unity's own baked lightmaps.
+
 ## Phase 6: documentation
 
 - [ ] `Docs/GUIDE.md`: a Texel Linked GI section (rooms, openings, doors, the volume, baking). `Docs/SCRIPTING.md`: setting `Open`,
