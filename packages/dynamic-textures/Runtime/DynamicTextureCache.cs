@@ -21,6 +21,8 @@ namespace Acurati.DynamicTextures {
         const string MapsTemplateResource = "DynamicTextures/Surface Template Maps";
         // Added to a template's name for the one whose shader reads Baked GI's light.
         const string BakedGiSuffix = " Baked GI";
+        // And for the one that reads Precomputed Radiosity's.
+        const string RadiositySuffix = " Radiosity";
         const string HeightResource = "DynamicTextures/Height";
         const string ParallaxKeyword = "_PARALLAXMAP";
         const string MetallicKeyword = "_METALLICSPECGLOSSMAP", EmissionKeyword = "_EMISSION";
@@ -141,16 +143,16 @@ namespace Acurati.DynamicTextures {
         internal static int Count => s_sets.Count;
 
         /// <summary>
-        /// The material showing a type. A per pixel type without a template gets its generator's own lit shader; with <paramref name="bakedGi"/> the one that reads Baked GI's light; otherwise
+        /// The material showing a type. A per pixel type without a template gets its generator's own lit shader; with <paramref name="bakedGi"/> or <paramref name="radiosity"/> the one that reads that package's light (Baked GI's if both); otherwise
         /// the textures are baked, into a copy of the template material (when none is given, the package's URP Lit one, or
         /// with <paramref name="bakedGi"/> its one that reads Baked GI's light). A type with a height map needs a template with a height map of its own, which has URP's parallax switched on.
         /// Likewise a surface with a metal or emission map needs a template with that map.
         /// </summary>
-        public static Material Acquire(SurfaceType type, Material template = null, bool bakedGi = false) {
+        public static Material Acquire(SurfaceType type, Material template = null, bool bakedGi = false, bool radiosity = false) {
             if (type == null || type.Generator == null) {
                 throw new ArgumentException("A surface type with a generator is needed.", nameof(type));
             }
-            return Acquire(type, template, !IsPerPixel(type, template), false, bakedGi);
+            return Acquire(type, template, !IsPerPixel(type, template), false, Suffix(bakedGi, radiosity));
         }
 
         /// <summary>Whether <see cref="Acquire(SurfaceType, Material)"/> gives a type, with a template, a per pixel material.</summary>
@@ -158,12 +160,15 @@ namespace Acurati.DynamicTextures {
             template == null && type.PerPixel && type.Generator.PixelShaderResource != null;
 
         /// <summary>The baked material of a type that is otherwise per pixel. To be released like any other.</summary>
-        internal static Material AcquireBaked(SurfaceType type, bool bakedGi) => Acquire(type, null, true, true, bakedGi);
+        internal static Material AcquireBaked(SurfaceType type, bool bakedGi, bool radiosity) =>
+            Acquire(type, null, true, true, Suffix(bakedGi, radiosity));
+
+        static string Suffix(bool bakedGi, bool radiosity) => bakedGi ? BakedGiSuffix : radiosity ? RadiositySuffix : "";
 
         /// <summary>Whether a baked material's textures have been generated.</summary>
         internal static bool IsReady(Material material) => s_materials.TryGetValue(material, out TextureSet set) && set.Work == null;
 
-        static Material Acquire(SurfaceType type, Material template, bool bake, bool caching, bool bakedGi = false) {
+        static Material Acquire(SurfaceType type, Material template, bool bake, bool caching, string gi) {
             SurfaceGenerator generator = type.Generator;
             bool perPixel = !bake;
             UnityEngine.Object source;
@@ -172,14 +177,14 @@ namespace Acurati.DynamicTextures {
             bool compress = false;
             bool height = false;
             if (perPixel) {
-                source = Load<Shader>(bakedGi ? generator.BakedGiPixelShaderResource : generator.PixelShaderResource);
-                key = (bakedGi ? "pixel-bakedgi:" : "pixel:") + generator.KeyText();
+                source = Load<Shader>(generator.PixelShaderResource + gi);
+                key = "pixel" + gi + ":" + generator.KeyText();
             } else {
                 height = HeightMaps && type.HeightMap && HasHeight(generator) && TakesHeight(template);
                 CheckTakesExtra(template, generator.ExtraMap);
                 string own = height ? HeightTemplateResource
                     : generator.ExtraMap != ExtraMap.None ? MapsTemplateResource : TemplateResource;
-                source = template != null ? template : Load<Material>(own + (bakedGi ? BakedGiSuffix : ""));
+                source = template != null ? template : Load<Material>(own + gi);
                 texels = BakedTexels(type, Quality);
                 compress = Compression && TextureCompressor.Supported;
                 key = generator.KeyText() + ":" + texels.x + "x" + texels.y + (compress ? ":bc" : "") + (height ? ":height" : "");

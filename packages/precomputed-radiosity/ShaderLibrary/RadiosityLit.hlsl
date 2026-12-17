@@ -14,9 +14,10 @@
 
 #if defined(_PRECOMPUTED_RADIOSITY)
 
-// Lighting.hlsl defines the two functions (by GlobalIllumination.hlsl and Lightmaps.hlsl); it is included here, before
-// the pass includes it (include guards keep it to once), so that the pass's calls can be redirected.
-#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+// GlobalIllumination.hlsl defines the functions replaced here (the lightmap UV's by Lightmaps.hlsl); it is included here, before
+// Lighting.hlsl below and the pass (include guards keep it to once), so that their calls can be redirected.
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/BRDF.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GlobalIllumination.hlsl"
 
 // Per renderer index: UV1's scale (xy) and offset (zw) into the light texture. Index 0 has none (zero scale).
 StructuredBuffer<float4> _RadiosityRects;
@@ -38,15 +39,94 @@ half3 RadiosityIrradiance(float2 lightUV, half3 normalWS) {
     return SAMPLE_TEXTURE2D_LOD(_RadiosityLight, sampler_LinearClamp, lightUV, 0).rgb;
 }
 
-// In place of URP's InitializeBakedGI (GlobalIllumination.hlsl), which Lit's forward and GBuffer passes call from their
-// InitializeBakedGIData. The shadow mask is URP's own for a lightmapped surface.
-void RadiosityInitializeBakedGI(GIParams giParams, out URP_LIGHT_ACCUM3 bakedGI, out half4 shadowMask) {
-    bakedGI = RadiosityIrradiance(giParams.staticLightmapUV, giParams.normalWS);
-    shadowMask = SampleShadowMask(giParams.staticLightmapUV);
+// How strong the environment reflection is at this pixel: the light it receives against the reflection probes' own from the
+// same direction. URP reflects the probes, by default the sky's, which nothing occludes: without this every smooth surface
+// in a closed room mirrors the bright sky, most at grazing angles. Set by InitializeBakedGI; 1 for a renderer without a rect.
+static half3 rad_ReflectionScale = 1.0h;
+
+// The light the reflection probes hold from a direction, as diffuse light: their blurriest mip there.
+half3 RadiosityProbeLight(half3 direction, float3 positionWS, float2 normalizedScreenSpaceUV) {
+#if defined(_ENVIRONMENTREFLECTIONS_OFF)
+    return _GlossyEnvironmentColor.rgb;
+#else
+    if (_REFLECTION_PROBE_BLENDING) {
+        return CalculateIrradianceFromReflectionProbes(direction, positionWS, 1.0h, normalizedScreenSpaceUV);
+    }
+    return GlossyEnvironmentReflection(direction, 1.0h, 1.0h, true);
+#endif
 }
 
-#define InitializeBakedGI(giParams, bakedGI, shadowMask) RadiosityInitializeBakedGI(giParams, bakedGI, shadowMask)
+// In place of URP's InitializeBakedGI (GlobalIllumination.hlsl), which Lit's forward and GBuffer passes call from their
+// InitializeBakedGIData. GIParams carries no screen UV, so the macro below reads it from InitializeBakedGIData's
+// `inputData`, filled in by then. The shadow mask is URP's own for a lightmapped surface.
+void RadiosityInitializeBakedGI(GIParams giParams, float2 normalizedScreenSpaceUV, out URP_LIGHT_ACCUM3 bakedGI,
+    out half4 shadowMask) {
+    bakedGI = RadiosityIrradiance(giParams.staticLightmapUV, giParams.normalWS);
+    shadowMask = SampleShadowMask(giParams.staticLightmapUV);
+    rad_ReflectionScale = 1.0h;
+    if (giParams.staticLightmapUV.x >= 0.0) {
+        rad_ReflectionScale = min((half3)bakedGI
+            / max(RadiosityProbeLight(giParams.normalWS, giParams.positionWS, normalizedScreenSpaceUV), 1e-3h), 1.0h);
+    }
+}
+
+#define InitializeBakedGI(giParams, bakedGI, shadowMask) \
+    RadiosityInitializeBakedGI(giParams, inputData.normalizedScreenSpaceUV, bakedGI, shadowMask)
 #define TransformLightmapUV(lightmapUV, lightmapScaleOffset) RadiosityLightUV(lightmapUV)
+
+// URP's eleven-argument GlobalIllumination (GlobalIllumination.hlsl, URP 17.7) with one change, marked Precomputed
+// Radiosity: the environment reflection is scaled by rad_ReflectionScale. Redo the copy on a URP upgrade.
+URP_LIGHT_ACCUM3 RadiosityGlobalIllumination(BRDFData brdfData, BRDFData brdfDataClearCoat, float clearCoatMask,
+    URP_LIGHT_ACCUM3 bakedGI, half occlusion, float3 positionWS,
+    half3 normalWS, half3 viewDirectionWS, float2 normalizedScreenSpaceUV, bool useClearCoat, bool useEnvironmentReflections)
+{
+// Prevent calling 'reflect' from causing NdotV to be computed twice on Adreno GPUs
+#if (UNITY_PLATFORM_META_QUEST) // This is platform specific change targeting performance only
+    half NdotV = dot(normalWS, viewDirectionWS);
+    half NdotV2 = NdotV + NdotV;    // 2.0h * normalWS * NdotV was resulting in promotion to 32 bit precision
+    half3 reflectVector = normalWS * NdotV2 - viewDirectionWS;
+    half NoV = saturate(NdotV);
+#else
+    half3 reflectVector = reflect(-viewDirectionWS, normalWS);
+    half NoV = saturate(dot(normalWS, viewDirectionWS));
+#endif
+    half fresnelTerm = Pow4(1.0 - NoV);
+
+    URP_LIGHT_ACCUM3 indirectDiffuse = bakedGI;
+    half3 indirectSpecular = GlossyEnvironmentReflection(reflectVector, positionWS, brdfData.perceptualRoughness, 1.0h, normalizedScreenSpaceUV, useEnvironmentReflections)
+        * rad_ReflectionScale; // Precomputed Radiosity
+
+    URP_LIGHT_ACCUM3 color = EnvironmentBRDF(brdfData, indirectDiffuse, indirectSpecular, fresnelTerm);
+
+    if (IsOnlyAOLightingFeatureEnabled())
+    {
+        color = half3(1,1,1); // "Base white" for AO debug lighting mode
+    }
+
+    if (useClearCoat)
+    {
+        half3 coatIndirectSpecular = GlossyEnvironmentReflection(reflectVector, positionWS, brdfDataClearCoat.perceptualRoughness, 1.0h, normalizedScreenSpaceUV, useEnvironmentReflections)
+            * rad_ReflectionScale; // Precomputed Radiosity
+        // TODO: "grazing term" causes problems on full roughness
+        half3 coatColor = EnvironmentBRDFClearCoat(brdfDataClearCoat, clearCoatMask, coatIndirectSpecular, fresnelTerm);
+
+        // Blend with base layer using khronos glTF recommended way using NoV
+        // Smooth surface & "ambiguous" lighting
+        // NOTE: fresnelTerm (above) is pow4 instead of pow5, but should be ok as blend weight.
+        half coatFresnel = kDielectricSpec.x + kDielectricSpec.a * fresnelTerm;
+        color = color * (1.0 - coatFresnel * clearCoatMask) + coatColor;
+    }
+    return color * occlusion;
+}
+
+// Every later eleven-argument call goes to the copy above: UniversalFragmentPBR's in Lighting.hlsl (included next, so
+// its body is compiled with this macro) and LitGBufferPass's own.
+#define GlobalIllumination(brdfData, brdfDataClearCoat, clearCoatMask, bakedGI, occlusion, positionWS, normalWS, \
+        viewDirectionWS, normalizedScreenSpaceUV, useClearCoat, useEnvironmentReflections) \
+    RadiosityGlobalIllumination(brdfData, brdfDataClearCoat, clearCoatMask, bakedGI, occlusion, positionWS, normalWS, \
+        viewDirectionWS, normalizedScreenSpaceUV, useClearCoat, useEnvironmentReflections)
+
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
 #endif
 

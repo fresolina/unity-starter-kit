@@ -28,6 +28,9 @@ namespace Acurati.Radiosity.Editor {
         }
 
         const int LeafSize = 4;
+        const int Bins = 16;
+        // Below this depth the splits are at the median, so that no tree outgrows the traversal stack.
+        const int MedianDepth = 32;
         const int StackSize = 64;
 
         readonly Vector3[] _v0;
@@ -60,7 +63,7 @@ namespace Acurati.Radiosity.Editor {
                 _order[t] = t;
             }
             if (count > 0) {
-                Build(0, count, centroids, min, max);
+                Build(0, count, 0, centroids, min, max);
             }
             _nodeArray = _nodes.ToArray();
         }
@@ -69,7 +72,7 @@ namespace Acurati.Radiosity.Editor {
 
         public int TriangleCount { get; }
 
-        int Build(int start, int end, Vector3[] centroids, Vector3[] min, Vector3[] max) {
+        int Build(int start, int end, int depth, Vector3[] centroids, Vector3[] min, Vector3[] max) {
             var node = new Node { Min = Vector3.positiveInfinity, Max = Vector3.negativeInfinity };
             Vector3 centroidMin = Vector3.positiveInfinity;
             Vector3 centroidMax = Vector3.negativeInfinity;
@@ -88,36 +91,118 @@ namespace Acurati.Radiosity.Editor {
                 _nodes[index] = node;
                 return index;
             }
-            // Split at the median along the widest axis of the centroids.
             Vector3 extent = centroidMax - centroidMin;
-            int axis = extent.x >= extent.y && extent.x >= extent.z ? 0 : extent.y >= extent.z ? 1 : 2;
-            Array.Sort(_order, start, end - start, Comparer<int>.Create((a, b) => centroids[a][axis].CompareTo(centroids[b][axis])));
-            int middle = (start + end) / 2;
-            Build(start, middle, centroids, min, max);
-            node.Start = Build(middle, end, centroids, min, max);
+            int middle = depth < MedianDepth ? SplitByArea(start, end, centroidMin, extent, centroids, min, max) : start;
+            if (middle == start || middle == end) {
+                // Split at the median along the widest axis of the centroids.
+                int axis = extent.x >= extent.y && extent.x >= extent.z ? 0 : extent.y >= extent.z ? 1 : 2;
+                Array.Sort(_order, start, end - start, Comparer<int>.Create((a, b) => centroids[a][axis].CompareTo(centroids[b][axis])));
+                middle = (start + end) / 2;
+            }
+            Build(start, middle, depth + 1, centroids, min, max);
+            node.Start = Build(middle, end, depth + 1, centroids, min, max);
             node.Count = 0;
             _nodes[index] = node;
             return index;
+        }
+
+        // Partitions the triangles where a ray is expected to test the fewest: each side's box area times its triangles,
+        // over bins of the centroids along each axis (the surface area heuristic). Returns where the second side starts,
+        // or start where the centroids leave nothing to split.
+        int SplitByArea(int start, int end, Vector3 centroidMin, Vector3 extent, Vector3[] centroids, Vector3[] min, Vector3[] max) {
+            var binMin = new Vector3[Bins];
+            var binMax = new Vector3[Bins];
+            var binCount = new int[Bins];
+            var afterArea = new float[Bins];
+            float bestCost = float.PositiveInfinity;
+            int bestAxis = -1, bestBin = 0;
+            for (int axis = 0; axis < 3; axis++) {
+                if (extent[axis] <= 1e-6f) {
+                    continue;
+                }
+                float scale = Bins / extent[axis];
+                for (int b = 0; b < Bins; b++) {
+                    binMin[b] = Vector3.positiveInfinity;
+                    binMax[b] = Vector3.negativeInfinity;
+                    binCount[b] = 0;
+                }
+                for (int i = start; i < end; i++) {
+                    int t = _order[i];
+                    int b = Math.Min(Bins - 1, (int)((centroids[t][axis] - centroidMin[axis]) * scale));
+                    binMin[b] = Vector3.Min(binMin[b], min[t]);
+                    binMax[b] = Vector3.Max(binMax[b], max[t]);
+                    binCount[b]++;
+                }
+                Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
+                for (int b = Bins - 1; b > 0; b--) {
+                    low = Vector3.Min(low, binMin[b]);
+                    high = Vector3.Max(high, binMax[b]);
+                    afterArea[b] = Area(low, high);
+                }
+                low = Vector3.positiveInfinity;
+                high = Vector3.negativeInfinity;
+                int before = 0;
+                for (int b = 1; b < Bins; b++) {
+                    low = Vector3.Min(low, binMin[b - 1]);
+                    high = Vector3.Max(high, binMax[b - 1]);
+                    before += binCount[b - 1];
+                    int after = end - start - before;
+                    if (before == 0 || after == 0) {
+                        continue;
+                    }
+                    float cost = Area(low, high) * before + afterArea[b] * after;
+                    if (cost < bestCost) {
+                        bestCost = cost;
+                        bestAxis = axis;
+                        bestBin = b;
+                    }
+                }
+            }
+            if (bestAxis < 0) {
+                return start;
+            }
+            float binScale = Bins / extent[bestAxis];
+            int middle = start;
+            for (int i = start; i < end; i++) {
+                int t = _order[i];
+                if (Math.Min(Bins - 1, (int)((centroids[t][bestAxis] - centroidMin[bestAxis]) * binScale)) < bestBin) {
+                    _order[i] = _order[middle];
+                    _order[middle++] = t;
+                }
+            }
+            return middle;
+        }
+
+        static float Area(Vector3 min, Vector3 max) {
+            Vector3 size = Vector3.Max(max - min, Vector3.zero);
+            return size.x * size.y + size.y * size.z + size.z * size.x;
         }
 
         /// <summary>The closest triangle the ray hits between <paramref name="tMin"/> and <paramref name="tMax"/>.</summary>
         public bool Trace(Vector3 origin, Vector3 direction, float tMin, float tMax, out Hit hit) {
             hit = default;
             hit.Triangle = -1;
-            if (_nodes.Count == 0) {
+            if (_nodeArray.Length == 0) {
                 return false;
             }
             var inverse = new Vector3(1f / NonZero(direction.x), 1f / NonZero(direction.y), 1f / NonZero(direction.z));
             float best = tMax;
+            // The nodes still to visit, each with where the ray enters its box: the nearer child is taken first, and a
+            // node entered beyond the hit found by then is passed over.
             Span<int> stack = stackalloc int[StackSize];
+            Span<float> entries = stackalloc float[StackSize];
             int depth = 0;
-            stack[depth++] = 0;
+            if (!Slab(in _nodeArray[0], origin, inverse, tMin, best, out float rootEntry)) {
+                return false;
+            }
+            stack[depth] = 0;
+            entries[depth++] = rootEntry;
             while (depth > 0) {
                 int nodeIndex = stack[--depth];
-                Node node = _nodeArray[nodeIndex];
-                if (!Slab(node.Min, node.Max, origin, inverse, tMin, best)) {
+                if (entries[depth] > best) {
                     continue;
                 }
+                ref readonly Node node = ref _nodeArray[nodeIndex];
                 if (node.Count > 0) {
                     for (int i = node.Start; i < node.Start + node.Count; i++) {
                         int t = _order[i];
@@ -136,36 +221,56 @@ namespace Acurati.Radiosity.Editor {
                     throw new InvalidOperationException("The bake's hierarchy is deeper than its traversal stack.");
                 }
                 // The first child sits right after its parent, the second at Start.
-                stack[depth++] = node.Start;
-                stack[depth++] = nodeIndex + 1;
+                int first = nodeIndex + 1, second = node.Start;
+                bool hitFirst = Slab(in _nodeArray[first], origin, inverse, tMin, best, out float firstEntry);
+                bool hitSecond = Slab(in _nodeArray[second], origin, inverse, tMin, best, out float secondEntry);
+                if (hitFirst && hitSecond && secondEntry < firstEntry) {
+                    (first, second) = (second, first);
+                    (firstEntry, secondEntry) = (secondEntry, firstEntry);
+                }
+                if (hitSecond) {
+                    stack[depth] = second;
+                    entries[depth++] = secondEntry;
+                }
+                if (hitFirst) {
+                    stack[depth] = first;
+                    entries[depth++] = firstEntry;
+                }
             }
             return hit.Triangle >= 0;
         }
 
+        // Moller-Trumbore, written out in floats: the Editor's compiler does not inline Vector3's operators well, and
+        // this and Slab are where the bake spends its rays.
         bool Intersect(int t, Vector3 origin, Vector3 direction, float tMin, float tMax, out float distance, out float u, out float v, out bool back) {
             distance = 0f;
             u = 0f;
             v = 0f;
             back = false;
-            Vector3 e1 = _e1[t];
-            Vector3 e2 = _e2[t];
-            Vector3 p = Vector3.Cross(direction, e2);
-            float det = Vector3.Dot(e1, p);
-            if (Mathf.Abs(det) < 1e-12f) {
+            ref readonly Vector3 e1 = ref _e1[t];
+            ref readonly Vector3 e2 = ref _e2[t];
+            float px = direction.y * e2.z - direction.z * e2.y;
+            float py = direction.z * e2.x - direction.x * e2.z;
+            float pz = direction.x * e2.y - direction.y * e2.x;
+            float det = e1.x * px + e1.y * py + e1.z * pz;
+            if (det < 1e-12f && det > -1e-12f) {
                 return false;
             }
             float inverseDet = 1f / det;
-            Vector3 s = origin - _v0[t];
-            u = Vector3.Dot(s, p) * inverseDet;
+            ref readonly Vector3 v0 = ref _v0[t];
+            float sx = origin.x - v0.x, sy = origin.y - v0.y, sz = origin.z - v0.z;
+            u = (sx * px + sy * py + sz * pz) * inverseDet;
             if (u < 0f || u > 1f) {
                 return false;
             }
-            Vector3 q = Vector3.Cross(s, e1);
-            v = Vector3.Dot(direction, q) * inverseDet;
+            float qx = sy * e1.z - sz * e1.y;
+            float qy = sz * e1.x - sx * e1.z;
+            float qz = sx * e1.y - sy * e1.x;
+            v = (direction.x * qx + direction.y * qy + direction.z * qz) * inverseDet;
             if (v < 0f || u + v > 1f) {
                 return false;
             }
-            distance = Vector3.Dot(e2, q) * inverseDet;
+            distance = (e2.x * qx + e2.y * qy + e2.z * qz) * inverseDet;
             if (distance <= tMin || distance >= tMax) {
                 return false;
             }
@@ -174,13 +279,22 @@ namespace Acurati.Radiosity.Editor {
             return true;
         }
 
-        static bool Slab(Vector3 min, Vector3 max, Vector3 origin, Vector3 inverse, float tMin, float tMax) {
-            float tx1 = (min.x - origin.x) * inverse.x, tx2 = (max.x - origin.x) * inverse.x;
-            float ty1 = (min.y - origin.y) * inverse.y, ty2 = (max.y - origin.y) * inverse.y;
-            float tz1 = (min.z - origin.z) * inverse.z, tz2 = (max.z - origin.z) * inverse.z;
-            float near = Mathf.Max(Mathf.Max(Mathf.Min(tx1, tx2), Mathf.Min(ty1, ty2)), Mathf.Max(Mathf.Min(tz1, tz2), tMin));
-            float far = Mathf.Min(Mathf.Min(Mathf.Max(tx1, tx2), Mathf.Max(ty1, ty2)), Mathf.Min(Mathf.Max(tz1, tz2), tMax));
-            return near <= far;
+        static bool Slab(in Node node, Vector3 origin, Vector3 inverse, float tMin, float tMax, out float entry) {
+            float a = (node.Min.x - origin.x) * inverse.x, b = (node.Max.x - origin.x) * inverse.x;
+            float near = a < b ? a : b, far = a < b ? b : a;
+            a = (node.Min.y - origin.y) * inverse.y;
+            b = (node.Max.y - origin.y) * inverse.y;
+            float low = a < b ? a : b, high = a < b ? b : a;
+            near = near > low ? near : low;
+            far = far < high ? far : high;
+            a = (node.Min.z - origin.z) * inverse.z;
+            b = (node.Max.z - origin.z) * inverse.z;
+            low = a < b ? a : b;
+            high = a < b ? b : a;
+            near = near > low ? near : low;
+            far = far < high ? far : high;
+            entry = near > tMin ? near : tMin;
+            return entry <= (far < tMax ? far : tMax);
         }
 
         static float NonZero(float value) => Mathf.Abs(value) < 1e-12f ? (value < 0f ? -1e-12f : 1e-12f) : value;

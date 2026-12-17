@@ -19,9 +19,9 @@ What a per pixel shader is made of, in the shape of Hearth Ash's (read it first:
 - `ShaderLibrary/DynamicTextures<Name>Surface.hlsl`: the surface function
   `InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface)`, with UVs in tiles of `Pattern.TileSize`, as the
   baked texture has them.
-- `Runtime/Resources/DynamicTextures/<Name> Lit.shader` and `<Name> Lit Baked GI.shader`. `DynamicTextureCache` loads the
-  second by that name when **Baked GI** is ticked, and throws when it is missing. It is the first with Traced Surface GI's
-  names changed to Baked GI's: diff `Ash Lit.shader` and `Ash Lit Baked GI.shader` to see which, and change the two together.
+- `Runtime/Resources/DynamicTextures/<Name> Lit.shader`, `<Name> Lit Baked GI.shader` and `<Name> Lit Radiosity.shader`. `DynamicTextureCache` loads the
+  others by those names when **Baked GI** or **Radiosity** is ticked, and throws when one is missing. The second is the first with Traced Surface GI's
+  names changed to Baked GI's; the third has no shadow caster of the GI's own. Diff the `Ash` ones to see what differs, and change the three together.
   Each has its optional SubShader first, as the repository's AGENTS.md says. The values a shader reads are declared in
   `DT_MATERIAL_VALUES`, or the SRP Batcher leaves its materials out.
 - In the generator: `PixelShaderResource`, `PixelShaderReadsDetail => false`, `MeanColour` (what the surface fades to from
@@ -195,7 +195,7 @@ of embers, the mean and the spread, and look. And look at it moving: a change to
 
 While iterating, run only the type's own tests (`unity command "test run" --mode editor --filter AshGenerator`); run the
 package's whole assembly before the commit (`--filter Acurati.DynamicTextures.Tests.Editor --filter-type Assembly`). The tests
-`ThePerPixelShadersCompile` compiles each generator's per pixel shader and its Baked GI sibling, and fails for a new generator without
+`ThePerPixelShadersCompile` compiles each generator's per pixel shader and its Baked GI and Radiosity siblings, and fails for a new generator without
 one; `TheBakedGiSiblingDiffersOnlyInThePackage` holds the two files together.
 
 To look at a type on its own, and at its baked textures the same way, `scripts/Shimmer.cs`, `Shimmer.Type("<name>", metres, ...)`, draws

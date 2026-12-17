@@ -280,6 +280,25 @@ namespace Acurati.DynamicTextures.Tests {
         }
 
         [Test]
+        public void ACachedRadiositySurfaceKeepsAShaderThatReadsRadiosity() {
+            _bricks.PerPixel = true;
+            DynamicSurface surface = _root.AddComponent<DynamicSurface>();
+            surface.Radiosity = true;
+            surface.Type = _bricks;
+            Assert.AreEqual("Dynamic Textures/Bricks Lit Radiosity", _renderer.sharedMaterial.shader.name);
+
+            DynamicTextureCache.CacheTextures = true;
+            surface.Refresh();
+            DynamicTextureCache.Finish();
+            surface.ShowCached();
+
+            Material cached = _renderer.sharedMaterial;
+            Assert.AreEqual("Dynamic Textures/Cached Lit Radiosity", cached.shader.name);
+            Assert.IsNotNull(cached.GetTexture("_BaseMap"));
+            Assert.IsTrue(cached.IsKeywordEnabled("_NORMALMAP"));
+        }
+
+        [Test]
         public void CachingKeepsASurfacePerPixelUntilItsTexturesAreReady() {
             _bricks.PerPixel = true;
             Material original = _renderer.sharedMaterial;
@@ -366,7 +385,7 @@ namespace Acurati.DynamicTextures.Tests {
             var made = (SurfaceGenerator)Activator.CreateInstance(generator);
             string resource = made.PixelShaderResource;
             Assert.IsNotNull(resource, "A surface type has a per pixel shader as well as baked textures.");
-            foreach (string name in new[] { resource, made.BakedGiPixelShaderResource }) {
+            foreach (string name in new[] { resource, made.BakedGiPixelShaderResource, resource + " Radiosity" }) {
                 var material = new Material(Resources.Load<Shader>(name));
                 try {
                     for (int pass = 0; pass < material.passCount; pass++) {
@@ -699,6 +718,32 @@ namespace Acurati.DynamicTextures.Tests {
             surface.enabled = false;
             Assert.AreSame(mesh, _filter.sharedMesh);
             Assert.AreSame(material, _renderer.sharedMaterial);
+        }
+
+        [Test]
+        public void ASurfaceEnabledInsideAnotherTakesItsRenderersOver() {
+            GameObject inner = new GameObject("Inner");
+            inner.transform.SetParent(_root.transform, false);
+            GameObject model = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            model.transform.SetParent(inner.transform, false);
+            MeshFilter filter = model.GetComponent<MeshFilter>();
+            MeshRenderer renderer = model.GetComponent<MeshRenderer>();
+            Mesh mesh = filter.sharedMesh;
+            Material material = renderer.sharedMaterial;
+            DynamicSurface nested = inner.AddComponent<DynamicSurface>();
+            nested.Type = _wood;
+            nested.enabled = false;
+            DynamicSurface outer = _root.AddComponent<DynamicSurface>();
+            outer.Type = _bricks;
+            Assert.AreNotSame(mesh, filter.sharedMesh, "the outer covers it while the nested one is off");
+
+            nested.enabled = true;
+            // As saving does: the outer first.
+            outer.Suspend();
+            nested.Suspend();
+
+            Assert.AreSame(mesh, filter.sharedMesh);
+            Assert.AreSame(material, renderer.sharedMaterial);
         }
 
         [Test]

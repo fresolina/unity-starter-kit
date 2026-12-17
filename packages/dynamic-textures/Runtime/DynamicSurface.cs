@@ -60,6 +60,8 @@ namespace Acurati.DynamicTextures {
         Material _template;
         [SerializeField, Tooltip("The surfaces read the light of the com.acurati.baked-gi package, per pixel and, when textures are baked or cached, with them. Without the package they are lit as URP's Lit. Not for a Template of your own, which decides its shader.")]
         bool _bakedGi;
+        [SerializeField, Tooltip("The same for the com.acurati.precomputed-radiosity package. Baked GI wins when both are ticked.")]
+        bool _radiosity;
         // A duplicate of this object, or a prefab made from it, copies the generated references and needs the changes to
         // put the originals back: it finds them in s_made by this key. The list itself is not serialized: Unity keeps a
         // prefab instance's overrides for the entries of a list after it is emptied, and saves them into the scene.
@@ -118,6 +120,18 @@ namespace Acurati.DynamicTextures {
             }
         }
 
+        /// <summary>
+        /// Whether surfaces without a template of their own use materials that read Precomputed Radiosity's light, per pixel
+        /// or baked. <see cref="BakedGi"/> wins when both are set.
+        /// </summary>
+        public bool Radiosity {
+            get => _radiosity;
+            set {
+                _radiosity = value;
+                Refresh();
+            }
+        }
+
         public Material Template {
             get => _template;
             set {
@@ -144,7 +158,28 @@ namespace Acurati.DynamicTextures {
 
         void OnEnable() {
             _suspended = false;
+            // A surface above may hold renderers that are this one's from now on: it gives them back first, or this one
+            // would take its copies for the originals, and a save would store no mesh at all.
+            List<DynamicSurface> above = HoldersOfMine();
+            foreach (DynamicSurface surface in above) {
+                surface.Restore();
+            }
             Apply();
+            foreach (DynamicSurface surface in above) {
+                surface.Apply();
+            }
+        }
+
+        // The surfaces higher up that have given materials or meshes to renderers under this one.
+        List<DynamicSurface> HoldersOfMine() {
+            var holders = new List<DynamicSurface>();
+            for (Transform t = transform.parent; t != null; t = t.parent) {
+                if (t.TryGetComponent(out DynamicSurface surface)
+                    && surface._changes.Any(c => c.Renderer != null && c.Renderer.transform.IsChildOf(transform))) {
+                    holders.Add(surface);
+                }
+            }
+            return holders;
         }
 
         void OnDisable() => Restore();
@@ -279,7 +314,7 @@ namespace Acurati.DynamicTextures {
             }
             if (_fitted.Count > 0) {
                 foreach (MeshRenderer renderer in _fitted) {
-                    if (renderer != null) {
+                    if (renderer != null && Owns(renderer)) {
                         Materials(renderer, null, null, renderer.sharedMaterials);
                     }
                 }
@@ -503,10 +538,10 @@ namespace Acurati.DynamicTextures {
             var given = (Material[])materials.Clone();
             for (int i = 0; i < given.Length; i++) {
                 if (types[i] != null) {
-                    given[i] = DynamicTextureCache.Acquire(types[i], _template, _bakedGi);
+                    given[i] = DynamicTextureCache.Acquire(types[i], _template, _bakedGi, _radiosity);
                     _held.Add(given[i]);
                     if (_cached && DynamicTextureCache.IsPerPixel(types[i], _template)) {
-                        Material cached = DynamicTextureCache.AcquireBaked(types[i], _bakedGi);
+                        Material cached = DynamicTextureCache.AcquireBaked(types[i], _bakedGi, _radiosity);
                         _held.Add(cached);
                         _waiting.Add(new Waiting { Change = _changes.Count, Slot = i, Cached = cached });
                     }
@@ -626,16 +661,15 @@ namespace Acurati.DynamicTextures {
         }
 
         /// <summary>The renderers this surface covers.</summary>
-        internal IEnumerable<MeshRenderer> Covered() {
-            foreach (MeshRenderer renderer in GetComponentsInChildren<MeshRenderer>()) {
-                Transform t = renderer.transform;
-                while (t != transform && !(t.TryGetComponent(out DynamicSurface other) && other.enabled)) {
-                    t = t.parent;
-                }
-                if (t == transform) {
-                    yield return renderer;
-                }
+        internal IEnumerable<MeshRenderer> Covered() => GetComponentsInChildren<MeshRenderer>().Where(Owns);
+
+        // Under this surface with no enabled surface in between.
+        bool Owns(MeshRenderer renderer) {
+            Transform t = renderer.transform;
+            while (t != null && t != transform && !(t.TryGetComponent(out DynamicSurface other) && other.enabled)) {
+                t = t.parent;
             }
+            return t == transform;
         }
 
         SurfaceType TypeFor(Material material) {
