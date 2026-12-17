@@ -33,7 +33,7 @@ package's, and its rooms were remade with the starter kit's Room Generator: the 
 but each room its own floor, ceiling and walls (5 cm a side, so that two make the original 10 cm), clean meshes with a UV1
 chart per face. Its light can still be compared view for view with Baked GI's and Traced Surface GI's, but for the walls of
 Rooms 2 to 4, all the cool colour now, and the small hatch in Room 7's ceiling, left out. Visual checks, side-by-side renders and measurements use it: one copy, or for
-scale copies of it side by side (one is 16,642 texels, so three come to about 50,000, a little above Playground 2's 45,000, and four to 28 rooms). Unit tests may build
+scale copies of it side by side (one is 9,478 texels, so five come to about Playground 2's 45,000, and four to 28 rooms). Unit tests may build
 whatever geometry suits them; where a test below names one of the clone's rooms, that is a suggestion, not a rule.
 
 Carried over from the Radiosity note it replaces (`radiosity-hierarchy.md`): the hierarchy of senders (step 3), portals and
@@ -94,9 +94,9 @@ steps 10, 11b, 12, 13b, 17, 19 and 20 are under Later.
   its light matches Baked GI's Rooms but for Room 7 behind its shut door (doors come in step 9), and the sun's bright line at
   a wall's foot, which Baked GI's shadow caster pass avoids (step 5).
 - [x] **Remade with the Room Generator** (the starter kit's, `RoomGenerator.Generate`): each room its own floor, ceiling and
-  walls, 5 cm a side, the faces between walls back to back left out, UV1 a chart per face; 16,642 texels (25 cm inside, where
-  Unity's cube had stretched them to 37 cm on average, and 7,854 on the house's outside, which a walls mesh takes at the
-  rooms' texel size), 3.7 MB, 8.2 s. Room 7 stays brighter than Baked GI's: its shut door is open to the light until step 9.
+  walls, 5 cm a side, the faces between walls back to back left out, UV1 a chart per face, the house's outside in a mesh of its own, which the bake gives the exterior's 1 m texels
+  (a receiver none of whose faces looks into a room, `AHousesOutsideTakesTheExteriorTexelSize`): 9,478 texels (11,838
+  before; inside now an even 25 cm, where Unity's cube had stretched them to 37 cm on average), 3.2 MB, 9.1 s. Room 7 stays brighter than Baked GI's: its shut door is open to the light until step 9.
 - [ ] **Tests,** on the clone: `EveryFlatFaceGetsWholeTexels` (its walls, floors and ceilings: whole texels on every side,
   the texels' areas summing to each face's within 0.1 %); `AFloorUnderAWallBelongsToTwoRooms` (a slab built in
   code under the wall between two rooms: two charts, no texel in both); `AnOpeningHasAFaceChartOnEachSide`;

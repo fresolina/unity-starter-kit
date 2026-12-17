@@ -117,6 +117,50 @@ namespace Acurati.TexelLinkedGi.Tests {
             Assert.That(ground, Is.InRange(64, 400));
         }
 
+        [Test]
+        public void AHousesOutsideTakesTheExteriorTexelSize() {
+            // One mesh of a roof above the rooms and an underside below them: its bounds hold the rooms, but every face of it
+            // looks out of them, as a Room Generator's Outside does.
+            TwoRooms(s_centre, westFirst: true);
+            var vertices = new List<Vector3>();
+            var uv1 = new List<Vector2>();
+            var triangles = new List<int>();
+            void Quad(float y, bool up, float v0) {
+                int first = vertices.Count;
+                vertices.AddRange(new[] { new Vector3(-2f, y, -1f), new Vector3(-2f, y, 1f), new Vector3(2f, y, 1f), new Vector3(2f, y, -1f) });
+                uv1.AddRange(new[] { new Vector2(0f, v0), new Vector2(0f, v0 + 0.45f), new Vector2(0.9f, v0 + 0.45f), new Vector2(0.9f, v0) });
+                triangles.AddRange(up ? new[] { first, first + 1, first + 2, first, first + 2, first + 3 }
+                    : new[] { first, first + 2, first + 1, first, first + 3, first + 2 });
+            }
+            Quad(2.5f, true, 0f);
+            Quad(-0.5f, false, 0.5f);
+            var mesh = new Mesh();
+            _created.Add(mesh);
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(1, uv1);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            var shell = new GameObject("Outside");
+            _created.Add(shell);
+            shell.transform.position = s_centre;
+            shell.AddComponent<MeshFilter>().sharedMesh = mesh;
+            shell.AddComponent<MeshRenderer>().sharedMaterial = Material();
+            GameObjectUtility.SetStaticEditorFlags(shell, StaticEditorFlags.ContributeGI);
+
+            TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_volume);
+            int outside = 0;
+            for (int t = 0; t < result.Data.TexelCount; t++) {
+                float y = result.SampleCentres[t].y - s_centre.y;
+                if (y > 2.4f || y < -0.4f) {
+                    outside++;
+                    Assert.That(result.Data.TexelRooms[t], Is.EqualTo((uint)result.Layout.Exterior));
+                }
+            }
+            // At 1 m its two faces of 8 m² are about 16 texels; at 25 cm they would be 256.
+            Assert.That(outside, Is.InRange(8, 64));
+        }
+
         // Bakes the two rooms around a centre and checks each texel's room by where it gathers its light.
         void Bake(Vector3 centre) {
             TwoRooms(centre, westFirst: true);

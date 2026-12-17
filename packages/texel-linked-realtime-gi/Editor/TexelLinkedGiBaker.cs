@@ -395,8 +395,27 @@ namespace Acurati.TexelLinkedGi.Editor {
         }
 
         // Each receiver's rect: sized so a texel covers about the volume's texel size (scaled by the renderer's Scale In
-        // Lightmap) on its surface, and packed in shelves with its border. Where the scene states rooms, a receiver that
-        // reaches into none of them is outdoors and takes the exterior's coarser texels.
+        // Lightmap) on its surface, and packed in shelves with its border. Where the scene states rooms, a receiver none of whose
+        // triangles faces into one is outdoors and takes the exterior's coarser texels: the outside of a house's walls, roof and
+        // floor as a mesh of its own, though its bounds hold the rooms.
+        // Whether the front of none of the receiver's triangles, a centimetre off its middle, lies in a room.
+        static bool Outdoors(Receiver receiver, TexelLinkedGiLayout layout, Vector3 origin) {
+            Bounds bounds = receiver.Renderer.bounds;
+            if (!layout.Boxes.Any(b => b.Bounds.Intersects(bounds))) {
+                return true;
+            }
+            for (int t = 0; t < receiver.Triangles.Count; t += 3) {
+                Vector3 a = receiver.Positions[receiver.Triangles[t]];
+                Vector3 b = receiver.Positions[receiver.Triangles[t + 1]];
+                Vector3 c = receiver.Positions[receiver.Triangles[t + 2]];
+                Vector3 front = origin + (a + b + c) / 3f + Vector3.Cross(b - a, c - a).normalized * 0.01f;
+                if (layout.Boxes.Any(box => box.Bounds.Contains(front))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         static Vector2Int Pack(List<Receiver> receivers, TexelLinkedGiVolume volume, TexelLinkedGiLayout layout) {
             long area = 0;
             foreach (Receiver receiver in receivers) {
@@ -406,8 +425,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     Vector3 c = receiver.Positions[receiver.Triangles[t + 2]];
                     receiver.WorldArea += Vector3.Cross(b - a, c - a).magnitude * 0.5f;
                 }
-                Bounds bounds = receiver.Renderer.bounds;
-                bool outdoors = layout.RoomCount > 0 && !layout.Boxes.Any(b => b.Bounds.Intersects(bounds));
+                bool outdoors = layout.RoomCount > 0 && Outdoors(receiver, layout, volume.transform.position);
                 float texelSize = outdoors ? volume.ExteriorTexelSize : volume.TexelSize;
                 receiver.Size = Mathf.Clamp(Texels(receiver.Renderer, receiver.WorldArea, receiver.UvArea, texelSize), MinRectSize, MaxRectSize);
                 area += (long)receiver.Side * receiver.Side;

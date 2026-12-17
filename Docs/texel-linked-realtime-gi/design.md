@@ -194,6 +194,9 @@ What keeps the light clean and the texels few, for whoever builds the level:
 - **Few texels and few static triangles:** the texels set the bake, the data and the gather; the static triangles set
   each light's drawing, six times for a point light. Trim, log walls and furniture are Projected, with a coarse proxy
   where they must block or hold light; the exterior has its own, larger texel size.
+- **The outside as a mesh of its own:** a receiver none of whose faces looks into a room takes the exterior's texel size,
+  though its bounds hold the rooms; the outside of walls, roof and floor in the rooms' own meshes takes the rooms'. The
+  starter kit's Room Generator builds rooms this way: each room its own floor, walls, ceiling and Outside.
 
 ### Projected receivers
 
