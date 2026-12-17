@@ -48,14 +48,16 @@ Step numbers stay as first given: step 16 now comes after step 5, and the file l
 
 - [x] **Name** decided: Texel Linked Realtime GI (`com.acurati.texel-linked-realtime-gi`, `Acurati.TexelLinkedGi`). Precomputed Radiosity stays at
   least until step 13.
-- [ ] **Skeleton.** `packages/texel-linked-realtime-gi/package.json` (as Precomputed Radiosity's: `unity` 6000.7, URP 17.7.0, a Rooms
+- [x] **Skeleton.** `packages/texel-linked-realtime-gi/package.json` (as Precomputed Radiosity's: `unity` 6000.7, URP 17.7.0, a Rooms
   sample), `Runtime/Acurati.TexelLinkedGi.asmdef` (URP and Core runtime), `Editor/Acurati.TexelLinkedGi.Editor.asmdef`,
   `Tests/Editor/Acurati.TexelLinkedGi.Tests.Editor.asmdef`, `AssemblyInfo.cs` with `InternalsVisibleTo` for the Editor and tests,
   `README.md`, `CHANGELOG.md` and `LICENSE.md` as the other packages have them. Add the package to
   `project-demo/Packages/manifest.json` (dependency and `testables`), `.release-please-config.json` and
   `.release-please-manifest.json` (0.0.0), `*.texellinkedgi.bytes lfs` to the root `.gitattributes`, and create
   `Docs/texel-linked-realtime-gi/performance.md`.
-- [ ] **Done when** `dotnet build project-demo/project-demo.slnx` passes and the empty test assembly runs.
+- [x] **Done when** `dotnet build project-demo/project-demo.slnx` passes and the empty test assembly runs. Started as a renamed copy of
+  Precomputed Radiosity's code (bake, runtime, Lit copy and its 15 tests, all passing), which the next steps turn into the
+  design; the Rooms sample entry comes with step 1.
 
 ## Phase 1: the bake
 

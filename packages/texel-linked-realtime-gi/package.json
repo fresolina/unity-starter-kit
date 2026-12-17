@@ -1,0 +1,20 @@
+{
+    "name": "com.acurati.texel-linked-realtime-gi",
+    "version": "0.0.0",
+    "displayName": "Texel Linked Realtime GI",
+    "description": "Diffuse global illumination for static scenes lit by lights that move, switch and flicker, for URP: the bake links each light map texel to a hierarchy of the surfaces it sees, and the light bounces along those links on the GPU, a bounce per update, only while something changes. Rooms, doors that swing and probes for moving objects; cheap enough for Meta Quest.",
+    "unity": "6000.7",
+    "dependencies": {
+        "com.unity.render-pipelines.universal": "17.7.0"
+    },
+    "keywords": [
+        "GI",
+        "Global Illumination",
+        "Radiosity",
+        "URP",
+        "Quest"
+    ],
+    "author": {
+        "name": "Acurati"
+    }
+}

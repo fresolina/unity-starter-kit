@@ -6,6 +6,7 @@
     "com.acurati.precomputed-radiosity": "file:../../packages/precomputed-radiosity",
     "com.acurati.simple-gi": "file:../../packages/simple-gi",
     "com.acurati.starter-kit": "file:../../packages/starter-kit",
+    "com.acurati.texel-linked-realtime-gi": "file:../../packages/texel-linked-realtime-gi",
     "com.acurati.traced-surface-gi": "file:../../packages/traced-surface-gi",
     "com.unity.ai.navigation": "2.0.17",
     "com.unity.collab-proxy": "2.15.0",
@@ -61,6 +62,7 @@
     "com.acurati.baked-gi",
     "com.acurati.dynamic-sky",
     "com.acurati.procedural-materials",
-    "com.acurati.starter-kit"
+    "com.acurati.starter-kit",
+    "com.acurati.texel-linked-realtime-gi"
   ]
 }

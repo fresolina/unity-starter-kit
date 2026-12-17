@@ -1,0 +1,205 @@
+// One update of a radiosity volume's light (Docs/texel-linked-realtime-gi/design.md, Runtime): inject the lights and average each cluster's
+// leaving light, gather every texel's incoming light from the clusters it links to, and fill the light texture's
+// padding. Each pass reads what it only reads through read-only bindings and writes its outputs, so no pass needs
+// atomics or a barrier inside it; `incoming` and `outgoing` swap roles between the first two.
+
+#pragma kernel CSInject
+#pragma kernel CSParents
+#pragma kernel CSGather
+#pragma kernel CSPadding
+
+#include "Packages/com.acurati.texel-linked-realtime-gi/ShaderLibrary/TexelLinkedGiCommon.hlsl"
+
+#define GROUP_SIZE 64u
+#define CLUSTERS_PER_GROUP (GROUP_SIZE / TEXEL_LINKED_GI_CLUSTER_SLOTS)
+#define MAX_LIGHTS 8u
+
+// Per texel (TexelLinkedGiData).
+StructuredBuffer<float4> _TexelPositions; // xyz: centroid; w: share of its cluster's area
+StructuredBuffer<float4> _TexelNormals;
+StructuredBuffer<uint2> _TexelAlbedo;
+StructuredBuffer<uint2> _TexelEmission;
+StructuredBuffer<uint2> _TexelSky;         // escaped share, escaped directions summed over all rays (four halves)
+StructuredBuffer<uint> _TexelPixels;       // x | y << 16
+StructuredBuffer<uint> _Visibility;        // TEXEL_LINKED_GI_CELLS^2 / 2 words per texel
+StructuredBuffer<uint> _Links;             // slot by slot: cluster | weight << 16
+StructuredBuffer<uint> _ClusterTexels;     // TEXEL_LINKED_GI_CLUSTER_SLOTS per cluster
+StructuredBuffer<uint> _ParentClusters;    // TEXEL_LINKED_GI_PARENT_SLOTS per parent: cluster | area share (half) << 16
+StructuredBuffer<uint2> _Padding;          // pixel, the texel it copies
+
+// The light, rebuilt every update and never saved.
+StructuredBuffer<uint2> _Incoming;          // per texel, read by inject and padding
+RWStructuredBuffer<uint2> _WritableIncoming; // per texel, written by gather
+StructuredBuffer<uint2> _Outgoing;          // per cluster, then per parent, read by gather
+RWStructuredBuffer<uint2> _WritableOutgoing; // the clusters' part written by inject, the parents' part by parents
+RWTexture2D<float4> _WritableLight;          // the light texture, written by gather and padding, never read here
+
+uint _TexelCount;
+uint _ClusterCount;
+uint _ParentCount;
+uint _LinksPerTexel;
+uint _PaddingCount;
+uint _LightCount;
+// Per light, four vectors (TexelLinkedGiLights): position or the direction towards a directional light, and its type
+// (w: 0 directional, 1 point, 2 spot); colour and 1 / range^2; spot direction and spot scale; spot offset.
+float4 _Lights[MAX_LIGHTS * 4u];
+// The sky as URP's ambient probe holds it, per colour: L1 (xyz) and L0 (w), convolved for diffuse light.
+float4 _Sky[3];
+
+// How much of a light's direction a texel sees, from its visibility map, blended over the four nearest cells: a point
+// or spot light counts as visible in a cell if it is nearer than the cell's nearest hit; a directional light counts by
+// the cell's sky share.
+float Visibility(uint texel, float3 normal, float3 direction, float distance, bool directional) {
+    float2 uv = TexelLinkedGiHemiOct(direction, normal) * (float)TEXEL_LINKED_GI_CELLS - 0.5;
+    int2 c0 = clamp((int2)floor(uv), 0, (int)TEXEL_LINKED_GI_CELLS - 2);
+    float2 f = saturate(uv - (float2)c0);
+    uint first = texel * TEXEL_LINKED_GI_CELLS * TEXEL_LINKED_GI_CELLS;
+    float visibility = 0.0;
+    [unroll]
+    for (uint k = 0u; k < 4u; k++) {
+        uint2 cell = (uint2)c0 + uint2(k & 1u, k >> 1);
+        uint index = first + cell.y * TEXEL_LINKED_GI_CELLS + cell.x;
+        uint value = (_Visibility[index >> 1] >> ((index & 1u) * 16u)) & 0xFFFFu;
+        float cellVisibility = directional
+            ? (float)(value >> 8) / 255.0
+            : (distance < TexelLinkedGiDecodeDistance(value & 0xFFu) ? 1.0 : 0.0);
+        float weight = ((k & 1u) != 0u ? f.x : 1.0 - f.x) * ((k >> 1) != 0u ? f.y : 1.0 - f.y);
+        visibility += weight * cellVisibility;
+    }
+    return visibility;
+}
+
+// The direct light at a texel, as URP's Lit computes it for a pixel there before shadows (colour, distance and spot
+// falloff, N.L), times the texel's visibility of each light.
+float3 DirectLight(uint texel, float3 position, float3 normal) {
+    float3 direct = 0.0;
+    for (uint l = 0u; l < _LightCount; l++) {
+        float4 a = _Lights[l * 4u];
+        float4 colour = _Lights[l * 4u + 1u];
+        bool directional = a.w < 0.5;
+        float3 direction;
+        float distance;
+        float attenuation = 1.0;
+        if (directional) {
+            direction = a.xyz;
+            distance = 1e30;
+        } else {
+            float3 toLight = a.xyz - position;
+            float distanceSqr = max(dot(toLight, toLight), 1e-4);
+            distance = sqrt(distanceSqr);
+            direction = toLight / distance;
+            // URP's DistanceAttenuation: 1 / d^2, faded to 0 at the light's range.
+            float factor = distanceSqr * colour.w;
+            float smoothFactor = saturate(1.0 - factor * factor);
+            attenuation = smoothFactor * smoothFactor / distanceSqr;
+            if (a.w > 1.5) {
+                float4 spot = _Lights[l * 4u + 2u];
+                float spotAttenuation = saturate(dot(spot.xyz, direction) * spot.w + _Lights[l * 4u + 3u].x);
+                attenuation *= spotAttenuation * spotAttenuation;
+            }
+        }
+        float nDotL = dot(normal, direction);
+        if (nDotL <= 0.0 || attenuation <= 0.0) {
+            continue;
+        }
+        direct += colour.rgb * (nDotL * attenuation * Visibility(texel, normal, direction, distance, directional));
+    }
+    return direct;
+}
+
+groupshared float3 gs_Leaving[GROUP_SIZE];
+
+// One thread per cluster slot, four clusters per group: each texel's leaving light (emission, and its albedo times all
+// the light it receives, direct now and indirect from the last update), averaged over its cluster by area in shared
+// memory. Only the cluster's average is written: no texel's own outgoing light is ever stored.
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSInject(uint3 id : SV_DispatchThreadID, uint groupIndex : SV_GroupIndex, uint3 groupId : SV_GroupID) {
+    uint slot = id.x;
+    float3 leaving = 0.0;
+    if (slot < _ClusterCount * TEXEL_LINKED_GI_CLUSTER_SLOTS) {
+        uint texel = _ClusterTexels[slot];
+        if (texel != TEXEL_LINKED_GI_NO_TEXEL) {
+            float4 position = _TexelPositions[texel];
+            float3 normal = _TexelNormals[texel].xyz;
+            float3 received = DirectLight(texel, position.xyz, normal) + TexelLinkedGiUnpackHalf3(_Incoming[texel]);
+            leaving = position.w * (TexelLinkedGiUnpackHalf3(_TexelEmission[texel]) + TexelLinkedGiUnpackHalf3(_TexelAlbedo[texel]) * received);
+        }
+    }
+    gs_Leaving[groupIndex] = leaving;
+    GroupMemoryBarrierWithGroupSync();
+    if (groupIndex < CLUSTERS_PER_GROUP) {
+        float3 sum = 0.0;
+        [unroll]
+        for (uint t = 0u; t < TEXEL_LINKED_GI_CLUSTER_SLOTS; t++) {
+            sum += gs_Leaving[groupIndex * TEXEL_LINKED_GI_CLUSTER_SLOTS + t];
+        }
+        uint cluster = groupId.x * CLUSTERS_PER_GROUP + groupIndex;
+        if (cluster < _ClusterCount) {
+            _WritableOutgoing[cluster] = TexelLinkedGiPackHalf3(sum);
+        }
+    }
+}
+
+// One thread per parent slot, four parents per group: the light leaving each parent, its clusters' averaged by area,
+// written after the clusters' in the same buffer. A texel links to a parent for the many small clusters it sees too
+// little of to link to one by one. The clusters' part is only read here, the parents' part only written.
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSParents(uint3 id : SV_DispatchThreadID, uint groupIndex : SV_GroupIndex, uint3 groupId : SV_GroupID) {
+    uint slot = id.x;
+    float3 leaving = 0.0;
+    if (slot < _ParentCount * TEXEL_LINKED_GI_PARENT_SLOTS) {
+        uint entry = _ParentClusters[slot];
+        if (entry != TEXEL_LINKED_GI_NO_TEXEL) {
+            leaving = f16tof32(entry >> 16) * TexelLinkedGiUnpackHalf3(_WritableOutgoing[entry & 0xFFFFu]);
+        }
+    }
+    gs_Leaving[groupIndex] = leaving;
+    GroupMemoryBarrierWithGroupSync();
+    if (groupIndex < GROUP_SIZE / TEXEL_LINKED_GI_PARENT_SLOTS) {
+        float3 sum = 0.0;
+        [unroll]
+        for (uint t = 0u; t < TEXEL_LINKED_GI_PARENT_SLOTS; t++) {
+            sum += gs_Leaving[groupIndex * TEXEL_LINKED_GI_PARENT_SLOTS + t];
+        }
+        uint parent = groupId.x * (GROUP_SIZE / TEXEL_LINKED_GI_PARENT_SLOTS) + groupIndex;
+        if (parent < _ParentCount) {
+            _WritableOutgoing[_ClusterCount + parent] = TexelLinkedGiPackHalf3(sum);
+        }
+    }
+}
+
+// One thread per texel: the sky it sees, and the light leaving every cluster or parent it links to, weighted by how much of its
+// view each fills. The light texture holds this indirect light; URP's lights add the direct light per pixel.
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSGather(uint3 id : SV_DispatchThreadID) {
+    uint texel = id.x;
+    if (texel >= _TexelCount) {
+        return;
+    }
+    // The sky's radiance in SH L1 is L0 + 1.5 * L1 . direction (the ambient probe is stored convolved for diffuse
+    // light), so the texel's escaped share and summed escaped directions give its sky light directly.
+    float4 sky = TexelLinkedGiUnpackHalf4(_TexelSky[texel]);
+    float3 incoming = float3(
+        sky.x * _Sky[0].w + 1.5 * dot(sky.yzw, _Sky[0].xyz),
+        sky.x * _Sky[1].w + 1.5 * dot(sky.yzw, _Sky[1].xyz),
+        sky.x * _Sky[2].w + 1.5 * dot(sky.yzw, _Sky[2].xyz));
+    incoming = max(incoming, 0.0);
+    for (uint k = 0u; k < _LinksPerTexel; k++) {
+        uint link = _Links[k * _TexelCount + texel];
+        incoming += ((float)(link >> 16) / 65535.0) * TexelLinkedGiUnpackHalf3(_Outgoing[link & 0xFFFFu]);
+    }
+    _WritableIncoming[texel] = TexelLinkedGiPackHalf3(incoming);
+    uint pixel = _TexelPixels[texel];
+    _WritableLight[uint2(pixel & 0xFFFFu, pixel >> 16)] = float4(incoming, 1.0);
+}
+
+// One thread per padding or invalid pixel of the light texture: a copy of the texel it records, from the incoming
+// light the gather just wrote, so that bilinear sampling at chart edges reads sensible light.
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSPadding(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= _PaddingCount) {
+        return;
+    }
+    uint2 entry = _Padding[id.x];
+    _WritableLight[uint2(entry.x & 0xFFFFu, entry.x >> 16)] = float4(TexelLinkedGiUnpackHalf3(_Incoming[entry.y]), 1.0);
+}

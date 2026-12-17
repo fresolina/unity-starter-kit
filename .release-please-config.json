@@ -48,6 +48,9 @@
         },
         "packages/baked-gi": {
             "component": "baked-gi"
+        },
+        "packages/texel-linked-realtime-gi": {
+            "component": "texel-linked-realtime-gi"
         }
     }
 }
