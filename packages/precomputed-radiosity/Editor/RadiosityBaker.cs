@@ -802,7 +802,6 @@ namespace Acurati.Radiosity.Editor {
                 Links = new uint[count * LinksPerTexel],
                 ClusterTexels = Enumerable.Repeat(RadiosityData.NoTexel, clusters * RadiosityData.ClusterSlots).ToArray(),
             };
-            BuildTree(texels, clusters, data);
             var clusterArea = new float[clusters];
             foreach (Texel texel in texels) {
                 clusterArea[texel.Cluster] += texel.Area;
@@ -882,6 +881,7 @@ namespace Acurati.Radiosity.Editor {
             // standing on its surface (FindNeighbours): nine texels' rays for every texel, against a blur of 3 x 3 texels in
             // light that is smooth anyway. Averaged across a wall's foot, the texels beside a fireplace's jamb gathered
             // half the fire-lit inside of the fireplace.
+            BuildTree(texels, clusters, data, texelWeights);
             var dropped = new float[count];
             Parallel.For(0, count, i => {
                 Texel texel = texels[i];
@@ -991,7 +991,14 @@ namespace Acurati.Radiosity.Editor {
         class Node { public List<Node> Children = new List<Node>(); public int Target; public List<int> Members = new List<int>(); public Node Parent; public float Area; public int Depth; }
         static List<Node> s_nodes; static Node s_root; static Node[] s_texelLeaf;
 
-        static void BuildTree(List<Texel> texels, int clusterCount, RadiosityData data) {
+        static void BuildTree(List<Texel> texels, int clusterCount, RadiosityData data, Dictionary<int, float>[] texelWeights) {
+            // Surfaces with no line of sight between them, even by way of others (inside and outside a closed room),
+            // never share a node: its average would carry light from one to the other.
+            var region = Enumerable.Range(0, clusterCount).ToArray();
+            int Region(int c) { while (region[c] != c) { c = region[c] = region[region[c]]; } return c; }
+            for (int i = 0; i < texels.Count; i++) {
+                foreach (int target in texelWeights[i].Keys) { region[Region(texels[i].Cluster)] = Region(texels[target].Cluster); }
+            }
             var area = new float[clusterCount]; var centre = new Vector3[clusterCount]; var normal = new Vector3[clusterCount];
             var leaves = new Node[clusterCount];
             for (int c = 0; c < clusterCount; c++) { leaves[c] = new Node { Target = c }; leaves[c].Members.Add(c); }
@@ -1009,7 +1016,7 @@ namespace Acurati.Radiosity.Editor {
                 var node = new Node { Members = set, Area = set.Sum(c => area[c]) };
                 node.Target = clusterCount + s_nodes.Count; s_nodes.Add(node);
                 var groups = byFacing ? set.GroupBy(c => { Vector3 n = normal[c]; float x = Mathf.Abs(n.x), y = Mathf.Abs(n.y), z = Mathf.Abs(n.z);
-                    return x >= y && x >= z ? (n.x > 0 ? 0 : 1) : y >= z ? (n.y > 0 ? 2 : 3) : (n.z > 0 ? 4 : 5); }).Select(g => g.ToList()).ToList() : null;
+                    return Region(c) * 6 + (x >= y && x >= z ? (n.x > 0 ? 0 : 1) : y >= z ? (n.y > 0 ? 2 : 3) : (n.z > 0 ? 4 : 5)); }).Select(g => g.ToList()).ToList() : null;
                 if (groups == null || groups.Count < 2) {
                     Vector3 min = centre[set[0]], max = min;
                     foreach (int c in set) { min = Vector3.Min(min, centre[c]); max = Vector3.Max(max, centre[c]); }
@@ -1060,7 +1067,8 @@ namespace Acurati.Radiosity.Editor {
                 return w * (0.5f * tv + 0.05f);
             }
             void Add(Node n) { if (seen.ContainsKey(n)) { cut.Add((n, Priority(n))); } else { done.Add(n); } }
-            if (total > 0f) { Add(s_root); }
+            // The root itself is never linked: its children keep the regions apart.
+            if (total > 0f) { foreach (Node top in seen[s_root]) { Add(top); } }
             while (cut.Count > 0) {
                 int best = 0;
                 for (int i = 1; i < cut.Count; i++) { if (cut[i].priority > cut[best].priority) { best = i; } }
