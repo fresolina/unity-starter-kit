@@ -28,6 +28,9 @@ links when the package is done.
 Carried over from the Radiosity note it replaces (`radiosity-hierarchy.md`): the hierarchy of senders (step 3), portals and
 doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cause unknown (step 3).
 
+Lessons of Baked GI's optimization work (pull requests 63 and 64) are in steps 1, 3, 4, 5, 7, 8, 10, 13 and 17; the design
+gives their measurements.
+
 ## Phase 0: the package
 
 ### 0. Name and skeleton
@@ -56,13 +59,19 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
   texel its clipped polygons by conservative rasterisation in UV space, its area, up to four sample points by area, its
   normal, albedo (base colour times base map mean, linear, clamped to 0.95) and emission; a face chart on each side of each
   opening.
+- [ ] **Atlas coordinates per vertex,** from Baked GI's cut receivers and scene build processor: an additional vertex stream
+  for an unchanged mesh; a generated mesh for a cut one and for one that static batching would combine; swapped in for
+  rendering in the Editor and restored for saving; installed in a player build's copy of the scene after Procedural
+  Materials has fitted its meshes. Charts are cut in the order of where the rooms stand, in coordinates relative to the
+  volume.
 - [ ] **Buried, split and neighbouring texels** from `RadiosityBaker`, on the CPU tree for now.
 - [ ] **The Cabin sample** in `Samples~/Cabin`: Precomputed Radiosity's Cabin (moon, fire, candle, flashlight on F, lights
   on L), with a room for the cabin, the exterior, and openings for its windows and a door.
 - [ ] **Tests:** `ABoxRoomGetsWholeTexelsOnEveryFace` (a 3.1 × 2.4 × 4.0 m room at 25 cm: whole texels on every side, the
   texels' areas summing to each face's within 0.1 %); `AFloorUnderAWallBelongsToTwoRooms` (one floor mesh under the wall
   between two rooms: two charts, no texel in both); `AnOpeningHasAFaceChartOnEachSide`;
-  `AlbedoIsTheBaseColourTimesTheBaseMapMean`; `SamplePointsUnderAWallAreDropped`.
+  `AlbedoIsTheBaseColourTimesTheBaseMapMean`; `SamplePointsUnderAWallAreDropped`; `SavingTheSceneKeepsTheOriginalMeshes`;
+  `RoomsListedInAnotherOrderBuildTheSame`; `ARoomFarFromTheOriginBuilds` (5 km out, where Baked GI's clipping once failed).
 - [ ] **Done when** the tests pass and the Cabin's texels are built, their count and the time logged.
 
 ### 2. Rays on the GPU
@@ -71,10 +80,12 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
   `GpuBvh.cs` and `BakedGiTrace.hlsl`: rays per texel from its sample points, cosine-weighted, by correlated multi-jittered
   sampling, offset as Wächter and Binder; per ray its hit (triangle, barycentrics, distance, back face) or its escape, and the
   openings it crossed (up to two, with where). In slices sized by their time (about 100 ms), as Baked GI's bake, so that
-  Windows never resets the GPU.
+  Windows never resets the GPU. Every buffer is cleared before it is used, and each ray writes its own slot, so that the size
+  of a slice never changes a result.
 - [ ] **Tests:** `TheGpuTracerFindsTheCpuTreesHits` (a million rays from the Cabin's surfaces: the same hits and misses,
   distances within 0.1 mm, another triangle only at an equal distance, the check Precomputed Radiosity's tree passed);
-  `ARayThroughTwoDoorsRecordsBoth`; `ABakeIsTheSameTwice` (byte for byte).
+  `ARayThroughTwoDoorsRecordsBoth`; `ABakeIsTheSameTwice` (byte for byte); `TheSliceSizeDoesNotChangeTheBake` (slices an
+  eighth the size give the same bytes).
 - [ ] **Done when** the tests pass and 4,096 rays per texel over Playground 2's level (184 million, in a temporary copy of
   the scene with a volume) trace in under 5 s on the dev laptop.
 
@@ -84,13 +95,17 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
   above the surface); a hit's texel through UV1, with the check that the hit sees it; the filter (ω, a, r, its clamp, L,
   overlapping levels, bilinear among valid nodes); the merges; the budget, keeping the strongest nearby links; the sky's four
   patterns, with escapes through openings listed per opening path; marked links (path, face cells crossed).
+- [ ] **The filter on the GPU,** after tracing: each hit's texel, level and bilinear weights, merged per texel in shared
+  memory into candidate links and read back as packed words, never as floats; the merges and the budget on the CPU. The CPU
+  filter above stays, for the tests.
 - [ ] **A CPU solver** in `Tests/Editor/CpuSolver.cs` that bounces light along the baked links, to check the bake without the
   runtime.
 - [ ] **Tests,** after `RadiosityTests`: `AClosedRoomGlowingEverywhereSettlesAtItsEmissionOverOneMinusItsAlbedo` (emission
   0.1, albedo 0.5: 0.2 within 4 %), and in a 6 m hall where most links are coarse; `NoLinkLeavesAClosedRoom` (inside, links
   sum to 1 within 2 % and sky to under 0.5 %); `AFloorRunningOutUnderAWallKeepsItsTwoSidesApart` (no node holds both sides,
   in a closed and in an open room, which the prototype failed); `ASliverOfRoofOverhangingTheWallsLinksNothingOutsideToTheInside`;
-  `MergedLinksGiveTheLightOfTheirChildren` (the CPU solver's result changes by under 1 % with merges on).
+  `MergedLinksGiveTheLightOfTheirChildren` (the CPU solver's result changes by under 1 % with merges on);
+  `TheGpuFilterMatchesTheCpuFilter` (10,000 texels' candidate links, within rounding).
 - [ ] **Error against the reference:** `scripts/TexelLinkedGiLinkError.cs`, from `RadiosityPatchTest.cs`: the Cabin with the
   flashlight as its only light, against a link to every texel, for budgets of 64, 32 and 16 and smoothing from 0.5 to 4.
 - [ ] **The Cabin's chimney:** look for the prototype's bluish blotches, and find their cause if they show.
@@ -106,10 +121,15 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
   and a warning in the volume when the scene no longer matches it.
 - [ ] **Bake** in `Editor/TexelLinkedGiBaker.cs` and `Editor/TexelLinkedGiVolumeEditor.cs`: Bake, a progress bar, Cancel, the time of
   each stage in the summary, the CPU work off the main thread between the GPU's slices.
+- [ ] **Publishing:** the inputs captured when the bake starts and checked again before anything is written; the file written
+  aside, checked and then put in place, so that a bake that fails keeps the last one.
+- [ ] **Editor cache** of decoded data across Play mode, a static kept with `[NoAutoStaticsCleanup]` and the reason.
+- [ ] **Reference bakes:** `scripts/TexelLinkedGiBakeReference.cs`, after `scripts/BakeReference.cs`: a full bake kept
+  outside the scene, with its texels, links, file size, bytes read back and CPU seconds by stage.
 - [ ] **Tests:** `ADataFileReadsBackAsWritten`; `ACutOffFileIsRefused`; `AProbeInAGlowingClosedRoomSeesOnlyTheRoom` (on the
-  CPU: L0 equals the room's light within 4 %, L1 near 0).
-- [ ] **Done when** the tests pass, the Cabin and Playground 2's level bake in under 15 s each, and no Editor frame takes
-  more than 0.5 s during a bake.
+  CPU: L0 equals the room's light within 4 %, L1 near 0); `AFailedWriteKeepsTheLastBake`; `ChangedInputsAreNotPublished`.
+- [ ] **Done when** the tests pass, the Cabin and Playground 2's level bake in under 15 s each with under 200 MB read back,
+  and no Editor frame takes more than 0.5 s during a bake.
 
 ## Phase 2: the runtime
 
@@ -117,13 +137,16 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
 
 - [ ] **Runtime** in `Runtime/TexelLinkedGiRuntime.cs` and `Runtime/Resources/TexelLinkedGi/TexelLinkedGiUpdate.compute`: buffers per room;
   one layer's direct light (emission and sky only, for now), outgoing, pyramid, gather (links, and marked links at
-  openness 1), compose into the light texture, padding. At most eight storage buffers per kernel.
+  openness 1), compose into the light texture, padding. At most eight storage buffers per kernel. A player drops its decoded
+  arrays once they are uploaded, and makes the light texture again from the file when it is lost; nothing is allocated per
+  frame.
 - [ ] **Shader** `Shaders/TexelLinkedGiLit.shader` with `ShaderLibrary/TexelLinkedGiLit.hlsl`: URP Lit 17.7 copied, its changes marked
   `Texel Linked GI` (after `RadiosityLit`); the keyword `_TEXEL_LINKED_GI`; `centroid`; Reflections Follow Light.
 - [ ] **Tests** (GPU): `TheGpuMatchesTheCpuSolver` (the hall, emission only, within 1 % after 30 updates);
   `EachUpdateAddsOneBounce` (after k updates, the GPU's light equals the CPU solver's k bounces);
   `TheSkyLightsOnlyWhatSeesIt` (a closed room under a bright sky stays dark); `TheLitCopyReadsTheLightTexture` (a quad
-  rendered and read back).
+  rendered and read back); `ALostLightTextureComesBack`; `AnUpdateAllocatesNothing` (no managed allocation over 100 updates
+  after a warm-up).
 - [ ] **Done when** the tests pass and the Cabin, lit by its sky and embers, renders in the Editor with `Texel Linked GI/Lit`.
 
 ### 6. Direct light drawn from each light
@@ -145,22 +168,26 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
 
 - [ ] **Layers** per light, the sky's four patterns, groups of `Runtime/TexelLinkedGiEmission.cs`, the constant layer
   (`Runtime/TexelLinkedGiLight.cs`); each kept in the rooms where it gives more than 1/2000 of its brightest light; multipliers
-  with Switch Fade; compose only where a multiplier moved by more than 1 %; the sun's cross-fade; Mixed lights', emission's
-  and the sky's layers converged in the bake and loaded ready.
+  with Switch Fade; compose only where a multiplier moved by more than 1 %, or 10 % for a directional light; the sun's
+  cross-fade; Mixed lights', emission's and the sky's layers converged in the bake and loaded ready. Compose every room of a
+  changed layer to begin with: Baked GI rejected finer bookkeeping when its compose took at most 0.11 ms, so add it only if the
+  cost script shows compose above 0.1 ms on Quest.
 - [ ] **Tests:** `SwitchingALightOnlyComposes` (no gather dispatched; after the fade the light equals its layer times its
   multiplier exactly); `AFlickeringLightDispatchesNoGather` (300 frames with the intensity changing every frame, as
   `FlameFlicker` does); `AnySkyIsExactWithoutABounce` (compose under a random ambient probe equals a full solve under it
-  within 1 %); `ALampsLayerStaysInItsRooms`; `BakedLayersLoadSettled`.
+  within 1 %); `ALampsLayerStaysInItsRooms`; `BakedLayersLoadSettled`; `ASunDimmedByCloudsDoesNotComposeEveryFrame`.
 - [ ] **Done when** the tests pass.
 
 ### 8. The scheduler, settling and idling
 
 - [ ] **Scheduler** in `Runtime/TexelLinkedGiScheduler.cs`: tasks of a layer in a room; the visible rooms, by walking open openings
   in the camera's frustum (both eyes); priorities; budgets of link reads and drawn faces; every fourth frame for the rest,
-  staggered; the pool of four working sets; settling by a reduction on the GPU read back with `AsyncGPUReadback`.
+  staggered; the pool of four working sets, each cleared when it passes to another layer; settling by a reduction on the GPU
+  read back with `AsyncGPUReadback`.
 - [ ] **Counters** for tests and the cost script: tasks, links read and faces drawn per frame.
 - [ ] **Tests:** `NothingIsDispatchedWhenNothingChanges` (300 frames after settling); `AMovingLightWorksOnlyInTheRoomsItReaches`;
-  `TheBudgetCapsTheLinksPerFrame`; `ARoomOutOfViewSettlesAtItsRate`; `ASettledLayerStopsWithinFiveUpdates`.
+  `TheBudgetCapsTheLinksPerFrame`; `ARoomOutOfViewSettlesAtItsRate`; `ASettledLayerStopsWithinFiveUpdates`;
+  `AReusedWorkingSetStartsClean`.
 - [ ] **Done when** the tests pass.
 
 ### 9. Openings at runtime
@@ -182,18 +209,22 @@ doors (steps 1 and 9), and the faint bluish blotches on the Cabin's chimney, cau
 - [ ] **Probes:** SH per layer gathered and composed on the GPU; a kernel per reader blending its room's sites around its
   centre (centres uploaded when they move; rooms from the boxes and Anchor Override, a door leaf reading the rooms of its two
   faces, as `BakedGiVolume.ReaderValue`); `Texel Linked GI/Lit` reading the reader's SH by user value with the non-linear L1;
-  other shaders through `LightProbeUsage.CustomProvided`, the L1 band scaled to stay non-negative.
+  other shaders through `LightProbeUsage.CustomProvided`, the L1 band scaled to stay non-negative. A reader's room worked out
+  again when it moves or a door of its room moves, otherwise in turn over 30 frames; lists reused; destroyed readers
+  released (Baked GI's reader rules, and its fix in pull request 64).
 - [ ] **Blockers** (optional): renderers on a chosen rendering layer drawn into the direct light's targets.
 - [ ] **Tests:** `AReaderInAGlowingRoomGetsTheRoomsLight`; `AReaderCarriedThroughADoorChangesSmoothly` (no step over 5 % a
   frame); `ProbeLightIsNeverNegative` (the least over the sphere at least 0, for random layers);
-  `ASkinnedRendererGetsItsRoomsProbe`; `ABlockerShadesTheFlashlightsBounce`.
+  `ASkinnedRendererGetsItsRoomsProbe`; `ABlockerShadesTheFlashlightsBounce`; `ADestroyedReaderIsReleased`;
+  `ReadersAreWorkedOutOnlyWhenSomethingMoves` (under 0.1 ms a frame for 100 readers, measured as `scripts/UpdateCost.cs`
+  measures Baked GI's).
 - [ ] **Done when** the tests pass.
 
 ### 11. Samples and the demo
 
 - [ ] **Cabin sample** finished: its door, the flashlight and lights on F and L, baked.
-- [ ] **Playground 4** (`project-demo/Assets/Playground4/Playground4.unity`), a commit of its own: Playground 2 lit by Linked
-  GI, made as Playground 3 was (a copy; materials and Procedural Surfaces switched; rooms and openings from the Baked GI rooms
+- [ ] **Playground 4** (`project-demo/Assets/Playground4/Playground4.unity`), a commit of its own: Playground 2 lit by Texel
+  Linked GI, made as Playground 3 was (a copy; materials and Procedural Surfaces switched; rooms and openings from the Baked GI rooms
   and switches; baked). A Demo Catalog entry, then **Demo > Write Build Scene List**. Let the Room Shell tool
   (`project-demo/Assets/Demo/Editor/RoomShellEditor.cs`) add Texel Linked GI rooms and openings too.
 - [ ] **Done when** both run in Play mode with no errors logged, and a contact sheet of the same views of Playground 2, 3 and
@@ -218,8 +249,15 @@ Needs only the Lit copy (step 5); in Procedural Materials commits.
   case with a reference row, drift): the stages drawing, scatter, inject, pyramid, gather, compose and probes; the cases
   nothing changing, the flashlight moving, a door swinging, the sun moving, a lamp switched and the sky changing; the Cabin,
   Playground 4, and houses of 8 and 32 rooms built as `scripts/HouseCost.cs` builds them for Baked GI.
-- [ ] **Quest 3** with `scripts/quest-playground-bench.ps1` and `scripts/quest-gpu-profile.ps1`, the GPU clock pinned
-  (`debug.oculus.gpuLevel 4`), Playground 2, 3 and 4 in turn.
+- [ ] **Quest 3** with `scripts/quest-playground-bench.ps1` and `scripts/quest-gpu-profile.ps1`, Playground 2, 3 and 4 in
+  turn: with the GPU clock pinned (`debug.oculus.gpuLevel 4`) to tell what costs what, and free for what the player gets.
+  Baked GI's compose raised Quest's clock a step, which hid its cost at a free clock. Scripted Quest builds skip the Unity
+  splash, which made the tile-only renderer assert.
+- [ ] **Method,** as `Docs/WIP/rendering-performance.md` sets it: record the revision, graphics API, quality level,
+  resolution, MSAA, clocks and thermal state; run the candidate and the baseline in one session with a temporary switch,
+  then in reverse order, and repeat. CPU time per frame of the volume's methods measured as `scripts/UpdateCost.cs` does.
+- [ ] **Player checks,** as `scripts/GiPlayerProbe.cs` does for Baked GI, on Windows, Quest 3 and WebGPU: the first enable, a
+  disable and enable, a lost light texture, and a scene unloaded and loaded again giving the same image.
 - [ ] **Done when** Playground 4 holds 72 Hz with the flashlight moving, the GI costs at most 0.6 ms while it moves and
   nothing while nothing changes, and a door swing at most 1 ms a frame. Otherwise record what misses, and what a CPU version
   of the update (the design's alternatives) would save.
@@ -246,8 +284,10 @@ Each is measured and kept only if it pays.
 
 ### 17. Bake Changes
 
-- [ ] Room sections baked again when their hash changes. **Tests:** a change in one room bakes that room and the rooms linking
-  into it, and nothing else; the result equals a full bake byte for byte.
+- [ ] Room sections baked again when their hash changes, the cache keyed by the package's own source files too and a clean
+  bake when they cannot be read (Baked GI's solver fingerprint, pull request 64); Preview Changes lists what would be traced.
+  **Tests:** a change in one room bakes that room and the rooms linking into it, and nothing else; the result equals a full
+  bake byte for byte; `AChangedBakerBakesClean`.
 
 ### 18. Far rooms
 

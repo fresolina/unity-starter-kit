@@ -81,6 +81,13 @@ and projected onto the detailed ones, and light probes for moving objects. All t
   Changes. On Quest, composing only after a change of more than 1 % saved 0.9 ms a frame. Its [door
   experiments](../baked-gi/performance.md#2026-12-16--door-combinations) and [portal transport
   prototype](../baked-gi/performance.md#2026-12-16--portal-transport-prototype) shaped the openings below.
+- **Baked GI's optimization work** (pull request 63, measured in its [performance log](../baked-gi/performance.md)): bakes
+  became repeatable once new GPU buffers were cleared, the work per slice stopped following frame times and lamps were
+  sorted; reading the light back as its own packed words instead of floats took Playground 2's bake from 125 to 69 s; its CPU
+  stages moved to other threads, so that the Editor froze for 1 s instead of 15 s; Bake Changes rebuilt an unchanged scene in
+  4.5 s instead of 55 s; room-owned charts made a bake 59 % smaller and its compose 57 % cheaper; deflate shrank the shipped
+  bake tenfold; moving objects' rooms are worked out only when something moves; and loading only the rooms near the camera
+  was measured and rejected. Each is used below.
 - **Traced Surface GI:** a layer per light, so that switching, dimming and flickering are exact in the same frame; its
   leak rules for rays (an offset scaled to the origin, a hit that must see the texel it reads).
 - **The discussion behind this design:** links through openings marked, so that a shut door is read through the same links;
@@ -149,6 +156,12 @@ Lightmap** scales a renderer's texel size.
 
 - **Charts** come from UV1, cut at rooms and openings, in one atlas with two-texel gutters (as Baked GI). A renderer with
   fewer than 2 × 2 texels on its largest face reads probes instead. A texel lies in one chart.
+- **Atlas coordinates per vertex.** Cutting at rooms and fitting whole texels places a renderer's charts apart in the atlas,
+  so no single rectangle per renderer can map its UV1 there. Each receiver's vertices carry their atlas coordinates instead,
+  as Baked GI's do: in an additional vertex stream where the mesh is unchanged, in a generated mesh where triangles were cut
+  (46 of the Rooms sample's 60 receivers needed one) or where static batching would drop the stream. The Editor swaps the
+  generated meshes in for rendering and back for saving; a player build installs them in the scene's copy, after Procedural
+  Materials has fitted its meshes.
 - **Whole texels.** A flat rectangular chart (a wall, a floor, a ceiling) takes a texel size between 0.8 and 1.25 times its
   room's, so that its sides hold whole texels: no partial texels along its edges, which Barringer names as a cause of
   artifacts. Other charts keep partial texels at their edges, with their sample points on the covered part.
@@ -189,14 +202,23 @@ leaking.
 - **On the GPU,** against the static triangles, with a bounding volume hierarchy built on the CPU, as Baked GI's bake does:
   its `GpuBvh.cs` and `BakedGiTrace.hlsl` are the starting point, copied, not referenced. A ray leaves its surface by an
   offset scaled to its origin's magnitude (Wächter and Binder).
+- **Filtered on the GPU too.** The GPU works out each hit's texel, level and weights (see the next section) and merges a
+  texel's hits into candidate links, so that only those come back to the CPU, as packed words. Baked GI read Playground 2's
+  light back as floats, 2.8 GB of them, and repacking them took most of its 125 s bake; read as its own packed words it was
+  0.8 GB and 69 s, and floats under 2⁻¹⁴ had come back wrong.
 - **Hits:** a front face of a receiver names its chart and texel through UV1 at the hit. A hit on a texel that lost sample
   points must see one of them, else takes the nearest texel it sees, else nothing (Precomputed Radiosity's rule). A back
   face ends the ray dark and counts toward the buried test. A probe reader or a projected renderer ends the ray without a
   link.
 - **Escapes** add to the texel's sky visibility.
 - **Openings:** a ray that crosses an opening's rectangle records it, as above.
-- **Repeatable:** the same scene bakes to the same bytes. Renderers are taken in hierarchy order, sample patterns are
-  seeded by a hash of the texel's place, and every sum is taken in a fixed order.
+- **Repeatable:** the same scene bakes to the same bytes, which Bake Changes and every comparison depend on. Renderers are
+  taken in hierarchy order, sample patterns are seeded by a hash of the texel's place, and every sum is taken in a fixed
+  order. Baked GI's bakes differed until three faults were fixed, each a rule here: every GPU buffer is cleared before it
+  is read (an earlier pass's memory had added light); a slice of work may follow the frame time, but results may not
+  (each ray writes its own slot, and its filtering is merged in texel order); and lights are ordered by name and place,
+  never as Unity returns them. Charts are cut in the order of where the rooms stand, not of the room list, and coordinates
+  are taken relative to the volume, so that a room kilometres from the origin clips as one beside it does.
 
 ## Filtering rays into links
 
@@ -268,7 +290,8 @@ light texture = sum over layers (multiplier × layer's incoming light)
 
 - **Free:** switching, dimming, recolouring and flickering a light, scaling a glow, any change of the sky. Only multipliers
   change, and compose runs where one moved by more than 1 % (Baked GI's lesson). A switched light fades in or out over
-  **Switch Fade**, 0.15 s by default.
+  **Switch Fade**, 0.15 s by default. A directional light composes only after a 10 % change, as Baked GI's suns do: clouds
+  and the clock change a sun's strength a little every frame.
 - **Worked on:** a light that moves (a flashlight, a carried candle, the sun) and a door that moves. The layer is worked on
   in the rooms its light reaches, a bounce per update, until it settles; then it costs nothing again. A light that stops
   settles where it is.
@@ -343,6 +366,10 @@ a task under 0.5 % for two updates has settled. The answer arrives a few frames 
 **Compose** writes the light texture for the rooms whose layers or multipliers changed, then its padding, each padding pixel
 copying one texel (as in Precomputed Radiosity).
 
+**Nothing allocated, nothing stale.** The scheduler and compose reuse their lists and allocate nothing per frame: single
+calls of Baked GI's compose took 2–15 ms now and then, which garbage collection would explain. A pooled working set is
+cleared when it passes to another layer, the runtime's form of the bake's rule above.
+
 **On Quest and WebGPU:** dispatch before the first render pass, so that no tiled pass is split; as few dispatches as
 possible, as each has a fixed cost on a tiled GPU; light stored as halves and summed in 32 bits; links stored per 8 × 8
 tile of texels, slot by slot, so that a wave reads neighbouring words; at most eight storage buffers per kernel, WebGPU's
@@ -352,8 +379,10 @@ default limit (Traced Surface GI exceeds it and does not run there).
 
 A moving renderer reads the probes of its room: the room its bounds' centre is in, or its Anchor Override's (Baked GI's
 rules, including a door leaf reading the rooms on both its faces). A kernel blends, per reader, its room's sites around its
-centre, skipping a site whose map shows a wall between them; the CPU uploads the centres of readers that moved. The SH
-reaches the shader in two ways:
+centre, skipping a site whose map shows a wall between them; the CPU uploads the centres of readers that moved. A reader's
+room is worked out again when it moves or a door of its room moves, and otherwise in turn over 30 frames, and a destroyed
+reader is released. That took Baked GI's 113 readers from 0.68 to 0.06 ms a frame; there a door that moves still works out
+every reader (0.7 ms), which keeping to the door's rooms avoids. The SH reaches the shader in two ways:
 
 - **`Texel Linked GI/Lit`** reads it from a buffer by the renderer's user value (`Renderer.SetShaderUserValue`), which keeps the
   SRP Batcher, and reconstructs it with Geomerics' non-linear L1 (Baked GI's `BakedGiProbeChannel`), which never goes below
@@ -366,14 +395,16 @@ Moving objects neither block nor bounce the GI, except as optional blockers of d
 ## Reading the light
 
 - **`Texel Linked GI/Lit`** is a copy of URP Lit 17.7 with its changes marked `Texel Linked GI`, like the other GI packages' copies:
-  `InitializeBakedGI` and `TransformLightmapUV` replaced, `LIGHTMAP_ON` defined under the package's keyword, the renderer's
-  rect in the light texture found by its user value. One bilinear fetch a pixel, as for a baked light map.
+  `InitializeBakedGI` and `TransformLightmapUV` replaced, `LIGHTMAP_ON` defined under the package's keyword, UV1 read as
+  atlas coordinates (see [Texels](#texels)). One bilinear fetch a pixel, as for a baked light map.
 - **`centroid`** on the position, the normal and the light texture's UV in the forward pass. Without it, MSAA shades a partly
   covered pixel outside its triangle, where it reads the next chart or the wall behind: white specks in a dark room (Baked
   GI).
 - **Reflections Follow Light** (a volume setting, on by default): the environment reflection is scaled by the light received
   against the reflection probes' own from that direction, as in Baked GI and Precomputed Radiosity. Without it, closed rooms
-  mirror the sky. It costs a probe sample a pixel, to be measured.
+  mirror the sky. It costs a probe sample a pixel, to be measured on Quest: Baked GI's Editor renders with it on and off
+  overlapped. If it costs, its denominator can come from the ambient probe's SH where no local reflection probe applies,
+  keeping the exact read near local probes (an option open in the rendering plan for Baked GI too).
 - **Contact occlusion,** built later: Baked GI's, finer than the texels, in pages. Barringer's game uses baked ambient
   occlusion for detail the same way.
 - **Procedural Materials:** sibling shaders `<Name> Lit Texel Linked GI.shader` and `Cached Lit Texel Linked GI.shader`, and templates,
@@ -399,6 +430,18 @@ Links are sorted by sender and stored per tile. Neighbouring texels' lists are a
 (Barringer's delta encoding). A room holds at most 65,536 sender nodes, so that a link fits in 4 bytes: about 3,000 m² of
 surface at 25 cm. The bake stops with an error for a larger room, to be split or given a larger texel size.
 
+What Baked GI's optimization work settled for its own bake file:
+
+- **Deflate,** not Brotli: Playground 2's bake packs from 86 to 8.5 MB in 1.5 s and unpacks in 0.14 s. Brotli's best is a
+  third smaller but takes two minutes to pack, and a predictor on the light triples the time to unpack.
+- **Publishing:** a bake's inputs are captured when it starts and checked again before anything is written; the file is
+  written aside, checked and then put in place, so that a bake that fails keeps the last one.
+- **Bake Changes** keys its cache by the package's own source files too, and bakes clean when they cannot be read, so that a
+  changed baker never reuses old results. Baked GI's rebuilt an unchanged Playground 2 in 4.5 s against 55 s, and one moved
+  lamp in 14.7 s, each byte for byte a full bake's.
+- **Loading:** a player drops its decoded arrays once they are uploaded, and makes the light texture again from the file
+  when it is lost. The Editor keeps decoded data across Play mode, which took Baked GI's Play mode entry from 3.7 to 1.2 s.
+
 ## Costs
 
 Expected, not measured, at Playground 2's size: about 45,000 texels; a cabin, a cellar and the exterior; its lamps, the sun,
@@ -414,7 +457,9 @@ the moon, the sky and a flashlight.
 | Per pixel | one bilinear fetch, and a probe sample with Reflections Follow Light |
 
 For scale: Barringer's 8,000 texels took 2.3 ms on one core of an old laptop, 0.4 ms of it for the bounce. Precomputed
-Radiosity's synthetic benchmark updated 40,960 texels with 64 links in 0.61 ms on a desktop integrated GPU.
+Radiosity's synthetic benchmark updated 40,960 texels with 64 links in 0.61 ms on a desktop integrated GPU. Baked GI's bake
+of eight rooms in a row needs 128 passes, one per combination of the doors its rooms follow, and took 244 s; here one bake
+covers every door.
 
 ## Limits
 
@@ -460,6 +505,7 @@ CPU solver in the tests to check its links before the runtime exists.
 | An opening as a glowing surface fed from its other side | the light through it loses its direction: the frame's shadows and the far room's layout are lost |
 | Light held per place and direction in a doorway (Baked GI's portal prototype) | p99 errors of 5–34 % at thousands of values per doorway side; marked links keep each ray's own direction |
 | All bounces baked into the weights (direct-to-indirect transfer) | no lag, but each door state needs a bake of its own |
+| Loading only the rooms near the camera | Baked GI measured it: rooms up to three openings away had to be resident or doorways showed black, its textures hardly shrank, and changing what was resident took 13–14 ms |
 | The solver on the CPU (Barringer, Enlighten) | the result goes straight into a texture on the GPU; the web build has one thread; Precomputed Radiosity's GPU update already held 72 Hz on Quest. The data's layout keeps a CPU version possible if the GPU turns out short. |
 | 10 cm texels | six times the texels, links and update cost, for light that is soft anyway |
 
