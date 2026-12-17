@@ -22,8 +22,9 @@ StructuredBuffer<uint2> _TexelEmission;
 StructuredBuffer<uint2> _TexelSky;         // escaped share, escaped directions summed over all rays (four halves)
 StructuredBuffer<uint> _TexelPixels;       // x | y << 16
 StructuredBuffer<uint> _Visibility;        // TEXEL_LINKED_GI_CELLS^2 / 2 words per texel
-StructuredBuffer<uint> _Links;             // slot by slot: node | weight << 16
-StructuredBuffer<uint> _NodeChildren;      // TEXEL_LINKED_GI_CHILD_SLOTS per node above the texels: child | area share (half) << 16
+StructuredBuffer<uint2> _LinkBlocks;       // per block of TEXEL_LINKED_GI_LINK_BLOCK texels: its first slot, its slots
+StructuredBuffer<uint2> _Links;            // per slot: node, weight (unorm16) | path << 16
+StructuredBuffer<uint2> _NodeChildren;     // TEXEL_LINKED_GI_CHILD_SLOTS per node above the texels: child, area share (float)
 StructuredBuffer<uint2> _Padding;          // pixel, the texel it copies
 
 // The light, rebuilt every update and never saved.
@@ -36,7 +37,6 @@ RWTexture2D<float4> _WritableLight;          // the light texture, written by ga
 uint _TexelCount;
 uint _LevelFirst;
 uint _LevelEnd;
-uint _LinksPerTexel;
 uint _PaddingCount;
 uint _LightCount;
 // Per light, four vectors (TexelLinkedGiLights): position or the direction towards a directional light, and its type
@@ -131,9 +131,9 @@ void CSLevel(uint3 id : SV_DispatchThreadID) {
     float3 leaving = 0.0;
     [unroll]
     for (uint slot = 0u; slot < TEXEL_LINKED_GI_CHILD_SLOTS; slot++) {
-        uint entry = _NodeChildren[(node - _TexelCount) * TEXEL_LINKED_GI_CHILD_SLOTS + slot];
-        if (entry != TEXEL_LINKED_GI_NO_NODE) {
-            leaving += f16tof32(entry >> 16) * TexelLinkedGiUnpackHalf3(_WritableOutgoing[entry & 0xFFFFu]);
+        uint2 entry = _NodeChildren[(node - _TexelCount) * TEXEL_LINKED_GI_CHILD_SLOTS + slot];
+        if (entry.x != TEXEL_LINKED_GI_NO_NODE) {
+            leaving += asfloat(entry.y) * TexelLinkedGiUnpackHalf3(_WritableOutgoing[entry.x]);
         }
     }
     _WritableOutgoing[node] = TexelLinkedGiPackHalf3(leaving);
@@ -155,9 +155,12 @@ void CSGather(uint3 id : SV_DispatchThreadID) {
         sky.x * _Sky[1].w + 1.5 * dot(sky.yzw, _Sky[1].xyz),
         sky.x * _Sky[2].w + 1.5 * dot(sky.yzw, _Sky[2].xyz));
     incoming = max(incoming, 0.0);
-    for (uint k = 0u; k < _LinksPerTexel; k++) {
-        uint link = _Links[k * _TexelCount + texel];
-        incoming += ((float)(link >> 16) / 65535.0) * TexelLinkedGiUnpackHalf3(_Outgoing[link & 0xFFFFu]);
+    // Its block's links, slot by slot: neighbouring texels' links in neighbouring words.
+    uint2 block = _LinkBlocks[texel / TEXEL_LINKED_GI_LINK_BLOCK];
+    uint lane = texel % TEXEL_LINKED_GI_LINK_BLOCK;
+    for (uint k = 0u; k < block.y; k++) {
+        uint2 link = _Links[block.x + k * TEXEL_LINKED_GI_LINK_BLOCK + lane];
+        incoming += ((float)(link.y & 0xFFFFu) / 65535.0) * TexelLinkedGiUnpackHalf3(_Outgoing[link.x]);
     }
     _WritableIncoming[texel] = TexelLinkedGiPackHalf3(incoming);
     uint pixel = _TexelPixels[texel];

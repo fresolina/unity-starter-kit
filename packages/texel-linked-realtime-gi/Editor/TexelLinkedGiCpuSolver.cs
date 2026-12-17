@@ -30,9 +30,8 @@ namespace Acurati.TexelLinkedGi.Editor {
                 for (int node = texels; node < data.NodeCount; node++) {
                     Vector3 sum = Vector3.zero;
                     for (int slot = 0; slot < TexelLinkedGiData.ChildSlots; slot++) {
-                        uint entry = data.NodeChildren[(node - texels) * TexelLinkedGiData.ChildSlots + slot];
-                        if (entry != TexelLinkedGiData.NoNode) {
-                            sum += Mathf.HalfToFloat((ushort)(entry >> 16)) * outgoing[entry & 0xFFFFu];
+                        if (data.Child(node, slot, out int child, out float share)) {
+                            sum += share * outgoing[child];
                         }
                     }
                     outgoing[node] = sum;
@@ -40,15 +39,37 @@ namespace Acurati.TexelLinkedGi.Editor {
                 var next = new Vector3[texels];
                 for (int t = 0; t < texels; t++) {
                     Vector3 sum = Vector3.zero;
-                    for (int k = 0; k < data.LinksPerTexel; k++) {
-                        uint link = data.Links[k * texels + t];
-                        sum += (link >> 16) / 65535f * outgoing[link & 0xFFFFu];
+                    int slots = data.LinkSlots(t);
+                    for (int k = 0; k < slots; k++) {
+                        if (data.Link(t, k, out int node, out float weight, out _)) {
+                            sum += weight * outgoing[node];
+                        }
                     }
                     next[t] = sum;
                 }
                 incoming = next;
             }
             return incoming;
+        }
+
+        /// <summary>
+        /// The light every node sends, from what the texels receive (<see cref="Run"/>'s result) and their emission: texels
+        /// first, then the pyramid's levels.
+        /// </summary>
+        public static Vector3[] Senders(TexelLinkedGiData data, Vector3[] incoming) {
+            int texels = data.TexelCount;
+            var outgoing = new Vector3[data.NodeCount];
+            for (int t = 0; t < texels; t++) {
+                outgoing[t] = Unpack(data.TexelEmission, t) + Vector3.Scale(Unpack(data.TexelAlbedo, t), incoming[t]);
+            }
+            for (int node = texels; node < data.NodeCount; node++) {
+                for (int slot = 0; slot < TexelLinkedGiData.ChildSlots; slot++) {
+                    if (data.Child(node, slot, out int child, out float share)) {
+                        outgoing[node] += share * outgoing[child];
+                    }
+                }
+            }
+            return outgoing;
         }
 
         /// <summary>

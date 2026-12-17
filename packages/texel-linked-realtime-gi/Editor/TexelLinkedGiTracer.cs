@@ -18,8 +18,8 @@ namespace Acurati.TexelLinkedGi.Editor {
         const int WordsPerRecord = 4;
         public const uint NoTriangle = 0xFFFFFFFFu;
         public const uint NoOpening = 0xFFu;
-        /// <summary>The most openings a ray's record can name: an opening's index fits in a byte, less NoOpening.</summary>
-        public const int MaxOpenings = 255;
+        /// <summary>The most openings a volume holds: the GPU's candidate keys name an opening in six bits, less one for none.</summary>
+        public const int MaxOpenings = 63;
 
         /// <summary>One ray's record.</summary>
         public struct Ray {
@@ -103,7 +103,12 @@ namespace Acurati.TexelLinkedGi.Editor {
         GraphicsBuffer _referenceLight;
         int _referenceLights;
         int _referenceTexels;
+        GraphicsBuffer _candidates;
+        GraphicsBuffer _candidateCount;
         Pending _pending;
+
+        /// <summary>The bytes read back from the GPU so far.</summary>
+        public long BytesReadBack { get; private set; }
         uint[] _words = Array.Empty<uint>();
 
         /// <summary>Whether this machine can trace on the GPU.</summary>
@@ -148,13 +153,13 @@ namespace Acurati.TexelLinkedGi.Editor {
         }
 
         /// <summary>Words of a texel's results from the filter (TexelLinkedGiTrace.compute's CSFilter): a header, its visibility map, its sky, its candidates.</summary>
-        public const int ResultHeader = 8;
+        public const int ResultHeader = 10;
         public const int ResultVisibility = TexelLinkedGiData.VisibilityWordsPerTexel;
         public const int SkyPaths = 8;
         public const int ResultSky = SkyPaths * 5;
         /// <summary>The most candidate links a texel's table holds; past it, a candidate's weight counts as overflow.</summary>
         public const int MaxCandidates = 2048;
-        public const int ResultStride = ResultHeader + ResultVisibility + ResultSky + MaxCandidates * 2;
+        public const int ResultStride = ResultHeader + ResultVisibility + ResultSky;
 
         /// <summary>What the filter needs of the bake beyond the triangles (TexelLinkedGiTrace.compute's CSFilter).</summary>
         public sealed class FilterScene {
@@ -190,15 +195,18 @@ namespace Acurati.TexelLinkedGi.Editor {
 
             public int Count { get; }
 
-            internal FilterResults(uint[] words, int count) {
+            readonly uint[] _candidates;
+
+            internal FilterResults(uint[] words, uint[] candidates, int count) {
+                _candidates = candidates;
                 _words = words;
                 Count = count;
             }
 
             public int CandidateCount(int texel) => (int)_words[texel * ResultStride];
             public (uint key, uint weight) Candidate(int texel, int k) {
-                int at = texel * ResultStride + ResultHeader + ResultVisibility + ResultSky + k * 2;
-                return (_words[at], _words[at + 1]);
+                int at = ((int)_words[texel * ResultStride + 8] + k) * 2;
+                return (_candidates[at], _candidates[at + 1]);
             }
             /// <summary>Rays that reached the sky, a back face, an occluder, a receiver without a texel they reach, a texel.</summary>
             public uint Fate(int texel, int fate) => _words[texel * ResultStride + 1 + fate];
@@ -221,6 +229,7 @@ namespace Acurati.TexelLinkedGi.Editor {
         /// </summary>
         public sealed class Pending {
             internal uint[] Words;
+            internal uint[] Candidates;
             internal int WordCount;
             internal int Count;
             internal bool Read;
@@ -283,6 +292,11 @@ namespace Acurati.TexelLinkedGi.Editor {
             _shader.SetBuffer(kernel, "_Blocks", _blocks);
             _shader.SetBuffer(kernel, "_BlockNeighbours", _blockNeighbours);
             _shader.SetBuffer(kernel, "_Results", _results);
+            Grow(ref _candidates, count * MaxCandidates, 8);
+            _candidateCount ??= new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, 4);
+            _candidateCount.SetData(new uint[1]);
+            _shader.SetBuffer(kernel, "_Candidates", _candidates);
+            _shader.SetBuffer(kernel, "_CandidateCount", _candidateCount);
             _shader.SetInt("_AtlasWidth", _atlasWidth);
             _shader.SetInt("_FirstTexel", firstTexel);
             _shader.SetInt("_Rays", rays);
@@ -293,6 +307,13 @@ namespace Acurati.TexelLinkedGi.Editor {
             _shader.SetFloat("_MaxDistance", maxDistance);
             _shader.Dispatch(kernel, count, 1, 1);
             Readback(pending, _results);
+            var written = new uint[1];
+            _candidateCount.GetData(written);
+            pending.Candidates = new uint[written[0] * 2];
+            if (written[0] > 0) {
+                _candidates.GetData(pending.Candidates, 0, 0, pending.Candidates.Length);
+            }
+            BytesReadBack += 4L + pending.Candidates.Length * 4L;
             return pending;
         }
 
@@ -361,7 +382,7 @@ namespace Acurati.TexelLinkedGi.Editor {
         /// <summary>A pending slice's filtered results, waiting for them if they have not come back yet, copied into <paramref name="words"/>.</summary>
         public FilterResults CollectFilter(Pending pending, ref uint[] words) {
             CopyOut(pending, ref words);
-            return new FilterResults(words, pending.Count);
+            return new FilterResults(words, pending.Candidates ?? Array.Empty<uint>(), pending.Count);
         }
 
         /// <summary>
@@ -444,10 +465,11 @@ namespace Acurati.TexelLinkedGi.Editor {
         // Reads the results back at once, waiting for the GPU: one slice an Editor update, sized to about 100 ms, so no update
         // waits long, and Unity releases each slice's readback memory between updates. An asynchronous readback never came
         // back while the Editor was unfocused, as it renders no frames then.
-        static void Readback(Pending pending, GraphicsBuffer source) {
+        void Readback(Pending pending, GraphicsBuffer source) {
             var words = new uint[pending.WordCount];
             source.GetData(words, 0, 0, words.Length);
             pending.Words = words;
+            BytesReadBack += words.Length * 4L;
             pending.Read = true;
         }
 
@@ -495,6 +517,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             _positions?.Dispose();
             _normals?.Dispose();
             _results?.Dispose();
+            _candidates?.Dispose();
+            _candidateCount?.Dispose();
             _referenceLight?.Dispose();
             foreach (GraphicsBuffer buffer in _sceneBuffers) {
                 buffer.Dispose();

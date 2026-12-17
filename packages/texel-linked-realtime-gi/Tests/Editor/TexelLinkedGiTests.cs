@@ -161,9 +161,8 @@ namespace Acurati.TexelLinkedGi.Tests {
                     return data.TexelNormals[t].y > 0.9f && Mathf.Abs(l.x - below.x) < 0.16f && Mathf.Abs(l.z - below.z) < 0.16f && l.y < 0.1f;
                 });
                 bool linked = false;
-                for (int k = 0; k < data.LinksPerTexel; k++) {
-                    uint link = data.Links[k * data.TexelCount + p];
-                    linked |= link >> 16 != 0u && holds[link & 0xFFFFu];
+                foreach ((int node, float weight, int path) in data.LinksOf(p)) {
+                    linked |= holds[node];
                 }
                 Assert.That(linked, Is.True, $"the ceiling texel at {local} keeps a link to the slab below it, at {below}");
                 Assert.That(LinkSum(data, p) + Mathf.HalfToFloat((ushort)(data.TexelSky[p * 2] & 0xFFFF)), Is.EqualTo(1f).Within(0.02f),
@@ -187,10 +186,9 @@ namespace Acurati.TexelLinkedGi.Tests {
                     continue;
                 }
                 outside++;
-                for (int k = 0; k < data.LinksPerTexel; k++) {
-                    uint link = data.Links[k * data.TexelCount + p];
-                    Assert.That((link >> 16) == 0u || !inside[link & 0xFFFFu], Is.True,
-                        $"texel {p} at {position} outside links to node {link & 0xFFFFu} inside");
+                foreach ((int node, float weight, int path) in data.LinksOf(p)) {
+                    Assert.That(!inside[node], Is.True,
+                        $"texel {p} at {position} outside links to node {node} inside");
                 }
             }
             Assert.That(outside, Is.GreaterThan(1000));
@@ -209,10 +207,9 @@ namespace Acurati.TexelLinkedGi.Tests {
                     continue;
                 }
                 outside++;
-                for (int k = 0; k < data.LinksPerTexel; k++) {
-                    uint link = data.Links[k * data.TexelCount + p];
-                    Assert.That((link >> 16) == 0u || !inside[link & 0xFFFFu], Is.True,
-                        $"texel {p} outside, gathering at {result.SampleCentres[p]}, links to node {link & 0xFFFFu} inside");
+                foreach ((int node, float weight, int path) in data.LinksOf(p)) {
+                    Assert.That(!inside[node], Is.True,
+                        $"texel {p} outside, gathering at {result.SampleCentres[p]}, links to node {node} inside");
                 }
             }
             Assert.That(outside, Is.GreaterThan(1000));
@@ -246,10 +243,9 @@ namespace Acurati.TexelLinkedGi.Tests {
                     continue;
                 }
                 floorOutside++;
-                for (int k = 0; k < data.LinksPerTexel; k++) {
-                    uint link = data.Links[k * data.TexelCount + p];
-                    Assert.That((link >> 16) == 0u || !holdsInside[link & 0xFFFFu], Is.True,
-                        $"texel {p} of the floor outside, gathering at {result.SampleCentres[p]}, links to node {link & 0xFFFFu} inside");
+                foreach ((int node, float weight, int path) in data.LinksOf(p)) {
+                    Assert.That(!holdsInside[node], Is.True,
+                        $"texel {p} of the floor outside, gathering at {result.SampleCentres[p]}, links to node {node} inside");
                 }
             }
             Assert.That(floorOutside, Is.GreaterThan(10), "the floor outside has texels");
@@ -399,8 +395,7 @@ namespace Acurati.TexelLinkedGi.Tests {
             }
             for (int node = data.TexelCount; node < data.NodeCount; node++) {
                 for (int slot = 0; slot < TexelLinkedGiData.ChildSlots; slot++) {
-                    uint entry = data.NodeChildren[(node - data.TexelCount) * TexelLinkedGiData.ChildSlots + slot];
-                    holds[node] |= entry != TexelLinkedGiData.NoNode && holds[entry & 0xFFFFu];
+                    holds[node] |= data.Child(node, slot, out int child, out _) && holds[child];
                 }
             }
             return holds;
@@ -409,11 +404,12 @@ namespace Acurati.TexelLinkedGi.Tests {
         // The share of all texels' link weight that goes to nodes of the level given or above.
         static float CoarseShare(TexelLinkedGiData data, TexelLinkedGiPyramid pyramid, int level) {
             double coarse = 0.0, all = 0.0;
-            for (int i = 0; i < data.Links.Length; i++) {
-                double weight = (data.Links[i] >> 16) / 65535.0;
-                all += weight;
-                if (pyramid.NodeLevel[data.Links[i] & 0xFFFFu] >= level) {
-                    coarse += weight;
+            for (int t = 0; t < data.TexelCount; t++) {
+                foreach ((int node, float weight, int path) in data.LinksOf(t)) {
+                    all += weight;
+                    if (pyramid.NodeLevel[node] >= level) {
+                        coarse += weight;
+                    }
                 }
             }
             return (float)(coarse / all);
@@ -421,8 +417,8 @@ namespace Acurati.TexelLinkedGi.Tests {
 
         static float LinkSum(TexelLinkedGiData data, int texel) {
             float sum = 0f;
-            for (int k = 0; k < data.LinksPerTexel; k++) {
-                sum += (data.Links[k * data.TexelCount + texel] >> 16) / 65535f;
+            foreach ((int node, float weight, int path) in data.LinksOf(texel)) {
+                sum += weight;
             }
             return sum;
         }

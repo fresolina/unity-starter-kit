@@ -1,6 +1,6 @@
 # Texel Linked Realtime GI: design
 
-Status: a design; nothing is built. The steps to build it are in [the plan](../WIP/texel-linked-realtime-gi.md). 2026-12-17.
+Status: being built; the bake and its data are done (steps 1 to 4 of [the plan](../WIP/texel-linked-realtime-gi.md)). 2026-12-17.
 
 `com.acurati.texel-linked-realtime-gi` (`Acurati.TexelLinkedGi`; Texel Linked GI for short in shaders and menus): realtime diffuse global illumination after Rasmus Barringer's
 light map radiosity (three blog posts, 2016), with what this project learnt building [Precomputed
@@ -277,8 +277,10 @@ the cost of a compose.
 
 For moving objects, and renderers too small for texels. Each room has sites on a 1 m grid inside its boxes; a site whose
 rays mostly hit back faces is inside something and dropped. A site traces 2,048 rays over the whole sphere. Its hits are
-filtered into links as a texel's are, and each link keeps the mean direction of its rays (16 bits, octahedral), so that its
-gather projects into SH L1. Its sky is the four patterns, as for texels. A room's sites gather only from its input set. As
+filtered into links as a texel's are, and each link keeps the mean of its rays' directions (octahedral, with its length),
+so that its gather projects into SH L1. The mean is carried through the merges and the budget with the weight, so that the
+links together keep the view's own mean: taken afresh from the candidates under each link, a corner site in a room
+glowing evenly read an L1 of 7 % of its L0. Its sky is the four patterns, as for texels. A room's sites gather only from its input set. As
 Precomputed Radiosity's probes do, each site also keeps a map over the sphere of how far it sees (16 × 16 cells, 512 bytes),
 so that a reader can skip a site with a wall between them.
 
@@ -480,15 +482,16 @@ rooms with identical surroundings could share a section (Barringer's reuse): not
 | Data | Format | Bytes |
 | --- | --- | --- |
 | Per texel | position, octahedral normal, area, albedo, emission, sky patterns, where its links start | about 40 |
-| Link | sender node within its room (16 bits), weight (unorm16) | 4 |
-| Marked link | sender, weight, opening path, the face cells crossed | 8 |
-| Per node | first texel, share of the area | 4 |
-| Probe link | as a link, and a direction | 6 |
-| Probe site | position, sky patterns, map of how far it sees | about 530 |
+| Link | sender node (32 bits), weight (unorm16), the openings its rays crossed (two of 8 bits) | 8 |
+| Per node | four children, each with its share of the area | 32 |
+| Probe link | as a link, and the mean of its rays' directions (octahedral, 2 × 12 bits, and its length) | 12 |
+| Probe site | position and room, sky patterns, map of how far it sees | about 300 |
 
-Links are sorted by sender and stored per tile. Neighbouring texels' lists are alike, which is where deflate gains
-(Barringer's delta encoding). A room holds at most 65,536 sender nodes, so that a link fits in 4 bytes: about 3,000 m² of
-surface at 25 cm. The bake stops with an error for a larger room, to be split or given a larger texel size.
+Links are stored per block of 64 texels, slot by slot (the block's first slot and slot count, then slot k of each texel
+in turn), so that a GPU wave reads them side by side; a texel with fewer links than the block's most pads with zero
+weights. Neighbouring texels' lists are alike, which is where deflate gains. As built (step 4) the links are one array for
+the volume and a node is a 32-bit index; sections per room with 16-bit nodes and delta coding per tile, 4 bytes a link,
+come with Bake Changes, where a room is baked again on its own.
 
 What Baked GI's optimization work settled for its own bake file:
 
@@ -552,8 +555,12 @@ Requirements: URP 17.7, compute shaders, UV1 on static meshes.
 
 ## Current state
 
-Nothing is built. The [plan](../WIP/texel-linked-realtime-gi.md) builds it in steps, each checked by tests; the bake comes first, with a
-CPU solver in the tests to check its links before the runtime exists.
+Built: the bake and its data. Texels, rooms and openings; the GPU traces each texel's rays and filters them into the
+pyramid, the CPU merges them and holds each texel to its budget of at most 64 links; probe sites with directional links;
+the data packed, checked when written and against the scene. A CPU solver checks the links before the runtime exists: at
+64 links the light is within 16 % of the reference, agreed as good enough. Not built yet: the runtime update and shader
+past the first gather, direct light, ambient occlusion, moving objects, Bake Changes. The
+[plan](../WIP/texel-linked-realtime-gi.md) builds them in steps, each checked by tests.
 
 The package's sample and demo scene is a clone of the Rooms scene: Baked GI's Rooms sample, the scene Baked GI and Traced
 Surface GI are also shown and measured on, with its static geometry unchanged, so that the three packages' light and costs

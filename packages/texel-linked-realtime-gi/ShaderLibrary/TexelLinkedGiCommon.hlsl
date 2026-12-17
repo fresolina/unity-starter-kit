@@ -7,6 +7,7 @@
 #define TEXEL_LINKED_GI_CELLS 16u          // TexelLinkedGiData.VisibilityCells
 #define TEXEL_LINKED_GI_CHILD_SLOTS 4u     // TexelLinkedGiData.ChildSlots
 #define TEXEL_LINKED_GI_NO_NODE 0xFFFFFFFFu  // TexelLinkedGiData.NoNode
+#define TEXEL_LINKED_GI_LINK_BLOCK 64u     // TexelLinkedGiData.LinkBlock
 
 uint2 TexelLinkedGiPackHalf3(float3 v) {
     return uint2(f32tof16(v.x) | (f32tof16(v.y) << 16), f32tof16(v.z));

@@ -68,9 +68,9 @@ namespace Acurati.TexelLinkedGi.Tests {
             }
             for (int node = data.TexelCount; node < data.NodeCount; node++) {
                 for (int slot = 0; slot < TexelLinkedGiData.ChildSlots; slot++) {
-                    uint entry = data.NodeChildren[(node - data.TexelCount) * TexelLinkedGiData.ChildSlots + slot];
-                    elsewhere[node] |= entry != TexelLinkedGiData.NoNode && elsewhere[entry & 0xFFFFu];
-                    inReveal[node] |= entry != TexelLinkedGiData.NoNode && inReveal[entry & 0xFFFFu];
+                    bool has = data.Child(node, slot, out int child, out _);
+                    elsewhere[node] |= has && elsewhere[child];
+                    inReveal[node] |= has && inReveal[child];
                 }
             }
             var openingSky = new float[data.TexelCount];
@@ -86,29 +86,24 @@ namespace Acurati.TexelLinkedGi.Tests {
                 float links = 0f, intoReveal = 0f;
                 int worstReveal = -1;
                 float worstWeight = 0f;
-                for (int k = 0; k < data.LinksPerTexel; k++) {
-                    uint link = data.Links[k * data.TexelCount + p];
-                    if (link >> 16 == 0u) {
-                        continue;
-                    }
-                    links += (link >> 16) / 65535f;
-                    uint path = data.LinkPaths[k * data.TexelCount + p];
-                    bool throughDoor = (path & 0xFFu) == (uint)doorIndex || ((path >> 8) & 0xFFu) == (uint)doorIndex;
-                    if (!elsewhere[link & 0xFFFFu]) {
+                foreach ((int node, float weight, int path) in data.LinksOf(p)) {
+                    links += weight;
+                    bool throughDoor = (path & 0xFF) == doorIndex || ((path >> 8) & 0xFF) == doorIndex;
+                    if (!elsewhere[node]) {
                         continue;
                     }
                     if (throughDoor) {
                         marked++;
-                    } else if (inReveal[link & 0xFFFFu]) {
-                        intoReveal += (link >> 16) / 65535f;
-                        if ((link >> 16) / 65535f > worstWeight) {
-                            worstWeight = (link >> 16) / 65535f;
-                            worstReveal = (int)(link & 0xFFFFu);
+                    } else if (inReveal[node]) {
+                        intoReveal += weight;
+                        if (weight > worstWeight) {
+                            worstWeight = weight;
+                            worstReveal = node;
                         }
                     } else {
-                        Assert.Fail($"texel {p} at {result.SampleCentres[p] - s_centre} links to node {link & 0xFFFFu} " +
-                            $"of level {result.Pyramid.NodeLevel[link & 0xFFFFu]} in another room without the door's mark (path {path:X4}), " +
-                            $"weight {(link >> 16) / 65535f}; the node's texels: {Describe(data, result, (int)(link & 0xFFFFu))}");
+                        Assert.Fail($"texel {p} at {result.SampleCentres[p] - s_centre} links to node {node} " +
+                            $"of level {result.Pyramid.NodeLevel[node]} in another room without the door's mark (path {path:X4}), " +
+                            $"weight {weight}; the node's texels: {Describe(data, result, node)}");
                     }
                 }
                 Assert.That(intoReveal, Is.LessThan(0.05f), $"texel {p} at {result.SampleCentres[p] - s_centre} sees the other room's part of the reveal; " +
@@ -181,9 +176,8 @@ namespace Acurati.TexelLinkedGi.Tests {
                     return;
                 }
                 for (int slot = 0; slot < TexelLinkedGiData.ChildSlots; slot++) {
-                    uint entry = data.NodeChildren[(n - data.TexelCount) * TexelLinkedGiData.ChildSlots + slot];
-                    if (entry != TexelLinkedGiData.NoNode) {
-                        Walk((int)(entry & 0xFFFFu));
+                    if (data.Child(n, slot, out int child, out _)) {
+                        Walk(child);
                     }
                 }
             }

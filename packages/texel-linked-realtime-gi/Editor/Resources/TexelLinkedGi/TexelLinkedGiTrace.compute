@@ -308,10 +308,10 @@ void CSTraceRays(uint3 id : SV_DispatchThreadID) {
 #define NO_BLOCK 0xFFFFFFFFu
 #define BORDER 2.0
 #define SIDE_LIFT 0.02
-#define RESULT_HEADER 8u
+#define RESULT_HEADER 10u
 #define RESULT_VISIBILITY (CELL_COUNT / 2u)
 #define RESULT_SKY (SKY_PATHS * 5u)
-#define RESULT_STRIDE (RESULT_HEADER + RESULT_VISIBILITY + RESULT_SKY + TABLE_SIZE * 2u)
+#define RESULT_STRIDE (RESULT_HEADER + RESULT_VISIBILITY + RESULT_SKY)
 
 // Per texel: its first sample point, their count, its pattern, flags (bit 0: it lost sample points, so a hit on it must see one).
 StructuredBuffer<uint4> _TexelInfo;
@@ -330,6 +330,9 @@ StructuredBuffer<uint4> _Blocks;
 StructuredBuffer<uint> _BlockNeighbours;
 // Per texel of the slice, RESULT_STRIDE words (TexelLinkedGiTracer.FilterResults).
 RWStructuredBuffer<uint> _Results;
+// The candidates of the slice's texels, key and weight, a run per texel from the header's word 8; and how many in all.
+RWStructuredBuffer<uint2> _Candidates;
+RWStructuredBuffer<uint> _CandidateCount;
 uint _AtlasWidth;
 uint _FirstTexel;
 float _Smoothing;
@@ -351,6 +354,8 @@ groupshared int gs_SkyZ[SKY_PATHS];
 groupshared uint gs_Fates[5];
 groupshared uint gs_Overflow;
 groupshared uint gs_Candidates;
+groupshared uint gs_First;
+groupshared uint gs_Written;
 groupshared uint gs_Traced;
 
 bool TraceAny(float3 origin, float3 direction, float tMax) {
@@ -509,7 +514,9 @@ void Bilinear(uint texel, float2 place, uint level, uint share, uint path) {
     uint toHorizontal = horizontal == NO_BLOCK ? 0u : (uint)((float)share * (besideX * (1.0 - besideY)));
     uint toVertical = vertical == NO_BLOCK ? 0u : (uint)((float)share * ((1.0 - besideX) * besideY));
     uint toDiagonal = diagonal == NO_BLOCK ? 0u : (uint)((float)share * (besideX * besideY));
-    uint marked = path << 16;
+    // The key: the node below 2^20 and the path above, two openings in six bits each (63 none).
+    uint first = path & 0xFFu, second = (path >> 8) & 0xFFu;
+    uint marked = ((first == NO_OPENING ? 63u : first) | ((second == NO_OPENING ? 63u : second) << 6)) << 20;
     AddCandidate(node.x | marked, share - toHorizontal - toVertical - toDiagonal);
     if (toHorizontal > 0u) {
         AddCandidate(_Blocks[horizontal].x | marked, toHorizontal);
@@ -695,17 +702,27 @@ void CSFilter(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
         _Results[at + 3u] = asuint(gs_SkyY[lane]);
         _Results[at + 4u] = asuint(gs_SkyZ[lane]);
     }
+    // The candidates, packed one texel after another in _Candidates: counted first, then a run reserved for them, then
+    // written; so only what was found is read back, not each table's empty slots.
+    uint found = 0u;
     for (uint s = lane; s < TABLE_SIZE; s += FILTER_THREADS) {
-        if (gs_Keys[s] == EMPTY_KEY) {
+        found += gs_Keys[s] != EMPTY_KEY ? 1u : 0u;
+    }
+    InterlockedAdd(gs_Candidates, found);
+    GroupMemoryBarrierWithGroupSync();
+    if (lane == 0u) {
+        InterlockedAdd(_CandidateCount[0], gs_Candidates, gs_First);
+        gs_Written = 0u;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    for (uint s2 = lane; s2 < TABLE_SIZE; s2 += FILTER_THREADS) {
+        if (gs_Keys[s2] == EMPTY_KEY) {
             continue;
         }
         uint index;
-        InterlockedAdd(gs_Candidates, 1u, index);
-        uint at = base + RESULT_HEADER + RESULT_VISIBILITY + RESULT_SKY + index * 2u;
-        _Results[at] = gs_Keys[s];
-        _Results[at + 1u] = gs_Weights[s];
+        InterlockedAdd(gs_Written, 1u, index);
+        _Candidates[gs_First + index] = uint2(gs_Keys[s2], gs_Weights[s2]);
     }
-    GroupMemoryBarrierWithGroupSync();
     if (lane < 5u) {
         _Results[base + 1u + lane] = gs_Fates[lane];
     }
@@ -713,6 +730,8 @@ void CSFilter(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
         _Results[base] = gs_Candidates;
         _Results[base + 6u] = gs_Overflow;
         _Results[base + 7u] = gs_Traced;
+        _Results[base + 8u] = gs_First;
+        _Results[base + 9u] = 0u;
     }
 }
 

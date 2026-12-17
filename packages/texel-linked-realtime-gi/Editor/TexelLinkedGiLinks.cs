@@ -24,6 +24,11 @@ namespace Acurati.TexelLinkedGi.Editor {
             public int Node;
             public int Path;
             public long Weight;
+            /// <summary>
+            /// With moments given to <see cref="Finish"/>: the sum of the directions of the rays it stands for, each by its
+            /// weight, carried through the merges as the weight is, so that a probe's links keep its view's mean direction.
+            /// </summary>
+            public Vector3 Moment;
         }
 
         /// <summary>What the filter needs of a hit on a texel.</summary>
@@ -118,9 +123,11 @@ namespace Acurati.TexelLinkedGi.Editor {
         /// A texel's links from its candidates: merged where that is exact, then coarsened, the weakest first, until at most
         /// <paramref name="budget"/> are left. Sorted by path, then node.
         /// </summary>
-        public static List<Link> Finish(TexelLinkedGiPyramid pyramid, Dictionary<long, long> candidates, int budget, bool merge = true) {
-            // Per path, its links by node.
+        public static List<Link> Finish(TexelLinkedGiPyramid pyramid, Dictionary<long, long> candidates, int budget, bool merge = true,
+            Dictionary<long, Vector3> moments = null) {
+            // Per path, its links by node; with moments given, their moments by key.
             var paths = new SortedDictionary<int, Dictionary<int, long>>();
+            Dictionary<long, Vector3> carried = moments != null ? new Dictionary<long, Vector3>(moments) : null;
             foreach (KeyValuePair<long, long> candidate in candidates) {
                 if (candidate.Value <= 0) {
                     continue;
@@ -132,8 +139,8 @@ namespace Acurati.TexelLinkedGi.Editor {
                 links[(int)(uint)candidate.Key] = candidate.Value;
             }
             if (merge) {
-                foreach (Dictionary<int, long> links in paths.Values) {
-                    Merge(pyramid, links);
+                foreach (KeyValuePair<int, Dictionary<int, long>> path in paths) {
+                    Merge(pyramid, path.Value, path.Key, carried);
                 }
             }
             int count = 0;
@@ -141,14 +148,17 @@ namespace Acurati.TexelLinkedGi.Editor {
                 count += links.Count;
             }
             if (count > budget) {
-                Coarsen(pyramid, paths, count, budget);
+                Coarsen(pyramid, paths, count, budget, carried);
             }
             var result = new List<Link>(Math.Min(count, budget));
             foreach (KeyValuePair<int, Dictionary<int, long>> path in paths) {
                 var nodes = new List<int>(path.Value.Keys);
                 nodes.Sort();
                 foreach (int node in nodes) {
-                    result.Add(new Link { Node = node, Path = path.Key, Weight = path.Value[node] });
+                    result.Add(new Link {
+                        Node = node, Path = path.Key, Weight = path.Value[node],
+                        Moment = carried != null && carried.TryGetValue(Key(node, path.Key), out Vector3 moment) ? moment : Vector3.zero,
+                    });
                 }
             }
             return result;
@@ -158,7 +168,7 @@ namespace Acurati.TexelLinkedGi.Editor {
         // a link to a node whose children are all linked is pushed down into them by their areas; then from the bottom up,
         // links to all of a node's children in proportion to the children's areas, within MergeTolerance, become one link
         // to the node.
-        static void Merge(TexelLinkedGiPyramid pyramid, Dictionary<int, long> links) {
+        static void Merge(TexelLinkedGiPyramid pyramid, Dictionary<int, long> links, int path, Dictionary<long, Vector3> moments) {
             var children = new int[4];
             for (int level = TexelLinkedGiPyramid.MaxLevel; level >= 1; level--) {
                 foreach (int node in Sorted(links.Keys, pyramid, level)) {
@@ -173,7 +183,9 @@ namespace Acurati.TexelLinkedGi.Editor {
                         long part = c == n - 1 ? left : (long)(weight * (double)(pyramid.NodeArea[children[c]] / pyramid.NodeArea[node]));
                         left -= part;
                         links[children[c]] += part;
+                        Move(moments, path, node, children[c], weight > 0 ? part / (double)weight : 0.0);
                     }
+                    Forget(moments, path, node);
                 }
             }
             for (int level = 1; level <= TexelLinkedGiPyramid.MaxLevel; level++) {
@@ -203,6 +215,8 @@ namespace Acurati.TexelLinkedGi.Editor {
                     }
                     for (int c = 0; c < n; c++) {
                         links.Remove(children[c]);
+                        Move(moments, path, children[c], parent, 1.0);
+                        Forget(moments, path, children[c]);
                     }
                     links[parent] = (links.TryGetValue(parent, out long w) ? w : 0L) + total;
                 }
@@ -215,7 +229,8 @@ namespace Acurati.TexelLinkedGi.Editor {
         // took milliseconds. A link with no such node above it stays; if only such links are left over the budget, the
         // weakest are dropped and their weight shared among the rest of their path by weight, so that the texel still gathers
         // its whole view.
-        static void Coarsen(TexelLinkedGiPyramid pyramid, SortedDictionary<int, Dictionary<int, long>> paths, int count, int budget) {
+        static void Coarsen(TexelLinkedGiPyramid pyramid, SortedDictionary<int, Dictionary<int, long>> paths, int count, int budget,
+            Dictionary<long, Vector3> moments) {
             var movable = new List<(long weight, long key)>();
             while (count > budget) {
                 movable.Clear();
@@ -239,6 +254,8 @@ namespace Acurati.TexelLinkedGi.Editor {
                     }
                     int parent = pyramid.ValidParent(node);
                     links.Remove(node);
+                    Move(moments, pathKey, node, parent, 1.0);
+                    Forget(moments, pathKey, node);
                     if (links.TryGetValue(parent, out long existing)) {
                         links[parent] = existing + weight;
                         count--;
@@ -248,11 +265,11 @@ namespace Acurati.TexelLinkedGi.Editor {
                 }
             }
             if (count > budget) {
-                Drop(paths, count - budget);
+                Drop(paths, count - budget, moments);
             }
         }
 
-        static void Drop(SortedDictionary<int, Dictionary<int, long>> paths, int excess) {
+        static void Drop(SortedDictionary<int, Dictionary<int, long>> paths, int excess, Dictionary<long, Vector3> moments) {
             var all = new List<(long weight, int path, int node)>();
             foreach (KeyValuePair<int, Dictionary<int, long>> path in paths) {
                 foreach (KeyValuePair<int, long> link in path.Value) {
@@ -280,8 +297,23 @@ namespace Acurati.TexelLinkedGi.Editor {
                     long part = k == nodes.Count - 1 ? left : (long)(weight * (double)links[nodes[k]] / rest);
                     left -= part;
                     links[nodes[k]] += part;
+                    Move(moments, pathKey, node, nodes[k], weight > 0 ? part / (double)weight : 0.0);
                 }
+                Forget(moments, pathKey, node);
             }
+        }
+
+        // A share of one link's moment added to another's, as its weight moves.
+        static void Move(Dictionary<long, Vector3> moments, int path, int from, int to, double share) {
+            if (moments == null || !moments.TryGetValue(Key(from, path), out Vector3 moment)) {
+                return;
+            }
+            long key = Key(to, path);
+            moments[key] = (moments.TryGetValue(key, out Vector3 sum) ? sum : Vector3.zero) + moment * (float)share;
+        }
+
+        static void Forget(Dictionary<long, Vector3> moments, int path, int node) {
+            moments?.Remove(Key(node, path));
         }
 
         static IEnumerable<int> Sorted(IEnumerable<int> nodes, TexelLinkedGiPyramid pyramid, int level) {

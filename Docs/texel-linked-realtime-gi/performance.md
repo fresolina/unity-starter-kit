@@ -66,3 +66,20 @@ each of the Rooms sample's seven rooms, the error of its first bounce, the mean 
 The rays' own noise is 3.2 %: the rest is the budget's coarsening, as the smoothing changes little. At a budget of 64, about
 31 links a texel on average, the error is 16 %, short of step 3's 15 % at 32 links; a budget of 32 leaves 16 links on average
 and 38 %. Not measured: the light on screen, Quest.
+
+## 2026-12-17 21:45: step 4, the data format and probe sites
+
+The bake with step 4's additions: the GPU's candidates compacted before they are read back, the probe sites (2,048 rays
+each on the CPU, links with their directions, the sky, a 16 × 16 map of how far each sees), the room hashes, and the data
+packed with deflate. Measured with `scripts/TexelLinkedGiBakeTime.cs` in the Editor's updates, 4,096 rays a texel, a budget of 64.
+AMD Radeon 860M, Ryzen AI 7 PRO 350.
+
+| Copies | Texels | Probe sites | GPU, dispatch to read back | Read back | Bake | Longest Editor update | Largest stages |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 11,838 | 222 | 0.80 s | 28 MB | 3.3 s | 0.18 s | links 1.54 s (worker time 1.88 s), buried sample points 0.72 s, probes and writing 0.50 s |
+| 3 | 35,136 | 666 | 2.78 s | 89 MB | 10.8 s | 0.24 s | links 5.25 s (worker time 6.37 s), buried sample points 2.41 s, probes and writing 1.49 s |
+
+Against step 3's entry above (3.2 s and 10.6 s), the probes add about 0.5 s a copy and the bake's time is otherwise the same.
+Step 4's targets are met: the clone under 5 s, three copies under 15 s with under 200 MB read back, no Editor update over
+0.5 s. The Rooms sample's data packs to 2.3 MB. A node is now a 20-bit index on the GPU, up to 1,048,575 a volume, so
+more copies fit. Not measured: the bytes read back before the candidates were compacted, the file's size before packing.

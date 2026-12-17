@@ -110,12 +110,14 @@ namespace Acurati.TexelLinkedGi.Editor {
         internal static void RunInUpdates(Job job, Action<Job> done, Action<Exception> failed) {
             EditorApplication.CallbackFunction update = null;
             update = () => {
+                var held = Stopwatch.StartNew();
                 try {
                     for (int step = 0; step < 4; step++) {
                         if (!job.Step(false)) {
                             break;
                         }
                     }
+                    job.LongestUpdate = Math.Max(job.LongestUpdate, held.Elapsed.TotalSeconds);
                     if (job.Result == null) {
                         return;
                     }
@@ -135,19 +137,29 @@ namespace Acurati.TexelLinkedGi.Editor {
         /// <summary>
         /// Computes the volume's bake in the Editor's updates without writing it, and hands a summary to
         /// <paramref name="done"/>: its texels and rays, the GPU's time and the bake's in all. Returns at once. For measuring
-        /// scripts (scripts/TexelLinkedGiBakeTime.cs).
+        /// scripts (scripts/TexelLinkedGiBakeTime.cs, scripts/TexelLinkedGiBakeReference.cs); with a folder, the packed data and
+        /// the summary are written there, outside the scene.
         /// </summary>
-        public static void StartMeasuredBake(TexelLinkedGiVolume volume, int rays, Action<string> done) {
+        public static void StartMeasuredBake(TexelLinkedGiVolume volume, int rays, Action<string> done, string folder = null) {
             var watch = Stopwatch.StartNew();
             RunInUpdates(new Job(volume, rays: rays), job => {
                 Result result = job.Result;
                 long rayCount = (long)result.Data.TexelCount * rays;
-                done(string.Format(CultureInfo.InvariantCulture,
+                string summary = string.Format(CultureInfo.InvariantCulture,
                     "{0:N0} triangles, {1:N0} texels at {2:N0} rays, {3:N0} rays; {4:N1} links a texel, {5} at most; {6:P1} of rays lost. " +
-                    "The GPU's tracing and filtering, from dispatch to results read back, {7:N2} s; the bake in all {8:N1} s: {9}.",
+                    "The GPU's tracing and filtering, from dispatch to results read back, {7:N2} s, {10:N0} MB read back; the bake in all {8:N1} s: {9}. " +
+                    "The longest Editor update it held, {11:N2} s; {12:N0} probe sites.",
                     result.Triangles, result.Data.TexelCount, rays, rayCount, result.LinksMean, result.LinksMost,
                     result.RayFates.Sum() > 0 ? (double)result.RayFates[(int)RayFate.Lost] / result.RayFates.Sum() : 0.0, result.TraceSeconds,
-                    watch.Elapsed.TotalSeconds, result.Stages));
+                    watch.Elapsed.TotalSeconds, result.Stages, result.BytesReadBack / (1024.0 * 1024.0), job.LongestUpdate, result.Data.ProbeCount);
+                if (!string.IsNullOrEmpty(folder)) {
+                    System.IO.Directory.CreateDirectory(folder);
+                    byte[] packed = result.Data.Pack();
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, volume.name + ".texellinkedgi.bytes"), packed);
+                    summary += string.Format(CultureInfo.InvariantCulture, " Packed, {0:N1} MB; written to {1}.", packed.Length / (1024.0 * 1024.0), folder);
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "summary.txt"), summary);
+                }
+                done(summary);
             }, e => done("The bake failed: " + e.Message));
         }
 
@@ -164,6 +176,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             if (volume == null) {
                 throw new InvalidOperationException("The volume was destroyed during the bake.");
             }
+            CheckInputs(volume, result.Data);
             TextAsset asset = Write(volume, scenePath, result.Data);
             Undo.RecordObject(volume, "Bake Texel Linked GI");
             volume.SetBaked(asset, result.Receivers, result.Rects);
@@ -191,6 +204,8 @@ namespace Acurati.TexelLinkedGi.Editor {
         /// next, and the data written out on a worker thread. Without compute shaders the CPU traces the slices instead.
         /// </summary>
         internal sealed class Job : IDisposable {
+            /// <summary>The longest the job held one of the Editor's updates, in seconds, when run in them.</summary>
+            public double LongestUpdate;
             enum Phase {
                 Collect,
                 Prepare,
@@ -241,6 +256,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             int _maxSlice;
             float _linksMean;
             int _linksMost;
+            uint[] _hashes;
 
             /// <param name="gpu">Trace and filter the rays on the GPU where it can; else, or false, on the CPU.</param>
             /// <param name="sliceRays">About how many rays the GPU takes at once; 0 sizes each slice by the time the one before took.</param>
@@ -326,7 +342,8 @@ namespace Acurati.TexelLinkedGi.Editor {
                 _indices = new List<int>();
                 _owners = new List<TriangleOwner>();
                 _clock.Start();
-                _occluders = TexelLinkedGiBaker.Collect(_volume, _origin, _receivers, _vertices, _indices, _owners);
+                var inputs = new List<(Bounds, ulong)>();
+                _occluders = TexelLinkedGiBaker.Collect(_volume, _origin, _receivers, _vertices, _indices, _owners, inputs);
                 _atlas = Pack(_receivers, _volume, _layout);
                 _settings = new LinkSettings {
                     Rays = _rays > 0 ? _rays : _volume.RaysPerTexel,
@@ -335,6 +352,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     Merge = _merge,
                 };
                 _useGpu = _gpu && TexelLinkedGiTracer.Supported;
+                _hashes = RoomHashes(_layout, inputs, _openings, _settings, _volume.TexelSize, _volume.ExteriorTexelSize);
                 Mark("reading the scene");
                 CancellationToken cancel = _cancel.Token;
                 _task = Task.Run(() => Prepare(cancel), cancel);
@@ -363,9 +381,9 @@ namespace Acurati.TexelLinkedGi.Editor {
                 _pyramid = new TexelLinkedGiPyramid(texels.Select(t => new TexelLinkedGiPyramid.Texel {
                     Receiver = t.Receiver, X = t.X - Border, Y = t.Y - Border, Chart = t.Chart, Room = t.Room, Area = t.Area, Neighbours = t.Neighbours,
                 }).ToList());
-                if (_pyramid.NodeCount > 0xFFFF) {
+                if (_pyramid.NodeCount > 0xFFFFF) {
                     throw new InvalidOperationException($"{texels.Count:N0} texels and {_pyramid.NodeCount - texels.Count:N0} nodes above them; " +
-                        "a volume holds at most 65,535 together. Make it smaller or its texels larger.");
+                        "a volume holds at most 1,048,575 together. Make it smaller or its texels larger.");
                 }
                 MapPixels(_receivers, texels);
                 foreach (Texel texel in texels) {
@@ -471,7 +489,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     }
                     return;
                 }
-                Stage = "Writing the links";
+                Stage = "Writing the links and baking the probes";
                 Fraction = 0.96f;
                 _task = Task.Run(() => {
                     if (ReferenceIncoming == null) {
@@ -480,6 +498,17 @@ namespace Acurati.TexelLinkedGi.Editor {
                     _tracing.Data.AtlasWidth = _atlas.x;
                     _tracing.Data.AtlasHeight = _atlas.y;
                     _tracing.Data.Padding = Padding(_receivers, out _tracing.Data.PaddingCount);
+                    _tracing.Data.RoomHashes = _hashes;
+                    if (ReferenceIncoming == null) {
+                        ProbeSet probes = BakeProbes(_texels, _receivers, _owners, _bvh, _origin, _pyramid, _settings, _layout, _openings, Workers(cancel));
+                        TexelLinkedGiData data = _tracing.Data;
+                        data.ProbeCount = probes.Positions.Count;
+                        data.ProbePositions = probes.Positions.ToArray();
+                        data.ProbeSky = probes.Sky.ToArray();
+                        data.ProbeLinkRanges = probes.Ranges.ToArray();
+                        data.ProbeLinks = probes.Links.ToArray();
+                        data.ProbeDistances = probes.Distances.ToArray();
+                    }
                 }, cancel);
                 Mark("tracing, filtering and finishing links");
                 _phase = Phase.Finish;
@@ -508,10 +537,11 @@ namespace Acurati.TexelLinkedGi.Editor {
                     RayFates = _tracing.Fates,
                     Overflow = _tracing.Overflow / (double)TexelLinkedGiLinks.One,
                     GpuRaysTraced = _tracing.Traced,
+                    BytesReadBack = _tracer?.BytesReadBack ?? 0,
                     SampleCentres = _texels.Select(t => origin + t.SamplePositions.Aggregate(Vector3.zero, (sum, p) => sum + p) / t.SamplePositions.Count)
                         .ToArray(),
                 };
-                Mark("writing the links");
+                Mark("writing the links and baking the probes");
                 Result.Stages = string.Join(", ", _stages.Select(s => string.Format(CultureInfo.InvariantCulture, "{0} {1:N2} s", s.stage, s.seconds)))
                     + string.Format(CultureInfo.InvariantCulture, "; the links finished on worker threads in {0:N2} s of their time", _tracing.WorkerSeconds);
                 Stage = "Done";

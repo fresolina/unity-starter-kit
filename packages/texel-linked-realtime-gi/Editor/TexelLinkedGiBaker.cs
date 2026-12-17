@@ -164,6 +164,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             public long GpuRaysTraced;
             /// <summary>How long each stage of the bake took.</summary>
             public string Stages;
+            /// <summary>The bytes read back from the GPU.</summary>
+            public long BytesReadBack;
         }
 
         /// <summary>
@@ -198,7 +200,7 @@ namespace Acurati.TexelLinkedGi.Editor {
         // Transparent submeshes (glass) neither block nor receive. Positions are relative to the origin. Returns the number
         // of occluders.
         static int Collect(TexelLinkedGiVolume volume, Vector3 origin, List<Receiver> receivers, List<Vector3> vertices, List<int> indices,
-            List<TriangleOwner> owners) {
+            List<TriangleOwner> owners, List<(Bounds bounds, ulong hash)> inputs = null) {
             Bounds box = volume.Bounds;
             var means = new Dictionary<Texture, Color>();
             int occluders = 0;
@@ -273,6 +275,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                         Emission = new Color[Mathf.Max(materials.Length, 1)],
                         UvArea = uvArea,
                     } : null;
+                    int firstIndex = indices.Count;
                     int baseVertex = vertices.Count;
                     for (int v = 0; v < md.vertexCount; v++) {
                         Vector3 point = toVolume.MultiplyPoint3x4(local[v]);
@@ -303,6 +306,24 @@ namespace Acurati.TexelLinkedGi.Editor {
                         receivers.Add(receiver);
                     } else {
                         occluders++;
+                    }
+                    if (inputs != null) {
+                        // What the bake reads of it: its triangles where they stand, its lightmap UVs and its materials' colours.
+                        ulong hash = Fnv(14695981039346656037UL, receiver != null ? 1u : 0u);
+                        for (int i = firstIndex; i < indices.Count; i++) {
+                            Vector3 p = vertices[indices[i]];
+                            hash = Fnv(Fnv(Fnv(hash, Bits(p.x)), Bits(p.y)), Bits(p.z));
+                        }
+                        if (receiver != null) {
+                            foreach (Vector2 uv in receiver.Uv1) {
+                                hash = Fnv(Fnv(hash, Bits(uv.x)), Bits(uv.y));
+                            }
+                            for (int m = 0; m < receiver.Albedo.Length; m++) {
+                                Color a = receiver.Albedo[m], e = receiver.Emission[m];
+                                hash = Fnv(Fnv(Fnv(Fnv(Fnv(Fnv(hash, Bits(a.r)), Bits(a.g)), Bits(a.b)), Bits(e.r)), Bits(e.g)), Bits(e.b));
+                            }
+                        }
+                        inputs.Add((renderer.bounds, hash));
                     }
                 }
                 local.Dispose();
@@ -791,14 +812,16 @@ namespace Acurati.TexelLinkedGi.Editor {
                     TexelRooms = new uint[count],
                     RoomCount = layout.RoomCount,
                     Visibility = new uint[count * TexelLinkedGiData.VisibilityWordsPerTexel],
-                    NodeChildren = new uint[(pyramid.NodeCount - count) * TexelLinkedGiData.ChildSlots],
+                    NodeChildren = new uint[(pyramid.NodeCount - count) * TexelLinkedGiData.ChildSlots * 2],
                 };
                 for (int node = count; node < pyramid.NodeCount; node++) {
                     for (int slot = 0; slot < TexelLinkedGiData.ChildSlots; slot++) {
                         int child = pyramid.NodeChildren[(node - count) * 4 + slot];
-                        Data.NodeChildren[(node - count) * TexelLinkedGiData.ChildSlots + slot] = child == TexelLinkedGiPyramid.NoNode
-                            ? TexelLinkedGiData.NoNode
-                            : (uint)child | ((uint)Mathf.FloatToHalf(pyramid.NodeArea[child] / pyramid.NodeArea[node]) << 16);
+                        int at = ((node - count) * TexelLinkedGiData.ChildSlots + slot) * 2;
+                        Data.NodeChildren[at] = child == TexelLinkedGiPyramid.NoNode ? TexelLinkedGiData.NoNode : (uint)child;
+                        Data.NodeChildren[at + 1] = child == TexelLinkedGiPyramid.NoNode
+                            ? 0u
+                            : (uint)BitConverter.SingleToInt32Bits(pyramid.NodeArea[child] / pyramid.NodeArea[node]);
                     }
                 }
                 for (int i = 0; i < count; i++) {
@@ -831,7 +854,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     var candidates = new Dictionary<long, long>(results.CandidateCount(t));
                     for (int k = 0; k < results.CandidateCount(t); k++) {
                         (uint key, uint weight) = results.Candidate(t, k);
-                        candidates.Add(TexelLinkedGiLinks.Key((int)(key & 0xFFFFu), (int)(key >> 16)), weight);
+                        candidates.Add(TexelLinkedGiLinks.Key((int)(key & 0xFFFFFu), GpuPath(key >> 20)), weight);
                     }
                     int rays = _settings.Rays;
                     var sky = new Dictionary<int, Vector4>();
@@ -856,6 +879,12 @@ namespace Acurati.TexelLinkedGi.Editor {
                     _sky[i] = sky;
                 });
                 Interlocked.Add(ref _workerTicks, Stopwatch.GetTimestamp() - start);
+            }
+
+            // A path from the GPU's candidate key, two openings in six bits each (63 none), as a link's path: eight bits each.
+            static int GpuPath(uint packed) {
+                uint first = packed & 63u, second = (packed >> 6) & 63u;
+                return (int)((first == 63u ? 0xFFu : first) | ((second == 63u ? 0xFFu : second) << 8));
             }
 
             void TraceTexelOnCpu(int i) {
@@ -945,10 +974,21 @@ namespace Acurati.TexelLinkedGi.Editor {
             /// </summary>
             public void Finish(out float linksMean, out int linksMost) {
                 int count = _texels.Count;
-                int most = Mathf.Max(1, count == 0 ? 0 : _links.Max(links => links.Count));
-                Data.LinksPerTexel = most;
-                Data.Links = new uint[count * most];
-                Data.LinkPaths = Enumerable.Repeat(TexelLinkedGiData.NoPath, count * most).ToArray();
+                // Links in blocks of LinkBlock texels, slot by slot, each block as many slots as its texel with the most.
+                int blocks = (count + TexelLinkedGiData.LinkBlock - 1) / TexelLinkedGiData.LinkBlock;
+                Data.LinkBlocks = new uint[blocks * 2];
+                int slots = 0, most = 0;
+                for (int b = 0; b < blocks; b++) {
+                    int fullest = 0;
+                    for (int i = b * TexelLinkedGiData.LinkBlock; i < Math.Min(count, (b + 1) * TexelLinkedGiData.LinkBlock); i++) {
+                        fullest = Math.Max(fullest, _links[i].Count);
+                    }
+                    Data.LinkBlocks[b * 2] = (uint)slots;
+                    Data.LinkBlocks[b * 2 + 1] = (uint)fullest;
+                    slots += fullest * TexelLinkedGiData.LinkBlock;
+                    most = Math.Max(most, fullest);
+                }
+                Data.Links = new uint[slots * 2];
                 var openingSky = new List<uint>();
                 long linkSum = 0;
                 for (int i = 0; i < count; i++) {
@@ -956,8 +996,10 @@ namespace Acurati.TexelLinkedGi.Editor {
                     linkSum += links.Count;
                     for (int k = 0; k < links.Count; k++) {
                         uint weight = (uint)Math.Min(65535L, (long)Math.Round(links[k].Weight * 65535.0 / TexelLinkedGiLinks.One));
-                        Data.Links[k * count + i] = (uint)links[k].Node | (weight << 16);
-                        Data.LinkPaths[k * count + i] = (uint)links[k].Path;
+                        int at = ((int)Data.LinkBlocks[(i / TexelLinkedGiData.LinkBlock) * 2] + k * TexelLinkedGiData.LinkBlock
+                            + i % TexelLinkedGiData.LinkBlock) * 2;
+                        Data.Links[at] = (uint)links[k].Node;
+                        Data.Links[at + 1] = Math.Max(weight, 1u) | ((uint)links[k].Path << 16);
                     }
                     Vector4 all = Vector4.zero;
                     foreach (KeyValuePair<int, Vector4> seen in _sky[i].OrderBy(entry => entry.Key)) {
@@ -1129,6 +1171,82 @@ namespace Acurati.TexelLinkedGi.Editor {
             return QualitySettings.activeColorSpace == ColorSpace.Linear ? colour.linear : colour;
         }
 
+        // Per room and then the exterior, a hash of what its part of the bake depends on, two words each: the renderers
+        // touching its boxes (the exterior's, those touching none) in hierarchy order, every opening, and the bake's settings.
+        static uint[] RoomHashes(TexelLinkedGiLayout layout, List<(Bounds bounds, ulong hash)> inputs, TexelLinkedGiRays.Opening[] openings,
+            LinkSettings settings, float texelSize, float exteriorTexelSize) {
+            ulong common = Fnv(Fnv(Fnv(Fnv(Fnv(14695981039346656037UL, (uint)settings.Rays), (uint)settings.Budget), Bits(settings.Smoothing)),
+                Bits(texelSize)), Bits(exteriorTexelSize));
+            common = Fnv(common, settings.Merge ? 1u : 0u);
+            foreach (TexelLinkedGiRays.Opening opening in openings) {
+                common = Fnv(Fnv(Fnv(Fnv(Fnv(common, Bits(opening.Centre.x)), Bits(opening.Centre.y)), Bits(opening.Centre.z)), Bits(opening.HalfWidth)),
+                    Bits(opening.HalfHeight));
+                common = Fnv(Fnv(Fnv(common, Bits(opening.Outward.x)), Bits(opening.Outward.y)), Bits(opening.Outward.z));
+            }
+            var hashes = new uint[(layout.RoomCount + 1) * 2];
+            for (int room = 0; room <= layout.RoomCount; room++) {
+                ulong hash = Fnv(common, (uint)room);
+                foreach ((Bounds bounds, ulong input) in inputs) {
+                    bool touches = layout.Boxes.Any(b => b.Bounds.Intersects(bounds) && b.Room == room);
+                    bool outdoors = !layout.Boxes.Any(b => b.Bounds.Intersects(bounds));
+                    if (room < layout.RoomCount ? touches : outdoors) {
+                        hash = Fnv(Fnv(hash, (uint)input), (uint)(input >> 32));
+                    }
+                }
+                hashes[room * 2] = (uint)hash;
+                hashes[room * 2 + 1] = (uint)(hash >> 32);
+            }
+            return hashes;
+        }
+
+        /// <summary>
+        /// The rooms whose part of the volume's bake no longer matches the scene, by name: what <see cref="RoomHashes"/> gives
+        /// now against what the bake stored. Empty when the bake is current; null when there is no bake to compare.
+        /// </summary>
+        public static List<string> ChangedRooms(TexelLinkedGiVolume volume) {
+            if (volume.BakedData == null) {
+                return null;
+            }
+            TexelLinkedGiData data;
+            try {
+                data = TexelLinkedGiData.FromBytes(volume.BakedData.bytes);
+            } catch (InvalidDataException) {
+                return null;
+            }
+            uint[] now = CurrentHashes(volume, new LinkSettings {
+                Rays = volume.RaysPerTexel, Budget = Mathf.Clamp(volume.LinkBudget, 1, MaxLinks), Smoothing = volume.Smoothing, Merge = true,
+            }, out TexelLinkedGiLayout layout);
+            var changed = new List<string>();
+            for (int room = 0; room <= layout.RoomCount; room++) {
+                bool same = room <= data.RoomCount && data.RoomHashes.Length >= room * 2 + 2 && layout.RoomCount == data.RoomCount
+                    && data.RoomHashes[room * 2] == now[room * 2] && data.RoomHashes[room * 2 + 1] == now[room * 2 + 1];
+                if (!same) {
+                    changed.Add(room < layout.RoomCount ? layout.RoomNames[room] : "the exterior");
+                }
+            }
+            return changed;
+        }
+
+        // The room hashes of the scene as it stands, on the main thread: the bake's collecting without its texels.
+        static uint[] CurrentHashes(TexelLinkedGiVolume volume, LinkSettings settings, out TexelLinkedGiLayout layout) {
+            layout = TexelLinkedGiLayout.Of(volume);
+            Vector3 origin = volume.transform.position;
+            TexelLinkedGiRays.Opening[] openings = layout.Openings.Select(o => new TexelLinkedGiRays.Opening(o, origin)).ToArray();
+            var inputs = new List<(Bounds, ulong)>();
+            Collect(volume, origin, new List<Receiver>(), new List<Vector3>(), new List<int>(), new List<TriangleOwner>(), inputs);
+            return RoomHashes(layout, inputs, openings, settings, volume.TexelSize, volume.ExteriorTexelSize);
+        }
+
+        static ulong Fnv(ulong hash, uint value) {
+            for (int b = 0; b < 4; b++) {
+                hash ^= (value >> (8 * b)) & 0xFFu;
+                hash *= 1099511628211UL;
+            }
+            return hash;
+        }
+
+        static uint Bits(float value) => (uint)BitConverter.SingleToInt32Bits(value);
+
         static void PackHalf3(uint[] words, int index, Color colour) {
             words[index * 2] = Mathf.FloatToHalf(colour.r) | ((uint)Mathf.FloatToHalf(colour.g) << 16);
             words[index * 2 + 1] = Mathf.FloatToHalf(colour.b);
@@ -1139,16 +1257,50 @@ namespace Acurati.TexelLinkedGi.Editor {
             words[index * 2 + 1] = Mathf.FloatToHalf(value.z) | ((uint)Mathf.FloatToHalf(value.w) << 16);
         }
 
-        // Next to the scene, in a folder named after it, as Unity keeps its own lighting data.
+        // Next to the scene, in a folder named after it, as Unity keeps its own lighting data; packed (TexelLinkedGiData.Pack).
         static TextAsset Write(TexelLinkedGiVolume volume, string scenePath, TexelLinkedGiData data) {
             string folder = Path.Combine(Path.GetDirectoryName(scenePath), Path.GetFileNameWithoutExtension(scenePath)).Replace('\\', '/');
             if (!AssetDatabase.IsValidFolder(folder)) {
                 AssetDatabase.CreateFolder(Path.GetDirectoryName(folder).Replace('\\', '/'), Path.GetFileName(folder));
             }
             string path = $"{folder}/{volume.name}.texellinkedgi.bytes";
-            File.WriteAllBytes(Path.GetFullPath(path), data.ToBytes());
+            WriteChecked(Path.GetFullPath(path), data.Pack());
             AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
             return AssetDatabase.LoadAssetAtPath<TextAsset>(path);
+        }
+
+        /// <summary>
+        /// Writes a bake's file aside, reads it back and checks it, and only then puts it in place: a bake that fails, or a
+        /// file that does not read back, keeps the last bake.
+        /// </summary>
+        internal static void WriteChecked(string path, byte[] bytes) {
+            string aside = path + ".new";
+            File.WriteAllBytes(aside, bytes);
+            try {
+                byte[] written = File.ReadAllBytes(aside);
+                if (written.Length != bytes.Length) {
+                    throw new IOException($"{aside} was written short.");
+                }
+                TexelLinkedGiData.FromBytes(written);
+            } catch {
+                File.Delete(aside);
+                throw;
+            }
+            if (File.Exists(path)) {
+                File.Replace(aside, path, null);
+            } else {
+                File.Move(aside, path);
+            }
+        }
+
+        // Refuses a bake whose inputs changed while it ran: the scene's room hashes now against those it took at its start.
+        internal static void CheckInputs(TexelLinkedGiVolume volume, TexelLinkedGiData data) {
+            uint[] now = CurrentHashes(volume, new LinkSettings {
+                Rays = volume.RaysPerTexel, Budget = Mathf.Clamp(volume.LinkBudget, 1, MaxLinks), Smoothing = volume.Smoothing, Merge = true,
+            }, out _);
+            if (!now.SequenceEqual(data.RoomHashes)) {
+                throw new InvalidOperationException("The scene changed during the bake, so the bake was not written: bake again.");
+            }
         }
     }
 }

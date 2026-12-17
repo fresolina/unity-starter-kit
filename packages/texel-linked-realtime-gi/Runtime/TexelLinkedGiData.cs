@@ -1,16 +1,24 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using UnityEngine;
 
 namespace Acurati.TexelLinkedGi {
     /// <summary>
     /// A volume's baked data, as the bake writes it into a <c>.bytes</c> asset and the runtime reads it: occlusion and
-    /// materials, never light. A header, then the arrays in the order of the fields below, little-endian. Mirrors the
-    /// buffers of TexelLinkedGiUpdate.compute.
+    /// materials, never light. A header, then the arrays in the order of the fields below, little-endian; the file holds
+    /// that packed with deflate behind a header of its own (<see cref="Pack"/>). Mirrors the buffers of
+    /// TexelLinkedGiUpdate.compute.
     /// </summary>
     sealed class TexelLinkedGiData {
         const uint Magic = 0x31474C54; // "TLG1"
-        const int Version = 4;
+        const int Version = 5;
+        const uint PackedMagic = 0x5A474C54; // "TLGZ"
+        const int PackedVersion = 1;
+        const int PackedHeader = 16;
+        // A packed file unpacks to at most this many times its size, or it is damaged.
+        const long MaxExpansion = 64;
 
         /// <summary>Directions per side of a texel's visibility map (TEXEL_LINKED_GI_CELLS).</summary>
         public const int VisibilityCells = 16;
@@ -23,6 +31,14 @@ namespace Acurati.TexelLinkedGi {
         public const uint NoNode = 0xFFFFFFFFu;
         /// <summary>A link's path when its rays crossed no opening.</summary>
         public const uint NoPath = 0xFFFFu;
+        /// <summary>
+        /// Texels whose links are stored together, slot by slot, so that a wave of the gather reads neighbouring words; a
+        /// block has as many slots as the texel in it with the most links (TEXEL_LINKED_GI_LINK_BLOCK).
+        /// </summary>
+        public const int LinkBlock = 64;
+        /// <summary>Cells per side of a probe site's map of how far it sees, over the sphere (octahedral).</summary>
+        public const int ProbeCells = 16;
+        public const int ProbeDistanceWords = ProbeCells * ProbeCells / 4;
 
         public int TexelCount;
         /// <summary>
@@ -30,7 +46,6 @@ namespace Acurati.TexelLinkedGi {
         /// of the pyramid in turn, each node its children's area-weighted mean. Links point at nodes.
         /// </summary>
         public int NodeCount;
-        public int LinksPerTexel;
         public int AtlasWidth;
         public int AtlasHeight;
         public int PaddingCount;
@@ -38,6 +53,7 @@ namespace Acurati.TexelLinkedGi {
         public int RoomCount;
         /// <summary>Entries of <see cref="OpeningSky"/>.</summary>
         public int OpeningSkyCount;
+        public int ProbeCount;
         /// <summary>Per level of the pyramid, its first node, and <see cref="NodeCount"/> at the end; level 0 is the texels.</summary>
         public uint[] LevelFirst = Array.Empty<uint>();
         /// <summary>Per texel: its centroid (xyz) and its area in square metres (w).</summary>
@@ -62,33 +78,88 @@ namespace Acurati.TexelLinkedGi {
         /// share of its rays that reached the sky (high byte, 0-255).
         /// </summary>
         public uint[] Visibility = Array.Empty<uint>();
+        /// <summary>Per block of <see cref="LinkBlock"/> texels, two words: its first link slot, and its slots.</summary>
+        public uint[] LinkBlocks = Array.Empty<uint>();
         /// <summary>
-        /// Slot by slot: link k of texel p at k * TexelCount + p, the node (low 16 bits) and its weight (unorm16), a weight
-        /// of 0 for an empty slot.
+        /// Link slots, two words each: the node, and its weight (unorm16, 0 for an empty slot) with the openings its rays
+        /// crossed above it (first opening in bits 16-23, second in 24-31, 0xFF for none). Slot k of the texel at lane l of
+        /// its block is at the block's first slot + k * <see cref="LinkBlock"/> + l.
         /// </summary>
         public uint[] Links = Array.Empty<uint>();
         /// <summary>
-        /// Slot by slot as <see cref="Links"/>: the openings the link's rays crossed, the first (low byte) and the second
-        /// (high byte), 0xFF for none; <see cref="NoPath"/> for none at all.
-        /// </summary>
-        public uint[] LinkPaths = Array.Empty<uint>();
-        /// <summary>
-        /// Per node from <see cref="TexelCount"/> on, <see cref="ChildSlots"/> words: a child node (low 16 bits) and its share
-        /// of the node's area (a half, high 16 bits), <see cref="NoNode"/> for an empty slot.
+        /// Per node from <see cref="TexelCount"/> on, <see cref="ChildSlots"/> pairs of words: a child node and its share of
+        /// the node's area (a float's bits), <see cref="NoNode"/> for an empty slot.
         /// </summary>
         public uint[] NodeChildren = Array.Empty<uint>();
         /// <summary>Per texel: its room, RoomCount for the exterior.</summary>
         public uint[] TexelRooms = Array.Empty<uint>();
         /// <summary>
-        /// The sky a texel sees through openings, per texel and path, four words: the texel, the path (as
-        /// <see cref="LinkPaths"/>), and its share and summed directions as four halves (as <see cref="TexelSky"/>).
+        /// The sky a texel sees through openings, per texel and path, four words: the texel, the path (first | second
+        /// &lt;&lt; 8), and its share and summed directions as four halves (as <see cref="TexelSky"/>).
         /// </summary>
         public uint[] OpeningSky = Array.Empty<uint>();
         /// <summary>Per padding or invalid pixel of the light texture, two words: the pixel (x | y &lt;&lt; 16) and the texel it copies.</summary>
         public uint[] Padding = Array.Empty<uint>();
+        /// <summary>
+        /// Per room and then the exterior, two words: a hash of what its part of the bake depends on (its receivers' and
+        /// blockers' geometry, materials and placement, its openings, the bake's settings), to tell when the scene has moved on.
+        /// </summary>
+        public uint[] RoomHashes = Array.Empty<uint>();
+        /// <summary>Per probe site (Docs/texel-linked-realtime-gi/design.md, Probes): its position (xyz) and room (w).</summary>
+        public Vector4[] ProbePositions = Array.Empty<Vector4>();
+        /// <summary>Per probe site, its sky as <see cref="TexelSky"/>, over the whole sphere.</summary>
+        public uint[] ProbeSky = Array.Empty<uint>();
+        /// <summary>Per probe site, two words: its first link and its link count.</summary>
+        public uint[] ProbeLinkRanges = Array.Empty<uint>();
+        /// <summary>
+        /// Probe links, three words each: the node; its weight (unorm16) with its path above it, as <see cref="Links"/>; the
+        /// mean of its rays' directions, octahedral in two 12-bit unorms, and its length (0 to 1) in the top 8 bits.
+        /// </summary>
+        public uint[] ProbeLinks = Array.Empty<uint>();
+        /// <summary>Per probe site, <see cref="ProbeDistanceWords"/> words: how far it sees, a byte a cell (<see cref="EncodeDistance"/>).</summary>
+        public uint[] ProbeDistances = Array.Empty<uint>();
 
         /// <summary>The levels of the pyramid, the texels' included.</summary>
         public int LevelCount => Mathf.Max(LevelFirst.Length - 1, 0);
+
+        /// <summary>The link slots of the block holding a texel.</summary>
+        public int LinkSlots(int texel) => (int)LinkBlocks[(texel / LinkBlock) * 2 + 1];
+
+        /// <summary>A texel's link in a slot: false for an empty slot.</summary>
+        public bool Link(int texel, int slot, out int node, out float weight, out int path) {
+            int block = texel / LinkBlock;
+            int at = ((int)LinkBlocks[block * 2] + slot * LinkBlock + texel % LinkBlock) * 2;
+            uint word = Links[at + 1];
+            node = (int)Links[at];
+            weight = (word & 0xFFFFu) / 65535f;
+            path = (int)(word >> 16);
+            return (word & 0xFFFFu) != 0u;
+        }
+
+        /// <summary>A texel's links, for tests and tools.</summary>
+        public IEnumerable<(int node, float weight, int path)> LinksOf(int texel) {
+            for (int slot = 0; slot < LinkSlots(texel); slot++) {
+                if (Link(texel, slot, out int node, out float weight, out int path)) {
+                    yield return (node, weight, path);
+                }
+            }
+        }
+
+        /// <summary>A node's child in a slot and its share of the node's area: false for an empty slot or a texel.</summary>
+        public bool Child(int node, int slot, out int child, out float share) {
+            child = -1;
+            share = 0f;
+            if (node < TexelCount) {
+                return false;
+            }
+            int at = ((node - TexelCount) * ChildSlots + slot) * 2;
+            if (NodeChildren[at] == NoNode) {
+                return false;
+            }
+            child = (int)NodeChildren[at];
+            share = BitConverter.Int32BitsToSingle((int)NodeChildren[at + 1]);
+            return true;
+        }
 
         /// <summary>A distance in metres as the visibility map's byte: 16 steps per doubling of 1 + d, rounded down, so a
         /// decoded nearest hit is never farther than the real one. 255 means nothing was hit.</summary>
@@ -102,6 +173,24 @@ namespace Acurati.TexelLinkedGi {
         public static float DecodeDistance(byte value) =>
             value == 255 ? float.PositiveInfinity : Mathf.Pow(2f, value / 16f) - 1f;
 
+        /// <summary>The data as the file holds it: <see cref="ToBytes"/> packed with deflate behind a header.</summary>
+        public byte[] Pack() {
+            byte[] data = ToBytes();
+            using var stream = new MemoryStream();
+            using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, true)) {
+                writer.Write(PackedMagic);
+                writer.Write(PackedVersion);
+                writer.Write(data.Length);
+                writer.Write(0);
+            }
+            using (var deflate = new DeflateStream(stream, System.IO.Compression.CompressionLevel.Optimal, true)) {
+                deflate.Write(data, 0, data.Length);
+            }
+            byte[] packed = stream.ToArray();
+            BitConverter.GetBytes(packed.Length - PackedHeader).CopyTo(packed, 12);
+            return packed;
+        }
+
         public byte[] ToBytes() {
             using var stream = new MemoryStream();
             using (var writer = new BinaryWriter(stream)) {
@@ -109,15 +198,18 @@ namespace Acurati.TexelLinkedGi {
                 writer.Write(Version);
                 writer.Write(TexelCount);
                 writer.Write(NodeCount);
-                writer.Write(LinksPerTexel);
                 writer.Write(AtlasWidth);
                 writer.Write(AtlasHeight);
                 writer.Write(PaddingCount);
                 writer.Write(RoomCount);
                 writer.Write(OpeningSkyCount);
+                writer.Write(ProbeCount);
                 writer.Write(LevelFirst.Length);
+                writer.Write(Links.Length);
+                writer.Write(ProbeLinks.Length);
                 writer.Write(VisibilityCells);
                 writer.Write(ChildSlots);
+                writer.Write(LinkBlock);
                 Write(writer, LevelFirst);
                 Write(writer, TexelPositions);
                 Write(writer, TexelNormals);
@@ -126,17 +218,27 @@ namespace Acurati.TexelLinkedGi {
                 Write(writer, TexelSky);
                 Write(writer, TexelPixels);
                 Write(writer, Visibility);
+                Write(writer, LinkBlocks);
                 Write(writer, Links);
-                Write(writer, LinkPaths);
                 Write(writer, NodeChildren);
                 Write(writer, TexelRooms);
                 Write(writer, OpeningSky);
                 Write(writer, Padding);
+                Write(writer, RoomHashes);
+                Write(writer, ProbePositions);
+                Write(writer, ProbeSky);
+                Write(writer, ProbeLinkRanges);
+                Write(writer, ProbeLinks);
+                Write(writer, ProbeDistances);
             }
             return stream.ToArray();
         }
 
+        /// <summary>The data from a file's bytes, packed (<see cref="Pack"/>) or not; a damaged or cut off file is refused.</summary>
         public static TexelLinkedGiData FromBytes(byte[] bytes) {
+            if (bytes.Length >= 4 && BitConverter.ToUInt32(bytes, 0) == PackedMagic) {
+                bytes = Unpack(bytes);
+            }
             var reader = new Reader(bytes);
             if (reader.UInt() != Magic) {
                 throw new InvalidDataException("Not baked Texel Linked GI data.");
@@ -148,18 +250,19 @@ namespace Acurati.TexelLinkedGi {
             var data = new TexelLinkedGiData {
                 TexelCount = reader.Int(),
                 NodeCount = reader.Int(),
-                LinksPerTexel = reader.Int(),
                 AtlasWidth = reader.Int(),
                 AtlasHeight = reader.Int(),
                 PaddingCount = reader.Int(),
                 RoomCount = reader.Int(),
                 OpeningSkyCount = reader.Int(),
+                ProbeCount = reader.Int(),
             };
-            int levels = reader.Int();
-            if (reader.Int() != VisibilityCells || reader.Int() != ChildSlots) {
+            int levels = reader.Int(), linkWords = reader.Int(), probeLinkWords = reader.Int();
+            if (reader.Int() != VisibilityCells || reader.Int() != ChildSlots || reader.Int() != LinkBlock) {
                 throw new InvalidDataException("Baked Texel Linked GI data of another layout. Bake again.");
             }
             int texels = data.TexelCount;
+            int blocks = (texels + LinkBlock - 1) / LinkBlock;
             data.LevelFirst = reader.UInts(levels);
             data.TexelPositions = reader.Vectors(texels);
             data.TexelNormals = reader.Vectors(texels);
@@ -168,12 +271,43 @@ namespace Acurati.TexelLinkedGi {
             data.TexelSky = reader.UInts(texels * 2);
             data.TexelPixels = reader.UInts(texels);
             data.Visibility = reader.UInts(texels * VisibilityWordsPerTexel);
-            data.Links = reader.UInts(texels * data.LinksPerTexel);
-            data.LinkPaths = reader.UInts(texels * data.LinksPerTexel);
-            data.NodeChildren = reader.UInts(Mathf.Max(data.NodeCount - texels, 0) * ChildSlots);
+            data.LinkBlocks = reader.UInts(blocks * 2);
+            data.Links = reader.UInts(linkWords);
+            data.NodeChildren = reader.UInts(Mathf.Max(data.NodeCount - texels, 0) * ChildSlots * 2);
             data.TexelRooms = reader.UInts(texels);
             data.OpeningSky = reader.UInts(data.OpeningSkyCount * 4);
             data.Padding = reader.UInts(data.PaddingCount * 2);
+            data.RoomHashes = reader.UInts((data.RoomCount + 1) * 2);
+            data.ProbePositions = reader.Vectors(data.ProbeCount);
+            data.ProbeSky = reader.UInts(data.ProbeCount * 2);
+            data.ProbeLinkRanges = reader.UInts(data.ProbeCount * 2);
+            data.ProbeLinks = reader.UInts(probeLinkWords);
+            data.ProbeDistances = reader.UInts(data.ProbeCount * ProbeDistanceWords);
+            reader.End();
+            return data;
+        }
+
+        static byte[] Unpack(byte[] bytes) {
+            if (bytes.Length < PackedHeader) {
+                throw new InvalidDataException("Baked Texel Linked GI data is cut short. Bake again.");
+            }
+            int version = BitConverter.ToInt32(bytes, 4), length = BitConverter.ToInt32(bytes, 8), packed = BitConverter.ToInt32(bytes, 12);
+            if (version != PackedVersion) {
+                throw new InvalidDataException($"Baked Texel Linked GI data packed as version {version}, which this package does not read. Bake again.");
+            }
+            if (packed != bytes.Length - PackedHeader || length < 0 || length > (long)packed * MaxExpansion) {
+                throw new InvalidDataException("Baked Texel Linked GI data is cut short or damaged. Bake again.");
+            }
+            var data = new byte[length];
+            using var deflate = new DeflateStream(new MemoryStream(bytes, PackedHeader, packed, false), CompressionMode.Decompress);
+            int read = 0;
+            while (read < length) {
+                int n = deflate.Read(data, read, length - read);
+                if (n <= 0) {
+                    throw new InvalidDataException("Baked Texel Linked GI data is cut short or damaged. Bake again.");
+                }
+                read += n;
+            }
             return data;
         }
 
@@ -201,6 +335,9 @@ namespace Acurati.TexelLinkedGi {
             }
 
             public uint UInt() {
+                if (_offset + 4 > _bytes.Length) {
+                    throw new InvalidDataException("Baked Texel Linked GI data is cut short. Bake again.");
+                }
                 uint value = BitConverter.ToUInt32(_bytes, _offset);
                 _offset += 4;
                 return value;
@@ -209,14 +346,20 @@ namespace Acurati.TexelLinkedGi {
             public int Int() => (int)UInt();
 
             public uint[] UInts(int count) {
+                if (count < 0) {
+                    throw new InvalidDataException("Baked Texel Linked GI data is damaged. Bake again.");
+                }
                 var values = new uint[count];
-                Take(values, count * 4);
+                Take(values, count * 4L);
                 return values;
             }
 
             public Vector4[] Vectors(int count) {
+                if (count < 0) {
+                    throw new InvalidDataException("Baked Texel Linked GI data is damaged. Bake again.");
+                }
                 var floats = new float[count * 4];
-                Take(floats, count * 16);
+                Take(floats, count * 16L);
                 var values = new Vector4[count];
                 for (int i = 0; i < count; i++) {
                     values[i] = new Vector4(floats[i * 4], floats[i * 4 + 1], floats[i * 4 + 2], floats[i * 4 + 3]);
@@ -224,12 +367,18 @@ namespace Acurati.TexelLinkedGi {
                 return values;
             }
 
-            void Take(Array destination, int byteCount) {
+            public void End() {
+                if (_offset != _bytes.Length) {
+                    throw new InvalidDataException("Baked Texel Linked GI data runs on past its end. Bake again.");
+                }
+            }
+
+            void Take(Array destination, long byteCount) {
                 if (_offset + byteCount > _bytes.Length) {
                     throw new InvalidDataException("Baked Texel Linked GI data is cut short. Bake again.");
                 }
-                Buffer.BlockCopy(_bytes, _offset, destination, 0, byteCount);
-                _offset += byteCount;
+                Buffer.BlockCopy(_bytes, _offset, destination, 0, (int)byteCount);
+                _offset += (int)byteCount;
             }
         }
     }

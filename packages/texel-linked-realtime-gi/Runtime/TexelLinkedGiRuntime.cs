@@ -41,6 +41,7 @@ namespace Acurati.TexelLinkedGi {
         readonly GraphicsBuffer _pixels;
         readonly GraphicsBuffer _visibility;
         readonly GraphicsBuffer _links;
+        readonly GraphicsBuffer _linkBlocks;
         readonly GraphicsBuffer _nodeChildren;
         readonly GraphicsBuffer _padding;
         readonly GraphicsBuffer _incoming;
@@ -56,7 +57,7 @@ namespace Acurati.TexelLinkedGi {
             _paddingKernel = compute.FindKernel("CSPadding");
             TexelCount = data.TexelCount;
             NodeCount = data.NodeCount;
-            LinksPerTexel = data.LinksPerTexel;
+            LinkSlots = data.Links.Length / 2;
             PaddingCount = data.PaddingCount;
             _levelFirst = Array.ConvertAll(data.LevelFirst, first => (int)first);
 
@@ -67,8 +68,9 @@ namespace Acurati.TexelLinkedGi {
             _sky = Buffer(data.TexelSky, 8);
             _pixels = Buffer(data.TexelPixels, 4);
             _visibility = Buffer(data.Visibility, 4);
-            _links = Buffer(data.Links, 4);
-            _nodeChildren = Buffer(data.NodeChildren, 4);
+            _links = Buffer(data.Links, 8);
+            _linkBlocks = Buffer(data.LinkBlocks, 8);
+            _nodeChildren = Buffer(data.NodeChildren, 8);
             _padding = Buffer(data.Padding, 8);
             // The light starts dark; a new buffer holds whatever was in that memory before, not zeros.
             _incoming = Buffer(new uint[Mathf.Max(TexelCount, 1) * 2], 8);
@@ -92,7 +94,8 @@ namespace Acurati.TexelLinkedGi {
 
         public int TexelCount { get; }
         public int NodeCount { get; }
-        public int LinksPerTexel { get; }
+        /// <summary>Link slots in all, empty ones included.</summary>
+        public int LinkSlots { get; }
         public int PaddingCount { get; }
         /// <summary>The indirect light per texel, read by Texel Linked GI/Lit through UV1.</summary>
         public RenderTexture LightTexture { get; }
@@ -110,7 +113,6 @@ namespace Acurati.TexelLinkedGi {
             _skyVectors[1] = sky.SHAg;
             _skyVectors[2] = sky.SHAb;
             commands.SetComputeIntParam(_compute, Ids.TexelCount, TexelCount);
-            commands.SetComputeIntParam(_compute, Ids.LinksPerTexel, LinksPerTexel);
             commands.SetComputeIntParam(_compute, Ids.PaddingCount, PaddingCount);
             commands.SetComputeIntParam(_compute, Ids.LightCount, lightCount);
             commands.SetComputeVectorArrayParam(_compute, Ids.Lights, lights);
@@ -142,6 +144,7 @@ namespace Acurati.TexelLinkedGi {
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.TexelSky, _sky);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.TexelPixels, _pixels);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.Links, _links);
+            commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.LinkBlocks, _linkBlocks);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.Outgoing, _outgoing);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.WritableIncoming, _incoming);
             commands.SetComputeTextureParam(_compute, _gatherKernel, Ids.WritableLight, LightTexture);
@@ -227,7 +230,7 @@ namespace Acurati.TexelLinkedGi {
             public static readonly int WritableOutgoing = Shader.PropertyToID("_WritableOutgoing");
             public static readonly int WritableLight = Shader.PropertyToID("_WritableLight");
             public static readonly int TexelCount = Shader.PropertyToID("_TexelCount");
-            public static readonly int LinksPerTexel = Shader.PropertyToID("_LinksPerTexel");
+            public static readonly int LinkBlocks = Shader.PropertyToID("_LinkBlocks");
             public static readonly int PaddingCount = Shader.PropertyToID("_PaddingCount");
             public static readonly int LightCount = Shader.PropertyToID("_LightCount");
             public static readonly int Lights = Shader.PropertyToID("_Lights");

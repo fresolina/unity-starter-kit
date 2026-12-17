@@ -126,7 +126,7 @@ namespace Acurati.TexelLinkedGi {
             }
             TexelLinkedGiData data;
             try {
-                data = TexelLinkedGiData.FromBytes(_bakedData.bytes);
+                data = Decode(_bakedData);
             } catch (InvalidDataException e) {
                 Debug.LogError($"{name}: {e.Message}", this);
                 return;
@@ -161,6 +161,31 @@ namespace Acurati.TexelLinkedGi {
             _commands?.Release();
             _commands = null;
             BindGlobals();
+        }
+
+#if UNITY_EDITOR
+        // Decoded data kept in the Editor across Play mode, by asset and its contents' hash: entering Play mode decoded the
+        // file again each time, which took most of Baked GI's entry time. Kept on entering Play mode, which reloads no
+        // domain: that is what it is for.
+        [NoAutoStaticsCleanup] static readonly Dictionary<string, (Hash128 hash, TexelLinkedGiData data)> s_decoded =
+            new Dictionary<string, (Hash128, TexelLinkedGiData)>();
+#endif
+
+        // The data in a baked asset, from the Editor's cache where it was decoded before.
+        static TexelLinkedGiData Decode(TextAsset asset) {
+#if UNITY_EDITOR
+            string path = UnityEditor.AssetDatabase.GetAssetPath(asset);
+            if (!string.IsNullOrEmpty(path)) {
+                Hash128 hash = UnityEditor.AssetDatabase.GetAssetDependencyHash(path);
+                if (s_decoded.TryGetValue(path, out (Hash128 hash, TexelLinkedGiData data) cached) && cached.hash == hash) {
+                    return cached.data;
+                }
+                TexelLinkedGiData decoded = TexelLinkedGiData.FromBytes(asset.bytes);
+                s_decoded[path] = (hash, decoded);
+                return decoded;
+            }
+#endif
+            return TexelLinkedGiData.FromBytes(asset.bytes);
         }
 
         /// <summary>Points Texel Linked GI/Lit at the active volume's light, or turns its keyword off when there is none.</summary>

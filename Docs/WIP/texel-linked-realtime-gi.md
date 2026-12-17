@@ -180,23 +180,25 @@ Step numbers stay as first given: step 16 now comes after step 5, and the file l
 
 ### 4. Probe sites and the baked data
 
-- [ ] **Probe sites** per room on a 1 m grid, dropped inside geometry; rays over the sphere; links with their directions; the
-  sky's patterns and a 16 × 16 map of how far each site sees.
-- [ ] **Data** in `Runtime/TexelLinkedGiData.cs`: the format in the design (sections per room; links per 8 × 8 tile of texels,
-  slot by slot; marked links; probes), packed with deflate behind a header (from `BakedGiPacking`); a hash per room section,
-  and a warning in the volume when the scene no longer matches it.
-- [ ] **Bake** in `Editor/TexelLinkedGiBaker.cs` and `Editor/TexelLinkedGiVolumeEditor.cs`: Bake, a progress bar, Cancel, the time of
-  each stage in the summary, the CPU work off the main thread between the GPU's slices. Done in step 3 (`TexelLinkedGiBakeJob.cs`):
-  Bake in the Editor's updates with Unity's progress bar and Cancel, the CPU's work on worker threads, half the cores.
-  Left: the time of each stage in the summary.
-- [ ] **Publishing:** the inputs captured when the bake starts and checked again before anything is written; the file written
-  aside, checked and then put in place, so that a bake that fails keeps the last one.
-- [ ] **Editor cache** of decoded data across Play mode, a static kept with `[NoAutoStaticsCleanup]` and the reason.
-- [ ] **Reference bakes:** `scripts/TexelLinkedGiBakeReference.cs`, after `scripts/BakeReference.cs`: a full bake kept
-  outside the scene, with its texels, links, file size, bytes read back and CPU seconds by stage.
-- [ ] **Tests:** `ADataFileReadsBackAsWritten`; `ACutOffFileIsRefused`; `AProbeInAGlowingClosedRoomSeesOnlyTheRoom` (Room 7
-  shut and glowing, on the CPU: L0 equals the room's light within 4 %, L1 near 0); `AFailedWriteKeepsTheLastBake`;
-  `ChangedInputsAreNotPublished`.
+- [x] **Probe sites** in `Editor/TexelLinkedGiProbes.cs`: per room on a 1 m grid, dropped inside geometry; 2,048 rays over
+  the sphere on the CPU's tree, filtered as a texel's; links with the mean direction of their rays, carried through the
+  merges with the weights (`TexelLinkedGiLinks.Finish`'s moments); the sky's patterns and a 16 × 16 map of how far each site sees.
+- [x] **Data** in `Runtime/TexelLinkedGiData.cs`, version 5: links per block of 64 texels, slot by slot, each 8 bytes (node,
+  weight, opening path); child nodes with their shares; probes; packed with deflate behind a header ("TLGZ"). A hash per
+  room and the exterior (`TexelLinkedGiBaker.RoomHashes`), and a warning in the volume naming the rooms whose scene no
+  longer matches. Sections per room, and links per 8 × 8 tile delta-coded, are left to step 18 (Bake Changes), where they
+  pay.
+- [x] **Bake** in `Editor/TexelLinkedGiBaker.cs` and `Editor/TexelLinkedGiVolumeEditor.cs`: Bake in the Editor's updates
+  (`TexelLinkedGiBakeJob.cs`) with Unity's progress bar and Cancel, the CPU's work on worker threads, half the cores, the
+  time of each stage in the summary, the GPU's candidates compacted before they are read back.
+- [x] **Publishing:** the inputs hashed when the bake starts and checked again before anything is written; the file written
+  aside, read back and checked, then put in place (`WriteChecked`), so that a bake that fails keeps the last one.
+- [x] **Editor cache** of decoded data across Play mode in `TexelLinkedGiVolume`, keyed by the asset's hash.
+- [x] **Reference bakes:** `scripts/TexelLinkedGiBakeReference.cs`: a full bake written to `Logs/TexelLinkedGiReference/<scene>`,
+  with its texels, links, file size, bytes read back and seconds by stage.
+- [x] **Tests** in `Tests/Editor/TexelLinkedGiDataTests.cs`: `ADataFileReadsBackAsWritten`; `ACutOffFileIsRefused`;
+  `AProbeInAGlowingClosedRoomSeesOnlyTheRoom` (a closed 3 m room glowing everywhere, on the CPU: L0 within 4 %, L1 under
+  5 % of it); `AFailedWriteKeepsTheLastBake`; `ChangedInputsAreNotPublished`.
 - [ ] **Done when** the tests pass, the clone bakes in under 5 s and three copies of it in under 15 s with under 200 MB read
   back, and no Editor frame takes more than 0.5 s during a bake.
 
