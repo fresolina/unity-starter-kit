@@ -721,6 +721,32 @@ namespace Acurati.DynamicTextures.Tests {
         }
 
         [Test]
+        public void ASurfaceEnabledInsideAnotherTakesItsRenderersOver() {
+            GameObject inner = new GameObject("Inner");
+            inner.transform.SetParent(_root.transform, false);
+            GameObject model = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            model.transform.SetParent(inner.transform, false);
+            MeshFilter filter = model.GetComponent<MeshFilter>();
+            MeshRenderer renderer = model.GetComponent<MeshRenderer>();
+            Mesh mesh = filter.sharedMesh;
+            Material material = renderer.sharedMaterial;
+            DynamicSurface nested = inner.AddComponent<DynamicSurface>();
+            nested.Type = _wood;
+            nested.enabled = false;
+            DynamicSurface outer = _root.AddComponent<DynamicSurface>();
+            outer.Type = _bricks;
+            Assert.AreNotSame(mesh, filter.sharedMesh, "the outer covers it while the nested one is off");
+
+            nested.enabled = true;
+            // As saving does: the outer first.
+            outer.Suspend();
+            nested.Suspend();
+
+            Assert.AreSame(mesh, filter.sharedMesh);
+            Assert.AreSame(material, renderer.sharedMaterial);
+        }
+
+        [Test]
         public void ADuplicateGetsBackTheOriginals() {
             Mesh mesh = _filter.sharedMesh;
             Material material = _renderer.sharedMaterial;

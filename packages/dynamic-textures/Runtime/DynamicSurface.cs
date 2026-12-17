@@ -158,7 +158,28 @@ namespace Acurati.DynamicTextures {
 
         void OnEnable() {
             _suspended = false;
+            // A surface above may hold renderers that are this one's from now on: it gives them back first, or this one
+            // would take its copies for the originals, and a save would store no mesh at all.
+            List<DynamicSurface> above = HoldersOfMine();
+            foreach (DynamicSurface surface in above) {
+                surface.Restore();
+            }
             Apply();
+            foreach (DynamicSurface surface in above) {
+                surface.Apply();
+            }
+        }
+
+        // The surfaces higher up that have given materials or meshes to renderers under this one.
+        List<DynamicSurface> HoldersOfMine() {
+            var holders = new List<DynamicSurface>();
+            for (Transform t = transform.parent; t != null; t = t.parent) {
+                if (t.TryGetComponent(out DynamicSurface surface)
+                    && surface._changes.Any(c => c.Renderer != null && c.Renderer.transform.IsChildOf(transform))) {
+                    holders.Add(surface);
+                }
+            }
+            return holders;
         }
 
         void OnDisable() => Restore();
@@ -293,7 +314,7 @@ namespace Acurati.DynamicTextures {
             }
             if (_fitted.Count > 0) {
                 foreach (MeshRenderer renderer in _fitted) {
-                    if (renderer != null) {
+                    if (renderer != null && Owns(renderer)) {
                         Materials(renderer, null, null, renderer.sharedMaterials);
                     }
                 }
@@ -640,16 +661,15 @@ namespace Acurati.DynamicTextures {
         }
 
         /// <summary>The renderers this surface covers.</summary>
-        internal IEnumerable<MeshRenderer> Covered() {
-            foreach (MeshRenderer renderer in GetComponentsInChildren<MeshRenderer>()) {
-                Transform t = renderer.transform;
-                while (t != transform && !(t.TryGetComponent(out DynamicSurface other) && other.enabled)) {
-                    t = t.parent;
-                }
-                if (t == transform) {
-                    yield return renderer;
-                }
+        internal IEnumerable<MeshRenderer> Covered() => GetComponentsInChildren<MeshRenderer>().Where(Owns);
+
+        // Under this surface with no enabled surface in between.
+        bool Owns(MeshRenderer renderer) {
+            Transform t = renderer.transform;
+            while (t != null && t != transform && !(t.TryGetComponent(out DynamicSurface other) && other.enabled)) {
+                t = t.parent;
             }
+            return t == transform;
         }
 
         SurfaceType TypeFor(Material material) {
