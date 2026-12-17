@@ -60,6 +60,8 @@ namespace Acurati.DynamicTextures {
         Material _template;
         [SerializeField, Tooltip("The surfaces read the light of the com.acurati.baked-gi package, per pixel and, when textures are baked or cached, with them. Without the package they are lit as URP's Lit. Not for a Template of your own, which decides its shader.")]
         bool _bakedGi;
+        [SerializeField, Tooltip("The same for the com.acurati.precomputed-radiosity package. Baked GI wins when both are ticked.")]
+        bool _radiosity;
         // A duplicate of this object, or a prefab made from it, copies the generated references and needs the changes to
         // put the originals back: it finds them in s_made by this key. The list itself is not serialized: Unity keeps a
         // prefab instance's overrides for the entries of a list after it is emptied, and saves them into the scene.
@@ -114,6 +116,18 @@ namespace Acurati.DynamicTextures {
             get => _bakedGi;
             set {
                 _bakedGi = value;
+                Refresh();
+            }
+        }
+
+        /// <summary>
+        /// Whether surfaces without a template of their own use materials that read Precomputed Radiosity's light, per pixel
+        /// or baked. <see cref="BakedGi"/> wins when both are set.
+        /// </summary>
+        public bool Radiosity {
+            get => _radiosity;
+            set {
+                _radiosity = value;
                 Refresh();
             }
         }
@@ -503,10 +517,10 @@ namespace Acurati.DynamicTextures {
             var given = (Material[])materials.Clone();
             for (int i = 0; i < given.Length; i++) {
                 if (types[i] != null) {
-                    given[i] = DynamicTextureCache.Acquire(types[i], _template, _bakedGi);
+                    given[i] = DynamicTextureCache.Acquire(types[i], _template, _bakedGi, _radiosity);
                     _held.Add(given[i]);
                     if (_cached && DynamicTextureCache.IsPerPixel(types[i], _template)) {
-                        Material cached = DynamicTextureCache.AcquireBaked(types[i], _bakedGi);
+                        Material cached = DynamicTextureCache.AcquireBaked(types[i], _bakedGi, _radiosity);
                         _held.Add(cached);
                         _waiting.Add(new Waiting { Change = _changes.Count, Slot = i, Cached = cached });
                     }

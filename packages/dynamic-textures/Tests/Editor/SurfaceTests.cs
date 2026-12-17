@@ -280,6 +280,25 @@ namespace Acurati.DynamicTextures.Tests {
         }
 
         [Test]
+        public void ACachedRadiositySurfaceKeepsAShaderThatReadsRadiosity() {
+            _bricks.PerPixel = true;
+            DynamicSurface surface = _root.AddComponent<DynamicSurface>();
+            surface.Radiosity = true;
+            surface.Type = _bricks;
+            Assert.AreEqual("Dynamic Textures/Bricks Lit Radiosity", _renderer.sharedMaterial.shader.name);
+
+            DynamicTextureCache.CacheTextures = true;
+            surface.Refresh();
+            DynamicTextureCache.Finish();
+            surface.ShowCached();
+
+            Material cached = _renderer.sharedMaterial;
+            Assert.AreEqual("Dynamic Textures/Cached Lit Radiosity", cached.shader.name);
+            Assert.IsNotNull(cached.GetTexture("_BaseMap"));
+            Assert.IsTrue(cached.IsKeywordEnabled("_NORMALMAP"));
+        }
+
+        [Test]
         public void CachingKeepsASurfacePerPixelUntilItsTexturesAreReady() {
             _bricks.PerPixel = true;
             Material original = _renderer.sharedMaterial;
@@ -366,7 +385,7 @@ namespace Acurati.DynamicTextures.Tests {
             var made = (SurfaceGenerator)Activator.CreateInstance(generator);
             string resource = made.PixelShaderResource;
             Assert.IsNotNull(resource, "A surface type has a per pixel shader as well as baked textures.");
-            foreach (string name in new[] { resource, made.BakedGiPixelShaderResource }) {
+            foreach (string name in new[] { resource, made.BakedGiPixelShaderResource, resource + " Radiosity" }) {
                 var material = new Material(Resources.Load<Shader>(name));
                 try {
                     for (int pass = 0; pass < material.passCount; pass++) {
