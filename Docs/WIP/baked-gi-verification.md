@@ -17,30 +17,25 @@ assertions in BakedGiRoomStorageTests as the reference for imported geometry.
 ## Remaining checks
 
 - [x] Split the lamp edits into independent tests and retain the sequence in one room. All eight BakeChanges cases passed without changing the per-test timeout. The sequence took 5.3 seconds and the longest case took 139 seconds.
-- [ ] Rerun the whole room-storage fixture with the extended CLI timeout. The earlier full run was cancelled before it reported a result.
+- [x] Run the complete room-storage fixture with the extended CLI timeout. All 39 passed. All five storage tests passed separately. RoomShellCheck reported zero cuts with 98 and 106 charts.
 
 - [x] Capture the local Editor reference for Rooms and Playground2. Save matched HDR baselines in room 7, the stone cellar and cabin. Record camera transform, exposure, pipeline, MSAA, sun, lamps and door settings. Confirm unchanged captures are repeatable before comparing changes.
 - [x] Add a combined regression in packages/baked-gi/Tests/Editor using two rotated copies with the same room names and separate switches. In BakedGiRoomStorageTests change just one switch and assert that the other copy's ownership and mask values remain stable.
 - [x] Test moving door attachments crossing a thin frame. Sample both sides through the swing and assert no unrelated room contributes. Reuse the sealed-room fixtures. Investigate physical gaps, assignment, filtering and direct masks separately.
-- [ ] Reproduce the baseline from a clean checkout with linked samples. Record commit, settings and scene hashes alongside views.txt. Generate two independent sets with scripts/BakedGiShots.cs and compare them before comparing revisions. The local before folder is ignored and cannot identify the baseline on another machine.
+- [x] Capture and compare two local HDR sets on the clean ae44a98 revision with linked samples. Record commit, scene and pipeline hashes in revision.txt next to views.txt. The ignored sets are ae44a98-a and ae44a98-b.
 - [ ] Repeat each affected view with doors closed, halfway and open, a bright exterior, lamps toggled and MSAA off and on. Compare linear HDR differences and inspect edges in motion. If light leaks, check physical closure, chart ownership, filter donors and direct masks separately. Record a minimal reproducer and keep the case open until fixed.
 Baselines: `scripts/BakedGiShots.cs` renders and compares the three views with doors closed, halfway and open, lamps on and off,
 and MSAA 1 and 4 (usage in its header). It writes to `project-demo/VisualChecks/Baked GI/<set>/`, which is not committed, and `views.txt`
-there records the cameras, doors, lamps, sun and pipeline. Post processing is off, so no exposure applies. Two renders of one commit
-differ by 0 % in the cabin and room 7, and by at most 0.03 % (10 pixels) in the cellar. The set `before` is the state at this
-branch's start. Edges in motion are not covered by the script: look at them in play mode.
+there records the cameras, doors, lamps, sun and pipeline. Post processing is off, so no exposure applies. The two sets establish repeatability on one revision. Capture the same matrix on both sides of any lighting change. Inspect moving edges in Play Mode.
 
 - [ ] Rebuild a RoomShell twice, undo and redo, then save and reopen the scene and regenerate the cabin prefab twice. Check MeshFilter references, chart counts and live mesh counts after clearing undo history in a disposable scene. RoomShellEditor creates scene meshes while CabinBuilder persists them by name. Exercise distinct materials with identical display names and verify that neither subasset is lost or swapped.
-- [ ] Review the Unity 6000.7 deprecations in RoomShellEditor and RoomDoorLight before migrating occlusion culling. Compare visibility on both sides of moving doors with the existing portal setup on each target. Keep culling changes separate from GI ownership. Check the serialized FeaturePlaque.Section and SurfaceGallery.Sign fields against their assets before addressing the separate CS0649 warnings.
+- [ ] Review the Unity 6000.7 deprecations in RoomShellEditor and RoomDoorLight before migrating occlusion culling. Compare visibility on both sides of moving doors with the existing portal setup on each target. Keep culling changes separate from GI ownership. The CS0649 fields in FeaturePlaque.Section and SurfaceGallery.Sign are populated by Playground2 and Gallery scene serialization. Preserve the serialized names.
 
 ## Release checks
 
 - [ ] Compare separate and grouped room faces on identical generated layouts. Rebuild both fixtures explicitly. Check UVs, normals, colliders, door anchors, chart coverage and zero unexpected cuts. Measure draw calls, mesh bytes and frame time on desktop and Quest.
 - [ ] For the shared versus separate floor fixture in step 2, measure player load time and mesh bytes. Capture both wall faces and inspect UV continuity, triangle coverage and padding. Keep defaults unchanged unless the comparison supports a switch.
-- [ ] Run standalone desktop and Quest builds and a WebGPU load check. Run the built players through repeated scene entry, disable and re-enable. Verify fitted surfaces and moving door edges on device. Use the standalone comparison from step 2 for the same captures. Compare memory and frame times with the matching baseline. Record untested devices explicitly.
+- [x] Run the [development player probe](../../scripts/GiPlayerProbe.cs) on Windows D3D12, Quest 3 Vulkan and WebGPU. Each loaded Rooms and Playground2 twice, disabled and enabled the volume, enabled masks late, changed doors and recovered from a released light texture. Check the [timings](../baked-gi/performance.md#2026-12-17--player-load-checks). Only the isolated validation build limited graphics shader variants. The compute kernels were unchanged.
+- [ ] Repeat on release configurations with full graphics shader variants. Verify fitted surfaces, inspect moving door edges and compare peak memory and frame times with matching baselines. Reuse the standalone comparison from step 2.
+- [ ] In the browser check whether the Traced GI exposure meter gets a valid reading after a cold Playground2 load. The short WebGPU test logged a warning after five seconds with just one camera view rendered. Record time to first reading separately from Baked GI load.
 Record failures as regression tests and leave final cleanup to the parent plan.
-
-Release checks, 2026-12-16: **not run**. A Windows development player with the Rooms and Playground2 scenes was still compiling
-shader variants after more than 35 minutes and the build was cancelled, so no player has been run: desktop, Quest and WebGPU
-are all untested, as are repeated scene entry, door edges in motion and the memory and frame-time comparison. The packed bake
-has only been read in the Editor. The WIP files stay until these and the other open boxes are done.
