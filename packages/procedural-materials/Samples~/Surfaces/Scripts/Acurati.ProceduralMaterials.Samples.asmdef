@@ -1,0 +1,16 @@
+{
+    "name": "Acurati.ProceduralMaterials.Samples",
+    "rootNamespace": "Acurati.ProceduralMaterials.Samples",
+    "references": [
+        "Acurati.ProceduralMaterials"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

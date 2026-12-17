@@ -3,7 +3,7 @@ using System.Collections;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
-using Acurati.DynamicTextures;
+using Acurati.ProceduralMaterials;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Debug = UnityEngine.Debug;
@@ -49,19 +49,19 @@ namespace Acurati.Demo {
             float deadline = Time.realtimeSinceStartup + 60f;
             while (brick == null) {
                 if (Time.realtimeSinceStartup > deadline) {
-                    Debug.LogError("[SurfaceMemory] No scene with a Red Brick surface: start with -demoScene Dynamic_textures_gallery.");
+                    Debug.LogError("[SurfaceMemory] No scene with a Red Brick surface: start with -demoScene Procedural_materials_gallery.");
                     yield break;
                 }
                 yield return null;
-                brick = FindObjectsByType<DynamicSurface>().Select(s => s.Type).FirstOrDefault(t => t != null && t.name == "Red Brick");
+                brick = FindObjectsByType<ProceduralSurface>().Select(s => s.Type).FirstOrDefault(t => t != null && t.name == "Red Brick");
             }
             yield return new WaitForSecondsRealtime(5f);
-            Material template = Resources.Load<Material>("DynamicTextures/Surface Template");
+            Material template = Resources.Load<Material>("ProceduralMaterials/Surface Template");
             Transform view = Camera.main.transform;
             Vector3 forward = Vector3.ProjectOnPlane(view.forward, Vector3.up).normalized;
             Quaternion facing = Quaternion.LookRotation(forward);
             Vector3 centre = view.position + forward * 3f;
-            Debug.Log($"[SurfaceMemory] start: {SystemInfo.systemMemorySize} MB of memory, texture quality {DynamicTextureCache.Quality}");
+            Debug.Log($"[SurfaceMemory] start: {SystemInfo.systemMemorySize} MB of memory, texture quality {ProceduralTextureCache.Quality}");
             yield return new WaitForSecondsRealtime(Pause);
 
             for (int n = 1; n <= _most && !_low; n++) {
@@ -82,14 +82,14 @@ namespace Acurati.Demo {
                 model.transform.localScale = new Vector3(Size, Size, 0.02f);
 
                 var watch = Stopwatch.StartNew();
-                DynamicSurface surface = wall.AddComponent<DynamicSurface>();
+                ProceduralSurface surface = wall.AddComponent<ProceduralSurface>();
                 surface.Template = template;
                 surface.Type = type;
                 WaitForGpu();
                 double milliseconds = watch.Elapsed.TotalMilliseconds;
                 Texture map = model.GetComponent<MeshRenderer>().sharedMaterial.mainTexture;
                 Debug.Log(string.Format(CultureInfo.InvariantCulture, "[SurfaceMemory] set {0}: {1} x {2} {3}, {4:F0} ms, {5:F0} MB of textures",
-                    n, map.width, map.height, map.graphicsFormat, milliseconds, DynamicTextureCache.Bytes / 1048576.0));
+                    n, map.width, map.height, map.graphicsFormat, milliseconds, ProceduralTextureCache.Bytes / 1048576.0));
                 yield return new WaitForSecondsRealtime(Pause);
             }
             Debug.Log("[SurfaceMemory] Done");

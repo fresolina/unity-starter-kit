@@ -2,7 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using Acurati.BakedGi;
-using Acurati.DynamicTextures;
+using Acurati.ProceduralMaterials;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -170,7 +170,7 @@ namespace Acurati.Demo {
             // Dynamic foveation follows the GPU load, so it would even out the cases being compared.
             float originalFoveation = display != null ? display.foveatedRenderingLevel : 0f;
             if (display != null) display.foveatedRenderingLevel = 0f;
-            bool originalTextures = DynamicTextureCache.CacheTextures;
+            bool originalTextures = ProceduralTextureCache.CacheTextures;
             bool originalReflections = sky.DriveReflections;
             var originalQuality = sky.Quality;
             _eye = camera.transform;
@@ -179,7 +179,7 @@ namespace Acurati.Demo {
             Quaternion parentRotation = parent.rotation;
             Application.onBeforeRender += HoldView;
             Debug.Log($"[PlaygroundBench] setup {SystemInfo.graphicsDeviceType}, {QualitySettings.names[QualitySettings.GetQualityLevel()]}, "
-                + $"texture quality {DynamicTextureCache.Quality}, eye {XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}, default cache {originalTextures}, "
+                + $"texture quality {ProceduralTextureCache.Quality}, eye {XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}, default cache {originalTextures}, "
                 + $"point and spot shadows {pipeline.supportsAdditionalLightShadows}");
 
             try {
@@ -220,14 +220,14 @@ namespace Acurati.Demo {
                             }
                             if (_measureShadows) pipeline.shadowCascadeCount = caseIndex == 0 ? 1 : 4;
                             pipeline.renderScale = test.Scale;
-                            if (DynamicTextureCache.CacheTextures != test.Textures) {
-                                DynamicTextureCache.CacheTextures = test.Textures;
+                            if (ProceduralTextureCache.CacheTextures != test.Textures) {
+                                ProceduralTextureCache.CacheTextures = test.Textures;
                             }
                             PlaygroundPerformance.SetSkyMode(sky, test.Mode);
                             sky.DriveReflections = test.Reflections;
                             sky.TimeOfDay = 10f;
                             yield return null;
-                            yield return new WaitWhile(() => DynamicTextureCache.Generating);
+                            yield return new WaitWhile(() => ProceduralTextureCache.Generating);
                             yield return new WaitForSecondsRealtime(2f);
 
                             frames.Clear();
@@ -247,7 +247,7 @@ namespace Acurati.Demo {
                             float gpuMedian = gpuTimes.Count > 0 ? gpuTimes[gpuTimes.Count / 2] : float.NaN;
                             float gpuP95 = gpuTimes.Count > 0 ? gpuTimes[Mathf.CeilToInt(gpuTimes.Count * 0.95f) - 1] : float.NaN;
                             Debug.Log(FormattableString.Invariant(
-                                $"[PlaygroundBench] end {round} {viewName} {test.Name} frames={frames.Count} p95={frames[Mathf.CeilToInt(frames.Count * 0.95f) - 1]:F2}ms gpuN={gpuTimes.Count} gpuMedian={gpuMedian:F2}ms gpuP95={gpuP95:F2}ms textures={DynamicTextureCache.Bytes / 1048576.0:F1}MiB captures={_captured}"));
+                                $"[PlaygroundBench] end {round} {viewName} {test.Name} frames={frames.Count} p95={frames[Mathf.CeilToInt(frames.Count * 0.95f) - 1]:F2}ms gpuN={gpuTimes.Count} gpuMedian={gpuMedian:F2}ms gpuP95={gpuP95:F2}ms textures={ProceduralTextureCache.Bytes / 1048576.0:F1}MiB captures={_captured}"));
                         }
                     }
                 }
@@ -276,7 +276,7 @@ namespace Acurati.Demo {
                     target.Release();
                     Destroy(target);
                 }
-                DynamicTextureCache.CacheTextures = originalTextures;
+                ProceduralTextureCache.CacheTextures = originalTextures;
                 if (sky != null) {
                     sky.Quality = originalQuality;
                     sky.DriveReflections = originalReflections;

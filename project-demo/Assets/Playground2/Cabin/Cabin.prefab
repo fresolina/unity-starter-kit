@@ -6472,7 +6472,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 17643171339290f43ad10221e480ef71, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Acurati.DynamicTextures::Acurati.DynamicTextures.DynamicSurface
+  m_EditorClassIdentifier: Acurati.ProceduralMaterials::Acurati.ProceduralMaterials.ProceduralSurface
   _fitInPrefab: 0
   _prefabFit:
     Direction: 0
@@ -8248,7 +8248,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 17643171339290f43ad10221e480ef71, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Acurati.DynamicTextures::Acurati.DynamicTextures.DynamicSurface
+  m_EditorClassIdentifier: Acurati.ProceduralMaterials::Acurati.ProceduralMaterials.ProceduralSurface
   _fitInPrefab: 0
   _prefabFit:
     Direction: 0

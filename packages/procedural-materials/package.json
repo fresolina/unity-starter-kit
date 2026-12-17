@@ -1,0 +1,27 @@
+{
+    "name": "com.acurati.procedural-materials",
+    "version": "0.0.0",
+    "displayName": "Procedural Materials",
+    "description": "Materials generated for objects instead of made by hand, for URP: pick a surface type such as bricks, wood, tiles, rubble stone or packed earth, and the texture is drawn once on the GPU and the UVs are laid out at true scale to start at the object's edges. No texture files and no UV mapping.",
+    "unity": "6000.7",
+    "dependencies": {
+        "com.unity.render-pipelines.universal": "17.7.0"
+    },
+    "keywords": [
+        "Procedural",
+        "Materials",
+        "Textures",
+        "UV",
+        "URP"
+    ],
+    "samples": [
+        {
+            "displayName": "Surfaces",
+            "description": "A gallery of the ready surface types, rendered per pixel, with a checkbox that caches them as baked textures.",
+            "path": "Samples~/Surfaces"
+        }
+    ],
+    "author": {
+        "name": "Acurati"
+    }
+}

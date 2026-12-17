@@ -15,7 +15,7 @@ variants. This file owns runtime memory, update scheduling and shading across th
 - [ ] Check a cookie light and an LOD transition after an Editor restart. Confirm the active API and rerun affected comparisons with settings identical.
 - [ ] Capture Rooms at the door between interiors. In Playground2 capture spawn, cellar and full sky. Reuse matching [GI validation captures](baked-gi-verification.md#remaining-checks) when the revision and settings agree. Use the scripts and capture matrix below. Record the revision and the exact camera transforms. Separate first entry, warm entry and steady frames. Keep cached surfaces enabled on Mobile for the baseline.
 - [ ] Use Quest 3 at 72 Hz as the primary target (13.89 ms per frame). Keep desktop and WebGPU results separate. Compare CPU and GPU critical paths separately. Repeat with the order reversed and report the run-to-run spread. If a target is unavailable, mark its check pending.
-- [ ] Run `dotnet build project-demo/project-demo.slnx` after code changes. From project-demo run `unity command "test run" --mode editor --filter Acurati.BakedGi.Tests.Editor --filter-type Assembly` for GI. Substitute `Acurati.DynamicSky.Tests.Editor` or `Acurati.DynamicTextures.Tests.Editor` for the other packages. Run one assembly at a time with a graphics device and clean scenes.
+- [ ] Run `dotnet build project-demo/project-demo.slnx` after code changes. From project-demo run `unity command "test run" --mode editor --filter Acurati.BakedGi.Tests.Editor --filter-type Assembly` for GI. Substitute `Acurati.DynamicSky.Tests.Editor` or `Acurati.ProceduralMaterials.Tests.Editor` for the other packages. Run one assembly at a time with a graphics device and clean scenes.
 
 Default order is R1 through R5. For a first-use hitch start at R3 after R0. For an outdoor GPU bottleneck start at R5.
 For each step record the baseline, candidate and worst case in the affected package log. Keep changes only
@@ -50,11 +50,11 @@ recovery of lost buffers on a real device.
   Adopted pages: [measured](../baked-gi/performance.md#2026-12-16--contact-occlusion-in-pages). Open: GPU time on Quest and web, and subpixel pans.
   `BakedGiVolume.PagedOcclusion` keeps the dense texture for that comparison.
 
-## R3 Dynamic Textures streaming
+## R3 Procedural Materials streaming
 
 - [x] Keep compression destinations and temporary normal maps alive while WebGPU readbacks are pending across scene changes. Both repeated player runs completed without readback exceptions. The cache still disposes results for released sets.
 
-[DynamicSurface](../../packages/dynamic-textures/Runtime/DynamicSurface.cs) uses built scene fits or stored prefab fits where available. It can otherwise collect renderers, copy meshes and fit at runtime. Per-pixel types can display procedural materials until a generated set is ready. [DynamicTextureCache](../../packages/dynamic-textures/Runtime/DynamicTextureCache.cs) shares generated maps by generator settings, size, compression and height, while material selection preserves the lighting template.
+[ProceduralSurface](../../packages/procedural-materials/Runtime/ProceduralSurface.cs) uses built scene fits or stored prefab fits where available. It can otherwise collect renderers, copy meshes and fit at runtime. Per-pixel types can display procedural materials until a generated set is ready. [ProceduralTextureCache](../../packages/procedural-materials/Runtime/ProceduralTextureCache.cs) shares generated maps by generator settings, size, compression and height, while material selection preserves the lighting template.
 
 ### R3a Budget peak bytes as well as cache bytes
 
@@ -63,7 +63,7 @@ recovery of lost buffers on a real device.
 
 ### R3b Make the budget cover the whole job
 
-- [ ] `TexelsPerFrame` defaults to zero, which drains generation immediately. With a positive budget, strips yield, but [TextureMips.Fill](../../packages/dynamic-textures/Runtime/TextureMips.cs) runs the mip chain together, height reduction is another whole pass, and finalization can compress several maps before returning. `Advance` charges work after submission. Split finalization by map and mip, charge different generators using measured cost, and cap simultaneous jobs by temporary bytes. Retain the immediate path behind a loading screen. Measure time to first useful material and to `Ready()` separately.
+- [ ] `TexelsPerFrame` defaults to zero, which drains generation immediately. With a positive budget, strips yield, but [TextureMips.Fill](../../packages/procedural-materials/Runtime/TextureMips.cs) runs the mip chain together, height reduction is another whole pass, and finalization can compress several maps before returning. `Advance` charges work after submission. Split finalization by map and mip, charge different generators using measured cost, and cap simultaneous jobs by temporary bytes. Retain the immediate path behind a loading screen. Measure time to first useful material and to `Ready()` separately.
 - [ ] **Verify.** Trace Advance, mip generation, compression and final swaps separately. Compare p95, p99, worst frame and total time to Ready under a material burst. Zero budget must still drain immediately.
 
 ### R3c Use a warm-hit fast path
@@ -73,13 +73,13 @@ recovery of lost buffers on a real device.
 
 ### R3d Bound WebGPU readbacks
 
-- [ ] [TextureCompressor.CompressThroughCpu](../../packages/dynamic-textures/Runtime/TextureCompressor.cs) builds byte targets and requests readbacks per mip, then uploads compressed data. Compare a bounded queue by bytes with packing small mips into one transfer. Track callback time, peak outstanding bytes, failure fallback and final upload separately. Test actual browser adapters with and without supported compression. Desktop readback timings cannot settle this choice.
+- [ ] [TextureCompressor.CompressThroughCpu](../../packages/procedural-materials/Runtime/TextureCompressor.cs) builds byte targets and requests readbacks per mip, then uploads compressed data. Compare a bounded queue by bytes with packing small mips into one transfer. Track callback time, peak outstanding bytes, failure fallback and final upload separately. Test actual browser adapters with and without supported compression. Desktop readback timings cannot settle this choice.
 - [ ] **Verify.** Force one failed request and release a set while callbacks remain pending. Require a working fallback, no leaked buffers and smaller peak outstanding transfers on a browser adapter.
 
 ### R3e Optional admission and persistence experiments
 
 - [ ] The current demo [quality controls](../../project-demo/Assets/Demo/Scripts/PlaygroundPerformance.cs) default to caching on Mobile. Keep that baseline. A more selective alternative ranks **sets** by observed screen coverage across all users, expected visible frames and measured procedural premium per pixel, divided by resident bytes. Include generation in the decision. For example, 50 ms divided by 0.20 ms per full screen gives roughly 250 screen-equivalent frames for stone on the laptop, or 1,000 frames at quarter coverage. This is a rough amortization example using different timing methods, not a shipping threshold. Validate on device with the same lighting path. Add hysteresis to avoid regenerating a set at each doorway.
-- [ ] For repeat visits, consider a versioned local cache of compressed blocks keyed by generator and shader revision, parameters, quality, color space and GPU format. Compare cold generation, warm disk load and storage cost. Handle corrupt entries and storage limits by regenerating. This preserves runtime edits and avoids shipping every possible type. The [existing importer fallback](../dynamic-textures/design.md#alternatives-not-chosen) remains simpler for a fixed catalog. Neither alternative removes the need to test fitted UVs, close-up detail, distant shimmer, parallax and Baked GI shader parity.
+- [ ] For repeat visits, consider a versioned local cache of compressed blocks keyed by generator and shader revision, parameters, quality, color space and GPU format. Compare cold generation, warm disk load and storage cost. Handle corrupt entries and storage limits by regenerating. This preserves runtime edits and avoids shipping every possible type. The [existing importer fallback](../procedural-materials/design.md#alternatives-not-chosen) remains simpler for a fixed catalog. Neither alternative removes the need to test fitted UVs, close-up detail, distant shimmer, parallax and Baked GI shader parity.
 - [ ] Compare immediate, selective and persistent caching over two visits to the same route. Report resident bytes, regenerations, first-ready time and worst frame. Reject regressions in visual parity or cache churn.
 
 ## R4 Baked GI runtime work
@@ -145,7 +145,7 @@ recovery of lost buffers on a real device.
 ## R6 Combined validation and handoff
 
 - [ ] Keep packages independent. Put coordinated experiments in the demo. Avoid scheduling a large texture finalization on the same frame as a nonurgent reflection refresh. Keep door response and direct light changes immediate. Only introduce scheduling if a trace shows overlapping bursts.
-- [ ] Run the matrix below for affected rows. For the editor bake workload, use the results from Baked GI steps 4, 5 and 11. Attach results to the [GI log](../baked-gi/performance.md), [sky log](../dynamic-sky/performance.md) or [texture log](../dynamic-textures/performance.md). Update high-level design for adopted changes and remove the completed WIP plan and incoming links.
+- [ ] Run the matrix below for affected rows. For the editor bake workload, use the results from Baked GI steps 4, 5 and 11. Attach results to the [GI log](../baked-gi/performance.md), [sky log](../dynamic-sky/performance.md) or [texture log](../procedural-materials/performance.md). Update high-level design for adopted changes and remove the completed WIP plan and incoming links.
 
 | Test | Capture | Decision |
 |---|---|---|

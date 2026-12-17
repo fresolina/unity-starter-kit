@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 79b5d32a7847c0b4987440d03e59de60, type: 3}
+  m_Name: Old Brick
+  m_EditorClassIdentifier: Acurati.ProceduralMaterials::Acurati.ProceduralMaterials.SurfaceType
+  _generator:
+    rid: 1903640638065475720
+  _perPixel: 1
+  references:
+    version: 2
+    RefIds:
+    - rid: 1903640638065475720
+      type: {class: BrickGenerator, ns: Acurati.ProceduralMaterials, asm: Acurati.ProceduralMaterials}
+      data:
+        Seed: 11
+        Bond: 0
+        Brick: {x: 0.215, y: 0.1025, z: 0.065}
+        Joint: 0.01
+        JointDepth: 0.008
+        LightBrick: {r: 0.67, g: 0.42, b: 0.32, a: 1}
+        DarkBrick: {r: 0.5, g: 0.28, b: 0.22, a: 1}
+        BurntBrick: {r: 0.3, g: 0.22, b: 0.21, a: 1}
+        BurntShare: 0.25
+        Mortar: {r: 0.66, g: 0.61, b: 0.52, a: 1}
+        Wear: 0.9

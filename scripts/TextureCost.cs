@@ -4,12 +4,12 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Text;
-using Acurati.DynamicTextures;
+using Acurati.ProceduralMaterials;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// What Dynamic Textures costs on this GPU, for Docs/dynamic-textures/performance.md. Do not run it by hand for a log entry:
+// What Procedural Materials costs on this GPU, for Docs/procedural-materials/performance.md. Do not run it by hand for a log entry:
 // scripts/compare-cost.sh runs it on two commits in one session, one after the other, and prints the entry.
 // Run in the open Editor, in an empty scene; it switches to the "Desktop" quality level and back:
 //   unity command "script run" --file C:/path/to/scripts/TextureCost.cs --entry TextureCost.Run --args '[["Red Brick","Moss"], ["URP Lit","Red Brick"], 9, 15]'
@@ -28,7 +28,7 @@ using UnityEngine.Rendering;
 // and costs most. "@" and metres after the name ("Hearth Ash@2") puts the layers that far off with the surface at its true
 // size, as in a scene: a pixel is the size it has there, and the finer detail is left out as it is far.
 public static class TextureCost {
-    const string Folder = "Packages/com.acurati.dynamic-textures/Runtime/Types/";
+    const string Folder = "Packages/com.acurati.procedural-materials/Runtime/Types/";
     const int Few = 4;
     const int Many = 24;
     const float Distance = 5f;                  // metres from the camera to the layers, unless a case names another
@@ -41,14 +41,14 @@ public static class TextureCost {
             QualitySettings.SetQualityLevel(desktop, true);
         }
         var report = new StringBuilder(Setup()).AppendLine();
-        int texels = DynamicTextureCache.TexelsPerFrame;
-        DynamicTextureCache.TexelsPerFrame = 0;
+        int texels = ProceduralTextureCache.TexelsPerFrame;
+        ProceduralTextureCache.TexelsPerFrame = 0;
         try {
             var times = names.ToDictionary(name => name, name => new List<double>());
             var random = new System.Random(1);
             for (int round = 0; round <= rounds; round++) {
                 foreach (string name in names.OrderBy(_ => random.Next())) {
-                    DynamicTextureCache.Clear();
+                    ProceduralTextureCache.Clear();
                     SurfaceType type = Load(name);
                     var watch = Stopwatch.StartNew();
                     Material material = Bake(type);
@@ -63,8 +63,8 @@ public static class TextureCost {
                 report.AppendLine(Line("gen", name, times[name].Min(), Median(times[name])));
             }
         } finally {
-            DynamicTextureCache.TexelsPerFrame = texels;
-            DynamicTextureCache.Clear();
+            ProceduralTextureCache.TexelsPerFrame = texels;
+            ProceduralTextureCache.Clear();
             QualitySettings.SetQualityLevel(quality, true);
         }
         return report.ToString();
@@ -77,8 +77,8 @@ public static class TextureCost {
             QualitySettings.SetQualityLevel(desktop, true);
         }
         var report = new StringBuilder(Setup()).AppendLine();
-        int texels = DynamicTextureCache.TexelsPerFrame;
-        DynamicTextureCache.TexelsPerFrame = 0;
+        int texels = ProceduralTextureCache.TexelsPerFrame;
+        ProceduralTextureCache.TexelsPerFrame = 0;
         var made = new List<UnityEngine.Object>();
         var target = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32);
         made.Add(target);
@@ -163,8 +163,8 @@ public static class TextureCost {
             foreach (UnityEngine.Object thing in made) {
                 UnityEngine.Object.DestroyImmediate(thing);
             }
-            DynamicTextureCache.TexelsPerFrame = texels;
-            DynamicTextureCache.Clear();
+            ProceduralTextureCache.TexelsPerFrame = texels;
+            ProceduralTextureCache.Clear();
             QualitySettings.SetQualityLevel(quality, true);
         }
         return report.ToString();
@@ -176,7 +176,7 @@ public static class TextureCost {
 
     static string Setup() => Line("setup",
         $"{SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsDeviceType}, build target {EditorUserBuildSettings.activeBuildTarget}, " +
-        $"quality level {QualitySettings.names[QualitySettings.GetQualityLevel()]}, Quality {DynamicTextureCache.Quality}");
+        $"quality level {QualitySettings.names[QualitySettings.GetQualityLevel()]}, Quality {ProceduralTextureCache.Quality}");
 
     static string Line(string kind, string name, params double[] numbers) =>
         "@@" + kind + "|" + name + string.Concat(numbers.Select(n => "|" + n.ToString("F3", CultureInfo.InvariantCulture)));
@@ -187,13 +187,13 @@ public static class TextureCost {
     // Baked textures for any type: a per pixel type with the package's plain template, which also bakes its own, or the one that
     // takes a map of its own, such as the glow of embers.
     static Material Bake(SurfaceType type) => type.Generator.PixelShaderResource == null
-        ? DynamicTextureCache.Acquire(type)
-        : DynamicTextureCache.Acquire(type, Resources.Load<Material>(type.Generator.ExtraMap == ExtraMap.None
-            ? "DynamicTextures/Surface Template" : "DynamicTextures/Surface Template Maps"));
+        ? ProceduralTextureCache.Acquire(type)
+        : ProceduralTextureCache.Acquire(type, Resources.Load<Material>(type.Generator.ExtraMap == ExtraMap.None
+            ? "ProceduralMaterials/Surface Template" : "ProceduralMaterials/Surface Template Maps"));
 
     static Material Bake(string name) {
         SurfaceType type = Load(name);
-        return name.EndsWith(" baked") ? Bake(type) : DynamicTextureCache.Acquire(type);
+        return name.EndsWith(" baked") ? Bake(type) : ProceduralTextureCache.Acquire(type);
     }
 
     // A per pixel type of a solid material (wood) takes each vertex's place in the material from the mesh's fourth UV, as

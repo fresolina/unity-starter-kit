@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
-using Acurati.DynamicTextures;
+using Acurati.ProceduralMaterials;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Debug = UnityEngine.Debug;
@@ -12,7 +12,7 @@ using Object = UnityEngine.Object;
 
 namespace Acurati.Demo {
     /// <summary>
-    /// What Dynamic Textures cost on a device, headsets included: fills the view with a wall, per pixel and baked in turn,
+    /// What Procedural Materials cost on a device, headsets included: fills the view with a wall, per pixel and baked in turn,
     /// next to a wall of URP Lit without textures, some rounds of them, and logs when each begins and ends
     /// ("[SurfaceBench]"), for a script that reads the device's GPU time in between (scripts/quest-surface-bench.ps1).
     /// The view is held straight at the wall, however the headset is turned. Every case is first shown once and logged as
@@ -53,11 +53,11 @@ namespace Acurati.Demo {
             float deadline = Time.realtimeSinceStartup + 60f;
             while (types == null) {
                 if (Time.realtimeSinceStartup > deadline) {
-                    Debug.LogError($"[SurfaceBench] No scene with the types {string.Join(", ", TypeNames)}: start with -demoScene Dynamic_textures_gallery.");
+                    Debug.LogError($"[SurfaceBench] No scene with the types {string.Join(", ", TypeNames)}: start with -demoScene Procedural_materials_gallery.");
                     yield break;
                 }
                 yield return null;
-                SurfaceType[] shown = FindObjectsByType<DynamicSurface>().Select(s => s.Type).ToArray();
+                SurfaceType[] shown = FindObjectsByType<ProceduralSurface>().Select(s => s.Type).ToArray();
                 if (TypeNames.All(n => shown.Any(t => t != null && t.name == n))) {
                     types = TypeNames.Select(n => shown.First(t => t != null && t.name == n)).ToArray();
                 }
@@ -66,11 +66,11 @@ namespace Acurati.Demo {
             yield return new WaitForSecondsRealtime(3f);
             foreach (Renderer renderer in FindObjectsByType<Renderer>()) renderer.enabled = false;
             // The gallery bakes the same types: what it made is dropped, so that making them is timed here.
-            yield return new WaitWhile(() => DynamicTextureCache.Generating);
-            DynamicTextureCache.Clear();
+            yield return new WaitWhile(() => ProceduralTextureCache.Generating);
+            ProceduralTextureCache.Clear();
 
             Debug.Log($"[SurfaceBench] device {SystemInfo.graphicsDeviceType}, quality {QualitySettings.names[QualitySettings.GetQualityLevel()]}, "
-                + $"texture quality {DynamicTextureCache.Quality}");
+                + $"texture quality {ProceduralTextureCache.Quality}");
             var cases = new List<Case>();
             foreach (float distance in Distances) {
                 string at = distance.ToString(CultureInfo.InvariantCulture) + " m";
@@ -81,13 +81,13 @@ namespace Acurati.Demo {
                         copy.name = type.name;
                         copy.PerPixel = perPixel;
                         string name = $"{at}, {type.name}, {(perPixel ? "per pixel" : "baked")}";
-                        long bytes = DynamicTextureCache.Bytes;
+                        long bytes = ProceduralTextureCache.Bytes;
                         var watch = Stopwatch.StartNew();
                         GameObject wall = Wall(distance, copy);
-                        DynamicTextureCache.Finish();
+                        ProceduralTextureCache.Finish();
                         WaitForGpu();
                         Debug.Log(string.Format(CultureInfo.InvariantCulture, "[SurfaceBench] made {0}: {1:F0} ms, {2:F1} MB of textures",
-                            name, watch.Elapsed.TotalMilliseconds, (DynamicTextureCache.Bytes - bytes) / 1048576.0));
+                            name, watch.Elapsed.TotalMilliseconds, (ProceduralTextureCache.Bytes - bytes) / 1048576.0));
                         cases.Add(new Case { Name = name, Distance = distance, Wall = wall });
                         yield return null;
                     }
@@ -124,7 +124,7 @@ namespace Acurati.Demo {
             model.transform.SetParent(root.transform, false);
             model.transform.localScale = new Vector3(6f * distance, 6f * distance, 0.1f);
             if (type != null) {
-                root.AddComponent<DynamicSurface>().Type = type;
+                root.AddComponent<ProceduralSurface>().Type = type;
             } else {
                 // A primitive's own material is not URP's: in a player it draws magenta, at the cost of no lighting.
                 model.GetComponent<MeshRenderer>().sharedMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"));

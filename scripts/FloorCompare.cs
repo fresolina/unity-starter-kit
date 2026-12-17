@@ -10,7 +10,7 @@ using System.Reflection;
 using System.Text;
 using Acurati.BakedGi;
 using Acurati.BakedGi.Editor;
-using Acurati.DynamicTextures;
+using Acurati.ProceduralMaterials;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -97,7 +97,7 @@ public static class FloorCompare {
             Box(walls, "Lintel", new Vector3(x, (Height + 2.1f) / 2, 0), new Vector3(Wall, Height - 2.1f, 1f));
         }
         foreach (var (root, wanted) in new[] { (floors, "Flagstones"), (walls, "Granite") }) {
-            var surface = root.gameObject.AddComponent<DynamicSurface>();
+            var surface = root.gameObject.AddComponent<ProceduralSurface>();
             surface.BakedGi = true;
             surface.Type = Type(wanted);
             types.Add(surface.Type.name);

@@ -34,7 +34,7 @@ available). `scripts/quest-playground-bench.ps1 -Runs 2`: the scenes in turn, a 
 | App memory (PSS), two runs                        | 876 and 883 MB   | 1121 and 1101 MB |
 | of which graphics                                 | 275 MB           | 368 MB           |
 
-Playground 2's surfaces read Baked GI, and such surfaces never change to cached textures (`DynamicSurface`), so it is per
+Playground 2's surfaces read Baked GI, and such surfaces never change to cached textures (`ProceduralSurface`), so it is per
 pixel in both rows: the setting does nothing there, and its textures stay at 1.3 MiB against Playground's 25.3 MiB.
 Shadow cascades (one against four) and render scale (100 to 85 %) held 72 FPS in both scenes.
 
@@ -435,7 +435,7 @@ The smoke tour (`scripts/quest-smoke.ps1`, each scene's own start view), one run
 | ------------------------ | ------- | -------------------- |
 | Playground 2             | 8.6 ms  | 10.4 and 10.4 ms     |
 | Playground               | 9.2 ms  | 9.5 and 9.4 ms       |
-| Dynamic textures gallery | 8.0 ms  | 8.6 and 8.6 ms       |
+| Procedural materials gallery | 8.0 ms  | 8.6 and 8.6 ms       |
 | Starter kit              | 5.7 ms  | 6.2 and 6.1 ms       |
 | Sky                      | 4.7 ms  | 4.8 and 4.8 ms       |
 | Rooms                    | 10.4 ms | 12.7 and 12.5 ms     |
@@ -821,7 +821,7 @@ PreviewCost regenerates the disposable Rooms preview file.
 Unity 6000.7.0f1 on the development laptop with scene and domain reload disabled.
 One isolated volume reload took 814 ms cold. Separately decoding the 86,011,819-byte bake
 took 275 ms, hashing the 45,097,967-byte geometry took 180 ms and enabling the volume with
-those results cached took 365 ms. The [surface fitting measurements](../dynamic-textures/performance.md)
+those results cached took 365 ms. The [surface fitting measurements](../procedural-materials/performance.md)
 cover the larger source of repeated work.
 
 Stopwatch from ExitingEditMode to EnteredPlayMode, in milliseconds. Four successive entries
@@ -835,7 +835,7 @@ all four round trips. The first entry remained slower even with that data availa
 
 The retained case ran first in pairs 1 and 3. Median entry time dropped by 2,552 ms (68%).
 Both rows use the updated code. Clearing the caches still allows reuse within a transition.
-The [earlier profiled runs](../dynamic-textures/performance.md) include profiler overhead.
+The [earlier profiled runs](../procedural-materials/performance.md) include profiler overhead.
 These timings exclude compilation and time from EnteredPlayMode to the first interactive frame.
 
 ## 2026-12-16 — Generated room faces grouped by material
@@ -1245,7 +1245,7 @@ These isolated builds retained one graphics variant per pass and compiler platfo
 They establish load and recovery behavior only. The first Quest build reported a tile-only renderer assertion during
 startup before the probe began (334 occurrences). With the Unity splash disabled the Quest rerun logged zero Unity
 errors. Windows used desktop mode after OpenXR reported no headset. The WebGPU runs above
-include the Dynamic Textures readback fix. The exposure meter warned about a delayed reading during initial load.
+include the Procedural Materials readback fix. The exposure meter warned about a delayed reading during initial load.
 
 The full-shader Desktop Editor captures at ae44a98 used two sets of 21 views. Room 7 and the cabin matched exactly.
 The cellar varied by at most 0.031% in the HDR comparison and up to 13 pixels exceeded the comparison threshold.

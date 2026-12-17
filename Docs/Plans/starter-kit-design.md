@@ -165,7 +165,7 @@ The demo's own `Assets/Playground/Playground.unity` is a copy of PlayerDemo that
 - **House**: the brick house has a roof and two rooms linked by an open doorway. The front room holds the bed and cupboard.
   The back room holds the fireplace, stove and table, with an open east-facing window above a wooden sill.
 - **Cellar**: the detached brick cellar has a wooden roof. Its doorway opens onto the yard.
-- **Surfaces** (Dynamic Textures): a Dynamic Surface on the groups `Level`, `House` and `Cellar` and on the fireplace, stove,
+- **Surfaces** (Procedural Materials): a Procedural Surface on the groups `Level`, `House` and `Cellar` and on the fireplace, stove,
   doors, splinters and crates, each choosing types by the object's material: dark stone tiles on the ground, red brick round
   the room, old brick round the cellar, yellow brick pillars, dark brick fireplace, white tiled stove, and woods for the
   furniture, doors and crates. Mobile quality defaults to cached textures, and Desktop defaults to procedural shading.

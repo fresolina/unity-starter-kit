@@ -1,6 +1,6 @@
 using Acurati.BakedGi;
 using Acurati.DynamicSky;
-using Acurati.DynamicTextures;
+using Acurati.ProceduralMaterials;
 using Acurati.StarterKit;
 using Acurati.StarterKit.Samples;
 using Acurati.TracedGi;
@@ -53,7 +53,7 @@ namespace Acurati.Demo {
         void OnEnable() {
             _sky = GetComponent<Sky>();
             _exposure = FindAnyObjectByType<TracedGiAutoExposure>();
-            _previousTextureCache = DynamicTextureCache.CacheTextures;
+            _previousTextureCache = ProceduralTextureCache.CacheTextures;
             _previousSkyQuality = _sky.Quality;
             _previousReflections = _sky.DriveReflections;
             SkyMode defaultMode = _previousSkyQuality == SkyQuality.SuperCheap ? SkyMode.SuperCheap : SkyMode.Full;
@@ -91,8 +91,8 @@ namespace Acurati.Demo {
             SettingsRegistry.Unregister(_skyMode);
             SettingsRegistry.Unregister(_reflections);
 
-            if (DynamicTextureCache.CacheTextures != _previousTextureCache) {
-                DynamicTextureCache.CacheTextures = _previousTextureCache;
+            if (ProceduralTextureCache.CacheTextures != _previousTextureCache) {
+                ProceduralTextureCache.CacheTextures = _previousTextureCache;
             }
             if (_sky == null) return;
             _sky.Quality = _previousSkyQuality;
@@ -123,8 +123,8 @@ namespace Acurati.Demo {
 
         void ApplyTextureCache(Setting _) {
             bool cache = (IsMobileQuality() ? _mobileTextureCache : _textureCache).Value;
-            if (DynamicTextureCache.CacheTextures != cache) {
-                DynamicTextureCache.CacheTextures = cache;
+            if (ProceduralTextureCache.CacheTextures != cache) {
+                ProceduralTextureCache.CacheTextures = cache;
             }
         }
 

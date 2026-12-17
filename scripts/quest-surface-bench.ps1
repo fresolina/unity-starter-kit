@@ -1,4 +1,4 @@
-# Measures what Dynamic Textures cost on a connected Quest: installs the demo, starts it in the surface gallery with its
+# Measures what Procedural Materials cost on a connected Quest: installs the demo, starts it in the surface gallery with its
 # bench (project-demo/Assets/Demo/Scripts/SurfaceBench.cs), and reads the headset's own GPU time while each case shows: a
 # wall filling the view, per pixel and baked, next to URP Lit without textures at the same distance. Each case is also
 # screenshot once, into the results folder: look at them, since a wrong picture is measured as willingly as a right one.
@@ -69,7 +69,7 @@ $log = Join-Path $results 'log.txt'
 $recorder = Start-Process $adb -ArgumentList "-s $serial logcat" -RedirectStandardOutput $log -WindowStyle Hidden -PassThru
 try {
     # The inner quotes are for the device's shell: the arguments reach Unity as one string extra, split at spaces.
-    & $adb -s $serial shell "am start -n '$activity' -e unity '-demoScene Dynamic_textures_gallery -surfaceBench $Seconds'" | Out-Null
+    & $adb -s $serial shell "am start -n '$activity' -e unity '-demoScene Procedural_materials_gallery -surfaceBench $Seconds'" | Out-Null
     Write-Host 'Started: keep the headset on, or awake, until it is done'
     $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
     $done = $false

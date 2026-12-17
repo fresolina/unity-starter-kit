@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 79b5d32a7847c0b4987440d03e59de60, type: 3}
+  m_Name: Rooted Earth
+  m_EditorClassIdentifier: Acurati.ProceduralMaterials::Acurati.ProceduralMaterials.SurfaceType
+  _generator:
+    rid: 1903640885954347649
+  _perPixel: 1
+  _resolution: 0
+  _heightMap: 0
+  _heightScale: 1
+  references:
+    version: 2
+    RefIds:
+    - rid: 1903640885954347649
+      type: {class: EarthGenerator, ns: Acurati.ProceduralMaterials, asm: Acurati.ProceduralMaterials}
+      data:
+        Seed: 6
+        Covered: 2.4
+        Soil: {r: 0.27, g: 0.19, b: 0.13, a: 1}
+        Dust: {r: 0.4, g: 0.29, b: 0.19, a: 1}
+        Pebble: {r: 0.45, g: 0.39, b: 0.31, a: 1}
+        Straw: {r: 0.62, g: 0.5, b: 0.27, a: 1}
+        Pebbles: 0.35
+        Straws: 0.06
+        Damp: 0.4
+        Gravel: 0
+        Puddles: 0
+        Roots: 0.75
+        Root: {r: 0.5, g: 0.37, b: 0.24, a: 1}

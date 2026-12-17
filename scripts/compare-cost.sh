@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Measures Dynamic Textures on two commits in one session and prints a performance log entry for
-# Docs/dynamic-textures/performance.md: the current commit, the commit before, and the current one again, one after the
+# Measures Procedural Materials on two commits in one session and prints a performance log entry for
+# Docs/procedural-materials/performance.md: the current commit, the commit before, and the current one again, one after the
 # other, because the GPU's clock drifts up to twice over a session. Run it from a Git Bash with the Editor open on
 # project-demo, with no unsaved scene changes and a clean working tree:
 #
