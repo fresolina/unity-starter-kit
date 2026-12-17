@@ -122,7 +122,9 @@ void CSInject(uint3 id : SV_DispatchThreadID, uint groupIndex : SV_GroupIndex, u
             float4 position = _TexelPositions[texel];
             float3 normal = _TexelNormals[texel].xyz;
             float3 received = DirectLight(texel, position.xyz, normal) + RadiosityUnpackHalf3(_Incoming[texel]);
-            leaving = position.w * (RadiosityUnpackHalf3(_TexelEmission[texel]) + RadiosityUnpackHalf3(_TexelAlbedo[texel]) * received);
+            float3 own = RadiosityUnpackHalf3(_TexelEmission[texel]) + RadiosityUnpackHalf3(_TexelAlbedo[texel]) * received;
+            _WritableOutgoing[_ClusterCount + _ParentCount + texel] = RadiosityPackHalf3(own);
+            leaving = position.w * own;
         }
     }
     gs_Leaving[groupIndex] = leaving;
@@ -144,28 +146,16 @@ void CSInject(uint3 id : SV_DispatchThreadID, uint groupIndex : SV_GroupIndex, u
 // written after the clusters' in the same buffer. A texel links to a parent for the many small clusters it sees too
 // little of to link to one by one. The clusters' part is only read here, the parents' part only written.
 [numthreads(GROUP_SIZE, 1, 1)]
-void CSParents(uint3 id : SV_DispatchThreadID, uint groupIndex : SV_GroupIndex, uint3 groupId : SV_GroupID) {
-    uint slot = id.x;
-    float3 leaving = 0.0;
-    if (slot < _ParentCount * RADIOSITY_PARENT_SLOTS) {
-        uint entry = _ParentClusters[slot];
-        if (entry != RADIOSITY_NO_TEXEL) {
-            leaving = f16tof32(entry >> 16) * RadiosityUnpackHalf3(_WritableOutgoing[entry & 0xFFFFu]);
-        }
+void CSParents(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= _ParentCount) {
+        return;
     }
-    gs_Leaving[groupIndex] = leaving;
-    GroupMemoryBarrierWithGroupSync();
-    if (groupIndex < GROUP_SIZE / RADIOSITY_PARENT_SLOTS) {
-        float3 sum = 0.0;
-        [unroll]
-        for (uint t = 0u; t < RADIOSITY_PARENT_SLOTS; t++) {
-            sum += gs_Leaving[groupIndex * RADIOSITY_PARENT_SLOTS + t];
-        }
-        uint parent = groupId.x * (GROUP_SIZE / RADIOSITY_PARENT_SLOTS) + groupIndex;
-        if (parent < _ParentCount) {
-            _WritableOutgoing[_ClusterCount + parent] = RadiosityPackHalf3(sum);
-        }
+    float3 sum = 0.0;
+    for (uint s = _ParentClusters[id.x]; s < _ParentClusters[id.x + 1u]; s++) {
+        uint entry = _ParentClusters[s];
+        sum += f16tof32(entry >> 16) * RadiosityUnpackHalf3(_WritableOutgoing[entry & 0xFFFFu]);
     }
+    _WritableOutgoing[_ClusterCount + id.x] = RadiosityPackHalf3(sum);
 }
 
 // One thread per texel: the sky it sees, and the light leaving every cluster or parent it links to, weighted by how much of its

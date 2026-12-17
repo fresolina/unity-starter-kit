@@ -22,9 +22,8 @@ namespace Acurati.Radiosity.Editor {
     /// </summary>
     public static class RadiosityBaker {
         /// <summary>Links kept per texel: the strongest, scaled up to the texel's whole view (<see cref="WriteLinks"/>).</summary>
-        public const int LinksPerTexel = 64;
+        internal static int LinksPerTexel = 64;
         // The slots a texel's strongest clusters get however many parents it must also reach: half of them.
-        const int NearLinks = LinksPerTexel / 2;
         const int ClusterSide = 4;
         /// <summary>Padding pixels around each receiver's rect in the light texture.</summary>
         const int Border = 2;
@@ -803,17 +802,10 @@ namespace Acurati.Radiosity.Editor {
                 Links = new uint[count * LinksPerTexel],
                 ClusterTexels = Enumerable.Repeat(RadiosityData.NoTexel, clusters * RadiosityData.ClusterSlots).ToArray(),
             };
+            BuildTree(texels, clusters, data);
             var clusterArea = new float[clusters];
             foreach (Texel texel in texels) {
                 clusterArea[texel.Cluster] += texel.Area;
-            }
-            for (int p = 0; p < parents.Count; p++) {
-                float parentArea = parents[p].Sum(c => clusterArea[c]);
-                for (int s = 0; s < parents[p].Count; s++) {
-                    int c = parents[p][s];
-                    data.ParentClusters[p * RadiosityData.ParentSlots + s] =
-                        (uint)c | ((uint)Mathf.FloatToHalf(clusterArea[c] / Mathf.Max(parentArea, 1e-12f)) << 16);
-                }
             }
             for (int i = 0; i < count; i++) {
                 Texel texel = texels[i];
@@ -860,8 +852,7 @@ namespace Acurati.Radiosity.Editor {
                     }
                     int target = HitTexel(owners[hit.Triangle], hit, origin + direction * hit.T, receivers, texels, bvh);
                     if (target >= 0) {
-                        int cluster = texels[target].Cluster;
-                        weights[cluster] = (weights.TryGetValue(cluster, out float w) ? w : 0f) + share;
+                        weights[target] = (weights.TryGetValue(target, out float w) ? w : 0f) + share;
                     }
                 }
                 for (int cell = 0; cell < cells; cell++) {
@@ -919,7 +910,7 @@ namespace Acurati.Radiosity.Editor {
                 foreach (int cluster in weights.Keys.ToArray()) {
                     weights[cluster] *= average;
                 }
-                dropped[i] = WriteLinks(data.Links, i, count, weights, clusterParent, clusters);
+                dropped[i] = WriteLinks(data.Links, i, count, weights, clusters);
                 PackHalf4(data.TexelSky, i, sky * average);
             });
             foldedMean = count > 0 ? dropped.Average() : 0f;
@@ -995,74 +986,97 @@ namespace Acurati.Radiosity.Editor {
             return SeeEachOther(point, normal, texel.SamplePositions[nearest], texel.SampleNormals[nearest], bvh);
         }
 
-        // A texel's links, sorted by target, slot by slot. If it sees more clusters than it has slots, it keeps the
-        // strongest one by one and reaches the rest through their parents (Parents): a parent's link weighs as much as
-        // its clusters the texel did not keep, and brings their parent's averaged light. A small, bright cluster (the
-        // fire-lit hearth seen from across the room) then still counts on every texel, whether its own link or its
-        // parent's carries it. Dropping such links and scaling up the kept ones instead gave neighbouring texels either
-        // all of its light or none: seams where two meshes meet and patches on the walls. Only if even the parents
-        // outnumber the slots are the weakest dropped, and the kept scaled to the texel's whole view. Returns the share
-        // of the view reached through parents or dropped.
-        static float WriteLinks(uint[] links, int texel, int texelCount, Dictionary<int, float> weights, int[] clusterParent, int clusterCount) {
-            List<KeyValuePair<int, float>> sorted = weights.OrderByDescending(w => w.Value).ThenBy(w => w.Key).ToList();
-            float total = sorted.Sum(w => w.Value);
-            var chosen = new List<KeyValuePair<int, float>>(LinksPerTexel);
-            if (sorted.Count <= LinksPerTexel) {
-                chosen.AddRange(sorted);
-            } else {
-                // Each parent's weight and number of clusters not yet kept one by one; a parent with any needs a slot.
-                var parentWeight = new Dictionary<int, float>();
-                var parentLeft = new Dictionary<int, int>();
-                foreach (KeyValuePair<int, float> link in sorted) {
-                    int parent = clusterParent[link.Key];
-                    parentWeight[parent] = (parentWeight.TryGetValue(parent, out float w) ? w : 0f) + link.Value;
-                    parentLeft[parent] = (parentLeft.TryGetValue(parent, out int n) ? n : 0) + 1;
+        // PROTOTYPE: an adaptive cut through a tree of senders per texel.
+        internal static int Mode = 1; // 0: split the largest first; 1: split the worst represented first.
+        class Node { public List<Node> Children = new List<Node>(); public int Target; public List<int> Members = new List<int>(); public Node Parent; public float Area; public int Depth; }
+        static List<Node> s_nodes; static Node s_root; static Node[] s_texelLeaf;
+
+        static void BuildTree(List<Texel> texels, int clusterCount, RadiosityData data) {
+            var area = new float[clusterCount]; var centre = new Vector3[clusterCount]; var normal = new Vector3[clusterCount];
+            var leaves = new Node[clusterCount];
+            for (int c = 0; c < clusterCount; c++) { leaves[c] = new Node { Target = c }; leaves[c].Members.Add(c); }
+            s_texelLeaf = new Node[texels.Count];
+            for (int i = 0; i < texels.Count; i++) {
+                Texel t = texels[i]; int c = t.Cluster;
+                area[c] += t.Area; centre[c] += t.SamplePositions[0] * t.Area; normal[c] += t.Normal * t.Area;
+                var leaf = new Node { Area = t.Area, Parent = leaves[c], Target = -1 - i };
+                leaves[c].Children.Add(leaf); s_texelLeaf[i] = leaf;
+            }
+            for (int c = 0; c < clusterCount; c++) { centre[c] /= area[c]; leaves[c].Area = area[c]; }
+            s_nodes = new List<Node>();
+            Node Split(List<int> set, bool byFacing) {
+                if (set.Count == 1) { return leaves[set[0]]; }
+                var node = new Node { Members = set, Area = set.Sum(c => area[c]) };
+                node.Target = clusterCount + s_nodes.Count; s_nodes.Add(node);
+                var groups = byFacing ? set.GroupBy(c => { Vector3 n = normal[c]; float x = Mathf.Abs(n.x), y = Mathf.Abs(n.y), z = Mathf.Abs(n.z);
+                    return x >= y && x >= z ? (n.x > 0 ? 0 : 1) : y >= z ? (n.y > 0 ? 2 : 3) : (n.z > 0 ? 4 : 5); }).Select(g => g.ToList()).ToList() : null;
+                if (groups == null || groups.Count < 2) {
+                    Vector3 min = centre[set[0]], max = min;
+                    foreach (int c in set) { min = Vector3.Min(min, centre[c]); max = Vector3.Max(max, centre[c]); }
+                    Vector3 size = max - min;
+                    int axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+                    var sorted = set.OrderBy(c => centre[c][axis]).ThenBy(c => c).ToList();
+                    groups = new List<List<int>> { sorted.Take(sorted.Count / 2).ToList(), sorted.Skip(sorted.Count / 2).ToList() };
                 }
-                int parentsNeeded = parentLeft.Count;
-                var kept = new List<KeyValuePair<int, float>>();
-                foreach (KeyValuePair<int, float> link in sorted) {
-                    int parent = clusterParent[link.Key];
-                    bool lastOfParent = parentLeft[parent] == 1;
-                    // The strongest are kept whatever it costs the parents. Beyond them, keeping one takes a slot, and gives one
-                    // back if it was its parent's last cluster left.
-                    if (kept.Count >= NearLinks && kept.Count + 1 + parentsNeeded - (lastOfParent ? 1 : 0) > LinksPerTexel) {
-                        continue;
+                foreach (List<int> g in groups) { Node child = Split(g, false); child.Parent = node; node.Children.Add(child); }
+                return node;
+            }
+            s_root = Split(Enumerable.Range(0, clusterCount).ToList(), true);
+            // The nodes as "parents": offsets, then entries.
+            int count = s_nodes.Count;
+            var words = new List<uint>(); int offset = count + 1;
+            foreach (Node n in s_nodes) { words.Add((uint)offset); offset += n.Members.Count; }
+            words.Add((uint)offset);
+            foreach (Node n in s_nodes) {
+                foreach (int c in n.Members) { words.Add((uint)c | ((uint)Mathf.FloatToHalf(area[c] / n.Area) << 16)); }
+            }
+            while (words.Count < count * RadiosityData.ParentSlots) { words.Add(0u); }
+            if (words.Count != count * RadiosityData.ParentSlots || clusterCount + count + texels.Count > 0xFFFF) { throw new InvalidOperationException($"prototype limits: {words.Count} words, {count} nodes"); }
+            data.ParentCount = count; data.ParentClusters = words.ToArray();
+        }
+
+        static float WriteLinks(uint[] links, int texel, int texelCount, Dictionary<int, float> texelWeights, int clusters) {
+            var weight = new Dictionary<Node, float>();
+            var seen = new Dictionary<Node, List<Node>>();
+            foreach (KeyValuePair<int, float> s in texelWeights.OrderBy(w => w.Key)) {
+                Node below = null;
+                for (Node n = s_texelLeaf[s.Key]; n != null; n = n.Parent) {
+                    bool known = weight.ContainsKey(n);
+                    weight[n] = (known ? weight[n] : 0f) + s.Value;
+                    if (below != null) {
+                        if (!seen.TryGetValue(n, out List<Node> list)) { seen[n] = list = new List<Node>(); }
+                        if (!list.Contains(below)) { list.Add(below); }
                     }
-                    kept.Add(link);
-                    parentWeight[parent] -= link.Value;
-                    parentLeft[parent]--;
-                    if (lastOfParent) {
-                        parentsNeeded--;
-                    }
-                }
-                chosen.AddRange(kept);
-                foreach (KeyValuePair<int, int> parent in parentLeft) {
-                    if (parent.Value > 0) {
-                        chosen.Add(new KeyValuePair<int, float>(clusterCount + parent.Key, Mathf.Max(parentWeight[parent.Key], 0f)));
-                    }
-                }
-                if (chosen.Count > LinksPerTexel) {
-                    int near = Mathf.Min(NearLinks, kept.Count);
-                    chosen = chosen.Take(near).Concat(chosen.Skip(near).OrderByDescending(w => w.Value).ThenBy(w => w.Key)
-                        .Take(LinksPerTexel - near)).ToList();
+                    below = n;
                 }
             }
-            float chosenSum = chosen.Sum(w => w.Value);
-            float scale = chosenSum > 0f ? total / chosenSum : 0f;
-            List<KeyValuePair<int, float>> byTarget = chosen.OrderBy(w => w.Key).ToList();
-            float direct = 0f;
+            float total = texelWeights.Values.Sum();
+            var cut = new List<(Node node, float priority)>(); var done = new List<Node>();
+            float Priority(Node n) {
+                float w = weight[n];
+                if (Mode == 0) { return w; }
+                float tv = 1f;
+                foreach (Node child in seen[n]) { float a = child.Area / n.Area, p = weight[child] / w; tv += Mathf.Abs(p - a) - a; }
+                return w * (0.5f * tv + 0.05f);
+            }
+            void Add(Node n) { if (seen.ContainsKey(n)) { cut.Add((n, Priority(n))); } else { done.Add(n); } }
+            if (total > 0f) { Add(s_root); }
+            while (cut.Count > 0) {
+                int best = 0;
+                for (int i = 1; i < cut.Count; i++) { if (cut[i].priority > cut[best].priority) { best = i; } }
+                Node n = cut[best].node; cut.RemoveAt(best);
+                if (done.Count + cut.Count + seen[n].Count > LinksPerTexel) { done.Add(n); continue; }
+                foreach (Node child in seen[n]) { Add(child); }
+            }
+            int Target(Node n) => n.Target >= 0 ? n.Target : clusters + s_nodes.Count + (-1 - n.Target);
+            var chosen = done.Select(n => (target: Target(n), w: weight[n])).OrderBy(c => c.target).ToList();
             for (int k = 0; k < LinksPerTexel; k++) {
                 uint value = 0u;
-                if (k < byTarget.Count) {
-                    float weight = byTarget[k].Value * scale;
-                    if (byTarget[k].Key < clusterCount) {
-                        direct += weight;
-                    }
-                    value = (uint)byTarget[k].Key | ((uint)Mathf.Clamp(Mathf.RoundToInt(weight * 65535f), 0, 65535) << 16);
-                }
+                if (k < chosen.Count) { value = (uint)chosen[k].target | ((uint)Mathf.Clamp(Mathf.RoundToInt(chosen[k].w * 65535f), 0, 65535) << 16); }
                 links[k * texelCount + texel] = value;
             }
-            return total > 0f ? 1f - direct / total : 0f;
+            float viaNodes = chosen.Where(c => c.target >= clusters && c.target < clusters + s_nodes.Count).Sum(c => c.w);
+            return total > 0f ? viaNodes / total : 0f;
         }
 
         // Parents: the clusters of each 4 x 4 tile of clusters of one chart of one receiver (4 m at 25 cm texels), split

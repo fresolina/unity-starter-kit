@@ -73,7 +73,7 @@ namespace Acurati.Radiosity {
             _padding = Buffer(data.Padding, 8);
             // The light starts dark; a new buffer holds whatever was in that memory before, not zeros.
             _incoming = Buffer(new uint[Mathf.Max(TexelCount, 1) * 2], 8);
-            _outgoing = Buffer(new uint[Mathf.Max(ClusterCount + ParentCount, 1) * 2], 8);
+            _outgoing = Buffer(new uint[Mathf.Max(ClusterCount + ParentCount + TexelCount, 1) * 2], 8);
 
             LightTexture = new RenderTexture(Mathf.Max(data.AtlasWidth, 1), Mathf.Max(data.AtlasHeight, 1), 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear) {
                 name = "Radiosity Light",
@@ -117,6 +117,7 @@ namespace Acurati.Radiosity {
             commands.SetComputeIntParam(_compute, Ids.LightCount, lightCount);
             commands.SetComputeVectorArrayParam(_compute, Ids.Lights, lights);
             commands.SetComputeVectorArrayParam(_compute, Ids.Sky, _skyVectors);
+            commands.SetComputeIntParam(_compute, Ids.ParentCount, ParentCount);
 
             commands.BeginSample(s_injectSampler);
             commands.SetComputeBufferParam(_compute, _injectKernel, Ids.ClusterTexels, _clusterTexels);
@@ -129,10 +130,9 @@ namespace Acurati.Radiosity {
             commands.SetComputeBufferParam(_compute, _injectKernel, Ids.WritableOutgoing, _outgoing);
             commands.DispatchCompute(_compute, _injectKernel, CeilDiv(ClusterCount * RadiosityData.ClusterSlots, GroupSize), 1, 1);
             if (ParentCount > 0) {
-                commands.SetComputeIntParam(_compute, Ids.ParentCount, ParentCount);
                 commands.SetComputeBufferParam(_compute, _parentsKernel, Ids.ParentClusters, _parentClusters);
                 commands.SetComputeBufferParam(_compute, _parentsKernel, Ids.WritableOutgoing, _outgoing);
-                commands.DispatchCompute(_compute, _parentsKernel, CeilDiv(ParentCount * RadiosityData.ParentSlots, GroupSize), 1, 1);
+                commands.DispatchCompute(_compute, _parentsKernel, CeilDiv(ParentCount, GroupSize), 1, 1);
             }
             commands.EndSample(s_injectSampler);
 
