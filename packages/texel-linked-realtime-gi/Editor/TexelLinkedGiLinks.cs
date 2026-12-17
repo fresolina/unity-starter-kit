@@ -209,36 +209,42 @@ namespace Acurati.TexelLinkedGi.Editor {
             }
         }
 
-        // Over the budget: the weakest link moves to the nearest node above it that may be linked to, joining that node's
-        // link if it has one, until the budget holds; so far links coarsen and the strongest keep their level. A link with
-        // no such node above it stays; if only such links are left over the budget, the weakest are dropped and their
-        // weight shared among the rest of their path by weight, so that the texel still gathers its whole view.
+        // Over the budget: the weakest links move to the nearest node above them that may be linked to, joining that node's
+        // link if it has one, until the budget holds; so far links coarsen and the strongest keep their level. A pass moves
+        // the weakest as many as the texel is over its budget, all at once: one at a time, a texel with a thousand candidates
+        // took milliseconds. A link with no such node above it stays; if only such links are left over the budget, the
+        // weakest are dropped and their weight shared among the rest of their path by weight, so that the texel still gathers
+        // its whole view.
         static void Coarsen(TexelLinkedGiPyramid pyramid, SortedDictionary<int, Dictionary<int, long>> paths, int count, int budget) {
-            var queue = new SortedSet<(long weight, long key)>();
-            foreach (KeyValuePair<int, Dictionary<int, long>> path in paths) {
-                foreach (KeyValuePair<int, long> link in path.Value) {
-                    queue.Add((link.Value, Key(link.Key, path.Key)));
+            var movable = new List<(long weight, long key)>();
+            while (count > budget) {
+                movable.Clear();
+                foreach (KeyValuePair<int, Dictionary<int, long>> path in paths) {
+                    foreach (KeyValuePair<int, long> link in path.Value) {
+                        if (pyramid.ValidParent(link.Key) != TexelLinkedGiPyramid.NoNode) {
+                            movable.Add((link.Value, Key(link.Key, path.Key)));
+                        }
+                    }
                 }
-            }
-            while (count > budget && queue.Count > 0) {
-                (long weight, long key) weakest = queue.Min;
-                queue.Remove(weakest);
-                int node = (int)(uint)weakest.key, pathKey = (int)(weakest.key >> 32);
-                int parent = pyramid.ValidParent(node);
-                if (parent == TexelLinkedGiPyramid.NoNode) {
-                    continue;
+                if (movable.Count == 0) {
+                    break;
                 }
-                Dictionary<int, long> links = paths[pathKey];
-                links.Remove(node);
-                long parentKey = Key(parent, pathKey);
-                if (links.TryGetValue(parent, out long existing)) {
-                    queue.Remove((existing, parentKey));
-                    links[parent] = existing + weakest.weight;
-                    queue.Add((existing + weakest.weight, parentKey));
-                    count--;
-                } else {
-                    links[parent] = weakest.weight;
-                    queue.Add((weakest.weight, parentKey));
+                movable.Sort();
+                int moves = Math.Min(movable.Count, count - budget);
+                for (int m = 0; m < moves; m++) {
+                    int node = (int)(uint)movable[m].key, pathKey = (int)(movable[m].key >> 32);
+                    Dictionary<int, long> links = paths[pathKey];
+                    if (!links.TryGetValue(node, out long weight)) {
+                        continue;
+                    }
+                    int parent = pyramid.ValidParent(node);
+                    links.Remove(node);
+                    if (links.TryGetValue(parent, out long existing)) {
+                        links[parent] = existing + weight;
+                        count--;
+                    } else {
+                        links[parent] = weight;
+                    }
                 }
             }
             if (count > budget) {

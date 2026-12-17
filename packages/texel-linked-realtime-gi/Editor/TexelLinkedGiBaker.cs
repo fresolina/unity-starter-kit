@@ -162,6 +162,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             public double Overflow;
             /// <summary>The rays the GPU says it traced (0 on the CPU): to check its counts of how they ended.</summary>
             public long GpuRaysTraced;
+            /// <summary>How long each stage of the bake took.</summary>
+            public string Stages;
         }
 
         /// <summary>
@@ -751,6 +753,9 @@ namespace Acurati.TexelLinkedGi.Editor {
             public long Overflow;
             /// <summary>The rays the GPU says it traced, to check its counts of how they ended.</summary>
             public long Traced;
+            long _workerTicks;
+            /// <summary>The time slices took on the worker threads, from start to end, added up.</summary>
+            public double WorkerSeconds => _workerTicks / (double)Stopwatch.Frequency;
             readonly List<Texel> _texels;
             readonly List<Receiver> _receivers;
             readonly List<TriangleOwner> _owners;
@@ -813,11 +818,14 @@ namespace Acurati.TexelLinkedGi.Editor {
 
             /// <summary>Traces and filters a slice's rays on the CPU's tree.</summary>
             public void TraceOnCpu(int first, int count, ParallelOptions workers) {
+                long start = Stopwatch.GetTimestamp();
                 Parallel.For(first, first + count, workers, TraceTexelOnCpu);
+                Interlocked.Add(ref _workerTicks, Stopwatch.GetTimestamp() - start);
             }
 
             /// <summary>Finishes a slice the GPU traced and filtered: its candidates merged and held to the budget, its sky, its map.</summary>
             public void TakeFromGpu(int first, TexelLinkedGiTracer.FilterResults results, ParallelOptions workers) {
+                long start = Stopwatch.GetTimestamp();
                 Parallel.For(0, results.Count, workers, t => {
                     int i = first + t;
                     var candidates = new Dictionary<long, long>(results.CandidateCount(t));
@@ -847,6 +855,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     _links[i] = TexelLinkedGiLinks.Finish(_pyramid, candidates, _settings.Budget, _settings.Merge);
                     _sky[i] = sky;
                 });
+                Interlocked.Add(ref _workerTicks, Stopwatch.GetTimestamp() - start);
             }
 
             void TraceTexelOnCpu(int i) {

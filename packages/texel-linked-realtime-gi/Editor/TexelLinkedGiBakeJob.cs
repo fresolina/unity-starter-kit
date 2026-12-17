@@ -144,10 +144,10 @@ namespace Acurati.TexelLinkedGi.Editor {
                 long rayCount = (long)result.Data.TexelCount * rays;
                 done(string.Format(CultureInfo.InvariantCulture,
                     "{0:N0} triangles, {1:N0} texels at {2:N0} rays, {3:N0} rays; {4:N1} links a texel, {5} at most; {6:P1} of rays lost. " +
-                    "The GPU's tracing and filtering, from dispatch to results read back, {7:N2} s; the bake in all {8:N1} s.",
+                    "The GPU's tracing and filtering, from dispatch to results read back, {7:N2} s; the bake in all {8:N1} s: {9}.",
                     result.Triangles, result.Data.TexelCount, rays, rayCount, result.LinksMean, result.LinksMost,
                     result.RayFates.Sum() > 0 ? (double)result.RayFates[(int)RayFate.Lost] / result.RayFates.Sum() : 0.0, result.TraceSeconds,
-                    watch.Elapsed.TotalSeconds));
+                    watch.Elapsed.TotalSeconds, result.Stages));
             }, e => done("The bake failed: " + e.Message));
         }
 
@@ -208,6 +208,9 @@ namespace Acurati.TexelLinkedGi.Editor {
             readonly int _rays;
             readonly CancellationTokenSource _cancel = new CancellationTokenSource();
             readonly Stopwatch _traceWatch = new Stopwatch();
+            readonly Stopwatch _clock = new Stopwatch();
+            readonly List<(string stage, double seconds)> _stages = new List<(string, double)>();
+            double _marked;
             readonly List<(Task task, uint[] words)> _inFlight = new List<(Task, uint[])>();
             readonly Stack<uint[]> _spare = new Stack<uint[]>();
             Phase _phase;
@@ -322,6 +325,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 _vertices = new List<Vector3>();
                 _indices = new List<int>();
                 _owners = new List<TriangleOwner>();
+                _clock.Start();
                 _occluders = TexelLinkedGiBaker.Collect(_volume, _origin, _receivers, _vertices, _indices, _owners);
                 _atlas = Pack(_receivers, _volume, _layout);
                 _settings = new LinkSettings {
@@ -331,6 +335,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     Merge = _merge,
                 };
                 _useGpu = _gpu && TexelLinkedGiTracer.Supported;
+                Mark("reading the scene");
                 CancellationToken cancel = _cancel.Token;
                 _task = Task.Run(() => Prepare(cancel), cancel);
                 Stage = "Laying out texels";
@@ -344,11 +349,15 @@ namespace Acurati.TexelLinkedGi.Editor {
                 for (int r = 0; r < _receivers.Count; r++) {
                     Rasterise(_receivers[r], r, texels);
                 }
+                Mark("laying out texels");
                 Stage = "Building the ray hierarchy";
                 _bvh = new TriangleBvh(_vertices, _indices);
+                Mark("building the tree");
                 Stage = "Finding texels inside geometry";
                 texels = DropBuried(texels, _bvh, _openings, Workers(cancel));
+                Mark("finding buried sample points");
                 FindNeighbours(texels, _bvh, _openings, Workers(cancel));
+                Mark("finding neighbours");
                 AssignRooms(texels, _layout, _origin);
                 Stage = "Building the pyramid";
                 _pyramid = new TexelLinkedGiPyramid(texels.Select(t => new TexelLinkedGiPyramid.Texel {
@@ -367,6 +376,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 if (_useGpu) {
                     _scene = FilterSceneOf(texels, _receivers, _owners, _pyramid, _atlas);
                 }
+                Mark("building the pyramid");
             }
 
             // On the main thread: the GPU's tracer, with the scene uploaded once.
@@ -388,6 +398,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 _slice = Mathf.Clamp((_sliceRays > 0 ? _sliceRays : FirstSliceRays) / rays, 1, _maxSlice);
                 Stage = string.Format(CultureInfo.InvariantCulture, "Tracing {0:N0} rays", (long)_texels.Count * rays);
                 Fraction = 0.1f;
+                Mark("uploading to the GPU");
                 _phase = Phase.Trace;
             }
 
@@ -470,6 +481,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     _tracing.Data.AtlasHeight = _atlas.y;
                     _tracing.Data.Padding = Padding(_receivers, out _tracing.Data.PaddingCount);
                 }, cancel);
+                Mark("tracing, filtering and finishing links");
                 _phase = Phase.Finish;
             }
 
@@ -499,11 +511,23 @@ namespace Acurati.TexelLinkedGi.Editor {
                     SampleCentres = _texels.Select(t => origin + t.SamplePositions.Aggregate(Vector3.zero, (sum, p) => sum + p) / t.SamplePositions.Count)
                         .ToArray(),
                 };
+                Mark("writing the links");
+                Result.Stages = string.Join(", ", _stages.Select(s => string.Format(CultureInfo.InvariantCulture, "{0} {1:N2} s", s.stage, s.seconds)))
+                    + string.Format(CultureInfo.InvariantCulture, "; the links finished on worker threads in {0:N2} s of their time", _tracing.WorkerSeconds);
                 Stage = "Done";
                 Fraction = 1f;
                 _phase = Phase.Done;
                 _tracer?.Dispose();
                 _tracer = null;
+            }
+
+            // Records how long the bake took since the last mark, as a stage.
+            void Mark(string stage) {
+                double now = _clock.Elapsed.TotalSeconds;
+                lock (_stages) {
+                    _stages.Add((stage, now - _marked));
+                    _marked = now;
+                }
             }
 
             // Whether a worker's task has ended, waiting for it if asked; its exception, if any, as the step's own.

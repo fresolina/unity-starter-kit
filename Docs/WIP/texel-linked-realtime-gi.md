@@ -163,14 +163,20 @@ Step numbers stay as first given: step 16 now comes after step 5, and the file l
   `MergedLinksGiveTheLightOfTheirChildren` as a unit test of the merges within 64 links, since a bake with merges off runs
   past 64; `TheGpuFilterMatchesTheCpuFilter` on the bake's results (ray fates, sky, visibility maps, and the light gathered,
   within 1 %); `TheStrongestLinksSurviveTheBudget`; `FarHitsGoHigherInThePyramid`.
-- [ ] **Error against the reference:** `scripts/TexelLinkedGiLinkError.cs`, from `RadiosityPatchTest.cs`: the clone with a
+- [x] **Error against the reference:** `scripts/TexelLinkedGiLinkError.cs`, from `RadiosityPatchTest.cs`: the clone with a
   flashlight as its only light, in each room in turn, against a link to every texel, for budgets of 64, 32 and 16 and
   smoothing from 0.5 to 4. In `Editor/TexelLinkedGiLinkError.cs` instead, run in the Editor's updates; the reference is the
-  light along four times the rays, added up on the GPU with no links at all, as links past 64 are not wanted anywhere.
-- [ ] **Blotches:** Precomputed Radiosity's prototype showed faint bluish blotches on the Cabin's chimney, cause unknown.
-  Look for any such on the clone, and find their cause if they show.
+  light along four times the rays, added up on the GPU with no links at all, as links past 64 are not wanted anywhere. The
+  table is in the performance log (2026-12-17 21:28): 16 % at a budget of 64 (31 links a texel on average), 38 % at 32.
+- [x] **Blotches:** Precomputed Radiosity's prototype showed faint bluish blotches on the Cabin's chimney, cause unknown.
+  Look for any such on the clone, and find their cause if they show. None show on the clone's seven rooms, rendered beside
+  Baked GI's Rooms; its light matches but for Room 7's door (step 9), the sun's line at a wall's foot (step 5) and the balls
+  (probes, step 10).
 - [ ] **Done when** the tests pass and the error is at most 15 % at 32 links on average, which the prototype needed 64 for.
-  Record the table in the performance log; if 15 % is out of reach, record the best and agree the budget with the user.
+  Record the table in the performance log; if 15 % is out of reach, record the best and agree the budget with the user. The
+  tests pass (33), the bake meets step 4's times; the error is 16 % at 31 links on average, a budget of 64, the most a texel
+  may keep. Left to agree with the user: whether 16 % stands, or the coarsening is to be worked on further (it, not the
+  filter or the rays, makes the error).
 
 ### 4. Probe sites and the baked data
 

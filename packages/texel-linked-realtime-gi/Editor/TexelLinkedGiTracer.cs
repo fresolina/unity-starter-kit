@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -215,29 +214,19 @@ namespace Acurati.TexelLinkedGi.Editor {
         }
 
         /// <summary>
-        /// Work on its way back from the GPU: its words come back over the next frames, so that the Editor never waits for the
-        /// GPU and their memory is released frame by frame. A bake that read every slice back at once, in one call, kept each
-        /// slice's readback memory until the call ended: half a gigabyte a bake of the Rooms sample, and a run of bakes used up
-        /// the laptop's GPU memory, which lost the device.
+        /// Work dispatched to the GPU and read back: one slice an Editor update, so that Unity releases its readback memory
+        /// between updates. A bake that read every slice back in one call kept each slice's readback memory until the call
+        /// ended: half a gigabyte a bake of the Rooms sample, and a run of bakes used up the laptop's GPU memory, which lost
+        /// the device.
         /// </summary>
         public sealed class Pending {
-            internal AsyncGPUReadbackRequest Request;
-            internal NativeArray<uint> Words;
+            internal uint[] Words;
             internal int WordCount;
             internal int Count;
             internal bool Read;
 
-            /// <summary>Whether its words have come back, or failed to.</summary>
-            public bool Done {
-                get {
-                    // Asked, the request looks for its results now rather than at the next frame: an Editor that renders
-                    // nothing, unfocused, has no frames.
-                    if (!Read && Words.IsCreated) {
-                        Request.Update();
-                    }
-                    return Read || Request.done;
-                }
-            }
+            /// <summary>Whether its words have come back.</summary>
+            public bool Done => Read;
         }
 
         /// <summary>Hands the filter its scene; once, before <see cref="DispatchFilter"/>.</summary>
@@ -452,41 +441,30 @@ namespace Acurati.TexelLinkedGi.Editor {
             _shader.SetInt("_OpeningCount", _openingCount);
         }
 
+        // Reads the results back at once, waiting for the GPU: one slice an Editor update, sized to about 100 ms, so no update
+        // waits long, and Unity releases each slice's readback memory between updates. An asynchronous readback never came
+        // back while the Editor was unfocused, as it renders no frames then.
         static void Readback(Pending pending, GraphicsBuffer source) {
-            pending.Words = new NativeArray<uint>(pending.WordCount, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
-            if (SystemInfo.supportsAsyncGPUReadback) {
-                pending.Request = AsyncGPUReadback.RequestIntoNativeArray(ref pending.Words, source, pending.WordCount * 4, 0);
-                // Submitted now: an Editor that renders nothing would otherwise hold the dispatch and the copy until a frame.
-                GL.Flush();
-            } else {
-                var words = new uint[pending.WordCount];
-                source.GetData(words, 0, 0, words.Length);
-                pending.Words.CopyFrom(words);
-                pending.Read = true;
-            }
+            var words = new uint[pending.WordCount];
+            source.GetData(words, 0, 0, words.Length);
+            pending.Words = words;
+            pending.Read = true;
         }
 
+        // Hands over a slice's words: the caller's array, if long enough, is filled; else it gets the slice's own.
         void CopyOut(Pending pending, ref uint[] words) {
             if (pending != _pending) {
                 throw new InvalidOperationException("Not this tracer's work on its way back.");
             }
             _pending = null;
-            if (words == null || words.Length < pending.WordCount) {
-                words = new uint[pending.WordCount];
-            }
-            if (!pending.Words.IsCreated) {
+            if (pending.Words == null) {
+                words ??= Array.Empty<uint>();
                 return;
             }
-            if (!pending.Read) {
-                pending.Request.WaitForCompletion();
-            }
-            try {
-                if (!pending.Read && pending.Request.hasError) {
-                    throw new InvalidOperationException("The GPU's results could not be read back.");
-                }
-                NativeArray<uint>.Copy(pending.Words, words, pending.WordCount);
-            } finally {
-                pending.Words.Dispose();
+            if (words != null && words.Length >= pending.WordCount) {
+                Array.Copy(pending.Words, words, pending.WordCount);
+            } else {
+                words = pending.Words;
             }
         }
 
@@ -508,11 +486,6 @@ namespace Acurati.TexelLinkedGi.Editor {
         }
 
         public void Dispose() {
-            // A slice still on its way back keeps its memory until it arrives.
-            if (_pending != null && !_pending.Read && _pending.Words.IsCreated) {
-                _pending.Request.WaitForCompletion();
-                _pending.Words.Dispose();
-            }
             _pending = null;
             _nodes?.Dispose();
             _triangles?.Dispose();

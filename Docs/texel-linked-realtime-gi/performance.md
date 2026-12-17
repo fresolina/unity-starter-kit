@@ -26,3 +26,43 @@ tree in step 1.
 Step 2's target is met: 192 million rays, more than Playground 2's 184 million, trace in 3.25 s, under 5 s. The bake in all
 is not: most of its 25.5 s is the CPU reading the records, which step 3 moves to the GPU. Not measured: the GPU's time alone,
 a discrete GPU.
+
+## 2026-12-17 21:28: filtered links, the filter on the GPU, the bake in the Editor's updates (step 3)
+
+Dev laptop as above. `scripts/TexelLinkedGiBakeTime.cs`, now run in the Editor's updates, at 4,096 rays a texel; links held to
+64 a texel. "GPU" is the dispatches of the trace and filter kernel with their results read back; "worker time" adds up the
+time slices took on the CPU's worker threads (half its cores), merging candidates and holding them to the budget.
+
+| Scene | Texels | Rays | GPU | Bake in all | Slowest stages |
+| --- | --- | --- | --- | --- | --- |
+| 1 copy | 11,838 | 48.5 million | 0.54 s | 3.2 s | links 1.84 s (worker time 2.33 s), buried sample points 0.62 s, texels 0.35 s |
+| 3 copies | 35,136 | 143.9 million | 2.34 s | 10.6 s | links 6.46 s (worker time 7.60 s), buried sample points 2.14 s, texels 1.24 s |
+
+Before the budget coarsened its links in batches, one at a time through a sorted set, the one copy took 5.8 s, 7.16 s of
+it worker time; before the filter moved to the GPU, every ray's record came back to the CPU and the one copy took 6.2 s,
+four copies 25.5 s (step 2, above). The Rooms sample, saved at 4,096 rays, bakes in 4.1 s with the Editor responsive
+throughout. Step 4's targets, the clone under 5 s and three copies under 15 s, are met. Three copies hold 35,136 texels and
+about 15,000 nodes; four would pass the 65,535 a volume holds until step 4 numbers nodes per room.
+
+Links against the light along four times the rays (`TexelLinkedGiLinkError`, 56 s in the Editor's updates): a flashlight in
+each of the Rooms sample's seven rooms, the error of its first bounce, the mean over rooms and the worst room.
+
+| Budget | Smoothing | Links a texel | Error | Worst room |
+| --- | --- | --- | --- | --- |
+| no links | none | | 3.2 % | 3.7 % (Room 1) |
+| 64 | 0.5 | 32.1 | 16.3 % | 19.6 % (Room 1) |
+| 64 | 1 | 31.0 | 16.3 % | 19.3 % (Room 1) |
+| 64 | 2 | 30.6 | 16.2 % | 19.0 % (Room 1) |
+| 64 | 4 | 28.9 | 15.9 % | 19.0 % (Room 1) |
+| 32 | 0.5 | 16.3 | 38.1 % | 59.1 % (Room 4) |
+| 32 | 1 | 16.0 | 38.2 % | 58.6 % (Room 4) |
+| 32 | 2 | 15.7 | 37.9 % | 59.4 % (Room 4) |
+| 32 | 4 | 15.6 | 38.0 % | 59.7 % (Room 4) |
+| 16 | 0.5 | 8.2 | 68.9 % | 85.4 % (Room 1) |
+| 16 | 1 | 8.2 | 69.0 % | 85.4 % (Room 1) |
+| 16 | 2 | 8.0 | 69.2 % | 85.3 % (Room 1) |
+| 16 | 4 | 7.9 | 69.0 % | 85.3 % (Room 1) |
+
+The rays' own noise is 3.2 %: the rest is the budget's coarsening, as the smoothing changes little. At a budget of 64, about
+31 links a texel on average, the error is 16 %, short of step 3's 15 % at 32 links; a budget of 32 leaves 16 links on average
+and 38 %. Not measured: the light on screen, Quest.
