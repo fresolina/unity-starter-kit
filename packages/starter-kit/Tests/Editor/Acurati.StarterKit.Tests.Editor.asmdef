@@ -3,6 +3,7 @@
     "rootNamespace": "Acurati.StarterKit.Tests",
     "references": [
         "Acurati.StarterKit",
+        "Acurati.StarterKit.Editor",
         "Unity.InputSystem",
         "Unity.InputSystem.TestFramework",
         "Unity.XR.CoreUtils",

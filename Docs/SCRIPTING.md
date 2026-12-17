@@ -365,6 +365,17 @@ changes no asset, so it works in play mode.
 - **It lasts for the session.** A global keyword is not saved, so a game that keeps the choice sets
   it again when it starts.
 
+## Box rooms from code
+
+Editor scripts (or an AI driving the Editor) make rooms with `RoomGenerator.Generate` (`Acurati.StarterKit.Editor`),
+which the Room Generator window calls: a list of `RoomGenerator.Room` (`Opening.Door` and `Opening.Window` for their
+openings), a parent, and a folder to save the meshes in, or none.
+
+- **Generate neighbours together:** walls back to back are joined, and openings cut through both, only between rooms of
+  one call.
+- **It checks first:** an opening that does not fit its wall, or overlaps another, throws `InvalidOperationException`
+  before anything changes; otherwise rooms of the same name under the parent are replaced, in one undo step.
+
 ## Networking
 
 `NetworkClient` is the entry point: one component that owns the connection to the game server

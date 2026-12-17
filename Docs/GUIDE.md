@@ -23,6 +23,24 @@ A scene that needs the settings menu without a player (a title screen) gets one 
 build profile). With *Skip If Other Scene Open* on, a level opened in the Editor next to the
 bootstrap scene is played as it is instead of loading the default one.
 
+### Box rooms from the Room Generator
+
+**Window > Acurati Starter Kit > Room Generator** makes box rooms as plain meshes, with no script of the kit on them: per
+room a *Floor*, *Walls* and *Ceiling* object, each with a Mesh Collider and Contribute GI ticked. List the rooms (the middle
+of the floor's top as *Position*, the inside as *Size*, the thickness of walls, floor and ceiling) and their openings (a
+wall, an offset from its middle, a size, and a *Sill* of 0 for a doorway), then press **Generate**. **Add Room East** adds
+a room beside the last one, joined by a doorway.
+
+- **Each room is its own:** its floor and ceiling end at its walls, and every wall is a solid with thickness. Rooms side
+  by side stand both walls' thicknesses apart, and are generated together: the faces where their walls touch are left
+  out, and an opening declared by one room is cut through the other's wall too. Declare a shared opening once.
+- **Light maps:** each flat face is a chart of its own in UV1, so a GI bake needs no unwrapping; *Chart Gap* is the space
+  between charts, in metres of surface.
+- **Again:** Generate replaces rooms of the same name under the same *Parent*, so change the list and generate again.
+  With a *Mesh Folder* the meshes are saved there as assets, written over in place; without one the scene keeps them.
+- Rooms are aligned to the parent's axes. Put doors, lights and scripts on other objects: a generated room is replaced
+  whole.
+
 ## Player
 
 The Player prefab holds both rigs, the HUD and the settings menu:
