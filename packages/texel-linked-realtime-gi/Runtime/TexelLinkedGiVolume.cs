@@ -36,7 +36,15 @@ namespace Acurati.TexelLinkedGi {
 
         [Tooltip("Rays traced from each texel at bake time. More gives less noise in how surfaces see each other and a " +
             "slower bake.")]
-        [SerializeField, Range(64, 4096)] int _raysPerTexel = 1024;
+        [SerializeField, Range(64, 16384)] int _raysPerTexel = 4096;
+
+        [Tooltip("The most links a texel keeps to the surfaces it sees, at most 64, what a Quest 3 gathers in its frame. Fewer " +
+            "cost less at runtime; past them, the weakest links are coarsened, so far surfaces are seen through larger patches.")]
+        [SerializeField, Range(8, 64)] int _linkBudget = 64;
+
+        [Tooltip("How widely each ray's hit is spread over the surface it lands on, against how far apart the rays land " +
+            "there. More gives coarser links, fewer of them and smoother light; less, sharper bounce and more noise.")]
+        [SerializeField, Range(0.25f, 8f)] float _smoothing = 1f;
 
         [Header("Baked")]
         [Tooltip("The baked occlusion and materials, written by Bake. It holds no light.")]
@@ -55,6 +63,8 @@ namespace Acurati.TexelLinkedGi {
         public float TexelSize => _texelSize;
         public float ExteriorTexelSize => _exteriorTexelSize;
         public int RaysPerTexel => _raysPerTexel;
+        public int LinkBudget => _linkBudget;
+        public float Smoothing => _smoothing;
         public TextAsset BakedData => _bakedData;
         /// <summary>True when baked data is loaded and the light is being updated.</summary>
         public bool IsRunning => _runtime != null;

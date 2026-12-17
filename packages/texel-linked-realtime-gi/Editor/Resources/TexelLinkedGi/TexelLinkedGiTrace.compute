@@ -7,6 +7,8 @@
 // written, so a slice's size never changes a record. Mirrors GpuBvh.cs, TexelLinkedGiRays.cs and TexelLinkedGiTracer.cs.
 #pragma kernel CSTrace
 #pragma kernel CSTraceRays
+#pragma kernel CSFilter
+#pragma kernel CSReference
 
 #define NO_TRIANGLE 0xFFFFFFFFu
 #define NO_OPENING 0xFFu
@@ -214,11 +216,9 @@ float3 OffsetRayOrigin(float3 p, float3 n) {
     return abs(p) < origin ? p + floatScale * n : moved;
 }
 
-// Traces a ray and writes its record: the hit, and the openings it crosses before it ends, nearest first.
-void TraceAndWrite(uint index, float3 origin, float3 direction, float tMax) {
-    Hit hit;
-    bool found = TraceNearest(origin, direction, tMax, hit);
-    float end = found ? hit.t : tMax;
+// The openings a ray crosses before it ends, nearest first, as a path: the first's index, the second's above it, NO_OPENING
+// for none (TexelLinkedGiRays.Path).
+uint OpeningPath(float3 origin, float3 direction, float end) {
     uint first = NO_OPENING, second = NO_OPENING;
     float firstT = 1e30, secondT = 1e30;
     for (uint o = 0u; o < _OpeningCount; o++) {
@@ -248,8 +248,16 @@ void TraceAndWrite(uint index, float3 origin, float3 direction, float tMax) {
             secondT = t;
         }
     }
+    return (first & 0xFFu) | ((second & 0xFFu) << 8);
+}
+
+// Traces a ray and writes its record: the hit, and the openings it crosses before it ends, nearest first.
+void TraceAndWrite(uint index, float3 origin, float3 direction, float tMax) {
+    Hit hit;
+    bool found = TraceNearest(origin, direction, tMax, hit);
+    uint path = OpeningPath(origin, direction, found ? hit.t : tMax);
     uint uv = (uint)(saturate(hit.u) * 65535.0 + 0.5) | ((uint)(saturate(hit.v) * 65535.0 + 0.5) << 16);
-    uint flags = (first & 0xFFu) | ((second & 0xFFu) << 8) | (found && hit.backFace ? 0x80000000u : 0u);
+    uint flags = path | (found && hit.backFace ? 0x80000000u : 0u);
     _Records[index] = uint4(found ? hit.tri : NO_TRIANGLE, asuint(found ? hit.t : tMax), uv, flags);
 }
 
@@ -276,4 +284,494 @@ void CSTraceRays(uint3 id : SV_DispatchThreadID) {
     }
     float4 origin = _RayOrigins[index];
     TraceAndWrite(index, origin.xyz, _RayDirections[index].xyz, origin.w);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The filter (Docs/texel-linked-realtime-gi/design.md, Filtering rays into links), on the GPU so that no ray comes back to
+// the CPU: a group per texel traces the texel's rays and filters each hit into the pyramid as TexelLinkedGiLinks.Filter
+// does, merging the texel's candidate links in a table in shared memory, in fixed point, so that they add up to the same
+// sums in any order; with its sky per opening path, its visibility map and how its rays ended. The CPU sorts the
+// candidates, merges them and holds them to the budget. Mirrors TexelLinkedGiBaker's TraceTexelOnCpu and HitTexel,
+// TexelLinkedGiLinks.Level, Filter and Bilinear, HemiOct, and TexelLinkedGiTracer.FilterResults.
+
+#define FILTER_THREADS 128u
+#define TABLE_BITS 11u
+#define TABLE_SIZE (1u << TABLE_BITS)
+#define MAX_PROBES 64u
+#define EMPTY_KEY 0xFFFFFFFFu
+#define NO_PATH 0xFFFFu
+#define SKY_PATHS 8u
+#define CELLS 16u
+#define CELL_COUNT (CELLS * CELLS)
+#define LEVELS 6u
+#define MAX_LEVEL 5u
+#define NO_BLOCK 0xFFFFFFFFu
+#define BORDER 2.0
+#define SIDE_LIFT 0.02
+#define RESULT_HEADER 8u
+#define RESULT_VISIBILITY (CELL_COUNT / 2u)
+#define RESULT_SKY (SKY_PATHS * 5u)
+#define RESULT_STRIDE (RESULT_HEADER + RESULT_VISIBILITY + RESULT_SKY + TABLE_SIZE * 2u)
+
+// Per texel: its first sample point, their count, its pattern, flags (bit 0: it lost sample points, so a hit on it must see one).
+StructuredBuffer<uint4> _TexelInfo;
+StructuredBuffer<float4> _TexelNormals;
+// Per triangle in the hierarchy's order, two: its UV in atlas pixels at its first vertex (xy) and second (zw); at its third
+// (xy), its receiver (z, its index as a value; -1 for an occluder) and its texels per metre (w).
+StructuredBuffer<float4> _TriangleInfo;
+// Per receiver: its bordered rect's corner in the atlas (xy) and side (z).
+StructuredBuffer<uint4> _Receivers;
+// Per atlas pixel: the texel it holds or copies (low 31 bits), bit 31 if it holds its own; NO_TRIANGLE for none.
+StructuredBuffer<uint> _PixelTexels;
+// The pyramid (TexelLinkedGiPyramid): per texel, per level, its block; per block its node, whether it sends, its x and y;
+// per block, nine, the block beside it that joins it, by (dy + 1) * 3 + dx + 1, NO_BLOCK for none.
+StructuredBuffer<uint> _TexelBlocks;
+StructuredBuffer<uint4> _Blocks;
+StructuredBuffer<uint> _BlockNeighbours;
+// Per texel of the slice, RESULT_STRIDE words (TexelLinkedGiTracer.FilterResults).
+RWStructuredBuffer<uint> _Results;
+uint _AtlasWidth;
+uint _FirstTexel;
+float _Smoothing;
+// A ray's share of its texel's view in fixed point (TexelLinkedGiLinks.One / rays).
+uint _Share;
+
+groupshared uint gs_Keys[TABLE_SIZE];
+groupshared uint gs_Weights[TABLE_SIZE];
+groupshared uint gs_CellRays[CELL_COUNT];
+groupshared uint gs_CellSky[CELL_COUNT];
+// The bits of each cell's nearest hit: positive floats order as their bits do. Infinity for none.
+groupshared uint gs_CellNearest[CELL_COUNT];
+groupshared uint gs_SkyPaths[SKY_PATHS];
+groupshared uint gs_SkyCounts[SKY_PATHS];
+groupshared int gs_SkyX[SKY_PATHS];
+groupshared int gs_SkyY[SKY_PATHS];
+groupshared int gs_SkyZ[SKY_PATHS];
+// Rays that reached the sky, a back face, an occluder, a receiver without a texel they reach, and a texel.
+groupshared uint gs_Fates[5];
+groupshared uint gs_Overflow;
+groupshared uint gs_Candidates;
+groupshared uint gs_Traced;
+
+bool TraceAny(float3 origin, float3 direction, float tMax) {
+    float3 inverse = Inverse(direction);
+    uint node = 0u;
+    for (uint step = 0u; step < _BvhNodeCount && node < _BvhNodeCount; step++) {
+        uint4 a = _BvhNodes[node * 2];
+        uint4 b = _BvhNodes[node * 2 + 1];
+        if (!Slab(asfloat(a.xyz), asfloat(b.xyz), origin, inverse, tMax)) {
+            node = a.w;
+            continue;
+        }
+        if (b.w == 0u) {
+            node++;
+            continue;
+        }
+        uint first = b.w >> 3, count = b.w & 7u;
+        for (uint i = first; i < first + count; i++) {
+            float u, v;
+            bool back;
+            if (Intersect(i, origin, direction, tMax, u, v, back) >= 0.0) {
+                return true;
+            }
+        }
+        node = a.w;
+    }
+    return false;
+}
+
+// TexelLinkedGiBaker.SeeEachOther: nothing, and no opening's rectangle, between two points just above their surfaces.
+bool SeeEachOther(float3 a, float3 aNormal, float3 b, float3 bNormal) {
+    float3 from = a + aNormal * SIDE_LIFT;
+    float3 path = b + bNormal * SIDE_LIFT - from;
+    float length = sqrt(dot(path, path));
+    if (length < 1e-6) {
+        return true;
+    }
+    float3 direction = path / length;
+    return !TraceAny(from, direction, length) && OpeningPath(from, direction, length) == NO_PATH;
+}
+
+// TexelLinkedGiBaker.Reaches: a point on a surface sees the nearest of a texel's sample points.
+bool Reaches(float3 p, float3 normal, uint texel) {
+    uint4 info = _TexelInfo[texel];
+    uint nearest = info.x;
+    float best = 3.4e38;
+    for (uint s = 0u; s < info.y; s++) {
+        float3 d = _SamplePositions[info.x + s].xyz - p;
+        float distance = dot(d, d);
+        if (distance < best) {
+            best = distance;
+            nearest = info.x + s;
+        }
+    }
+    return SeeEachOther(p, normal, _SamplePositions[nearest].xyz, _SampleNormals[nearest].xyz);
+}
+
+// TexelLinkedGiBaker.HitTexel: the texel at a hit on a receiver's triangle, NO_TRIANGLE for none, and where the hit is in
+// the receiver's rect, in texels from its corner without the border.
+uint HitTexel(uint tri, float u, float v, float3 p, float3 normal, out float2 place) {
+    float4 a = _TriangleInfo[tri * 2u];
+    float4 b = _TriangleInfo[tri * 2u + 1u];
+    // The receiver's index as a float's value, -1 for an occluder: as bits, small indices would be denormals, which a GPU
+    // may flush to zero.
+    bool occluder = b.z < 0.0;
+    uint receiver = occluder ? 0u : (uint)b.z;
+    place = 0.0;
+    if (occluder) {
+        return NO_TRIANGLE;
+    }
+    uint4 rect = _Receivers[receiver];
+    float2 atlas = a.xy * (1.0 - u - v) + a.zw * u + b.xy * v;
+    place = atlas - ((float2)rect.xy + BORDER);
+    int side = (int)rect.z;
+    int x = clamp((int)floor(atlas.x - (float)rect.x), 0, side - 1);
+    int y = clamp((int)floor(atlas.y - (float)rect.y), 0, side - 1);
+    uint entry = _PixelTexels[(rect.y + (uint)y) * _AtlasWidth + rect.x + (uint)x];
+    if (entry == NO_TRIANGLE) {
+        return NO_TRIANGLE;
+    }
+    uint texel = entry & 0x7FFFFFFFu;
+    if ((entry >> 31) != 0u && (_TexelInfo[texel].w & 1u) == 0u) {
+        return texel;
+    }
+    if (Reaches(p, normal, texel)) {
+        return texel;
+    }
+    for (int distance = 1; distance <= 8; distance++) {
+        for (int dy = -2; dy <= 2; dy++) {
+            for (int dx = -2; dx <= 2; dx++) {
+                int nx = x + dx, ny = y + dy;
+                if (dx * dx + dy * dy != distance || nx < 0 || ny < 0 || nx >= side || ny >= side) {
+                    continue;
+                }
+                uint other = _PixelTexels[(rect.y + (uint)ny) * _AtlasWidth + rect.x + (uint)nx];
+                if (other == NO_TRIANGLE || (other >> 31) == 0u) {
+                    continue;
+                }
+                uint candidate = other & 0x7FFFFFFFu;
+                if (candidate != texel && Reaches(p, normal, candidate)) {
+                    return candidate;
+                }
+            }
+        }
+    }
+    return NO_TRIANGLE;
+}
+
+// TexelLinkedGiLinks.Level: the level whose nodes are as wide as the hit's footprint.
+float FilterLevel(float distance, float cosine, float hitCos, float sine, float texelsPerMetre) {
+    float omega = 3.14159265 / ((float)_Rays * max(cosine, 0.1));
+    float area = omega * distance * distance / max(hitCos, 0.05);
+    float radius = _Smoothing * sqrt(area / 3.14159265);
+    radius = min(radius, distance * max(cosine, 0.0) / max(sine, 0.05));
+    return log2(max(2.0 * radius * texelsPerMetre, 1e-6));
+}
+
+void AddCandidate(uint key, uint weight) {
+    if (weight == 0u) {
+        return;
+    }
+    uint slot = (key * 2654435761u) >> (32u - TABLE_BITS);
+    for (uint probe = 0u; probe < MAX_PROBES; probe++) {
+        uint previous;
+        InterlockedCompareExchange(gs_Keys[slot], EMPTY_KEY, key, previous);
+        if (previous == EMPTY_KEY || previous == key) {
+            InterlockedAdd(gs_Weights[slot], weight);
+            return;
+        }
+        slot = (slot + 1u) & (TABLE_SIZE - 1u);
+    }
+    InterlockedAdd(gs_Overflow, weight);
+}
+
+uint Beside(uint block, int dx, int dy) {
+    uint beside = _BlockNeighbours[block * 9u + (uint)((dy + 1) * 3 + dx + 1)];
+    return beside != NO_BLOCK && _Blocks[beside].y != 0u ? beside : NO_BLOCK;
+}
+
+// TexelLinkedGiLinks.Bilinear.
+void Bilinear(uint texel, float2 place, uint level, uint share, uint path) {
+    uint block = _TexelBlocks[texel * LEVELS + level];
+    while (_Blocks[block].y == 0u && level > 0u) {
+        level--;
+        block = _TexelBlocks[texel * LEVELS + level];
+    }
+    uint4 node = _Blocks[block];
+    float size = (float)(1u << level);
+    float u = saturate(place.x / size - (float)node.z);
+    float v = saturate(place.y / size - (float)node.w);
+    int dx = u < 0.5 ? -1 : 1, dy = v < 0.5 ? -1 : 1;
+    float besideX = abs(u - 0.5), besideY = abs(v - 0.5);
+    uint horizontal = Beside(block, dx, 0);
+    uint vertical = Beside(block, 0, dy);
+    uint diagonal = Beside(block, dx, dy);
+    uint toHorizontal = horizontal == NO_BLOCK ? 0u : (uint)((float)share * (besideX * (1.0 - besideY)));
+    uint toVertical = vertical == NO_BLOCK ? 0u : (uint)((float)share * ((1.0 - besideX) * besideY));
+    uint toDiagonal = diagonal == NO_BLOCK ? 0u : (uint)((float)share * (besideX * besideY));
+    uint marked = path << 16;
+    AddCandidate(node.x | marked, share - toHorizontal - toVertical - toDiagonal);
+    if (toHorizontal > 0u) {
+        AddCandidate(_Blocks[horizontal].x | marked, toHorizontal);
+    }
+    if (toVertical > 0u) {
+        AddCandidate(_Blocks[vertical].x | marked, toVertical);
+    }
+    if (toDiagonal > 0u) {
+        AddCandidate(_Blocks[diagonal].x | marked, toDiagonal);
+    }
+}
+
+// TexelLinkedGiLinks.Filter: a ray's share split between two levels by the fraction of the level.
+void FilterHit(uint texel, float2 place, float level, uint path) {
+    level = clamp(level, 0.0, (float)MAX_LEVEL);
+    uint low = min((uint)level, MAX_LEVEL);
+    uint high = low < MAX_LEVEL ? (uint)((float)_Share * (level - (float)low)) : 0u;
+    Bilinear(texel, place, low, _Share - high, path);
+    if (high > 0u) {
+        Bilinear(texel, place, low + 1u, high, path);
+    }
+}
+
+// Sky through a path: its slot, slot 0 being no opening at all; a path past the slots counts as none.
+void AddSky(uint path, float3 direction) {
+    uint slot = 0u;
+    for (uint s = 1u; s < SKY_PATHS && path != NO_PATH; s++) {
+        uint previous;
+        InterlockedCompareExchange(gs_SkyPaths[s], EMPTY_KEY, path, previous);
+        if (previous == EMPTY_KEY || previous == path) {
+            slot = s;
+            break;
+        }
+    }
+    InterlockedAdd(gs_SkyCounts[slot], 1u);
+    InterlockedAdd(gs_SkyX[slot], (int)round(direction.x * 65536.0));
+    InterlockedAdd(gs_SkyY[slot], (int)round(direction.y * 65536.0));
+    InterlockedAdd(gs_SkyZ[slot], (int)round(direction.z * 65536.0));
+}
+
+// HemiOct.Cell and HemiOct.CellCentre.
+float2 HemiOctEncode(float3 d, float3 n) {
+    float3 tangent, bitangent;
+    Basis(n, tangent, bitangent);
+    float3 l = float3(dot(d, tangent), dot(d, bitangent), max(dot(d, n), 0.0));
+    l /= abs(l.x) + abs(l.y) + l.z + 1e-12;
+    return float2(l.x + l.y, l.x - l.y) * 0.5 + 0.5;
+}
+
+uint Cell(float3 direction, float3 normal) {
+    float2 uv = HemiOctEncode(direction, normal);
+    uint x = (uint)clamp((int)(uv.x * CELLS), 0, (int)CELLS - 1);
+    uint y = (uint)clamp((int)(uv.y * CELLS), 0, (int)CELLS - 1);
+    return y * CELLS + x;
+}
+
+float3 CellCentre(uint cell, float3 normal) {
+    float2 uv = float2(((float)(cell % CELLS) + 0.5) / CELLS, ((float)(cell / CELLS) + 0.5) / CELLS);
+    float3 tangent, bitangent;
+    Basis(normal, tangent, bitangent);
+    float2 o = uv * 2.0 - 1.0;
+    float x = (o.x + o.y) * 0.5, y = (o.x - o.y) * 0.5;
+    float z = max(1.0 - abs(x) - abs(y), 0.0);
+    return normalize(tangent * x + bitangent * y + normal * z);
+}
+
+// TexelLinkedGiData.EncodeDistance.
+uint EncodeDistance(float metres) {
+    return isinf(metres) ? 255u : (uint)clamp(floor(16.0 * log2(1.0 + max(metres, 0.0))), 0.0, 254.0);
+}
+
+[numthreads(FILTER_THREADS, 1, 1)]
+void CSFilter(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
+    uint texel = _FirstTexel + group.x;
+    for (uint i = lane; i < TABLE_SIZE; i += FILTER_THREADS) {
+        gs_Keys[i] = EMPTY_KEY;
+        gs_Weights[i] = 0u;
+    }
+    for (uint c = lane; c < CELL_COUNT; c += FILTER_THREADS) {
+        gs_CellRays[c] = 0u;
+        gs_CellSky[c] = 0u;
+        gs_CellNearest[c] = 0x7F800000u;
+    }
+    if (lane < SKY_PATHS) {
+        gs_SkyPaths[lane] = lane == 0u ? NO_PATH : EMPTY_KEY;
+        gs_SkyCounts[lane] = 0u;
+        gs_SkyX[lane] = 0;
+        gs_SkyY[lane] = 0;
+        gs_SkyZ[lane] = 0;
+    }
+    if (lane < 5u) {
+        gs_Fates[lane] = 0u;
+    }
+    if (lane == 0u) {
+        gs_Overflow = 0u;
+        gs_Candidates = 0u;
+        gs_Traced = 0u;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    uint4 info = _TexelInfo[texel];
+    float3 texelNormal = _TexelNormals[texel].xyz;
+    // How this thread's rays ended, counted here and added to the group's once: atomics in the branches below lost the
+    // rays that found no texel on the dev laptop's GPU.
+    uint skyRays = 0u, backRays = 0u, occludedRays = 0u, lostRays = 0u, linkedRays = 0u;
+    for (uint r = lane; r < _Rays; r += FILTER_THREADS) {
+        uint sampleIndex = info.x + r % info.y;
+        float3 normal = _SampleNormals[sampleIndex].xyz;
+        float3 direction = CosineDirection(r, info.z, normal);
+        float3 origin = OffsetRayOrigin(_SamplePositions[sampleIndex].xyz, normal);
+        uint cell = Cell(direction, texelNormal);
+        InterlockedAdd(gs_CellRays[cell], 1u);
+        InterlockedAdd(gs_Traced, 1u);
+        Hit hit;
+        bool found = TraceNearest(origin, direction, _MaxDistance, hit);
+        uint path = OpeningPath(origin, direction, found ? hit.t : _MaxDistance);
+        if (!found) {
+            AddSky(path, direction);
+            InterlockedAdd(gs_CellSky[cell], 1u);
+            skyRays++;
+            continue;
+        }
+        InterlockedMin(gs_CellNearest[cell], asuint(hit.t));
+        if (hit.backFace) {
+            backRays++;
+            continue;
+        }
+        float3 hitNormal = normalize(cross(_BvhTriangles[hit.tri * 3 + 1].xyz, _BvhTriangles[hit.tri * 3 + 2].xyz));
+        float4 triangleInfo = _TriangleInfo[hit.tri * 2u + 1u];
+        float2 place;
+        uint target = HitTexel(hit.tri, hit.u, hit.v, origin + direction * hit.t, hitNormal, place);
+        if (target == NO_TRIANGLE) {
+            if (triangleInfo.z < 0.0) {
+                occludedRays++;
+            } else {
+                lostRays++;
+            }
+            continue;
+        }
+        linkedRays++;
+        float level = FilterLevel(hit.t, dot(direction, normal), abs(dot(direction, hitNormal)),
+            sqrt(dot(cross(hitNormal, texelNormal), cross(hitNormal, texelNormal))), triangleInfo.w);
+        FilterHit(target, place, level, path);
+    }
+    InterlockedAdd(gs_Fates[0], skyRays);
+    InterlockedAdd(gs_Fates[1], backRays);
+    InterlockedAdd(gs_Fates[2], occludedRays);
+    InterlockedAdd(gs_Fates[3], lostRays);
+    InterlockedAdd(gs_Fates[4], linkedRays);
+    GroupMemoryBarrierWithGroupSync();
+
+    // A cell no ray landed in gets one through its centre.
+    float3 firstOrigin = OffsetRayOrigin(_SamplePositions[info.x].xyz, _SampleNormals[info.x].xyz);
+    for (uint e = lane; e < CELL_COUNT; e += FILTER_THREADS) {
+        if (gs_CellRays[e] != 0u) {
+            continue;
+        }
+        gs_CellRays[e] = 1u;
+        Hit hit;
+        if (TraceNearest(firstOrigin, CellCentre(e, texelNormal), _MaxDistance, hit)) {
+            gs_CellNearest[e] = asuint(hit.t);
+        } else {
+            gs_CellSky[e] = 1u;
+        }
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    uint base = group.x * RESULT_STRIDE;
+    for (uint w = lane; w < RESULT_VISIBILITY; w += FILTER_THREADS) {
+        uint word = 0u;
+        for (uint k = 0u; k < 2u; k++) {
+            uint cell = w * 2u + k;
+            uint sky = (uint)round(255.0 * (float)gs_CellSky[cell] / (float)gs_CellRays[cell]);
+            word |= (EncodeDistance(asfloat(gs_CellNearest[cell])) | (sky << 8)) << (16u * k);
+        }
+        _Results[base + RESULT_HEADER + w] = word;
+    }
+    if (lane < SKY_PATHS) {
+        uint at = base + RESULT_HEADER + RESULT_VISIBILITY + lane * 5u;
+        _Results[at] = gs_SkyPaths[lane];
+        _Results[at + 1u] = gs_SkyCounts[lane];
+        _Results[at + 2u] = asuint(gs_SkyX[lane]);
+        _Results[at + 3u] = asuint(gs_SkyY[lane]);
+        _Results[at + 4u] = asuint(gs_SkyZ[lane]);
+    }
+    for (uint s = lane; s < TABLE_SIZE; s += FILTER_THREADS) {
+        if (gs_Keys[s] == EMPTY_KEY) {
+            continue;
+        }
+        uint index;
+        InterlockedAdd(gs_Candidates, 1u, index);
+        uint at = base + RESULT_HEADER + RESULT_VISIBILITY + RESULT_SKY + index * 2u;
+        _Results[at] = gs_Keys[s];
+        _Results[at + 1u] = gs_Weights[s];
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (lane < 5u) {
+        _Results[base + 1u + lane] = gs_Fates[lane];
+    }
+    if (lane == 0u) {
+        _Results[base] = gs_Candidates;
+        _Results[base + 6u] = gs_Overflow;
+        _Results[base + 7u] = gs_Traced;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A reference for measuring links (TexelLinkedGiLinkError): no links at all, but the light along each ray. A group per
+// texel traces its rays as CSFilter does and adds up, for each of up to REFERENCE_LIGHTS lights, the light the texel each
+// ray hits sends; the mean is what the texel receives, to the rays' noise.
+
+#define REFERENCE_LIGHTS 8u
+
+// Per light, per texel: the light it sends.
+StructuredBuffer<float> _TexelLight;
+uint _LightCount;
+groupshared float gs_Light[FILTER_THREADS * REFERENCE_LIGHTS];
+
+[numthreads(FILTER_THREADS, 1, 1)]
+void CSReference(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
+    uint texel = _FirstTexel + group.x;
+    float sums[REFERENCE_LIGHTS];
+    [unroll]
+    for (uint l = 0u; l < REFERENCE_LIGHTS; l++) {
+        sums[l] = 0.0;
+    }
+    uint4 info = _TexelInfo[texel];
+    // How this thread's rays ended, counted here and added to the group's once: atomics in the branches below lost the
+    // rays that found no texel on the dev laptop's GPU.
+    uint sky = 0u, back = 0u, occluded = 0u, lost = 0u, linked = 0u;
+    for (uint r = lane; r < _Rays; r += FILTER_THREADS) {
+        uint sampleIndex = info.x + r % info.y;
+        float3 normal = _SampleNormals[sampleIndex].xyz;
+        float3 direction = CosineDirection(r, info.z, normal);
+        float3 origin = OffsetRayOrigin(_SamplePositions[sampleIndex].xyz, normal);
+        Hit hit;
+        if (!TraceNearest(origin, direction, _MaxDistance, hit) || hit.backFace) {
+            continue;
+        }
+        float3 hitNormal = normalize(cross(_BvhTriangles[hit.tri * 3 + 1].xyz, _BvhTriangles[hit.tri * 3 + 2].xyz));
+        float2 place;
+        uint target = HitTexel(hit.tri, hit.u, hit.v, origin + direction * hit.t, hitNormal, place);
+        if (target == NO_TRIANGLE) {
+            continue;
+        }
+        [unroll]
+        for (uint l2 = 0u; l2 < REFERENCE_LIGHTS; l2++) {
+            if (l2 < _LightCount) {
+                sums[l2] += _TexelLight[l2 * _TexelCount + target];
+            }
+        }
+    }
+    [unroll]
+    for (uint l3 = 0u; l3 < REFERENCE_LIGHTS; l3++) {
+        gs_Light[lane * REFERENCE_LIGHTS + l3] = sums[l3];
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (lane < _LightCount) {
+        float total = 0.0;
+        for (uint k = 0u; k < FILTER_THREADS; k++) {
+            total += gs_Light[k * REFERENCE_LIGHTS + lane];
+        }
+        _Results[group.x * REFERENCE_LIGHTS + lane] = asuint(total / (float)_Rays);
+    }
 }

@@ -1,13 +1,12 @@
 #ifndef PRECOMPUTED_TEXEL_LINKED_GI_COMMON_INCLUDED
 #define PRECOMPUTED_TEXEL_LINKED_GI_COMMON_INCLUDED
 
-// Shared by the radiosity compute passes. Mirrors TexelLinkedGiData.cs (layouts) and HemiOct.cs (directions): keep them
+// Shared by the update's compute passes. Mirrors TexelLinkedGiData.cs (layouts) and HemiOct.cs (directions): keep them
 // identical.
 
 #define TEXEL_LINKED_GI_CELLS 16u          // TexelLinkedGiData.VisibilityCells
-#define TEXEL_LINKED_GI_CLUSTER_SLOTS 16u  // TexelLinkedGiData.ClusterSlots
-#define TEXEL_LINKED_GI_PARENT_SLOTS 16u   // TexelLinkedGiData.ParentSlots
-#define TEXEL_LINKED_GI_NO_TEXEL 0xFFFFFFFFu
+#define TEXEL_LINKED_GI_CHILD_SLOTS 4u     // TexelLinkedGiData.ChildSlots
+#define TEXEL_LINKED_GI_NO_NODE 0xFFFFFFFFu  // TexelLinkedGiData.NoNode
 
 uint2 TexelLinkedGiPackHalf3(float3 v) {
     return uint2(f32tof16(v.x) | (f32tof16(v.y) << 16), f32tof16(v.z));

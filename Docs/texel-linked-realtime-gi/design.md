@@ -205,10 +205,18 @@ leaking.
   offset scaled to its origin's magnitude (Wächter and Binder), so the bake works relative to the volume's centre: 5 km from
   the world's origin the offset would be 12 cm, more than a wall. Slices of rays are sized by their time, about 100 ms each,
   so that Windows never resets the GPU, and the CPU traces where there is no GPU, with the same rays.
+- **In the Editor's updates.** A bake is a job stepped once an Editor update: the scene read on the main thread, the
+  texels and the pyramid built on worker threads, each slice dispatched to the GPU and its results read back over the next
+  frames, and finished on worker threads while the GPU takes the next. The CPU's work uses half its cores. A bake run in one
+  call kept every slice's readback memory until the call ended, half a gigabyte a bake of the Rooms sample, and a run of
+  such bakes used up the laptop's GPU memory and lost the device: Unity frees those buffers between frames.
 - **Filtered on the GPU too.** The GPU works out each hit's texel, level and weights (see the next section) and merges a
-  texel's hits into candidate links, so that only those come back to the CPU, as packed words. Baked GI read Playground 2's
-  light back as floats, 2.8 GB of them, and repacking them took most of its 125 s bake; read as its own packed words it was
-  0.8 GB and 69 s, and floats under 2⁻¹⁴ had come back wrong.
+  texel's hits into candidate links, so that only those come back to the CPU, as packed words: a group of threads per
+  texel, its candidates in a table of 2,048 in shared memory, their weights in fixed point so that they add up to the same
+  sums in any order, with its sky per opening path, its visibility map and how its rays ended. The CPU sorts the
+  candidates, merges them and holds them to the budget. Baked GI read Playground 2's light back as floats, 2.8 GB of them,
+  and repacking them took most of its 125 s bake; read as its own packed words it was 0.8 GB and 69 s, and floats under
+  2⁻¹⁴ had come back wrong.
 - **Hits:** a front face of a receiver names its chart and texel through UV1 at the hit. A hit on a texel that lost sample
   points must see one of them, else takes the nearest texel it sees, else nothing (Precomputed Radiosity's rule). A back
   face ends the ray dark and counts toward the buried test. A probe reader or a projected renderer ends the ray without a
@@ -243,9 +251,9 @@ L = log2(2 · r · k)               level, k the hit triangle's texels per metre
 - **Merges** (also from his list): links to all four children of a node, with weights in proportion to the children's areas
   within 10 %, become one link to the node. That is exact whatever the light, as a node sends its children's area-weighted
   mean. A link to a node whose four children are all linked is pushed down into them by area.
-- **Budget:** at most 64 links per texel by default, 32 on average the target. Over the budget, the weakest links merge into
-  their parents first. The strongest nearby links keep their level, so that a flashlight's bounce beside its spot is not
-  averaged away (Precomputed Radiosity's lesson).
+- **Budget:** at most 64 links per texel, never more, as a Quest 3 must gather them every frame; 32 on average the target.
+  Over the budget, the weakest links merge into their parents first. The strongest nearby links keep their level, so that a
+  flashlight's bounce beside its spot is not averaged away (Precomputed Radiosity's lesson).
 - **Units:** a weight is a fraction of the texel's cosine-weighted rays, so a texel surrounded by senders of outgoing light B
   receives B. Its links and its sky add up to at most 1.
 

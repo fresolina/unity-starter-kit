@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using Unity.Collections;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Acurati.TexelLinkedGi.Editor {
     /// <summary>
@@ -74,6 +76,8 @@ namespace Acurati.TexelLinkedGi.Editor {
         readonly ComputeShader _shader;
         readonly int _texelKernel;
         readonly int _rayKernel;
+        readonly int _filterKernel;
+        readonly int _referenceKernel;
         readonly GraphicsBuffer _nodes;
         readonly GraphicsBuffer _triangles;
         readonly GraphicsBuffer _openings;
@@ -81,6 +85,26 @@ namespace Acurati.TexelLinkedGi.Editor {
         readonly int _nodeCount;
         readonly int _openingCount;
         GraphicsBuffer _records;
+        GraphicsBuffer _texelInfo;
+        GraphicsBuffer _positions;
+        GraphicsBuffer _normals;
+        GraphicsBuffer _results;
+        readonly List<GraphicsBuffer> _sceneBuffers = new List<GraphicsBuffer>();
+        GraphicsBuffer _texelInfoAll;
+        GraphicsBuffer _samplePositions;
+        GraphicsBuffer _sampleNormals;
+        GraphicsBuffer _texelNormals;
+        GraphicsBuffer _triangleInfo;
+        GraphicsBuffer _receivers;
+        GraphicsBuffer _pixelTexels;
+        GraphicsBuffer _texelBlocks;
+        GraphicsBuffer _blocks;
+        GraphicsBuffer _blockNeighbours;
+        int _atlasWidth;
+        GraphicsBuffer _referenceLight;
+        int _referenceLights;
+        int _referenceTexels;
+        Pending _pending;
         uint[] _words = Array.Empty<uint>();
 
         /// <summary>Whether this machine can trace on the GPU.</summary>
@@ -98,6 +122,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             _shader = Resources.Load<ComputeShader>(ShaderPath);
             _texelKernel = _shader.FindKernel("CSTrace");
             _rayKernel = _shader.FindKernel("CSTraceRays");
+            _filterKernel = _shader.FindKernel("CSFilter");
+            _referenceKernel = _shader.FindKernel("CSReference");
             (uint[] nodes, Vector4[] triangles, int[] order) = GpuBvh.Build(vertices, indices);
             _order = order;
             _nodeCount = nodes.Length / 8;
@@ -112,99 +138,395 @@ namespace Acurati.TexelLinkedGi.Editor {
             _openingCount = openings.Count;
             var packed = new Vector4[Mathf.Max(1, openings.Count) * 4];
             for (int o = 0; o < openings.Count; o++) {
-                (_, Vector3 up, Vector3 right, Vector3 outward) = openings[o].Frame();
-                Vector3 centre = openings[o].Centre - origin;
-                Vector2 size = openings[o].Size;
-                packed[o * 4] = new Vector4(centre.x, centre.y, centre.z, size.x * 0.5f);
-                packed[o * 4 + 1] = new Vector4(right.x, right.y, right.z, size.y * 0.5f);
-                packed[o * 4 + 2] = up;
-                packed[o * 4 + 3] = outward;
+                var opening = new TexelLinkedGiRays.Opening(openings[o], origin);
+                packed[o * 4] = new Vector4(opening.Centre.x, opening.Centre.y, opening.Centre.z, opening.HalfWidth);
+                packed[o * 4 + 1] = new Vector4(opening.Right.x, opening.Right.y, opening.Right.z, opening.HalfHeight);
+                packed[o * 4 + 2] = opening.Up;
+                packed[o * 4 + 3] = opening.Outward;
             }
             _openings = new GraphicsBuffer(GraphicsBuffer.Target.Structured, packed.Length, 16);
             _openings.SetData(packed);
         }
 
+        /// <summary>Words of a texel's results from the filter (TexelLinkedGiTrace.compute's CSFilter): a header, its visibility map, its sky, its candidates.</summary>
+        public const int ResultHeader = 8;
+        public const int ResultVisibility = TexelLinkedGiData.VisibilityWordsPerTexel;
+        public const int SkyPaths = 8;
+        public const int ResultSky = SkyPaths * 5;
+        /// <summary>The most candidate links a texel's table holds; past it, a candidate's weight counts as overflow.</summary>
+        public const int MaxCandidates = 2048;
+        public const int ResultStride = ResultHeader + ResultVisibility + ResultSky + MaxCandidates * 2;
+
+        /// <summary>What the filter needs of the bake beyond the triangles (TexelLinkedGiTrace.compute's CSFilter).</summary>
+        public sealed class FilterScene {
+            /// <summary>Per texel, four: its first sample point, their count, its pattern, flags (bit 0: it lost sample points).</summary>
+            public uint[] TexelInfo;
+            public Vector4[] SamplePositions;
+            public Vector4[] SampleNormals;
+            public Vector4[] TexelNormals;
+            /// <summary>
+            /// Per triangle, as listed when the tracer was made, two: its UV in atlas pixels at its first vertex (xy) and second
+            /// (zw); at its third (xy), its receiver (z, its index as a value; -1 for an occluder) and its texels per metre (w).
+            /// </summary>
+            public Vector4[] TriangleInfo;
+            /// <summary>Per receiver, four: its bordered rect's corner in the atlas, x and y, and its side.</summary>
+            public uint[] Receivers;
+            /// <summary>Per atlas pixel: the texel it holds or copies, bit 31 if its own; <see cref="NoTriangle"/> for none.</summary>
+            public uint[] PixelTexels;
+            public int AtlasWidth;
+            /// <summary>The pyramid: per texel per level its block; per block four (node, sends, x, y); per block nine neighbours.</summary>
+            public uint[] TexelBlocks;
+            public uint[] Blocks;
+            public uint[] BlockNeighbours;
+        }
+
         /// <summary>
-        /// Traces every texel's rays: per texel its first sample point, its sample point count and its pattern
-        /// (<see cref="TexelLinkedGiRays.Pattern"/>), the sample points' positions and normals, and the rays per texel. Ray r
-        /// of a texel leaves from its sample point r modulo their count. Records come back texel by texel, ray by ray.
+        /// A slice's filtered results (<see cref="DispatchFilter"/>), per texel of the slice: its candidate links, as keys
+        /// (node, and path above it) and weights in fixed point (TexelLinkedGiLinks.One), in no order; how its rays ended;
+        /// the weight that overflowed its table; its visibility map; its sky per opening path. They hold the array they were
+        /// collected into: good until it is reused.
+        /// </summary>
+        public readonly struct FilterResults {
+            readonly uint[] _words;
+
+            public int Count { get; }
+
+            internal FilterResults(uint[] words, int count) {
+                _words = words;
+                Count = count;
+            }
+
+            public int CandidateCount(int texel) => (int)_words[texel * ResultStride];
+            public (uint key, uint weight) Candidate(int texel, int k) {
+                int at = texel * ResultStride + ResultHeader + ResultVisibility + ResultSky + k * 2;
+                return (_words[at], _words[at + 1]);
+            }
+            /// <summary>Rays that reached the sky, a back face, an occluder, a receiver without a texel they reach, a texel.</summary>
+            public uint Fate(int texel, int fate) => _words[texel * ResultStride + 1 + fate];
+            public uint Overflow(int texel) => _words[texel * ResultStride + 6];
+            /// <summary>The rays it traced: its rays, unless the GPU skipped some.</summary>
+            public uint Traced(int texel) => _words[texel * ResultStride + 7];
+            public uint Visibility(int texel, int word) => _words[texel * ResultStride + ResultHeader + word];
+            /// <summary>A sky slot: its path (0xFFFF none, <see cref="NoTriangle"/> unused), its rays, their directions summed in 1 / 65,536.</summary>
+            public (uint path, uint count, int x, int y, int z) Sky(int texel, int slot) {
+                int at = texel * ResultStride + ResultHeader + ResultVisibility + slot * 5;
+                return (_words[at], _words[at + 1], (int)_words[at + 2], (int)_words[at + 3], (int)_words[at + 4]);
+            }
+        }
+
+        /// <summary>
+        /// Work on its way back from the GPU: its words come back over the next frames, so that the Editor never waits for the
+        /// GPU and their memory is released frame by frame. A bake that read every slice back at once, in one call, kept each
+        /// slice's readback memory until the call ended: half a gigabyte a bake of the Rooms sample, and a run of bakes used up
+        /// the laptop's GPU memory, which lost the device.
+        /// </summary>
+        public sealed class Pending {
+            internal AsyncGPUReadbackRequest Request;
+            internal NativeArray<uint> Words;
+            internal int WordCount;
+            internal int Count;
+            internal bool Read;
+
+            /// <summary>Whether its words have come back, or failed to.</summary>
+            public bool Done {
+                get {
+                    // Asked, the request looks for its results now rather than at the next frame: an Editor that renders
+                    // nothing, unfocused, has no frames.
+                    if (!Read && Words.IsCreated) {
+                        Request.Update();
+                    }
+                    return Read || Request.done;
+                }
+            }
+        }
+
+        /// <summary>Hands the filter its scene; once, before <see cref="DispatchFilter"/>.</summary>
+        public void SetScene(FilterScene scene) {
+            var info = new Vector4[_order.Length * 2];
+            for (int i = 0; i < _order.Length; i++) {
+                info[i * 2] = scene.TriangleInfo[_order[i] * 2];
+                info[i * 2 + 1] = scene.TriangleInfo[_order[i] * 2 + 1];
+            }
+            _sceneBuffers.Add(_texelInfoAll = Upload(scene.TexelInfo, 16));
+            _sceneBuffers.Add(_samplePositions = Upload(scene.SamplePositions, 16));
+            _sceneBuffers.Add(_sampleNormals = Upload(scene.SampleNormals, 16));
+            _sceneBuffers.Add(_texelNormals = Upload(scene.TexelNormals, 16));
+            _sceneBuffers.Add(_triangleInfo = Upload(info, 16));
+            _sceneBuffers.Add(_receivers = Upload(scene.Receivers, 16));
+            _sceneBuffers.Add(_pixelTexels = Upload(scene.PixelTexels, 4));
+            _sceneBuffers.Add(_texelBlocks = Upload(scene.TexelBlocks, 4));
+            _sceneBuffers.Add(_blocks = Upload(scene.Blocks, 16));
+            _sceneBuffers.Add(_blockNeighbours = Upload(scene.BlockNeighbours, 4));
+            _atlasWidth = scene.AtlasWidth;
+        }
+
+        /// <summary>
+        /// Starts tracing and filtering the rays of <paramref name="count"/> texels from <paramref name="firstTexel"/> on, a
+        /// group of threads each, and returns at once; collect the results with <see cref="CollectFilter"/>. One slice is on
+        /// its way at a time.
+        /// </summary>
+        public Pending DispatchFilter(int firstTexel, int count, int rays, float smoothing, float maxDistance) {
+            if (_pending != null) {
+                throw new InvalidOperationException("A slice is already on its way back; collect it first.");
+            }
+            if (_texelInfoAll == null) {
+                throw new InvalidOperationException("Hand the filter its scene first (SetScene).");
+            }
+            int words = count * ResultStride;
+            var pending = new Pending { Count = count, WordCount = words };
+            _pending = pending;
+            if (count == 0) {
+                pending.Read = true;
+                return pending;
+            }
+            Grow(ref _results, words, 4);
+            int columns = TexelLinkedGiRays.Columns(rays);
+            int kernel = _filterKernel;
+            Bind(kernel);
+            _shader.SetBuffer(kernel, "_TexelInfo", _texelInfoAll);
+            _shader.SetBuffer(kernel, "_SamplePositions", _samplePositions);
+            _shader.SetBuffer(kernel, "_SampleNormals", _sampleNormals);
+            _shader.SetBuffer(kernel, "_TexelNormals", _texelNormals);
+            _shader.SetBuffer(kernel, "_TriangleInfo", _triangleInfo);
+            _shader.SetBuffer(kernel, "_Receivers", _receivers);
+            _shader.SetBuffer(kernel, "_PixelTexels", _pixelTexels);
+            _shader.SetBuffer(kernel, "_TexelBlocks", _texelBlocks);
+            _shader.SetBuffer(kernel, "_Blocks", _blocks);
+            _shader.SetBuffer(kernel, "_BlockNeighbours", _blockNeighbours);
+            _shader.SetBuffer(kernel, "_Results", _results);
+            _shader.SetInt("_AtlasWidth", _atlasWidth);
+            _shader.SetInt("_FirstTexel", firstTexel);
+            _shader.SetInt("_Rays", rays);
+            _shader.SetInt("_Columns", columns);
+            _shader.SetInt("_PatternRows", (rays + columns - 1) / columns);
+            _shader.SetInt("_Share", (int)(TexelLinkedGiLinks.One / rays));
+            _shader.SetFloat("_Smoothing", smoothing);
+            _shader.SetFloat("_MaxDistance", maxDistance);
+            _shader.Dispatch(kernel, count, 1, 1);
+            Readback(pending, _results);
+            return pending;
+        }
+
+        /// <summary>The most lights a reference gathers at once (TexelLinkedGiTrace.compute's CSReference).</summary>
+        public const int ReferenceLights = 8;
+
+        /// <summary>
+        /// Hands the reference its lights, for <see cref="DispatchReference"/>: per light, per texel, the light that texel sends;
+        /// <paramref name="lightCount"/> of them, at most <see cref="ReferenceLights"/>.
+        /// </summary>
+        public void SetReferenceLight(float[] light, int lightCount, int texelCount) {
+            _referenceLight?.Dispose();
+            _referenceLight = Upload(light, 4);
+            _referenceLights = Mathf.Min(lightCount, ReferenceLights);
+            _referenceTexels = texelCount;
+        }
+
+        /// <summary>
+        /// Starts tracing the rays of <paramref name="count"/> texels from <paramref name="firstTexel"/> on and adding up the
+        /// light along them, with no links: what each receives, to the rays' noise. Collect with <see cref="CollectReference"/>.
+        /// </summary>
+        public Pending DispatchReference(int firstTexel, int count, int rays, float maxDistance) {
+            if (_pending != null) {
+                throw new InvalidOperationException("A slice is already on its way back; collect it first.");
+            }
+            var pending = new Pending { Count = count, WordCount = count * ReferenceLights };
+            _pending = pending;
+            if (count == 0) {
+                pending.Read = true;
+                return pending;
+            }
+            Grow(ref _results, pending.WordCount, 4);
+            int columns = TexelLinkedGiRays.Columns(rays);
+            int kernel = _referenceKernel;
+            Bind(kernel);
+            _shader.SetBuffer(kernel, "_TexelInfo", _texelInfoAll);
+            _shader.SetBuffer(kernel, "_SamplePositions", _samplePositions);
+            _shader.SetBuffer(kernel, "_SampleNormals", _sampleNormals);
+            _shader.SetBuffer(kernel, "_TriangleInfo", _triangleInfo);
+            _shader.SetBuffer(kernel, "_Receivers", _receivers);
+            _shader.SetBuffer(kernel, "_PixelTexels", _pixelTexels);
+            _shader.SetBuffer(kernel, "_TexelLight", _referenceLight);
+            _shader.SetBuffer(kernel, "_Results", _results);
+            _shader.SetInt("_AtlasWidth", _atlasWidth);
+            _shader.SetInt("_FirstTexel", firstTexel);
+            _shader.SetInt("_TexelCount", _referenceTexels);
+            _shader.SetInt("_LightCount", _referenceLights);
+            _shader.SetInt("_Rays", rays);
+            _shader.SetInt("_Columns", columns);
+            _shader.SetInt("_PatternRows", (rays + columns - 1) / columns);
+            _shader.SetFloat("_MaxDistance", maxDistance);
+            _shader.Dispatch(kernel, count, 1, 1);
+            Readback(pending, _results);
+            return pending;
+        }
+
+        /// <summary>A pending reference slice's light: per texel of the slice, <see cref="ReferenceLights"/> values.</summary>
+        public float[] CollectReference(Pending pending) {
+            uint[] words = null;
+            CopyOut(pending, ref words);
+            var light = new float[pending.Count * ReferenceLights];
+            Buffer.BlockCopy(words, 0, light, 0, light.Length * 4);
+            return light;
+        }
+
+        /// <summary>A pending slice's filtered results, waiting for them if they have not come back yet, copied into <paramref name="words"/>.</summary>
+        public FilterResults CollectFilter(Pending pending, ref uint[] words) {
+            CopyOut(pending, ref words);
+            return new FilterResults(words, pending.Count);
+        }
+
+        /// <summary>
+        /// Traces every texel's rays and waits for each ray's record: per texel its first sample point, its sample point count
+        /// and its pattern (<see cref="TexelLinkedGiRays.Pattern"/>), the sample points' positions and normals, and the rays
+        /// per texel. Ray r of a texel leaves from its sample point r modulo their count. Records come back texel by texel, ray
+        /// by ray. For tests: the bake filters its rays on the GPU (<see cref="DispatchFilter"/>).
         /// </summary>
         public Records Trace(IReadOnlyList<(int first, int count, uint pattern)> texels, Vector4[] samplePositions, Vector4[] sampleNormals,
             int rays, float maxDistance) {
-            int total = texels.Count * rays;
-            if (total == 0) {
-                return new Records(_words, 0, _order);
-            }
-            var info = new uint[texels.Count * 4];
+            var info = new uint[Mathf.Max(1, texels.Count) * 4];
             for (int t = 0; t < texels.Count; t++) {
                 info[t * 4] = (uint)texels[t].first;
                 info[t * 4 + 1] = (uint)texels[t].count;
                 info[t * 4 + 2] = texels[t].pattern;
             }
+            Grow(ref _texelInfo, texels.Count, 16);
+            Grow(ref _positions, samplePositions.Length, 16);
+            Grow(ref _normals, sampleNormals.Length, 16);
+            _texelInfo.SetData(info);
+            _positions.SetData(samplePositions);
+            _normals.SetData(sampleNormals);
             int columns = TexelLinkedGiRays.Columns(rays);
-            using var texelBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, texels.Count, 16);
-            using var positionBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Mathf.Max(1, samplePositions.Length), 16);
-            using var normalBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Mathf.Max(1, sampleNormals.Length), 16);
-            texelBuffer.SetData(info);
-            positionBuffer.SetData(samplePositions);
-            normalBuffer.SetData(sampleNormals);
-            _shader.SetBuffer(_texelKernel, "_Texels", texelBuffer);
-            _shader.SetBuffer(_texelKernel, "_SamplePositions", positionBuffer);
-            _shader.SetBuffer(_texelKernel, "_SampleNormals", normalBuffer);
+            _shader.SetBuffer(_texelKernel, "_Texels", _texelInfo);
+            _shader.SetBuffer(_texelKernel, "_SamplePositions", _positions);
+            _shader.SetBuffer(_texelKernel, "_SampleNormals", _normals);
             _shader.SetInt("_TexelCount", texels.Count);
             _shader.SetInt("_Rays", rays);
             _shader.SetInt("_Columns", columns);
             _shader.SetInt("_PatternRows", (rays + columns - 1) / columns);
             _shader.SetFloat("_MaxDistance", maxDistance);
-            return Run(_texelKernel, total);
+            return TraceRecords(_texelKernel, texels.Count * rays);
         }
 
-        /// <summary>Traces rays given: per ray its origin and longest distance (w), and its direction.</summary>
+        /// <summary>Traces rays given, and waits for their records: per ray its origin and longest distance (w), and its direction.</summary>
         public Records TraceRays(Vector4[] origins, Vector4[] directions) {
             int total = origins.Length;
-            if (total == 0) {
-                return new Records(_words, 0, _order);
+            Grow(ref _positions, total, 16);
+            Grow(ref _normals, total, 16);
+            if (total > 0) {
+                _positions.SetData(origins);
+                _normals.SetData(directions);
             }
-            using var originBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, total, 16);
-            using var directionBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, total, 16);
-            originBuffer.SetData(origins);
-            directionBuffer.SetData(directions);
-            _shader.SetBuffer(_rayKernel, "_RayOrigins", originBuffer);
-            _shader.SetBuffer(_rayKernel, "_RayDirections", directionBuffer);
+            _shader.SetBuffer(_rayKernel, "_RayOrigins", _positions);
+            _shader.SetBuffer(_rayKernel, "_RayDirections", _normals);
             _shader.SetInt("_RayCount", total);
-            return Run(_rayKernel, total);
+            return TraceRecords(_rayKernel, total);
         }
 
-        Records Run(int kernel, int total) {
-            // One buffer and one array for every slice, grown as slices grow: a new 64 MB array a slice kept the garbage
-            // collector busy. Every ray writes its own slot, so nothing is read from an earlier slice.
-            if (_records == null || _records.count < total) {
-                _records?.Dispose();
-                _records = new GraphicsBuffer(GraphicsBuffer.Target.Structured, total, 16);
+        // Dispatches a ray kernel and waits for its records. One records buffer for every call, grown as needed: every ray
+        // writes its own slot, so nothing is read from an earlier call.
+        Records TraceRecords(int kernel, int total) {
+            var pending = new Pending { Count = total, WordCount = total * WordsPerRecord };
+            _pending = pending;
+            if (total == 0) {
+                pending.Read = true;
+            } else {
+                Grow(ref _records, total, 16);
+                Bind(kernel);
+                _shader.SetBuffer(kernel, "_Records", _records);
+                // Rows of at most MaxGroups groups: a dispatch has at most that many on an axis.
+                int groups = (total + GroupSize - 1) / GroupSize;
+                int columns = Mathf.Min(groups, MaxGroups);
+                _shader.SetInt("_RowRays", columns * GroupSize);
+                _shader.Dispatch(kernel, columns, (groups + columns - 1) / columns, 1);
+                Readback(pending, _records);
             }
-            if (_words.Length < total * WordsPerRecord) {
-                _words = new uint[total * WordsPerRecord];
-            }
+            CopyOut(pending, ref _words);
+            return new Records(_words, total, _order);
+        }
+
+        void Bind(int kernel) {
             _shader.SetBuffer(kernel, "_BvhNodes", _nodes);
             _shader.SetBuffer(kernel, "_BvhTriangles", _triangles);
             _shader.SetInt("_BvhNodeCount", _nodeCount);
             _shader.SetBuffer(kernel, "_Openings", _openings);
             _shader.SetInt("_OpeningCount", _openingCount);
-            _shader.SetBuffer(kernel, "_Records", _records);
-            // Rows of at most MaxGroups groups: a dispatch has at most that many on an axis.
-            int groups = (total + GroupSize - 1) / GroupSize;
-            int columns = Mathf.Min(groups, MaxGroups);
-            _shader.SetInt("_RowRays", columns * GroupSize);
-            _shader.Dispatch(kernel, columns, (groups + columns - 1) / columns, 1);
-            _records.GetData(_words, 0, 0, total * WordsPerRecord);
-            return new Records(_words, total, _order);
+        }
+
+        static void Readback(Pending pending, GraphicsBuffer source) {
+            pending.Words = new NativeArray<uint>(pending.WordCount, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            if (SystemInfo.supportsAsyncGPUReadback) {
+                pending.Request = AsyncGPUReadback.RequestIntoNativeArray(ref pending.Words, source, pending.WordCount * 4, 0);
+                // Submitted now: an Editor that renders nothing would otherwise hold the dispatch and the copy until a frame.
+                GL.Flush();
+            } else {
+                var words = new uint[pending.WordCount];
+                source.GetData(words, 0, 0, words.Length);
+                pending.Words.CopyFrom(words);
+                pending.Read = true;
+            }
+        }
+
+        void CopyOut(Pending pending, ref uint[] words) {
+            if (pending != _pending) {
+                throw new InvalidOperationException("Not this tracer's work on its way back.");
+            }
+            _pending = null;
+            if (words == null || words.Length < pending.WordCount) {
+                words = new uint[pending.WordCount];
+            }
+            if (!pending.Words.IsCreated) {
+                return;
+            }
+            if (!pending.Read) {
+                pending.Request.WaitForCompletion();
+            }
+            try {
+                if (!pending.Read && pending.Request.hasError) {
+                    throw new InvalidOperationException("The GPU's results could not be read back.");
+                }
+                NativeArray<uint>.Copy(pending.Words, words, pending.WordCount);
+            } finally {
+                pending.Words.Dispose();
+            }
+        }
+
+        GraphicsBuffer Upload<T>(T[] data, int stride) where T : struct {
+            int elementSize = System.Runtime.InteropServices.Marshal.SizeOf<T>();
+            int count = data.Length * elementSize / stride;
+            var buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Mathf.Max(1, count), stride);
+            if (count > 0) {
+                buffer.SetData(data);
+            }
+            return buffer;
+        }
+
+        static void Grow(ref GraphicsBuffer buffer, int count, int stride) {
+            if (buffer == null || buffer.count < count) {
+                buffer?.Dispose();
+                buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Mathf.Max(1, count), stride);
+            }
         }
 
         public void Dispose() {
+            // A slice still on its way back keeps its memory until it arrives.
+            if (_pending != null && !_pending.Read && _pending.Words.IsCreated) {
+                _pending.Request.WaitForCompletion();
+                _pending.Words.Dispose();
+            }
+            _pending = null;
             _nodes?.Dispose();
             _triangles?.Dispose();
             _openings?.Dispose();
             _records?.Dispose();
+            _texelInfo?.Dispose();
+            _positions?.Dispose();
+            _normals?.Dispose();
+            _results?.Dispose();
+            _referenceLight?.Dispose();
+            foreach (GraphicsBuffer buffer in _sceneBuffers) {
+                buffer.Dispose();
+            }
+            _sceneBuffers.Clear();
         }
     }
 }

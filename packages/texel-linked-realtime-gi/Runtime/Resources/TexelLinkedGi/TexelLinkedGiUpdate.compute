@@ -1,42 +1,41 @@
-// One update of a radiosity volume's light (Docs/texel-linked-realtime-gi/design.md, Runtime): inject the lights and average each cluster's
-// leaving light, gather every texel's incoming light from the clusters it links to, and fill the light texture's
-// padding. Each pass reads what it only reads through read-only bindings and writes its outputs, so no pass needs
-// atomics or a barrier inside it; `incoming` and `outgoing` swap roles between the first two.
+// One update of a volume's light (Docs/texel-linked-realtime-gi/design.md, The update): each texel's outgoing light from
+// the lights and the light it received last update; the pyramid's levels, each node its children's mean by area; every
+// texel's incoming light gathered from the nodes it links to; and the light texture's padding. Each pass reads what it
+// only reads through read-only bindings and writes its outputs, so no pass needs atomics or a barrier inside it;
+// `incoming` and `outgoing` swap roles between the first passes and the gather.
 
-#pragma kernel CSInject
-#pragma kernel CSParents
+#pragma kernel CSOutgoing
+#pragma kernel CSLevel
 #pragma kernel CSGather
 #pragma kernel CSPadding
 
 #include "Packages/com.acurati.texel-linked-realtime-gi/ShaderLibrary/TexelLinkedGiCommon.hlsl"
 
 #define GROUP_SIZE 64u
-#define CLUSTERS_PER_GROUP (GROUP_SIZE / TEXEL_LINKED_GI_CLUSTER_SLOTS)
 #define MAX_LIGHTS 8u
 
 // Per texel (TexelLinkedGiData).
-StructuredBuffer<float4> _TexelPositions; // xyz: centroid; w: share of its cluster's area
+StructuredBuffer<float4> _TexelPositions; // xyz: centroid; w: area
 StructuredBuffer<float4> _TexelNormals;
 StructuredBuffer<uint2> _TexelAlbedo;
 StructuredBuffer<uint2> _TexelEmission;
 StructuredBuffer<uint2> _TexelSky;         // escaped share, escaped directions summed over all rays (four halves)
 StructuredBuffer<uint> _TexelPixels;       // x | y << 16
 StructuredBuffer<uint> _Visibility;        // TEXEL_LINKED_GI_CELLS^2 / 2 words per texel
-StructuredBuffer<uint> _Links;             // slot by slot: cluster | weight << 16
-StructuredBuffer<uint> _ClusterTexels;     // TEXEL_LINKED_GI_CLUSTER_SLOTS per cluster
-StructuredBuffer<uint> _ParentClusters;    // TEXEL_LINKED_GI_PARENT_SLOTS per parent: cluster | area share (half) << 16
+StructuredBuffer<uint> _Links;             // slot by slot: node | weight << 16
+StructuredBuffer<uint> _NodeChildren;      // TEXEL_LINKED_GI_CHILD_SLOTS per node above the texels: child | area share (half) << 16
 StructuredBuffer<uint2> _Padding;          // pixel, the texel it copies
 
 // The light, rebuilt every update and never saved.
-StructuredBuffer<uint2> _Incoming;          // per texel, read by inject and padding
+StructuredBuffer<uint2> _Incoming;          // per texel, read by outgoing and padding
 RWStructuredBuffer<uint2> _WritableIncoming; // per texel, written by gather
-StructuredBuffer<uint2> _Outgoing;          // per cluster, then per parent, read by gather
-RWStructuredBuffer<uint2> _WritableOutgoing; // the clusters' part written by inject, the parents' part by parents
+StructuredBuffer<uint2> _Outgoing;          // per node, read by gather
+RWStructuredBuffer<uint2> _WritableOutgoing; // per node: the texels written by outgoing, each level by level
 RWTexture2D<float4> _WritableLight;          // the light texture, written by gather and padding, never read here
 
 uint _TexelCount;
-uint _ClusterCount;
-uint _ParentCount;
+uint _LevelFirst;
+uint _LevelEnd;
 uint _LinksPerTexel;
 uint _PaddingCount;
 uint _LightCount;
@@ -107,68 +106,40 @@ float3 DirectLight(uint texel, float3 position, float3 normal) {
     return direct;
 }
 
-groupshared float3 gs_Leaving[GROUP_SIZE];
-
-// One thread per cluster slot, four clusters per group: each texel's leaving light (emission, and its albedo times all
-// the light it receives, direct now and indirect from the last update), averaged over its cluster by area in shared
-// memory. Only the cluster's average is written: no texel's own outgoing light is ever stored.
+// One thread per texel: the light it sends, emission and its albedo times all the light it receives (direct now and
+// indirect from the last update), as the pyramid's first level.
 [numthreads(GROUP_SIZE, 1, 1)]
-void CSInject(uint3 id : SV_DispatchThreadID, uint groupIndex : SV_GroupIndex, uint3 groupId : SV_GroupID) {
-    uint slot = id.x;
-    float3 leaving = 0.0;
-    if (slot < _ClusterCount * TEXEL_LINKED_GI_CLUSTER_SLOTS) {
-        uint texel = _ClusterTexels[slot];
-        if (texel != TEXEL_LINKED_GI_NO_TEXEL) {
-            float4 position = _TexelPositions[texel];
-            float3 normal = _TexelNormals[texel].xyz;
-            float3 received = DirectLight(texel, position.xyz, normal) + TexelLinkedGiUnpackHalf3(_Incoming[texel]);
-            leaving = position.w * (TexelLinkedGiUnpackHalf3(_TexelEmission[texel]) + TexelLinkedGiUnpackHalf3(_TexelAlbedo[texel]) * received);
-        }
+void CSOutgoing(uint3 id : SV_DispatchThreadID) {
+    uint texel = id.x;
+    if (texel >= _TexelCount) {
+        return;
     }
-    gs_Leaving[groupIndex] = leaving;
-    GroupMemoryBarrierWithGroupSync();
-    if (groupIndex < CLUSTERS_PER_GROUP) {
-        float3 sum = 0.0;
-        [unroll]
-        for (uint t = 0u; t < TEXEL_LINKED_GI_CLUSTER_SLOTS; t++) {
-            sum += gs_Leaving[groupIndex * TEXEL_LINKED_GI_CLUSTER_SLOTS + t];
-        }
-        uint cluster = groupId.x * CLUSTERS_PER_GROUP + groupIndex;
-        if (cluster < _ClusterCount) {
-            _WritableOutgoing[cluster] = TexelLinkedGiPackHalf3(sum);
-        }
-    }
+    float3 position = _TexelPositions[texel].xyz;
+    float3 normal = _TexelNormals[texel].xyz;
+    float3 received = DirectLight(texel, position, normal) + TexelLinkedGiUnpackHalf3(_Incoming[texel]);
+    _WritableOutgoing[texel] = TexelLinkedGiPackHalf3(TexelLinkedGiUnpackHalf3(_TexelEmission[texel]) + TexelLinkedGiUnpackHalf3(_TexelAlbedo[texel]) * received);
 }
 
-// One thread per parent slot, four parents per group: the light leaving each parent, its clusters' averaged by area,
-// written after the clusters' in the same buffer. A texel links to a parent for the many small clusters it sees too
-// little of to link to one by one. The clusters' part is only read here, the parents' part only written.
+// One thread per node of a level of the pyramid: the light it sends, its children's averaged by area, from the level
+// below, which the dispatch before wrote.
 [numthreads(GROUP_SIZE, 1, 1)]
-void CSParents(uint3 id : SV_DispatchThreadID, uint groupIndex : SV_GroupIndex, uint3 groupId : SV_GroupID) {
-    uint slot = id.x;
+void CSLevel(uint3 id : SV_DispatchThreadID) {
+    uint node = _LevelFirst + id.x;
+    if (node >= _LevelEnd) {
+        return;
+    }
     float3 leaving = 0.0;
-    if (slot < _ParentCount * TEXEL_LINKED_GI_PARENT_SLOTS) {
-        uint entry = _ParentClusters[slot];
-        if (entry != TEXEL_LINKED_GI_NO_TEXEL) {
-            leaving = f16tof32(entry >> 16) * TexelLinkedGiUnpackHalf3(_WritableOutgoing[entry & 0xFFFFu]);
+    [unroll]
+    for (uint slot = 0u; slot < TEXEL_LINKED_GI_CHILD_SLOTS; slot++) {
+        uint entry = _NodeChildren[(node - _TexelCount) * TEXEL_LINKED_GI_CHILD_SLOTS + slot];
+        if (entry != TEXEL_LINKED_GI_NO_NODE) {
+            leaving += f16tof32(entry >> 16) * TexelLinkedGiUnpackHalf3(_WritableOutgoing[entry & 0xFFFFu]);
         }
     }
-    gs_Leaving[groupIndex] = leaving;
-    GroupMemoryBarrierWithGroupSync();
-    if (groupIndex < GROUP_SIZE / TEXEL_LINKED_GI_PARENT_SLOTS) {
-        float3 sum = 0.0;
-        [unroll]
-        for (uint t = 0u; t < TEXEL_LINKED_GI_PARENT_SLOTS; t++) {
-            sum += gs_Leaving[groupIndex * TEXEL_LINKED_GI_PARENT_SLOTS + t];
-        }
-        uint parent = groupId.x * (GROUP_SIZE / TEXEL_LINKED_GI_PARENT_SLOTS) + groupIndex;
-        if (parent < _ParentCount) {
-            _WritableOutgoing[_ClusterCount + parent] = TexelLinkedGiPackHalf3(sum);
-        }
-    }
+    _WritableOutgoing[node] = TexelLinkedGiPackHalf3(leaving);
 }
 
-// One thread per texel: the sky it sees, and the light leaving every cluster or parent it links to, weighted by how much of its
+// One thread per texel: the sky it sees, and the light leaving every node it links to, weighted by how much of its
 // view each fills. The light texture holds this indirect light; URP's lights add the direct light per pixel.
 [numthreads(GROUP_SIZE, 1, 1)]
 void CSGather(uint3 id : SV_DispatchThreadID) {

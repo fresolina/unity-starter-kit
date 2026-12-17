@@ -93,12 +93,12 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         [Test]
-        public void AHallGlowingEverywhereSettlesAtItsEmissionOverOneMinusItsAlbedoThroughParents() {
+        public void AHallGlowingEverywhereSettlesAtItsEmissionOverOneMinusItsAlbedoThroughCoarseLinks() {
             if (!SystemInfo.supportsComputeShaders) {
                 Assert.Ignore("This platform has no compute shaders.");
             }
-            // A 6 m cube: each texel sees about 200 clusters, more than its links, so most of its view comes through
-            // parents, and only if they average their clusters right does the steady state hold.
+            // A 6 m cube: each texel sees about 2,300 texels, far more than its links, so most of its view comes through
+            // nodes high in the pyramid, and only if they average their texels right does the steady state hold.
             const float half = 3f;
             Material material = Material(Albedo, Emission);
             Slab(new Vector3(2f * half + 0.2f, 0.1f, 2f * half + 0.2f), new Vector3(0f, -half - 0.05f, 0f), material);
@@ -110,28 +110,29 @@ namespace Acurati.TexelLinkedGi.Tests {
             Volume(new Vector3(8f, 8f, 8f));
             TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_volume);
             TexelLinkedGiData data = result.Data;
-            Assert.That(data.ParentCount, Is.GreaterThan(0));
-            Assert.That(result.FoldedMean, Is.GreaterThan(0.05f), "texels reach part of their view through parents");
+            Assert.That(CoarseShare(data, result.Pyramid, 2), Is.GreaterThan(0.3f), "a good part of the view comes through nodes of 1 m or more");
 
-            Vector3[] incoming = Run(data, new Vector4[TexelLinkedGiLights.MaxLights * TexelLinkedGiLights.VectorsPerLight], 0, 60);
             float expected = Emission / (1f - Albedo);
+            Vector3[] gpu = Run(data, new Vector4[TexelLinkedGiLights.MaxLights * TexelLinkedGiLights.VectorsPerLight], 0, 60);
+            Vector3[] cpu = TexelLinkedGiCpuSolver.Run(data, null, 60);
             int inside = 0;
             for (int p = 0; p < data.TexelCount; p++) {
                 Vector3 local = result.SampleCentres[p] - s_centre;
                 if (Mathf.Abs(local.x) < half && Mathf.Abs(local.y) < half + 0.01f && Mathf.Abs(local.z) < half
                     && Vector3.Dot(data.TexelNormals[p], -local) > 0f) {
                     inside++;
-                    Assert.That(incoming[p].x, Is.EqualTo(expected).Within(expected * 0.04f), $"texel {p} at {result.SampleCentres[p]}");
+                    Assert.That(gpu[p].x, Is.EqualTo(expected).Within(expected * 0.04f), $"texel {p} at {result.SampleCentres[p]}, on the GPU");
+                    Assert.That(cpu[p].x, Is.EqualTo(expected).Within(expected * 0.04f), $"texel {p} at {result.SampleCentres[p]}, on the CPU");
                 }
             }
             Assert.That(inside, Is.GreaterThan(1000));
         }
 
         [Test]
-        public void TheStrongestClustersKeepTheirOwnLinksAmongMoreParentsThanSlots() {
-            // A hundred small slabs, each with a surface of its own facing up: the ceiling above sees more parents than
-            // it has link slots. Its strongest clusters must still have links of their own, not only their parents'
-            // average, which loses a bright spot nearby.
+        public void TheStrongestLinksSurviveTheBudget() {
+            // A hundred small slabs, each with a surface of its own facing up, under a ceiling 1.4 m above them: a ceiling
+            // texel sees a hundred charts, which merge into nothing larger, against a budget of 16 links. The slabs
+            // nearest below it, which it sees best, must keep their own links, and its view stay whole.
             Material material = Material(Albedo, 0f);
             for (int x = 0; x < 10; x++) {
                 for (int z = 0; z < 10; z++) {
@@ -140,44 +141,45 @@ namespace Acurati.TexelLinkedGi.Tests {
             }
             Slab(new Vector3(5f, 0.1f, 5f), new Vector3(0f, 1.5f, 0f), material);
             Volume(new Vector3(8f, 4f, 8f));
-            TexelLinkedGiData data = TexelLinkedGiBaker.Compute(_volume).Data;
+            TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_volume, budget: 16);
+            TexelLinkedGiData data = result.Data;
 
-            int crowded = 0;
+            int checkedTexels = 0;
             for (int p = 0; p < data.TexelCount; p++) {
-                int clusters = 0, parents = 0;
+                Vector3 local = result.SampleCentres[p] - s_centre;
+                if (data.TexelNormals[p].y > -0.9f || local.y < 1.4f || local.y > 1.46f || Mathf.Abs(local.x) > 2f || Mathf.Abs(local.z) > 2f) {
+                    continue;
+                }
+                // The ceiling's underside, over the slabs: the slab straight below it.
+                var below = new Vector3(Mathf.Round(local.x / 0.5f - 0.5f) * 0.5f + 0.25f, 0.05f, Mathf.Round(local.z / 0.5f - 0.5f) * 0.5f + 0.25f);
+                if (Mathf.Abs(local.x - below.x) > 0.15f || Mathf.Abs(local.z - below.z) > 0.15f) {
+                    continue;
+                }
+                checkedTexels++;
+                bool[] holds = NodesHolding(data, t => {
+                    Vector3 l = (Vector3)data.TexelPositions[t] - s_centre;
+                    return data.TexelNormals[t].y > 0.9f && Mathf.Abs(l.x - below.x) < 0.16f && Mathf.Abs(l.z - below.z) < 0.16f && l.y < 0.1f;
+                });
+                bool linked = false;
                 for (int k = 0; k < data.LinksPerTexel; k++) {
                     uint link = data.Links[k * data.TexelCount + p];
-                    if (link >> 16 != 0u) {
-                        if ((link & 0xFFFFu) < data.ClusterCount) {
-                            clusters++;
-                        } else {
-                            parents++;
-                        }
-                    }
+                    linked |= link >> 16 != 0u && holds[link & 0xFFFFu];
                 }
-                if (parents >= 20) {
-                    crowded++;
-                    Assert.That(clusters, Is.GreaterThanOrEqualTo(data.LinksPerTexel / 2), $"texel {p}, with {parents} parents");
-                }
+                Assert.That(linked, Is.True, $"the ceiling texel at {local} keeps a link to the slab below it, at {below}");
+                Assert.That(LinkSum(data, p) + Mathf.HalfToFloat((ushort)(data.TexelSky[p * 2] & 0xFFFF)), Is.EqualTo(1f).Within(0.02f),
+                    $"texel at {local}: links {LinkSum(data, p)}, sky {Mathf.HalfToFloat((ushort)(data.TexelSky[p * 2] & 0xFFFF))}; rays by fate {string.Join(", ", result.RayFates)}");
             }
-            Assert.That(crowded, Is.GreaterThan(100));
+            Assert.That(checkedTexels, Is.GreaterThan(30));
+            Assert.That(result.LinksMost, Is.LessThanOrEqualTo(16));
         }
 
         [Test]
         public void NoTexelOutsideAClosedRoomLinksToItsInside() {
             Room(Material(Albedo, 0f), true);
-            TexelLinkedGiData data = TexelLinkedGiBaker.Compute(_volume).Data;
+            TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_volume);
+            TexelLinkedGiData data = result.Data;
 
-            var insideClusters = new HashSet<uint>();
-            for (int c = 0; c < data.ClusterCount; c++) {
-                for (int s = 0; s < TexelLinkedGiData.ClusterSlots; s++) {
-                    uint t = data.ClusterTexels[c * TexelLinkedGiData.ClusterSlots + s];
-                    if (t != TexelLinkedGiData.NoTexel && FacesIn(data.TexelPositions[t], data.TexelNormals[t])) {
-                        insideClusters.Add((uint)c);
-                    }
-                }
-            }
-            insideClusters = WithParents(data, insideClusters);
+            bool[] inside = NodesHolding(data, t => FacesIn(data.TexelPositions[t], data.TexelNormals[t]));
             int outside = 0;
             for (int p = 0; p < data.TexelCount; p++) {
                 Vector3 position = data.TexelPositions[p];
@@ -187,11 +189,10 @@ namespace Acurati.TexelLinkedGi.Tests {
                 outside++;
                 for (int k = 0; k < data.LinksPerTexel; k++) {
                     uint link = data.Links[k * data.TexelCount + p];
-                    Assert.That((link >> 16) == 0u || !insideClusters.Contains(link & 0xFFFFu), Is.True,
-                        $"texel {p} at {position} outside links to cluster {link & 0xFFFFu} inside");
+                    Assert.That((link >> 16) == 0u || !inside[link & 0xFFFFu], Is.True,
+                        $"texel {p} at {position} outside links to node {link & 0xFFFFu} inside");
                 }
             }
-            Assert.That(insideClusters.Count, Is.GreaterThan(20));
             Assert.That(outside, Is.GreaterThan(1000));
         }
 
@@ -201,16 +202,7 @@ namespace Acurati.TexelLinkedGi.Tests {
             TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_volume);
             TexelLinkedGiData data = result.Data;
 
-            var insideClusters = new HashSet<uint>();
-            for (int c = 0; c < data.ClusterCount; c++) {
-                for (int s = 0; s < TexelLinkedGiData.ClusterSlots; s++) {
-                    uint t = data.ClusterTexels[c * TexelLinkedGiData.ClusterSlots + s];
-                    if (t != TexelLinkedGiData.NoTexel && FacesIn(result.SampleCentres[t], data.TexelNormals[t])) {
-                        insideClusters.Add((uint)c);
-                    }
-                }
-            }
-            insideClusters = WithParents(data, insideClusters);
+            bool[] inside = NodesHolding(data, t => FacesIn(result.SampleCentres[t], data.TexelNormals[t]));
             int outside = 0;
             for (int p = 0; p < data.TexelCount; p++) {
                 if (!IsOutside(result.SampleCentres[p], data.TexelNormals[p])) {
@@ -219,8 +211,8 @@ namespace Acurati.TexelLinkedGi.Tests {
                 outside++;
                 for (int k = 0; k < data.LinksPerTexel; k++) {
                     uint link = data.Links[k * data.TexelCount + p];
-                    Assert.That((link >> 16) == 0u || !insideClusters.Contains(link & 0xFFFFu), Is.True,
-                        $"texel {p} outside, gathering at {result.SampleCentres[p]}, links to cluster {link & 0xFFFFu} inside");
+                    Assert.That((link >> 16) == 0u || !inside[link & 0xFFFFu], Is.True,
+                        $"texel {p} outside, gathering at {result.SampleCentres[p]}, links to node {link & 0xFFFFu} inside");
                 }
             }
             Assert.That(outside, Is.GreaterThan(1000));
@@ -231,6 +223,7 @@ namespace Acurati.TexelLinkedGi.Tests {
             Room(Material(Albedo, 0f), false, floorRunsOut: true);
             TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_volume);
             TexelLinkedGiData data = result.Data;
+            TexelLinkedGiPyramid pyramid = result.Pyramid;
 
             // A texel is on the side its kept sample points are on: one straddling the wall's foot has its centroid
             // under the wall, but gathers its light, and is seen, beside it.
@@ -241,32 +234,13 @@ namespace Acurati.TexelLinkedGi.Tests {
             }
             bool OnFloorOutside(int t) => data.TexelNormals[t].y > 0.9f && Mathf.Abs(result.SampleCentres[t].y - (s_centre.y - 1f)) < 0.01f
                 && result.SampleCentres[t].x - s_centre.x > 1.1f;
-            var insideClusters = new HashSet<uint>();
-            var outsideClusters = new HashSet<uint>();
+            bool[] holdsInside = NodesHolding(data, Inside);
+            bool[] holdsOutside = NodesHolding(data, OnFloorOutside);
+            for (int node = 0; node < data.NodeCount; node++) {
+                Assert.That(holdsInside[node] && holdsOutside[node] && pyramid.NodeValid[node], Is.False,
+                    $"node {node} of level {pyramid.NodeLevel[node]}, a sender, holds texels of the floor on both sides of the wall");
+            }
             int floorOutside = 0;
-            for (int c = 0; c < data.ClusterCount; c++) {
-                bool hasInside = false, hasOutside = false;
-                for (int s = 0; s < TexelLinkedGiData.ClusterSlots; s++) {
-                    uint t = data.ClusterTexels[c * TexelLinkedGiData.ClusterSlots + s];
-                    if (t != TexelLinkedGiData.NoTexel) {
-                        hasInside |= Inside((int)t);
-                        hasOutside |= OnFloorOutside((int)t);
-                    }
-                }
-                Assert.That(hasInside && hasOutside, Is.False, $"cluster {c} holds texels of the floor on both sides of the wall");
-                if (hasInside) {
-                    insideClusters.Add((uint)c);
-                }
-                if (hasOutside) {
-                    outsideClusters.Add((uint)c);
-                }
-            }
-            HashSet<uint> outsideTargets = WithParents(data, outsideClusters);
-            foreach (uint target in WithParents(data, insideClusters)) {
-                Assert.That(target >= data.ClusterCount && outsideTargets.Contains(target), Is.False,
-                    $"parent {target - data.ClusterCount} holds clusters of the floor on both sides of the wall");
-            }
-            insideClusters = WithParents(data, insideClusters);
             for (int p = 0; p < data.TexelCount; p++) {
                 if (!OnFloorOutside(p)) {
                     continue;
@@ -274,8 +248,8 @@ namespace Acurati.TexelLinkedGi.Tests {
                 floorOutside++;
                 for (int k = 0; k < data.LinksPerTexel; k++) {
                     uint link = data.Links[k * data.TexelCount + p];
-                    Assert.That((link >> 16) == 0u || !insideClusters.Contains(link & 0xFFFFu), Is.True,
-                        $"texel {p} of the floor outside, gathering at {result.SampleCentres[p]}, links to cluster {link & 0xFFFFu} inside");
+                    Assert.That((link >> 16) == 0u || !holdsInside[link & 0xFFFFu], Is.True,
+                        $"texel {p} of the floor outside, gathering at {result.SampleCentres[p]}, links to node {link & 0xFFFFu} inside");
                 }
             }
             Assert.That(floorOutside, Is.GreaterThan(10), "the floor outside has texels");
@@ -416,18 +390,33 @@ namespace Acurati.TexelLinkedGi.Tests {
             return local.y < -1.5f || (reach > 1.095f && Vector3.Dot(normal, local) > 0f);
         }
 
-        // The link targets holding any of the clusters: the clusters, and the parents with any of them.
-        static HashSet<uint> WithParents(TexelLinkedGiData data, HashSet<uint> clusters) {
-            var targets = new HashSet<uint>(clusters);
-            for (int p = 0; p < data.ParentCount; p++) {
-                for (int s = 0; s < TexelLinkedGiData.ParentSlots; s++) {
-                    uint entry = data.ParentClusters[p * TexelLinkedGiData.ParentSlots + s];
-                    if (entry != TexelLinkedGiData.NoCluster && clusters.Contains(entry & 0xFFFFu)) {
-                        targets.Add((uint)(data.ClusterCount + p));
-                    }
+        // Per node, whether any of its texels passes the test: nodes are numbered level by level, so a node's children come
+        // before it.
+        static bool[] NodesHolding(TexelLinkedGiData data, System.Func<int, bool> test) {
+            var holds = new bool[data.NodeCount];
+            for (int t = 0; t < data.TexelCount; t++) {
+                holds[t] = test(t);
+            }
+            for (int node = data.TexelCount; node < data.NodeCount; node++) {
+                for (int slot = 0; slot < TexelLinkedGiData.ChildSlots; slot++) {
+                    uint entry = data.NodeChildren[(node - data.TexelCount) * TexelLinkedGiData.ChildSlots + slot];
+                    holds[node] |= entry != TexelLinkedGiData.NoNode && holds[entry & 0xFFFFu];
                 }
             }
-            return targets;
+            return holds;
+        }
+
+        // The share of all texels' link weight that goes to nodes of the level given or above.
+        static float CoarseShare(TexelLinkedGiData data, TexelLinkedGiPyramid pyramid, int level) {
+            double coarse = 0.0, all = 0.0;
+            for (int i = 0; i < data.Links.Length; i++) {
+                double weight = (data.Links[i] >> 16) / 65535.0;
+                all += weight;
+                if (pyramid.NodeLevel[data.Links[i] & 0xFFFFu] >= level) {
+                    coarse += weight;
+                }
+            }
+            return (float)(coarse / all);
         }
 
         static float LinkSum(TexelLinkedGiData data, int texel) {

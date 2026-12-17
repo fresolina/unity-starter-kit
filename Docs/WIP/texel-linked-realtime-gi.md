@@ -125,26 +125,48 @@ Step numbers stay as first given: step 16 now comes after step 5, and the file l
 
 ### 3. The pyramid and filtered links
 
-- [ ] **Links** in `Editor/TexelLinkedGiLinks.cs`: a pyramid per chart; valid nodes (one room, texels that see each other 2 cm
+- [x] **Links** in `Editor/TexelLinkedGiLinks.cs`: a pyramid per chart; valid nodes (one room, texels that see each other 2 cm
   above the surface); a hit's texel through UV1, with the check that the hit sees it; the filter (ω, a, r, its clamp, L,
   overlapping levels, bilinear among valid nodes); the merges; the budget, keeping the strongest nearby links; the sky's four
-  patterns, with escapes through openings listed per opening path; marked links (path, face cells crossed).
-- [ ] **The filter on the GPU,** after tracing: each hit's texel, level and bilinear weights, merged per texel in shared
+  patterns, with escapes through openings listed per opening path; marked links (path, face cells crossed). Done: the
+  pyramid in `Editor/TexelLinkedGiPyramid.cs` (blocks per receiver, chart and room; a block with one block below it is that
+  block's node; neighbouring blocks joined only through neighbouring texels); links in fixed point, merged then coarsened
+  weakest first, never more than 64 (`TexelLinkedGiBaker.MaxLinks`: what a Quest 3 gathers); marked links carry their path,
+  not yet the face cells, which come with the face charts of step 1. The sky is still the share and summed directions per
+  texel, all of it as if every door were open, and what came through openings listed apart (`TexelLinkedGiData.OpeningSky`).
+  An opening's rectangle counts as standing between two points for the 2 cm check, so a texel lying across a doorway's
+  plane keeps one room's side; the reveal's texels (a lintel's underside, a threshold) still lie across it until step 1
+  cuts triangles at openings' planes. The runtime builds the pyramid level by level (`CSOutgoing`, `CSLevel`) in place of
+  Precomputed Radiosity's clusters and parents, so the samples still render.
+- [x] **The filter on the GPU,** after tracing: each hit's texel, level and bilinear weights, merged per texel in shared
   memory into candidate links and read back as packed words, never as floats; the merges and the budget on the CPU. The CPU
-  filter above stays, for the tests.
-- [ ] **A CPU solver** in `Tests/Editor/CpuSolver.cs` that bounces light along the baked links, to check the bake without the
-  runtime.
-- [ ] **Tests,** after `RadiosityTests`, on the clone: `AClosedRoomGlowingEverywhereSettlesAtItsEmissionOverOneMinusItsAlbedo`
+  filter above stays, for the tests. Done in `CSFilter`: a group of 128 threads per texel traces its rays and filters them
+  into a table of 2,048 candidates; with its sky per path, its visibility map and how its rays ended. Atomics in the ray
+  loop's branches lost the rays that found no texel on the dev laptop's GPU; counted in registers and added once, they
+  agree with the CPU's. The bake runs in the Editor's updates (`TexelLinkedGiBaker.Job`, `StartBake`): a slice dispatched an
+  update, its results read back asynchronously and finished on worker threads, the CPU's work on half its cores. A bake
+  run in one call had kept every slice's readback memory until the call ended, half a gigabyte a bake, and a run of 18
+  such bakes lost the GPU device on the laptop twice.
+- [x] **A CPU solver** in `Tests/Editor/CpuSolver.cs` that bounces light along the baked links, to check the bake without the
+  runtime. In `Editor/TexelLinkedGiCpuSolver.cs` instead, shared with the error measurement, with a spot light's direct light
+  from the visibility maps as the runtime works it out.
+- [x] **Tests,** after `RadiosityTests`, on the clone: `AClosedRoomGlowingEverywhereSettlesAtItsEmissionOverOneMinusItsAlbedo`
   (Room 7 with its door shut, every surface set in memory to albedo 0.5 and emission 0.1: 0.2 within 4 %), and in the wing,
   whose links are mostly coarse; `NoLinkLeavesAClosedRoom` (Room 7: every link out of it is marked with its door; with the
   door shut, its links sum to 1 within 2 % and its sky to under 0.5 %); `AFloorRunningOutUnderAWallKeepsItsTwoSidesApart`
   (`Room 5 6 Floor`: no node holds both sides, with the doors shut and open, which the prototype failed);
   `ASliverOfRoofOverhangingTheWallsLinksNothingOutsideToTheInside` (an overhang added in the test wing if the clone has none);
   `MergedLinksGiveTheLightOfTheirChildren` (the CPU solver's result changes by under 1 % with merges on);
-  `TheGpuFilterMatchesTheCpuFilter` (10,000 of the clone's texels' candidate links, within rounding).
+  `TheGpuFilterMatchesTheCpuFilter` (10,000 of the clone's texels' candidate links, within rounding). Written on scenes built
+  in code (`TestScene`): the glowing room and a 6 m hall (a third of the view through nodes of 1 m or more) on the GPU and
+  the CPU solver; `NoLinkLeavesAClosedRoom` on two rooms and a door, the reveal's texels excepted (above);
+  `MergedLinksGiveTheLightOfTheirChildren` as a unit test of the merges within 64 links, since a bake with merges off runs
+  past 64; `TheGpuFilterMatchesTheCpuFilter` on the bake's results (ray fates, sky, visibility maps, and the light gathered,
+  within 1 %); `TheStrongestLinksSurviveTheBudget`; `FarHitsGoHigherInThePyramid`.
 - [ ] **Error against the reference:** `scripts/TexelLinkedGiLinkError.cs`, from `RadiosityPatchTest.cs`: the clone with a
   flashlight as its only light, in each room in turn, against a link to every texel, for budgets of 64, 32 and 16 and
-  smoothing from 0.5 to 4.
+  smoothing from 0.5 to 4. In `Editor/TexelLinkedGiLinkError.cs` instead, run in the Editor's updates; the reference is the
+  light along four times the rays, added up on the GPU with no links at all, as links past 64 are not wanted anywhere.
 - [ ] **Blotches:** Precomputed Radiosity's prototype showed faint bluish blotches on the Cabin's chimney, cause unknown.
   Look for any such on the clone, and find their cause if they show.
 - [ ] **Done when** the tests pass and the error is at most 15 % at 32 links on average, which the prototype needed 64 for.
@@ -158,7 +180,9 @@ Step numbers stay as first given: step 16 now comes after step 5, and the file l
   slot by slot; marked links; probes), packed with deflate behind a header (from `BakedGiPacking`); a hash per room section,
   and a warning in the volume when the scene no longer matches it.
 - [ ] **Bake** in `Editor/TexelLinkedGiBaker.cs` and `Editor/TexelLinkedGiVolumeEditor.cs`: Bake, a progress bar, Cancel, the time of
-  each stage in the summary, the CPU work off the main thread between the GPU's slices.
+  each stage in the summary, the CPU work off the main thread between the GPU's slices. Done in step 3 (`TexelLinkedGiBakeJob.cs`):
+  Bake in the Editor's updates with Unity's progress bar and Cancel, the CPU's work on worker threads, half the cores.
+  Left: the time of each stage in the summary.
 - [ ] **Publishing:** the inputs captured when the bake starts and checked again before anything is written; the file written
   aside, checked and then put in place, so that a bake that fails keeps the last one.
 - [ ] **Editor cache** of decoded data across Play mode, a static kept with `[NoAutoStaticsCleanup]` and the reason.

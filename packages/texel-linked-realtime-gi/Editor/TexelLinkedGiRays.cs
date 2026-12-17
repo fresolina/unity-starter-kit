@@ -9,6 +9,60 @@ namespace Acurati.TexelLinkedGi.Editor {
     /// them identical, or the GPU's rays are not the CPU's.
     /// </summary>
     static class TexelLinkedGiRays {
+        /// <summary>An opening's rectangle as a ray crosses it, relative to the bake's origin.</summary>
+        public struct Opening {
+            public Vector3 Centre;
+            public Vector3 Right;
+            public Vector3 Up;
+            public Vector3 Outward;
+            public float HalfWidth;
+            public float HalfHeight;
+
+            public Opening(TexelLinkedGiOpening opening, Vector3 origin) {
+                (_, Vector3 up, Vector3 right, Vector3 outward) = opening.Frame();
+                Centre = opening.Centre - origin;
+                Right = right;
+                Up = up;
+                Outward = outward;
+                HalfWidth = opening.Size.x * 0.5f;
+                HalfHeight = opening.Size.y * 0.5f;
+            }
+        }
+
+        /// <summary>
+        /// The openings a ray crosses before <paramref name="end"/>, nearest first, as a path: the first's index, and the
+        /// second's above it, 0xFF for none (TexelLinkedGiTracer.NoOpening). The trace kernel's TraceAndWrite does the same.
+        /// </summary>
+        public static int Path(Vector3 origin, Vector3 direction, float end, Opening[] openings) {
+            int first = 0xFF, second = 0xFF;
+            float firstT = 1e30f, secondT = 1e30f;
+            for (int o = 0; o < openings.Length; o++) {
+                Opening opening = openings[o];
+                float facing = Vector3.Dot(direction, opening.Outward);
+                if (Mathf.Abs(facing) < 1e-6f) {
+                    continue;
+                }
+                float t = Vector3.Dot(opening.Centre - origin, opening.Outward) / facing;
+                if (t <= 0f || t >= end) {
+                    continue;
+                }
+                Vector3 at = origin + direction * t - opening.Centre;
+                if (Mathf.Abs(Vector3.Dot(at, opening.Right)) > opening.HalfWidth || Mathf.Abs(Vector3.Dot(at, opening.Up)) > opening.HalfHeight) {
+                    continue;
+                }
+                if (t < firstT) {
+                    second = first;
+                    secondT = firstT;
+                    first = o;
+                    firstT = t;
+                } else if (t < secondT) {
+                    second = o;
+                    secondT = t;
+                }
+            }
+            return first | (second << 8);
+        }
+
         /// <summary>
         /// Columns of the pattern for <paramref name="n"/> samples: the square root, rounded down, so that its strata are
         /// about square. A pattern of n samples has rows enough for all of them; the last strata of a count that is not a
