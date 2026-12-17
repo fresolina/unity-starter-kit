@@ -97,6 +97,18 @@ namespace Acurati.TexelLinkedGi.Editor {
             public int Neighbours;
             /// <summary>It lost sample points under geometry or to a wall's other side: it gathers for part of its area only.</summary>
             public bool Partial;
+            /// <summary>
+            /// It straddles something standing on its surface (a wall on a floor running on under it, a doorway's plane) and
+            /// kept one side: the strip on the other side shows, and receives, this side's light.
+            /// </summary>
+            public bool Split;
+            /// <summary>
+            /// The parts of its pixel, Supersampling x Supersampling (x fastest), on the other side of something standing on its
+            /// surface or under something: bit per part.
+            /// </summary>
+            public int Across;
+            /// <summary>Its subsamples (part, position, normal), until DropBuried has found <see cref="Across"/>.</summary>
+            public (int sub, Vector3 p, Vector3 n)[] Subsamples;
             /// <summary>Its rays' pattern (<see cref="TexelLinkedGiRays.Pattern"/>).</summary>
             public uint Pattern;
 
@@ -167,6 +179,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             /// <summary>Contact occlusion's points relative to the volume's centre (w 0: none) and how open each is, for tests; null without the GPU.</summary>
             public Vector4[] AoPoints;
             public float[] AoOpen;
+            /// <summary>Where texels straddle something standing on their surface and keep one side (Texel.Split), in the world.</summary>
+            public Vector3[] SplitTexels;
             /// <summary>The bytes read back from the GPU.</summary>
             public long BytesReadBack;
         }
@@ -486,6 +500,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 texel.Emission /= texel.Area;
                 texel.Normal = normal.normalized;
                 texel.Chart = chartWeights.OrderByDescending(c => c.Value).First().Key;
+                texel.Subsamples = list.Select(s => (s.sub, s.p, s.n)).ToArray();
                 var chosen = new HashSet<int>();
                 foreach (Vector2 quadrant in quadrants) {
                     var nearest = list.OrderBy(s => (new Vector2(s.sub % Supersampling + 0.5f, s.sub / Supersampling + 0.5f) - quadrant).sqrMagnitude).First();
@@ -582,6 +597,10 @@ namespace Acurati.TexelLinkedGi.Editor {
                     KeepOneSide(texel, bvh, openings);
                 }
                 texel.Partial = texel.SamplePositions.Count < sampled;
+                if (texel.Partial && texel.SamplePositions.Count > 0) {
+                    FindAcross(texel, bvh, openings);
+                }
+                texel.Subsamples = null;
                 keep[i] = texel.SamplePositions.Count > 0;
             });
             var kept = new List<Texel>(texels.Count);
@@ -591,6 +610,27 @@ namespace Acurati.TexelLinkedGi.Editor {
                 }
             }
             return kept;
+        }
+
+        // The parts of a texel that lost sample points (Texel.Across): each subsample that does not see the nearest of the
+        // sample points it kept, just above the surface, lies across a wall standing on it or under something. Direct light
+        // landing there belongs to the texels across, not to this one, or a floor running under a wall would light the
+        // texels at the wall's foot with the other side's light.
+        static void FindAcross(Texel texel, TriangleBvh bvh, TexelLinkedGiRays.Opening[] openings) {
+            int across = 0;
+            foreach ((int sub, Vector3 p, Vector3 n) in texel.Subsamples) {
+                int nearest = 0;
+                for (int i = 1; i < texel.SamplePositions.Count; i++) {
+                    if ((texel.SamplePositions[i] - p).sqrMagnitude < (texel.SamplePositions[nearest] - p).sqrMagnitude) {
+                        nearest = i;
+                    }
+                }
+                if ((texel.SamplePositions[nearest] - p).sqrMagnitude > 1e-10f
+                    && !SeeEachOther(p, n, texel.SamplePositions[nearest], texel.SampleNormals[nearest], bvh, openings)) {
+                    across |= 1 << sub;
+                }
+            }
+            texel.Across = across;
         }
 
         // A texel whose sample points cannot see each other just above its surface straddles something standing on it,
@@ -628,6 +668,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 if (side[i] != best) {
                     texel.SamplePositions.RemoveAt(i);
                     texel.SampleNormals.RemoveAt(i);
+                    texel.Split = true;
                 }
             }
         }
@@ -813,6 +854,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     TexelSky = new uint[count * 2],
                     TexelPixels = new uint[count],
                     TexelRooms = new uint[count],
+                    TexelSides = new uint[count],
                     RoomCount = layout.RoomCount,
                     Visibility = new uint[count * TexelLinkedGiData.VisibilityWordsPerTexel],
                     NodeChildren = new uint[(pyramid.NodeCount - count) * TexelLinkedGiData.ChildSlots * 2],
@@ -837,6 +879,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     PackHalf3(Data.TexelEmission, i, texel.Emission);
                     Data.TexelPixels[i] = (uint)(receiver.AtlasX + texel.X) | ((uint)(receiver.AtlasY + texel.Y) << 16);
                     Data.TexelRooms[i] = (uint)texel.Room;
+                    Data.TexelSides[i] = (uint)texel.Neighbours | ((uint)texel.Across << 16);
                 }
             }
 

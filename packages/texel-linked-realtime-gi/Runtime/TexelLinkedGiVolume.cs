@@ -261,7 +261,7 @@ namespace Acurati.TexelLinkedGi {
             }
             int lightCount = _lights.Update();
             _commands.Clear();
-            _runtime.Record(_commands, _lights.Data, lightCount, new SHCoefficients(RenderSettings.ambientProbe));
+            _runtime.Record(_commands, _lights.Sources, lightCount, new SHCoefficients(RenderSettings.ambientProbe));
             context.ExecuteCommandBuffer(_commands);
         }
 

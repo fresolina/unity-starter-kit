@@ -34,12 +34,10 @@ namespace Acurati.TexelLinkedGi {
         readonly int _paddingKernel;
         readonly List<GraphicsBuffer> _buffers = new List<GraphicsBuffer>();
         readonly GraphicsBuffer _positions;
-        readonly GraphicsBuffer _normals;
         readonly GraphicsBuffer _albedo;
         readonly GraphicsBuffer _emission;
         readonly GraphicsBuffer _sky;
         readonly GraphicsBuffer _pixels;
-        readonly GraphicsBuffer _visibility;
         readonly GraphicsBuffer _links;
         readonly GraphicsBuffer _linkBlocks;
         readonly GraphicsBuffer _nodeChildren;
@@ -62,12 +60,10 @@ namespace Acurati.TexelLinkedGi {
             _levelFirst = Array.ConvertAll(data.LevelFirst, first => (int)first);
 
             _positions = Buffer(data.TexelPositions, 16);
-            _normals = Buffer(data.TexelNormals, 16);
             _albedo = Buffer(data.TexelAlbedo, 8);
             _emission = Buffer(data.TexelEmission, 8);
             _sky = Buffer(data.TexelSky, 8);
             _pixels = Buffer(data.TexelPixels, 4);
-            _visibility = Buffer(data.Visibility, 4);
             _links = Buffer(data.Links, 8);
             _linkBlocks = Buffer(data.LinkBlocks, 8);
             _nodeChildren = Buffer(data.NodeChildren, 8);
@@ -84,6 +80,7 @@ namespace Acurati.TexelLinkedGi {
                 hideFlags = HideFlags.HideAndDontSave,
             };
             CreateLightTexture(null);
+            CreateInjection(data);
         }
 
         public int TexelCount { get; }
@@ -95,11 +92,11 @@ namespace Acurati.TexelLinkedGi {
         public RenderTexture LightTexture { get; }
 
         /// <summary>
-        /// Records one update into <paramref name="commands"/>: the texels' outgoing light from the lights
-        /// (<see cref="TexelLinkedGiLights.Data"/>, <paramref name="lightCount"/> of them) and the light they received, the
-        /// pyramid's levels, the gather with the sky (URP's ambient probe, as shader constants), and the padding.
+        /// Records one update into <paramref name="commands"/>: the lights' direct light drawn and scattered to the texels
+        /// (<paramref name="lightCount"/> of <paramref name="lights"/>), the texels' outgoing light from it and the light they
+        /// received, the pyramid's levels, the gather with the sky (URP's ambient probe, as shader constants), and the padding.
         /// </summary>
-        public void Record(CommandBuffer commands, Vector4[] lights, int lightCount, SHCoefficients sky) {
+        public void Record(CommandBuffer commands, TexelLinkedGiLights.Source[] lights, int lightCount, SHCoefficients sky) {
             if (TexelCount == 0) {
                 return;
             }
@@ -113,16 +110,13 @@ namespace Acurati.TexelLinkedGi {
             _skyVectors[2] = sky.SHAb;
             commands.SetComputeIntParam(_compute, Ids.TexelCount, TexelCount);
             commands.SetComputeIntParam(_compute, Ids.PaddingCount, PaddingCount);
-            commands.SetComputeIntParam(_compute, Ids.LightCount, lightCount);
-            commands.SetComputeVectorArrayParam(_compute, Ids.Lights, lights);
             commands.SetComputeVectorArrayParam(_compute, Ids.Sky, _skyVectors);
 
             commands.BeginSample(s_injectSampler);
-            commands.SetComputeBufferParam(_compute, _outgoingKernel, Ids.TexelPositions, _positions);
-            commands.SetComputeBufferParam(_compute, _outgoingKernel, Ids.TexelNormals, _normals);
+            RecordInjection(commands, lights, lightCount);
+            commands.SetComputeBufferParam(_compute, _outgoingKernel, Ids.Direct, _direct);
             commands.SetComputeBufferParam(_compute, _outgoingKernel, Ids.TexelAlbedo, _albedo);
             commands.SetComputeBufferParam(_compute, _outgoingKernel, Ids.TexelEmission, _emission);
-            commands.SetComputeBufferParam(_compute, _outgoingKernel, Ids.Visibility, _visibility);
             commands.SetComputeBufferParam(_compute, _outgoingKernel, Ids.Incoming, _incoming);
             commands.SetComputeBufferParam(_compute, _outgoingKernel, Ids.WritableOutgoing, _outgoing);
             commands.DispatchCompute(_compute, _outgoingKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
@@ -202,6 +196,7 @@ namespace Acurati.TexelLinkedGi {
                 buffer.Release();
             }
             _buffers.Clear();
+            DisposeInjection();
             if (LightTexture != null) {
                 LightTexture.Release();
                 if (Application.isPlaying) {
@@ -237,12 +232,28 @@ namespace Acurati.TexelLinkedGi {
 
         static class Ids {
             public static readonly int TexelPositions = Shader.PropertyToID("_TexelPositions");
-            public static readonly int TexelNormals = Shader.PropertyToID("_TexelNormals");
             public static readonly int TexelAlbedo = Shader.PropertyToID("_TexelAlbedo");
             public static readonly int TexelEmission = Shader.PropertyToID("_TexelEmission");
             public static readonly int TexelSky = Shader.PropertyToID("_TexelSky");
             public static readonly int TexelPixels = Shader.PropertyToID("_TexelPixels");
-            public static readonly int Visibility = Shader.PropertyToID("_Visibility");
+            public static readonly int NodeCount = Shader.PropertyToID("_NodeCount");
+            public static readonly int AtlasWidth = Shader.PropertyToID("_AtlasWidth");
+            public static readonly int AtlasHeight = Shader.PropertyToID("_AtlasHeight");
+            public static readonly int Direct = Shader.PropertyToID("_Direct");
+            public static readonly int WritableDirect = Shader.PropertyToID("_WritableDirect");
+            public static readonly int Flux = Shader.PropertyToID("_Flux");
+            public static readonly int InjectIds = Shader.PropertyToID("_Ids");
+            public static readonly int PixelTexels = Shader.PropertyToID("_PixelTexels");
+            public static readonly int NodeInfo = Shader.PropertyToID("_NodeInfo");
+            public static readonly int TexelSides = Shader.PropertyToID("_TexelSides");
+            public static readonly int IdsSize = Shader.PropertyToID("_IdsSize");
+            public static readonly int IdsSlices = Shader.PropertyToID("_IdsSlices");
+            public static readonly int FluxScale = Shader.PropertyToID("_FluxScale");
+            public static readonly int LightColour = Shader.PropertyToID("_LightColour");
+            public static readonly int InjectLight = Shader.PropertyToID("_TexelLinkedGiInjectLight");
+            public static readonly int InjectFade = Shader.PropertyToID("_TexelLinkedGiInjectFade");
+            public static readonly int InjectSpot = Shader.PropertyToID("_TexelLinkedGiInjectSpot");
+            public static readonly int InjectView = Shader.PropertyToID("_TexelLinkedGiInjectView");
             public static readonly int Links = Shader.PropertyToID("_Links");
             public static readonly int NodeChildren = Shader.PropertyToID("_NodeChildren");
             public static readonly int LevelFirst = Shader.PropertyToID("_LevelFirst");
@@ -256,8 +267,6 @@ namespace Acurati.TexelLinkedGi {
             public static readonly int TexelCount = Shader.PropertyToID("_TexelCount");
             public static readonly int LinkBlocks = Shader.PropertyToID("_LinkBlocks");
             public static readonly int PaddingCount = Shader.PropertyToID("_PaddingCount");
-            public static readonly int LightCount = Shader.PropertyToID("_LightCount");
-            public static readonly int Lights = Shader.PropertyToID("_Lights");
             public static readonly int Sky = Shader.PropertyToID("_Sky");
         }
     }

@@ -66,7 +66,7 @@ namespace Acurati.TexelLinkedGi.Tests {
             return opening;
         }
 
-        public TexelLinkedGiVolume MakeVolume(Vector3 position, Vector3 size, float texelSize = 0.25f, int rays = 512) {
+        public TexelLinkedGiVolume MakeVolume(Vector3 position, Vector3 size, float texelSize = 0.25f, int rays = 512, float exteriorTexelSize = 1f) {
             var go = new GameObject("Texel Linked GI Volume");
             _created.Add(go);
             go.transform.position = position;
@@ -74,6 +74,7 @@ namespace Acurati.TexelLinkedGi.Tests {
             var serialized = new SerializedObject(Volume);
             serialized.FindProperty("_size").vector3Value = size;
             serialized.FindProperty("_texelSize").floatValue = texelSize;
+            serialized.FindProperty("_exteriorTexelSize").floatValue = exteriorTexelSize;
             serialized.FindProperty("_raysPerTexel").intValue = rays;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             return Volume;

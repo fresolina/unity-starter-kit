@@ -72,7 +72,9 @@ Step numbers stay as first given: step 16 now comes after step 5, and the file l
   whole texels on flat rectangular charts (a texel size 0.8 to 1.25 times the room's); the atlas with two-texel gutters; per
   texel its clipped polygons by conservative rasterisation in UV space, its area, up to four sample points by area, its
   normal, albedo (base colour times base map mean, linear, clamped to 0.95) and emission; a face chart on each side of each
-  opening.
+  opening. The Rooms sample needs it: its floors and ceilings run on under its walls (146 split texels), and step 6's
+  render shows thin bright lines at its walls' feet and its hatch room brighter than Baked GI's, as at step 16, from the
+  split texels' light texture and gather. Direct light already keeps to its side.
 - [ ] **Atlas coordinates per vertex,** from Baked GI's cut receivers and scene build processor: an additional vertex stream
   for an unchanged mesh; a generated mesh for a cut one and for one that static batching would combine; swapped in for
   rendering in the Editor and restored for saving; installed in a player build's copy of the scene after Procedural
@@ -249,19 +251,30 @@ design, Contact occlusion), the storage from Baked GI (`Editor/BakedGiContactOcc
 
 ### 6. Direct light drawn from each light
 
-- [ ] **Drawing:** the bake's GI mesh (static triangles with atlas coordinates); `Shaders/TexelLinkedGiTexelId.shader` (a front
-  face writes its texel, a back face none); cube, frustum and orthographic targets of 128 × 128 (orthographic at about two
-  pixels a texel); point, spot and directional lights, with URP's range fade and spot cone (from `DirectLight` in
-  `RadiosityUpdate.compute`) and the Indirect Multiplier; cookies ignored.
-- [ ] **Scatter** kernel: fixed-point atomic adds, the footprint's level, pushed down to texels by area, divided by area.
-- [ ] **Tests,** on the clone: `APointLightInAClosedRoomInjectsAllItsLight` (a point light in Room 7, its door shut:
-  irradiance times area, summed, equals 4π times the intensity within 1 %); `ASpotSweptOverAFloorInjectsTheSameEveryFrame`
-  (over 100 positions across texel edges the total varies by under 1 %); `ALightBehindAWallInjectsNothingBeyondIt` (Room
-  6's lamp, nothing past its walls; and a single-sided wall added in the test wing); `InjectionMatchesUrpsLightOnAPlane`
-  (a floor, within 2 % of intensity × cos / d² with URP's fade, away from the edges); `TheSunThroughAWindowLandsOnTheFloor`
-  (Room 3's window).
-- [ ] **Done when** the tests pass and the clone's lamps and sun bounce as Baked GI's Rooms shows them, and a flashlight's as
-  Traced Surface GI's Rooms does, judged on renders of the same views side by side: the same scene, so what differs is the GI.
+- [x] **Drawing:** the bake's GI mesh (`Editor/TexelLinkedGiGiMesh.cs`: static triangles with atlas pixel coordinates, a
+  receiver flag and the triangle's normal, data version 7); `Runtime/Resources/TexelLinkedGi/TexelLinkedGiTexelId.shader`
+  (a front face of a receiver writes its pixel, the light through it, the area it covers and where in its pixel it lands; a
+  back face or a blocker writes none and still hides what lies behind); six cube faces of 128 × 128 for a point light, one
+  view for a spot, an orthographic view of up to 2,048 for a directional light; URP's range fade and spot cone. Lights
+  come from `Runtime/TexelLinkedGiLights.cs`' `Source`s. Left for step 7: the Indirect Multiplier, and drawing a light only
+  when its layer is made or it moves (now every update). Cookies ignored.
+- [x] **Scatter** (`CSInject`, `CSPushDown`, `CSDirect` in `TexelLinkedGiUpdate.compute`, `Runtime/TexelLinkedGiInjection.cs`):
+  fixed-point atomic adds; at the texels' size split bilinearly over the four pixels around where it lands, only among
+  texels on one side of anything standing on the surface, light on a split texel's other side to the texels there
+  (`TexelLinkedGiData.TexelSides`); larger footprints to the pyramid node of their size, pushed down by area; divided by
+  area, times the light's colour. The visibility maps stay in the data for the CPU solver's spot light only (leftover:
+  remove them with it).
+- [x] **Split texels reported:** the bake warns of texels straddling a wall standing on their surface, with where they are
+  (`TexelLinkedGiBaker.SplitWarning`); the design's Geometry that suits it says how to build for none.
+- [x] **Tests** in `Tests/Editor/TexelLinkedGiInjectionTests.cs`, on small scenes rather than the clone:
+  `APointLightInAClosedRoomInjectsAllItsLight` (within 1 % of 4π times the intensity); `ASpotSweptOverAFloorInjectsTheSameEveryFrame`
+  (100 positions, under 1 %); `ALightBehindAWallInjectsNothingBeyondIt` (a closed room, and a single-sided wall);
+  `NoLightCrossesAThinWallStandingOnATexelEdge` and `NoLightCrossesAThinWallThroughTexels` (each fails with its rule
+  switched off); `AFloorRunningUnderAWallIsReported`; `InjectionMatchesUrpsLightOnAPlane` (2 %);
+  `TheSunThroughAWindowLandsOnTheFloor`.
+- [x] **Done when** the tests pass and the clone's lamps and sun bounce as Baked GI's Rooms shows them, judged on renders of
+  the same views side by side: they do, except where its floors run under its walls (step 1's Geometry, above); and a
+  spot light on the camera bounces as in Traced Surface GI's Rooms, room for room.
 
 ### 7. Layers and compose
 

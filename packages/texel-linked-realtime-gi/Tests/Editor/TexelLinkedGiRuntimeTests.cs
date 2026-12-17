@@ -169,9 +169,8 @@ namespace Acurati.TexelLinkedGi.Tests {
             TexelLinkedGiData data = TexelLinkedGiBaker.Compute(_scene.Volume).Data;
             using var runtime = Runtime(data);
             var commands = new CommandBuffer();
-            var lights = new Vector4[TexelLinkedGiLights.MaxLights * TexelLinkedGiLights.VectorsPerLight];
-            lights[0] = new Vector4(0f, 1f, 0f, 0f);
-            lights[1] = new Vector4(1f, 1f, 1f, 0f);
+            var lights = new TexelLinkedGiLights.Source[TexelLinkedGiLights.MaxLights];
+            lights[0] = TexelLinkedGiLights.Source.Directional(Vector3.down, Color.white);
             SHCoefficients sky = Dark;
             try {
                 for (int i = 0; i < 10; i++) {
@@ -198,7 +197,7 @@ namespace Acurati.TexelLinkedGi.Tests {
 
         static void Update(TexelLinkedGiRuntime runtime, int updates, SHCoefficients sky) {
             using var commands = new CommandBuffer();
-            var lights = new Vector4[TexelLinkedGiLights.MaxLights * TexelLinkedGiLights.VectorsPerLight];
+            var lights = new TexelLinkedGiLights.Source[TexelLinkedGiLights.MaxLights];
             for (int i = 0; i < updates; i++) {
                 commands.Clear();
                 runtime.Record(commands, lights, 0, sky);

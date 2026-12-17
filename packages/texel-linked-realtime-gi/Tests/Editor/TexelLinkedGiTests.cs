@@ -80,7 +80,7 @@ namespace Acurati.TexelLinkedGi.Tests {
 
             // Every surface sends E + albedo * what it receives, and every inside texel receives what the room sends:
             // B = E + albedo * B, so B = E / (1 - albedo).
-            Vector3[] incoming = Run(data, new Vector4[TexelLinkedGiLights.MaxLights * TexelLinkedGiLights.VectorsPerLight], 0, 60);
+            Vector3[] incoming = Run(data, new TexelLinkedGiLights.Source[0], 0, 60);
             float expected = Emission / (1f - Albedo);
             int inside = 0;
             for (int p = 0; p < data.TexelCount; p++) {
@@ -113,7 +113,7 @@ namespace Acurati.TexelLinkedGi.Tests {
             Assert.That(CoarseShare(data, result.Pyramid, 2), Is.GreaterThan(0.3f), "a good part of the view comes through nodes of 1 m or more");
 
             float expected = Emission / (1f - Albedo);
-            Vector3[] gpu = Run(data, new Vector4[TexelLinkedGiLights.MaxLights * TexelLinkedGiLights.VectorsPerLight], 0, 60);
+            Vector3[] gpu = Run(data, new TexelLinkedGiLights.Source[0], 0, 60);
             Vector3[] cpu = TexelLinkedGiCpuSolver.Run(data, null, 60);
             int inside = 0;
             for (int p = 0; p < data.TexelCount; p++) {
@@ -258,9 +258,8 @@ namespace Acurati.TexelLinkedGi.Tests {
             }
             Room(Material(Albedo, 0f), true);
             TexelLinkedGiData data = TexelLinkedGiBaker.Compute(_volume).Data;
-            var lights = new Vector4[TexelLinkedGiLights.MaxLights * TexelLinkedGiLights.VectorsPerLight];
-            lights[0] = new Vector4(s_centre.x, s_centre.y, s_centre.z, 1f); // a point light in the middle of the room
-            lights[1] = new Vector4(10f, 10f, 10f, 1f / (10f * 10f));
+            // A point light in the middle of the room.
+            var lights = new[] { TexelLinkedGiLights.Source.Point(s_centre, Color.white * 10f, 10f) };
 
             Vector3[] incoming = Run(data, lights, 1, 30);
 
@@ -424,7 +423,7 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         // Runs the given number of updates with no sky and returns every texel's incoming light.
-        static Vector3[] Run(TexelLinkedGiData data, Vector4[] lights, int lightCount, int updates) {
+        static Vector3[] Run(TexelLinkedGiData data, TexelLinkedGiLights.Source[] lights, int lightCount, int updates) {
             var compute = Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath);
             using var runtime = new TexelLinkedGiRuntime(compute, data);
             using var commands = new CommandBuffer();

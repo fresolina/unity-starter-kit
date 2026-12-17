@@ -175,6 +175,27 @@ Lightmap** scales a renderer's texel size.
 - **Buried and split texels** follow Precomputed Radiosity's rules: a sample point whose rays mostly hit back faces is
   dropped; a texel with sample points on both sides of a thin wall keeps the side holding more of its area; its neighbours
   are those on its own side of anything standing on the surface (their nearest sample points see each other 2 cm above it).
+  The bake also notes which of a split or partly buried texel's 4 × 4 parts lie across (each subsample that does not see
+  its nearest kept sample point), so that direct light landing there goes to the texels across. Its other side, a strip
+  up to a texel wide, still shows its light and its bounce gathers for its own side only: the bake warns of each split
+  texel, with where it is. A surface that ends where the wall stands has none.
+
+### Geometry that suits it
+
+What keeps the light clean and the texels few, for whoever builds the level:
+
+- **Each room its own floor and ceiling,** ending where its walls stand, and a threshold ending at the opening's plane: no
+  texel then straddles a wall's foot (above), and a chart ends where the room does.
+- **Walls as closed solids with thickness,** their corners overlapping, no cracks. A single-sided wall seen from behind is
+  the inside of something: the texels beside it on that side mostly see back faces and are dropped as buried. A crack
+  narrower than a texel still lets light through, onto texels that share it with their neighbours.
+- **Sizes in whole texels:** rooms, walls and openings in multiples of the texel size (25 cm), so that flat charts hold
+  whole texels at their own size.
+- **Flat faces with hard edges** at corners: neighbouring texels whose normals differ by more than about 25° share
+  nothing.
+- **Few texels and few static triangles:** the texels set the bake, the data and the gather; the static triangles set
+  each light's drawing, six times for a point light. Trim, log walls and furniture are Projected, with a coarse proxy
+  where they must block or hold light; the exterior has its own, larger texel size.
 
 ### Projected receivers
 
@@ -334,12 +355,22 @@ view:
 - optionally, renderers on a chosen rendering layer (animals, the player's body) are drawn as blockers and shade the
   bounce, as Barringer wanted moving objects to do.
 
-A compute pass adds each pixel's light to its texel: the light's intensity times the pixel's solid angle, times URP's range
-fade at the pixel's depth and the spot's cone, as URP's Lit attenuates a light. Where a pixel covers more than a texel (far
-from the light), its light goes to the pyramid node of its footprint and is spread over that node's texels by area
-(Barringer, part 2). Divided by the texel's area it is irradiance (part 1). Every pixel's light lands somewhere, so the total
-does not change as a light moves across texel edges, and 128 × 128 is enough: Barringer compared it with 2,048 × 2,048 and
-found the bounce hardly differed.
+Each target pixel holds the light texture pixel it shows plus one, the light through it (the pixel's solid angle times URP's
+range fade at its depth and the spot's cone, as URP's Lit attenuates a light, for a light of unit intensity), the area it
+covers, and where in its light texture pixel it lands. A compute pass adds each pixel's light to the texels, in fixed point
+with atomic adds:
+
+- at the texels' own size it is split bilinearly among the four light texture pixels around where it lands, as the bake
+  splits a ray's hit, so that a texel's share changes smoothly as a light moves, not by whole pixels. Only texels on the
+  same side of anything standing on the surface share it, and light landing on a split texel's other side goes to the
+  texels there (Texels, Buried and split texels): no light crosses the foot of a wall;
+- where a pixel covers more than a texel (far from the light), its light goes to the pyramid node of its footprint and is
+  spread over that node's texels by area (Barringer, part 2).
+
+Divided by the texel's area it is irradiance (part 1), times the light's colour and intensity. Every pixel's light lands
+somewhere, so the total does not change as a light moves across texel edges (under 1 % over a hundred positions), and
+128 × 128 is enough: Barringer compared it with 2,048 × 2,048 and found the bounce hardly differed. On a plane it is within
+2 % of URP's light at each texel's centre.
 
 A light is drawn when its layer is made and after it moves: every update for a moving flashlight (one face), every 0.5° for
 the sun, never for a light that only switches or flickers.
@@ -559,15 +590,18 @@ Requirements: URP 17.7, compute shaders, UV1 on static meshes.
 
 Built: the bake and its data. Texels, rooms and openings; the GPU traces each texel's rays and filters them into the
 pyramid, the CPU merges them and holds each texel to its budget of at most 64 links; probe sites with directional links;
-contact occlusion in pages; the data packed, checked when written and against the scene. The runtime's update on the GPU
+contact occlusion in pages; the data packed, checked when written and against the scene. Each light draws the static
+geometry every update and adds its direct light to the texels, without crossing a wall's foot. The runtime's update on the GPU
 matches a CPU solver bounce for bounce, and the Lit copy reads its light and occlusion. At 64 links the light is within
-16 % of a reference along four times the rays, agreed as good enough. Not built yet: direct light drawn from each light,
-layers, openings that open and shut, moving objects, Bake Changes. The [plan](../WIP/texel-linked-realtime-gi.md) builds
+16 % of a reference along four times the rays, agreed as good enough. Not built yet: layers (a light is drawn every
+update until then), openings that open and shut, moving objects, Bake Changes. The [plan](../WIP/texel-linked-realtime-gi.md) builds
 them in steps, each checked by tests.
 
 The package's sample and demo scene is a clone of the Rooms scene: Baked GI's Rooms sample, the scene Baked GI and Traced
 Surface GI are also shown and measured on, with its static geometry unchanged, so that the three packages' light and costs
-can be compared view for view. Measurements of scale use copies of it side by side.
+can be compared view for view. Measurements of scale use copies of it side by side. Its floors and ceilings run on under
+its walls (146 split texels): its walls' feet show thin bright lines and its cellar, the hatch room, is brighter than Baked
+GI's, from the split texels' light and gather, which cutting charts at rooms is to end.
 
 ## Alternatives not chosen
 

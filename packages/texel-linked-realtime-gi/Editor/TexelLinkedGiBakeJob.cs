@@ -183,6 +183,9 @@ namespace Acurati.TexelLinkedGi.Editor {
             EditorUtility.SetDirty(volume);
             EditorSceneManager.MarkSceneDirty(volume.gameObject.scene);
             TexelLinkedGiData data = result.Data;
+            if (result.SplitTexels != null && result.SplitTexels.Length > 0) {
+                Debug.LogWarning(SplitWarning(volume, result.SplitTexels), volume);
+            }
             int pages = TexelLinkedGiOcclusion.PageCount(data.AoPixels, data.AtlasWidth, data.AtlasHeight);
             return string.Format(CultureInfo.InvariantCulture,
                 "Baked {0}: {1} receivers and {2} occluders, {3:N0} triangles; {4} rooms and {5} openings; {6:N0} texels and " +
@@ -193,6 +196,20 @@ namespace Acurati.TexelLinkedGi.Editor {
                 result.RayFates.Sum(), result.RayFates.Sum() > 0 ? (double)result.RayFates[(int)RayFate.Lost] / result.RayFates.Sum() : 0.0,
                 result.LinksMean, result.LinksMost, asset.dataSize / (1024f * 1024f), seconds, data.AoCount, pages,
                 pages * TexelLinkedGiOcclusion.PageSide * TexelLinkedGiOcclusion.PageSide / 1024f);
+        }
+
+        /// <summary>
+        /// The warning for texels that straddle something standing on their surface: each keeps one side, and the strip on
+        /// the other shows, and from the lights receives, that side's light, up to a texel wide. A surface that ends where
+        /// the wall stands, each room with its own floor, has none.
+        /// </summary>
+        internal static string SplitWarning(TexelLinkedGiVolume volume, Vector3[] splitTexels) {
+            string places = string.Join("; ", splitTexels.Take(5).Select(p => string.Format(CultureInfo.InvariantCulture, "({0:F2}, {1:F2}, {2:F2})", p.x, p.y, p.z)));
+            return string.Format(CultureInfo.InvariantCulture,
+                "{0}: {1:N0} texels straddle a wall standing on their surface, or a doorway's plane, and keep one side; a strip up to a " +
+                "texel wide beside them shows the other side's light. End each floor (or other surface) where the wall stands, " +
+                "every room with its own: {2}{3}.",
+                volume.name, splitTexels.Length, places, splitTexels.Length > 5 ? "; ..." : "");
         }
 
         // The CPU's share of a bake: half its cores, so that the Editor, and whatever else runs, stay responsive.
@@ -540,6 +557,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     _tracing.Data.AtlasHeight = _atlas.y;
                     _tracing.Data.Padding = Padding(_receivers, out _tracing.Data.PaddingCount);
                     _tracing.Data.RoomHashes = _hashes;
+                    GiMesh(_vertices, _indices, _owners, _receivers, _origin, _tracing.Data);
                     if (_aoOpen != null) {
                         OcclusionBlocks(_texels, _aoOpen, _tracing.Data);
                     }
@@ -583,6 +601,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     Overflow = _tracing.Overflow / (double)TexelLinkedGiLinks.One,
                     GpuRaysTraced = _tracing.Traced,
                     BytesReadBack = _tracer?.BytesReadBack ?? 0,
+                    SplitTexels = _texels.Where(t => t.Split).Select(t => origin + t.Position).ToArray(),
                     SampleCentres = _texels.Select(t => origin + t.SamplePositions.Aggregate(Vector3.zero, (sum, p) => sum + p) / t.SamplePositions.Count)
                         .ToArray(),
                 };
