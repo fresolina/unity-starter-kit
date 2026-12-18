@@ -377,7 +377,7 @@ The goal of this step was only to see whether the whole approach is feasible on 
 
 ## Phase 4: run it and measure it on the laptop
 
-### 11. The Rooms sample in the demo (next: the flashlight, and the comparison)
+### 11. The Rooms sample in the demo (next: the comparison)
 
 Checked against the demo and the three Rooms scenes on 2026-12-18, after step 9; corrected below. The package's sample and the script go
 in commits of their own.
@@ -386,10 +386,10 @@ in commits of their own.
   Build Scene List**.
 - [x] **Runs in Play mode** in the Editor with no errors logged, on its own: the lamps switched off, the flashlight on and both doors swung, the
   light settling after each. With the demo's player added (Bootstrap open beside it) it starts and settles without errors too.
-- [ ] **The flashlight follows the player.** It hangs under the scene's camera, which the demo switches off when it adds its own
-  player, so there it stays at the start while the player walks. `FlashlightToggle.cs` puts it at the camera that draws
-  (`Camera.main`), with the offset it has in the scene; the sample must not refer to the starter kit. Check: beside Bootstrap,
-  the player moved and turned, the flashlight moves and turns along and its bounce follows; on its own, as before.
+- [x] **The flashlight follows the player:** `FlashlightToggle.cs` hangs it under the main camera, at the offset it has in the scene, also when
+  another camera takes over, as the demo's player does. Checked in Play mode, beside Bootstrap and on its own: the player moved
+  0.5 m and turned 40 degrees, the flashlight with it, drawn and bounced again. The Quest bench
+  (`TexelLinkedGiBench.cs`) puts it back on the scene's own camera, so its cases stay those of the performance log; not run since.
 - [ ] **The comparison** with Baked GI's and Traced Surface GI's Rooms: `scripts/RoomsGiCompare.cs`, after `scripts/BakedGiShots.cs`
   (linear captures, no exposure, one tonemapping for all three; scenes opened fresh, nothing saved).
   - **The same lights.** This sample's sun has intensity 3 and Indirect Multiplier 5, the other two 1 and 1: 15 times the sun's bounce. The script sets
@@ -400,7 +400,7 @@ in commits of their own.
   - The sheet goes to `project-demo/VisualChecks`, which Git ignores, so the performance log gets the numbers, how to render the
     sheet again and what it shows, not the images. Expected to differ: the walls of Rooms 2 to 4 (all the cool colour here) and
     Room 7's ceiling (its hatch left out).
-- [ ] **Done when** the flashlight follows the player in the demo, and the comparison's numbers and verdict are in the performance
+- [ ] **Done when** the comparison's numbers and verdict are in the performance
   log, with every difference over 10 % in a view explained or listed as open.
 
 ### 13. Costs on the laptop
