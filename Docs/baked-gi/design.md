@@ -186,6 +186,10 @@ without the container still reads. Deflate was chosen over Brotli, whose best se
 minutes a bake for Playground2, and over a predictor on the light pixels, which saves a sixth to a quarter more but
 triples the decode time.
 
+A web player inflates the file with the package's own C# decompressor, and keeps the mask tiles it stores for later
+uncompressed: in a release web build `DeflateStream` stops the player with a WebAssembly trap, compressing and
+decompressing alike (Unity 6000.7).
+
 ## Room chunks
 
 A prototype of room-local storage (`Runtime/BakedGiChunks.cs`). The volume does not load it: the one bake file is what

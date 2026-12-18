@@ -42,6 +42,42 @@ namespace Acurati.BakedGi.Tests.Editor {
             }
         }
 
+        // NoCompression gives stored blocks, a few bytes fixed codes, the rest codes of the data's own.
+        [TestCase(System.IO.Compression.CompressionLevel.NoCompression)]
+        [TestCase(System.IO.Compression.CompressionLevel.Fastest)]
+        [TestCase(System.IO.Compression.CompressionLevel.Optimal)]
+        public void WebInflateReadsWhatDeflateWrites(System.IO.Compression.CompressionLevel level) {
+            var random = new System.Random(7);
+            foreach (int size in new[] { 1, 40, 70000, 1 << 20 }) {
+                var data = new byte[size];
+                // Runs of noise, of few values and of copies from far back.
+                for (int i = 0; i < size; i++) {
+                    int run = i >> 12 & 3;
+                    data[i] = run == 0 ? (byte)random.Next(256) : run == 1 ? (byte)random.Next(4)
+                        : run == 2 ? data[Math.Max(0, i - 30000)] : (byte)(i >> 9);
+                }
+                using var packed = new MemoryStream();
+                using (var deflate = new System.IO.Compression.DeflateStream(packed, level, true)) {
+                    deflate.Write(data, 0, data.Length);
+                }
+                byte[] bytes = packed.ToArray();
+                using var inflate = new BakedGiInflate(bytes, 0, bytes.Length);
+                var read = new byte[size];
+                int got = 0;
+                while (got < size) {
+                    int now = inflate.Read(read, got, Math.Min(size - got, 1 + random.Next(9000)));
+                    Assert.Greater(now, 0);
+                    got += now;
+                }
+                Assert.AreEqual(-1, inflate.ReadByte());
+                Assert.IsTrue(data.AsSpan().SequenceEqual(read), $"{size} bytes");
+
+                if (size < 40) continue;
+                using var cut = new BakedGiInflate(bytes, 0, bytes.Length / 2);
+                Assert.Catch<IOException>(() => cut.CopyTo(Stream.Null));
+            }
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void DeferredMaskTilesMatchEagerLoad(bool packed) {
