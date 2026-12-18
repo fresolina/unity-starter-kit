@@ -282,9 +282,21 @@ namespace Acurati.BakedGi {
             if (packed != bytes.Length - PackedHeader || length < 0 || length > (long)packed * MaxExpansion) {
                 throw new InvalidDataException("The baked GI ends early or is damaged: bake it again.");
             }
-            var data = new MemoryStream(bytes, PackedHeader, packed, false);
-            return new Unpacked(new BufferedStream(new DeflateStream(data, CompressionMode.Decompress), 1 << 16), length);
+            return new Unpacked(new BufferedStream(Inflate(bytes, PackedHeader, packed), 1 << 16), length);
         }
+
+        // A release web player traps in DeflateStream, both ways: there the file is inflated in C#, and the mask tiles
+        // kept for later stay as they are, which takes more memory.
+#if UNITY_WEBGL && !UNITY_EDITOR
+        static Stream Inflate(byte[] bytes, int offset, int count) => new BakedGiInflate(bytes, offset, count);
+        static Stream KeepTiles(Stream payload) => payload;
+        static Stream KeptTiles(byte[] payload) => new MemoryStream(payload, false);
+#else
+        static Stream Inflate(byte[] bytes, int offset, int count) =>
+            new DeflateStream(new MemoryStream(bytes, offset, count, false), CompressionMode.Decompress);
+        static Stream KeepTiles(Stream payload) => new DeflateStream(payload, System.IO.Compression.CompressionLevel.Fastest, true);
+        static Stream KeptTiles(byte[] payload) => Inflate(payload, 0, payload.Length);
+#endif
 
         // A decompressed stream that knows its length and how far it is, as the reader asks.
         sealed class Unpacked : Stream {
@@ -321,8 +333,7 @@ namespace Acurati.BakedGi {
         // Keeping just the tiles avoids decompressing the whole lighting file again on first enable.
         internal void RestoreMaskTiles() {
             if (_deferredTiles == null) return;
-            using var stream = new MemoryStream(_deferredTiles, false);
-            using var inflate = new DeflateStream(stream, CompressionMode.Decompress);
+            using Stream inflate = KeptTiles(_deferredTiles);
             foreach (MaskBlock mask in MaskBlocks) {
                 for (int v = 0; v < mask.Tiles.Length; v++) {
                     var tile = new byte[TileBytes];
@@ -347,7 +358,7 @@ namespace Acurati.BakedGi {
             using var payload = defer ? new MemoryStream() : null;
             byte[] scratch = defer ? new byte[TileBytes] : null;
             bool stored = false;
-            using (var compressor = defer ? new DeflateStream(payload, System.IO.Compression.CompressionLevel.Fastest, true) : null) {
+            using (Stream compressor = defer ? KeepTiles(payload) : null) {
                 for (int m = 0; m < MaskBlocks.Length; m++) {
                     var mask = new MaskBlock { Block = reader.ReadInt32() };
                     mask.Lamps = ReadArray<ushort>(reader, MaskChannels);
