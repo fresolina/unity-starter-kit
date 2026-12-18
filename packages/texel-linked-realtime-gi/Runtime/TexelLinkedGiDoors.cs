@@ -6,16 +6,22 @@ namespace Acurati.TexelLinkedGi {
     /// <summary>
     /// A volume's openings as they stand (Docs/texel-linked-realtime-gi/design.md, Doors): each frame, how far each door is
     /// open, to the runtime, and its leaf's meshes, as blockers of the lights' direct light, drawn again where they moved. A
-    /// leaf has no texels: it takes its bounce light from the rooms on its two sides, each face the light of the room it
-    /// looks into, as a light probe of its own.
+    /// leaf has no texels: it takes its bounce light from the rooms on its two sides, as a light probe of its own, which the Lit
+    /// shader reads by the side of the leaf a point is on.
     /// </summary>
     sealed class TexelLinkedGiDoors {
         sealed class Leaf {
             public Renderer Renderer;
+            /// <summary>The leaf's panel, which tells its sides: this renderer, or the one it is mounted on, as a lock plate is.</summary>
+            public Renderer Panel;
             public int Opening;
             public TexelLinkedGiRuntime.Blocker Blocker;
             public LightProbeUsage Usage;
         }
+
+        static readonly int s_leafPlane = Shader.PropertyToID("_TexelLinkedGiLeaf");
+        // How far outside a panel something mounted on it may stand, in metres.
+        const float Mounted = 0.15f;
 
         readonly TexelLinkedGiRuntime _runtime;
         readonly TexelLinkedGiOpening[] _openings;
@@ -39,7 +45,10 @@ namespace Acurati.TexelLinkedGi {
                     if (renderer != null) {
                         // A probe given by a script in edit mode would be saved with the scene, and found here next time.
                         LightProbeUsage usage = renderer.lightProbeUsage == LightProbeUsage.CustomProvided ? LightProbeUsage.BlendProbes : renderer.lightProbeUsage;
-                        _leaves.Add(new Leaf { Renderer = renderer, Opening = i, Blocker = runtime.AddBlocker(null, Matrix4x4.identity), Usage = usage });
+                        _leaves.Add(new Leaf {
+                            Renderer = renderer, Panel = PanelOf(renderer, openings[i].Leaf), Opening = i,
+                            Blocker = runtime.AddBlocker(null, Matrix4x4.identity), Usage = usage,
+                        });
                     }
                 }
             }
@@ -61,10 +70,11 @@ namespace Acurati.TexelLinkedGi {
                 Mesh mesh = on ? Mesh(renderer) : null;
                 Matrix4x4 matrix = on ? renderer.localToWorldMatrix : Matrix4x4.identity;
                 TexelLinkedGiRuntime.Blocker blocker = leaf.Blocker;
-                if (blocker.On != (mesh != null) || blocker.Mesh != mesh || (mesh != null && blocker.Matrix != matrix)) {
+                bool moved = blocker.On != (mesh != null) || blocker.Mesh != mesh || (mesh != null && blocker.Matrix != matrix);
+                if (moved) {
                     _runtime.SetBlocker(blocker, mesh, matrix, mesh != null);
                 }
-                if (relight && renderer != null) {
+                if ((relight || moved) && renderer != null) {
                     Light(leaf);
                 }
             }
@@ -81,8 +91,50 @@ namespace Acurati.TexelLinkedGi {
             }
         }
 
-        // A leaf's light: each face the mean bounce light of the room it looks into, linear in between, as the light probe of
-        // its renderer.
+        /// <summary>
+        /// The panel of a leaf that one of its renderers belongs to: the largest, itself included, that holds its middle or has it right
+        /// beside it. Two shutters of one opening are so told apart.
+        /// </summary>
+        internal static Renderer PanelOf(Renderer renderer, IReadOnlyList<Renderer> leaf) {
+            Renderer panel = renderer;
+            float largest = FaceArea(renderer);
+            Vector3 middle = renderer.transform.TransformPoint(renderer.localBounds.center);
+            foreach (Renderer other in leaf) {
+                if (other == null || FaceArea(other) <= largest * 1.001f) {
+                    continue;
+                }
+                Vector3 from = Vector3.Scale(other.transform.InverseTransformPoint(middle) - other.localBounds.center, Scale(other));
+                Vector3 half = Vector3.Scale(other.localBounds.extents, Scale(other));
+                if (Mathf.Abs(from.x) <= half.x + Mounted && Mathf.Abs(from.y) <= half.y + Mounted && Mathf.Abs(from.z) <= half.z + Mounted) {
+                    panel = other;
+                    largest = FaceArea(other);
+                }
+            }
+            return panel;
+        }
+
+        /// <summary>The plane through a panel's middle, across its thinnest side: its normal and distance, in the world.</summary>
+        internal static Vector4 MiddlePlane(Renderer panel) {
+            Vector3 size = Vector3.Scale(panel.localBounds.size, Scale(panel));
+            int thinnest = size.x <= size.y && size.x <= size.z ? 0 : size.y <= size.z ? 1 : 2;
+            Transform transform = panel.transform;
+            Vector3 normal = thinnest == 0 ? transform.right : thinnest == 1 ? transform.up : transform.forward;
+            return new Vector4(normal.x, normal.y, normal.z, -Vector3.Dot(normal, transform.TransformPoint(panel.localBounds.center)));
+        }
+
+        static Vector3 Scale(Renderer renderer) {
+            Vector3 scale = renderer.transform.lossyScale;
+            return new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
+        }
+
+        // The area of a renderer's largest side.
+        static float FaceArea(Renderer renderer) {
+            Vector3 size = Vector3.Scale(renderer.localBounds.size, Scale(renderer));
+            return Mathf.Max(size.x * size.y, Mathf.Max(size.y * size.z, size.z * size.x));
+        }
+
+        // A leaf's light, as the light probe of its renderer: the mean bounce light of the room each side of it looks into, linear in
+        // between as it swings; and where its sides part.
         void Light(Leaf leaf) {
             Vector2Int rooms = leaf.Opening < _rooms.Length ? _rooms[leaf.Opening] : new Vector2Int(-1, -1);
             Vector3[] light = _runtime.RoomLight;
@@ -94,6 +146,8 @@ namespace Acurati.TexelLinkedGi {
             leaf.Renderer.lightProbeUsage = LightProbeUsage.CustomProvided;
             leaf.Renderer.GetPropertyBlock(_block);
             _block.CopySHCoefficientArraysFrom(_probe);
+            // Without its panel, one destroyed since, it is lit by the way it faces.
+            _block.SetVector(s_leafPlane, leaf.Panel != null ? MiddlePlane(leaf.Panel) : Vector4.zero);
             leaf.Renderer.SetPropertyBlock(_block);
         }
 

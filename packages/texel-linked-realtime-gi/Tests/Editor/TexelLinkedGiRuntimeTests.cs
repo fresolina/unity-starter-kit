@@ -143,6 +143,21 @@ namespace Acurati.TexelLinkedGi.Tests {
                     float behind = Render(camera, light, 0.5f);
                     Assert.That(even - dark, Is.EqualTo(0.5f * 0.96f * 0.25f).Within(0.01f), $"{dark} then {even}");
                     Assert.That(behind, Is.InRange(dark, dark + 0.3f * (even - dark)), "little of a light that comes from beyond the quad");
+
+                    // A part of a door's leaf takes the light of its side of the leaf, whichever way it faces: here the quad faces along a leaf
+                    // beside it, a dim room on its side and daylight beyond.
+                    renderer.SetShaderUserValue(0u);
+                    renderer.lightProbeUsage = LightProbeUsage.CustomProvided;
+                    float Leaf(float own, Vector3 middle) {
+                        var block = new MaterialPropertyBlock();
+                        block.CopySHCoefficientArraysFrom(new[] { TexelLinkedGiDoors.Probe(Vector3.one * own, Vector3.one * 50f, Vector3.right) });
+                        block.SetVector("_TexelLinkedGiLeaf", new Vector4(1f, 0f, 0f, -middle.x));
+                        renderer.SetPropertyBlock(block);
+                        return Render(camera, light, 0.5f);
+                    }
+                    Vector3 right = s_centre + Vector3.right * 2f;
+                    Assert.That(Leaf(0.25f, right) - Leaf(0f, right), Is.EqualTo(0.5f * 0.96f * 0.25f).Within(0.01f), "its own side's");
+                    Assert.That(Leaf(0f, s_centre - Vector3.right * 2f) - Leaf(0f, right), Is.EqualTo(0.5f * 0.96f * 50f).Within(1f), "the other side's, from there");
                 } finally {
                     Object.DestroyImmediate(cameraObject);
                     target.Release();

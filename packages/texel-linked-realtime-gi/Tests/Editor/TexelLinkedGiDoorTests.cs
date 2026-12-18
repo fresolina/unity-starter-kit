@@ -229,6 +229,28 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         [Test]
+        public void ALeafsPartsTakeThePlaneOfThePanelTheyAreMountedOn() {
+            Material grey = _scene.Material(0.5f);
+            // Two shutters beside each other, the right one swung out, with a plate on each.
+            MeshRenderer left = _scene.Leaf(s_centre + new Vector3(0f, 1f, -0.5f), new Vector3(0.05f, 2f, 1f), grey);
+            MeshRenderer right = _scene.Leaf(s_centre + new Vector3(0.5f, 1f, 1f), new Vector3(0.05f, 2f, 1f), grey);
+            right.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+            MeshRenderer leftPlate = _scene.Leaf(s_centre + new Vector3(0.04f, 1f, -0.2f), new Vector3(0.02f, 0.2f, 0.1f), grey);
+            MeshRenderer rightPlate = _scene.Leaf(s_centre + new Vector3(0.3f, 1f, 0.96f), new Vector3(0.1f, 0.2f, 0.02f), grey);
+            var leaf = new Renderer[] { leftPlate, left, rightPlate, right };
+            Assert.That(TexelLinkedGiDoors.PanelOf(leftPlate, leaf), Is.SameAs(left));
+            Assert.That(TexelLinkedGiDoors.PanelOf(rightPlate, leaf), Is.SameAs(right));
+            Assert.That(TexelLinkedGiDoors.PanelOf(left, leaf), Is.SameAs(left));
+            Assert.That(TexelLinkedGiDoors.PanelOf(right, leaf), Is.SameAs(right));
+            Vector4 plane = TexelLinkedGiDoors.MiddlePlane(left);
+            Assert.That(Mathf.Abs(plane.x), Is.EqualTo(1f).Within(1e-4f), "across its 5 cm");
+            float Side(Vector4 of, Vector3 point) => Vector3.Dot(of, point) + of.w;
+            Assert.That(Side(plane, s_centre + new Vector3(0.02f, 0.3f, -0.9f)) * plane.x, Is.EqualTo(0.02f).Within(1e-3f));
+            Assert.That(Side(plane, s_centre + new Vector3(-0.02f, 1.7f, -0.1f)) * plane.x, Is.EqualTo(-0.02f).Within(1e-3f));
+            Assert.That(Mathf.Abs(TexelLinkedGiDoors.MiddlePlane(right).z), Is.EqualTo(1f).Within(1e-4f), "turned with it");
+        }
+
+        [Test]
         public void ALeafsFacesTakeTheLightOfTheRoomsTheyLookInto() {
             Vector3 front = new Vector3(0.05f, 0.1f, 0.2f), back = new Vector3(0.8f, 0.6f, 0.4f), outward = new Vector3(0.6f, 0f, -0.8f);
             SphericalHarmonicsL2 probe = TexelLinkedGiDoors.Probe(front, back, outward);
