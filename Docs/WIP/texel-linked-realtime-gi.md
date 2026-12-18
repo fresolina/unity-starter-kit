@@ -128,24 +128,27 @@ steps 10, 11b, 12, 13b, 17, 19 and 20 are under Later.
   - **Found:** Playground 2, 20 surfaces in 6.5 s: the floor (133 texels, 26,853 wasted), the roof (119, and 3,562), the cabin's outside timber
     (169), and the walls (up to 22 each; most by their UV1). The Rooms sample, 1 surface with 4 texels, in 1.2 s.
   - 12 tests in `TexelLinkedGiGeometryTests.cs`. The log line at the end of a bake has not been seen in a scene yet.
-- [x] **Cut At Rooms** (2026-12-18): `Editor/TexelLinkedGiCutter.cs` and `TexelLinkedGiCutter.Mesh.cs`. A button beside each warning, and GameObject > Texel
+- [x] **Cut At Rooms** (2026-12-18): `Editor/TexelLinkedGiCutter.cs`, `TexelLinkedGiCutter.Mesh.cs` and `TexelLinkedGiCutter.Faces.cs`. A button beside each warning, and GameObject > Texel
   Linked GI > Cut At Rooms and Restore Uncut Surface for what is selected. Never run by the bake. In this package and not in the starter kit, as
   it cuts at this package's rooms and openings.
   - **Where:** each face at the boxes of the rooms it looks into, up to 5 cm off them, and through an opening at its plane. What is left,
     outdoors and under the walls, is one more piece, "Outside". What stands wholly in one room is left alone.
   - **What it makes:** a child "Cut At Rooms" (`TexelLinkedGiCut`: Cut Again, Restore) with a piece per room. The original stays, with its
     colliders and scripts and its renderer off. Cut Again keeps the pieces' materials, by room name.
+  - **Few triangles:** after cutting, the parts of a room that lie in one plane are joined again and get new triangles, without the corners nothing needs. Playground 2's
+    floor and roof have 92, where 90 would be the fewest; without joining, 230, with 34 under 2 degrees. One hair-thin triangle is left on the west wall's outside.
   - **Meshes in the scene,** not in an asset as first planned: so one Undo step takes all of it back, and no file is left behind. Playground 2 grows from
-    652 to 724 KB with the floor and roof cut, to 950 KB with the walls.
+    652 to 724 KB with the floor and roof cut, to 920 KB with the walls too (the first before the parts were joined).
   - **Originals,** not what Procedural Materials or the GI selector show: read while a copy of the scene is saved to Temp, for which
     they put them back (0.3 s). Anything else made by a script is refused; so are LOD Groups, prefabs and what is not static.
   - **A cut piece keeps the rooms' texel size outdoors** unless the exterior's saves 5,000 texels. At 1 m the walls' outside missed faces narrower than a
     texel: black strips at the house's corners, in the window's side and under the eaves.
-  - 9 tests in `TexelLinkedGiCutTests.cs`, and by hand on a copy of Playground 2, baked as it was and cut, seen from the same places at the same fixed
+  - 11 tests in `TexelLinkedGiCutTests.cs`, and by hand on a copy of Playground 2, baked as it was and cut, seen from the same places at the same fixed
     exposure: the lines at the ceiling and the front wall's foot and the patches above doorway and window are gone, patterns run on. The pictures' medians
     indoors are 5 to 17 % lower with all of it cut, 0 to 8 % with floor and roof only; why has not been looked into. 43,199 texels as it was, 17,434 with floor and roof cut, 19,655 with the
     walls too, with no warning left on any cut surface. Undo saves the scene byte for byte as before.
-  - **Not tried:** the buttons and menu by hand, Play mode, a player build, the other GI solutions on cut surfaces, and the update's cost.
+  - **Undo after a bake** takes the cut back, but not the baked file: the volume then names pieces that are gone, until the next bake.
+  - **Not tried:** Play mode, a player build, the other GI solutions on cut surfaces, and the update's cost.
 - [ ] **Playground 2,** only once the user has seen the warnings and chosen what to cut: suggested are the level's floor and the roof first (238 of the 358
   pairs), then the house's walls, which have the patches above the doorway and window. Rebake with Texel Linked GI selected, compare with the views kept, and log the texels, the bake time
   and the update's cost before and after. The other GI solutions then need new bakes too.
