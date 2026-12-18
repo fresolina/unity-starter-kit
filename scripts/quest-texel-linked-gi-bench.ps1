@@ -6,16 +6,21 @@
 #     without GI, and soft shadows against hard (about 5 minutes).
 #   Trace: the Pixel bench's cases under the headset's own profiler, which tells the eye texture's shading from the compositor's
 #     interruptions and counts instructions and texture reads per pixel. A start of the app per case (about 6 minutes).
+# With -Scene Playground2 the Update bench runs there instead: nothing changing, the candles flickering, the sky moving, both as in
+# play, and the front door swinging, from where the player starts and from inside the house.
 # Compare numbers from one GPU clock only. The script never sets the GPU level; it records the clock during every case and
 # says so when it was not the same throughout. The headset has to be awake and unlocked for the whole run.
 #
 #   scripts\quest-texel-linked-gi-bench.ps1 -Build               # builds and installs the demo first; close the Editor
 #   scripts\quest-texel-linked-gi-bench.ps1 -Bench Pixel
+#   scripts\quest-texel-linked-gi-bench.ps1 -Scene Playground2
 #   scripts\quest-texel-linked-gi-bench.ps1 -Summarise log.txt   # reads an earlier run's log again
 
 param(
     [ValidateSet('Update', 'Pixel', 'Trace')]
     [string]$Bench = 'Update',
+    [ValidateSet('Rooms', 'Playground2')]
+    [string]$Scene = 'Rooms',
     [switch]$Build,
     # Installs the last build again.
     [switch]$Install,
@@ -28,7 +33,10 @@ $package = 'com.acurati.demo'
 $tag = '[TexelLinkedGiBench]'
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..\project-demo')).Path
 $apk = Join-Path $project 'Builds\Quest\texel-linked-gi.apk'
-$results = Join-Path $project "Builds\Quest\texel-linked-gi-$($Bench.ToLower())"
+if ($Scene -ne 'Rooms' -and $Bench -ne 'Update') { throw "The $Bench bench is the Rooms sample's." }
+# As in the demo catalogue, with underscores for spaces.
+$demoScene = if ($Scene -eq 'Rooms') { 'Rooms,_texel_linked_GI' } else { 'Playground_2_(baked_GI)' }
+$results = Join-Path $project "Builds\Quest\texel-linked-gi-$($Bench.ToLower())$(if ($Scene -ne 'Rooms') { "-$($Scene.ToLower())" })"
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 
 function ConvertTo-Number([string]$text) { return [double]::Parse($text, $invariant) }
@@ -186,7 +194,7 @@ function Invoke-Bench([string]$arguments, [string]$log, [string]$until, [scriptb
     $reader = $null
     try {
         # The inner quotes are for the device's shell: the arguments reach Unity as one string extra.
-        & $adb -s $serial shell "am start -n '$activity' -e unity '-demoScene Rooms,_texel_linked_GI $arguments'" | Out-Null
+        & $adb -s $serial shell "am start -n '$activity' -e unity '-demoScene $demoScene $arguments'" | Out-Null
         $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
         $started = (Get-Date).AddSeconds(90)
         $seen = $false

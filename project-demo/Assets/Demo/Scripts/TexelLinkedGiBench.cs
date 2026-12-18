@@ -3,11 +3,13 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Acurati.StarterKit;
+using Acurati.StarterKit.Samples;
 using Acurati.TexelLinkedGi;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.XR;
+using Sky = Acurati.DynamicSky.DynamicSky;
 
 namespace Acurati.Demo {
     /// <summary>
@@ -19,6 +21,8 @@ namespace Acurati.Demo {
     /// changing: with contact occlusion, Reflections Follow Light or both switched off, and without GI; and hard shadows
     /// against soft. With <c>-texelLinkedGiTrace light-only/shadows</c> too, it holds that case, for the headset's own GPU
     /// profiler: one case a start, as the profiler crashed an app it attached to again and again (Quest 3, 2026-12-18).
+    /// <para>In Playground 2, which it knows by its front door, the cases are what happens there: nothing, the candles flickering, the
+    /// sky moving, both as in play, and the door swinging; from where the player starts and from inside the house.</para>
     /// </summary>
     sealed class TexelLinkedGiBench : MonoBehaviour {
         const string Tag = "[TexelLinkedGiBench]";
@@ -37,12 +41,17 @@ namespace Acurati.Demo {
             "gi-off hard-shadows", "still no-shadows", "no-occlusion no-shadows", "no-reflection-scale no-shadows", "light-only no-shadows",
             "gi-off no-shadows",
         };
+        [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
+        static readonly string[] s_playgroundCases = {
+            "gi-off start", "still start", "candles-flickering start", "sky-moving start", "played-ing start", "door-swinging start",
+            "gi-off inside", "still inside", "candles-flickering inside", "sky-moving inside", "played-ing inside", "door-swinging inside",
+        };
         static readonly int s_occlusionOn = Shader.PropertyToID("_TexelLinkedGiAoOn");
         static readonly int s_reflectionsFollow = Shader.PropertyToID("_TexelLinkedGiReflectionsFollowLight");
         [NoAutoStaticsCleanup] // Fixed marker names shared across play sessions.
         static readonly string[] s_markers = {
             "Update", "ClearDirect", "ClearFlux", "Draw", "Inject", "PushDown", "Direct", "AddDirect", "RoomLight", "Outgoing", "Level", "Sky", "Gather",
-            "Filter", "Padding",
+            "Filter", "Padding", "Probes", "Readers",
         };
         // More than any bake's pyramid has; a marker that never runs is left out of the log.
         const int MaxLevels = 16;
@@ -74,6 +83,16 @@ namespace Acurati.Demo {
         Quaternion _doorRotation;
         float _doorOpen;
         Transform _hinge;
+        // Playground 2's.
+        bool _playground;
+        Sky _sky;
+        float _clockSpeed;
+        Light[] _candles;
+        float[] _candleIntensities;
+        Behaviour[] _flickers;
+        Pose _startView;
+        // Inside the house's north room, along its longest diagonal.
+        static readonly Pose s_inside = new Pose(new Vector3(-4f, 1.7f, 0.6f), Quaternion.LookRotation(new Vector3(8f, -0.9f, 3.4f)));
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Begin() {
@@ -102,28 +121,27 @@ namespace Acurati.Demo {
             }
 
             Light[] lights = FindObjectsByType<Light>(FindObjectsInactive.Include);
-            _flashlight = lights.FirstOrDefault(l => l.name == "Flashlight");
-            _lamp = lights.FirstOrDefault(l => l.name == "Lamp");
-            _sun = lights.FirstOrDefault(l => l.type == LightType.Directional);
-            _door = FindObjectsByType<TexelLinkedGiOpening>().FirstOrDefault(o => o.name == "Door Switch 6-7" && o.Leaf.Count > 0);
-            if (_flashlight == null || _lamp == null || _sun == null || _door == null) {
-                Debug.LogError($"{Tag} Timed out: the scene lacks the Rooms sample's Flashlight, Lamp, Sun or Door Switch 6-7.");
+            _door = FindObjectsByType<TexelLinkedGiOpening>().FirstOrDefault(o => o.name == "Front Doorway, Door Half" && o.Leaf.Count > 0);
+            _playground = _door != null;
+            if (_playground) {
+                _sky = FindAnyObjectByType<Sky>();
+                _flickers = FindObjectsByType<FlameFlicker>().Where(f => f.GetComponent<Light>().isActiveAndEnabled).ToArray();
+                _candles = Array.ConvertAll(_flickers, f => f.GetComponent<Light>());
+                _candleIntensities = Array.ConvertAll(_candles, l => l.intensity);
+                if (_sky == null || _candles.Length == 0) {
+                    Debug.LogError($"{Tag} Timed out: Playground 2 has no Dynamic Sky or no candle that burns.");
+                    yield break;
+                }
+                _clockSpeed = _sky.ClockSpeed;
+                // Both would put the door back.
+                foreach (Behaviour script in _door.GetComponents<DoorOpening>()) script.enabled = false;
+                Door own = _door.Leaf[0].GetComponentInParent<Door>();
+                own.enabled = false;
+                _hinge = own.transform;
+            } else if (!FindRooms(lights)) {
                 yield break;
             }
-            // The door's leaf hangs under its hinge, which the sample's own script turns every frame.
-            Transform hinge = _door.Leaf[0].transform;
-            Behaviour script = null;
-            while (hinge != null && (script = DoorScript(hinge)) == null) hinge = hinge.parent;
-            if (script == null) {
-                Debug.LogError($"{Tag} Timed out: the door {_door.name} has no hinge with a RoomsDoor.");
-                yield break;
-            }
-            script.enabled = false;
-            _hinge = hinge;
-
-            _lampIntensity = _lamp.intensity;
-            _sunRotation = _sun.transform.rotation;
-            _doorRotation = hinge.localRotation;
+            _doorRotation = _hinge.localRotation;
             _doorOpen = _door.Open;
             LightShadows[] shadows = Array.ConvertAll(lights, l => l.shadows);
 
@@ -137,15 +155,21 @@ namespace Acurati.Demo {
             // to the player, stays there, so that no case depends on how the headset is held.
             Transform start = FindObjectsByType<Camera>(FindObjectsInactive.Include)
                 .FirstOrDefault(c => c.GetComponentInParent<PlayerRig>(true) == null && c.gameObject.scene == _volume.gameObject.scene)?.transform;
-            if (start == null) {
+            if (start == null && !_playground) {
                 Debug.LogError($"{Tag} Timed out: the scene has no camera of its own.");
                 yield break;
             }
-            foreach (Behaviour toggle in FindObjectsByType<MonoBehaviour>().Where(b => b.GetType().Name == "FlashlightToggle")) toggle.enabled = false;
-            _flashlight.transform.SetParent(start, false);
-            _flashlightRotation = _flashlight.transform.localRotation;
-            _position = start.position;
-            _rotation = start.rotation;
+            if (!_playground) {
+                foreach (Behaviour toggle in FindObjectsByType<MonoBehaviour>().Where(b => b.GetType().Name == "FlashlightToggle")) toggle.enabled = false;
+                _flashlight.transform.SetParent(start, false);
+                _flashlightRotation = _flashlight.transform.localRotation;
+            }
+            // Playground 2 holds its player: from where it starts, at a standing person's eyes and not the headset's.
+            Transform player = _playground ? view.GetComponentInParent<PlayerRig>(true).transform : null;
+            _startView = _playground ? new Pose(player.position + Vector3.up * 1.65f, Quaternion.Euler(0f, player.eulerAngles.y, 0f))
+                : new Pose(start.position, start.rotation);
+            _position = _startView.position;
+            _rotation = _startView.rotation;
             _eye = view.transform;
             Application.onBeforeRender += HoldView;
 
@@ -162,7 +186,11 @@ namespace Acurati.Demo {
                 Debug.LogError($"{Tag} Timed out: the volume has contact occlusion or Reflections Follow Light off, so there is nothing to compare.");
                 yield break;
             }
-            string[] cases = _pixels ? s_pixelCases : s_cases;
+            if (_playground && _pixels) {
+                Debug.LogError($"{Tag} Timed out: the cases per pixel are the Rooms sample's.");
+                yield break;
+            }
+            string[] cases = _playground ? s_playgroundCases : _pixels ? s_pixelCases : s_cases;
             if (_trace != null) {
                 if (Array.IndexOf(cases, _trace) < 0) {
                     Debug.LogError($"{Tag} Timed out: there is no case {_trace}.");
@@ -241,6 +269,31 @@ namespace Acurati.Demo {
             Debug.Log($"{Tag} Done");
         }
 
+        // The Rooms sample's lights and door; false, and said, where one is missing.
+        bool FindRooms(Light[] lights) {
+            _flashlight = lights.FirstOrDefault(l => l.name == "Flashlight");
+            _lamp = lights.FirstOrDefault(l => l.name == "Lamp");
+            _sun = lights.FirstOrDefault(l => l.type == LightType.Directional);
+            _door = FindObjectsByType<TexelLinkedGiOpening>().FirstOrDefault(o => o.name == "Door Switch 6-7" && o.Leaf.Count > 0);
+            if (_flashlight == null || _lamp == null || _sun == null || _door == null) {
+                Debug.LogError($"{Tag} Timed out: the scene lacks the Rooms sample's Flashlight, Lamp, Sun or Door Switch 6-7.");
+                return false;
+            }
+            // The door's leaf hangs under its hinge, which the sample's own script turns every frame.
+            Transform hinge = _door.Leaf[0].transform;
+            Behaviour script = null;
+            while (hinge != null && (script = DoorScript(hinge)) == null) hinge = hinge.parent;
+            if (script == null) {
+                Debug.LogError($"{Tag} Timed out: the door {_door.name} has no hinge with a RoomsDoor.");
+                return false;
+            }
+            script.enabled = false;
+            _hinge = hinge;
+            _lampIntensity = _lamp.intensity;
+            _sunRotation = _sun.transform.rotation;
+            return true;
+        }
+
         // Not GetComponent("RoomsDoor"): three packages' samples have a class of that name, and a player then finds none.
         static Behaviour DoorScript(Transform on) => on.GetComponents<MonoBehaviour>().FirstOrDefault(b => b != null && b.GetType().Name == "RoomsDoor");
 
@@ -289,12 +342,24 @@ namespace Acurati.Demo {
             Shader.SetKeyword(GlobalKeyword.Create(TexelLinkedGiVolume.Keyword), name != "gi-off");
             Shader.SetGlobalInteger(s_occlusionOn, name is "no-occlusion" or "light-only" ? 0 : _originalOcclusion);
             Shader.SetGlobalInteger(s_reflectionsFollow, name is "no-reflection-scale" or "light-only" ? 0 : _originalReflections);
+            _hinge.localRotation = _doorRotation;
+            _door.Open = _doorOpen;
+            if (_playground) {
+                Pose view = shadowing == "inside" ? s_inside : _startView;
+                _position = view.position;
+                _rotation = view.rotation;
+                bool played = name == "played-ing";
+                _sky.ClockSpeed = played || name == "sky-moving" ? _clockSpeed : 0f;
+                for (int i = 0; i < _candles.Length; i++) {
+                    _candles[i].intensity = _candleIntensities[i];
+                    _flickers[i].enabled = played || name == "candles-flickering";
+                }
+                return;
+            }
             _flashlight.enabled = name.StartsWith("flashlight", StringComparison.Ordinal);
             _lamp.intensity = _lampIntensity;
             _flashlight.transform.localRotation = _flashlightRotation;
             _sun.transform.rotation = _sunRotation;
-            _hinge.localRotation = _doorRotation;
-            _door.Open = _doorOpen;
         }
 
         // Each moves enough every frame for the GI to follow it every frame (TexelLinkedGiLights' thresholds).
@@ -309,7 +374,7 @@ namespace Acurati.Demo {
                     break;
                 case "door-swinging":
                     _door.Open = swing;
-                    _hinge.localRotation = Quaternion.Euler(0f, 90f * swing, 0f);
+                    _hinge.localRotation = (_playground ? _doorRotation : Quaternion.identity) * Quaternion.Euler(0f, 90f * swing, 0f);
                     break;
                 case "sun-turning":
                     _sun.transform.rotation = Quaternion.Euler(0f, Mathf.Lerp(-25f, 25f, swing), 0f) * _sunRotation;
