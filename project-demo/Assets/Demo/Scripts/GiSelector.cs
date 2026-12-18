@@ -5,7 +5,8 @@ namespace Acurati.Demo {
     [DisallowMultipleComponent, AddComponentMenu("")]
     public sealed class GiSelector : MonoBehaviour {
 #if UNITY_EDITOR
-        public enum Solution { Urp, SimpleGi, PrecomputedRadiosity, TracedSurfaceGi, BakedGi }
+        // Saved with the scene by number: add new ones at the end.
+        public enum Solution { Urp, SimpleGi, PrecomputedRadiosity, TracedSurfaceGi, BakedGi, TexelLinkedGi }
 
         [System.Serializable]
         public struct Variant {

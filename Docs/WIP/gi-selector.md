@@ -20,6 +20,9 @@ Paths under `Scripts/` and `Editor/` below are relative to that demo folder. The
 - [x] Run `scripts/CheckGiSelector.cs` in the saved scene. Check all five choices, material mappings,
   loaded data and Undo/Redo. Verify saving and reopening a non-default choice as well as the default.
 
+- [x] Add Texel Linked GI as the sixth choice, with its own rooms, openings and 25 cm texels. What is still wrong with its light here is listed in
+  [its plan](texel-linked-realtime-gi.md), step 11b.
+
 **Open verification note.** The full Baked GI bake reported one block reached by more than four lamps.
 The dimmest contribution is omitted there. Keep this separate from stale data when judging comparisons.
 The current Editor checks do not cover player builds or Quest.

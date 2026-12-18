@@ -16,6 +16,7 @@ namespace Acurati.Demo.Editor {
             Solution.PrecomputedRadiosity => "Precomputed Radiosity/Lit",
             Solution.TracedSurfaceGi => "Traced Surface GI/Lit",
             Solution.BakedGi => "Baked GI/Lit",
+            Solution.TexelLinkedGi => "Texel Linked GI/Lit",
             _ => throw new ArgumentOutOfRangeException(nameof(solution))
         };
 
@@ -80,9 +81,9 @@ namespace Acurati.Demo.Editor {
             Material template = surface.Template;
             if (template && _sources.TryGetValue(template, out var original) && IsDefault(original))
                 template = null;
-            // Simple GI has no per-pixel generators. Traced GI's default cached maps use URP Lit,
-            // so give both an explicit Lit template that still reads the selected GI on Mobile.
-            if (!template && _solution is Solution.SimpleGi or Solution.TracedSurfaceGi) {
+            // Simple GI and Texel Linked GI have no per-pixel generators. Traced GI's default cached maps use URP Lit,
+            // so give them an explicit Lit template that still reads the selected GI on Mobile.
+            if (!template && _solution is Solution.SimpleGi or Solution.TracedSurfaceGi or Solution.TexelLinkedGi) {
                 var types = surface.Exceptions.Select(e => e.Type).Append(surface.Type).Where(t => t && t.Generator != null);
                 string suffix = types.Any(t => t.Generator.ExtraMap != ExtraMap.None) ? " Maps"
                     : types.Any(t => t.HeightMap) ? " Height" : "";

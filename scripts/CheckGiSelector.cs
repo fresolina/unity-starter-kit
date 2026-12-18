@@ -6,6 +6,7 @@ using Acurati.Demo;
 using Acurati.Demo.Editor;
 using Acurati.ProceduralMaterials;
 using Acurati.Radiosity;
+using Acurati.TexelLinkedGi;
 using Acurati.TracedGi;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -33,12 +34,13 @@ public static class CheckGiSelector {
                     throw new Exception($"Wrong active volume count for {choice}");
                 if (surfaces.Any(s => s.BakedGi != (choice == Solution.BakedGi)
                     || s.Radiosity != (choice == Solution.PrecomputedRadiosity)
-                    || (s.Template != null) != (choice == Solution.SimpleGi || choice == Solution.TracedSurfaceGi)))
+                    || (s.Template != null) != (choice is Solution.SimpleGi or Solution.TracedSurfaceGi or Solution.TexelLinkedGi)))
                     throw new Exception($"Wrong procedural flags for {choice}");
                 string lit = choice switch {
                     Solution.SimpleGi => "Simple GI/Lit",
                     Solution.TracedSurfaceGi => "Traced Surface GI/Lit",
                     Solution.BakedGi => "Baked GI/Lit",
+                    Solution.TexelLinkedGi => "Texel Linked GI/Lit",
                     Solution.PrecomputedRadiosity => "Precomputed Radiosity/Lit",
                     _ => "Universal Render Pipeline/Lit"
                 };
@@ -52,6 +54,8 @@ public static class CheckGiSelector {
                     throw new Exception("Radiosity data did not load");
                 if (choice == Solution.TracedSurfaceGi && !selector.GetComponentInChildren<TracedGiVolume>().IsRunning)
                     throw new Exception("Traced GI geometry is missing");
+                if (choice == Solution.TexelLinkedGi && !selector.GetComponentInChildren<TexelLinkedGiVolume>().IsRunning)
+                    throw new Exception("Texel Linked GI data did not load");
                 if (choice == Solution.BakedGi && (!bake || selector.GetComponentInChildren<BakedGiVolume>().Bake != bake))
                     throw new Exception("Original bake lost");
                 summary += $"{choice} {materials.Count(m => m.shader.name == lit)} Lit slots, {selector.Variants.Length} copies\n";

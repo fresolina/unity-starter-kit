@@ -433,6 +433,8 @@ Checked on 2026-12-18 by counting on the sample's bake before building anything:
   9.5 %, not the 30 % asked for, and the slots a gather walks rise by 11.5 %; from 2 to 10 % it is 1.0 to 3.5 %. Seams were not looked for, as nothing was built.
 - [x] **Decided:** not kept (performance log, 2026-12-18 16:15). Neighbours' links differ by the budget's coarsening, a texel at a time, and
   not by what they see, so a group coarsened together is the form worth trying: step 14b.
+- [x] **Counted again on Playground 2** (step 11b), as one sample of small box rooms had decided it: 13.7 % fewer links at 20 %, and 8.7 % more slots. Still not
+  kept. Count again on a scene of another kind, if one comes: `scripts/TexelLinkedGiSharedLinks.cs` takes any open scene's bake.
 - [x] **Found on the way:** `TexelLinkedGiLinkError` had failed since step 7; mended, with a test. The links' error is 14 % now, 16 % when it was agreed.
 
 ### 14b. More texels, and the link format
@@ -497,20 +499,35 @@ it pays.
 
 ### 11b. Playground 2's GI Selector
 
-A demo commit of its own. No new Playground scene (no Playground 4, and no more copies like Playground 3): Playground 2 is
-where the GI packages are compared, through the GI Selector (`Docs/WIP/gi-selector.md`,
-`project-demo/Assets/Demo/Scripts/GiSelector.cs` and `Editor/GiSelectorEditor.cs`, `Editor/GiMaterialResolver.cs`):
+A demo commit of its own. Playground 2 is where the GI packages are compared, through the GI Selector ([its plan](gi-selector.md)). Checked
+against the code and the scene on 2026-12-18; corrected below.
 
-- [ ] `TexelLinkedGi` added to `GiSelector.Solution`, at the end so that saved choices keep their values; a Texel Linked GI
-  volume as a child of the selector in `Assets/Playground2/Playground2.unity`, beside the other four, with its rooms and
-  openings taken from Baked GI's rooms and switches, and 50 cm texels as the other solutions use there.
-- [ ] `GiMaterialResolver` mapping Lit materials to `Texel Linked GI/Lit`, and Procedural Surfaces to the Texel Linked GI
-  choice of step 12; a script in `project-demo/Assets/Demo/Scripts` setting `TexelLinkedGiOpening.Open` from the starter
-  kit's `Door`, beside `RoomDoorLight`, which sets Baked GI's switches.
-- [ ] **Bake** from the selector, and the new choice in `GiSelectorBuild.OnProcessScene` and `scripts/CheckGiSelector.cs`.
-  Let the Room Shell tool (`project-demo/Assets/Demo/Editor/RoomShellEditor.cs`) add Texel Linked GI rooms and openings too.
-- [ ] **Done when** Playground 2 with Texel Linked GI selected runs in Play mode with no errors logged, and
-  `scripts/CheckGiSelector.cs` passes for all six choices.
+- [x] **The choice:** `TexelLinkedGi` last in `GiSelector.Solution`, so that saved choices keep their numbers; its volume beside the other four;
+  Baked GI stays the one the scene is saved with. **Demo > Add GI Selector** adds a missing solution to a selector that is there already.
+- [x] **Without step 12:** procedural surfaces get generated textures with `Texel Linked GI/Lit`, as they do for Traced Surface GI. The per pixel
+  shaders wait for step 12.
+- [x] **Its own texel sizes,** 25 cm inside and 1 m outside, not the other solutions' 50 cm: at 50 cm the pillow, the cabin's chair and the cellar's
+  posts got no texels, and the light at the walls' feet ran twice as wide.
+- [x] **Rooms and openings** from the Room Shells (`RoomShellEditor.StateTexelLinked`, also a button), without making their walls again, so that no
+  other bake goes stale; the cabin's are in its prefab. The house has no shell and is stated by hand: two rooms, the doorway between them, the
+  window, and a front doorway of two halves, as its door fills only one.
+- [x] **Doors:** `DoorOpening.cs` sets an opening's `Open` from the starter kit's `Door`, beside `RoomDoorLight`, for the cabin, the cellar and the house.
+- [x] **Found and mended:** a receiver counted as outdoors by the middles of its triangles, so the floor that runs on under the house took the exterior's 1 m texels.
+  Any part of a triangle in a room counts now (`AFloorRunningOnUnderARoomTakesTheRoomsTexelSize`).
+- [x] **Done when** `scripts/CheckGiSelector.cs` passes for all six choices, and Play mode logs no errors with it selected: they do, and the cellar's light
+  follows its door, 0.22 shut, 30 open and 0.22 shut again. Baked: 43,202 texels in 29.5 s (performance log, 2026-12-18 16:54).
+- [ ] **Bake from the selector:** waits for the selector's own plan, section 2, as for the other solutions; until then, Bake on the volume.
+
+**Problems seen there, noted and not fixed** (renders beside Baked GI's of the house, the cellar, the cabin and outside, doors shut and open):
+
+- [ ] **What has no texels is lit by the sky,** white in a dark room, in Play mode too: everything that moves (cubes, pots, the mirror), static meshes without
+  lightmap UVs (the barrels), and static ones too small for 2 × 2 texels (the cellar's braces and table legs). It is the most visible difference. Probes, step 10.
+- [ ] **Light leaks** along the house's ceiling edges, at the foot of its front wall and above its window and doorway: bright lines up to a texel wide, where the
+  one floor and the one roof run on over its walls. Step 1's clipping, or a house built as the design's Geometry that suits it says.
+- [ ] **A bright patch** on a log of the cabin's east wall, beside the bookshelf. Cause not looked for.
+- [ ] **Dark gaps between the cabin's logs,** and a black side on its bed, where Baked GI has light. Cause not looked for.
+- [ ] **The light hardly ever settles:** 4,234 bounces in 4,301 frames of Play mode with the doors shut. Probably the candles, which flicker every frame, and the sky.
+  Every room then gathers at full cost, also those the flicker does not reach. Not measured.
 
 ### 12. Procedural Materials
 
@@ -535,9 +552,13 @@ On another computer.
   Space Ambient Occlusion in GTAO mode on and off, with and without the baked contact occlusion. Record its GPU time, and
   whether its temporal filter ghosts as the head moves.
 - [ ] **Player checks** on Quest 3 and WebGPU, as step 13's on Windows.
-- [ ] **What misses so far** (performance log, 2026-12-18): a door swing takes 2.8 ms, of which drawing and scattering the lamps is 2.3 ms, so
-  skip the lights and the faces a door cannot reach, or spread them over frames (lights that are off: step 9). On the sample all five lights are
-  drawn for either door, and the door between Rooms 6 and 7 moves the direct light of one of them, the one between Rooms 3 and 4 of none; and the frame misses 72 Hz, by the pixels and not the
+- [ ] **A door swing draws only what the door can change.** It takes 2.8 ms, of which drawing and scattering the lamps is 2.3 ms (performance log,
+  2026-12-18; 1.3 ms on a PC, step 13). Now every light in range of a leaf is drawn again, whole: `DrawLightsReaching` in
+  `TexelLinkedGiDoorsRuntime.cs` tests the range only. On the sample that is every light that is on, for either door, while the door between Rooms 6 and 7 moves the
+  direct light of one, and the one between Rooms 3 and 4 of none. In order: skip a light whose light cannot reach the leaf (its room, and the rooms it sees
+  through openings); draw only the cube faces that the leaf is in; then spread what is left over frames. Check that the light is the same as when all are drawn, and
+  measure with `scripts/TexelLinkedGiCost.cs`.
+- [ ] **What else misses so far** (performance log, 2026-12-18): the frame misses 72 Hz, by the pixels and not the
   update. Reading the light takes 2.3 ms: contact occlusion 0.9 to 1.2 ms, the light 0.9 to 1.0 ms, Reflections Follow Light 0.3 to
   0.5 ms. Not optimized yet. The Quest build drops the Low soft shadow variants the Mobile
   quality asks for, so its shadows are hard; kept for now, to be fixed

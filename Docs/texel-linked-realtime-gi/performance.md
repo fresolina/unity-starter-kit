@@ -371,3 +371,27 @@ times the rays. Smoothing from 0.5 to 4 changes it by at most 0.4 points.
 links each. Those inside hold the full 64 in every bake since. With the outside's texels 1 m wide, 602 of 9,478, the mean is 60.5.
 
 Not measured: a kernel that shares links, as none was built.
+
+## 2026-12-18 16:54: Playground 2 baked, and its links that groups could share (steps 11b and 14)
+
+Windows, Editor, GTX 1080, Ryzen 9 3900X. The demo's Playground 2: a house of two rooms, a cellar, a cabin and the ground around them, 98 receivers and 30
+occluders, 25,902 triangles, 8 openings; 4,096 rays a texel, a budget of 64, 25 cm inside and 1 m outside. One bake: 43,202 texels and 17,360 nodes above
+them, 6,924 texels inside the rooms; 177 million rays, 1.1 % lost; 24.1 links a texel, 62.1 inside; 5.7 MB of data, in 29.5 s.
+
+`scripts/TexelLinkedGiSharedLinks.cs`, as in the entry above; a group of four has on average 82.0 links to 30.3 different nodes.
+
+| Tolerance | Links left | Fewer | Slots left | Fewer | Light changed | Worst room |
+| --- | --- | --- | --- | --- | --- | --- |
+| nothing shared (reference) | 1,040,041 | | 1,471,808 | | | |
+| 2 % | 1,016,872 | 2.2 % | 1,567,104 | -6.5 % | 0.01 % | 0.02 % |
+| 5 % | 1,001,227 | 3.7 % | 1,587,904 | -7.9 % | 0.04 % | 0.09 % |
+| 10 % | 969,603 | 6.8 % | 1,608,000 | -9.3 % | 0.18 % | 0.29 % |
+| 20 % | 897,300 | 13.7 % | 1,599,488 | -8.7 % | 0.67 % | 0.82 % |
+| 50 % | 728,255 | 30.0 % | 1,504,768 | -2.2 % | 3.46 % | 4.41 % |
+| 100 %: any weights | 599,431 | 42.4 % | 1,346,112 | 8.5 % | 14.22 % | 19.11 % |
+
+More than on the Rooms sample, and still less than half of the 30 % asked for at 20 %: step 14 stays as decided.
+
+Most of the texels are the ground's, which is one floor with the house's and so takes the rooms' 25 cm everywhere.
+
+Not measured: the update's cost on this scene, on a PC or on Quest 3.

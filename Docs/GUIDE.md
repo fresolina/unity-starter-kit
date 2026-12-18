@@ -273,19 +273,26 @@ surface lighting is showing during a transition.
 
 Open `Assets/Playground2/Playground2.unity` in the demo project. In Edit mode select **Global Illumination**
 and choose **Solution** in the **GI Selector** Inspector. Choose **URP** for a baseline with no custom GI.
-Use **Select** to open the chosen system's own Inspector. Keep the four children under the selector and
+Use **Select** to open the chosen system's own Inspector. Keep the five children under the selector and
 switch with the dropdown so the materials and active volume stay together. Save the scene to keep the choice.
-**Demo > Add GI Selector** selects it again. In another demo scene the same command sets it up from
+**Demo > Add GI Selector** selects it again, and adds the volume of a solution it lacks. In another demo scene the same command sets it up from
 scratch or keeps one existing standalone GI volume at the scene root. Check the new volumes' bounds before baking.
 
 The selector shares one scene-local copy per source Lit material when the shader needs changing. Edit the
 original material asset, then click **Refresh materials** to pick up edits or newly added renderers.
 Unlit, flame and other custom shaders keep their own lighting. Procedural Materials keeps its surface types
-and material exceptions. Simple GI and Traced Surface GI use generated textures with their own Lit templates
-so both read the selected lighting even on Mobile. These templates take precedence over the texture cache setting.
+and material exceptions. Simple GI, Traced Surface GI and Texel Linked GI use generated textures with their own Lit templates
+so they read the selected lighting even on Mobile. These templates take precedence over the texture cache setting.
 
 Each child keeps its own data. After geometry changes, select Precomputed Radiosity and **Bake**, select
-Traced Surface GI and **Build Geometry**, or select Baked GI and **Build Geometry** then **Bake**.
+Traced Surface GI and **Build Geometry**, or select Baked GI and **Build Geometry** then **Bake**. Select Texel Linked GI and **Bake**: it stores how the surfaces
+see each other, not their light, so lights and doors can change without another bake.
+
+Texel Linked GI needs its rooms and openings stated. A Room Shell does it when its rooms are rebuilt, or with **State Room to Texel Linked GI**,
+which leaves its walls as they are. For other rooms add a **Texel Linked GI Room** per room and a **Texel Linked GI Opening** per doorway and window.
+For a door, set the opening's Kind to Door, list the door's renderers under Leaf, and add **Door Opening** with the door, so that the light follows its swing.
+Objects that move, and those too small for texels, still take the sky's light with this solution, and look too bright in dark rooms.
+
 Switching alone does not rebuild data. The sky, lights and exposure are shared across solutions.
 
 ## Baked GI rooms and portals

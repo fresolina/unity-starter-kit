@@ -5,7 +5,8 @@ using UnityEngine;
 namespace Acurati.Demo {
     /// <summary>
     /// A box-shaped room as a description: its inside size and its openings. **Rebuild** in the Inspector makes its floor,
-    /// walls and ceiling, a <see cref="BakedGi.BakedGiRoom"/> that states it to the bake, and a door with its light switch per door opening. The object
+    /// walls and ceiling, a <see cref="BakedGi.BakedGiRoom"/> and a <see cref="TexelLinkedGi.TexelLinkedGiRoom"/> that state it to the bakes, with its openings
+    /// for the latter, and a door with its light switch per door opening. The object
     /// stands in the middle of the floor. Rooms side by side stand two wall thicknesses apart, each with its own walls, and
     /// an opening declared by one is cut through its neighbour's wall too.
     /// </summary>
