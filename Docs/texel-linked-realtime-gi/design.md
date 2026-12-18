@@ -571,6 +571,9 @@ changes, 0.44 ms while the flashlight moves, 0.28 ms while a lamp flickers, and 
 light in reach again. Reading the light costs far more, 2.3 ms a frame in the pixel shader: the light 0.9 to 1.0 ms,
 contact occlusion 0.9 to 1.2 ms and Reflections Follow Light 0.3 to 0.5 ms.
 
+Measured on a PC (GTX 1080), the same scene: nothing dispatched while nothing changes, 0.28 ms while the flashlight moves, 0.15 ms while a
+lamp flickers and 1.3 ms while a door swings; with four times the texels 0.58, 0.38 and 2.3 ms. The CPU takes 0.07 to 0.27 ms a frame.
+
 For scale: Barringer's 8,000 texels took 2.3 ms on one core of an old laptop, 0.4 ms of it for the bounce. Precomputed
 Radiosity's synthetic benchmark updated 40,960 texels with 64 links in 0.61 ms on a desktop integrated GPU. Baked GI's bake
 of eight rooms in a row needs 128 passes, one per combination of the doors its rooms follow, and took 244 s; here one bake

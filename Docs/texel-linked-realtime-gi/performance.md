@@ -243,3 +243,92 @@ order; run twice.
 
 Not measured: Quest 3; a swing's cost, which now skips the flashlight while it is off; and a scene with a front door, whose
 texels get a link more.
+
+## 2026-12-18 16:03: what the update costs on a PC, stage by stage, and a player check (step 13)
+
+NVIDIA GeForce GTX 1080, Direct3D 12, AMD Ryzen 9 3900X, Windows 11; Unity 6000.7.0f1, in the Editor, "Desktop" quality, MSAA 4; commit
+bf9974c. `scripts/TexelLinkedGiCost.cs`, 15 rounds, every other in reverse order; the GPU at 1,885 to 1,898 MHz, its memory at 5,005 MHz
+throughout. Each row is that work recorded over and over, about 30 ms of it, and waited for. Milliseconds a time, the median
+and the range. The Rooms sample, and two and four copies of it side by side; every light on and every room gathering.
+
+| Stage | 1 copy: 9,478 texels, 597,440 link slots | 2 copies: 19,019 and 1,219,776 | 4 copies: 38,231 and 2,451,648 |
+| --- | --- | --- | --- |
+| A blit of 1024 x 1024 pixels (reference) | 0.028 (0.027 to 0.030) | 0.030 (0.029 to 0.042) | 0.032 (0.031 to 0.034) |
+| A dispatch that does nothing (the floor) | 0.007 (0.006 to 0.007) | 0.008 (0.008 to 0.021) | 0.010 (0.009 to 0.011) |
+| Drawing the flashlight, 1 view | 0.017 (0.016 to 0.019) | 0.024 (0.024 to 0.035) | 0.036 (0.035 to 0.067) |
+| Scattering the flashlight, 1 view | 0.019 (0.018 to 0.024) | 0.020 (0.019 to 0.042) | 0.025 (0.024 to 0.033) |
+| Drawing a lamp, 6 views | 0.108 (0.102 to 0.152) | 0.145 (0.142 to 0.168) | 0.236 (0.226 to 0.253) |
+| Scattering a lamp, 6 views | 0.082 (0.081 to 0.084) | 0.083 (0.082 to 0.085) | 0.093 (0.091 to 0.095) |
+| Drawing the sun, 1 view | 0.020 (0.019 to 0.022) | 0.026 (0.025 to 0.027) | 0.042 (0.040 to 0.048) |
+| Scattering the sun, 1 view | 0.026 (0.025 to 0.026) | 0.015 (0.015 to 0.017) | 0.024 (0.023 to 0.043) |
+| Clearing a light's flux | 0.008 (0.007 to 0.008) | 0.009 (0.008 to 0.009) | 0.011 (0.011 to 0.012) |
+| Pushing it down, all levels | 0.028 (0.028 to 0.054) | 0.030 (0.029 to 0.031) | 0.032 (0.032 to 0.063) |
+| A light's direct light | 0.009 (0.009 to 0.018) | 0.010 (0.010 to 0.012) | 0.013 (0.012 to 0.017) |
+| Summing the lights, 5, 8 and 14 on | 0.042 (0.041 to 0.043) | 0.069 (0.067 to 0.090) | 0.139 (0.137 to 0.148) |
+| Sky through the openings | 0.009 (0.008 to 0.010) | 0.010 (0.009 to 0.031) | 0.013 (0.012 to 0.031) |
+| The rooms' mean light and doorways | 0.012 (0.011 to 0.013) | 0.013 (0.013 to 0.036) | 0.020 (0.019 to 0.023) |
+| Outgoing | 0.009 (0.008 to 0.015) | 0.010 (0.010 to 0.012) | 0.013 (0.013 to 0.055) |
+| Pyramid, all levels | 0.031 (0.030 to 0.035) | 0.032 (0.032 to 0.055) | 0.035 (0.034 to 0.045) |
+| Gather | 0.043 (0.042 to 0.066) | 0.056 (0.055 to 0.066) | 0.097 (0.094 to 0.135) |
+| Filter | 0.012 (0.011 to 0.017) | 0.013 (0.013 to 0.039) | 0.019 (0.018 to 0.035) |
+| Padding | 0.008 (0.008 to 0.012) | 0.010 (0.009 to 0.011) | 0.015 (0.014 to 0.067) |
+
+| The whole update while | 1 copy | 2 copies | 4 copies |
+| --- | --- | --- | --- |
+| the light bounces on, no light changing | 0.111 (0.104 to 0.122) | 0.128 (0.124 to 0.201) | 0.246 (0.192 to 0.408) |
+| a lamp flickers | 0.152 (0.147 to 0.172) | 0.195 (0.190 to 0.211) | 0.383 (0.334 to 0.601) |
+| the sky changes | 0.111 (0.109 to 0.150) | 0.140 (0.138 to 0.162) | 0.288 (0.281 to 0.343) |
+| the flashlight turns | 0.277 (0.272 to 0.389) | 0.343 (0.335 to 0.350) | 0.580 (0.565 to 0.634) |
+| the sun turns | 0.282 (0.277 to 0.336) | 0.345 (0.341 to 0.359) | 0.598 (0.586 to 0.813) |
+| a door swings | 1.314 (1.270 to 1.924) | 1.557 (1.525 to 1.808) | 2.337 (2.258 to 2.517) |
+
+While nothing changed, 100 updates gathered and drew nothing, at every size. The reference drifted by 0.2, 4.0 and 2.5 % from the first
+half of the rounds to the second. The whole run again a minute later gave every median within 8 %, but for three rows (by 12 to 18 %:
+the scattering of one view on 2 and 4 copies, and the bounce alone on 4). The same kernels under another name, as a comparison
+of two versions is made, differed by up to 2 % in most rows and 5 % in the worst, in two of three runs; in the third by 6.5 % in one row,
+and the floor read 0.012 ms for one of them. So a change under about 7 % is not shown by one run.
+
+- **The flashlight moving** takes 0.28 ms: 0.08 ms to draw and scatter it, 0.04 to sum the lights, 0.11 for the bounce, and the rest to clear its
+  light and work out the rooms'. The gather is 0.04 ms of it. Four times the texels take twice the time.
+- **The number of dispatches** costs more here than what they do: one that does nothing takes 0.007 ms, and the flashlight's update has
+  about 25. It is why the five small stages of the bounce cost more than its gather.
+- **A door swinging** takes 1.3 ms, nearly all of it drawing and scattering the lamps, six views each, as on Quest 3.
+- **Links:** 573,306 of the 597,440 slots hold one, 60 a texel, where step 3 counted 31 at the same budget. Not explained here.
+
+Reading the light, per pixel: a layer filling 1920 x 1080 with the sun as the only light that reaches it, the receiver with the most
+texels across the screen, with its contact occlusion; 4 and 24 such layers, the difference divided by 20. Milliseconds a screen:
+
+| Case | A screen | Over GI off |
+| --- | --- | --- |
+| URP Lit (reference) | 0.216 (0.188 to 0.233) | |
+| Texel Linked GI/Lit, GI off | 0.216 (0.194 to 0.248) | |
+| The light only | 0.249 (0.210 to 0.293) | 0.033 |
+| The light and Reflections Follow Light | 0.299 (0.283 to 0.322) | 0.083 |
+| The light and contact occlusion | 0.282 (0.264 to 0.301) | 0.067 |
+| All | 0.329 (0.308 to 0.340) | 0.113 |
+
+The light alone is within the spread of the rounds; Reflections Follow Light and contact occlusion are not.
+
+The volume's CPU time a frame, 1 copy, in edit mode: 301 frames a case, each method timed by itself, without the render thread's work.
+Milliseconds, the median and the 95th percentile:
+
+| Case | Lights | Doors | Rooms in view | Recording the update | In all |
+| --- | --- | --- | --- | --- | --- |
+| Nothing changing | 0.017, 0.024 | 0.008, 0.011 | 0.038, 0.050 | 0.003, 0.004 | 0.066, 0.091 |
+| Nothing changing, a frame that searches for lights (every 30th) | 0.024, 0.032 | 0.008, 0.011 | 0.039, 0.046 | 0.003, 0.004 | 0.074, 0.095 |
+| A lamp flickering | 0.024, 0.030 | 0.023, 0.028 | 0.042, 0.051 | 0.028, 0.034 | 0.117, 0.140 |
+| The flashlight turning | 0.022, 0.029 | 0.023, 0.030 | 0.042, 0.054 | 0.049, 0.062 | 0.138, 0.173 |
+| The sun turning | 0.022, 0.027 | 0.023, 0.029 | 0.042, 0.051 | 0.051, 0.067 | 0.140, 0.176 |
+| A door swinging | 0.023, 0.032 | 0.031, 0.046 | 0.042, 0.055 | 0.169, 0.221 | 0.266, 0.367 |
+
+While nothing changes more than half of it is finding the rooms in view, which nothing then reads.
+
+**In a player** (`scripts/TexelLinkedGiPlayerProbe.cs`, a Windows development build of the sample in a project of its own, Direct3D 12): the
+first enable settles after 21 bounces; a disable and enable (60 ms), a lost light texture, and the scene unloaded and loaded again each
+settle to the same light and the same picture, to under 0.001 %, with no errors logged. As a control, just after loading the light differs by
+47 %, and with the volume off the picture by 20 %.
+
+The copies took long to bake: 25 s for two and 51 s for four, where three took 11 s on the laptop at step 4, nearly all of it
+finishing links on the CPU.
+
+Not measured: Quest 3 (step 13b), the dev laptop's integrated GPU, WebGPU, the render thread's CPU time, and the pixels of a whole view of the sample.

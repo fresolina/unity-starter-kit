@@ -375,7 +375,7 @@ The goal of this step was only to see whether the whole approach is feasible on 
 - [x] **Decided** (2026-12-18): it is feasible, so the work goes on with the remaining steps. What still misses its target, a
   door's swing and the cost per pixel, is in step 13b. More copies and other link formats were not needed to decide: step 14b.
 
-## Phase 4: run it and measure it on the laptop
+## Phase 4: run it and measure it on a PC
 
 ### 11. The Rooms sample in the demo (next: the comparison)
 
@@ -403,23 +403,27 @@ in commits of their own.
 - [ ] **Done when** the comparison's numbers and verdict are in the performance
   log, with every difference over 10 % in a view explained or listed as open.
 
-### 13. Costs on the laptop
+### 13. Costs on a PC
 
-- [ ] **Cost script** `scripts/TexelLinkedGiCost.cs`, printing entries in the repository's format (a setup line, a table per
-  case with a reference row, drift): the stages drawing, scatter, summing the direct light, pyramid and gather, and per pixel the light and
-  contact occlusion; the cases nothing changing, the flashlight moving, a door swinging, the sun moving, a lamp switched and
-  the sky changing; on the clone, and for scale on two to four copies of it side by side. CPU time per frame of the volume's
-  methods, measured as `scripts/UpdateCost.cs` does.
-- [ ] **Method,** as `Docs/WIP/rendering-performance.md` sets it: record the revision, graphics API, quality level,
-  resolution, MSAA and clocks; run the candidate and the baseline in one session, then in reverse order, and repeat.
-- [ ] **Player check** on Windows, as `scripts/GiPlayerProbe.cs` does for Baked GI: the first enable, a disable and enable,
-  a lost light texture, and a scene unloaded and loaded again giving the same image.
-- [ ] **Done when** the entries are in the performance log, with what each stage costs while the flashlight moves and that
-  nothing is dispatched while nothing changes. Quest 3 waits for step 13b, on another computer.
+Checked against the code and what steps 8 and 9 measured on 2026-12-18; corrected below. The dev laptop was not at hand, so it ran on the desktop PC
+(GTX 1080).
+
+- [x] **Cost script** `scripts/TexelLinkedGiCost.cs`, which prints the log's entry: every stage by itself, the whole update in six cases,
+  on one, two and four copies of the sample; per pixel the light, Reflections Follow Light and contact occlusion; and the CPU time of the
+  volume's methods. Changed from the step as first written:
+  - **Repeated, not marked:** a dispatch takes about 0.01 ms, so each stage is recorded many times and waited for, as in steps 8 and 9.
+  - **The stages added since:** the sky through the openings, the rooms' mean light and doorways, the filter and the padding.
+  - **Two rows to judge by:** a blit the package does not touch, for the drift, and a dispatch that does nothing, for the floor.
+- [x] **Method:** one session, every other round in reverse order, the GPU's clock recorded. Given another commit's kernels, the script measures both
+  in the same rounds; the same kernels against themselves differ by up to 7 %.
+- [x] **Player check** on Windows, `scripts/TexelLinkedGiPlayerProbe.cs`, built in a disposable project of its own, as the open Editor builds
+  for Android: the first enable, a disable and enable, a lost light texture, and the scene unloaded and loaded again give the same light and picture.
+- [x] **Done when** the entries are in the performance log (2026-12-18 16:03), with what each stage costs while the flashlight moves (0.28 ms in all)
+  and that nothing is dispatched while nothing changes. Quest 3 waits for step 13b, on another computer.
 
 ## Phase 5: Barringer's optimizations, kept if they pay
 
-Each is measured on the laptop with step 13's script and kept only if it pays.
+Each is measured with step 13's script and kept only if it pays.
 
 ### 14. Shared links
 
@@ -529,6 +533,8 @@ On another computer.
   0.5 ms. Not optimized yet. The Quest build drops the Low soft shadow variants the Mobile
   quality asks for, so its shadows are hard; kept for now, to be fixed
   later ([rendering plan](rendering-performance.md), R4e).
+- [ ] **On the CPU,** the rooms in view are found every frame, also while nothing changes and nothing reads them: more than half of the volume's
+  0.07 ms then, on a PC (step 13).
 - [ ] **Done when** the clone holds 72 Hz on Quest 3 with the flashlight moving, the GI costs at most 0.6 ms while it moves
   and nothing while nothing changes, and a door swing at most 1 ms a frame. Otherwise record what misses, and what a CPU version
   of the update (the design's alternatives) would save.
