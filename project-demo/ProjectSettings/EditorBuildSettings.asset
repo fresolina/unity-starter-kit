@@ -12,9 +12,6 @@ EditorBuildSettings:
     path: Assets/Playground2/Playground2.unity
     guid: 569ca49b2959470694c4b417e4c6df6f
   - enabled: 1
-    path: Assets/Playground3/Playground3.unity
-    guid: 720cebe2425918a4dbc7d8a25da897d0
-  - enabled: 1
     path: Assets/Playground/Playground.unity
     guid: 4b5b575aaf0d20b49a658897a37c916e
   - enabled: 1

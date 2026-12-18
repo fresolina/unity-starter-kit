@@ -2,8 +2,7 @@
 
 Use one copy of Playground2 to try different GI solutions with the same geometry, lights, sky and gameplay.
 Keep the integration in `project-demo/Assets/Demo` so each package still works on its own. Keep Baked GI as
-the default for the demo. Playground3 remains a standalone sample.
-
+the default for the demo.
 Paths under `Scripts/` and `Editor/` below are relative to that demo folder. The
 [level designer guide](../GUIDE.md#switching-gi-in-playground2) covers the current Inspector workflow.
 
