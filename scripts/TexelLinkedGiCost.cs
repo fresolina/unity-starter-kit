@@ -28,8 +28,9 @@ using Object = UnityEngine.Object;
 //
 // Another scene, with one bake or several taking turns in the same rounds, is measured by Bakes: how the update's cost follows what was baked.
 // The scene's lights, doors and rooms are the same for each, so only the static geometry may differ between them:
-//   ... --entry TexelLinkedGiCost.Bakes --args '[["", "Logs/TexelLinkedGiCost/uncut.bytes"], ["cut", "uncut"], 15, "title"]' --timeout 900
-// The scene is Playground 2 (Playground below); "" is the bake it holds, any other a file. It is open after the run, unsaved changes refused.
+//   ... --entry TexelLinkedGiCost.Bakes --args '[["", "Logs/TexelLinkedGiCost/uncut.bytes"], ["", ""], ["cut", "uncut"], 15, "title"]' --timeout 900
+// The scene is Playground 2 (s_playground below). Per column its bake, "" the scene's own or a file; its kernels, "" the package's or a compute shader in
+// Assets, as for Run; and its name. The scene is open after the run, unsaved changes refused.
 //
 // The update: single dispatches take some microseconds, so each is recorded many times into one command buffer, which is
 // timed from its submission until a read back has waited for the GPU; the median of the rounds, every other round in
@@ -73,6 +74,8 @@ public static class TexelLinkedGiCost {
     };
 
     static Setup s_setup = s_rooms;
+    // The sky's light, read once for all that is compared: a dynamic sky goes on changing it by itself, also in edit mode.
+    static SphericalHarmonicsL2 s_ambient;
 
     static string PathOf(Transform t) => t.parent == null ? t.name : PathOf(t.parent) + "/" + t.name;
     const float Spacing = 20f;
@@ -152,6 +155,7 @@ public static class TexelLinkedGiCost {
         var report = new StringBuilder();
         try {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            s_ambient = RenderSettings.ambientProbe;
             Heading(report, title, rounds);
             ComputeShader now = Resources.Load<ComputeShader>("TexelLinkedGi/TexelLinkedGiUpdate");
             ComputeShader before = string.IsNullOrEmpty(beforePath) ? null : AssetDatabase.LoadAssetAtPath<ComputeShader>(beforePath);
@@ -171,7 +175,7 @@ public static class TexelLinkedGiCost {
         return report.ToString();
     }
 
-    public static string Bakes(string[] bakes, string[] names, int rounds, string title) {
+    public static string Bakes(string[] bakes, string[] kernels, string[] names, int rounds, string title) {
         RefuseUnsaved();
         CultureInfo culture = CultureInfo.CurrentCulture;
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -184,20 +188,26 @@ public static class TexelLinkedGiCost {
         var rigs = new List<Rig>();
         try {
             EditorSceneManager.OpenScene(s_setup.Path, OpenSceneMode.Single);
+            s_ambient = RenderSettings.ambientProbe;
             Heading(report, title, rounds);
             TexelLinkedGiVolume volume = Object.FindAnyObjectByType<TexelLinkedGiVolume>();
-            ComputeShader compute = Resources.Load<ComputeShader>("TexelLinkedGi/TexelLinkedGiUpdate");
             List<(Vector3 centre, Vector3 albedo, Vector2Int rooms, string name)> openings = Openings(volume);
             int door = openings.FindIndex(o => o.name == s_setup.Door);
             report.AppendLine($"**The update in {s_setup.Title}:** every room gathers. Milliseconds a time, the median and the range.").AppendLine();
             for (int b = 0; b < bakes.Length; b++) {
                 object data = TypeOf("TexelLinkedGiData").GetMethod("FromBytes", Any).Invoke(null,
                     new object[] { bakes[b] == "" ? volume.BakedData.bytes : File.ReadAllBytes(bakes[b]) });
-                rigs.Add(new Rig(compute, data, Leaves(openings), volume, 1, door));
+                ComputeShader compute = kernels[b] == "" ? Resources.Load<ComputeShader>("TexelLinkedGi/TexelLinkedGiUpdate") : AssetDatabase.LoadAssetAtPath<ComputeShader>(kernels[b]);
+                rigs.Add(new Rig(compute != null ? compute : throw new ArgumentException("There is no compute shader at " + kernels[b]), data, Leaves(openings), volume, 1, door));
                 report.AppendLine($"- {names[b]}: {Size(rigs[b], data)}");
             }
             report.AppendLine();
             Measure(rigs, names, rounds, report);
+            for (int b = 1; b < rigs.Count; b++) {
+                if (bakes[b] == bakes[0]) {
+                    report.AppendLine($"The readers' light, {names[b]} against {names[0]}: {ReadersDiffer(rigs[0], rigs[b])}");
+                }
+            }
         } finally {
             rigs.ForEach(r => r.Dispose());
             CultureInfo.CurrentCulture = culture;
@@ -206,6 +216,38 @@ public static class TexelLinkedGiCost {
             s_setup = s_rooms;
         }
         return report.ToString();
+    }
+
+    // The most any reader's light differs between two rigs of one bake, of the brightest of its own numbers.
+    static string ReadersDiffer(Rig a, Rig b) {
+        Vector4[] Read(Rig rig) {
+            // Bounced until nothing is left to change: where the update stops by itself, a dark room may still be far off in proportion.
+            using var commands = new CommandBuffer();
+            rig.Reset();
+            for (int i = 0; i < 400; i++) {
+                commands.Clear();
+                rig.Work();
+                rig.Record(commands);
+                Graphics.ExecuteCommandBuffer(commands);
+                AsyncGPUReadback.WaitAllRequests();
+            }
+            var light = new Vector4[rig.Property<int>("ReaderCount") * 3];
+            rig.Property<GraphicsBuffer>("ReaderLight").GetData(light);
+            return light;
+        }
+        Vector4[] x = Read(a), y = Read(b);
+        float most = 0f;
+        int worst = 0;
+        for (int i = 0; i < x.Length; i++) {
+            Vector4 off = x[i] - y[i];
+            float scale = Mathf.Max(Mathf.Abs(x[i].x), Mathf.Abs(x[i].y), Mathf.Abs(x[i].z), Mathf.Abs(x[i].w), 1e-9f);
+            float share = Mathf.Max(Mathf.Abs(off.x), Mathf.Abs(off.y), Mathf.Abs(off.z), Mathf.Abs(off.w)) / scale;
+            if (share > most) {
+                most = share;
+                worst = i;
+            }
+        }
+        return $"at most {most * 100f:G3} % off, {x.Length / 3} readers, the brightest {x.Max(v => v.w):G4}; the worst, reader {worst / 3}, {x[worst].w:G4} and {y[worst].w:G4}.";
     }
 
     static void Heading(StringBuilder report, string title, int rounds) {
@@ -324,7 +366,7 @@ public static class TexelLinkedGiCost {
 
         public void Sky(float scale) {
             _changed = true;
-            SphericalHarmonicsL2 probe = RenderSettings.ambientProbe * scale;
+            SphericalHarmonicsL2 probe = s_ambient * scale;
             Call("SetSky", new SHCoefficients(probe));
         }
 
