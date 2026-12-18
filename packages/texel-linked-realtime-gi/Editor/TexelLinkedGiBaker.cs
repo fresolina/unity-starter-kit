@@ -109,6 +109,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             /// surface or under something: bit per part.
             /// </summary>
             public int Across;
+            /// <summary>The parts of its pixel that show its surface: those its triangles cover, less <see cref="Across"/>.</summary>
+            public int Shown;
             /// <summary>Its subsamples (part, position, normal), until DropBuried has found <see cref="Across"/>.</summary>
             public (int sub, Vector3 p, Vector3 n)[] Subsamples;
             /// <summary>Its rays' pattern (<see cref="TexelLinkedGiRays.Pattern"/>).</summary>
@@ -183,6 +185,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             public float[] AoOpen;
             /// <summary>Where texels straddle something standing on their surface and keep one side (Texel.Split), in the world.</summary>
             public Vector3[] SplitTexels;
+            /// <summary>What is wrong with the geometry, for the light and the number of texels.</summary>
+            public TexelLinkedGiGeometryReport Geometry;
             /// <summary>The bytes read back from the GPU.</summary>
             public long BytesReadBack;
             /// <summary>The emission groups, in the order of the data's.</summary>
@@ -647,6 +651,10 @@ namespace Acurati.TexelLinkedGi.Editor {
                 if (texel.Partial && texel.SamplePositions.Count > 0) {
                     FindAcross(texel, bvh, openings);
                 }
+                foreach ((int sub, _, _) in texel.Subsamples) {
+                    texel.Shown |= 1 << sub;
+                }
+                texel.Shown &= ~texel.Across;
                 texel.Subsamples = null;
                 keep[i] = texel.SamplePositions.Count > 0;
             });

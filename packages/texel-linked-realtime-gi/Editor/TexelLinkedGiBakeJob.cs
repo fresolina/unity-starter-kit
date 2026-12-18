@@ -220,8 +220,10 @@ namespace Acurati.TexelLinkedGi.Editor {
             EditorUtility.SetDirty(volume);
             EditorSceneManager.MarkSceneDirty(volume.gameObject.scene);
             TexelLinkedGiData data = result.Data;
-            if (result.SplitTexels != null && result.SplitTexels.Length > 0) {
-                Debug.LogWarning(SplitWarning(volume, result.SplitTexels), volume);
+            s_geometry = result.Geometry;
+            string badGeometry = result.Geometry.Summary();
+            if (badGeometry != null) {
+                Debug.LogWarning(badGeometry, volume);
             }
             int pages = TexelLinkedGiOcclusion.PageCount(data.AoPixels, data.AtlasWidth, data.AtlasHeight);
             return string.Format(CultureInfo.InvariantCulture,
@@ -233,20 +235,6 @@ namespace Acurati.TexelLinkedGi.Editor {
                 result.RayFates.Sum(), result.RayFates.Sum() > 0 ? (double)result.RayFates[(int)RayFate.Lost] / result.RayFates.Sum() : 0.0,
                 result.LinksMean, result.LinksMost, asset.dataSize / (1024f * 1024f), seconds, data.AoCount, pages,
                 pages * TexelLinkedGiOcclusion.PageSide * TexelLinkedGiOcclusion.PageSide / 1024f);
-        }
-
-        /// <summary>
-        /// The warning for texels that straddle something standing on their surface: each keeps one side, and the strip on
-        /// the other shows, and from the lights receives, that side's light, up to a texel wide. A surface that ends where
-        /// the wall stands, each room with its own floor, has none.
-        /// </summary>
-        internal static string SplitWarning(TexelLinkedGiVolume volume, Vector3[] splitTexels) {
-            string places = string.Join("; ", splitTexels.Take(5).Select(p => string.Format(CultureInfo.InvariantCulture, "({0:F2}, {1:F2}, {2:F2})", p.x, p.y, p.z)));
-            return string.Format(CultureInfo.InvariantCulture,
-                "{0}: {1:N0} texels straddle a wall standing on their surface, or a doorway's plane, and keep one side; a strip up to a " +
-                "texel wide beside them shows the other side's light. End each floor (or other surface) where the wall stands, " +
-                "every room with its own: {2}{3}.",
-                volume.name, splitTexels.Length, places, splitTexels.Length > 5 ? "; ..." : "");
         }
 
         // The CPU's share of a bake: half its cores, so that the Editor, and whatever else runs, stay responsive.
@@ -299,8 +287,11 @@ namespace Acurati.TexelLinkedGi.Editor {
             Vector2Int _atlas;
             TexelLinkedGiEmission[] _groups;
             LinkSettings _settings;
+            float _texelSize;
+            float _exteriorTexelSize;
             List<Texel> _texels;
             TriangleBvh _bvh;
+            TexelLinkedGiGeometryReport.Finding[] _geometry;
             TexelLinkedGiPyramid _pyramid;
             Tracing _tracing;
             TexelLinkedGiTracer.FilterScene _scene;
@@ -394,6 +385,23 @@ namespace Acurati.TexelLinkedGi.Editor {
                 }
             }
 
+            /// <summary>
+            /// One step towards the texels' layout alone, without tracing: for <see cref="CheckGeometry"/>, instead of
+            /// <see cref="Step"/>. Returns whether there is more to do; then <see cref="GeometryReport"/> has what it found.
+            /// </summary>
+            public bool StepLayout(bool wait) {
+                _cancel.Token.ThrowIfCancellationRequested();
+                if (_phase == Phase.Collect) {
+                    Collect();
+                    return true;
+                }
+                return !Ready(_task, wait);
+            }
+
+            /// <summary>What is wrong with the geometry, once the texels are laid out.</summary>
+            public TexelLinkedGiGeometryReport GeometryReport() =>
+                new TexelLinkedGiGeometryReport { Volume = _volume, Texels = _texels.Count, Findings = _geometry };
+
             // On the main thread: what Unity holds, the meshes, materials and renderers in the volume, and the rects.
             void Collect() {
                 _layout = TexelLinkedGiLayout.Of(_volume);
@@ -417,6 +425,9 @@ namespace Acurati.TexelLinkedGi.Editor {
                     Smoothing = _smoothing > 0f ? _smoothing : _volume.Smoothing,
                     Merge = _merge,
                 };
+                // Read here: the worker threads cannot ask the volume.
+                _texelSize = _volume.TexelSize;
+                _exteriorTexelSize = _volume.ExteriorTexelSize;
                 _useGpu = _gpu && TexelLinkedGiTracer.Supported;
                 _hashes = RoomHashes(_layout, inputs, _openings, _settings, _volume.TexelSize, _volume.ExteriorTexelSize, _volume.OcclusionRadius);
                 Mark("reading the scene");
@@ -454,6 +465,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                         "a volume holds at most 1,048,575 together. Make it smaller or its texels larger.");
                 }
                 MapPixels(_receivers, texels);
+                _geometry = FindBadGeometry(_receivers, texels, _bvh, _layout, _origin, _texelSize, _exteriorTexelSize, Workers(cancel));
                 if (_useGpu && ReferenceLight == null) {
                     OcclusionPoints(texels, _receivers, out _aoPositions, out _aoNormals);
                 }
@@ -645,6 +657,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     GpuRaysTraced = _tracing.Traced,
                     BytesReadBack = _tracer?.BytesReadBack ?? 0,
                     EmissionGroups = _groups ?? Array.Empty<TexelLinkedGiEmission>(),
+                    Geometry = GeometryReport(),
                     SplitTexels = _texels.Where(t => t.Split).Select(t => origin + t.Position).ToArray(),
                     SampleCentres = _texels.Select(t => origin + t.SamplePositions.Aggregate(Vector3.zero, (sum, p) => sum + p) / t.SamplePositions.Count)
                         .ToArray(),

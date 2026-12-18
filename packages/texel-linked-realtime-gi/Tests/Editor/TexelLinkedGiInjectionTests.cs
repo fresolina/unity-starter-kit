@@ -183,7 +183,6 @@ namespace Acurati.TexelLinkedGi.Tests {
             _scene.MakeVolume(s_centre + new Vector3(0f, 1f, 0f), new Vector3(6f, 4f, 6f), rays: 64, exteriorTexelSize: 0.25f);
             TexelLinkedGiBaker.Result shared = TexelLinkedGiBaker.Compute(_scene.Volume);
             Assert.That(shared.SplitTexels, Is.Not.Empty);
-            Assert.That(TexelLinkedGiBaker.SplitWarning(_scene.Volume, shared.SplitTexels), Does.Contain("End each floor"));
             Object.DestroyImmediate(floor);
             _scene.Slab(s_centre + new Vector3(-0.95f, -0.05f, 0f), new Vector3(2.1f, 0.1f, 4f), grey);
             _scene.Slab(s_centre + new Vector3(1.075f, -0.05f, 0f), new Vector3(1.85f, 0.1f, 4f), grey);

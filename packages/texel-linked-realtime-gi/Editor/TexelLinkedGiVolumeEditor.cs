@@ -1,11 +1,12 @@
 using System;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
 namespace Acurati.TexelLinkedGi.Editor {
     /// <summary>
     /// The volume's inspector: its settings, Bake (which runs in the Editor's updates, with Unity's progress bar, and can be
-    /// cancelled), and what the bake produced.
+    /// cancelled), what the bake produced, and Check Geometry: the surfaces that leak light between rooms or waste texels.
     /// </summary>
     [CustomEditor(typeof(TexelLinkedGiVolume))]
     sealed class TexelLinkedGiVolumeEditor : UnityEditor.Editor {
@@ -14,6 +15,12 @@ namespace Acurati.TexelLinkedGi.Editor {
         System.Collections.Generic.List<string> _changed;
         bool _checked;
         bool _wasBaking;
+        bool _showGeometry = true;
+        // The finding whose texels the Scene view marks.
+        TexelLinkedGiGeometryReport.Finding _marked;
+        const int MostShown = 20;
+        const int MostMarks = 2000;
+
         public override void OnInspectorGUI() {
             DrawDefaultInspector();
             var volume = (TexelLinkedGiVolume)target;
@@ -48,6 +55,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             if (GUILayout.Button("Check the Bake Against the Scene")) {
                 _checked = false;
             }
+            Geometry(volume);
             TexelLinkedGiRuntime runtime = volume.Runtime;
             if (runtime != null) {
                 EditorGUILayout.HelpBox($"{runtime.TexelCount:N0} texels and {runtime.NodeCount - runtime.TexelCount:N0} nodes above them, " +
@@ -55,6 +63,62 @@ namespace Acurati.TexelLinkedGi.Editor {
                     MessageType.None);
             } else if (volume.BakedData == null) {
                 EditorGUILayout.HelpBox("Not baked: renderers in the box keep URP's ambient light.", MessageType.Warning);
+            }
+        }
+
+        void Geometry(TexelLinkedGiVolume volume) {
+            EditorGUILayout.Space();
+            using (new EditorGUI.DisabledScope(TexelLinkedGiBaker.IsBaking || TexelLinkedGiBaker.IsCheckingGeometry)) {
+                if (GUILayout.Button(new GUIContent(TexelLinkedGiBaker.IsCheckingGeometry ? "Checking Geometry..." : "Check Geometry",
+                    "Looks for surfaces that leak light between rooms or waste texels. It changes nothing. A bake checks too."))) {
+                    _marked = null;
+                    TexelLinkedGiBaker.StartGeometryCheck(volume);
+                }
+            }
+            TexelLinkedGiGeometryReport report = TexelLinkedGiBaker.GeometryOf(volume);
+            if (report == null) {
+                return;
+            }
+            TexelLinkedGiGeometryReport.Finding[] warnings = report.Warnings.Where(f => f.Renderer != null).ToArray();
+            string split = report.SplitTexels > 0
+                ? $" {report.SplitTexels:N0} texels lie partly under furniture or other objects, which is normal." : "";
+            if (warnings.Length == 0) {
+                EditorGUILayout.HelpBox("No surface leaks light between rooms or wastes many texels." + split, MessageType.Info);
+                return;
+            }
+            _showGeometry = EditorGUILayout.Foldout(_showGeometry, $"{warnings.Length:N0} of the surfaces could be better", true);
+            if (!_showGeometry) {
+                return;
+            }
+            foreach (TexelLinkedGiGeometryReport.Finding finding in warnings.Take(MostShown)) {
+                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox)) {
+                    // Shown without selecting it, so that this list stays.
+                    if (GUILayout.Button(new GUIContent(finding.Renderer.name, "Show it in the Scene view and the Hierarchy"), EditorStyles.linkLabel)) {
+                        _marked = finding;
+                        EditorGUIUtility.PingObject(finding.Renderer);
+                        if (SceneView.lastActiveSceneView != null) {
+                            SceneView.lastActiveSceneView.Frame(finding.Renderer.bounds, false);
+                        }
+                        SceneView.RepaintAll();
+                    }
+                    EditorGUILayout.LabelField(finding.Describe(), EditorStyles.wordWrappedMiniLabel);
+                }
+            }
+            if (warnings.Length > MostShown) {
+                EditorGUILayout.LabelField($"and {warnings.Length - MostShown:N0} more with fewer texels", EditorStyles.miniLabel);
+            }
+            EditorGUILayout.HelpBox($"The last check laid out {report.Texels:N0} texels." + split, MessageType.None);
+        }
+
+        // Marks the texels that show another room's light, of the surface last clicked in the list.
+        void OnSceneGUI() {
+            if (_marked == null || Event.current.type != EventType.Repaint) {
+                return;
+            }
+            using (new Handles.DrawingScope(Color.magenta)) {
+                foreach (Vector3 place in _marked.Places.Take(MostMarks)) {
+                    Handles.DotHandleCap(0, place, Quaternion.identity, HandleUtility.GetHandleSize(place) * 0.03f, EventType.Repaint);
+                }
             }
         }
     }
