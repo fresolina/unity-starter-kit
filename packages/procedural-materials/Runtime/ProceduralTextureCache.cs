@@ -115,6 +115,15 @@ namespace Acurati.ProceduralMaterials {
         public static bool Generating => s_pending.Count > 0;
 
         /// <summary>
+        /// How many sets <see cref="Ready"/> still waits for, and how many of them are not drawn yet: what a loading screen counts
+        /// down, with <see cref="TexelsPerFrame"/> above 0, or they are all drawn in the frame that asks for them.
+        /// </summary>
+        public static int Unfinished => s_pending.Count + s_compressing;
+
+        /// <summary>See <see cref="Unfinished"/>.</summary>
+        public static int Undrawn => s_pending.Count;
+
+        /// <summary>
         /// Done when everything asked for has been generated, and compressed where that takes frames (WebGPU): what a
         /// loading screen waits for.
         /// </summary>
@@ -733,10 +742,12 @@ namespace Acurati.ProceduralMaterials {
             return target;
         }
 
-        // The generated target's content as an ordinary texture, or the target itself where the GPU cannot copy it into one.
+        // The generated target's content as an ordinary texture, or the target itself where the GPU cannot copy it into one. Also
+        // in a browser: there a new texture is uploaded whole, empty as it is, and twice, only for the compressed texture to
+        // take its place soon after.
         static Texture Keep(RenderTexture source, string name) {
             Texture result = source;
-            if ((SystemInfo.copyTextureSupport & CopyTextureSupport.RTToTexture) != 0) {
+            if (!TextureCompressor.ThroughCpu && (SystemInfo.copyTextureSupport & CopyTextureSupport.RTToTexture) != 0) {
                 var texture = new Texture2D(source.width, source.height, source.graphicsFormat,
                     TextureCreationFlags.MipChain | TextureCreationFlags.DontInitializePixels);
                 texture.Apply(false, true);
