@@ -13,6 +13,13 @@ MonoBehaviour:
   m_Name: Demo Catalog
   m_EditorClassIdentifier: Acurati.Demo::Acurati.Demo.DemoCatalog
   _scenes:
+  - Label: Rooms, texel linked GI
+    Scene: Assets/_Samples/texel-linked-realtime-gi/Rooms/Rooms.unity
+    Player: 1
+    HasStart: 0
+    Start: {x: 0, y: 0, z: 0}
+    StorageBuffers: 8
+    NeedsNetworkPlugin: 0
   - Label: Playground 2 (baked GI)
     Scene: Assets/Playground2/Playground2.unity
     Player: 0

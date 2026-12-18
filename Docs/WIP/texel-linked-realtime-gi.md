@@ -366,8 +366,8 @@ On the other computer, with the Quest 3, before step 8: what the update costs th
 
 A demo commit of its own.
 
-- [ ] A Demo Catalog entry ("Rooms, texel linked GI") beside the two Rooms already listed, then **Demo > Write Build Scene
-  List**.
+- [x] A Demo Catalog entry ("Rooms, texel linked GI"), first in the catalogue so the demo starts on it, then **Demo > Write
+  Build Scene List**.
 - [ ] **Done when** the sample runs in Play mode with no errors logged, its lamps switch and its doors swing, and a contact
   sheet of its views beside the same views of Baked GI's and Traced Surface GI's Rooms is in the performance log.
 
