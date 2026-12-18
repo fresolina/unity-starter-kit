@@ -286,7 +286,8 @@ L = log2(2 · r · k)               level, k the hit triangle's texels per metre
 - **Merges** (also from his list): links to all four children of a node, with weights in proportion to the children's areas
   within 10 %, become one link to the node. That is exact whatever the light, as a node sends its children's area-weighted
   mean. A link to a node whose four children are all linked is pushed down into them by area.
-- **Budget:** at most 64 links per texel, never more, as a Quest 3 must gather them every frame; 32 on average the target.
+- **Budget:** at most 64 links per texel, never more, as a Quest 3 must gather them every frame. Every texel inside the Rooms sample's
+  rooms holds all 64; half of them doubles the error.
   Over the budget, the weakest links merge into their parents first. The strongest nearby links keep their level, so that a
   flashlight's bounce beside its spot is not averaged away (Precomputed Radiosity's lesson).
 - **Units:** a weight is a fraction of the texel's cosine-weighted rays, so a texel surrounded by senders of outgoing light B
@@ -294,11 +295,10 @@ L = log2(2 · r · k)               level, k the hit triangle's texels per metre
 
 ### Shared links
 
-Barringer's part 3; built after the rest, and kept only if it pays. A 2 × 2 group of texels that forms a valid level-1 node
-shares the links whose weights vary across its four texels by less than τ (the smallest against the largest): the group
-gathers them once, and each texel adds its group's sum to its own links. Each texel takes its own group's sum unfiltered,
-so no light is carried across a chart's edge or a wall, where his bilinear upsampling left seams; the shared part differs
-from each texel's own by at most τ.
+Barringer's part 3: links whose weights vary little across a group of texels, gathered once for the group. Counted on the Rooms
+sample's bake and not built: 2 × 2 groups sharing what varies by less than 20 % save 9.5 % of the links, and the slots a gather walks
+become more. The budget coarsens each texel's weakest links by itself, so neighbours see the same wall through different nodes.
+Coarsening a group together, for one list of nodes with a weight per texel, is an idea left for larger scenes.
 
 ## Sky
 
@@ -404,7 +404,7 @@ direct        each light's kept direct light times its colour, summed again when
 outgoing[t] = emission[t] · scale[group] + albedo[t] · (direct[t] + incoming[t])     incoming from the last update
 pyramid       outgoing per node, area-weighted, level by level
 incoming[t] = the sky through its escaped rays + sum over its links of weight · outgoing[node],
-              plus its group's shared links and its marked links, read through the openings
+              the marked ones read through the openings
 ```
 
 As in Precomputed Radiosity, outgoing is worked out before the gather, so that the first bounce is current and each higher
@@ -618,8 +618,8 @@ geometry when it is added or moves, adding its direct light to the texels withou
 keeps it. One light map holds the light of every light, the sky and the glow, a bounce gathered an update while anything
 changed: a switch or a flicker changes only the colour a light's kept direct light is summed in, and its bounce follows over
 the updates. Nothing of the light is baked: it bounces in over the first updates. The runtime's update on the GPU matches a CPU solver bounce for bounce, and the Lit copy reads its
-light and occlusion. At 64 links the light is within 16 % of a reference along four times the rays, agreed as good
-enough. The rooms in view and those that light them gather every update, the others every fourth until those have settled, and
+light and occlusion. At 64 links the light is within 14 % of a reference along four times the rays (16 % was agreed as good
+enough). The rooms in view and those that light them gather every update, the others every fourth until those have settled, and
 the bounce stops once the light does. Not built yet: moving objects, Bake Changes. Doors open and shut: a marked link passes as much as its
 openings stand open, the sky through an opening likewise, a shut door's leaf sends its room's light back, and a door's leaf blocks the lights' direct light. The [plan](../WIP/texel-linked-realtime-gi.md) builds
 them in steps, each checked by tests.
@@ -635,6 +635,7 @@ of scale use copies of it side by side. Room 7 stays dark behind its shut door.
 | Instead of | Because |
 | --- | --- |
 | Fixed 1 m clusters and 4 m parents (Precomputed Radiosity) | 27 % error at 64 links, where the prototype hierarchy gave 15 % |
+| Links shared by 2 × 2 texels (Barringer) | 9.5 % fewer links at a tolerance of 20 %, and more slots to walk |
 | A link to every texel | about a million links for the cabin at 0.5 m texels |
 | Baked visibility maps for direct light | 512 bytes a texel; soft; a narrow beam lights a texel or not as it moves; doors and moving objects do not block |
 | Shadow maps read at the texels, or rays from texels to the lights | Barringer: many samples, and popping as lights move |

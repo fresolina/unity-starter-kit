@@ -293,7 +293,7 @@ and the floor read 0.012 ms for one of them. So a change under about 7 % is not 
 - **The number of dispatches** costs more here than what they do: one that does nothing takes 0.007 ms, and the flashlight's update has
   about 25. It is why the five small stages of the bounce cost more than its gather.
 - **A door swinging** takes 1.3 ms, nearly all of it drawing and scattering the lamps, six views each, as on Quest 3.
-- **Links:** 573,306 of the 597,440 slots hold one, 60 a texel, where step 3 counted 31 at the same budget. Not explained here.
+- **Links:** 573,306 of the 597,440 slots hold one, 60 a texel, where step 3 counted 31 at the same budget: the entry below tells why.
 
 Reading the light, per pixel: a layer filling 1920 x 1080 with the sun as the only light that reaches it, the receiver with the most
 texels across the screen, with its contact occlusion; 4 and 24 such layers, the difference divided by 20. Milliseconds a screen:
@@ -332,3 +332,42 @@ The copies took long to bake: 25 s for two and 51 s for four, where three took 1
 finishing links on the CPU.
 
 Not measured: Quest 3 (step 13b), the dev laptop's integrated GPU, WebGPU, the render thread's CPU time, and the pixels of a whole view of the sample.
+
+## 2026-12-18 16:15: links that groups of texels could share, and the links' error again (step 14)
+
+The Rooms sample's bake as committed (17642b7), 4,096 rays a texel, a budget of 64. Counts, not timings: `scripts/TexelLinkedGiSharedLinks.cs`. A
+group is four texels under one node of the pyramid's first level (two or three at an edge); it shares a link that all of them
+have, when the smallest of their weights is within the tolerance of the largest. A slot is what the gather walks: a block of 64 lists has
+as many as its fullest. The light changed is the first bounce of a flashlight in each of the seven rooms, against the same links unshared.
+
+| Tolerance | Links left | Fewer | Slots left | Fewer | Light changed | Worst room |
+| --- | --- | --- | --- | --- | --- | --- |
+| nothing shared (reference) | 573,306 | | 596,288 | | | |
+| 2 % | 567,827 | 1.0 % | 622,336 | -4.4 % | 0.00 % | 0.00 % |
+| 5 % | 563,628 | 1.7 % | 637,696 | -6.9 % | 0.01 % | 0.02 % |
+| 10 % | 552,981 | 3.5 % | 656,000 | -10.0 % | 0.09 % | 0.11 % |
+| 20 % | 518,993 | 9.5 % | 664,896 | -11.5 % | 0.56 % | 0.64 % |
+| 50 % | 416,368 | 27.4 % | 620,992 | -4.1 % | 2.86 % | 3.41 % |
+| 100 %: any weights | 332,386 | 42.0 % | 536,896 | 10.0 % | 8.28 % | 10.17 % |
+
+- **Not built:** at 20 %, the widest tolerance the step allowed, 9.5 % fewer links, where it asked for 30 %; and more slots to walk, not fewer, as one
+  texel in a block that shares little keeps the block long.
+- **Why so few:** the budget coarsens each texel's weakest links by itself, so neighbours see the same wall through different nodes. A group of
+  four has 244.5 links to 90.0 different nodes.
+- **What there was to win:** the gather is 0.04 of the flashlight's 0.28 ms on a GTX 1080, and 0.13 of 0.44 ms on Quest 3. 30 % fewer links
+  would have saved at most 0.01 and 0.04 ms.
+
+The links' error, with `TexelLinkedGiLinkError` as in step 3, which had failed since step 7 and is mended: a smoothing of 1, against the light along four
+times the rays. Smoothing from 0.5 to 4 changes it by at most 0.4 points.
+
+| Budget | Links a texel | Error | Worst room | Step 3, 11,838 texels |
+| --- | --- | --- | --- | --- |
+| no links | | 2.4 % | 2.9 % (Room 1) | 3.2 % |
+| 64 | 60.5 | 14.2 % | 17.3 % (Room 1) | 16.3 % |
+| 32 | 30.3 | 29.3 % | 34.5 % (Room 1) | 38.2 % |
+| 16 | 15.2 | 58.9 % | 71.1 % (Room 1) | 69.0 % |
+
+**The links a texel** were never 31 inside the rooms: step 3's mean counted the house's outside, two thirds of the texels, with 10 to 15
+links each. Those inside hold the full 64 in every bake since. With the outside's texels 1 m wide, 602 of 9,478, the mean is 60.5.
+
+Not measured: a kernel that shares links, as none was built.

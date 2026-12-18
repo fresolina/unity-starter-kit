@@ -425,11 +425,15 @@ Checked against the code and what steps 8 and 9 measured on 2026-12-18; correcte
 
 Each is measured with step 13's script and kept only if it pays.
 
-### 14. Shared links
+### 14. Shared links (not kept)
 
-- [ ] Groups of 2 × 2 texels sharing links that vary by less than τ, gathered in the same kernel through shared memory.
-  Measure links per texel and the error for τ from 2 % to 20 % on the clone, and look for seams on its contact sheet. **Keep** if the
-  links fall by 30 % or more with no visible seam.
+Checked on 2026-12-18 by counting on the sample's bake before building anything: the step could not reach its own bar, so it was not built.
+
+- [x] **Counted** with `scripts/TexelLinkedGiSharedLinks.cs`: groups of 2 × 2 texels sharing links that vary by less than τ. At τ = 20 % the links fall by
+  9.5 %, not the 30 % asked for, and the slots a gather walks rise by 11.5 %; from 2 to 10 % it is 1.0 to 3.5 %. Seams were not looked for, as nothing was built.
+- [x] **Decided:** not kept (performance log, 2026-12-18 16:15). Neighbours' links differ by the budget's coarsening, a texel at a time, and
+  not by what they see, so a group coarsened together is the form worth trying: step 14b.
+- [x] **Found on the way:** `TexelLinkedGiLinkError` had failed since step 7; mended, with a test. The links' error is 14 % now, 16 % when it was agreed.
 
 ### 14b. More texels, and the link format
 
@@ -442,6 +446,11 @@ Left from step 9b, for when a larger scene's update takes more than its 0.6 ms o
   weight in 12) with the paths in a short list of their own, as few links cross openings; weights as halves; the openness
   multiply skipped for links with no path (a flag bit) against reading it for all; links sorted by node within a block for
   the cache. **Keep** what saves more than the drift.
+- [ ] **One list of nodes a group,** from step 14: the 2 × 2 texels under a first level node held to the budget together, so that they link to the
+  same nodes through the same openings, each with a weight of its own. Today four texels have 244.5 links to 90.0 different nodes; with 64 for the group, a link
+  for four texels takes 12 bytes in place of 32, and its node's light is read once. Nothing is carried from texel to texel, so no seams; the
+  coarser choice may cost error, 14.2 % now (`TexelLinkedGiLinkError`). **Keep** if the gather on Quest 3 falls by more than the drift and
+  the error stays under 16 %.
 
 ### 15. Projected receivers and proxies
 
