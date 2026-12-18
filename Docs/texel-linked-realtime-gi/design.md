@@ -153,7 +153,7 @@ questions](#open-questions)).
 keeps its openings in the bake's order and passes each one's `Open` to the runtime every frame; a change of more than 1 %
 bounces the light again, so the light follows a swinging door over the frames. About a hundredth of what passes an open door
 still comes round a shut one: the texels of the doorway's reveal straddle the door's plane, take light on its one side and
-bounce it to the other along links that cross no opening. Cutting texels at doors' planes in the bake would end it.
+bounce it to the other along links that cross no opening. A reveal that ends at the door's plane, or is cut there (Cut At Rooms), has none.
 A leaf has no texels: each update that changes the light, a kernel takes the mean bounce light of each room's texels by
 area, read back without waiting, and each leaf gets it as a light probe of its own, each face the light of the room it
 looks into. Without it a leaf took URP's ambient light, the sky's, and glowed in a dark room.
@@ -163,17 +163,13 @@ looks into. Without it a leaf took URP's ambient light, the sky's, and glowed in
 Receivers are static renderers (Contribute Global Illumination) inside the volume, as for the other GI packages; **Scale In
 Lightmap** scales a renderer's texel size.
 
-- **Charts** come from UV1, cut at rooms and openings, in one atlas with two-texel gutters (as Baked GI). A renderer with
-  fewer than 2 × 2 texels on its largest face reads probes instead. A texel lies in one chart.
-- **Atlas coordinates per vertex.** Cutting at rooms and fitting whole texels places a renderer's charts apart in the atlas,
-  so no single rectangle per renderer can map its UV1 there. Each receiver's vertices carry their atlas coordinates instead,
-  as Baked GI's do: in an additional vertex stream where the mesh is unchanged, in a generated mesh where triangles were cut
-  (46 of the Rooms sample's 60 receivers needed one) or where static batching would drop the stream. The Editor swaps the
-  generated meshes in for rendering and back for saving; a player build installs them in the scene's copy, after Procedural
-  Materials has fitted its meshes.
-- **Whole texels.** A flat rectangular chart (a wall, a floor, a ceiling) takes a texel size between 0.8 and 1.25 times its
-  room's, so that its sides hold whole texels: no partial texels along its edges, which Barringer names as a cause of
-  artifacts. Other charts keep partial texels at their edges, with their sample points on the covered part.
+- **Charts** come from UV1, in one rectangle per renderer in the light texture, with two-texel gutters. A renderer with fewer than 4 × 4
+  texels reads probes instead. A texel lies in one chart.
+- **The bake never cuts a mesh.** Cutting at rooms was first planned for it, with generated meshes swapped in for rendering and out for saving.
+  Surfaces shared by rooms are too rare to be worth that: the bake warns of them, and **Cut At Rooms** splits those the user chooses, for
+  good, into ordinary objects.
+- **Texel size:** the rooms' for a receiver with any face in a room, the exterior's for one with none. A piece of a cut surface keeps
+  the rooms' outdoors too, unless it is so large that the exterior's saves 5,000 texels: large texels miss faces narrower than themselves.
 - **Per texel:** the triangles overlapping it in UV space, found by conservative rasterisation and clipped to its edges
   (Barringer, part 2); their area, which turns direct light into irradiance; up to four sample points spread over the
   clipped polygons by area; its normal; its albedo, the material's base colour times its base map's mean colour, clamped to
@@ -193,6 +189,10 @@ What keeps the light clean and the texels few, for whoever builds the level. **C
 surfaces that show light from another room or take the rooms' small texels outdoors. It only warns: the bake never changes geometry.
 Light shows through a wall because the light texture is read with a bilinear filter, which blends texels side by side whatever stands
 between them: on a floor running on under a wall thinner than about two texels, and between two faces too close in UV1.
+
+**Cut At Rooms** mends such a surface: an object per room and one for the rest, cut along the walls' inner sides and the openings' planes.
+The faces are cut, not a solid, so together they are the same surface, and a pattern laid over them runs on. The strips
+under the walls are kept, as Procedural Materials joins what touches. The original stays below them, switched off, for its colliders and to be restored.
 
 - **Each room its own floor and ceiling,** ending where its walls stand, and a threshold ending at the opening's plane: no
   texel then straddles a wall's foot (above), and a chart ends where the room does.

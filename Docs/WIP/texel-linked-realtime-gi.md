@@ -113,8 +113,8 @@ steps 10, 11b, 12, 13b, 17, 19 and 20 are under Later.
 
 - [ ] **See the lines live first:** Play mode with auto exposure, at the house's ceiling edges, the foot of its front wall, and above its window and
   doorway; keep the views for comparing after the cut.
-- [ ] **The exterior's texel size beside a cut:** `TexelLinkedGiBaker.ReachesInto` takes the box 1 mm smaller on each side. Test:
-  `AFloorCutAtARoomsWallsTakesTheExteriorTexelSizeOutside`.
+- [x] **The exterior's texel size beside a cut:** `TexelLinkedGiBaker.ReachesInto` takes the box 1 mm smaller on each side
+  (`AFloorEndingAtARoomsWallsTakesTheExteriorTexelSize`).
 - [x] **Check Geometry** (2026-12-18), a button on the volume, and the same check in every bake: `Editor/TexelLinkedGiGeometryCheck.cs`, from the texels laid
   out for a bake, without rays, on worker threads. It only warns. The Inspector lists the surfaces, worst first; a click shows one in the
   Scene view with its texels marked, and the volume stays selected:
@@ -122,36 +122,34 @@ steps 10, 11b, 12, 13b, 17, 19 and 20 are under Later.
     towards a pixel that holds, or copies, a texel of another room. So it also finds walls of up to about two texels, under which a row of
     texels copies one side, and two faces of one mesh too close in its UV1 (a wall's two sides). Not where only an open doorway
     lies between them, and not for what stands wholly in one room.
-  - **Outdoor surface at a room's texel size,** when it wastes 1,000 texels or more.
+  - **Outdoor surface at a room's texel size,** when it wastes 5,000 texels or more (first 1,000; see Cut At Rooms).
   - Split texels are counted in one line, as a note.
   - A bake logs one line naming the worst, in place of `SplitWarning`. Nothing is cut, switched off or blocked by it.
   - **Found:** Playground 2, 20 surfaces in 6.5 s: the floor (133 texels, 26,853 wasted), the roof (119, and 3,562), the cabin's outside timber
     (169), and the walls (up to 22 each; most by their UV1). The Rooms sample, 1 surface with 4 texels, in 1.2 s.
   - 12 tests in `TexelLinkedGiGeometryTests.cs`. The log line at the end of a bake has not been seen in a scene yet.
-- [ ] **Cut At Rooms,** `Editor/TexelLinkedGiCutter.cs`: a button beside each warning it can mend, and a menu item for the selected objects. In this
-  package and not in the starter kit, as it cuts at this package's rooms and openings and no package depends on another. Never run
-  by the bake.
-  - **Where:** each face at the boxes of the rooms it looks into, so at the walls' inner sides; through an opening, the room goes on to the
-    opening's plane, so that a threshold or a lintel's underside ends there. A surface counts for a room up to 5 cm off its box (the
-    roof's underside lies 2 cm below the walls' tops). What is left, outdoors and under the walls, is one more piece, always kept.
-  - **What it makes:** a child object per room, named for it, and one for the rest, each a Mesh Filter and a Mesh Renderer with the
-    original's materials, layer, static flags and lighting settings. The original stays, with its colliders and scripts and its Mesh
-    Renderer off: every GI package's bake passes over it, and a Procedural Surface still fits it, which holds the pattern in place when
-    a room's floor is given another material.
-  - **Meshes:** UV0, tangents and colours carried over to the cut's corners; in UV1 a chart per flat face; every corner on an edge is a
-    vertex of both its sides, or cracks shimmer. Saved in one asset beside the scene, as scene files are to stay small.
-  - **Undo and again:** one Undo step. **Restore** removes the pieces and turns the original's renderer on; cutting again after a wall has
-    moved replaces them, keeping the materials of pieces of the same name.
-  - **To try before building:** in the open scene a renderer holds Procedural Materials' fitted mesh and generated material, or the GI
-    selector's copy, none of which may end up in a piece. Without knowing those packages: save the scene as a copy, for which they put
-    the originals back, and read the object from the copy. If that fails, refuse objects whose mesh or material is not saved.
-- [ ] **Tests of the cut** in `Tests/Editor/TexelLinkedGiGeometryTests.cs`: `ACutFloorHasNoTexelsMixedBetweenRooms`, `TheCutKeepsTheSurface` (area per direction within 0.1 %, no corner lying on
-  another triangle's edge), `TheCutEndsAtTheOpeningsPlane`, `ARotatedAndScaledFloorIsCutAtTheWalls`, `RestoreLeavesTheSceneAsItWas`,
-  `CuttingAgainKeepsThePiecesMaterials`. And by hand: the pattern in Playground 2 before and after.
+- [x] **Cut At Rooms** (2026-12-18): `Editor/TexelLinkedGiCutter.cs` and `TexelLinkedGiCutter.Mesh.cs`. A button beside each warning, and GameObject > Texel
+  Linked GI > Cut At Rooms and Restore Uncut Surface for what is selected. Never run by the bake. In this package and not in the starter kit, as
+  it cuts at this package's rooms and openings.
+  - **Where:** each face at the boxes of the rooms it looks into, up to 5 cm off them, and through an opening at its plane. What is left,
+    outdoors and under the walls, is one more piece, "Outside". What stands wholly in one room is left alone.
+  - **What it makes:** a child "Cut At Rooms" (`TexelLinkedGiCut`: Cut Again, Restore) with a piece per room. The original stays, with its
+    colliders and scripts and its renderer off. Cut Again keeps the pieces' materials, by room name.
+  - **Meshes in the scene,** not in an asset as first planned: so one Undo step takes all of it back, and no file is left behind. Playground 2 grows from
+    652 to 724 KB with the floor and roof cut, to 950 KB with the walls.
+  - **Originals,** not what Procedural Materials or the GI selector show: read while a copy of the scene is saved to Temp, for which
+    they put them back (0.3 s). Anything else made by a script is refused; so are LOD Groups, prefabs and what is not static.
+  - **A cut piece keeps the rooms' texel size outdoors** unless the exterior's saves 5,000 texels. At 1 m the walls' outside missed faces narrower than a
+    texel: black strips at the house's corners, in the window's side and under the eaves.
+  - 9 tests in `TexelLinkedGiCutTests.cs`, and by hand on a copy of Playground 2, baked as it was and cut, seen from the same places at the same fixed
+    exposure: the lines at the ceiling and the front wall's foot and the patches above doorway and window are gone, patterns run on. The pictures' medians
+    indoors are 5 to 17 % lower with all of it cut, 0 to 8 % with floor and roof only; why has not been looked into. 43,199 texels as it was, 17,434 with floor and roof cut, 19,655 with the
+    walls too, with no warning left on any cut surface. Undo saves the scene byte for byte as before.
+  - **Not tried:** the buttons and menu by hand, Play mode, a player build, the other GI solutions on cut surfaces, and the update's cost.
 - [ ] **Playground 2,** only once the user has seen the warnings and chosen what to cut: suggested are the level's floor and the roof first (238 of the 358
-  pairs), then the house's walls. Rebake with Texel Linked GI selected, compare with the views kept, and log the texels, the bake time
+  pairs), then the house's walls, which have the patches above the doorway and window. Rebake with Texel Linked GI selected, compare with the views kept, and log the texels, the bake time
   and the update's cost before and after. The other GI solutions then need new bakes too.
-- [ ] **The design:** Texels (no cutting in the bake, no atlas coordinates per vertex, no whole texels), Geometry that suits it (why a shared
+- [x] **The design:** Texels (no cutting in the bake, no atlas coordinates per vertex, no whole texels), Geometry that suits it (why a shared
   surface leaks: the filter), and the two tools.
 - [x] **Buried, split and neighbouring texels** from `RadiosityBaker`, on the CPU tree for now.
 - [x] **The Rooms sample** in `Samples~/Rooms`, the clone described above: Baked GI's Rooms copied; its Baked GI Volume, rooms
@@ -594,6 +592,8 @@ judge each one live before mending it. The user sees light leaks live too, left 
   checked first). Mended there by Check Geometry and Cut At Rooms.
 - [x] **An open door,** white in renders at a fixed exposure, is not too bright in play with auto exposure (tested live by the user, 2026-12-18): nothing to mend now. For the record,
   a leaf's faces take the light of the two rooms by their direction alone, however far it has turned (`TexelLinkedGiDoors.Light`).
+- [ ] **Outdoor faces narrower than a texel show black** at the exterior's 1 m: a texel none of whose four sample points is free is dropped, and the nearest is too
+  far to copy. Cut pieces are spared it (step 1); any other outdoor mesh with narrow faces is not.
 - [ ] **The light texture's border copies across a wall** at a surface's outer corner: `MapPixels` takes the diagonal texel before the one straight beside it.
   One texel on each end of a wall that stands at the edge of the surface's rect.
 - [ ] **A bright patch** on a log of the cabin's east wall, beside the bookshelf. Cause not looked for.
