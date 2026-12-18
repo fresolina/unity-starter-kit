@@ -155,8 +155,9 @@ bounces the light again, so the light follows a swinging door over the frames. A
 still comes round a shut one: the texels of the doorway's reveal straddle the door's plane, take light on its one side and
 bounce it to the other along links that cross no opening. A reveal that ends at the door's plane, or is cut there (Cut At Rooms), has none.
 A leaf has no texels: each update that changes the light, a kernel takes the mean bounce light of each room's texels by
-area, read back without waiting, and each leaf gets it as a light probe of its own, each face the light of the room it
-looks into. Without it a leaf took URP's ambient light, the sky's, and glowed in a dark room.
+area, read back without waiting, and each leaf gets it as a light probe of its own, each side the light of the room it
+looks into. A point takes its side's, told by the plane through the middle of the leaf, whichever way it faces: by its normal, the
+sloping edges of the gaps between boards would take much of the day's light into a dark cellar. Without it a leaf took URP's ambient light, the sky's, and glowed in a dark room.
 
 ## Texels
 

@@ -595,10 +595,11 @@ judge each one live before mending it. The user sees light leaks live too, left 
   (Cut At Rooms): most of it gone in Play mode, by the user (2026-12-18).
 - [x] **An open door,** white in renders at a fixed exposure, is not too bright in play with auto exposure (tested live by the user, 2026-12-18): nothing to mend now. For the record,
   a leaf's faces take the light of the two rooms by their direction alone, however far it has turned (`TexelLinkedGiDoors.Light`).
-- [ ] **White lines on a shut door between a dark room and daylight,** along the gaps between its boards and round its lock plate (the cellar door, seen by the user in Play mode). The cause is
+- [x] **White lines on a shut door between a dark room and daylight,** along the gaps between its boards and round its lock plate (the cellar door, seen by the user in Play mode). The cause is
   `TexelLinkedGiDoors.Probe`: a leaf's light goes from one room's to the other's in a straight line by the direction a surface faces. Read from the cellar door: 0.22 facing the cellar, 87 at 15 degrees
-  off it, 2,555 sideways, 5,109 outdoors. So a normal map's slope in a gap, or a plate's side, takes hundreds to thousands of times the cellar's light. The house's front door has it too. Likely mend: the Lit shader
-  takes the room by which side of the leaf's middle plane a point is on, not by its normal; what an open leaf takes is to be decided.
+  off it, 2,555 sideways, 5,109 outdoors. So a normal map's slope in a gap, or a plate's side, takes hundreds to thousands of times the cellar's light. The house's front door has it too. Mended (2026-12-18): the Lit shader
+  takes the light of the side of the leaf's middle plane a point is on, whichever way it faces (`_TexelLinkedGiLeaf`, `TexelLinkedGiDoors.PanelOf` and `MiddlePlane`). An open leaf's broad sides take what they
+  took before. Pixels over ten times the picture's median at the cellar door, from inside: 2.7 %, then none.
 - [ ] **Check Geometry misses faces of one room too close in UV1:** the wall above the house's window had two bright patches and no warning, as the light came from the
   window's own sunlit head, which counts as the same room. Cutting the wall ended them in Playground 2, as it lays UV1 out anew with more space.
 - [ ] **Outdoor faces narrower than a texel show black** at the exterior's 1 m: a texel none of whose four sample points is free is dropped, and the nearest is too
