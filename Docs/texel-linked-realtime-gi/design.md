@@ -184,12 +184,15 @@ Lightmap** scales a renderer's texel size.
   are those on its own side of anything standing on the surface (their nearest sample points see each other 2 cm above it).
   The bake also notes which of a split or partly buried texel's 4 × 4 parts lie across (each subsample that does not see
   its nearest kept sample point), so that direct light landing there goes to the texels across. Its other side, a strip
-  up to a texel wide, still shows its light and its bounce gathers for its own side only: the bake warns of each split
-  texel, with where it is. A surface that ends where the wall stands has none.
+  up to a texel wide, still shows its light and its bounce gathers for its own side only. A surface that ends where the wall
+  stands has none.
 
 ### Geometry that suits it
 
-What keeps the light clean and the texels few, for whoever builds the level:
+What keeps the light clean and the texels few, for whoever builds the level. **Check Geometry** on the volume, and every bake, lists the
+surfaces that show light from another room or take the rooms' small texels outdoors. It only warns: the bake never changes geometry.
+Light shows through a wall because the light texture is read with a bilinear filter, which blends texels side by side whatever stands
+between them: on a floor running on under a wall thinner than about two texels, and between two faces too close in UV1.
 
 - **Each room its own floor and ceiling,** ending where its walls stand, and a threshold ending at the opening's plane: no
   texel then straddles a wall's foot (above), and a chart ends where the room does.

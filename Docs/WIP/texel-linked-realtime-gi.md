@@ -115,18 +115,19 @@ steps 10, 11b, 12, 13b, 17, 19 and 20 are under Later.
   doorway; keep the views for comparing after the cut.
 - [ ] **The exterior's texel size beside a cut:** `TexelLinkedGiBaker.ReachesInto` takes the box 1 mm smaller on each side. Test:
   `AFloorCutAtARoomsWallsTakesTheExteriorTexelSizeOutside`.
-- [ ] **Check Geometry,** a button on the volume, and the same check at the end of every bake. `Editor/TexelLinkedGiGeometryCheck.cs`, from what the
-  bake job has after its Prepare phase (a few seconds, no rays). It only warns. A list per renderer, worst first; a click selects and
-  frames it, with the places marked in the Scene view:
-  - **Light mixed between rooms:** pairs of texels side by side in one chart and facing the same way, not neighbours (`Texel.Neighbours`), of
-    different rooms. A warning, with their number and what to do: Cut At Rooms, or a surface per room.
-  - **Outdoor surface at a room's texel size:** a renderer with texels both outdoors and in a room, with the texels that a cut would
-    save, when over 1,000. A warning.
-  - **Within one room** (split texels, and mixed pairs of one room): a note, not a warning, as furniture and log walls have them and no cut
-    at rooms helps: 1,660 split texels in Playground 2, next to none of them on a floor or a roof.
-
-  The bake logs one line with the number of warnings instead of `SplitWarning`, whose advice to end each floor at the walls does not fit
-  most of what it counts. Nothing is cut, switched off or blocked by it.
+- [x] **Check Geometry** (2026-12-18), a button on the volume, and the same check in every bake: `Editor/TexelLinkedGiGeometryCheck.cs`, from the texels laid
+  out for a bake, without rays, on worker threads. It only warns. The Inspector lists the surfaces, worst first; a click shows one in the
+  Scene view with its texels marked, and the volume stays selected:
+  - **Light from another room,** counted in texels that show it, not in pairs as planned: a texel whose visible part reaches past its middle
+    towards a pixel that holds, or copies, a texel of another room. So it also finds walls of up to about two texels, under which a row of
+    texels copies one side, and two faces of one mesh too close in its UV1 (a wall's two sides). Not where only an open doorway
+    lies between them, and not for what stands wholly in one room.
+  - **Outdoor surface at a room's texel size,** when it wastes 1,000 texels or more.
+  - Split texels are counted in one line, as a note.
+  - A bake logs one line naming the worst, in place of `SplitWarning`. Nothing is cut, switched off or blocked by it.
+  - **Found:** Playground 2, 20 surfaces in 6.5 s: the floor (133 texels, 26,853 wasted), the roof (119, and 3,562), the cabin's outside timber
+    (169), and the walls (up to 22 each; most by their UV1). The Rooms sample, 1 surface with 4 texels, in 1.2 s.
+  - 12 tests in `TexelLinkedGiGeometryTests.cs`. The log line at the end of a bake has not been seen in a scene yet.
 - [ ] **Cut At Rooms,** `Editor/TexelLinkedGiCutter.cs`: a button beside each warning it can mend, and a menu item for the selected objects. In this
   package and not in the starter kit, as it cuts at this package's rooms and openings and no package depends on another. Never run
   by the bake.
@@ -144,9 +145,7 @@ steps 10, 11b, 12, 13b, 17, 19 and 20 are under Later.
   - **To try before building:** in the open scene a renderer holds Procedural Materials' fitted mesh and generated material, or the GI
     selector's copy, none of which may end up in a piece. Without knowing those packages: save the scene as a copy, for which they put
     the originals back, and read the object from the copy. If that fails, refuse objects whose mesh or material is not saved.
-- [ ] **Tests** in `Tests/Editor/TexelLinkedGiGeometryTests.cs`, on rooms built in code: `AFloorUnderAWallIsWarnedOf`,
-  `AFloorPerRoomIsNot`, `FurnitureInOneRoomIsNotedNotWarnedOf`, `TheCheckChangesNothing`;
-  `ACutFloorHasNoTexelsMixedBetweenRooms`, `TheCutKeepsTheSurface` (area per direction within 0.1 %, no corner lying on
+- [ ] **Tests of the cut** in `Tests/Editor/TexelLinkedGiGeometryTests.cs`: `ACutFloorHasNoTexelsMixedBetweenRooms`, `TheCutKeepsTheSurface` (area per direction within 0.1 %, no corner lying on
   another triangle's edge), `TheCutEndsAtTheOpeningsPlane`, `ARotatedAndScaledFloorIsCutAtTheWalls`, `RestoreLeavesTheSceneAsItWas`,
   `CuttingAgainKeepsThePiecesMaterials`. And by hand: the pattern in Playground 2 before and after.
 - [ ] **Playground 2,** only once the user has seen the warnings and chosen what to cut: suggested are the level's floor and the roof first (238 of the 358
@@ -337,7 +336,7 @@ design, Contact occlusion), the storage from Baked GI (`Editor/BakedGiContactOcc
   area, times the light's colour. The visibility maps stay in the data for the CPU solver's spot light only (leftover:
   remove them with it).
 - [x] **Split texels reported:** the bake warns of texels straddling a wall standing on their surface, with where they are
-  (`TexelLinkedGiBaker.SplitWarning`); the design's Geometry that suits it says how to build for none.
+  (since 2026-12-18 by step 1's Check Geometry); the design's Geometry that suits it says how to build for none.
 - [x] **Tests** in `Tests/Editor/TexelLinkedGiInjectionTests.cs`, on small scenes rather than the clone:
   `APointLightInAClosedRoomInjectsAllItsLight` (within 1 % of 4π times the intensity); `ASpotSweptOverAFloorInjectsTheSameEveryFrame`
   (100 positions, under 1 %); `ALightBehindAWallInjectsNothingBeyondIt` (a closed room, and a single-sided wall);
@@ -595,6 +594,8 @@ judge each one live before mending it. The user sees light leaks live too, left 
   checked first). Mended there by Check Geometry and Cut At Rooms.
 - [x] **An open door,** white in renders at a fixed exposure, is not too bright in play with auto exposure (tested live by the user, 2026-12-18): nothing to mend now. For the record,
   a leaf's faces take the light of the two rooms by their direction alone, however far it has turned (`TexelLinkedGiDoors.Light`).
+- [ ] **The light texture's border copies across a wall** at a surface's outer corner: `MapPixels` takes the diagonal texel before the one straight beside it.
+  One texel on each end of a wall that stands at the edge of the surface's rect.
 - [ ] **A bright patch** on a log of the cabin's east wall, beside the bookshelf. Cause not looked for.
 - [ ] **Dark gaps between the cabin's logs,** and a black side on its bed, where Baked GI has light. Cause not looked for.
 - [ ] **The light hardly ever settles:** 4,234 bounces in 4,301 frames of Play mode with the doors shut. Probably the candles, which flicker every frame, and the sky.
