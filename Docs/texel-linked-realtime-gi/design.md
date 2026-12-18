@@ -232,7 +232,10 @@ leaking.
 ## Rays
 
 - **How many:** 4,096 per texel by default (Barringer's figures use 6,400), from the sample points, cosine-weighted, by
-  correlated multi-jittered sampling over sample points and directions.
+  correlated multi-jittered sampling over sample points and directions. Every texel of one plane shoots the same pattern, so
+  neighbours make the same errors and their light differs smoothly: a pattern of its own per texel left blotches between
+  neighbours that more rays hardly reduced. The risk is a gentle band where a whole wall misses something thin the same way;
+  none showed in the Rooms sample.
 - **On the GPU,** against the static triangles, with a bounding volume hierarchy built on the CPU, as Baked GI's bake does:
   its `GpuBvh.cs` and `BakedGiTrace.hlsl` are the starting point, copied, not referenced. A ray leaves its surface by an
   offset scaled to its origin's magnitude (Wächter and Binder), so the bake works relative to the volume's centre: 5 km from
@@ -257,7 +260,7 @@ leaking.
 - **Escapes** add to the texel's sky visibility.
 - **Openings:** a ray that crosses an opening's rectangle records it, as above.
 - **Repeatable:** the same scene bakes to the same bytes, which Bake Changes and every comparison depend on. Renderers are
-  taken in hierarchy order, sample patterns are seeded by a hash of the texel's place, and every sum is taken in a fixed
+  taken in hierarchy order, sample patterns are seeded by a hash of the texel's plane, and every sum is taken in a fixed
   order. Baked GI's bakes differed until three faults were fixed, each a rule here: every GPU buffer is cleared before it
   is read (an earlier pass's memory had added light); a slice of work may follow the frame time, but results may not
   (each ray writes its own slot, and its filtering is merged in texel order); and lights are ordered by name and place,

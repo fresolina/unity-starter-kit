@@ -114,14 +114,13 @@ namespace Acurati.TexelLinkedGi.Editor {
         }
 
         /// <summary>
-        /// A texel's pattern, from a hash of where it is, relative to the volume's centre, to the millimetre, and which way
-        /// it faces: not of its index, which a renderer added elsewhere would shift, and neighbours whose patterns followed
-        /// one another would line their errors up into stripes.
+        /// A texel's pattern, from a hash of the plane it lies in: which way it faces and how far its plane lies from the volume's
+        /// centre, to the millimetre. Every texel of a wall shoots the same directions, so neighbours make the same errors and
+        /// their light differs smoothly; a pattern of its own per texel made blotches between neighbours. Not of its index,
+        /// which a renderer added elsewhere would shift.
         /// </summary>
         public static uint Pattern(Vector3 position, Vector3 normal) {
-            uint h = Hash((uint)Mathf.RoundToInt(position.x * 1000f));
-            h = Hash(h ^ (uint)Mathf.RoundToInt(position.y * 1000f));
-            h = Hash(h ^ (uint)Mathf.RoundToInt(position.z * 1000f));
+            uint h = Hash((uint)Mathf.RoundToInt(Vector3.Dot(position, normal) * 1000f));
             return Hash(h ^ (uint)(Mathf.RoundToInt(normal.x * 8f) + 17 * Mathf.RoundToInt(normal.y * 8f) + 289 * Mathf.RoundToInt(normal.z * 8f)));
         }
 

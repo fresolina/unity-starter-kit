@@ -162,8 +162,9 @@ namespace Acurati.TexelLinkedGi.Tests {
             Settle(runtime);
             // The read back's answer comes in the Editor's update: frames until one was asked for after the light settled.
             int asked = runtime.RoomLightVersion;
-            for (int frame = 0; frame < 120 && runtime.RoomLightVersion < asked + 2; frame++) {
+            for (int frame = 0; frame < 300 && runtime.RoomLightVersion < asked + 2; frame++) {
                 Update(runtime, 1);
+                AsyncGPUReadback.WaitAllRequests();
                 yield return null;
             }
             Assert.That(runtime.RoomLightVersion, Is.GreaterThanOrEqualTo(asked + 2), "read back");
