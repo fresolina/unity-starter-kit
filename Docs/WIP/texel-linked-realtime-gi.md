@@ -524,15 +524,15 @@ against the code and the scene on 2026-12-18; corrected below.
   follows its door, 0.22 shut, 30 open and 0.22 shut again. Baked: 43,202 texels in 29.5 s (performance log, 2026-12-18 16:54).
 - [ ] **Bake from the selector:** waits for the selector's own plan, section 2, as for the other solutions; until then, Bake on the volume.
 
-**Problems seen there, noted and not fixed** (renders beside Baked GI's of the house, the cellar, the cabin and outside, doors shut and open):
+**Problems seen there, noted and not fixed.** They were seen in renders at a fixed exposure, without the game's auto exposure, which makes bright parts look worse than in play:
+judge each one live before mending it. The user sees light leaks live too, left for later.
 
 - [x] **What has no texels was lit by the sky,** white in a dark room: everything that moves, static meshes without lightmap UVs (the barrels), and static ones too
   small for 2 × 2 texels. The probes of step 10 give it its room's light.
 - [ ] **Light leaks** along the house's ceiling edges, at the foot of its front wall and above its window and doorway: bright lines up to a texel wide, where the
   one floor and the one roof run on over its walls. Step 1's clipping, or a house built as the design's Geometry that suits it says.
-- [ ] **An open door glows:** the cabin's, swung into the room, is white on the side that looks the way the doorway does. Cause found: a leaf's faces take the light of the two
-  rooms by their direction alone, however far it has turned (`TexelLinkedGiDoors.Light`), so inside the cabin one side reads the outdoors' 5,100 against the room's 61. The
-  same with the sun off, and wherever the cabin stands.
+- [x] **An open door,** white in renders at a fixed exposure, is not too bright in play with auto exposure (tested live by the user, 2026-12-18): nothing to mend now. For the record,
+  a leaf's faces take the light of the two rooms by their direction alone, however far it has turned (`TexelLinkedGiDoors.Light`).
 - [ ] **A bright patch** on a log of the cabin's east wall, beside the bookshelf. Cause not looked for.
 - [ ] **Dark gaps between the cabin's logs,** and a black side on its bed, where Baked GI has light. Cause not looked for.
 - [ ] **The light hardly ever settles:** 4,234 bounces in 4,301 frames of Play mode with the doors shut. Probably the candles, which flicker every frame, and the sky.
