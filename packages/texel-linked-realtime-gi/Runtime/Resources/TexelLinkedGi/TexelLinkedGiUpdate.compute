@@ -14,6 +14,7 @@
 #pragma kernel CSInject
 #pragma kernel CSPushDown
 #pragma kernel CSDirect
+#pragma kernel CSSky
 
 #include "Packages/com.acurati.texel-linked-realtime-gi/ShaderLibrary/TexelLinkedGiCommon.hlsl"
 
@@ -24,7 +25,12 @@ StructuredBuffer<float4> _TexelPositions; // xyz: centroid; w: area
 StructuredBuffer<uint2> _TexelAlbedo;
 StructuredBuffer<uint2> _TexelEmission;    // rgb halves; its emission group in the top 16 bits of y
 StructuredBuffer<float> _GroupScales;      // per emission group: its scale (group 0, glow in no group: 1)
-StructuredBuffer<uint2> _TexelSky;         // escaped share, escaped directions summed over all rays (four halves)
+StructuredBuffer<uint2> _TexelSky;         // escaped share, escaped directions summed over all rays (four halves), every door open
+StructuredBuffer<float4> _SkyNow;          // the same with the doors as they stand (CSSky)
+RWStructuredBuffer<float4> _WritableSkyNow;
+StructuredBuffer<uint4> _OpeningSky;       // the sky a texel sees through openings: texel, path, four halves (TexelLinkedGiData)
+StructuredBuffer<uint2> _OpeningSkyRanges; // per texel: its first entry of _OpeningSky, and its entries
+StructuredBuffer<float> _Openness;         // per opening, 0 shut to 1 open; entry 255, no opening, is 1
 StructuredBuffer<uint> _TexelPixels;       // x | y << 16
 StructuredBuffer<uint2> _LinkBlocks;       // per block of TEXEL_LINKED_GI_LINK_BLOCK texels: its first slot, its slots
 StructuredBuffer<uint2> _Links;            // per slot: node, weight (unorm16) | path << 16
@@ -94,7 +100,7 @@ void CSGather(uint3 id : SV_DispatchThreadID) {
     }
     // The sky's radiance in SH L1 is L0 + 1.5 * L1 . direction (the ambient probe is stored convolved for diffuse
     // light), so the texel's escaped share and summed escaped directions give its sky light directly.
-    float4 sky = TexelLinkedGiUnpackHalf4(_TexelSky[texel]);
+    float4 sky = _SkyNow[texel];
     float3 incoming = float3(
         sky.x * _Sky[0].w + 1.5 * dot(sky.yzw, _Sky[0].xyz),
         sky.x * _Sky[1].w + 1.5 * dot(sky.yzw, _Sky[1].xyz),
@@ -105,7 +111,9 @@ void CSGather(uint3 id : SV_DispatchThreadID) {
     uint lane = texel % TEXEL_LINKED_GI_LINK_BLOCK;
     for (uint k = 0u; k < block.y; k++) {
         uint2 link = _Links[block.x + k * TEXEL_LINKED_GI_LINK_BLOCK + lane];
-        incoming += ((float)(link.y & 0xFFFFu) / 65535.0) * TexelLinkedGiUnpackHalf3(_Outgoing[link.x]);
+        // A link whose rays crossed openings passes as much as the doors on its way stand open.
+        float weight = ((float)(link.y & 0xFFFFu) / 65535.0) * _Openness[(link.y >> 16) & 0xFFu] * _Openness[link.y >> 24];
+        incoming += weight * TexelLinkedGiUnpackHalf3(_Outgoing[link.x]);
     }
     _WritableIncoming[texel] = TexelLinkedGiPackHalf3(incoming);
     uint pixel = _TexelPixels[texel];
@@ -286,4 +294,24 @@ void CSAddDirect(uint3 id : SV_DispatchThreadID) {
     if (id.x < _TexelCount) {
         _WritableDirect[id.x] += float4(_LightColour.rgb * _CachedDirect[id.x].rgb, 0.0);
     }
+}
+
+// One thread per texel, when a door moves: the sky it sees with the doors as they stand. The bake counted the sky through
+// every opening as if its door were open, and listed it by path: a path's share goes as its doors close.
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSSky(uint3 id : SV_DispatchThreadID) {
+    uint texel = id.x;
+    if (texel >= _TexelCount) {
+        return;
+    }
+    float4 sky = TexelLinkedGiUnpackHalf4(_TexelSky[texel]);
+    uint2 range = _OpeningSkyRanges[texel];
+    for (uint e = range.x; e < range.x + range.y; e++) {
+        uint4 entry = _OpeningSky[e];
+        float shut = 1.0 - _Openness[entry.y & 0xFFu] * _Openness[(entry.y >> 8) & 0xFFu];
+        sky -= shut * TexelLinkedGiUnpackHalf4(entry.zw);
+    }
+    // Halves taken from a sum of halves leave a trace of sky behind a shut door, a part in a thousand of it; the gather
+    // clamps the light at zero.
+    _WritableSkyNow[texel] = sky;
 }

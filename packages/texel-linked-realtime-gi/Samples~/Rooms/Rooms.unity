@@ -6919,6 +6919,15 @@ MonoBehaviour:
   - {x: 0.0390625, y: 0.073529415, z: 0.30078125, w: 0.8897059}
   - {x: 0.02734375, y: 0.05147059, z: 0.40234375, w: 0.8897059}
   _emissionGroups: []
+  _openings:
+  - {fileID: 900023}
+  - {fileID: 243148850}
+  - {fileID: 212781852}
+  - {fileID: 1018093452}
+  - {fileID: 900013}
+  - {fileID: 2139962073}
+  - {fileID: 1825824890}
+  - {fileID: 1857399480}
 --- !u!1 &2119737992
 GameObject:
   m_ObjectHideFlags: 0

@@ -10,7 +10,8 @@ namespace Acurati.TexelLinkedGi {
     /// The GPU side of a volume (Docs/texel-linked-realtime-gi/design.md, The update): Barringer's light map, one bounce
     /// gathered an update from the last, while anything that lights it changes and until it settles. Each light's direct
     /// light is drawn in white when it is added or moves and kept, and their sum in their colours is made again when one
-    /// is switched, dimmed or recoloured; the sky and the emission groups' scales are read by the bounce itself. Knows nothing
+    /// is switched, dimmed or recoloured, or a door leaf in its reach moves; the sky, the emission groups' scales and how far each
+    /// door stands open are read by the bounce itself. Knows nothing
     /// about scenes, so tests can drive it with data built by hand.
     /// </summary>
     [AutoStaticsCleanup]
@@ -112,6 +113,7 @@ namespace Acurati.TexelLinkedGi {
             };
             CreateLightTexture(null);
             CreateInjection(data);
+            CreateDoors(data);
             // The first updates write the light texture from the light, and bounce it with the lights as they are found.
             Work();
         }
@@ -268,8 +270,10 @@ namespace Acurati.TexelLinkedGi {
             commands.EndSample(s_injectSampler);
 
             commands.BeginSample(s_gatherSampler);
+            RecordDoors(commands);
             commands.SetComputeVectorArrayParam(_compute, Ids.Sky, _skyVectors);
-            commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.TexelSky, _sky);
+            commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.SkyNow, _skyNow);
+            commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.Openness, _opennessBuffer);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.TexelPixels, _pixels);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.Links, _links);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.LinkBlocks, _linkBlocks);
@@ -446,6 +450,11 @@ namespace Acurati.TexelLinkedGi {
             public static readonly int PaddingCount = Shader.PropertyToID("_PaddingCount");
             public static readonly int Sky = Shader.PropertyToID("_Sky");
             public static readonly int LinkBlocks = Shader.PropertyToID("_LinkBlocks");
+            public static readonly int SkyNow = Shader.PropertyToID("_SkyNow");
+            public static readonly int WritableSkyNow = Shader.PropertyToID("_WritableSkyNow");
+            public static readonly int OpeningSky = Shader.PropertyToID("_OpeningSky");
+            public static readonly int OpeningSkyRanges = Shader.PropertyToID("_OpeningSkyRanges");
+            public static readonly int Openness = Shader.PropertyToID("_Openness");
         }
     }
 }

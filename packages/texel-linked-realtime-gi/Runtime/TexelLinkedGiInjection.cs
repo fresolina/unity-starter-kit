@@ -13,6 +13,8 @@ namespace Acurati.TexelLinkedGi {
         const string TexelIdShaderPath = "TexelLinkedGi/TexelLinkedGiTexelId";
         const float NearPlane = 0.02f;
         const uint NoParent = 0xFFFFFFu;
+        // TexelLinkedGiTexelId.shader's pass that draws a blocker: depth only.
+        const int BlockerPass = 1;
 
         // Cube faces: where each looks, and its up.
         static readonly Vector3[] s_faceForward = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
@@ -217,6 +219,7 @@ namespace Acurati.TexelLinkedGi {
                 commands.ClearRenderTarget(true, true, Color.clear);
                 commands.SetViewProjectionMatrices(View(source.Position, forward, up), projection);
                 commands.DrawMesh(_giMesh, Matrix4x4.identity, _idMaterial, 0, 0);
+                DrawBlockers(commands);
             }
         }
 
@@ -247,6 +250,7 @@ namespace Acurati.TexelLinkedGi {
             Vector3 eye = centre - forward * (depth + 1f);
             commands.SetViewProjectionMatrices(View(eye, forward, up), Matrix4x4.Ortho(-half, half, -half, half, 0f, 2f * depth + 2f));
             commands.DrawMesh(_giMesh, Matrix4x4.identity, _idMaterial, 0, 0);
+            DrawBlockers(commands);
             return _sunIds;
         }
 

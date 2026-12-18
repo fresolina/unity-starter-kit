@@ -149,6 +149,13 @@ its own: Barringer's modules.
 Partly open, a door fades between its two states; the shape of the swinging leaf is not modelled (see [Open
 questions](#open-questions)).
 
+**As built,** without the faces: a marked link reads its sender times the openness of each opening it crossed, so a shut
+door passes nothing and gives back no bounce of its own, a little less light near it than the faces would give. The volume
+keeps its openings in the bake's order and passes each one's `Open` to the runtime every frame; a change of more than 1 %
+bounces the light again, so the light follows a swinging door over the frames. About a hundredth of what passes an open door
+still comes round a shut one: the texels of the doorway's reveal straddle the door's plane, take light on its one side and
+bounce it to the other along links that cross no opening. Cutting texels at doors' planes in the bake would end it.
+
 ## Texels
 
 Receivers are static renderers (Contribute Global Illumination) inside the volume, as for the other GI packages; **Scale In
@@ -292,7 +299,9 @@ from each texel's own by at most τ.
 
 Per texel, the bake integrates the escaping rays against the four non-negative patterns 1, 1 + x, 1 + y and 1 + z, as Traced
 Surface GI and Baked GI do: four halves. Rays that escape through openings go into a short list per opening path instead,
-which the openings' openness scales at runtime; shut, they read the door's face, as marked links do. The gather weighs them
+which the openings' openness scales at runtime; shut, they read the door's face, as marked links do. As built, a
+kernel takes each texel's list away from its sky by how far its doors are shut, when a door moves, and the gather reads the
+result. The gather weighs them
 with URP's ambient probe as it is, so the sky's light follows Dynamic Sky's day, night and clouds, a bounce an update.
 
 ## Probes
@@ -338,7 +347,8 @@ view:
   texel's ID; a back face writes none, so it blocks without receiving: a single-sided wall seen from outside must not light
   its inside;
 - a shut door's leaf writes the cells of its opening's face on the light's side; a door partly open blocks; window glass is
-  not drawn;
+  not drawn; as built, a door's leaf is drawn as a blocker at every angle, depth only, and a leaf that moves draws again
+  the lights whose range reaches where it was or is;
 - optionally, renderers on a chosen rendering layer (animals, the player's body) are drawn as blockers and shade the
   bounce, as Barringer wanted moving objects to do.
 
@@ -548,7 +558,8 @@ covers every door.
 - Static geometry carries the light. Moving objects receive it and may block direct light, but neither block nor bounce the
   bounce; they shade the surfaces near them only through occluders.
 - Diffuse light only.
-- A partly open door fades its light: the leaf's swing is not modelled. A link crosses at most two openings.
+- A partly open door fades its light: the leaf's swing is not modelled. A link crosses at most two openings. About a
+  hundredth of the light that passes an open door comes round it shut, by the texels of its reveal.
 - A room holds at most 65,536 sender nodes.
 - The light is as soft as the texels: 25 cm inside.
 - A rebake after a change to static geometry, albedo, rooms or openings; Bake Changes bakes only the rooms it affects.
@@ -582,14 +593,15 @@ the updates. Nothing of the light is baked: it bounces in over the first updates
 light and occlusion. At 64 links the light is within 16 % of a reference along four times the rays, agreed as good
 enough. Not built yet: visible rooms first and measured settling (the light is bounced a fixed 64 times after a change
 until then),
-openings that open and shut, moving objects, Bake Changes. The [plan](../WIP/texel-linked-realtime-gi.md) builds
+the faces of shut doors, moving objects, Bake Changes. Doors open and shut: a marked link passes as much as its
+openings stand open, the sky through an opening likewise, and a door's leaf blocks the lights' direct light. The [plan](../WIP/texel-linked-realtime-gi.md) builds
 them in steps, each checked by tests.
 
 The package's sample and demo scene is the Rooms scene, Baked GI's Rooms sample, the scene Baked GI and Traced Surface GI
 are also shown and measured on, with the same rooms, openings, lights and furniture, so that the three packages' light can
 be compared view for view. Its rooms were remade with the starter kit's Room Generator as this package's geometry wants
 them (Geometry that suits it): each room its own floor, ceiling and walls, so no texel straddles a wall's foot. Measurements
-of scale use copies of it side by side. Room 7, behind its shut door, is brighter than Baked GI's until doors shut.
+of scale use copies of it side by side. Room 7 stays dark behind its shut door.
 
 ## Alternatives not chosen
 

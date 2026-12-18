@@ -1,0 +1,263 @@
+using System;
+using System.Collections.Generic;
+using Acurati.TexelLinkedGi.Editor;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Acurati.TexelLinkedGi.Tests {
+    /// <summary>
+    /// Doors (Docs/texel-linked-realtime-gi/design.md, Doors): one bake with every door open serves every door's state. A
+    /// shut door's links and its sky pass nothing, and its leaf hides the lights' direct light; between, the light lies
+    /// between, and it follows a swinging door smoothly.
+    /// </summary>
+    public class TexelLinkedGiDoorTests {
+        static readonly Vector3 s_centre = new Vector3(-600f, 4f, 900f);
+        const float Pitch = 2.1f;
+        // What passes a shut door, of what passes it open: about a hundredth comes round it, by the texels of the doorway's
+        // reveal, which straddle the door's plane, take light on its one side and bounce it to the other. Cutting texels at
+        // doors' planes in the bake would end it (the plan's Later).
+        const double LeakBar = 0.02;
+
+        TestScene _scene;
+
+        [SetUp]
+        public void SetUp() {
+            _scene = new TestScene();
+        }
+
+        [TearDown]
+        public void TearDown() {
+            _scene.Dispose();
+        }
+
+        [Test]
+        public void AShutDoorKeepsALampsLightInItsRoom() {
+            Rooms rooms = Build(2, frontDoor: false);
+            using TexelLinkedGiRuntime runtime = Runtime(rooms.Data);
+            runtime.AddLight(Lamp(rooms, 0));
+            TexelLinkedGiRuntime.Blocker leaf = runtime.AddBlocker(null, Matrix4x4.identity);
+            Settle(runtime);
+            double open = Light(runtime, rooms, 1, direct: true);
+
+            Shut(runtime, rooms, 0, leaf, true);
+            Settle(runtime);
+            double shut = Light(runtime, rooms, 1, direct: true);
+            Assert.That(open, Is.GreaterThan(0.0), "lit through the open door");
+            Assert.That(shut, Is.LessThan(LeakBar * open), "the shut door keeps the lamp's light, direct and bounced, out");
+            Assert.That(Light(runtime, rooms, 0, direct: true), Is.GreaterThan(open), "the lamp's own room stays lit");
+
+            Shut(runtime, rooms, 0, leaf, false);
+            Settle(runtime);
+            Assert.That(Light(runtime, rooms, 1, direct: true), Is.EqualTo(open).Within(0.01 * open), "and open again, as before");
+        }
+
+        [Test]
+        public void AnOpenDoorChangesNothing() {
+            // The same rooms baked with the door's opening and without it: the links that crossed it are kept apart in the
+            // first, which changes how they are merged, and not the light.
+            Rooms rooms = Build(2, frontDoor: false);
+            using TexelLinkedGiRuntime withDoor = Runtime(rooms.Data);
+            withDoor.AddLight(Lamp(rooms, 0));
+            Settle(withDoor);
+            rooms.Doors[0].gameObject.SetActive(false);
+            TexelLinkedGiBaker.Result without = TexelLinkedGiBaker.Compute(_scene.Volume);
+            Assert.That(without.Layout.Openings, Is.Empty);
+            using TexelLinkedGiRuntime withoutDoor = Runtime(without.Data);
+            withoutDoor.AddLight(Lamp(rooms, 0));
+            Settle(withoutDoor);
+            var bare = new Rooms { Data = without.Data, Names = without.Layout.RoomNames, Walls = rooms.Walls };
+            double expected = Light(withoutDoor, bare, 1, direct: false);
+            Assert.That(Light(withDoor, rooms, 1, direct: false), Is.EqualTo(expected).Within(0.02 * expected));
+        }
+
+        [Test]
+        public void AHalfOpenDoorLiesBetweenShutAndOpen() {
+            Rooms rooms = Build(2, frontDoor: false);
+            using TexelLinkedGiRuntime runtime = Runtime(rooms.Data);
+            runtime.AddLight(Lamp(rooms, 0));
+            Settle(runtime);
+            double open = Light(runtime, rooms, 1, direct: false);
+            runtime.SetOpenness(rooms.Index(0), 0.5f);
+            Settle(runtime);
+            double half = Light(runtime, rooms, 1, direct: false);
+            runtime.SetOpenness(rooms.Index(0), 0f);
+            Settle(runtime);
+            double shut = Light(runtime, rooms, 1, direct: false);
+            // The lamp shines through the doorway whatever the door's openness (no leaf here): the shut door keeps out only
+            // the bounce off the lamp's room, and half open passes about half of it.
+            Assert.That(shut, Is.LessThan(open));
+            Assert.That(half, Is.GreaterThan(shut + 0.3 * (open - shut)).And.LessThan(shut + 0.7 * (open - shut)));
+        }
+
+        [Test]
+        public void LightThroughTwoDoorsNeedsBoth() {
+            // Three rooms in a row and a lamp in the first: the third gets its light through both doors, and with either shut
+            // under a fiftieth of it.
+            Rooms rooms = Build(3, frontDoor: false);
+            using TexelLinkedGiRuntime runtime = Runtime(rooms.Data);
+            runtime.AddLight(Lamp(rooms, 0));
+            TexelLinkedGiRuntime.Blocker first = runtime.AddBlocker(null, Matrix4x4.identity);
+            TexelLinkedGiRuntime.Blocker second = runtime.AddBlocker(null, Matrix4x4.identity);
+            Settle(runtime);
+            double both = Light(runtime, rooms, 2, direct: true), between = Light(runtime, rooms, 1, direct: true);
+            Assert.That(both, Is.GreaterThan(0.0));
+
+            Shut(runtime, rooms, 0, first, true);
+            Settle(runtime);
+            Assert.That(Light(runtime, rooms, 2, direct: true), Is.LessThan(LeakBar * both), "the first door shut");
+            Assert.That(Light(runtime, rooms, 1, direct: true), Is.LessThan(LeakBar * between), "and the room between dark");
+
+            Shut(runtime, rooms, 0, first, false);
+            Shut(runtime, rooms, 1, second, true);
+            Settle(runtime);
+            Assert.That(Light(runtime, rooms, 2, direct: true), Is.LessThan(LeakBar * both), "the second door shut");
+        }
+
+        [Test]
+        public void AShutFrontDoorShutsOutTheSky() {
+            // A room whose only opening is a door to the outside, under the sky alone.
+            Rooms rooms = Build(1, frontDoor: true);
+            using TexelLinkedGiRuntime runtime = Runtime(rooms.Data);
+            var sky = new SphericalHarmonicsL2();
+            sky.AddAmbientLight(new Color(0.4f, 0.5f, 0.7f));
+            runtime.SetSky(new SHCoefficients(sky));
+            Settle(runtime);
+            double open = Light(runtime, rooms, 0, direct: false);
+            Assert.That(open, Is.GreaterThan(0.0), "the sky comes in through the open door");
+            runtime.SetOpenness(rooms.Index(0), 0f);
+            Settle(runtime);
+            Assert.That(Light(runtime, rooms, 0, direct: false), Is.LessThan(LeakBar * open));
+        }
+
+        [Test]
+        public void ADoorFadesTheLightThroughItsSwing() {
+            // A door opened over 30 updates, a second's swing: the light behind it grows by under 5 % of where it ends a frame.
+            Rooms rooms = Build(2, frontDoor: false);
+            using TexelLinkedGiRuntime runtime = Runtime(rooms.Data);
+            runtime.AddLight(Lamp(rooms, 0));
+            runtime.SetOpenness(rooms.Index(0), 0f);
+            Settle(runtime);
+            var steps = new List<double> { Light(runtime, rooms, 1, direct: false) };
+            for (int frame = 1; frame <= 40; frame++) {
+                runtime.SetOpenness(rooms.Index(0), Mathf.Min(frame / 30f, 1f));
+                Update(runtime, 1);
+                steps.Add(Light(runtime, rooms, 1, direct: false));
+            }
+            Settle(runtime);
+            double end = Light(runtime, rooms, 1, direct: false);
+            for (int i = 1; i < steps.Count; i++) {
+                Assert.That(Math.Abs(steps[i] - steps[i - 1]), Is.LessThan(0.05 * end), $"frame {i}");
+            }
+        }
+
+        sealed class Rooms {
+            public TexelLinkedGiData Data;
+            public string[] Names;
+            public TexelLinkedGiOpening[] Order = Array.Empty<TexelLinkedGiOpening>();
+            public List<TexelLinkedGiOpening> Doors = new List<TexelLinkedGiOpening>();
+            public List<MeshRenderer> Leaves = new List<MeshRenderer>();
+            /// <summary>Where each wall with a doorway stands, along x.</summary>
+            public List<float> Walls = new List<float>();
+
+            /// <summary>A door's number, as the links' paths name it.</summary>
+            public int Index(int door) => Array.IndexOf(Order, Doors[door]);
+
+            public int Room(int room) => Array.IndexOf(Names, $"Room {room}");
+        }
+
+        // Rooms 2 m inside in a row from west to east, 0.1 m walls, a doorway 0.8 m wide and 1.8 m high with a door in each
+        // wall between them, and with a front door, one in the east end wall to the outside; baked with every door open.
+        Rooms Build(int count, bool frontDoor) {
+            Material grey = _scene.Material(0.6f);
+            var rooms = new Rooms();
+            float length = count * Pitch, west = s_centre.x - length * 0.5f;
+            _scene.Slab(s_centre + new Vector3(0f, -0.05f, 0f), new Vector3(length + 0.1f, 0.1f, 2.2f), grey);
+            _scene.Slab(s_centre + new Vector3(0f, 2.05f, 0f), new Vector3(length + 0.1f, 0.1f, 2.2f), grey);
+            _scene.Slab(s_centre + new Vector3(0f, 1f, -1.05f), new Vector3(length + 0.1f, 2f, 0.1f), grey);
+            _scene.Slab(s_centre + new Vector3(0f, 1f, 1.05f), new Vector3(length + 0.1f, 2f, 0.1f), grey);
+            _scene.Slab(new Vector3(west, s_centre.y + 1f, s_centre.z), new Vector3(0.1f, 2f, 2.2f), grey);
+            for (int wall = 1; wall <= count; wall++) {
+                float x = west + wall * Pitch;
+                if (wall == count && !frontDoor) {
+                    _scene.Slab(new Vector3(x, s_centre.y + 1f, s_centre.z), new Vector3(0.1f, 2f, 2.2f), grey);
+                    continue;
+                }
+                _scene.Slab(new Vector3(x, s_centre.y + 1f, s_centre.z - 0.7f), new Vector3(0.1f, 2f, 0.6f), grey);
+                _scene.Slab(new Vector3(x, s_centre.y + 1f, s_centre.z + 0.7f), new Vector3(0.1f, 2f, 0.6f), grey);
+                _scene.Slab(new Vector3(x, s_centre.y + 1.9f, s_centre.z), new Vector3(0.1f, 0.2f, 0.8f), grey);
+                rooms.Walls.Add(x);
+                rooms.Doors.Add(_scene.Opening(new Vector3(x, s_centre.y, s_centre.z), Vector3.right, new Vector2(0.8f, 1.8f), 0.1f, door: true));
+                rooms.Leaves.Add(_scene.Leaf(new Vector3(x, s_centre.y + 0.9f, s_centre.z), new Vector3(0.04f, 1.8f, 0.8f), grey));
+            }
+            for (int room = 0; room < count; room++) {
+                _scene.Room($"Room {room}", new Vector3(west + (room + 0.5f) * Pitch, s_centre.y + 1f, s_centre.z), new Vector3(2f, 2f, 2f));
+            }
+            _scene.MakeVolume(s_centre + new Vector3(0f, 1f, 0f), new Vector3(length + 2f, 4f, 4f));
+            TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_scene.Volume);
+            rooms.Data = result.Data;
+            rooms.Names = result.Layout.RoomNames;
+            rooms.Order = result.Layout.Openings;
+            return rooms;
+        }
+
+        // A door shut, its leaf in its doorway, or open, its leaf gone.
+        static void Shut(TexelLinkedGiRuntime runtime, Rooms rooms, int door, TexelLinkedGiRuntime.Blocker blocker, bool shut) {
+            runtime.SetOpenness(rooms.Index(door), shut ? 0f : 1f);
+            MeshRenderer leaf = rooms.Leaves[door];
+            runtime.SetBlocker(blocker, leaf.GetComponent<MeshFilter>().sharedMesh, leaf.localToWorldMatrix, shut);
+        }
+
+        // A lamp off the middle of a room, away from its doorways.
+        static TexelLinkedGiLights.Source Lamp(Rooms rooms, int room) {
+            int count = rooms.Names.Length - 1;
+            float x = s_centre.x - count * Pitch * 0.5f + (room + 0.5f) * Pitch - 0.3f;
+            return TexelLinkedGiLights.Source.Point(new Vector3(x, s_centre.y + 1.5f, s_centre.z + 0.4f), Color.white, 6f);
+        }
+
+        // The light a room's texels receive, red, times their areas: the bounce and the sky, and with direct, the lamps' too.
+        static double Light(TexelLinkedGiRuntime runtime, Rooms rooms, int room, bool direct) {
+            Vector3[] incoming = runtime.ReadIncoming();
+            Vector3[] lit = direct ? runtime.ReadDirect() : null;
+            int index = rooms.Room(room);
+            Assert.That(index, Is.GreaterThanOrEqualTo(0), $"room {room}");
+            double sum = 0.0;
+            for (int t = 0; t < rooms.Data.TexelCount; t++) {
+                if (rooms.Data.TexelRooms[t] == index && !InDoorway(rooms, rooms.Data.TexelPositions[t])) {
+                    sum += (incoming[t].x + (direct ? lit[t].x : 0f)) * rooms.Data.TexelPositions[t].w;
+                }
+            }
+            return sum;
+        }
+
+        // A texel of a doorway's reveal, or the floor under it: it straddles the door, and lies on both sides of it.
+        static bool InDoorway(Rooms rooms, Vector4 position) {
+            foreach (float wall in rooms.Walls) {
+                if (Mathf.Abs(position.x - wall) < 0.05f + 0.125f && Mathf.Abs(position.z - s_centre.z) < 0.55f) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        static TexelLinkedGiRuntime Runtime(TexelLinkedGiData data) =>
+            new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), data);
+
+        static void Settle(TexelLinkedGiRuntime runtime) {
+            Update(runtime, 1);
+            for (int i = 0; i < 1000 && runtime.WorkLeft > 0; i++) {
+                Update(runtime, 1);
+            }
+            Assert.That(runtime.WorkLeft, Is.Zero, "settled");
+        }
+
+        static void Update(TexelLinkedGiRuntime runtime, int updates) {
+            using var commands = new CommandBuffer();
+            for (int i = 0; i < updates; i++) {
+                commands.Clear();
+                runtime.Record(commands);
+                Graphics.ExecuteCommandBuffer(commands);
+            }
+        }
+    }
+}

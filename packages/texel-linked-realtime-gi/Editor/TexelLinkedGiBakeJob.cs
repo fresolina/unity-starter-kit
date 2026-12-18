@@ -196,7 +196,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             CheckInputs(volume, result.Data);
             TextAsset asset = Write(volume, scenePath, result.Data);
             Undo.RecordObject(volume, "Bake Texel Linked GI");
-            volume.SetBaked(asset, result.Receivers, result.Rects, result.EmissionGroups);
+            volume.SetBaked(asset, result.Receivers, result.Rects, result.EmissionGroups, result.Layout.Openings);
             EditorUtility.SetDirty(volume);
             EditorSceneManager.MarkSceneDirty(volume.gameObject.scene);
             TexelLinkedGiData data = result.Data;

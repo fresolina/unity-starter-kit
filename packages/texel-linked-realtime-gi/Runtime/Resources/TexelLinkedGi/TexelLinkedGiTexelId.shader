@@ -4,7 +4,7 @@
 // white light of unit intensity, after URP's range fade and spot cone; the area of the surface the pixel covers; and where in
 // its light texture pixel it lands (16-bit fractions, x low). A face
 // turned away from the light, or a blocker without texels, writes none and still hides what lies behind it: a single-sided
-// wall seen from outside does not light its inside.
+// wall seen from outside does not light its inside. The second pass draws a door's leaf so.
 Shader "Hidden/Texel Linked GI/Texel Id"
 {
     SubShader
@@ -100,6 +100,32 @@ Shader "Hidden/Texel Linked GI/Texel Id"
                 // Where in its pixel, in 16-bit fractions, for the scatter's bilinear splat.
                 uint2 within = (uint2)(frac(atlas) * 65535.0 + 0.5);
                 return uint4((pixel.x | (pixel.y << 16)) + 1u, asuint(flux), asuint(footprint), within.x | (within.y << 16));
+            }
+            ENDHLSL
+        }
+
+        // A blocker (TexelLinkedGiRuntime.Blocker), a door's leaf: drawn with its own transform, it writes no texel and hides
+        // what lies behind it.
+        Pass
+        {
+            Name "Blocker"
+            Cull Off
+            ZWrite On
+            ZTest LEqual
+
+            HLSLPROGRAM
+            #pragma vertex Vertex
+            #pragma fragment Fragment
+            #pragma target 4.5
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+            float4 Vertex(float3 positionOS : POSITION) : SV_POSITION {
+                return TransformObjectToHClip(positionOS);
+            }
+
+            uint4 Fragment() : SV_Target {
+                return uint4(0u, 0u, 0u, 0u);
             }
             ENDHLSL
         }

@@ -75,9 +75,12 @@ namespace Acurati.TexelLinkedGi {
         [SerializeField, HideInInspector] Vector4[] _receiverRects = Array.Empty<Vector4>();
         // The emission groups, group 1 first, in the order the bake gave them their numbers.
         [SerializeField, HideInInspector] TexelLinkedGiEmission[] _emissionGroups = Array.Empty<TexelLinkedGiEmission>();
+        // The openings in the order the bake gave them their numbers, which the links' paths name.
+        [SerializeField, HideInInspector] TexelLinkedGiOpening[] _openings = Array.Empty<TexelLinkedGiOpening>();
 
         TexelLinkedGiRuntime _runtime;
         TexelLinkedGiLights _lights;
+        TexelLinkedGiDoors _doors;
         CommandBuffer _commands;
         GraphicsBuffer _rects;
         Texture2D _ao;
@@ -119,12 +122,13 @@ namespace Acurati.TexelLinkedGi {
         }
 
         /// <summary>Replaces the baked data and the renderers that read it, and loads them. Called by the bake.</summary>
-        internal void SetBaked(TextAsset data, MeshRenderer[] receivers, Vector4[] rects, TexelLinkedGiEmission[] groups) {
+        internal void SetBaked(TextAsset data, MeshRenderer[] receivers, Vector4[] rects, TexelLinkedGiEmission[] groups, TexelLinkedGiOpening[] openings) {
             Unload();
             _bakedData = data;
             _receivers = receivers;
             _receiverRects = rects;
             _emissionGroups = groups ?? Array.Empty<TexelLinkedGiEmission>();
+            _openings = openings ?? Array.Empty<TexelLinkedGiOpening>();
             if (isActiveAndEnabled) {
                 Load();
             }
@@ -169,6 +173,7 @@ namespace Acurati.TexelLinkedGi {
             }
             _runtime = new TexelLinkedGiRuntime(compute, data);
             _lights = new TexelLinkedGiLights(_runtime, _emissionGroups);
+            _doors = new TexelLinkedGiDoors(_runtime, _openings);
             _commands = new CommandBuffer { name = "Texel Linked GI" };
 
             // Index 0 is no rect, so a renderer whose user value Unity left at 0 keeps URP's ambient light.
@@ -197,6 +202,8 @@ namespace Acurati.TexelLinkedGi {
             }
             _runtime?.Dispose();
             _runtime = null;
+            _lights = null;
+            _doors = null;
             _rects?.Release();
             _rects = null;
             _aoTable?.Release();
@@ -264,6 +271,7 @@ namespace Acurati.TexelLinkedGi {
                 return;
             }
             _lights.Update();
+            _doors.Update();
             _runtime.SetSky(new SHCoefficients(RenderSettings.ambientProbe));
             _commands.Clear();
             _runtime.Record(_commands);

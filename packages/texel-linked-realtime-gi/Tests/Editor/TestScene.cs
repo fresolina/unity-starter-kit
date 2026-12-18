@@ -66,6 +66,18 @@ namespace Acurati.TexelLinkedGi.Tests {
             return opening;
         }
 
+        /// <summary>A door's leaf: a box of the given size centred at the position, not static, so the bake leaves it out.</summary>
+        public MeshRenderer Leaf(Vector3 position, Vector3 size, Material material) {
+            var go = new GameObject("Leaf");
+            _created.Add(go);
+            go.transform.position = position;
+            go.transform.localScale = size;
+            go.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            return renderer;
+        }
+
         public TexelLinkedGiVolume MakeVolume(Vector3 position, Vector3 size, float texelSize = 0.25f, int rays = 512, float exteriorTexelSize = 1f) {
             var go = new GameObject("Texel Linked GI Volume");
             _created.Add(go);

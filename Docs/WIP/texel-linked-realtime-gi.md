@@ -331,16 +331,32 @@ once the light no longer changes, in place of step 7's fixed 64 bounces.
 His form factors per input module, modulated at runtime: here the links whose rays crossed an opening, read times its
 openness.
 
-- [ ] **Runtime:** openness per opening in a buffer, set from `TexelLinkedGiOpening.Open`; marked links read as in the
+- [x] **Runtime:** openness per opening in a buffer, set from `TexelLinkedGiOpening.Open`; marked links read as in the
   design; an opening's faces as receivers; a door's leaf drawn into the direct light's targets (shut, its face cells; partly
   open, a blocker); a change of openness bounces the light again, in the rooms on both sides and their input rooms first (step 8).
-- [ ] **Sample:** the Rooms sample's door script (`Samples~/Rooms/Scripts/RoomsDoor.cs`) sets `Open` as its door swings.
+- [x] **Sample:** the Rooms sample's door script (`Samples~/Rooms/Scripts/RoomsDoor.cs`) sets `Open` as its door swings.
 - [ ] **Tests,** on the clone: `AShutDoorKeepsALampsLightInItsRoom` (Room 6's lamp with the door to Room 7 shut: Room 7
   gets under 1 % of what it gets with the door open); `AnOpenDoorChangesNothing` (with and without the opening component,
   within 2 %); `AHalfOpenDoorLiesBetweenShutAndOpen`; `LightThroughTwoDoorsNeedsBoth` (a door leaf added in the passage from
   Room 6 to Room 5: Room 7's light reaches Room 5 only with both open); `AShutFrontDoorShutsOutTheSky` (a door leaf added in
   the passage from Room 4 to the exterior); `AShutDoorBouncesItsRoomsLight`.
 - [ ] **Done when** the tests pass and the clone's doors fade the bounce through their swing with no step over 5 % a frame.
+
+### 9b. Quest 3: texels and links a frame (next)
+
+On the other computer, with the Quest 3, before step 8: what the update costs there decides the rest of the runtime.
+
+- [ ] **Scaling scene:** copies of the Rooms sample side by side, baked at 1, 2, 4 and 8 copies (about 9,500 texels each),
+  and the link budget at 16, 32 and 64; a build per case, or one build switching between baked files.
+- [ ] **Measure** with `scripts/quest-gpu-profile.ps1`, the GPU clock pinned (`debug.oculus.gpuLevel 4`) and free: the
+  gather, the levels and the padding a frame (their samplers), and a light's draw; GPU time against texels and against link
+  slots read. **Result:** how many texels and links fit in the 0.6 ms the update may take while the light changes.
+- [ ] **Link format:** try, each measured against the one before in the same session: a link in one word (node in 20 bits,
+  weight in 12) with the paths in a short list of their own, as few links cross openings; weights as halves; the openness
+  multiply skipped for links with no path (a flag bit) against reading it for all; links sorted by node within a block for
+  the cache. **Keep** what saves more than the drift.
+- [ ] **Done when** the results are in `Docs/texel-linked-realtime-gi/performance.md` and the steps after are re-planned
+  from them (what budget of links and texels a Quest 3 room may have, and which link format the bake writes).
 
 ## Phase 4: run it and measure it on the laptop
 

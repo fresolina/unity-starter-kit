@@ -1,0 +1,157 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Acurati.TexelLinkedGi {
+    // Doors (Docs/texel-linked-realtime-gi/design.md, Doors): each opening's openness, which scales the links whose rays
+    // crossed it and the sky seen through it, and the meshes of door leaves, drawn into each light's view as blockers.
+    sealed partial class TexelLinkedGiRuntime {
+        /// <summary>
+        /// Openings a volume can have: a link's path names two in a byte each, 0xFF for none, and the bake's GPU trace keeps
+        /// six bits of each.
+        /// </summary>
+        public const int MaxOpenings = 63;
+        const int NoOpening = 0xFF;
+
+        /// <summary>A mesh drawn into the lights' views, where it hides what lies behind it: a door's leaf.</summary>
+        public sealed class Blocker {
+            public Mesh Mesh { get; internal set; }
+            public Matrix4x4 Matrix { get; internal set; }
+            /// <summary>Its bounds in the world; empty while it is off.</summary>
+            public Bounds Bounds { get; internal set; }
+            public bool On { get; internal set; }
+        }
+
+        readonly float[] _openness = new float[NoOpening + 1];
+        readonly List<Blocker> _blockers = new List<Blocker>();
+        int _skyKernel;
+        GraphicsBuffer _opennessBuffer;
+        GraphicsBuffer _openingSky;
+        GraphicsBuffer _openingSkyRanges;
+        GraphicsBuffer _skyNow;
+        bool _opennessChanged;
+
+        void CreateDoors(TexelLinkedGiData data) {
+            _skyKernel = _compute.FindKernel("CSSky");
+            System.Array.Fill(_openness, 1f);
+            _opennessBuffer = Buffer(_openness, 4);
+            _openingSky = Buffer(data.OpeningSky, 16);
+            // Per texel, its entries of the opening sky: the bake lists them texel by texel.
+            var ranges = new uint[Mathf.Max(TexelCount, 1) * 2];
+            for (int e = 0; e < data.OpeningSkyCount; e++) {
+                int texel = (int)data.OpeningSky[e * 4];
+                if (ranges[texel * 2 + 1] == 0u) {
+                    ranges[texel * 2] = (uint)e;
+                }
+                ranges[texel * 2 + 1]++;
+            }
+            _openingSkyRanges = Buffer(ranges, 8);
+            _skyNow = Buffer(new Vector4[Mathf.Max(TexelCount, 1)], 16);
+            // The sky as the doors stand is made at the first update.
+            _opennessChanged = true;
+        }
+
+        public IReadOnlyList<Blocker> Blockers => _blockers;
+
+        /// <summary>How far an opening stands open, 0 shut to 1 open, in the volume's order of openings.</summary>
+        public float Openness(int opening) => _openness[opening];
+
+        /// <summary>
+        /// Sets how far an opening stands open. A change of more than <see cref="Tolerance"/>, or to shut or open, bounces the
+        /// light again; the bounce follows over the next updates.
+        /// </summary>
+        public void SetOpenness(int opening, float open) {
+            if (opening < 0 || opening >= MaxOpenings) {
+                return;
+            }
+            open = Mathf.Clamp01(open);
+            float old = _openness[opening];
+            bool ends = (open == 0f || open == 1f) && open != old;
+            if (ends || Mathf.Abs(open - old) > Tolerance) {
+                _openness[opening] = open;
+                _opennessChanged = true;
+                Work();
+            }
+        }
+
+        /// <summary>Adds a blocker; the lights that reach it are drawn again at the next update.</summary>
+        public Blocker AddBlocker(Mesh mesh, Matrix4x4 matrix) {
+            var blocker = new Blocker();
+            _blockers.Add(blocker);
+            SetBlocker(blocker, mesh, matrix, mesh != null);
+            return blocker;
+        }
+
+        /// <summary>
+        /// Moves a blocker, or turns it on or off; the lights that reach where it was or where it is now are drawn again at
+        /// the next update.
+        /// </summary>
+        public void SetBlocker(Blocker blocker, Mesh mesh, Matrix4x4 matrix, bool on) {
+            on &= mesh != null;
+            Bounds old = blocker.Bounds;
+            bool wasOn = blocker.On;
+            blocker.Mesh = mesh;
+            blocker.Matrix = matrix;
+            blocker.On = on;
+            blocker.Bounds = on ? WorldBounds(mesh.bounds, matrix) : new Bounds();
+            if (wasOn) {
+                DrawLightsReaching(old);
+            }
+            if (on) {
+                DrawLightsReaching(blocker.Bounds);
+            }
+        }
+
+        public void RemoveBlocker(Blocker blocker) {
+            if (blocker != null && _blockers.Remove(blocker) && blocker.On) {
+                DrawLightsReaching(blocker.Bounds);
+            }
+        }
+
+        // Every light whose light can reach the box is drawn again.
+        void DrawLightsReaching(Bounds bounds) {
+            foreach (DrawnLight light in _lights) {
+                TexelLinkedGiLights.Source source = light.Source;
+                if (source.Kind == TexelLinkedGiLights.Kind.Directional || bounds.SqrDistance(source.Position) <= source.Range * source.Range) {
+                    light.Draw = true;
+                }
+            }
+        }
+
+        static Bounds WorldBounds(Bounds local, Matrix4x4 matrix) {
+            var bounds = new Bounds(matrix.MultiplyPoint3x4(local.center), Vector3.zero);
+            for (int corner = 0; corner < 8; corner++) {
+                Vector3 offset = Vector3.Scale(local.extents, new Vector3((corner & 1) != 0 ? 1f : -1f, (corner & 2) != 0 ? 1f : -1f, (corner & 4) != 0 ? 1f : -1f));
+                bounds.Encapsulate(matrix.MultiplyPoint3x4(local.center + offset));
+            }
+            return bounds;
+        }
+
+        // After a door moved: the openness uploaded, and the sky each texel sees with the doors as they stand.
+        void RecordDoors(CommandBuffer commands) {
+            if (!_opennessChanged) {
+                return;
+            }
+            commands.SetBufferData(_opennessBuffer, _openness);
+            commands.SetComputeBufferParam(_compute, _skyKernel, Ids.TexelSky, _sky);
+            commands.SetComputeBufferParam(_compute, _skyKernel, Ids.OpeningSky, _openingSky);
+            commands.SetComputeBufferParam(_compute, _skyKernel, Ids.OpeningSkyRanges, _openingSkyRanges);
+            commands.SetComputeBufferParam(_compute, _skyKernel, Ids.Openness, _opennessBuffer);
+            commands.SetComputeBufferParam(_compute, _skyKernel, Ids.WritableSkyNow, _skyNow);
+            commands.DispatchCompute(_compute, _skyKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+            _opennessChanged = false;
+        }
+
+        // The blockers, into the light's view being drawn: depth only, no texels.
+        void DrawBlockers(CommandBuffer commands) {
+            foreach (Blocker blocker in _blockers) {
+                if (!blocker.On) {
+                    continue;
+                }
+                for (int sub = 0; sub < blocker.Mesh.subMeshCount; sub++) {
+                    commands.DrawMesh(blocker.Mesh, blocker.Matrix, _idMaterial, sub, BlockerPass);
+                }
+            }
+        }
+    }
+}
