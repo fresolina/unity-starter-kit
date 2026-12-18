@@ -600,7 +600,7 @@ judge each one live before mending it. The user sees light leaks live too, left 
   off it, 2,555 sideways, 5,109 outdoors. So a normal map's slope in a gap, or a plate's side, takes hundreds to thousands of times the cellar's light. The house's front door has it too. Mended (2026-12-18): the Lit shader
   takes the light of the side of the leaf's middle plane a point is on, whichever way it faces (`_TexelLinkedGiLeaf`, `TexelLinkedGiDoors.PanelOf` and `MiddlePlane`). An open leaf's broad sides take what they
   took before. Pixels over ten times the picture's median at the cellar door, from inside: 2.7 %, then none.
-- [ ] **A release web player probably stops when it loads the bake:** `TexelLinkedGiData.Unpack` uses `DeflateStream`, which traps there, as Baked GI's did (#68, mended with
+- [ ] **A release web player probably stops when it loads the bake** (mended in code 2026-12-18 with `TexelLinkedGiInflate`, not yet seen in a web build): `TexelLinkedGiData.Unpack` uses `DeflateStream`, which traps there, as Baked GI's did (#68, mended with
   `BakedGiInflate`, in C# alone). The web demo holds Playground 2, which has Texel Linked GI chosen. Not tried in a web build.
 - [ ] **Check Geometry misses faces of one room too close in UV1:** the wall above the house's window had two bright patches and no warning, as the light came from the
   window's own sunlit head, which counts as the same room. Cutting the wall ended them in Playground 2, as it lays UV1 out anew with more space.

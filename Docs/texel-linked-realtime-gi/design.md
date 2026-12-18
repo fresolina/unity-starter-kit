@@ -544,6 +544,8 @@ come with Bake Changes, where a room is baked again on its own.
 
 What Baked GI's optimization work settled for its own bake file:
 
+- **A web player** inflates the file with the package's own C# decompressor, a copy of Baked GI's: in a release web build `DeflateStream` stops
+  the player with a WebAssembly trap.
 - **Deflate,** not Brotli: Playground 2's bake packs from 86 to 8.5 MB in 1.5 s and unpacks in 0.14 s. Brotli's best is a
   third smaller but takes two minutes to pack, and a predictor on the light triples the time to unpack.
 - **Publishing:** a bake's inputs are captured when it starts and checked again before anything is written; the file is
