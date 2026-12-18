@@ -686,7 +686,7 @@ void CSFilter(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
     GroupMemoryBarrierWithGroupSync();
 
     uint base = group.x * RESULT_STRIDE;
-    for (uint w = lane; w < RESULT_VISIBILITY; w += FILTER_THREADS) {
+    [unroll] for (uint w = lane; w < RESULT_VISIBILITY; w += FILTER_THREADS) {
         uint word = 0u;
         for (uint k = 0u; k < 2u; k++) {
             uint cell = w * 2u + k;

@@ -83,6 +83,9 @@ namespace Acurati.TexelLinkedGi {
         [SerializeField, HideInInspector] TexelLinkedGiOpening[] _openings = Array.Empty<TexelLinkedGiOpening>();
         // Per opening, the room in front of it and the room behind it.
         [SerializeField, HideInInspector] Vector2Int[] _openingRooms = Array.Empty<Vector2Int>();
+        // Per opening, the albedo of its door's leaf, linear, as the bake works out a surface's; black for no door. None: a volume
+        // baked before they were kept, whose shut doors send no light back.
+        [SerializeField, HideInInspector] Vector3[] _leafAlbedos = Array.Empty<Vector3>();
         // The rooms' boxes in the world, with the numbers the bake gave the rooms. None: a volume baked before they were kept.
         [SerializeField, HideInInspector] TexelLinkedGiView.RoomBox[] _roomBoxes = Array.Empty<TexelLinkedGiView.RoomBox>();
 
@@ -155,7 +158,7 @@ namespace Acurati.TexelLinkedGi {
 
         /// <summary>Replaces the baked data and the renderers that read it, and loads them. Called by the bake.</summary>
         internal void SetBaked(TextAsset data, MeshRenderer[] receivers, Vector4[] rects, TexelLinkedGiEmission[] groups, TexelLinkedGiOpening[] openings,
-            Vector2Int[] openingRooms, TexelLinkedGiView.RoomBox[] roomBoxes) {
+            Vector2Int[] openingRooms, Vector3[] leafAlbedos, TexelLinkedGiView.RoomBox[] roomBoxes) {
             Unload();
             _bakedData = data;
             _receivers = receivers;
@@ -163,6 +166,7 @@ namespace Acurati.TexelLinkedGi {
             _emissionGroups = groups ?? Array.Empty<TexelLinkedGiEmission>();
             _openings = openings ?? Array.Empty<TexelLinkedGiOpening>();
             _openingRooms = openingRooms ?? Array.Empty<Vector2Int>();
+            _leafAlbedos = leafAlbedos ?? Array.Empty<Vector3>();
             _roomBoxes = roomBoxes ?? Array.Empty<TexelLinkedGiView.RoomBox>();
             if (isActiveAndEnabled) {
                 Load();
@@ -206,7 +210,11 @@ namespace Acurati.TexelLinkedGi {
                 Debug.LogError($"{name}: {e.Message}", this);
                 return;
             }
-            _runtime = new TexelLinkedGiRuntime(compute, data);
+            var leaves = new TexelLinkedGiRuntime.Leaf[Mathf.Min(_leafAlbedos.Length, _openingRooms.Length)];
+            for (int i = 0; i < leaves.Length; i++) {
+                leaves[i] = new TexelLinkedGiRuntime.Leaf { Rooms = _openingRooms[i], Albedo = _leafAlbedos[i] };
+            }
+            _runtime = new TexelLinkedGiRuntime(compute, data, leaves);
             _runtime.Filter = _filterLight;
             _lights = new TexelLinkedGiLights(_runtime, _emissionGroups);
             _doors = new TexelLinkedGiDoors(_runtime, _openings, _openingRooms);

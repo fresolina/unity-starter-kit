@@ -153,6 +153,51 @@ namespace Acurati.TexelLinkedGi.Tests {
             }
         }
 
+        [Test]
+        public void AShutDoorBouncesItsRoomsLight([Values(false, true)] bool frontDoor) {
+            // A lit room whose door is shut, to a second room or to the outside, against the same room with a wall of the leaf's
+            // albedo in the doorway: near the door it is as bright, and further from it without the leaf's bounce.
+            Rooms rooms = Build(frontDoor ? 1 : 2, frontDoor);
+            double Shown(bool bounces) {
+                using TexelLinkedGiRuntime runtime = Runtime(rooms.Data, bounces ? Leaves(rooms) : null);
+                runtime.AddLight(Lamp(rooms, 0));
+                Shut(runtime, rooms, 0, runtime.AddBlocker(null, Matrix4x4.identity), true);
+                Settle(runtime);
+                return NearDoor(runtime, rooms);
+            }
+            double shut = Shown(true), black = Shown(false);
+
+            rooms.Doors[0].gameObject.SetActive(false);
+            _scene.Slab(new Vector3(rooms.Walls[0], s_centre.y + 0.9f, s_centre.z), new Vector3(0.1f, 1.8f, 0.8f), _scene.Material(0.6f));
+            TexelLinkedGiBaker.Result walled = TexelLinkedGiBaker.Compute(_scene.Volume);
+            var wall = new Rooms { Data = walled.Data, Names = walled.Layout.RoomNames, Walls = rooms.Walls };
+            using TexelLinkedGiRuntime reference = Runtime(wall.Data);
+            reference.AddLight(Lamp(rooms, 0));
+            Settle(reference);
+            double expected = NearDoor(reference, wall);
+            TestContext.WriteLine($"of the walled room's light near the doorway: {shut / expected:P1}, without the leaf's bounce {black / expected:P1}");
+            Assert.That(shut, Is.EqualTo(expected).Within(0.05 * expected));
+            Assert.That(Math.Abs(shut - expected), Is.LessThan(0.5 * Math.Abs(black - expected)), $"without its bounce {black / expected:P1}");
+        }
+
+        [Test]
+        public void AnOpenLeafSendsNothing() {
+            Rooms rooms = Build(2, frontDoor: false);
+            using TexelLinkedGiRuntime with = Runtime(rooms.Data, Leaves(rooms)), without = Runtime(rooms.Data);
+            with.AddLight(Lamp(rooms, 0));
+            without.AddLight(Lamp(rooms, 0));
+            // Shut for a while first: nothing of the leaf's light stays.
+            with.SetOpenness(rooms.Index(0), 0f);
+            Update(with, 5);
+            with.SetOpenness(rooms.Index(0), 1f);
+            Settle(with);
+            Settle(without);
+            Vector3[] light = with.ReadIncoming(), expected = without.ReadIncoming();
+            for (int t = 0; t < light.Length; t++) {
+                Assert.That(light[t].x, Is.EqualTo(expected[t].x).Within(1e-3f * expected[t].x + 1e-6f), $"texel {t}");
+            }
+        }
+
         [UnityTest]
         public IEnumerator EachRoomsLightIsReadBack() {
             // The mean bounce light of each room's texels, by area, read back without waiting: what a door's leaf is lit by.
@@ -255,6 +300,36 @@ namespace Acurati.TexelLinkedGi.Tests {
             runtime.SetBlocker(blocker, leaf.GetComponent<MeshFilter>().sharedMesh, leaf.localToWorldMatrix, shut);
         }
 
+        // The doors' leaves as a bake gives them to the runtime.
+        static TexelLinkedGiRuntime.Leaf[] Leaves(Rooms rooms) {
+            var leaves = new TexelLinkedGiRuntime.Leaf[rooms.Order.Length];
+            for (int door = 0; door < rooms.Doors.Count; door++) {
+                TexelLinkedGiOpening opening = rooms.Doors[door];
+                opening.SetLeaf(new Renderer[] { rooms.Leaves[door] });
+                int behind = rooms.Room(door + 1);
+                leaves[rooms.Index(door)] = new TexelLinkedGiRuntime.Leaf {
+                    Rooms = new Vector2Int(rooms.Room(door), behind >= 0 ? behind : rooms.Data.RoomCount), Albedo = TexelLinkedGiBaker.LeafAlbedo(opening),
+                };
+            }
+            return leaves;
+        }
+
+        // The mean bounce light of the first room's texels within 1.25 m of its doorway, the doorway's own left out.
+        static double NearDoor(TexelLinkedGiRuntime runtime, Rooms rooms) {
+            Vector3[] incoming = runtime.ReadIncoming();
+            var middle = new Vector3(rooms.Walls[0], s_centre.y + 0.9f, s_centre.z);
+            double sum = 0.0, area = 0.0;
+            for (int t = 0; t < rooms.Data.TexelCount; t++) {
+                Vector4 position = rooms.Data.TexelPositions[t];
+                if (rooms.Data.TexelRooms[t] == rooms.Room(0) && !InDoorway(rooms, position) && ((Vector3)position - middle).magnitude < 1.25f) {
+                    sum += incoming[t].x * position.w;
+                    area += position.w;
+                }
+            }
+            Assert.That(area, Is.GreaterThan(0.0));
+            return sum / area;
+        }
+
         // A lamp off the middle of a room, away from its doorways.
         static TexelLinkedGiLights.Source Lamp(Rooms rooms, int room) {
             int count = rooms.Names.Length - 1;
@@ -287,8 +362,8 @@ namespace Acurati.TexelLinkedGi.Tests {
             return false;
         }
 
-        static TexelLinkedGiRuntime Runtime(TexelLinkedGiData data) =>
-            new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), data);
+        static TexelLinkedGiRuntime Runtime(TexelLinkedGiData data, TexelLinkedGiRuntime.Leaf[] leaves = null) =>
+            new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), data, leaves);
 
         static void Settle(TexelLinkedGiRuntime runtime) {
             Update(runtime, 1);

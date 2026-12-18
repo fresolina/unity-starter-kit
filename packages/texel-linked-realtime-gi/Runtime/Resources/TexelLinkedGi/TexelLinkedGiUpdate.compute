@@ -21,6 +21,8 @@
 #include "Packages/com.acurati.texel-linked-realtime-gi/ShaderLibrary/TexelLinkedGiCommon.hlsl"
 
 #define GROUP_SIZE 64u
+// Openings a room's part of _Doorways holds (TexelLinkedGiRuntime.Doorways), the last for a path that names none.
+#define DOORWAYS GROUP_SIZE
 
 // Per texel (TexelLinkedGiData).
 StructuredBuffer<float4> _TexelPositions; // xyz: centroid; w: area
@@ -33,6 +35,7 @@ RWStructuredBuffer<float4> _WritableSkyNow;
 StructuredBuffer<uint4> _OpeningSky;       // the sky a texel sees through openings: texel, path, four halves (TexelLinkedGiData)
 StructuredBuffer<uint2> _OpeningSkyRanges; // per texel: its first entry of _OpeningSky, and its entries
 StructuredBuffer<float> _Openness;         // per opening, 0 shut to 1 open; entry 255, no opening, is 1
+StructuredBuffer<float4> _Doorways;        // per room, DOORWAYS entries, an opening each: its leaf's light into the room (rgb), its openness (a)
 StructuredBuffer<uint> _TexelPixels;       // x | y << 16
 StructuredBuffer<uint> _TexelRooms;        // its room, the exterior last
 StructuredBuffer<uint2> _LinkBlocks;       // per block of TEXEL_LINKED_GI_LINK_BLOCK texels: its first slot, its slots
@@ -122,11 +125,15 @@ void CSGather(uint3 id : SV_DispatchThreadID) {
     // Its block's links, slot by slot: neighbouring texels' links in neighbouring words.
     uint2 block = _LinkBlocks[texel / TEXEL_LINKED_GI_LINK_BLOCK];
     uint lane = texel % TEXEL_LINKED_GI_LINK_BLOCK;
+    uint doorways = _TexelRooms[texel] * DOORWAYS;
     for (uint k = 0u; k < block.y; k++) {
         uint2 link = _Links[block.x + k * TEXEL_LINKED_GI_LINK_BLOCK + lane];
-        // A link whose rays crossed openings passes as much as the doors on its way stand open.
-        float weight = ((float)(link.y & 0xFFFFu) / 65535.0) * _Openness[(link.y >> 16) & 0xFFu] * _Openness[link.y >> 24];
-        incoming += weight * TexelLinkedGiUnpackHalf3(_Outgoing[link.x]);
+        // A link whose rays crossed openings passes as much as the doors on its way stand open; as the first closes, its leaf
+        // sends the room's own light back.
+        float weight = (float)(link.y & 0xFFFFu) / 65535.0;
+        float4 first = _Doorways[doorways + min((link.y >> 16) & 0xFFu, DOORWAYS - 1u)];
+        float second = _Doorways[doorways + min(link.y >> 24, DOORWAYS - 1u)].a;
+        incoming += weight * (first.a * second * TexelLinkedGiUnpackHalf3(_Outgoing[link.x]) + first.rgb);
     }
     // With how much it changed, as stored, for CSRoomLight to tell when the light has settled.
     uint2 stored = TexelLinkedGiPackHalf3(incoming);
@@ -336,39 +343,58 @@ void CSSky(uint3 id : SV_DispatchThreadID) {
 }
 
 // One group per room, then the exterior: the mean of the bounce light its texels receive, by area, and the largest change of
-// any of them in the room's last gather. What has no texels and
+// any of them in the room's last gather; and what the room sees at each opening, a
+// thread an opening: how far it stands open, and the light its door's leaf sends into the room, the room's mean light, bounced
+// and direct, times the leaf's albedo, as much as the door is shut. Only the two rooms it lies between see its leaf. What has no texels and
 // stands in a room, a door's leaf, takes its light from it (TexelLinkedGiDoors).
 StructuredBuffer<uint> _RoomFirst;          // per room, then the exterior, its first texel; the texel count at the end
 RWStructuredBuffer<float4> _WritableRoomLight; // per room, then the exterior: its mean incoming light (rgb), its largest change (w)
+StructuredBuffer<uint4> _Leaves;            // per opening: its leaf's albedo (float bits), black for none; the rooms on its sides, 16 bits each
+RWStructuredBuffer<float4> _WritableDoorways; // _Doorways
 groupshared float4 s_roomSums[GROUP_SIZE];
 groupshared float s_roomChanges[GROUP_SIZE];
+groupshared float3 s_roomDirect[GROUP_SIZE];
 
 [numthreads(GROUP_SIZE, 1, 1)]
 void CSRoomLight(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
     uint room = group.x, lane = thread.x;
     float4 sum = 0.0;
     float change = 0.0;
+    float3 direct = 0.0;
     for (uint texel = _RoomFirst[room] + lane; texel < _RoomFirst[room + 1u]; texel += GROUP_SIZE) {
         float area = _TexelPositions[texel].w;
         uint2 light = _Incoming[texel];
         sum += float4(TexelLinkedGiUnpackHalf3(light) * area, area);
         change = max(change, f16tof32(light.y >> 16));
+        direct += _Direct[texel].rgb * area;
     }
     s_roomSums[lane] = sum;
     s_roomChanges[lane] = change;
+    s_roomDirect[lane] = direct;
     GroupMemoryBarrierWithGroupSync();
     [unroll]
     for (uint stride = GROUP_SIZE / 2u; stride > 0u; stride >>= 1u) {
         if (lane < stride) {
             s_roomSums[lane] += s_roomSums[lane + stride];
+            s_roomDirect[lane] += s_roomDirect[lane + stride];
             s_roomChanges[lane] = max(s_roomChanges[lane], s_roomChanges[lane + stride]);
         }
         GroupMemoryBarrierWithGroupSync();
     }
+    float4 total = s_roomSums[0];
+    float3 mean = total.w > 0.0 ? total.rgb / total.w : 0.0;
     if (lane == 0u) {
-        float4 total = s_roomSums[0];
-        _WritableRoomLight[room] = float4(total.w > 0.0 ? total.rgb / total.w : 0.0, s_roomChanges[0]);
+        _WritableRoomLight[room] = float4(mean, s_roomChanges[0]);
     }
+    float4 doorway = float4(0.0, 0.0, 0.0, 1.0);
+    if (lane < DOORWAYS - 1u) {
+        uint4 leaf = _Leaves[lane];
+        doorway.a = _Openness[lane];
+        if (total.w > 0.0 && ((leaf.w & 0xFFFFu) == room || (leaf.w >> 16) == room)) {
+            doorway.rgb = (1.0 - doorway.a) * asfloat(leaf.xyz) * (mean + s_roomDirect[0] / total.w);
+        }
+    }
+    _WritableDoorways[room * DOORWAYS + lane] = doorway;
 }
 
 // One thread per texel, after the gather: the light shown, its incoming light blended with its neighbours' (weights 4 for

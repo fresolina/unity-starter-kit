@@ -332,7 +332,7 @@ once the light no longer changes, in place of step 7's fixed 64 bounces.
   view (performance log, 2026-12-18); settling saves most of the updates after a change.
   A budget of link reads and drawn faces per frame waits until step 13 shows it is needed.
 
-### 9. Doors (next: the shut leaf's bounce, and lights that are off)
+### 9. Doors
 
 His form factors per input module, modulated at runtime: here the links whose rays crossed an opening, read times its
 openness. Checked against the code and the sample on 2026-12-18, after step 8; corrected below.
@@ -350,23 +350,20 @@ openness. Checked against the code and the sample on 2026-12-18, after step 8; c
   it: each of its lights alone gives the room behind a shut door nothing.
 - [x] **The sample's doors fade smoothly:** over the 0.8 s swing, leaf and all, the largest step of a room's mean light is 4.5 % of its
   brightest at 30 FPS and 2.0 % at 72. (An even fade at 30 FPS is 4.2 % a frame, so a faster door or a lower rate passes 5 %.)
-- [ ] **The shut leaf's bounce,** without the face charts first planned (step 1), which were never built: a link that crossed a
-  door of its own texel's room also reads, times 1 − openness, the light the leaf sends back: that room's mean light, direct
-  and bounced, times the leaf's albedo. No new texels and no new data from the trace. Worked out on the CPU from the sample's
-  links, a room with a shut door gets 1.6 to 2.0 % brighter, its texels within 1.25 m of the door 3 to 14 %, and single
-  texels up to twice as bright.
-  - `CSRoomLight` runs before the gather and also gives each room's mean direct light. The gather already has 8 storage
-    buffers, WebGPU's limit: the leaves' light goes into `_Openness`, made four floats an entry, two entries an opening (a
-    side each), and each opening's front room into a constant array, to tell which side a texel is on.
-  - The leaf's albedo from its material when the volume loads; an opening that is no door sends nothing.
+- [x] **The shut leaf's bounce,** without the face charts first planned (step 1): `Runtime/TexelLinkedGiLeaves.cs`. A link that crossed
+  a door of its own texel's room also reads, times 1 − openness, that room's mean light, direct and bounced, times the leaf's
+  albedo. `CSRoomLight` works it out with the rooms' means, an opening a thread, into a table per room and opening that the gather reads
+  in place of the openness (8 storage buffers each, WebGPU's limit). Two things differ from the step as corrected:
+  - A ray through a front door ends at the sky, which is no node, so such texels get one link more when the data is loaded.
+  - The leaf's albedo is worked out by the bake, its base map's mean included, and kept by the volume: one baked before sends
+    nothing back until it is baked again.
+  - Worked out anew for every gather it cost 0.017 to 0.026 ms, outside the noise; it now follows the rooms' light as that is read back, or
+    every fourth gather, and the cost is within the noise (performance log, 2026-12-18).
   - Not covered: a second door's leaf seen through a first opening, and light falling unevenly on the leaf.
-  - Tests: `AShutDoorBouncesItsRoomsLight` (a room with its door shut, against the same room with a wall of the leaf's albedo in
-    the doorway: the texels near it within 5 %, and nearer than without the leaf's bounce); `AnOpenLeafSendsNothing`.
-  - Measure the gather before and after, interleaved; keep it only if the cost stays within the noise.
-- [ ] **Lights that are off are not drawn** (moved here from step 13b, as it needs no Quest): a light moved or reached by a door
-  while off waits until it is switched on. The flashlight is drawn all through a swing though it is off. Test:
-  `ALightThatIsOffIsDrawnOnceItIsOn`.
-- [ ] **Done when** the new tests pass with the rest, and the swing in the sample still steps under 5 % at 30 FPS.
+- [x] **Lights that are off are not drawn** until they are switched on.
+- [x] **Tests:** `AShutDoorBouncesItsRoomsLight` (a door to a second room and one to the outside: the light near it within 5 % of a
+  wall's in the doorway), `AnOpenLeafSendsNothing`, `ALightThatIsOffIsDrawnOnceItIsOn`.
+- [x] **Done when** the new tests pass with the rest (84), and the swing in the sample still steps under 5 % at 30 FPS: 4.4 %.
 
 ### 9b. Quest 3: is it feasible? (done: yes)
 

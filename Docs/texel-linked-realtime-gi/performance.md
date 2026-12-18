@@ -223,3 +223,23 @@ reverse order. A view is from the middle of a room, the camera turned one way.
 
 Not measured: Quest 3, single dispatches, the CPU time of finding the rooms in view, and larger scenes, where skipping rooms should
 save more (step 14b's copies).
+
+## 2026-12-18 15:45: a shut door's bounce (step 9)
+
+Windows, Editor, NVIDIA GeForce GTX 1080, Direct3D 12; the Rooms sample, 9,478 texels, no lights. The kernels before and after in one
+session, through the same C#: 300 whole updates in a command buffer, waited for by a read back, 20 rounds, every other in reverse
+order; run twice.
+
+| Case | Median an update, twice | Range over both |
+| --- | --- | --- |
+| Before, both doors shut (reference) | 0.118, 0.116 ms | 0.113 to 0.134 |
+| After, both doors open | 0.119, 0.117 ms | 0.115 to 0.156 |
+| After, both doors shut | 0.121, 0.119 ms | 0.116 to 0.140 |
+
+- **No regression:** 2 to 3 % with the doors shut, within the spread of the rounds.
+- **Two dearer versions** were not kept: the leaves' light in a pass of its own for every gather (0.135 ms against 0.110), and in one
+  pass with the rooms' means for every gather (0.128 ms against 0.111).
+- **The swing** of 0.8 s, leaf and lights and all: the largest step of a room's mean light is 4.4 % of its brightest at 30 FPS and 1.9 % at 72.
+
+Not measured: Quest 3; a swing's cost, which now skips the flashlight while it is off; and a scene with a front door, whose
+texels get a link more.

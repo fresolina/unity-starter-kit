@@ -123,24 +123,24 @@ pass through it. A door is an opening with an openness, `Open` from 0 to 1, set 
 as `RoomDoorLight` sets Baked GI's switch), and the renderers of its leaf. Shutters are doors. Window glass is not in the
 bake: it neither blocks nor holds light.
 
-Each opening has a face on each side: a chart of texels on its rectangle, in the room it faces, with the albedo of its leaf
-(none for a window). A face is a receiver like any wall: it gathers its room's light as if the door were shut. It sends
-light only along links that cross a shut door.
-
-**Marked links.** The bake traces with every door open. A ray that crosses an opening's rectangle records the opening and
-where it crossed, for up to two openings. Its link is marked: it reads its sender while the openings are open, and the face
-it would have hit while they are shut:
+**Marked links.** The bake traces with every door open. A ray that crosses an opening's rectangle records the opening, for up to
+two openings. Its link is marked: it reads its sender while the openings are open, and as the first one's door shuts, the
+light its leaf sends back:
 
 ```
-one opening:   light = (1 − o1) · face1 + o1 · sender
-two openings:  light = (1 − o1) · face1 + o1 · ((1 − o2) · face2 + o2 · sender)
+light = (1 − o1) · leaf1 + o1 · o2 · sender
 ```
 
-`o` is an opening's openness, `face` the outgoing light of the face cell the ray crossed, on the side that faces the
-receiver, and `sender` the node the ray reached. The sky seen through an opening works the same way. So one bake serves
-every state of every door. The links through a doorway are what Barringer calls a module's input from its neighbour,
-modulated by the door, and a shut door gives back its own bounce instead of nothing. A link that would cross a third opening
-ends at the second's face.
+`o` is an opening's openness (1 for one not crossed), `sender` the node the ray reached, and `leaf1` the mean light of the
+receiver's room, bounced and direct, times the albedo of the first door's leaf. Only a leaf between the receiver's own room
+and the next sends light: a second door's leaf seen through a first opening is dark. The sky seen through an opening works the
+same way. So one bake serves every state of every door. The links through a doorway are what Barringer calls a module's input
+from its neighbour, modulated by the door, and a shut door gives back its own room's light instead of nothing.
+
+A leaf has no texels, so its light is even over it and the same however the room's lamps stand. Texels on each face of every
+opening were planned first; the mean light does for a surface this small, and needs nothing new from the bake. Beside a
+shut door the light is within 5 % of a wall's of the same albedo in the doorway. The leaf's light follows the rooms' mean light as it is
+read back, at the latest every fourth gather, and at once when a door moves.
 
 **Input sets.** A room's links reach its own surfaces and, through openings, those of rooms up to two openings away
 (**Reach**, a volume setting). Links are stored by the room they reach, so that a room can be baked, updated and measured on
@@ -149,8 +149,7 @@ its own: Barringer's modules.
 Partly open, a door fades between its two states; the shape of the swinging leaf is not modelled (see [Open
 questions](#open-questions)).
 
-**As built,** without the faces: a marked link reads its sender times the openness of each opening it crossed, so a shut
-door passes nothing and gives back no bounce of its own, a little less light near it than the faces would give. The volume
+**As built:** the volume
 keeps its openings in the bake's order and passes each one's `Open` to the runtime every frame; a change of more than 1 %
 bounces the light again, so the light follows a swinging door over the frames. About a hundredth of what passes an open door
 still comes round a shut one: the texels of the doorway's reveal straddle the door's plane, take light on its one side and
@@ -305,7 +304,8 @@ from each texel's own by at most τ.
 
 Per texel, the bake integrates the escaping rays against the four non-negative patterns 1, 1 + x, 1 + y and 1 + z, as Traced
 Surface GI and Baked GI do: four halves. Rays that escape through openings go into a short list per opening path instead,
-which the openings' openness scales at runtime; shut, they read the door's face, as marked links do. As built, a
+which the openings' openness scales at runtime; shut, they read the door's leaf, as marked links do, by a link
+to a node that sends nothing, added when the data is loaded. As built, a
 kernel takes each texel's list away from its sky by how far its doors are shut, when a door moves, and the gather reads the
 result. The gather weighs them
 with URP's ambient probe as it is, so the sky's light follows Dynamic Sky's day, night and clouds, a bounce an update.
@@ -352,9 +352,8 @@ view:
 - the static geometry is one mesh written by the bake, whose vertices carry their atlas coordinates. A front face writes its
   texel's ID; a back face writes none, so it blocks without receiving: a single-sided wall seen from outside must not light
   its inside;
-- a shut door's leaf writes the cells of its opening's face on the light's side; a door partly open blocks; window glass is
-  not drawn; as built, a door's leaf is drawn as a blocker at every angle, depth only, and a leaf that moves draws again
-  the lights whose range reaches where it was or is;
+- a door's leaf is drawn as a blocker at every angle, depth only, and a leaf that moves draws again the lights whose range
+  reaches where it was or is; window glass is not drawn;
 - optionally, renderers on a chosen rendering layer (animals, the player's body) are drawn as blockers and shade the
   bounce, as Barringer wanted moving objects to do.
 
@@ -376,7 +375,8 @@ somewhere, so the total does not change as a light moves across texel edges (und
 2 % of URP's light at each texel's centre.
 
 A light is drawn when it is added and after it moves: every update for a moving flashlight (one face), every 0.5° for the
-sun, never for a light that only switches or flickers.
+sun, never for a light that only flickers. A light that is off is drawn once it is switched on, if it is new or moved
+meanwhile or a door moved in its reach.
 
 This replaces Precomputed Radiosity's visibility maps, which take 512 bytes a texel, are soft over their 9° cells and are
 read at the texel's centre, so that a narrow beam lights a texel or not as it moves. It needs no shadow maps. The direct
@@ -617,8 +617,8 @@ changed: a switch or a flicker changes only the colour a light's kept direct lig
 the updates. Nothing of the light is baked: it bounces in over the first updates. The runtime's update on the GPU matches a CPU solver bounce for bounce, and the Lit copy reads its
 light and occlusion. At 64 links the light is within 16 % of a reference along four times the rays, agreed as good
 enough. The rooms in view and those that light them gather every update, the others every fourth until those have settled, and
-the bounce stops once the light does. Not built yet: the faces of shut doors, moving objects, Bake Changes. Doors open and shut: a marked link passes as much as its
-openings stand open, the sky through an opening likewise, and a door's leaf blocks the lights' direct light. The [plan](../WIP/texel-linked-realtime-gi.md) builds
+the bounce stops once the light does. Not built yet: moving objects, Bake Changes. Doors open and shut: a marked link passes as much as its
+openings stand open, the sky through an opening likewise, a shut door's leaf sends its room's light back, and a door's leaf blocks the lights' direct light. The [plan](../WIP/texel-linked-realtime-gi.md) builds
 them in steps, each checked by tests.
 
 The package's sample and demo scene is the Rooms scene, Baked GI's Rooms sample, the scene Baked GI and Traced Surface GI

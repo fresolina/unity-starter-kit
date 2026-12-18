@@ -15,7 +15,7 @@ namespace Acurati.TexelLinkedGi {
     /// </summary>
     [AutoStaticsCleanup]
     sealed partial class TexelLinkedGiRuntime : IDisposable {
-        /// <summary>The most storage buffers one of the compute passes uses (inject, gather). WebGPU guarantees only 8.</summary>
+        /// <summary>The most storage buffers one of the compute passes uses (inject, gather, room light). WebGPU guarantees only 8.</summary>
         public const int StorageBuffers = 8;
         /// <summary>The most bounces gathered after a change; the light usually settles sooner (<see cref="SettledChange"/>).</summary>
         public const int DefaultSettleBounces = 64;
@@ -76,7 +76,9 @@ namespace Acurati.TexelLinkedGi {
             internal bool Draw;
         }
 
-        public TexelLinkedGiRuntime(ComputeShader compute, TexelLinkedGiData data) {
+        /// <param name="leaves">Per opening, in the bake's order, its door's leaf; none: shut doors send nothing back.</param>
+        public TexelLinkedGiRuntime(ComputeShader compute, TexelLinkedGiData data, Leaf[] leaves = null) {
+            leaves ??= Array.Empty<Leaf>();
             _compute = compute;
             _outgoingKernel = compute.FindKernel("CSOutgoing");
             _levelKernel = compute.FindKernel("CSLevel");
@@ -86,7 +88,9 @@ namespace Acurati.TexelLinkedGi {
             _addDirectKernel = compute.FindKernel("CSAddDirect");
             TexelCount = data.TexelCount;
             NodeCount = data.NodeCount;
-            LinkSlots = data.Links.Length / 2;
+            // One node past the bake's sends nothing: what a link through a door to the sky reads.
+            (uint[] links, uint[] linkBlocks) = LinksWithSkyDoors(data, leaves, NodeCount);
+            LinkSlots = links.Length / 2;
             PaddingCount = data.PaddingCount;
             _levelFirst = Array.ConvertAll(data.LevelFirst, first => (int)first);
             _levelSamplers = LevelSamplers("TexelLinkedGi.Level");
@@ -97,14 +101,14 @@ namespace Acurati.TexelLinkedGi {
             _emission = Buffer(data.TexelEmission, 8);
             _sky = Buffer(data.TexelSky, 8);
             _pixels = Buffer(data.TexelPixels, 4);
-            _links = Buffer(data.Links, 8);
-            _linkBlocks = Buffer(data.LinkBlocks, 8);
+            _links = Buffer(links, 8);
+            _linkBlocks = Buffer(linkBlocks, 8);
             _nodeChildren = Buffer(data.NodeChildren, 8);
             _padding = Buffer(data.Padding, 8);
             // The light starts dark, and the first updates bounce it in; a new buffer holds whatever was in that memory
             // before, not zeros.
             _incoming = Buffer(new uint[Mathf.Max(TexelCount, 1) * 2], 8);
-            _outgoing = Buffer(new uint[Mathf.Max(NodeCount, 1) * 2], 8);
+            _outgoing = Buffer(new uint[(NodeCount + 1) * 2], 8);
             _direct = Buffer(new Vector4[Mathf.Max(TexelCount, 1)], 16);
             _shown = Buffer(new uint[Mathf.Max(TexelCount, 1) * 2], 8);
             _scales = new float[Mathf.Max(data.EmissionGroupCount, 1)];
@@ -122,6 +126,7 @@ namespace Acurati.TexelLinkedGi {
             CreateInjection(data);
             CreateDoors(data);
             CreateScheduler(data);
+            CreateLeaves(leaves);
             // The first updates write the light texture from the light, and bounce it with the lights as they are found.
             Work();
         }
@@ -300,7 +305,7 @@ namespace Acurati.TexelLinkedGi {
             RecordRooms(commands);
             commands.SetComputeVectorArrayParam(_compute, Ids.Sky, _skyVectors);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.SkyNow, _skyNow);
-            commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.Openness, _opennessBuffer);
+            commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.Doorways, _doorways);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.TexelPixels, _pixels);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.TexelRooms, _texelRooms);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.Links, _links);
@@ -500,6 +505,9 @@ namespace Acurati.TexelLinkedGi {
             public static readonly int OpeningSky = Shader.PropertyToID("_OpeningSky");
             public static readonly int OpeningSkyRanges = Shader.PropertyToID("_OpeningSkyRanges");
             public static readonly int Openness = Shader.PropertyToID("_Openness");
+            public static readonly int Doorways = Shader.PropertyToID("_Doorways");
+            public static readonly int WritableDoorways = Shader.PropertyToID("_WritableDoorways");
+            public static readonly int Leaves = Shader.PropertyToID("_Leaves");
             public static readonly int GatherWritesLight = Shader.PropertyToID("_GatherWritesLight");
             public static readonly int WritableShown = Shader.PropertyToID("_WritableShown");
             public static readonly int TexelRooms = Shader.PropertyToID("_TexelRooms");

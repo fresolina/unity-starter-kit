@@ -78,18 +78,31 @@ namespace Acurati.TexelLinkedGi {
         /// <summary>Counts the read backs of <see cref="RoomLight"/>: it changed when this did.</summary>
         public int RoomLightVersion { get; private set; }
 
-        // After the light changed: each room's mean light and its largest change, read back without waiting, one read at a time; a change during a read
-        // is read after it.
+        // After the light changed: each room's mean light and its largest change, read back without waiting, one read at a time;
+        // a change during a read is read after it.
         void RecordRoomLight(CommandBuffer commands) {
+            if (_roomLightStale && !_roomLightPending && SystemInfo.supportsAsyncGPUReadback) {
+                RecordRoomSums(commands);
+            }
+        }
+
+        // Each room's mean light as the last gather left it, and from it what the room sees at each opening; with a read back
+        // when one is due.
+        void RecordRoomSums(CommandBuffer commands) {
+            commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.RoomFirst, _roomFirst);
+            commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.TexelPositions, _positions);
+            commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.Incoming, _incoming);
+            commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.Direct, _direct);
+            commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.Openness, _opennessBuffer);
+            commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.Leaves, _leaves);
+            commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.WritableRoomLight, _roomLight);
+            commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.WritableDoorways, _doorways);
+            Dispatch(commands, _roomLightSampler, _roomLightKernel, _rooms, 1, 1);
+            _summedAfter = Gathers;
             if (!_roomLightStale || _roomLightPending || !SystemInfo.supportsAsyncGPUReadback) {
                 return;
             }
             _roomLightStale = false;
-            commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.RoomFirst, _roomFirst);
-            commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.TexelPositions, _positions);
-            commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.Incoming, _incoming);
-            commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.WritableRoomLight, _roomLight);
-            Dispatch(commands, _roomLightSampler, _roomLightKernel, _rooms, 1, 1);
             commands.RequestAsyncReadback(_roomLight, _onRoomLight);
             _gathered.CopyTo(_asked, 0);
             _roomLightPending = true;
@@ -182,11 +195,22 @@ namespace Acurati.TexelLinkedGi {
             return bounds;
         }
 
-        // After a door moved: the openness uploaded, and the sky each texel sees with the doors as they stand.
+        // Before a gather: after a door moved, the openness uploaded, and the sky each texel sees with the doors as they stand;
+        // and what each room sees at each opening.
         void RecordDoors(CommandBuffer commands) {
-            if (!_opennessChanged) {
-                return;
+            bool changed = _opennessChanged;
+            if (changed) {
+                RecordOpenness(commands);
+                _opennessChanged = false;
             }
+            // A leaf's light otherwise follows the rooms' as it is read back, and at the latest after a few gathers: made anew
+            // for every one, it cost a seventh of the update.
+            if (changed || (LeavesSend() && Gathers - _summedAfter >= LeafInterval)) {
+                RecordRoomSums(commands);
+            }
+        }
+
+        void RecordOpenness(CommandBuffer commands) {
             commands.SetBufferData(_opennessBuffer, _openness);
             commands.SetComputeBufferParam(_compute, _skyKernel, Ids.TexelSky, _sky);
             commands.SetComputeBufferParam(_compute, _skyKernel, Ids.OpeningSky, _openingSky);
@@ -194,7 +218,6 @@ namespace Acurati.TexelLinkedGi {
             commands.SetComputeBufferParam(_compute, _skyKernel, Ids.Openness, _opennessBuffer);
             commands.SetComputeBufferParam(_compute, _skyKernel, Ids.WritableSkyNow, _skyNow);
             Dispatch(commands, _skySampler, _skyKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
-            _opennessChanged = false;
         }
 
         // The blockers, into the light's view being drawn: depth only, no texels.

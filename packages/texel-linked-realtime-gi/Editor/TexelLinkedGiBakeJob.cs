@@ -188,6 +188,24 @@ namespace Acurati.TexelLinkedGi.Editor {
             return scenePath;
         }
 
+        /// <summary>The albedo of a door's leaf, the mean over its materials, linear; black for an opening without one.</summary>
+        internal static Vector3 LeafAlbedo(TexelLinkedGiOpening opening) {
+            if (!opening.IsDoor) {
+                return Vector3.zero;
+            }
+            var means = new Dictionary<Texture, Color>();
+            Vector3 sum = Vector3.zero;
+            int count = 0;
+            foreach (Renderer renderer in opening.Leaf) {
+                foreach (Material material in renderer != null ? renderer.sharedMaterials : Array.Empty<Material>()) {
+                    Color albedo = Albedo(material, means);
+                    sum += new Vector3(albedo.r, albedo.g, albedo.b);
+                    count++;
+                }
+            }
+            return count > 0 ? sum / count : Vector3.zero;
+        }
+
         // Writes a finished bake next to the scene, loads it into the volume, and says what it was.
         static string Publish(TexelLinkedGiVolume volume, string scenePath, Result result, double seconds) {
             if (volume == null) {
@@ -197,7 +215,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             TextAsset asset = Write(volume, scenePath, result.Data);
             Undo.RecordObject(volume, "Bake Texel Linked GI");
             volume.SetBaked(asset, result.Receivers, result.Rects, result.EmissionGroups, result.Layout.Openings,
-                result.Layout.Portals.Select(p => new Vector2Int(p.Front, p.Back)).ToArray(),
+                result.Layout.Portals.Select(p => new Vector2Int(p.Front, p.Back)).ToArray(), result.Layout.Openings.Select(LeafAlbedo).ToArray(),
                 result.Layout.Boxes.Select(b => new TexelLinkedGiView.RoomBox { Bounds = b.Bounds, Room = b.Room }).ToArray());
             EditorUtility.SetDirty(volume);
             EditorSceneManager.MarkSceneDirty(volume.gameObject.scene);
