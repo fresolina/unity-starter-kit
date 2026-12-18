@@ -117,6 +117,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             if (warnings.Length > MostShown) {
                 EditorGUILayout.LabelField($"and {warnings.Length - MostShown:N0} more with fewer texels", EditorStyles.miniLabel);
             }
+            EditorGUILayout.HelpBox("Click a name to mark its texels in the Scene view. Each purple square is a texel that picks up light from another room " +
+                "or from outdoors. It shows as a leak only where the two differ much in brightness.", MessageType.None);
             EditorGUILayout.HelpBox($"The last check laid out {report.Texels:N0} texels." + split, MessageType.None);
         }
 
