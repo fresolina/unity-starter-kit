@@ -422,3 +422,53 @@ The CPU, finding what moved, on Playground 2 with 113 objects in rooms, 301 fram
 one moving, 0.43 and 0.54 ms in the frame that searches the scene, every 30th. Before that was mended, one that moved had all after it worked out again: 0.31 ms.
 
 Not measured: Quest 3, many objects moving at once, and the pixels' cost of reading a probe against URP's ambient one.
+
+## 2026-12-19 00:05: Playground 2's update, with its house cut at the rooms and before
+
+NVIDIA GeForce GTX 1080 at 1,898 to 1,911 MHz, Direct3D 12, AMD Ryzen 9 3900X, Windows 11; Unity 6000.7.0f1, in the Editor, "Desktop" quality, MSAA 4; commit e833652.
+`scripts/TexelLinkedGiCost.cs`, `Bakes`, 15 rounds, every other in reverse order. The scene as it is now, with two bakes of it taking turns in the same rounds: now, and
+the last one before the level's floor, the roof and the house's walls were cut (428ed44). Its lights, doors and rooms are the same for both. Five lights on (the sun, three
+candles and a lantern), the doors as they stand, every room gathering, 64 objects reading the probes. Milliseconds a time, the median and the range.
+
+| | Cut | Uncut |
+| --- | --- | --- |
+| Texels | 19,709 | 43,199 |
+| Nodes | 29,030 | 60,555 |
+| Link slots | 1,227,264 | 1,484,160 |
+
+| The whole update while | Cut | Uncut | Cut again |
+| --- | --- | --- | --- |
+| the light bounces on, no light changing | 0.334 (0.323 to 0.467) | 0.436 (0.407 to 0.502) | 0.344 (0.321 to 0.439) |
+| one candle flickers | 0.393 (0.370 to 0.417) | 0.510 (0.462 to 0.614) | 0.393 (0.367 to 0.429) |
+| all three candles flicker | 0.400 (0.394 to 0.446) | 0.513 (0.495 to 0.736) | 0.398 (0.394 to 0.482) |
+| the sky changes | 0.293 (0.286 to 0.332) | 0.434 (0.418 to 0.589) | 0.291 (0.286 to 0.297) |
+| all three candles flicker and the sky changes | 0.402 (0.397 to 0.441) | 0.506 (0.497 to 0.650) | 0.403 (0.396 to 0.468) |
+| the sun turns | 0.580 (0.573 to 0.661) | 0.744 (0.717 to 1.234) | 0.582 (0.568 to 0.710) |
+| a door swings | 0.654 (0.641 to 0.746) | 0.922 (0.897 to 1.147) | 0.644 (0.633 to 0.659) |
+
+| Stage | Cut | Uncut | Cut again |
+| --- | --- | --- | --- |
+| A blit of 1024 x 1024 pixels (reference) | 0.030 (0.028 to 0.035) | | |
+| A dispatch that does nothing (the floor) | 0.008 (0.008 to 0.021) | 0.011 (0.010 to 0.012) | 0.008 (0.008 to 0.014) |
+| Drawing a candle, 6 views | 0.288 (0.281 to 0.315) | 0.302 (0.292 to 0.343) | 0.285 (0.272 to 0.367) |
+| Scattering a candle, 6 views | 0.065 (0.064 to 0.067) | 0.076 (0.074 to 0.080) | 0.064 (0.064 to 0.065) |
+| Drawing the sun, 1 view | 0.048 (0.046 to 0.056) | 0.062 (0.059 to 0.091) | 0.047 (0.047 to 0.051) |
+| Scattering the sun, 1 view | 0.023 (0.022 to 0.034) | 0.051 (0.050 to 0.052) | 0.022 (0.022 to 0.023) |
+| Summing the lights, 5 on | 0.045 (0.045 to 0.050) | 0.061 (0.059 to 0.088) | 0.046 (0.045 to 0.058) |
+| The rooms' mean light and doorways | 0.035 (0.035 to 0.038) | 0.039 (0.038 to 0.113) | 0.035 (0.035 to 0.111) |
+| Pyramid, all levels | 0.033 (0.032 to 0.036) | 0.039 (0.037 to 0.042) | 0.033 (0.032 to 0.034) |
+| Gather | 0.059 (0.058 to 0.060) | 0.080 (0.077 to 0.117) | 0.059 (0.058 to 0.076) |
+| Filter | 0.014 (0.014 to 0.021) | 0.020 (0.019 to 0.021) | 0.014 (0.014 to 0.025) |
+| Probes, 384 sites | 0.037 (0.037 to 0.038) | 0.060 (0.058 to 0.068) | 0.038 (0.037 to 0.040) |
+| Their light to 64 readers | 0.120 (0.118 to 0.123) | 0.137 (0.133 to 0.187) | 0.120 (0.118 to 0.125) |
+
+The stages left out take 0.01 to 0.03 ms each. The reference drifted by 5.0 %. A second run with the uncut bake first and last gave the cut one 20 to 32 % less in every row of the
+whole update; its reference drifted by 0.8 %. While nothing changed, 100 updates gathered and drew nothing, with either bake.
+
+- **The cut makes every update cheaper,** by 20 to 32 %: 0.40 in place of 0.51 ms in a frame as it is played, the candles flickering and the sky moving. Most of the texels it
+  saved were ground outdoors, which have few links, so the cost fell less than the texels did (54 %).
+- **The objects without texels cost most:** giving 64 of them the probes' light takes 0.12 ms, twice the gather, where 112 took 0.03 ms in the Rooms sample. Not looked into.
+
+The script was changed for this; on the Rooms sample the old and the new one, two runs each in turn, agree within their spread.
+
+Not measured: Quest 3, the rooms out of view, the CPU, and the pixels.

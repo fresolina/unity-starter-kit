@@ -111,7 +111,7 @@ steps 10, 11b, 12, 13b, 17, 19 and 20 are under Later.
 
 **To build,** each a commit of its own, in this order:
 
-- [ ] **See the lines live first:** Play mode with auto exposure, at the house's ceiling edges, the foot of its front wall, and above its window and
+- [x] **See the lines live first:** Play mode with auto exposure, at the house's ceiling edges, the foot of its front wall, and above its window and
   doorway; keep the views for comparing after the cut.
 - [x] **The exterior's texel size beside a cut:** `TexelLinkedGiBaker.ReachesInto` takes the box 1 mm smaller on each side
   (`AFloorEndingAtARoomsWallsTakesTheExteriorTexelSize`).
@@ -150,7 +150,9 @@ steps 10, 11b, 12, 13b, 17, 19 and 20 are under Later.
   - **Undo after a bake** takes the cut back, but not the baked file: the volume then names pieces that are gone, until the next bake.
   - **Not tried:** Play mode, a player build, the other GI solutions on cut surfaces, and the update's cost.
 - [x] **Playground 2** (2026-12-18): the level's floor, the roof and the house's twelve walls cut and baked, 19,709 texels where there were 43,199, in 26 s.
-- [ ] **Measure** the update's cost on Playground 2, against the scene before the cut. The other GI solutions need new bakes there too.
+- [x] **Measure** the update's cost on Playground 2, against the scene before the cut (performance log, 2026-12-19 00:05): 20 to 32 % less on a GTX 1080, 0.40 in place of 0.51 ms while the
+  candles flicker and the sky changes. Measured as two bakes of one scene in the same rounds (`scripts/TexelLinkedGiCost.cs`, `Bakes`), not as two scenes, as only the static geometry differs.
+- [ ] **The other GI solutions** need new bakes in Playground 2 after the cut. Wait until it is settled which of them stay: the user plans to remove two.
 - [x] **The design:** Texels (no cutting in the bake, no atlas coordinates per vertex, no whole texels), Geometry that suits it (why a shared
   surface leaks: the filter), and the two tools.
 - [x] **Buried, split and neighbouring texels** from `RadiosityBaker`, on the CPU tree for now.
@@ -167,7 +169,7 @@ steps 10, 11b, 12, 13b, 17, 19 and 20 are under Later.
 - [x] **Tests of the rooms** (`TexelLinkedGiRoomTests`, on two rooms built in code, 9 tests): texels take the room they
   face, a floor running under a wall included; an opening finds its two rooms, and inside it its plane decides; touching boxes
   of one name are one room; the hierarchy's order changes no room's number; 5 km out works; albedo; the exterior's texel size.
-- [ ] **Done when** the tests pass, the check lists Playground 2's floor, roof and walls and nothing is cut without being asked for, and the surfaces the
+- [x] **Done when** the tests pass, the check lists Playground 2's floor, roof and walls and nothing is cut without being asked for, and the surfaces the
   user chose to cut show no bright lines in Play mode.
 
 ## 2. Rays on the GPU
@@ -611,6 +613,7 @@ judge each one live before mending it. The user sees light leaks live too, left 
   One texel on each end of a wall that stands at the edge of the surface's rect.
 - [ ] **A bright patch** on a log of the cabin's east wall, beside the bookshelf. Cause not looked for.
 - [ ] **Dark gaps between the cabin's logs,** and a black side on its bed, where Baked GI has light. Cause not looked for.
+- [ ] **Objects without texels cost most of an update in Playground 2:** giving 64 of them the probes' light takes 0.12 of its 0.34 ms, where 112 took 0.03 ms in the Rooms sample. Cause not looked for.
 - [ ] **The light hardly ever settles:** 4,234 bounces in 4,301 frames of Play mode with the doors shut. Probably the candles, which flicker every frame, and the sky.
   Every room then gathers at full cost, also those the flicker does not reach. Not measured.
 
