@@ -77,12 +77,11 @@ steps 10, 11b, 12, 13b, 17, 19 and 20 are under Later.
   asset), `Runtime/TexelLinkedGiRoom.cs` (named boxes, as `BakedGiRoom`), `Runtime/TexelLinkedGiOpening.cs` (a rectangle; Window or
   Door; `Open`; the leaf's renderers; its two rooms worked out from the rectangle's sides, as `BakedGiLayout.RoomAt`).
 - [ ] **Geometry** in `Editor/TexelLinkedGiGeometry.cs` (done in `TexelLinkedGiBaker.cs` for now: rooms per texel, by where its kept
-  sample points are; the exterior's texel size; albedo with the base map's mean. Left: clipping, whole texels, face charts): receivers and blockers (Contribute Global Illumination, in the box, in
+  sample points are; the exterior's texel size; albedo with the base map's mean. Left: clipping and whole texels; no face charts, as step 9 gives a shut leaf its bounce without them): receivers and blockers (Contribute Global Illumination, in the box, in
   hierarchy order); triangles clipped at room boxes and opening planes (from `BakedGiBuilder`); charts per room from UV1;
   whole texels on flat rectangular charts (a texel size 0.8 to 1.25 times the room's); the atlas with two-texel gutters; per
   texel its clipped polygons by conservative rasterisation in UV space, its area, up to four sample points by area, its
-  normal, albedo (base colour times base map mean, linear, clamped to 0.95) and emission; a face chart on each side of each
-  opening. The Rooms sample no longer needs it: remade with the Room Generator, each room has its own floor and walls,
+  normal, albedo (base colour times base map mean, linear, clamped to 0.95) and emission. The Rooms sample no longer needs it: remade with the Room Generator, each room has its own floor and walls,
   and 30 split texels are left, under its table's top where the legs stand. Geometry built without such care still does.
 - [ ] **Atlas coordinates per vertex,** from Baked GI's cut receivers and scene build processor: an additional vertex stream
   for an unchanged mesh; a generated mesh for a cut one and for one that static batching would combine; swapped in for
@@ -102,14 +101,14 @@ steps 10, 11b, 12, 13b, 17, 19 and 20 are under Later.
   before; inside now an even 25 cm, where Unity's cube had stretched them to 37 cm on average), 3.2 MB, 9.1 s. Room 7 stays brighter than Baked GI's: its shut door is open to the light until step 9.
 - [ ] **Tests,** on the clone: `EveryFlatFaceGetsWholeTexels` (its walls, floors and ceilings: whole texels on every side,
   the texels' areas summing to each face's within 0.1 %); `AFloorUnderAWallBelongsToTwoRooms` (a slab built in
-  code under the wall between two rooms: two charts, no texel in both); `AnOpeningHasAFaceChartOnEachSide`;
+  code under the wall between two rooms: two charts, no texel in both);
   `AlbedoIsTheBaseColourTimesTheBaseMapMean`; `SamplePointsUnderAWallAreDropped`; `SavingTheSceneKeepsTheOriginalMeshes`;
   `RoomsListedInAnotherOrderBuildTheSame`; `ARoomFarFromTheOriginBuilds` (the clone moved 5 km out, where Baked GI's clipping
   once failed). Written so far (`TexelLinkedGiRoomTests`, on two rooms built in code, 9 tests): texels take the room they
   face, a floor running under a wall included; an opening finds its two rooms, and inside it its plane decides; touching boxes
   of one name are one room; the hierarchy's order changes no room's number; 5 km out works; albedo; the exterior's texel size.
 - [ ] **Done when** the tests pass and the clone's texels are built, their count and the time logged. All 24 of the package's tests
-  pass; left for this step: whole texels, clipping and face charts, atlas coordinates per vertex, and their tests.
+  pass; left for this step: whole texels, clipping, atlas coordinates per vertex, and their tests.
 
 ### 2. Rays on the GPU
 
@@ -333,23 +332,41 @@ once the light no longer changes, in place of step 7's fixed 64 bounces.
   view (performance log, 2026-12-18); settling saves most of the updates after a change.
   A budget of link reads and drawn faces per frame waits until step 13 shows it is needed.
 
-### 9. Doors
+### 9. Doors (next: the shut leaf's bounce, and lights that are off)
 
 His form factors per input module, modulated at runtime: here the links whose rays crossed an opening, read times its
-openness.
+openness. Checked against the code and the sample on 2026-12-18, after step 8; corrected below.
 
-- [x] **Runtime:** openness per opening in a buffer, set from `TexelLinkedGiOpening.Open`; marked links read as in the
-  design; an opening's faces as receivers; a door's leaf drawn into the direct light's targets (shut, its face cells; partly
-  open, a blocker); a change of openness bounces the light again, in the rooms on both sides and their input rooms first (step 8).
+- [x] **Runtime:** openness per opening in a buffer, set from `TexelLinkedGiOpening.Open`; a marked link reads its sender times the
+  openness of each opening it crossed, and the sky through an opening likewise; a door's leaf drawn into the lights' views as a
+  blocker at every angle; a change of openness bounces the light again, by step 8's rules like any other change.
 - [x] **Leaves lit by their rooms:** each room's mean bounce light read back from the GPU, and each leaf given it as its own
   light probe, each face its room's; without it a shut leaf glowed with the sky's ambient light in a dark room.
 - [x] **Sample:** the Rooms sample's door script (`Samples~/Rooms/Scripts/RoomsDoor.cs`) sets `Open` as its door swings.
-- [ ] **Tests,** on the clone: `AShutDoorKeepsALampsLightInItsRoom` (Room 6's lamp with the door to Room 7 shut: Room 7
-  gets under 1 % of what it gets with the door open); `AnOpenDoorChangesNothing` (with and without the opening component,
-  within 2 %); `AHalfOpenDoorLiesBetweenShutAndOpen`; `LightThroughTwoDoorsNeedsBoth` (a door leaf added in the passage from
-  Room 6 to Room 5: Room 7's light reaches Room 5 only with both open); `AShutFrontDoorShutsOutTheSky` (a door leaf added in
-  the passage from Room 4 to the exterior); `AShutDoorBouncesItsRoomsLight`.
-- [ ] **Done when** the tests pass and the clone's doors fade the bounce through their swing with no step over 5 % a frame.
+- [x] **Tests** in `TexelLinkedGiDoorTests.cs`, on rooms built in code: `AShutDoorKeepsALampsLightInItsRoom`,
+  `AnOpenDoorChangesNothing`, `AHalfOpenDoorLiesBetweenShutAndOpen`, `LightThroughTwoDoorsNeedsBoth`,
+  `AShutFrontDoorShutsOutTheSky`, `ADoorFadesTheLightThroughItsSwing`, and two of the leaves' light. Their bar for a shut door is
+  2 %, not the 1 % first planned: about 1 % comes round it by reveal texels that straddle the door. The sample has none of
+  it: each of its lights alone gives the room behind a shut door nothing.
+- [x] **The sample's doors fade smoothly:** over the 0.8 s swing, leaf and all, the largest step of a room's mean light is 4.5 % of its
+  brightest at 30 FPS and 2.0 % at 72. (An even fade at 30 FPS is 4.2 % a frame, so a faster door or a lower rate passes 5 %.)
+- [ ] **The shut leaf's bounce,** without the face charts first planned (step 1), which were never built: a link that crossed a
+  door of its own texel's room also reads, times 1 − openness, the light the leaf sends back: that room's mean light, direct
+  and bounced, times the leaf's albedo. No new texels and no new data from the trace. Worked out on the CPU from the sample's
+  links, a room with a shut door gets 1.6 to 2.0 % brighter, its texels within 1.25 m of the door 3 to 14 %, and single
+  texels up to twice as bright.
+  - `CSRoomLight` runs before the gather and also gives each room's mean direct light. The gather already has 8 storage
+    buffers, WebGPU's limit: the leaves' light goes into `_Openness`, made four floats an entry, two entries an opening (a
+    side each), and each opening's front room into a constant array, to tell which side a texel is on.
+  - The leaf's albedo from its material when the volume loads; an opening that is no door sends nothing.
+  - Not covered: a second door's leaf seen through a first opening, and light falling unevenly on the leaf.
+  - Tests: `AShutDoorBouncesItsRoomsLight` (a room with its door shut, against the same room with a wall of the leaf's albedo in
+    the doorway: the texels near it within 5 %, and nearer than without the leaf's bounce); `AnOpenLeafSendsNothing`.
+  - Measure the gather before and after, interleaved; keep it only if the cost stays within the noise.
+- [ ] **Lights that are off are not drawn** (moved here from step 13b, as it needs no Quest): a light moved or reached by a door
+  while off waits until it is switched on. The flashlight is drawn all through a swing though it is off. Test:
+  `ALightThatIsOffIsDrawnOnceItIsOn`.
+- [ ] **Done when** the new tests pass with the rest, and the swing in the sample still steps under 5 % at 30 FPS.
 
 ### 9b. Quest 3: is it feasible? (done: yes)
 
@@ -492,7 +509,8 @@ On another computer.
   whether its temporal filter ghosts as the head moves.
 - [ ] **Player checks** on Quest 3 and WebGPU, as step 13's on Windows.
 - [ ] **What misses so far** (performance log, 2026-12-18): a door swing takes 2.8 ms, of which drawing and scattering the lamps is 2.3 ms, so
-  draw only lights that are on, and spread or skip the faces a door cannot reach; and the frame misses 72 Hz, by the pixels and not the
+  skip the lights and the faces a door cannot reach, or spread them over frames (lights that are off: step 9). On the sample all five lights are
+  drawn for either door, and the door between Rooms 6 and 7 moves the direct light of one of them, the one between Rooms 3 and 4 of none; and the frame misses 72 Hz, by the pixels and not the
   update. Reading the light takes 2.3 ms: contact occlusion 0.9 to 1.2 ms, the light 0.9 to 1.0 ms, Reflections Follow Light 0.3 to
   0.5 ms. Not optimized yet. The Quest build drops the Low soft shadow variants the Mobile
   quality asks for, so its shadows are hard; kept for now, to be fixed
