@@ -386,6 +386,14 @@ namespace Acurati.TexelLinkedGi {
             return data;
         }
 
+        // A release web player traps in DeflateStream: there the file is inflated in C#.
+#if UNITY_WEBGL && !UNITY_EDITOR
+        static Stream Inflate(byte[] bytes, int offset, int count) => new TexelLinkedGiInflate(bytes, offset, count);
+#else
+        static Stream Inflate(byte[] bytes, int offset, int count) =>
+            new DeflateStream(new MemoryStream(bytes, offset, count, false), CompressionMode.Decompress);
+#endif
+
         static byte[] Unpack(byte[] bytes) {
             if (bytes.Length < PackedHeader) {
                 throw new InvalidDataException("Baked Texel Linked GI data is cut short. Bake again.");
@@ -398,10 +406,10 @@ namespace Acurati.TexelLinkedGi {
                 throw new InvalidDataException("Baked Texel Linked GI data is cut short or damaged. Bake again.");
             }
             var data = new byte[length];
-            using var deflate = new DeflateStream(new MemoryStream(bytes, PackedHeader, packed, false), CompressionMode.Decompress);
+            using Stream inflate = Inflate(bytes, PackedHeader, packed);
             int read = 0;
             while (read < length) {
-                int n = deflate.Read(data, read, length - read);
+                int n = inflate.Read(data, read, length - read);
                 if (n <= 0) {
                     throw new InvalidDataException("Baked Texel Linked GI data is cut short or damaged. Bake again.");
                 }

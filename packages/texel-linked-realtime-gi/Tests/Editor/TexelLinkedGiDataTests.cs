@@ -50,6 +50,48 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         [Test]
+        public void AWebPlayersInflateReadsABake() {
+            _scene.TwoRooms(s_centre, _scene.Material(0.5f));
+            TexelLinkedGiData data = TexelLinkedGiBaker.Compute(_scene.Volume).Data;
+            byte[] packed = data.Pack();
+            // Behind the header: the version, the two lengths and the deflated data.
+            using var inflate = new TexelLinkedGiInflate(packed, 16, packed.Length - 16);
+            using var read = new MemoryStream();
+            inflate.CopyTo(read);
+            Assert.That(read.ToArray().AsSpan().SequenceEqual(data.ToBytes()), "the same bytes as were packed");
+        }
+
+        // NoCompression gives stored blocks, a few bytes fixed codes, the rest codes of the data's own (BakedGiStorageTests).
+        [TestCase(System.IO.Compression.CompressionLevel.NoCompression)]
+        [TestCase(System.IO.Compression.CompressionLevel.Fastest)]
+        [TestCase(System.IO.Compression.CompressionLevel.Optimal)]
+        public void AWebPlayersInflateReadsWhatDeflateWrites(System.IO.Compression.CompressionLevel level) {
+            var random = new System.Random(7);
+            foreach (int size in new[] { 1, 40, 70000, 1 << 20 }) {
+                var data = new byte[size];
+                for (int i = 0; i < size; i++) {
+                    // Runs of noise, of few values, of copies from far back, and of one value.
+                    int run = i >> 12 & 3;
+                    data[i] = run == 0 ? (byte)random.Next(256) : run == 1 ? (byte)random.Next(4)
+                        : run == 2 ? data[Math.Max(0, i - 30000)] : (byte)(i >> 9);
+                }
+                using var packed = new MemoryStream();
+                using (var deflate = new System.IO.Compression.DeflateStream(packed, level, true)) {
+                    deflate.Write(data, 0, data.Length);
+                }
+                byte[] bytes = packed.ToArray();
+                using var inflate = new TexelLinkedGiInflate(bytes, 0, bytes.Length);
+                using var read = new MemoryStream();
+                inflate.CopyTo(read, 1 + random.Next(9000));
+                Assert.That(read.ToArray().AsSpan().SequenceEqual(data), $"{size} bytes");
+                if (size >= 40) {
+                    using var cut = new TexelLinkedGiInflate(bytes, 0, bytes.Length / 2);
+                    Assert.Catch<IOException>(() => cut.CopyTo(Stream.Null));
+                }
+            }
+        }
+
+        [Test]
         public void AProbeInAGlowingClosedRoomSeesOnlyTheRoom() {
             // A closed room 3 m inside glowing everywhere: every surface sends E / (1 - albedo), so a probe inside, whose links
             // cover the whole sphere, gathers that from every side: L0 the room's light, L1 about nothing.
