@@ -641,12 +641,13 @@ Needs only the Lit copy (step 5); in Procedural Materials commits.
 
 ### 13b. Quest 3
 
-On another computer.
-
-- [ ] **Quest 3** with `scripts/quest-smoke.ps1` (each scene's own start view) and `scripts/quest-gpu-profile.ps1`: the clone,
-  Baked GI's Rooms and Traced Surface GI's Rooms in turn, the same scene under three GI packages; at one GPU clock
-  (the level pinned by hand), recorded with each case. Baked GI's compose raised Quest's clock a step, which hid its cost. Scripted Quest builds skip the Unity splash, which made the tile-only
-  renderer assert. Step 13's method, with thermal state recorded too.
+- [x] **Measured** with `scripts/quest-texel-linked-gi-bench.ps1`, the Rooms sample and, with `-Scene Playground2`, Playground 2 (performance log, 2026-12-18 and 2026-12-19 00:40). Not beside the other
+  GI packages' Rooms: the user skips comparisons with what is to be removed. Beside Traced Surface GI it is still asked for, before that package goes (below, "Traced Surface GI can be removed after it").
+- [ ] **Playground 2 misses 72 Hz:** 69 FPS at the front door and 59 inside as played, 90 and 78 without GI. First the pixels: reading the light costs 2.1 to 2.8 ms, the update 0.87 ms.
+- [ ] **The update is 0.87 ms there,** against 0.6: the gather 0.35, the objects without texels 0.17, adding up the lights 0.12, the probes 0.10. To try: every other frame while only candles flicker.
+- [ ] **The update runs once for every context that renders, not once a frame** (`TexelLinkedGiVolume.OnBeginContextRendering`, whose comment says otherwise): auto exposure's metering camera,
+  every 8 frames and the 3 its readback takes, makes it 12 times in 11 frames in Playground 2. Run it once a frame.
+- [ ] **A ball in Playground 2's north room is black** on Quest 3. Probably its reflection probe, which nothing fills with this GI chosen (Reflection probes captured by this package).
 - [ ] **URP's GTAO,** for comparison only, not part of the package: the clone on Quest 3 and the laptop with URP's Screen
   Space Ambient Occlusion in GTAO mode on and off, with and without the baked contact occlusion. Record its GPU time, and
   whether its temporal filter ghosts as the head moves.
@@ -662,8 +663,8 @@ On another computer.
   0.5 ms. Not optimized yet. The Quest build drops the Low soft shadow variants the Mobile
   quality asks for, so its shadows are hard; kept for now, to be fixed
   later ([rendering plan](rendering-performance.md), R4e).
-- [ ] **Probes** (step 10) add 0.075 ms to a bounce on a PC with 112 objects and 222 sites, as much as 68 % of one that has none. On Quest 3 not measured. If they cost
-  there: only the rooms that hold an object, or every other bounce.
+- [ ] **Probes** (step 10) add 0.075 ms to a bounce on a PC with 112 objects and 222 sites, as much as 68 % of one that has none. On Quest 3 they add 0.13 ms there and 0.28 ms in
+  Playground 2, a third of its update. To try: only the rooms that hold an object, or every other bounce.
 - [ ] **On the CPU,** the rooms in view are found every frame, also while nothing changes and nothing reads them: more than half of the volume's
   0.07 ms then, on a PC (step 13).
 - [ ] **Done when** the clone holds 72 Hz on Quest 3 with the flashlight moving, the GI costs at most 0.6 ms while it moves

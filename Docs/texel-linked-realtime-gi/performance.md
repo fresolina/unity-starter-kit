@@ -503,3 +503,59 @@ The reference drifted by 3.2 %. After 400 bounces the objects' light was the sam
 - **Tried and not kept:** leaving out sites over 3 m away, which weigh nothing: 0.074 ms against 0.069 without it. Going through the list costs, not weighing the sites.
 
 Not measured: Quest 3, objects beside openings, which still take both rooms, and rooms with more sites.
+
+## 2026-12-19 00:40: Playground 2 on Quest 3, and the Rooms sample again (part of step 13b)
+
+Quest 3, Vulkan, "Mobile" quality, 1680 × 1760 an eye, MSAA 4, foveation off, 90 Hz asked for; `debug.oculus.gpuLevel` pinned at 4 by hand: 640 MHz in every case, but for the first second of the
+first case's first round (545 MHz). fe5c292 with the bench extended, a development build. `scripts/quest-texel-linked-gi-bench.ps1 -Scene Playground2`, then without it: two rounds of 4 s a case, the second in
+reverse order; medians, both rounds where they differ. Hard shadows, as every Quest build here. Battery 32 to 37 °C.
+
+Playground 2, its house cut: 19,709 texels, 29,030 nodes, 1,227,264 link slots, 15,780 padding pixels, the sun and four point lights on. From where the player starts, facing the front door, and from
+inside the north room:
+
+| Case | GPU, start | GPU, inside | FPS, start / inside | The update |
+| --- | --- | --- | --- | --- |
+| GI off (reference) | 8.9, 9.0 ms | 10.4, 10.6 ms | 90 / 78 | |
+| Nothing changing | 11.1, 11.8 ms | 13.1, 13.1 ms | 76 / 63 | 0 |
+| The candles flickering | 11.9, 12.0 ms | 14.0, 14.0 ms | 70 / 59 | 0.87 ms |
+| The sky moving | 12.0, 11.9 ms | 13.1, 13.9 ms | 71 / 60 | 0.76 ms in about half of the frames |
+| Both, as played | 12.1, 12.0 ms | 15.1, 13.9 ms | 69 / 59 | 0.88 ms |
+| The front door swinging | 12.4, 12.5 ms | 14.5, 13.2 ms | 67 / 57 | 1.31 ms |
+
+The update's dispatches, ms a frame, beside the Rooms sample's (9,478 texels, 597,440 link slots):
+
+| Dispatch | Playground 2, candles | Playground 2, door (1 light drawn) | Rooms, a lamp | Rooms, flashlight turning | Rooms, door (4 lights drawn) |
+| --- | --- | --- | --- | --- | --- |
+| Drawing the lights' views | | 0.172 | | 0.058 | 1.03 |
+| Inject (scatter) | | 0.084 | | 0.054 | 1.12 |
+| Clear flux, push down, direct | | 0.051 | | 0.033 | 0.134 |
+| Clear and add direct | 0.123 | 0.137 | 0.059 | 0.076 | 0.082 |
+| Outgoing and levels | 0.074 | 0.070 | 0.050 | 0.049 | 0.048 |
+| Gather | 0.348 | 0.342 | 0.132 | 0.130 | 0.129 |
+| Filter and padding | 0.049 | 0.049 | 0.030 | 0.030 | 0.030 |
+| Probes | 0.104 | 0.104 | 0.094 | 0.094 | 0.094 |
+| Their light to objects without texels | 0.172 | 0.173 | 0.040 | 0.040 | 0.040 |
+| The rooms' mean light | | 0.096 | | | 0.022 |
+| **The whole update** | **0.87** | **1.31** | **0.42** | **0.58** | **2.77** |
+
+The Rooms sample's frame, with the lights' realtime shadows and without:
+
+| Case | GPU, shadows | GPU, no shadows | FPS, shadows / none |
+| --- | --- | --- | --- |
+| GI off (reference) | 14.3, 14.8 ms | 10.8, 10.9 ms | 61 / 81 |
+| Nothing changing | 17.0, 17.2 ms | 12.2, 12.2 ms | 52 / 67 |
+| A lamp flickering | 15.9, 17.5 ms | 13.5, 13.6 ms | 51 / 65 |
+| The flashlight on, still | 17.8, 19.7 ms | 12.7, 13.8 ms | 50 / 65 |
+| The flashlight turning | 20.4, 18.5 ms | 14.6, 14.5 ms | 48 / 62 |
+| A door swinging | 19.8, 19.8 ms | 16.0, 16.1 ms | 45 / 55 |
+| The sun turning | 19.2, 17.8 ms | 14.5, 13.9 ms | 50 / 64 |
+
+- **Playground 2 runs, but misses 72 Hz with this GI:** 69 FPS at the door and 59 inside as it is played. Without GI it has 90 and 78.
+- **Reading the light still costs more than working it out:** 2.1 to 2.8 ms a frame while nothing is dispatched, against 0.87 ms for the update. The same as in the Rooms sample (2.3 ms).
+- **The update misses its 0.6 ms** in Playground 2, and runs nearly every frame there, as the candles never hold still. The gather is 40 % of it, the objects without texels and the probes 32 %.
+- **A door costs half of the Rooms sample's,** one light being drawn for it in place of four, and still misses its 1 ms.
+- **Since 2026-12-18 13:45,** at the same 640 MHz, the Rooms sample's update costs 0.14 ms more (0.28 to 0.42 with a lamp flickering, 0.44 to 0.58 with the flashlight turning): the probes and the
+  light they give (step 10), 0.134 ms, which did not exist then. The other dispatches are within 0.01 ms, but for a door's drawing and scattering, 0.06 ms less each with one light fewer drawn. Another session, so the frames are not compared.
+- **In Playground 2 the update ran 12 times in 11 frames.** The volume updates at every context that renders, and auto exposure's metering camera is one of its own. Not fixed.
+
+Not measured: the flashlight and the sun turning in Playground 2, which part of the pixels' cost is what there, soft shadows, the CPU, and other rooms.
