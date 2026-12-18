@@ -90,3 +90,115 @@ The Rooms sample baked with contact occlusion at its default radius of 12 cm (4,
 8 subsamples a texel): occlusion on 5,579 of the light texture's 256 × 188 pixels, padding included, kept in 343 pages of
 34 × 34 bytes, 387 KB on the GPU, against 752 KB for the dense texture of 4 × 4 values a pixel. The bake took 3.9 s in
 all, against 3.3 s without it in the entry above. Not measured: its cost per pixel, on the laptop or on Quest (step 13).
+
+## 2026-12-18 13:45: the update's dispatches and the frame on Quest 3 (part of steps 9b and 13b)
+
+Quest 3, Vulkan, "Mobile" quality, 1680 × 1760 an eye, MSAA 4, foveation off, 90 Hz asked for, `debug.oculus.gpuLevel` left at 3: 640 MHz,
+but for 6 s at 492 MHz in the first case's first round (nothing changing, shadows). `de7678a` with a GPU marker added per dispatch, a development build. `scripts/quest-texel-linked-gi-bench.ps1`: the Rooms
+sample from its own camera, two rounds of 4 s a case, the second in reverse order. 9,478 texels, 13,392 nodes, 596,288 link slots,
+7,016 padding pixels. Medians; both rounds where they differ.
+
+The frame, without the markers recording, with the lights' realtime shadows and without:
+
+| Case | GPU, shadows | GPU, no shadows | FPS, shadows / none |
+| --- | --- | --- | --- |
+| GI off (reference) | 13.6, 14.5 ms | 10.8, 10.7 ms | 62 / 82 |
+| Nothing changing | 17.3, 16.9 ms | 13.1, 13.3 ms | 53 / 68 |
+| A lamp flickering | 15.7, 17.0 ms | 13.2, 13.6 ms | 52 / 66 |
+| The flashlight on, still | 17.6, 17.8 ms | 13.7, 13.7 ms | 51 / 65 |
+| The flashlight turning | 16.5, 19.7 ms | 14.2, 14.1 ms | 49 / 63 |
+| A door swinging | 19.5, 19.6 ms | 14.6, 16.0 ms | 46 / 56 |
+| The sun turning | 18.8, 18.6 ms | 13.7, 12.7 ms | 52 / 65 |
+
+The update's dispatches, in ms a frame, each by its own marker, with shadows (without, they are the same within 0.01 ms, the door's
+whole update aside). A pyramid's levels are summed here; each is 0.003 to 0.011 ms:
+
+| Dispatch | Lamp flickering | Flashlight turning | Sun turning | Door swinging (5 lights drawn) |
+| --- | --- | --- | --- | --- |
+| Drawing the lights' views | | 0.059 | 0.065 | 1.09 |
+| Inject (scatter) | | 0.053 | 0.070 | 1.18 |
+| Clear flux | | 0.010 | 0.010 | 0.049 |
+| Push down, 5 levels | | 0.016 | 0.017 | 0.088 |
+| Direct | | 0.006 | 0.007 | 0.031 |
+| Clear direct | 0.006 | 0.012 | 0.012 | 0.036 |
+| Add direct (a dispatch a light that is on) | 0.053 | 0.065 | 0.052 | 0.052 |
+| Outgoing | 0.015 | 0.014 | 0.015 | 0.015 |
+| Levels, 5 | 0.034 | 0.034 | 0.033 | 0.033 |
+| Sky through the openings | | | | 0.011 |
+| Gather | 0.136 | 0.131 | 0.131 | 0.128 |
+| Filter | 0.018 | 0.018 | 0.018 | 0.018 |
+| Padding | 0.012 | 0.012 | 0.012 | 0.013 |
+| **The whole update** | **0.28** | **0.44** | **0.45** | **2.8, 3.4** |
+
+The rooms' mean light adds 0.02 ms in the frames that read it back. While nothing changes nothing is dispatched. The whole
+update's 95th percentile is 1.1 ms with the flashlight turning, where the single dispatches' is close to their median: probably the
+compositor interrupting it.
+
+The headset's own profiler (`scripts/quest-gpu-profile.ps1`, 3 to 4 frames a case; its times are higher, so compare them with each
+other only) agrees: with the flashlight turning, compute 0.4 to 0.6 ms and the light's view 0.07 ms.
+
+| Render pass | Nothing changing, shadows | No shadows | Flashlight turning, shadows | No shadows |
+| --- | --- | --- | --- | --- |
+| Eye texture | 18.4 to 19.6 ms | 15.1 to 16.2 ms | 20.4 ms | 15.5 to 16.7 ms |
+| Sun's shadow map, 2048 × 2048 | 0.07 ms | | 0.08 ms | |
+| Lamps' shadow atlas, 2048 × 1024 | 0.12 ms | | 0.13 ms | |
+
+- **The update is cheap, reading the light is not.** GI on costs 2.4 ms a frame without shadows and 2.4 to 3.8 ms with them while nothing
+  is dispatched: it is all in the eye texture's pixels, about five times the flashlight's whole update.
+- **Realtime shadows** cost about 4 ms with GI on (2.8 to 3.8 ms with it off), of which drawing the maps is 0.2 ms: the rest is
+  in the eye texture's pixels (hard shadows, as the entry below found).
+- **A door** misses its 1 ms: every light in reach is drawn again, the flashlight too though it was off. Nearly all of it is the
+  three lamps' six faces each.
+- The gather reads 4.5 million link slots a millisecond, empty ones included.
+
+Not measured: more copies of the Rooms, smaller link budgets and other link formats (the rest of step 9b); which part of the
+pixel's cost is the light, the contact occlusion or Reflections Follow Light; the laptop. The first case's first round still had 38
+bounces to settle in its window; the bench now waits before it. With no baseline in the session, no change is judged here.
+
+## 2026-12-18 14:20: what reading the light costs per pixel on Quest 3 (part of step 13b)
+
+As the entry above, with `debug.oculus.gpuLevel` pinned at 4 by hand: 640 MHz in every case below. Foveation off, the OVR Metrics overlay on.
+`scripts/quest-texel-linked-gi-bench.ps1 -Bench Trace`: nothing changing, so nothing dispatched; a start of the app per case, 13 to
+20 frames each under the headset's profiler, whose times are higher than without it. The shading is the eye texture's render
+stages, without the compositor's interruptions. Instructions and texture reads are means a fragment, overlay and all.
+
+| Case, with realtime shadows | Shading, median | Over GI off | ALU | Texture reads |
+| --- | --- | --- | --- | --- |
+| GI off (reference) | 14.48 ms | | 161 | 3.2 |
+| The light only | 15.45 ms | 0.97 ms | 168 | 3.4 |
+| The light and Reflections Follow Light | 15.91 ms | 1.44 ms | 169 | 3.5 |
+| The light and contact occlusion | 16.33 ms | 1.86 ms | 172 | 3.5 |
+| All | 16.77 ms | 2.30 ms | 175 | 3.7 |
+
+| Case, no realtime shadows | Shading, median | Over GI off | ALU | Texture reads |
+| --- | --- | --- | --- | --- |
+| GI off (reference) | 11.06 ms | | 138 | 2.8 |
+| The light only | 12.00 ms | 0.93 ms | 144 | 3.0 |
+| The light and Reflections Follow Light | 12.39 ms | 1.33 ms | 147 | 3.2 |
+| The light and contact occlusion | 13.16 ms | 2.10 ms | 149 | 3.1 |
+| All | 13.43 ms | 2.37 ms | 152 | 3.3 |
+
+- **Of the 2.3 ms** reading the light costs, the light itself is 0.9 to 1.0 ms, contact occlusion 0.9 to 1.2 ms and Reflections Follow
+  Light 0.3 to 0.5 ms. Contact occlusion adds only 4 to 6 instructions and 0.1 to 0.2 texture reads a fragment, so its cost is
+  probably waiting, for its table and then the page it names; not shown by these counters.
+- **Realtime shadows** cost 3.3 to 3.4 ms of shading and 0.2 ms of shadow maps, with GI or without. Lights set to hard shadows measured the
+  same (16.76 ms, the same instructions, the same picture): the build drops the Low soft shadow variants that the Mobile
+  quality asks for, so these are all hard shadows, and what soft ones would cost is not measured.
+
+Without the profiler (`-Bench Pixel`), six rounds of 2.5 s, the mean GPU time of a round and the median over the rounds; a round
+strays up to 1 ms from it. The first 2 s ran at 545 MHz, in one round of the first case, "All" with shadows:
+
+| Case | Shadows | No shadows |
+| --- | --- | --- |
+| GI off (reference) | 14.8 ms, 61 FPS | 10.5 ms, 82 FPS |
+| The light only | 15.4 ms | 11.9 ms |
+| The light and Reflections Follow Light | 15.5 ms | 12.0 ms |
+| The light and contact occlusion | 16.0 ms | 12.7 ms |
+| All | 16.8 ms, 53 FPS | 13.0 ms, 67 FPS |
+
+The dispatches again at level 4 (`-Bench Update`), 640 MHz throughout, agree with the entry above within 0.01 ms a dispatch: the
+whole update 0.29 ms with a lamp flickering, 0.45 ms with the flashlight or the sun turning, and 2.8 ms with a door swinging (3.4 ms
+with shadows, where the single dispatches still add up to 2.8 ms: probably the compositor interrupting the update).
+
+The battery was at 45 C or so and fell from 49 % to 21 % on its charger over the runs. Not measured: soft shadows, other views, and
+whether the light's own 0.9 ms is its fetch, its centroid interpolation or the light map variant it turns on.

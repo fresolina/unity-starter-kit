@@ -559,6 +559,11 @@ texels.
 | A door swinging | within the budget, about 1 ms a frame, the light settling a few frames after |
 | Per pixel | one bilinear fetch for the light; a table read and a fetch for contact occlusion; a probe sample with Reflections Follow Light |
 
+Measured on Quest 3 on the Rooms sample, 9,478 texels ([performance log](performance.md), 2026-12-18): nothing dispatched while nothing
+changes, 0.44 ms while the flashlight moves, 0.28 ms while a lamp flickers, and 2.8 ms while a door swings, as it draws every
+light in reach again. Reading the light costs far more, 2.3 ms a frame in the pixel shader: the light 0.9 to 1.0 ms,
+contact occlusion 0.9 to 1.2 ms and Reflections Follow Light 0.3 to 0.5 ms.
+
 For scale: Barringer's 8,000 texels took 2.3 ms on one core of an old laptop, 0.4 ms of it for the bounce. Precomputed
 Radiosity's synthetic benchmark updated 40,960 texels with 64 links in 0.61 ms on a desktop integrated GPU. Baked GI's bake
 of eight rooms in a row needs 128 passes, one per combination of the doors its rooms follow, and took 244 s; here one bake

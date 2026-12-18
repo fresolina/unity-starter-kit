@@ -113,6 +113,13 @@ recovery of lost buffers on a real device.
 - [ ] **Verify.** Capture lamp-only, sun-only and mixed cases with a moving caster. Compare shadow passes and leakage on both sides of a closed door before changing defaults.
   Open: not profiled. Playground2 already has a moving shadow layer (107 casters).
 
+### R4e Make the Quest's shadow softness a choice (later)
+
+Quest builds draw hard realtime shadows by accident: URP keeps only the soft shadow variants of the quality level that is active during the build (Desktop, High), and the headset runs Mobile, which asks for Low. A build with Mobile active would turn them soft. Kept hard for now (decided 2026-12-18); the cost of hard shadows is in the [Texel Linked GI log](../texel-linked-realtime-gi/performance.md).
+
+- [ ] Build the Quest player with Mobile as the active quality level in [DemoBuild.Quest](../../project-demo/Assets/Demo/Editor/DemoBuild.cs), putting the level back afterwards, so that the build no longer depends on the Editor's state. Then choose hard or Low soft shadows in the Mobile pipeline asset; it is shared with phone browsers.
+- [ ] **Verify.** Compare hard and Low soft shadows on Quest 3 with `scripts/quest-texel-linked-gi-bench.ps1 -Bench Trace`, at one GPU clock: the pictures and instructions per fragment have to differ, which they did not on 2026-12-18. Check that the build leaves the active quality level and the pipeline assets as they were.
+
 ## R5 Dynamic Sky
 
 [DynamicSky.Update and Evaluate](../../packages/dynamic-sky/Runtime/DynamicSky.cs) separate clock-driven work, sky tables, direct lights, ambient SH and specular reflections. [SkyLuts](../../packages/dynamic-sky/Runtime/SkyLuts.cs) already reuses tables, spreads small haze changes and refreshes sky views more finely at twilight. A stationary clock still permits twinkling, probe blending and reflection steps. A paused benchmark with reflection and ambient disabled understates that case.

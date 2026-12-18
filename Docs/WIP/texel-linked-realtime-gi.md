@@ -306,7 +306,7 @@ four patterns and switch fades, and was reworked to this, simpler and with one g
 
 ## Phase 3: Barringer's part 3
 
-### 8. Visible rooms first, and settling
+### 8. Visible rooms first, and settling (next)
 
 His "update only the visible modules and their inputs; other modules at other rates, staggered", and a bounce that stops
 once the light no longer changes, in place of step 7's fixed 64 bounces.
@@ -344,21 +344,15 @@ openness.
   the passage from Room 4 to the exterior); `AShutDoorBouncesItsRoomsLight`.
 - [ ] **Done when** the tests pass and the clone's doors fade the bounce through their swing with no step over 5 % a frame.
 
-### 9b. Quest 3: texels and links a frame (next)
+### 9b. Quest 3: is it feasible? (done: yes)
 
-On the other computer, with the Quest 3, before step 8: what the update costs there decides the rest of the runtime.
+The goal of this step was only to see whether the whole approach is feasible on a Quest 3 before building the rest of it.
 
-- [ ] **Scaling scene:** copies of the Rooms sample side by side, baked at 1, 2, 4 and 8 copies (about 9,500 texels each),
-  and the link budget at 16, 32 and 64; a build per case, or one build switching between baked files.
-- [ ] **Measure** with `scripts/quest-gpu-profile.ps1`, the GPU clock pinned (`debug.oculus.gpuLevel 4`) and free: the
-  gather, the levels and the padding a frame (their samplers), and a light's draw; GPU time against texels and against link
-  slots read. **Result:** how many texels and links fit in the 0.6 ms the update may take while the light changes.
-- [ ] **Link format:** try, each measured against the one before in the same session: a link in one word (node in 20 bits,
-  weight in 12) with the paths in a short list of their own, as few links cross openings; weights as halves; the openness
-  multiply skipped for links with no path (a flag bit) against reading it for all; links sorted by node within a block for
-  the cache. **Keep** what saves more than the drift.
-- [ ] **Done when** the results are in `Docs/texel-linked-realtime-gi/performance.md` and the steps after are re-planned
-  from them (what budget of links and texels a Quest 3 room may have, and which link format the bake writes).
+- [x] **Measured** on the Rooms sample, one copy of 9,478 texels, with `scripts/quest-texel-linked-gi-bench.ps1` at 640 MHz
+  ([performance log](../texel-linked-realtime-gi/performance.md), 2026-12-18): the flashlight's whole update takes 0.45 ms, under the
+  0.6 ms it may take, of which the gather is 0.13 ms; nothing is dispatched while nothing changes.
+- [x] **Decided** (2026-12-18): it is feasible, so the work goes on with the remaining steps, step 8 next. What still misses its target, a
+  door's swing and the cost per pixel, is in step 13b. More copies and other link formats were not needed to decide: step 14b.
 
 ## Phase 4: run it and measure it on the laptop
 
@@ -394,6 +388,18 @@ Each is measured on the laptop with step 13's script and kept only if it pays.
 - [ ] Groups of 2 × 2 texels sharing links that vary by less than τ, gathered in the same kernel through shared memory.
   Measure links per texel and the error for τ from 2 % to 20 % on the clone, and look for seams on its contact sheet. **Keep** if the
   links fall by 30 % or more with no visible seam.
+
+### 14b. More texels, and the link format
+
+Left from step 9b, for when a larger scene's update takes more than its 0.6 ms on Quest 3.
+
+- [ ] **Scaling scene:** copies of the Rooms sample side by side, baked at 1, 2, 4 and 8 copies (about 9,500 texels each),
+  and the link budget at 16, 32 and 64; GPU time against texels and against link slots read, at one GPU clock. **Result:** how many
+  texels and links fit in 0.6 ms.
+- [ ] **Link format:** try, each measured against the one before in the same session: a link in one word (node in 20 bits,
+  weight in 12) with the paths in a short list of their own, as few links cross openings; weights as halves; the openness
+  multiply skipped for links with no path (a flag bit) against reading it for all; links sorted by node within a block for
+  the cache. **Keep** what saves more than the drift.
 
 ### 15. Projected receivers and proxies
 
@@ -471,14 +477,19 @@ Needs only the Lit copy (step 5); in Procedural Materials commits.
 On another computer.
 
 - [ ] **Quest 3** with `scripts/quest-smoke.ps1` (each scene's own start view) and `scripts/quest-gpu-profile.ps1`: the clone,
-  Baked GI's Rooms and Traced Surface GI's Rooms in turn, the same scene under three GI packages; with the GPU clock pinned
-  (`debug.oculus.gpuLevel 4`) to tell what costs what, and free for what the player gets. Baked GI's compose raised Quest's
-  clock a step, which hid its cost at a free clock. Scripted Quest builds skip the Unity splash, which made the tile-only
+  Baked GI's Rooms and Traced Surface GI's Rooms in turn, the same scene under three GI packages; at one GPU clock
+  (the level pinned by hand), recorded with each case. Baked GI's compose raised Quest's clock a step, which hid its cost. Scripted Quest builds skip the Unity splash, which made the tile-only
   renderer assert. Step 13's method, with thermal state recorded too.
 - [ ] **URP's GTAO,** for comparison only, not part of the package: the clone on Quest 3 and the laptop with URP's Screen
   Space Ambient Occlusion in GTAO mode on and off, with and without the baked contact occlusion. Record its GPU time, and
   whether its temporal filter ghosts as the head moves.
 - [ ] **Player checks** on Quest 3 and WebGPU, as step 13's on Windows.
+- [ ] **What misses so far** (performance log, 2026-12-18): a door swing takes 2.8 ms, of which drawing and scattering the lamps is 2.3 ms, so
+  draw only lights that are on, and spread or skip the faces a door cannot reach; and the frame misses 72 Hz, by the pixels and not the
+  update. Reading the light takes 2.3 ms: contact occlusion 0.9 to 1.2 ms, the light 0.9 to 1.0 ms, Reflections Follow Light 0.3 to
+  0.5 ms. Not optimized yet. The Quest build drops the Low soft shadow variants the Mobile
+  quality asks for, so its shadows are hard; kept for now, to be fixed
+  later ([rendering plan](rendering-performance.md), R4e).
 - [ ] **Done when** the clone holds 72 Hz on Quest 3 with the flashlight moving, the GI costs at most 0.6 ms while it moves
   and nothing while nothing changes, and a door swing at most 1 ms a frame. Otherwise record what misses, and what a CPU version
   of the update (the design's alternatives) would save.
