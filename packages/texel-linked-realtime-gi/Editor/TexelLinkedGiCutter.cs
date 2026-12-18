@@ -11,7 +11,8 @@ namespace Acurati.TexelLinkedGi.Editor {
     /// <summary>
     /// Cut At Rooms: splits a surface that several rooms share into an object per room and one for the rest, along the walls' inner
     /// sides and the openings' planes, so that no texel and no chart of it lies in two rooms. Only where the user asks for it, with
-    /// Undo; <see cref="Restore"/> takes it back later. The meshes are made by TexelLinkedGiCutter.Mesh.cs.
+    /// Undo; <see cref="Restore"/> takes it back later. The meshes are made by TexelLinkedGiCutter.Mesh.cs
+    /// and TexelLinkedGiCutter.Faces.cs.
     /// </summary>
     public static partial class TexelLinkedGiCutter {
         const string ContainerName = "Cut At Rooms";
@@ -183,12 +184,14 @@ namespace Acurati.TexelLinkedGi.Editor {
             Matrix4x4 toVolume = Matrix4x4.Translate(-origin) * original.transform.localToWorldMatrix;
             Mesh mesh = saved[original].Mesh;
             Material[] materials = saved[original].Materials;
-            List<Polygon> polygons = Split(mesh, toVolume, Regions(layout, origin), layout.Exterior);
+            List<Polygon> polygons = Split(mesh, toVolume, Regions(layout, origin), layout.Exterior, out Points points);
             int[] rooms = polygons.Select(p => p.Room).Distinct().OrderBy(r => r).ToArray();
             // The underside of something standing on a floor looks out of the room, but is no reason to cut it.
             if (rooms.Length < 2 || TexelLinkedGiBaker.InOneRoom(polygons.SelectMany(p => p.Corners).Select(c => c.Position), layout, origin)) {
                 return null;
             }
+
+            List<Face> faces = Join(polygons, points, mesh, toVolume);
 
             // By name, as rooms are renumbered when another is added.
             var kept = new Dictionary<string, Material[]>();
@@ -206,9 +209,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             foreach (int room in rooms) {
                 string name = ObjectNames.GetUniqueName(names.ToArray(), room == layout.Exterior ? OutsideName : layout.RoomNames[room]);
                 names.Add(name);
-                List<Polygon> own = polygons.Where(p => p.Room == room).ToList();
-                float texelSize = TexelLinkedGiBaker.TexelSizeOf(volume, room == layout.Exterior, true, Area(own)) / Mathf.Max(original.scaleInLightmap, 0.01f);
-                Mesh cut = Build(mesh, own, toVolume.inverse, texelSize, out int[] submeshes);
+                float texelSize = TexelLinkedGiBaker.TexelSizeOf(volume, room == layout.Exterior, true, Area(polygons.Where(p => p.Room == room))) / Mathf.Max(original.scaleInLightmap, 0.01f);
+                Mesh cut = Build(mesh, faces.Where(f => f.Room == room).ToList(), points, toVolume.inverse, texelSize, out int[] submeshes);
                 cut.name = $"{original.name} {name}";
                 // The mesh is the scene's own, so that Undo and Restore leave no file behind.
                 Undo.RegisterCreatedObjectUndo(cut, "Cut At Rooms");

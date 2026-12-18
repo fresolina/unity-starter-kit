@@ -121,6 +121,65 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         [Test]
+        public void ThePiecesHaveFewAndWellShapedTriangles() {
+            MeshRenderer floor = House();
+            TexelLinkedGiCutter.Cut(new[] { floor });
+            // A room's floor: a rectangle with its half of the doorway, 8 corners, so 6 triangles at the least.
+            Assert.That(Triangles(Piece(floor, "West")).Count, Is.LessThanOrEqualTo(8));
+            Assert.That(Triangles(Piece(floor, "East")).Count, Is.LessThanOrEqualTo(8));
+            // The rest: the top round both rooms, whose doorway touches, the underside and four sides.
+            Assert.That(Triangles(Piece(floor, "Outside")).Count, Is.LessThanOrEqualTo(40));
+            // None thinner than the surface itself makes them: its sides are 10 cm by 18 m, 0.3 degrees.
+            foreach (Vector3[] t in Pieces(floor).SelectMany(Triangles)) {
+                float thinnest = Enumerable.Range(0, 3).Min(i => Vector3.Angle(t[(i + 1) % 3] - t[i], t[(i + 2) % 3] - t[i]));
+                Assert.That(thinnest, Is.GreaterThan(0.25f), string.Join(" ", t));
+            }
+        }
+
+        [Test]
+        public void ARoundedLogThroughAWallKeepsItsSurface() {
+            House();
+            // A log along x through both rooms and out on both sides, of 24 sides with smooth normals.
+            GameObject log = _scene.Slab(s_centre + new Vector3(0f, 1.2f, 0.9f), Vector3.one, _grey);
+            Mesh mesh = log.GetComponent<MeshFilter>().sharedMesh;
+            const int Sides = 24;
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var triangles = new List<int>();
+            for (int i = 0; i <= Sides; i++) {
+                float angle = i * 2f * Mathf.PI / Sides;
+                var normal = new Vector3(0f, Mathf.Cos(angle), Mathf.Sin(angle));
+                foreach (float x in new[] { -4f, 4f }) {
+                    vertices.Add(normal * 0.2f + Vector3.right * x);
+                    normals.Add(normal);
+                    uvs.Add(new Vector2(x, i));
+                }
+                if (i < Sides) {
+                    triangles.AddRange(new[] { i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3 });
+                }
+            }
+            mesh.Clear();
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateBounds();
+            var renderer = log.GetComponent<MeshRenderer>();
+            Assert.That(TexelLinkedGiCutter.Cut(new[] { renderer }), Does.Contain("cut into 3"));
+            CheckSameSurface(renderer);
+            foreach (MeshRenderer piece in Pieces(renderer)) {
+                Mesh cut = piece.GetComponent<MeshFilter>().sharedMesh;
+                Vector3[] at = cut.vertices, facing = cut.normals;
+                Vector2[] uv = cut.uv;
+                for (int i = 0; i < at.Length; i++) {
+                    Assert.That(uv[i].x, Is.EqualTo(at[i].x).Within(0.001f));
+                    Assert.That(Vector3.Angle(facing[i], new Vector3(0f, at[i].y, at[i].z)), Is.LessThan(1f), "still smooth");
+                }
+            }
+        }
+
+        [Test]
         public void TheCutFollowsTheWallsAndEndsAtTheOpeningsPlane() {
             MeshRenderer floor = House();
             TexelLinkedGiCutter.Cut(new[] { floor });

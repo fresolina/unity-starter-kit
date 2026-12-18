@@ -62,10 +62,10 @@ namespace Acurati.TexelLinkedGi.Editor {
 
         // The mesh's triangles, each cut into what looks into each room and what is left, with a corner of every polygon wherever
         // another one's touches its edge: one in the middle of a neighbour's edge would leave a crack that shimmers.
-        static List<Polygon> Split(Mesh mesh, Matrix4x4 toVolume, List<Region> regions, int exterior) {
+        static List<Polygon> Split(Mesh mesh, Matrix4x4 toVolume, List<Region> regions, int exterior, out Points points) {
             Vector3[] vertices = mesh.vertices.Select(toVolume.MultiplyPoint3x4).ToArray();
             float facing = toVolume.determinant < 0f ? -1f : 1f;
-            var points = new Points();
+            points = new Points();
             foreach (Vector3 vertex in vertices) {
                 points.At(vertex);
             }
@@ -240,28 +240,28 @@ namespace Acurati.TexelLinkedGi.Editor {
 
         // A piece's mesh in the original's space: what its vertices held is carried over to the new corners, and UV1 is laid out anew.
         // submeshes: which of the original's each of the piece's is.
-        static Mesh Build(Mesh source, List<Polygon> polygons, Matrix4x4 toLocal, float texelSize, out int[] submeshes) {
+        static Mesh Build(Mesh source, List<Face> faces, Points points, Matrix4x4 toLocal, float texelSize, out int[] submeshes) {
             var from = new Streams(source);
             var to = new Streams();
             var positions = new List<Vector3>();
             var vertices = new Dictionary<(int, Vector3Int, Vector2Int, bool), int>();
-            submeshes = polygons.Select(p => p.Submesh).Distinct().OrderBy(s => s).ToArray();
+            submeshes = faces.Select(f => f.Submesh).Distinct().OrderBy(s => s).ToArray();
             List<int>[] triangles = submeshes.Select(_ => new List<int>()).ToArray();
-            foreach (Polygon polygon in polygons) {
-                var own = new int[polygon.Corners.Count];
-                for (int i = 0; i < own.Length; i++) {
-                    Corner corner = polygon.Corners[i];
+            foreach (Face face in faces) {
+                List<int> own = triangles[Array.IndexOf(submeshes, face.Submesh)];
+                foreach (int point in face.Triangles) {
+                    (Polygon polygon, Corner corner) = face.At[point];
                     Vertex vertex = from.Blend(polygon.A, polygon.B, polygon.C, corner.Weights);
-                    // Polygons share a vertex where the original's triangles did: the same place, normal and UV.
-                    var key = (corner.Point, Vector3Int.RoundToInt(vertex.Normal * 1000f), Vector2Int.RoundToInt((Vector2)vertex.Uv0 * 10000f),
+                    // Faces share a vertex where the original's triangles did: the same place, normal and UV.
+                    var key = (point, Vector3Int.RoundToInt(vertex.Normal * 1000f), Vector2Int.RoundToInt((Vector2)vertex.Uv0 * 10000f),
                         vertex.Tangent.w < 0f);
-                    if (!vertices.TryGetValue(key, out own[i])) {
-                        vertices.Add(key, own[i] = positions.Count);
-                        positions.Add(corner.Position);
+                    if (!vertices.TryGetValue(key, out int index)) {
+                        vertices.Add(key, index = positions.Count);
+                        positions.Add(points[point]);
                         to.Add(vertex);
                     }
+                    own.Add(index);
                 }
-                Triangulate(polygon.Corners, own, triangles[Array.IndexOf(submeshes, polygon.Submesh)]);
             }
 
             // Laid out at its true size, so that a stretched object's charts are not. Laying out splits vertices.
@@ -308,41 +308,6 @@ namespace Acurati.TexelLinkedGi.Editor {
                     return;
                 }
                 settings.packMargin = margin * 1.1f;
-            }
-        }
-
-        // A convex polygon's triangles, some of whose corners may lie on a straight edge: ears cut off one by one, the best shaped
-        // first, and none that leaves only a line.
-        static void Triangulate(List<Corner> corners, int[] vertices, List<int> triangles) {
-            // A triangle's height over its longest side, in metres, and its longest side.
-            (float height, float side) Measure(int a, int b, int c) {
-                Vector3 ab = corners[b].Position - corners[a].Position, ac = corners[c].Position - corners[a].Position;
-                float side = Mathf.Sqrt(Mathf.Max(ab.sqrMagnitude, Mathf.Max(ac.sqrMagnitude, (ac - ab).sqrMagnitude)));
-                return (Vector3.Cross(ab, ac).magnitude / side, side);
-            }
-            List<int> left = Enumerable.Range(0, corners.Count).ToList();
-            while (left.Count > 2) {
-                int best = -1;
-                float bestShape = 0f;
-                for (int i = 0; i < left.Count; i++) {
-                    int a = left[(i + left.Count - 1) % left.Count], b = left[i], c = left[(i + 1) % left.Count];
-                    (float height, float side) = Measure(a, b, c);
-                    if (height < Weld || height / side <= bestShape) {
-                        continue;
-                    }
-                    List<int> rest = left.Where(v => v != b).ToList();
-                    if (rest.Count == 2 || Enumerable.Range(1, rest.Count - 2).Any(k => Measure(rest[0], rest[k], rest[k + 1]).height >= Weld)) {
-                        best = i;
-                        bestShape = height / side;
-                    }
-                }
-                if (best < 0) {
-                    return; // too thin to be told from a line
-                }
-                triangles.Add(vertices[left[(best + left.Count - 1) % left.Count]]);
-                triangles.Add(vertices[left[best]]);
-                triangles.Add(vertices[left[(best + 1) % left.Count]]);
-                left.RemoveAt(best);
             }
         }
 
