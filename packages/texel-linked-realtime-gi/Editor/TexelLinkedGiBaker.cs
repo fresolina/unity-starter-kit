@@ -398,7 +398,8 @@ namespace Acurati.TexelLinkedGi.Editor {
         // Lightmap) on its surface, and packed in shelves with its border. Where the scene states rooms, a receiver none of whose
         // triangles faces into one is outdoors and takes the exterior's coarser texels: the outside of a house's walls, roof and
         // floor as a mesh of its own, though its bounds hold the rooms.
-        // Whether the front of none of the receiver's triangles, a centimetre off its middle, lies in a room.
+        // Whether no part of the front of any of the receiver's triangles, a centimetre off it, lies in a room. Any part: a floor that runs on under
+        // a whole house is two triangles, whose middles may lie outside the rooms or under a wall.
         static bool Outdoors(Receiver receiver, TexelLinkedGiLayout layout, Vector3 origin) {
             Bounds bounds = receiver.Renderer.bounds;
             if (!layout.Boxes.Any(b => b.Bounds.Intersects(bounds))) {
@@ -408,12 +409,36 @@ namespace Acurati.TexelLinkedGi.Editor {
                 Vector3 a = receiver.Positions[receiver.Triangles[t]];
                 Vector3 b = receiver.Positions[receiver.Triangles[t + 1]];
                 Vector3 c = receiver.Positions[receiver.Triangles[t + 2]];
-                Vector3 front = origin + (a + b + c) / 3f + Vector3.Cross(b - a, c - a).normalized * 0.01f;
-                if (layout.Boxes.Any(box => box.Bounds.Contains(front))) {
+                Vector3 front = origin + Vector3.Cross(b - a, c - a).normalized * 0.01f;
+                if (layout.Boxes.Any(box => ReachesInto(a + front, b + front, c + front, box.Bounds))) {
                     return false;
                 }
             }
             return true;
+        }
+
+        // Whether any of a triangle lies in a box: what is left of it when cut at the box's six planes.
+        static bool ReachesInto(Vector3 a, Vector3 b, Vector3 c, Bounds box) {
+            var left = new List<Vector3> { a, b, c };
+            var cut = new List<Vector3>();
+            for (int plane = 0; plane < 6 && left.Count > 0; plane++) {
+                int axis = plane / 2;
+                // How far inside the plane a point lies.
+                float Inside(Vector3 p) => plane % 2 == 0 ? p[axis] - box.min[axis] : box.max[axis] - p[axis];
+                cut.Clear();
+                for (int i = 0; i < left.Count; i++) {
+                    Vector3 from = left[i], to = left[(i + 1) % left.Count];
+                    float start = Inside(from), end = Inside(to);
+                    if (start > 0f) {
+                        cut.Add(from);
+                    }
+                    if (start > 0f != end > 0f) {
+                        cut.Add(Vector3.Lerp(from, to, start / (start - end)));
+                    }
+                }
+                (left, cut) = (cut, left);
+            }
+            return left.Count > 2;
         }
 
         static Vector2Int Pack(List<Receiver> receivers, TexelLinkedGiVolume volume, TexelLinkedGiLayout layout) {

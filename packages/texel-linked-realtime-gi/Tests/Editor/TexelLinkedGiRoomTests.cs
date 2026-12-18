@@ -118,6 +118,23 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         [Test]
+        public void AFloorRunningOnUnderARoomTakesTheRoomsTexelSize() {
+            // The ground's top is two triangles, the middle of each outside the small room standing on it.
+            Slab(s_centre + new Vector3(0f, -0.05f, 0f), new Vector3(10f, 0.1f, 10f));
+            Room("Hut", s_centre + new Vector3(0f, 1f, 0f), new Vector3(2f, 2f, 2f));
+            Volume(s_centre, new Vector3(12f, 6f, 12f));
+            TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_volume);
+            int inside = 0;
+            for (int t = 0; t < result.Data.TexelCount; t++) {
+                if (result.Data.TexelRooms[t] == 0u) {
+                    inside++;
+                    Assert.That(result.Data.TexelPositions[t].w, Is.LessThan(0.1f), "a texel of 25 cm, not the exterior's 1 m");
+                }
+            }
+            Assert.That(inside, Is.GreaterThan(40));
+        }
+
+        [Test]
         public void AHousesOutsideTakesTheExteriorTexelSize() {
             // One mesh of a roof above the rooms and an underside below them: its bounds hold the rooms, but every face of it
             // looks out of them, as a Room Generator's Outside does.
