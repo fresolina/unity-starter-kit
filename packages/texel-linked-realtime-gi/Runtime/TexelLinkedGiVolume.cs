@@ -51,6 +51,10 @@ namespace Acurati.TexelLinkedGi {
         [SerializeField, Range(0.02f, 0.5f)] float _occlusionRadius = 0.12f;
 
         [Header("Reading")]
+        [Tooltip("Blend each texel's bounce light with its neighbours' on the same surface, as it is shown: evens out blotches " +
+            "between neighbouring texels, at one pass over the texels while the light changes. Never across a corner or a wall's foot.")]
+        [SerializeField] bool _filterLight = true;
+
         [Tooltip("Scale the reflections to the light received, so a closed room does not mirror the bright sky " +
             "(Docs/texel-linked-realtime-gi/design.md, Reading the light). It evaluates the reflection probes a second time per pixel; off, " +
             "the reflections are the probes' as they are.")]
@@ -176,6 +180,7 @@ namespace Acurati.TexelLinkedGi {
                 return;
             }
             _runtime = new TexelLinkedGiRuntime(compute, data);
+            _runtime.Filter = _filterLight;
             _lights = new TexelLinkedGiLights(_runtime, _emissionGroups);
             _doors = new TexelLinkedGiDoors(_runtime, _openings, _openingRooms);
             _commands = new CommandBuffer { name = "Texel Linked GI" };
@@ -284,6 +289,9 @@ namespace Acurati.TexelLinkedGi {
         }
 
         void OnValidate() {
+            if (_runtime != null) {
+                _runtime.Filter = _filterLight;
+            }
             if (Active == this) {
                 BindGlobals();
             }

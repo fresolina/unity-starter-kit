@@ -147,6 +147,51 @@ namespace Acurati.TexelLinkedGi.Tests {
             }
         }
 
+        [Test]
+        public void TheLightShownIsBlendedWithItsNeighboursOnTheSameSide() {
+            // Each texel shows its incoming light blended with the neighbours the bake found on its own chart and side, 4 for
+            // itself, 2 a side and 1 a corner; with the filter off, its own. The bounce itself is never filtered.
+            _scene.TwoRooms(s_centre, _scene.Material(0.6f));
+            TexelLinkedGiData data = TexelLinkedGiBaker.Compute(_scene.Volume).Data;
+            using var runtime = Runtime(data);
+            runtime.AddLight(Lamp());
+            Settle(runtime);
+            Vector3[] incoming = runtime.ReadIncoming();
+            Color[] shown = runtime.ReadLight();
+            int width = runtime.LightTexture.width;
+            var atPixel = new System.Collections.Generic.Dictionary<uint, int>();
+            for (int t = 0; t < data.TexelCount; t++) {
+                atPixel[data.TexelPixels[t]] = t;
+            }
+            float brightest = Brightest(incoming);
+            int blended = 0;
+            for (int t = 0; t < data.TexelCount; t++) {
+                uint pixel = data.TexelPixels[t];
+                int x = (int)(pixel & 0xFFFF), y = (int)(pixel >> 16);
+                Vector3 sum = 4f * incoming[t];
+                float total = 4f;
+                for (int k = 0; k < 9; k++) {
+                    if (k == 4 || ((data.TexelSides[t] >> k) & 1u) == 0u) continue;
+                    uint other = (uint)(x + k % 3 - 1) | ((uint)(y + k / 3 - 1) << 16);
+                    float weight = k % 2 == 1 ? 2f : 1f;
+                    sum += weight * incoming[atPixel[other]];
+                    total += weight;
+                }
+                Vector3 expected = sum / total;
+                Assert.That(shown[y * width + x].r, Is.EqualTo(expected.x).Within(expected.x * 0.005f + brightest * 1e-3f), $"texel {t}");
+                if (Mathf.Abs(expected.x - incoming[t].x) > 0.02f * incoming[t].x) blended++;
+            }
+            Assert.That(blended, Is.GreaterThan(data.TexelCount / 10), "the filter evens something out");
+
+            runtime.Filter = false;
+            Settle(runtime);
+            shown = runtime.ReadLight();
+            for (int t = 0; t < data.TexelCount; t++) {
+                uint pixel = data.TexelPixels[t];
+                Assert.That(shown[(int)(pixel >> 16) * width + (int)(pixel & 0xFFFF)].r, Is.EqualTo(incoming[t].x).Within(incoming[t].x * 0.005f + brightest * 1e-3f), $"off, texel {t}");
+            }
+        }
+
         // A lamp in the west room of TwoRooms.
         static TexelLinkedGiLights.Source Lamp() =>
             TexelLinkedGiLights.Source.Point(s_centre + new Vector3(-1.2f, 1.5f, 0.3f), Color.white, 5f);

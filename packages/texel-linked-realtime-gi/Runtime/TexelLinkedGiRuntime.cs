@@ -61,6 +61,9 @@ namespace Acurati.TexelLinkedGi {
         readonly TexelLinkedGiLights.Source[] _one = new TexelLinkedGiLights.Source[1];
         bool _combine;
         bool _scalesChanged;
+        bool _filter = true;
+        readonly int _filterKernel;
+        readonly GraphicsBuffer _shown;
 
         /// <summary>A light the runtime keeps the direct light of, drawn in white, and the colour it is summed in.</summary>
         public sealed class DrawnLight {
@@ -79,6 +82,7 @@ namespace Acurati.TexelLinkedGi {
             _levelKernel = compute.FindKernel("CSLevel");
             _gatherKernel = compute.FindKernel("CSGather");
             _paddingKernel = compute.FindKernel("CSPadding");
+            _filterKernel = compute.FindKernel("CSFilter");
             _addDirectKernel = compute.FindKernel("CSAddDirect");
             TexelCount = data.TexelCount;
             NodeCount = data.NodeCount;
@@ -100,6 +104,7 @@ namespace Acurati.TexelLinkedGi {
             _incoming = Buffer(new uint[Mathf.Max(TexelCount, 1) * 2], 8);
             _outgoing = Buffer(new uint[Mathf.Max(NodeCount, 1) * 2], 8);
             _direct = Buffer(new Vector4[Mathf.Max(TexelCount, 1)], 16);
+            _shown = Buffer(new uint[Mathf.Max(TexelCount, 1) * 2], 8);
             _scales = new float[Mathf.Max(data.EmissionGroupCount, 1)];
             Array.Fill(_scales, 1f);
             _groupScales = Buffer(_scales, 4);
@@ -127,6 +132,19 @@ namespace Acurati.TexelLinkedGi {
         public RenderTexture LightTexture { get; }
         /// <summary>Bounces gathered after a change.</summary>
         public int SettleBounces { get; set; } = DefaultSettleBounces;
+        /// <summary>
+        /// Whether the light shown is blended with each texel's neighbours on its own chart and side (TexelLinkedGiUpdate's
+        /// CSFilter), evening out blotches between neighbours; the bounce itself is not. A change shows at the next gather.
+        /// </summary>
+        public bool Filter {
+            get => _filter;
+            set {
+                if (_filter != value) {
+                    _filter = value;
+                    Work();
+                }
+            }
+        }
         /// <summary>Bounces still to gather; 0 once settled, and an update then dispatches nothing.</summary>
         public int WorkLeft { get; private set; }
         /// <summary>Gathers dispatched so far, a bounce each: for tests and the cost script.</summary>
@@ -281,7 +299,18 @@ namespace Acurati.TexelLinkedGi {
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.Outgoing, _outgoing);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.WritableIncoming, _incoming);
             commands.SetComputeTextureParam(_compute, _gatherKernel, Ids.WritableLight, LightTexture);
+            commands.SetComputeIntParam(_compute, Ids.GatherWritesLight, _filter ? 0 : 1);
             commands.DispatchCompute(_compute, _gatherKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+            if (_filter) {
+                commands.SetComputeIntParam(_compute, Ids.AtlasWidth, _atlasWidth);
+                commands.SetComputeBufferParam(_compute, _filterKernel, Ids.Incoming, _incoming);
+                commands.SetComputeBufferParam(_compute, _filterKernel, Ids.TexelPixels, _pixels);
+                commands.SetComputeBufferParam(_compute, _filterKernel, Ids.PixelTexels, _pixelTexels);
+                commands.SetComputeBufferParam(_compute, _filterKernel, Ids.TexelSides, _sides);
+                commands.SetComputeBufferParam(_compute, _filterKernel, Ids.WritableShown, _shown);
+                commands.SetComputeTextureParam(_compute, _filterKernel, Ids.WritableLight, LightTexture);
+                commands.DispatchCompute(_compute, _filterKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+            }
             _roomLightStale = true;
             commands.EndSample(s_gatherSampler);
             Gathers++;
@@ -290,7 +319,7 @@ namespace Acurati.TexelLinkedGi {
             if (PaddingCount > 0) {
                 commands.BeginSample(s_paddingSampler);
                 commands.SetComputeBufferParam(_compute, _paddingKernel, Ids.Padding, _padding);
-                commands.SetComputeBufferParam(_compute, _paddingKernel, Ids.Incoming, _incoming);
+                commands.SetComputeBufferParam(_compute, _paddingKernel, Ids.Incoming, _filter ? _shown : _incoming);
                 commands.SetComputeTextureParam(_compute, _paddingKernel, Ids.WritableLight, LightTexture);
                 commands.DispatchCompute(_compute, _paddingKernel, CeilDiv(PaddingCount, GroupSize), 1, 1);
                 commands.EndSample(s_paddingSampler);
@@ -458,6 +487,8 @@ namespace Acurati.TexelLinkedGi {
             public static readonly int OpeningSky = Shader.PropertyToID("_OpeningSky");
             public static readonly int OpeningSkyRanges = Shader.PropertyToID("_OpeningSkyRanges");
             public static readonly int Openness = Shader.PropertyToID("_Openness");
+            public static readonly int GatherWritesLight = Shader.PropertyToID("_GatherWritesLight");
+            public static readonly int WritableShown = Shader.PropertyToID("_WritableShown");
             public static readonly int RoomFirst = Shader.PropertyToID("_RoomFirst");
             public static readonly int WritableRoomLight = Shader.PropertyToID("_WritableRoomLight");
         }

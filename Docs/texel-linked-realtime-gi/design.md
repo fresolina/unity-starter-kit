@@ -440,6 +440,11 @@ surfaces near them (see [Ambient occlusion](#ambient-occlusion)).
 
 ## Reading the light
 
+- **Filter Light** (a volume setting, on by default): after each gather, a pass blends each texel's light with its
+  neighbours' for showing, 4 for itself, 2 a side, 1 a corner, only those the bake found on its own chart and side, facing as
+  it does and in sight of it. Neighbours whose 64 links were coarsened differently disagree, and showed as blotches; the
+  filter evens them out, and nothing crosses a corner or a wall's foot. The bounce gathers from the light unfiltered, so the
+  blur does not grow with each bounce. It costs one pass of 9 reads a texel while the light changes, and none once settled.
 - **`Texel Linked GI/Lit`** is a copy of URP Lit 17.7 with its changes marked `Texel Linked GI`, like the other GI packages' copies:
   `InitializeBakedGI` and `TransformLightmapUV` replaced, `LIGHTMAP_ON` defined under the package's keyword, UV1 read as
   atlas coordinates (see [Texels](#texels)). One bilinear fetch a pixel, as for a baked light map.

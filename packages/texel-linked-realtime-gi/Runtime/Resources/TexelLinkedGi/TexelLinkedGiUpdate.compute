@@ -16,6 +16,7 @@
 #pragma kernel CSDirect
 #pragma kernel CSSky
 #pragma kernel CSRoomLight
+#pragma kernel CSFilter
 
 #include "Packages/com.acurati.texel-linked-realtime-gi/ShaderLibrary/TexelLinkedGiCommon.hlsl"
 
@@ -56,6 +57,7 @@ uint _TexelCount;
 uint _LevelFirst;
 uint _LevelEnd;
 uint _PaddingCount;
+uint _GatherWritesLight;                    // 0 while CSFilter writes the light texture instead
 float4 _Sky[3];
 
 // One thread per texel: the light it sends, emission and its albedo times all the light it receives (direct, as the
@@ -117,8 +119,10 @@ void CSGather(uint3 id : SV_DispatchThreadID) {
         incoming += weight * TexelLinkedGiUnpackHalf3(_Outgoing[link.x]);
     }
     _WritableIncoming[texel] = TexelLinkedGiPackHalf3(incoming);
-    uint pixel = _TexelPixels[texel];
-    _WritableLight[uint2(pixel & 0xFFFFu, pixel >> 16)] = float4(incoming, 1.0);
+    if (_GatherWritesLight != 0u) {
+        uint pixel = _TexelPixels[texel];
+        _WritableLight[uint2(pixel & 0xFFFFu, pixel >> 16)] = float4(incoming, 1.0);
+    }
 }
 
 // One thread per padding or invalid pixel of the light texture: a copy of the texel it records, from the incoming
@@ -344,4 +348,40 @@ void CSRoomLight(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
         float4 total = s_roomSums[0];
         _WritableRoomLight[room] = float4(total.w > 0.0 ? total.rgb / total.w : 0.0, total.w);
     }
+}
+
+// One thread per texel, after the gather: the light shown, its incoming light blended with its neighbours' (weights 4 for
+// itself, 2 a side, 1 a corner), only those the bake found on its own chart and side, facing as it does and seeing it
+// (TexelLinkedGiData.TexelSides): blotches between neighbours, whose links differ, are evened out, and nothing crosses a
+// corner or a wall's foot. Only for showing: the next bounce gathers from the light unfiltered, which CSPadding copies too.
+RWStructuredBuffer<uint2> _WritableShown;   // per texel: the light shown, which CSPadding copies
+
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSFilter(uint3 id : SV_DispatchThreadID) {
+    uint texel = id.x;
+    if (texel >= _TexelCount) {
+        return;
+    }
+    uint pixel = _TexelPixels[texel];
+    int2 at = int2(pixel & 0xFFFFu, pixel >> 16);
+    uint sides = _TexelSides[texel];
+    float3 sum = 4.0 * TexelLinkedGiUnpackHalf3(_Incoming[texel]);
+    float total = 4.0;
+    [unroll]
+    for (uint k = 0u; k < 9u; k++) {
+        if (k == 4u || ((sides >> k) & 1u) == 0u) {
+            continue;
+        }
+        int2 p = at + int2((int)(k % 3u) - 1, (int)(k / 3u) - 1);
+        uint other = _PixelTexels[(uint)p.y * _AtlasWidth + (uint)p.x];
+        if (other == TEXEL_LINKED_GI_NO_NODE) {
+            continue;
+        }
+        float weight = (k % 2u) == 1u ? 2.0 : 1.0;
+        sum += weight * TexelLinkedGiUnpackHalf3(_Incoming[other]);
+        total += weight;
+    }
+    float3 shown = sum / total;
+    _WritableShown[texel] = TexelLinkedGiPackHalf3(shown);
+    _WritableLight[uint2(at)] = float4(shown, 1.0);
 }
