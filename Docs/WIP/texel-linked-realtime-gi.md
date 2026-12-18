@@ -595,6 +595,8 @@ judge each one live before mending it. The user sees light leaks live too, left 
   checked first). Mended there by Check Geometry and Cut At Rooms.
 - [x] **An open door,** white in renders at a fixed exposure, is not too bright in play with auto exposure (tested live by the user, 2026-12-18): nothing to mend now. For the record,
   a leaf's faces take the light of the two rooms by their direction alone, however far it has turned (`TexelLinkedGiDoors.Light`).
+- [ ] **Check Geometry misses faces of one room too close in UV1:** the wall above the house's window had two bright patches and no warning, as the light came from the
+  window's own sunlit head, which counts as the same room. Cutting the wall ended them in Playground 2, as it lays UV1 out anew with more space.
 - [ ] **Outdoor faces narrower than a texel show black** at the exterior's 1 m: a texel none of whose four sample points is free is dropped, and the nearest is too
   far to copy. Cut pieces are spared it (step 1); any other outdoor mesh with narrow faces is not.
 - [ ] **The light texture's border copies across a wall** at a surface's outer corner: `MapPixels` takes the diagonal texel before the one straight beside it.
