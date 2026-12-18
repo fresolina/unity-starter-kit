@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Acurati.ProceduralMaterials;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using Solution = Acurati.Demo.GiSelector.Solution;
 
@@ -15,7 +16,9 @@ namespace Acurati.Demo {
     public sealed class GiMaterials : IDisposable {
         readonly HideFlags _flags;
         readonly Dictionary<(Material, Solution), Material> _copies = new Dictionary<(Material, Solution), Material>();
-        readonly Dictionary<Material, Material> _sources = new Dictionary<Material, Material>();
+        // Every copy's original, whoever made it: a build prepares a scene whose copies the Editor's hooks have put on already, and
+        // would else take those for originals, which are not saved. Kept on entering Play mode, as the copies are.
+        [NoAutoStaticsCleanup] static readonly Dictionary<Material, Material> s_sources = new Dictionary<Material, Material>();
         readonly HashSet<string> _lit = new HashSet<string>();
 
         /// <param name="flags">
@@ -104,7 +107,11 @@ namespace Acurati.Demo {
 
         /// <summary>Destroys the copies: after <see cref="Hide"/>, or with the scene.</summary>
         public void Dispose() {
-            foreach (Material copy in _sources.Keys) {
+            foreach (Material copy in _copies.Values) {
+                if (ReferenceEquals(copy, null)) {
+                    continue;
+                }
+                s_sources.Remove(copy);
                 if (copy == null) {
                     continue;
                 }
@@ -114,13 +121,12 @@ namespace Acurati.Demo {
                     UnityEngine.Object.DestroyImmediate(copy);
                 }
             }
-            _sources.Clear();
             _copies.Clear();
         }
 
         static IEnumerable<T> In<T>(GameObject[] roots) where T : Component => roots.SelectMany(root => root.GetComponentsInChildren<T>(true));
 
-        Material Source(Material material) => material != null && _sources.TryGetValue(material, out Material source) ? source : material;
+        Material Source(Material material) => material != null && s_sources.TryGetValue(material, out Material source) ? source : material;
 
         // A Lit material's copy for a solution. Any other, such as a flame's or an unlit one, keeps its own lighting.
         Material Copy(Material source, Solution solution, Shader shader) {
@@ -134,7 +140,7 @@ namespace Acurati.Demo {
                 name = $"{source.name} ({solution})", shader = shader, shaderKeywords = source.shaderKeywords, renderQueue = source.rawRenderQueue, hideFlags = _flags,
             };
             _copies[(source, solution)] = copy;
-            _sources.Add(copy, source);
+            s_sources.Add(copy, source);
             return copy;
         }
 

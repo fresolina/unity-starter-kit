@@ -176,4 +176,23 @@ namespace Acurati.Demo.Editor {
             }
         }
     }
+
+    /// <summary>
+    /// Stops a build that would lose materials: one that is not saved is missing in the player, which draws its surface magenta
+    /// and says nothing. After everything that prepares a scene.
+    /// </summary>
+    sealed class LostMaterials : IProcessSceneWithReport {
+        public int callbackOrder => 1000;
+
+        public void OnProcessScene(Scene scene, BuildReport report) {
+            if (!BuildPipeline.isBuildingPlayer) return;
+            string[] lost = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Renderer>(true))
+                .Where(r => r.sharedMaterials.Any(m => m != null && !EditorUtility.IsPersistent(m) && (m.hideFlags & HideFlags.DontSaveInBuild) != 0))
+                .Select(r => r.name).ToArray();
+            if (lost.Length > 0) {
+                throw new BuildFailedException($"{scene.name}: {lost.Length} renderers have materials that would not be in the build: "
+                    + string.Join(", ", lost.Take(5)) + ".");
+            }
+        }
+    }
 }
