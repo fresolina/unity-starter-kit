@@ -37,6 +37,9 @@ The current Editor checks do not cover player builds or Quest.
   Editor entry points. Add a saved input hash for Radiosity. Check each system against its own material
   setup so switching alone never invalidates a bake. Distinguish missing, stale, current and unnecessary
   data. URP and Simple GI need no bake. Traced GI can run with geometry alone.
+- [ ] **Bake each solution with its own materials on.** A volume can be selected and baked while another solution is chosen, and then reads that one's materials: Texel
+  Linked GI baked under Baked GI took the procedural surfaces' estimated colours for their textures', up to 0.09 off, and every room was reported as changed once it was
+  chosen (2026-12-18). Until then: choose the solution, then bake it.
 - [ ] **Expose individual actions, then Bake All.** Use `RadiosityBaker.Bake`, `TracedGiBuildJob.Start`,
   `TracedGiBaker.Start`, `BakedGiBuildJob.Start` and `BakedGiBaker.Start` as applicable. Run one job at a
   time, wait for success before dependent work, and show progress and failures. Restore the original
