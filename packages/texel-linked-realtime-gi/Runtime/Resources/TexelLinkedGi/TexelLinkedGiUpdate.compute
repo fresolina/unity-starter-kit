@@ -559,9 +559,19 @@ void CSReaders(uint3 id : SV_DispatchThreadID) {
     }
     float4 place = _ReaderPlaces[reader * 2u], rooms = _ReaderPlaces[reader * 2u + 1u];
     float4 own[3], other[3];
-    RoomProbe((uint)rooms.x, place.xyz, place.w, own);
-    RoomProbe((uint)rooms.y, place.xyz, place.w, other);
-    [unroll] for (uint c = 0u; c < 3u; c++) {
+    uint c;
+    [unroll] for (c = 0u; c < 3u; c++) {
+        own[c] = 0.0;
+        other[c] = 0.0;
+    }
+    // Most stand beside no opening, and a room may have a hundred sites.
+    if (rooms.z < 1.0) {
+        RoomProbe((uint)rooms.x, place.xyz, place.w, own);
+    }
+    if (rooms.z > 0.0) {
+        RoomProbe((uint)rooms.y, place.xyz, place.w, other);
+    }
+    [unroll] for (c = 0u; c < 3u; c++) {
         _WritableReaders[reader * PROBE_VECTORS + c] = lerp(own[c], other[c], rooms.z);
     }
 }
