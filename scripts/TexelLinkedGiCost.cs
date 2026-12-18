@@ -26,6 +26,11 @@ using Object = UnityEngine.Object;
 // give its asset path: every row of the update is then measured with both, one after the other, in the same rounds, through
 // the current C#. Remove it afterwards. A change to the C# needs two runs, with a checkout between them.
 //
+// Another scene, with one bake or several taking turns in the same rounds, is measured by Bakes: how the update's cost follows what was baked.
+// The scene's lights, doors and rooms are the same for each, so only the static geometry may differ between them:
+//   ... --entry TexelLinkedGiCost.Bakes --args '[["", "Logs/TexelLinkedGiCost/uncut.bytes"], ["cut", "uncut"], 15, "title"]' --timeout 900
+// The scene is Playground 2 (Playground below); "" is the bake it holds, any other a file. It is open after the run, unsaved changes refused.
+//
 // The update: single dispatches take some microseconds, so each is recorded many times into one command buffer, which is
 // timed from its submission until a read back has waited for the GPU; the median of the rounds, every other round in
 // reverse order. A blit, which the package does not touch, is the reference row: its change over the session is the drift. A
@@ -36,7 +41,40 @@ public static class TexelLinkedGiCost {
     const string ScenePath = "Assets/_Samples/texel-linked-realtime-gi/Rooms/Rooms.unity";
     const string Folder = "Logs/TexelLinkedGiCost";
     const string StatusKey = "TexelLinkedGiCost.Status";
-    const string DoorName = "Door Switch 6-7";
+
+    // What a scene calls the things that change, and what is measured of them.
+    sealed class Setup {
+        public string Path, Door, Title;
+        /// <summary>How open the scene holds the door that swings, and so where its leaf stands.</summary>
+        public float DoorOpen;
+        /// <summary>Only the lights that are on, or every one it has.</summary>
+        public bool OnlyLit;
+        /// <summary>Per light whose stages are measured: what to call it, the end of its path in the hierarchy, and its views.</summary>
+        public (string name, string light, int views)[] Lights;
+        public (string name, string[] lights)[] Flicker;
+        public (string name, string light)[] Turn;
+    }
+
+    static readonly Setup s_rooms = new Setup {
+        Path = ScenePath, Door = "Door Switch 6-7", DoorOpen = 1f, Title = "the Rooms sample",
+        Lights = new[] { ("the flashlight, 1 view", "Flashlight", 1), ("a lamp, 6 views", "Lamp", 6), ("the sun, 1 view", "Sun", 1) },
+        Flicker = new[] { ("a lamp flickers", new[] { "Lamp" }) },
+        Turn = new[] { ("the flashlight turns", "Flashlight"), ("the sun turns", "Sun") },
+    };
+
+    static readonly Setup s_playground = new Setup {
+        Path = "Assets/Playground2/Playground2.unity", Door = "Front Doorway, Door Half", DoorOpen = 0f, OnlyLit = true, Title = "Playground 2",
+        Lights = new[] { ("a candle, 6 views", "House/Candle/Flame/Flicker Light", 6), ("the sun, 1 view", "Sun", 1) },
+        Flicker = new[] {
+            ("one candle flickers", new[] { "House/Candle/Flame/Flicker Light" }),
+            ("all three candles flicker", new[] { "House/Candle/Flame/Flicker Light", "Cellar Candle/Flame/Flicker Light", "Furniture/Candle/Flame/Flicker Light" }),
+        },
+        Turn = new[] { ("the sun turns", "Sun") },
+    };
+
+    static Setup s_setup = s_rooms;
+
+    static string PathOf(Transform t) => t.parent == null ? t.name : PathOf(t.parent) + "/" + t.name;
     const float Spacing = 20f;
     // Objects without texels in each of the sample's rooms.
     const int ReadersARoom = 16;
@@ -114,12 +152,7 @@ public static class TexelLinkedGiCost {
         var report = new StringBuilder();
         try {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
-            var pipeline = (UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
-            report.AppendLine($"## {DateTime.Now:yyyy-MM-dd HH:mm}: {title}").AppendLine();
-            report.AppendLine($"{SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsDeviceType}, {SystemInfo.processorType.Trim()}, "
-                + $"{SystemInfo.operatingSystem}; Unity {Application.unityVersion}, in the Editor, \"{QualitySettings.names[QualitySettings.GetQualityLevel()]}\" "
-                + $"quality, MSAA {pipeline.msaaSampleCount}; commit {Output("git", "rev-parse --short HEAD").Trim()}. `scripts/TexelLinkedGiCost.cs`, {rounds} rounds, "
-                + "every other in reverse order.").AppendLine();
+            Heading(report, title, rounds);
             ComputeShader now = Resources.Load<ComputeShader>("TexelLinkedGi/TexelLinkedGiUpdate");
             ComputeShader before = string.IsNullOrEmpty(beforePath) ? null : AssetDatabase.LoadAssetAtPath<ComputeShader>(beforePath);
             if (before == null && !string.IsNullOrEmpty(beforePath)) {
@@ -136,6 +169,52 @@ public static class TexelLinkedGiCost {
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         }
         return report.ToString();
+    }
+
+    public static string Bakes(string[] bakes, string[] names, int rounds, string title) {
+        RefuseUnsaved();
+        CultureInfo culture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        int quality = QualitySettings.GetQualityLevel(), desktop = Array.IndexOf(QualitySettings.names, "Desktop");
+        if (desktop >= 0) {
+            QualitySettings.SetQualityLevel(desktop, true);
+        }
+        var report = new StringBuilder();
+        s_setup = s_playground;
+        var rigs = new List<Rig>();
+        try {
+            EditorSceneManager.OpenScene(s_setup.Path, OpenSceneMode.Single);
+            Heading(report, title, rounds);
+            TexelLinkedGiVolume volume = Object.FindAnyObjectByType<TexelLinkedGiVolume>();
+            ComputeShader compute = Resources.Load<ComputeShader>("TexelLinkedGi/TexelLinkedGiUpdate");
+            List<(Vector3 centre, Vector3 albedo, Vector2Int rooms, string name)> openings = Openings(volume);
+            int door = openings.FindIndex(o => o.name == s_setup.Door);
+            report.AppendLine($"**The update in {s_setup.Title}:** every room gathers. Milliseconds a time, the median and the range.").AppendLine();
+            for (int b = 0; b < bakes.Length; b++) {
+                object data = TypeOf("TexelLinkedGiData").GetMethod("FromBytes", Any).Invoke(null,
+                    new object[] { bakes[b] == "" ? volume.BakedData.bytes : File.ReadAllBytes(bakes[b]) });
+                rigs.Add(new Rig(compute, data, Leaves(openings), volume, 1, door));
+                report.AppendLine($"- {names[b]}: {Size(rigs[b], data)}");
+            }
+            report.AppendLine();
+            Measure(rigs, names, rounds, report);
+        } finally {
+            rigs.ForEach(r => r.Dispose());
+            CultureInfo.CurrentCulture = culture;
+            QualitySettings.SetQualityLevel(quality, true);
+            EditorSceneManager.OpenScene(s_setup.Path, OpenSceneMode.Single);
+            s_setup = s_rooms;
+        }
+        return report.ToString();
+    }
+
+    static void Heading(StringBuilder report, string title, int rounds) {
+        var pipeline = (UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+        report.AppendLine($"## {DateTime.Now:yyyy-MM-dd HH:mm}: {title}").AppendLine();
+        report.AppendLine($"{SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsDeviceType}, {SystemInfo.processorType.Trim()}, "
+            + $"{SystemInfo.operatingSystem}; Unity {Application.unityVersion}, in the Editor, \"{QualitySettings.names[QualitySettings.GetQualityLevel()]}\" "
+            + $"quality, MSAA {pipeline.msaaSampleCount}; commit {Output("git", "rev-parse --short HEAD").Trim()}. `scripts/TexelLinkedGiCost.cs`, {rounds} rounds, "
+            + "every other in reverse order.").AppendLine();
     }
 
     // ---- The update on the GPU ----
@@ -157,16 +236,17 @@ public static class TexelLinkedGiCost {
             _door = door;
             _runtime = Activator.CreateInstance(TypeOf("TexelLinkedGiRuntime"), Any, null, new[] { compute, data, leaves }, null);
             MethodInfo read = TypeOf("TexelLinkedGiLights").GetMethod("Read", Any);
-            foreach (Light light in Object.FindObjectsByType<Light>(FindObjectsInactive.Include).OrderBy(l => l.name, StringComparer.Ordinal)) {
+            foreach (Light light in Object.FindObjectsByType<Light>(FindObjectsInactive.Include).Where(l => !s_setup.OnlyLit || l.isActiveAndEnabled)
+                .OrderBy(l => l.name, StringComparer.Ordinal).ThenBy(l => PathOf(l.transform), StringComparer.Ordinal)) {
                 for (int c = 0; c < (light.type == LightType.Point ? copies : 1); c++) {
                     object source = read.Invoke(null, new object[] { light });
                     FieldInfo position = source.GetType().GetField("Position");
                     position.SetValue(source, (Vector3)position.GetValue(source) + Vector3.right * (Spacing * c));
-                    Lights.Add((Call("AddLight", source), source, light.name));
+                    Lights.Add((Call("AddLight", source), source, PathOf(light.transform)));
                 }
             }
             foreach (TexelLinkedGiOpening opening in (TexelLinkedGiOpening[])Get(volume, "_openings")) {
-                if (opening.name == DoorName) {
+                if (opening.name == s_setup.Door) {
                     _hinge = opening.Leaf[0].transform.parent.position;
                 }
                 foreach (Renderer renderer in opening.Leaf) {
@@ -174,14 +254,22 @@ public static class TexelLinkedGiCost {
                     for (int c = 0; c < copies; c++) {
                         Matrix4x4 matrix = Matrix4x4.Translate(Vector3.right * (Spacing * c)) * renderer.localToWorldMatrix;
                         object blocker = Call("AddBlocker", mesh, matrix);
-                        if (c == 0 && opening.name == DoorName) {
+                        if (c == 0 && opening.name == s_setup.Door) {
                             _leaves.Add((blocker, mesh, matrix));
                         }
                     }
                 }
             }
             if (_door < 0 || _leaves.Count == 0) {
-                throw new InvalidOperationException("The scene lacks the Rooms sample's " + DoorName);
+                throw new InvalidOperationException("The scene lacks " + s_setup.Door);
+            }
+            // The other doors as the scene holds them.
+            List<(Vector3 centre, Vector3 albedo, Vector2Int rooms, string name)> all = Openings(volume);
+            if (copies == 1 && s_setup != s_rooms) {
+                var order = (TexelLinkedGiOpening[])Get(volume, "_openings");
+                for (int i = 0; i < all.Count; i++) {
+                    Call("SetOpenness", i, order.First(o => o.name == all[i].name && (o.Centre - all[i].centre).sqrMagnitude < 1e-4f).Open);
+                }
             }
             // Readers in every room of the first copy: a row along each room's middle.
             AddReaders(volume);
@@ -212,17 +300,20 @@ public static class TexelLinkedGiCost {
 
         public T Field<T>(string name) => (T)Get(_runtime, name);
         public T Property<T>(string name) => (T)_runtime.GetType().GetProperty(name, Any).GetValue(_runtime);
-        public int IndexOf(string light) => Lights.FindIndex(l => l.name == light);
+        public int IndexOf(string light) {
+            int index = Lights.FindIndex(l => l.name == light || l.name.EndsWith("/" + light, StringComparison.Ordinal));
+            return index >= 0 ? index : throw new InvalidOperationException($"The scene has no light {light}.");
+        }
         public void Record(CommandBuffer commands) => Call("Record", commands);
         public void Work() => Call("Work");
         public void Wait() => Call("ReadIncoming");
 
-        // Everything as it stands in the scene, the doors open, so that no row depends on the one before it.
+        // Everything as it stands in the scene, so that no row depends on the one before it.
         public void Reset() {
             if (!_changed) {
                 return;
             }
-            Swing(1f);
+            Swing(s_setup.DoorOpen);
             Sky(1f);
             foreach ((object drawn, object source, _) in Lights) {
                 Call("MoveLight", drawn, source);
@@ -251,11 +342,11 @@ public static class TexelLinkedGiCost {
             Call("SetColour", Lights[light].drawn, Colour(Lights[light].source) * scale);
         }
 
-        // As the sample's door does: 90 degrees about its hinge, the opening's openness with it. The scene holds it open.
+        // As a door does: 90 degrees about its hinge from shut to open, the opening's openness with it.
         public void Swing(float open) {
             _changed = true;
             Call("SetOpenness", _door, open);
-            Matrix4x4 turn = Matrix4x4.Translate(_hinge) * Matrix4x4.Rotate(Quaternion.Euler(0f, 90f * (1f - open), 0f)) * Matrix4x4.Translate(-_hinge);
+            Matrix4x4 turn = Matrix4x4.Translate(_hinge) * Matrix4x4.Rotate(Quaternion.Euler(0f, 90f * (s_setup.DoorOpen - open), 0f)) * Matrix4x4.Translate(-_hinge);
             foreach ((object blocker, Mesh mesh, Matrix4x4 matrix) in _leaves) {
                 Call("SetBlocker", blocker, mesh, turn * matrix, true);
             }
@@ -298,6 +389,25 @@ public static class TexelLinkedGiCost {
             }
         }
         object data = TypeOf("TexelLinkedGiData").GetMethod("FromBytes", Any).Invoke(null, new object[] { bytes });
+        Array leaves = Leaves(openings);
+        Vector3 centre = scene.First(o => o.name == s_setup.Door).centre;
+        int door = openings.FindIndex(o => (o.centre - centre).sqrMagnitude < 1e-4f);
+
+        var rigs = new List<Rig>();
+        try {
+            rigs.Add(new Rig(now, data, leaves, volume, copies, door));
+            if (before != null) {
+                rigs.Add(new Rig(before, data, leaves, volume, copies, door));
+            }
+            report.AppendLine($"**The update, {copies} {(copies == 1 ? "copy" : "copies")} of the Rooms sample:** {Size(rigs[0], data)}; every room gathers. "
+                + "Milliseconds a time, the median and the range.").AppendLine();
+            Measure(rigs, new[] { "now", "before" }, rounds, report);
+        } finally {
+            rigs.ForEach(r => r.Dispose());
+        }
+    }
+
+    static Array Leaves(List<(Vector3 centre, Vector3 albedo, Vector2Int rooms, string name)> openings) {
         Type leafType = TypeOf("TexelLinkedGiRuntime").GetNestedType("Leaf", Any);
         Array leaves = Array.CreateInstance(leafType, openings.Count);
         for (int i = 0; i < openings.Count; i++) {
@@ -306,17 +416,24 @@ public static class TexelLinkedGiCost {
             leafType.GetField("Albedo").SetValue(leaf, openings[i].albedo);
             leaves.SetValue(leaf, i);
         }
-        Vector3 centre = scene.First(o => o.name == DoorName).centre;
-        int door = openings.FindIndex(o => (o.centre - centre).sqrMagnitude < 1e-4f);
+        return leaves;
+    }
 
-        var rigs = new List<Rig>();
+    static string Size(Rig rig, object data) {
+        var links = (uint[])Get(data, "Links");
+        int used = 0;
+        for (int i = 1; i < links.Length; i += 2) {
+            used += (links[i] & 0xFFFFu) != 0u ? 1 : 0;
+        }
+        return $"{rig.Property<int>("TexelCount"):N0} texels, {rig.Property<int>("NodeCount"):N0} nodes, {rig.Property<int>("LinkSlots"):N0} link slots, "
+            + $"{used:N0} of them links, {rig.Property<int>("PaddingCount"):N0} padding pixels, {rig.Lights.Count} lights, all on";
+    }
+
+    // Every stage and case of every rig, taking turns in each round.
+    static void Measure(List<Rig> rigs, string[] names, int rounds, StringBuilder report) {
         var source = RenderTexture.GetTemporary(1024, 1024, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
         var target = RenderTexture.GetTemporary(1024, 1024, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
         try {
-            rigs.Add(new Rig(now, data, leaves, volume, copies, door));
-            if (before != null) {
-                rigs.Add(new Rig(before, data, leaves, volume, copies, door));
-            }
             var reference = new Row { Name = "A blit of 1024 x 1024 pixels (reference)", Rig = rigs[0], Each = (c, _) => c.Blit(source, target) };
             List<Row>[] stages = rigs.Select(Stages).ToArray(), cases = rigs.Select(Cases).ToArray();
             var rows = new List<Row> { reference };
@@ -341,19 +458,9 @@ public static class TexelLinkedGiCost {
             }
             string clocks = Clocks();
 
-            Rig rig = rigs[0];
-            var links = (uint[])Get(data, "Links");
-            int used = 0;
-            for (int i = 1; i < links.Length; i += 2) {
-                used += (links[i] & 0xFFFFu) != 0u ? 1 : 0;
-            }
-            report.AppendLine($"**The update, {copies} {(copies == 1 ? "copy" : "copies")} of the Rooms sample:** {rig.Property<int>("TexelCount"):N0} texels, "
-                + $"{rig.Property<int>("NodeCount"):N0} nodes, {rig.Property<int>("LinkSlots"):N0} link slots, {used:N0} of them links, "
-                + $"{rig.Property<int>("PaddingCount"):N0} padding pixels, {rig.Lights.Count} lights, all on; every room gathers. Milliseconds a time, the median and the range.")
-                .AppendLine();
-            string columns = before == null ? " | now |" : " | now | before |", under = before == null ? "| --- | --- |" : "| --- | --- | --- |";
+            string columns = $" | {string.Join(" | ", names.Take(rigs.Count))} |", under = "| --- |" + string.Concat(rigs.Select(_ => " --- |"));
             report.AppendLine("| Stage" + columns).AppendLine(under);
-            report.AppendLine($"| {reference.Name} | {Cell(reference)} |" + (before == null ? "" : " |"));
+            report.AppendLine($"| {reference.Name} | {Cell(reference)} |" + string.Concat(rigs.Skip(1).Select(_ => " |")));
             for (int i = 0; i < stages[0].Count; i++) {
                 report.AppendLine($"| {stages[0][i].Name} | {string.Join(" | ", stages.Select(s => Cell(s[i])))} |");
             }
@@ -361,9 +468,8 @@ public static class TexelLinkedGiCost {
             for (int i = 0; i < cases[0].Count; i++) {
                 report.AppendLine($"| {cases[0][i].Name} | {string.Join(" | ", cases.Select(s => Cell(s[i])))} |");
             }
-            report.AppendLine().AppendLine($"Nothing changing: {Still(rig)} {Drift(reference)} {clocks}").AppendLine();
+            report.AppendLine().AppendLine($"Nothing changing: {string.Join(" ", rigs.Select(Still))} {Drift(reference)} {clocks}").AppendLine();
         } finally {
-            rigs.ForEach(r => r.Dispose());
             RenderTexture.ReleaseTemporary(source);
             RenderTexture.ReleaseTemporary(target);
         }
@@ -414,7 +520,7 @@ public static class TexelLinkedGiCost {
                 Each = (c, _) => c.DispatchCompute(compute, padding, 1, 1, 1),
             },
         };
-        foreach ((string name, string light, int views) in new[] { ("the flashlight, 1 view", "Flashlight", 1), ("a lamp, 6 views", "Lamp", 6), ("the sun, 1 view", "Sun", 1) }) {
+        foreach ((string name, string light, int views) in s_setup.Lights) {
             int index = rig.IndexOf(light);
             object source = rig.Lights[index].source;
             bool sun = light == "Sun";
@@ -451,7 +557,6 @@ public static class TexelLinkedGiCost {
 
     // The whole update, something changing every time.
     static List<Row> Cases(Rig rig) {
-        int flashlight = rig.IndexOf("Flashlight"), lamp = rig.IndexOf("Lamp"), sun = rig.IndexOf("Sun");
         Row Case(string name, Action<int> change) => new Row {
             Name = name, Rig = rig,
             First = c => {
@@ -464,14 +569,27 @@ public static class TexelLinkedGiCost {
                 rig.Record(c);
             },
         };
-        return new List<Row> {
-            Case("the light bounces on, no light changing", _ => rig.Work()),
-            Case("a lamp flickers", i => rig.Dim(lamp, i % 2 == 0 ? 0.95f : 1f)),
-            Case("the sky changes", i => rig.Sky(i % 2 == 0 ? 0.95f : 1f)),
-            Case("the flashlight turns", i => rig.Turn(flashlight, Mathf.Lerp(-30f, 30f, PingPong(i)))),
-            Case("the sun turns", i => rig.Turn(sun, Mathf.Lerp(-25f, 25f, PingPong(i)))),
-            Case("a door swings", i => rig.Swing(1f - PingPong(i + 1))),
-        };
+        float Flicker(int i) => i % 2 == 0 ? 0.95f : 1f;
+        var cases = new List<Row> { Case("the light bounces on, no light changing", _ => rig.Work()) };
+        Action<int>[] flickers = s_setup.Flicker.Select(f => {
+            int[] lights = f.lights.Select(rig.IndexOf).ToArray();
+            return (Action<int>)(i => Array.ForEach(lights, l => rig.Dim(l, Flicker(i))));
+        }).ToArray();
+        cases.AddRange(s_setup.Flicker.Select((f, n) => Case(f.name, flickers[n])));
+        cases.Add(Case("the sky changes", i => rig.Sky(Flicker(i))));
+        if (s_setup != s_rooms) {
+            cases.Add(Case($"{s_setup.Flicker.Last().name} and the sky changes", i => {
+                flickers.Last()(i);
+                rig.Sky(Flicker(i));
+            }));
+        }
+        foreach ((string name, string light) in s_setup.Turn) {
+            int index = rig.IndexOf(light);
+            float degrees = light == "Sun" ? 25f : 30f;
+            cases.Add(Case(name, i => rig.Turn(index, Mathf.Lerp(-degrees, degrees, PingPong(i)))));
+        }
+        cases.Add(Case("a door swings", i => rig.Swing(1f - PingPong(i + 1))));
+        return cases;
     }
 
     // Recorded on the CPU first, then timed from the submission to the GPU's end. Milliseconds a repeat; the one update that
@@ -653,7 +771,7 @@ public static class TexelLinkedGiCost {
         var cameras = new List<Camera> { Object.FindObjectsByType<Camera>().First(c => c.gameObject.scene == volume.gameObject.scene) };
         Light[] all = Object.FindObjectsByType<Light>(FindObjectsInactive.Include);
         Light flashlight = all.First(l => l.name == "Flashlight"), lamp = all.First(l => l.name == "Lamp"), sun = all.First(l => l.name == "Sun");
-        TexelLinkedGiOpening door = ((TexelLinkedGiOpening[])Get(volume, "_openings")).First(o => o.name == DoorName);
+        TexelLinkedGiOpening door = ((TexelLinkedGiOpening[])Get(volume, "_openings")).First(o => o.name == s_setup.Door);
         Transform hinge = door.Leaf[0].transform.parent;
         Quaternion flashlightRotation = flashlight.transform.localRotation, sunRotation = sun.transform.rotation;
         float intensity = lamp.intensity;
