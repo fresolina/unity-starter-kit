@@ -623,7 +623,8 @@ judge each one live before mending it. The user sees light leaks live too, left 
   One texel on each end of a wall that stands at the edge of the surface's rect.
 - [ ] **A bright patch** on a log of the cabin's east wall, beside the bookshelf. Cause not looked for.
 - [ ] **Dark gaps between the cabin's logs,** and a black side on its bed, where Baked GI has light. Cause not looked for.
-- [ ] **Objects without texels cost most of an update in Playground 2:** giving 64 of them the probes' light takes 0.12 of its 0.34 ms, where 112 took 0.03 ms in the Rooms sample. Cause not looked for.
+- [x] **Objects without texels cost most of an update in Playground 2** (2026-12-19): each went through every site of its room twice, the second time for a room that counts only beside an opening. Left out
+  where it has no share: 0.12 to 0.07 ms for 64 of them (performance log, 00:23). It still grows with the sites of a room; a grid to look the nearest up in would end that, if a larger room needs it.
 - [ ] **The light hardly ever settles:** 4,234 bounces in 4,301 frames of Play mode with the doors shut. Probably the candles, which flicker every frame, and the sky.
   Every room then gathers at full cost, also those the flicker does not reach. Not measured.
 

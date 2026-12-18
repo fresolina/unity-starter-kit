@@ -472,3 +472,34 @@ whole update; its reference drifted by 0.8 %. While nothing changed, 100 updates
 The script was changed for this; on the Rooms sample the old and the new one, two runs each in turn, agree within their spread.
 
 Not measured: Quest 3, the rooms out of view, the CPU, and the pixels.
+
+## 2026-12-19 00:23: the probes' light to the objects without texels, with one room where one will do
+
+NVIDIA GeForce GTX 1080 at 1,898 MHz, Direct3D 12, AMD Ryzen 9 3900X, Windows 11; Unity 6000.7.0f1, in the Editor, "Desktop" quality, MSAA 4; commit a76ae1b with the change.
+`scripts/TexelLinkedGiCost.cs`, `Bakes`, 15 rounds, every other in reverse order. Playground 2, its house cut: 19,709 texels, 384 probe sites in 4 rooms, five lights on, 64 objects, 16 in
+each room and none beside an opening. The old and the new kernel take turns in the same rounds, each twice. Milliseconds a time, the median and the range.
+
+| | Before | Now | Before again | Now again |
+| --- | --- | --- | --- | --- |
+| A blit of 1024 x 1024 pixels (reference) | 0.030 (0.028 to 0.036) | | | |
+| Their light to 64 objects | 0.121 (0.117 to 0.141) | 0.068 (0.065 to 0.086) | 0.124 (0.118 to 0.149) | 0.068 (0.064 to 0.070) |
+| Gather (not changed) | 0.061 (0.058 to 0.069) | 0.064 (0.058 to 0.078) | 0.066 (0.063 to 0.072) | 0.063 (0.061 to 0.069) |
+
+| The whole update while | Before | Now | Before again | Now again |
+| --- | --- | --- | --- | --- |
+| the light bounces on, no light changing | 0.352 (0.322 to 0.385) | 0.301 (0.271 to 0.328) | 0.353 (0.322 to 0.385) | 0.300 (0.274 to 0.412) |
+| one candle flickers | 0.405 (0.370 to 0.435) | 0.349 (0.317 to 0.433) | 0.410 (0.368 to 0.500) | 0.359 (0.317 to 0.398) |
+| all three candles flicker | 0.434 (0.396 to 0.480) | 0.377 (0.337 to 0.421) | 0.430 (0.399 to 0.495) | 0.384 (0.347 to 0.394) |
+| the sky changes | 0.306 (0.282 to 0.341) | 0.217 (0.197 to 0.294) | 0.307 (0.284 to 0.393) | 0.229 (0.209 to 0.315) |
+| all three candles flicker and the sky changes | 0.434 (0.396 to 0.450) | 0.381 (0.344 to 0.420) | 0.425 (0.400 to 0.464) | 0.365 (0.344 to 0.429) |
+| the sun turns | 0.618 (0.572 to 0.797) | 0.539 (0.509 to 0.579) | 0.614 (0.571 to 0.704) | 0.540 (0.514 to 0.649) |
+| a door swings | 0.653 (0.638 to 0.782) | 0.588 (0.569 to 0.645) | 0.673 (0.633 to 0.903) | 0.605 (0.569 to 0.702) |
+
+The reference drifted by 3.2 %. After 400 bounces the objects' light was the same to the last bit with both kernels.
+
+- **The cause:** each object went through every site of its room, and did it twice, once for the room on the other side of an opening, which counts for nothing unless it stands beside one.
+  Playground 2 has 96 sites a room on average, the Rooms sample 32. The second room is now left out where it has no share.
+- **Every update is 0.05 to 0.09 ms cheaper,** 10 to 29 %.
+- **Tried and not kept:** leaving out sites over 3 m away, which weigh nothing: 0.074 ms against 0.069 without it. Going through the list costs, not weighing the sites.
+
+Not measured: Quest 3, objects beside openings, which still take both rooms, and rooms with more sites.
