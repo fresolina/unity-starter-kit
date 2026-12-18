@@ -90,7 +90,8 @@ scripts\build-web.ps1 -Serve
 builds the web version and serves it on http://localhost:8080. A scene can be asked for in the address: `?scene=Sponza,+Simple+GI`.
 
 The script builds with the "Web - Desktop - Release" build profile; `-BuildProfile` names another one in
-`project-demo/Assets/Settings/Build Profiles`. The web profiles use the `AcuratiPwa` web template, which asks returning visitors whether
+`project-demo/Assets/Settings/Build Profiles`. The web profiles use the `AcuratiPwa` web template, whose loading screen stays up until the first scene is set up
+(`LoadingScreen.cs` tells it the steps), and which asks returning visitors whether
 to download a newer build, so deploy a build made with one of them.
 
 The template also works around a Unity error on touch devices. After a build the script taps it in a headless Chrome or Edge with the

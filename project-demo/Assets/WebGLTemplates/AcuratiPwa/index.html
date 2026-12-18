@@ -39,7 +39,9 @@
             <img id="loading-art" src="TemplateData/loading.svg" width="320" height="200" alt="A sandcastle growing in a sandbox">
             <div id="unity-progress-bar-empty">
               <div id="unity-progress-bar-full"></div>
+              <div id="unity-progress-bar-sheen"></div>
             </div>
+            <div id="unity-loading-step" role="status"></div>
           </div>
         </div>
       </div>
@@ -63,6 +65,32 @@
       var canvas = document.querySelector("#unity-canvas");
       var loadingContainer = document.querySelector("#unity-loading-container");
       var progressBarFull = document.querySelector("#unity-progress-bar-full");
+      var loadingStep = document.querySelector("#unity-loading-step");
+
+      // The loading screen: how far it is, 0 to 1, and never back. It stays up after the player has started, while the
+      // game sets its scene up, until the game takes it down (LoadingScreen.cs).
+      const playerStarted = 0.5; // LoadingScreen.Started
+      var loadedFraction = 0;
+      var loadingGivesUp;
+      function showLoading(fraction, step) {
+        loadedFraction = Math.max(loadedFraction, fraction);
+        loadingContainer.style.display = "block";
+        progressBarFull.style.width = 100 * loadedFraction + "%";
+        if (step !== undefined) loadingStep.textContent = step;
+      }
+      window.demoLoading = {
+        isShown: () => loadingContainer.style.display === "block",
+        step: (text, fraction) => {
+          showLoading(fraction, text);
+          // A game that fails while it sets up says no more: show what there is of it.
+          clearTimeout(loadingGivesUp);
+          loadingGivesUp = setTimeout(window.demoLoading.done, 60000);
+        },
+        done: () => {
+          clearTimeout(loadingGivesUp);
+          loadingContainer.style.display = "none";
+        },
+      };
       var warningBanner = document.querySelector("#unity-warning");
 
       // Shows a temporary message banner/ribbon for a few seconds, or
@@ -176,13 +204,10 @@
         var script = document.createElement("script");
         script.src = loaderUrl;
         script.onload = () => {
+          // After a download of the whole build there is little left to load.
+          const from = loadedFraction;
           createUnityInstance(canvas, config, (progress) => {
-            if (progress < 1) {
-              loadingContainer.style.display = "block";
-              progressBarFull.style.width = 100 * progress + "%";
-            } else {
-              loadingContainer.style.display = "none";
-            }
+            if (loadedFraction < playerStarted) showLoading(from + (playerStarted - from) * progress, "Starting");
           }).then((unityInstance) => {
 #if SHOW_DIAGNOSTICS
             document.getElementById("diagnostics-icon").onclick = () => {
@@ -197,6 +222,7 @@
             document.body.appendChild(profile);
 #endif
           }).catch((message) => {
+            window.demoLoading.done();
             alert(message);
           });
         };
@@ -242,8 +268,7 @@
       }
 
       function showDownload(fraction) {
-        loadingContainer.style.display = "block";
-        progressBarFull.style.width = 100 * fraction + "%";
+        showLoading(0.4 * fraction, "Downloading");
       }
 
       // Downloads the server's build on the first visit, and later when the user agrees to it.
