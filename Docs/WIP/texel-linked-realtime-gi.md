@@ -527,6 +527,26 @@ Left from step 9b, for when a larger scene's update takes more than its 0.6 ms o
 - [ ] The design's Current state brought up to date; the steps left in Later moved to a plan of their own, and this plan
   and its links removed.
 
+- [ ] **Precomputed Radiosity can be removed** (compared 2026-12-19; the user's plan is to remove two GI systems). All it has that this package lacks is the 24
+  `<Name> Lit Radiosity.shader` of Procedural Materials, the per pixel surfaces (step 12), which can wait: they stay in Git as a template, as both packages
+  read their light almost alike. It also moves a light without drawing the scene from it, at most 8 lights, which has not been measured against this package. Remove with
+  it: those shaders and the Radiosity switch of Procedural Surface, the GI Selector's choice and Playground 2's Radiosity Volume and bake, its sample, demo scene entries,
+  docs and release-please entries. First copy from its design what this one only refers to.
+
+- [ ] **Traced Surface GI can be removed after it** (compared 2026-12-19), once these are done, in this order:
+  - [ ] **Only when this package is certain to be faster** (the user's condition, 2026-12-19). Not shown yet: 13 ms of compute a frame for Traced Surface GI, later about 8, was Playground on
+    Quest 3, and 0.44 ms with the flashlight moving for this package the smaller Rooms. Measure both on the same scene, in one session at one GPU clock, on Quest 3 and a PC: the update with nothing
+    changing, a lamp flickering, the flashlight moving, the sun moving and a door swinging, and the light's cost per pixel. Faster in every case, by more than the drift, or it stays.
+  - [ ] **Auto exposure moved out:** `TracedGiAutoExposure.cs` has nothing to do with the tracing, and Playground 2 uses it whichever GI is chosen. To a package that stays,
+    which one is to be decided; keep the script's GUID, or the scene loses it.
+  - [ ] **Reflection probes captured by this package:** Playground 2's three are of type Custom without a cubemap, which Traced Surface GI fills in Play mode
+    (`TracedGiReflectionCaptures.cs`; its design, Captured probes) and nothing found here does. Check first what they reflect with this GI chosen, then copy it.
+  - [ ] **The old Playground scene removed** (below), the last scene lit by it but for its own samples.
+  - Not needed for it: its room finder (Baked GI has one too; here rooms and openings are placed by hand), light saved solved, its per pixel surfaces (step 12). Its
+    traced light is exact where this package's links are 14 % off, so a reference to compare with goes too.
+- [ ] **Playground 2 becomes Playground** (the user's plan, 2026-12-19): the old `Assets/Playground` is removed, then `Assets/Playground2` renamed, with `git mv` and its `.meta` files, so that
+  GUIDs stay. Its name is also in the Demo Catalog, the build profiles' scene lists, the baked files' folder, `AGENTS.md`, the docs and the scripts. Logs keep the old name, with a line saying so.
+
 ## Later: improvements from the other packages, one at a time
 
 Not part of the work above. Each is taken up on its own when asked for, after the steps above, measured, and kept only if
