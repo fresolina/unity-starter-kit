@@ -76,18 +76,84 @@ steps 10, 11b, 12, 13b, 17, 19 and 20 are under Later.
 - [x] **Components.** `Runtime/TexelLinkedGiVolume.cs` (box; texel size; rays per texel; link budget; smoothing; Reach; the baked
   asset), `Runtime/TexelLinkedGiRoom.cs` (named boxes, as `BakedGiRoom`), `Runtime/TexelLinkedGiOpening.cs` (a rectangle; Window or
   Door; `Open`; the leaf's renderers; its two rooms worked out from the rectangle's sides, as `BakedGiLayout.RoomAt`).
-- [ ] **Geometry** in `Editor/TexelLinkedGiGeometry.cs` (done in `TexelLinkedGiBaker.cs` for now: rooms per texel, by where its kept
-  sample points are; the exterior's texel size; albedo with the base map's mean. Left: clipping and whole texels; no face charts, as step 9 gives a shut leaf its bounce without them): receivers and blockers (Contribute Global Illumination, in the box, in
-  hierarchy order); triangles clipped at room boxes and opening planes (from `BakedGiBuilder`); charts per room from UV1;
-  whole texels on flat rectangular charts (a texel size 0.8 to 1.25 times the room's); the atlas with two-texel gutters; per
-  texel its clipped polygons by conservative rasterisation in UV space, its area, up to four sample points by area, its
-  normal, albedo (base colour times base map mean, linear, clamped to 0.95) and emission. The Rooms sample no longer needs it: remade with the Room Generator, each room has its own floor and walls,
-  and 30 split texels are left, under its table's top where the legs stand. Geometry built without such care still does.
-- [ ] **Atlas coordinates per vertex,** from Baked GI's cut receivers and scene build processor: an additional vertex stream
-  for an unchanged mesh; a generated mesh for a cut one and for one that static batching would combine; swapped in for
-  rendering in the Editor and restored for saving; installed in a player build's copy of the scene after Procedural
-  Materials has fitted its meshes. Charts are cut in the order of where the rooms stand, in coordinates relative to the
-  volume.
+- [x] **Geometry** in `TexelLinkedGiBaker.cs`: receivers and blockers (Contribute Global Illumination, in the box, in hierarchy order); rooms
+  per texel, by where its kept sample points are; the exterior's texel size; albedo (base colour times base map mean, linear, clamped to
+  0.95) and emission. No face charts, as step 9 gives a shut leaf its bounce without them. The Rooms sample is made with the Room
+  Generator, each room with its own floor and walls.
+- **Dropped (2026-12-18): cutting meshes in the bake,** and with it atlas coordinates per vertex, generated meshes swapped in for rendering and
+  out for saving, and whole texels per chart, which needed those coordinates. Rooms often have floors of their own anyway, so a surface
+  shared by rooms is the exception. The bake never changes geometry: it says what is bad for the light (**Check Geometry**), and a tool
+  cuts for good what the user chooses (**Cut At Rooms**).
+
+**What was checked first,** on Playground 2, with the surfaces cut on temporary copies in the open Editor and the texels laid out as for a bake
+(no rays traced, nothing saved, not looked at in Play mode):
+
+- **The bright lines hardly come from split texels,** as this plan had it: of 1,660 split texels the level's floor has 54 and the house's roof 1;
+  731 are on the cabin's logs. The light texture's bilinear filter is the likely cause: it mixes texels side by side in one chart though a wall stands
+  between them. To be confirmed by a bake of the cut surfaces. A 20 cm wall is thinner than a 25 cm texel, so the last texel inside and the first one outside touch. Such pairs of
+  two different rooms (the outdoors counted as one):
+
+  | | All | Roof | Floor | House's walls | Texels |
+  | --- | --- | --- | --- | --- | --- |
+  | As it is | 358 | 120 | 118 | the most of the rest | 43,199 |
+  | Floor and roof cut | 120 | 0 | 0 | the same | 40,070 |
+  | Walls cut too | 45 | 0 | 0 | 0 but the window sill's 5 | 40,727 |
+
+- **The floor is the level's,** one slab of 30 × 30 m running on under the house, and it alone has 29,160 of the 43,199 texels: as part of it lies in
+  rooms, all of it takes their 25 cm. Cut, its outdoor part should take 1 m, about 1,700 texels, and the scene come to about 15,000 (worked
+  out, not run). It does not yet: `ReachesInto` has no tolerance, and slivers along the cut count as indoors. Room boxes 1 mm smaller
+  end that (12 triangles, then none).
+- **Procedural patterns go on unbroken across a cut,** on the floor's tiles and the roof's boards (UVs equal to four decimals), and those of other
+  objects of the same surface stay, as long as every part is kept, the strips under the walls too. With those left out, the
+  rooms' floors no longer touch, each is fitted by itself and the pattern jumps by up to half a tile, on a neighbouring brick wall as well.
+- **The roof** can be cut on its underside alone: a ceiling per room (3 triangles each), and one piece with its top, sides and eaves (24).
+  Faces are cut, not solids, so the pieces together are the same closed surface, for shadows and rays too.
+
+**To build,** each a commit of its own, in this order:
+
+- [ ] **See the lines live first:** Play mode with auto exposure, at the house's ceiling edges, the foot of its front wall, and above its window and
+  doorway; keep the views for comparing after the cut.
+- [ ] **The exterior's texel size beside a cut:** `TexelLinkedGiBaker.ReachesInto` takes the box 1 mm smaller on each side. Test:
+  `AFloorCutAtARoomsWallsTakesTheExteriorTexelSizeOutside`.
+- [ ] **Check Geometry,** a button on the volume, and the same check at the end of every bake. `Editor/TexelLinkedGiGeometryCheck.cs`, from what the
+  bake job has after its Prepare phase (a few seconds, no rays). It only warns. A list per renderer, worst first; a click selects and
+  frames it, with the places marked in the Scene view:
+  - **Light mixed between rooms:** pairs of texels side by side in one chart and facing the same way, not neighbours (`Texel.Neighbours`), of
+    different rooms. A warning, with their number and what to do: Cut At Rooms, or a surface per room.
+  - **Outdoor surface at a room's texel size:** a renderer with texels both outdoors and in a room, with the texels that a cut would
+    save, when over 1,000. A warning.
+  - **Within one room** (split texels, and mixed pairs of one room): a note, not a warning, as furniture and log walls have them and no cut
+    at rooms helps: 1,660 split texels in Playground 2, next to none of them on a floor or a roof.
+
+  The bake logs one line with the number of warnings instead of `SplitWarning`, whose advice to end each floor at the walls does not fit
+  most of what it counts. Nothing is cut, switched off or blocked by it.
+- [ ] **Cut At Rooms,** `Editor/TexelLinkedGiCutter.cs`: a button beside each warning it can mend, and a menu item for the selected objects. In this
+  package and not in the starter kit, as it cuts at this package's rooms and openings and no package depends on another. Never run
+  by the bake.
+  - **Where:** each face at the boxes of the rooms it looks into, so at the walls' inner sides; through an opening, the room goes on to the
+    opening's plane, so that a threshold or a lintel's underside ends there. A surface counts for a room up to 5 cm off its box (the
+    roof's underside lies 2 cm below the walls' tops). What is left, outdoors and under the walls, is one more piece, always kept.
+  - **What it makes:** a child object per room, named for it, and one for the rest, each a Mesh Filter and a Mesh Renderer with the
+    original's materials, layer, static flags and lighting settings. The original stays, with its colliders and scripts and its Mesh
+    Renderer off: every GI package's bake passes over it, and a Procedural Surface still fits it, which holds the pattern in place when
+    a room's floor is given another material.
+  - **Meshes:** UV0, tangents and colours carried over to the cut's corners; in UV1 a chart per flat face; every corner on an edge is a
+    vertex of both its sides, or cracks shimmer. Saved in one asset beside the scene, as scene files are to stay small.
+  - **Undo and again:** one Undo step. **Restore** removes the pieces and turns the original's renderer on; cutting again after a wall has
+    moved replaces them, keeping the materials of pieces of the same name.
+  - **To try before building:** in the open scene a renderer holds Procedural Materials' fitted mesh and generated material, or the GI
+    selector's copy, none of which may end up in a piece. Without knowing those packages: save the scene as a copy, for which they put
+    the originals back, and read the object from the copy. If that fails, refuse objects whose mesh or material is not saved.
+- [ ] **Tests** in `Tests/Editor/TexelLinkedGiGeometryTests.cs`, on rooms built in code: `AFloorUnderAWallIsWarnedOf`,
+  `AFloorPerRoomIsNot`, `FurnitureInOneRoomIsNotedNotWarnedOf`, `TheCheckChangesNothing`;
+  `ACutFloorHasNoTexelsMixedBetweenRooms`, `TheCutKeepsTheSurface` (area per direction within 0.1 %, no corner lying on
+  another triangle's edge), `TheCutEndsAtTheOpeningsPlane`, `ARotatedAndScaledFloorIsCutAtTheWalls`, `RestoreLeavesTheSceneAsItWas`,
+  `CuttingAgainKeepsThePiecesMaterials`. And by hand: the pattern in Playground 2 before and after.
+- [ ] **Playground 2,** only once the user has seen the warnings and chosen what to cut: suggested are the level's floor and the roof first (238 of the 358
+  pairs), then the house's walls. Rebake with Texel Linked GI selected, compare with the views kept, and log the texels, the bake time
+  and the update's cost before and after. The other GI solutions then need new bakes too.
+- [ ] **The design:** Texels (no cutting in the bake, no atlas coordinates per vertex, no whole texels), Geometry that suits it (why a shared
+  surface leaks: the filter), and the two tools.
 - [x] **Buried, split and neighbouring texels** from `RadiosityBaker`, on the CPU tree for now.
 - [x] **The Rooms sample** in `Samples~/Rooms`, the clone described above: Baked GI's Rooms copied; its Baked GI Volume, rooms
   and door switches replaced by this package's volume, its rooms (from the same boxes) and openings (the six passages, the
@@ -99,18 +165,13 @@ steps 10, 11b, 12, 13b, 17, 19 and 20 are under Later.
   walls, 5 cm a side, the faces between walls back to back left out, UV1 a chart per face, the house's outside in a mesh of its own, which the bake gives the exterior's 1 m texels
   (a receiver none of whose faces looks into a room, `AHousesOutsideTakesTheExteriorTexelSize`): 9,478 texels (11,838
   before; inside now an even 25 cm, where Unity's cube had stretched them to 37 cm on average), 3.2 MB, 9.1 s. Room 7 stays brighter than Baked GI's: its shut door is open to the light until step 9.
-- [ ] **Tests,** on the clone: `EveryFlatFaceGetsWholeTexels` (its walls, floors and ceilings: whole texels on every side,
-  the texels' areas summing to each face's within 0.1 %); `AFloorUnderAWallBelongsToTwoRooms` (a slab built in
-  code under the wall between two rooms: two charts, no texel in both);
-  `AlbedoIsTheBaseColourTimesTheBaseMapMean`; `SamplePointsUnderAWallAreDropped`; `SavingTheSceneKeepsTheOriginalMeshes`;
-  `RoomsListedInAnotherOrderBuildTheSame`; `ARoomFarFromTheOriginBuilds` (the clone moved 5 km out, where Baked GI's clipping
-  once failed). Written so far (`TexelLinkedGiRoomTests`, on two rooms built in code, 9 tests): texels take the room they
+- [x] **Tests of the rooms** (`TexelLinkedGiRoomTests`, on two rooms built in code, 9 tests): texels take the room they
   face, a floor running under a wall included; an opening finds its two rooms, and inside it its plane decides; touching boxes
   of one name are one room; the hierarchy's order changes no room's number; 5 km out works; albedo; the exterior's texel size.
-- [ ] **Done when** the tests pass and the clone's texels are built, their count and the time logged. All 24 of the package's tests
-  pass; left for this step: whole texels, clipping, atlas coordinates per vertex, and their tests.
+- [ ] **Done when** the tests pass, the check lists Playground 2's floor, roof and walls and nothing is cut without being asked for, and the surfaces the
+  user chose to cut show no bright lines in Play mode.
 
-### 2. Rays on the GPU
+## 2. Rays on the GPU
 
 - [x] **Tracer** in `Editor/TexelLinkedGiTracer.cs` and `Editor/Resources/TexelLinkedGi/TexelLinkedGiTrace.compute`, from Baked GI's
   `GpuBvh.cs` and `BakedGiTrace.hlsl`: rays per texel from its sample points, cosine-weighted, by correlated multi-jittered
@@ -146,11 +207,11 @@ steps 10, 11b, 12, 13b, 17, 19 and 20 are under Later.
   pyramid in `Editor/TexelLinkedGiPyramid.cs` (blocks per receiver, chart and room; a block with one block below it is that
   block's node; neighbouring blocks joined only through neighbouring texels); links in fixed point, merged then coarsened
   weakest first, never more than 64 (`TexelLinkedGiBaker.MaxLinks`: what a Quest 3 gathers); marked links carry their path,
-  not yet the face cells, which come with the face charts of step 1. The sky is still the share and summed directions per
+  not face cells, as step 9 does without face charts. The sky is still the share and summed directions per
   texel, all of it as if every door were open, and what came through openings listed apart (`TexelLinkedGiData.OpeningSky`).
   An opening's rectangle counts as standing between two points for the 2 cm check, so a texel lying across a doorway's
-  plane keeps one room's side; the reveal's texels (a lintel's underside, a threshold) still lie across it until step 1
-  cuts triangles at openings' planes. The runtime builds the pyramid level by level (`CSOutgoing`, `CSLevel`) in place of
+  plane keeps one room's side; the reveal's texels (a lintel's underside, a threshold) still lie across it unless their
+  surface ends there or is cut there (step 1's Cut At Rooms). The runtime builds the pyramid level by level (`CSOutgoing`, `CSLevel`) in place of
   Precomputed Radiosity's clusters and parents, so the samples still render.
 - [x] **The filter on the GPU,** after tracing: each hit's texel, level and bilinear weights, merged per texel in shared
   memory into candidate links and read back as packed words, never as floats; the merges and the budget on the CPU. The CPU
@@ -284,7 +345,7 @@ design, Contact occlusion), the storage from Baked GI (`Editor/BakedGiContactOcc
   switched off); `AFloorRunningUnderAWallIsReported`; `InjectionMatchesUrpsLightOnAPlane` (2 %);
   `TheSunThroughAWindowLandsOnTheFloor`.
 - [x] **Done when** the tests pass and the clone's lamps and sun bounce as Baked GI's Rooms shows them, judged on renders of
-  the same views side by side: they do, except where its floors run under its walls (step 1's Geometry, above); and a
+  the same views side by side: they do, except where its floors run under its walls (step 1, What was checked first); and a
   spot light on the camera bounces as in Traced Surface GI's Rooms, room for room.
 
 ### 7. Lights, sky and glow in one light map
@@ -529,8 +590,9 @@ judge each one live before mending it. The user sees light leaks live too, left 
 
 - [x] **What has no texels was lit by the sky,** white in a dark room: everything that moves, static meshes without lightmap UVs (the barrels), and static ones too
   small for 2 × 2 texels. The probes of step 10 give it its room's light.
-- [ ] **Light leaks** along the house's ceiling edges, at the foot of its front wall and above its window and doorway: bright lines up to a texel wide, where the
-  one floor and the one roof run on over its walls. Step 1's clipping, or a house built as the design's Geometry that suits it says.
+- [ ] **Light leaks** along the house's ceiling edges, at the foot of its front wall and above its window and doorway: bright lines up to a texel wide, where
+  the level's floor and the roof run on over or under its walls. Probably the light texture's filter mixing the texels on both sides of a wall (step 1, What was
+  checked first). Mended there by Check Geometry and Cut At Rooms.
 - [x] **An open door,** white in renders at a fixed exposure, is not too bright in play with auto exposure (tested live by the user, 2026-12-18): nothing to mend now. For the record,
   a leaf's faces take the light of the two rooms by their direction alone, however far it has turned (`TexelLinkedGiDoors.Light`).
 - [ ] **A bright patch** on a log of the cabin's east wall, beside the bookshelf. Cause not looked for.
