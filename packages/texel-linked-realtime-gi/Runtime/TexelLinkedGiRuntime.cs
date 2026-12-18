@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
-using UnityEngine.Profiling;
 using UnityEngine.Rendering;
 
 namespace Acurati.TexelLinkedGi {
@@ -24,14 +23,16 @@ namespace Acurati.TexelLinkedGi {
         public const float Tolerance = 0.01f;
 
         public const string ComputeResourcePath = "TexelLinkedGi/TexelLinkedGiUpdate";
-        public const string InjectSampleName = "TexelLinkedGi.Inject";
-        public const string GatherSampleName = "TexelLinkedGi.Gather";
-        public const string PaddingSampleName = "TexelLinkedGi.Padding";
         const int GroupSize = 64;
 
-        static CustomSampler s_injectSampler;
-        static CustomSampler s_gatherSampler;
-        static CustomSampler s_paddingSampler;
+        // GPU markers: the whole update, and within it each dispatch, a pyramid level each.
+        readonly ProfilingSampler _updateSampler = new ProfilingSampler("TexelLinkedGi.Update");
+        readonly ProfilingSampler _outgoingSampler = new ProfilingSampler("TexelLinkedGi.Outgoing");
+        readonly ProfilingSampler[] _levelSamplers;
+        readonly ProfilingSampler _gatherSampler = new ProfilingSampler("TexelLinkedGi.Gather");
+        readonly ProfilingSampler _filterSampler = new ProfilingSampler("TexelLinkedGi.Filter");
+        readonly ProfilingSampler _paddingSampler = new ProfilingSampler("TexelLinkedGi.Padding");
+        readonly ProfilingSampler _addDirectSampler = new ProfilingSampler("TexelLinkedGi.AddDirect");
 
         readonly ComputeShader _compute;
         readonly int _outgoingKernel;
@@ -76,7 +77,6 @@ namespace Acurati.TexelLinkedGi {
         }
 
         public TexelLinkedGiRuntime(ComputeShader compute, TexelLinkedGiData data) {
-            CreateSamplers();
             _compute = compute;
             _outgoingKernel = compute.FindKernel("CSOutgoing");
             _levelKernel = compute.FindKernel("CSLevel");
@@ -89,6 +89,8 @@ namespace Acurati.TexelLinkedGi {
             LinkSlots = data.Links.Length / 2;
             PaddingCount = data.PaddingCount;
             _levelFirst = Array.ConvertAll(data.LevelFirst, first => (int)first);
+            _levelSamplers = LevelSamplers("TexelLinkedGi.Level");
+            _pushDownSamplers = LevelSamplers("TexelLinkedGi.PushDown");
 
             _positions = Buffer(data.TexelPositions, 16);
             _albedo = Buffer(data.TexelAlbedo, 8);
@@ -244,7 +246,7 @@ namespace Acurati.TexelLinkedGi {
             }
             commands.SetComputeIntParam(_compute, Ids.TexelCount, TexelCount);
             commands.SetComputeIntParam(_compute, Ids.PaddingCount, PaddingCount);
-            commands.BeginSample(s_injectSampler);
+            _updateSampler.Begin(commands);
             foreach (DrawnLight light in _lights) {
                 if (light.Draw) {
                     _one[0] = light.Source;
@@ -264,17 +266,21 @@ namespace Acurati.TexelLinkedGi {
                 _scalesChanged = false;
             }
             RecordRoomLight(commands);
-            if (WorkLeft <= 0) {
-                commands.EndSample(s_injectSampler);
-                return;
+            if (WorkLeft > 0) {
+                RecordBounce(commands);
             }
+            _updateSampler.End(commands);
+        }
+
+        // One bounce: the texels' outgoing light, the pyramid's levels, the gather, its filter and the padding.
+        void RecordBounce(CommandBuffer commands) {
             commands.SetComputeBufferParam(_compute, _outgoingKernel, Ids.Direct, _direct);
             commands.SetComputeBufferParam(_compute, _outgoingKernel, Ids.TexelAlbedo, _albedo);
             commands.SetComputeBufferParam(_compute, _outgoingKernel, Ids.TexelEmission, _emission);
             commands.SetComputeBufferParam(_compute, _outgoingKernel, Ids.GroupScales, _groupScales);
             commands.SetComputeBufferParam(_compute, _outgoingKernel, Ids.Incoming, _incoming);
             commands.SetComputeBufferParam(_compute, _outgoingKernel, Ids.WritableOutgoing, _outgoing);
-            commands.DispatchCompute(_compute, _outgoingKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+            Dispatch(commands, _outgoingSampler, _outgoingKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
             commands.SetComputeBufferParam(_compute, _levelKernel, Ids.NodeChildren, _nodeChildren);
             commands.SetComputeBufferParam(_compute, _levelKernel, Ids.WritableOutgoing, _outgoing);
             for (int level = 1; level + 1 < _levelFirst.Length; level++) {
@@ -284,11 +290,9 @@ namespace Acurati.TexelLinkedGi {
                 }
                 commands.SetComputeIntParam(_compute, Ids.LevelFirst, _levelFirst[level]);
                 commands.SetComputeIntParam(_compute, Ids.LevelEnd, _levelFirst[level + 1]);
-                commands.DispatchCompute(_compute, _levelKernel, CeilDiv(count, GroupSize), 1, 1);
+                Dispatch(commands, _levelSamplers[level], _levelKernel, CeilDiv(count, GroupSize), 1, 1);
             }
-            commands.EndSample(s_injectSampler);
 
-            commands.BeginSample(s_gatherSampler);
             RecordDoors(commands);
             commands.SetComputeVectorArrayParam(_compute, Ids.Sky, _skyVectors);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.SkyNow, _skyNow);
@@ -300,7 +304,7 @@ namespace Acurati.TexelLinkedGi {
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.WritableIncoming, _incoming);
             commands.SetComputeTextureParam(_compute, _gatherKernel, Ids.WritableLight, LightTexture);
             commands.SetComputeIntParam(_compute, Ids.GatherWritesLight, _filter ? 0 : 1);
-            commands.DispatchCompute(_compute, _gatherKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+            Dispatch(commands, _gatherSampler, _gatherKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
             if (_filter) {
                 commands.SetComputeIntParam(_compute, Ids.AtlasWidth, _atlasWidth);
                 commands.SetComputeBufferParam(_compute, _filterKernel, Ids.Incoming, _incoming);
@@ -309,27 +313,24 @@ namespace Acurati.TexelLinkedGi {
                 commands.SetComputeBufferParam(_compute, _filterKernel, Ids.TexelSides, _sides);
                 commands.SetComputeBufferParam(_compute, _filterKernel, Ids.WritableShown, _shown);
                 commands.SetComputeTextureParam(_compute, _filterKernel, Ids.WritableLight, LightTexture);
-                commands.DispatchCompute(_compute, _filterKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+                Dispatch(commands, _filterSampler, _filterKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
             }
             _roomLightStale = true;
-            commands.EndSample(s_gatherSampler);
             Gathers++;
             WorkLeft--;
 
             if (PaddingCount > 0) {
-                commands.BeginSample(s_paddingSampler);
                 commands.SetComputeBufferParam(_compute, _paddingKernel, Ids.Padding, _padding);
                 commands.SetComputeBufferParam(_compute, _paddingKernel, Ids.Incoming, _filter ? _shown : _incoming);
                 commands.SetComputeTextureParam(_compute, _paddingKernel, Ids.WritableLight, LightTexture);
-                commands.DispatchCompute(_compute, _paddingKernel, CeilDiv(PaddingCount, GroupSize), 1, 1);
-                commands.EndSample(s_paddingSampler);
+                Dispatch(commands, _paddingSampler, _paddingKernel, CeilDiv(PaddingCount, GroupSize), 1, 1);
             }
         }
 
         // The direct light made again: each light that is on, its white light times its colour.
         void RecordCombine(CommandBuffer commands) {
             commands.SetComputeBufferParam(_compute, _clearDirectKernel, Ids.WritableDirect, _direct);
-            commands.DispatchCompute(_compute, _clearDirectKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+            Dispatch(commands, _clearDirectSampler, _clearDirectKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
             foreach (DrawnLight light in _lights) {
                 if (MaxAbs(light.Colour) == 0f) {
                     continue;
@@ -337,7 +338,7 @@ namespace Acurati.TexelLinkedGi {
                 commands.SetComputeVectorParam(_compute, Ids.LightColour, light.Colour);
                 commands.SetComputeBufferParam(_compute, _addDirectKernel, Ids.CachedDirect, light.Direct);
                 commands.SetComputeBufferParam(_compute, _addDirectKernel, Ids.WritableDirect, _direct);
-                commands.DispatchCompute(_compute, _addDirectKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+                Dispatch(commands, _addDirectSampler, _addDirectKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
             }
         }
 
@@ -433,13 +434,19 @@ namespace Acurati.TexelLinkedGi {
 
         static int CeilDiv(int value, int divisor) => Mathf.Max(1, (value + divisor - 1) / divisor);
 
-        static void CreateSamplers() {
-            if (s_injectSampler != null) {
-                return;
+        void Dispatch(CommandBuffer commands, ProfilingSampler sampler, int kernel, int x, int y, int z) {
+            sampler.Begin(commands);
+            commands.DispatchCompute(_compute, kernel, x, y, z);
+            sampler.End(commands);
+        }
+
+        // A sampler per level of the pyramid, level 1 up; the texels, level 0, have none.
+        ProfilingSampler[] LevelSamplers(string name) {
+            var samplers = new ProfilingSampler[_levelFirst.Length];
+            for (int level = 1; level < samplers.Length; level++) {
+                samplers[level] = new ProfilingSampler($"{name} {level}");
             }
-            s_injectSampler = CustomSampler.Create(InjectSampleName, true);
-            s_gatherSampler = CustomSampler.Create(GatherSampleName, true);
-            s_paddingSampler = CustomSampler.Create(PaddingSampleName, true);
+            return samplers;
         }
 
         static class Ids {

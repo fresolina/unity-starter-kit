@@ -20,6 +20,12 @@ namespace Acurati.TexelLinkedGi {
         static readonly Vector3[] s_faceForward = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
         static readonly Vector3[] s_faceUp = { Vector3.up, Vector3.up, Vector3.forward, Vector3.back, Vector3.up, Vector3.up };
 
+        readonly ProfilingSampler _clearDirectSampler = new ProfilingSampler("TexelLinkedGi.ClearDirect");
+        readonly ProfilingSampler _clearFluxSampler = new ProfilingSampler("TexelLinkedGi.ClearFlux");
+        readonly ProfilingSampler _drawSampler = new ProfilingSampler("TexelLinkedGi.Draw");
+        readonly ProfilingSampler _injectSampler = new ProfilingSampler("TexelLinkedGi.Inject");
+        readonly ProfilingSampler[] _pushDownSamplers;
+        readonly ProfilingSampler _directSampler = new ProfilingSampler("TexelLinkedGi.Direct");
         int _clearDirectKernel;
         int _clearFluxKernel;
         int _injectKernel;
@@ -145,17 +151,18 @@ namespace Acurati.TexelLinkedGi {
             commands.SetComputeIntParam(_compute, Ids.AtlasWidth, _atlasWidth);
             commands.SetComputeIntParam(_compute, Ids.AtlasHeight, _atlasHeight);
             commands.SetComputeBufferParam(_compute, _clearDirectKernel, Ids.WritableDirect, direct);
-            commands.DispatchCompute(_compute, _clearDirectKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+            Dispatch(commands, _clearDirectSampler, _clearDirectKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
             if (_idMaterial == null || _giMesh.vertexCount == 0) {
                 return;
             }
             for (int i = 0; i < count; i++) {
                 TexelLinkedGiLights.Source source = sources[i];
                 commands.SetComputeBufferParam(_compute, _clearFluxKernel, Ids.Flux, _flux);
-                commands.DispatchCompute(_compute, _clearFluxKernel, CeilDiv(NodeCount, GroupSize), 1, 1);
+                Dispatch(commands, _clearFluxSampler, _clearFluxKernel, CeilDiv(NodeCount, GroupSize), 1, 1);
                 RenderTexture target;
                 int slices;
                 float scale;
+                _drawSampler.Begin(commands);
                 if (source.Kind == TexelLinkedGiLights.Kind.Directional) {
                     target = DrawSun(commands, source, out float half);
                     slices = 1;
@@ -166,6 +173,7 @@ namespace Acurati.TexelLinkedGi {
                     DrawFromPoint(commands, source, slices);
                     scale = int.MaxValue / (4f * Mathf.PI * 1.05f);
                 }
+                _drawSampler.End(commands);
                 commands.SetComputeTextureParam(_compute, _injectKernel, Ids.InjectIds, target);
                 commands.SetComputeBufferParam(_compute, _injectKernel, Ids.PixelTexels, _pixelTexels);
                 commands.SetComputeBufferParam(_compute, _injectKernel, Ids.TexelPixels, _pixels);
@@ -176,7 +184,7 @@ namespace Acurati.TexelLinkedGi {
                 commands.SetComputeIntParam(_compute, Ids.IdsSize, target.width);
                 commands.SetComputeIntParam(_compute, Ids.IdsSlices, slices);
                 commands.SetComputeFloatParam(_compute, Ids.FluxScale, scale);
-                commands.DispatchCompute(_compute, _injectKernel, CeilDiv(target.width, 8), CeilDiv(target.width, 8), slices);
+                Dispatch(commands, _injectSampler, _injectKernel, CeilDiv(target.width, 8), CeilDiv(target.width, 8), slices);
                 commands.SetComputeBufferParam(_compute, _pushDownKernel, Ids.NodeChildren, _nodeChildren);
                 commands.SetComputeBufferParam(_compute, _pushDownKernel, Ids.Flux, _flux);
                 for (int level = _levelFirst.Length - 2; level >= 1; level--) {
@@ -186,14 +194,14 @@ namespace Acurati.TexelLinkedGi {
                     }
                     commands.SetComputeIntParam(_compute, Ids.LevelFirst, _levelFirst[level]);
                     commands.SetComputeIntParam(_compute, Ids.LevelEnd, _levelFirst[level + 1]);
-                    commands.DispatchCompute(_compute, _pushDownKernel, CeilDiv(nodes, GroupSize), 1, 1);
+                    Dispatch(commands, _pushDownSamplers[level], _pushDownKernel, CeilDiv(nodes, GroupSize), 1, 1);
                 }
                 commands.SetComputeBufferParam(_compute, _directKernel, Ids.Flux, _flux);
                 commands.SetComputeBufferParam(_compute, _directKernel, Ids.TexelPositions, _positions);
                 commands.SetComputeBufferParam(_compute, _directKernel, Ids.WritableDirect, direct);
                 commands.SetComputeVectorParam(_compute, Ids.LightColour, white ? Color.white : source.Colour);
                 commands.SetComputeFloatParam(_compute, Ids.FluxScale, scale);
-                commands.DispatchCompute(_compute, _directKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+                Dispatch(commands, _directSampler, _directKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
             }
         }
 

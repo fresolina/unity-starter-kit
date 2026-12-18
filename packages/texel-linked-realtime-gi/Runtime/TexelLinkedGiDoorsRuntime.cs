@@ -24,6 +24,8 @@ namespace Acurati.TexelLinkedGi {
 
         readonly float[] _openness = new float[NoOpening + 1];
         readonly List<Blocker> _blockers = new List<Blocker>();
+        readonly ProfilingSampler _skySampler = new ProfilingSampler("TexelLinkedGi.Sky");
+        readonly ProfilingSampler _roomLightSampler = new ProfilingSampler("TexelLinkedGi.RoomLight");
         int _skyKernel;
         GraphicsBuffer _opennessBuffer;
         GraphicsBuffer _openingSky;
@@ -87,7 +89,7 @@ namespace Acurati.TexelLinkedGi {
             commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.TexelPositions, _positions);
             commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.Incoming, _incoming);
             commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.WritableRoomLight, _roomLight);
-            commands.DispatchCompute(_compute, _roomLightKernel, _rooms, 1, 1);
+            Dispatch(commands, _roomLightSampler, _roomLightKernel, _rooms, 1, 1);
             commands.RequestAsyncReadback(_roomLight, _onRoomLight);
             _roomLightPending = true;
         }
@@ -189,7 +191,7 @@ namespace Acurati.TexelLinkedGi {
             commands.SetComputeBufferParam(_compute, _skyKernel, Ids.OpeningSkyRanges, _openingSkyRanges);
             commands.SetComputeBufferParam(_compute, _skyKernel, Ids.Openness, _opennessBuffer);
             commands.SetComputeBufferParam(_compute, _skyKernel, Ids.WritableSkyNow, _skyNow);
-            commands.DispatchCompute(_compute, _skyKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+            Dispatch(commands, _skySampler, _skyKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
             _opennessChanged = false;
         }
 

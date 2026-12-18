@@ -110,6 +110,29 @@ namespace Acurati.TexelLinkedGi {
             get => _reflectionsFollowLight;
             set { _reflectionsFollowLight = value; BindGlobals(); }
         }
+        /// <summary>What a volume holds and what it has done since it was loaded, for measuring.</summary>
+        public struct UpdateCounts {
+            public int Texels;
+            public int Nodes;
+            /// <summary>Link slots in all, empty ones included: what a gather reads.</summary>
+            public int LinkSlots;
+            public int PaddingPixels;
+            /// <summary>Bounces gathered, at most one a frame.</summary>
+            public int Bounces;
+            /// <summary>Lights drawn to find where their light falls.</summary>
+            public int LightDraws;
+        }
+
+        /// <summary>See <see cref="UpdateCounts"/>; all zero while no baked data is loaded.</summary>
+        public UpdateCounts Counts => _runtime == null ? default : new UpdateCounts {
+            Texels = _runtime.TexelCount,
+            Nodes = _runtime.NodeCount,
+            LinkSlots = _runtime.LinkSlots,
+            PaddingPixels = _runtime.PaddingCount,
+            Bounces = _runtime.Gathers,
+            LightDraws = _runtime.Draws,
+        };
+
         /// <summary>True when baked data is loaded and the light is being updated.</summary>
         public bool IsRunning => _runtime != null;
         internal TexelLinkedGiRuntime Runtime => _runtime;
@@ -183,7 +206,9 @@ namespace Acurati.TexelLinkedGi {
             _runtime.Filter = _filterLight;
             _lights = new TexelLinkedGiLights(_runtime, _emissionGroups);
             _doors = new TexelLinkedGiDoors(_runtime, _openings, _openingRooms);
-            _commands = new CommandBuffer { name = "Texel Linked GI" };
+            // No name: a named buffer adds a marker of its own, which the GPU markers inside it do not nest in
+            // (ProfilingScope's remarks). The update's marker names it instead.
+            _commands = new CommandBuffer();
 
             // Index 0 is no rect, so a renderer whose user value Unity left at 0 keeps URP's ambient light.
             var rects = new Vector4[_receivers.Length + 1];
