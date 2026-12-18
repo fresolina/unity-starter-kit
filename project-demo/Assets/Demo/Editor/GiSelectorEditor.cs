@@ -131,49 +131,44 @@ namespace Acurati.Demo.Editor {
             if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("Switch GI in Edit mode.");
             var next = Volume(selector, choice);
             if (!next && choice != Solution.Urp) throw new InvalidOperationException($"Missing {choice} under GI Selector.");
-            var scene = selector.gameObject.scene;
-            var resolver = new GiMaterialResolver(selector, choice);
             Undo.IncrementCurrentGroup();
             int group = Undo.GetCurrentGroup();
             Undo.SetCurrentGroupName("Switch GI solution");
-            try {
-                // Release preview meshes and vertex streams before refitting procedural surfaces.
-                foreach (Solution option in Enum.GetValues(typeof(Solution))) {
-                    var volume = Volume(selector, option);
-                    if (volume && volume.gameObject.activeSelf) SetActive(volume.gameObject, false);
-                }
-                var variants = resolver.Apply(scene.GetRootGameObjects());
-                Undo.RecordObject(selector, "Select GI");
-                var previous = selector.Variants;
-                selector.Variants = variants;
-                selector.Selected = choice;
-                Undo.FlushUndoRecordObjects();
-                foreach (var pair in previous)
-                    if (pair.Copy && !EditorUtility.IsPersistent(pair.Copy)) Undo.DestroyObjectImmediate(pair.Copy);
-                if (next) {
-                    if (!next.enabled) {
-                        Undo.RecordObject(next, "Enable GI component");
-                        next.enabled = true;
-                    }
-                    SetActive(next.gameObject, true);
-                }
-                EditorSceneManager.MarkSceneDirty(scene);
-                Undo.CollapseUndoOperations(group);
-            } catch {
-                Undo.RevertAllDownToGroup(group);
-                throw;
+            foreach (Solution option in Enum.GetValues(typeof(Solution))) {
+                var volume = Volume(selector, option);
+                if (volume && volume != next && volume.gameObject.activeSelf) SetActive(volume.gameObject, false);
             }
+            Undo.RecordObject(selector, "Select GI");
+            selector.Selected = choice;
+            // The volume finds its receivers with its materials on.
+            GiSelectorHooks.Show(selector.gameObject.scene);
+            if (next) {
+                if (!next.enabled) {
+                    Undo.RecordObject(next, "Enable GI component");
+                    next.enabled = true;
+                }
+                if (!next.gameObject.activeSelf) SetActive(next.gameObject, true);
+            }
+            EditorSceneManager.MarkSceneDirty(selector.gameObject.scene);
+            Undo.CollapseUndoOperations(group);
         }
     }
 
     // Baked GI's build processor installs cut meshes even on inactive volumes. Remove unselected
-    // solvers from the build copy before mesh fitting, leaving the authoring scene intact.
+    // solvers from the build copy before mesh fitting, leaving the authoring scene intact, and make the chosen solution's
+    // materials a part of it.
     sealed class GiSelectorBuild : IProcessSceneWithReport {
         public int callbackOrder => -100;
 
         public void OnProcessScene(Scene scene, BuildReport report) {
             if (report == null && !BuildPipeline.isBuildingPlayer) return;
-            foreach (var selector in scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<GiSelector>(true))) {
+            Bake(scene);
+        }
+
+        /// <summary>Leaves a scene with the chosen solution only, its materials the scene's own.</summary>
+        public static void Bake(Scene scene) {
+            foreach (var selector in scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<GiSelector>(true)).ToArray()) {
+                new GiMaterials(HideFlags.None).Keep(selector.Selected, scene.GetRootGameObjects());
                 foreach (var volume in selector.GetComponentsInChildren<Behaviour>(true))
                     if (!volume.isActiveAndEnabled && volume is BakedGiVolume or TracedGiVolume or RadiosityVolume or SimpleGiSystem or TexelLinkedGiVolume)
                         UnityEngine.Object.DestroyImmediate(volume);

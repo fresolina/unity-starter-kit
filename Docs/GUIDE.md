@@ -278,8 +278,9 @@ switch with the dropdown so the materials and active volume stay together. Save 
 **Demo > Add GI Selector** selects it again, and adds the volume of a solution it lacks. In another demo scene the same command sets it up from
 scratch or keeps one existing standalone GI volume at the scene root. Check the new volumes' bounds before baking.
 
-The selector shares one scene-local copy per source Lit material when the shader needs changing. Edit the
-original material asset, then click **Refresh materials** to pick up edits or newly added renderers.
+The scene file holds only the choice and the original materials. The selector puts on copies of the Lit materials with the chosen
+solution's shader when the scene is opened, and takes them off while it is saved, so a switch changes only a few lines of the file. The copies, named after the
+solution, cannot be edited. Edit the original material asset, then click **Refresh materials** to pick up edits or newly added renderers.
 Unlit, flame and other custom shaders keep their own lighting. Procedural Materials keeps its surface types
 and material exceptions. Simple GI, Traced Surface GI and Texel Linked GI use generated textures with their own Lit templates
 so they read the selected lighting even on Mobile. These templates take precedence over the texture cache setting.

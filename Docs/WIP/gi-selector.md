@@ -11,7 +11,10 @@ Paths under `Scripts/` and `Editor/` below are relative to that demo folder. The
 - [x] Add `Scripts/GiSelector.cs` and `Editor/GiSelectorEditor.cs`. Install **Global Illumination** in
   `Assets/Playground2/Playground2.unity`. Keep the existing Baked GI volume and add Simple GI, Precomputed
   Radiosity and Traced Surface GI. Select one system at a time, or URP with all four off.
-- [x] Resolve Lit materials in `Editor/GiMaterialResolver.cs`. Share scene-local copies, preserve source assets
+- [x] Keep the materials out of the scene file. It holds the choice and the original materials: `Scripts/GiMaterials.cs` puts the chosen solution's on and takes
+  them off, and `Editor/GiSelectorHooks.cs` calls it when a scene opens, is saved, enters or leaves Play mode or is loaded in it, and when scripts reload. A switch
+  then changes two or three lines, where it had changed 5,800. A build's copy of the scene keeps them (`GiMaterials.Keep`).
+- [x] Resolve Lit materials in `Scripts/GiMaterials.cs`. Share copies, preserve source assets
   and procedural material exceptions, and leave flame and unlit shaders alone. Simple GI and Traced Surface GI
   use generated textures with their own Lit templates. Refresh from the original assets on demand.
 - [x] Bake Radiosity, build Traced Surface GI geometry and rebuild and fully rebake Baked GI. All three use
@@ -52,7 +55,8 @@ The current Editor checks do not cover player builds or Quest.
   solvers, shader variants, original meshes, material mappings and baked data in this build. Prepare these
   references in the Editor. Check availability before disabling the active solution. Leave unavailable
   choices disabled with a reason. Keep the ordinary build's size and behaviour unchanged.
-- [ ] **Switch in Play mode and on Quest.** Move reusable selection logic out of the Editor assembly.
+- [ ] **Switch in Play mode and on Quest.** The materials are switched by code that a player can run (`Scripts/GiMaterials.cs`); choosing the volume is still the
+  Inspector's.
   Release the old solver's globals, keywords, buffers and vertex streams, restore meshes, apply materials,
   then activate the next solver. Wire the demo settings and `Scripts/PlaygroundPerformance.cs` to the active
   solution. Preserve camera, sky, lights and door state. Show which lights and doors affect each solver.
