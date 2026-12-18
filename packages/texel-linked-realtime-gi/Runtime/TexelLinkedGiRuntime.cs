@@ -156,7 +156,7 @@ namespace Acurati.TexelLinkedGi {
         public int Draws { get; private set; }
         public IReadOnlyList<DrawnLight> Lights => _lights;
 
-        /// <summary>Adds a light: drawn at the next update, in white, and summed in its colour.</summary>
+        /// <summary>Adds a light: drawn at the next update it is on, in white, and summed in its colour.</summary>
         public DrawnLight AddLight(TexelLinkedGiLights.Source source) {
             var light = new DrawnLight {
                 Source = source,
@@ -168,7 +168,7 @@ namespace Acurati.TexelLinkedGi {
             return light;
         }
 
-        /// <summary>Draws a light again from where it now is, at the next update.</summary>
+        /// <summary>Draws a light again from where it now is, at the next update it is on.</summary>
         public void MoveLight(DrawnLight light, TexelLinkedGiLights.Source source) {
             light.Source = source;
             light.Draw = true;
@@ -250,7 +250,8 @@ namespace Acurati.TexelLinkedGi {
             commands.SetComputeIntParam(_compute, Ids.PaddingCount, PaddingCount);
             _updateSampler.Begin(commands);
             foreach (DrawnLight light in _lights) {
-                if (light.Draw) {
+                // One that is off gives no light to find: it is drawn once it is on.
+                if (light.Draw && MaxAbs(light.Colour) > 0f) {
                     _one[0] = light.Source;
                     RecordDraw(commands, light.Direct, _one, true);
                     light.Draw = false;

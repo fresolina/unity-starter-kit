@@ -35,6 +35,7 @@ namespace Acurati.TexelLinkedGi.Tests {
 
             using var runtime = Runtime(data);
             TexelLinkedGiRuntime.DrawnLight lamp = runtime.AddLight(Lamp());
+            Update(runtime, 1);
             runtime.SetColour(lamp, Vector3.zero);
             Settle(runtime);
             Assert.That(Brightest(runtime.ReadIncoming()), Is.Zero, "off, it gives no light");
@@ -120,6 +121,38 @@ namespace Acurati.TexelLinkedGi.Tests {
             }
             Assert.That(west, Is.GreaterThan(2.0 * east), "lit in the west room");
             Assert.That(eastAfter, Is.GreaterThan(2.0 * westAfter), "moved to the east room");
+        }
+
+        [Test]
+        public void ALightThatIsOffIsDrawnOnceItIsOn() {
+            // Added off, moved, and reached by a door's leaf: drawn only when it is switched on, from where it then is.
+            _scene.TwoRooms(s_centre, _scene.Material(0.6f));
+            MeshRenderer leaf = _scene.Leaf(s_centre + new Vector3(0f, 0.9f, 0f), new Vector3(0.04f, 1.8f, 0.8f), _scene.Material(0.6f));
+            TexelLinkedGiData data = TexelLinkedGiBaker.Compute(_scene.Volume).Data;
+            var moved = TexelLinkedGiLights.Source.Point(s_centre + new Vector3(1.2f, 1.5f, 0.3f), Color.white, 5f);
+            using var reference = Runtime(data);
+            reference.AddLight(moved);
+            reference.AddBlocker(leaf.GetComponent<MeshFilter>().sharedMesh, leaf.localToWorldMatrix);
+            Update(reference, 1);
+
+            using var runtime = Runtime(data);
+            TexelLinkedGiRuntime.DrawnLight lamp = runtime.AddLight(Lamp());
+            runtime.SetColour(lamp, Vector3.zero);
+            Update(runtime, 2);
+            runtime.MoveLight(lamp, moved);
+            Update(runtime, 2);
+            runtime.AddBlocker(leaf.GetComponent<MeshFilter>().sharedMesh, leaf.localToWorldMatrix);
+            Update(runtime, 2);
+            Assert.That(runtime.Draws, Is.Zero, "off");
+            runtime.SetColour(lamp, Vector3.one);
+            Update(runtime, 2);
+            Assert.That(runtime.Draws, Is.EqualTo(1), "drawn once, when switched on");
+            Vector3[] direct = runtime.ReadDirect(), expected = reference.ReadDirect();
+            float brightest = Brightest(expected);
+            Assert.That(brightest, Is.GreaterThan(0f));
+            for (int t = 0; t < direct.Length; t++) {
+                Assert.That(direct[t].x, Is.EqualTo(expected[t].x).Within(brightest * 1e-3f), $"texel {t}");
+            }
         }
 
         [Test]
