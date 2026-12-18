@@ -135,6 +135,20 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         [Test]
+        public void AFloorEndingAtARoomsWallsTakesTheExteriorTexelSize() {
+            // Ground up to a hut's side and no further, at places where rounding may put its edge a hair inside.
+            for (int i = 0; i < 8; i++) {
+                float wall = 1f + i * 0.0137f;
+                Slab(s_centre + new Vector3(wall + 4f, -0.05f, 0f), new Vector3(8f, 0.1f, 8f));
+                Room("Hut", s_centre + new Vector3(0f, 1f, 0f), new Vector3(2f * wall, 2f, 2f));
+                Volume(s_centre, new Vector3(30f, 6f, 12f));
+                // At 1 m about 130 texels; at 25 cm about 2,000.
+                Assert.That(TexelLinkedGiBaker.CheckGeometry(_volume).Texels, Is.LessThan(400), $"the wall at {wall} m");
+                TearDown();
+            }
+        }
+
+        [Test]
         public void AHousesOutsideTakesTheExteriorTexelSize() {
             // One mesh of a roof above the rooms and an underside below them: its bounds hold the rooms, but every face of it
             // looks out of them, as a Room Generator's Outside does.

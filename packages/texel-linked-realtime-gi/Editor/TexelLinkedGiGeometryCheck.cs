@@ -13,8 +13,11 @@ namespace Acurati.TexelLinkedGi.Editor {
     /// takes texels without need. It only tells: nothing in the scene is changed, and no bake is stopped.
     /// </summary>
     internal sealed class TexelLinkedGiGeometryReport {
-        /// <summary>The texels a surface wastes outdoors before it is worth a warning.</summary>
-        internal const int WorthSaving = 1000;
+        /// <summary>
+        /// The texels a surface wastes outdoors before it is worth a warning, and worth the exterior's large texels, which miss
+        /// narrow faces, once it is cut: open ground, not a house's roof and its eaves.
+        /// </summary>
+        internal const int WorthSaving = 5000;
 
         /// <summary>One renderer, and how many of its texels have each problem.</summary>
         internal sealed class Finding {
@@ -175,10 +178,14 @@ namespace Acurati.TexelLinkedGi.Editor {
         // Whether a receiver's every vertex lies in one of the rooms' boxes, or at most this far outside it, in metres.
         const float RoomMargin = 0.05f;
 
-        static bool InOneRoom(Receiver receiver, TexelLinkedGiLayout layout, Vector3 origin) => layout.Boxes.Any(box => {
+        static bool InOneRoom(Receiver receiver, TexelLinkedGiLayout layout, Vector3 origin) =>
+            InOneRoom(receiver.Triangles.Select(v => receiver.Positions[v]), layout, origin);
+
+        /// <summary>Whether points, relative to the origin, all lie in one box of a room, or just outside it, as what stands on its floor does.</summary>
+        internal static bool InOneRoom(IEnumerable<Vector3> points, TexelLinkedGiLayout layout, Vector3 origin) => layout.Boxes.Any(box => {
             Bounds bounds = box.Bounds;
             bounds.Expand(2f * RoomMargin);
-            return receiver.Triangles.All(v => bounds.Contains(origin + receiver.Positions[v]));
+            return points.All(p => bounds.Contains(origin + p));
         });
 
         // The parts of a texel (Texel.Shown) on each side of its middle: left, right, below, above.

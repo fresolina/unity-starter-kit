@@ -421,14 +421,15 @@ namespace Acurati.TexelLinkedGi.Editor {
             return true;
         }
 
-        // Whether any of a triangle lies in a box: what is left of it when cut at the box's six planes.
+        // Whether any of a triangle lies in a box, more than a millimetre inside: what is left of it when cut at planes that far inside
+        // its six sides. A surface ending exactly at a room's walls would else count as in it, by what rounding leaves.
         static bool ReachesInto(Vector3 a, Vector3 b, Vector3 c, Bounds box) {
             var left = new List<Vector3> { a, b, c };
             var cut = new List<Vector3>();
             for (int plane = 0; plane < 6 && left.Count > 0; plane++) {
                 int axis = plane / 2;
                 // How far inside the plane a point lies.
-                float Inside(Vector3 p) => plane % 2 == 0 ? p[axis] - box.min[axis] : box.max[axis] - p[axis];
+                float Inside(Vector3 p) => (plane % 2 == 0 ? p[axis] - box.min[axis] : box.max[axis] - p[axis]) - 0.001f;
                 cut.Clear();
                 for (int i = 0; i < left.Count; i++) {
                     Vector3 from = left[i], to = left[(i + 1) % left.Count];
@@ -445,6 +446,16 @@ namespace Acurati.TexelLinkedGi.Editor {
             return left.Count > 2;
         }
 
+        /// <summary>
+        /// The texel size of a receiver, in metres. Outdoors it is the exterior's; but a piece of a cut surface (Cut At Rooms) keeps
+        /// the rooms', which it had before, unless large texels save enough: a wall's outside holds the sides of its windows and
+        /// its own ends, narrower than a large texel, which would miss them and leave them black.
+        /// </summary>
+        internal static float TexelSizeOf(TexelLinkedGiVolume volume, bool outdoors, bool piece, float area) {
+            bool small = area / (volume.TexelSize * volume.TexelSize) < TexelLinkedGiGeometryReport.WorthSaving;
+            return outdoors && !(piece && small) ? volume.ExteriorTexelSize : volume.TexelSize;
+        }
+
         static Vector2Int Pack(List<Receiver> receivers, TexelLinkedGiVolume volume, TexelLinkedGiLayout layout) {
             long area = 0;
             foreach (Receiver receiver in receivers) {
@@ -455,7 +466,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     receiver.WorldArea += Vector3.Cross(b - a, c - a).magnitude * 0.5f;
                 }
                 bool outdoors = layout.RoomCount > 0 && Outdoors(receiver, layout, volume.transform.position);
-                float texelSize = outdoors ? volume.ExteriorTexelSize : volume.TexelSize;
+                float texelSize = TexelSizeOf(volume, outdoors, TexelLinkedGiCutter.CutOf(receiver.Renderer) != null, receiver.WorldArea);
                 receiver.Size = Mathf.Clamp(Texels(receiver.Renderer, receiver.WorldArea, receiver.UvArea, texelSize), MinRectSize, MaxRectSize);
                 area += (long)receiver.Side * receiver.Side;
             }

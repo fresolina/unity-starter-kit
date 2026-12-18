@@ -11,7 +11,8 @@ and the steps to build it in [Docs/WIP/texel-linked-realtime-gi.md](../../Docs/W
 
 1. Add a **Texel Linked GI Volume** (Component > Rendering) around the static geometry it lights.
 2. Mark that geometry Contribute Global Illumination, with lightmap UVs (UV1), and give it the **Texel Linked GI/Lit** shader.
-3. Press **Check Geometry** on the volume: it lists surfaces that leak light between rooms or waste texels, and changes nothing.
+3. Press **Check Geometry** on the volume: it lists surfaces that leak light between rooms or waste texels, and changes
+   nothing. **Cut At Rooms** beside one splits it into an object per room. Undo, or **Restore Uncut Surface** later, takes it back.
 4. Save the scene and press **Bake** on the volume.
 
 Requirements: URP 17.7, compute shaders.

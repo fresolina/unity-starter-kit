@@ -102,6 +102,16 @@ namespace Acurati.TexelLinkedGi.Editor {
                         SceneView.RepaintAll();
                     }
                     EditorGUILayout.LabelField(finding.Describe(), EditorStyles.wordWrappedMiniLabel);
+                    using (new EditorGUI.DisabledScope(EditorApplication.isPlaying || TexelLinkedGiBaker.IsBaking || TexelLinkedGiBaker.IsCheckingGeometry)) {
+                        if (TexelLinkedGiCutter.CutOf(finding.Renderer) == null && GUILayout.Button(new GUIContent("Cut At Rooms",
+                            "Splits it into an object per room and one for the rest. Undo or Restore Uncut Surface takes it back."))) {
+                            Debug.Log(TexelLinkedGiCutter.Cut(new[] { finding.Renderer }), finding.Renderer);
+                            _marked = null;
+                            _checked = false;
+                            TexelLinkedGiBaker.StartGeometryCheck(volume);
+                            GUIUtility.ExitGUI();
+                        }
+                    }
                 }
             }
             if (warnings.Length > MostShown) {
