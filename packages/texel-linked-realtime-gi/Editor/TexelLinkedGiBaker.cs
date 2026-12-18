@@ -283,7 +283,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     // for MinRectSize x MinRectSize texels, unless it glows. Its few texels would be a speck that only some
                     // of a far texel's rays find: the candle's top, lit by its flame 6 cm above to a hundred times the
                     // room's light, made the four ceiling texels whose rays happened to hit it four times brighter than
-                    // their neighbours. Such a renderer is for probes (not built yet); until then it keeps URP's ambient.
+                    // their neighbours. Such a renderer reads the probes.
                     bool receives = uvArea > 1e-8f
                         && (RectSize(renderer, triangles, local, toVolume, uvArea, volume.TexelSize) >= MinRectSize
                             || materials.Any(m => Emission(m).maxColorComponent > 0f));

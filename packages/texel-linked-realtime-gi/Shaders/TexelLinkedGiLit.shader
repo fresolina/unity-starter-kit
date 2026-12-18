@@ -98,6 +98,7 @@ Shader "Texel Linked GI/Lit" // Texel Linked GI
             "RenderPipeline" = "UniversalPipeline"
             "UniversalMaterialType" = "Lit"
             "IgnoreProjector" = "True"
+            "TexelLinkedGi" = "Lit" // Texel Linked GI: it reads the probes (TexelLinkedGiReaders)
         }
         LOD 300
 

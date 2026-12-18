@@ -127,6 +127,7 @@ namespace Acurati.TexelLinkedGi {
             CreateDoors(data);
             CreateScheduler(data);
             CreateLeaves(leaves);
+            CreateProbes(data);
             // The first updates write the light texture from the light, and bounce it with the lights as they are found.
             Work();
         }
@@ -239,7 +240,8 @@ namespace Acurati.TexelLinkedGi {
         /// <summary>
         /// Records one update into <paramref name="commands"/>: lights that moved drawn again, the lights' direct light summed
         /// again when one changed, and while there is work, a bounce: the texels' outgoing light from the direct light and the
-        /// light they received last update, the pyramid's levels, the gather with the sky, and the padding.
+        /// light they received last update, the pyramid's levels, the gather with the sky, and the padding; then the light of what
+        /// reads the probes.
         /// </summary>
         public void Record(CommandBuffer commands) {
             if (TexelCount == 0) {
@@ -276,6 +278,7 @@ namespace Acurati.TexelLinkedGi {
             if (WorkLeft > 0) {
                 RecordBounce(commands);
             }
+            RecordReaders(commands);
             RecordRoomLight(commands);
             _updateSampler.End(commands);
         }
@@ -327,6 +330,7 @@ namespace Acurati.TexelLinkedGi {
                 Dispatch(commands, _filterSampler, _filterKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
             }
             _roomLightStale = true;
+            _probesStale = true;
             Gathers++;
             WorkLeft--;
 
@@ -416,6 +420,7 @@ namespace Acurati.TexelLinkedGi {
             }
             _lights.Clear();
             DisposeInjection();
+            DisposeProbes();
             _roomLightValues = null;
             if (LightTexture != null) {
                 LightTexture.Release();
@@ -514,6 +519,19 @@ namespace Acurati.TexelLinkedGi {
             public static readonly int RoomsGathered = Shader.PropertyToID("_RoomsGathered");
             public static readonly int RoomFirst = Shader.PropertyToID("_RoomFirst");
             public static readonly int WritableRoomLight = Shader.PropertyToID("_WritableRoomLight");
+            public static readonly int ProbePositions = Shader.PropertyToID("_ProbePositions");
+            public static readonly int ProbeSky = Shader.PropertyToID("_ProbeSky");
+            public static readonly int ProbeLinkRanges = Shader.PropertyToID("_ProbeLinkRanges");
+            public static readonly int ProbeLinks = Shader.PropertyToID("_ProbeLinks");
+            public static readonly int ProbeDistances = Shader.PropertyToID("_ProbeDistances");
+            public static readonly int ProbeFirst = Shader.PropertyToID("_ProbeFirst");
+            public static readonly int Probes = Shader.PropertyToID("_Probes");
+            public static readonly int WritableProbes = Shader.PropertyToID("_WritableProbes");
+            public static readonly int ReaderPlaces = Shader.PropertyToID("_ReaderPlaces");
+            public static readonly int WritableReaders = Shader.PropertyToID("_WritableReaders");
+            public static readonly int ProbeCount = Shader.PropertyToID("_ProbeCount");
+            public static readonly int ReaderCount = Shader.PropertyToID("_ReaderCount");
+            public static readonly int Exterior = Shader.PropertyToID("_Exterior");
         }
     }
 }

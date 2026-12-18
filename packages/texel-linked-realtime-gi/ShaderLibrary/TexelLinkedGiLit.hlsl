@@ -10,7 +10,8 @@
 //     _TexelLinkedGiRects at the renderer's index (Renderer.SetShaderUserValue), so the fragment shader does no buffer read;
 //   - InitializeBakedGI, in the fragment shader, samples the light texture there: the indirect light the surface
 //     receives.
-// A renderer without a rect (index 0, or none set) keeps URP's ambient probe.
+// A renderer without a rect takes the light of the probes of the room it stands in, when its index is past the rects'
+// (TexelLinkedGiReaders.cs); with index 0, or none set, it keeps URP's ambient probe.
 //
 // And contact occlusion (Docs/texel-linked-realtime-gi/design.md, Ambient occlusion), finer than the texels, read in
 // InitializeBakedGI too:
@@ -58,6 +59,9 @@ half TexelLinkedGiAdditionalLightShadow(int lightIndex, float3 positionWS, half3
 StructuredBuffer<float4> _TexelLinkedGiRects;
 uint _TexelLinkedGiRectCount;
 uint _TexelLinkedGiReflectionsFollowLight;
+// Per probe reader, three vectors, one a colour: which way its light comes from (xyz), its average (w).
+StructuredBuffer<float4> _TexelLinkedGiReaders;
+uint _TexelLinkedGiReaderCount;
 TEXTURE2D(_TexelLinkedGiLight);
 
 // Contact occlusion in pages (TexelLinkedGiOcclusion.cs): per block of 8 x 8 light texture pixels, its page + 1 in
@@ -109,9 +113,31 @@ float2 TexelLinkedGiLightUV(float2 uv1) {
     return rect.x > 0.0 ? uv1 * rect.xy + rect.zw : float2(-1.0, -1.0);
 }
 
-// The indirect light at a pixel: the light texture at its UV, or URP's ambient probe for a renderer without a rect.
+// One colour of a reader's probe at a direction. Adding the two, as SH L1 does, goes below zero facing away from light that
+// comes mostly from one side, such as a window. So they are combined as Geomerics' non-linear L1 reconstruction, which keeps
+// the average, is exact for light from one point and never goes below zero (Baked GI's BakedGiProbeChannel).
+half TexelLinkedGiProbeChannel(float4 sh, float3 direction) {
+    float average = max(sh.w, 0.0);
+    float3 towards = 0.5 * sh.xyz;
+    float reach = length(towards);
+    float focus = saturate(reach / max(average, 1e-6));
+    float facing = saturate(0.5 + 0.5 * dot(towards / max(reach, 1e-6), direction));
+    float power = 1.0 + 2.0 * focus;
+    float lowest = (1.0 - focus) / (1.0 + focus);
+    return (half)(average * (lowest + (1.0 - lowest) * (power + 1.0) * pow(max(facing, 1e-5), power)));
+}
+
+// The indirect light at a pixel: the light texture at its UV, or for a renderer without a rect its room's probes, or URP's ambient
+// probe outdoors.
 half3 TexelLinkedGiIrradiance(float2 lightUV, half3 normalWS) {
     if (lightUV.x < 0.0) {
+        uint index = unity_RendererUserValue;
+        if (index >= _TexelLinkedGiRectCount && index - _TexelLinkedGiRectCount < _TexelLinkedGiReaderCount) {
+            uint first = (index - _TexelLinkedGiRectCount) * 3u;
+            return half3(TexelLinkedGiProbeChannel(_TexelLinkedGiReaders[first], normalWS),
+                TexelLinkedGiProbeChannel(_TexelLinkedGiReaders[first + 1u], normalWS),
+                TexelLinkedGiProbeChannel(_TexelLinkedGiReaders[first + 2u], normalWS));
+        }
         return EvaluateAmbientProbe(normalWS);
     }
     return SAMPLE_TEXTURE2D_LOD(_TexelLinkedGiLight, sampler_LinearClamp, lightUV, 0).rgb;

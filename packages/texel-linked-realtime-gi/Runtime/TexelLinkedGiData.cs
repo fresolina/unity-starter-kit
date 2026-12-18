@@ -13,7 +13,7 @@ namespace Acurati.TexelLinkedGi {
     /// </summary>
     sealed class TexelLinkedGiData {
         const uint Magic = 0x31474C54; // "TLG1"
-        const int Version = 10;
+        const int Version = 11;
         const uint PackedMagic = 0x5A474C54; // "TLGZ"
         const int PackedVersion = 1;
         const int PackedHeader = 16;
@@ -137,12 +137,12 @@ namespace Acurati.TexelLinkedGi {
         public uint[] RoomHashes = Array.Empty<uint>();
         /// <summary>Per probe site (Docs/texel-linked-realtime-gi/design.md, Probes): its position (xyz) and room (w).</summary>
         public Vector4[] ProbePositions = Array.Empty<Vector4>();
-        /// <summary>Per probe site, its sky as <see cref="TexelSky"/>, over the whole sphere.</summary>
+        /// <summary>Per probe site, its sky as <see cref="TexelSky"/>, over the whole sphere, without what it sees through openings.</summary>
         public uint[] ProbeSky = Array.Empty<uint>();
         /// <summary>Per probe site, two words: its first link and its link count.</summary>
         public uint[] ProbeLinkRanges = Array.Empty<uint>();
         /// <summary>
-        /// Probe links, three words each: the node; its weight (unorm16) with its path above it, as <see cref="Links"/>; the
+        /// Probe links, three words each: the node, or <see cref="NoNode"/> for the sky seen through openings; its weight (unorm16) with its path above it, as <see cref="Links"/>; the
         /// mean of its rays' directions, octahedral in two 12-bit unorms, and its length (0 to 1) in the top 8 bits.
         /// </summary>
         public uint[] ProbeLinks = Array.Empty<uint>();

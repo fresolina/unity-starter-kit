@@ -93,6 +93,10 @@ namespace Acurati.TexelLinkedGi {
         TexelLinkedGiLights _lights;
         TexelLinkedGiDoors _doors;
         TexelLinkedGiView _view;
+        TexelLinkedGiReaders _readers;
+        // The buffer and count of readers last given to the shader.
+        GraphicsBuffer _boundReaders;
+        int _boundReaderCount;
         CommandBuffer _commands;
         GraphicsBuffer _rects;
         Texture2D _ao;
@@ -123,6 +127,9 @@ namespace Acurati.TexelLinkedGi {
             /// <summary>Link slots in all, empty ones included: what a gather reads.</summary>
             public int LinkSlots;
             public int PaddingPixels;
+            public int Probes;
+            /// <summary>Renderers without texels that stand in a room and take its light from the probes.</summary>
+            public int ProbeReaders;
             /// <summary>Bounces gathered, at most one a frame.</summary>
             public int Bounces;
             /// <summary>Lights drawn to find where their light falls.</summary>
@@ -135,6 +142,8 @@ namespace Acurati.TexelLinkedGi {
             Nodes = _runtime.NodeCount,
             LinkSlots = _runtime.LinkSlots,
             PaddingPixels = _runtime.PaddingCount,
+            Probes = _runtime.ProbeCount,
+            ProbeReaders = _runtime.ReaderCount,
             Bounces = _runtime.Gathers,
             LightDraws = _runtime.Draws,
         };
@@ -220,6 +229,9 @@ namespace Acurati.TexelLinkedGi {
             _doors = new TexelLinkedGiDoors(_runtime, _openings, _openingRooms);
             // Without the rooms' boxes, which rooms the cameras see is unknown, and every room gathers every update.
             _view = _roomBoxes.Length > 0 ? new TexelLinkedGiView(_roomBoxes, _openings, _openingRooms, data.RoomCount) : null;
+            // Nor is it then known which room a reader stands in.
+            _readers = _roomBoxes.Length > 0 && data.ProbeCount > 0
+                ? new TexelLinkedGiReaders(_runtime, _roomBoxes, _openings, _openingRooms, data.RoomCount, Bounds, _receivers, (uint)_receivers.Length + 1u) : null;
             // No name: a named buffer adds a marker of its own, which the GPU markers inside it do not nest in
             // (ProfilingScope's remarks). The update's marker names it instead.
             _commands = new CommandBuffer();
@@ -249,6 +261,9 @@ namespace Acurati.TexelLinkedGi {
                 }
             }
             _doors?.Release();
+            _readers?.Release();
+            _readers = null;
+            _boundReaders = null;
             _runtime?.Dispose();
             _runtime = null;
             _lights = null;
@@ -302,6 +317,10 @@ namespace Acurati.TexelLinkedGi {
             Shader.SetGlobalTexture(Ids.Light, active._runtime.LightTexture);
             Shader.SetGlobalBuffer(Ids.Rects, active._rects);
             Shader.SetGlobalInteger(Ids.RectCount, active._rects.count);
+            active._boundReaders = active._runtime.ReaderLight;
+            active._boundReaderCount = active._runtime.ReaderCount;
+            Shader.SetGlobalBuffer(Ids.Readers, active._boundReaders);
+            Shader.SetGlobalInteger(Ids.ReaderCount, active._boundReaderCount);
             Shader.SetGlobalInteger(Ids.ReflectionsFollowLight, active._reflectionsFollowLight ? 1 : 0);
             Shader.SetGlobalTexture(Ids.Ao, active._ao);
             Shader.SetGlobalBuffer(Ids.AoTable, active._aoTable);
@@ -322,6 +341,12 @@ namespace Acurati.TexelLinkedGi {
             }
             _lights.Update();
             _doors.Update();
+            if (_readers != null) {
+                _readers.Update();
+                if (_runtime.ReaderLight != _boundReaders || _runtime.ReaderCount != _boundReaderCount) {
+                    BindGlobals();
+                }
+            }
             _runtime.SetSky(new SHCoefficients(RenderSettings.ambientProbe));
             _runtime.SetRoomsInView(RoomsInView(cameras));
             _commands.Clear();
@@ -363,6 +388,8 @@ namespace Acurati.TexelLinkedGi {
             public static readonly int Light = Shader.PropertyToID("_TexelLinkedGiLight");
             public static readonly int Rects = Shader.PropertyToID("_TexelLinkedGiRects");
             public static readonly int RectCount = Shader.PropertyToID("_TexelLinkedGiRectCount");
+            public static readonly int Readers = Shader.PropertyToID("_TexelLinkedGiReaders");
+            public static readonly int ReaderCount = Shader.PropertyToID("_TexelLinkedGiReaderCount");
             public static readonly int ReflectionsFollowLight = Shader.PropertyToID("_TexelLinkedGiReflectionsFollowLight");
             public static readonly int Ao = Shader.PropertyToID("_TexelLinkedGiAo");
             public static readonly int AoTable = Shader.PropertyToID("_TexelLinkedGiAoTable");

@@ -200,6 +200,9 @@ namespace Acurati.TexelLinkedGi.Tests {
             camera.targetTexture = target;
             Shader.SetGlobalBuffer("_TexelLinkedGiRects", rects);
             Shader.SetGlobalInteger("_TexelLinkedGiRectCount", 2);
+            // No readers, but a buffer: a draw whose shader has one unbound does not draw.
+            Shader.SetGlobalBuffer("_TexelLinkedGiReaders", rects);
+            Shader.SetGlobalInteger("_TexelLinkedGiReaderCount", 0);
             Shader.SetGlobalInteger("_TexelLinkedGiReflectionsFollowLight", 0);
             Shader.SetGlobalTexture("_TexelLinkedGiLight", light);
             Shader.SetGlobalTexture("_TexelLinkedGiAo", pages);

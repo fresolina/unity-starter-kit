@@ -102,6 +102,8 @@ namespace Acurati.TexelLinkedGi.Tests {
                 var rects = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 2, 16);
                 var table = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, 4);
                 table.SetData(new uint[1]);
+                var readers = new GraphicsBuffer(GraphicsBuffer.Target.Structured, TexelLinkedGiRuntime.ProbeVectors, 16);
+                readers.SetData(new Vector4[TexelLinkedGiRuntime.ProbeVectors]);
                 rects.SetData(new[] { Vector4.zero, new Vector4(1f, 1f, 0f, 0f) });
                 var light = new Texture2D(4, 4, TextureFormat.RGBAHalf, false, true) { filterMode = FilterMode.Bilinear };
                 var cameraObject = new GameObject("Camera");
@@ -117,6 +119,8 @@ namespace Acurati.TexelLinkedGi.Tests {
                     camera.targetTexture = target;
                     Shader.SetGlobalBuffer("_TexelLinkedGiRects", rects);
                     Shader.SetGlobalInteger("_TexelLinkedGiRectCount", 2);
+                    Shader.SetGlobalBuffer("_TexelLinkedGiReaders", readers);
+                    Shader.SetGlobalInteger("_TexelLinkedGiReaderCount", 1);
                     // Off: scaled to the light, the reflection would change with it.
                     Shader.SetGlobalInteger("_TexelLinkedGiReflectionsFollowLight", 0);
                     // Contact occlusion off, its table bound all the same: a draw whose shader has a buffer unbound does not draw.
@@ -128,6 +132,17 @@ namespace Acurati.TexelLinkedGi.Tests {
                     float once = Render(camera, light, 0.25f), twice = Render(camera, light, 0.5f);
                     // URP's diffuse: the albedo times one minus a dielectric's reflectivity.
                     Assert.That(twice - once, Is.EqualTo(0.5f * 0.96f * 0.25f).Within(0.01f), $"{once} then {twice}");
+
+                    // The first user value past the rects' is the first reader's: its probe's even light, and little of one from beyond the
+                    // quad, which faces the camera.
+                    renderer.SetShaderUserValue(2u);
+                    float dark = Render(camera, light, 0.5f);
+                    readers.SetData(new[] { new Vector4(0f, 0f, 0f, 0.25f), new Vector4(0f, 0f, 0f, 0.25f), new Vector4(0f, 0f, 0f, 0.25f) });
+                    float even = Render(camera, light, 0.5f);
+                    readers.SetData(new[] { new Vector4(0f, 0f, 0.4f, 0.25f), new Vector4(0f, 0f, 0.4f, 0.25f), new Vector4(0f, 0f, 0.4f, 0.25f) });
+                    float behind = Render(camera, light, 0.5f);
+                    Assert.That(even - dark, Is.EqualTo(0.5f * 0.96f * 0.25f).Within(0.01f), $"{dark} then {even}");
+                    Assert.That(behind, Is.InRange(dark, dark + 0.3f * (even - dark)), "little of a light that comes from beyond the quad");
                 } finally {
                     Object.DestroyImmediate(cameraObject);
                     target.Release();
@@ -135,6 +150,7 @@ namespace Acurati.TexelLinkedGi.Tests {
                     Object.DestroyImmediate(light);
                     rects.Release();
                     table.Release();
+                    readers.Release();
                     Object.DestroyImmediate(mesh);
                 }
             } finally {

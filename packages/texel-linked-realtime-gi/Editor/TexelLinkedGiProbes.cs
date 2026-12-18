@@ -23,7 +23,7 @@ namespace Acurati.TexelLinkedGi.Editor {
         // The probe sites (Docs/texel-linked-realtime-gi/design.md, Probes): per room, on a 1 m grid inside its boxes, those
         // whose rays mostly hit back faces dropped, as inside something. Each traces ProbeRays rays over the sphere on the
         // CPU's tree, filtered into the pyramid as a texel's are (a ray standing for 4 pi / N of the sphere) and held to the
-        // budget, each link with the mean direction of its rays; its sky as a texel's; and a 16 x 16 map of how far it sees.
+        // budget, each link with the mean direction of its rays; its sky as a texel's, but what it sees through openings as links to no node, so that a door shuts it out; and a 16 x 16 map of how far it sees.
         static ProbeSet BakeProbes(List<Texel> texels, List<Receiver> receivers, List<TriangleOwner> owners, TriangleBvh bvh, Vector3 origin,
             TexelLinkedGiPyramid pyramid, LinkSettings settings, TexelLinkedGiLayout layout, TexelLinkedGiRays.Opening[] openings,
             ParallelOptions workers) {
@@ -60,7 +60,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 foreach ((int node, int path, long weight, Vector3 direction) in results[s].links) {
                     uint unorm = (uint)Math.Max(1L, Math.Min(65535L, (long)Math.Round(weight * 65535.0 / TexelLinkedGiLinks.One)));
                     Vector2 octahedral = Octahedral(direction.sqrMagnitude > 0f ? direction : Vector3.up);
-                    probes.Links.Add((uint)node);
+                    probes.Links.Add(node == TexelLinkedGiPyramid.NoNode ? TexelLinkedGiData.NoNode : (uint)node);
                     probes.Links.Add(unorm | ((uint)path << 16));
                     uint length = (uint)Mathf.RoundToInt(Mathf.Clamp01(direction.magnitude) * 255f);
                     probes.Links.Add((uint)Mathf.RoundToInt(octahedral.x * 4095f) | ((uint)Mathf.RoundToInt(octahedral.y * 4095f) << 12) | (length << 24));
@@ -87,6 +87,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             var directions = new Dictionary<long, Vector3>();
             var ray = new Dictionary<long, long>(8);
             Vector4 sky = Vector4.zero;
+            var openingSky = new SortedDictionary<int, Vector4>();
             var nearest = Enumerable.Repeat(float.PositiveInfinity, cells * cells).ToArray();
             var cellRays = new int[cells * cells];
             long share = TexelLinkedGiLinks.One / ProbeRays;
@@ -98,7 +99,12 @@ namespace Acurati.TexelLinkedGi.Editor {
                 bool found = bvh.Trace(site, direction, 0f, MaxRayDistance, out TriangleBvh.Hit hit);
                 int path = TexelLinkedGiRays.Path(site, direction, found ? hit.T : MaxRayDistance, openings);
                 if (!found) {
-                    sky += new Vector4(skyShare, direction.x * skyShare, direction.y * skyShare, direction.z * skyShare);
+                    var escaped = new Vector4(skyShare, direction.x * skyShare, direction.y * skyShare, direction.z * skyShare);
+                    if (path == TexelLinkedGiLinks.NoPath) {
+                        sky += escaped;
+                    } else {
+                        openingSky[path] = (openingSky.TryGetValue(path, out Vector4 through) ? through : Vector4.zero) + escaped;
+                    }
                     continue;
                 }
                 nearest[cell] = Mathf.Min(nearest[cell], hit.T);
@@ -137,6 +143,10 @@ namespace Acurati.TexelLinkedGi.Editor {
                 // direction would give it too much L1. Its moment follows its weight through the merges, so the links together
                 // keep the view's own mean direction.
                 withDirections.Add((link.Node, link.Path, link.Weight, link.Weight > 0 ? link.Moment / link.Weight : Vector3.zero));
+            }
+            foreach (KeyValuePair<int, Vector4> through in openingSky) {
+                withDirections.Add((TexelLinkedGiPyramid.NoNode, through.Key, (long)(through.Value.x * TexelLinkedGiLinks.One),
+                    new Vector3(through.Value.y, through.Value.z, through.Value.w) / through.Value.x));
             }
             var distances = new uint[TexelLinkedGiData.ProbeDistanceWords];
             for (int cell = 0; cell < cells * cells; cell++) {

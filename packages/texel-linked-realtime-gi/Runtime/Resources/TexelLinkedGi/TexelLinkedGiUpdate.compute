@@ -17,6 +17,8 @@
 #pragma kernel CSSky
 #pragma kernel CSRoomLight
 #pragma kernel CSFilter
+#pragma kernel CSProbes
+#pragma kernel CSReaders
 
 #include "Packages/com.acurati.texel-linked-realtime-gi/ShaderLibrary/TexelLinkedGiCommon.hlsl"
 
@@ -431,4 +433,135 @@ void CSFilter(uint3 id : SV_DispatchThreadID) {
     float3 shown = sum / total;
     _WritableShown[texel] = TexelLinkedGiPackHalf3(shown);
     _WritableLight[uint2(at)] = float4(shown, 1.0);
+}
+
+// The probes: light for what has no texels (Docs/texel-linked-realtime-gi/design.md, Probes). A probe is three vectors, one a colour: the light
+// a surface facing n receives is w + dot(xyz, n), as URP's ambient probe's first two bands.
+#define PROBE_VECTORS 3u
+StructuredBuffer<float4> _ProbePositions;   // per site: where it is (xyz), its room (w)
+StructuredBuffer<uint2> _ProbeSky;          // per site: the share of its rays that escaped past no opening, and their directions summed (halves)
+StructuredBuffer<uint2> _ProbeLinkRanges;   // per site: its first link, its links
+StructuredBuffer<uint3> _ProbeLinks;        // node (TEXEL_LINKED_GI_NO_NODE: the sky), weight (unorm16) | path << 16, mean direction and its length
+StructuredBuffer<uint> _ProbeDistances;     // per site, PROBE_CELLS squared bytes: how far it sees
+StructuredBuffer<uint> _ProbeFirst;         // per room, then the exterior: its first site; the count at the end
+StructuredBuffer<float4> _Probes;           // PROBE_VECTORS a site
+RWStructuredBuffer<float4> _WritableProbes;
+StructuredBuffer<float4> _ReaderPlaces;     // two a reader: its middle (xyz), how far it reaches (w); its two rooms (xy), the second's share (z)
+RWStructuredBuffer<float4> _WritableReaders; // PROBE_VECTORS a reader, for the shader
+uint _ProbeCount;
+uint _ReaderCount;
+uint _Exterior;
+
+// TexelLinkedGiBaker.FromOctahedral.
+float3 FromOctahedral(float2 uv) {
+    float2 o = uv * 2.0 - 1.0;
+    float3 d = float3(o.x, 1.0 - abs(o.x) - abs(o.y), o.y);
+    if (d.y < 0.0) {
+        d.xz = (1.0 - abs(o.yx)) * float2(o.x < 0.0 ? -1.0 : 1.0, o.y < 0.0 ? -1.0 : 1.0);
+    }
+    return normalize(d);
+}
+
+// TexelLinkedGiBaker.Octahedral.
+float2 ToOctahedral(float3 d) {
+    d /= abs(d.x) + abs(d.y) + abs(d.z) + 1e-12;
+    float2 o = d.y >= 0.0 ? d.xz : (1.0 - abs(d.zx)) * float2(d.x < 0.0 ? -1.0 : 1.0, d.z < 0.0 ? -1.0 : 1.0);
+    return o * 0.5 + 0.5;
+}
+
+// One thread per site: the light arriving from each link's nodes, from its rays' mean direction, and the sky.
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSProbes(uint3 id : SV_DispatchThreadID) {
+    uint site = id.x;
+    if (site >= _ProbeCount) {
+        return;
+    }
+    // The sky's radiance along d is Sky.w + 1.5 * dot(Sky.xyz, d); its rays are taken to lie evenly round their mean.
+    float4 sky = TexelLinkedGiUnpackHalf4(_ProbeSky[site]);
+    float3 mean;
+    float3 along[3];
+    uint c;
+    [unroll] for (c = 0u; c < 3u; c++) {
+        mean[c] = sky.x * _Sky[c].w + 1.5 * dot(_Sky[c].xyz, sky.yzw);
+        along[c] = _Sky[c].w * sky.yzw + 0.5 * sky.x * _Sky[c].xyz;
+    }
+    uint2 range = _ProbeLinkRanges[site];
+    uint doorways = (uint)_ProbePositions[site].w * DOORWAYS;
+    for (uint k = range.x; k < range.x + range.y; k++) {
+        uint3 link = _ProbeLinks[k];
+        float weight = (float)(link.y & 0xFFFFu) / 65535.0;
+        float3 direction = FromOctahedral(float2(link.z & 0xFFFu, (link.z >> 12) & 0xFFFu) / 4095.0) * ((float)(link.z >> 24) / 255.0);
+        float3 light;
+        if (link.x == TEXEL_LINKED_GI_NO_NODE) {
+            light = float3(_Sky[0].w + 1.5 * dot(_Sky[0].xyz, direction), _Sky[1].w + 1.5 * dot(_Sky[1].xyz, direction),
+                _Sky[2].w + 1.5 * dot(_Sky[2].xyz, direction));
+        } else {
+            light = TexelLinkedGiUnpackHalf3(_Outgoing[link.x]);
+        }
+        // As a texel's link: as much as the doors on its way stand open, and the room's own light back from the first's leaf.
+        float4 first = _Doorways[doorways + min((link.y >> 16) & 0xFFu, DOORWAYS - 1u)];
+        float second = _Doorways[doorways + min(link.y >> 24, DOORWAYS - 1u)].a;
+        light = weight * (first.a * second * light + first.rgb);
+        mean += light;
+        [unroll] for (c = 0u; c < 3u; c++) {
+            along[c] += light[c] * direction;
+        }
+    }
+    [unroll] for (c = 0u; c < 3u; c++) {
+        // Received by a surface: the band of the mean directions counts twice, so that light even over a half gives 1 + cosine.
+        _WritableProbes[site * PROBE_VECTORS + c] = float4(2.0 * along[c], max(mean[c], 0.0));
+    }
+}
+
+// A room's light at a point: its sites', the nearest most, those that do not see it hardly. The exterior's is the sky.
+#define PROBE_CELLS 16u
+void RoomProbe(uint room, float3 at, float reach, out float4 probe[3]) {
+    uint c;
+    [unroll] for (c = 0u; c < 3u; c++) {
+        probe[c] = _Sky[c];
+    }
+    uint first = _ProbeFirst[room], end = _ProbeFirst[room + 1u];
+    if (room == _Exterior || first == end) {
+        return;
+    }
+    float4 sum[3];
+    [unroll] for (c = 0u; c < 3u; c++) {
+        sum[c] = 0.0;
+    }
+    float total = 0.0;
+    for (uint site = first; site < end; site++) {
+        float3 to = at - _ProbePositions[site].xyz;
+        float distance = length(to);
+        uint2 cell = min((uint2)(ToOctahedral(to) * PROBE_CELLS), PROBE_CELLS - 1u);
+        uint index = cell.y * PROBE_CELLS + cell.x;
+        uint word = _ProbeDistances[site * (PROBE_CELLS * PROBE_CELLS / 4u) + index / 4u];
+        float sees = TexelLinkedGiDecodeDistance((word >> (8u * (index % 4u))) & 0xFFu);
+        // What it sees towards the reader may be the reader itself, as far out as it reaches. Never quite nothing: some site must do.
+        float visible = max(saturate((sees + reach + 0.25 - distance) * 4.0), 1e-4);
+        // Halved every 40 cm or so, so that sites a metre apart pass over smoothly.
+        float weight = visible * exp2(-6.0 * distance * distance) + 1e-30;
+        total += weight;
+        [unroll] for (c = 0u; c < 3u; c++) {
+            sum[c] += weight * _Probes[site * PROBE_VECTORS + c];
+        }
+    }
+    [unroll] for (c = 0u; c < 3u; c++) {
+        probe[c] = sum[c] / total;
+    }
+}
+
+// One thread per reader: the light of the room it stands in, or of both beside an opening.
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSReaders(uint3 id : SV_DispatchThreadID) {
+    uint reader = id.x;
+    if (reader >= _ReaderCount) {
+        return;
+    }
+    float4 place = _ReaderPlaces[reader * 2u], rooms = _ReaderPlaces[reader * 2u + 1u];
+    float4 own[3], other[3];
+    RoomProbe((uint)rooms.x, place.xyz, place.w, own);
+    RoomProbe((uint)rooms.y, place.xyz, place.w, other);
+    [unroll] for (uint c = 0u; c < 3u; c++) {
+        _WritableReaders[reader * PROBE_VECTORS + c] = lerp(own[c], other[c], rooms.z);
+    }
 }
