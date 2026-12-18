@@ -194,6 +194,9 @@ namespace Acurati.TexelLinkedGi {
             Unload();
         }
 
+        /// <summary>Gives the doors' leaves back their own light probes until the next frame: while the scene is saved.</summary>
+        internal void ReleaseLeaves() => _doors?.Release();
+
         void Load() {
             if (_bakedData == null) {
                 return;

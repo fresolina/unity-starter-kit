@@ -70,8 +70,9 @@ namespace Acurati.TexelLinkedGi {
             }
         }
 
-        /// <summary>Gives the leaves back their own light probes.</summary>
+        /// <summary>Gives the leaves back their own light probes, until the next <see cref="Update"/>.</summary>
         public void Release() {
+            _lightVersion = -1;
             foreach (Leaf leaf in _leaves) {
                 if (leaf.Renderer != null) {
                     leaf.Renderer.SetPropertyBlock(null);
