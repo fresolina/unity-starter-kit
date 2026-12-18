@@ -439,7 +439,7 @@ The goal of this step was only to see whether the whole approach is feasible on 
 
 ## Phase 4: run it and measure it on a PC
 
-### 11. The Rooms sample in the demo (next: the comparison)
+### 11. The Rooms sample in the demo
 
 Checked against the demo and the three Rooms scenes on 2026-12-18, after step 9; corrected below. The package's sample and the script go
 in commits of their own.
@@ -452,18 +452,8 @@ in commits of their own.
   another camera takes over, as the demo's player does. Checked in Play mode, beside Bootstrap and on its own: the player moved
   0.5 m and turned 40 degrees, the flashlight with it, drawn and bounced again. The Quest bench
   (`TexelLinkedGiBench.cs`) puts it back on the scene's own camera, so its cases stay those of the performance log; not run since.
-- [ ] **The comparison** with Baked GI's and Traced Surface GI's Rooms: `scripts/RoomsGiCompare.cs`, after `scripts/BakedGiShots.cs`
-  (linear captures, no exposure, one tonemapping for all three; scenes opened fresh, nothing saved).
-  - **The same lights.** This sample's sun has intensity 3 and Indirect Multiplier 5, the other two 1 and 1: 15 times the sun's bounce. The script sets
-    it to theirs while it renders, as Baked GI's light is baked for its own. The lamps, colours, camera and sky settings are the same.
-  - **Views:** the scene's camera, and one into each of the seven rooms from a corner, with the doors as they stand and with both
-    open: a row per package, a column per view. The light settled before each capture.
-  - **Numbers:** per view, each package's mean light and its difference from Traced Surface GI's, in all and by channel.
-  - The sheet goes to `project-demo/VisualChecks`, which Git ignores, so the performance log gets the numbers, how to render the
-    sheet again and what it shows, not the images. Expected to differ: the walls of Rooms 2 to 4 (all the cool colour here) and
-    Room 7's ceiling (its hatch left out).
-- [ ] **Done when** the comparison's numbers and verdict are in the performance
-  log, with every difference over 10 % in a view explained or listed as open.
+- **Skipped (2026-12-19), by the user: the comparison** with Baked GI's and Traced Surface GI's Rooms, as two of the GI systems are to be removed. If one is wanted later: this sample's
+  sun has intensity 3 and Indirect Multiplier 5, the other two 1 and 1, so set it to theirs first.
 
 ### 13. Costs on a PC
 
