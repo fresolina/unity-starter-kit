@@ -652,7 +652,7 @@ Per platform:
 WebGPU does not copy between an integer target and a compressed texture. So there the blocks are drawn again as bytes into
 an RGBA8 target four times as wide (`AsyncGPUReadback` refuses `RGBA32_UInt`), read back, and uploaded with
 `SetPixelData`. A set is shown uncompressed until its maps have arrived, one after the other, and is then swapped;
-`ProceduralTextureCache.Ready` waits for that too. WebGPU has no synchronous readback, which is why generating does not wait.
+`ProceduralTextureCache.Ready` waits for that too, and `Unfinished` and `Undrawn` count it down for a loading screen. WebGPU has no synchronous readback, which is why generating does not wait.
 
 Tried 2026-12-04 in a desktop browser, in a web build with the generic texture compression setting: every set of the
 Gallery was swapped to BC7 and BC5 (the height map to BC7), a map 1 to 4 frames after the one before it. **Not tried:** a
