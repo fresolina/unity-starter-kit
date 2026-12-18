@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using Acurati.StarterKit;
 using Acurati.TexelLinkedGi;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
@@ -121,7 +122,6 @@ namespace Acurati.Demo {
             _hinge = hinge;
 
             _lampIntensity = _lamp.intensity;
-            _flashlightRotation = _flashlight.transform.localRotation;
             _sunRotation = _sun.transform.rotation;
             _doorRotation = hinge.localRotation;
             _doorOpen = _door.Open;
@@ -133,8 +133,17 @@ namespace Acurati.Demo {
             // Dynamic foveation follows the GPU load, so it would even out the cases being compared.
             if (display != null) display.foveatedRenderingLevel = 0f;
 
-            // The sample's camera, which the flashlight hangs from: the demo's player looks from where it stood.
-            Transform start = _flashlight.transform.parent;
+            // The sample's own camera: the demo's player looks from where it stood. The flashlight, which the sample's script hands
+            // to the player, stays there, so that no case depends on how the headset is held.
+            Transform start = FindObjectsByType<Camera>(FindObjectsInactive.Include)
+                .FirstOrDefault(c => c.GetComponentInParent<PlayerRig>(true) == null && c.gameObject.scene == _volume.gameObject.scene)?.transform;
+            if (start == null) {
+                Debug.LogError($"{Tag} Timed out: the scene has no camera of its own.");
+                yield break;
+            }
+            foreach (Behaviour toggle in FindObjectsByType<MonoBehaviour>().Where(b => b.GetType().Name == "FlashlightToggle")) toggle.enabled = false;
+            _flashlight.transform.SetParent(start, false);
+            _flashlightRotation = _flashlight.transform.localRotation;
             _position = start.position;
             _rotation = start.rotation;
             _eye = view.transform;
