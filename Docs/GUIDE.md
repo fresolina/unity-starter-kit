@@ -291,7 +291,8 @@ see each other, not their light, so lights and doors can change without another 
 Texel Linked GI needs its rooms and openings stated. A Room Shell does it when its rooms are rebuilt, or with **State Room to Texel Linked GI**,
 which leaves its walls as they are. For other rooms add a **Texel Linked GI Room** per room and a **Texel Linked GI Opening** per doorway and window.
 For a door, set the opening's Kind to Door, list the door's renderers under Leaf, and add **Door Opening** with the door, so that the light follows its swing.
-Objects that move, and those too small for texels, still take the sky's light with this solution, and look too bright in dark rooms.
+Objects that move, and those too small for texels, take the light of the room they stand in. An object in no room takes the sky's. If one takes the wrong room's,
+because its middle lies in a wall or outside, give its Mesh Renderer an **Anchor Override** inside the right room.
 
 Switching alone does not rebuild data. The sky, lights and exposure are shared across solutions.
 

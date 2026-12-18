@@ -38,6 +38,8 @@ public static class TexelLinkedGiCost {
     const string StatusKey = "TexelLinkedGiCost.Status";
     const string DoorName = "Door Switch 6-7";
     const float Spacing = 20f;
+    // Objects without texels in each of the sample's rooms.
+    const int ReadersARoom = 16;
     // How long a command buffer should keep the GPU: long against its submission, and short enough that Windows leaves it alone.
     const double BatchMs = 30.0;
     const int MaxRepeats = 600;
@@ -181,8 +183,24 @@ public static class TexelLinkedGiCost {
             if (_door < 0 || _leaves.Count == 0) {
                 throw new InvalidOperationException("The scene lacks the Rooms sample's " + DoorName);
             }
+            // Readers in every room of the first copy: a row along each room's middle.
+            AddReaders(volume);
             _changed = true;
             Reset();
+        }
+
+        void AddReaders(TexelLinkedGiVolume volume) {
+            var places = new List<Vector4>();
+            foreach (object box in (Array)Get(volume, "_roomBoxes")) {
+                var bounds = (Bounds)Get(box, "Bounds");
+                int room = (int)Get(box, "Room");
+                for (int i = 0; i < ReadersARoom; i++) {
+                    Vector3 at = bounds.min + Vector3.Scale(bounds.size, new Vector3((i + 0.5f) / ReadersARoom, 0.3f, 0.5f));
+                    places.Add(new Vector4(at.x, at.y, at.z, 0.3f));
+                    places.Add(new Vector4(room, room, 0f, 0f));
+                }
+            }
+            Call("SetReaders", places.ToArray(), places.Count / 2);
         }
 
         public object Call(string name, params object[] arguments) {
@@ -425,6 +443,9 @@ public static class TexelLinkedGiCost {
         rows.Add(Kernel("Gather", "CSGather", Groups(texels)));
         rows.Add(Kernel("Filter", "CSFilter", Groups(texels)));
         rows.Add(Kernel("Padding", "CSPadding", Groups(rig.Property<int>("PaddingCount"))));
+        int sites = rig.Property<int>("ProbeCount"), readers = rig.Property<int>("ReaderCount");
+        rows.Add(Kernel($"Probes, {sites} sites", "CSProbes", Groups(sites)));
+        rows.Add(Kernel($"Their light to {readers} readers", "CSReaders", Groups(readers)));
         return rows;
     }
 
@@ -622,13 +643,13 @@ public static class TexelLinkedGiCost {
 
     static void Cpu(StringBuilder report) {
         TexelLinkedGiVolume volume = Object.FindAnyObjectByType<TexelLinkedGiVolume>();
-        object runtime = Get(volume, "_runtime"), lights = Get(volume, "_lights"), doors = Get(volume, "_doors");
-        Action updateLights = Method<Action>(lights, "Update"), updateDoors = Method<Action>(doors, "Update");
+        object runtime = Get(volume, "_runtime"), lights = Get(volume, "_lights"), doors = Get(volume, "_doors"), readers = Get(volume, "_readers");
+        Action updateLights = Method<Action>(lights, "Update"), updateDoors = Method<Action>(doors, "Update"), updateReaders = Method<Action>(readers, "Update");
         var rooms = Method<Func<List<Camera>, bool[]>>(volume, "RoomsInView");
         var inView = Method<Action<bool[]>>(runtime, "SetRoomsInView");
         var record = Method<Action<CommandBuffer>>(runtime, "Record");
         MethodInfo workLeft = runtime.GetType().GetProperty("WorkLeft", Any).GetMethod;
-        FieldInfo sinceSearch = lights.GetType().GetField("_sinceSearch", Any);
+        FieldInfo sinceSearch = lights.GetType().GetField("_sinceSearch", Any), readersSinceSearch = readers.GetType().GetField("_sinceSearch", Any);
         var cameras = new List<Camera> { Object.FindObjectsByType<Camera>().First(c => c.gameObject.scene == volume.gameObject.scene) };
         Light[] all = Object.FindObjectsByType<Light>(FindObjectsInactive.Include);
         Light flashlight = all.First(l => l.name == "Flashlight"), lamp = all.First(l => l.name == "Lamp"), sun = all.First(l => l.name == "Sun");
@@ -643,27 +664,36 @@ public static class TexelLinkedGiCost {
         flashlight.enabled = true;
         using var commands = new CommandBuffer();
 
+        // Both find what there is first.
+        sinceSearch.SetValue(lights, 1000);
+        readersSinceSearch.SetValue(readers, 1000);
+        updateLights();
+        updateReaders();
         report.AppendLine("**The volume's CPU time a frame,** one copy, in edit mode: 301 frames a case, each method timed by itself; the render thread's work is not in it. "
             + "Milliseconds, the median and the 95th percentile.").AppendLine();
-        report.AppendLine("| Case | Lights | Doors | Rooms in view | Recording the update | In all |").AppendLine("| --- | --- | --- | --- | --- | --- |");
+        report.AppendLine("| Case | Lights | Doors | Objects without texels | Rooms in view | Recording the update | In all |").AppendLine("| --- | --- | --- | --- | --- | --- | --- |");
         void Case(string name, Action<int> change, bool search = false) {
             var watch = new Stopwatch();
-            var parts = new double[5];
+            var parts = new double[6];
             void Frame() {
                 sinceSearch.SetValue(lights, search ? 1000 : 0);
+                readersSinceSearch.SetValue(readers, search ? 1000 : 0);
                 watch.Restart();
                 updateLights();
                 parts[0] = watch.Elapsed.TotalMilliseconds;
                 updateDoors();
                 parts[1] = watch.Elapsed.TotalMilliseconds;
-                inView(rooms(cameras));
+                updateReaders();
                 parts[2] = watch.Elapsed.TotalMilliseconds;
+                inView(rooms(cameras));
+                parts[3] = watch.Elapsed.TotalMilliseconds;
                 commands.Clear();
                 record(commands);
-                parts[4] = watch.Elapsed.TotalMilliseconds;
-                parts[3] = parts[4] - parts[2];
-                parts[2] -= parts[1];
-                parts[1] -= parts[0];
+                parts[5] = watch.Elapsed.TotalMilliseconds;
+                parts[4] = parts[5] - parts[3];
+                for (int p = 3; p > 0; p--) {
+                    parts[p] -= parts[p - 1];
+                }
                 Graphics.ExecuteCommandBuffer(commands);
                 AsyncGPUReadback.WaitAllRequests();
             }
@@ -683,7 +713,7 @@ public static class TexelLinkedGiCost {
             report.AppendLine($"| {name} | {string.Join(" | ", times.Select(t => $"{Median(t):F3}, {t.OrderBy(v => v).ElementAt(t.Count * 95 / 100):F3}"))} |");
         }
         Case("Nothing changing", null);
-        Case("Nothing changing, a frame that searches for lights (every 30th)", null, search: true);
+        Case("Nothing changing, a frame that searches for lights and objects (every 30th)", null, search: true);
         Case("A lamp flickering", i => lamp.intensity = intensity * (i % 2 == 0 ? 0.95f : 1f));
         lamp.intensity = intensity;
         Case("The flashlight turning", i => flashlight.transform.localRotation = flashlightRotation * Quaternion.Euler(0f, Mathf.Lerp(-30f, 30f, PingPong(i)), 0f));

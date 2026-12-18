@@ -395,3 +395,30 @@ More than on the Rooms sample, and still less than half of the 30 % asked for at
 Most of the texels are the ground's, which is one floor with the house's and so takes the rooms' 25 cm everywhere.
 
 Not measured: the update's cost on this scene, on a PC or on Quest 3.
+
+## 2026-12-18 17:14: probes and the objects that read them (step 10)
+
+Windows, Editor, NVIDIA GeForce GTX 1080 at 1,898 MHz, Direct3D 12; the Rooms sample, 9,478 texels, 222 probe sites, 5 lights on. `scripts/TexelLinkedGiCost.cs`,
+15 rounds a run, three runs in a row: no object reading the probes, which then dispatches what it did before them; 16 in each of the seven rooms; and none again.
+Milliseconds a whole update, the median and the range:
+
+| The whole update while | No objects | 112 objects | No objects again |
+| --- | --- | --- | --- |
+| the light bounces on, no light changing | 0.115 (0.107 to 0.158) | 0.189 (0.183 to 0.229) | 0.111 (0.105 to 0.128) |
+| a lamp flickers | 0.160 (0.150 to 0.200) | 0.238 (0.227 to 0.279) | 0.155 (0.149 to 0.183) |
+| the sky changes | 0.116 (0.112 to 0.135) | 0.194 (0.190 to 0.239) | 0.113 (0.111 to 0.180) |
+| the flashlight turns | 0.294 (0.289 to 0.357) | 0.369 (0.360 to 0.600) | 0.281 (0.275 to 0.339) |
+| the sun turns | 0.287 (0.281 to 0.582) | 0.363 (0.358 to 0.447) | 0.283 (0.275 to 0.354) |
+| a door swings | 1.379 (1.354 to 2.256) | 1.413 (1.374 to 2.303) | 1.328 (1.302 to 1.433) |
+
+By itself the sites' light takes 0.033 ms (0.033 to 0.040) and the objects' 0.029 (0.028 to 0.037), of which 0.007 each is the floor, a dispatch that does nothing. The reference blit took
+0.028 ms and drifted 0.2 %.
+
+- **0.07 to 0.08 ms an update** while the light changes and something reads the probes: two thirds more for a bounce alone, a quarter to a third more while the flashlight or the sun turns,
+  within the spread for a door. Nothing while nothing changes and nothing moves.
+- **It is hardly the amount of work:** the sites read 2 to 3 % of the links the gather does. It is two more dispatches, each waiting for the one before.
+
+The CPU, finding what moved, on Playground 2 with 113 objects in rooms, 301 frames a case, median and 95th percentile: 0.077 and 0.080 ms with all still, 0.083 and 0.116 ms with
+one moving, 0.43 and 0.54 ms in the frame that searches the scene, every 30th. Before that was mended, one that moved had all after it worked out again: 0.31 ms.
+
+Not measured: Quest 3, many objects moving at once, and the pixels' cost of reading a probe against URP's ambient one.

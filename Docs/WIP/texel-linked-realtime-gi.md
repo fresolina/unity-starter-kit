@@ -482,20 +482,26 @@ it pays.
 
 ### 10. Probes and moving objects
 
-- [ ] **Probes:** SH gathered on the GPU; a kernel per reader blending its room's sites around its
-  centre (centres uploaded when they move; rooms from the boxes and Anchor Override, a door leaf reading the rooms of its two
-  faces, as `BakedGiVolume.ReaderValue`); `Texel Linked GI/Lit` reading the reader's SH by user value with the non-linear L1;
-  other shaders through `LightProbeUsage.CustomProvided`, the L1 band scaled to stay non-negative. A reader's room worked out
-  again when it moves or a door of its room moves, otherwise in turn over 30 frames; lists reused; destroyed readers
-  released (Baked GI's reader rules, and its fix in pull request 64).
+Checked against the code on 2026-12-18; corrected below.
+
+- [x] **Sites' light on the GPU** (`CSProbes`, `Runtime/TexelLinkedGiProbesRuntime.cs`): SH L1 gathered through the links the bake had stored since step 4,
+  after each bounce while anything reads them.
+- [x] **Found in the check: the bake did not know which opening a site saw the sky through,** so a shut door would not have kept it out. That sky is now links of its own,
+  to no node, with their openings (data version 11; both scenes baked again).
+- [x] **Readers** (`Runtime/TexelLinkedGiReaders.cs`, `CSReaders`): renderers with `Texel Linked GI/Lit` without texels, skinned ones too, each the sites of its room around it, by
+  distance and by whether they see it; its Anchor Override is used if it has one. Worked out again only when it moves or a door it stands beside does. Outdoors there are
+  no sites, and it keeps URP's ambient probe.
+- [x] **Changed: through an opening the two rooms are blended** over half a metre on each side, by how far its door stands open. A reader in one room or the
+  other, as first written, would have jumped at the door.
+- [x] **Shader:** the probe read by user value, with Geomerics' non-linear L1, which never goes below zero.
+- [x] **Tests** in `Tests/Editor/TexelLinkedGiReaderTests.cs`: `AReaderInAGlowingRoomGetsTheRoomsLight`, `ALampedRoomsLightComesFromItsLitSide`,
+  `AReaderCarriedThroughADoorChangesSmoothly` (no step over 5 % at a brisk walk), `AShutDoorKeepsTheOtherRoomsLightAndTheSkyFromAReader`,
+  `AShutFrontDoorShutsTheSkyOutOfTheProbes`, `AnObjectIsFoundFollowedAndLetGo`, `NothingIsWorkedOutWhileNothingMoves`; and the shader's read in
+  `TheLitCopyReadsTheLightTexture`.
+- [x] **Done when** the tests pass (93), and Playground 2's objects take their rooms' light: they do, 113 of them from 384 sites. Costs: performance log, 2026-12-18 17:14.
+- [ ] **Other shaders** (an animal's own) through `LightProbeUsage.CustomProvided`, read back, the L1 band scaled to stay non-negative. Nothing in the demo needs it yet:
+  until then they keep URP's ambient probe.
 - [ ] **Blockers** (optional): renderers on a chosen rendering layer drawn into the direct light's targets.
-- [ ] **Tests,** on the clone: `AReaderInAGlowingRoomGetsTheRoomsLight` (a ball in Room 7, shut and glowing);
-  `AReaderCarriedThroughADoorChangesSmoothly` (a ball carried through the door between Rooms 3 and 4: no step over 5 % a
-  frame); `ProbeLightIsNeverNegative` (the least over the sphere at least 0, for random light);
-  `ASkinnedRendererGetsItsRoomsProbe` (one added to a room); `ABlockerShadesTheFlashlightsBounce` (a ball in the beam); `ADestroyedReaderIsReleased`;
-  `ReadersAreWorkedOutOnlyWhenSomethingMoves` (under 0.1 ms a frame for 100 readers, measured as `scripts/UpdateCost.cs`
-  measures Baked GI's).
-- [ ] **Done when** the tests pass.
 
 ### 11b. Playground 2's GI Selector
 
@@ -520,10 +526,12 @@ against the code and the scene on 2026-12-18; corrected below.
 
 **Problems seen there, noted and not fixed** (renders beside Baked GI's of the house, the cellar, the cabin and outside, doors shut and open):
 
-- [ ] **What has no texels is lit by the sky,** white in a dark room, in Play mode too: everything that moves (cubes, pots, the mirror), static meshes without
-  lightmap UVs (the barrels), and static ones too small for 2 × 2 texels (the cellar's braces and table legs). It is the most visible difference. Probes, step 10.
+- [x] **What has no texels was lit by the sky,** white in a dark room: everything that moves, static meshes without lightmap UVs (the barrels), and static ones too
+  small for 2 × 2 texels. The probes of step 10 give it its room's light.
 - [ ] **Light leaks** along the house's ceiling edges, at the foot of its front wall and above its window and doorway: bright lines up to a texel wide, where the
   one floor and the one roof run on over its walls. Step 1's clipping, or a house built as the design's Geometry that suits it says.
+- [ ] **An open door glows:** the cabin's, swung into the room, is white on the side that faced out when it was shut. Probably because a leaf's faces take the light of
+  the rooms they look into shut, however far it has turned (`TexelLinkedGiDoors.Light`), here the outdoors'. Not looked into.
 - [ ] **A bright patch** on a log of the cabin's east wall, beside the bookshelf. Cause not looked for.
 - [ ] **Dark gaps between the cabin's logs,** and a black side on its bed, where Baked GI has light. Cause not looked for.
 - [ ] **The light hardly ever settles:** 4,234 bounces in 4,301 frames of Play mode with the doors shut. Probably the candles, which flicker every frame, and the sky.
@@ -563,6 +571,8 @@ On another computer.
   0.5 ms. Not optimized yet. The Quest build drops the Low soft shadow variants the Mobile
   quality asks for, so its shadows are hard; kept for now, to be fixed
   later ([rendering plan](rendering-performance.md), R4e).
+- [ ] **Probes** (step 10) add 0.075 ms to a bounce on a PC with 112 objects and 222 sites, as much as 68 % of one that has none. On Quest 3 not measured. If they cost
+  there: only the rooms that hold an object, or every other bounce.
 - [ ] **On the CPU,** the rooms in view are found every frame, also while nothing changes and nothing reads them: more than half of the volume's
   0.07 ms then, on a PC (step 13).
 - [ ] **Done when** the clone holds 72 Hz on Quest 3 with the flashlight moving, the GI costs at most 0.6 ms while it moves

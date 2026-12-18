@@ -317,7 +317,8 @@ rays mostly hit back faces is inside something and dropped. A site traces 2,048 
 filtered into links as a texel's are, and each link keeps the mean of its rays' directions (octahedral, with its length),
 so that its gather projects into SH L1. The mean is carried through the merges and the budget with the weight, so that the
 links together keep the view's own mean: taken afresh from the candidates under each link, a corner site in a room
-glowing evenly read an L1 of 7 % of its L0. Its sky is the four patterns, as for texels. A room's sites gather only from its input set. As
+glowing evenly read an L1 of 7 % of its L0. Its sky is the four patterns, as for texels, but for what it sees through openings, which are links to
+no node with the openings they cross, so that a door shuts the sky out of the probes too. A site's light is gathered on the GPU after each bounce, while any object reads it. As
 Precomputed Radiosity's probes do, each site also keeps a map over the sphere of how far it sees (16 × 16 cells, 512 bytes),
 so that a reader can skip a site with a wall between them.
 
@@ -429,18 +430,16 @@ default limit (Traced Surface GI exceeds it and does not run there).
 
 ## Moving objects
 
-A moving renderer reads the probes of its room: the room its bounds' centre is in, or its Anchor Override's (Baked GI's
-rules, including a door leaf reading the rooms on both its faces). A kernel blends, per reader, its room's sites around its
-centre, skipping a site whose map shows a wall between them; the CPU uploads the centres of readers that moved. A reader's
-room is worked out again when it moves or a door of its room moves, and otherwise in turn over 30 frames, and a destroyed
-reader is released. That took Baked GI's 113 readers from 0.68 to 0.06 ms a frame; there a door that moves still works out
-every reader (0.7 ms), which keeping to the door's rooms avoids. The SH reaches the shader in two ways:
+What has no texels reads the probes of the room it stands in: moving objects, skinned ones too, and static ones without lightmap UVs or too small for
+texels, with `Texel Linked GI/Lit`. The room is the one its bounds' centre, or its Anchor Override, is in. A kernel blends, per reader, its room's sites
+around it, the nearest most, and hardly those whose map shows a wall between them. Within half a metre of an opening it takes the light of both
+rooms, half each at the opening's plane, as far as the door stands open, so that what is carried through changes smoothly. A reader is
+worked out again only when it moves or that door does; the scene is searched for new and destroyed ones every 30 frames. Outdoors there are no sites: a
+reader there keeps URP's ambient probe, the sky's.
 
-- **`Texel Linked GI/Lit`** reads it from a buffer by the renderer's user value (`Renderer.SetShaderUserValue`), which keeps the
-  SRP Batcher, and reconstructs it with Geomerics' non-linear L1 (Baked GI's `BakedGiProbeChannel`), which never goes below
-  zero;
-- **any other shader** (a skinned animal's own) gets it through `LightProbeUsage.CustomProvided`, read back a few frames
-  late, with the L1 band scaled down wherever it would go below zero.
+The shader finds its probe by the renderer's user value (`SetShaderUserValue`), past those of the renderers with texels, which keeps the SRP Batcher, and
+reconstructs it with Geomerics' non-linear L1 (Baked GI's), which never goes below zero. Door leaves take the mean light of the rooms
+on their two sides instead (Doors). Any other shader keeps URP's ambient probe.
 
 Moving objects neither block nor bounce the GI, except as optional blockers of direct light; occluders on them shade the
 surfaces near them (see [Ambient occlusion](#ambient-occlusion)).
@@ -583,8 +582,8 @@ covers every door.
 
 - Static geometry carries the light. Moving objects receive it and may block direct light, but neither block nor bounce the
   bounce; they shade the surfaces near them only through occluders.
-- Until the probes are built (the plan's step 10), moving objects other than door leaves take URP's ambient light, the sky's,
-  however dark their room.
+- An object takes one probe, whole, at its middle: a long one through a doorway is lit alike at both ends. With another shader than
+  `Texel Linked GI/Lit` it takes URP's ambient light, the sky's, however dark its room.
 - Diffuse light only.
 - A partly open door fades its light: the leaf's swing is not modelled. A link crosses at most two openings. About a
   hundredth of the light that passes an open door comes round it shut, by the texels of its reveal.
@@ -620,7 +619,7 @@ changed: a switch or a flicker changes only the colour a light's kept direct lig
 the updates. Nothing of the light is baked: it bounces in over the first updates. The runtime's update on the GPU matches a CPU solver bounce for bounce, and the Lit copy reads its
 light and occlusion. At 64 links the light is within 14 % of a reference along four times the rays (16 % was agreed as good
 enough). The rooms in view and those that light them gather every update, the others every fourth until those have settled, and
-the bounce stops once the light does. Not built yet: moving objects, Bake Changes. Doors open and shut: a marked link passes as much as its
+the bounce stops once the light does. Objects without texels take their room's light from the probes. Not built yet: Bake Changes. Doors open and shut: a marked link passes as much as its
 openings stand open, the sky through an opening likewise, a shut door's leaf sends its room's light back, and a door's leaf blocks the lights' direct light. The [plan](../WIP/texel-linked-realtime-gi.md) builds
 them in steps, each checked by tests.
 
