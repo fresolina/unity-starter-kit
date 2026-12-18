@@ -974,8 +974,14 @@ MonoBehaviour:
   m_PlatformBuildProfile:
     rid: 783077770006364161
   m_SelectedPlatformGuid: 
-  m_OverrideGlobalSceneList: 0
-  m_Scenes: []
+  m_OverrideGlobalSceneList: 1
+  m_Scenes:
+  - m_enabled: 1
+    m_path: Assets/Scenes/Bootstrap.unity
+    m_guid: 7584632a89cb8424da40afc72e3284a4
+  - m_enabled: 1
+    m_path: Assets/Playground2/Playground2.unity
+    m_guid: 569ca49b2959470694c4b417e4c6df6f
   m_HasScriptingDefines: 0
   m_ScriptingDefines: []
   m_PlayerSettingsYaml:

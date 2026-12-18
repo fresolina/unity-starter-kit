@@ -26,7 +26,10 @@ namespace Acurati.Demo {
         GameObject _added;
         bool _busy;
 
-        DemoScene[] Scenes => _catalog.Scenes;
+        DemoScene[] _scenes;
+
+        // A build profile may hold only some of the catalogue's scenes: the menu offers those it holds.
+        DemoScene[] Scenes => _scenes ??= _catalog.Scenes.Where(s => SceneUtility.GetBuildIndexByScenePath(s.Scene) >= 0).ToArray();
 
         // Not stored: every start shows the catalogue's first scene, unless one is asked for.
         class SceneSetting : ChoiceSetting {
