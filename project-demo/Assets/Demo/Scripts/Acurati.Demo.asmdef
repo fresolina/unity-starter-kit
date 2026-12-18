@@ -7,6 +7,7 @@
         "Acurati.StarterKit",
         "Acurati.StarterKit.Samples",
         "Acurati.BakedGi",
+        "Acurati.TexelLinkedGi",
         "Acurati.TracedGi",
         "Unity.XR.OpenXR",
         "Unity.RenderPipelines.Universal.Runtime",
