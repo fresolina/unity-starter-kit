@@ -530,8 +530,9 @@ against the code and the scene on 2026-12-18; corrected below.
   small for 2 × 2 texels. The probes of step 10 give it its room's light.
 - [ ] **Light leaks** along the house's ceiling edges, at the foot of its front wall and above its window and doorway: bright lines up to a texel wide, where the
   one floor and the one roof run on over its walls. Step 1's clipping, or a house built as the design's Geometry that suits it says.
-- [ ] **An open door glows:** the cabin's, swung into the room, is white on the side that faced out when it was shut. Probably because a leaf's faces take the light of
-  the rooms they look into shut, however far it has turned (`TexelLinkedGiDoors.Light`), here the outdoors'. Not looked into.
+- [ ] **An open door glows:** the cabin's, swung into the room, is white on the side that looks the way the doorway does. Cause found: a leaf's faces take the light of the two
+  rooms by their direction alone, however far it has turned (`TexelLinkedGiDoors.Light`), so inside the cabin one side reads the outdoors' 5,100 against the room's 61. The
+  same with the sun off, and wherever the cabin stands.
 - [ ] **A bright patch** on a log of the cabin's east wall, beside the bookshelf. Cause not looked for.
 - [ ] **Dark gaps between the cabin's logs,** and a black side on its bed, where Baked GI has light. Cause not looked for.
 - [ ] **The light hardly ever settles:** 4,234 bounces in 4,301 frames of Play mode with the doors shut. Probably the candles, which flicker every frame, and the sky.
