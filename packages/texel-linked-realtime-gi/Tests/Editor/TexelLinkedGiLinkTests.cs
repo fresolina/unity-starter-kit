@@ -167,6 +167,26 @@ namespace Acurati.TexelLinkedGi.Tests {
             Assert.That(difference / sum, Is.LessThan(0.01), "the light gathered through the links differs by under 1 % on average");
         }
 
+        [Test]
+        public void TheReferenceWithoutLinksGathersWhatTheLinksDo() {
+            if (!SystemInfo.supportsComputeShaders) {
+                Assert.Ignore("This machine cannot run compute shaders.");
+            }
+            // What TexelLinkedGiLinkError measures links against: every texel sends 1, so that each receives the share of its rays
+            // that ended on a texel, which its links' weights add up to.
+            _scene.TwoRooms(s_centre, _scene.Material(0.5f));
+            TexelLinkedGiData data = TexelLinkedGiBaker.Compute(_scene.Volume).Data;
+            using var job = new TexelLinkedGiBaker.Job(_scene.Volume) {
+                ReferenceLight = Enumerable.Repeat(1f, data.TexelCount).ToArray(), ReferenceLightCount = 1,
+            };
+            job.RunToEnd();
+            Assert.That(job.ReferenceIncoming.Length, Is.EqualTo(data.TexelCount));
+            for (int t = 0; t < data.TexelCount; t++) {
+                float weights = data.LinksOf(t).Sum(link => link.weight);
+                Assert.That(job.ReferenceIncoming[t], Is.EqualTo(weights).Within(0.01f), $"texel {t}");
+            }
+        }
+
         // A node's texels: where each gathers, relative to the centre, its normal and its room.
         static string Describe(TexelLinkedGiData data, TexelLinkedGiBaker.Result result, int node) {
             var text = new System.Text.StringBuilder();

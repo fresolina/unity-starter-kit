@@ -591,14 +591,15 @@ namespace Acurati.TexelLinkedGi.Editor {
                 Stage = "Writing the links and baking the probes";
                 Fraction = 0.96f;
                 _task = Task.Run(() => {
+                    // A reference has no links, and so no room that another reaches through them.
                     if (ReferenceIncoming == null) {
                         _tracing.Finish(out _linksMean, out _linksMost);
+                        _tracing.Data.RoomReach = RoomReach(_tracing.Data);
                     }
                     _tracing.Data.AtlasWidth = _atlas.x;
                     _tracing.Data.AtlasHeight = _atlas.y;
                     _tracing.Data.Padding = Padding(_receivers, out _tracing.Data.PaddingCount);
                     _tracing.Data.RoomHashes = _hashes;
-                    _tracing.Data.RoomReach = RoomReach(_tracing.Data);
                     GiMesh(_vertices, _indices, _owners, _receivers, _origin, _tracing.Data);
                     if (_aoOpen != null) {
                         OcclusionBlocks(_texels, _aoOpen, _tracing.Data);
