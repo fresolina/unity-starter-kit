@@ -2353,7 +2353,7 @@ MeshRenderer:
   m_DynamicOccludee: 1
   m_StaticShadowCaster: 0
   m_MotionVectors: 1
-  m_LightProbeUsage: 1
+  m_LightProbeUsage: 4
   m_ReflectionProbeUsage: 1
   m_RayTracingMode: 2
   m_RayTraceProcedural: 0
@@ -6339,7 +6339,7 @@ MeshRenderer:
   m_DynamicOccludee: 1
   m_StaticShadowCaster: 0
   m_MotionVectors: 1
-  m_LightProbeUsage: 1
+  m_LightProbeUsage: 4
   m_ReflectionProbeUsage: 1
   m_RayTracingMode: 2
   m_RayTraceProcedural: 0
@@ -6928,6 +6928,15 @@ MonoBehaviour:
   - {fileID: 2139962073}
   - {fileID: 1825824890}
   - {fileID: 1857399480}
+  _openingRooms:
+  - {x: 0, y: 1}
+  - {x: 1, y: 2}
+  - {x: 2, y: 3}
+  - {x: 3, y: 6}
+  - {x: 4, y: 5}
+  - {x: 5, y: 6}
+  - {x: 4, y: 7}
+  - {x: 5, y: 7}
 --- !u!1 &2119737992
 GameObject:
   m_ObjectHideFlags: 0

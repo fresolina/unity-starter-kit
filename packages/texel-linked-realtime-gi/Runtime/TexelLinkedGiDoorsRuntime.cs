@@ -30,6 +30,14 @@ namespace Acurati.TexelLinkedGi {
         GraphicsBuffer _openingSkyRanges;
         GraphicsBuffer _skyNow;
         bool _opennessChanged;
+        int _roomLightKernel;
+        int _rooms;
+        GraphicsBuffer _roomFirst;
+        GraphicsBuffer _roomLight;
+        Vector4[] _roomLightValues;
+        bool _roomLightPending;
+        bool _roomLightStale = true;
+        System.Action<AsyncGPUReadbackRequest> _onRoomLight;
 
         void CreateDoors(TexelLinkedGiData data) {
             _skyKernel = _compute.FindKernel("CSSky");
@@ -47,11 +55,54 @@ namespace Acurati.TexelLinkedGi {
             }
             _openingSkyRanges = Buffer(ranges, 8);
             _skyNow = Buffer(new Vector4[Mathf.Max(TexelCount, 1)], 16);
+            _roomLightKernel = _compute.FindKernel("CSRoomLight");
+            _rooms = data.RoomCount + 1;
+            _roomFirst = Buffer(System.Array.ConvertAll(data.RoomRanges(), first => (uint)first), 4);
+            _roomLight = Buffer(new Vector4[_rooms], 16);
+            _roomLightValues = new Vector4[_rooms];
+            RoomLight = new Vector3[_rooms];
+            _onRoomLight = OnRoomLight;
             // The sky as the doors stand is made at the first update.
             _opennessChanged = true;
         }
 
         public IReadOnlyList<Blocker> Blockers => _blockers;
+
+        /// <summary>
+        /// Per room, then the exterior: the mean bounce light its texels receive, by area, as last read back from the GPU, a
+        /// few frames behind. For what has no texels of its own: a door's leaf.
+        /// </summary>
+        public Vector3[] RoomLight { get; private set; }
+        /// <summary>Counts the read backs of <see cref="RoomLight"/>: it changed when this did.</summary>
+        public int RoomLightVersion { get; private set; }
+
+        // After the light changed: each room's mean light, read back without waiting, one read at a time; a change during a read
+        // is read after it.
+        void RecordRoomLight(CommandBuffer commands) {
+            if (!_roomLightStale || _roomLightPending || !SystemInfo.supportsAsyncGPUReadback) {
+                return;
+            }
+            _roomLightStale = false;
+            commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.RoomFirst, _roomFirst);
+            commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.TexelPositions, _positions);
+            commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.Incoming, _incoming);
+            commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.WritableRoomLight, _roomLight);
+            commands.DispatchCompute(_compute, _roomLightKernel, _rooms, 1, 1);
+            commands.RequestAsyncReadback(_roomLight, _onRoomLight);
+            _roomLightPending = true;
+        }
+
+        void OnRoomLight(AsyncGPUReadbackRequest request) {
+            _roomLightPending = false;
+            if (request.hasError || _roomLightValues == null) {
+                return;
+            }
+            request.GetData<Vector4>().CopyTo(_roomLightValues);
+            for (int r = 0; r < _rooms; r++) {
+                RoomLight[r] = _roomLightValues[r];
+            }
+            RoomLightVersion++;
+        }
 
         /// <summary>How far an opening stands open, 0 shut to 1 open, in the volume's order of openings.</summary>
         public float Openness(int opening) => _openness[opening];

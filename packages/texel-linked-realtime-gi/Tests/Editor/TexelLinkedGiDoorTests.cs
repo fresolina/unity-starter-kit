@@ -1,9 +1,11 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using Acurati.TexelLinkedGi.Editor;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.TestTools;
 
 namespace Acurati.TexelLinkedGi.Tests {
     /// <summary>
@@ -148,6 +150,50 @@ namespace Acurati.TexelLinkedGi.Tests {
             double end = Light(runtime, rooms, 1, direct: false);
             for (int i = 1; i < steps.Count; i++) {
                 Assert.That(Math.Abs(steps[i] - steps[i - 1]), Is.LessThan(0.05 * end), $"frame {i}");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator EachRoomsLightIsReadBack() {
+            // The mean bounce light of each room's texels, by area, read back without waiting: what a door's leaf is lit by.
+            Rooms rooms = Build(2, frontDoor: false);
+            using TexelLinkedGiRuntime runtime = Runtime(rooms.Data);
+            runtime.AddLight(Lamp(rooms, 0));
+            Settle(runtime);
+            // The read back's answer comes in the Editor's update: frames until one was asked for after the light settled.
+            int asked = runtime.RoomLightVersion;
+            for (int frame = 0; frame < 120 && runtime.RoomLightVersion < asked + 2; frame++) {
+                Update(runtime, 1);
+                yield return null;
+            }
+            Assert.That(runtime.RoomLightVersion, Is.GreaterThanOrEqualTo(asked + 2), "read back");
+            Vector3[] incoming = runtime.ReadIncoming();
+            for (int room = 0; room < 2; room++) {
+                int index = rooms.Room(room);
+                double sum = 0.0, area = 0.0;
+                for (int t = 0; t < rooms.Data.TexelCount; t++) {
+                    if (rooms.Data.TexelRooms[t] == index) {
+                        sum += incoming[t].x * rooms.Data.TexelPositions[t].w;
+                        area += rooms.Data.TexelPositions[t].w;
+                    }
+                }
+                Assert.That(runtime.RoomLight[index].x, Is.EqualTo(sum / area).Within(0.01 * sum / area), $"room {room}");
+            }
+            Assert.That(runtime.RoomLight[rooms.Room(0)].x, Is.GreaterThan(runtime.RoomLight[rooms.Room(1)].x), "the lamp's room the brighter");
+        }
+
+        [Test]
+        public void ALeafsFacesTakeTheLightOfTheRoomsTheyLookInto() {
+            Vector3 front = new Vector3(0.05f, 0.1f, 0.2f), back = new Vector3(0.8f, 0.6f, 0.4f), outward = new Vector3(0.6f, 0f, -0.8f);
+            SphericalHarmonicsL2 probe = TexelLinkedGiDoors.Probe(front, back, outward);
+            Vector3[] directions = { outward, -outward, new Vector3(0.8f, 0f, 0.6f) };
+            var light = new Color[3];
+            probe.Evaluate(directions, light);
+            Vector3 middle = (front + back) * 0.5f;
+            for (int c = 0; c < 3; c++) {
+                Assert.That(light[0][c], Is.EqualTo(back[c]).Within(1e-4f), "the face looking into the room behind");
+                Assert.That(light[1][c], Is.EqualTo(front[c]).Within(1e-4f), "the face looking into the room in front");
+                Assert.That(light[2][c], Is.EqualTo(middle[c]).Within(1e-4f), "the edge, between");
             }
         }
 

@@ -119,8 +119,8 @@ half3 TexelLinkedGiIrradiance(float2 lightUV, half3 normalWS) {
 
 // How strong the environment reflection is at this pixel: the light it receives against the reflection probes' own from the
 // same direction. URP reflects the probes, by default the sky's, which nothing occludes: without this every smooth surface
-// in a closed room mirrors the bright sky, most at grazing angles. Set by InitializeBakedGI; 1 for a renderer without a rect,
-// or with the volume's Reflections Follow Light off.
+// in a closed room mirrors the bright sky, most at grazing angles. Set by InitializeBakedGI; 1 with the volume's Reflections
+// Follow Light off.
 static half3 tlg_ReflectionScale = 1.0h;
 
 // The light the reflection probes hold from a direction, as diffuse light: their blurriest mip there.
@@ -145,7 +145,8 @@ void TexelLinkedGiInitializeBakedGI(GIParams giParams, float2 normalizedScreenSp
     tlg_Ao = TexelLinkedGiAo(giParams.staticLightmapUV);
     tlg_DirectOcclusion = lerp(1.0h, tlg_Ao, _TexelLinkedGiAoDirect);
     tlg_ReflectionScale = 1.0h;
-    if (giParams.staticLightmapUV.x >= 0.0 && _TexelLinkedGiReflectionsFollowLight != 0u) {
+    // A renderer without texels too: given its room's light as its probe (a door's leaf), it reflects as dimly.
+    if (_TexelLinkedGiReflectionsFollowLight != 0u) {
         tlg_ReflectionScale = min((half3)bakedGI
             / max(TexelLinkedGiProbeLight(giParams.normalWS, giParams.positionWS, normalizedScreenSpaceUV), 1e-3h), 1.0h);
     }

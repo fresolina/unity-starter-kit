@@ -245,6 +245,7 @@ namespace Acurati.TexelLinkedGi {
                 commands.SetBufferData(_groupScales, _scales);
                 _scalesChanged = false;
             }
+            RecordRoomLight(commands);
             if (WorkLeft <= 0) {
                 commands.EndSample(s_injectSampler);
                 return;
@@ -281,6 +282,7 @@ namespace Acurati.TexelLinkedGi {
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.WritableIncoming, _incoming);
             commands.SetComputeTextureParam(_compute, _gatherKernel, Ids.WritableLight, LightTexture);
             commands.DispatchCompute(_compute, _gatherKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+            _roomLightStale = true;
             commands.EndSample(s_gatherSampler);
             Gathers++;
             WorkLeft--;
@@ -373,6 +375,7 @@ namespace Acurati.TexelLinkedGi {
             }
             _lights.Clear();
             DisposeInjection();
+            _roomLightValues = null;
             if (LightTexture != null) {
                 LightTexture.Release();
                 if (Application.isPlaying) {
@@ -455,6 +458,8 @@ namespace Acurati.TexelLinkedGi {
             public static readonly int OpeningSky = Shader.PropertyToID("_OpeningSky");
             public static readonly int OpeningSkyRanges = Shader.PropertyToID("_OpeningSkyRanges");
             public static readonly int Openness = Shader.PropertyToID("_Openness");
+            public static readonly int RoomFirst = Shader.PropertyToID("_RoomFirst");
+            public static readonly int WritableRoomLight = Shader.PropertyToID("_WritableRoomLight");
         }
     }
 }

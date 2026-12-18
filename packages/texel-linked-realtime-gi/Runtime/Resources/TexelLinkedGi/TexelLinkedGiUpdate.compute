@@ -15,6 +15,7 @@
 #pragma kernel CSPushDown
 #pragma kernel CSDirect
 #pragma kernel CSSky
+#pragma kernel CSRoomLight
 
 #include "Packages/com.acurati.texel-linked-realtime-gi/ShaderLibrary/TexelLinkedGiCommon.hlsl"
 
@@ -314,4 +315,33 @@ void CSSky(uint3 id : SV_DispatchThreadID) {
     // Halves taken from a sum of halves leave a trace of sky behind a shut door, a part in a thousand of it; the gather
     // clamps the light at zero.
     _WritableSkyNow[texel] = sky;
+}
+
+// One group per room, then the exterior: the mean of the bounce light its texels receive, by area. What has no texels and
+// stands in a room, a door's leaf, takes its light from it (TexelLinkedGiDoors).
+StructuredBuffer<uint> _RoomFirst;          // per room, then the exterior, its first texel; the texel count at the end
+RWStructuredBuffer<float4> _WritableRoomLight; // per room, then the exterior: its mean incoming light (rgb), its area (w)
+groupshared float4 s_roomSums[GROUP_SIZE];
+
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSRoomLight(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
+    uint room = group.x, lane = thread.x;
+    float4 sum = 0.0;
+    for (uint texel = _RoomFirst[room] + lane; texel < _RoomFirst[room + 1u]; texel += GROUP_SIZE) {
+        float area = _TexelPositions[texel].w;
+        sum += float4(TexelLinkedGiUnpackHalf3(_Incoming[texel]) * area, area);
+    }
+    s_roomSums[lane] = sum;
+    GroupMemoryBarrierWithGroupSync();
+    [unroll]
+    for (uint stride = GROUP_SIZE / 2u; stride > 0u; stride >>= 1u) {
+        if (lane < stride) {
+            s_roomSums[lane] += s_roomSums[lane + stride];
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+    if (lane == 0u) {
+        float4 total = s_roomSums[0];
+        _WritableRoomLight[room] = float4(total.w > 0.0 ? total.rgb / total.w : 0.0, total.w);
+    }
 }

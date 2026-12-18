@@ -155,6 +155,9 @@ keeps its openings in the bake's order and passes each one's `Open` to the runti
 bounces the light again, so the light follows a swinging door over the frames. About a hundredth of what passes an open door
 still comes round a shut one: the texels of the doorway's reveal straddle the door's plane, take light on its one side and
 bounce it to the other along links that cross no opening. Cutting texels at doors' planes in the bake would end it.
+A leaf has no texels: each update that changes the light, a kernel takes the mean bounce light of each room's texels by
+area, read back without waiting, and each leaf gets it as a light probe of its own, each face the light of the room it
+looks into. Without it a leaf took URP's ambient light, the sky's, and glowed in a dark room.
 
 ## Texels
 
@@ -557,6 +560,8 @@ covers every door.
 
 - Static geometry carries the light. Moving objects receive it and may block direct light, but neither block nor bounce the
   bounce; they shade the surfaces near them only through occluders.
+- Until the probes are built (the plan's step 10), moving objects other than door leaves take URP's ambient light, the sky's,
+  however dark their room.
 - Diffuse light only.
 - A partly open door fades its light: the leaf's swing is not modelled. A link crosses at most two openings. About a
   hundredth of the light that passes an open door comes round it shut, by the texels of its reveal.

@@ -334,6 +334,8 @@ openness.
 - [x] **Runtime:** openness per opening in a buffer, set from `TexelLinkedGiOpening.Open`; marked links read as in the
   design; an opening's faces as receivers; a door's leaf drawn into the direct light's targets (shut, its face cells; partly
   open, a blocker); a change of openness bounces the light again, in the rooms on both sides and their input rooms first (step 8).
+- [x] **Leaves lit by their rooms:** each room's mean bounce light read back from the GPU, and each leaf given it as its own
+  light probe, each face its room's; without it a shut leaf glowed with the sky's ambient light in a dark room.
 - [x] **Sample:** the Rooms sample's door script (`Samples~/Rooms/Scripts/RoomsDoor.cs`) sets `Open` as its door swings.
 - [ ] **Tests,** on the clone: `AShutDoorKeepsALampsLightInItsRoom` (Room 6's lamp with the door to Room 7 shut: Room 7
   gets under 1 % of what it gets with the door open); `AnOpenDoorChangesNothing` (with and without the opening component,
