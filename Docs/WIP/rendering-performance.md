@@ -82,6 +82,22 @@ recovery of lost buffers on a real device.
 - [ ] For repeat visits, consider a versioned local cache of compressed blocks keyed by generator and shader revision, parameters, quality, color space and GPU format. Compare cold generation, warm disk load and storage cost. Handle corrupt entries and storage limits by regenerating. This preserves runtime edits and avoids shipping every possible type. The [existing importer fallback](../procedural-materials/design.md#alternatives-not-chosen) remains simpler for a fixed catalog. Neither alternative removes the need to test fitted UVs, close-up detail, distant shimmer, parallax and Baked GI shader parity.
 - [ ] Compare immediate, selective and persistent caching over two visits to the same route. Report resident bytes, regenerations, first-ready time and worst frame. Reject regressions in visual parity or cache churn.
 
+### R3f Shorten the first visit in a browser (later)
+
+Later, by the user (2026-12-18): first two GI systems go, and some shaders with them. Measure again after that, before any of these steps.
+
+Playground 2 takes 20.5 s until it can be played on a first visit and 5.5 s on a return visit. 13.6 s of the first is the browser compiling
+shaders, the slowest 2.4 s, the nine slowest over 60 % ([measured](../procedural-materials/performance.md), 2026-12-18 23:45). A shader costs this time only when the scene
+draws with it: removing one that is in the build but not drawn with makes the download smaller and the build faster, not this wait shorter.
+
+- [ ] Name the slowest shaders: Chrome's trace of `gpu.dawn` gives each pipeline's time but no name, so note the shader of each `createRenderPipeline` call in the page, in order.
+  Probably the ones that draw the surfaces' textures, which is a guess.
+- [ ] Find out whether Unity can make pipelines several at a time on WebGPU (`GraphicsStateCollection`, or the browser's `createRenderPipelineAsync`).
+- [ ] Start before every surface is ready: wait only for those seen from the start, the others in their mean colour until drawn. Check how much it stutters while the rest compile.
+- [ ] Simplify the slowest shaders, if they look the same after it.
+- [ ] **Verify.** Release build, an empty browser profile for the first visit and the same one again for the return visit, two rounds each: the time until the loading screen goes, and the longest gap
+  between frames. Also on a phone.
+
 ## R4 Baked GI runtime work
 
 ### R4a Skip unrelated work on change
