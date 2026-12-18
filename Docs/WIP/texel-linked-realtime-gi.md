@@ -149,9 +149,8 @@ steps 10, 11b, 12, 13b, 17, 19 and 20 are under Later.
     walls too, with no warning left on any cut surface. Undo saves the scene byte for byte as before.
   - **Undo after a bake** takes the cut back, but not the baked file: the volume then names pieces that are gone, until the next bake.
   - **Not tried:** Play mode, a player build, the other GI solutions on cut surfaces, and the update's cost.
-- [ ] **Playground 2,** only once the user has seen the warnings and chosen what to cut: suggested are the level's floor and the roof first (238 of the 358
-  pairs), then the house's walls, which have the patches above the doorway and window. Rebake with Texel Linked GI selected, compare with the views kept, and log the texels, the bake time
-  and the update's cost before and after. The other GI solutions then need new bakes too.
+- [x] **Playground 2** (2026-12-18): the level's floor, the roof and the house's twelve walls cut and baked, 19,709 texels where there were 43,199, in 26 s.
+- [ ] **Measure** the update's cost on Playground 2, against the scene before the cut. The other GI solutions need new bakes there too.
 - [x] **The design:** Texels (no cutting in the bake, no atlas coordinates per vertex, no whole texels), Geometry that suits it (why a shared
   surface leaks: the filter), and the two tools.
 - [x] **Buried, split and neighbouring texels** from `RadiosityBaker`, on the CPU tree for now.
@@ -590,11 +589,16 @@ judge each one live before mending it. The user sees light leaks live too, left 
 
 - [x] **What has no texels was lit by the sky,** white in a dark room: everything that moves, static meshes without lightmap UVs (the barrels), and static ones too
   small for 2 × 2 texels. The probes of step 10 give it its room's light.
-- [ ] **Light leaks** along the house's ceiling edges, at the foot of its front wall and above its window and doorway: bright lines up to a texel wide, where
+- [x] **Light leaks** along the house's ceiling edges, at the foot of its front wall and above its window and doorway: bright lines up to a texel wide, where
   the level's floor and the roof run on over or under its walls. Probably the light texture's filter mixing the texels on both sides of a wall (step 1, What was
-  checked first). Mended there by Check Geometry and Cut At Rooms.
+  checked first). Mended by cutting the floor, roof and all the house's walls
+  (Cut At Rooms): most of it gone in Play mode, by the user (2026-12-18).
 - [x] **An open door,** white in renders at a fixed exposure, is not too bright in play with auto exposure (tested live by the user, 2026-12-18): nothing to mend now. For the record,
   a leaf's faces take the light of the two rooms by their direction alone, however far it has turned (`TexelLinkedGiDoors.Light`).
+- [ ] **White lines on a shut door between a dark room and daylight,** along the gaps between its boards and round its lock plate (the cellar door, seen by the user in Play mode). The cause is
+  `TexelLinkedGiDoors.Probe`: a leaf's light goes from one room's to the other's in a straight line by the direction a surface faces. Read from the cellar door: 0.22 facing the cellar, 87 at 15 degrees
+  off it, 2,555 sideways, 5,109 outdoors. So a normal map's slope in a gap, or a plate's side, takes hundreds to thousands of times the cellar's light. The house's front door has it too. Likely mend: the Lit shader
+  takes the room by which side of the leaf's middle plane a point is on, not by its normal; what an open leaf takes is to be decided.
 - [ ] **Check Geometry misses faces of one room too close in UV1:** the wall above the house's window had two bright patches and no warning, as the light came from the
   window's own sunlit head, which counts as the same room. Cutting the wall ended them in Playground 2, as it lays UV1 out anew with more space.
 - [ ] **Outdoor faces narrower than a texel show black** at the exterior's 1 m: a texel none of whose four sample points is free is dropped, and the nearest is too
