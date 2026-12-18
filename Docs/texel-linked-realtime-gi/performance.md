@@ -202,3 +202,24 @@ with shadows, where the single dispatches still add up to 2.8 ms: probably the c
 
 The battery was at 45 C or so and fell from 49 % to 21 % on its charger over the runs. Not measured: soft shadows, other views, and
 whether the light's own 0.9 ms is its fetch, its centroid interpolation or the light map variant it turns on.
+
+## 2026-12-18 14:45: visible rooms first, and settling (step 8)
+
+Windows, Editor, NVIDIA GeForce GTX 1080, Direct3D 12; the Rooms sample, 9,478 texels. The kernels of a61f39e and step 8's in one
+session, through the same C#, no lights: 300 whole updates in a command buffer, waited for by a read back, 12 rounds, every other in
+reverse order. A view is from the middle of a room, the camera turned one way.
+
+| Case | Median an update | Range |
+| --- | --- | --- |
+| a61f39e's kernels (reference) | 0.120 ms | 0.108 to 0.134 |
+| Step 8, every room every update | 0.126 ms | 0.110 to 0.137 |
+| Step 8, by what is seen from each of the seven rooms | 0.113 to 0.125 ms | 0.105 to 0.179 |
+
+- **No cost an update is shown to have changed:** every difference is within the spread. From the middle of the rooms, looking four
+  ways, 55 to 100 % of the texels gather in an update, as most rooms light one in view.
+- **Fewer updates:** after a lamp is switched in Play mode the bounce stops after 20 updates, where it took a fixed 64.
+- **The flashlight** turning 4 degrees an update in each room: the light of the rooms in view differs by under 0.01 % from every room
+  gathered every update.
+
+Not measured: Quest 3, single dispatches, the CPU time of finding the rooms in view, and larger scenes, where skipping rooms should
+save more (step 14b's copies).

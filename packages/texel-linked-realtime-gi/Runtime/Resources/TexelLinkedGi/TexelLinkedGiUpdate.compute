@@ -34,6 +34,7 @@ StructuredBuffer<uint4> _OpeningSky;       // the sky a texel sees through openi
 StructuredBuffer<uint2> _OpeningSkyRanges; // per texel: its first entry of _OpeningSky, and its entries
 StructuredBuffer<float> _Openness;         // per opening, 0 shut to 1 open; entry 255, no opening, is 1
 StructuredBuffer<uint> _TexelPixels;       // x | y << 16
+StructuredBuffer<uint> _TexelRooms;        // its room, the exterior last
 StructuredBuffer<uint2> _LinkBlocks;       // per block of TEXEL_LINKED_GI_LINK_BLOCK texels: its first slot, its slots
 StructuredBuffer<uint2> _Links;            // per slot: node, weight (unorm16) | path << 16
 StructuredBuffer<uint2> _NodeChildren;     // TEXEL_LINKED_GI_CHILD_SLOTS per node above the texels: child, area share (float)
@@ -41,7 +42,7 @@ StructuredBuffer<uint2> _Padding;          // pixel, the texel it copies
 
 // The light, rebuilt every update and never saved.
 StructuredBuffer<uint2> _Incoming;          // per texel, read by outgoing and padding
-RWStructuredBuffer<uint2> _WritableIncoming; // per texel, written by gather
+RWStructuredBuffer<uint2> _WritableIncoming; // per texel, written by gather: rgb halves, and its change in the top 16 bits of y
 StructuredBuffer<uint2> _Outgoing;          // per node, read by gather
 RWStructuredBuffer<uint2> _WritableOutgoing; // per node: the texels written by outgoing, each level by level
 RWTexture2D<float4> _WritableLight;          // the light texture, written by gather and padding, never read here
@@ -59,6 +60,15 @@ uint _LevelEnd;
 uint _PaddingCount;
 uint _GatherWritesLight;                    // 0 while CSFilter writes the light texture instead
 float4 _Sky[3];
+
+// Per room, four to a vector: 1 where this update gathers it (TexelLinkedGiScheduler). A room skipped keeps its last light.
+#define MAX_SCHEDULED_ROOMS 256u
+float4 _RoomsGathered[MAX_SCHEDULED_ROOMS / 4u];
+
+bool RoomSkipped(uint texel) {
+    uint room = _TexelRooms[texel];
+    return room < MAX_SCHEDULED_ROOMS && _RoomsGathered[room / 4u][room % 4u] == 0.0;
+}
 
 // One thread per texel: the light it sends, emission and its albedo times all the light it receives (direct, as the
 // injection below drew it this update, and indirect from the last update), as the pyramid's first level.
@@ -98,7 +108,7 @@ void CSLevel(uint3 id : SV_DispatchThreadID) {
 [numthreads(GROUP_SIZE, 1, 1)]
 void CSGather(uint3 id : SV_DispatchThreadID) {
     uint texel = id.x;
-    if (texel >= _TexelCount) {
+    if (texel >= _TexelCount || RoomSkipped(texel)) {
         return;
     }
     // The sky's radiance in SH L1 is L0 + 1.5 * L1 . direction (the ambient probe is stored convolved for diffuse
@@ -118,7 +128,11 @@ void CSGather(uint3 id : SV_DispatchThreadID) {
         float weight = ((float)(link.y & 0xFFFFu) / 65535.0) * _Openness[(link.y >> 16) & 0xFFu] * _Openness[link.y >> 24];
         incoming += weight * TexelLinkedGiUnpackHalf3(_Outgoing[link.x]);
     }
-    _WritableIncoming[texel] = TexelLinkedGiPackHalf3(incoming);
+    // With how much it changed, as stored, for CSRoomLight to tell when the light has settled.
+    uint2 stored = TexelLinkedGiPackHalf3(incoming);
+    float3 change = abs(TexelLinkedGiUnpackHalf3(stored) - TexelLinkedGiUnpackHalf3(_WritableIncoming[texel]));
+    stored.y |= f32tof16(max(change.r, max(change.g, change.b))) << 16;
+    _WritableIncoming[texel] = stored;
     if (_GatherWritesLight != 0u) {
         uint pixel = _TexelPixels[texel];
         _WritableLight[uint2(pixel & 0xFFFFu, pixel >> 16)] = float4(incoming, 1.0);
@@ -321,32 +335,39 @@ void CSSky(uint3 id : SV_DispatchThreadID) {
     _WritableSkyNow[texel] = sky;
 }
 
-// One group per room, then the exterior: the mean of the bounce light its texels receive, by area. What has no texels and
+// One group per room, then the exterior: the mean of the bounce light its texels receive, by area, and the largest change of
+// any of them in the room's last gather. What has no texels and
 // stands in a room, a door's leaf, takes its light from it (TexelLinkedGiDoors).
 StructuredBuffer<uint> _RoomFirst;          // per room, then the exterior, its first texel; the texel count at the end
-RWStructuredBuffer<float4> _WritableRoomLight; // per room, then the exterior: its mean incoming light (rgb), its area (w)
+RWStructuredBuffer<float4> _WritableRoomLight; // per room, then the exterior: its mean incoming light (rgb), its largest change (w)
 groupshared float4 s_roomSums[GROUP_SIZE];
+groupshared float s_roomChanges[GROUP_SIZE];
 
 [numthreads(GROUP_SIZE, 1, 1)]
 void CSRoomLight(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
     uint room = group.x, lane = thread.x;
     float4 sum = 0.0;
+    float change = 0.0;
     for (uint texel = _RoomFirst[room] + lane; texel < _RoomFirst[room + 1u]; texel += GROUP_SIZE) {
         float area = _TexelPositions[texel].w;
-        sum += float4(TexelLinkedGiUnpackHalf3(_Incoming[texel]) * area, area);
+        uint2 light = _Incoming[texel];
+        sum += float4(TexelLinkedGiUnpackHalf3(light) * area, area);
+        change = max(change, f16tof32(light.y >> 16));
     }
     s_roomSums[lane] = sum;
+    s_roomChanges[lane] = change;
     GroupMemoryBarrierWithGroupSync();
     [unroll]
     for (uint stride = GROUP_SIZE / 2u; stride > 0u; stride >>= 1u) {
         if (lane < stride) {
             s_roomSums[lane] += s_roomSums[lane + stride];
+            s_roomChanges[lane] = max(s_roomChanges[lane], s_roomChanges[lane + stride]);
         }
         GroupMemoryBarrierWithGroupSync();
     }
     if (lane == 0u) {
         float4 total = s_roomSums[0];
-        _WritableRoomLight[room] = float4(total.w > 0.0 ? total.rgb / total.w : 0.0, total.w);
+        _WritableRoomLight[room] = float4(total.w > 0.0 ? total.rgb / total.w : 0.0, s_roomChanges[0]);
     }
 }
 
@@ -359,7 +380,7 @@ RWStructuredBuffer<uint2> _WritableShown;   // per texel: the light shown, which
 [numthreads(GROUP_SIZE, 1, 1)]
 void CSFilter(uint3 id : SV_DispatchThreadID) {
     uint texel = id.x;
-    if (texel >= _TexelCount) {
+    if (texel >= _TexelCount || RoomSkipped(texel)) {
         return;
     }
     uint pixel = _TexelPixels[texel];

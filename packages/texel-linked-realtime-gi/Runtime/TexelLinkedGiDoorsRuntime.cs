@@ -78,7 +78,7 @@ namespace Acurati.TexelLinkedGi {
         /// <summary>Counts the read backs of <see cref="RoomLight"/>: it changed when this did.</summary>
         public int RoomLightVersion { get; private set; }
 
-        // After the light changed: each room's mean light, read back without waiting, one read at a time; a change during a read
+        // After the light changed: each room's mean light and its largest change, read back without waiting, one read at a time; a change during a read
         // is read after it.
         void RecordRoomLight(CommandBuffer commands) {
             if (!_roomLightStale || _roomLightPending || !SystemInfo.supportsAsyncGPUReadback) {
@@ -91,6 +91,7 @@ namespace Acurati.TexelLinkedGi {
             commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.WritableRoomLight, _roomLight);
             Dispatch(commands, _roomLightSampler, _roomLightKernel, _rooms, 1, 1);
             commands.RequestAsyncReadback(_roomLight, _onRoomLight);
+            _gathered.CopyTo(_asked, 0);
             _roomLightPending = true;
         }
 
@@ -104,6 +105,7 @@ namespace Acurati.TexelLinkedGi {
                 RoomLight[r] = _roomLightValues[r];
             }
             RoomLightVersion++;
+            Settle(_roomLightValues);
         }
 
         /// <summary>How far an opening stands open, 0 shut to 1 open, in the volume's order of openings.</summary>

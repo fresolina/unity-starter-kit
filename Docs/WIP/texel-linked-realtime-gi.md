@@ -6,6 +6,9 @@ commits of their own, as a commit counts for every package whose folder it touch
 Record measured results in `Docs/texel-linked-realtime-gi/performance.md`, update the design as steps land, and remove this plan and its
 links when the package is done.
 
+**Before each step,** check that its instructions are still valid, against the code, the design and what has been measured, and
+that they cannot be improved; correct the step here first, then build it.
+
 **Code to start from.** Copy it, never reference it: no package depends on another.
 
 - Precomputed Radiosity (`packages/precomputed-radiosity`): `Editor/RadiosityBaker.cs` (sample points, buried and split
@@ -306,24 +309,28 @@ four patterns and switch fades, and was reworked to this, simpler and with one g
 
 ## Phase 3: Barringer's part 3
 
-### 8. Visible rooms first, and settling (next)
+### 8. Visible rooms first, and settling
 
 His "update only the visible modules and their inputs; other modules at other rates, staggered", and a bounce that stops
 once the light no longer changes, in place of step 7's fixed 64 bounces.
 
-- [ ] **Visible rooms** in `Runtime/TexelLinkedGiRuntime.cs` (or a `TexelLinkedGiScheduler.cs` beside it, if it grows): the
-  camera's room and the rooms it sees through open openings in its frustum (both eyes), and their input rooms (the data's
-  `RoomReach`). While the light is bounced, the gather takes its visible rooms every update and its other rooms every fourth,
-  staggered by room so that updates cost alike; a room skipped keeps its last light (a room flag the gather reads).
-  Several cameras: the union of their rooms.
-- [ ] **Settling:** per room, the largest change of incoming light against its mean, reduced on the GPU and read back with
-  `AsyncGPUReadback`; a room under 0.5 % for two read-backs has settled, and once all have the bounce stops.
-  `SettleBounces` stays as a ceiling.
-- [ ] **Tests** in `Tests/Editor/TexelLinkedGiSchedulerTests.cs`: `NothingIsDispatchedWhenNothingChanges` (300 updates after
-  settling, `Gathers` and `Draws` unchanged); `TheBounceStopsWithinFiveUpdatesOfSettling` (of falling under 0.5 %);
-  `ARoomOutOfViewUpdatesEveryFourthFrame`; `ARoomInViewMatchesEveryRoomEveryFrame` (after settling, within 1 % of the light
-  bounced with every room every update).
-- [ ] **Done when** the tests pass, and in the sample the flashlight's bounce follows it in the rooms in view as it did at step 7.
+- [x] **Visible rooms** in `Runtime/TexelLinkedGiScheduler.cs` (which rooms gather) and `Runtime/TexelLinkedGiView.cs` (which rooms
+  the cameras see: through open openings in the frustum, both eyes, several cameras together; walls are not tested). The volume
+  keeps the rooms' boxes since this step: one baked before gathers every room until it is baked again. A room skipped keeps
+  its last light, by a flag per room that the gather and the filter read.
+- [x] **Changed from the step as first written:** the hidden rooms gather every fourth update only until the rooms in view have
+  settled, then every update. At a quarter of the rate to the end they settled four times later, and the rooms in view were
+  gathered all that while: 64 updates after a switch, against 20 with every room in every update.
+- [x] **Settling:** each texel's change in its last gather, in the spare 16 bits of its incoming light, reduced per room by
+  `CSRoomLight` with the room's mean and read back with it; a room under 0.5 % of its mean for two gathers in a row has settled.
+  The mean counts as at least 1 % of the brightest the room has been since it last settled, as a light switched off fades by
+  the same share for ever. `SettleBounces` stays as a ceiling.
+- [x] **Tests** in `Tests/Editor/TexelLinkedGiSchedulerTests.cs`: the four first planned, and
+  `AHiddenRoomHardlyProlongsTheBounce`, `TheRoomsARoomInViewGetsItsLightFromUpdateWithIt` and
+  `ACameraSeesTheRoomsThroughOpenDoorsInItsView`.
+- [x] **Done when** the tests pass (all 80), and in the sample the flashlight's bounce follows it in the rooms in view as it did at
+  step 7: it is the same, to a hundredth of a percent. On the sample the visible rooms save little, as most rooms light one in
+  view (performance log, 2026-12-18); settling saves most of the updates after a change.
   A budget of link reads and drawn faces per frame waits until step 13 shows it is needed.
 
 ### 9. Doors
@@ -351,7 +358,7 @@ The goal of this step was only to see whether the whole approach is feasible on 
 - [x] **Measured** on the Rooms sample, one copy of 9,478 texels, with `scripts/quest-texel-linked-gi-bench.ps1` at 640 MHz
   ([performance log](../texel-linked-realtime-gi/performance.md), 2026-12-18): the flashlight's whole update takes 0.45 ms, under the
   0.6 ms it may take, of which the gather is 0.13 ms; nothing is dispatched while nothing changes.
-- [x] **Decided** (2026-12-18): it is feasible, so the work goes on with the remaining steps, step 8 next. What still misses its target, a
+- [x] **Decided** (2026-12-18): it is feasible, so the work goes on with the remaining steps. What still misses its target, a
   door's swing and the cost per pixel, is in step 13b. More copies and other link formats were not needed to decide: step 14b.
 
 ## Phase 4: run it and measure it on the laptop

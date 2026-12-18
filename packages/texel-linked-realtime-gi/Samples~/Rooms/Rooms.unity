@@ -6938,6 +6938,35 @@ MonoBehaviour:
   - {x: 5, y: 6}
   - {x: 4, y: 7}
   - {x: 5, y: 7}
+  _roomBoxes:
+  - Bounds:
+      m_Center: {x: -10.2, y: 1.25, z: -4.15}
+      m_Extent: {x: 2, y: 1.25, z: 2.0499997}
+    Room: 0
+  - Bounds:
+      m_Center: {x: -10.2, y: 1.25, z: 0}
+      m_Extent: {x: 2, y: 1.25, z: 2}
+    Room: 1
+  - Bounds:
+      m_Center: {x: -6.1000004, y: 1.25, z: 0}
+      m_Extent: {x: 2.0000002, y: 1.25, z: 2}
+    Room: 2
+  - Bounds:
+      m_Center: {x: -1.8399999, y: 1.25, z: 0}
+      m_Extent: {x: 2.16, y: 1.25, z: 2}
+    Room: 3
+  - Bounds:
+      m_Center: {x: 2.21, y: 1.25, z: -8.2}
+      m_Extent: {x: 1.79, y: 1.25, z: 2}
+    Room: 4
+  - Bounds:
+      m_Center: {x: 2.21, y: 1.25, z: -4.1}
+      m_Extent: {x: 1.79, y: 1.25, z: 2}
+    Room: 5
+  - Bounds:
+      m_Center: {x: 2.21, y: 1.25, z: 0}
+      m_Extent: {x: 1.79, y: 1.25, z: 2}
+    Room: 6
 --- !u!1 &2119737992
 GameObject:
   m_ObjectHideFlags: 0

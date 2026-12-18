@@ -83,10 +83,13 @@ namespace Acurati.TexelLinkedGi {
         [SerializeField, HideInInspector] TexelLinkedGiOpening[] _openings = Array.Empty<TexelLinkedGiOpening>();
         // Per opening, the room in front of it and the room behind it.
         [SerializeField, HideInInspector] Vector2Int[] _openingRooms = Array.Empty<Vector2Int>();
+        // The rooms' boxes in the world, with the numbers the bake gave the rooms. None: a volume baked before they were kept.
+        [SerializeField, HideInInspector] TexelLinkedGiView.RoomBox[] _roomBoxes = Array.Empty<TexelLinkedGiView.RoomBox>();
 
         TexelLinkedGiRuntime _runtime;
         TexelLinkedGiLights _lights;
         TexelLinkedGiDoors _doors;
+        TexelLinkedGiView _view;
         CommandBuffer _commands;
         GraphicsBuffer _rects;
         Texture2D _ao;
@@ -152,7 +155,7 @@ namespace Acurati.TexelLinkedGi {
 
         /// <summary>Replaces the baked data and the renderers that read it, and loads them. Called by the bake.</summary>
         internal void SetBaked(TextAsset data, MeshRenderer[] receivers, Vector4[] rects, TexelLinkedGiEmission[] groups, TexelLinkedGiOpening[] openings,
-            Vector2Int[] openingRooms) {
+            Vector2Int[] openingRooms, TexelLinkedGiView.RoomBox[] roomBoxes) {
             Unload();
             _bakedData = data;
             _receivers = receivers;
@@ -160,6 +163,7 @@ namespace Acurati.TexelLinkedGi {
             _emissionGroups = groups ?? Array.Empty<TexelLinkedGiEmission>();
             _openings = openings ?? Array.Empty<TexelLinkedGiOpening>();
             _openingRooms = openingRooms ?? Array.Empty<Vector2Int>();
+            _roomBoxes = roomBoxes ?? Array.Empty<TexelLinkedGiView.RoomBox>();
             if (isActiveAndEnabled) {
                 Load();
             }
@@ -206,6 +210,8 @@ namespace Acurati.TexelLinkedGi {
             _runtime.Filter = _filterLight;
             _lights = new TexelLinkedGiLights(_runtime, _emissionGroups);
             _doors = new TexelLinkedGiDoors(_runtime, _openings, _openingRooms);
+            // Without the rooms' boxes, which rooms the cameras see is unknown, and every room gathers every update.
+            _view = _roomBoxes.Length > 0 ? new TexelLinkedGiView(_roomBoxes, _openings, _openingRooms, data.RoomCount) : null;
             // No name: a named buffer adds a marker of its own, which the GPU markers inside it do not nest in
             // (ProfilingScope's remarks). The update's marker names it instead.
             _commands = new CommandBuffer();
@@ -239,6 +245,7 @@ namespace Acurati.TexelLinkedGi {
             _runtime = null;
             _lights = null;
             _doors = null;
+            _view = null;
             _rects?.Release();
             _rects = null;
             _aoTable?.Release();
@@ -308,9 +315,26 @@ namespace Acurati.TexelLinkedGi {
             _lights.Update();
             _doors.Update();
             _runtime.SetSky(new SHCoefficients(RenderSettings.ambientProbe));
+            _runtime.SetRoomsInView(RoomsInView(cameras));
             _commands.Clear();
             _runtime.Record(_commands);
             context.ExecuteCommandBuffer(_commands);
+        }
+
+        // The rooms the frame's cameras see between them, or null when unknown: an asset's preview stands in no room.
+        bool[] RoomsInView(List<Camera> cameras) {
+            if (_view == null) {
+                return null;
+            }
+            _view.Clear();
+            bool any = false;
+            foreach (Camera camera in cameras) {
+                if (camera.cameraType != CameraType.Preview) {
+                    _view.Add(camera, _runtime);
+                    any = true;
+                }
+            }
+            return any ? _view.InView : null;
         }
 
         void OnValidate() {

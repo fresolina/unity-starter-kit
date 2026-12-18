@@ -333,8 +333,8 @@ higher one an update later.
 | The sky | nothing: the gather reads URP's ambient probe, L0 + 1.5 L1 · direction, against each texel's escaped share and directions | a new ambient probe |
 | Glowing surfaces | their emission, in the baked data; a group of them (`TexelLinkedGiEmission`: embers, a lampshade) with its scale | a new scale |
 
-- **Bounced again** after any change of more than 1 % (a colour, the sky, a scale), a switch, or a light that moved, for 64
-  updates until the scheduler measures settling (the plan's step 8). A switched light so fades in and out by its own
+- **Bounced again** after any change of more than 1 % (a colour, the sky, a scale), a switch, or a light that moved, until
+  it settles (The update, Settling). A switched light so fades in and out by its own
   bounces, and a flickering one keeps the bounce working.
 - **Memory:** per light, its direct light per texel (16 bytes a texel); the light map, outgoing light per node and the
   summed direct light once.
@@ -390,7 +390,11 @@ a frame for both eyes, and only when there is work: a frame in which nothing cha
 **Which rooms** (Barringer's visible modules and their inputs): while the light is bounced, it gathers every update in the
 rooms the camera sees (its own, and those it sees through open openings in its frustum, for both eyes) and in their input
 rooms, and every fourth update elsewhere, staggered so that updates cost alike. A room out of view is so never stale when
-the player opens its door. A budget of link reads and drawn faces per frame is added only if the measured costs show a
+the player opens its door. Once the rooms gathered every update have settled, the others gather every update too: at a
+quarter of the rate to the end they would prolong the bounce fourfold, with the settled rooms gathered all the while. Which
+rooms a camera sees is found from room to room through the openings in its frustum that are not shut; walls are not tested, so
+it may take a room too many. In a house whose rooms all light each other, most rooms are an input of one in view: on the
+Rooms sample 55 to 100 % of the texels gather in an update, and the saving is within the noise. A budget of link reads and drawn faces per frame is added only if the measured costs show a
 frame's work spiking.
 
 **An update:**
@@ -406,8 +410,11 @@ incoming[t] = the sky through its escaped rays + sum over its links of weight ·
 As in Precomputed Radiosity, outgoing is worked out before the gather, so that the first bounce is current and each higher
 one follows an update later.
 
-**Settling.** Per room, the largest change of incoming against its mean is reduced on the GPU and read back asynchronously;
-a room under 0.5 % for two updates has settled. The answer arrives a few frames late, which costs a few updates more.
+**Settling.** Per room, the largest change of a texel's incoming light in its last gather is reduced on the GPU and read back
+asynchronously, with the room's mean; a room under 0.5 % of its mean for two gathers in a row has settled, and once all have the
+bounce stops, after at most 64 updates. The answer arrives a few frames late, which costs a few updates more. A light
+switched off fades by the same share of what is left for ever, so the mean counts as at least 1 % of the brightest the room
+has been since the light last settled.
 
 **The light texture** is written by the gather, then its padding, each padding pixel copying one texel (as in Precomputed
 Radiosity).
@@ -609,9 +616,8 @@ keeps it. One light map holds the light of every light, the sky and the glow, a 
 changed: a switch or a flicker changes only the colour a light's kept direct light is summed in, and its bounce follows over
 the updates. Nothing of the light is baked: it bounces in over the first updates. The runtime's update on the GPU matches a CPU solver bounce for bounce, and the Lit copy reads its
 light and occlusion. At 64 links the light is within 16 % of a reference along four times the rays, agreed as good
-enough. Not built yet: visible rooms first and measured settling (the light is bounced a fixed 64 times after a change
-until then),
-the faces of shut doors, moving objects, Bake Changes. Doors open and shut: a marked link passes as much as its
+enough. The rooms in view and those that light them gather every update, the others every fourth until those have settled, and
+the bounce stops once the light does. Not built yet: the faces of shut doors, moving objects, Bake Changes. Doors open and shut: a marked link passes as much as its
 openings stand open, the sky through an opening likewise, and a door's leaf blocks the lights' direct light. The [plan](../WIP/texel-linked-realtime-gi.md) builds
 them in steps, each checked by tests.
 

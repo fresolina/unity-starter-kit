@@ -15,9 +15,9 @@ namespace Acurati.TexelLinkedGi {
     /// </summary>
     [AutoStaticsCleanup]
     sealed partial class TexelLinkedGiRuntime : IDisposable {
-        /// <summary>The most storage buffers one of the compute passes uses (inject). WebGPU guarantees only 8.</summary>
+        /// <summary>The most storage buffers one of the compute passes uses (inject, gather). WebGPU guarantees only 8.</summary>
         public const int StorageBuffers = 8;
-        /// <summary>Bounces gathered after a change, until the scheduler measures settling (the plan's step 8).</summary>
+        /// <summary>The most bounces gathered after a change; the light usually settles sooner (<see cref="SettledChange"/>).</summary>
         public const int DefaultSettleBounces = 64;
         /// <summary>The change of a light's colour or the sky, as a share of its largest channel, that bounces again: 1 %.</summary>
         public const float Tolerance = 0.01f;
@@ -121,6 +121,7 @@ namespace Acurati.TexelLinkedGi {
             CreateLightTexture(null);
             CreateInjection(data);
             CreateDoors(data);
+            CreateScheduler(data);
             // The first updates write the light texture from the light, and bounce it with the lights as they are found.
             Work();
         }
@@ -132,7 +133,7 @@ namespace Acurati.TexelLinkedGi {
         public int PaddingCount { get; }
         /// <summary>The indirect light per texel, read by Texel Linked GI/Lit through UV1.</summary>
         public RenderTexture LightTexture { get; }
-        /// <summary>Bounces gathered after a change.</summary>
+        /// <summary>The most bounces gathered after a change, where the light does not settle before or cannot be read back.</summary>
         public int SettleBounces { get; set; } = DefaultSettleBounces;
         /// <summary>
         /// Whether the light shown is blended with each texel's neighbours on its own chart and side (TexelLinkedGiUpdate's
@@ -147,7 +148,7 @@ namespace Acurati.TexelLinkedGi {
                 }
             }
         }
-        /// <summary>Bounces still to gather; 0 once settled, and an update then dispatches nothing.</summary>
+        /// <summary>The most bounces still to gather; 0 once settled, and an update then dispatches nothing.</summary>
         public int WorkLeft { get; private set; }
         /// <summary>Gathers dispatched so far, a bounce each: for tests and the cost script.</summary>
         public int Gathers { get; private set; }
@@ -224,8 +225,9 @@ namespace Acurati.TexelLinkedGi {
             Work();
         }
 
-        /// <summary>Bounces the light again for <see cref="SettleBounces"/> updates.</summary>
+        /// <summary>Bounces the light again until it settles, at most <see cref="SettleBounces"/> updates.</summary>
         public void Work() {
+            Unsettle();
             WorkLeft = Mathf.Max(SettleBounces, 1);
         }
 
@@ -265,10 +267,10 @@ namespace Acurati.TexelLinkedGi {
                 commands.SetBufferData(_groupScales, _scales);
                 _scalesChanged = false;
             }
-            RecordRoomLight(commands);
             if (WorkLeft > 0) {
                 RecordBounce(commands);
             }
+            RecordRoomLight(commands);
             _updateSampler.End(commands);
         }
 
@@ -294,10 +296,12 @@ namespace Acurati.TexelLinkedGi {
             }
 
             RecordDoors(commands);
+            RecordRooms(commands);
             commands.SetComputeVectorArrayParam(_compute, Ids.Sky, _skyVectors);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.SkyNow, _skyNow);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.Openness, _opennessBuffer);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.TexelPixels, _pixels);
+            commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.TexelRooms, _texelRooms);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.Links, _links);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.LinkBlocks, _linkBlocks);
             commands.SetComputeBufferParam(_compute, _gatherKernel, Ids.Outgoing, _outgoing);
@@ -309,6 +313,7 @@ namespace Acurati.TexelLinkedGi {
                 commands.SetComputeIntParam(_compute, Ids.AtlasWidth, _atlasWidth);
                 commands.SetComputeBufferParam(_compute, _filterKernel, Ids.Incoming, _incoming);
                 commands.SetComputeBufferParam(_compute, _filterKernel, Ids.TexelPixels, _pixels);
+                commands.SetComputeBufferParam(_compute, _filterKernel, Ids.TexelRooms, _texelRooms);
                 commands.SetComputeBufferParam(_compute, _filterKernel, Ids.PixelTexels, _pixelTexels);
                 commands.SetComputeBufferParam(_compute, _filterKernel, Ids.TexelSides, _sides);
                 commands.SetComputeBufferParam(_compute, _filterKernel, Ids.WritableShown, _shown);
@@ -496,6 +501,8 @@ namespace Acurati.TexelLinkedGi {
             public static readonly int Openness = Shader.PropertyToID("_Openness");
             public static readonly int GatherWritesLight = Shader.PropertyToID("_GatherWritesLight");
             public static readonly int WritableShown = Shader.PropertyToID("_WritableShown");
+            public static readonly int TexelRooms = Shader.PropertyToID("_TexelRooms");
+            public static readonly int RoomsGathered = Shader.PropertyToID("_RoomsGathered");
             public static readonly int RoomFirst = Shader.PropertyToID("_RoomFirst");
             public static readonly int WritableRoomLight = Shader.PropertyToID("_WritableRoomLight");
         }
