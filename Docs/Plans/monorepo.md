@@ -3,11 +3,12 @@
 Status: carried out on 2026-12-02 and merged into `main`, after the starter kit's release 1.1.0. The Cabin's side is merged into its
 branch `feature/gi-playgrounds`.
 
+Precomputed Radiosity and Traced Surface GI, which this plan moved, were removed on 2026-12-19. What it says of them is history.
+
 **Left to do:**
 
 - Try the demo with the headset on: walking, the controllers and the menu. The smoke test ran all eight scenes on a Quest 3 without
   errors (README, Verified), but only looked at them from one place.
-- Traced Surface GI on WebGPU (below). The sky can then be checked on the web too.
 - Simple GI is too slow for the Quest: see its design document. Not a priority.
 - Archive `simple-gi`, with a pointer here.
 

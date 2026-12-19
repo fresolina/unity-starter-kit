@@ -273,8 +273,7 @@ layer**.
 
 **In Playground**, the **Graphics** tab includes extra controls on Quest and desktop.
 *Cache surface textures* replaces procedural shading with generated textures as they become ready.
-It uses texture memory and switches those surfaces to baked URP materials, which changes how
-they receive traced lighting. Surfaces with **Baked GI** ticked, as in Playground 2, keep reading the baked light.
+It uses texture memory. Surfaces with **Baked GI** ticked keep reading the baked light.
 Caching defaults to on for Mobile quality and off for Desktop.
 Each quality level remembers its own choice. *Sky mode* offers Full and Super Cheap. Super Cheap draws one cloud layer
 and omits stars. *Dynamic sky reflections*
@@ -290,60 +289,11 @@ The **Moon** light switches itself off while the sun outshines it.
 
 Playground's sun uses four cascades over 100 m and overrides soft shadow filtering to Low.
 
-To build room lighting, enable **Split Into Rooms** and **Build Room Shading** on the
-**Traced GI Volume**, then run **Build Geometry**. For the cellar door, assign the door,
-panel renderer and volume on **Playground Performance**. Add the doorway to **Room Doorways** on the volume: its
-point, outward direction, inside point and opening size. Rebuild geometry after changing
-the doorway plane or room geometry.
-
-A volume has up to four doorways. A doorway's **Inside** point lies in the room behind it, and **Outward** points to
-the other side: another room, or outdoors. The static geometry needs a real opening there. Leave the door out of the
-static geometry and give it a **Traced Surface GI/Lit** material. The Rooms sample has doors between Rooms 3 and 4 and
-between Rooms 6 and 7: tick **Open** on **Door Room 3-4** or **Door Room 6-7**, or in play press E or R, or the buttons.
-Open and close a doorway from game code with `TracedGiVolume.SetDoorwayOccluder`, giving the doorway's place in the
-list. Playground starts with an empty lighting cache so you
-can see the room lighting arrive before the surface lighting refines. Rebuild geometry
-on older room volumes to use the atlas padding and skip the runtime seam filter.
-
-With the volume selected, the Scene view shows its rooms as coloured boxes and the openings between them in yellow.
-They are found in the background when needed. After editing the geometry, press **Rooms > Find Rooms** to update them,
-or clear **Show in Scene view** there to hide them.
-Rooms are numbered by size. To give one your own name, put a component implementing `ITracedGiRoomName` inside it,
-then build the geometry again.
-
-Expand **Atlas** on the volume to preview the live light texture or the selected
-debug atlas. **Open Texture** opens Unity's texture Inspector for closer inspection.
-The volume's **Debug** view defaults to **Off**. **Light** shows the traced indirect light
-on static receivers without material shading. Its **Exposed** display uses a manual
-exposure in stops and compresses bright highlights. **False Color** maps luminance
-to fixed 4-stop bands relative to an atlas value of 1, with black for zero. The volume
-Inspector shows the legend.
-**Albedo** shows the solver's input color,
-and **Records** colors the texels that share a record at the selected level. Use it to
-inspect patch boundaries and grouping. On refined charts, each atlas pixel shows the color of its strongest record tap. **Extra Patches** shows split-off record islands at any level
-in magenta, refined atlas pixels in cyan and room boundaries in yellow. **Convergence** goes from red to green as the
-least sampled live layer reaches **Rays Per Texel** at that level, where it stops tracing.
-**Rays Per Texel** is the most rays a texel takes of a light before it stops tracing (**Bake Rays Per Texel** in a
-bake): more is less noisy and slower to finish.
-**Fade In Rays Percent** and **Fade In Noise Percent** set when light first shows: a texel fades in once it has
-that share of those rays, or sooner once its noise is at most the noise setting.
-Lower rays or higher noise shows light sooner and rougher. Changing either restarts the lighting.
-**Denoise** (0 off) smooths light that is still noisy: such a record is shown pulled toward the coarser record above it,
-weighed by their noise, and keeps its own light where the two differ by more than their noise explains (a shadow's edge). It
-changes only what is shown, not the rays or a bake, and fades away as the rays accumulate. Useful at low Rays Per Texel.
-**Coarsest Texel Size** and **Levels** set the detail: each level halves the size of the one above, so 2 m with
-4 levels ends at 25 cm, and with 3 at 50 cm. Fewer levels solve much faster and use less memory, with softer
-indirect light. Press **Build Geometry** after changing either.
-Expand **Rooms** to see each solver room
-and the exterior on its own row. The Inspector reports the finest record level that
-has reached half fade in that room, or indicates when the room probe or previous
-surface lighting is showing during a transition.
-
 ## Switching GI in Playground2
 
 Open `Assets/Playground2/Playground2.unity` in the demo project. In Edit mode select **Global Illumination**
 and choose **Solution** in the **GI Selector** Inspector. Choose **URP** for a baseline with no custom GI.
-Use **Select** to open the chosen system's own Inspector. Keep the five children under the selector and
+Use **Select** to open the chosen system's own Inspector. Keep the three children under the selector and
 switch with the dropdown so the materials and active volume stay together. Save the scene to keep the choice.
 **Demo > Add GI Selector** selects it again, and adds the volume of a solution it lacks. In another demo scene the same command sets it up from
 scratch or keeps one existing standalone GI volume at the scene root. Check the new volumes' bounds before baking.
@@ -352,11 +302,11 @@ The scene file holds only the choice and the original materials. The selector pu
 solution's shader when the scene is opened, and takes them off while it is saved, so a switch changes only a few lines of the file. The copies, named after the
 solution, cannot be edited. Edit the original material asset, then click **Refresh materials** to pick up edits or newly added renderers.
 Unlit, flame and other custom shaders keep their own lighting. Procedural Materials keeps its surface types
-and material exceptions. Simple GI, Traced Surface GI and Texel Linked GI use generated textures with their own Lit templates
+and material exceptions. Simple GI and Texel Linked GI use generated textures with their own Lit templates
 so they read the selected lighting even on Mobile. These templates take precedence over the texture cache setting.
 
 Each child keeps its own data. After geometry changes, select
-Traced Surface GI and **Build Geometry**, or select Baked GI and **Build Geometry** then **Bake**. Select Texel Linked GI and **Bake**: it stores how the surfaces
+Baked GI and **Build Geometry** then **Bake**. Select Texel Linked GI and **Bake**: it stores how the surfaces
 see each other, not their light, so lights and doors can change without another bake.
 
 Texel Linked GI needs its rooms and openings stated: [Texel Linked GI](#texel-linked-gi).

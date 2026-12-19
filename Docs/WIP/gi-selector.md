@@ -20,7 +20,7 @@ Paths under `Scripts/` and `Editor/` below are relative to that demo folder. The
 - [x] Bake Radiosity, build Traced Surface GI geometry and rebuild and fully rebake Baked GI. All three use
   50 cm texels in Playground2. Save and reopen with Baked GI selected. Verify that its 22 stale geometry
   inputs are gone and that neither its geometry nor its lighting reports stale inputs.
-  Precomputed Radiosity was removed from the selector and the repository on 2026-12-19.
+  Precomputed Radiosity and Traced Surface GI were removed from the selector and the repository on 2026-12-19.
 - [x] Run `scripts/CheckGiSelector.cs` in the saved scene. Check all five choices, material mappings,
   loaded data and Undo/Redo. Verify saving and reopening a non-default choice as well as the default.
 
@@ -34,15 +34,15 @@ The current Editor checks do not cover player builds or Quest.
 ## 2. Bake management
 
 - [ ] **Report readiness per solution.** Extend `GiSelectorEditor` with separate geometry and lighting
-  status. Reuse the Baked GI and Traced GI builders' and bakers' `StaleReasons` checks through public
+  status. Reuse the Baked GI builder's and baker's `StaleReasons` checks through public
   Editor entry points. Check each system against its own material
   setup so switching alone never invalidates a bake. Distinguish missing, stale, current and unnecessary
-  data. URP and Simple GI need no bake. Traced GI can run with geometry alone.
+  data. URP and Simple GI need no bake.
 - [ ] **Bake each solution with its own materials on.** A volume can be selected and baked while another solution is chosen, and then reads that one's materials: Texel
   Linked GI baked under Baked GI took the procedural surfaces' estimated colours for their textures', up to 0.09 off, and every room was reported as changed once it was
   chosen (2026-12-18). Until then: choose the solution, then bake it.
-- [ ] **Expose individual actions, then Bake All.** Use `TexelLinkedGiBaker`'s, `TracedGiBuildJob.Start`,
-  `TracedGiBaker.Start`, `BakedGiBuildJob.Start` and `BakedGiBaker.Start` as applicable. Run one job at a
+- [ ] **Expose individual actions, then Bake All.** Use `TexelLinkedGiBaker`'s,
+  `BakedGiBuildJob.Start` and `BakedGiBaker.Start` as applicable. Run one job at a
   time, wait for success before dependent work, and show progress and failures. Restore the original
   selection and materials on completion, cancellation or error. Preserve each solution's own output files.
 - [ ] **Verify invalidation and recovery.** Extend `scripts/CheckGiSelector.cs` or add an Editor test fixture.

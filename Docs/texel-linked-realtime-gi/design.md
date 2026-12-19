@@ -5,7 +5,7 @@ What is left to do: [Docs/WIP/texel-linked-gi-next.md](../WIP/texel-linked-gi-ne
 
 `com.acurati.texel-linked-realtime-gi` (`Acurati.TexelLinkedGi`; Texel Linked GI for short in shaders and menus): realtime diffuse global illumination after Rasmus Barringer's
 light map radiosity (three blog posts, 2016), with what this project learnt building Precomputed
-Radiosity (removed on 2026-12-19, as this package does the same and more), [Traced Surface GI](../traced-surface-gi/design.md) and [Baked
+Radiosity and Traced Surface GI (both removed on 2026-12-19, as this package does the same, faster; last in d79c7fa) and [Baked
 GI](../baked-gi/design.md). The bake stores how the static surfaces see each other, as links from each texel to a hierarchy
 of senders. The runtime moves light along those links, a bounce per update, and does nothing while nothing changes.
 
@@ -726,4 +726,4 @@ of scale use copies of it side by side. Room 7 stays dark behind its shut door.
 - Carsten Wächter and Nikolaus Binder, A fast and robust method for avoiding self-intersection, Ray Tracing Gems, chapter 6,
   2019.
 - In this repository: Precomputed Radiosity's design (in Git's history, last in commit d79c7fa, as `Docs/precomputed-radiosity/design.md`), [Baked GI](../baked-gi/design.md) and its
-  [performance log](../baked-gi/performance.md), [Traced Surface GI](../traced-surface-gi/design.md).
+  [performance log](../baked-gi/performance.md), Traced Surface GI's design (in Git's history, last in d79c7fa).

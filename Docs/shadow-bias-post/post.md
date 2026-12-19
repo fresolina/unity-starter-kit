@@ -4,7 +4,7 @@ If you have ever put a box on a floor in URP and looked closely at the line wher
 begins, you have probably met one of two problems. Turn the shadow bias up and the shadow lets go of the box: a sliver of
 lit floor shows between the box and its shadow. Turn it down and the floor starts to look like corduroy (shadow acne).
 This post explains why URP makes you choose, and the two changes to the shadow caster pass that let us have neither. It is
-what the *Traced Surface GI* package's `TracedGiLit` shader does.
+what the *Baked GI* package's `BakedGiLit` shader does, and what *Traced Surface GI*'s did before it was removed.
 
 All images are 1280 × 720 renders from the Unity Editor (Unity 6, URP 17.7, the demo's "Desktop" pipeline asset: 2048
 shadow map, four cascades, 100 m shadow distance). Scene: a 1 × 1 × 1 m box on a 60 m ground slab, one soft-shadowed
@@ -142,6 +142,6 @@ above shows what zero costs. We did not tune the stock values, so treat the defa
 - A top-down comparison against the exact analytic shadow of the box was tried and dropped: our script mis-registered the
   two images, so its numbers meant nothing.
 - One sun direction in each of the shots (30°, azimuth 45°). The package's own tests ran many more, and are in
-  `Docs/traced-surface-gi/design.md` (the leak sweep, the backstop and the base-of-wall sections), with the measurements
+  `Docs/traced-surface-gi/design.md`, last in commit d79c7fa (the leak sweep, the backstop and the base-of-wall sections), with the measurements
   behind the numbers quoted above.
-- GPU cost of the front-face backstop is in `Docs/traced-surface-gi/performance.md`.
+- GPU cost of the front-face backstop is in `Docs/traced-surface-gi/performance.md` there.

@@ -17,7 +17,7 @@
     "samples": [
         {
             "displayName": "Rooms",
-            "description": "Seven rooms and the outdoors, with two doors, passages, windows, lamps, a sun and a flashlight on F: the same scene as Baked GI's and Traced Surface GI's Rooms, to compare them.",
+            "description": "Seven rooms and the outdoors, with two doors, passages, windows, lamps, a sun and a flashlight on F: the same scene as Baked GI's Rooms, to compare them.",
             "path": "Samples~/Rooms"
         }
     ],

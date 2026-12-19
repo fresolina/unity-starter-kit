@@ -12,7 +12,8 @@ In this order. The user plans to remove two of them; one is gone.
 
 - [x] **Precomputed Radiosity removed** (2026-12-19), with its 24 shaders in Procedural Materials. They are a template for the per pixel surfaces below, as both packages read their light almost alike: in Git's history,
   last in commit d79c7fa.
-- [ ] **Traced Surface GI can be removed too** (compared 2026-12-19), once these are done, in this order:
+- [x] **Traced Surface GI removed** (2026-12-19), after these. The package, its samples, its design with its measurements, and the shadow leak sweep are in Git's history, last in commit d79c7fa. With it went the per pixel
+  SubShaders that read its light in Procedural Materials; Baked GI's siblings stay.
   - [x] **This package is faster** (2026-12-19), the user's condition: on Quest 3 in every case, 75 to 90 FPS where Traced Surface GI has 33 to 89 (performance log, 15:09). On a PC not measured cleanly; the user decided that it is enough.
   - [x] **Auto exposure moved out** (2026-12-19), to Dynamic Sky as `SkyAutoExposure`, with its GUID. It no longer pauses in Traced Surface GI's Light view, as no package may refer to another.
   - [x] **Reflection probes captured by this package** (2026-12-19; the design, Reflection probes). Playground 2's three were empty with this GI chosen. Unlike Traced Surface GI's, a capture follows
@@ -71,7 +72,7 @@ In Procedural Materials commits. Not needed if Unity's lightmap slot, below, wor
 
 - [ ] **Siblings:** `<Name> Lit Texel Linked GI.shader` for every per pixel type, `Cached Lit Texel Linked GI.shader`, and
   `Surface Template{, Height, Maps} Texel Linked GI.mat`. `ProceduralSurface`'s Baked GI tick becomes a choice
-  (Traced GI, Baked GI, Texel Linked GI), with old scenes migrated; `ProceduralTextureCache` keyed by it;
+  (none, Baked GI, Texel Linked GI), with old scenes migrated; `ProceduralTextureCache` keyed by it;
   `packages/procedural-materials/AGENTS.md` and `Docs/procedural-materials/design.md` updated.
 - [ ] **Tests:** `ThePerPixelShadersCompile` with the new siblings; a test that each sibling differs from its Baked GI one in
   the package only, as `TheBakedGiSiblingDiffersOnlyInThePackage`; `AnOldSurfaceKeepsItsGiChoice`.

@@ -40,9 +40,6 @@
         "packages/simple-gi": {
             "component": "simple-gi"
         },
-        "packages/traced-surface-gi": {
-            "component": "traced-surface-gi"
-        },
         "packages/baked-gi": {
             "component": "baked-gi"
         },

@@ -7,13 +7,12 @@ them all on desktop, VR and the web.
 | --- | --- |
 | [`com.acurati.starter-kit`](packages/starter-kit/README.md) | A player for desktop, VR and point and click, settings with a generated menu, interaction, dialogue, saved games and networking |
 | [`com.acurati.simple-gi`](packages/simple-gi/README.md) | Dynamic global illumination traced against one box per mesh, without baking |
-| [`com.acurati.traced-surface-gi`](packages/traced-surface-gi/README.md) | Global illumination for static scenes with dynamic lights, traced against the triangles at runtime |
 | [`com.acurati.baked-gi`](packages/baked-gi/README.md) | Global illumination for static interiors baked in the Editor, with lights and doors that switch the baked light on and off |
 | [`com.acurati.texel-linked-realtime-gi`](packages/texel-linked-realtime-gi/README.md) | Global illumination for static rooms with lights that move and doors that swing, from a bake of how surfaces see each other; nothing to compute while nothing changes |
 | [`com.acurati.dynamic-sky`](packages/dynamic-sky/README.md) | A day and night sky with clouds, sun, moon and stars that lights the scene |
 | [`com.acurati.procedural-materials`](packages/procedural-materials/README.md) | Brick, wood, tile, stone and earth surfaces generated for objects, with UVs laid out by themselves |
 
-No package needs another. The four GI packages are alternatives: use one at a time.
+No package needs another. The three GI packages are alternatives: use one at a time.
 
 - `packages/` — the packages.
 - `project-demo/` — the Unity project that consumes them, based on
@@ -34,9 +33,8 @@ As of 2026-12-02, on Unity 6000.7.0b11; Texel Linked Realtime GI as of 2026-12-1
 | --- | --- | --- | --- |
 | Starter kit | tests, played | played | runs, 3.8 ms |
 | Procedural Materials | tests, seen | not checked | runs, 3.7 to 5.4 ms |
-| Dynamic Sky | tests, played | not checked: the only scene with it also needs Traced Surface GI | runs with Traced Surface GI, 10.2 ms |
+| Dynamic Sky | tests, played | runs in Playground 2 | runs in Playground 2 |
 | Simple GI | tests, played, looks as before the move | played | runs, but too slow: 16 ms in a box room, 88 ms in Sponza |
-| Traced Surface GI | tests, played, looks as before the move | compiles, but does not run: too many storage buffers | runs, 6.0 to 7.2 ms |
 | Texel Linked Realtime GI | tests, played | Playground 2 runs, not walked through; on a phone not tried | runs, 9.3 to 11.0 ms in Playground 2 |
 
 Quest 3: `scripts/quest-smoke.ps1`, each scene seen from one place for 16 seconds, both eyes right and no errors logged. The times are the

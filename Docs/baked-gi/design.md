@@ -1,7 +1,7 @@
 # Baked GI: design
 
-`com.acurati.baked-gi` (`Acurati.BakedGi`) is the baked variant of [Traced Surface GI](../traced-surface-gi/design.md), cut
-down to what a bake needs. The Editor traces the scene once, per light and per state of the doors, and the runtime only mixes
+`com.acurati.baked-gi` (`Acurati.BakedGi`) is the baked variant of Traced Surface GI, cut
+down to what a bake needs. That package, which traced at runtime, was removed on 2026-12-19; it and its design are in Git's history, last in d79c7fa. The Editor traces the scene once, per light and per state of the doors, and the runtime only mixes
 the results. Nothing is traced in a player: a lit frame costs one small compute pass when a light's strength or a door's
 openness changes, and nothing otherwise.
 
