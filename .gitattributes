@@ -14,6 +14,10 @@
 # Optionally collapse Unity YAML files on GitHub diffs
 # [attr]unity-yaml        merge=unityyamlmerge text linguist-language=yaml linguist-generated
 
+# Every text file is stored with Unix line endings, whatever it was saved with; the rules below add to this.
+# Git tells text from binary by itself.
+*                       text=auto
+
 # Unity source files
 *.cginc                 text
 *.compute               text linguist-language=hlsl
