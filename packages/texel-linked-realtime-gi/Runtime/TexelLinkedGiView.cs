@@ -81,7 +81,7 @@ namespace Acurati.TexelLinkedGi {
                 }
                 _passes[i] = !shut && (GeometryUtility.TestPlanesAABB(_planes, box) || (stereo && GeometryUtility.TestPlanesAABB(_rightPlanes, box)));
             }
-            int room = RoomAt(position);
+            int room = RoomAt(_boxes, position, _exterior);
             if (room != _exterior || _next.Count == 0) {
                 Reach(room);
             }
@@ -108,14 +108,14 @@ namespace Acurati.TexelLinkedGi {
             }
         }
 
-        // The room whose box holds a point, else the exterior.
-        int RoomAt(Vector3 point) {
-            foreach (RoomBox box in _boxes) {
+        /// <summary>The room whose box holds a point, else the exterior.</summary>
+        public static int RoomAt(RoomBox[] boxes, Vector3 point, int exterior) {
+            foreach (RoomBox box in boxes) {
                 if (box.Bounds.Contains(point)) {
                     return box.Room;
                 }
             }
-            return _exterior;
+            return exterior;
         }
     }
 }

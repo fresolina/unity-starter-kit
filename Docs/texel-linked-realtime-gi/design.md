@@ -478,9 +478,26 @@ surfaces near them (see [Ambient occlusion](#ambient-occlusion)).
   mirror the sky. It costs a probe sample a pixel, to be measured on Quest: Baked GI's Editor renders with it on and off
   overlapped. If it costs, its denominator can come from the ambient probe's SH where no local reflection probe applies,
   keeping the exact read near local probes (an option open in the rendering plan for Baked GI too).
+- **Reflection probes** are Unity's, which the volume can render itself: see [Reflection probes](#reflection-probes).
 - **Ambient occlusion** goes into the surface's occlusion: see [Ambient occlusion](#ambient-occlusion).
 - **Procedural Materials:** its surfaces use generated textures with `Texel Linked GI/Lit` now. Not built: sibling shaders `<Name> Lit Texel Linked GI.shader` and `Cached Lit Texel Linked GI.shader`, and templates,
   as for the other GI packages, chosen per `ProceduralSurface`, whose two GI ticks become one choice.
+
+## Reflection probes
+
+A probe baked to a file goes stale when the light changes, and Unity's Baked type runs its lightmapper too. In Play mode the volume
+therefore renders probes itself (**Capture Reflection Probes**, on by default), after Traced Surface GI's: every enabled probe in its box of type **Custom** with
+no cubemap gets one in memory, never saved. One with a cubemap of its own is left alone. Without a capture such a probe is empty and
+polished metal near it black.
+
+- **When.** A room's mean light, which the update reads back anyway, says when a picture is old: once it differs by more than 25 % from what it was then. It
+  is followed over about a second, so that a flickering candle counts as its mean, and a picture waits until the light is steady, at most 5 s. Whatever changes a
+  room's light is so covered with no list of causes: lamps, doors, the sky, a flashlight. Only the rooms that changed are rendered again. A sun that
+  has turned by 15 degrees makes all old, for sunlit patches and shadows that moved. An object moved or a new material is not
+  seen: `RecaptureReflectionProbes`.
+- **Cost.** One probe at a time, a face a frame, at least 2 s between two of a probe: six frames with one small camera more. Dynamic Sky's Auto Exposure gives reflection
+  cameras a fixed exposure. If Unity does not finish a capture in 5 s, the probe keeps its last picture and is tried again 10 s later, all faces at once. Not measured on Quest 3.
+- **Not in Edit mode,** where Unity renders no face for a request while only the Scene view redraws.
 
 ## Ambient occlusion
 
@@ -615,6 +632,7 @@ covers every door.
 | Part | What it is |
 | --- | --- |
 | `TexelLinkedGiVolume` | the box, its settings, Check Geometry and Bake, the baked asset; at runtime the scheduler and the GPU work |
+| `TexelLinkedGiReflectionCaptures` | the reflection probes rendered in Play mode |
 | `TexelLinkedGiRoom` | a room, as boxes of empty space |
 | `TexelLinkedGiOpening` | a window, doorway or hatch; for a door, `Open` and its leaf's renderers |
 | `TexelLinkedGiEmission` | a group of glowing renderers with a scale, to keep a fire's embers in step with its flicker |

@@ -21,6 +21,9 @@ namespace Acurati.TexelLinkedGi {
         /// <summary>The global keyword that makes Texel Linked GI/Lit read the light texture.</summary>
         public const string Keyword = "_TEXEL_LINKED_GI";
 
+        // How often the scene is searched for reflection probes to render, in frames.
+        const int ProbeSearchInterval = 60;
+
         static readonly List<TexelLinkedGiVolume> s_volumes = new List<TexelLinkedGiVolume>();
 
         // The main thread's time; the GPU's is by dispatch, in TexelLinkedGiRuntime.
@@ -29,6 +32,7 @@ namespace Acurati.TexelLinkedGi {
         [NoAutoStaticsCleanup] static readonly ProfilerMarker s_doorsMarker = new ProfilerMarker("Texel Linked GI Find Doors"); // A name only.
         [NoAutoStaticsCleanup] static readonly ProfilerMarker s_readersMarker = new ProfilerMarker("Texel Linked GI Find Readers"); // A name only.
         [NoAutoStaticsCleanup] static readonly ProfilerMarker s_viewMarker = new ProfilerMarker("Texel Linked GI Rooms In View"); // A name only.
+        [NoAutoStaticsCleanup] static readonly ProfilerMarker s_probesMarker = new ProfilerMarker("Texel Linked GI Reflection Probes"); // A name only.
         [NoAutoStaticsCleanup] static readonly ProfilerMarker s_recordMarker = new ProfilerMarker("Texel Linked GI Record"); // A name only.
 
         [Header("Bake")]
@@ -69,6 +73,10 @@ namespace Acurati.TexelLinkedGi {
             "the reflections are the probes' as they are.")]
         [SerializeField] bool _reflectionsFollowLight = true;
 
+        [Tooltip("In Play mode, render the reflection probes in the box that are of type Custom and have no cubemap, into memory: " +
+            "once the light shows, and again when it has changed (Docs/texel-linked-realtime-gi/design.md, Reflection probes).")]
+        [SerializeField] bool _captureReflectionProbes = true;
+
         [Tooltip("Darken the light where surfaces meet, finer than the texels (Docs/texel-linked-realtime-gi/design.md, Ambient " +
             "occlusion). Off, the shader skips its fetch.")]
         [SerializeField] bool _contactOcclusion = true;
@@ -103,6 +111,8 @@ namespace Acurati.TexelLinkedGi {
         TexelLinkedGiDoors _doors;
         TexelLinkedGiView _view;
         TexelLinkedGiReaders _readers;
+        TexelLinkedGiReflectionCaptures _captures;
+        int _sinceProbeSearch;
         // The buffer and count of readers last given to the shader.
         GraphicsBuffer _boundReaders;
         int _boundReaderCount;
@@ -130,6 +140,20 @@ namespace Acurati.TexelLinkedGi {
             get => _reflectionsFollowLight;
             set { _reflectionsFollowLight = value; BindGlobals(); }
         }
+
+        /// <summary>
+        /// Whether Play mode renders the reflection probes in the box that are of type Custom and have no cubemap. Off, they have none.
+        /// </summary>
+        public bool CaptureReflectionProbes {
+            get => _captureReflectionProbes;
+            set => _captureReflectionProbes = value;
+        }
+
+        /// <summary>
+        /// Renders those probes again: for a change that leaves the light as it was, such as an object moved or a new material.
+        /// </summary>
+        public void RecaptureReflectionProbes() => _captures?.Invalidate();
+
         /// <summary>What a volume holds and what it has done since it was loaded, for measuring.</summary>
         public struct UpdateCounts {
             public int Texels;
@@ -144,6 +168,8 @@ namespace Acurati.TexelLinkedGi {
             public int Bounces;
             /// <summary>Lights drawn to find where their light falls.</summary>
             public int LightDraws;
+            /// <summary>Reflection probes rendered.</summary>
+            public int ReflectionCaptures;
         }
 
         /// <summary>See <see cref="UpdateCounts"/>; all zero while no baked data is loaded.</summary>
@@ -156,6 +182,7 @@ namespace Acurati.TexelLinkedGi {
             ProbeReaders = _runtime.ReaderCount,
             Bounces = _runtime.Gathers,
             LightDraws = _runtime.Draws,
+            ReflectionCaptures = _captures?.Count ?? 0,
         };
 
         /// <summary>True when baked data is loaded and the light is being updated.</summary>
@@ -204,6 +231,26 @@ namespace Acurati.TexelLinkedGi {
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
             s_volumes.Remove(this);
             Unload();
+        }
+
+        // Not while a camera renders, as a probe's faces are cameras of their own. Not in Edit mode, where Unity renders no faces for a
+        // request while only the Scene view redraws.
+        void Update() {
+            if (_runtime == null || !Application.isPlaying || !_captureReflectionProbes || Active != this) {
+                _captures?.Clear();
+                _captures = null;
+                return;
+            }
+            using var marker = s_probesMarker.Auto();
+            if (_captures == null) {
+                _captures = new TexelLinkedGiReflectionCaptures(_runtime, _roomBoxes);
+                _sinceProbeSearch = ProbeSearchInterval;
+            }
+            if (++_sinceProbeSearch >= ProbeSearchInterval) {
+                _sinceProbeSearch = 0;
+                _captures.Find(Bounds);
+            }
+            _captures.Step(Time.realtimeSinceStartupAsDouble);
         }
 
         /// <summary>Gives the doors' leaves back their own light probes until the next frame: while the scene is saved.</summary>
@@ -279,6 +326,8 @@ namespace Acurati.TexelLinkedGi {
             _readers?.Release();
             _readers = null;
             _boundReaders = null;
+            _captures?.Clear();
+            _captures = null;
             _runtime?.Dispose();
             _runtime = null;
             _lights = null;

@@ -28,6 +28,8 @@ Requires Unity 6000.7, URP 17.7 with Forward or Forward+, and a platform with co
    nothing. **Cut At Rooms** beside one splits it into an object per room. Undo, or **Restore Uncut Surface** later, takes it back.
 6. Save the scene and press **Bake** on the volume. Keep the `.texellinkedgi.bytes` file in source control.
 
+Reflection probes in the volume of type **Custom** with no cubemap are rendered in Play mode, and again as the light changes.
+
 Every directional, point and spot light with an **Indirect Multiplier** above 0 bounces, and can change at any time. Glowing surfaces bounce as baked; a **Texel Linked GI
 Emission** scales a group of them. Objects that move take the light of the room they stand in. The
 [level designer guide](../../Docs/GUIDE.md#texel-linked-gi) has the details, and the [scripting guide](../../Docs/SCRIPTING.md#texel-linked-gi) what game code has to set.

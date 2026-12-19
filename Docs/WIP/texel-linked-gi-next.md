@@ -15,8 +15,8 @@ In this order. The user plans to remove two of them; one is gone.
 - [ ] **Traced Surface GI can be removed too** (compared 2026-12-19), once these are done, in this order:
   - [x] **This package is faster** (2026-12-19), the user's condition: on Quest 3 in every case, 75 to 90 FPS where Traced Surface GI has 33 to 89 (performance log, 15:09). On a PC not measured cleanly; the user decided that it is enough.
   - [x] **Auto exposure moved out** (2026-12-19), to Dynamic Sky as `SkyAutoExposure`, with its GUID. It no longer pauses in Traced Surface GI's Light view, as no package may refer to another.
-  - [ ] **Reflection probes captured by this package:** Playground 2's three are of type Custom without a cubemap, which Traced Surface GI fills in Play mode
-    (`TracedGiReflectionCaptures.cs`; its design, Captured probes) and nothing found here does. Check first what they reflect with this GI chosen, then copy it.
+  - [x] **Reflection probes captured by this package** (2026-12-19; the design, Reflection probes). Playground 2's three were empty with this GI chosen. Unlike Traced Surface GI's, a capture follows
+    its own room's mean light, not a list of causes. In Playground 2 its fast day calls for one every 5 s in all, at a sun step of 5 degrees; it is 15 now. Not measured on Quest 3.
   - [ ] **The old Playground scene removed** (below), the last scene lit by it but for its own samples.
   - Not needed for it: its room finder (Baked GI has one too; here rooms and openings are placed by hand), light saved solved, its per pixel surfaces (step 12). Its
     traced light is exact where this package's links are 14 % off, so a reference to compare with goes too.
@@ -28,7 +28,7 @@ In this order. The user plans to remove two of them; one is gone.
 
 Noted and not mended. Judge each one live, with the game's auto exposure, before mending it.
 
-- [ ] **A ball in Playground 2's north room is black** on Quest 3, with Baked GI too. Probably its reflection probe, which nothing fills with this GI chosen (Reflection probes captured by this package, above).
+- [x] **A ball in Playground 2's north room was black** (mended 2026-12-19): its reflection probe was empty. With Baked GI it still is, as that package captures none.
 - [ ] **A bright patch** on a log of the cabin's east wall, beside the bookshelf. Cause not looked for.
 - [ ] **Dark gaps between the cabin's logs,** and a black side on its bed, where Baked GI has light. Cause not looked for.
 - [ ] **Check Geometry misses faces of one room too close in UV1:** the wall above the house's window had two bright patches and no warning, as the light came from the
