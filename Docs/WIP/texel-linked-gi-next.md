@@ -38,6 +38,9 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
 - [ ] **The light texture's border copies across a wall** at a surface's outer corner: `MapPixels` takes the diagonal texel before the one straight beside it.
   One texel on each end of a wall that stands at the edge of the surface's rect.
 
+- [ ] **Two of Playground's three reflection probes do not finish their first capture on Quest 3** (Room 2 and Room 3, 2026-12-19, twice 5 s with a face a frame; no such warning on a PC). They are tried again 10 s later, all faces at once,
+  which may drop a frame. Whether that second try succeeds there was not seen: the smoke test leaves the scene after 16 s. Look at the ball and the cellar in the headset, and log when a capture finishes.
+
 ## Cheaper on Quest 3 (13b)
 
 - [ ] **The update is 0.87 ms there,** against 0.6: the gather 0.35, the objects without texels 0.17, adding up the lights 0.12, the probes 0.10. To try: every other frame while only candles flicker.
