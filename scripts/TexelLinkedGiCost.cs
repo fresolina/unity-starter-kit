@@ -24,7 +24,8 @@ using Object = UnityEngine.Object;
 //
 // To compare the kernels with another commit's, put that commit's TexelLinkedGiUpdate.compute in Assets under another name and
 // give its asset path: every row of the update is then measured with both, one after the other, in the same rounds, through
-// the current C#. Remove it afterwards. A change to the C# needs two runs, with a checkout between them.
+// the current C#. Remove it afterwards. A change to the C# needs two runs, with a checkout between them. Kernels from before
+// 2026-12-19 scatter a light's whole view where only a leaf's part was drawn: leave out their door cases.
 //
 // Another scene, with one bake or several taking turns in the same rounds, is measured by Bakes: how the update's cost follows what was baked.
 // The scene's lights, doors and rooms are the same for each, so only the static geometry may differ between them:
@@ -394,6 +395,16 @@ public static class TexelLinkedGiCost {
             }
         }
 
+        // Has every light a leaf's move reached drawn whole at the next update, as if nothing were kept of it.
+        public void DrawWhole() {
+            foreach ((object drawn, _, _) in Lights) {
+                Type type = drawn.GetType();
+                if ((bool)type.GetField("HasMoved", Any).GetValue(drawn)) {
+                    type.GetField("Draw", Any).SetValue(drawn, true);
+                }
+            }
+        }
+
         static Vector3 Colour(object source) {
             var colour = (Color)Get(source, "Colour");
             return new Vector3(colour.r, colour.g, colour.b);
@@ -568,7 +579,7 @@ public static class TexelLinkedGiCost {
             bool sun = light == "Sun";
             rows.Add(new Row {
                 Name = "Drawing " + name, Rig = rig, First = c => Draw(c, index),
-                Each = (c, _) => rig.Call(sun ? "DrawSun" : "DrawFromPoint", c, source, sun ? (object)0f : views),
+                Each = (c, _) => rig.Call(sun ? "DrawSun" : "DrawFromPoint", sun ? new[] { c, source, false, 0f } : new[] { c, source, views, false }),
             });
             int side = 0;
             rows.Add(new Row {
@@ -631,6 +642,10 @@ public static class TexelLinkedGiCost {
             cases.Add(Case(name, i => rig.Turn(index, Mathf.Lerp(-degrees, degrees, PingPong(i)))));
         }
         cases.Add(Case("a door swings", i => rig.Swing(1f - PingPong(i + 1))));
+        cases.Add(Case("a door swings, its lights drawn whole", i => {
+            rig.Swing(1f - PingPong(i + 1));
+            rig.DrawWhole();
+        }));
         return cases;
     }
 
