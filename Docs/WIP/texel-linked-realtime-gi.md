@@ -641,13 +641,16 @@ Needs only the Lit copy (step 5); in Procedural Materials commits.
 
 ### 13b. Quest 3
 
-- [x] **Measured** with `scripts/quest-texel-linked-gi-bench.ps1`, the Rooms sample and, with `-Scene Playground2`, Playground 2 (performance log, 2026-12-18 and 2026-12-19 00:40). Not beside the other
-  GI packages' Rooms: the user skips comparisons with what is to be removed. Beside Traced Surface GI it is still asked for, before that package goes (below, "Traced Surface GI can be removed after it").
-- [ ] **Playground 2 misses 72 Hz:** 69 FPS at the front door and 59 inside as played, 90 and 78 without GI. First the pixels: reading the light costs 2.1 to 2.8 ms, the update 0.87 ms.
+- [x] **Measured** with `scripts/quest-texel-linked-gi-bench.ps1`, the Rooms sample and, with `-Scene Playground2`, Playground 2 (performance log, 2026-12-18 and 2026-12-19 00:40). Beside
+  Baked GI in Playground 2 too (2026-12-19 01:25). Not beside the other GI packages' Rooms: the user skips comparisons with what is to be removed. Beside Traced Surface GI it is still asked for, before that package goes (below, "Traced Surface GI can be removed after it").
+- [ ] **`centroid` costs 3.1 to 4.0 ms a frame here and 5.4 to 7.0 in Baked GI** (2026-12-19 01:25), the most of anything found. Without it Playground 2 holds 90 FPS while nothing changes. It keeps white specks off edges
+  with MSAA, so it cannot just go. First see what the headset shows without it, and which of the three (position, normal, the light's UV) costs: the light's UV could be clamped to its surface's
+  patch instead, and the position matters for the sun's shadow only. Change both packages alike.
+- [ ] **Playground 2 misses 72 Hz:** 69 FPS at the front door and 59 inside as played, 90 and 78 without GI. After `centroid`, the pixels: reading the light costs 2.1 to 2.8 ms, the update 0.87 ms.
 - [ ] **The update is 0.87 ms there,** against 0.6: the gather 0.35, the objects without texels 0.17, adding up the lights 0.12, the probes 0.10. To try: every other frame while only candles flicker.
 - [ ] **The update runs once for every context that renders, not once a frame** (`TexelLinkedGiVolume.OnBeginContextRendering`, whose comment says otherwise): auto exposure's metering camera,
   every 8 frames and the 3 its readback takes, makes it 12 times in 11 frames in Playground 2. Run it once a frame.
-- [ ] **A ball in Playground 2's north room is black** on Quest 3. Probably its reflection probe, which nothing fills with this GI chosen (Reflection probes captured by this package).
+- [ ] **A ball in Playground 2's north room is black** on Quest 3, with Baked GI too. Probably its reflection probe, which nothing fills with this GI chosen (Reflection probes captured by this package).
 - [ ] **URP's GTAO,** for comparison only, not part of the package: the clone on Quest 3 and the laptop with URP's Screen
   Space Ambient Occlusion in GTAO mode on and off, with and without the baked contact occlusion. Record its GPU time, and
   whether its temporal filter ghosts as the head moves.

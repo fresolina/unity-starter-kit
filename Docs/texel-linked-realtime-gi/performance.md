@@ -559,3 +559,59 @@ The Rooms sample's frame, with the lights' realtime shadows and without:
 - **In Playground 2 the update ran 12 times in 11 frames.** The volume updates at every context that renders, and auto exposure's metering camera is one of its own. Not fixed.
 
 Not measured: the flashlight and the sun turning in Playground 2, which part of the pixels' cost is what there, soft shadows, the CPU, and other rooms.
+
+## 2026-12-19 01:25 to 02:36: Baked GI beside Texel Linked GI in Playground 2 on Quest 3, with and without `centroid` (part of step 13b)
+
+Quest 3, Vulkan, "Mobile" quality, 1680 × 1760 an eye, MSAA 4, foveation off, 90 Hz asked for; `debug.oculus.gpuLevel` pinned at 4 by hand, 640 MHz unless said. Development builds of 2a5e2b8 with the bench of
+ca1bd1b. One build held Playground 2 as it is and a copy of it lit by Baked GI, baked anew (`scripts/GiComparisonScene.cs`: 136 receivers, 50 cm texels, nothing stale); Baked GI and Texel Linked GI were run in turn, twice.
+`scripts/quest-texel-linked-gi-bench.ps1 -Scene Playground2`, with `-Gi Baked` and without. The same views, cached surface textures in both, and nearly the same picture. Hard shadows. Battery 36 to 40 °C.
+
+The frame as both are now, GPU ms, the median of each of the four rounds from lowest to highest:
+
+| Case | Baked GI, start | Texel Linked GI, start | Baked GI, inside | Texel Linked GI, inside |
+| --- | --- | --- | --- | --- |
+| GI off | 9.8 to 11.0 | 8.6 to 9.0 | 12.1 to 12.4 | 10.3 to 10.5 |
+| Nothing changing | 16.4 to 16.5 | 10.4 to 11.8 | 20.4 to 22.5 | 13.1 to 13.3 |
+| As played: candles and sky | 16.5 | 11.9 to 12.1 | 18.3 to 22.9 | 14.0 to 15.3 |
+| The cabin's door swinging | 16.8 to 18.6 | 13.4 to 14.3 | 20.8 to 23.4 | 16.3 to 16.5 |
+| FPS as played | 52 | 69 | 42 | 59 |
+
+What changes the light, ms a frame:
+
+| | Baked GI | Texel Linked GI |
+| --- | --- | --- |
+| GPU, nothing changing | 0 | 0 |
+| GPU, the candles flickering | 0: one colour a room, worked out on the CPU | 0.87 to 0.89 |
+| GPU, the sky moving | 3.5 to 4.9 in the single frames that compose, 0 to 2 in 100 | 0.75 in 54 to 87 of 100 frames |
+| GPU, the front door swinging | 0: its light does not follow that door, which has no switch | 1.30 |
+| GPU, the cabin's door swinging | 0.79: the light 0.60, the shadow masks 0.19 | 3.8: drawing the lights' views 1.75, the rest of the update 2.1 |
+| Main thread, nothing changing | 0.37 | 0.23 to 0.27 |
+| Main thread, as played | 0.43 to 0.45 | 0.26 to 0.32 |
+| Main thread, the cabin's door swinging | 2.1 to 2.3, of which finding the readers 1.6 | 0.47 to 0.51 |
+
+`centroid`, with which both packages' Lit interpolates the position, the normal and the light's UV, so that edges show no white specks with MSAA, taken out of each in a build for the test. The eye texture's shading under the
+headset's profiler, nothing changing, all eight at 640 MHz:
+
+| | Baked GI | without `centroid` | Texel Linked GI | without `centroid` |
+| --- | --- | --- | --- | --- |
+| Start | 16.11 ms | 10.67 ms | 10.89 ms | 7.78 ms |
+| Inside | 19.79 ms | 12.81 ms | 12.77 ms | 8.82 ms |
+
+The whole frame without the profiler, six rounds of 2.5 s, each over the same build with GI off:
+
+| | Baked GI | without `centroid` | Texel Linked GI | without `centroid` |
+| --- | --- | --- | --- | --- |
+| Start | 16.5 ms (+6.1) | 11.0 ms (+3.1) | 11.3 ms (+2.5) | 8.0 ms at 599 MHz |
+| Inside | 19.6 ms (+7.8) | 13.0 ms (+4.9) | 12.9 ms (+2.8) | 8.8 ms |
+
+Without it Texel Linked GI held 90 FPS, and the headset lowered its clock to 545 and 599 MHz in the cheaper cases, so what it adds over GI off is not given. At 640 MHz the 8.0 ms would be lower still.
+
+- **`centroid` is the largest cost found in either package:** 3.1 and 4.0 ms of Texel Linked GI's shading, 5.4 and 7.0 ms of Baked GI's. It is paid with the GI off too. Why it costs that much was not looked into.
+- **Baked GI's update is the cheaper one, its pixels the dearer.** With `centroid` or without, its shading takes 2.9 to 7.0 ms more. Its shadow masks and the bounce of lights that were not baked are 0.3 to 0.9 ms each of that; the
+  rest is not explained. The profiler counts no more instructions or texture reads a pixel than for Texel Linked GI.
+- As played, the update's 0.88 ms is less than that difference: Texel Linked GI has the cheaper frame here. Where doors swing much, or with a Baked GI whose pixels cost the same, it would be the other way round.
+
+The two do not do the same: Baked GI's lamps have shadow masks, its candles light a room evenly, and its texels are 50 cm against 25.
+
+Not measured: how the picture looks without `centroid` on the headset, soft shadows, other rooms, and the whole frame as played without it. The headset restarted once between builds; the CPU level, 0 before, was not set again for
+the last build.
