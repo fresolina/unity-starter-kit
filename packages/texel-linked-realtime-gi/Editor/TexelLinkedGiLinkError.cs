@@ -14,7 +14,7 @@ using Debug = UnityEngine.Debug;
 
 namespace Acurati.TexelLinkedGi.Editor {
     /// <summary>
-    /// How far a bake's links are from the light they stand for (Docs/WIP/texel-linked-realtime-gi.md, step 3): a flashlight
+    /// How far a bake's links are from the light they stand for (Docs/texel-linked-realtime-gi/design.md, Filtering rays into links): a flashlight
     /// in each room of a scene's volume (the first eight), its first bounce gathered through the links of bakes at each link
     /// budget and smoothing (<see cref="TexelLinkedGiCpuSolver"/>), against a reference with no links at all: the light along
     /// four times the rays, added up on the GPU. A room's error is the mean difference from the reference over every texel,

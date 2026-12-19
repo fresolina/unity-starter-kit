@@ -55,7 +55,7 @@ namespace Acurati.TexelLinkedGi.Tests {
             uint west = (uint)result.Layout.RoomAt(s_centre + new Vector3(-1f, 1f, 0f));
 
             // The doorway's reveal, its lintel's underside, its jambs' sides and its threshold, lies across the opening's plane:
-            // until the bake cuts triangles at that plane (step 1 of Docs/WIP/texel-linked-realtime-gi.md), each of its texels
+            // until the bake cuts triangles at that plane (Docs/texel-linked-realtime-gi/design.md, Rooms and openings), each of its texels
             // takes one room, is seen from both unmarked, and sees both. Those texels are not checked, and links to them are
             // allowed up to about the reveal's share of the view of a texel right in front of it, 2 to 3 %.
             Bounds reveal = door.Box();

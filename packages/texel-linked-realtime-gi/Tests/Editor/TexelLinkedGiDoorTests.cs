@@ -18,7 +18,7 @@ namespace Acurati.TexelLinkedGi.Tests {
         const float Pitch = 2.1f;
         // What passes a shut door, of what passes it open: about a hundredth comes round it, by the texels of the doorway's
         // reveal, which straddle the door's plane, take light on its one side and bounce it to the other. Cutting texels at
-        // doors' planes in the bake would end it (the plan's Later).
+        // doors' planes in the bake would end it.
         const double LeakBar = 0.02;
 
         TestScene _scene;
