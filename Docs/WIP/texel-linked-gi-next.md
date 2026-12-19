@@ -8,14 +8,11 @@ Materials and the demo in commits of their own. Record measured results in the [
 
 ## Fewer GI systems
 
-In this order. The user plans to remove two of them.
+In this order. The user plans to remove two of them; one is gone.
 
-- [ ] **Precomputed Radiosity can be removed** (compared 2026-12-19; the user's plan is to remove two GI systems). All it has that this package lacks is the 24
-  `<Name> Lit Radiosity.shader` of Procedural Materials, the per pixel surfaces (step 12), which can wait: they stay in Git as a template, as both packages
-  read their light almost alike. It also moves a light without drawing the scene from it, at most 8 lights, which has not been measured against this package. Remove with
-  it: those shaders and the Radiosity switch of Procedural Surface, the GI Selector's choice and Playground 2's Radiosity Volume and bake, its sample, demo scene entries,
-  docs and release-please entries. First copy from its design what this one only refers to.
-- [ ] **Traced Surface GI can be removed after it** (compared 2026-12-19), once these are done, in this order:
+- [x] **Precomputed Radiosity removed** (2026-12-19), with its 24 shaders in Procedural Materials. They are a template for the per pixel surfaces below, as both packages read their light almost alike: in Git's history,
+  last in commit d79c7fa.
+- [ ] **Traced Surface GI can be removed too** (compared 2026-12-19), once these are done, in this order:
   - [ ] **Only when this package is certain to be faster** (the user's condition, 2026-12-19). Not shown yet: 13 ms of compute a frame for Traced Surface GI, later about 8, was Playground on
     Quest 3, and 0.44 ms with the flashlight moving for this package the smaller Rooms. Measure both on the same scene, in one session at one GPU clock, on Quest 3 and a PC: the update with nothing
     changing, a lamp flickering, the flashlight moving, the sun moving and a door swinging, and the light's cost per pixel. Faster in every case, by more than the drift, or it stays.
@@ -76,8 +73,8 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
 In Procedural Materials commits. Not needed if Unity's lightmap slot, below, works out.
 
 - [ ] **Siblings:** `<Name> Lit Texel Linked GI.shader` for every per pixel type, `Cached Lit Texel Linked GI.shader`, and
-  `Surface Template{, Height, Maps} Texel Linked GI.mat`. `ProceduralSurface`'s Baked GI and Radiosity ticks become one choice
-  (Traced GI, Baked GI, Radiosity, Texel Linked GI), with old scenes migrated; `ProceduralTextureCache` keyed by it;
+  `Surface Template{, Height, Maps} Texel Linked GI.mat`. `ProceduralSurface`'s Baked GI tick becomes a choice
+  (Traced GI, Baked GI, Texel Linked GI), with old scenes migrated; `ProceduralTextureCache` keyed by it;
   `packages/procedural-materials/AGENTS.md` and `Docs/procedural-materials/design.md` updated.
 - [ ] **Tests:** `ThePerPixelShadersCompile` with the new siblings; a test that each sibling differs from its Baked GI one in
   the package only, as `TheBakedGiSiblingDiffersOnlyInThePackage`; `AnOldSurfaceKeepsItsGiChoice`.
@@ -100,7 +97,7 @@ builds. The Procedural Materials part is in Procedural Materials commits.
   receivers reading the right texels. Stock shaders read no contact occlusion and no reflection scale: compare them with
   URP's GTAO on where it is affordable (step 13b).
 - [ ] **Procedural Materials:** `#pragma multi_compile _ LIGHTMAP_ON` in the forward pass of every `<Name> Lit.shader` and
-  `Cached Lit.shader`, through the lightmap path its setup already has for the Baked GI and Radiosity siblings. Tests:
+  `Cached Lit.shader`, through the lightmap path its setup already has for the Baked GI siblings. Tests:
   `ThePerPixelShadersCompile` with the new variant; a surface reads a lightmap texel's value. Measure with
   `scripts/compare-cost.sh`: build size, shader compile time, and the cost per pixel against the variant without.
 - [ ] **Keep** if the light matches on all three platforms, nothing resets, and Procedural Materials' per pixel cost does not

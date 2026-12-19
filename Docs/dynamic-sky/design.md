@@ -11,7 +11,7 @@ physically based atmosphere, clouds that move, a sun, a moon with phases and moo
 lights the scene: it drives a sun and a moon light and the ambient light, in the nits the GI packages work in. It is
 deterministic: every random choice takes a seed, and everything that moves is a function of a clock, so a test that
 sets both gets the same sky on any frame rate. It is a package of its own (`com.acurati.dynamic-sky`, namespace
-`Acurati.DynamicSky`) and depends on neither Simple GI, the radiosity package nor Traced Surface GI: they meet in
+`Acurati.DynamicSky`) and depends on no GI package: they meet in
 the ambient probe (`RenderSettings.ambientProbe`) and in ordinary lights.
 
 ## Rules

@@ -4,8 +4,8 @@ Status: built and in use, in the package's Rooms sample and the demo's Playgroun
 What is left to do: [Docs/WIP/texel-linked-gi-next.md](../WIP/texel-linked-gi-next.md). 2026-12-19.
 
 `com.acurati.texel-linked-realtime-gi` (`Acurati.TexelLinkedGi`; Texel Linked GI for short in shaders and menus): realtime diffuse global illumination after Rasmus Barringer's
-light map radiosity (three blog posts, 2016), with what this project learnt building [Precomputed
-Radiosity](../precomputed-radiosity/design.md), [Traced Surface GI](../traced-surface-gi/design.md) and [Baked
+light map radiosity (three blog posts, 2016), with what this project learnt building Precomputed
+Radiosity (removed on 2026-12-19, as this package does the same and more), [Traced Surface GI](../traced-surface-gi/design.md) and [Baked
 GI](../baked-gi/design.md). The bake stores how the static surfaces see each other, as links from each texel to a hierarchy
 of senders. The runtime moves light along those links, a bounce per update, and does nothing while nothing changes.
 
@@ -61,7 +61,8 @@ and projected onto the detailed ones, and light probes for moving objects. All t
 ### This project
 
 - **Precomputed Radiosity** is the same method with fixed senders (1 m clusters, 4 m parents), 64 links per texel and baked
-  visibility maps for direct light. What carries over: texels on UV1 charts, links traced from texels, its leak rules, a
+  visibility maps for direct light. What carries over: texels on UV1 charts, links traced from texels, its leak rules (rays leave a texel only
+  into its own hemisphere, against real triangles; a hit must see the texel it reads; nothing is averaged across a chart's edge or the foot of a wall), a
   bounce per update in compute before the first camera, the light texture read by a copy of URP Lit, and the reflection
   scale. What it taught:
   - With a flashlight as the only light, its bounce differs by 27 % from a link to every texel; it was 57 % before 32 of
@@ -706,5 +707,5 @@ of scale use copies of it side by side. Room 7 stays dark behind its shut door.
 - Andrew Kensler, Correlated multi-jittered sampling, Pixar technical memo 13-01, 2013.
 - Carsten Wächter and Nikolaus Binder, A fast and robust method for avoiding self-intersection, Ray Tracing Gems, chapter 6,
   2019.
-- In this repository: [Precomputed Radiosity](../precomputed-radiosity/design.md), [Baked GI](../baked-gi/design.md) and its
+- In this repository: Precomputed Radiosity's design (in Git's history, last in commit d79c7fa, as `Docs/precomputed-radiosity/design.md`), [Baked GI](../baked-gi/design.md) and its
   [performance log](../baked-gi/performance.md), [Traced Surface GI](../traced-surface-gi/design.md).

@@ -37,9 +37,6 @@
         "packages/dynamic-sky": {
             "component": "dynamic-sky"
         },
-        "packages/precomputed-radiosity": {
-            "component": "precomputed-radiosity"
-        },
         "packages/simple-gi": {
             "component": "simple-gi"
         },

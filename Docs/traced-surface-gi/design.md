@@ -7,8 +7,8 @@ design, and what has been measured, is under [Current state](#current-state). 20
 ## Goal
 
 Diffuse global illumination for static scenes lit by dynamic lights, in URP, from PC down to Meta Quest 3, with no
-light leaking through walls and no precomputed light transport. A sibling of the precomputed radiosity package
-(`packages/precomputed-radiosity/`): the same light storage and the same per-pixel read, but rays traced at runtime instead of baked
+light leaking through walls and no precomputed light transport. A sibling of the precomputed radiosity package,
+removed on 2026-12-19 (its design is in Git's history, last in commit d79c7fa, as `Docs/precomputed-radiosity/design.md`): the same light storage and the same per-pixel read, but rays traced at runtime instead of baked
 links, so there is no long bake and no per-texel occlusion data. It is a package of its own and depends on neither
 Simple GI nor the radiosity package.
 

@@ -1,6 +1,6 @@
 # Agent instructions (unity-starter-kit)
 
-This repo holds eight **Unity Package Manager (UPM) packages** in `packages/` and one demo project,
+This repo holds seven **Unity Package Manager (UPM) packages** in `packages/` and one demo project,
 `project-demo`, that consumes them all. Open `project-demo` in Unity to run the demo. The packages are
 meant to be imported one by one via Package Manager.
 
@@ -8,7 +8,6 @@ meant to be imported one by one via Package Manager.
 | --- | --- | --- |
 | `com.acurati.starter-kit` | `packages/starter-kit` | `Acurati.StarterKit` |
 | `com.acurati.simple-gi` | `packages/simple-gi` | `Acurati.SimpleGi` |
-| `com.acurati.precomputed-radiosity` | `packages/precomputed-radiosity` | `Acurati.Radiosity` |
 | `com.acurati.traced-surface-gi` | `packages/traced-surface-gi` | `Acurati.TracedGi` |
 | `com.acurati.baked-gi` | `packages/baked-gi` | `Acurati.BakedGi` |
 | `com.acurati.texel-linked-realtime-gi` | `packages/texel-linked-realtime-gi` | `Acurati.TexelLinkedGi` |
@@ -33,8 +32,8 @@ The requirement names no version yet: once a release holds what such a SubShader
 tests need a graphics device. Explicit performance tests need `--include-explicit true`.
 
 **Tests switched off:** to keep test runs short, `testables` in `project-demo/Packages/manifest.json` lists only what the
-current work on Playground2 needs: starter kit, Baked GI, Texel Linked Realtime GI, Dynamic Sky and Procedural Materials. Simple GI, Precomputed
-Radiosity and Traced Surface GI are left out (Playground2 uses only Traced Surface GI's `TracedGiAutoExposure`, which has
+current work on Playground2 needs: starter kit, Baked GI, Texel Linked Realtime GI, Dynamic Sky and Procedural Materials. Simple GI
+and Traced Surface GI are left out (Playground2 uses only Traced Surface GI's `TracedGiAutoExposure`, which has
 no tests). Add a package back to `testables` before changing it.
 
 **Implementation plan**: [Docs/PLAN.md](Docs/PLAN.md) — update it when a change adds, removes, or materially changes player-facing behavior or a design constraint. Describe the intended outcome in a few sentences. When editing a section, replace or remove outdated detail and keep permanent design and historical references separate from temporary work. Put Inspector setup in the guide and implementation details in code or API comments. How the packages came to share this repository:
@@ -113,13 +112,12 @@ section for examples.
 
 ## GI and sky packages
 
-**Copies of URP's Lit.** `SimpleGiLit.shader`, `RadiosityLit.shader`, `TracedGiLit.shader`, `BakedGiLit.shader` and `TexelLinkedGiLit.shader` are copies of URP Lit
+**Copies of URP's Lit.** `SimpleGiLit.shader`, `TracedGiLit.shader`, `BakedGiLit.shader` and `TexelLinkedGiLit.shader` are copies of URP Lit
 (17.7). Keep each one's diff from URP's `Lit.shader` to the lines marked with its package's name (`Simple GI`,
-`Precomputed Radiosity`, `Traced Surface GI`, `Baked GI`, `Texel Linked GI`), and redo the copies on a URP upgrade, together with the replacements of
+`Traced Surface GI`, `Baked GI`, `Texel Linked GI`), and redo the copies on a URP upgrade, together with the replacements of
 URP functions in `ShaderLibrary/`, which must keep URP's signatures:
 
 - `SimpleGiLit.hlsl`: the eleven-argument `GlobalIllumination`, and `InitializeBakedGI`.
-- `RadiosityLit.hlsl`: `InitializeBakedGI` and `TransformLightmapUV`.
 - `TracedGiLit.hlsl`: the eleven-argument `GlobalIllumination`, `InitializeBakedGI`, `TransformLightmapUV`, and wrappers of
   `MainLightShadow` and `AdditionalLightShadow`.
 - `BakedGiLit.hlsl`: the eleven-argument `GlobalIllumination`, `InitializeBakedGI`, `TransformLightmapUV`, and wrappers of
@@ -131,7 +129,6 @@ URP functions in `ShaderLibrary/`, which must keep URP's signatures:
 **Files that mirror each other: change them together.**
 
 - Simple GI: `ShaderLibrary/SimpleGiBoxes.hlsl` and `GpuBox.cs`, `BoxRay.cs`.
-- Radiosity: `ShaderLibrary/RadiosityCommon.hlsl` and `RadiosityData.cs`, `HemiOct.cs`.
 - Traced GI: `Runtime/Resources/TracedGi/TracedGiUpdate.compute` and `TracedGiRuntime.cs`; `ShaderLibrary/TracedGiTrace.hlsl`
   and `GpuBvh.cs`.
 - Traced GI and Procedural Materials: the shadow caster pass of `Shaders/TracedGiLit.shader` and the one of the optional
@@ -148,16 +145,14 @@ URP functions in `ShaderLibrary/`, which must keep URP's signatures:
 - Texel Linked GI: `Runtime/Resources/TexelLinkedGi/TexelLinkedGiUpdate.compute` and `TexelLinkedGiRuntime.cs` with its other parts (`TexelLinkedGiInjection.cs`, `TexelLinkedGiRedraw.cs`, `TexelLinkedGiDoorsRuntime.cs`,
   `TexelLinkedGiLeaves.cs`, `TexelLinkedGiProbesRuntime.cs`, `TexelLinkedGiScheduler.cs`), and `TexelLinkedGiCpuSolver.cs`, the same bounces on the CPU; `ShaderLibrary/TexelLinkedGiCommon.hlsl` and `TexelLinkedGiData.cs`, `HemiOct.cs`;
   `Editor/Resources/TexelLinkedGi/TexelLinkedGiTrace.compute` and `GpuBvh.cs`, `TexelLinkedGiRays.cs`, `TexelLinkedGiTracer.cs`, `TexelLinkedGiLinks.cs`, `TexelLinkedGiPyramid.cs`.
-- Radiosity and Procedural Materials: `ShaderLibrary/RadiosityLit.hlsl` and `Runtime/Resources/ProceduralMaterials/* Lit Radiosity.shader` (`Cached Lit Radiosity.shader` among them); the forward pass follows `RadiosityLit.shader`.
 - Sky: `ShaderLibrary/SkyCommon.hlsl` and `SkyLuts.cs`' `SkyAtlasLayout`, `SkyRandom.cs`' hash; `SkyRender.hlsl`'s cloud shapes
   and `SkyClouds.cs`; `SkyRender.hlsl`'s mapping of the cloud layers and `SkySnapshot.cs`' `ShiftTo`.
 
 **Colour.** The demo is in linear colour space: material and light colours are sRGB and converted to linear for lighting, so
 code that reads a colour for lighting converts it with `.linear` when `QualitySettings.activeColorSpace` is linear, as URP does.
 
-**Baked data** (`*.radiosity.bytes`, `*.tracedgi.bytes`, `*.bakedgi.bytes`, `*.texellinkedgi.bytes`) is in Git LFS, by the root `.gitattributes` (Git's `lfs` macro does not work in
-a nested one). After a change to the bake, rebake the samples: open `Assets/_Samples/precomputed-radiosity/Cabin/Cabin.unity` and
-press **Bake** on its Radiosity Volume, or `Assets/_Samples/traced-surface-gi/Rooms/Rooms.unity` and **Build Geometry** on its volume,
+**Baked data** (`*.tracedgi.bytes`, `*.bakedgi.bytes`, `*.texellinkedgi.bytes`) is in Git LFS, by the root `.gitattributes` (Git's `lfs` macro does not work in
+a nested one). After a change to the bake, rebake the samples: open `Assets/_Samples/traced-surface-gi/Rooms/Rooms.unity` and **Build Geometry** on its volume,
 and save the scene. Baked GI's: open `Assets/_Samples/baked-gi/Rooms/Rooms.unity`, **Build Geometry** then **Bake** on its volume, and save. Texel Linked GI's: open
 `Assets/_Samples/texel-linked-realtime-gi/Rooms/Rooms.unity`, **Bake** on its volume, and save.
 

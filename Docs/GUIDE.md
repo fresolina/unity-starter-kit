@@ -355,7 +355,7 @@ Unlit, flame and other custom shaders keep their own lighting. Procedural Materi
 and material exceptions. Simple GI, Traced Surface GI and Texel Linked GI use generated textures with their own Lit templates
 so they read the selected lighting even on Mobile. These templates take precedence over the texture cache setting.
 
-Each child keeps its own data. After geometry changes, select Precomputed Radiosity and **Bake**, select
+Each child keeps its own data. After geometry changes, select
 Traced Surface GI and **Build Geometry**, or select Baked GI and **Build Geometry** then **Bake**. Select Texel Linked GI and **Bake**: it stores how the surfaces
 see each other, not their light, so lights and doors can change without another bake.
 
