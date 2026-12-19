@@ -107,6 +107,7 @@ namespace Acurati.TexelLinkedGi {
         GraphicsBuffer _boundReaders;
         int _boundReaderCount;
         CommandBuffer _commands;
+        TexelLinkedGiEdgePixels _edgePixels;
         GraphicsBuffer _rects;
         Texture2D _ao;
         GraphicsBuffer _aoTable;
@@ -194,11 +195,13 @@ namespace Acurati.TexelLinkedGi {
         void OnEnable() {
             s_volumes.Add(this);
             RenderPipelineManager.beginContextRendering += OnBeginContextRendering;
+            RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
             Load();
         }
 
         void OnDisable() {
             RenderPipelineManager.beginContextRendering -= OnBeginContextRendering;
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
             s_volumes.Remove(this);
             Unload();
         }
@@ -343,6 +346,13 @@ namespace Acurati.TexelLinkedGi {
             Shader.SetGlobalFloat(Ids.AoStrength, active._occlusionStrength);
             Shader.SetGlobalFloat(Ids.AoDirect, active._occlusionOnDirect);
             Shader.EnableKeyword(Keyword);
+        }
+
+        void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera) {
+            if (_runtime != null && Active == this) {
+                _edgePixels ??= new TexelLinkedGiEdgePixels();
+                _edgePixels.Enqueue(camera);
+            }
         }
 
         // Once per frame, before any camera renders: the light doesn't depend on the view, so it is updated once for
