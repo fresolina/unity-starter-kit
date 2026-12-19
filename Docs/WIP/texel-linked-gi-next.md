@@ -41,7 +41,8 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
 - [ ] **The light texture's border copies across a wall** at a surface's outer corner: `MapPixels` takes the diagonal texel before the one straight beside it.
   One texel on each end of a wall that stands at the edge of the surface's rect.
 
-- [ ] **Two of Playground's three reflection probes do not finish their first capture on Quest 3** (Room 2 and Room 3, 2026-12-19, twice 5 s with a face a frame; no such warning on a PC). They are tried again 10 s later, all faces at once,
+- [ ] **Playground's reflection probes do not finish their first capture on Quest 3** (Room 2 and Room 3 in two smoke tests, 2026-12-19 and 20, in either order, each after 5 s with a face a frame; no such warning on a PC). The test ends before the third would
+  have had its 5 s, so probably no capture with a face a frame finishes there. They are tried again 10 s later, all faces at once,
   which may drop a frame. Whether that second try succeeds there was not seen: the smoke test leaves the scene after 16 s. Look at the ball and the cellar in the headset, and log when a capture finishes.
 
 ## Cheaper on Quest 3 (13b)
