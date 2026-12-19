@@ -53,9 +53,7 @@ if it is not. Such a surface has no height map.
 
 **Per Pixel** (on by default) works the surface out in every pixel instead of baking a texture: sharp up close,
 without repeats, and one small shared texture (1.4 MB; rubble stone has a grain texture of its own, 1.4 MB more) instead of 11 MB a brick type. Wood costs about twice the GPU time of its baked textures. It uses the package's own lit shader, so a Dynamic
-Surface with a **Template** (a GI package's Lit, say) bakes instead. With
-[Traced Surface GI](../traced-surface-gi/README.md) installed, per pixel surfaces read its light by themselves and need no
-Template; as with its own shader, a single-sided mesh then casts shadows only with **Cast Shadows** set to **Two Sided**. For [Baked GI](../baked-gi/README.md), tick **Baked GI** on the Procedural Surface: its materials read the baked light, per pixel and with baked or cached textures.
+Surface with a **Template** (a GI package's Lit, say) bakes instead. For [Baked GI](../baked-gi/README.md), tick **Baked GI** on the Procedural Surface: its materials read the baked light, per pixel and with baked or cached textures.
 
 A game can also switch per pixel surfaces to baked textures while it runs, with `ProceduralTextureCache.CacheTextures`
 (below): the _Gallery_'s **Cache textures** checkbox does. To edit its world-space UI Toolkit signs, select the

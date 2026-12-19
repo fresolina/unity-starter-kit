@@ -1,15 +1,15 @@
 // What a per pixel surface shader includes before anything else of URP's, in every pass. Define DT_MATERIAL_VALUES
-// first, as the declarations of the shader's own material values (a seed is declared here), and DT_TRACED_GI or DT_BAKED_GI in a
-// SubShader that reads Traced Surface GI or Baked GI.
+// first, as the declarations of the shader's own material values (a seed is declared here), and DT_BAKED_GI in a
+// SubShader that reads Baked GI.
 #ifndef PROCEDURAL_MATERIALS_LIT_SETUP_INCLUDED
 #define PROCEDURAL_MATERIALS_LIT_SETUP_INCLUDED
 
 #define _NORMALMAP 1
 #define PROCEDURAL_MATERIALS_SEED_DECLARED
 
-// The light textures of Traced Surface GI and Baked GI are read through URP's lightmap path (their *Lit.hlsl), which reads LIGHTMAP_ON
+// Baked GI's light texture is read through URP's lightmap path (BakedGiLit.hlsl), which reads LIGHTMAP_ON
 // as a value, here and in LitInput.hlsl.
-#if (defined(DT_TRACED_GI) && defined(_TRACED_SURFACE_GI)) || (defined(DT_BAKED_GI) && defined(_BAKED_GI))
+#if defined(DT_BAKED_GI) && defined(_BAKED_GI)
     #undef LIGHTMAP_ON
     #define LIGHTMAP_ON 1
 #endif

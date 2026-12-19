@@ -1,12 +1,10 @@
 // URP's forward pass with one thing more: each vertex's place in a solid material (TEXCOORD3), handed to the surface
-// function, which takes only a UV, through s_dtSolid. Include after LitForwardPass.hlsl, or with DT_TRACED_GI after Traced
-// Surface GI's forward pass, or with DT_BAKED_GI after Baked GI's.
+// function, which takes only a UV, through s_dtSolid. Include after LitForwardPass.hlsl, or with DT_BAKED_GI after Baked
+// GI's forward pass.
 #ifndef PROCEDURAL_MATERIALS_SOLID_PASS_INCLUDED
 #define PROCEDURAL_MATERIALS_SOLID_PASS_INCLUDED
 
-#if defined(DT_TRACED_GI)
-#define DT_LIT_FRAGMENT TracedGiLitPassFragment
-#elif defined(DT_BAKED_GI)
+#if defined(DT_BAKED_GI)
 #define DT_LIT_FRAGMENT BakedGiLitPassFragment
 #else
 #define DT_LIT_FRAGMENT LitPassFragment

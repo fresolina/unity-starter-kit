@@ -20,9 +20,8 @@ What a per pixel shader is made of, in the shape of Hearth Ash's (read it first:
   `InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface)`, with UVs in tiles of `Pattern.TileSize`, as the
   baked texture has them.
 - `Runtime/Resources/ProceduralMaterials/<Name> Lit.shader` and `<Name> Lit Baked GI.shader`. `ProceduralTextureCache` loads the
-  second by that name when **Baked GI** is ticked, and throws when it is missing. The second is the first with Traced Surface GI's
-  names changed to Baked GI's. Diff the `Ash` ones to see what differs, and change the two together.
-  Each has its optional SubShader first, as the repository's AGENTS.md says. The values a shader reads are declared in
+  second by that name when **Baked GI** is ticked, and throws when it is missing. The second is the first with an optional
+  SubShader before the plain one, which reads Baked GI's light, as the repository's AGENTS.md says. Diff the `Ash` ones to see what differs, and change the two together. The values a shader reads are declared in
   `DT_MATERIAL_VALUES`, or the SRP Batcher leaves its materials out.
 - In the generator: `PixelShaderResource`, `PixelShaderReadsDetail => false`, `MeanColour` (what the surface fades to from
   afar) and the values both shaders read, set in `SetProperties`. `Version` is for the baked texture: raise it when the baked

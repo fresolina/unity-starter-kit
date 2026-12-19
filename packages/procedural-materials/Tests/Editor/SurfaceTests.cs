@@ -389,19 +389,15 @@ namespace Acurati.ProceduralMaterials.Tests {
         [Test]
         public void TheBakedGiSiblingDiffersOnlyInThePackage([ValueSource(nameof(PerPixelGenerators))] Type generator) {
             var made = (SurfaceGenerator)Activator.CreateInstance(generator);
-            string traced = Code(made.PixelShaderResource);
-            // The optional SubShader comes first and the plain one, the same in both, second.
-            int plain = traced.LastIndexOf("SubShader {", StringComparison.Ordinal);
-            string optional = traced.Substring(0, plain)
-                .Replace("#pragma multi_compile_fragment _ _TRACED_GI_FLICKER\n", "")
-                .Replace("_TRACED_SURFACE_GI", "_BAKED_GI")
-                .Replace("DT_TRACED_GI", "DT_BAKED_GI")
-                .Replace("com.acurati.traced-surface-gi", "com.acurati.baked-gi")
-                .Replace("TracedSurfaceGi", "BakedGi")
-                .Replace("#pragma vertex LitPassVertex", "#pragma vertex BakedGiLitPassVertex")
-                .Replace("TracedGi", "BakedGi");
-            string name = Regex.Replace(optional, "^(Shader \"[^\"]+)\"", "$1 Baked GI\"");
-            Assert.AreEqual(name + traced.Substring(plain), Code(made.BakedGiPixelShaderResource));
+            string plain = Code(made.PixelShaderResource), sibling = Code(made.BakedGiPixelShaderResource);
+            // The sibling has an optional SubShader of its own first, and then the plain one, the same in both.
+            int first = sibling.IndexOf("SubShader {", StringComparison.Ordinal), second = sibling.LastIndexOf("SubShader {", StringComparison.Ordinal);
+            Assert.Less(first, second);
+            Assert.AreEqual(Regex.Replace(plain, "^(Shader \"[^\"]+)\"", "$1 Baked GI\""), sibling.Remove(first, second - first));
+            // It draws the same surface: what it includes and defines of this package is what the plain one does.
+            string[] Own(string code) => code.Split('\n')
+                .Where(line => line.Contains("com.acurati.procedural-materials") || line.StartsWith("#define") && !line.Contains("BAKED_GI")).ToArray();
+            CollectionAssert.AreEqual(Own(sibling.Substring(second)), Own(sibling.Substring(first, second - first)));
         }
 
         [Test]
