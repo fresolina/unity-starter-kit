@@ -706,3 +706,38 @@ PC, GTX 1080, Direct3D 12, `scripts/TexelLinkedGiCost.cs`, the door drawn in par
 - The main thread pays 0.01 ms more for it on Quest 3.
 
 Not measured: the first swing of a door, which draws each light whole a few times while the box it moves in is found; the web.
+
+## 2026-12-19 13:07 to 13:24: a light's view draws only the geometry in it, and a door swing without the candle's bounce, on Quest 3 and a PC (part of step 13b)
+
+The scene's mesh is cut into blocks of triangles that lie together, and a view leaves out those outside it or beyond the light's range (design, Direct light: drawn from each light). Every one of the 12 lights of Playground 2 and the 5 of the
+Rooms sample gives every texel the same direct light to the last bit as with all of the mesh drawn, on Direct3D 12 and Vulkan. Not by rooms, as first planned: the cabin holds about 16,000 of Playground 2's 26,122 triangles.
+
+Quest 3, Playground 2, one build of 87843ed and this change, the cases in turn in one run and the run made twice, two rounds a case in each, `scripts/quest-texel-linked-gi-bench.ps1 -Scene Playground2`. GPU level 4 at 640 MHz in every case below (545 for some seconds of
+"GI off" and "nothing changing"). Battery 35 to 40 C. The frame is the mean of a round, its range over the four; the update and its drawing are medians. The second run lost its log in its last two cases, neither of them below.
+
+| Case | Frame | FPS | The update | Drawing | Main thread |
+| --- | --- | --- | --- | --- | --- |
+| Inside, the cabin's door, all of the mesh in every view | 11.7 to 12.2 ms | 70 | 2.04 to 2.08 ms | 0.85 | 0.31 ms |
+| Inside, the cabin's door | 11.7 to 12.0 | 71 | 1.92 to 1.95 | 0.73 to 0.75 | 0.35 |
+| **Inside, the cabin's door, its candle's Indirect Multiplier 0 (baseline)** | 10.6 to 11.4 | 76 | 1.15 to 1.17 | 0.12 to 0.14 | 0.30 |
+| Inside, the front door, all of the mesh in every view | 11.1 to 11.6 | 75, 76 | 1.20 to 1.22 | 0.15 | 0.28 |
+| Inside, the front door | 10.9 to 11.6 | 76 | 1.13 to 1.14 | 0.08 | 0.30 |
+| Inside, as played, no door (reference) | 10.4 to 11.0 | 77 | 0.86 to 0.87 | | 0.20 |
+| Start, the cabin's door, all of the mesh in every view | 10.6 to 11.0 | 79 | 2.05 to 2.08 | 0.85 | 0.31 |
+| Start, the cabin's door | 10.4 to 10.6 | 80 | 1.96 to 2.60 | 0.74 to 0.76 | 0.35 |
+| **Start, the cabin's door, its candle's Indirect Multiplier 0 (baseline)** | 9.8 to 9.9 | 85 | 1.16 to 1.17 | 0.12 to 0.14 | 0.31 |
+
+PC, GTX 1080, Direct3D 12, `scripts/TexelLinkedGiCost.cs`, 15 rounds, the median:
+
+| | Blocks | All of the mesh |
+| --- | --- | --- |
+| Playground 2, drawing a candle's six views (two sessions) | 0.068 ms | 0.284 ms |
+| Playground 2, the front door swings | 0.572 | 0.555 |
+| The Rooms sample, a door swings | 0.805 | 0.816 |
+| The Rooms sample, the flashlight turns | 0.356 | 0.347 |
+
+- **The candle alone costs the cabin's door about 0.8 ms an update and 5 FPS:** 71 to 76 inside. Without its bounce the door is 1 FPS from the frame with no door moving.
+- **Leaving out geometry saves little on Quest 3,** 0.07 to 0.11 ms, with 0.04 ms more on the main thread. The entry above took the vertices for the cost, from the PC's times. On the PC they were, a quarter is left; on Quest 3 they are not.
+- **What the candle's views cost on Quest 3 is therefore the views themselves,** about 0.6 ms for those the door moves in. Neither their 128 x 128 pixels nor the geometry explains it. Not shown yet: each view is a render pass of its own, which a tiled GPU
+  starts, loads and stores by itself. Drawing a lamp's views side by side in one target, in one pass, would tell.
+- A scene of few triangles gains nothing, and loses with blocks too small: at 64 triangles a block the Rooms sample's door took 5 % longer, at 256 the same.

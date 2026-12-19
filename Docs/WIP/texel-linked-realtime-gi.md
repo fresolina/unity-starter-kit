@@ -649,7 +649,7 @@ Needs only the Lit copy (step 5); in Procedural Materials commits.
   the same places, but whether Unity translates `SV_Coverage` to it is not known; then the same picture, and the frame time in the Quest's browser and on a phone. Direct3D 12 needs shader target 5.0, and a PC
   probably pays little for `centroid`: measure, and change it only for a gain. Baked GI alike, and Procedural Materials' solid pass with it.
 - **Baked GI's `centroid` is on `main` since pull request 58** (2026-12-14), so `main` gets the 5 to 7 ms back on Quest 3 when this branch is merged, or sooner if commit `5c47018` goes there by itself (not tried).
-- [ ] **Playground 2 holds 72 Hz as played:** 85 FPS at the front door and 77 inside. A swinging cabin door still takes it to 69 inside (a light's views, below).
+- [ ] **Playground 2 holds 72 Hz as played:** 85 FPS at the front door and 77 inside. A swinging cabin door still takes it to 71 inside (a lamp's views, below).
 - [ ] **Baked GI's pixels cost 2.5 to 3 ms more than this package's,** its shadow masks and fill only about 1 ms of it. Not looked into; worth it if Baked GI stays.
 - [ ] **The update is 0.87 ms there,** against 0.6: the gather 0.35, the objects without texels 0.17, adding up the lights 0.12, the probes 0.10. To try: every other frame while only candles flicker.
 - [ ] **The update runs once for every context that renders, not once a frame** (`TexelLinkedGiVolume.OnBeginContextRendering`, whose comment says otherwise): auto exposure's metering camera,
@@ -662,8 +662,10 @@ Needs only the Lit copy (step 5); in Procedural Materials commits.
 - [x] **A door swing draws only what the door can change** (2026-12-19). Changed from the step as first written, which left lights out by their rooms: in Playground 2's cabin, the dearest case, every lamp stands
   in the door's own room. Instead each light keeps its light from outside the box the leaf moves in, and only that part of its views is drawn again (`Runtime/TexelLinkedGiRedraw.cs`), with the same light to the last
   bit. The cabin's door: 3.9 to 2.1 to 2.8 ms an update on Quest 3, 64 to 69 FPS inside and 72 to 78 at the start (performance log, 12:12).
-- [ ] **A light's views draw the whole scene's mesh,** and that is most of what a door swing still costs: 0.94 of 2.1 ms. Try the mesh split by room, with the rooms a view cannot hold left out; it would help the flashlight too.
-  If that is not enough, spread a swing's lights over frames.
+- [x] **A light's view draws only the geometry in it** (2026-12-19; `Runtime/TexelLinkedGiBlocks.cs`). By blocks of triangles and the light's range, not by rooms as first planned: the cabin alone holds three fifths of Playground 2's triangles.
+  The same light to the last bit. A quarter of a candle's drawing is left on a PC, but on Quest 3 nine tenths are (performance log, 13:07).
+- [ ] **A lamp's views in one render pass.** The candle in the cabin costs its door 0.8 ms an update and 5 FPS on Quest 3 (its Indirect Multiplier at 0: 76 FPS inside, not 71), about 0.6 ms of it drawing, and neither pixels nor geometry explain it. Each view is a
+  render pass of its own now. Try all six side by side in one target, drawn in one pass; keep it if the drawing falls by more than the drift. The baseline is the bench's case `cabin-door-no-candle`. If that is not enough, spread a swing's lights over frames.
 - [ ] **What else misses so far** (performance log, 2026-12-18): the frame misses 72 Hz, by the pixels and not the
   update. Reading the light takes 2.3 ms: contact occlusion 0.9 to 1.2 ms, the light 0.9 to 1.0 ms, Reflections Follow Light 0.3 to
   0.5 ms. Not optimized yet. The Quest build drops the Low soft shadow variants the Mobile
