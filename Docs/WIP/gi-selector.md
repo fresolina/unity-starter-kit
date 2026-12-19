@@ -24,7 +24,7 @@ Paths under `Scripts/` and `Editor/` below are relative to that demo folder. The
   loaded data and Undo/Redo. Verify saving and reopening a non-default choice as well as the default.
 
 - [x] Add Texel Linked GI as the sixth choice, with its own rooms, openings and 25 cm texels. What is still wrong with its light here is listed in
-  [its plan](texel-linked-realtime-gi.md), step 11b.
+  [what is left of it](texel-linked-gi-next.md), Faults in the light.
 
 **Open verification note.** The full Baked GI bake reported one block reached by more than four lamps.
 The dimmest contribution is omitted there. Keep this separate from stale data when judging comparisons.

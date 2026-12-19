@@ -10,10 +10,11 @@ them all on desktop, VR and the web.
 | [`com.acurati.precomputed-radiosity`](packages/precomputed-radiosity/README.md) | Global illumination for static interiors with dynamic lights, from a bake of how surfaces see each other |
 | [`com.acurati.traced-surface-gi`](packages/traced-surface-gi/README.md) | Global illumination for static scenes with dynamic lights, traced against the triangles at runtime |
 | [`com.acurati.baked-gi`](packages/baked-gi/README.md) | Global illumination for static interiors baked in the Editor, with lights and doors that switch the baked light on and off |
+| [`com.acurati.texel-linked-realtime-gi`](packages/texel-linked-realtime-gi/README.md) | Global illumination for static rooms with lights that move and doors that swing, from a bake of how surfaces see each other; nothing to compute while nothing changes |
 | [`com.acurati.dynamic-sky`](packages/dynamic-sky/README.md) | A day and night sky with clouds, sun, moon and stars that lights the scene |
 | [`com.acurati.procedural-materials`](packages/procedural-materials/README.md) | Brick, wood, tile, stone and earth surfaces generated for objects, with UVs laid out by themselves |
 
-No package needs another. The three GI packages are alternatives: use one at a time.
+No package needs another. The five GI packages are alternatives: use one at a time.
 
 - `packages/` — the packages.
 - `project-demo/` — the Unity project that consumes them, based on
@@ -28,7 +29,7 @@ No package needs another. The three GI packages are alternatives: use one at a t
 
 ## Verified
 
-As of 2026-12-02, on Unity 6000.7.0b11. The network demo's scene was opened without a server.
+As of 2026-12-02, on Unity 6000.7.0b11; Texel Linked Realtime GI as of 2026-12-19, on 6000.7.0f1. The network demo's scene was opened without a server.
 
 | Package | Windows Editor | Web (WebGPU, Chrome) | Quest 3 |
 | --- | --- | --- | --- |
@@ -38,6 +39,7 @@ As of 2026-12-02, on Unity 6000.7.0b11. The network demo's scene was opened with
 | Simple GI | tests, played, looks as before the move | played | runs, but too slow: 16 ms in a box room, 88 ms in Sponza |
 | Precomputed Radiosity | tests, played, looks as before the move | played | runs, 6.1 ms |
 | Traced Surface GI | tests, played, looks as before the move | compiles, but does not run: too many storage buffers | runs, 6.0 to 7.2 ms |
+| Texel Linked Realtime GI | tests, played | Playground 2 runs, not walked through; on a phone not tried | runs, 9.3 to 11.0 ms in Playground 2 |
 
 Quest 3: `scripts/quest-smoke.ps1`, each scene seen from one place for 16 seconds, both eyes right and no errors logged. The times are the
 headset's own GPU times at the clocks it chose; a frame at its 72 Hz is 13.9 ms. Walking about, the controllers and the menu have not been

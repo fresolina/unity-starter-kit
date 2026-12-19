@@ -1,7 +1,7 @@
 # Texel Linked Realtime GI: design
 
-Status: being built; the bake, its data, the runtime's light map with its lights, sky and glow, and contact occlusion are done
-(steps 1 to 7 and 16 of [the plan](../WIP/texel-linked-realtime-gi.md)). 2026-12-18.
+Status: built and in use, in the package's Rooms sample and the demo's Playground 2. What is not built is said where it is described, and listed under [Current state](#current-state).
+What is left to do: [Docs/WIP/texel-linked-gi-next.md](../WIP/texel-linked-gi-next.md). 2026-12-19.
 
 `com.acurati.texel-linked-realtime-gi` (`Acurati.TexelLinkedGi`; Texel Linked GI for short in shaders and menus): realtime diffuse global illumination after Rasmus Barringer's
 light map radiosity (three blog posts, 2016), with what this project learnt building [Precomputed
@@ -142,8 +142,7 @@ opening were planned first; the mean light does for a surface this small, and ne
 shut door the light is within 5 % of a wall's of the same albedo in the doorway. The leaf's light follows the rooms' mean light as it is
 read back, at the latest every fourth gather, and at once when a door moves.
 
-**Input sets.** A room's links reach its own surfaces and, through openings, those of rooms up to two openings away
-(**Reach**, a volume setting). Links are stored by the room they reach, so that a room can be baked, updated and measured on
+**Input sets.** A room's links reach its own surfaces and, through openings, those of rooms up to two openings away. Links are stored by the room they reach, so that a room can be baked, updated and measured on
 its own: Barringer's modules.
 
 Partly open, a door fades between its two states; the shape of the swinging leaf is not modelled (see [Open
@@ -213,7 +212,7 @@ under the walls are kept, as Procedural Materials joins what touches. The origin
 
 ### Projected receivers
 
-A renderer marked **Projected** (thin trim, the rounded logs of a log wall, small furniture) gets no texels. Its vertices
+Not built: an idea for larger scenes. A renderer marked **Projected** (thin trim, the rounded logs of a log wall, small furniture) gets no texels. Its vertices
 take the UV of the nearest receiver texel of its room along their normal, in a second UV stream
 (`MeshRenderer.additionalVertexStreams`, as Traced Surface GI's remapped UV1). It still blocks light, as a probe reader does,
 unless a proxy stands in for it: a coarse static renderer that is never drawn (`Renderer.forceRenderingOff`), such as a flat
@@ -479,7 +478,7 @@ surfaces near them (see [Ambient occlusion](#ambient-occlusion)).
   overlapped. If it costs, its denominator can come from the ambient probe's SH where no local reflection probe applies,
   keeping the exact read near local probes (an option open in the rendering plan for Baked GI too).
 - **Ambient occlusion** goes into the surface's occlusion: see [Ambient occlusion](#ambient-occlusion).
-- **Procedural Materials:** sibling shaders `<Name> Lit Texel Linked GI.shader` and `Cached Lit Texel Linked GI.shader`, and templates,
+- **Procedural Materials:** its surfaces use generated textures with `Texel Linked GI/Lit` now. Not built: sibling shaders `<Name> Lit Texel Linked GI.shader` and `Cached Lit Texel Linked GI.shader`, and templates,
   as for the other GI packages, chosen per `ProceduralSurface`, whose two GI ticks become one choice.
 
 ## Ambient occlusion
@@ -517,7 +516,7 @@ the first two are this package's; screen-space occlusion is URP's.
   Traced Surface GI's and Baked GI's copies do.
 - Probe readers have no texels and take none of it.
 
-**Occluders on moving objects.** Baked occlusion knows nothing of an animal on the floor. A `TexelLinkedGiOccluder` gives a
+**Occluders on moving objects.** Not built. Baked occlusion knows nothing of an animal on the floor. A `TexelLinkedGiOccluder` gives a
 moving object a capsule or a few spheres. Each frame the volume puts the occluders nearest the camera, at most 16, in a small
 buffer, and sets a bit in the user value of the renderers within their reach, so that every other renderer pays only a
 uniform branch. A sphere of radius r at distance d, at an angle φ from the surface's normal, fills (r / d)² · cos φ of a
@@ -536,7 +535,7 @@ renderers uses it now.
 
 `<Volume>.texellinkedgi.bytes` next to the scene, in Git LFS, packed with deflate behind a header with its version and lengths, as
 Baked GI's. It is held in sections per room, each with a hash of what it depends on (its geometry and its input set's,
-albedo, settings), so that Bake Changes bakes a changed room again on its own, with the rooms that link into it. Identical
+albedo, settings). Bake Changes is not built; with it, the hashes would say what to bake a changed room again on its own, with the rooms that link into it. Identical
 rooms with identical surroundings could share a section (Barringer's reuse): not planned for the cabin.
 
 | Data | Format | Bytes |
@@ -550,9 +549,9 @@ rooms with identical surroundings could share a section (Barringer's reuse): not
 
 Links are stored per block of 64 texels, slot by slot (the block's first slot and slot count, then slot k of each texel
 in turn), so that a GPU wave reads them side by side; a texel with fewer links than the block's most pads with zero
-weights. Neighbouring texels' lists are alike, which is where deflate gains. As built (step 4) the links are one array for
+weights. Neighbouring texels' lists are alike, which is where deflate gains. As built the links are one array for
 the volume and a node is a 32-bit index; sections per room with 16-bit nodes and delta coding per tile, 4 bytes a link,
-come with Bake Changes, where a room is baked again on its own.
+would come with Bake Changes, where a room is baked again on its own.
 
 What Baked GI's optimization work settled for its own bake file:
 
@@ -562,7 +561,7 @@ What Baked GI's optimization work settled for its own bake file:
   third smaller but takes two minutes to pack, and a predictor on the light triples the time to unpack.
 - **Publishing:** a bake's inputs are captured when it starts and checked again before anything is written; the file is
   written aside, checked and then put in place, so that a bake that fails keeps the last one.
-- **Bake Changes** keys its cache by the package's own source files too, and bakes clean when they cannot be read, so that a
+- **Bake Changes**, once built, keys its cache by the package's own source files too, and bakes clean when they cannot be read, so that a
   changed baker never reuses old results. Baked GI's rebuilt an unchanged Playground 2 in 4.5 s against 55 s, and one moved
   lamp in 14.7 s, each byte for byte a full bake's.
 - **Loading:** a player drops its decoded arrays once they are uploaded, and makes the light texture again from the file
@@ -570,9 +569,8 @@ What Baked GI's optimization work settled for its own bake file:
 
 ## Costs
 
-Expected, not measured, at Playground 2's size: about 45,000 texels; a cabin, a cellar and the exterior; its lamps, the sun,
-the moon, the sky and a flashlight. Three copies of the Rooms clone, on which it will be measured, come to about as many
-texels.
+What was expected before it was built, for about 45,000 texels; a cabin, a cellar and the exterior; its lamps, the sun,
+the moon, the sky and a flashlight. What was measured is below the table. Playground 2 came to 19,709 texels.
 
 | | Expected |
 | --- | --- |
@@ -599,7 +597,7 @@ covers every door.
 ## Limits
 
 - Static geometry carries the light. Moving objects receive it and may block direct light, but neither block nor bounce the
-  bounce; they shade the surfaces near them only through occluders.
+  bounce, nor shade the surfaces near them.
 - An object takes one probe, whole, at its middle: a long one through a doorway is lit alike at both ends. With another shader than
   `Texel Linked GI/Lit` it takes URP's ambient light, the sky's, however dark its room.
 - Diffuse light only.
@@ -607,7 +605,7 @@ covers every door.
   hundredth of the light that passes an open door comes round it shut, by the texels of its reveal.
 - A room holds at most 65,536 sender nodes.
 - The light is as soft as the texels: 25 cm inside.
-- A rebake after a change to static geometry, albedo, rooms or openings; Bake Changes bakes only the rooms it affects.
+- A rebake after a change to static geometry, albedo, rooms or openings, of the whole volume.
 - One volume; volumes do not exchange light.
 - Only materials with `Texel Linked GI/Lit` or a sibling read the texels; any shader can read the probes.
 
@@ -615,11 +613,11 @@ covers every door.
 
 | Part | What it is |
 | --- | --- |
-| `TexelLinkedGiVolume` | the box, its settings, Bake and Bake Changes, the baked asset; at runtime the scheduler and the GPU work |
+| `TexelLinkedGiVolume` | the box, its settings, Check Geometry and Bake, the baked asset; at runtime the scheduler and the GPU work |
 | `TexelLinkedGiRoom` | a room, as boxes of empty space |
 | `TexelLinkedGiOpening` | a window, doorway or hatch; for a door, `Open` and its leaf's renderers |
 | `TexelLinkedGiEmission` | a group of glowing renderers with a scale, to keep a fire's embers in step with its flicker |
-| `TexelLinkedGiOccluder` | optional: a capsule or a few spheres on a moving object, which shade the surfaces near it |
+| `TexelLinkedGiCut` | on the pieces of a surface split by Cut At Rooms: cut again, or restore |
 | `Texel Linked GI/Lit` | the copy of URP Lit; `ShaderLibrary/TexelLinkedGiLit.hlsl` gives custom shaders the same read |
 | `Runtime/Resources/TexelLinkedGi/TexelLinkedGiUpdate.compute` | the update's kernels |
 | `Editor/TexelLinkedGiBaker.cs` | the bake |
@@ -637,9 +635,15 @@ changed: a switch or a flicker changes only the colour a light's kept direct lig
 the updates. Nothing of the light is baked: it bounces in over the first updates. The runtime's update on the GPU matches a CPU solver bounce for bounce, and the Lit copy reads its
 light and occlusion. At 64 links the light is within 14 % of a reference along four times the rays (16 % was agreed as good
 enough). The rooms in view and those that light them gather every update, the others every fourth until those have settled, and
-the bounce stops once the light does. Objects without texels take their room's light from the probes. Not built yet: Bake Changes. Doors open and shut: a marked link passes as much as its
-openings stand open, the sky through an opening likewise, a shut door's leaf sends its room's light back, and a door's leaf blocks the lights' direct light. The [plan](../WIP/texel-linked-realtime-gi.md) builds
-them in steps, each checked by tests.
+the bounce stops once the light does. Objects without texels take their room's light from the probes. Doors open and shut: a marked link passes as much as its
+openings stand open, the sky through an opening likewise, a shut door's leaf sends its room's light back, and a door's leaf blocks the lights' direct light. Check Geometry finds the surfaces
+that leak between rooms, and Cut At Rooms splits them.
+
+**Runs on** Windows, Quest 3 (Vulkan) and the web (WebGPU in Chrome on a PC; a phone is not tried). Playground 2 holds 72 Hz on Quest 3 as played, 84 FPS at the front door and 76 to 77 inside, and 71 to 72 inside while
+the cabin's door swings.
+
+**Not built:** Bake Changes, Projected receivers, occluders on moving objects, and per pixel Procedural Materials. **Known faults,** such as dark gaps between the cabin's logs, are in the
+[list of what is left](../WIP/texel-linked-gi-next.md).
 
 The package's sample and demo scene is the Rooms scene, Baked GI's Rooms sample, the scene Baked GI and Traced Surface GI
 are also shown and measured on, with the same rooms, openings, lights and furniture, so that the three packages' light can
@@ -666,7 +670,6 @@ of scale use copies of it side by side. Room 7 stays dark behind its shut door.
 
 ## Open questions
 
-- Precomputed Radiosity: retire it once this package passes its checks, or keep it as the smaller of the two?
 - Unity's own light map slot, so that any shader that reads light maps reads the GI (URP Lit, Simple Lit, Shader Graph)
   without a copy of Lit or siblings. Traced Surface GI tried it on its Rooms sample (2026-11-26, in the Editor on Direct3D
   12): with each receiver's `lightmapIndex` set in code and its `lightmapScaleOffset` (1, 1, 0, 0), as its UV1 already held
@@ -678,7 +681,7 @@ of scale use copies of it side by side. Room 7 stays dark behind its shut door.
   tried: Vulkan, Quest and builds, where Lightmap Modes left at Automatic strip the light map variant from a scene with no
   baked lightmaps (set them to Custom). Stock shaders read neither the contact occlusion nor Reflections Follow Light, so
   they would lean on URP's GTAO. Procedural Materials' per pixel shaders have no light map variant yet; adding one would also
-  let them read Unity's own baked lightmaps. Step 19 of the plan tries both on Quest.
+  let them read Unity's own baked lightmaps. To be tried on Quest.
 - A door's swing: per marked link, how much light passes at a few angles of the leaf, interpolated by its angle.
 - A directional light texture (the light's main direction per texel), so that normal maps show where the bounce comes from.
   The direction from each sender's centre needs no storage; the output needs a second texture.
