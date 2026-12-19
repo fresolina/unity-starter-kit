@@ -2,9 +2,12 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using Acurati.BakedGi;
+using Acurati.ProceduralMaterials;
 using Acurati.StarterKit;
 using Acurati.StarterKit.Samples;
 using Acurati.TexelLinkedGi;
+using Unity.Profiling;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -22,7 +25,8 @@ namespace Acurati.Demo {
     /// against soft. With <c>-texelLinkedGiTrace light-only/shadows</c> too, it holds that case, for the headset's own GPU
     /// profiler: one case a start, as the profiler crashed an app it attached to again and again (Quest 3, 2026-12-18).
     /// <para>In Playground 2, which it knows by its front door, the cases are what happens there: nothing, the candles flickering, the
-    /// sky moving, both as in play, and the door swinging; from where the player starts and from inside the house.</para>
+    /// sky moving, both as in play, and the door swinging; from where the player starts and from inside the house. There it measures
+    /// Baked GI too, the same cases, where a copy of the scene is lit by it (<c>scripts/GiComparisonScene.cs</c>).</para>
     /// </summary>
     sealed class TexelLinkedGiBench : MonoBehaviour {
         const string Tag = "[TexelLinkedGiBench]";
@@ -44,10 +48,31 @@ namespace Acurati.Demo {
         [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
         static readonly string[] s_playgroundCases = {
             "gi-off start", "still start", "candles-flickering start", "sky-moving start", "played-ing start", "door-swinging start",
+            "cabin-door-swinging start",
             "gi-off inside", "still inside", "candles-flickering inside", "sky-moving inside", "played-ing inside", "door-swinging inside",
+            "cabin-door-swinging inside",
         };
-        static readonly int s_occlusionOn = Shader.PropertyToID("_TexelLinkedGiAoOn");
-        static readonly int s_reflectionsFollow = Shader.PropertyToID("_TexelLinkedGiReflectionsFollowLight");
+        [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
+        static readonly string[] s_playgroundPixelCases = {
+            "gi-off start", "light-only start", "no-occlusion start", "no-reflection-scale start", "still start",
+            "gi-off inside", "light-only inside", "no-occlusion inside", "no-reflection-scale inside", "still inside",
+        };
+        // What only Baked GI reads: its shadow masks, and the bounce of the lights it did not bake.
+        [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
+        static readonly string[] s_bakedPixelCases = { "no-masks start", "no-fill start", "no-masks inside", "no-fill inside" };
+        static readonly int s_masksOn = Shader.PropertyToID("_BakedGiMaskOn");
+        static readonly int s_fillOn = Shader.PropertyToID("_BakedGiFillOn");
+        // The main thread's markers.
+        [NoAutoStaticsCleanup] // Fixed marker names shared across play sessions.
+        static readonly string[] s_cpuMarkers = {
+            "Texel Linked GI Update", "Texel Linked GI Find Lights", "Texel Linked GI Find Doors", "Texel Linked GI Find Readers",
+            "Texel Linked GI Rooms In View", "Texel Linked GI Record",
+        };
+        [NoAutoStaticsCleanup] // Fixed marker names shared across play sessions.
+        static readonly string[] s_bakedCpuMarkers = {
+            "Baked GI Update", "Baked GI Compose", "Baked GI Compose Probes", "Baked GI Masks Compose", "Baked GI Find Readers", "Baked GI Fill",
+            "Baked GI Sort Shadow Casters", "Baked GI Number Lamps", "Baked GI Lamp Numbers",
+        };
         [NoAutoStaticsCleanup] // Fixed marker names shared across play sessions.
         static readonly string[] s_markers = {
             "Update", "ClearDirect", "ClearFlux", "Draw", "Inject", "PushDown", "Direct", "AddDirect", "RoomLight", "Outgoing", "Level", "Sky", "Gather",
@@ -68,6 +93,18 @@ namespace Acurati.Demo {
         string _trace;
         int _originalOcclusion;
         int _originalReflections;
+        int _originalMasks;
+        int _occlusionOn;
+        int _reflectionsFollow;
+        // Instead of _volume, where the scene is lit by Baked GI.
+        BakedGiVolume _baked;
+        // Playground 2's cabin door, whose light both follow: the front door has no Baked GI Switch.
+        Transform _cabinHinge;
+        Quaternion _cabinRotation;
+        TexelLinkedGiOpening _cabinDoor;
+        BakedGiSwitch _cabinSwitch;
+        float _cabinOpen;
+        float _cabinSwitchOpen;
         Transform _eye;
         Vector3 _position;
         Quaternion _rotation;
@@ -110,13 +147,14 @@ namespace Acurati.Demo {
         IEnumerator Start() {
             float deadline = Time.realtimeSinceStartup + 45f;
             Camera view = null;
-            while (_volume == null || !_volume.IsRunning || view == null || !view.stereoEnabled) {
+            while ((_volume == null || !_volume.IsRunning) && (_baked == null || !_baked.IsLoaded) || view == null || !view.stereoEnabled) {
                 if (Time.realtimeSinceStartup > deadline) {
-                    Debug.LogError($"{Tag} Timed out waiting for a running Texel Linked GI Volume and the XR camera.");
+                    Debug.LogError($"{Tag} Timed out waiting for a running Texel Linked GI Volume or Baked GI Volume and the XR camera.");
                     yield break;
                 }
                 yield return null;
                 _volume = FindAnyObjectByType<TexelLinkedGiVolume>();
+                _baked = _volume == null ? FindAnyObjectByType<BakedGiVolume>() : null;
                 view = Camera.main;
             }
 
@@ -138,6 +176,25 @@ namespace Acurati.Demo {
                 Door own = _door.Leaf[0].GetComponentInParent<Door>();
                 own.enabled = false;
                 _hinge = own.transform;
+                foreach (RoomDoorLight light in FindObjectsByType<RoomDoorLight>()) {
+                    DoorOpening opening = FindObjectsByType<DoorOpening>().FirstOrDefault(o => o.Door != null && o.Door == light.Door);
+                    if (opening == null || light.Door == own) continue;
+                    light.enabled = opening.enabled = light.Door.enabled = false;
+                    _cabinHinge = light.Door.transform;
+                    _cabinDoor = opening.GetComponent<TexelLinkedGiOpening>();
+                    _cabinSwitch = light.GetComponent<BakedGiSwitch>();
+                    break;
+                }
+                if (_cabinHinge == null) {
+                    Debug.LogError($"{Tag} Timed out: no door has both a Baked GI Switch and a Texel Linked GI Opening that follow it.");
+                    yield break;
+                }
+                _cabinRotation = _cabinHinge.localRotation;
+                _cabinOpen = _cabinDoor.Open;
+                _cabinSwitchOpen = _cabinSwitch.Open;
+            } else if (_baked != null) {
+                Debug.LogError($"{Tag} Timed out: Baked GI is measured in Playground 2 only.");
+                yield break;
             } else if (!FindRooms(lights)) {
                 yield break;
             }
@@ -154,7 +211,7 @@ namespace Acurati.Demo {
             // The sample's own camera: the demo's player looks from where it stood. The flashlight, which the sample's script hands
             // to the player, stays there, so that no case depends on how the headset is held.
             Transform start = FindObjectsByType<Camera>(FindObjectsInactive.Include)
-                .FirstOrDefault(c => c.GetComponentInParent<PlayerRig>(true) == null && c.gameObject.scene == _volume.gameObject.scene)?.transform;
+                .FirstOrDefault(c => c.GetComponentInParent<PlayerRig>(true) == null && c.gameObject.scene == _door.gameObject.scene)?.transform;
             if (start == null && !_playground) {
                 Debug.LogError($"{Tag} Timed out: the scene has no camera of its own.");
                 yield break;
@@ -174,23 +231,34 @@ namespace Acurati.Demo {
             Application.onBeforeRender += HoldView;
 
             List<Marker> markers = Markers();
-            TexelLinkedGiVolume.UpdateCounts counts = _volume.Counts;
+            string[] cpuNames = _baked != null ? s_bakedCpuMarkers : s_cpuMarkers;
+            var cpuMarkers = Array.ConvertAll(cpuNames, name => new Marker { Name = "CPU " + name });
+            (int Work, long Drawn) counts = Counts();
+            string solution = _baked != null ? $"Baked GI, receivers={_baked.Receivers.Count}"
+                : $"Texel Linked GI, texels={_volume.Counts.Texels} nodes={_volume.Counts.Nodes} linkSlots={_volume.Counts.LinkSlots} paddingPixels={_volume.Counts.PaddingPixels}";
             Debug.Log($"{Tag} setup {SystemInfo.graphicsDeviceType}, {QualitySettings.names[QualitySettings.GetQualityLevel()]}, "
-                + $"eye {XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}, GPU recorder {SystemInfo.supportsGpuRecorder}, texels={counts.Texels} "
-                + $"nodes={counts.Nodes} linkSlots={counts.LinkSlots} paddingPixels={counts.PaddingPixels}, lights on: "
+                + $"eye {XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}, GPU recorder {SystemInfo.supportsGpuRecorder}, {solution}, lights on: "
                 + string.Join(", ", lights.Where(l => l.isActiveAndEnabled).Select(l => $"{l.name} ({l.type}, {l.shadows})")));
 
-            _originalOcclusion = Shader.GetGlobalInteger(s_occlusionOn);
-            _originalReflections = Shader.GetGlobalInteger(s_reflectionsFollow);
+            // The surfaces are drawn per pixel until their textures are done, at several times the cost.
+            while (ProceduralTextureCache.Unfinished > 0 && Time.realtimeSinceStartup < deadline + 60f) yield return null;
+            yield return new WaitForSecondsRealtime(1f);
+            Debug.Log($"{Tag} surfaces cached={ProceduralTextureCache.CacheTextures} unfinished={ProceduralTextureCache.Unfinished}: "
+                + string.Join(", ", FindObjectsByType<MeshRenderer>().Where(m => m.enabled).SelectMany(m => m.sharedMaterials).Where(m => m != null)
+                    .GroupBy(m => m.shader.name).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} x{g.Count()}")));
+
+            string prefix = _baked != null ? "_BakedGi" : "_TexelLinkedGi";
+            _occlusionOn = Shader.PropertyToID(prefix + "AoOn");
+            _reflectionsFollow = Shader.PropertyToID(prefix + "ReflectionsFollowLight");
+            _originalOcclusion = Shader.GetGlobalInteger(_occlusionOn);
+            _originalReflections = Shader.GetGlobalInteger(_reflectionsFollow);
+            _originalMasks = Shader.GetGlobalInteger(s_masksOn);
             if (_originalOcclusion == 0 || _originalReflections == 0) {
                 Debug.LogError($"{Tag} Timed out: the volume has contact occlusion or Reflections Follow Light off, so there is nothing to compare.");
                 yield break;
             }
-            if (_playground && _pixels) {
-                Debug.LogError($"{Tag} Timed out: the cases per pixel are the Rooms sample's.");
-                yield break;
-            }
-            string[] cases = _playground ? s_playgroundCases : _pixels ? s_pixelCases : s_cases;
+            string[] cases = !_playground ? _pixels ? s_pixelCases : s_cases
+                : !_pixels ? s_playgroundCases : _baked != null ? s_playgroundPixelCases.Concat(s_bakedPixelCases).ToArray() : s_playgroundPixelCases;
             if (_trace != null) {
                 if (Array.IndexOf(cases, _trace) < 0) {
                     Debug.LogError($"{Tag} Timed out: there is no case {_trace}.");
@@ -223,7 +291,7 @@ namespace Acurati.Demo {
 
                     // First without the markers' timestamps: what the player gets.
                     gpuTimes.Clear();
-                    counts = _volume.Counts;
+                    counts = Counts();
                     int firstFrame = Time.frameCount;
                     Debug.Log($"{Tag} begin {round} {label}");
                     float end = Time.realtimeSinceStartup + window;
@@ -231,9 +299,9 @@ namespace Acurati.Demo {
                         yield return null;
                         if (display != null && display.TryGetAppGPUTimeLastFrame(out float seconds) && seconds > 0f) gpuTimes.Add(seconds * 1000f);
                     }
-                    TexelLinkedGiVolume.UpdateCounts now = _volume.Counts;
+                    (int Work, long Drawn) now = Counts();
                     Debug.Log(FormattableString.Invariant(
-                        $"{Tag} end {round} {label} frames={Time.frameCount - firstFrame} bounces={now.Bounces - counts.Bounces} draws={now.LightDraws - counts.LightDraws} gpuMean={(gpuTimes.Count > 0 ? gpuTimes.Average() : float.NaN):F3} gpuMedian={Percentile(gpuTimes, 0.5f):F2} gpuP95={Percentile(gpuTimes, 0.95f):F2}"));
+                        $"{Tag} end {round} {label} frames={Time.frameCount - firstFrame} bounces={now.Work - counts.Work} draws={now.Drawn - counts.Drawn} gpuMean={(gpuTimes.Count > 0 ? gpuTimes.Average() : float.NaN):F3} gpuMedian={Percentile(gpuTimes, 0.5f):F2} gpuP95={Percentile(gpuTimes, 0.95f):F2}"));
                     if (!recordMarkers) continue;
 
                     foreach (Marker marker in markers) {
@@ -241,6 +309,8 @@ namespace Acurati.Demo {
                         marker.Changes = 0;
                         marker.Sampler.enableRecording = true;
                     }
+                    ProfilerRecorder[] recorders = Array.ConvertAll(cpuNames, name => ProfilerRecorder.StartNew(ProfilerCategory.Scripts, name));
+                    foreach (Marker marker in cpuMarkers) marker.Times.Clear();
                     gpuTimes.Clear();
                     cpuTimes.Clear();
                     // The GPU's times arrive some frames late.
@@ -254,12 +324,16 @@ namespace Acurati.Demo {
                             marker.Times.Add(time);
                         }
                         cpuTimes.Add(markers[0].Sampler.inlineCpuElapsedTime);
+                        for (int m = 0; m < recorders.Length; m++) cpuMarkers[m].Times.Add(recorders[m].LastValue * 1e-6f);
                         if (display != null && display.TryGetAppGPUTimeLastFrame(out float seconds) && seconds > 0f) gpuTimes.Add(seconds * 1000f);
                     }
                     foreach (Marker marker in markers) marker.Sampler.enableRecording = false;
+                    foreach (ProfilerRecorder recorder in recorders) recorder.Dispose();
+                    // All of them, also one that is always 0: that it does not run is a result too.
+                    foreach (Marker marker in cpuMarkers) marker.Changes = marker.Times.Count;
                     Debug.Log(FormattableString.Invariant(
                         $"{Tag} marked {round} {label} gpuMedian={Percentile(gpuTimes, 0.5f):F2} recordCpuMedian={Percentile(cpuTimes, 0.5f):F3}"));
-                    foreach (Marker marker in markers) {
+                    foreach (Marker marker in markers.Concat(cpuMarkers)) {
                         if (marker.Changes == 0) continue;
                         Debug.Log(FormattableString.Invariant(
                             $"{Tag} marker {round} {label} name={marker.Name.Replace(' ', '_')} median={Percentile(marker.Times, 0.5f):F4} p95={Percentile(marker.Times, 0.95f):F4} changes={marker.Changes} of={marker.Times.Count}"));
@@ -297,9 +371,13 @@ namespace Acurati.Demo {
         // Not GetComponent("RoomsDoor"): three packages' samples have a class of that name, and a player then finds none.
         static Behaviour DoorScript(Transform on) => on.GetComponents<MonoBehaviour>().FirstOrDefault(b => b != null && b.GetType().Name == "RoomsDoor");
 
-        static List<Marker> Markers() {
+        // The bounces and the lights drawn so far; for Baked GI its composes and the blocks of 4 x 4 pixels they wrote.
+        (int, long) Counts() => _baked != null ? (_baked.Counts.Composes, _baked.Counts.Blocks) : (_volume.Counts.Bounces, _volume.Counts.LightDraws);
+
+        List<Marker> Markers() {
             var names = new List<string>();
-            foreach (string name in s_markers) {
+            if (_baked != null) names.AddRange(new[] { "Baked GI Compose", "Baked GI Compose Masks" });
+            foreach (string name in _baked != null ? Array.Empty<string>() : s_markers) {
                 if (name == "Level" || name == "PushDown") {
                     for (int level = 1; level <= MaxLevels; level++) names.Add($"TexelLinkedGi.{name} {level}");
                 } else {
@@ -319,7 +397,7 @@ namespace Acurati.Demo {
             int bounces = -1;
             // The lights are searched for every 30 updates, so a quiet stretch has to be longer than that.
             for (int quiet = 0; quiet < 40; quiet++) {
-                int now = _volume.Counts.Bounces;
+                int now = Counts().Item1;
                 if (now != bounces) quiet = 0;
                 bounces = now;
                 if (Time.realtimeSinceStartup > deadline) {
@@ -339,12 +417,18 @@ namespace Acurati.Demo {
             }
             // By the keyword and not the volume, which would load its data and settle its light again; nothing is dispatched
             // meanwhile, as nothing changes.
-            Shader.SetKeyword(GlobalKeyword.Create(TexelLinkedGiVolume.Keyword), name != "gi-off");
-            Shader.SetGlobalInteger(s_occlusionOn, name is "no-occlusion" or "light-only" ? 0 : _originalOcclusion);
-            Shader.SetGlobalInteger(s_reflectionsFollow, name is "no-reflection-scale" or "light-only" ? 0 : _originalReflections);
+            Shader.SetKeyword(GlobalKeyword.Create(_baked != null ? BakedGiVolume.Keyword : TexelLinkedGiVolume.Keyword), name != "gi-off");
+            Shader.SetGlobalInteger(_occlusionOn, name is "no-occlusion" or "light-only" ? 0 : _originalOcclusion);
+            Shader.SetGlobalInteger(_reflectionsFollow, name is "no-reflection-scale" or "light-only" ? 0 : _originalReflections);
             _hinge.localRotation = _doorRotation;
             _door.Open = _doorOpen;
+            if (_baked != null) {
+                Shader.SetGlobalInteger(s_masksOn, name == "no-masks" ? 0 : _originalMasks);
+            }
             if (_playground) {
+                _cabinHinge.localRotation = _cabinRotation;
+                _cabinDoor.Open = _cabinOpen;
+                _cabinSwitch.Open = _cabinSwitchOpen;
                 Pose view = shadowing == "inside" ? s_inside : _startView;
                 _position = view.position;
                 _rotation = view.rotation;
@@ -376,10 +460,19 @@ namespace Acurati.Demo {
                     _door.Open = swing;
                     _hinge.localRotation = (_playground ? _doorRotation : Quaternion.identity) * Quaternion.Euler(0f, 90f * swing, 0f);
                     break;
+                case "cabin-door-swinging":
+                    _cabinDoor.Open = _cabinSwitch.Open = swing;
+                    _cabinHinge.localRotation = _cabinRotation * Quaternion.Euler(0f, 90f * swing, 0f);
+                    break;
                 case "sun-turning":
                     _sun.transform.rotation = Quaternion.Euler(0f, Mathf.Lerp(-25f, 25f, swing), 0f) * _sunRotation;
                     break;
             }
+        }
+
+        // After the volume's update, which turns it on again every frame.
+        void LateUpdate() {
+            if (_case == "no-fill") Shader.SetGlobalInteger(s_fillOn, 0);
         }
 
         static float Percentile(List<float> values, float share) {
