@@ -497,6 +497,7 @@ polished metal near it black.
   seen: `RecaptureReflectionProbes`.
 - **Cost.** One probe at a time, a face a frame, at least 2 s between two of a probe: six frames with one small camera more. Dynamic Sky's Auto Exposure gives reflection
   cameras a fixed exposure. If Unity does not finish a capture in 5 s, the probe keeps its last picture and is tried again 10 s later, all faces at once. Not measured on Quest 3.
+- **Everything is drawn,** whatever the probe's Dynamic Objects says: off, it leaves out what is not Reflection Probe Static, and Playground's cellar was missing from its own picture.
 - **Not in Edit mode,** where Unity renders no face for a request while only the Scene view redraws.
 
 ## Ambient occlusion

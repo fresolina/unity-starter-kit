@@ -42,8 +42,9 @@ namespace Acurati.TexelLinkedGi {
             public Hash128 Settings;
             // When the capture became due, or null while it is not.
             public double? DueSince;
-            // The probe's own time slicing, put back when the capture is done.
+            // The probe's own settings, put back when the capture is done.
             public ReflectionProbeTimeSlicingMode Slicing;
+            public bool Dynamic;
             public float PreviousExposure;
             public double StartedAt;
             public double NextCaptureAt;
@@ -216,8 +217,10 @@ namespace Acurati.TexelLinkedGi {
         }
 
         void Start(ReflectionProbe probe, Capture capture, Vector3 sun, double now) {
+            // No depth: Unity draws the faces elsewhere and copies them here, and WebGPU refuses the smaller mips, which are drawn here,
+            // beside a depth buffer of the full size.
             var descriptor = new RenderTextureDescriptor(probe.resolution, probe.resolution,
-                probe.hdr ? RenderTextureFormat.DefaultHDR : RenderTextureFormat.Default, 24) {
+                probe.hdr ? RenderTextureFormat.DefaultHDR : RenderTextureFormat.Default, 0) {
                 dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = false,
             };
             capture.Rendering = new RenderTexture(descriptor) {
@@ -225,7 +228,10 @@ namespace Acurati.TexelLinkedGi {
             };
             capture.Rendering.Create();
             capture.Slicing = probe.timeSlicingMode;
+            capture.Dynamic = probe.renderDynamicObjects;
             capture.PreviousExposure = probe.exposureValue;
+            // Off, only what is Reflection Probe Static is drawn, and a room whose walls are not is missing from its own picture.
+            probe.renderDynamicObjects = true;
             probe.timeSlicingMode = capture.RetryWithoutSlicing
                 ? ReflectionProbeTimeSlicingMode.NoTimeSlicing : ReflectionProbeTimeSlicingMode.IndividualFaces;
             capture.RenderId = capture.Rendering.IsCreated() ? probe.RenderProbe(capture.Rendering) : -1;
@@ -244,6 +250,7 @@ namespace Acurati.TexelLinkedGi {
                     $"It will retry without time slicing in {RetryDelay:0} seconds.", probe);
             }
             probe.timeSlicingMode = capture.Slicing;
+            probe.renderDynamicObjects = capture.Dynamic;
             probe.exposureValue = capture.PreviousExposure;
             Destroy(capture.Rendering);
             capture.Rendering = null;
@@ -260,6 +267,7 @@ namespace Acurati.TexelLinkedGi {
             capture.NextCaptureAt = now + MinInterval;
             capture.RetryWithoutSlicing = false;
             probe.timeSlicingMode = capture.Slicing;
+            probe.renderDynamicObjects = capture.Dynamic;
             // Forward+ copies a probe into its atlas again when the count has changed.
             capture.Shown.IncrementUpdateCount();
             probe.customBakedTexture = capture.Shown;
@@ -281,6 +289,7 @@ namespace Acurati.TexelLinkedGi {
             }
             if (probe != null && capture.Rendering != null) {
                 probe.timeSlicingMode = capture.Slicing;
+                probe.renderDynamicObjects = capture.Dynamic;
                 probe.exposureValue = capture.PreviousExposure;
             }
             Destroy(capture.Shown);

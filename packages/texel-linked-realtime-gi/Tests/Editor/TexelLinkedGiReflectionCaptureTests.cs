@@ -59,6 +59,7 @@ namespace Acurati.TexelLinkedGi.Tests {
             var probe = go.AddComponent<ReflectionProbe>();
             probe.mode = mode;
             probe.resolution = 64;
+            probe.renderDynamicObjects = false;
             return probe;
         }
 
@@ -96,6 +97,7 @@ namespace Acurati.TexelLinkedGi.Tests {
             Assert.That(free.customBakedTexture, Is.Not.Null);
             Assert.That(free.customBakedTexture.name, Is.EqualTo(TexelLinkedGiReflectionCaptures.TextureName));
             Assert.That(free.timeSlicingMode, Is.EqualTo(ReflectionProbeTimeSlicingMode.AllFacesAtOnce), "the probe's own again");
+            Assert.That(free.renderDynamicObjects, Is.False, "and this");
             Assert.That(own.customBakedTexture, Is.SameAs(cubemap));
             Assert.That(baked.customBakedTexture, Is.Null);
             Assert.That(outside.customBakedTexture, Is.Null);
