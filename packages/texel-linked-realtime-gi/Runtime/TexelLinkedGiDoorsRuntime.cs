@@ -225,10 +225,10 @@ namespace Acurati.TexelLinkedGi {
             Dispatch(commands, _skySampler, _skyKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
         }
 
-        // The blockers, into the light's view being drawn: depth only, no texels.
+        // The blockers that reach into the light's view being drawn: depth only, no texels.
         void DrawBlockers(CommandBuffer commands) {
             foreach (Blocker blocker in _blockers) {
-                if (!blocker.On) {
+                if (!blocker.On || !InView(blocker.Bounds)) {
                     continue;
                 }
                 for (int sub = 0; sub < blocker.Mesh.subMeshCount; sub++) {

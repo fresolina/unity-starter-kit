@@ -91,7 +91,10 @@ namespace Acurati.TexelLinkedGi {
         }
 
         /// <param name="leaves">Per opening, in the bake's order, its door's leaf; none: shut doors send nothing back.</param>
-        public TexelLinkedGiRuntime(ComputeShader compute, TexelLinkedGiData data, Leaf[] leaves = null) {
+        public TexelLinkedGiRuntime(ComputeShader compute, TexelLinkedGiData data, Leaf[] leaves = null) : this(compute, data, leaves, FewestTriangles) { }
+
+        /// <param name="fewestTriangles">The fewest triangles of a block (TexelLinkedGiBlocks.cs): fewer for a test's small scene.</param>
+        internal TexelLinkedGiRuntime(ComputeShader compute, TexelLinkedGiData data, Leaf[] leaves, int fewestTriangles) {
             leaves ??= Array.Empty<Leaf>();
             _compute = compute;
             _outgoingKernel = compute.FindKernel("CSOutgoing");
@@ -137,7 +140,7 @@ namespace Acurati.TexelLinkedGi {
                 hideFlags = HideFlags.HideAndDontSave,
             };
             CreateLightTexture(null);
-            CreateInjection(data);
+            CreateInjection(data, fewestTriangles);
             CreateDoors(data);
             CreateScheduler(data);
             CreateLeaves(leaves);

@@ -156,7 +156,7 @@ namespace Acurati.TexelLinkedGi.Tests {
         [Test]
         public void ASwingingLeafDrawnWhereItMovesGivesTheLightOfAllDrawn() {
             // Two doors swinging in turn and then together, past a light of every kind and place: drawn again only where the leaves
-            // move, each light's texels hold to the last bit what they do when all of it is drawn.
+            // move, and only the geometry in its views, each light's texels hold to the last bit what they do when all of it is drawn.
             Rooms rooms = Build(2, frontDoor: true);
             var doorway = new Vector3(rooms.Walls[0], s_centre.y + 1f, s_centre.z);
             var inside = new Vector3(doorway.x - 1f, doorway.y, doorway.z);
@@ -168,8 +168,10 @@ namespace Acurati.TexelLinkedGi.Tests {
                 ("the sun through the front door", TexelLinkedGiLights.Source.Directional(new Vector3(-1f, -0.5f, 0.15f), Color.white)),
             };
             foreach ((string name, TexelLinkedGiLights.Source source) in lights) {
-                using TexelLinkedGiRuntime runtime = Runtime(rooms.Data), whole = Runtime(rooms.Data);
+                using var runtime = new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), rooms.Data, null, 8);
+                using var whole = new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), rooms.Data, null, 8);
                 runtime.AddLight(source);
+                whole.WholeMesh = true;
                 TexelLinkedGiRuntime.DrawnLight drawnWhole = whole.AddLight(source);
                 var blockers = new List<(TexelLinkedGiRuntime.Blocker part, TexelLinkedGiRuntime.Blocker whole)>();
                 for (int door = 0; door < 2; door++) {
@@ -177,6 +179,7 @@ namespace Acurati.TexelLinkedGi.Tests {
                 }
                 Update(runtime, 1);
                 Update(whole, 1);
+                Assert.That(runtime.ReadDirect(), Is.EqualTo(whole.ReadDirect()), $"{name}, no leaf yet");
                 int draws = runtime.Draws, steps = 0;
                 Vector3[] before = null;
                 bool changed = false;
@@ -203,9 +206,13 @@ namespace Acurati.TexelLinkedGi.Tests {
                     before = light;
                     steps++;
                 }
-                TestContext.WriteLine($"{name}: {runtime.Draws - draws} drawn whole and {runtime.PartDraws} in part, of {steps}");
+                TestContext.WriteLine($"{name}: {runtime.Draws - draws} drawn whole and {runtime.PartDraws} in part, of {steps}; triangles {runtime.TrianglesDrawn} of {whole.TrianglesDrawn}");
                 bool away = name == "a spot turned from the doors";
                 Assert.That(changed, Is.EqualTo(!away), $"{name}: the leaves change its light");
+                // The spot at the door and the sun have all of this small scene in view.
+                if (source.Kind == TexelLinkedGiLights.Kind.Point) {
+                    Assert.That(runtime.TrianglesDrawn, Is.LessThan(0.9 * whole.TrianglesDrawn), $"{name}: geometry out of view is left out");
+                }
                 Assert.That(runtime.PartDraws, away ? Is.Zero : Is.GreaterThan(steps / 2), $"{name}: drawn in part");
                 Assert.That(runtime.Draws - draws, away ? Is.Zero : Is.LessThan(steps / 2), $"{name}: drawn whole");
             }

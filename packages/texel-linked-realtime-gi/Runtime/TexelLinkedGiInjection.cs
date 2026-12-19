@@ -44,7 +44,7 @@ namespace Acurati.TexelLinkedGi {
         int _atlasWidth;
         int _atlasHeight;
 
-        void CreateInjection(TexelLinkedGiData data) {
+        void CreateInjection(TexelLinkedGiData data, int fewestTriangles) {
             _clearDirectKernel = _compute.FindKernel("CSClearDirect");
             _clearFluxKernel = _compute.FindKernel("CSClearFlux");
             _injectKernel = _compute.FindKernel("CSInject");
@@ -88,7 +88,7 @@ namespace Acurati.TexelLinkedGi {
                 Mathf.Max(data.NodeCount, 1), 4);
             _buffers.Add(_flux);
 
-            // The GI mesh: three vertices a triangle, positions in the world.
+            // The GI mesh: three vertices a triangle, positions in the world, in the order of its blocks (TexelLinkedGiBlocks.cs).
             int vertices = data.GiVertexCount;
             var positions = new Vector3[vertices];
             var normals = new Vector3[vertices];
@@ -96,12 +96,14 @@ namespace Acurati.TexelLinkedGi {
             var receiver = new Vector2[vertices];
             var indices = new int[vertices];
             _bounds = vertices > 0 ? new Bounds(data.GiVertices[0], Vector3.zero) : new Bounds();
+            int[] order = CreateBlocks(data.GiVertices, vertices, fewestTriangles);
             for (int v = 0; v < vertices; v++) {
-                Vector4 position = data.GiVertices[v * 3], place = data.GiVertices[v * 3 + 1];
+                int baked = order[v / 3] * 3 + v % 3;
+                Vector4 position = data.GiVertices[baked * 3], place = data.GiVertices[baked * 3 + 1];
                 positions[v] = position;
                 atlas[v] = place;
                 receiver[v] = new Vector2(position.w, 0f);
-                normals[v] = data.GiVertices[v * 3 + 2];
+                normals[v] = data.GiVertices[baked * 3 + 2];
                 indices[v] = v;
                 _bounds.Encapsulate(positions[v]);
             }
@@ -115,6 +117,7 @@ namespace Acurati.TexelLinkedGi {
             _giMesh.SetUVs(0, atlas);
             _giMesh.SetUVs(1, receiver);
             _giMesh.SetIndices(indices, MeshTopology.Triangles, 0, false);
+            SetBlocks(_giMesh);
             _giMesh.bounds = _bounds;
             double area = 0.0;
             for (int t = 0; t < data.TexelCount; t++) {
@@ -239,13 +242,13 @@ namespace Acurati.TexelLinkedGi {
             up = spot ? Perpendicular(forward) : s_faceUp[face];
         }
 
-        // The geometry and the blockers into the view that is set, only within a part of it if one is given.
-        void DrawView(CommandBuffer commands, bool inPart, Vector4 part) {
+        // The geometry and the blockers into a view of the target that is set, only within a part of it if one is given.
+        void DrawView(CommandBuffer commands, TexelLinkedGiLights.Source source, Matrix4x4 view, Matrix4x4 projection, int size, bool inPart, Vector4 part) {
+            commands.SetViewProjectionMatrices(view, projection);
             if (inPart) {
                 commands.EnableScissorRect(new Rect(part.x, part.y, part.z - part.x, part.w - part.y));
             }
-            commands.DrawMesh(_giMesh, Matrix4x4.identity, _idMaterial, 0, 0);
-            DrawBlockers(commands);
+            DrawInView(commands, source, view, projection, size, inPart, part);
             if (inPart) {
                 commands.DisableScissorRect();
             }
@@ -273,8 +276,7 @@ namespace Acurati.TexelLinkedGi {
                 FaceView(source, face, out Vector3 forward, out Vector3 up);
                 commands.SetRenderTarget(_faceIds, 0, CubemapFace.Unknown, face);
                 commands.ClearRenderTarget(true, true, Color.clear);
-                commands.SetViewProjectionMatrices(View(source.Position, forward, up), projection);
-                DrawView(commands, parts, _parts[face]);
+                DrawView(commands, source, View(source.Position, forward, up), projection, InjectionSize, parts, _parts[face]);
             }
         }
 
@@ -310,8 +312,7 @@ namespace Acurati.TexelLinkedGi {
             commands.SetRenderTarget(_sunIds, 0, CubemapFace.Unknown, 0);
             commands.ClearRenderTarget(true, true, Color.clear);
             Vector3 eye = _bounds.center - forward * (depth + 1f);
-            commands.SetViewProjectionMatrices(View(eye, forward, up), Matrix4x4.Ortho(-half, half, -half, half, 0f, 2f * depth + 2f));
-            DrawView(commands, parts, _parts[0]);
+            DrawView(commands, source, View(eye, forward, up), Matrix4x4.Ortho(-half, half, -half, half, 0f, 2f * depth + 2f), size, parts, _parts[0]);
             return _sunIds;
         }
 
