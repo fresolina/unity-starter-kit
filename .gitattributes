@@ -145,6 +145,7 @@ Packages/packages-lock.json linguist-generated
 *.radiosity.bytes       lfs
 *.tracedgi.bytes        lfs
 *.bakedgi.bytes        lfs
+*.texellinkedgi.bytes   lfs
 
 # Compressed Archive
 *.7z                    lfs

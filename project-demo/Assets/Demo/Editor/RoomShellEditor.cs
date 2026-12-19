@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Acurati.BakedGi;
 using Acurati.StarterKit.Samples;
+using Acurati.TexelLinkedGi;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -25,6 +26,12 @@ namespace Acurati.Demo.Editor {
                 RebuildAll();
             }
             RoomShell shell = (RoomShell)target;
+            using (new EditorGUI.DisabledScope(PrefabUtility.IsPartOfPrefabInstance(shell))) {
+                if (GUILayout.Button(new GUIContent("State Room to Texel Linked GI",
+                        "Add this room and its openings for Texel Linked GI, without making its walls again. Rebuild Rooms does it too."))) {
+                    StateTexelLinked(shell);
+                }
+            }
             var volumes = Object.FindObjectsByType<BakedGiVolume>()
                 .Where(v => v.gameObject.scene == shell.gameObject.scene && v.Bounds.Contains(shell.transform.position)).ToArray();
             if (volumes.Length == 1 && GUILayout.Button(new GUIContent("Rebuild Rooms and Set Up Baked GI",
@@ -90,8 +97,79 @@ namespace Acurati.Demo.Editor {
                 }
                 Rebuild(room, quad, side => walls[(room, side)]);
                 Doors(room, rooms, anchors);
+                StateTexelLinked(room, rooms);
                 EditorSceneManager.MarkSceneDirty(room.gameObject.scene);
             }
+        }
+
+        /// <summary>
+        /// States a room and its openings to Texel Linked GI, on the room, its doorways and its passages, without touching its walls or doors, so that
+        /// no other solution's bake goes stale. A door opening must have its door already (Rebuild Rooms).
+        /// </summary>
+        public static void StateTexelLinked(RoomShell room) {
+            var rooms = room.gameObject.scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<RoomShell>()).ToArray();
+            StateTexelLinked(room, rooms);
+            EditorSceneManager.MarkSceneDirty(room.gameObject.scene);
+        }
+
+        static void StateTexelLinked(RoomShell room, RoomShell[] rooms) {
+            T On<T>(GameObject go) where T : Component {
+                var component = go.TryGetComponent(out T had) ? had : Undo.AddComponent<T>(go);
+                Undo.RecordObject(component, "State Room");
+                return component;
+            }
+            On<TexelLinkedGiRoom>(room.gameObject).SetBox(new Vector3(0f, room.Size.y * 0.5f, 0f), room.Size);
+            foreach ((RoomShell.Opening opening, string name) in Named(room)) {
+                float depth = Depth(room, Neighbour(room, opening, rooms));
+                var size = new Vector2(opening.Width, opening.Height);
+                if (!opening.Door) {
+                    // A passage faces outward. What else is stated on it, such as a door made by hand, stays.
+                    On<TexelLinkedGiOpening>(Passage(room, opening, name, rooms).gameObject).Set(Vector3.zero, Vector3.forward, size, depth);
+                    continue;
+                }
+                Transform doorway = room.transform.Find(name), leaf = doorway != null ? doorway.Find(LeafName) : null;
+                if (leaf == null) {
+                    throw new System.InvalidOperationException($"{room.name} has no door at {name}. Press Rebuild Rooms first.");
+                }
+                bool had = doorway.TryGetComponent(out TexelLinkedGiOpening _);
+                var stated = On<TexelLinkedGiOpening>(doorway.gameObject);
+                stated.Set(Vector3.zero, RoomShell.Axes(opening.Wall).outward, size, depth);
+                stated.Kind = TexelLinkedGiOpening.OpeningKind.Door;
+                stated.SetLeaf(leaf.GetComponentsInChildren<MeshRenderer>());
+                if (!had) {
+                    // Shut, as its door starts.
+                    stated.Open = 0f;
+                }
+                On<DoorOpening>(doorway.gameObject).Door = leaf.GetComponent<Door>();
+            }
+        }
+
+        // A room's openings with the names of their objects, which they keep over rebuilds: a doorway's, or a passage's.
+        static IEnumerable<(RoomShell.Opening opening, string name)> Named(RoomShell room) {
+            int passages = 0;
+            var doors = new Dictionary<RoomShell.Side, int>();
+            foreach (RoomShell.Opening opening in room.Openings) {
+                if (opening.Door) {
+                    doors[opening.Wall] = doors.TryGetValue(opening.Wall, out int n) ? n + 1 : 1;
+                    yield return (opening, $"{DoorPrefix}{opening.Wall} {doors[opening.Wall]}");
+                } else {
+                    yield return (opening, PassagePrefix + ++passages);
+                }
+            }
+        }
+
+        // An opening without a door: an object in the middle of its bottom edge, facing outward.
+        static Transform Passage(RoomShell room, RoomShell.Opening opening, string name, RoomShell[] rooms) {
+            Transform passage = room.transform.Find(name);
+            if (passage == null) {
+                passage = new GameObject(name).transform;
+                Undo.RegisterCreatedObjectUndo(passage.gameObject, "Rebuild Rooms");
+                passage.SetParent(room.transform, false);
+            }
+            Undo.RecordObject(passage, "Rebuild Rooms");
+            passage.forward = room.transform.TransformDirection(RoomShell.Axes(opening.Wall).outward);
+            passage.position = room.Foot(opening) + passage.forward * (Depth(room, Neighbour(room, opening, rooms)) / 2);
+            return passage;
         }
 
         // Generate the explicit layout only on request. Ordinary rebuilds also serve prefab generation
@@ -334,27 +412,13 @@ namespace Acurati.Demo.Editor {
         static void Doors(RoomShell room, RoomShell[] rooms, Queue<Transform> anchors) {
             Transform root = room.transform;
             var wanted = new HashSet<string>();
-            int passageIndex = 0;
-            var count = new Dictionary<RoomShell.Side, int>();
-            foreach (RoomShell.Opening opening in room.Openings) {
+            foreach ((RoomShell.Opening opening, string name) in Named(room)) {
+                wanted.Add(name);
                 if (!opening.Door) {
-                    string key = PassagePrefix + ++passageIndex;
-                    wanted.Add(key);
-                    Transform passage = root.Find(key);
-                    if (passage == null) {
-                        passage = new GameObject(key).transform;
-                        Undo.RegisterCreatedObjectUndo(passage.gameObject, "Rebuild Rooms");
-                        passage.SetParent(root, false);
-                    }
-                    Undo.RecordObject(passage, "Rebuild Rooms");
+                    Transform passage = Passage(room, opening, name, rooms);
                     anchors?.Enqueue(passage);
-                    passage.forward = root.TransformDirection(RoomShell.Axes(opening.Wall).outward);
-                    passage.position = room.Foot(opening) + passage.forward * (Depth(room, Neighbour(room, opening, rooms)) / 2);
                     continue;
                 }
-                count[opening.Wall] = count.TryGetValue(opening.Wall, out int n) ? n + 1 : 1;
-                string name = $"{DoorPrefix}{opening.Wall} {count[opening.Wall]}";
-                wanted.Add(name);
                 Transform door = root.Find(name);
                 if (door == null) {
                     var go = new GameObject(name);

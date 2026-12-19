@@ -3845,6 +3845,7 @@ GameObject:
   - component: {fileID: 2950951421537284008}
   - component: {fileID: 5452954375899490184}
   - component: {fileID: 1168639334743682633}
+  - component: {fileID: 4387529865499544195}
   m_Layer: 0
   m_Name: Room
   m_TagString: Untagged
@@ -3867,6 +3868,8 @@ Transform:
   m_Children:
   - {fileID: 7205285605334755334}
   - {fileID: 5748698249027828133}
+  - {fileID: 2641158606502478525}
+  - {fileID: 6096369735036604838}
   m_Father: {fileID: 1314257992713336891}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &5452954375899490184
@@ -3920,6 +3923,23 @@ MonoBehaviour:
   _roomName: 
   _centre: {x: 0, y: 1.25, z: 0}
   _size: {x: 4.4, y: 2.5, z: 5}
+  _extensions: []
+--- !u!114 &4387529865499544195
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4844401353326021025}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aeafccfcdfb50d441ad4b7c8ac87cbae, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Acurati.TexelLinkedGi::Acurati.TexelLinkedGi.TexelLinkedGiRoom
+  _roomName: Cabin
+  _centre: {x: 0, y: 1.25, z: 0}
+  _size: {x: 4.4, y: 2.5, z: 5}
+  _extensions: []
 --- !u!1 &4941279836075735647
 GameObject:
   m_ObjectHideFlags: 0
@@ -4107,6 +4127,8 @@ GameObject:
   - component: {fileID: 5748698249027828133}
   - component: {fileID: 8182855678963624621}
   - component: {fileID: 6669161012161015614}
+  - component: {fileID: 8230305702649843273}
+  - component: {fileID: 1624604822757802426}
   m_Layer: 0
   m_Name: Door South 1
   m_TagString: Untagged
@@ -4164,6 +4186,43 @@ MonoBehaviour:
   _door: {fileID: 4735897912668741240}
   _seconds: 0.6
   _portal: {fileID: 380603399094018176}
+--- !u!114 &8230305702649843273
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5226682277420943281}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5a539d69fd317514b8f8af5947564b39, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Acurati.TexelLinkedGi::Acurati.TexelLinkedGi.TexelLinkedGiOpening
+  _kind: 1
+  _point: {x: 0, y: 0, z: 0}
+  _outward: {x: 0, y: 0, z: -1}
+  _size: {x: 1, y: 2.09}
+  _depth: 0.12
+  _open: 0
+  _leaf:
+  - {fileID: 7925877072554775608}
+  - {fileID: 3950046434921009749}
+  - {fileID: 5074599919924714370}
+  - {fileID: 5421117349265321907}
+--- !u!114 &1624604822757802426
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5226682277420943281}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 622b33dc882775c419536bb258d4d46e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Acurati.Demo::Acurati.Demo.DoorOpening
+  _door: {fileID: 4735897912668741240}
+  _seconds: 0.6
 --- !u!1 &5366126421121280043
 GameObject:
   m_ObjectHideFlags: 0
@@ -5733,6 +5792,57 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1, y: 1, z: 1}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1 &6772398253417683748
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2641158606502478525}
+  - component: {fileID: 7416253399279047214}
+  m_Layer: 0
+  m_Name: Baked GI Passage 1
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2641158606502478525
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6772398253417683748}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 1, z: -0, w: 0}
+  m_LocalPosition: {x: -1, y: 0.95000005, z: -2.56}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2950951421537284008}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &7416253399279047214
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6772398253417683748}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5a539d69fd317514b8f8af5947564b39, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Acurati.TexelLinkedGi::Acurati.TexelLinkedGi.TexelLinkedGiOpening
+  _kind: 0
+  _point: {x: 0, y: 0, z: 0}
+  _outward: {x: 0, y: 0, z: 1}
+  _size: {x: 0.8, y: 0.76}
+  _depth: 0.12
+  _open: 1
+  _leaf: []
 --- !u!1 &6797554904438572108
 GameObject:
   m_ObjectHideFlags: 0
@@ -6507,6 +6617,7 @@ MonoBehaviour:
   _direction: 0
   _template: {fileID: 0}
   _bakedGi: 1
+  _radiosity: 0
   _dressed: 
   _fitted: []
 --- !u!1 &7563043629423278744
@@ -6823,6 +6934,57 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &7694490339889933308
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6096369735036604838}
+  - component: {fileID: 8375852941874891567}
+  m_Layer: 0
+  m_Name: Baked GI Passage 2
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6096369735036604838
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7694490339889933308}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 0.7071068, z: -0, w: 0.7071068}
+  m_LocalPosition: {x: 2.26, y: 0.95000005, z: -0.10000001}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2950951421537284008}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8375852941874891567
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7694490339889933308}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5a539d69fd317514b8f8af5947564b39, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Acurati.TexelLinkedGi::Acurati.TexelLinkedGi.TexelLinkedGiOpening
+  _kind: 0
+  _point: {x: 0, y: 0, z: 0}
+  _outward: {x: 0, y: 0, z: 1}
+  _size: {x: 1.1, y: 0.76}
+  _depth: 0.12
+  _open: 1
+  _leaf: []
 --- !u!1 &7815967520972629102
 GameObject:
   m_ObjectHideFlags: 0
@@ -8127,6 +8289,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 5748698249027828133}
     m_Modifications:
+    - target: {fileID: 848450294721405176, guid: 1cbb28035ef04ba45869e93d9c879282, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
     - target: {fileID: 1179852238723317736, guid: 1cbb28035ef04ba45869e93d9c879282, type: 3}
       propertyPath: m_LocalScale.y
       value: 2.09
@@ -8263,5 +8429,11 @@ MonoBehaviour:
   _direction: 0
   _template: {fileID: 0}
   _bakedGi: 1
+  _radiosity: 0
   _dressed: 
   _fitted: []
+--- !u!23 &7925877072554775608 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 3246911949531519566, guid: 1cbb28035ef04ba45869e93d9c879282, type: 3}
+  m_PrefabInstance: {fileID: 4679528099040611958}
+  m_PrefabAsset: {fileID: 0}

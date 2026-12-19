@@ -16,16 +16,16 @@
         "com.unity.render-pipelines.universal": "17.7.0"
       }
     },
-    "com.acurati.procedural-materials": {
-      "version": "file:../../packages/procedural-materials",
+    "com.acurati.precomputed-radiosity": {
+      "version": "file:../../packages/precomputed-radiosity",
       "depth": 0,
       "source": "local",
       "dependencies": {
         "com.unity.render-pipelines.universal": "17.7.0"
       }
     },
-    "com.acurati.precomputed-radiosity": {
-      "version": "file:../../packages/precomputed-radiosity",
+    "com.acurati.procedural-materials": {
+      "version": "file:../../packages/procedural-materials",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -53,6 +53,14 @@
         "com.unity.modules.physics": "1.0.0",
         "com.unity.modules.vectorgraphics": "1.0.0",
         "com.unity.modules.xr": "1.0.0"
+      }
+    },
+    "com.acurati.texel-linked-realtime-gi": {
+      "version": "file:../../packages/texel-linked-realtime-gi",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "com.unity.render-pipelines.universal": "17.7.0"
       }
     },
     "com.acurati.traced-surface-gi": {

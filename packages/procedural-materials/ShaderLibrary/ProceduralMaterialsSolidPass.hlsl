@@ -12,14 +12,14 @@
 #define DT_LIT_FRAGMENT LitPassFragment
 #endif
 
-// Baked GI's forward pass also passes on its own what it interpolates as `centroid`.
+// Baked GI's forward pass also takes what keeps an edge's pixel inside its triangle.
 void DtSolidVertex(Attributes input, float3 solid : TEXCOORD3, out Varyings output, out float3 place : TEXCOORD9
 #ifdef DT_BAKED_GI
-    , out BakedGiCentroid inside
+    BAKED_GI_INSIDE_OUT(inside)
 #endif
 ) {
 #ifdef DT_BAKED_GI
-    BakedGiLitPassVertex(input, output, inside);
+    BakedGiLitPassVertex(input, output BAKED_GI_PASS_INSIDE(inside));
 #else
     output = LitPassVertex(input);
 #endif
@@ -28,7 +28,7 @@ void DtSolidVertex(Attributes input, float3 solid : TEXCOORD3, out Varyings outp
 
 void DtSolidFragment(Varyings input, float3 place : TEXCOORD9
 #ifdef DT_BAKED_GI
-    , BakedGiCentroid inside
+    , BakedGiInside inside
 #endif
     , out half4 outColor : SV_Target0
 #ifdef _WRITE_RENDERING_LAYERS

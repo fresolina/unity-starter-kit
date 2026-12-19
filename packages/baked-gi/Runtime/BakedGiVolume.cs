@@ -140,6 +140,7 @@ namespace Acurati.BakedGi {
         BakedGiBake _data;
         BakedGiMasks _masks;
         BakedGiMasks.Pass _lampPass;
+        BakedGiEdgePixels _edgePixels;
         ComputeShader _compute;
         int _kernel;
         // The stored blocks, and per block of the light texture the terms that sum to it (BakedGiCompose.compute).
@@ -391,6 +392,10 @@ namespace Acurati.BakedGi {
 
         // Each camera numbers its lights anew: its shaders are told which are the baked lamps.
         void NumberLamps(ScriptableRenderContext context, Camera camera) {
+            if (Active == this && IsLoaded) {
+                _edgePixels ??= new BakedGiEdgePixels();
+                _edgePixels.Enqueue(camera);
+            }
             if (_masks == null || !_shadowMasks || Active != this) {
                 return;
             }

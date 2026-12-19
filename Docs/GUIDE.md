@@ -23,6 +23,25 @@ A scene that needs the settings menu without a player (a title screen) gets one 
 build profile). With *Skip If Other Scene Open* on, a level opened in the Editor next to the
 bootstrap scene is played as it is instead of loading the default one.
 
+### Box rooms from the Room Generator
+
+**Window > Acurati Starter Kit > Room Generator** makes box rooms as plain meshes, with no script of the kit on them: per
+room a *Floor*, *Walls*, *Ceiling* and *Outside* object (the outside of its walls, its roof and the underside of its floor,
+in *Outside Material* or the wall material), each with a Mesh Collider and Contribute GI ticked. List the rooms (the middle
+of the floor's top as *Position*, the inside as *Size*, the thickness of walls, floor and ceiling) and their openings (a
+wall, an offset from its middle, a size, and a *Sill* of 0 for a doorway), then press **Generate**. **Add Room East** adds
+a room beside the last one, joined by a doorway.
+
+- **Each room is its own:** its floor and ceiling end at its walls, and every wall is a solid with thickness. Rooms side
+  by side stand both walls' thicknesses apart, and are generated together: the faces where their walls touch are left
+  out, and an opening declared by one room is cut through the other's wall too. Declare a shared opening once.
+- **Light maps:** each flat face is a chart of its own in UV1, so a GI bake needs no unwrapping; *Chart Gap* is the space
+  between charts, in metres of surface.
+- **Again:** Generate replaces rooms of the same name under the same *Parent*, so change the list and generate again.
+  With a *Mesh Folder* the meshes are saved there as assets, written over in place; without one the scene keeps them.
+- Rooms are aligned to the parent's axes. Put doors, lights and scripts on other objects: a generated room is replaced
+  whole.
+
 ## Player
 
 The Player prefab holds both rigs, the HUD and the settings menu:
@@ -254,19 +273,24 @@ surface lighting is showing during a transition.
 
 Open `Assets/Playground2/Playground2.unity` in the demo project. In Edit mode select **Global Illumination**
 and choose **Solution** in the **GI Selector** Inspector. Choose **URP** for a baseline with no custom GI.
-Use **Select** to open the chosen system's own Inspector. Keep the four children under the selector and
+Use **Select** to open the chosen system's own Inspector. Keep the five children under the selector and
 switch with the dropdown so the materials and active volume stay together. Save the scene to keep the choice.
-**Demo > Add GI Selector** selects it again. In another demo scene the same command sets it up from
+**Demo > Add GI Selector** selects it again, and adds the volume of a solution it lacks. In another demo scene the same command sets it up from
 scratch or keeps one existing standalone GI volume at the scene root. Check the new volumes' bounds before baking.
 
-The selector shares one scene-local copy per source Lit material when the shader needs changing. Edit the
-original material asset, then click **Refresh materials** to pick up edits or newly added renderers.
+The scene file holds only the choice and the original materials. The selector puts on copies of the Lit materials with the chosen
+solution's shader when the scene is opened, and takes them off while it is saved, so a switch changes only a few lines of the file. The copies, named after the
+solution, cannot be edited. Edit the original material asset, then click **Refresh materials** to pick up edits or newly added renderers.
 Unlit, flame and other custom shaders keep their own lighting. Procedural Materials keeps its surface types
-and material exceptions. Simple GI and Traced Surface GI use generated textures with their own Lit templates
-so both read the selected lighting even on Mobile. These templates take precedence over the texture cache setting.
+and material exceptions. Simple GI, Traced Surface GI and Texel Linked GI use generated textures with their own Lit templates
+so they read the selected lighting even on Mobile. These templates take precedence over the texture cache setting.
 
 Each child keeps its own data. After geometry changes, select Precomputed Radiosity and **Bake**, select
-Traced Surface GI and **Build Geometry**, or select Baked GI and **Build Geometry** then **Bake**.
+Traced Surface GI and **Build Geometry**, or select Baked GI and **Build Geometry** then **Bake**. Select Texel Linked GI and **Bake**: it stores how the surfaces
+see each other, not their light, so lights and doors can change without another bake.
+
+Texel Linked GI needs its rooms and openings stated: [Texel Linked GI](#texel-linked-gi).
+
 Switching alone does not rebuild data. The sky, lights and exposure are shared across solutions.
 
 ## Baked GI rooms and portals
@@ -350,6 +374,77 @@ chart, owning room and tracing cell. Use **Frame sample** and orbit when strokes
 - **Source** also shows **Bake time**: the last bake on this machine, for the passes that traced that source.
   Sources traced together share their passes, so the even share is an estimate. The volume shows the whole bake's
   **Last bake took**. Both say when there is no time or it was measured for another bake.
+
+## Texel Linked GI
+
+Bounced light for static rooms from lights that move, switch and flicker, and through doors that swing. The bake stores how the
+surfaces see each other, never the light itself, so lights, the sky and doors can change at any time without another bake. The package's **Rooms** sample
+shows seven rooms with lamps, a sun, two doors and a flashlight (F switches it, L the lamps), and Playground 2 uses it in the demo.
+
+### Setting it up
+
+1. **Geometry.** Tick **Contribute Global Illumination** on what does not move, give it lightmap UVs, and use the shader **Texel Linked GI/Lit**
+   (URP Lit, with the same properties). In the demo the [GI Selector](#switching-gi-in-playground2) puts the shader on.
+2. **Volume.** Add a **Texel Linked GI Volume** and set its **Size** so that its box holds the level.
+3. **Rooms.** Add a **Texel Linked GI Room** per room and fit its box to the inside of the walls, floor and ceiling. Use **Extensions**
+   for an L shape. What no room holds is outdoors.
+4. **Openings.** Add a **Texel Linked GI Opening** to every doorway, window, passage and hatch: the middle of its bottom edge, the direction out through
+   the wall, its width and height, and the wall's depth. Light reaches the next room only through an opening.
+5. Press **Check Geometry** on the volume and mend what it lists (below). Then save the scene and press **Bake**.
+
+In the demo, a Room Shell states its own room and openings when its rooms are rebuilt, or with **State Room to Texel Linked GI**, which leaves its walls as they are.
+
+### Doors
+
+Set the opening's **Kind** to **Door** and list the door's renderers under **Leaf**. Its **Open** goes from 0, shut, to 1, open, and has to follow the door as it swings.
+In the demo add **Door Opening** beside it and choose the door; elsewhere a script sets it ([scripting guide](SCRIPTING.md#texel-linked-gi)).
+Bake once: the same bake serves the door open, shut and between.
+
+### Lights
+
+- **Which lights bounce:** every directional, point and spot light whose **Indirect Multiplier** is above 0. Set it to 0 for a light whose bounce
+  nobody would miss. Cookies do not show in the bounce.
+- **What costs:** a light that stands still costs almost nothing, and switching it is cheap. A flickering one keeps the bounce at work. A moving one,
+  and one within reach of a swinging door, is drawn again every frame, a point light more than a spot. So give lamps and candles no longer **Range** than they need.
+- **Shadows on screen** are still URP's. A lamp without shadows shines through walls directly, though its bounce does not.
+- **Glowing surfaces** light the room with their material's emission as it was at the bake. To dim or flicker them, list them in a
+  **Texel Linked GI Emission** and change its **Scale**. Bake again after adding one.
+- **The sky** comes in through the openings and follows the scene's ambient light, also as it changes over a day.
+
+### Things that move
+
+Objects that move, and those too small for light texels, take the light of the room they stand in when they use Texel Linked GI/Lit. One in no
+room takes the sky's. If one takes the wrong room's, because its middle lies in a wall or outside, give its renderer an **Anchor Override** inside the right room.
+They do not bounce light or shade the bounce themselves.
+
+### Geometry that does not leak
+
+**Check Geometry** lists the surfaces that show light from another room, such as a floor that runs on under a wall, and those that waste texels
+outdoors. Click one to see it: every purple square is a texel that picks up another room's light.
+
+- **Cut At Rooms** beside a surface splits it into an object per room. The original stays, switched off, with its colliders. Bake again afterwards.
+  Undo takes it back; later, use **Restore Uncut Surface** on the pieces' parent, or **Cut Again** there after a wall has moved.
+- Build new rooms with a floor and ceiling of their own, and walls as closed boxes with thickness. The
+  [Room Generator](#box-rooms-from-the-room-generator) makes them so.
+
+### Adjusting it
+
+| On the volume | What it does |
+| --- | --- |
+| Texel Size, Exterior Texel Size | How fine the bounce is, in rooms and outdoors. Smaller costs more in the bake and while the light changes. A renderer's **Scale In Lightmap** changes it for that object |
+| Link Budget | The most connections a texel keeps to what it sees. Fewer cost less and are less exact |
+| Filter Light | Evens out blotches between neighbouring texels |
+| Reflections Follow Light | Dims the reflections in dark rooms, so that they do not mirror the bright sky |
+| Contact Occlusion | The dark line where things meet. **Occlusion Radius** is its width and needs a bake; **Occlusion Strength** and **Occlusion On Direct Light** do not |
+
+The texel sizes, Link Budget, **Rays Per Texel** and **Smoothing** take effect at the next bake; the rest at once.
+
+On Quest, reading the light costs more than updating it: try it without Contact Occlusion and Reflections Follow Light first.
+
+### When to bake again
+
+After moving, adding or removing static geometry, rooms or openings, and after changing a static material's colour or glow. Not for lights, the sky or doors.
+The volume says when the scene no longer matches its bake. Keep the `.texellinkedgi.bytes` file beside the scene in source control.
 
 ## HUD
 

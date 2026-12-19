@@ -486,3 +486,20 @@ Headless WebGPU development player, Rooms and Playground2 twice per run, reduced
 Before protecting temporary textures, two runs each logged 18 null-reference exceptions from GPU readback callbacks
 during scene changes. Both reruns logged zero. No shader or dispatch change. This measures callback failures only.
 Traced GI auto exposure separately warned about waiting for a meter reading on the first Playground2 visit.
+
+## 2026-12-18 23:45 Stockholm — starting in a browser
+
+Playground 2, 22 sets, WebGPU in headless Chrome, NVIDIA GeForce GTX 1080. A first visit has an empty browser cache; a return visit has the shaders the browser compiled.
+Seconds until the loading screen is gone.
+
+| | First visit | Return visits |
+| --- | --- | --- |
+| Release build | 20.5 | 5.5, 5.5 |
+| Development build, two rounds | 19.8, 19.6 | 4.5, 4.0, 4.6, 4.0 |
+| The same with each target copied to an empty uploaded texture first, as before | 19.8, 20.1 | 4.8, 4.3, 4.8, 4.3 |
+
+- **A first visit is the browser compiling shaders:** of some 17 s of its graphics process, 13.6 s went to making 77 render pipelines, up to 2.4 s each. While it does, no page is drawn.
+- **Drawn all in the frame that asks for them,** the sets held the page for 12 s in one go; with `TexelsPerFrame` at 1,048,576 the longest hold is 2.5 s.
+- **Leaving out the copy** saves 0.3 s of a return visit, and nothing that shows in a first one.
+
+Not measured: a phone, other browsers, and a build without the sets.

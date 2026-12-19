@@ -365,6 +365,36 @@ changes no asset, so it works in play mode.
 - **It lasts for the session.** A global keyword is not saved, so a game that keeps the choice sets
   it again when it starts.
 
+## Box rooms from code
+
+Editor scripts (or an AI driving the Editor) make rooms with `RoomGenerator.Generate` (`Acurati.StarterKit.Editor`),
+which the Room Generator window calls: a list of `RoomGenerator.Room` (`Opening.Door` and `Opening.Window` for their
+openings), a parent, and a folder to save the meshes in, or none.
+
+- **Generate neighbours together:** walls back to back are joined, and openings cut through both, only between rooms of
+  one call.
+- **It checks first:** an opening that does not fit its wall, or overlaps another, throws `InvalidOperationException`
+  before anything changes; otherwise rooms of the same name under the parent are replaced, in one undo step.
+
+## Texel Linked GI
+
+`com.acurati.texel-linked-realtime-gi` reads the scene every frame, so game code mostly changes what it always would: a light's position, colour, intensity or
+`enabled`, the sky's ambient probe. The bounce follows by itself over the next frames. Two things it cannot see:
+
+- **A door's swing:** set `TexelLinkedGiOpening.Open` every frame while the door moves, 0 shut to 1 open. The leaf's renderers, listed on the opening, are
+  followed by themselves. The demo's `DoorOpening` is an example. Leave the opening enabled: disabled or destroyed, it counts as open.
+- **A glow that changes:** the bounce reads a material's emission as baked. Set `TexelLinkedGiEmission.Scale` together with the material's own emission, from the
+  script that makes it flicker.
+
+Rules that span it:
+
+- **New lights and objects** are looked for every 30 updates, so one spawned in play joins the bounce up to half a second late. To switch a light at once, keep it in the
+  scene and set `enabled`, or its object active or not.
+- **Nothing static may move in play.** The bake holds where it stood. What moves should not be marked Contribute Global Illumination.
+- **One volume at a time.** Unloading its scene or disabling it frees what it holds, and enabling it starts dark and bounces the light in over some frames.
+- **A shader of your own** reads the light with `ShaderLibrary/TexelLinkedGiLit.hlsl`, included as `TexelLinkedGiLit.shader` does. Any other shader gets URP's ambient light, the
+  sky's, also in a dark room.
+
 ## Networking
 
 `NetworkClient` is the entry point: one component that owns the connection to the game server

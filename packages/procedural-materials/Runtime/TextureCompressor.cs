@@ -116,13 +116,15 @@ namespace Acurati.ProceduralMaterials {
             bool srgb = GraphicsFormatUtility.IsSRGBFormat(source.graphicsFormat);
             // Everything that reads the source comes before the first wait.
             bool twoChannels = true;
-            Texture2D copy = null;
+            RenderTexture copy = null;
             if (normal) {
                 if (s_normalFits == null) {
                     // The source may be gone when the answer arrives: keep what it holds.
-                    copy = new Texture2D(source.width, source.height, source.graphicsFormat, source.mipmapCount,
-                        TextureCreationFlags.DontInitializePixels) { hideFlags = HideFlags.HideAndDontSave };
-                    copy.Apply(false, true);
+                    // In a target, which unlike a texture is not uploaded first.
+                    copy = new RenderTexture(new RenderTextureDescriptor(source.width, source.height, source.graphicsFormat, GraphicsFormat.None) {
+                        useMipMap = source.mipmapCount > 1, autoGenerateMips = false, mipCount = source.mipmapCount,
+                    }) { hideFlags = HideFlags.HideAndDontSave };
+                    copy.Create();
                     Graphics.CopyTexture(source, copy);
                     source = copy;
                     s_normalFits = await ProbeNormalEncoding();

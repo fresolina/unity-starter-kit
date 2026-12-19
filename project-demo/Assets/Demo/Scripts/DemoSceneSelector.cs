@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Globalization;
 using System.Linq;
+using Acurati.ProceduralMaterials;
 using Acurati.StarterKit;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
@@ -20,6 +21,13 @@ namespace Acurati.Demo {
         [SerializeField] DemoCatalog _catalog;
         [SerializeField, Tooltip("The starter kit's player, for scenes that have none.")]
         GameObject _playerPrefab;
+
+        // The loading screen goes once so many frames in a row took no longer than this, or after the most seconds.
+        const int SmoothFrames = 5;
+        const float SmoothSeconds = 0.1f;
+        const float MostSeconds = 60f;
+        // Surface texels drawn a frame meanwhile: a 1024 x 1024 set's.
+        const int TexelsPerFrame = 1 << 20;
 
         ChoiceSetting _setting;
         Scene _loaded;
@@ -89,7 +97,33 @@ namespace Acurati.Demo {
                 Debug.LogWarning($"[Demo] {Scenes[_setting.Index].Label} {reason}: showing another scene.");
                 SetWithoutLoading(Array.FindIndex(Scenes, s => s.Unavailable() == null));
             }
+            int texelsPerFrame = ProceduralTextureCache.TexelsPerFrame;
+            if (LoadingScreen.IsShown) ProceduralTextureCache.TexelsPerFrame = TexelsPerFrame;
             yield return Show(_setting.Index);
+            if (LoadingScreen.IsShown) yield return Settle();
+            ProceduralTextureCache.TexelsPerFrame = texelsPerFrame;
+            LoadingScreen.Done();
+        }
+
+        // Behind the loading screen: the surfaces' textures, then the first frames. On a first visit the browser compiles the
+        // shaders of each, which takes most of the time, and draws no page meanwhile. Spread over frames, it does between them.
+        static IEnumerator Settle() {
+            int most = ProceduralTextureCache.Unfinished;
+            float start = Time.realtimeSinceStartup;
+            for (int smooth = 0; smooth < SmoothFrames && Time.realtimeSinceStartup - start < MostSeconds; ) {
+                int left = ProceduralTextureCache.Unfinished, undrawn = ProceduralTextureCache.Undrawn;
+                most = Mathf.Max(most, left);
+                if (left > 0) {
+                    float done = (2 * most - undrawn - left) / (2f * most);
+                    LoadingScreen.Progress(undrawn > 0 ? $"Drawing surfaces: {most - undrawn} of {most}" : $"Compressing surfaces: {most - left} of {most}",
+                        Mathf.Lerp(0.65f, 0.97f, done));
+                } else {
+                    LoadingScreen.Progress("Almost ready", 0.97f);
+                }
+                float before = Time.realtimeSinceStartup;
+                yield return null;
+                smooth = left > 0 || Time.realtimeSinceStartup - before > SmoothSeconds ? 0 : smooth + 1;
+            }
         }
 
         // Unity has one default quality level for the whole web platform, the desktop one. A level the player picked is kept.
@@ -136,6 +170,16 @@ namespace Acurati.Demo {
             if (load == null) {
                 Debug.LogError($"Could not load '{demo.Scene}'. Is it in the build profile's scene list?", this);
                 yield break;
+            }
+            if (LoadingScreen.IsShown) {
+                // All its objects wake in one frame, so the page is told before it.
+                load.allowSceneActivation = false;
+                while (load.progress < 0.9f) {
+                    LoadingScreen.Progress("Loading the scene", Mathf.Lerp(LoadingScreen.Started, 0.6f, load.progress / 0.9f));
+                    yield return null;
+                }
+                yield return LoadingScreen.Step("Setting up the light", 0.6f);
+                load.allowSceneActivation = true;
             }
             yield return load;
             _loaded = SceneManager.GetSceneByPath(demo.Scene);

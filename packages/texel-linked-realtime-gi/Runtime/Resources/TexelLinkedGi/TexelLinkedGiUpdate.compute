@@ -1,0 +1,589 @@
+// One update of a volume's light (Docs/texel-linked-realtime-gi/design.md, The update), Barringer's bounce a frame: each
+// texel's outgoing light from the lights and the light it received last update; the pyramid's levels, each node its children's mean by area; every
+// texel's incoming light gathered from the nodes it links to; and the light texture's padding. Each pass reads what it
+// only reads through read-only bindings and writes its outputs, so no pass needs atomics or a barrier inside it;
+// `incoming` and `outgoing` swap roles between the first passes and the gather.
+
+#pragma kernel CSOutgoing
+#pragma kernel CSLevel
+#pragma kernel CSGather
+#pragma kernel CSPadding
+#pragma kernel CSClearDirect
+#pragma kernel CSAddDirect
+#pragma kernel CSClearFlux
+#pragma kernel CSInject
+#pragma kernel CSPushDown
+#pragma kernel CSDirect
+#pragma kernel CSSky
+#pragma kernel CSRoomLight
+#pragma kernel CSFilter
+#pragma kernel CSProbes
+#pragma kernel CSReaders
+
+#include "Packages/com.acurati.texel-linked-realtime-gi/ShaderLibrary/TexelLinkedGiCommon.hlsl"
+
+#define GROUP_SIZE 64u
+// Openings a room's part of _Doorways holds (TexelLinkedGiRuntime.Doorways), the last for a path that names none.
+#define DOORWAYS GROUP_SIZE
+
+// Per texel (TexelLinkedGiData).
+StructuredBuffer<float4> _TexelPositions; // xyz: centroid; w: area
+StructuredBuffer<uint2> _TexelAlbedo;
+StructuredBuffer<uint2> _TexelEmission;    // rgb halves; its emission group in the top 16 bits of y
+StructuredBuffer<float> _GroupScales;      // per emission group: its scale (group 0, glow in no group: 1)
+StructuredBuffer<uint2> _TexelSky;         // escaped share, escaped directions summed over all rays (four halves), every door open
+StructuredBuffer<float4> _SkyNow;          // the same with the doors as they stand (CSSky)
+RWStructuredBuffer<float4> _WritableSkyNow;
+StructuredBuffer<uint4> _OpeningSky;       // the sky a texel sees through openings: texel, path, four halves (TexelLinkedGiData)
+StructuredBuffer<uint2> _OpeningSkyRanges; // per texel: its first entry of _OpeningSky, and its entries
+StructuredBuffer<float> _Openness;         // per opening, 0 shut to 1 open; entry 255, no opening, is 1
+StructuredBuffer<float4> _Doorways;        // per room, DOORWAYS entries, an opening each: its leaf's light into the room (rgb), its openness (a)
+StructuredBuffer<uint> _TexelPixels;       // x | y << 16
+StructuredBuffer<uint> _TexelRooms;        // its room, the exterior last
+StructuredBuffer<uint2> _LinkBlocks;       // per block of TEXEL_LINKED_GI_LINK_BLOCK texels: its first slot, its slots
+StructuredBuffer<uint2> _Links;            // per slot: node, weight (unorm16) | path << 16
+StructuredBuffer<uint2> _NodeChildren;     // TEXEL_LINKED_GI_CHILD_SLOTS per node above the texels: child, area share (float)
+StructuredBuffer<uint2> _Padding;          // pixel, the texel it copies
+
+// The light, rebuilt every update and never saved.
+StructuredBuffer<uint2> _Incoming;          // per texel, read by outgoing and padding
+RWStructuredBuffer<uint2> _WritableIncoming; // per texel, written by gather: rgb halves, and its change in the top 16 bits of y
+StructuredBuffer<uint2> _Outgoing;          // per node, read by gather
+RWStructuredBuffer<uint2> _WritableOutgoing; // per node: the texels written by outgoing, each level by level
+RWTexture2D<float4> _WritableLight;          // the light texture, written by gather and padding, never read here
+
+// Direct light (Docs/texel-linked-realtime-gi/design.md, Direct light: drawn from each light): each light's drawn in white
+// when it is added or moves, and kept; their sum in their colours made again when one changes.
+StructuredBuffer<float4> _Direct;           // per texel: irradiance from the lights (rgb), read by outgoing
+RWStructuredBuffer<float4> _WritableDirect;  // per texel: one light's, drawn by CSDirect, or the sum, by CSAddDirect
+StructuredBuffer<float4> _CachedDirect;     // per texel: one light's, in white, added by CSAddDirect
+RWStructuredBuffer<uint> _Flux;             // per node: one light's flux on it, in fixed point (_FluxScale to a watt)
+
+uint _TexelCount;
+uint _LevelFirst;
+uint _LevelEnd;
+uint _PaddingCount;
+uint _GatherWritesLight;                    // 0 while CSFilter writes the light texture instead
+float4 _Sky[3];
+
+// Per room, four to a vector: 1 where this update gathers it (TexelLinkedGiScheduler). A room skipped keeps its last light.
+#define MAX_SCHEDULED_ROOMS 256u
+float4 _RoomsGathered[MAX_SCHEDULED_ROOMS / 4u];
+
+bool RoomSkipped(uint texel) {
+    uint room = _TexelRooms[texel];
+    return room < MAX_SCHEDULED_ROOMS && _RoomsGathered[room / 4u][room % 4u] == 0.0;
+}
+
+// One thread per texel: the light it sends, emission and its albedo times all the light it receives (direct, as the
+// injection below drew it this update, and indirect from the last update), as the pyramid's first level.
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSOutgoing(uint3 id : SV_DispatchThreadID) {
+    uint texel = id.x;
+    if (texel >= _TexelCount) {
+        return;
+    }
+    float3 received = _Direct[texel].rgb + TexelLinkedGiUnpackHalf3(_Incoming[texel]);
+    uint2 emission = _TexelEmission[texel];
+    float3 glow = TexelLinkedGiUnpackHalf3(uint2(emission.x, emission.y & 0xFFFFu)) * _GroupScales[emission.y >> 16];
+    _WritableOutgoing[texel] = TexelLinkedGiPackHalf3(glow + TexelLinkedGiUnpackHalf3(_TexelAlbedo[texel]) * received);
+}
+
+// One thread per node of a level of the pyramid: the light it sends, its children's averaged by area, from the level
+// below, which the dispatch before wrote.
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSLevel(uint3 id : SV_DispatchThreadID) {
+    uint node = _LevelFirst + id.x;
+    if (node >= _LevelEnd) {
+        return;
+    }
+    float3 leaving = 0.0;
+    [unroll]
+    for (uint slot = 0u; slot < TEXEL_LINKED_GI_CHILD_SLOTS; slot++) {
+        uint2 entry = _NodeChildren[(node - _TexelCount) * TEXEL_LINKED_GI_CHILD_SLOTS + slot];
+        if (entry.x != TEXEL_LINKED_GI_NO_NODE) {
+            leaving += asfloat(entry.y) * TexelLinkedGiUnpackHalf3(_WritableOutgoing[entry.x]);
+        }
+    }
+    _WritableOutgoing[node] = TexelLinkedGiPackHalf3(leaving);
+}
+
+// One thread per texel: the sky it sees, and the light leaving every node it links to, weighted by how much of its
+// view each fills. The light texture holds this indirect light; URP's lights add the direct light per pixel.
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSGather(uint3 id : SV_DispatchThreadID) {
+    uint texel = id.x;
+    if (texel >= _TexelCount || RoomSkipped(texel)) {
+        return;
+    }
+    // The sky's radiance in SH L1 is L0 + 1.5 * L1 . direction (the ambient probe is stored convolved for diffuse
+    // light), so the texel's escaped share and summed escaped directions give its sky light directly.
+    float4 sky = _SkyNow[texel];
+    float3 incoming = float3(
+        sky.x * _Sky[0].w + 1.5 * dot(sky.yzw, _Sky[0].xyz),
+        sky.x * _Sky[1].w + 1.5 * dot(sky.yzw, _Sky[1].xyz),
+        sky.x * _Sky[2].w + 1.5 * dot(sky.yzw, _Sky[2].xyz));
+    incoming = max(incoming, 0.0);
+    // Its block's links, slot by slot: neighbouring texels' links in neighbouring words.
+    uint2 block = _LinkBlocks[texel / TEXEL_LINKED_GI_LINK_BLOCK];
+    uint lane = texel % TEXEL_LINKED_GI_LINK_BLOCK;
+    uint doorways = _TexelRooms[texel] * DOORWAYS;
+    for (uint k = 0u; k < block.y; k++) {
+        uint2 link = _Links[block.x + k * TEXEL_LINKED_GI_LINK_BLOCK + lane];
+        // A link whose rays crossed openings passes as much as the doors on its way stand open; as the first closes, its leaf
+        // sends the room's own light back.
+        float weight = (float)(link.y & 0xFFFFu) / 65535.0;
+        float4 first = _Doorways[doorways + min((link.y >> 16) & 0xFFu, DOORWAYS - 1u)];
+        float second = _Doorways[doorways + min(link.y >> 24, DOORWAYS - 1u)].a;
+        incoming += weight * (first.a * second * TexelLinkedGiUnpackHalf3(_Outgoing[link.x]) + first.rgb);
+    }
+    // With how much it changed, as stored, for CSRoomLight to tell when the light has settled.
+    uint2 stored = TexelLinkedGiPackHalf3(incoming);
+    float3 change = abs(TexelLinkedGiUnpackHalf3(stored) - TexelLinkedGiUnpackHalf3(_WritableIncoming[texel]));
+    stored.y |= f32tof16(max(change.r, max(change.g, change.b))) << 16;
+    _WritableIncoming[texel] = stored;
+    if (_GatherWritesLight != 0u) {
+        uint pixel = _TexelPixels[texel];
+        _WritableLight[uint2(pixel & 0xFFFFu, pixel >> 16)] = float4(incoming, 1.0);
+    }
+}
+
+// One thread per padding or invalid pixel of the light texture: a copy of the texel it records, from the incoming
+// light the gather just wrote, so that bilinear sampling at chart edges reads sensible light.
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSPadding(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= _PaddingCount) {
+        return;
+    }
+    uint2 entry = _Padding[id.x];
+    _WritableLight[uint2(entry.x & 0xFFFFu, entry.x >> 16)] = float4(TexelLinkedGiUnpackHalf3(_Incoming[entry.y]), 1.0);
+}
+
+// The injection of one light's direct light: its views drawn into _Ids by TexelLinkedGiTexelId.shader, a cube's six
+// side by side (Docs/texel-linked-realtime-gi/design.md, Direct light: drawn from each light). Each pixel's flux goes to the node of
+// the pyramid whose size matches its footprint, and is pushed down from there to the texels by area: every pixel's light
+// lands somewhere, so the total does not change as the light moves across texel edges.
+#define VIEWS_ACROSS 3u                     // TexelLinkedGiInjection.cs' ViewsAcross
+Texture2D<uint4> _Ids;                      // per pixel: its light texture pixel + 1 (0: none), its flux and footprint (float bits)
+StructuredBuffer<uint> _PixelTexels;        // per light texture pixel: the texel it holds or copies, or TEXEL_LINKED_GI_NO_NODE
+StructuredBuffer<uint> _NodeInfo;           // per node: its parent (TEXEL_LINKED_GI_NO_NODE: none) | its level << 24
+StructuredBuffer<uint> _TexelSides;    // per texel: the neighbours on its own side of anything standing on it (TexelLinkedGiData)
+uint _IdsSize;                              // pixels a side of a view
+uint _IdsSlices;                            // views
+// The pixel and view the dispatch starts at (xyz); w: 1 leaves out the parts of the views in _InjectParts, per view from (xy) up to
+// (zw), whole groups: those a door's leaf moves in, which are scattered by themselves (TexelLinkedGiRedraw.cs).
+float4 _InjectFirst;
+float4 _InjectParts[6];
+uint _AtlasWidth;
+uint _AtlasHeight;
+uint _NodeCount;
+float _FluxScale;
+float4 _LightColour;
+
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSClearDirect(uint3 id : SV_DispatchThreadID) {
+    if (id.x < _TexelCount) {
+        _WritableDirect[id.x] = 0.0;
+    }
+}
+
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSClearFlux(uint3 id : SV_DispatchThreadID) {
+    if (id.x < _NodeCount) {
+        _Flux[id.x] = 0u;
+    }
+}
+
+[numthreads(8, 8, 1)]
+void CSInject(uint3 id : SV_DispatchThreadID) {
+    id += (uint3)_InjectFirst.xyz;
+    if (id.x >= _IdsSize || id.y >= _IdsSize || id.z >= _IdsSlices) {
+        return;
+    }
+    if (_InjectFirst.w > 0.5) {
+        uint4 part = (uint4)_InjectParts[id.z];
+        if (all(id.xy >= part.xy) && all(id.xy < part.zw)) {
+            return;
+        }
+    }
+    uint4 value = _Ids.Load(int3(id.xy + uint2(id.z % VIEWS_ACROSS, id.z / VIEWS_ACROSS) * _IdsSize, 0));
+    if (value.x == 0u) {
+        return;
+    }
+    uint pixel = value.x - 1u;
+    uint texel = _PixelTexels[(pixel >> 16) * _AtlasWidth + (pixel & 0xFFFFu)];
+    if (texel == TEXEL_LINKED_GI_NO_NODE) {
+        return;
+    }
+    float flux = asfloat(value.y), footprint = asfloat(value.z);
+    // The texels around where it lands, split bilinearly among the four light texture pixels there, as the bake splits a
+    // ray's hit: a texel's share of a light then changes smoothly as the light moves, not by whole pixels. Only texels on
+    // the same side of anything standing on the surface share (TexelLinkedGiData.TexelSides): a pixel holding none, or a
+    // texel across a wall on a floor that runs on under it, passes its share to the others. Light landing on the part of a
+    // split texel across such a wall goes to the texels across it instead, and is lost if there are none.
+    uint2 within = uint2(value.w & 0xFFFFu, value.w >> 16);
+    float2 at = float2(pixel & 0xFFFFu, pixel >> 16) + float2(within) / 65535.0 - 0.5;
+    int2 corner = (int2)floor(at);
+    float2 f = at - (float2)corner;
+    uint own = _TexelPixels[texel];
+    int2 ownPixel = int2(own & 0xFFFFu, own >> 16);
+    uint sides = _TexelSides[texel];
+    // The part of its pixel it lands on, 4 x 4, only in the texel's own pixel (a padding pixel copies it whole).
+    uint part = min(within.x >> 14, 3u) | (min(within.y >> 14, 3u) << 2);
+    bool across = own == pixel && ((sides >> (16u + part)) & 1u) != 0u;
+    uint texels[4];
+    float weights[4];
+    float total = 0.0;
+    uint owner = TEXEL_LINKED_GI_NO_NODE;
+    float ownerWeight = 0.0;
+    [unroll] for (uint k = 0u; k < 4u; k++) {
+        int2 p = corner + int2(k & 1u, k >> 1);
+        uint t = TEXEL_LINKED_GI_NO_NODE;
+        if (p.x >= 0 && p.y >= 0 && (uint)p.x < _AtlasWidth && (uint)p.y < _AtlasHeight) {
+            t = _PixelTexels[(uint)p.y * _AtlasWidth + (uint)p.x];
+        }
+        if (t != TEXEL_LINKED_GI_NO_NODE) {
+            bool side = t == texel;
+            if (!side) {
+                uint other = _TexelPixels[t];
+                int2 d = int2(other & 0xFFFFu, other >> 16) - ownPixel;
+                side = all(abs(d) <= 1) && (sides & (1u << (uint)((d.y + 1) * 3 + d.x + 1))) != 0u;
+            }
+            if (side == across) {
+                t = TEXEL_LINKED_GI_NO_NODE;
+            }
+        }
+        texels[k] = t;
+        weights[k] = t == TEXEL_LINKED_GI_NO_NODE ? 0.0 : ((k & 1u) != 0u ? f.x : 1.0 - f.x) * ((k >> 1) != 0u ? f.y : 1.0 - f.y);
+        total += weights[k];
+        if (weights[k] > ownerWeight) {
+            owner = t;
+            ownerWeight = weights[k];
+        }
+    }
+    if (total <= 0.0) {
+        if (across) {
+            return;
+        }
+        owner = texel;
+    }
+    // The level whose nodes are about the footprint's size: each level's nodes have four times the area of the one below.
+    uint level = (uint)clamp(round(0.5 * log2(max(footprint, 1e-12) / max(_TexelPositions[owner].w, 1e-12))), 0.0, 5.0);
+    if (level == 0u) {
+        if (total <= 0.0) {
+            InterlockedAdd(_Flux[texel], (uint)(flux * _FluxScale + 0.5));
+            return;
+        }
+        [unroll] for (uint j = 0u; j < 4u; j++) {
+            if (weights[j] > 0.0) {
+                InterlockedAdd(_Flux[texels[j]], (uint)(flux * weights[j] / total * _FluxScale + 0.5));
+            }
+        }
+        return;
+    }
+    // Larger than a texel: to the node of the footprint's size above the texel holding most of it, spread over its texels
+    // by area (CSPushDown).
+    uint node = owner;
+    [loop] for (uint step = 0u; step < 5u; step++) {
+        uint info = _NodeInfo[node];
+        uint parent = info & 0xFFFFFFu;
+        if (parent == 0xFFFFFFu || (_NodeInfo[parent] >> 24) > level) {
+            break;
+        }
+        node = parent;
+    }
+    InterlockedAdd(_Flux[node], (uint)(flux * _FluxScale + 0.5));
+}
+
+// One thread per node of a level, from the top down: its flux shared among its children by their areas.
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSPushDown(uint3 id : SV_DispatchThreadID) {
+    uint node = _LevelFirst + id.x;
+    if (node >= _LevelEnd) {
+        return;
+    }
+    uint flux = _Flux[node];
+    if (flux == 0u) {
+        return;
+    }
+    [unroll]
+    for (uint slot = 0u; slot < TEXEL_LINKED_GI_CHILD_SLOTS; slot++) {
+        uint2 entry = _NodeChildren[(node - _TexelCount) * TEXEL_LINKED_GI_CHILD_SLOTS + slot];
+        if (entry.x != TEXEL_LINKED_GI_NO_NODE) {
+            _Flux[entry.x] += (uint)((float)flux * asfloat(entry.y) + 0.5);
+        }
+    }
+}
+
+// One thread per texel: the light's flux on it as irradiance, in the light's colour, added to the texel's direct light.
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSDirect(uint3 id : SV_DispatchThreadID) {
+    uint texel = id.x;
+    if (texel >= _TexelCount) {
+        return;
+    }
+    uint flux = _Flux[texel];
+    if (flux != 0u) {
+        _WritableDirect[texel] += float4(_LightColour.rgb * ((float)flux / (_FluxScale * max(_TexelPositions[texel].w, 1e-12))), 0.0);
+    }
+}
+
+// One thread per texel: one light's cached direct light, in white, added to the sum in its colour.
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSAddDirect(uint3 id : SV_DispatchThreadID) {
+    if (id.x < _TexelCount) {
+        _WritableDirect[id.x] += float4(_LightColour.rgb * _CachedDirect[id.x].rgb, 0.0);
+    }
+}
+
+// One thread per texel, when a door moves: the sky it sees with the doors as they stand. The bake counted the sky through
+// every opening as if its door were open, and listed it by path: a path's share goes as its doors close.
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSSky(uint3 id : SV_DispatchThreadID) {
+    uint texel = id.x;
+    if (texel >= _TexelCount) {
+        return;
+    }
+    float4 sky = TexelLinkedGiUnpackHalf4(_TexelSky[texel]);
+    uint2 range = _OpeningSkyRanges[texel];
+    for (uint e = range.x; e < range.x + range.y; e++) {
+        uint4 entry = _OpeningSky[e];
+        float shut = 1.0 - _Openness[entry.y & 0xFFu] * _Openness[(entry.y >> 8) & 0xFFu];
+        sky -= shut * TexelLinkedGiUnpackHalf4(entry.zw);
+    }
+    // Halves taken from a sum of halves leave a trace of sky behind a shut door, a part in a thousand of it; the gather
+    // clamps the light at zero.
+    _WritableSkyNow[texel] = sky;
+}
+
+// One group per room, then the exterior: the mean of the bounce light its texels receive, by area, and the largest change of
+// any of them in the room's last gather; and what the room sees at each opening, a
+// thread an opening: how far it stands open, and the light its door's leaf sends into the room, the room's mean light, bounced
+// and direct, times the leaf's albedo, as much as the door is shut. Only the two rooms it lies between see its leaf. What has no texels and
+// stands in a room, a door's leaf, takes its light from it (TexelLinkedGiDoors).
+StructuredBuffer<uint> _RoomFirst;          // per room, then the exterior, its first texel; the texel count at the end
+RWStructuredBuffer<float4> _WritableRoomLight; // per room, then the exterior: its mean incoming light (rgb), its largest change (w)
+StructuredBuffer<uint4> _Leaves;            // per opening: its leaf's albedo (float bits), black for none; the rooms on its sides, 16 bits each
+RWStructuredBuffer<float4> _WritableDoorways; // _Doorways
+groupshared float4 s_roomSums[GROUP_SIZE];
+groupshared float s_roomChanges[GROUP_SIZE];
+groupshared float3 s_roomDirect[GROUP_SIZE];
+
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSRoomLight(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
+    uint room = group.x, lane = thread.x;
+    float4 sum = 0.0;
+    float change = 0.0;
+    float3 direct = 0.0;
+    for (uint texel = _RoomFirst[room] + lane; texel < _RoomFirst[room + 1u]; texel += GROUP_SIZE) {
+        float area = _TexelPositions[texel].w;
+        uint2 light = _Incoming[texel];
+        sum += float4(TexelLinkedGiUnpackHalf3(light) * area, area);
+        change = max(change, f16tof32(light.y >> 16));
+        direct += _Direct[texel].rgb * area;
+    }
+    s_roomSums[lane] = sum;
+    s_roomChanges[lane] = change;
+    s_roomDirect[lane] = direct;
+    GroupMemoryBarrierWithGroupSync();
+    [unroll]
+    for (uint stride = GROUP_SIZE / 2u; stride > 0u; stride >>= 1u) {
+        if (lane < stride) {
+            s_roomSums[lane] += s_roomSums[lane + stride];
+            s_roomDirect[lane] += s_roomDirect[lane + stride];
+            s_roomChanges[lane] = max(s_roomChanges[lane], s_roomChanges[lane + stride]);
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+    float4 total = s_roomSums[0];
+    float3 mean = total.w > 0.0 ? total.rgb / total.w : 0.0;
+    if (lane == 0u) {
+        _WritableRoomLight[room] = float4(mean, s_roomChanges[0]);
+    }
+    float4 doorway = float4(0.0, 0.0, 0.0, 1.0);
+    if (lane < DOORWAYS - 1u) {
+        uint4 leaf = _Leaves[lane];
+        doorway.a = _Openness[lane];
+        if (total.w > 0.0 && ((leaf.w & 0xFFFFu) == room || (leaf.w >> 16) == room)) {
+            doorway.rgb = (1.0 - doorway.a) * asfloat(leaf.xyz) * (mean + s_roomDirect[0] / total.w);
+        }
+    }
+    _WritableDoorways[room * DOORWAYS + lane] = doorway;
+}
+
+// One thread per texel, after the gather: the light shown, its incoming light blended with its neighbours' (weights 4 for
+// itself, 2 a side, 1 a corner), only those the bake found on its own chart and side, facing as it does and seeing it
+// (TexelLinkedGiData.TexelSides): blotches between neighbours, whose links differ, are evened out, and nothing crosses a
+// corner or a wall's foot. Only for showing: the next bounce gathers from the light unfiltered, which CSPadding copies too.
+RWStructuredBuffer<uint2> _WritableShown;   // per texel: the light shown, which CSPadding copies
+
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSFilter(uint3 id : SV_DispatchThreadID) {
+    uint texel = id.x;
+    if (texel >= _TexelCount || RoomSkipped(texel)) {
+        return;
+    }
+    uint pixel = _TexelPixels[texel];
+    int2 at = int2(pixel & 0xFFFFu, pixel >> 16);
+    uint sides = _TexelSides[texel];
+    float3 sum = 4.0 * TexelLinkedGiUnpackHalf3(_Incoming[texel]);
+    float total = 4.0;
+    [unroll]
+    for (uint k = 0u; k < 9u; k++) {
+        if (k == 4u || ((sides >> k) & 1u) == 0u) {
+            continue;
+        }
+        int2 p = at + int2((int)(k % 3u) - 1, (int)(k / 3u) - 1);
+        uint other = _PixelTexels[(uint)p.y * _AtlasWidth + (uint)p.x];
+        if (other == TEXEL_LINKED_GI_NO_NODE) {
+            continue;
+        }
+        float weight = (k % 2u) == 1u ? 2.0 : 1.0;
+        sum += weight * TexelLinkedGiUnpackHalf3(_Incoming[other]);
+        total += weight;
+    }
+    float3 shown = sum / total;
+    _WritableShown[texel] = TexelLinkedGiPackHalf3(shown);
+    _WritableLight[uint2(at)] = float4(shown, 1.0);
+}
+
+// The probes: light for what has no texels (Docs/texel-linked-realtime-gi/design.md, Probes). A probe is three vectors, one a colour: the light
+// a surface facing n receives is w + dot(xyz, n), as URP's ambient probe's first two bands.
+#define PROBE_VECTORS 3u
+StructuredBuffer<float4> _ProbePositions;   // per site: where it is (xyz), its room (w)
+StructuredBuffer<uint2> _ProbeSky;          // per site: the share of its rays that escaped past no opening, and their directions summed (halves)
+StructuredBuffer<uint2> _ProbeLinkRanges;   // per site: its first link, its links
+StructuredBuffer<uint3> _ProbeLinks;        // node (TEXEL_LINKED_GI_NO_NODE: the sky), weight (unorm16) | path << 16, mean direction and its length
+StructuredBuffer<uint> _ProbeDistances;     // per site, PROBE_CELLS squared bytes: how far it sees
+StructuredBuffer<uint> _ProbeFirst;         // per room, then the exterior: its first site; the count at the end
+StructuredBuffer<float4> _Probes;           // PROBE_VECTORS a site
+RWStructuredBuffer<float4> _WritableProbes;
+StructuredBuffer<float4> _ReaderPlaces;     // two a reader: its middle (xyz), how far it reaches (w); its two rooms (xy), the second's share (z)
+RWStructuredBuffer<float4> _WritableReaders; // PROBE_VECTORS a reader, for the shader
+uint _ProbeCount;
+uint _ReaderCount;
+uint _Exterior;
+
+// TexelLinkedGiBaker.FromOctahedral.
+float3 FromOctahedral(float2 uv) {
+    float2 o = uv * 2.0 - 1.0;
+    float3 d = float3(o.x, 1.0 - abs(o.x) - abs(o.y), o.y);
+    if (d.y < 0.0) {
+        d.xz = (1.0 - abs(o.yx)) * float2(o.x < 0.0 ? -1.0 : 1.0, o.y < 0.0 ? -1.0 : 1.0);
+    }
+    return normalize(d);
+}
+
+// TexelLinkedGiBaker.Octahedral.
+float2 ToOctahedral(float3 d) {
+    d /= abs(d.x) + abs(d.y) + abs(d.z) + 1e-12;
+    float2 o = d.y >= 0.0 ? d.xz : (1.0 - abs(d.zx)) * float2(d.x < 0.0 ? -1.0 : 1.0, d.z < 0.0 ? -1.0 : 1.0);
+    return o * 0.5 + 0.5;
+}
+
+// One thread per site: the light arriving from each link's nodes, from its rays' mean direction, and the sky.
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSProbes(uint3 id : SV_DispatchThreadID) {
+    uint site = id.x;
+    if (site >= _ProbeCount) {
+        return;
+    }
+    // The sky's radiance along d is Sky.w + 1.5 * dot(Sky.xyz, d); its rays are taken to lie evenly round their mean.
+    float4 sky = TexelLinkedGiUnpackHalf4(_ProbeSky[site]);
+    float3 mean;
+    float3 along[3];
+    uint c;
+    [unroll] for (c = 0u; c < 3u; c++) {
+        mean[c] = sky.x * _Sky[c].w + 1.5 * dot(_Sky[c].xyz, sky.yzw);
+        along[c] = _Sky[c].w * sky.yzw + 0.5 * sky.x * _Sky[c].xyz;
+    }
+    uint2 range = _ProbeLinkRanges[site];
+    uint doorways = (uint)_ProbePositions[site].w * DOORWAYS;
+    for (uint k = range.x; k < range.x + range.y; k++) {
+        uint3 link = _ProbeLinks[k];
+        float weight = (float)(link.y & 0xFFFFu) / 65535.0;
+        float3 direction = FromOctahedral(float2(link.z & 0xFFFu, (link.z >> 12) & 0xFFFu) / 4095.0) * ((float)(link.z >> 24) / 255.0);
+        float3 light;
+        if (link.x == TEXEL_LINKED_GI_NO_NODE) {
+            light = float3(_Sky[0].w + 1.5 * dot(_Sky[0].xyz, direction), _Sky[1].w + 1.5 * dot(_Sky[1].xyz, direction),
+                _Sky[2].w + 1.5 * dot(_Sky[2].xyz, direction));
+        } else {
+            light = TexelLinkedGiUnpackHalf3(_Outgoing[link.x]);
+        }
+        // As a texel's link: as much as the doors on its way stand open, and the room's own light back from the first's leaf.
+        float4 first = _Doorways[doorways + min((link.y >> 16) & 0xFFu, DOORWAYS - 1u)];
+        float second = _Doorways[doorways + min(link.y >> 24, DOORWAYS - 1u)].a;
+        light = weight * (first.a * second * light + first.rgb);
+        mean += light;
+        [unroll] for (c = 0u; c < 3u; c++) {
+            along[c] += light[c] * direction;
+        }
+    }
+    [unroll] for (c = 0u; c < 3u; c++) {
+        // Received by a surface: the band of the mean directions counts twice, so that light even over a half gives 1 + cosine.
+        _WritableProbes[site * PROBE_VECTORS + c] = float4(2.0 * along[c], max(mean[c], 0.0));
+    }
+}
+
+// A room's light at a point: its sites', the nearest most, those that do not see it hardly. The exterior's is the sky.
+#define PROBE_CELLS 16u
+void RoomProbe(uint room, float3 at, float reach, out float4 probe[3]) {
+    uint c;
+    [unroll] for (c = 0u; c < 3u; c++) {
+        probe[c] = _Sky[c];
+    }
+    uint first = _ProbeFirst[room], end = _ProbeFirst[room + 1u];
+    if (room == _Exterior || first == end) {
+        return;
+    }
+    float4 sum[3];
+    [unroll] for (c = 0u; c < 3u; c++) {
+        sum[c] = 0.0;
+    }
+    float total = 0.0;
+    for (uint site = first; site < end; site++) {
+        float3 to = at - _ProbePositions[site].xyz;
+        float distance = length(to);
+        uint2 cell = min((uint2)(ToOctahedral(to) * PROBE_CELLS), PROBE_CELLS - 1u);
+        uint index = cell.y * PROBE_CELLS + cell.x;
+        uint word = _ProbeDistances[site * (PROBE_CELLS * PROBE_CELLS / 4u) + index / 4u];
+        float sees = TexelLinkedGiDecodeDistance((word >> (8u * (index % 4u))) & 0xFFu);
+        // What it sees towards the reader may be the reader itself, as far out as it reaches. Never quite nothing: some site must do.
+        float visible = max(saturate((sees + reach + 0.25 - distance) * 4.0), 1e-4);
+        // Halved every 40 cm or so, so that sites a metre apart pass over smoothly.
+        float weight = visible * exp2(-6.0 * distance * distance) + 1e-30;
+        total += weight;
+        [unroll] for (c = 0u; c < 3u; c++) {
+            sum[c] += weight * _Probes[site * PROBE_VECTORS + c];
+        }
+    }
+    [unroll] for (c = 0u; c < 3u; c++) {
+        probe[c] = sum[c] / total;
+    }
+}
+
+// One thread per reader: the light of the room it stands in, or of both beside an opening.
+[numthreads(GROUP_SIZE, 1, 1)]
+void CSReaders(uint3 id : SV_DispatchThreadID) {
+    uint reader = id.x;
+    if (reader >= _ReaderCount) {
+        return;
+    }
+    float4 place = _ReaderPlaces[reader * 2u], rooms = _ReaderPlaces[reader * 2u + 1u];
+    float4 own[3], other[3];
+    uint c;
+    [unroll] for (c = 0u; c < 3u; c++) {
+        own[c] = 0.0;
+        other[c] = 0.0;
+    }
+    // Most stand beside no opening, and a room may have a hundred sites.
+    if (rooms.z < 1.0) {
+        RoomProbe((uint)rooms.x, place.xyz, place.w, own);
+    }
+    if (rooms.z > 0.0) {
+        RoomProbe((uint)rooms.y, place.xyz, place.w, other);
+    }
+    [unroll] for (c = 0u; c < 3u; c++) {
+        _WritableReaders[reader * PROBE_VECTORS + c] = lerp(own[c], other[c], rooms.z);
+    }
+}

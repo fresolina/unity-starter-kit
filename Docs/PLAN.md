@@ -16,7 +16,8 @@ The starter kit gives a new Unity game a playable first scene with one player pr
 - [Dialogue and localization](Plans/dialogue.md) support voiced lines, branching conversations and translations. The sample ships in English, Swedish and Simplified Chinese.
 - [Networking](Plans/networking.md) uses an authoritative server and shares the physics simulation with the predicting Unity client.
 - [Baked GI](baked-gi/design.md) supports explicit rooms and portals alongside automatic discovery. Each explicit chart and its padding belong to one room. The demo's Room Shell generator can create the layout and separate surfaces at its boundaries. The Editor caches generated previews locally and restores authored renderer state after drawing. Player builds install cut meshes in their scene copies without depending on the preview cache.
-- Indoor lighting uses room-local responses and shadow masks for up to four baked lamps per surface block. A moving light contributes real-time direct light and an approximate room bounce.
+- [Texel Linked Realtime GI](texel-linked-realtime-gi/design.md) lights static rooms from lights that move, switch and flicker, through doors that swing. Its bake holds how surfaces see each other and no light, so one bake serves every state, and nothing is computed while nothing changes. Rooms and openings are stated by the level designer.
+- With Baked GI, indoor lighting uses room-local responses and shadow masks for up to four baked lamps per surface block. A moving light contributes real-time direct light and an approximate room bounce.
 - Each package works on its own. Integration between packages belongs in the demo. Rendering designs live with the [GI and rendering documentation](../README.md).
 
 ## Samples and demo
@@ -26,11 +27,11 @@ The starter kit gives a new Unity game a playable first scene with one player pr
 - **NetworkDemo** demonstrates client prediction and reports connection and simulation diagnostics.
 - Scripted Quest builds skip the Unity splash because its final blit is incompatible with the tile-only renderer.
 - On Quest the demo runs at 90 Hz with foveated rendering that eases off while the GPU has time to spare, and asks for sustained high GPU performance, trading one CPU level for a higher GPU level (6 on a Quest 3). The resolution stays full: dynamic resolution is on but pinned at 1, for the GPU level alone, as scaling it breaks the on-tile post-processing that the demo keeps for its lower cost. The Playground benchmarks turn foveation off while measuring.
-- Playground 2 has a one-room log cabin, a prefab, its logs sealed with moss (in a plain version on the Mobile quality level), with surfaces from Procedural Materials and light from Baked GI: a door that opens, two windows, a stone fireplace and chimney that can be lit, a bed to sleep in, a shelf of books, a table, a chest and firewood.
+- Playground 2 has a one-room log cabin, a prefab, its logs sealed with moss (in a plain version on the Mobile quality level), with surfaces from Procedural Materials: a door that opens, two windows, a stone fireplace and chimney that can be lit, a bed to sleep in, a shelf of books, a table, a chest and firewood.
 - A plaque by Playground 2's start says what sets each package it uses apart, in the player's language. The demo starts in English until the player picks another language.
 - Playground 2's locked cellar is a stone cellar: rubble walls, a packed earth floor, old timber beams, barrels, a shelf of bottles and jars, and warm light from a lantern and a candle. It is made with the demo's Room tool and generated textures.
-- Playground 2 keeps its geometry, lights and sky in one scene when the designer switches between URP, Simple GI, Precomputed Radiosity, Traced Surface GI and Baked GI in the Editor. Each solution keeps its own data. Shared material assets stay unchanged and the saved choice determines which solver runs.
-- The demo always starts in Playground 2, lit by Baked GI, without remembering the last scene shown, and offers scenes compatible with the current device.
+- Playground 2 keeps its geometry, lights and sky in one scene when the designer switches between URP, Simple GI, Precomputed Radiosity, Traced Surface GI, Baked GI and Texel Linked GI in the Editor. Each solution keeps its own data. Shared material assets stay unchanged and the saved choice determines which solver runs.
+- The demo always starts in Playground 2, lit by Texel Linked GI, without remembering the last scene shown, and offers scenes compatible with the current device.
 - The web demo holds Playground 2 alone, with only the surface shaders it draws with, so that its download stays small and each file fits the host's 25 MiB limit. The other scenes stay in the project and in other builds.
 - The web demo built with a web build profile is an installable app that keeps its build in the browser, so it starts without a connection. When the server has a newer build, it asks at start whether to download and start it; declining keeps the current one. An update downloads only the game files that changed. On phones and tablets it fills the screen in landscape where the browser allows it.
 
@@ -61,3 +62,5 @@ See the [starter kit and demo design](Plans/starter-kit-design.md) for detailed 
    `scripts/compare-cost.sh` for their package, then go through the Baked GI, Dynamic Sky and Traced Surface GI
    performance logs and replace entries that cannot be compared (no before and after in one run, no script) by a short
    summary of their ratios.
+10. Fewer GI packages: Precomputed Radiosity and Traced Surface GI are to go, once Texel Linked Realtime GI has shown that it replaces them. That, its remaining
+    faults and its costs on Quest 3: [WIP/texel-linked-gi-next.md](WIP/texel-linked-gi-next.md).

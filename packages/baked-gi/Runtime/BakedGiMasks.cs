@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Unity.Profiling;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -126,15 +127,20 @@ namespace Acurati.BakedGi {
         }
 
         void Dispatch(GraphicsBuffer pixels, GraphicsBuffer ranges, GraphicsBuffer terms, GraphicsBuffer weights, int dirty) {
-            _compute.SetBuffer(_kernel, "_Pixels", pixels);
-            _compute.SetBuffer(_kernel, "_Tiles", ranges);
-            _compute.SetBuffer(_kernel, "_Terms", terms);
-            _compute.SetBuffer(_kernel, "_Weights", weights);
-            _compute.SetBuffer(_kernel, "_Dirty", _dirtyBuffer);
-            _compute.SetTexture(_kernel, "_Result", _atlas);
-            _compute.SetInt("_TilesWide", _tilesWide);
-            // A dispatch has at most 65535 groups a side: far more tiles than an atlas holds.
-            _compute.Dispatch(_kernel, Tile, dirty, 1);
+            CommandBuffer commands = CommandBufferPool.Get("Baked GI Compose Masks");
+            using (new ProfilingScope(commands, s_composeSampler)) {
+                commands.SetComputeBufferParam(_compute, _kernel, "_Pixels", pixels);
+                commands.SetComputeBufferParam(_compute, _kernel, "_Tiles", ranges);
+                commands.SetComputeBufferParam(_compute, _kernel, "_Terms", terms);
+                commands.SetComputeBufferParam(_compute, _kernel, "_Weights", weights);
+                commands.SetComputeBufferParam(_compute, _kernel, "_Dirty", _dirtyBuffer);
+                commands.SetComputeTextureParam(_compute, _kernel, "_Result", _atlas);
+                commands.SetComputeIntParam(_compute, "_TilesWide", _tilesWide);
+                // A dispatch has at most 65535 groups a side: far more tiles than an atlas holds.
+                commands.DispatchCompute(_compute, _kernel, Tile, dirty, 1);
+            }
+            Graphics.ExecuteCommandBuffer(commands);
+            CommandBufferPool.Release(commands);
         }
 
         // The tiles no door changes: composed once from buffers that are dropped again.
@@ -268,10 +274,12 @@ namespace Acurati.BakedGi {
             }
         }
 
-        /// <summary>The pass that tells a camera's shaders which of its lights are baked lamps.</summary>
         static readonly ProfilerMarker s_composeMarker = new ProfilerMarker("Baked GI Masks Compose");
         static readonly ProfilerMarker s_lampsMarker = new ProfilerMarker("Baked GI Lamp Numbers");
+        // On the GPU. A name only, so nothing to reset between play sessions.
+        [NoAutoStaticsCleanup] static readonly ProfilingSampler s_composeSampler = new ProfilingSampler("Baked GI Compose Masks");
 
+        /// <summary>The pass that tells a camera's shaders which of its lights are baked lamps.</summary>
         public sealed class Pass : ScriptableRenderPass {
             public BakedGiMasks Masks;
 

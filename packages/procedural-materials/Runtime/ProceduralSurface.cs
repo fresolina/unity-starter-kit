@@ -42,6 +42,18 @@ namespace Acurati.ProceduralMaterials {
             public SurfaceType Type;
         }
 
+        /// <summary>
+        /// How a surface is lit in place of its own settings, for code that switches a scene's lighting: see <see cref="ShownLighting"/>.
+        /// </summary>
+        public sealed class Lighting {
+            public bool BakedGi, Radiosity;
+            public Material Template;
+            /// <summary>
+            /// For a material now on a renderer, the one that the surface's exceptions name, where that code swapped it; null: itself.
+            /// </summary>
+            public Func<Material, Material> Original;
+        }
+
         // What one renderer had, and was given.
         class Change {
             public MeshRenderer Renderer;
@@ -71,6 +83,7 @@ namespace Acurati.ProceduralMaterials {
         [NoAutoStaticsCleanup]
         static readonly Dictionary<string, List<Change>> s_made = new Dictionary<string, List<Change>>();
         string _key;
+        [NonSerialized] Lighting _shown;
         readonly List<Change> _changes = new List<Change>();
         // The renderers whose meshes were fitted as the scene was built, or loaded for Play mode: they need materials only.
         [SerializeField, HideInInspector] List<MeshRenderer> _fitted = new List<MeshRenderer>();
@@ -136,6 +149,18 @@ namespace Acurati.ProceduralMaterials {
             get => _template;
             set {
                 _template = value;
+                Refresh();
+            }
+        }
+
+        /// <summary>
+        /// Lighting to show in place of <see cref="BakedGi"/>, <see cref="Radiosity"/> and <see cref="Template"/>; null: the surface's own. Never saved,
+        /// and not copied with the object.
+        /// </summary>
+        public Lighting ShownLighting {
+            get => _shown;
+            set {
+                _shown = value;
                 Refresh();
             }
         }
@@ -248,13 +273,17 @@ namespace Acurati.ProceduralMaterials {
             }
         }
 
-        /// <summary>Puts the originals back until <see cref="Resume"/>, for saving.</summary>
-        internal void Suspend() {
+        /// <summary>
+        /// Puts the originals back until <see cref="Resume"/>: for saving, and for code that changes the renderers' own materials or several of
+        /// this surface's settings at once. Enabling the surface resumes it too.
+        /// </summary>
+        public void Suspend() {
             _suspended = true;
             Restore();
         }
 
-        internal void Resume() {
+        /// <summary>Fits and textures the renderers again after <see cref="Suspend"/>.</summary>
+        public void Resume() {
             if (_suspended) {
                 _suspended = false;
                 Refresh();
@@ -536,12 +565,14 @@ namespace Acurati.ProceduralMaterials {
         void Materials(MeshRenderer renderer, MeshFilter filter, Target target, Material[] materials) {
             SurfaceType[] types = target != null ? target.Types : TypesFor(materials);
             var given = (Material[])materials.Clone();
+            Material template = _shown != null ? _shown.Template : _template;
+            bool bakedGi = _shown?.BakedGi ?? _bakedGi, radiosity = _shown?.Radiosity ?? _radiosity;
             for (int i = 0; i < given.Length; i++) {
                 if (types[i] != null) {
-                    given[i] = ProceduralTextureCache.Acquire(types[i], _template, _bakedGi, _radiosity);
+                    given[i] = ProceduralTextureCache.Acquire(types[i], template, bakedGi, radiosity);
                     _held.Add(given[i]);
-                    if (_cached && ProceduralTextureCache.IsPerPixel(types[i], _template)) {
-                        Material cached = ProceduralTextureCache.AcquireBaked(types[i], _bakedGi, _radiosity);
+                    if (_cached && ProceduralTextureCache.IsPerPixel(types[i], template)) {
+                        Material cached = ProceduralTextureCache.AcquireBaked(types[i], bakedGi, radiosity);
                         _held.Add(cached);
                         _waiting.Add(new Waiting { Change = _changes.Count, Slot = i, Cached = cached });
                     }
@@ -673,6 +704,9 @@ namespace Acurati.ProceduralMaterials {
         }
 
         SurfaceType TypeFor(Material material) {
+            if (_shown?.Original != null && material != null) {
+                material = _shown.Original(material);
+            }
             foreach (MaterialException exception in _exceptions) {
                 if (exception.Material == material && material != null) {
                     return exception.Type;

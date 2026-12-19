@@ -1250,3 +1250,25 @@ include the Procedural Materials readback fix. The exposure meter warned about a
 The full-shader Desktop Editor captures at ae44a98 used two sets of 21 views. Room 7 and the cabin matched exactly.
 The cellar varied by at most 0.031% in the HDR comparison and up to 13 pixels exceeded the comparison threshold.
 These are repeat captures on one revision.
+
+## 2026-12-19, Quest 3: Playground 2 beside Texel Linked GI, and what `centroid` costs
+
+Measured at 640 MHz with a bake made after the house was cut. The tables and the setup are in Texel Linked Realtime GI's
+[performance log](../texel-linked-realtime-gi/performance.md), 2026-12-19 01:25.
+
+- **A frame takes 16.5 ms at the start view and 19.6 ms inside the house,** 6.1 and 7.8 ms of it for the GI. Texel Linked GI takes
+  11.3 and 12.9 ms.
+- **`centroid` in the forward pass costs 5.4 and 7.0 ms of that.** Without it the frame is 11.0 and 13.0 ms. It came in on
+  2026-12-14 against white specks along edges, and was not measured then. The start view took 9.5 ms on 2026-12-11, at 545 MHz.
+- **The update is cheap:** nothing while candles flicker, 0.79 ms while a door swings (the light 0.60, the shadow masks 0.19). A change
+  of the sky composes everything in one frame, 3.5 to 4.9 ms.
+- **The main thread** takes 0.37 ms while nothing changes, and 2.2 ms while a door swings, of which finding the readers is 1.6 ms.
+
+## 2026-12-19, Quest 3: edge pixels placed by their covered samples in place of `centroid`
+
+The same scene and views as above. The tables are in Texel Linked Realtime GI's
+[performance log](../texel-linked-realtime-gi/performance.md), 2026-12-19 04:25.
+
+- **As played the start view went from 16.5 to 11 ms (52 to 77 FPS) and the house from about 20 to 13 ms (42 to 65 FPS).**
+- The light still costs 2.9 ms at the start and 4.3 ms inside over the same scene without it, against 0.5 and 1.4 ms for Texel Linked
+  GI. The shadow masks and the bounce of lights that were not baked are about 0.5 ms each of that; the rest is not explained.
