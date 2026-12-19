@@ -589,7 +589,8 @@ public static class TexelLinkedGiCost {
                 Name = "Scattering " + name, Rig = rig,
                 First = c => {
                     Draw(c, index);
-                    side = Groups(rig.Field<RenderTexture>(sun ? "_sunIds" : "_faceIds").width * 8);
+                    // A lamp's views are 128 pixels a side, side by side in one target.
+                    side = Groups((sun ? rig.Field<RenderTexture>("_sunIds").width : 128) * 8);
                 },
                 Each = (c, _) => c.DispatchCompute(compute, inject, side, side, views),
             });
