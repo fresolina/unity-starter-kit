@@ -52,6 +52,13 @@ namespace Acurati.Demo {
             "gi-off inside", "still inside", "candles-flickering inside", "sky-moving inside", "played-ing inside", "door-swinging inside",
             "cabin-door-swinging inside",
         };
+        // What a door's swing costs Texel Linked GI without the cabin's candle, whose Indirect Multiplier is then 0, and with all of the
+        // geometry drawn from every light.
+        [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
+        static readonly string[] s_doorCases = {
+            "cabin-door-no-candle start", "cabin-door-whole-mesh start", "door-whole-mesh start",
+            "cabin-door-no-candle inside", "cabin-door-whole-mesh inside", "door-whole-mesh inside",
+        };
         [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
         static readonly string[] s_playgroundPixelCases = {
             "gi-off start", "light-only start", "no-occlusion start", "no-reflection-scale start", "still start",
@@ -126,6 +133,10 @@ namespace Acurati.Demo {
         float _clockSpeed;
         Light[] _candles;
         float[] _candleIntensities;
+        Light _cabinCandle;
+        float _cabinCandleBounce;
+        // Whether every light draws all of the geometry: the runtime's own switch for comparing, reached past its access.
+        Action<bool> _wholeMesh;
         Behaviour[] _flickers;
         Pose _startView;
         // Inside the house's north room, along its longest diagonal.
@@ -192,6 +203,12 @@ namespace Acurati.Demo {
                 _cabinRotation = _cabinHinge.localRotation;
                 _cabinOpen = _cabinDoor.Open;
                 _cabinSwitchOpen = _cabinSwitch.Open;
+                _cabinCandle = _candles.OrderBy(c => (c.transform.position - _cabinHinge.position).sqrMagnitude).First();
+                _cabinCandleBounce = _cabinCandle.bounceIntensity;
+                if (_volume != null && !FindWholeMesh()) {
+                    Debug.LogError($"{Tag} Timed out: the volume has no light to draw, or its runtime no WholeMesh.");
+                    yield break;
+                }
             } else if (_baked != null) {
                 Debug.LogError($"{Tag} Timed out: Baked GI is measured in Playground 2 only.");
                 yield break;
@@ -258,7 +275,7 @@ namespace Acurati.Demo {
                 yield break;
             }
             string[] cases = !_playground ? _pixels ? s_pixelCases : s_cases
-                : !_pixels ? s_playgroundCases : _baked != null ? s_playgroundPixelCases.Concat(s_bakedPixelCases).ToArray() : s_playgroundPixelCases;
+                : !_pixels ? _baked != null ? s_playgroundCases : s_playgroundCases.Concat(s_doorCases).ToArray() : _baked != null ? s_playgroundPixelCases.Concat(s_bakedPixelCases).ToArray() : s_playgroundPixelCases;
             if (_trace != null) {
                 if (Array.IndexOf(cases, _trace) < 0) {
                     Debug.LogError($"{Tag} Timed out: there is no case {_trace}.");
@@ -343,6 +360,14 @@ namespace Acurati.Demo {
             Debug.Log($"{Tag} Done");
         }
 
+        bool FindWholeMesh() {
+            const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+            object runtime = typeof(TexelLinkedGiVolume).GetField("_runtime", Any)?.GetValue(_volume);
+            System.Reflection.FieldInfo whole = runtime?.GetType().GetField("WholeMesh", Any);
+            if (whole != null) _wholeMesh = on => whole.SetValue(runtime, on);
+            return whole != null;
+        }
+
         // The Rooms sample's lights and door; false, and said, where one is missing.
         bool FindRooms(Light[] lights) {
             _flashlight = lights.FirstOrDefault(l => l.name == "Flashlight");
@@ -392,7 +417,7 @@ namespace Acurati.Demo {
 
         // Until the bounces stop, for a case in which nothing changes; one that keeps changing is not waited for.
         IEnumerator Settled() {
-            if (_case.EndsWith("ing", StringComparison.Ordinal)) yield break;
+            if (_case.EndsWith("ing", StringComparison.Ordinal) || Array.Exists(s_doorCases, c => c.StartsWith(_case + " ", StringComparison.Ordinal))) yield break;
             float deadline = Time.realtimeSinceStartup + 10f;
             int bounces = -1;
             // The lights are searched for every 30 updates, so a quiet stretch has to be longer than that.
@@ -432,6 +457,8 @@ namespace Acurati.Demo {
                 Pose view = shadowing == "inside" ? s_inside : _startView;
                 _position = view.position;
                 _rotation = view.rotation;
+                _cabinCandle.bounceIntensity = name == "cabin-door-no-candle" ? 0f : _cabinCandleBounce;
+                _wholeMesh?.Invoke(name.EndsWith("whole-mesh", StringComparison.Ordinal));
                 bool played = name == "played-ing";
                 _sky.ClockSpeed = played || name == "sky-moving" ? _clockSpeed : 0f;
                 for (int i = 0; i < _candles.Length; i++) {
@@ -457,10 +484,13 @@ namespace Acurati.Demo {
                     _flashlight.transform.localRotation = _flashlightRotation * Quaternion.Euler(0f, Mathf.Lerp(-30f, 30f, swing), 0f);
                     break;
                 case "door-swinging":
+                case "door-whole-mesh":
                     _door.Open = swing;
                     _hinge.localRotation = (_playground ? _doorRotation : Quaternion.identity) * Quaternion.Euler(0f, 90f * swing, 0f);
                     break;
                 case "cabin-door-swinging":
+                case "cabin-door-no-candle":
+                case "cabin-door-whole-mesh":
                     _cabinDoor.Open = _cabinSwitch.Open = swing;
                     _cabinHinge.localRotation = _cabinRotation * Quaternion.Euler(0f, 90f * swing, 0f);
                     break;

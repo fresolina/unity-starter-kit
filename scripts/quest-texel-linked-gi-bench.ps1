@@ -7,7 +7,8 @@
 #   Trace: the Pixel bench's cases under the headset's own profiler, which tells the eye texture's shading from the compositor's
 #     interruptions and counts instructions and texture reads per pixel. A start of the app per case (about 6 minutes).
 # With -Scene Playground2 the Update bench runs there instead: nothing changing, the candles flickering, the sky moving, both as in
-# play, and the front door swinging, from where the player starts and from inside the house; and the Pixel bench its cases from both.
+# play, and the front and the cabin's door swinging, the latter also without its candle's bounce and both with all the geometry drawn from
+# every light, from where the player starts and from inside the house; and the Pixel bench its cases from both.
 # -Gi Baked measures a copy of that scene lit by Baked GI in the same way, to compare with. Make the copy first, with
 # scripts/GiComparisonScene.cs in the open Editor, then close the Editor, build once, and run the two in turn.
 # Compare numbers from one GPU clock only. The script never sets the GPU level; it records the clock during every case and
@@ -219,13 +220,14 @@ function Invoke-Bench([string]$arguments, [string]$log, [string]$until, [scriptb
                 if ($line -match ' E CRASH .*signal|ActivityManager: Process com\.acurati\.demo .*has died') { $failure = "the app crashed: $($line.Trim())"; break }
             }
             if ($failure -and $failure -ne 'it ran out of time') { break }
+            if ($recorder.HasExited) { $failure = 'adb stopped recording the log: was the headset disconnected?'; break }
             if (-not $seen -and (Get-Date) -gt $started) { $failure = 'it did not start within 90 s'; break }
         }
         if ($failure) { throw "The bench did not finish, as $failure. See $log" }
         if ($then) { & $then }
     } finally {
         if ($reader) { $reader.Dispose() }
-        Stop-Process -Id $recorder.Id -Force -Confirm:$false
+        if (-not $recorder.HasExited) { Stop-Process -Id $recorder.Id -Force -Confirm:$false }
         & $adb -s $serial shell am force-stop $package
     }
 }

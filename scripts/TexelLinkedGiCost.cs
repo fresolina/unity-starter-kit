@@ -395,6 +395,9 @@ public static class TexelLinkedGiCost {
             }
         }
 
+        // Whether every view draws all of the geometry, as before it was cut into blocks.
+        public void WholeMesh(bool on) => _runtime.GetType().GetField("WholeMesh", Any).SetValue(_runtime, on);
+
         // Has every light a leaf's move reached drawn whole at the next update, as if nothing were kept of it.
         public void DrawWhole() {
             foreach ((object drawn, _, _) in Lights) {
@@ -610,9 +613,10 @@ public static class TexelLinkedGiCost {
 
     // The whole update, something changing every time.
     static List<Row> Cases(Rig rig) {
-        Row Case(string name, Action<int> change) => new Row {
-            Name = name, Rig = rig,
+        Row Case(string name, Action<int> change, bool wholeMesh = false) => new Row {
+            Name = wholeMesh ? name + ", all the geometry in every view" : name, Rig = rig,
             First = c => {
+                rig.WholeMesh(wholeMesh);
                 rig.Reset();
                 rig.Work();
                 rig.Record(c);
@@ -639,13 +643,17 @@ public static class TexelLinkedGiCost {
         foreach ((string name, string light) in s_setup.Turn) {
             int index = rig.IndexOf(light);
             float degrees = light == "Sun" ? 25f : 30f;
-            cases.Add(Case(name, i => rig.Turn(index, Mathf.Lerp(-degrees, degrees, PingPong(i)))));
+            foreach (bool wholeMesh in new[] { false, true }) {
+                cases.Add(Case(name, i => rig.Turn(index, Mathf.Lerp(-degrees, degrees, PingPong(i))), wholeMesh));
+            }
         }
-        cases.Add(Case("a door swings", i => rig.Swing(1f - PingPong(i + 1))));
-        cases.Add(Case("a door swings, its lights drawn whole", i => {
-            rig.Swing(1f - PingPong(i + 1));
-            rig.DrawWhole();
-        }));
+        foreach (bool wholeMesh in new[] { false, true }) {
+            cases.Add(Case("a door swings", i => rig.Swing(1f - PingPong(i + 1)), wholeMesh));
+            cases.Add(Case("a door swings, its lights drawn whole", i => {
+                rig.Swing(1f - PingPong(i + 1));
+                rig.DrawWhole();
+            }, wholeMesh));
+        }
         return cases;
     }
 
