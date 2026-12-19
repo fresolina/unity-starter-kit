@@ -208,15 +208,13 @@ The sky, without the discs and stars, is drawn into a 32 x 32 octahedral map (`D
 as it is (a web player, 6000.7.0b11 on WebGPU, turned some texels of a half-float map into NaN and huge values while converting
 them for the readback, and the ground's light, taken from the probe before, spread them until the view was white),
 asynchronously (a few frames' latency, no stall) and projected into a `SphericalHarmonicsL2`, the scene's ambient probe
-(`AmbientMode.Custom`), so everything that reads the probe sees the sky of the moment: URP's Lit, Simple GI, and Traced
-Surface GI, whose sky layers take their multipliers from it every frame (a time of day is exact in the same frame, at the
-cost of a compose). Unity's `AddDirectionalLight` is not normalised to a Lambert surface: a uniform field of 1 evaluates
+(`AmbientMode.Custom`), so everything that reads the probe sees the sky of the moment: URP's Lit and the GI packages. Unity's `AddDirectionalLight` is not normalised to a Lambert surface: a uniform field of 1 evaluates
 to 1.88 and its direction argument is towards the light, so the projection is calibrated once against a uniform field
 (a test: a uniform sky of L gives L from every normal; a sky over the upper hemisphere gives L up, 0 down, L/2 sideways).
 What each texel adds to the nine coefficients is worked out once, with `AddDirectionalLight`, and a probe is the sum
 (tested against adding every texel as a light); a probe makes no garbage.
 The probe is the clear sky's, without the clouds: skylight changes little with cloud cover, and a light baked
-from the probe (Baked GI, Traced Surface GI) would otherwise be composed again every few seconds as clouds drift. It is
+from the probe (Baked GI) would otherwise be composed again every few seconds as clouds drift. It is
 drawn again when the sky signature (the sun's and moon's height, the haze) moves by more than a threshold (the sun's
 height by 0.1 of its sine, about 6 degrees, and half of that in a twilight, where the air reddens the sun and the sky
 changes fastest; not at all while the sun is above 30 degrees) and the interval (0.25 s) has passed. In play mode the ambient light goes from one probe to the next over the time between

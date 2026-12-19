@@ -38,7 +38,7 @@ namespace Acurati.DynamicSky {
     /// scene. It makes the skybox, drives a sun and a moon light (colour and intensity from the air the light has crossed
     /// and the clouds in front of it, in nits: intensity is illuminance in lux over pi, so a white surface renders at
     /// its luminance), and sets the ambient light from the sky as a spherical-harmonics probe, so that renderers that
-    /// read <see cref="RenderSettings.ambientProbe"/> (URP's Lit, Simple GI, Traced Surface GI) light a room through its
+    /// read <see cref="RenderSettings.ambientProbe"/> (URP's Lit, the GI packages) light a room through its
     /// window with the real sky of the moment. Pair it with auto exposure: the sky spans eighteen stops.
     ///
     /// Everything random takes <see cref="Seed"/>, and everything that moves is a function of the time of day, the day

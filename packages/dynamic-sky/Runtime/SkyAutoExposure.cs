@@ -408,7 +408,7 @@ namespace Acurati.DynamicSky {
                 return;
             }
             _lastWarning = why;
-            Debug.LogWarning($"Traced GI Auto Exposure: {why} (EV stays at {_ev:F1}).", this);
+            Debug.LogWarning($"Auto Exposure: {why} (EV stays at {_ev:F1}).", this);
         }
 
         static float[] CentreWeights() {
