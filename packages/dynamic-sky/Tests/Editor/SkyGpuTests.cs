@@ -34,7 +34,7 @@ namespace Acurati.DynamicSky.Tests {
             _sky.Weather = SkyWeather.Clear;
         }
 
-        // The sky is tested without what a project adds to URP's renderers: an auto exposure there (such as Simple GI's)
+        // The sky is tested without what a project adds to URP's renderers: an auto exposure there
         // brings the picture to middle grey, whatever the exposure under test is.
         void SwitchOffRendererFeatures() {
             var pipeline = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;

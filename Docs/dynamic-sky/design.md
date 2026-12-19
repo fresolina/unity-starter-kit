@@ -301,9 +301,6 @@ at 31,800 does not overflow half floats, and there is no full-screen pass of its
   else up, and no pixel counts for more than 5 stops (Range EV) below the view's bright part (its 90th percentile), so a
   big dark thing is not metered as the black it is. The view's brightest 2 % may lie at most 1.5 stops (Highlight EV)
   above the metering, so the sunlit brick beside a black sign filling the view keeps its colour, not white. Nor glare, or the loss of acuity at night.
-- **Against Simple GI's.** `SimpleAutoExposureFeature` (Simple GI) predates URP's exposure: it scales the finished HDR
-  image in a full-screen pass, needs an HDR target, and stops at EV ±8, too narrow for the sun, whose sun-lit image
-  can overflow half floats before it is scaled. It meters on the GPU with no readback, which this one does not.
 - Measured in The Cabin's playground, in the Editor: night by moonlight EV -2.5 (its limit; scene average 1e-6 nits),
   by the fire about 0 (0.03 nits), by day 6 to 7.6 (13 to 35 nits, the sky's light through two small windows
   included).
