@@ -38,9 +38,6 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Samples/traced-surface-gi/Cabin/Cabin.unity
     guid: 3bf6f67bd3d0c8a93ad6e0541c42bcb3
-  - enabled: 1
-    path: Assets/_Samples/precomputed-radiosity/Cabin/Cabin.unity
-    guid: 9424bf22687ec2c489a8635e6319db47
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
     com.unity.xr.management.loader_settings: {fileID: 11400000, guid: e07ce82397ca0e340bc88101ed0f999d, type: 2}

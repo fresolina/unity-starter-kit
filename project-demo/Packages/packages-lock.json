@@ -16,14 +16,6 @@
         "com.unity.render-pipelines.universal": "17.7.0"
       }
     },
-    "com.acurati.precomputed-radiosity": {
-      "version": "file:../../packages/precomputed-radiosity",
-      "depth": 0,
-      "source": "local",
-      "dependencies": {
-        "com.unity.render-pipelines.universal": "17.7.0"
-      }
-    },
     "com.acurati.procedural-materials": {
       "version": "file:../../packages/procedural-materials",
       "depth": 0,

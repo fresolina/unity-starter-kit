@@ -83,10 +83,3 @@ MonoBehaviour:
     Start: {x: 0, y: 0, z: 0}
     StorageBuffers: 20
     NeedsNetworkPlugin: 0
-  - Label: Cabin, radiosity
-    Scene: Assets/_Samples/precomputed-radiosity/Cabin/Cabin.unity
-    Player: 1
-    HasStart: 0
-    Start: {x: 0, y: 0, z: 0}
-    StorageBuffers: 8
-    NeedsNetworkPlugin: 0

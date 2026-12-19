@@ -35,7 +35,6 @@ namespace Acurati.Demo {
         public static string LitShader(Solution solution) => solution switch {
             Solution.Urp => "Universal Render Pipeline/Lit",
             Solution.SimpleGi => "Simple GI/Lit",
-            Solution.PrecomputedRadiosity => "Precomputed Radiosity/Lit",
             Solution.TracedSurfaceGi => "Traced Surface GI/Lit",
             Solution.BakedGi => "Baked GI/Lit",
             Solution.TexelLinkedGi => "Texel Linked GI/Lit",
@@ -71,7 +70,6 @@ namespace Acurati.Demo {
                 surface.ShownLighting = null;
                 surface.Template = shown.Template;
                 surface.BakedGi = shown.BakedGi;
-                surface.Radiosity = shown.Radiosity;
                 for (int i = 0; i < surface.Exceptions.Count; i++) {
                     ProceduralSurface.MaterialException entry = surface.Exceptions[i];
                     entry.Material = Copy(entry.Material, solution, shader);
@@ -171,7 +169,7 @@ namespace Acurati.Demo {
                 }
             }
             return new ProceduralSurface.Lighting {
-                BakedGi = solution == Solution.BakedGi, Radiosity = solution == Solution.PrecomputedRadiosity, Template = Copy(template, solution, shader),
+                BakedGi = solution == Solution.BakedGi, Template = Copy(template, solution, shader),
                 // Its exceptions name the original materials.
                 Original = Source,
             };

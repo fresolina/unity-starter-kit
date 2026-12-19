@@ -6617,7 +6617,6 @@ MonoBehaviour:
   _direction: 0
   _template: {fileID: 0}
   _bakedGi: 1
-  _radiosity: 0
   _dressed: 
   _fitted: []
 --- !u!1 &7563043629423278744
@@ -8429,7 +8428,6 @@ MonoBehaviour:
   _direction: 0
   _template: {fileID: 0}
   _bakedGi: 1
-  _radiosity: 0
   _dressed: 
   _fitted: []
 --- !u!23 &7925877072554775608 stripped

@@ -6,7 +6,6 @@ using Acurati.BakedGi;
 using Acurati.Demo;
 using Acurati.Demo.Editor;
 using Acurati.ProceduralMaterials;
-using Acurati.Radiosity;
 using Acurati.TexelLinkedGi;
 using Acurati.TracedGi;
 using UnityEditor;
@@ -35,7 +34,6 @@ public static class CheckGiSelector {
                 if (active != (choice == Solution.Urp ? 0 : 1) || selector.Selected != choice)
                     throw new Exception($"Wrong active volume count for {choice}");
                 if (surfaces.Any(s => s.ShownLighting == null || s.ShownLighting.BakedGi != (choice == Solution.BakedGi)
-                    || s.ShownLighting.Radiosity != (choice == Solution.PrecomputedRadiosity)
                     || (s.ShownLighting.Template != null) != (choice is Solution.SimpleGi or Solution.TracedSurfaceGi or Solution.TexelLinkedGi)))
                     throw new Exception($"Wrong procedural flags for {choice}");
                 string lit = choice switch {
@@ -43,7 +41,6 @@ public static class CheckGiSelector {
                     Solution.TracedSurfaceGi => "Traced Surface GI/Lit",
                     Solution.BakedGi => "Baked GI/Lit",
                     Solution.TexelLinkedGi => "Texel Linked GI/Lit",
-                    Solution.PrecomputedRadiosity => "Precomputed Radiosity/Lit",
                     _ => "Universal Render Pipeline/Lit"
                 };
                 var materials = renderers.SelectMany(r => r.sharedMaterials).ToArray();
@@ -58,8 +55,6 @@ public static class CheckGiSelector {
                     throw new Exception($"Saving {choice} changes the scene file: {saved.Length} lines to {chosen.Length}, {changed} changed");
                 if (!materials.Select(m => m.name + m.shader.name).SequenceEqual(renderers.SelectMany(r => r.sharedMaterials).Select(m => m ? m.name + m.shader.name : "none")))
                     throw new Exception($"Saving {choice} left other materials on");
-                if (choice == Solution.PrecomputedRadiosity && !selector.GetComponentInChildren<RadiosityVolume>().IsRunning)
-                    throw new Exception("Radiosity data did not load");
                 if (choice == Solution.TracedSurfaceGi && !selector.GetComponentInChildren<TracedGiVolume>().IsRunning)
                     throw new Exception("Traced GI geometry is missing");
                 if (choice == Solution.TexelLinkedGi && !selector.GetComponentInChildren<TexelLinkedGiVolume>().IsRunning)
