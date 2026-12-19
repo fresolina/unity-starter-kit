@@ -645,6 +645,10 @@ Needs only the Lit copy (step 5); in Procedural Materials commits.
   Baked GI in Playground 2 too (2026-12-19 01:25). Not beside the other GI packages' Rooms: the user skips comparisons with what is to be removed. Beside Traced Surface GI it is still asked for, before that package goes (below, "Traced Surface GI can be removed after it").
 - [x] **Edge pixels placed without `centroid`** (2026-12-19), in this package and Baked GI alike, on Vulkan only: 2 to 4 ms a frame less here, 5 to 7 in Baked GI (performance log, 04:25). Direct3D and the web keep `centroid`, so
   neither needs a higher shader target. Specular anti-aliasing was looked at too: the specks are not highlights.
+- [ ] **Edge pixels without `centroid` on the web and the desktop** (asked by the user, 2026-12-19; for later). Both keep `centroid` now. The web first: WebGPU's `sample_mask` gives the same coverage and its four samples lie at
+  the same places, but whether Unity translates `SV_Coverage` to it is not known; then the same picture, and the frame time in the Quest's browser and on a phone. Direct3D 12 needs shader target 5.0, and a PC
+  probably pays little for `centroid`: measure, and change it only for a gain. Baked GI alike, and Procedural Materials' solid pass with it.
+- **Baked GI's `centroid` is on `main` since pull request 58** (2026-12-14), so `main` gets the 5 to 7 ms back on Quest 3 when this branch is merged, or sooner if commit `5c47018` goes there by itself (not tried).
 - [ ] **Playground 2 holds 72 Hz as played:** 85 FPS at the front door and 77 inside. A swinging cabin door still takes it to 64 inside (a door swing, below).
 - [ ] **Baked GI's pixels cost 2.5 to 3 ms more than this package's,** its shadow masks and fill only about 1 ms of it. Not looked into; worth it if Baked GI stays.
 - [ ] **The update is 0.87 ms there,** against 0.6: the gather 0.35, the objects without texels 0.17, adding up the lights 0.12, the probes 0.10. To try: every other frame while only candles flicker.
