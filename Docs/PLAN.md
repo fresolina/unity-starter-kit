@@ -7,6 +7,8 @@ The starter kit gives a new Unity game a playable first scene with one player pr
 ## Player and interactions
 
 - Player rigs share one contract for movement, aiming, interaction and cutscenes. Flat screens support first and third person. In VR, each hand interacts independently with nearby objects.
+- The same Player can drive. A vehicle rig follows a body with a chase camera, and a driving input reads steering, throttle, brake and two buttons. The game owns the vehicle and how it moves: the kit has no vehicle physics. A game can put the walking player into a vehicle and back out, and a game where the player only drives uses the vehicle rig alone. On flat screens only for now, without on-screen driving controls for touch.
+- For local multiplayer, each player's input listens to that player's own devices, and a vehicle rig runs without the unique Player above it, one per split-screen view. The walking rigs, the HUD and the interactor still serve one player.
 - Bind actions by meaning: interact with the target, use the held item, drop it, or run another offered action. Props can use reusable interaction components or configure one-off conditions and actions in the Inspector.
 - Show a compact action prompt near the aim point. Put target details and drop hints at the bottom of the HUD. Point and click uses tap targets, and virtual joystick mode has dedicated action buttons. The settings menu works in every mode and is generated from registered settings.
 

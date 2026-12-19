@@ -9,6 +9,11 @@ The pieces a new Unity game needs on day one, playable on desktop, in VR, and wi
   a VR rig on the XR Interaction Toolkit: XR Origin, its locomotion and teleporting, and its rays
   for pointing, menus and grabbing. The right one is chosen at run time, and the player moves
   across when a headset is put on or taken off.
+- **Vehicles** — the player's side of a kart, boat or tank: a chase camera that follows the body
+  the game moves, widening with speed and coming in from walls, and driving input (steer, throttle,
+  brake, two buttons) that a physics step can read without missing a tap. The game brings the
+  vehicle and its physics. One per player for split screen, each listening to that player's own
+  gamepad.
 - **Settings** — typed, saved settings in a registry, with the usual controls, VR comfort, graphics
   and audio settings built in. Games register their own.
 - **Settings menu** in UI Toolkit — generated from the registry, with switches, sliders and

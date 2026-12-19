@@ -32,6 +32,93 @@ specific. Code written that way works in every mode and with any VR rig.
   surfaces are collected only as scenes load.
 - **VR without a headset**: `PlayerRigSwitcher.Instance.ForceMode(PlayerMode.VR)` runs the VR rig
   anyway, enough to check UI placement.
+- **A rig the game names**: `PlayerRigSwitcher.Use(rig)` makes any rig the active one whatever the
+  mode, and `Use(null)` goes back to the mode's. See [Vehicles](#vehicles).
+
+### Vehicles
+
+The kit has the player's side of a vehicle; the game has the vehicle. A `VehicleRig` is a
+`PlayerRig` whose camera chases a body, and a `VehicleInput` reads the driving controls. The body
+is the game's own object, usually a `Rigidbody`, moved by the game's own script, which is the only
+thing that connects the two:
+
+```csharp
+public class KartMotor : MonoBehaviour {
+    [SerializeField] VehicleInput _input;
+    Rigidbody _body;
+
+    void Awake() => _body = GetComponent<Rigidbody>();
+
+    void FixedUpdate() {
+        float steer = _input.Steer;        // -1 to 1
+        float throttle = _input.Throttle;  // 0 to 1
+        float brake = _input.Brake;        // 0 to 1
+        if (_input.ConsumeUse()) FirePickup();
+        if (_input.ConsumeReset()) Respawn();
+        // ... forces on _body from steer, throttle and brake
+    }
+}
+```
+
+- **Which body**: the rig's *Body* in the Inspector, or `rig.Follow(kart.transform)` at run time,
+  which also puts the camera behind it at once.
+- **Buttons in `FixedUpdate`**: `ConsumeUse()` and `ConsumeReset()` keep a press until it is asked
+  for, so a tap between two physics steps is not lost. Ask from one place, as asking takes the
+  press. `UsePressed` and `ResetPressed` are the same presses as events.
+- **Pausing needs no code in the motor.** The input reads neutral, and drops presses, while
+  `GameplayInput.IsBlocked` (the menu is open) and while the rig's `ControlEnabled` is off. A
+  countdown before the start is `rig.ControlEnabled = false` until "go". A motor that must do more
+  when control goes (cut the engine sound) listens to the rig's `ControlEnabledChanged`.
+- **Moving the vehicle in one step**, as a respawn does: `rig.Teleport(position, yaw)` moves the
+  body through its Rigidbody, at rest, and puts the camera behind it at once. The rig raises
+  `Teleported` in between, where the motor forgets what it kept (speed, a drift). A game that
+  moves the body itself calls `rig.Snap()` afterwards, or the camera glides the whole way.
+- **Cutscenes** work as with any rig: `ControlEnabled` off, then `PlaceHead` or `MoveHeadTo`. The
+  camera stays where it was put until control comes back, and glides back behind the body.
+- **Into a vehicle and out again**, with a walking Player in the scene: keep the vehicle's rig
+  out of the switcher's *Rigs* and inactive, then `PlayerRigSwitcher.Instance.Use(vehicleRig)` to
+  get in and `Use(null, carryPlace: true)` to get out, which stands the walking rig where the
+  vehicle is, at its origin: `Teleport` it to the vehicle's side from there if the vehicle is
+  solid. `ActiveRig` is the vehicle's rig meanwhile and `RigChanged` is raised both times, so
+  the HUD, the fader and everything else that follows the active rig follows along. A vehicle
+  destroyed with its rig while the player is in it puts the player back on the mode's rig.
+- **A player who only drives** needs no `Use`: in the Vehicle Player the vehicle rig is the
+  switcher's one rig, chosen in every flat mode.
+- **Split screen**: one `VehicleRig` and `VehicleInput` per local player, with no
+  `PlayerRigSwitcher` above them. The switcher, and what hangs on its `Instance` (the HUD, the
+  fader, the interactor), is for the one player of a single-screen game. A rig without a switcher
+  simply runs, and leaves its camera's viewport `rect` to the game.
+
+### Input for one local player
+
+The kit's input components embed their actions, and an embedded action listens to every device:
+two gamepads both drive it. Local multiplayer gives each player's component that player's devices:
+
+```csharp
+vehicleInput.Devices = new InputDevice[] { gamepad };   // this player's alone
+vehicleInput.Devices = null;                            // every device again
+```
+
+`VehicleInput` and `DesktopInput` have `Devices`. A component of a game's own does the same with
+`InputActionFactory.RestrictToDevices(devices, _move, _jump)` and `LiftDeviceRestriction`. The rules:
+
+- It is done with binding overrides, which is how the Input System restricts an action that is
+  not in an action map. So it replaces overrides already on those actions, and lifting it removes
+  them all: a game that also rebinds keys with overrides uses its own actions asset instead.
+- A binding goes to the first of the devices that has its control. Two gamepads for one player
+  therefore count as one, the first.
+- `Devices` holds the device objects themselves. One that is disconnected is silent, and is the
+  player's again when it reconnects; no other device takes its place, not even one that gets its
+  name. When the player gets another device object instead (a phone controller that joins again
+  as a new device), set `Devices` again.
+- A component of a game's own that calls `RestrictToDevices` calls it again, with the same
+  devices, whenever `InputSystem.onDeviceChange` reports a device `Added` or `Removed`: an override
+  can only name a device, and names change hands as devices come and go. `VehicleInput` and
+  `DesktopInput` do this themselves.
+- An action switched to *Use Reference* is the game's asset's and is left alone: restrict the
+  asset, or a copy of it per player, with its own `devices`.
+- `InteractorInput`, the `SettingsMenu`, the `DialogueRunner` and the UI's own navigation still
+  listen to every device.
 
 ## Settings
 

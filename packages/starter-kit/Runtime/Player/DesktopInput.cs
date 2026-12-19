@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
@@ -30,6 +31,8 @@ namespace Acurati.StarterKit {
         bool _lockCursor = true;
 
         bool _cursorWasLocked;
+        InputDevice[] _devices;
+        bool _restricted;
 
         public CharacterMotor Motor => _motor;
 
@@ -39,20 +42,54 @@ namespace Acurati.StarterKit {
         /// </summary>
         public bool DrivesMotor { get; set; } = true;
 
+        /// <summary>
+        /// The devices this input listens to: one local player's gamepad, or keyboard and mouse. Null,
+        /// as at start, is every device. Embedded actions only; see
+        /// <see cref="InputActionFactory.RestrictToDevices"/> for the rules. A device that is
+        /// disconnected is silent, and is the player's again when it comes back. The cursor lock is the
+        /// whole screen's and stays as it is: switch Lock Cursor off for a player on a gamepad.
+        /// </summary>
+        public IReadOnlyList<InputDevice> Devices {
+            get => _devices;
+            set {
+                _devices = value != null ? new List<InputDevice>(value).ToArray() : null;
+                ApplyDevices();
+            }
+        }
+
         void Awake() {
             if (_motor == null) _motor = GetComponent<CharacterMotor>();
         }
 
         void OnEnable() {
+            // Again each time: devices may have come and gone while this was off.
+            ApplyDevices();
+            InputSystem.onDeviceChange += OnDeviceChange;
             InputActionFactory.Enable(_move, _look, _lookStick, _sprint, _crouch, _jump);
             GameplayInput.NeedsCursorChanged += OnNeedsCursorChanged;
             OnNeedsCursorChanged(GameplayInput.NeedsCursor);
         }
 
         void OnDisable() {
+            InputSystem.onDeviceChange -= OnDeviceChange;
             InputActionFactory.Disable(_move, _look, _lookStick, _sprint, _crouch, _jump);
             GameplayInput.NeedsCursorChanged -= OnNeedsCursorChanged;
             if (_lockCursor) SetCursorLocked(false);
+        }
+
+        void ApplyDevices() {
+            if (_devices != null) {
+                InputActionFactory.RestrictToDevices(_devices, _move, _look, _lookStick, _sprint, _crouch, _jump);
+                _restricted = true;
+            } else if (_restricted) {
+                InputActionFactory.LiftDeviceRestriction(_move, _look, _lookStick, _sprint, _crouch, _jump);
+                _restricted = false;
+            }
+        }
+
+        // The restriction names devices, and a name changes hands as devices come and go.
+        void OnDeviceChange(InputDevice device, InputDeviceChange change) {
+            if (_devices != null && change is InputDeviceChange.Added or InputDeviceChange.Removed) ApplyDevices();
         }
 
         void OnNeedsCursorChanged(bool needsCursor) {
