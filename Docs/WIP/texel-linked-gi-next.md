@@ -13,9 +13,7 @@ In this order. The user plans to remove two of them; one is gone.
 - [x] **Precomputed Radiosity removed** (2026-12-19), with its 24 shaders in Procedural Materials. They are a template for the per pixel surfaces below, as both packages read their light almost alike: in Git's history,
   last in commit d79c7fa.
 - [ ] **Traced Surface GI can be removed too** (compared 2026-12-19), once these are done, in this order:
-  - [ ] **Only when this package is certain to be faster** (the user's condition, 2026-12-19). Not shown yet: 13 ms of compute a frame for Traced Surface GI, later about 8, was Playground on
-    Quest 3, and 0.44 ms with the flashlight moving for this package the smaller Rooms. Measure both on the same scene, in one session at one GPU clock, on Quest 3 and a PC: the update with nothing
-    changing, a lamp flickering, the flashlight moving, the sun moving and a door swinging, and the light's cost per pixel. Faster in every case, by more than the drift, or it stays.
+  - [x] **This package is faster** (2026-12-19), the user's condition: on Quest 3 in every case, 75 to 90 FPS where Traced Surface GI has 33 to 89 (performance log, 15:09). On a PC not measured cleanly; the user decided that it is enough.
   - [ ] **Auto exposure moved out:** `TracedGiAutoExposure.cs` has nothing to do with the tracing, and Playground 2 uses it whichever GI is chosen. To a package that stays,
     which one is to be decided; keep the script's GUID, or the scene loses it.
   - [ ] **Reflection probes captured by this package:** Playground 2's three are of type Custom without a cubemap, which Traced Surface GI fills in Play mode

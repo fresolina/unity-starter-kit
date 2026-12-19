@@ -777,3 +777,46 @@ PC, GTX 1080, Direct3D 12, `scripts/TexelLinkedGiCost.cs`, 15 rounds, the median
 - The cabin's door is now at 71 to 72 FPS inside.
 
 Not measured: what is left of the drawing, part by part; the web.
+
+## 2026-12-19 15:09 to 15:56: beside Traced Surface GI, on Quest 3
+
+Whether Traced Surface GI can go: the user's condition was that this package is faster in every case. On Quest 3 it is.
+
+Playground 2, the scene as it is beside a copy lit by Traced Surface GI (`scripts/GiComparisonScene.cs`, `CreateTraced`): its geometry built anew, 26,122 triangles as here, 50 cm texels at 3 levels as the scene has it, where this package has 25 cm in the rooms and 1 m outdoors; sun and cellar
+lamp baked, the candles not, as their Mode is Realtime. One build of 5cc0ece with both, run in turn: Traced, Texel Linked, Texel Linked, Traced, two rounds a case in each, `scripts/quest-texel-linked-gi-bench.ps1 -Scene Playground2`, with and without `-Gi Traced`. GPU level 4 at 640 MHz in every case below (545 and 599
+for some seconds of "GI off" and "nothing changing"). Battery 35 to 40 C. The frame is the mean of a round, its range over the four.
+
+| Case | Traced, frame | FPS | Texel Linked, frame | FPS |
+| --- | --- | --- | --- | --- |
+| Start, GI off (reference) | 7.6 to 7.9 ms | 91 | 7.9 to 8.2 ms | 90 |
+| Start, nothing changing | 9.3 to 9.8 | 86 | 8.5 to 8.6 | 90 |
+| Start, three candles flickering | 13.5 to 16.4 | 59 | 9.1 to 9.5 | 85 |
+| Start, the sky moving | 16.3 to 23.2 | 51, 54 | 8.4 to 9.1 | 87, 88 |
+| Start, as played: both | 15.2 to 21.1 | 51, 52 | 9.2 to 10.0 | 85 |
+| Start, a flashlight turning | 23.2 to 24.5 | 35 | 9.9 to 10.3 | 84 |
+| Inside, GI off (reference) | 8.2 to 8.4 | 90 | 7.9 to 8.2 | 90, 91 |
+| Inside, nothing changing | 11.0 to 11.4 | 76 | 10.0 to 10.2 | 85 |
+| Inside, three candles flickering | 15.8 to 17.7 | 52 | 10.5 to 10.8 | 77 |
+| Inside, the sky moving | 17.0 to 24.4 | 47 | 9.9 to 10.9 | 79, 80 |
+| Inside, as played: both | 16.6 to 21.9 | 40, 41 | 10.5 to 11.1 | 77 |
+| Inside, a flashlight turning | 20.9 to 26.4 | 33 | 11.0 to 11.9 | 75 |
+
+In the copy Traced Surface GI follows no door, as it cannot use its baked lights beside doors. So each package's own Rooms sample, one run of each after those above, two rounds a case; the rooms, lamps and doors are alike, the meshes are not:
+
+| Case, without realtime shadows | Traced, frame | FPS | Texel Linked, frame | FPS |
+| --- | --- | --- | --- | --- |
+| GI off (reference) | 8.4 ms | 90 | 8.3 to 8.5 ms | 91 |
+| Nothing changing | 9.7 to 10.4 | 89 | 8.8 | 91 |
+| A lamp flickering | 13.0 to 13.6 | 68 | 9.3 | 90 |
+| A flashlight turning | 12.8 to 14.4 | 71 | 9.4 to 10.0 | 90 |
+| A door swinging | 12.1 | 73 | 9.8 to 10.1 | 90 |
+| The sun turning | 11.1 to 13.0 | 75 | 9.3 to 9.5 | 90 |
+
+With realtime shadows it is the faster one in every case too, by 13 to 23 FPS.
+
+- **Faster in every case, by 0.6 ms with nothing changing and by 5 to 15 ms while the sky moves or a flashlight turns.** Reading the light costs less too.
+- **A flickering lamp** was the doubtful case: Traced Surface GI gives two such lamps a light map of their own and computes nothing for them. On Quest 3 reading the extra map costs more than this package's update, and Playground 2 has three candles.
+- **On a PC** (GTX 1080, the Editor's Play mode) only a first run was made, and its times are not to be used: the GPU changed its clock between cases, by up to three times. In it Traced Surface GI's update took 4.8 to 5.8 ms with a flashlight turning and 1.4 to 4.0 ms with the candles, this package's 1.2 and 0.3 to 1.0.
+  With a single lamp flickering Traced Surface GI may be the faster one there, as it computes nothing. The user decided that this is enough (2026-12-19).
+
+Not compared: the pictures, whose texels differ in size.
