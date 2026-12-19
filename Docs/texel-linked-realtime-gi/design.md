@@ -352,7 +352,7 @@ higher one an update later.
 Barringer's injection, on the GPU. A light's direct light is drawn into a small target of texel IDs from the light's point of
 view:
 
-- a point light into six cube faces of 128 × 128, a spot light into one frustum of 128 × 128, a directional light into an
+- a point light into six cube faces of 128 × 128, side by side in one target and drawn in one render pass, a spot light into one frustum of 128 × 128, a directional light into an
   orthographic view of the rooms it lights at about two pixels a texel;
 - the static geometry is one mesh written by the bake, whose vertices carry their atlas coordinates. A front face writes its
   texel's ID; a back face writes none, so it blocks without receiving: a single-sided wall seen from outside must not light
@@ -385,7 +385,7 @@ meanwhile or a door moved in its reach.
 
 **What a view draws.** The mesh is cut into at most about 64 blocks of triangles that lie together, in a tree. A view draws the blocks that reach into it, or into the part of it drawn
 again, and leaves out those beyond the light's range, which take no light and hide only what takes none. The result is the same to the last bit. Not by rooms: one room can hold most
-of the triangles, as Playground 2's cabin does, where a candle reaches a sixth of them. It saves most of a lamp's drawing on a PC, and about a tenth of it on Quest 3.
+of the triangles, as Playground 2's cabin does, where a candle reaches a sixth of them. It saves most of a lamp's drawing on a PC, and about a quarter of it on Quest 3.
 
 **Where a leaf moves.** A light keeps its flux, as scattered, from all of its views but the part that shows the box a door's leaf moves in. While the
 door swings, only that part is drawn and scattered again, on top of what is kept. The flux is summed in whole numbers, so the result is the same to the last
@@ -585,7 +585,7 @@ texels.
 
 Measured on Quest 3 on the Rooms sample, 9,478 texels ([performance log](performance.md), 2026-12-18): nothing dispatched while nothing
 changes, 0.44 ms while the flashlight moves, 0.28 ms while a lamp flickers, and 2.8 ms while a door swings, when it still drew every
-light in reach whole. In Playground 2, 19,709 texels, a door swing takes 1.1 ms at the front door and 1.9 to 2.6 ms at the cabin's, 3.9 ms before (2026-12-19). 0.8 ms of the cabin's is one candle beside the door. Reading the light costs far more, 2.3 ms a frame in the pixel shader: the light 0.9 to 1.0 ms,
+light in reach whole. In Playground 2, 19,709 texels, a door swing takes 1.1 ms at the front door and 1.8 ms at the cabin's, 3.9 ms before (2026-12-19). 0.6 ms of the cabin's is one candle beside the door. Reading the light costs far more, 2.3 ms a frame in the pixel shader: the light 0.9 to 1.0 ms,
 contact occlusion 0.9 to 1.2 ms and Reflections Follow Light 0.3 to 0.5 ms.
 
 Measured on a PC (GTX 1080), the same scene: nothing dispatched while nothing changes, 0.28 ms while the flashlight moves, 0.15 ms while a
