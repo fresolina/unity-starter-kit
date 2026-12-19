@@ -1263,3 +1263,12 @@ Measured at 640 MHz with a bake made after the house was cut. The tables and the
 - **The update is cheap:** nothing while candles flicker, 0.79 ms while a door swings (the light 0.60, the shadow masks 0.19). A change
   of the sky composes everything in one frame, 3.5 to 4.9 ms.
 - **The main thread** takes 0.37 ms while nothing changes, and 2.2 ms while a door swings, of which finding the readers is 1.6 ms.
+
+## 2026-12-19, Quest 3: edge pixels placed by their covered samples in place of `centroid`
+
+The same scene and views as above. The tables are in Texel Linked Realtime GI's
+[performance log](../texel-linked-realtime-gi/performance.md), 2026-12-19 04:25.
+
+- **As played the start view went from 16.5 to 11 ms (52 to 77 FPS) and the house from about 20 to 13 ms (42 to 65 FPS).**
+- The light still costs 2.9 ms at the start and 4.3 ms inside over the same scene without it, against 0.5 and 1.4 ms for Texel Linked
+  GI. The shadow masks and the bounce of lights that were not baked are about 0.5 ms each of that; the rest is not explained.

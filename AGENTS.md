@@ -139,7 +139,8 @@ URP functions in `ShaderLibrary/`, which must keep URP's signatures:
   `ShaderLibrary/BakedGiLit.hlsl` and `BakedGiBake.cs`, `BakedGiMasks.cs`.
 - Baked GI and Procedural Materials: the shadow caster pass and forward pass of `Shaders/BakedGiLit.shader` and the ones of `Runtime/Resources/ProceduralMaterials/* Lit Baked GI.shader` (`Cached Lit Baked GI.shader` among them), which share `BakedGiVolume.BindShadowState`'s state and
   `ShaderLibrary/BakedGiShadowPass.hlsl`; the SubShaders of `* Lit.shader` (Traced Surface GI) and `* Lit Baked GI.shader` differ in the package only.
-- Baked GI and Texel Linked GI: `BakedGiInflate.cs` and `TexelLinkedGiInflate.cs`, the same but for their names.
+- Baked GI and Texel Linked GI: `BakedGiInflate.cs` and `TexelLinkedGiInflate.cs`, and `BakedGiEdgePixels.cs` and `TexelLinkedGiEdgePixels.cs`, the same but for their names;
+  `ShaderLibrary/BakedGiLitForwardPass.hlsl` and `TexelLinkedGiLitForwardPass.hlsl`, the same but for Baked GI's geometric gate.
 - Radiosity and Procedural Materials: `ShaderLibrary/RadiosityLit.hlsl` and `Runtime/Resources/ProceduralMaterials/* Lit Radiosity.shader` (`Cached Lit Radiosity.shader` among them); the forward pass follows `RadiosityLit.shader`.
 - Sky: `ShaderLibrary/SkyCommon.hlsl` and `SkyLuts.cs`' `SkyAtlasLayout`, `SkyRandom.cs`' hash; `SkyRender.hlsl`'s cloud shapes
   and `SkyClouds.cs`; `SkyRender.hlsl`'s mapping of the cloud layers and `SkySnapshot.cs`' `ShiftTo`.

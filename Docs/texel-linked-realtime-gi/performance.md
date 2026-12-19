@@ -647,3 +647,28 @@ Stray bright pixels that the shader as it is does not have, over 48 views of 900
 - Both chips have their four samples at the standard places, and their `centroid` is the first covered sample.
 
 Not measured: Baked GI, whose `centroid` costs 5.4 to 7.0 ms; other sample counts; WebGPU; the cost on a PC.
+
+## 2026-12-19 04:25 to 04:43: edge pixels placed by their covered samples in both packages, on Quest 3 (part of step 13b)
+
+Quest 3 as in the entry of 01:25, `debug.oculus.gpuLevel` pinned at 4: 640 MHz in every row below, but for some seconds at 545 and 599 MHz in "GI off" and in "nothing changing" at the start. A development build of 73583cf
+with the change in both packages; Baked GI and Texel Linked GI in turn, `scripts/quest-texel-linked-gi-bench.ps1`. "Before" is the entry of 01:25, another session. Whole frame, GPU ms, both rounds, and the headset's FPS.
+
+| Case | Baked GI, before | Baked GI, now | Texel Linked GI, before | Texel Linked GI, now |
+| --- | --- | --- | --- | --- |
+| Start, nothing changing | 16.4 to 16.5 | 11.5, 11.1 | 10.4 to 11.8 | 8.6, 8.6 |
+| Start, as played | 16.5, 52 FPS | 11.1, 10.5, 77 FPS | 11.9 to 12.1, 69 FPS | 9.6, 10.0, 85 FPS |
+| Start, the cabin's door swinging | 16.8 to 18.6 | 11.1, 12.3, 74 FPS | 13.4 to 14.3, 58 FPS | 11.7, 11.1, 72 FPS |
+| Inside, nothing changing | 20.4 to 22.5 | 13.3, 12.3 | 13.1 to 13.3 | 10.0, 9.9 |
+| Inside, as played | 18.3 to 22.9, 42 FPS | 13.2, 13.2, 65 FPS | 14.0 to 15.3, 59 FPS | 10.8, 10.2, 77 FPS |
+| Inside, the cabin's door swinging | 20.8 to 23.4 | 14.7, 13.6, 63 FPS | 16.3 to 16.5, 51 FPS | 13.1, 13.1, 64 FPS |
+
+What the light costs over GI off in the same session, six rounds of 2.5 s: Baked GI 2.9 ms at the start and 4.3 ms inside, Texel Linked GI 0.5 and 1.4 ms (the last two a little understated, as the clock fell in some GI off rounds).
+
+- **Both packages gain:** Baked GI 5 to 7 ms a frame, Texel Linked GI 2 to 4. As played, Texel Linked GI now holds 72 Hz in both views; Baked GI does at the start, not inside.
+- **Texel Linked GI keeps the cheaper frame as played,** by 1 to 3 ms, its update of 0.87 ms included. With the cabin's door swinging the two are alike: its update then takes 3.8 ms, Baked GI's 0.8.
+- **Baked GI's pixels are still the dearer ones,** by about 2.5 to 3 ms. Its shadow masks and the bounce of lights that were not baked are about 0.5 ms each; the rest is not explained.
+
+Stray bright pixels under Vulkan on a GTX 1080, 16 views from the middle of Playground 2's rooms, MSAA 4: Texel Linked GI 270, and 55 more with the pixels left at their centres; Baked GI 85, and 94 more. Those that stay lie along thin
+things, chair legs and gaps between planks. They are not highlights: without highlights and reflections there are as many (519 against 516), so specular anti-aliasing would not take them away; 8 samples in place of 4 took a third (364).
+
+Not measured: WebGPU and Direct3D, which keep `centroid`, and what it costs them.

@@ -643,15 +643,10 @@ Needs only the Lit copy (step 5); in Procedural Materials commits.
 
 - [x] **Measured** with `scripts/quest-texel-linked-gi-bench.ps1`, the Rooms sample and, with `-Scene Playground2`, Playground 2 (performance log, 2026-12-18 and 2026-12-19 00:40). Beside
   Baked GI in Playground 2 too (2026-12-19 01:25). Not beside the other GI packages' Rooms: the user skips comparisons with what is to be removed. Beside Traced Surface GI it is still asked for, before that package goes (below, "Traced Surface GI can be removed after it").
-- [ ] **Edge pixels placed without `centroid`,** in this package and Baked GI alike: `centroid` costs 3 to 4 ms a frame here and 5.4 to 7.0 in Baked GI, whatever uses it; moving the shading point to the samples the triangle covers
-  costs about 1 ms and shows the same picture (performance log, 2026-12-19 03:00, tried on this package only).
-  - In `TexelLinkedGiLitForwardPass.hlsl` and `BakedGiLitForwardPass.hlsl`: no second set of values. The fragment takes `uint coverage : SV_Coverage`; `to` is the mean place of the covered samples from the pixel's centre, of
-    (-0.125, -0.375), (0.375, -0.125), (-0.375, 0.125), (0.125, 0.375). With `over = 1 / positionCS.w`, each of position, normal and light UV becomes `(v * over + ddx(v * over) * to.x + ddy(v * over) * to.y) / (over + ddx(over) * to.x + ddy(over) * to.y)`.
-  - **The sample count must reach the shader:** those places are for 4 samples, and without MSAA the coverage is 1, which would move every pixel. A global the volume sets per camera, 0 moving nothing; 2 and 8 have places of their own.
-  - `SV_Coverage` needs shader target 5.0 on Direct3D. Keep `centroid` where that is missing. WebGPU, which has a sample mask too, is not tried.
-  - Baked GI's forward pass is also that of Procedural Materials' `* Lit Baked GI.shader`, whose own `#pragma target` has to follow: the two packages change together.
-  - Tests: edge pixels at 1, 2, 4 and 8 samples against a supersampled picture. Then measure both packages on Quest 3 again, and correct the designs, which name `centroid`.
-- [ ] **Playground 2 misses 72 Hz:** 69 FPS at the front door and 59 inside as played, 90 and 78 without GI. After the edge pixels above, the others: reading the light costs 2.1 to 2.8 ms, the update 0.87 ms.
+- [x] **Edge pixels placed without `centroid`** (2026-12-19), in this package and Baked GI alike, on Vulkan only: 2 to 4 ms a frame less here, 5 to 7 in Baked GI (performance log, 04:25). Direct3D and the web keep `centroid`, so
+  neither needs a higher shader target. Specular anti-aliasing was looked at too: the specks are not highlights.
+- [ ] **Playground 2 holds 72 Hz as played:** 85 FPS at the front door and 77 inside. A swinging cabin door still takes it to 64 inside (a door swing, below).
+- [ ] **Baked GI's pixels cost 2.5 to 3 ms more than this package's,** its shadow masks and fill only about 1 ms of it. Not looked into; worth it if Baked GI stays.
 - [ ] **The update is 0.87 ms there,** against 0.6: the gather 0.35, the objects without texels 0.17, adding up the lights 0.12, the probes 0.10. To try: every other frame while only candles flicker.
 - [ ] **The update runs once for every context that renders, not once a frame** (`TexelLinkedGiVolume.OnBeginContextRendering`, whose comment says otherwise): auto exposure's metering camera,
   every 8 frames and the 3 its readback takes, makes it 12 times in 11 frames in Playground 2. Run it once a frame.

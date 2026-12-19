@@ -458,9 +458,11 @@ surfaces near them (see [Ambient occlusion](#ambient-occlusion)).
 - **`Texel Linked GI/Lit`** is a copy of URP Lit 17.7 with its changes marked `Texel Linked GI`, like the other GI packages' copies:
   `InitializeBakedGI` and `TransformLightmapUV` replaced, `LIGHTMAP_ON` defined under the package's keyword, UV1 read as
   atlas coordinates (see [Texels](#texels)). One bilinear fetch a pixel, as for a baked light map.
-- **`centroid`** on the position, the normal and the light texture's UV in the forward pass. Without it, MSAA shades a partly
-  covered pixel outside its triangle, where it reads the next chart or the wall behind: white specks in a dark room (Baked
-  GI).
+- **Edge pixels stay inside their triangle:** the position, the normal and the light texture's UV are taken there. Otherwise MSAA
+  shades a partly covered pixel outside its triangle, where it reads the next chart or the wall behind: white specks in a dark room.
+  On Vulkan the point is moved to the middle of the samples the triangle covers (`TexelLinkedGiEdgePixels`); elsewhere the values
+  are interpolated as `centroid`, which shows the same but on a Quest 3 cost 3 to 4 ms a frame, however few values used it. Baked GI does likewise.
+  Specular anti-aliasing is no help here: the specks are not highlights.
 - **Reflections Follow Light** (a volume setting, on by default): the environment reflection is scaled by the light received
   against the reflection probes' own from that direction, as in Baked GI and Precomputed Radiosity. Without it, closed rooms
   mirror the sky. It costs a probe sample a pixel, to be measured on Quest: Baked GI's Editor renders with it on and off
