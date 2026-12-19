@@ -73,16 +73,9 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
 9. **Debug.** The volume's **View** shows, in place of the light, each texel's albedo or a colour per record, at the
    chosen **Level** (25 cm, 50 cm, 1 m or 2 m): the coarse levels split into islands where something stands on a
    surface, such as a wall on a floor that runs on under it.
-10. **Exposure.** For light at real-world levels (a light's intensity its illuminance in lux divided by pi: the sun
-   about 31,800, the full moon about 0.08), turn on **Use Exposure** in the Graphics settings (URP 6.7's pre-exposure)
-   and add **Rendering > Traced Surface GI Auto Exposure** to the scene. It meters the main camera's frame, favouring
-   the middle of the view, and sets the exposure, adapting like an eye between its EV limits, with dark scenes kept a
-   little dark; below about 0.04 nits it fades colour to the bluish grey of rod vision (**Rod Vision**, through the
-   volume's Color Curves). Every URP Lit and Unlit shader, the skybox and Traced Surface GI/Lit apply the exposure
-   themselves. Also add a volume with **Tonemapping** set to **AgX**, turn on HDR in the URP asset and post-processing
-   on the camera: the eye compresses highlights, and without a tonemapper a window ten stops brighter than the room
-   clips to white. The sky's light is the ambient probe, so a physically bright skybox gives physically bright sky
-   light.
+10. **Exposure.** Light at real-world levels needs an exposure that follows it: the Dynamic Sky package's
+   [Auto Exposure](../dynamic-sky/README.md#hdr-and-exposure). The sky's light is the ambient probe, so a physically bright skybox gives
+   physically bright sky light.
 
 The **Rooms** sample is an L-shaped house of six rooms, and Room 7 on one floor slab, with doorways between them and some furniture, for lighting from the inside and from the sun: the west room, Room 5 and the far-west Room 6 have a lamp and no window (inside light only), Rooms 3 and 4 a window and no lamp (sun only), with a door between them to open and close (E or the button in play), which relights both. Room 7 is a room with a 20 cm hole in its roof and no lamp, lit only through it while its door to Room 6, closed at the start, stays closed (R or the button opens it). Each room has a number drawn in the Scene view (`RoomLabel`). The
 **Cabin** sample is a cabin at night, lit by moonlight through a window, a fireplace and a candle. Both samples' lights are Mixed and baked.

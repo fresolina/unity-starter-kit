@@ -6,9 +6,9 @@ using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
-namespace Acurati.TracedGi {
+namespace Acurati.DynamicSky {
     /// <summary>
-    /// Human vision for physically scaled light (Docs/traced-surface-gi/design.md, Exposure): meters the view and drives URP's pre-exposure
+    /// Human vision for physically scaled light (Docs/dynamic-sky/design.md, Exposure): meters the view and drives URP's pre-exposure
     /// (the Exposure volume's fixed EV; turn on Use Exposure in the Graphics settings) so that what the eye looks at lands
     /// near middle grey, within the limits of the eye's adaptation, adapting over time; and, below about 0.04 nits, fades
     /// colour to the bluish grey of rod vision, pixel by pixel. URP shows a pixel times 2^-EV, applied by each shader to
@@ -29,8 +29,8 @@ namespace Acurati.TracedGi {
     // fixed for the process.
     [NoAutoStaticsCleanup]
     [DisallowMultipleComponent, ExecuteAlways]
-    [AddComponentMenu("Rendering/Traced Surface GI Auto Exposure")]
-    public sealed class TracedGiAutoExposure : MonoBehaviour {
+    [AddComponentMenu("Rendering/Auto Exposure")]
+    public sealed class SkyAutoExposure : MonoBehaviour {
         [SerializeField, Tooltip("The metered average is exposed to this value: 0.18 is middle grey.")]
         float _key = 0.18f;
         [SerializeField, Tooltip("EV limits. The sun-lit outdoors needs about 15. The lower one is how far the eye's adaptation " +
@@ -200,16 +200,10 @@ namespace Acurati.TracedGi {
             Shader.SetGlobalFloat(s_exposureLinear, 1f);
         }
 
-        static bool ShowingDebugLight => TracedGiVolume.Active?.View == TracedGiView.Light;
-
         void Update() {
-            if (ShowingDebugLight) {
-                _curves.active = false;
-                return;
-            }
             if (Application.isPlaying && float.IsNaN(_measuredLog2) && !_warnedUnmeasured && Time.realtimeSinceStartup - _enabledAt > 5f) {
                 _warnedUnmeasured = true;
-                Debug.LogWarning($"Traced GI Auto Exposure: no measurement 5 s after starting, so EV stays at {_ev:F1}. Main camera " +
+                Debug.LogWarning($"Auto Exposure: no measurement 5 s after starting, so EV stays at {_ev:F1}. Main camera " +
                     $"{(Camera.main ? Camera.main.name : "none")}; views rendered {_rendered}, readbacks answered {_answered}.", this);
             }
             if (!float.IsNaN(_measuredLog2)) {
@@ -229,9 +223,7 @@ namespace Acurati.TracedGi {
         }
 
         // After the cameras have moved for the frame.
-        void LateUpdate() {
-            if (!ShowingDebugLight) Meter();
-        }
+        void LateUpdate() => Meter();
 
         void Apply() {
             ApplyExposure(_ev);
@@ -312,10 +304,10 @@ namespace Acurati.TracedGi {
 
         void CreateMeter() {
             _meterTarget = new RenderTexture(MeterSize, MeterSize, 24, GraphicsFormat.R16G16B16A16_SFloat) {
-                name = "Traced GI Auto Exposure Meter", hideFlags = HideFlags.HideAndDontSave,
+                name = "Auto Exposure Meter", hideFlags = HideFlags.HideAndDontSave,
             };
             _meterTarget.Create();
-            var go = new GameObject("Traced GI Auto Exposure Meter") { hideFlags = HideFlags.HideAndDontSave };
+            var go = new GameObject("Auto Exposure Meter") { hideFlags = HideFlags.HideAndDontSave };
             _meterCamera = go.AddComponent<Camera>();
             _meterCamera.enabled = false; // renders only when the meter asks
             _meterCamera.targetTexture = _meterTarget;

@@ -31,7 +31,7 @@ namespace Acurati.Demo {
         [SerializeField] TracedGiVolume _tracedGi;
         [SerializeField, Tooltip("Baked GI's switch in the cellar doorway, for a scene lit by Baked GI.")]
         BakedGiSwitch _bakedSwitch;
-        TracedGiAutoExposure _exposure;
+        SkyAutoExposure _exposure;
 
         // How long the cellar door takes to swing, which the baked light blends over.
         const float BakedSwingSeconds = 0.6f;
@@ -52,7 +52,7 @@ namespace Acurati.Demo {
 
         void OnEnable() {
             _sky = GetComponent<Sky>();
-            _exposure = FindAnyObjectByType<TracedGiAutoExposure>();
+            _exposure = FindAnyObjectByType<SkyAutoExposure>();
             _previousTextureCache = ProceduralTextureCache.CacheTextures;
             _previousSkyQuality = _sky.Quality;
             _previousReflections = _sky.DriveReflections;

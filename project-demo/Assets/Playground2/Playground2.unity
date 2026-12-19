@@ -28724,7 +28724,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e9b03132bd9ceb34e9cdb0366cf0c37a, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Acurati.TracedGi::Acurati.TracedGi.TracedGiAutoExposure
+  m_EditorClassIdentifier: Acurati.DynamicSky::Acurati.DynamicSky.SkyAutoExposure
   _key: 0.18
   _minEv: -2.5
   _maxEv: 17
