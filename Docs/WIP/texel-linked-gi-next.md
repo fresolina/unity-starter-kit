@@ -14,8 +14,7 @@ In this order. The user plans to remove two of them; one is gone.
   last in commit d79c7fa.
 - [ ] **Traced Surface GI can be removed too** (compared 2026-12-19), once these are done, in this order:
   - [x] **This package is faster** (2026-12-19), the user's condition: on Quest 3 in every case, 75 to 90 FPS where Traced Surface GI has 33 to 89 (performance log, 15:09). On a PC not measured cleanly; the user decided that it is enough.
-  - [ ] **Auto exposure moved out:** `TracedGiAutoExposure.cs` has nothing to do with the tracing, and Playground 2 uses it whichever GI is chosen. To a package that stays,
-    which one is to be decided; keep the script's GUID, or the scene loses it.
+  - [x] **Auto exposure moved out** (2026-12-19), to Dynamic Sky as `SkyAutoExposure`, with its GUID. It no longer pauses in Traced Surface GI's Light view, as no package may refer to another.
   - [ ] **Reflection probes captured by this package:** Playground 2's three are of type Custom without a cubemap, which Traced Surface GI fills in Play mode
     (`TracedGiReflectionCaptures.cs`; its design, Captured probes) and nothing found here does. Check first what they reflect with this GI chosen, then copy it.
   - [ ] **The old Playground scene removed** (below), the last scene lit by it but for its own samples.

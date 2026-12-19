@@ -23,7 +23,7 @@ the ambient probe (`RenderSettings.ambientProbe`) and in ordinary lights.
   by smaller programs, and the stars are quads that cover only their own few pixels.
 - **One texture for the atmosphere.** The tables are packed in one atlas, so the sky binds one texture for the air.
 - **Nits.** Radiance is in cd/m2; a light's intensity is its illuminance in lux divided by pi, the project's units: sun
-  100,000 lux at the ground, full moon 0.25 lux. Pair it with auto exposure: the sky spans eighteen stops.
+  100,000 lux at the ground, full moon 0.25 lux. Pair it with [auto exposure](#exposure): the sky spans eighteen stops.
 - **Deterministic.** See [Determinism](#determinism).
 
 ## Parts
@@ -241,6 +241,74 @@ frame, 18 steps in all. URP reads no mip past 6, and the second cubemap has none
 setting comes back when the sky is disabled. This replaces `DynamicGI.UpdateEnvironment()`, which did not change what
 was reflected. Checked with a mirror sphere against the sky in seven directions at noon and sunset: blue within about
 10 %.
+
+## Exposure
+
+Real-world light varies by eighteen stops between sun and moon, and bounced light makes it vary within a scene too, so a fixed
+exposure fits neither. It works with any lighting in nits, with or without this package's sky, and was Traced Surface GI's until 2026-12-19. `SkyAutoExposure` (**Rendering > Auto Exposure**) models the parts of human vision a
+display needs: the eye's adaptation, how far it goes in the dark, where the eye looks, and rod vision at night. It
+drives URP 6.7's pre-exposure: the Exposure volume's fixed EV, with Use Exposure on in the Graphics settings. URP then
+shows a pixel times 2^-EV, multiplied in by each shader into its own lighting, which it sums in full float, so a sun
+at 31,800 does not overflow half floats, and there is no full-screen pass of its own (Quest).
+
+- **Units.** A light's intensity is its illuminance in lux divided by pi, so a white surface renders at its luminance
+  in nits (URP's Lit has no 1/pi in its diffuse term): sun 31,831 (100,000 lux), full moon 0.080 (0.25 lux), a candle
+  0.32 (1 cd), a fireplace fire about 32 (100 cd; 100-300 cd for a lively one). Skies by their luminance: a clear
+  day's about 6,000 nits on average, a moonlit night's about 0.003, and the ambient probe taken from such a skybox is
+  the sky's light. Emissive things are in nits too: a flame's core is about 10,000.
+- **Tonemapping.** The eye compresses highlights; a display clips them. Without a tonemapper everything above 1 after
+  exposure clips to white: a window ten stops brighter than the room, a moonlit patch the exposure has lifted, the
+  flame in front of the fireplace's bricks. Pair the component with AgX in the scene's volume (about 16 stops; its
+  contrast 0.9 rather than 1.19 keeps a little more of the highlights), HDR on in the URP asset, and post-processing
+  on for the camera. LDR colour grading is enough: URP tonemaps the HDR colour in the uber pass before the LUT. Check
+  that the renderer has post-processing at all: a URP renderer without post-process data runs none, silently (The
+  Cabin's mobile renderer, so the tonemapping never ran on its Quest). On a tile-based GPU (Quest) use URP 17.7's
+  On-Tile Post Processing renderer feature with Tile-Only mode instead of URP's post-processing: it reads the colour
+  in the same render pass and resolves MSAA in the shader, covering tonemapping, the grading LUT with its curves,
+  colour adjustments, vignette and film grain. Measured in The Cabin on a Quest 3: no cost against the final copy
+  the frame makes anyway.
+- **Metering.** Every 8 frames (Meter Interval) a hidden camera renders the main camera's view (its pose, field of
+  view, culling and renderer) into a 64 x 64 HDR target of its own, already pre-exposed, which is read back
+  asynchronously. It used to downsample the frame itself after transparents; on a Quest that read broke the render
+  pass and wrote the 4x multisampled image out to memory to resolve it, 0.7 ms a frame, and Tile-Only mode forbids
+  it. The camera costs the scene's draw calls and shadow map once more per measurement: 0.03 ms a frame measured on
+  the Quest. The weighted log-average of the pixels between the 30th
+  and 98th percentile of weight, ordered by luminance, times 2^EV, is the scene's: a plain log-average was ruled by a
+  moonlit room's black pixels and pinned the exposure at its limit. The weight favours the middle of the view, where
+  the eye looks (a Gaussian 0.12 of the view's width wide, mixed 85% with an even weight), so the eye adapts to a window or
+  a fire it looks at rather than only to the room. In VR the camera's pose is the centre eye's.
+- **Adaptation.** The target EV puts the average at middle grey (0.18), plus up to 2.5 EV darker below a scene EV of
+  2 down to -2, so that night stays dark; it moves at 1.5 EV a second while brightening and 3 while darkening, faster
+  the further it is, between EV -2.5 and 16. The lower limit is how much the dark-adapted eye makes up for darkness,
+  not how dark the eye can see: at -2.5 a moonlit white surface (0.06 nits) shows as a dim grey. At -8, its first
+  value, the exposure multiplied moonlight 256 times, and a moonlit table looked sunlit.
+- **Rod vision.** Below about 0.04 nits the eye sees with its rods: no colour, a shift towards blue. The share of rods
+  at a luminance L is 0.04 / (0.04 + L) (Krawczyk et al. 2005), per pixel: the component's hidden volume carries Color
+  Curves whose Lum vs Sat curve takes that share of the colour away and whose red, green and blue curves then tint
+  the grey that is left by the same share. A display value x is a luminance of about x * 2^EV (the tonemapper's toe
+  is close to linear), so the curves are rebuilt whenever the EV moves by 0.05. A moonlit room is grey-blue while the
+  part the fire lights keeps its colour; by day nothing visible changes. Built for LDR colour grading, where the
+  curves see display values.
+- **Following a sudden change.** From a black cellar, daylight is 14 stops over-exposed, and at the usual rate and
+  metering interval a door opening whites the screen out. Game code that knows the light is changing quickly (a door
+  swinging, a lamp switched on) calls `Follow(seconds)`: for that long the view is metered every other frame and shown
+  at most 2 stops brighter than its target, the rest adapting as ever. The extra metering renders cost only then. Two
+  frames of dazzle remain, the light's compose and the readback's delay. Not automatic: detecting the change would
+  take that metering all the time.
+- **Not modelled.** Local adaptation: the eye adapts to each part of the view, so from across a sunny room it sees
+  both the room and, through the window, the outside. A global exposure must choose; the centre weighting adapts to
+  the window once the eye is on it and it fills the middle of the view, and a local tonemapping pass would be the
+  next step, at the cost of a full-screen pass. The middle's metering may differ from the whole view's by only 2 stops
+  (Centre Bias EV), so that a dark object filling the middle (a black sign in daylight) does not light everything
+  else up, and no pixel counts for more than 5 stops (Range EV) below the view's bright part (its 90th percentile), so a
+  big dark thing is not metered as the black it is. The view's brightest 2 % may lie at most 1.5 stops (Highlight EV)
+  above the metering, so the sunlit brick beside a black sign filling the view keeps its colour, not white. Nor glare, or the loss of acuity at night.
+- **Against Simple GI's.** `SimpleAutoExposureFeature` (Simple GI) predates URP's exposure: it scales the finished HDR
+  image in a full-screen pass, needs an HDR target, and stops at EV ±8, too narrow for the sun, whose sun-lit image
+  can overflow half floats before it is scaled. It meters on the GPU with no readback, which this one does not.
+- Measured in The Cabin's playground, in the Editor: night by moonlight EV -2.5 (its limit; scene average 1e-6 nits),
+  by the fire about 0 (0.03 nits), by day 6 to 7.6 (13 to 35 nits, the sky's light through two small windows
+  included).
 
 ## Determinism
 

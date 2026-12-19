@@ -317,7 +317,7 @@ The volume's **Debug** view defaults to **Off**. **Light** shows the traced indi
 on static receivers without material shading. Its **Exposed** display uses a manual
 exposure in stops and compresses bright highlights. **False Color** maps luminance
 to fixed 4-stop bands relative to an atlas value of 1, with black for zero. The volume
-Inspector shows the legend. The Traced GI auto-exposure meter pauses in **Light** mode.
+Inspector shows the legend.
 **Albedo** shows the solver's input color,
 and **Records** colors the texels that share a record at the selected level. Use it to
 inspect patch boundaries and grouping. On refined charts, each atlas pixel shows the color of its strongest record tap. **Extra Patches** shows split-off record islands at any level

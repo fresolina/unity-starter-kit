@@ -33,8 +33,7 @@ tests need a graphics device. Explicit performance tests need `--include-explici
 
 **Tests switched off:** to keep test runs short, `testables` in `project-demo/Packages/manifest.json` lists only what the
 current work on Playground2 needs: starter kit, Baked GI, Texel Linked Realtime GI, Dynamic Sky and Procedural Materials. Simple GI
-and Traced Surface GI are left out (Playground2 uses only Traced Surface GI's `TracedGiAutoExposure`, which has
-no tests). Add a package back to `testables` before changing it.
+and Traced Surface GI are left out (Playground2 needs neither). Add a package back to `testables` before changing it.
 
 **Implementation plan**: [Docs/PLAN.md](Docs/PLAN.md) — update it when a change adds, removes, or materially changes player-facing behavior or a design constraint. Describe the intended outcome in a few sentences. When editing a section, replace or remove outdated detail and keep permanent design and historical references separate from temporary work. Put Inspector setup in the guide and implementation details in code or API comments. How the packages came to share this repository:
 [Docs/Plans/monorepo.md](Docs/Plans/monorepo.md).
