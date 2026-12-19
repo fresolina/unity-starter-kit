@@ -615,3 +615,35 @@ The two do not do the same: Baked GI's lamps have shadow masks, its candles ligh
 
 Not measured: how the picture looks without `centroid` on the headset, soft shadows, other rooms, and the whole frame as played without it. The headset restarted once between builds; the CPU level, 0 before, was not set again for
 the last build.
+
+## 2026-12-19 03:00: `centroid` against placing edge pixels by their covered samples, on Quest 3 (part of step 13b)
+
+Quest 3 as in the entry above, 640 MHz but for 5 of the 96 windows, at 599. Playground 2 with Texel Linked GI, nothing changing. One development build of 7bd9ba2 with the variants behind a keyword, switched as it ran: 16 cases in turn, six rounds of
+2.5 s, every other in reverse order. Medians of the whole frame's GPU time, and the range. Test code, not kept.
+
+| What is interpolated as `centroid` | Start | Inside |
+| --- | --- | --- |
+| Position, normal and light UV (as it is) | 11.06 (10.64 to 11.40) ms | 12.87 (12.14 to 13.35) ms |
+| The light's UV only | 10.90 (10.74 to 11.40) | 12.95 (12.39 to 13.64) |
+| The position only | 11.03 (10.55 to 11.68) | 12.82 (12.61 to 12.92) |
+| The normal only | 11.04 (10.43 to 11.61) | 12.83 (12.48 to 13.21) |
+| Nothing, but moved to the covered samples | **8.71 (8.03 to 8.89)** | **9.95 (9.68 to 10.15)** |
+| Nothing | 7.98 (7.64 to 8.34) | 8.86 (8.67 to 9.36) |
+| Nothing, nor the values sent twice | 8.09 (7.87 to 8.23) | 8.73 (8.63 to 9.09) |
+
+Moved to the covered samples: `SV_Coverage` says which of the four a triangle covers, and their mean place is reached with the values' derivatives, each value divided by w first, so that the step is exact on steep surfaces too.
+Without that division about half of the stray pixels were left (counted in another way, so not in the table).
+
+Stray bright pixels that the shader as it is does not have, over 48 views of 900 × 600 from the middle of the four rooms with the sun as it is, at 8 and at 17 h, MSAA 4: brighter than a 3 × 3 supersampled picture is anywhere beside them.
+
+| | Quest 3, Vulkan | GTX 1080, Vulkan | GTX 1080, Direct3D 12 |
+| --- | --- | --- | --- |
+| The same shader again (noise) | 0 | 4 | not counted |
+| Moved to the covered samples | 18 | 12 | 11 |
+| Nothing | 364 | 169 | 113 |
+
+- **`centroid` costs its full price as soon as one value uses it:** 2.9 to 4.1 ms a frame. Leaving it on fewer values saves nothing.
+- **Moving to the covered samples saves 2.4 ms at the start and 2.9 ms inside,** and leaves a twentieth of the stray pixels. It costs 0.7 to 1.1 ms more than no protection.
+- Both chips have their four samples at the standard places, and their `centroid` is the first covered sample.
+
+Not measured: Baked GI, whose `centroid` costs 5.4 to 7.0 ms; other sample counts; WebGPU; the cost on a PC.
