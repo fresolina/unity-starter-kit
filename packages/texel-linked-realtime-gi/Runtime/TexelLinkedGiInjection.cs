@@ -10,6 +10,9 @@ namespace Acurati.TexelLinkedGi {
         /// <summary>Pixels a side of a cube face or a spot light's view.</summary>
         public const int InjectionSize = 128;
         const int MaxSunSize = 2048;
+        // A point light's six views lie side by side in one target, three across, and are drawn in one render pass, which a Quest 3 draws
+        // a sixth faster than a pass each. TexelLinkedGiUpdate.compute's VIEWS_ACROSS.
+        const int ViewsAcross = 3;
         const string TexelIdShaderPath = "TexelLinkedGi/TexelLinkedGiTexelId";
         const float NearPlane = 0.02f;
         const uint NoParent = 0xFFFFFFu;
@@ -129,13 +132,11 @@ namespace Acurati.TexelLinkedGi {
             if (shader != null) {
                 _idMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
             }
-            _faceIds = IdTarget(InjectionSize, 6);
+            _faceIds = IdTarget(InjectionSize * ViewsAcross, InjectionSize * 2);
         }
 
-        static RenderTexture IdTarget(int size, int slices) {
-            var target = new RenderTexture(new RenderTextureDescriptor(size, size, GraphicsFormat.R32G32B32A32_UInt, GraphicsFormat.D32_SFloat) {
-                dimension = TextureDimension.Tex2DArray,
-                volumeDepth = slices,
+        static RenderTexture IdTarget(int width, int height) {
+            var target = new RenderTexture(new RenderTextureDescriptor(width, height, GraphicsFormat.R32G32B32A32_UInt, GraphicsFormat.D32_SFloat) {
                 msaaSamples = 1,
             }) {
                 name = "TexelLinkedGi Injection",
@@ -162,7 +163,7 @@ namespace Acurati.TexelLinkedGi {
                 RenderTexture target = DrawViews(commands, source, false, out int slices, out float scale);
                 BindInject(commands, target, slices, scale);
                 commands.SetComputeVectorParam(_compute, Ids.InjectFirst, Vector4.zero);
-                Dispatch(commands, _injectSampler, _injectKernel, CeilDiv(target.width, PartSize), CeilDiv(target.width, PartSize), slices);
+                Dispatch(commands, _injectSampler, _injectKernel, CeilDiv(ViewSize(target), PartSize), CeilDiv(ViewSize(target), PartSize), slices);
                 RecordFluxToDirect(commands, direct, white ? Color.white : source.Colour, scale);
             }
         }
@@ -197,6 +198,16 @@ namespace Acurati.TexelLinkedGi {
             return target;
         }
 
+        // The pixels a side of a view in a target.
+        int ViewSize(RenderTexture target) => target == _faceIds ? InjectionSize : target.width;
+
+        // Begins drawing into a target, cleared. What it held is not loaded, and its depth not kept, which a tiled GPU would pay for.
+        static void BeginViews(CommandBuffer commands, RenderTexture target) {
+            commands.SetRenderTarget(target, RenderBufferLoadAction.DontCare, RenderBufferStoreAction.Store, RenderBufferLoadAction.DontCare,
+                RenderBufferStoreAction.DontCare);
+            commands.ClearRenderTarget(true, true, Color.clear);
+        }
+
         void BindInject(CommandBuffer commands, RenderTexture target, int slices, float scale) {
             commands.SetComputeTextureParam(_compute, _injectKernel, Ids.InjectIds, target);
             commands.SetComputeBufferParam(_compute, _injectKernel, Ids.PixelTexels, _pixelTexels);
@@ -205,7 +216,7 @@ namespace Acurati.TexelLinkedGi {
             commands.SetComputeBufferParam(_compute, _injectKernel, Ids.TexelPositions, _positions);
             commands.SetComputeBufferParam(_compute, _injectKernel, Ids.NodeInfo, _nodeInfo);
             commands.SetComputeBufferParam(_compute, _injectKernel, Ids.Flux, _flux);
-            commands.SetComputeIntParam(_compute, Ids.IdsSize, target.width);
+            commands.SetComputeIntParam(_compute, Ids.IdsSize, ViewSize(target));
             commands.SetComputeIntParam(_compute, Ids.IdsSlices, slices);
             commands.SetComputeFloatParam(_compute, Ids.FluxScale, scale);
         }
@@ -242,19 +253,17 @@ namespace Acurati.TexelLinkedGi {
             up = spot ? Perpendicular(forward) : s_faceUp[face];
         }
 
-        // The geometry and the blockers into a view of the target that is set, only within a part of it if one is given.
-        void DrawView(CommandBuffer commands, TexelLinkedGiLights.Source source, Matrix4x4 view, Matrix4x4 projection, int size, bool inPart, Vector4 part) {
+        // The geometry and the blockers into a view, the index-th of the target that is set, only within a part of it if one is given.
+        void DrawView(CommandBuffer commands, TexelLinkedGiLights.Source source, int index, Matrix4x4 view, Matrix4x4 projection, int size, bool inPart, Vector4 part) {
+            float x = index % ViewsAcross * size, y = index / ViewsAcross * size;
+            commands.SetViewport(new Rect(x, y, size, size));
             commands.SetViewProjectionMatrices(view, projection);
-            if (inPart) {
-                commands.EnableScissorRect(new Rect(part.x, part.y, part.z - part.x, part.w - part.y));
-            }
+            commands.EnableScissorRect(inPart ? new Rect(x + part.x, y + part.y, part.z - part.x, part.w - part.y) : new Rect(x, y, size, size));
             DrawInView(commands, source, view, projection, size, inPart, part);
-            if (inPart) {
-                commands.DisableScissorRect();
-            }
+            commands.DisableScissorRect();
         }
 
-        // A point light's six cube faces, or a spot light's one view, into the face targets; or the parts of them in _parts.
+        // A point light's six cube faces, or a spot light's one view, into the faces' target; or the parts of them in _parts.
         void DrawFromPoint(CommandBuffer commands, TexelLinkedGiLights.Source source, int faces, bool parts) {
             bool spot = source.Kind == TexelLinkedGiLights.Kind.Spot;
             float range = Mathf.Max(source.Range, 0.01f);
@@ -269,14 +278,13 @@ namespace Acurati.TexelLinkedGi {
             commands.SetGlobalVector(Ids.InjectSpot, source.Forward);
             commands.SetGlobalVector(Ids.InjectView, new Vector4(InjectionSize, tangent, 0f, 0f));
             Matrix4x4 projection = Matrix4x4.Perspective(fov, 1f, NearPlane, range);
+            BeginViews(commands, _faceIds);
             for (int face = 0; face < faces; face++) {
                 if (parts && _parts[face] == Vector4.zero) {
                     continue;
                 }
                 FaceView(source, face, out Vector3 forward, out Vector3 up);
-                commands.SetRenderTarget(_faceIds, 0, CubemapFace.Unknown, face);
-                commands.ClearRenderTarget(true, true, Color.clear);
-                DrawView(commands, source, View(source.Position, forward, up), projection, InjectionSize, parts, _parts[face]);
+                DrawView(commands, source, face, View(source.Position, forward, up), projection, InjectionSize, parts, _parts[face]);
             }
         }
 
@@ -305,14 +313,13 @@ namespace Acurati.TexelLinkedGi {
                     _sunIds.Release();
                     DestroyObject(_sunIds);
                 }
-                _sunIds = IdTarget(size, 1);
+                _sunIds = IdTarget(size, size);
             }
             commands.SetGlobalVector(Ids.InjectLight, new Vector4(forward.x, forward.y, forward.z, 0f));
             commands.SetGlobalVector(Ids.InjectView, new Vector4(size, half, 0f, 0f));
-            commands.SetRenderTarget(_sunIds, 0, CubemapFace.Unknown, 0);
-            commands.ClearRenderTarget(true, true, Color.clear);
+            BeginViews(commands, _sunIds);
             Vector3 eye = _bounds.center - forward * (depth + 1f);
-            DrawView(commands, source, View(eye, forward, up), Matrix4x4.Ortho(-half, half, -half, half, 0f, 2f * depth + 2f), size, parts, _parts[0]);
+            DrawView(commands, source, 0, View(eye, forward, up), Matrix4x4.Ortho(-half, half, -half, half, 0f, 2f * depth + 2f), size, parts, _parts[0]);
             return _sunIds;
         }
 

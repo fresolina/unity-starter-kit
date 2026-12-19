@@ -60,7 +60,7 @@ namespace Acurati.TexelLinkedGi {
                     Mathf.Max(NodeCount, 1), 4) { name = "TexelLinkedGi Light Rest" };
                 commands.SetComputeVectorArrayParam(_compute, Ids.InjectParts, _parts);
                 commands.SetComputeVectorParam(_compute, Ids.InjectFirst, new Vector4(0f, 0f, 0f, 1f));
-                Dispatch(commands, _injectSampler, _injectKernel, CeilDiv(target.width, PartSize), CeilDiv(target.width, PartSize), slices);
+                Dispatch(commands, _injectSampler, _injectKernel, CeilDiv(ViewSize(target), PartSize), CeilDiv(ViewSize(target), PartSize), slices);
                 commands.CopyBuffer(_flux, light.Rest);
                 light.HasRest = true;
             }

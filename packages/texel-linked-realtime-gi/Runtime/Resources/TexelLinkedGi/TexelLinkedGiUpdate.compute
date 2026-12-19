@@ -159,16 +159,17 @@ void CSPadding(uint3 id : SV_DispatchThreadID) {
     _WritableLight[uint2(entry.x & 0xFFFFu, entry.x >> 16)] = float4(TexelLinkedGiUnpackHalf3(_Incoming[entry.y]), 1.0);
 }
 
-// The injection of one light's direct light: its view drawn into _Ids by TexelLinkedGiTexelId.shader, one slice a cube
-// face (Docs/texel-linked-realtime-gi/design.md, Direct light: drawn from each light). Each pixel's flux goes to the node of
+// The injection of one light's direct light: its views drawn into _Ids by TexelLinkedGiTexelId.shader, a cube's six
+// side by side (Docs/texel-linked-realtime-gi/design.md, Direct light: drawn from each light). Each pixel's flux goes to the node of
 // the pyramid whose size matches its footprint, and is pushed down from there to the texels by area: every pixel's light
 // lands somewhere, so the total does not change as the light moves across texel edges.
-Texture2DArray<uint4> _Ids;                 // per pixel: its light texture pixel + 1 (0: none), its flux and footprint (float bits)
+#define VIEWS_ACROSS 3u                     // TexelLinkedGiInjection.cs' ViewsAcross
+Texture2D<uint4> _Ids;                      // per pixel: its light texture pixel + 1 (0: none), its flux and footprint (float bits)
 StructuredBuffer<uint> _PixelTexels;        // per light texture pixel: the texel it holds or copies, or TEXEL_LINKED_GI_NO_NODE
 StructuredBuffer<uint> _NodeInfo;           // per node: its parent (TEXEL_LINKED_GI_NO_NODE: none) | its level << 24
 StructuredBuffer<uint> _TexelSides;    // per texel: the neighbours on its own side of anything standing on it (TexelLinkedGiData)
-uint _IdsSize;
-uint _IdsSlices;
+uint _IdsSize;                              // pixels a side of a view
+uint _IdsSlices;                            // views
 // The pixel and view the dispatch starts at (xyz); w: 1 leaves out the parts of the views in _InjectParts, per view from (xy) up to
 // (zw), whole groups: those a door's leaf moves in, which are scattered by themselves (TexelLinkedGiRedraw.cs).
 float4 _InjectFirst;
@@ -205,7 +206,7 @@ void CSInject(uint3 id : SV_DispatchThreadID) {
             return;
         }
     }
-    uint4 value = _Ids.Load(int4(id.xyz, 0));
+    uint4 value = _Ids.Load(int3(id.xy + uint2(id.z % VIEWS_ACROSS, id.z / VIEWS_ACROSS) * _IdsSize, 0));
     if (value.x == 0u) {
         return;
     }
