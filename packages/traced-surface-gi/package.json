@@ -22,7 +22,7 @@
         },
         {
             "displayName": "Cabin",
-            "description": "The precomputed radiosity package's cabin at night, lit by traced surface GI, to compare the two: moonlight through a window, a fireplace, a candle.",
+            "description": "A cabin at night, lit by traced surface GI: moonlight through a window, a fireplace, a candle.",
             "path": "Samples~/Cabin"
         }
     ],

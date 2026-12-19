@@ -85,5 +85,4 @@ Requires Unity 6000.7, URP 17.7 and a platform with compute shaders.
    light.
 
 The **Rooms** sample is an L-shaped house of six rooms, and Room 7 on one floor slab, with doorways between them and some furniture, for lighting from the inside and from the sun: the west room, Room 5 and the far-west Room 6 have a lamp and no window (inside light only), Rooms 3 and 4 a window and no lamp (sun only), with a door between them to open and close (E or the button in play), which relights both. Room 7 is a room with a 20 cm hole in its roof and no lamp, lit only through it while its door to Room 6, closed at the start, stays closed (R or the button opens it). Each room has a number drawn in the Scene view (`RoomLabel`). The
-**Cabin** sample is the precomputed radiosity package's cabin, the same meshes, lights and camera, lit by traced
-surface GI instead, to compare the two. Both samples' lights are Mixed and baked.
+**Cabin** sample is a cabin at night, lit by moonlight through a window, a fireplace and a candle. Both samples' lights are Mixed and baked.
