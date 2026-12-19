@@ -34,7 +34,6 @@ namespace Acurati.Demo {
         /// <summary>The shader of a solution's Lit materials.</summary>
         public static string LitShader(Solution solution) => solution switch {
             Solution.Urp => "Universal Render Pipeline/Lit",
-            Solution.SimpleGi => "Simple GI/Lit",
             Solution.BakedGi => "Baked GI/Lit",
             Solution.TexelLinkedGi => "Texel Linked GI/Lit",
             _ => throw new ArgumentOutOfRangeException(nameof(solution)),
@@ -157,9 +156,9 @@ namespace Acurati.Demo {
 
         ProceduralSurface.Lighting LightingOf(ProceduralSurface surface, Solution solution, Shader shader) {
             Material template = surface.Template;
-            // Simple GI and Texel Linked GI have no per-pixel generators: an explicit Lit template reads their light, also where
+            // Texel Linked GI has no per-pixel generators: an explicit Lit template reads its light, also where
             // textures are cached.
-            if (template == null && solution is Solution.SimpleGi or Solution.TexelLinkedGi) {
+            if (template == null && solution == Solution.TexelLinkedGi) {
                 SurfaceType[] types = surface.Exceptions.Select(e => e.Type).Append(surface.Type).Where(t => t != null && t.Generator != null).ToArray();
                 string suffix = types.Any(t => t.Generator.ExtraMap != ExtraMap.None) ? " Maps" : types.Any(t => t.HeightMap) ? " Height" : "";
                 template = Resources.Load<Material>("ProceduralMaterials/Surface Template" + suffix);

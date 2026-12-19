@@ -4,7 +4,6 @@
     "references": [
         "Acurati.Demo",
         "Acurati.BakedGi",
-        "Acurati.SimpleGi",
         "Acurati.TexelLinkedGi",
         "Acurati.ProceduralMaterials",
         "Acurati.StarterKit.Samples"

@@ -33,10 +33,9 @@ public static class CheckGiSelector {
                 if (active != (choice == Solution.Urp ? 0 : 1) || selector.Selected != choice)
                     throw new Exception($"Wrong active volume count for {choice}");
                 if (surfaces.Any(s => s.ShownLighting == null || s.ShownLighting.BakedGi != (choice == Solution.BakedGi)
-                    || (s.ShownLighting.Template != null) != (choice is Solution.SimpleGi or Solution.TexelLinkedGi)))
+                    || (s.ShownLighting.Template != null) != (choice == Solution.TexelLinkedGi)))
                     throw new Exception($"Wrong procedural flags for {choice}");
                 string lit = choice switch {
-                    Solution.SimpleGi => "Simple GI/Lit",
                     Solution.BakedGi => "Baked GI/Lit",
                     Solution.TexelLinkedGi => "Texel Linked GI/Lit",
                     _ => "Universal Render Pipeline/Lit"
@@ -60,14 +59,14 @@ public static class CheckGiSelector {
                 summary += $"{choice} {materials.Count(m => m.shader.name == lit)} Lit slots, {copies} copies\n";
             }
             GiSelectorEditor.Switch(selector, Solution.TexelLinkedGi);
-            GiSelectorEditor.Switch(selector, Solution.SimpleGi);
+            GiSelectorEditor.Switch(selector, Solution.BakedGi);
             Undo.FlushUndoRecordObjects();
             Undo.PerformUndo();
             if (selector.Selected != Solution.TexelLinkedGi || surfaces.Any(s => s.ShownLighting.Template.shader.name != "Texel Linked GI/Lit"))
                 throw new Exception("Undo lost a Texel Linked GI template");
             Undo.PerformRedo();
-            if (selector.Selected != Solution.SimpleGi || surfaces.Any(s => s.ShownLighting.Template.shader.name != "Simple GI/Lit"))
-                throw new Exception("Redo lost a Simple GI template");
+            if (selector.Selected != Solution.BakedGi || surfaces.Any(s => !s.ShownLighting.BakedGi))
+                throw new Exception("Redo lost Baked GI's surfaces");
             GiSelectorEditor.Switch(selector, original);
             return summary;
         } finally {

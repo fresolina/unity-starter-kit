@@ -24,14 +24,6 @@
         "com.unity.render-pipelines.universal": "17.7.0"
       }
     },
-    "com.acurati.simple-gi": {
-      "version": "file:../../packages/simple-gi",
-      "depth": 0,
-      "source": "local",
-      "dependencies": {
-        "com.unity.render-pipelines.universal": "17.7.0"
-      }
-    },
     "com.acurati.starter-kit": {
       "version": "file:../../packages/starter-kit",
       "depth": 0,
@@ -201,15 +193,6 @@
         "com.unity.searcher": "4.9.5",
         "com.unity.graph-authoring": "1.0.0"
       }
-    },
-    "com.unity.sponza-urp": {
-      "version": "https://github.com/alexmalyutindev/sponza-unity-urp.git",
-      "depth": 0,
-      "source": "git",
-      "dependencies": {
-        "com.unity.render-pipelines.universal": "14.0.10"
-      },
-      "hash": "5665fb87d07b2943424eab5827f76d74f314de9d"
     },
     "com.unity.test-framework": {
       "version": "1.9.0",

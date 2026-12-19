@@ -2253,7 +2253,6 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 229447239}
-  - {fileID: 868566084}
   - {fileID: 2136244785}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -15343,69 +15342,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 866382015}
   m_Mesh: {fileID: 510955220}
---- !u!1 &868566083
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 868566084}
-  - component: {fileID: 868566085}
-  m_Layer: 0
-  m_Name: Simple GI
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 0
---- !u!4 &868566084
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 868566083}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 143139160}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &868566085
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 868566083}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: dce00904734ea4945a1c5e8d60ac8962, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Acurati.SimpleGi::Acurati.SimpleGi.SimpleGiSystem
-  _layers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  _sun: {fileID: 0}
-  _minHalfThickness: 0.02
-  _texelSize: 0.5
-  _rayOffset: 0.002
-  _maxRayDistance: 1000
-  _changeReach: 8
-  _quality:
-    MaxTexelsPerSide: 8
-    RaysPerUpdate: 64
-    TexelsPerFrame: 4096
-    HistoryLength: 16
-    HistoryAfterChange: 4
-    ConvergedPasses: 64
-  _debugView: 0
-  _debugExposure: 1
-  _boxOutlines: 0
 --- !u!1 &872744888
 GameObject:
   m_ObjectHideFlags: 0
