@@ -11,6 +11,7 @@
 # every light, from where the player starts and from inside the house; and the Pixel bench its cases from both.
 # -Gi Baked measures a copy of that scene lit by Baked GI in the same way, to compare with. Make the copy first, with
 # scripts/GiComparisonScene.cs in the open Editor, then close the Editor, build once, and run the two in turn.
+# -Gi Traced does the same for Traced Surface GI, whose doors are measured with -Scene Rooms, in its own Rooms sample.
 # Compare numbers from one GPU clock only. The script never sets the GPU level; it records the clock during every case and
 # says so when it was not the same throughout. The headset has to be awake and unlocked for the whole run.
 #
@@ -25,7 +26,7 @@ param(
     [string]$Bench = 'Update',
     [ValidateSet('Rooms', 'Playground2')]
     [string]$Scene = 'Rooms',
-    [ValidateSet('TexelLinked', 'Baked')]
+    [ValidateSet('TexelLinked', 'Baked', 'Traced')]
     [string]$Gi = 'TexelLinked',
     # Added to the results' folder, to keep several runs.
     [string]$Run = '',
@@ -43,8 +44,8 @@ $project = (Resolve-Path (Join-Path $PSScriptRoot '..\project-demo')).Path
 $apk = Join-Path $project 'Builds\Quest\texel-linked-gi.apk'
 if ($Scene -eq 'Rooms' -and $Gi -eq 'Baked') { throw 'Baked GI is measured in Playground 2 only.' }
 # As in the demo catalogue, with underscores for spaces.
-$demoScene = if ($Scene -eq 'Rooms') { 'Rooms,_texel_linked_GI' } elseif ($Gi -eq 'Baked') { 'Playground_2_comparison' } else { 'Playground_2_(baked_GI)' }
-$results = Join-Path $project "Builds\Quest\texel-linked-gi-$($Bench.ToLower())$(if ($Scene -ne 'Rooms') { "-$($Scene.ToLower())" })$(if ($Gi -eq 'Baked') { '-baked' })$(if ($Run) { "-$Run" })"
+$demoScene = if ($Scene -eq 'Rooms') { if ($Gi -eq 'Traced') { 'Rooms' } else { 'Rooms,_texel_linked_GI' } } elseif ($Gi -ne 'TexelLinked') { 'Playground_2_comparison' } else { 'Playground_2_(baked_GI)' }
+$results = Join-Path $project "Builds\Quest\texel-linked-gi-$($Bench.ToLower())$(if ($Scene -ne 'Rooms') { "-$($Scene.ToLower())" })$(if ($Gi -ne 'TexelLinked') { "-$($Gi.ToLower())" })$(if ($Run) { "-$Run" })"
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 
 function ConvertTo-Number([string]$text) { return [double]::Parse($text, $invariant) }

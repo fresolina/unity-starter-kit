@@ -7,6 +7,7 @@ using Acurati.ProceduralMaterials;
 using Acurati.StarterKit;
 using Acurati.StarterKit.Samples;
 using Acurati.TexelLinkedGi;
+using Acurati.TracedGi;
 using Unity.Profiling;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
@@ -26,7 +27,10 @@ namespace Acurati.Demo {
     /// profiler: one case a start, as the profiler crashed an app it attached to again and again (Quest 3, 2026-12-18).
     /// <para>In Playground 2, which it knows by its front door, the cases are what happens there: nothing, the candles flickering, the
     /// sky moving, both as in play, and the door swinging; from where the player starts and from inside the house. There it measures
-    /// Baked GI too, the same cases, where a copy of the scene is lit by it (<c>scripts/GiComparisonScene.cs</c>).</para>
+    /// Baked GI too, the same cases, where a copy of the scene is lit by it (<c>scripts/GiComparisonScene.cs</c>), and Traced Surface GI, which is
+    /// measured in its own Rooms sample as well, for its doors: the copy's do not change its light.</para>
+    /// <para>In the Editor's Play mode it measures on the PC, without a headset's frame times: the update's markers and the pass that draws
+    /// the opaque surfaces (<c>GiComparisonScene.Play</c> and <c>Measure</c>).</para>
     /// </summary>
     sealed class TexelLinkedGiBench : MonoBehaviour {
         const string Tag = "[TexelLinkedGiBench]";
@@ -52,6 +56,9 @@ namespace Acurati.Demo {
             "gi-off inside", "still inside", "candles-flickering inside", "sky-moving inside", "played-ing inside", "door-swinging inside",
             "cabin-door-swinging inside",
         };
+        // A flashlight from where the view is, for what follows it.
+        [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
+        static readonly string[] s_flashlightCases = { "flashlight-turning start", "flashlight-turning inside" };
         // What a door's swing costs Texel Linked GI without the cabin's candle, whose Indirect Multiplier is then 0, and with all of the
         // geometry drawn from every light.
         [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
@@ -105,6 +112,13 @@ namespace Acurati.Demo {
         int _reflectionsFollow;
         // Instead of _volume, where the scene is lit by Baked GI.
         BakedGiVolume _baked;
+        TracedGiVolume _traced;
+        // Its updates so far, as a frame without work dispatches nothing, and the last one's frame.
+        int _tracedUpdates;
+        int _tracedFrame = -1;
+        // The door of Traced Surface GI's Rooms sample: its own script swings it and tells the volume, at each end of a swing.
+        Behaviour _tracedDoor;
+        System.Reflection.FieldInfo _tracedDoorOpen;
         // Playground 2's cabin door, whose light both follow: the front door has no Baked GI Switch.
         Transform _cabinHinge;
         Quaternion _cabinRotation;
@@ -116,6 +130,8 @@ namespace Acurati.Demo {
         Vector3 _position;
         Quaternion _rotation;
         string _case = "still";
+        RenderTexture[] _busy;
+        int _busyFrame = -1;
         TexelLinkedGiVolume _volume;
         Light _lamp;
         Light _flashlight;
@@ -158,14 +174,15 @@ namespace Acurati.Demo {
         IEnumerator Start() {
             float deadline = Time.realtimeSinceStartup + 45f;
             Camera view = null;
-            while ((_volume == null || !_volume.IsRunning) && (_baked == null || !_baked.IsLoaded) || view == null || !view.stereoEnabled) {
+            while ((_volume == null || !_volume.IsRunning) && (_baked == null || !_baked.IsLoaded) && (_traced == null || !_traced.IsRunning) || view == null || !view.stereoEnabled && !Application.isEditor) {
                 if (Time.realtimeSinceStartup > deadline) {
-                    Debug.LogError($"{Tag} Timed out waiting for a running Texel Linked GI Volume or Baked GI Volume and the XR camera.");
+                    Debug.LogError($"{Tag} Timed out waiting for a running Texel Linked GI, Baked GI or Traced GI Volume and the XR camera.");
                     yield break;
                 }
                 yield return null;
                 _volume = FindAnyObjectByType<TexelLinkedGiVolume>();
                 _baked = _volume == null ? FindAnyObjectByType<BakedGiVolume>() : null;
+                _traced = _volume == null && _baked == null ? FindAnyObjectByType<TracedGiVolume>() : null;
                 view = Camera.main;
             }
 
@@ -215,8 +232,19 @@ namespace Acurati.Demo {
             } else if (!FindRooms(lights)) {
                 yield break;
             }
-            _doorRotation = _hinge.localRotation;
-            _doorOpen = _door.Open;
+            if (_hinge != null) _doorRotation = _hinge.localRotation;
+            if (_door != null) _doorOpen = _door.Open;
+            if (_flashlight == null) {
+                // As the Rooms sample of Texel Linked GI has it.
+                _flashlight = new GameObject("Bench Flashlight").AddComponent<Light>();
+                _flashlight.type = LightType.Spot;
+                _flashlight.intensity = 9f;
+                _flashlight.range = 10f;
+                _flashlight.spotAngle = 50f;
+                _flashlight.innerSpotAngle = 30f;
+                _flashlight.shadows = LightShadows.None;
+                _flashlight.enabled = false;
+            }
             LightShadows[] shadows = Array.ConvertAll(lights, l => l.shadows);
 
             var displays = new List<XRDisplaySubsystem>();
@@ -228,7 +256,7 @@ namespace Acurati.Demo {
             // The sample's own camera: the demo's player looks from where it stood. The flashlight, which the sample's script hands
             // to the player, stays there, so that no case depends on how the headset is held.
             Transform start = FindObjectsByType<Camera>(FindObjectsInactive.Include)
-                .FirstOrDefault(c => c.GetComponentInParent<PlayerRig>(true) == null && c.gameObject.scene == _door.gameObject.scene)?.transform;
+                .FirstOrDefault(c => c.GetComponentInParent<PlayerRig>(true) == null && c.gameObject.scene == (_door != null ? _door.gameObject : _traced.gameObject).scene)?.transform;
             if (start == null && !_playground) {
                 Debug.LogError($"{Tag} Timed out: the scene has no camera of its own.");
                 yield break;
@@ -236,8 +264,8 @@ namespace Acurati.Demo {
             if (!_playground) {
                 foreach (Behaviour toggle in FindObjectsByType<MonoBehaviour>().Where(b => b.GetType().Name == "FlashlightToggle")) toggle.enabled = false;
                 _flashlight.transform.SetParent(start, false);
-                _flashlightRotation = _flashlight.transform.localRotation;
             }
+            _flashlightRotation = _flashlight.transform.localRotation;
             // Playground 2 holds its player: from where it starts, at a standing person's eyes and not the headset's.
             Transform player = _playground ? view.GetComponentInParent<PlayerRig>(true).transform : null;
             _startView = _playground ? new Pose(player.position + Vector3.up * 1.65f, Quaternion.Euler(0f, player.eulerAngles.y, 0f))
@@ -248,10 +276,11 @@ namespace Acurati.Demo {
             Application.onBeforeRender += HoldView;
 
             List<Marker> markers = Markers();
-            string[] cpuNames = _baked != null ? s_bakedCpuMarkers : s_cpuMarkers;
+            string[] cpuNames = _baked != null ? s_bakedCpuMarkers : _traced != null ? new[] { "Traced Surface GI.Record" } : s_cpuMarkers;
             var cpuMarkers = Array.ConvertAll(cpuNames, name => new Marker { Name = "CPU " + name });
             (int Work, long Drawn) counts = Counts();
             string solution = _baked != null ? $"Baked GI, receivers={_baked.Receivers.Count}"
+                : _traced != null ? $"Traced Surface GI, finest texel={_traced.TexelSize} raysPerTexel={_traced.RaysPerTexel} probesPerFrame={_traced.ProbesPerFrame} bake='{_traced.BakeStatus}'"
                 : $"Texel Linked GI, texels={_volume.Counts.Texels} nodes={_volume.Counts.Nodes} linkSlots={_volume.Counts.LinkSlots} paddingPixels={_volume.Counts.PaddingPixels}";
             Debug.Log($"{Tag} setup {SystemInfo.graphicsDeviceType}, {QualitySettings.names[QualitySettings.GetQualityLevel()]}, "
                 + $"eye {XRSettings.eyeTextureWidth}x{XRSettings.eyeTextureHeight}, GPU recorder {SystemInfo.supportsGpuRecorder}, {solution}, lights on: "
@@ -264,7 +293,8 @@ namespace Acurati.Demo {
                 + string.Join(", ", FindObjectsByType<MeshRenderer>().Where(m => m.enabled).SelectMany(m => m.sharedMaterials).Where(m => m != null)
                     .GroupBy(m => m.shader.name).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} x{g.Count()}")));
 
-            string prefix = _baked != null ? "_BakedGi" : "_TexelLinkedGi";
+            if (Application.isEditor) RenderPipelineManager.endContextRendering += KeepBusy;
+            string prefix = _baked != null ? "_BakedGi" : _traced != null ? "_TracedGi" : "_TexelLinkedGi";
             _occlusionOn = Shader.PropertyToID(prefix + "AoOn");
             _reflectionsFollow = Shader.PropertyToID(prefix + "ReflectionsFollowLight");
             _originalOcclusion = Shader.GetGlobalInteger(_occlusionOn);
@@ -274,8 +304,10 @@ namespace Acurati.Demo {
                 Debug.LogError($"{Tag} Timed out: the volume has contact occlusion or Reflections Follow Light off, so there is nothing to compare.");
                 yield break;
             }
+            // Traced Surface GI's volume in Playground 2 follows no door.
             string[] cases = !_playground ? _pixels ? s_pixelCases : s_cases
-                : !_pixels ? _baked != null ? s_playgroundCases : s_playgroundCases.Concat(s_doorCases).ToArray() : _baked != null ? s_playgroundPixelCases.Concat(s_bakedPixelCases).ToArray() : s_playgroundPixelCases;
+                : !_pixels ? _baked != null ? s_playgroundCases : _traced != null ? s_playgroundCases.Where(c => !c.Contains("door")).Concat(s_flashlightCases).ToArray()
+                    : s_playgroundCases.Concat(s_flashlightCases).Concat(Application.isEditor ? Array.Empty<string>() : s_doorCases).ToArray() : _baked != null ? s_playgroundPixelCases.Concat(s_bakedPixelCases).ToArray() : s_playgroundPixelCases;
             if (_trace != null) {
                 if (Array.IndexOf(cases, _trace) < 0) {
                     Debug.LogError($"{Tag} Timed out: there is no case {_trace}.");
@@ -291,7 +323,7 @@ namespace Acurati.Demo {
             yield return new WaitForSecondsRealtime(WarmUpSeconds);
             // Differences per pixel are small: more and shorter rounds, so that a drift falls on every case alike.
             int rounds = _pixels ? 6 : 2;
-            float window = _pixels ? 2.5f : 4f;
+            float window = _pixels ? 2.5f : Application.isEditor ? 2f : 4f;
             bool recordMarkers = !_pixels;
 
             var gpuTimes = new List<float>(1024);
@@ -373,6 +405,7 @@ namespace Acurati.Demo {
             _flashlight = lights.FirstOrDefault(l => l.name == "Flashlight");
             _lamp = lights.FirstOrDefault(l => l.name == "Lamp");
             _sun = lights.FirstOrDefault(l => l.type == LightType.Directional);
+            if (_traced != null) return FindTracedRooms();
             _door = FindObjectsByType<TexelLinkedGiOpening>().FirstOrDefault(o => o.name == "Door Switch 6-7" && o.Leaf.Count > 0);
             if (_flashlight == null || _lamp == null || _sun == null || _door == null) {
                 Debug.LogError($"{Tag} Timed out: the scene lacks the Rooms sample's Flashlight, Lamp, Sun or Door Switch 6-7.");
@@ -393,22 +426,39 @@ namespace Acurati.Demo {
             return true;
         }
 
+        // Traced Surface GI's Rooms sample: the same door between Rooms 6 and 7, swung by the sample's own script.
+        bool FindTracedRooms() {
+            GameObject hinge = GameObject.Find("Door Room 6-7");
+            _tracedDoor = hinge != null ? DoorScript(hinge.transform) : null;
+            _tracedDoorOpen = _tracedDoor?.GetType().GetField("_open", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (_lamp == null || _sun == null || _tracedDoorOpen == null) {
+                Debug.LogError($"{Tag} Timed out: the scene lacks the Rooms sample's Lamp, Sun or Door Room 6-7.");
+                return false;
+            }
+            _lampIntensity = _lamp.intensity;
+            _sunRotation = _sun.transform.rotation;
+            return true;
+        }
+
         // Not GetComponent("RoomsDoor"): three packages' samples have a class of that name, and a player then finds none.
         static Behaviour DoorScript(Transform on) => on.GetComponents<MonoBehaviour>().FirstOrDefault(b => b != null && b.GetType().Name == "RoomsDoor");
 
         // The bounces and the lights drawn so far; for Baked GI its composes and the blocks of 4 x 4 pixels they wrote.
-        (int, long) Counts() => _baked != null ? (_baked.Counts.Composes, _baked.Counts.Blocks) : (_volume.Counts.Bounces, _volume.Counts.LightDraws);
+        (int, long) Counts() => _traced != null ? (_tracedUpdates, 0) : _baked != null ? (_baked.Counts.Composes, _baked.Counts.Blocks) : (_volume.Counts.Bounces, _volume.Counts.LightDraws);
 
         List<Marker> Markers() {
             var names = new List<string>();
             if (_baked != null) names.AddRange(new[] { "Baked GI Compose", "Baked GI Compose Masks" });
-            foreach (string name in _baked != null ? Array.Empty<string>() : s_markers) {
+            if (_traced != null) names.AddRange(TracedGiProfiling.Stages.Prepend(TracedGiProfiling.Update).Select(s => s.name));
+            foreach (string name in _baked != null || _traced != null ? Array.Empty<string>() : s_markers) {
                 if (name == "Level" || name == "PushDown") {
                     for (int level = 1; level <= MaxLevels; level++) names.Add($"TexelLinkedGi.{name} {level}");
                 } else {
                     names.Add($"TexelLinkedGi.{name}");
                 }
             }
+            // The surfaces, with what reading the light costs: a headset tells its whole frame instead.
+            if (Application.isEditor) names.Add("DrawOpaqueObjects");
             // URP's shadow map passes.
             names.Add("Draw Main Light Shadowmap");
             names.Add("Draw Additional Lights Shadowmap");
@@ -418,7 +468,8 @@ namespace Acurati.Demo {
         // Until the bounces stop, for a case in which nothing changes; one that keeps changing is not waited for.
         IEnumerator Settled() {
             if (_case.EndsWith("ing", StringComparison.Ordinal) || Array.Exists(s_doorCases, c => c.StartsWith(_case + " ", StringComparison.Ordinal))) yield break;
-            float deadline = Time.realtimeSinceStartup + 10f;
+            // Traced Surface GI needs a while: a lamp that is not baked is solved anew.
+            float deadline = Time.realtimeSinceStartup + (_traced != null ? 60f : 10f);
             int bounces = -1;
             // The lights are searched for every 30 updates, so a quiet stretch has to be longer than that.
             for (int quiet = 0; quiet < 40; quiet++) {
@@ -433,6 +484,8 @@ namespace Acurati.Demo {
             }
         }
 
+        string Keyword => _baked != null ? BakedGiVolume.Keyword : _traced != null ? TracedGiVolume.Keyword : TexelLinkedGiVolume.Keyword;
+
         void SetCase(string name, Light[] lights, LightShadows[] shadows, string shadowing) {
             _case = name;
             for (int i = 0; i < lights.Length; i++) {
@@ -442,11 +495,13 @@ namespace Acurati.Demo {
             }
             // By the keyword and not the volume, which would load its data and settle its light again; nothing is dispatched
             // meanwhile, as nothing changes.
-            Shader.SetKeyword(GlobalKeyword.Create(_baked != null ? BakedGiVolume.Keyword : TexelLinkedGiVolume.Keyword), name != "gi-off");
+            Shader.SetKeyword(GlobalKeyword.Create(Keyword), name != "gi-off");
             Shader.SetGlobalInteger(_occlusionOn, name is "no-occlusion" or "light-only" ? 0 : _originalOcclusion);
             Shader.SetGlobalInteger(_reflectionsFollow, name is "no-reflection-scale" or "light-only" ? 0 : _originalReflections);
-            _hinge.localRotation = _doorRotation;
-            _door.Open = _doorOpen;
+            if (_hinge != null) _hinge.localRotation = _doorRotation;
+            if (_door != null) _door.Open = _doorOpen;
+            _flashlight.enabled = name.StartsWith("flashlight", StringComparison.Ordinal);
+            _flashlight.transform.localRotation = _flashlightRotation;
             if (_baked != null) {
                 Shader.SetGlobalInteger(s_masksOn, name == "no-masks" ? 0 : _originalMasks);
             }
@@ -457,6 +512,7 @@ namespace Acurati.Demo {
                 Pose view = shadowing == "inside" ? s_inside : _startView;
                 _position = view.position;
                 _rotation = view.rotation;
+                _flashlight.transform.SetPositionAndRotation(_position, _rotation);
                 _cabinCandle.bounceIntensity = name == "cabin-door-no-candle" ? 0f : _cabinCandleBounce;
                 _wholeMesh?.Invoke(name.EndsWith("whole-mesh", StringComparison.Ordinal));
                 bool played = name == "played-ing";
@@ -467,9 +523,7 @@ namespace Acurati.Demo {
                 }
                 return;
             }
-            _flashlight.enabled = name.StartsWith("flashlight", StringComparison.Ordinal);
             _lamp.intensity = _lampIntensity;
-            _flashlight.transform.localRotation = _flashlightRotation;
             _sun.transform.rotation = _sunRotation;
         }
 
@@ -481,10 +535,15 @@ namespace Acurati.Demo {
                     _lamp.intensity = _lampIntensity * (Time.frameCount % 2 == 0 ? 1f : 0.95f);
                     break;
                 case "flashlight-turning":
-                    _flashlight.transform.localRotation = _flashlightRotation * Quaternion.Euler(0f, Mathf.Lerp(-30f, 30f, swing), 0f);
+                    _flashlight.transform.localRotation = (_playground ? _rotation : _flashlightRotation) * Quaternion.Euler(0f, Mathf.Lerp(-30f, 30f, swing), 0f);
                     break;
                 case "door-swinging":
                 case "door-whole-mesh":
+                    if (_tracedDoor != null) {
+                        // By the clock: the sample's door takes 0.8 s to swing, and its volume hears of it at the end.
+                        _tracedDoorOpen.SetValue(_tracedDoor, (int)(Time.time / 0.9f) % 2 == 0);
+                        break;
+                    }
                     _door.Open = swing;
                     _hinge.localRotation = (_playground ? _doorRotation : Quaternion.identity) * Quaternion.Euler(0f, 90f * swing, 0f);
                     break;
@@ -502,6 +561,12 @@ namespace Acurati.Demo {
 
         // After the volume's update, which turns it on again every frame.
         void LateUpdate() {
+            if (_traced != null && TracedGiProfiling.LastUpdateFrame != _tracedFrame) {
+                _tracedFrame = TracedGiProfiling.LastUpdateFrame;
+                _tracedUpdates++;
+            }
+            // Its volume puts it on again when its light textures change.
+            if (_traced != null && _case == "gi-off") Shader.SetKeyword(GlobalKeyword.Create(Keyword), false);
             if (_case == "no-fill") Shader.SetGlobalInteger(s_fillOn, 0);
         }
 
@@ -512,13 +577,31 @@ namespace Acurati.Demo {
             return sorted[Mathf.Clamp(Mathf.CeilToInt(sorted.Count * share) - 1, 0, sorted.Count - 1)];
         }
 
-        void OnDestroy() => Application.onBeforeRender -= HoldView;
+        // A PC's GPU that has little to do lowers its clock, from one case to the next, and every time with it: copies after the frame's
+        // own work, outside the markers, keep it busy.
+        void KeepBusy(ScriptableRenderContext context, List<Camera> cameras) {
+            if (_busyFrame == Time.frameCount) return;
+            _busyFrame = Time.frameCount;
+            if (_busy == null) _busy = new[] { new RenderTexture(4096, 4096, 0), new RenderTexture(4096, 4096, 0) };
+            for (int i = 0; i < 30; i++) Graphics.Blit(_busy[i % 2], _busy[1 - i % 2]);
+        }
+
+        void OnDestroy() {
+            Application.onBeforeRender -= HoldView;
+            RenderPipelineManager.endContextRendering -= KeepBusy;
+            foreach (RenderTexture texture in _busy ?? Array.Empty<RenderTexture>()) texture.Release();
+        }
 
         [UnityEngine.Scripting.Preserve]
         [BeforeRenderOrder(10000)]
         void HoldView() {
             if (_eye == null) return;
             Transform parent = _eye.parent;
+            // The sample's own camera, where the scene runs without the demo's player.
+            if (parent == null) {
+                _eye.SetPositionAndRotation(_position, _rotation);
+                return;
+            }
             parent.rotation = _rotation * Quaternion.Inverse(_eye.localRotation);
             parent.position += _position - _eye.position;
         }
