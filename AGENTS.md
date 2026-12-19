@@ -147,7 +147,7 @@ a nested one). After a change to the bake, rebake the samples. Baked GI's: open 
 `Assets/_Samples/texel-linked-realtime-gi/Rooms/Rooms.unity`, **Bake** on its volume, and save.
 
 **Playground** (`Assets/Playground/Playground.unity`) is the scene the demo starts in, lit by Texel Linked GI; its GI Selector switches to the other solutions. After a change to its static geometry, rooms, openings or
-static materials, press **Bake** on its Texel Linked GI Volume and save the scene. Lights and doors need no bake. The others' bakes there are from before its house was cut into rooms.
+static materials, press **Bake** on its Texel Linked GI Volume and save the scene. Lights and doors need no bake. Baked GI there needs its own: choose it, **Build Geometry**, **Bake**, choose Texel Linked GI again and save.
 
 ### Judging a lighting change
 

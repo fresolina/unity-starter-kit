@@ -8,7 +8,7 @@ Materials and the demo in commits of their own. Record measured results in the [
 
 ## Fewer GI systems
 
-In this order. The user plans to remove two of them; one is gone.
+Done: three are left, this package, Baked GI and Simple GI.
 
 - [x] **Precomputed Radiosity removed** (2026-12-19), with its 24 shaders in Procedural Materials. They are a template for the per pixel surfaces below, as both packages read their light almost alike: in Git's history,
   last in commit d79c7fa.
@@ -22,7 +22,7 @@ In this order. The user plans to remove two of them; one is gone.
   - Not needed for it: its room finder (Baked GI has one too; here rooms and openings are placed by hand), light saved solved, its per pixel surfaces (step 12). Its
     traced light is exact where this package's links are 14 % off, so a reference to compare with goes too.
 - [x] **Playground 2 became Playground** (2026-12-19), with its GUIDs, and the first scene in the Demo Catalog again. Logs keep the old name.
-- [ ] **The other GI solutions** need new bakes in Playground after the cut. Wait until it is settled which of them stay: the user plans to remove two.
+- [x] **Baked GI baked again in Playground** (2026-12-19), after the cut. Simple GI needs no bake.
 
 ## Faults in the light
 
