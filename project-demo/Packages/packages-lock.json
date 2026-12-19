@@ -55,14 +55,6 @@
         "com.unity.render-pipelines.universal": "17.7.0"
       }
     },
-    "com.acurati.traced-surface-gi": {
-      "version": "file:../../packages/traced-surface-gi",
-      "depth": 0,
-      "source": "local",
-      "dependencies": {
-        "com.unity.render-pipelines.universal": "17.7.0"
-      }
-    },
     "com.unity.ai.navigation": {
       "version": "2.0.17",
       "depth": 0,

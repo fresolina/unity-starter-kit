@@ -7,9 +7,8 @@ namespace Acurati.Demo {
     /// </summary>
     [DisallowMultipleComponent, AddComponentMenu("")]
     public sealed class GiSelector : MonoBehaviour {
-        // Saved with the scene by number: add new ones at the end.
-        // Saved with a scene as numbers. 2 was Precomputed Radiosity, which is gone.
-        public enum Solution { Urp = 0, SimpleGi = 1, TracedSurfaceGi = 3, BakedGi = 4, TexelLinkedGi = 5 }
+        // Saved with a scene as numbers: add new ones at the end. 2 was Precomputed Radiosity and 3 Traced Surface GI, which are gone.
+        public enum Solution { Urp = 0, SimpleGi = 1, BakedGi = 4, TexelLinkedGi = 5 }
 
         public Solution Selected;
     }

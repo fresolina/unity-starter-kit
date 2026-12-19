@@ -3,7 +3,6 @@ using Acurati.DynamicSky;
 using Acurati.ProceduralMaterials;
 using Acurati.StarterKit;
 using Acurati.StarterKit.Samples;
-using Acurati.TracedGi;
 using UnityEngine;
 using Sky = Acurati.DynamicSky.DynamicSky;
 
@@ -27,8 +26,6 @@ namespace Acurati.Demo {
         ChoiceSetting _skyMode;
         BoolSetting _reflections;
         [SerializeField] Door _cellarDoor;
-        [SerializeField] MeshRenderer _cellarPanel;
-        [SerializeField] TracedGiVolume _tracedGi;
         [SerializeField, Tooltip("Baked GI's switch in the cellar doorway, for a scene lit by Baked GI.")]
         BakedGiSwitch _bakedSwitch;
         SkyAutoExposure _exposure;
@@ -42,10 +39,6 @@ namespace Acurati.Demo {
             if (_bakedSwitch != null && _cellarDoor != null) {
                 _bakedSwitch.Open = Mathf.MoveTowards(_bakedSwitch.Open, _cellarDoor.IsOpen ? 1f : 0f, Time.deltaTime / BakedSwingSeconds);
             }
-            if (_tracedGi == null || _cellarDoor == null || _cellarPanel == null || _cellarDoor.IsMoving) return;
-            // Keep the last settled state while the panel swings.
-            Bounds? slab = !_cellarDoor.IsOpen && _cellarPanel.gameObject.activeInHierarchy ? _cellarPanel.bounds : null;
-            _tracedGi.SetDoorwayOccluder(slab, _cellarPanel);
         }
 
         static bool IsMobileQuality() => QualitySettings.names[QualitySettings.GetQualityLevel()] == "Mobile";

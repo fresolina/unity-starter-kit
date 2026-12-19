@@ -35,7 +35,6 @@ namespace Acurati.Demo {
         public static string LitShader(Solution solution) => solution switch {
             Solution.Urp => "Universal Render Pipeline/Lit",
             Solution.SimpleGi => "Simple GI/Lit",
-            Solution.TracedSurfaceGi => "Traced Surface GI/Lit",
             Solution.BakedGi => "Baked GI/Lit",
             Solution.TexelLinkedGi => "Texel Linked GI/Lit",
             _ => throw new ArgumentOutOfRangeException(nameof(solution)),
@@ -158,9 +157,9 @@ namespace Acurati.Demo {
 
         ProceduralSurface.Lighting LightingOf(ProceduralSurface surface, Solution solution, Shader shader) {
             Material template = surface.Template;
-            // Simple GI and Texel Linked GI have no per-pixel generators. Traced GI's default cached maps use URP Lit,
-            // so give them an explicit Lit template that still reads the selected GI on Mobile.
-            if (template == null && solution is Solution.SimpleGi or Solution.TracedSurfaceGi or Solution.TexelLinkedGi) {
+            // Simple GI and Texel Linked GI have no per-pixel generators: an explicit Lit template reads their light, also where
+            // textures are cached.
+            if (template == null && solution is Solution.SimpleGi or Solution.TexelLinkedGi) {
                 SurfaceType[] types = surface.Exceptions.Select(e => e.Type).Append(surface.Type).Where(t => t != null && t.Generator != null).ToArray();
                 string suffix = types.Any(t => t.Generator.ExtraMap != ExtraMap.None) ? " Maps" : types.Any(t => t.HeightMap) ? " Height" : "";
                 template = Resources.Load<Material>("ProceduralMaterials/Surface Template" + suffix);

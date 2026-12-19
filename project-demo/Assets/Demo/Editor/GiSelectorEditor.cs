@@ -3,7 +3,6 @@ using System.Linq;
 using Acurati.BakedGi;
 using Acurati.SimpleGi;
 using Acurati.TexelLinkedGi;
-using Acurati.TracedGi;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -27,13 +26,11 @@ namespace Acurati.Demo.Editor {
             bool refresh = GUILayout.Button("Refresh materials");
             if (choice != selector.Selected || refresh) Switch(selector, choice);
             var active = Volume(selector, selector.Selected);
-            if (active is TracedGiVolume t && !t.BuiltData)
-                EditorGUILayout.HelpBox("Select the volume and press Build Geometry before using Traced Surface GI.", MessageType.Info);
             if (active is BakedGiVolume b && !b.Bake)
                 EditorGUILayout.HelpBox("Select the volume, build geometry and bake the lighting.", MessageType.Info);
             if (active is TexelLinkedGiVolume l && !l.BakedData)
                 EditorGUILayout.HelpBox("Select the volume and press Bake to compute how the surfaces see each other.", MessageType.Info);
-            if (active is SimpleGiSystem or TracedGiVolume or TexelLinkedGiVolume)
+            if (active is SimpleGiSystem or TexelLinkedGiVolume)
                 EditorGUILayout.HelpBox("Procedural surfaces use generated textures with this solution's Lit shader.", MessageType.Info);
             if (active && GUILayout.Button("Select " + active.name)) Selection.activeGameObject = active.gameObject;
         }
@@ -41,7 +38,6 @@ namespace Acurati.Demo.Editor {
         static string Name(Solution choice) => choice switch {
             Solution.Urp => "URP (no custom GI)",
             Solution.SimpleGi => "Simple GI",
-            Solution.TracedSurfaceGi => "Traced Surface GI",
             Solution.BakedGi => "Baked GI",
             Solution.TexelLinkedGi => "Texel Linked GI",
             _ => throw new ArgumentOutOfRangeException(nameof(choice))
@@ -50,7 +46,6 @@ namespace Acurati.Demo.Editor {
         static Behaviour Volume(GiSelector selector, Solution choice) => choice switch {
             Solution.Urp => null,
             Solution.SimpleGi => selector.GetComponentInChildren<SimpleGiSystem>(true),
-            Solution.TracedSurfaceGi => selector.GetComponentInChildren<TracedGiVolume>(true),
             Solution.BakedGi => selector.GetComponentInChildren<BakedGiVolume>(true),
             Solution.TexelLinkedGi => selector.GetComponentInChildren<TexelLinkedGiVolume>(true),
             _ => throw new ArgumentOutOfRangeException(nameof(choice))
@@ -70,7 +65,7 @@ namespace Acurati.Demo.Editor {
                 return;
             }
             var systems = roots.SelectMany(r => r.GetComponentsInChildren<Behaviour>(true))
-                .Where(b => b is BakedGiVolume or TracedGiVolume or SimpleGiSystem or TexelLinkedGiVolume).ToArray();
+                .Where(b => b is BakedGiVolume or SimpleGiSystem or TexelLinkedGiVolume).ToArray();
             if (systems.Length > 1 || systems.Any(b => b.transform.parent || PrefabUtility.IsPartOfPrefabInstance(b))) {
                 Debug.LogError("Start with an empty GI setup or one standalone GI volume at the scene root.");
                 return;
@@ -85,7 +80,6 @@ namespace Acurati.Demo.Editor {
                 if (current.isActiveAndEnabled)
                     selector.Selected = current switch {
                         BakedGiVolume => Solution.BakedGi,
-                        TracedGiVolume => Solution.TracedSurfaceGi,
                         TexelLinkedGiVolume => Solution.TexelLinkedGi,
                         _ => Solution.SimpleGi
                     };
@@ -105,7 +99,6 @@ namespace Acurati.Demo.Editor {
                 added = true;
             }
             Add<SimpleGiSystem>(Solution.SimpleGi, "Simple GI");
-            Add<TracedGiVolume>(Solution.TracedSurfaceGi, "Traced GI Volume", baked);
             Add<BakedGiVolume>(Solution.BakedGi, "Baked GI Volume");
             Add<TexelLinkedGiVolume>(Solution.TexelLinkedGi, "Texel Linked GI Volume", baked);
             if (added) EditorSceneManager.MarkSceneDirty(root.scene);
@@ -121,8 +114,6 @@ namespace Acurati.Demo.Editor {
                 settings.FindProperty("_size").vector3Value = reference.Bounds.size;
                 // Texel Linked GI keeps its own finer texels: an object too small for two of them gets none, and takes the sky's light.
                 settings.ApplyModifiedPropertiesWithoutUndo();
-                if (component is TracedGiVolume traced)
-                    traced.LevelCount = 1 + Mathf.RoundToInt(Mathf.Log(traced.CoarsestTexelSize / reference.TexelSize, 2f));
             }
             Undo.RegisterCreatedObjectUndo(child, "Add GI volume");
         }
@@ -175,7 +166,7 @@ namespace Acurati.Demo.Editor {
             foreach (var selector in scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<GiSelector>(true)).ToArray()) {
                 new GiMaterials(HideFlags.None).Keep(selector.Selected, scene.GetRootGameObjects());
                 foreach (var volume in selector.GetComponentsInChildren<Behaviour>(true))
-                    if (!volume.isActiveAndEnabled && volume is BakedGiVolume or TracedGiVolume or SimpleGiSystem or TexelLinkedGiVolume)
+                    if (!volume.isActiveAndEnabled && volume is BakedGiVolume or SimpleGiSystem or TexelLinkedGiVolume)
                         UnityEngine.Object.DestroyImmediate(volume);
                 UnityEngine.Object.DestroyImmediate(selector);
             }

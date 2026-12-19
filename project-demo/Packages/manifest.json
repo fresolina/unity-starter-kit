@@ -6,7 +6,6 @@
     "com.acurati.simple-gi": "file:../../packages/simple-gi",
     "com.acurati.starter-kit": "file:../../packages/starter-kit",
     "com.acurati.texel-linked-realtime-gi": "file:../../packages/texel-linked-realtime-gi",
-    "com.acurati.traced-surface-gi": "file:../../packages/traced-surface-gi",
     "com.unity.ai.navigation": "2.0.17",
     "com.unity.collab-proxy": "2.15.0",
     "com.unity.ide.visualstudio": "2.0.29",

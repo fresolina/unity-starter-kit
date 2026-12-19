@@ -27,14 +27,8 @@ EditorBuildSettings:
     path: Assets/_Samples/dynamic-sky/Sky/Sky.unity
     guid: 2b72332531bbc71458e0dbdd1e1afd85
   - enabled: 1
-    path: Assets/_Samples/traced-surface-gi/Rooms/Rooms.unity
-    guid: e25b64f5eb11a8343a88e6f9c26f1e05
-  - enabled: 1
     path: Assets/_Samples/baked-gi/Rooms/Rooms.unity
     guid: b9d6cd92aca7486fb93a6ec83588609b
-  - enabled: 1
-    path: Assets/_Samples/traced-surface-gi/Cabin/Cabin.unity
-    guid: 3bf6f67bd3d0c8a93ad6e0541c42bcb3
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
     com.unity.xr.management.loader_settings: {fileID: 11400000, guid: e07ce82397ca0e340bc88101ed0f999d, type: 2}

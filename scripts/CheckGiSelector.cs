@@ -7,7 +7,6 @@ using Acurati.Demo;
 using Acurati.Demo.Editor;
 using Acurati.ProceduralMaterials;
 using Acurati.TexelLinkedGi;
-using Acurati.TracedGi;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -34,11 +33,10 @@ public static class CheckGiSelector {
                 if (active != (choice == Solution.Urp ? 0 : 1) || selector.Selected != choice)
                     throw new Exception($"Wrong active volume count for {choice}");
                 if (surfaces.Any(s => s.ShownLighting == null || s.ShownLighting.BakedGi != (choice == Solution.BakedGi)
-                    || (s.ShownLighting.Template != null) != (choice is Solution.SimpleGi or Solution.TracedSurfaceGi or Solution.TexelLinkedGi)))
+                    || (s.ShownLighting.Template != null) != (choice is Solution.SimpleGi or Solution.TexelLinkedGi)))
                     throw new Exception($"Wrong procedural flags for {choice}");
                 string lit = choice switch {
                     Solution.SimpleGi => "Simple GI/Lit",
-                    Solution.TracedSurfaceGi => "Traced Surface GI/Lit",
                     Solution.BakedGi => "Baked GI/Lit",
                     Solution.TexelLinkedGi => "Texel Linked GI/Lit",
                     _ => "Universal Render Pipeline/Lit"
@@ -55,20 +53,18 @@ public static class CheckGiSelector {
                     throw new Exception($"Saving {choice} changes the scene file: {saved.Length} lines to {chosen.Length}, {changed} changed");
                 if (!materials.Select(m => m.name + m.shader.name).SequenceEqual(renderers.SelectMany(r => r.sharedMaterials).Select(m => m ? m.name + m.shader.name : "none")))
                     throw new Exception($"Saving {choice} left other materials on");
-                if (choice == Solution.TracedSurfaceGi && !selector.GetComponentInChildren<TracedGiVolume>().IsRunning)
-                    throw new Exception("Traced GI geometry is missing");
                 if (choice == Solution.TexelLinkedGi && !selector.GetComponentInChildren<TexelLinkedGiVolume>().IsRunning)
                     throw new Exception("Texel Linked GI data did not load");
                 if (choice == Solution.BakedGi && (!bake || selector.GetComponentInChildren<BakedGiVolume>().Bake != bake))
                     throw new Exception("Original bake lost");
                 summary += $"{choice} {materials.Count(m => m.shader.name == lit)} Lit slots, {copies} copies\n";
             }
-            GiSelectorEditor.Switch(selector, Solution.TracedSurfaceGi);
+            GiSelectorEditor.Switch(selector, Solution.TexelLinkedGi);
             GiSelectorEditor.Switch(selector, Solution.SimpleGi);
             Undo.FlushUndoRecordObjects();
             Undo.PerformUndo();
-            if (selector.Selected != Solution.TracedSurfaceGi || surfaces.Any(s => s.ShownLighting.Template.shader.name != "Traced Surface GI/Lit"))
-                throw new Exception("Undo lost a Traced GI template");
+            if (selector.Selected != Solution.TexelLinkedGi || surfaces.Any(s => s.ShownLighting.Template.shader.name != "Texel Linked GI/Lit"))
+                throw new Exception("Undo lost a Texel Linked GI template");
             Undo.PerformRedo();
             if (selector.Selected != Solution.SimpleGi || surfaces.Any(s => s.ShownLighting.Template.shader.name != "Simple GI/Lit"))
                 throw new Exception("Redo lost a Simple GI template");
