@@ -169,6 +169,10 @@ StructuredBuffer<uint> _NodeInfo;           // per node: its parent (TEXEL_LINKE
 StructuredBuffer<uint> _TexelSides;    // per texel: the neighbours on its own side of anything standing on it (TexelLinkedGiData)
 uint _IdsSize;
 uint _IdsSlices;
+// The pixel and view the dispatch starts at (xyz); w: 1 leaves out the parts of the views in _InjectParts, per view from (xy) up to
+// (zw), whole groups: those a door's leaf moves in, which are scattered by themselves (TexelLinkedGiRedraw.cs).
+float4 _InjectFirst;
+float4 _InjectParts[6];
 uint _AtlasWidth;
 uint _AtlasHeight;
 uint _NodeCount;
@@ -191,8 +195,15 @@ void CSClearFlux(uint3 id : SV_DispatchThreadID) {
 
 [numthreads(8, 8, 1)]
 void CSInject(uint3 id : SV_DispatchThreadID) {
+    id += (uint3)_InjectFirst.xyz;
     if (id.x >= _IdsSize || id.y >= _IdsSize || id.z >= _IdsSlices) {
         return;
+    }
+    if (_InjectFirst.w > 0.5) {
+        uint4 part = (uint4)_InjectParts[id.z];
+        if (all(id.xy >= part.xy) && all(id.xy < part.zw)) {
+            return;
+        }
     }
     uint4 value = _Ids.Load(int4(id.xyz, 0));
     if (value.x == 0u) {

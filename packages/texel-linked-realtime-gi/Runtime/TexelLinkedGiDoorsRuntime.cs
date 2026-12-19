@@ -163,25 +163,30 @@ namespace Acurati.TexelLinkedGi {
             blocker.On = on;
             blocker.Bounds = on ? WorldBounds(mesh.bounds, matrix) : new Bounds();
             if (wasOn) {
-                DrawLightsReaching(old);
+                LeafMoved(old);
             }
             if (on) {
-                DrawLightsReaching(blocker.Bounds);
+                LeafMoved(blocker.Bounds);
             }
         }
 
         public void RemoveBlocker(Blocker blocker) {
             if (blocker != null && _blockers.Remove(blocker) && blocker.On) {
-                DrawLightsReaching(blocker.Bounds);
+                LeafMoved(blocker.Bounds);
             }
         }
 
-        // Every light whose light can reach the box is drawn again.
-        void DrawLightsReaching(Bounds bounds) {
+        // Every light whose range reaches the box is drawn again there (TexelLinkedGiRedraw.cs).
+        void LeafMoved(Bounds bounds) {
             foreach (DrawnLight light in _lights) {
                 TexelLinkedGiLights.Source source = light.Source;
                 if (source.Kind == TexelLinkedGiLights.Kind.Directional || bounds.SqrDistance(source.Position) <= source.Range * source.Range) {
-                    light.Draw = true;
+                    if (light.HasMoved) {
+                        light.Moved.Encapsulate(bounds);
+                    } else {
+                        light.Moved = bounds;
+                        light.HasMoved = true;
+                    }
                 }
             }
         }

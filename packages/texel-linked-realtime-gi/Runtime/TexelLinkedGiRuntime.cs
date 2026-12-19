@@ -73,7 +73,21 @@ namespace Acurati.TexelLinkedGi {
             /// <summary>Its colour as summed: linear, times intensity and Indirect Multiplier; zero while it is off.</summary>
             public Vector3 Colour { get; internal set; }
             internal GraphicsBuffer Direct;
+            /// <summary>Whether all of it is to be drawn again.</summary>
             internal bool Draw;
+            /// <summary>Whether a leaf in its range moved since it was drawn, and the box of where it was and is.</summary>
+            internal bool HasMoved;
+            internal Bounds Moved;
+            /// <summary>Its flux per node, before it is spread, from its view outside the box a leaf moves in.</summary>
+            internal GraphicsBuffer Rest;
+            internal bool HasRest;
+            internal Bounds Part;
+
+            internal void Release() {
+                Direct?.Release();
+                Rest?.Release();
+                Direct = Rest = null;
+            }
         }
 
         /// <param name="leaves">Per opening, in the bake's order, its door's leaf; none: shut doors send nothing back.</param>
@@ -158,7 +172,7 @@ namespace Acurati.TexelLinkedGi {
         public int WorkLeft { get; private set; }
         /// <summary>Gathers dispatched so far, a bounce each: for tests and the cost script.</summary>
         public int Gathers { get; private set; }
-        /// <summary>Lights drawn so far.</summary>
+        /// <summary>Lights drawn whole so far; only where a leaf moved: <see cref="PartDraws"/>.</summary>
         public int Draws { get; private set; }
         public IReadOnlyList<DrawnLight> Lights => _lights;
 
@@ -199,8 +213,7 @@ namespace Acurati.TexelLinkedGi {
             if (light == null || !_lights.Remove(light)) {
                 return;
             }
-            light.Direct?.Release();
-            light.Direct = null;
+            light.Release();
             _combine = true;
             Work();
         }
@@ -238,7 +251,7 @@ namespace Acurati.TexelLinkedGi {
         }
 
         /// <summary>
-        /// Records one update into <paramref name="commands"/>: lights that moved drawn again, the lights' direct light summed
+        /// Records one update into <paramref name="commands"/>: lights that moved, or a leaf in them, drawn again, the lights' direct light summed
         /// again when one changed, and while there is work, a bounce: the texels' outgoing light from the direct light and the
         /// light they received last update, the pyramid's levels, the gather with the sky, and the padding; then the light of what
         /// reads the probes.
@@ -258,14 +271,23 @@ namespace Acurati.TexelLinkedGi {
             _updateSampler.Begin(commands);
             foreach (DrawnLight light in _lights) {
                 // One that is off gives no light to find: it is drawn once it is on.
-                if (light.Draw && MaxAbs(light.Colour) > 0f) {
+                if (MaxAbs(light.Colour) == 0f) {
+                    light.Draw |= light.HasMoved;
+                    continue;
+                }
+                if (!light.Draw && !light.HasMoved) {
+                    continue;
+                }
+                if (light.Draw) {
                     _one[0] = light.Source;
                     RecordDraw(commands, light.Direct, _one, true);
-                    light.Draw = false;
+                    light.Draw = light.HasMoved = light.HasRest = false;
                     Draws++;
-                    _combine = true;
-                    Work();
+                } else if (!RecordLeafMoved(commands, light)) {
+                    continue;
                 }
+                _combine = true;
+                Work();
             }
             if (_combine) {
                 RecordCombine(commands);
@@ -415,8 +437,7 @@ namespace Acurati.TexelLinkedGi {
             }
             _buffers.Clear();
             foreach (DrawnLight light in _lights) {
-                light.Direct?.Release();
-                light.Direct = null;
+                light.Release();
             }
             _lights.Clear();
             DisposeInjection();
@@ -485,6 +506,8 @@ namespace Acurati.TexelLinkedGi {
             public static readonly int TexelSides = Shader.PropertyToID("_TexelSides");
             public static readonly int IdsSize = Shader.PropertyToID("_IdsSize");
             public static readonly int IdsSlices = Shader.PropertyToID("_IdsSlices");
+            public static readonly int InjectFirst = Shader.PropertyToID("_InjectFirst");
+            public static readonly int InjectParts = Shader.PropertyToID("_InjectParts");
             public static readonly int FluxScale = Shader.PropertyToID("_FluxScale");
             public static readonly int LightColour = Shader.PropertyToID("_LightColour");
             public static readonly int InjectLight = Shader.PropertyToID("_TexelLinkedGiInjectLight");

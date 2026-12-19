@@ -154,6 +154,64 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         [Test]
+        public void ASwingingLeafDrawnWhereItMovesGivesTheLightOfAllDrawn() {
+            // Two doors swinging in turn and then together, past a light of every kind and place: drawn again only where the leaves
+            // move, each light's texels hold to the last bit what they do when all of it is drawn.
+            Rooms rooms = Build(2, frontDoor: true);
+            var doorway = new Vector3(rooms.Walls[0], s_centre.y + 1f, s_centre.z);
+            var inside = new Vector3(doorway.x - 1f, doorway.y, doorway.z);
+            var lights = new (string name, TexelLinkedGiLights.Source source)[] {
+                ("a lamp beside the doors", Lamp(rooms, 1)),
+                ("a lamp where the leaf swings", TexelLinkedGiLights.Source.Point(doorway + new Vector3(0.3f, 0.2f, 0.1f), Color.white, 6f)),
+                ("a spot at the door", TexelLinkedGiLights.Source.Spot(inside, new Vector3(1f, -0.2f, 0.1f), Color.white, 6f, 70f, 40f)),
+                ("a spot turned from the doors", TexelLinkedGiLights.Source.Spot(inside, Vector3.left, Color.white, 6f, 60f, 40f)),
+                ("the sun through the front door", TexelLinkedGiLights.Source.Directional(new Vector3(-1f, -0.5f, 0.15f), Color.white)),
+            };
+            foreach ((string name, TexelLinkedGiLights.Source source) in lights) {
+                using TexelLinkedGiRuntime runtime = Runtime(rooms.Data), whole = Runtime(rooms.Data);
+                runtime.AddLight(source);
+                TexelLinkedGiRuntime.DrawnLight drawnWhole = whole.AddLight(source);
+                var blockers = new List<(TexelLinkedGiRuntime.Blocker part, TexelLinkedGiRuntime.Blocker whole)>();
+                for (int door = 0; door < 2; door++) {
+                    blockers.Add((runtime.AddBlocker(null, Matrix4x4.identity), whole.AddBlocker(null, Matrix4x4.identity)));
+                }
+                Update(runtime, 1);
+                Update(whole, 1);
+                int draws = runtime.Draws, steps = 0;
+                Vector3[] before = null;
+                bool changed = false;
+                foreach ((float first, float second) in new[] {
+                    (0f, 0f), (10f, 0f), (40f, 0f), (90f, 0f), (60f, 0f), (5f, 0f), (5f, 30f), (5f, 80f), (5f, 20f), (25f, 50f), (70f, 10f), (70f, 10.5f),
+                }) {
+                    for (int door = 0; door < 2; door++) {
+                        MeshRenderer leaf = rooms.Leaves[door];
+                        Vector3 hinge = leaf.bounds.center + new Vector3(0f, 0f, -0.4f);
+                        Matrix4x4 matrix = Matrix4x4.Translate(hinge) * Matrix4x4.Rotate(Quaternion.Euler(0f, door == 0 ? first : second, 0f))
+                            * Matrix4x4.Translate(-hinge) * leaf.localToWorldMatrix;
+                        Mesh mesh = leaf.GetComponent<MeshFilter>().sharedMesh;
+                        if (blockers[door].part.Matrix != matrix) {
+                            runtime.SetBlocker(blockers[door].part, mesh, matrix, true);
+                            whole.SetBlocker(blockers[door].whole, mesh, matrix, true);
+                        }
+                    }
+                    drawnWhole.Draw = true;
+                    Update(runtime, 1);
+                    Update(whole, 1);
+                    Vector3[] light = runtime.ReadDirect(), expected = whole.ReadDirect();
+                    Assert.That(light, Is.EqualTo(expected), $"{name}, the doors at {first} and {second} degrees");
+                    changed |= before != null && !System.Linq.Enumerable.SequenceEqual(before, light);
+                    before = light;
+                    steps++;
+                }
+                TestContext.WriteLine($"{name}: {runtime.Draws - draws} drawn whole and {runtime.PartDraws} in part, of {steps}");
+                bool away = name == "a spot turned from the doors";
+                Assert.That(changed, Is.EqualTo(!away), $"{name}: the leaves change its light");
+                Assert.That(runtime.PartDraws, away ? Is.Zero : Is.GreaterThan(steps / 2), $"{name}: drawn in part");
+                Assert.That(runtime.Draws - draws, away ? Is.Zero : Is.LessThan(steps / 2), $"{name}: drawn whole");
+            }
+        }
+
+        [Test]
         public void AShutDoorBouncesItsRoomsLight([Values(false, true)] bool frontDoor) {
             // A lit room whose door is shut, to a second room or to the outside, against the same room with a wall of the leaf's
             // albedo in the doorway: near the door it is as bright, and further from it without the leaf's bounce.

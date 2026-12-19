@@ -83,7 +83,10 @@ namespace Acurati.TexelLinkedGi {
                 }
             }
             _nodeInfo = Buffer(info, 4);
-            _flux = Buffer(new uint[Mathf.Max(data.NodeCount, 1)], 4);
+            // Copied to and from what a light keeps while a leaf moves.
+            _flux = new GraphicsBuffer(GraphicsBuffer.Target.Structured | GraphicsBuffer.Target.CopySource | GraphicsBuffer.Target.CopyDestination,
+                Mathf.Max(data.NodeCount, 1), 4);
+            _buffers.Add(_flux);
 
             // The GI mesh: three vertices a triangle, positions in the world.
             int vertices = data.GiVertexCount;
@@ -145,71 +148,114 @@ namespace Acurati.TexelLinkedGi {
         /// direct light summed; in white, or in each light's colour. With no lights, the direct light is cleared.
         /// </summary>
         void RecordDraw(CommandBuffer commands, GraphicsBuffer direct, TexelLinkedGiLights.Source[] sources, bool white) {
-            int count = sources.Length;
-            commands.SetComputeIntParam(_compute, Ids.TexelCount, TexelCount);
-            commands.SetComputeIntParam(_compute, Ids.NodeCount, NodeCount);
-            commands.SetComputeIntParam(_compute, Ids.AtlasWidth, _atlasWidth);
-            commands.SetComputeIntParam(_compute, Ids.AtlasHeight, _atlasHeight);
+            SetInjection(commands);
             commands.SetComputeBufferParam(_compute, _clearDirectKernel, Ids.WritableDirect, direct);
             Dispatch(commands, _clearDirectSampler, _clearDirectKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
             if (_idMaterial == null || _giMesh.vertexCount == 0) {
                 return;
             }
-            for (int i = 0; i < count; i++) {
-                TexelLinkedGiLights.Source source = sources[i];
-                commands.SetComputeBufferParam(_compute, _clearFluxKernel, Ids.Flux, _flux);
-                Dispatch(commands, _clearFluxSampler, _clearFluxKernel, CeilDiv(NodeCount, GroupSize), 1, 1);
-                RenderTexture target;
-                int slices;
-                float scale;
-                _drawSampler.Begin(commands);
-                if (source.Kind == TexelLinkedGiLights.Kind.Directional) {
-                    target = DrawSun(commands, source, out float half);
-                    slices = 1;
-                    scale = int.MaxValue / (4f * half * half * 1.05f);
-                } else {
-                    target = _faceIds;
-                    slices = source.Kind == TexelLinkedGiLights.Kind.Point ? 6 : 1;
-                    DrawFromPoint(commands, source, slices);
-                    scale = int.MaxValue / (4f * Mathf.PI * 1.05f);
-                }
-                _drawSampler.End(commands);
-                commands.SetComputeTextureParam(_compute, _injectKernel, Ids.InjectIds, target);
-                commands.SetComputeBufferParam(_compute, _injectKernel, Ids.PixelTexels, _pixelTexels);
-                commands.SetComputeBufferParam(_compute, _injectKernel, Ids.TexelPixels, _pixels);
-                commands.SetComputeBufferParam(_compute, _injectKernel, Ids.TexelSides, _sides);
-                commands.SetComputeBufferParam(_compute, _injectKernel, Ids.TexelPositions, _positions);
-                commands.SetComputeBufferParam(_compute, _injectKernel, Ids.NodeInfo, _nodeInfo);
-                commands.SetComputeBufferParam(_compute, _injectKernel, Ids.Flux, _flux);
-                commands.SetComputeIntParam(_compute, Ids.IdsSize, target.width);
-                commands.SetComputeIntParam(_compute, Ids.IdsSlices, slices);
-                commands.SetComputeFloatParam(_compute, Ids.FluxScale, scale);
-                Dispatch(commands, _injectSampler, _injectKernel, CeilDiv(target.width, 8), CeilDiv(target.width, 8), slices);
-                commands.SetComputeBufferParam(_compute, _pushDownKernel, Ids.NodeChildren, _nodeChildren);
-                commands.SetComputeBufferParam(_compute, _pushDownKernel, Ids.Flux, _flux);
-                for (int level = _levelFirst.Length - 2; level >= 1; level--) {
-                    int nodes = _levelFirst[level + 1] - _levelFirst[level];
-                    if (nodes <= 0) {
-                        continue;
-                    }
-                    commands.SetComputeIntParam(_compute, Ids.LevelFirst, _levelFirst[level]);
-                    commands.SetComputeIntParam(_compute, Ids.LevelEnd, _levelFirst[level + 1]);
-                    Dispatch(commands, _pushDownSamplers[level], _pushDownKernel, CeilDiv(nodes, GroupSize), 1, 1);
-                }
-                commands.SetComputeBufferParam(_compute, _directKernel, Ids.Flux, _flux);
-                commands.SetComputeBufferParam(_compute, _directKernel, Ids.TexelPositions, _positions);
-                commands.SetComputeBufferParam(_compute, _directKernel, Ids.WritableDirect, direct);
-                commands.SetComputeVectorParam(_compute, Ids.LightColour, white ? Color.white : source.Colour);
-                commands.SetComputeFloatParam(_compute, Ids.FluxScale, scale);
-                Dispatch(commands, _directSampler, _directKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+            foreach (TexelLinkedGiLights.Source source in sources) {
+                RecordClearFlux(commands);
+                RenderTexture target = DrawViews(commands, source, false, out int slices, out float scale);
+                BindInject(commands, target, slices, scale);
+                commands.SetComputeVectorParam(_compute, Ids.InjectFirst, Vector4.zero);
+                Dispatch(commands, _injectSampler, _injectKernel, CeilDiv(target.width, PartSize), CeilDiv(target.width, PartSize), slices);
+                RecordFluxToDirect(commands, direct, white ? Color.white : source.Colour, scale);
             }
         }
 
-        // A point light's six cube faces, or a spot light's one view, into the face targets.
-        void DrawFromPoint(CommandBuffer commands, TexelLinkedGiLights.Source source, int faces) {
+        void SetInjection(CommandBuffer commands) {
+            commands.SetComputeIntParam(_compute, Ids.TexelCount, TexelCount);
+            commands.SetComputeIntParam(_compute, Ids.NodeCount, NodeCount);
+            commands.SetComputeIntParam(_compute, Ids.AtlasWidth, _atlasWidth);
+            commands.SetComputeIntParam(_compute, Ids.AtlasHeight, _atlasHeight);
+        }
+
+        void RecordClearFlux(CommandBuffer commands) {
+            commands.SetComputeBufferParam(_compute, _clearFluxKernel, Ids.Flux, _flux);
+            Dispatch(commands, _clearFluxSampler, _clearFluxKernel, CeilDiv(NodeCount, GroupSize), 1, 1);
+        }
+
+        // Draws a light's views, or only the parts of them in _parts: the target, its views, and the flux' fixed point scale.
+        RenderTexture DrawViews(CommandBuffer commands, TexelLinkedGiLights.Source source, bool parts, out int slices, out float scale) {
+            RenderTexture target;
+            _drawSampler.Begin(commands);
+            if (source.Kind == TexelLinkedGiLights.Kind.Directional) {
+                target = DrawSun(commands, source, parts, out float half);
+                slices = 1;
+                scale = int.MaxValue / (4f * half * half * 1.05f);
+            } else {
+                target = _faceIds;
+                slices = source.Kind == TexelLinkedGiLights.Kind.Point ? 6 : 1;
+                DrawFromPoint(commands, source, slices, parts);
+                scale = int.MaxValue / (4f * Mathf.PI * 1.05f);
+            }
+            _drawSampler.End(commands);
+            return target;
+        }
+
+        void BindInject(CommandBuffer commands, RenderTexture target, int slices, float scale) {
+            commands.SetComputeTextureParam(_compute, _injectKernel, Ids.InjectIds, target);
+            commands.SetComputeBufferParam(_compute, _injectKernel, Ids.PixelTexels, _pixelTexels);
+            commands.SetComputeBufferParam(_compute, _injectKernel, Ids.TexelPixels, _pixels);
+            commands.SetComputeBufferParam(_compute, _injectKernel, Ids.TexelSides, _sides);
+            commands.SetComputeBufferParam(_compute, _injectKernel, Ids.TexelPositions, _positions);
+            commands.SetComputeBufferParam(_compute, _injectKernel, Ids.NodeInfo, _nodeInfo);
+            commands.SetComputeBufferParam(_compute, _injectKernel, Ids.Flux, _flux);
+            commands.SetComputeIntParam(_compute, Ids.IdsSize, target.width);
+            commands.SetComputeIntParam(_compute, Ids.IdsSlices, slices);
+            commands.SetComputeFloatParam(_compute, Ids.FluxScale, scale);
+        }
+
+        // The scattered flux spread over the texels, and added to the direct light.
+        void RecordFluxToDirect(CommandBuffer commands, GraphicsBuffer direct, Color colour, float scale) {
+            commands.SetComputeBufferParam(_compute, _pushDownKernel, Ids.NodeChildren, _nodeChildren);
+            commands.SetComputeBufferParam(_compute, _pushDownKernel, Ids.Flux, _flux);
+            for (int level = _levelFirst.Length - 2; level >= 1; level--) {
+                int nodes = _levelFirst[level + 1] - _levelFirst[level];
+                if (nodes <= 0) {
+                    continue;
+                }
+                commands.SetComputeIntParam(_compute, Ids.LevelFirst, _levelFirst[level]);
+                commands.SetComputeIntParam(_compute, Ids.LevelEnd, _levelFirst[level + 1]);
+                Dispatch(commands, _pushDownSamplers[level], _pushDownKernel, CeilDiv(nodes, GroupSize), 1, 1);
+            }
+            commands.SetComputeBufferParam(_compute, _directKernel, Ids.Flux, _flux);
+            commands.SetComputeBufferParam(_compute, _directKernel, Ids.TexelPositions, _positions);
+            commands.SetComputeBufferParam(_compute, _directKernel, Ids.WritableDirect, direct);
+            commands.SetComputeVectorParam(_compute, Ids.LightColour, colour);
+            commands.SetComputeFloatParam(_compute, Ids.FluxScale, scale);
+            Dispatch(commands, _directSampler, _directKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+        }
+
+        // The whole angle of a point light's cube face or a spot light's view, in degrees.
+        static float ViewAngle(TexelLinkedGiLights.Source source) =>
+            source.Kind == TexelLinkedGiLights.Kind.Spot ? Mathf.Clamp(source.SpotAngle, 1f, 179f) : 90f;
+
+        // Where a point light's cube face, or a spot light's view, looks, and its up.
+        static void FaceView(TexelLinkedGiLights.Source source, int face, out Vector3 forward, out Vector3 up) {
+            bool spot = source.Kind == TexelLinkedGiLights.Kind.Spot;
+            forward = spot ? source.Forward : s_faceForward[face];
+            up = spot ? Perpendicular(forward) : s_faceUp[face];
+        }
+
+        // The geometry and the blockers into the view that is set, only within a part of it if one is given.
+        void DrawView(CommandBuffer commands, bool inPart, Vector4 part) {
+            if (inPart) {
+                commands.EnableScissorRect(new Rect(part.x, part.y, part.z - part.x, part.w - part.y));
+            }
+            commands.DrawMesh(_giMesh, Matrix4x4.identity, _idMaterial, 0, 0);
+            DrawBlockers(commands);
+            if (inPart) {
+                commands.DisableScissorRect();
+            }
+        }
+
+        // A point light's six cube faces, or a spot light's one view, into the face targets; or the parts of them in _parts.
+        void DrawFromPoint(CommandBuffer commands, TexelLinkedGiLights.Source source, int faces, bool parts) {
             bool spot = source.Kind == TexelLinkedGiLights.Kind.Spot;
             float range = Mathf.Max(source.Range, 0.01f);
-            float fov = spot ? Mathf.Clamp(source.SpotAngle, 1f, 179f) : 90f;
+            float fov = ViewAngle(source);
             float tangent = Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad);
             // URP's spot attenuation: (cos angle - cos outer) / (cos inner - cos outer), squared.
             float cosOuter = Mathf.Cos(Mathf.Deg2Rad * source.SpotAngle * 0.5f);
@@ -221,29 +267,37 @@ namespace Acurati.TexelLinkedGi {
             commands.SetGlobalVector(Ids.InjectView, new Vector4(InjectionSize, tangent, 0f, 0f));
             Matrix4x4 projection = Matrix4x4.Perspective(fov, 1f, NearPlane, range);
             for (int face = 0; face < faces; face++) {
-                Vector3 forward = spot ? source.Forward : s_faceForward[face];
-                Vector3 up = spot ? Perpendicular(forward) : s_faceUp[face];
+                if (parts && _parts[face] == Vector4.zero) {
+                    continue;
+                }
+                FaceView(source, face, out Vector3 forward, out Vector3 up);
                 commands.SetRenderTarget(_faceIds, 0, CubemapFace.Unknown, face);
                 commands.ClearRenderTarget(true, true, Color.clear);
                 commands.SetViewProjectionMatrices(View(source.Position, forward, up), projection);
-                commands.DrawMesh(_giMesh, Matrix4x4.identity, _idMaterial, 0, 0);
-                DrawBlockers(commands);
+                DrawView(commands, parts, _parts[face]);
             }
         }
 
-        // A directional light's orthographic view of the volume, at about two pixels a texel.
-        RenderTexture DrawSun(CommandBuffer commands, TexelLinkedGiLights.Source source, out float half) {
-            Vector3 forward = source.Forward, up = Perpendicular(forward), right = Vector3.Cross(up, forward);
-            Vector3 centre = _bounds.center, extents = _bounds.extents;
+        // A directional light's view of the volume, orthographic and about its middle: its up, half its width and depth in
+        // metres, and its pixels a side, about two a texel.
+        void SunView(TexelLinkedGiLights.Source source, out Vector3 up, out float half, out float depth, out int size) {
+            Vector3 forward = source.Forward, extents = _bounds.extents;
+            up = Perpendicular(forward);
+            Vector3 right = Vector3.Cross(up, forward);
             half = 0f;
-            float depth = 0f;
+            depth = 0f;
             for (int corner = 0; corner < 8; corner++) {
                 Vector3 offset = Vector3.Scale(extents, new Vector3((corner & 1) != 0 ? 1f : -1f, (corner & 2) != 0 ? 1f : -1f, (corner & 4) != 0 ? 1f : -1f));
                 half = Mathf.Max(half, Mathf.Abs(Vector3.Dot(offset, right)), Mathf.Abs(Vector3.Dot(offset, up)));
                 depth = Mathf.Max(depth, Mathf.Abs(Vector3.Dot(offset, forward)));
             }
             half = Mathf.Max(half, 0.01f);
-            int size = Mathf.Clamp(Mathf.NextPowerOfTwo(Mathf.CeilToInt(4f * half / Mathf.Max(_texelSide, 0.01f))), InjectionSize, MaxSunSize);
+            size = Mathf.Clamp(Mathf.NextPowerOfTwo(Mathf.CeilToInt(4f * half / Mathf.Max(_texelSide, 0.01f))), InjectionSize, MaxSunSize);
+        }
+
+        RenderTexture DrawSun(CommandBuffer commands, TexelLinkedGiLights.Source source, bool parts, out float half) {
+            Vector3 forward = source.Forward;
+            SunView(source, out Vector3 up, out half, out float depth, out int size);
             if (_sunIds == null || _sunIds.width != size) {
                 if (_sunIds != null) {
                     _sunIds.Release();
@@ -255,10 +309,9 @@ namespace Acurati.TexelLinkedGi {
             commands.SetGlobalVector(Ids.InjectView, new Vector4(size, half, 0f, 0f));
             commands.SetRenderTarget(_sunIds, 0, CubemapFace.Unknown, 0);
             commands.ClearRenderTarget(true, true, Color.clear);
-            Vector3 eye = centre - forward * (depth + 1f);
+            Vector3 eye = _bounds.center - forward * (depth + 1f);
             commands.SetViewProjectionMatrices(View(eye, forward, up), Matrix4x4.Ortho(-half, half, -half, half, 0f, 2f * depth + 2f));
-            commands.DrawMesh(_giMesh, Matrix4x4.identity, _idMaterial, 0, 0);
-            DrawBlockers(commands);
+            DrawView(commands, parts, _parts[0]);
             return _sunIds;
         }
 
