@@ -1,5 +1,32 @@
 # Changelog
 
+## [2.0.0](https://github.com/fresolina/unity-starter-kit/compare/1.1.0...2.0.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* The starter kit is now com.acurati.starter-kit, for Unity 6.7, at packages/starter-kit
+
+### Features
+
+* add Texel Linked Realtime GI, bounced light from lights that move and through doors that swing ([#70](https://github.com/fresolina/unity-starter-kit/issues/70)) ([b6bacdd](https://github.com/fresolina/unity-starter-kit/commit/b6bacddd0e7cc9f84c932f131056bae01da8a2e1))
+* **DynamicTextures:** Support height map for bricks ([#30](https://github.com/fresolina/unity-starter-kit/issues/30)) ([ffa074c](https://github.com/fresolina/unity-starter-kit/commit/ffa074c4daa1353b98d3c52c4f71c620ec3cb229))
+* The starter kit is now com.acurati.starter-kit, for Unity 6.7, at packages/starter-kit ([6050b00](https://github.com/fresolina/unity-starter-kit/commit/6050b00845d274c78cf94467c88a1867e82252a7))
+* Virtual joystick controller ([#28](https://github.com/fresolina/unity-starter-kit/issues/28)) ([b172a7e](https://github.com/fresolina/unity-starter-kit/commit/b172a7e0f2de455698cd66621605faecc7d1aab9))
+
+
+### Bug Fixes
+
+* **baked-gi:** cellar door gi sun shadow ssr ([#57](https://github.com/fresolina/unity-starter-kit/issues/57)) ([13c8110](https://github.com/fresolina/unity-starter-kit/commit/13c811085ba5630761e77916716e6f6528a0c73c))
+* Fix touch controls and the settings menu on phones ([#49](https://github.com/fresolina/unity-starter-kit/issues/49)) ([0f120a2](https://github.com/fresolina/unity-starter-kit/commit/0f120a29d05961989909026c293c1f4f5d16a645))
+* Picking from the VR menu's dropdown lists no longer gets stuck ([#24](https://github.com/fresolina/unity-starter-kit/issues/24)) ([7530878](https://github.com/fresolina/unity-starter-kit/commit/75308784b3dd88f28de8f573bcfbb735fd6a29f0))
+* Statics cleanup warnings ([#26](https://github.com/fresolina/unity-starter-kit/issues/26)) ([1824edf](https://github.com/fresolina/unity-starter-kit/commit/1824edfd26782790e7b58e67602a88231818603d))
+
+
+### Changed
+
+* Simplify interaction prompts ([#44](https://github.com/fresolina/unity-starter-kit/issues/44)) ([90e128e](https://github.com/fresolina/unity-starter-kit/commit/90e128e29194fbd3cd768176f504710710577d89))
+
 ## [1.1.0](https://github.com/fresolina/unity-starter-kit/compare/1.0.0...1.1.0) (2026-12-02)
 
 

@@ -1,6 +1,6 @@
 {
     "name": "com.acurati.dynamic-sky",
-    "version": "0.0.0",
+    "version": "1.0.0",
     "displayName": "Dynamic Sky",
     "description": "A dynamic sky for URP: a physically based atmosphere cached in an atlas of look-up tables, moving clouds, a sun, a moon with phases and moonlight, and stars, all from a clock and a seed. It drives the sun and moon lights and the ambient light and reflections, in nits.",
     "unity": "6000.7",

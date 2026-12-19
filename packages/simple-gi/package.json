@@ -1,6 +1,6 @@
 {
     "name": "com.acurati.simple-gi",
-    "version": "0.0.0",
+    "version": "1.0.0",
     "displayName": "Simple GI",
     "description": "Dynamic global illumination for URP that scales from PC to Meta Quest with a single quality setting: rays traced against one box per mesh, cached in probes, no baking.",
     "unity": "6000.7",
