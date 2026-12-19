@@ -22,7 +22,7 @@ public static class UpdateCost {
         if (open.isDirty) throw new InvalidOperationException("Save the open scenes first.");
         var report = new StringBuilder();
         try {
-            foreach (string scene in new[] { "Assets/_Samples/baked-gi/Rooms/Rooms.unity", "Assets/Playground2/Playground2.unity" }) {
+            foreach (string scene in new[] { "Assets/_Samples/baked-gi/Rooms/Rooms.unity", "Assets/Playground/Playground.unity" }) {
                 EditorSceneManager.OpenScene(scene);
                 Measure(Object.FindObjectsByType<BakedGiVolume>().Single(), report);
             }

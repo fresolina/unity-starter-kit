@@ -9,13 +9,13 @@ using Object = UnityEngine.Object;
 
 namespace Acurati.Demo.Editor {
     /// <summary>
-    /// Makes Playground 2's log cabin, <c>Assets/Playground2/Cabin</c>: its prefab, meshes and materials, from the numbers
-    /// here. The room itself is a <see cref="RoomShell"/>; the bed, fireplace and lamp are copies of those in Playground 2's
+    /// Makes Playground's log cabin, <c>Assets/Playground/Cabin</c>: its prefab, meshes and materials, from the numbers
+    /// here. The room itself is a <see cref="RoomShell"/>; the bed, fireplace and lamp are copies of those in Playground's
     /// House, given new models. **Demo > Build Cabin Prefab** writes over hand edits to the prefab and its materials. After
-    /// it, press **Build Geometry** and **Bake** on Playground 2's Baked GI Volume and save the scene.
+    /// it, press **Build Geometry** and **Bake** on Playground's Baked GI Volume and save the scene.
     /// </summary>
     sealed class CabinBuilder {
-        const string Dir = "Assets/Playground2/Cabin";
+        const string Dir = "Assets/Playground/Cabin";
         const string Types = "Packages/com.acurati.procedural-materials/Runtime/Types/";
         // The room: inside size, wall thickness, floor height above the ground.
         const float W = 4.4f, H = 2.5f, D = 5.0f, T = 0.12f, Floor = 0.16f;
@@ -909,7 +909,7 @@ namespace Acurati.Demo.Editor {
         /// <summary>Builds the cabin in a new, empty scene and saves it as the prefab.</summary>
         string Build() {
             if (!AssetDatabase.IsValidFolder(Dir)) {
-                AssetDatabase.CreateFolder("Assets/Playground2", "Cabin");
+                AssetDatabase.CreateFolder("Assets/Playground", "Cabin");
             }
             if (!AssetDatabase.IsValidFolder(Dir + "/Materials")) {
                 AssetDatabase.CreateFolder(Dir, "Materials");
@@ -983,8 +983,8 @@ namespace Acurati.Demo.Editor {
             chest.transform.localPosition = new Vector3(HalfW - 0.34f, Floor, -1.55f);
             Chest(chest.transform);
 
-            // The parts that do something are Playground 2's own, copied and given new models.
-            Scene playground = EditorSceneManager.OpenScene("Assets/Playground2/Playground2.unity", OpenSceneMode.Additive);
+            // The parts that do something are Playground's own, copied and given new models.
+            Scene playground = EditorSceneManager.OpenScene("Assets/Playground/Playground.unity", OpenSceneMode.Additive);
             GameObject bed = Copy(playground, "Bed", furniture, temp);
             GameObject fire = Copy(playground, "Fireplace", inside.transform, temp);
             GameObject lamp = Copy(playground, "Lamp", inside.transform, temp);
@@ -1050,7 +1050,7 @@ namespace Acurati.Demo.Editor {
             var leafSurface = leaf.TryGetComponent(out ProceduralSurface had) ? had : leaf.gameObject.AddComponent<ProceduralSurface>();
             var leafData = new SerializedObject(leafSurface);
             SerializedProperty exceptions = leafData.FindProperty("_exceptions");
-            var doorMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Playground2/Materials/Wood.mat");
+            var doorMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Playground/Materials/Wood.mat");
             exceptions.arraySize = 2;
             leafData.FindProperty("_bakedGi").boolValue = true;
             void Exception(SerializedProperty list, int i, Material material, string type) {

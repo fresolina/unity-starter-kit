@@ -1,5 +1,7 @@
 # Texel Linked Realtime GI: measured performance
 
+Until 2026-12-19 the scene now called Playground was Playground 2, which the entries call it; their Playground is an older scene that is gone.
+
 Measurements of the package, oldest first. The design is in [design.md](design.md); costs expected before anything was
 measured are there too.
 

@@ -1,27 +1,26 @@
-# Measures Playground and Playground 2 on a connected Quest with their bench
+# Measures Playground on a connected Quest with their bench
 # (project-demo/Assets/Demo/Scripts/PlaygroundBench.cs): a fixed view from the spawn point and one up at the sky, in
-# several rendering settings. The two scenes are run in turn, -Runs times each, so that they share the headset's
+# several rendering settings, -Runs times. Several scenes, named with -Scenes, are run in turn, so that they share the headset's
 # temperature. Prints the headset's own GPU time and frame rate per scene, view and case. The demo must be installed:
 # run scripts\quest-smoke.ps1 first. The headset has to be awake and unlocked, worn or kept awake, for the whole run
 # (about 3 minutes a run).
 #
 #   scripts\quest-playground-bench.ps1
 #   scripts\quest-playground-bench.ps1 -Runs 1 -Bench playgroundShadowBench
-#   scripts\quest-playground-bench.ps1 -Bench playgroundCandleBench    # Playground 2 only: its candle's light, shadows and bounce
-#   scripts\quest-playground-bench.ps1 -Bench playgroundProbeBench     # Playground 2 only: capturing its reflection probes
-#   scripts\quest-playground-bench.ps1 -Bench playgroundCostBench      # Playground 2 only: what the pipeline asset's shadow and light layer support cost
+#   scripts\quest-playground-bench.ps1 -Bench playgroundCandleBench    # a candle's light, shadows and bounce
+#   scripts\quest-playground-bench.ps1 -Bench playgroundProbeBench     # capturing its reflection probes
+#   scripts\quest-playground-bench.ps1 -Bench playgroundCostBench      # what the pipeline asset's shadow and light layer support cost
 
 param(
     [int]$Runs = 2,
     [ValidateSet('playgroundBench', 'playgroundScaleBench', 'playgroundShadowBench', 'playgroundCandleBench', 'playgroundProbeBench', 'playgroundCostBench')]
     [string]$Bench = 'playgroundBench',
     # As in the demo catalogue, with underscores for spaces.
-    [string[]]$Scenes = @('Playground', 'Playground_2_(baked_GI)'),
+    [string[]]$Scenes = @('Playground'),
     [int]$TimeoutMinutes = 8
 )
 
 $ErrorActionPreference = 'Stop'
-if ($Bench -in 'playgroundCandleBench', 'playgroundProbeBench', 'playgroundCostBench' -and -not $PSBoundParameters.ContainsKey('Scenes')) { $Scenes = @('Playground_2_(baked_GI)') }
 $package = 'com.acurati.demo'
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..\project-demo')).Path
 $results = Join-Path $project "Builds\Quest\$Bench"

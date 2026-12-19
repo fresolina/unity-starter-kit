@@ -33,9 +33,9 @@ As of 2026-12-02, on Unity 6000.7.0b11; Texel Linked Realtime GI as of 2026-12-1
 | --- | --- | --- | --- |
 | Starter kit | tests, played | played | runs, 3.8 ms |
 | Procedural Materials | tests, seen | not checked | runs, 3.7 to 5.4 ms |
-| Dynamic Sky | tests, played | runs in Playground 2 | runs in Playground 2 |
+| Dynamic Sky | tests, played | runs in Playground | runs in Playground |
 | Simple GI | tests, played, looks as before the move | played | runs, but too slow: 16 ms in a box room, 88 ms in Sponza |
-| Texel Linked Realtime GI | tests, played | Playground 2 runs, not walked through; on a phone not tried | runs, 9.3 to 11.0 ms in Playground 2 |
+| Texel Linked Realtime GI | tests, played | Playground runs, not walked through; on a phone not tried | runs, 9.3 to 11.0 ms in Playground |
 
 Quest 3: `scripts/quest-smoke.ps1`, each scene seen from one place for 16 seconds, both eyes right and no errors logged. The times are the
 headset's own GPU times at the clocks it chose; a frame at its 72 Hz is 13.9 ms. Walking about, the controllers and the menu have not been

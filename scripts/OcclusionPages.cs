@@ -1,7 +1,7 @@
 // Contact occlusion in pages against the dense texture (BakedGiVolume.PagedOcclusion): memory, image and frame time.
 // From project-demo, with no unsaved scenes:
 //   unity command "script run" --file <this file> --entry OcclusionPages.Run --timeout 900
-// Views the Rooms sample and Playground2, each dense and paged, along walls and from the middle of rooms. Times are of
+// Views the Rooms sample and Playground, each dense and paged, along walls and from the middle of rooms. Times are of
 // whole camera renders in the Editor, waited for by a readback, dense and paged in turn.
 using System;
 using System.Collections.Generic;
@@ -22,9 +22,9 @@ public static class OcclusionPages {
     static readonly (string scene, Vector3 from, Vector3 to)[] s_views = {
         ("Assets/_Samples/baked-gi/Rooms/Rooms.unity", new Vector3(-11.7f, 1.7f, -5.7f), new Vector3(-9.4f, 1f, -2.6f)),
         ("Assets/_Samples/baked-gi/Rooms/Rooms.unity", new Vector3(-11.7f, 0.5f, -5.7f), new Vector3(-9.4f, 0f, -5.6f)),
-        ("Assets/Playground2/Playground2.unity", new Vector3(-2f, 1.8f, -11f), new Vector3(1f, 0.8f, -13.8f)),
-        ("Assets/Playground2/Playground2.unity", new Vector3(-11.7f, 1.7f, 2.2f), new Vector3(-8.8f, 0.9f, 5.4f)),
-        ("Assets/Playground2/Playground2.unity", new Vector3(-11.7f, 0.5f, 2.2f), new Vector3(-8.8f, 0f, 2.3f)),
+        ("Assets/Playground/Playground.unity", new Vector3(-2f, 1.8f, -11f), new Vector3(1f, 0.8f, -13.8f)),
+        ("Assets/Playground/Playground.unity", new Vector3(-11.7f, 1.7f, 2.2f), new Vector3(-8.8f, 0.9f, 5.4f)),
+        ("Assets/Playground/Playground.unity", new Vector3(-11.7f, 0.5f, 2.2f), new Vector3(-8.8f, 0f, 2.3f)),
     };
 
     public static string Run() {

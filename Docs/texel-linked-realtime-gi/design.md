@@ -1,6 +1,6 @@
 # Texel Linked Realtime GI: design
 
-Status: built and in use, in the package's Rooms sample and the demo's Playground 2. What is not built is said where it is described, and listed under [Current state](#current-state).
+Status: built and in use, in the package's Rooms sample and the demo's Playground. What is not built is said where it is described, and listed under [Current state](#current-state).
 What is left to do: [Docs/WIP/texel-linked-gi-next.md](../WIP/texel-linked-gi-next.md). 2026-12-19.
 
 `com.acurati.texel-linked-realtime-gi` (`Acurati.TexelLinkedGi`; Texel Linked GI for short in shaders and menus): realtime diffuse global illumination after Rasmus Barringer's
@@ -85,7 +85,7 @@ and projected onto the detailed ones, and light probes for moving objects. All t
   prototype](../baked-gi/performance.md#2026-12-16--portal-transport-prototype) shaped the openings below.
 - **Baked GI's optimization work** (pull request 63, measured in its [performance log](../baked-gi/performance.md)): bakes
   became repeatable once new GPU buffers were cleared, the work per slice stopped following frame times and lamps were
-  sorted; reading the light back as its own packed words instead of floats took Playground 2's bake from 125 to 69 s; its CPU
+  sorted; reading the light back as its own packed words instead of floats took Playground's bake from 125 to 69 s; its CPU
   stages moved to other threads, so that the Editor froze for 1 s instead of 15 s; Bake Changes rebuilt an unchanged scene in
   4.5 s instead of 55 s; room-owned charts made a bake 59 % smaller and its compose 57 % cheaper; deflate shrank the shipped
   bake tenfold; moving objects' rooms are worked out only when something moves; and loading only the rooms near the camera
@@ -253,7 +253,7 @@ leaking.
   texel's hits into candidate links, so that only those come back to the CPU, as packed words: a group of threads per
   texel, its candidates in a table of 2,048 in shared memory, their weights in fixed point so that they add up to the same
   sums in any order, with its sky per opening path, its visibility map and how its rays ended. The CPU sorts the
-  candidates, merges them and holds them to the budget. Baked GI read Playground 2's light back as floats, 2.8 GB of them,
+  candidates, merges them and holds them to the budget. Baked GI read Playground's light back as floats, 2.8 GB of them,
   and repacking them took most of its 125 s bake; read as its own packed words it was 0.8 GB and 69 s, and floats under
   2⁻¹⁴ had come back wrong.
 - **Hits:** a front face of a receiver names its chart and texel through UV1 at the hit. A hit on a texel that lost sample
@@ -385,13 +385,13 @@ meanwhile or a door moved in its reach.
 
 **What a view draws.** The mesh is cut into at most about 64 blocks of triangles that lie together, in a tree. A view draws the blocks that reach into it, or into the part of it drawn
 again, and leaves out those beyond the light's range, which take no light and hide only what takes none. The result is the same to the last bit. Not by rooms: one room can hold most
-of the triangles, as Playground 2's cabin does, where a candle reaches a sixth of them. It saves most of a lamp's drawing on a PC, and about a quarter of it on Quest 3.
+of the triangles, as Playground's cabin does, where a candle reaches a sixth of them. It saves most of a lamp's drawing on a PC, and about a quarter of it on Quest 3.
 
 **Where a leaf moves.** A light keeps its flux, as scattered, from all of its views but the part that shows the box a door's leaf moves in. While the
 door swings, only that part is drawn and scattered again, on top of what is kept. The flux is summed in whole numbers, so the result is the same to the last
 bit as drawing the light whole. The box grows with the leaf, a quarter of the leaf's size ahead, so a door's first swing draws its lights whole a few times,
 and later swings do not; a light that moves starts over. Lights are not left out by the rooms they stand in: that would lean on every gap being a stated
-opening, and in Playground 2's cabin, the dearest case, all of them stand in the door's own room.
+opening, and in Playground's cabin, the dearest case, all of them stand in the door's own room.
 
 This replaces Precomputed Radiosity's visibility maps, which take 512 bytes a texel, are soft over their 9° cells and are
 read at the texel's centre, so that a narrow beam lights a texel or not as it moves. It needs no shadow maps. The direct
@@ -516,7 +516,7 @@ the first two are this package's; screen-space occlusion is URP's.
   GI).
 - **Stored in pages,** as Baked GI's: a page for each 8 × 8 block of the light texture that holds any occlusion, found
   through a table of a word per block; an open block takes none. The file holds a block per pixel with occlusion, and the
-  volume cuts them into pages when it loads. Baked GI's Playground 2 went from 64.9 MB dense to 6.7 MB,
+  volume cuts them into pages when it loads. Baked GI's Playground went from 64.9 MB dense to 6.7 MB,
   with the same image.
 - **Read** per pixel with one table read and one bilinear fetch, raised to the **Occlusion Strength** (2 by default: open
   floor stays open, seams deepen), and lightened on bright surfaces, which bounce light back out of their own corners, by the
@@ -575,12 +575,12 @@ What Baked GI's optimization work settled for its own bake file:
 
 - **A web player** inflates the file with the package's own C# decompressor, a copy of Baked GI's: in a release web build `DeflateStream` stops
   the player with a WebAssembly trap.
-- **Deflate,** not Brotli: Playground 2's bake packs from 86 to 8.5 MB in 1.5 s and unpacks in 0.14 s. Brotli's best is a
+- **Deflate,** not Brotli: Playground's bake packs from 86 to 8.5 MB in 1.5 s and unpacks in 0.14 s. Brotli's best is a
   third smaller but takes two minutes to pack, and a predictor on the light triples the time to unpack.
 - **Publishing:** a bake's inputs are captured when it starts and checked again before anything is written; the file is
   written aside, checked and then put in place, so that a bake that fails keeps the last one.
 - **Bake Changes**, once built, keys its cache by the package's own source files too, and bakes clean when they cannot be read, so that a
-  changed baker never reuses old results. Baked GI's rebuilt an unchanged Playground 2 in 4.5 s against 55 s, and one moved
+  changed baker never reuses old results. Baked GI's rebuilt an unchanged Playground in 4.5 s against 55 s, and one moved
   lamp in 14.7 s, each byte for byte a full bake's.
 - **Loading:** a player drops its decoded arrays once they are uploaded, and makes the light texture again from the file
   when it is lost. The Editor keeps decoded data across Play mode, which took Baked GI's Play mode entry from 3.7 to 1.2 s.
@@ -588,7 +588,7 @@ What Baked GI's optimization work settled for its own bake file:
 ## Costs
 
 What was expected before it was built, for about 45,000 texels; a cabin, a cellar and the exterior; its lamps, the sun,
-the moon, the sky and a flashlight. What was measured is below the table. Playground 2 came to 19,709 texels.
+the moon, the sky and a flashlight. What was measured is below the table. Playground came to 19,709 texels.
 
 | | Expected |
 | --- | --- |
@@ -601,7 +601,7 @@ the moon, the sky and a flashlight. What was measured is below the table. Playgr
 
 Measured on Quest 3 on the Rooms sample, 9,478 texels ([performance log](performance.md), 2026-12-18): nothing dispatched while nothing
 changes, 0.44 ms while the flashlight moves, 0.28 ms while a lamp flickers, and 2.8 ms while a door swings, when it still drew every
-light in reach whole. In Playground 2, 19,709 texels, a door swing takes 1.1 ms at the front door and 1.8 ms at the cabin's, 3.9 ms before (2026-12-19). 0.6 ms of the cabin's is one candle beside the door. Reading the light costs far more, 2.3 ms a frame in the pixel shader: the light 0.9 to 1.0 ms,
+light in reach whole. In Playground, 19,709 texels, a door swing takes 1.1 ms at the front door and 1.8 ms at the cabin's, 3.9 ms before (2026-12-19). 0.6 ms of the cabin's is one candle beside the door. Reading the light costs far more, 2.3 ms a frame in the pixel shader: the light 0.9 to 1.0 ms,
 contact occlusion 0.9 to 1.2 ms and Reflections Follow Light 0.3 to 0.5 ms.
 
 Measured on a PC (GTX 1080), the same scene: nothing dispatched while nothing changes, 0.28 ms while the flashlight moves, 0.15 ms while a
@@ -658,7 +658,7 @@ the bounce stops once the light does. Objects without texels take their room's l
 openings stand open, the sky through an opening likewise, a shut door's leaf sends its room's light back, and a door's leaf blocks the lights' direct light. Check Geometry finds the surfaces
 that leak between rooms, and Cut At Rooms splits them.
 
-**Runs on** Windows, Quest 3 (Vulkan) and the web (WebGPU in Chrome on a PC; a phone is not tried). Playground 2 holds 72 Hz on Quest 3 as played, 84 FPS at the front door and 76 to 77 inside, and 71 to 72 inside while
+**Runs on** Windows, Quest 3 (Vulkan) and the web (WebGPU in Chrome on a PC; a phone is not tried). Playground holds 72 Hz on Quest 3 as played, 84 FPS at the front door and 76 to 77 inside, and 71 to 72 inside while
 the cabin's door swings.
 
 **Not built:** Bake Changes, Projected receivers, occluders on moving objects, and per pixel Procedural Materials. **Known faults,** such as dark gaps between the cabin's logs, are in the

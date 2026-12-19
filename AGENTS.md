@@ -31,8 +31,8 @@ The requirement names no version yet: once a release holds what such a SubShader
 tests need a graphics device. Explicit performance tests need `--include-explicit true`.
 
 **Tests switched off:** to keep test runs short, `testables` in `project-demo/Packages/manifest.json` lists only what the
-current work on Playground2 needs: starter kit, Baked GI, Texel Linked Realtime GI, Dynamic Sky and Procedural Materials. Simple GI
-is left out, as Playground2 does not need it. Add it back to `testables` before changing it.
+current work on Playground needs: starter kit, Baked GI, Texel Linked Realtime GI, Dynamic Sky and Procedural Materials. Simple GI
+is left out, as Playground does not need it. Add it back to `testables` before changing it.
 
 **Implementation plan**: [Docs/PLAN.md](Docs/PLAN.md) — update it when a change adds, removes, or materially changes player-facing behavior or a design constraint. Describe the intended outcome in a few sentences. When editing a section, replace or remove outdated detail and keep permanent design and historical references separate from temporary work. Put Inspector setup in the guide and implementation details in code or API comments. How the packages came to share this repository:
 [Docs/Plans/monorepo.md](Docs/Plans/monorepo.md).
@@ -146,7 +146,7 @@ code that reads a colour for lighting converts it with `.linear` when `QualitySe
 a nested one). After a change to the bake, rebake the samples. Baked GI's: open `Assets/_Samples/baked-gi/Rooms/Rooms.unity`, **Build Geometry** then **Bake** on its volume, and save. Texel Linked GI's: open
 `Assets/_Samples/texel-linked-realtime-gi/Rooms/Rooms.unity`, **Bake** on its volume, and save.
 
-**Playground 2** (`Assets/Playground2/Playground2.unity`) is the scene the demo starts in, lit by Texel Linked GI; its GI Selector switches to the other solutions. After a change to its static geometry, rooms, openings or
+**Playground** (`Assets/Playground/Playground.unity`) is the scene the demo starts in, lit by Texel Linked GI; its GI Selector switches to the other solutions. After a change to its static geometry, rooms, openings or
 static materials, press **Bake** on its Texel Linked GI Volume and save the scene. Lights and doors need no bake. The others' bakes there are from before its house was cut into rooms.
 
 ### Judging a lighting change

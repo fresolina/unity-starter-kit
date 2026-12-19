@@ -183,7 +183,7 @@ Both are in Git LFS (the root `.gitattributes`).
 The bake is written **packed**: the data deflated, behind a header with the container's version, the codec and both
 lengths, so that a cut off file is refused before anything is allocated. It is decompressed as it is read, and the data
 without the container still reads. Deflate was chosen over Brotli, whose best setting is a third smaller but takes two
-minutes a bake for Playground2, and over a predictor on the light pixels, which saves a sixth to a quarter more but
+minutes a bake for Playground, and over a predictor on the light pixels, which saves a sixth to a quarter more but
 triples the decode time.
 
 A web player inflates the file with the package's own C# decompressor, and keeps the mask tiles it stores for later

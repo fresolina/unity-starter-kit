@@ -37,7 +37,7 @@ public static class BakeReference {
                 data = Field(compute.Invoke(null, new object[] { volume }), "Data");
             } else {
                 EditorSceneManager.OpenScene(what == "rooms" ? "Assets/_Samples/baked-gi/Rooms/Rooms.unity"
-                    : "Assets/Playground2/Playground2.unity");
+                    : "Assets/Playground/Playground.unity");
                 volume = UnityEngine.Object.FindObjectsByType<BakedGiVolume>(FindObjectsInactive.Exclude).Single();
                 data = typeof(BakedGiBuilder).GetMethod("BuiltData", Any).Invoke(null, new object[] { volume });
             }

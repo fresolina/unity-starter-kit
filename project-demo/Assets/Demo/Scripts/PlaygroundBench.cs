@@ -17,7 +17,7 @@ namespace Acurati.Demo {
     /// <c>-demoScene Playground -playgroundBench</c>. Logs frame times and XR app GPU times when available.
     /// Use <c>-playgroundShadowBench</c> for one versus four sun-shadow cascades under identical shadow settings, and
     /// <c>-playgroundCandleBench</c> for what a candle's light, shadows and bounce cost, from a view beside it. The candle is
-    /// the scene's light with Baked GI Bounce Light (Playground 2). <c>-playgroundProbeBench</c> measures what capturing the
+    /// the scene's light with Baked GI Bounce Light (Playground). <c>-playgroundProbeBench</c> measures what capturing the
     /// scene's reflection probes costs: without and with one capture after another, a face a frame, with the candle's shadowed
     /// light and without it. <c>-playgroundCostBench</c> switches what the render pipeline asset pays for even when a
     /// scene does not use it, one at a time: point and spot lights' shadows, and light layers.

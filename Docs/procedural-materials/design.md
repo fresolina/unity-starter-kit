@@ -252,7 +252,7 @@ touching the fitter, the cache or the component.
   texture at three larger scales for its outlines and humps, so those differ from the baked ones. Stretched like that it
   is soft, which is why the grain is a texture of its own.
 - **Ready type:** _Cellar Stone_, shown in the _Gallery_'s stone bay as a three sided corner lit by a lantern, and on the
-  walls of the cellar in the demo's _Playground 2_.
+  walls of the cellar in the demo's _Playground_.
 - **Limits:** courses are level and of one height; there is no random rubble without courses, and no dressed quoins.
 
 ### Packed earth
@@ -263,7 +263,7 @@ sizes pressed into it, loose straws and damp patches.
 - **No layout:** no joints or courses, so a face starts anywhere in the texture, which covers 2.4 m.
 - **Baked,** at about 850 texels a metre the grit stays sharp enough, and a floor costs a pixel no more than other
   baked types; per pixel it stays sharp at any distance.
-- **Ready type:** _Cellar Earth_, on the floor of the cellar in the demo's _Playground 2_. With **Gravel**, **Puddles** and
+- **Ready type:** _Cellar Earth_, on the floor of the cellar in the demo's _Playground_. With **Gravel**, **Puddles** and
   **Roots** it also makes the [library](#the-library-for-woods-cellars-and-cabins)'s _Dirt Path_, _Mud_, _Gravel_ and
   _Rooted Earth_.
 

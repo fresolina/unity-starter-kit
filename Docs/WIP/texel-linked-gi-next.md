@@ -1,6 +1,6 @@
 # Texel Linked Realtime GI: what is left
 
-The package works, in Playground 2 too, and its [design](../texel-linked-realtime-gi/design.md) says how. Below is what was left when its implementation plan was done and
+The package works, in Playground too, and its [design](../texel-linked-realtime-gi/design.md) says how. Below is what was left when its implementation plan was done and
 removed (2026-12-19; the plan is in Git's history as `Docs/WIP/texel-linked-realtime-gi.md`). Nothing here has to be done for the package to be used. The numbers in brackets are that plan's steps, which the performance log also names.
 
 **Before each item,** check that it is still valid, against the code, the design and what has been measured, and that it cannot be improved; correct it here first, then build it. Commit each on its own, Procedural
@@ -16,24 +16,23 @@ In this order. The user plans to remove two of them; one is gone.
   SubShaders that read its light in Procedural Materials; Baked GI's siblings stay.
   - [x] **This package is faster** (2026-12-19), the user's condition: on Quest 3 in every case, 75 to 90 FPS where Traced Surface GI has 33 to 89 (performance log, 15:09). On a PC not measured cleanly; the user decided that it is enough.
   - [x] **Auto exposure moved out** (2026-12-19), to Dynamic Sky as `SkyAutoExposure`, with its GUID. It no longer pauses in Traced Surface GI's Light view, as no package may refer to another.
-  - [x] **Reflection probes captured by this package** (2026-12-19; the design, Reflection probes). Playground 2's three were empty with this GI chosen. Unlike Traced Surface GI's, a capture follows
-    its own room's mean light, not a list of causes. In Playground 2 its fast day calls for one every 5 s in all, at a sun step of 5 degrees; it is 15 now. Not measured on Quest 3.
+  - [x] **Reflection probes captured by this package** (2026-12-19; the design, Reflection probes). Playground's three were empty with this GI chosen. Unlike Traced Surface GI's, a capture follows
+    its own room's mean light, not a list of causes. In Playground its fast day calls for one every 5 s in all, at a sun step of 5 degrees; it is 15 now. Not measured on Quest 3.
   - [x] **The old Playground scene removed** (2026-12-19), the last scene lit by it but for its own samples.
   - Not needed for it: its room finder (Baked GI has one too; here rooms and openings are placed by hand), light saved solved, its per pixel surfaces (step 12). Its
     traced light is exact where this package's links are 14 % off, so a reference to compare with goes too.
-- [ ] **Playground 2 becomes Playground** (the user's plan, 2026-12-19): the old `Assets/Playground` is removed, then `Assets/Playground2` renamed, with `git mv` and its `.meta` files, so that
-  GUIDs stay. Its name is also in the Demo Catalog, the build profiles' scene lists, the baked files' folder, `AGENTS.md`, the docs and the scripts. Logs keep the old name, with a line saying so.
-- [ ] **The other GI solutions** need new bakes in Playground 2 after the cut. Wait until it is settled which of them stay: the user plans to remove two.
+- [x] **Playground 2 became Playground** (2026-12-19), with its GUIDs, and the first scene in the Demo Catalog again. Logs keep the old name.
+- [ ] **The other GI solutions** need new bakes in Playground after the cut. Wait until it is settled which of them stay: the user plans to remove two.
 
 ## Faults in the light
 
 Noted and not mended. Judge each one live, with the game's auto exposure, before mending it.
 
-- [x] **A ball in Playground 2's north room was black** (mended 2026-12-19): its reflection probe was empty. With Baked GI it still is, as that package captures none.
+- [x] **A ball in Playground's north room was black** (mended 2026-12-19): its reflection probe was empty. With Baked GI it still is, as that package captures none.
 - [ ] **A bright patch** on a log of the cabin's east wall, beside the bookshelf. Cause not looked for.
 - [ ] **Dark gaps between the cabin's logs,** and a black side on its bed, where Baked GI has light. Cause not looked for.
 - [ ] **Check Geometry misses faces of one room too close in UV1:** the wall above the house's window had two bright patches and no warning, as the light came from the
-  window's own sunlit head, which counts as the same room. Cutting the wall ended them in Playground 2, as it lays UV1 out anew with more space.
+  window's own sunlit head, which counts as the same room. Cutting the wall ended them in Playground, as it lays UV1 out anew with more space.
 - [ ] **Outdoor faces narrower than a texel show black** at the exterior's 1 m: a texel none of whose four sample points is free is dropped, and the nearest is too
   far to copy. Cut pieces are spared it; any other outdoor mesh with narrow faces is not.
 - [ ] **The light texture's border copies across a wall** at a surface's outer corner: `MapPixels` takes the diagonal texel before the one straight beside it.
@@ -43,11 +42,11 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
 
 - [ ] **The update is 0.87 ms there,** against 0.6: the gather 0.35, the objects without texels 0.17, adding up the lights 0.12, the probes 0.10. To try: every other frame while only candles flicker.
 - [ ] **The update runs once for every context that renders, not once a frame** (`TexelLinkedGiVolume.OnBeginContextRendering`, whose comment says otherwise): auto exposure's metering camera,
-  every 8 frames and the 3 its readback takes, makes it 12 times in 11 frames in Playground 2. Run it once a frame.
+  every 8 frames and the 3 its readback takes, makes it 12 times in 11 frames in Playground. Run it once a frame.
 - [ ] **The light hardly ever settles:** 4,234 bounces in 4,301 frames of Play mode with the doors shut. Probably the candles, which flicker every frame, and the sky.
   Every room then gathers at full cost, also those the flicker does not reach. Not measured.
 - [ ] **Probes** (step 10) add 0.075 ms to a bounce on a PC with 112 objects and 222 sites, as much as 68 % of one that has none. On Quest 3 they add 0.13 ms there and 0.28 ms in
-  Playground 2, a third of its update. To try: only the rooms that hold an object, or every other bounce.
+  Playground, a third of its update. To try: only the rooms that hold an object, or every other bounce.
 - [ ] **The cabin's candle still costs its door 0.6 ms an update** on Quest 3, 0.48 of it drawing, and 4 to 5 FPS: 71 to 72 inside, 76 with its Indirect Multiplier at 0. Neither passes, geometry nor pixels explain it. If it matters: draw a lamp every other frame while
   a door swings, which halves it whatever the cause; or find the cause with the headset's profiler.
 - [ ] **What else misses so far** (performance log, 2026-12-18): the frame misses 72 Hz, by the pixels and not the

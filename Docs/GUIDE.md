@@ -289,9 +289,9 @@ The **Moon** light switches itself off while the sun outshines it.
 
 Playground's sun uses four cascades over 100 m and overrides soft shadow filtering to Low.
 
-## Switching GI in Playground2
+## Switching GI in Playground
 
-Open `Assets/Playground2/Playground2.unity` in the demo project. In Edit mode select **Global Illumination**
+Open `Assets/Playground/Playground.unity` in the demo project. In Edit mode select **Global Illumination**
 and choose **Solution** in the **GI Selector** Inspector. Choose **URP** for a baseline with no custom GI.
 Use **Select** to open the chosen system's own Inspector. Keep the three children under the selector and
 switch with the dropdown so the materials and active volume stay together. Save the scene to keep the choice.
@@ -399,12 +399,12 @@ chart, owning room and tracing cell. Use **Frame sample** and orbit when strokes
 
 Bounced light for static rooms from lights that move, switch and flicker, and through doors that swing. The bake stores how the
 surfaces see each other, never the light itself, so lights, the sky and doors can change at any time without another bake. The package's **Rooms** sample
-shows seven rooms with lamps, a sun, two doors and a flashlight (F switches it, L the lamps), and Playground 2 uses it in the demo.
+shows seven rooms with lamps, a sun, two doors and a flashlight (F switches it, L the lamps), and Playground uses it in the demo.
 
 ### Setting it up
 
 1. **Geometry.** Tick **Contribute Global Illumination** on what does not move, give it lightmap UVs, and use the shader **Texel Linked GI/Lit**
-   (URP Lit, with the same properties). In the demo the [GI Selector](#switching-gi-in-playground2) puts the shader on.
+   (URP Lit, with the same properties). In the demo the [GI Selector](#switching-gi-in-playground) puts the shader on.
 2. **Volume.** Add a **Texel Linked GI Volume** and set its **Size** so that its box holds the level.
 3. **Rooms.** Add a **Texel Linked GI Room** per room and fit its box to the inside of the walls, floor and ceiling. Use **Extensions**
    for an L shape. What no room holds is outdoors.

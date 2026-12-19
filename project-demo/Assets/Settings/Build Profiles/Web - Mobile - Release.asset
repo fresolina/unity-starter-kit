@@ -978,7 +978,7 @@ MonoBehaviour:
   - m_enabled: 1
     m_path: Assets/Scenes/Bootstrap.unity
   - m_enabled: 1
-    m_path: Assets/Playground2/Playground2.unity
+    m_path: Assets/Playground/Playground.unity
   m_HasScriptingDefines: 0
   m_ScriptingDefines: []
   m_PlayerSettingsYaml:

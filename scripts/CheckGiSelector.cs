@@ -1,4 +1,4 @@
-// Run in a saved Playground2 with unity command "script run" --file <absolute path> --entry CheckGiSelector.Run
+// Run in a saved Playground with unity command "script run" --file <absolute path> --entry CheckGiSelector.Run
 using System;
 using System.IO;
 using System.Linq;
@@ -16,8 +16,8 @@ using Solution = Acurati.Demo.GiSelector.Solution;
 public static class CheckGiSelector {
     public static string Run() {
         var scene = SceneManager.GetActiveScene();
-        if (scene.path != "Assets/Playground2/Playground2.unity" || scene.isDirty || EditorApplication.isPlaying)
-            throw new InvalidOperationException("Open the saved Playground2 scene in Edit mode.");
+        if (scene.path != "Assets/Playground/Playground.unity" || scene.isDirty || EditorApplication.isPlaying)
+            throw new InvalidOperationException("Open the saved Playground scene in Edit mode.");
         var roots = scene.GetRootGameObjects();
         var selector = roots.SelectMany(r => r.GetComponentsInChildren<GiSelector>()).Single();
         var surfaces = roots.SelectMany(r => r.GetComponentsInChildren<ProceduralSurface>(true)).ToArray();

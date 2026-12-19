@@ -1,15 +1,15 @@
-# GI Selector for Playground2
+# GI Selector for Playground
 
-Use one copy of Playground2 to try different GI solutions with the same geometry, lights, sky and gameplay.
+Use one copy of Playground to try different GI solutions with the same geometry, lights, sky and gameplay.
 Keep the integration in `project-demo/Assets/Demo` so each package still works on its own. Keep Baked GI as
 the default for the demo.
 Paths under `Scripts/` and `Editor/` below are relative to that demo folder. The
-[level designer guide](../GUIDE.md#switching-gi-in-playground2) covers the current Inspector workflow.
+[level designer guide](../GUIDE.md#switching-gi-in-playground) covers the current Inspector workflow.
 
 ## 1. Editor switching and materials
 
 - [x] Add `Scripts/GiSelector.cs` and `Editor/GiSelectorEditor.cs`. Install **Global Illumination** in
-  `Assets/Playground2/Playground2.unity`. Keep the existing Baked GI volume and add Simple GI, Precomputed
+  `Assets/Playground/Playground.unity`. Keep the existing Baked GI volume and add Simple GI, Precomputed
   Radiosity and Traced Surface GI. Select one system at a time, or URP with all four off.
 - [x] Keep the materials out of the scene file. It holds the choice and the original materials: `Scripts/GiMaterials.cs` puts the chosen solution's on and takes
   them off, and `Editor/GiSelectorHooks.cs` calls it when a scene opens, is saved, enters or leaves Play mode or is loaded in it, and when scripts reload. A switch
@@ -18,7 +18,7 @@ Paths under `Scripts/` and `Editor/` below are relative to that demo folder. The
   and procedural material exceptions, and leave flame and unlit shaders alone. Simple GI and Traced Surface GI
   use generated textures with their own Lit templates. Refresh from the original assets on demand.
 - [x] Bake Radiosity, build Traced Surface GI geometry and rebuild and fully rebake Baked GI. All three use
-  50 cm texels in Playground2. Save and reopen with Baked GI selected. Verify that its 22 stale geometry
+  50 cm texels in Playground. Save and reopen with Baked GI selected. Verify that its 22 stale geometry
   inputs are gone and that neither its geometry nor its lighting reports stale inputs.
   Precomputed Radiosity and Traced Surface GI were removed from the selector and the repository on 2026-12-19.
 - [x] Run `scripts/CheckGiSelector.cs` in the saved scene. Check all five choices, material mappings,

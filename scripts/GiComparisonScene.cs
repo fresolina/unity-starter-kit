@@ -1,5 +1,5 @@
-// A copy of Playground 2 lit by Baked GI, with a bake of its own, for measuring it beside the scene as it is in one build
-// (scripts/quest-texel-linked-gi-bench.ps1 -Scene Playground2 -Gi Baked). In the open Editor, with nothing unsaved, from project-demo:
+// A copy of Playground lit by Baked GI, with a bake of its own, for measuring it beside the scene as it is in one build
+// (scripts/quest-texel-linked-gi-bench.ps1 -Scene Playground -Gi Baked). In the open Editor, with nothing unsaved, from project-demo:
 //   unity command "script run" --file C:/path/to/scripts/GiComparisonScene.cs --entry GiComparisonScene.Create
 // then Bake and Save in the same way, each once the one before is done (Status says), and Remove after measuring. None of it
 // is to be committed: the copy, its baked data, the Demo Catalog's entry and the build's scene list.
@@ -15,10 +15,10 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 public static class GiComparisonScene {
-    const string Original = "Assets/Playground2/Playground2.unity";
-    const string Copy = "Assets/Playground2/Playground2 Comparison.unity";
+    const string Original = "Assets/Playground/Playground.unity";
+    const string Copy = "Assets/Playground/Playground Comparison.unity";
     const string Catalog = "Assets/Demo/Demo Catalog.asset";
-    const string Label = "Playground 2 comparison";
+    const string Label = "Playground comparison";
 
     static T Find<T>() where T : Component {
         Scene scene = SceneManager.GetActiveScene();

@@ -1,5 +1,7 @@
 # Procedural Materials performance log
 
+Until 2026-12-19 the scene now called Playground was Playground 2, which the entries call it; their Playground is an older scene that is gone.
+
 Ordered by measurement date, oldest first. Entries come from `scripts/compare-cost.sh` (see "Performance checks" in `AGENTS.md`). Earlier measurements are in
 [the design document](design.md), Per pixel and On a Quest 3.
 

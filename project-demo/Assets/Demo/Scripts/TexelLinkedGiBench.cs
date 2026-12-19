@@ -24,7 +24,7 @@ namespace Acurati.Demo {
     /// changing: with contact occlusion, Reflections Follow Light or both switched off, and without GI; and hard shadows
     /// against soft. With <c>-texelLinkedGiTrace light-only/shadows</c> too, it holds that case, for the headset's own GPU
     /// profiler: one case a start, as the profiler crashed an app it attached to again and again (Quest 3, 2026-12-18).
-    /// <para>In Playground 2, which it knows by its front door, the cases are what happens there: nothing, the candles flickering, the
+    /// <para>In Playground, which it knows by its front door, the cases are what happens there: nothing, the candles flickering, the
     /// sky moving, both as in play, and the door swinging; from where the player starts and from inside the house. There it measures
     /// Baked GI too, the same cases, where a copy of the scene is lit by it (<c>scripts/GiComparisonScene.cs</c>).</para>
     /// <para>In the Editor's Play mode it measures on the PC, without a headset's frame times: the update's markers and the pass that draws
@@ -110,7 +110,7 @@ namespace Acurati.Demo {
         int _reflectionsFollow;
         // Instead of _volume, where the scene is lit by Baked GI.
         BakedGiVolume _baked;
-        // Playground 2's cabin door, whose light both follow: the front door has no Baked GI Switch.
+        // Playground's cabin door, whose light both follow: the front door has no Baked GI Switch.
         Transform _cabinHinge;
         Quaternion _cabinRotation;
         TexelLinkedGiOpening _cabinDoor;
@@ -134,7 +134,7 @@ namespace Acurati.Demo {
         Quaternion _doorRotation;
         float _doorOpen;
         Transform _hinge;
-        // Playground 2's.
+        // Playground's.
         bool _playground;
         Sky _sky;
         float _clockSpeed;
@@ -185,7 +185,7 @@ namespace Acurati.Demo {
                 _candles = Array.ConvertAll(_flickers, f => f.GetComponent<Light>());
                 _candleIntensities = Array.ConvertAll(_candles, l => l.intensity);
                 if (_sky == null || _candles.Length == 0) {
-                    Debug.LogError($"{Tag} Timed out: Playground 2 has no Dynamic Sky or no candle that burns.");
+                    Debug.LogError($"{Tag} Timed out: Playground has no Dynamic Sky or no candle that burns.");
                     yield break;
                 }
                 _clockSpeed = _sky.ClockSpeed;
@@ -217,7 +217,7 @@ namespace Acurati.Demo {
                     yield break;
                 }
             } else if (_baked != null) {
-                Debug.LogError($"{Tag} Timed out: Baked GI is measured in Playground 2 only.");
+                Debug.LogError($"{Tag} Timed out: Baked GI is measured in Playground only.");
                 yield break;
             } else if (!FindRooms(lights)) {
                 yield break;
@@ -256,7 +256,7 @@ namespace Acurati.Demo {
                 _flashlight.transform.SetParent(start, false);
             }
             _flashlightRotation = _flashlight.transform.localRotation;
-            // Playground 2 holds its player: from where it starts, at a standing person's eyes and not the headset's.
+            // Playground holds its player: from where it starts, at a standing person's eyes and not the headset's.
             Transform player = _playground ? view.GetComponentInParent<PlayerRig>(true).transform : null;
             _startView = _playground ? new Pose(player.position + Vector3.up * 1.65f, Quaternion.Euler(0f, player.eulerAngles.y, 0f))
                 : new Pose(start.position, start.rotation);

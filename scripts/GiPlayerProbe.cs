@@ -1,5 +1,5 @@
 // In a disposable demo copy, put this file in Assets and build a development player with
-// Rooms and Playground2 as scenes 0 and 1. Check for four GI_PROBE visits, completion and
+// Rooms and Playground as scenes 0 and 1. Check for four GI_PROBE visits, completion and
 // any errors in the player log. The probe exits the player after checking texture recovery.
 #if DEVELOPMENT_BUILD && !UNITY_EDITOR
 using System.Collections;
