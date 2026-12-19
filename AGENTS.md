@@ -158,10 +158,6 @@ and save the scene. Baked GI's: open `Assets/_Samples/baked-gi/Rooms/Rooms.unity
 **Playground 2** (`Assets/Playground2/Playground2.unity`) is the scene the demo starts in, lit by Texel Linked GI; its GI Selector switches to the other solutions. After a change to its static geometry, rooms, openings or
 static materials, press **Bake** on its Texel Linked GI Volume and save the scene. Lights and doors need no bake. The others' bakes there are from before its house was cut into rooms.
 
-**Playground** (`Assets/Playground/Playground.unity`) is the starter kit's PlayerDemo copied, with generated surfaces, a Dynamic Sky and
-traced surface GI. It does not follow changes to PlayerDemo, and is edited in place. Its point lights are Mixed and baked (the sun stays dynamic: the probes follow it). After a
-change to its static geometry, its surface types or its point lights, press **Build Geometry** on its Traced GI Volume, then **Bake**, and save the scene.
-
 ### Judging a lighting change
 
 Render the Sponza scene's visual checks and read the contact sheet, a row per sun (the scene's, sunrise, low across) and a column per view,

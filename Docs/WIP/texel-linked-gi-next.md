@@ -17,7 +17,7 @@ In this order. The user plans to remove two of them; one is gone.
   - [x] **Auto exposure moved out** (2026-12-19), to Dynamic Sky as `SkyAutoExposure`, with its GUID. It no longer pauses in Traced Surface GI's Light view, as no package may refer to another.
   - [x] **Reflection probes captured by this package** (2026-12-19; the design, Reflection probes). Playground 2's three were empty with this GI chosen. Unlike Traced Surface GI's, a capture follows
     its own room's mean light, not a list of causes. In Playground 2 its fast day calls for one every 5 s in all, at a sun step of 5 degrees; it is 15 now. Not measured on Quest 3.
-  - [ ] **The old Playground scene removed** (below), the last scene lit by it but for its own samples.
+  - [x] **The old Playground scene removed** (2026-12-19), the last scene lit by it but for its own samples.
   - Not needed for it: its room finder (Baked GI has one too; here rooms and openings are placed by hand), light saved solved, its per pixel surfaces (step 12). Its
     traced light is exact where this package's links are 14 % off, so a reference to compare with goes too.
 - [ ] **Playground 2 becomes Playground** (the user's plan, 2026-12-19): the old `Assets/Playground` is removed, then `Assets/Playground2` renamed, with `git mv` and its `.meta` files, so that

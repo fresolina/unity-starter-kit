@@ -25,7 +25,6 @@ The starter kit gives a new Unity game a playable first scene with one player pr
 ## Samples and demo
 
 - **PlayerDemo** demonstrates movement, interactions with props, a branching conversation, and save and load. The cellar can be opened with a key or with explosives lit from a flame.
-- **Playground** adapts PlayerDemo with generated materials, a changing sky, and traced lighting. Its graphics settings let players trade rendering quality for cost.
 - **NetworkDemo** demonstrates client prediction and reports connection and simulation diagnostics.
 - Scripted Quest builds skip the Unity splash because its final blit is incompatible with the tile-only renderer.
 - On Quest the demo runs at 90 Hz with foveated rendering that eases off while the GPU has time to spare, and asks for sustained high GPU performance, trading one CPU level for a higher GPU level (6 on a Quest 3). The resolution stays full: dynamic resolution is on but pinned at 1, for the GPU level alone, as scaling it breaks the on-tile post-processing that the demo keeps for its lower cost. The Playground benchmarks turn foveation off while measuring.

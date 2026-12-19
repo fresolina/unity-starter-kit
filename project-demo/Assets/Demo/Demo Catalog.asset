@@ -27,13 +27,6 @@ MonoBehaviour:
     Start: {x: 0, y: 0, z: 0}
     StorageBuffers: 2
     NeedsNetworkPlugin: 0
-  - Label: Playground
-    Scene: Assets/Playground/Playground.unity
-    Player: 0
-    HasStart: 0
-    Start: {x: 0, y: 0, z: 0}
-    StorageBuffers: 20
-    NeedsNetworkPlugin: 0
   - Label: Procedural materials gallery
     Scene: Assets/_Samples/procedural-materials/Surfaces/Gallery.unity
     Player: 1
