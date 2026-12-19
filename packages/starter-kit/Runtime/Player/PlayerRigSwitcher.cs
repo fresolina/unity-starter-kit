@@ -8,6 +8,10 @@ namespace Acurati.StarterKit {
     /// VR while a headset is running, point and click on touch devices, desktop otherwise, unless
     /// the control mode setting says differently. Switching carries the player's position over,
     /// so putting a headset on mid-game continues where the flat player stood.
+    /// <para>
+    /// A game can also name the rig itself with <see cref="Use"/>, whatever the mode: that is how
+    /// the player gets into a vehicle (a <see cref="VehicleRig"/>) and back out.
+    /// </para>
     /// </summary>
     [AutoStaticsCleanup]
     [DefaultExecutionOrder(-100)]
@@ -20,6 +24,7 @@ namespace Acurati.StarterKit {
         float _xrStartWait = 3f;
 
         PlayerRig _activeRig;
+        PlayerRig _explicitRig;
         PlayerMode? _forcedMode;
         float _nextPoll;
         bool _lastXrRunning;
@@ -41,6 +46,8 @@ namespace Acurati.StarterKit {
         }
 
         public PlayerRig ActiveRig => _activeRig;
+        /// <summary>The rig the game named with <see cref="Use"/>, or null while the mode chooses.</summary>
+        public PlayerRig ExplicitRig => _explicitRig;
         public PlayerMode Mode { get; private set; }
 
         /// <summary>Raised after a different rig or mode became active.</summary>
@@ -92,6 +99,7 @@ namespace Acurati.StarterKit {
                 Refresh();
                 return;
             }
+            LeaveDestroyedRig();
             if (Time.unscaledTime < _nextPoll) return;
             _nextPoll = Time.unscaledTime + _xrPollInterval;
             bool running = PlayerModeDetection.IsXrDisplayRunning();
@@ -112,17 +120,44 @@ namespace Acurati.StarterKit {
             Refresh();
         }
 
+        /// <summary>
+        /// Makes <paramref name="rig"/> the active rig whatever the mode, until told otherwise: the
+        /// player gets into a vehicle. The rig need not be one of the switcher's own, nor support the
+        /// mode. Null goes back to the rig the mode chooses: the player gets out.
+        /// <para>
+        /// The rig is left where it is unless <paramref name="carryPlace"/> is set, which stands it
+        /// where the previous rig stood, facing the same way. Leave it off when getting in, as the
+        /// vehicle is where it is, and set it when getting out, to stand the player by the vehicle.
+        /// </para>
+        /// </summary>
+        public void Use(PlayerRig rig, bool carryPlace = false) {
+            _explicitRig = rig;
+            Refresh(carryPlace);
+        }
+
+        /// <summary>
+        /// Goes back to the mode's rig when the rig named with <see cref="Use"/> was destroyed, with
+        /// its vehicle or its scene, and the game did not say so first: the player would be left with
+        /// no rig and no camera. Checked every frame.
+        /// </summary>
+        internal void LeaveDestroyedRig() {
+            if (_explicitRig is not null && _explicitRig == null) Use(null);
+        }
+
         /// <summary>Re-evaluates the mode and switches rig if it changed.</summary>
-        public void Refresh() {
+        public void Refresh() => Refresh(true);
+
+        void Refresh(bool carryPlace) {
             // Choosing a rig ends any start-up wait for the headset.
             _waitForXrUntil = -1f;
             PlayerMode mode = _forcedMode ?? PlayerModeDetection.Resolve(StarterKitSettings.ControlMode.Value,
                 _lastXrRunning, PlayerModeDetection.IsTouchPrimary());
-            SetMode(mode);
+            SetMode(mode, carryPlace);
         }
 
-        void SetMode(PlayerMode mode) {
-            PlayerRig next = FindRig(mode);
+        void SetMode(PlayerMode mode, bool carryPlace) {
+            // A named rig that was destroyed, with its vehicle, no longer counts.
+            PlayerRig next = _explicitRig != null ? _explicitRig : FindRig(mode);
             if (next == null) {
                 Debug.LogError($"[Player] No rig supports {mode}.", this);
                 return;
@@ -141,13 +176,14 @@ namespace Acurati.StarterKit {
             UiEventSystem.Configure(mode);
             next.Activate(mode);
             next.ControlEnabled = control;
-            if (previous != null && previous != next) next.Teleport(feet, yaw);
+            if (previous != null && previous != next && carryPlace) next.Teleport(feet, yaw);
 
             Debug.Log($"[Player] {mode} mode, rig '{next.name}'.");
             RigChanged?.Invoke(next);
         }
 
         PlayerRig FindRig(PlayerMode mode) {
+            if (_rigs == null) return null;
             foreach (PlayerRig rig in _rigs) {
                 if (rig != null && rig.Supports(mode)) return rig;
             }

@@ -66,8 +66,16 @@ namespace Acurati.StarterKit {
         /// <paramref name="maxDistance"/>, before it meets a solid collider that is not part of
         /// <paramref name="ignore"/>: for a camera that must not end up inside a wall.
         /// </summary>
-        public static float SphereCastDistance(Ray ray, float radius, float maxDistance, Transform ignore) {
-            int count = Physics.SphereCastNonAlloc(ray, radius, s_hits, maxDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        public static float SphereCastDistance(Ray ray, float radius, float maxDistance, Transform ignore) =>
+            SphereCastDistance(ray, radius, maxDistance, Physics.DefaultRaycastLayers, ignore);
+
+        /// <summary>
+        /// The same against the layers of <paramref name="layerMask"/> only. The Ignore Raycast layer
+        /// is always left out, so a mask field can default to Everything (see <see cref="Raycast"/>).
+        /// </summary>
+        public static float SphereCastDistance(Ray ray, float radius, float maxDistance, int layerMask, Transform ignore) {
+            layerMask &= Physics.DefaultRaycastLayers;
+            int count = Physics.SphereCastNonAlloc(ray, radius, s_hits, maxDistance, layerMask, QueryTriggerInteraction.Ignore);
             float best = maxDistance;
             for (int i = 0; i < count; i++) {
                 RaycastHit hit = s_hits[i];

@@ -17,6 +17,7 @@ namespace Acurati.StarterKit.Editor {
     /// <summary>
     /// GameObject > Acurati Starter Kit menu items that add a ready-to-play player to the open scene:
     /// a flat-screen rig, an SDK-free VR rig, interaction, HUD, settings menu and event system.
+    /// Vehicle Player adds the player of a driving game instead: a chase camera and driving input.
     /// </summary>
     public static class PlayerFactory {
         const string MenuRoot = "GameObject/Acurati Starter Kit/";
@@ -28,7 +29,18 @@ namespace Acurati.StarterKit.Editor {
             Selection.activeGameObject = player;
         }
 
-        [MenuItem(MenuRoot + "Settings Menu", priority = 11)]
+        [MenuItem(MenuRoot + "Vehicle Player", priority = 11)]
+        static void CreateVehiclePlayerMenu(MenuCommand command) {
+            // The player is not put below the selected object: it follows it, as its vehicle. The
+            // Hierarchy's right-click menu passes the object; the main menu passes nothing.
+            var vehicle = command.context as GameObject;
+            if (vehicle == null) vehicle = Selection.activeGameObject;
+            if (vehicle != null && !vehicle.scene.IsValid()) vehicle = null;
+            GameObject player = CreateVehiclePlayer(vehicle != null ? vehicle.transform : null);
+            Selection.activeGameObject = player;
+        }
+
+        [MenuItem(MenuRoot + "Settings Menu", priority = 12)]
         static void CreateSettingsMenuMenu(MenuCommand command) {
             GameObject menu = CreateSettingsMenu(null);
             GameObjectUtility.SetParentAndAlign(menu, command.context as GameObject);
@@ -69,6 +81,58 @@ namespace Acurati.StarterKit.Editor {
             vr.SetActive(false);
             SetField(switcher, "_rigs", new Object[] { flat.GetComponent<PlayerRig>(), vr.GetComponent<PlayerRig>() });
             return root;
+        }
+
+        /// <summary>
+        /// Creates a player who drives a vehicle, with undo support, and returns its root: the rig
+        /// switcher and screen fader, a <see cref="VehicleRig"/> with its chase camera and
+        /// <see cref="VehicleInput"/>, and the settings menu. No HUD and no walking body. The camera
+        /// follows <paramref name="body"/>, the vehicle; without one, assign the rig's Body afterwards.
+        /// </summary>
+        public static GameObject CreateVehiclePlayer(Transform body = null) {
+            var root = new GameObject("Vehicle Player");
+            Undo.RegisterCreatedObjectUndo(root, "Create Vehicle Player");
+            if (body != null) root.transform.SetPositionAndRotation(body.position, Quaternion.Euler(0f, body.eulerAngles.y, 0f));
+
+            var switcher = root.AddComponent<PlayerRigSwitcher>();
+            root.AddComponent<ScreenFader>();
+            GameObject rig = CreateVehicleRig(root.transform, body);
+            CreateSettingsMenu(root.transform);
+            EnsureEventSystem();
+
+            // The only rig, so it can stay on: its camera then shows in the Game view while editing.
+            SetField(switcher, "_rigs", new Object[] { rig.GetComponent<PlayerRig>() });
+            return root;
+        }
+
+        /// <summary>
+        /// The vehicle rig: the chase camera as its child, with the hold anchor in front of it, and
+        /// the driving input. Also what a split-screen game makes one of per local player, without a
+        /// switcher above it: with no parent it is a scene root, created with undo support.
+        /// </summary>
+        public static GameObject CreateVehicleRig(Transform parent, Transform body = null) {
+            GameObject rig = Child("Vehicle Rig", parent);
+            if (parent == null) Undo.RegisterCreatedObjectUndo(rig, "Create Vehicle Rig");
+            GameObject cameraGo = Child("Camera", rig.transform);
+            cameraGo.tag = "MainCamera";
+            var camera = cameraGo.AddComponent<Camera>();
+            camera.nearClipPlane = 0.1f;
+            camera.fieldOfView = 60f;
+            cameraGo.AddComponent<AudioListener>();
+            GameObject hold = Child("Hold Anchor", cameraGo.transform);
+            hold.transform.localPosition = new Vector3(0f, -0.25f, 0.8f);
+
+            var vehicleRig = rig.AddComponent<VehicleRig>();
+            SetField(vehicleRig, "_camera", camera);
+            SetField(vehicleRig, "_holdAnchor", hold.transform);
+            if (body != null) {
+                SetField(vehicleRig, "_body", body);
+                // Behind the vehicle straight away, as it will be when the game starts.
+                vehicleRig.Snap();
+            }
+            var input = rig.AddComponent<VehicleInput>();
+            SetField(input, "_rig", vehicleRig);
+            return rig;
         }
 
         static GameObject CreateFlatRig(Transform parent, Interactor interactor) {

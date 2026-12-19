@@ -183,6 +183,76 @@ To tune it:
 VR can be tried in the Editor without a headset by forcing the mode from code (see the scripting
 guide); the head then sits at a fixed 1.6 m, which is enough to check UI placement.
 
+### Vehicles
+
+In a game where the player drives (a kart, a boat, a tank), the player is a camera that chases the
+vehicle and the controls that drive it. The kit provides those two. The vehicle itself, and the
+script that moves it, are the game's.
+
+Select the vehicle's root (the object with its Rigidbody) in the Hierarchy and choose
+**GameObject > Acurati Starter Kit > Vehicle Player**. With nothing selected the player is made
+without a vehicle: drag the vehicle's root to *Body* on the **Vehicle Rig** afterwards.
+
+```
+Vehicle Player      rig switching, screen fade
+  Vehicle Rig       the chase camera's settings and the driving controls
+    Camera
+      Hold Anchor   where a held item would sit
+  Settings Menu
+```
+
+The Vehicle Player is not placed under the vehicle, and it does not matter where it stands: the
+rig puts the camera behind the *Body* every frame. It has no HUD and no walking body. It brings
+the camera and the Audio Listener, so delete the Main Camera a new scene comes with. Press Play
+and the camera follows the vehicle; the vehicle moves once the game's script reads the
+**Vehicle Input** (see the scripting guide).
+
+On **Vehicle Rig**:
+
+- *Body*: the vehicle's root. Its origin is where the vehicle stands, and its forward where the
+  camera looks. A Rigidbody on it gives the speed.
+- *Distance* and *Height*: where the camera sits, behind and above the body's origin.
+- *Look Ahead* and *Look Height*: the camera looks at a point this far in front of the body and
+  this far above its origin. More *Look Ahead* shows more of the road and less of the vehicle.
+- *Position Damping*: how lazily the camera swings round behind the vehicle when it turns, and
+  follows it over bumps and jumps, in seconds. 0 keeps it rigidly behind. The camera never falls
+  back at speed, whatever the value.
+- *Rotation Damping*: how lazily the camera turns towards the point it looks at.
+- *Field Of View*, *Field Of View At Speed* and *Full Speed*: the view widens from the first to
+  the second as the vehicle goes from standing still to *Full Speed* (metres per second), which
+  reads as speed. Set both the same for a fixed view. *Field Of View Damping* smooths the change.
+  The *Field of view* setting in the menu is the walking player's and does not apply.
+- *Obstacles* and *Camera Radius*: the camera comes in towards the vehicle when something on
+  these layers gets between them, keeping the radius from it, and goes out again smoothly. Leave
+  other vehicles out of *Obstacles* (give them a layer of their own), or a car behind pushes the
+  camera in. *Nothing* switches it off.
+- *Camera* and *Hold Anchor*: the rig's own children; leave them.
+
+On **Vehicle Input**, every binding can be changed in place, or switched to *Use Reference* to use
+an action from the game's own input actions asset:
+
+| Action | Keyboard | Gamepad |
+| --- | --- | --- |
+| *Steer* | A and D, left and right arrows | left stick |
+| *Throttle* | W, up arrow | right trigger |
+| *Brake* | S, down arrow | left trigger |
+| *Use* (a pickup, a horn) | Space | left face button (X on Xbox, Square on PlayStation) |
+| *Reset* (back on the track) | R | top face button (Y, Triangle) |
+
+The controls read nothing while the settings menu is open. There are no on-screen driving controls
+for touch devices yet.
+
+**Walking and driving in one game.** Keep the walking Player, and give the vehicle a Vehicle Rig
+of its own that is not in the **Player Rig Switcher**'s *Rigs* list: build one with the menu item
+above and move its Vehicle Rig out, or add **Vehicle Rig** and **Vehicle Input** to an object with
+a camera below it. Leave that object inactive. The game's script puts the player into it and takes
+them out again (see the scripting guide).
+
+**Split screen.** Each player gets a Vehicle Rig with its camera and Vehicle Input, and none of
+them is under a Player Rig Switcher, which is for the one player of a single-screen game. Set each
+camera's *Viewport Rect*, keep one Audio Listener, and let the game's script give each Vehicle
+Input its player's gamepad.
+
 ## Settings menu
 
 Opens with Escape, the gamepad's Start, the left controller's menu button, or the Menu button in
