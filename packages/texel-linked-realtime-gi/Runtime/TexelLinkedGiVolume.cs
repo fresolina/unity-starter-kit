@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Unity.Profiling;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -21,6 +22,14 @@ namespace Acurati.TexelLinkedGi {
         public const string Keyword = "_TEXEL_LINKED_GI";
 
         static readonly List<TexelLinkedGiVolume> s_volumes = new List<TexelLinkedGiVolume>();
+
+        // The main thread's time; the GPU's is by dispatch, in TexelLinkedGiRuntime.
+        [NoAutoStaticsCleanup] static readonly ProfilerMarker s_updateMarker = new ProfilerMarker("Texel Linked GI Update"); // A name only.
+        [NoAutoStaticsCleanup] static readonly ProfilerMarker s_lightsMarker = new ProfilerMarker("Texel Linked GI Find Lights"); // A name only.
+        [NoAutoStaticsCleanup] static readonly ProfilerMarker s_doorsMarker = new ProfilerMarker("Texel Linked GI Find Doors"); // A name only.
+        [NoAutoStaticsCleanup] static readonly ProfilerMarker s_readersMarker = new ProfilerMarker("Texel Linked GI Find Readers"); // A name only.
+        [NoAutoStaticsCleanup] static readonly ProfilerMarker s_viewMarker = new ProfilerMarker("Texel Linked GI Rooms In View"); // A name only.
+        [NoAutoStaticsCleanup] static readonly ProfilerMarker s_recordMarker = new ProfilerMarker("Texel Linked GI Record"); // A name only.
 
         [Header("Bake")]
         [Tooltip("The size of the box, centred on this object and aligned with the world's axes, whose static geometry " +
@@ -342,19 +351,30 @@ namespace Acurati.TexelLinkedGi {
             if (_runtime == null || Active != this) {
                 return;
             }
-            _lights.Update();
-            _doors.Update();
+            using var marker = s_updateMarker.Auto();
+            using (s_lightsMarker.Auto()) {
+                _lights.Update();
+            }
+            using (s_doorsMarker.Auto()) {
+                _doors.Update();
+            }
             if (_readers != null) {
-                _readers.Update();
+                using (s_readersMarker.Auto()) {
+                    _readers.Update();
+                }
                 if (_runtime.ReaderLight != _boundReaders || _runtime.ReaderCount != _boundReaderCount) {
                     BindGlobals();
                 }
             }
             _runtime.SetSky(new SHCoefficients(RenderSettings.ambientProbe));
-            _runtime.SetRoomsInView(RoomsInView(cameras));
-            _commands.Clear();
-            _runtime.Record(_commands);
-            context.ExecuteCommandBuffer(_commands);
+            using (s_viewMarker.Auto()) {
+                _runtime.SetRoomsInView(RoomsInView(cameras));
+            }
+            using (s_recordMarker.Auto()) {
+                _commands.Clear();
+                _runtime.Record(_commands);
+                context.ExecuteCommandBuffer(_commands);
+            }
         }
 
         // The rooms the frame's cameras see between them, or null when unknown: an asset's preview stands in no room.
