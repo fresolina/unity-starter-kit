@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Unity.Profiling;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -275,8 +276,8 @@ namespace Acurati.BakedGi {
 
         static readonly ProfilerMarker s_composeMarker = new ProfilerMarker("Baked GI Masks Compose");
         static readonly ProfilerMarker s_lampsMarker = new ProfilerMarker("Baked GI Lamp Numbers");
-        // On the GPU.
-        static readonly ProfilingSampler s_composeSampler = new ProfilingSampler("Baked GI Compose Masks");
+        // On the GPU. A name only, so nothing to reset between play sessions.
+        [NoAutoStaticsCleanup] static readonly ProfilingSampler s_composeSampler = new ProfilingSampler("Baked GI Compose Masks");
 
         /// <summary>The pass that tells a camera's shaders which of its lights are baked lamps.</summary>
         public sealed class Pass : ScriptableRenderPass {
