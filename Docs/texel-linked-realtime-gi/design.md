@@ -358,7 +358,7 @@ view:
   texel's ID; a back face writes none, so it blocks without receiving: a single-sided wall seen from outside must not light
   its inside;
 - a door's leaf is drawn as a blocker at every angle, depth only, and a leaf that moves draws again the lights whose range
-  reaches where it was or is; window glass is not drawn;
+  reaches where it was or is, only there (below); window glass is not drawn;
 - optionally, renderers on a chosen rendering layer (animals, the player's body) are drawn as blockers and shade the
   bounce, as Barringer wanted moving objects to do.
 
@@ -382,6 +382,12 @@ somewhere, so the total does not change as a light moves across texel edges (und
 A light is drawn when it is added and after it moves: every update for a moving flashlight (one face), every 0.5° for the
 sun, never for a light that only flickers. A light that is off is drawn once it is switched on, if it is new or moved
 meanwhile or a door moved in its reach.
+
+**Where a leaf moves.** A light keeps its flux, as scattered, from all of its views but the part that shows the box a door's leaf moves in. While the
+door swings, only that part is drawn and scattered again, on top of what is kept. The flux is summed in whole numbers, so the result is the same to the last
+bit as drawing the light whole. The box grows with the leaf, a quarter of the leaf's size ahead, so a door's first swing draws its lights whole a few times,
+and later swings do not; a light that moves starts over. Lights are not left out by the rooms they stand in: that would lean on every gap being a stated
+opening, and in Playground 2's cabin, the dearest case, all of them stand in the door's own room.
 
 This replaces Precomputed Radiosity's visibility maps, which take 512 bytes a texel, are soft over their 9° cells and are
 read at the texel's centre, so that a narrow beam lights a texel or not as it moves. It needs no shadow maps. The direct
@@ -574,12 +580,12 @@ texels.
 | Per pixel | one bilinear fetch for the light; a table read and a fetch for contact occlusion; a probe sample with Reflections Follow Light |
 
 Measured on Quest 3 on the Rooms sample, 9,478 texels ([performance log](performance.md), 2026-12-18): nothing dispatched while nothing
-changes, 0.44 ms while the flashlight moves, 0.28 ms while a lamp flickers, and 2.8 ms while a door swings, as it draws every
-light in reach again. Reading the light costs far more, 2.3 ms a frame in the pixel shader: the light 0.9 to 1.0 ms,
+changes, 0.44 ms while the flashlight moves, 0.28 ms while a lamp flickers, and 2.8 ms while a door swings, when it still drew every
+light in reach whole. In Playground 2, 19,709 texels, a door swing takes 1.2 ms at the front door and 2.1 to 2.8 ms at the cabin's, 3.9 ms before (2026-12-19). Reading the light costs far more, 2.3 ms a frame in the pixel shader: the light 0.9 to 1.0 ms,
 contact occlusion 0.9 to 1.2 ms and Reflections Follow Light 0.3 to 0.5 ms.
 
 Measured on a PC (GTX 1080), the same scene: nothing dispatched while nothing changes, 0.28 ms while the flashlight moves, 0.15 ms while a
-lamp flickers and 1.3 ms while a door swings; with four times the texels 0.58, 0.38 and 2.3 ms. The CPU takes 0.07 to 0.27 ms a frame.
+lamp flickers and 1.3 ms while a door swings (0.8 ms since only the part its leaf moves in is drawn); with four times the texels 0.58, 0.38 and 2.3 ms. The CPU takes 0.07 to 0.27 ms a frame.
 
 For scale: Barringer's 8,000 texels took 2.3 ms on one core of an old laptop, 0.4 ms of it for the bounce. Precomputed
 Radiosity's synthetic benchmark updated 40,960 texels with 64 links in 0.61 ms on a desktop integrated GPU. Baked GI's bake

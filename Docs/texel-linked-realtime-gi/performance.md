@@ -672,3 +672,37 @@ Stray bright pixels under Vulkan on a GTX 1080, 16 views from the middle of Play
 things, chair legs and gaps between planks. They are not highlights: without highlights and reflections there are as many (519 against 516), so specular anti-aliasing would not take them away; 8 samples in place of 4 took a third (364).
 
 Not measured: WebGPU and Direct3D, which keep `centroid`, and what it costs them.
+
+## 2026-12-19 12:12 to 12:31: a door swing draws only where its leaf moves, on Quest 3 and a PC (part of step 13b)
+
+Each light keeps its flux from outside the box a leaf moves in, and only that part of its views is drawn and scattered again (design, Direct light: drawn from each light). The light is the same to the last bit, on Direct3D 12 and Vulkan
+(`ASwingingLeafDrawnWhereItMovesGivesTheLightOfAllDrawn`).
+
+Quest 3, Playground 2, `scripts/quest-texel-linked-gi-bench.ps1 -Scene Playground2`, two builds in turn: after, before (the code of c541e81), after again; two rounds a case in each. GPU level 4 at 640 MHz in every case below (545 and 599 for some seconds of "GI off" and "nothing changing").
+Battery 35 to 39 C. The frame is the mean of a round, its range over the rounds; the update and its stages are medians.
+
+| Case | | Frame | FPS | The update | Drawing | Scattering |
+| --- | --- | --- | --- | --- | --- | --- |
+| The cabin's door, from inside the house | before | 12.5 to 13.3 ms | 64 | 3.86 ms | 1.75 | 0.31 |
+| | after | 11.7 to 12.4 | 69 | 2.14 | 0.94 | 0.10 |
+| The cabin's door, from the start | before | 11.6 | 72 | 3.84 | 1.75 | 0.31 |
+| | after | 10.6 to 10.8 | 78 | 2.2 to 2.8 | 0.95 | 0.10 |
+| The front door, from inside the house | before | 10.8 to 11.1 | 75 | 1.30 | 0.17 | 0.08 |
+| | after | 10.8 to 11.6 | 76 | 1.21 | 0.15 | 0.02 |
+| As played, no door (reference) | before | 11.1 | 77 | 0.87 | | |
+| | after | 10.5 to 11.3 | 77 | 0.87 | | |
+
+PC, GTX 1080, Direct3D 12, `scripts/TexelLinkedGiCost.cs`, the door drawn in part and whole in the same 15 rounds (commit 1634b57 and this change). Milliseconds an update, the median and the range; the reference blit drifted by 0.1 and 1.5 %.
+
+| A door swings | In part | Whole, as before |
+| --- | --- | --- |
+| The Rooms sample, between Rooms 6 and 7 | 0.825 (0.796 to 0.895) | 1.400 (1.348 to 1.448) |
+| Playground 2, the front door | 0.577 (0.556 to 0.593) | 0.593 (0.590 to 0.711) |
+
+- **The cabin's door costs 1.1 to 1.7 ms less an update** and gives 5 to 6 FPS. Inside the house it still misses 72.
+- **The front door gains little,** 0.09 ms: only the sun reaches it, one view, and that is drawn over its whole target whatever part is asked for.
+- **What is left is drawing a lamp's faces, and not their pixels:** on the PC a view costs the same at a candle's 128 x 128 (0.28 ms for six) as at the sun's far larger one (0.049 ms). Every view draws the whole scene's mesh, so probably its vertices.
+  Splitting the mesh by room, and leaving out the rooms a view cannot hold, is worth trying.
+- The main thread pays 0.01 ms more for it on Quest 3.
+
+Not measured: the first swing of a door, which draws each light whole a few times while the box it moves in is found; the web.
