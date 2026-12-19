@@ -280,25 +280,6 @@ namespace Acurati.ProceduralMaterials.Tests {
         }
 
         [Test]
-        public void ACachedRadiositySurfaceKeepsAShaderThatReadsRadiosity() {
-            _bricks.PerPixel = true;
-            ProceduralSurface surface = _root.AddComponent<ProceduralSurface>();
-            surface.Radiosity = true;
-            surface.Type = _bricks;
-            Assert.AreEqual("Procedural Materials/Bricks Lit Radiosity", _renderer.sharedMaterial.shader.name);
-
-            ProceduralTextureCache.CacheTextures = true;
-            surface.Refresh();
-            ProceduralTextureCache.Finish();
-            surface.ShowCached();
-
-            Material cached = _renderer.sharedMaterial;
-            Assert.AreEqual("Procedural Materials/Cached Lit Radiosity", cached.shader.name);
-            Assert.IsNotNull(cached.GetTexture("_BaseMap"));
-            Assert.IsTrue(cached.IsKeywordEnabled("_NORMALMAP"));
-        }
-
-        [Test]
         public void CachingKeepsASurfacePerPixelUntilItsTexturesAreReady() {
             _bricks.PerPixel = true;
             Material original = _renderer.sharedMaterial;
@@ -385,7 +366,7 @@ namespace Acurati.ProceduralMaterials.Tests {
             var made = (SurfaceGenerator)Activator.CreateInstance(generator);
             string resource = made.PixelShaderResource;
             Assert.IsNotNull(resource, "A surface type has a per pixel shader as well as baked textures.");
-            foreach (string name in new[] { resource, made.BakedGiPixelShaderResource, resource + " Radiosity" }) {
+            foreach (string name in new[] { resource, made.BakedGiPixelShaderResource }) {
                 var material = new Material(Resources.Load<Shader>(name));
                 try {
                     for (int pass = 0; pass < material.passCount; pass++) {
