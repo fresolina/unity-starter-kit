@@ -1,13 +1,12 @@
 # Agent instructions (unity-starter-kit)
 
-This repo holds six **Unity Package Manager (UPM) packages** in `packages/` and one demo project,
+This repo holds five **Unity Package Manager (UPM) packages** in `packages/` and one demo project,
 `project-demo`, that consumes them all. Open `project-demo` in Unity to run the demo. The packages are
 meant to be imported one by one via Package Manager.
 
 | Package | Folder | Assembly and namespace |
 | --- | --- | --- |
 | `com.acurati.starter-kit` | `packages/starter-kit` | `Acurati.StarterKit` |
-| `com.acurati.simple-gi` | `packages/simple-gi` | `Acurati.SimpleGi` |
 | `com.acurati.baked-gi` | `packages/baked-gi` | `Acurati.BakedGi` |
 | `com.acurati.texel-linked-realtime-gi` | `packages/texel-linked-realtime-gi` | `Acurati.TexelLinkedGi` |
 | `com.acurati.dynamic-sky` | `packages/dynamic-sky` | `Acurati.DynamicSky` |
@@ -30,9 +29,8 @@ The requirement names no version yet: once a release holds what such a SubShader
 `unity command "test run" --mode editor --filter <assembly>.Tests.Editor --filter-type Assembly`. The GI and sky
 tests need a graphics device. Explicit performance tests need `--include-explicit true`.
 
-**Tests switched off:** to keep test runs short, `testables` in `project-demo/Packages/manifest.json` lists only what the
-current work on Playground needs: starter kit, Baked GI, Texel Linked Realtime GI, Dynamic Sky and Procedural Materials. Simple GI
-is left out, as Playground does not need it. Add it back to `testables` before changing it.
+**Tests switched off:** to keep test runs short, `testables` in `project-demo/Packages/manifest.json` may leave out a package the
+current work does not need. All five are listed now. Add one back before changing it.
 
 **Implementation plan**: [Docs/PLAN.md](Docs/PLAN.md) — update it when a change adds, removes, or materially changes player-facing behavior or a design constraint. Describe the intended outcome in a few sentences. When editing a section, replace or remove outdated detail and keep permanent design and historical references separate from temporary work. Put Inspector setup in the guide and implementation details in code or API comments. How the packages came to share this repository:
 [Docs/Plans/monorepo.md](Docs/Plans/monorepo.md).
@@ -63,8 +61,8 @@ state and measured costs. Update it with changes to the design. Keep measured re
 - `packages/<package>/Shaders/`, `ShaderLibrary/`, `Runtime/Resources/` — shaders, shared HLSL, and the compute
   shaders and style sheets loaded by name.
 - `packages/<package>/Samples~/` — sample content (scenes, UI, sample scripts).
-- `project-demo/` — the Unity project that consumes the packages, via `file:../../packages/<package>`. Its own scenes
-  for the GI packages and the sky are in `Assets/Gi/`.
+- `project-demo/` — the Unity project that consumes the packages, via `file:../../packages/<package>`. Its own scene
+  is `Assets/Playground/`.
 - `.github/workflows/` — release-please, and the web build published to the preview site.
 - `scripts/` — developer setup and measuring scripts; `Docs/` — plans, guides and design documents.
 - `server/` — the network game server and the client netcode, in Rust (`cargo test` and
@@ -110,12 +108,10 @@ section for examples.
 
 ## GI and sky packages
 
-**Copies of URP's Lit.** `SimpleGiLit.shader`, `BakedGiLit.shader` and `TexelLinkedGiLit.shader` are copies of URP Lit
-(17.7). Keep each one's diff from URP's `Lit.shader` to the lines marked with its package's name (`Simple GI`,
-`Baked GI`, `Texel Linked GI`), and redo the copies on a URP upgrade, together with the replacements of
+**Copies of URP's Lit.** `BakedGiLit.shader` and `TexelLinkedGiLit.shader` are copies of URP Lit
+(17.7). Keep each one's diff from URP's `Lit.shader` to the lines marked with its package's name (`Baked GI`, `Texel Linked GI`), and redo the copies on a URP upgrade, together with the replacements of
 URP functions in `ShaderLibrary/`, which must keep URP's signatures:
 
-- `SimpleGiLit.hlsl`: the eleven-argument `GlobalIllumination`, and `InitializeBakedGI`.
 - `BakedGiLit.hlsl`: the eleven-argument `GlobalIllumination`, `InitializeBakedGI`, `TransformLightmapUV`, and wrappers of
   `MainLightShadow` and `AdditionalLightShadow`.
 - `TexelLinkedGiLit.hlsl`: the eleven-argument `GlobalIllumination`, `InitializeBakedGI`, `TransformLightmapUV`, and wrappers of
@@ -124,7 +120,6 @@ URP functions in `ShaderLibrary/`, which must keep URP's signatures:
 
 **Files that mirror each other: change them together.**
 
-- Simple GI: `ShaderLibrary/SimpleGiBoxes.hlsl` and `GpuBox.cs`, `BoxRay.cs`.
 - Baked GI: `ShaderLibrary/BakedGiTrace.hlsl` (Editor-only use, the bake's slab globals) and `Editor/Resources/BakedGi/BakedGiUpdate.compute`
   with `Editor/Engine/BakedGiRuntime.cs`; `Runtime/Resources/BakedGi/BakedGiCompose.compute` and `BakedGiVolume.cs`, `BakedGiPacking.cs`;
   the shadow masks: `Editor/Resources/BakedGi/BakedGiMask.compute` and `Editor/BakedGiMaskBaker.cs`, `Runtime/Resources/BakedGi/BakedGiComposeMask.compute`,
@@ -151,14 +146,9 @@ static materials, press **Bake** on its Texel Linked GI Volume and save the scen
 
 ### Judging a lighting change
 
-Render the Sponza scene's visual checks and read the contact sheet, a row per sun (the scene's, sunrise, low across) and a column per view,
-before and after the change:
-`unity command "script eval" --code 'return Acurati.SimpleGi.Editor.VisualChecks.Render("Assets/Gi/Sponza/Sponza Visual Checks.asset");'`
-writes `project-demo/VisualChecks/Sponza Visual Checks/Contact sheet.png` and an image per sun and view (about 15 s).
-It opens Sponza first, and refuses while another scene has unsaved changes. Identical code gives identical images only from the same
-start: switch to the "Desktop" quality level and open an empty scene before each render, or they differ by up to 1 %. Captures for HDR or exposure must use an
-HDR target: URP renders a camera whose target is an 8-bit render texture in 8 bits throughout. The demo's renderers have no
-Simple Auto Exposure: add the feature to `Desktop_Renderer` for the render if the comparison needs it, and don't commit it.
+Render the same views before and after. `scripts/BakedGiShots.cs` does it for Baked GI, in Rooms and Playground (its header says how). There is no such script for
+Texel Linked GI. Judge brightness in Play mode with the game's auto exposure. Captures for HDR or exposure must use an
+HDR target: URP renders a camera whose target is an 8-bit render texture in 8 bits throughout.
 
 ### Performance checks
 

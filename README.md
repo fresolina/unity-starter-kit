@@ -6,13 +6,12 @@ them all on desktop, VR and the web.
 | Package | What it is |
 | --- | --- |
 | [`com.acurati.starter-kit`](packages/starter-kit/README.md) | A player for desktop, VR and point and click, settings with a generated menu, interaction, dialogue, saved games and networking |
-| [`com.acurati.simple-gi`](packages/simple-gi/README.md) | Dynamic global illumination traced against one box per mesh, without baking |
 | [`com.acurati.baked-gi`](packages/baked-gi/README.md) | Global illumination for static interiors baked in the Editor, with lights and doors that switch the baked light on and off |
 | [`com.acurati.texel-linked-realtime-gi`](packages/texel-linked-realtime-gi/README.md) | Global illumination for static rooms with lights that move and doors that swing, from a bake of how surfaces see each other; nothing to compute while nothing changes |
 | [`com.acurati.dynamic-sky`](packages/dynamic-sky/README.md) | A day and night sky with clouds, sun, moon and stars that lights the scene |
 | [`com.acurati.procedural-materials`](packages/procedural-materials/README.md) | Brick, wood, tile, stone and earth surfaces generated for objects, with UVs laid out by themselves |
 
-No package needs another. The three GI packages are alternatives: use one at a time.
+No package needs another. The two GI packages are alternatives: use one at a time.
 
 - `packages/` — the packages.
 - `project-demo/` — the Unity project that consumes them, based on
@@ -34,7 +33,6 @@ As of 2026-12-02, on Unity 6000.7.0b11; Texel Linked Realtime GI as of 2026-12-1
 | Starter kit | tests, played | played | runs, 3.8 ms |
 | Procedural Materials | tests, seen | not checked | runs, 3.7 to 5.4 ms |
 | Dynamic Sky | tests, played | runs in Playground | runs in Playground |
-| Simple GI | tests, played, looks as before the move | played | runs, but too slow: 16 ms in a box room, 88 ms in Sponza |
 | Texel Linked Realtime GI | tests, played | Playground runs, not walked through; on a phone not tried | runs, 9.3 to 11.0 ms in Playground |
 
 Quest 3: `scripts/quest-smoke.ps1`, each scene seen from one place for 16 seconds, both eyes right and no errors logged. The times are the
@@ -85,7 +83,7 @@ attach a MonoBehaviour defined in an Editor assembly — so the interaction test
 scripts\build-web.ps1 -Serve
 ```
 
-builds the web version and serves it on http://localhost:8080. A scene can be asked for in the address: `?scene=Sponza,+Simple+GI`.
+builds the web version and serves it on http://localhost:8080. A scene can be asked for in the address: `?scene=Playground`.
 
 The script builds with the "Web - Desktop - Release" build profile; `-BuildProfile` names another one in
 `project-demo/Assets/Settings/Build Profiles`. The web profiles use the `AcuratiPwa` web template, whose loading screen stays up until the first scene is set up

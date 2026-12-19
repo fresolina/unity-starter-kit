@@ -3,13 +3,12 @@
 Status: carried out on 2026-12-02 and merged into `main`, after the starter kit's release 1.1.0. The Cabin's side is merged into its
 branch `feature/gi-playgrounds`.
 
-Precomputed Radiosity and Traced Surface GI, which this plan moved, were removed on 2026-12-19. What it says of them is history.
+Precomputed Radiosity, Traced Surface GI and Simple GI with Sponza, which this plan moved, were removed on 2026-12-19. What it says of them is history.
 
 **Left to do:**
 
 - Try the demo with the headset on: walking, the controllers and the menu. The smoke test ran all eight scenes on a Quest 3 without
   errors (README, Verified), but only looked at them from one place.
-- Simple GI is too slow for the Quest: see its design document. Not a priority.
 - Archive `simple-gi`, with a pointer here.
 
 **Much later: CI, once Unity 6.7.0 is released.** Nothing to do before that; `scripts/build-web.ps1` builds the web version meanwhile.
@@ -18,7 +17,6 @@ Precomputed Radiosity and Traced Surface GI, which this plan moved, were removed
   floating licence server by then (CI cannot build 6.7 yet, below).
 - Move the demo and the packages to the release version.
 - Add the `PAGES_DEPLOY_KEY` secret and set the repository variable `BUILD_WEB_IN_CI` to `true`.
-- Make the web build smaller: its data file is 86 MB, and GitHub refuses files over 100 MB. Sponza is most of it.
 
 **What turned out differently from the plan below:**
 

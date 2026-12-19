@@ -293,7 +293,7 @@ Playground's sun uses four cascades over 100 m and overrides soft shadow filteri
 
 Open `Assets/Playground/Playground.unity` in the demo project. In Edit mode select **Global Illumination**
 and choose **Solution** in the **GI Selector** Inspector. Choose **URP** for a baseline with no custom GI.
-Use **Select** to open the chosen system's own Inspector. Keep the three children under the selector and
+Use **Select** to open the chosen system's own Inspector. Keep the two children under the selector and
 switch with the dropdown so the materials and active volume stay together. Save the scene to keep the choice.
 **Demo > Add GI Selector** selects it again, and adds the volume of a solution it lacks. In another demo scene the same command sets it up from
 scratch or keeps one existing standalone GI volume at the scene root. Check the new volumes' bounds before baking.
@@ -302,8 +302,8 @@ The scene file holds only the choice and the original materials. The selector pu
 solution's shader when the scene is opened, and takes them off while it is saved, so a switch changes only a few lines of the file. The copies, named after the
 solution, cannot be edited. Edit the original material asset, then click **Refresh materials** to pick up edits or newly added renderers.
 Unlit, flame and other custom shaders keep their own lighting. Procedural Materials keeps its surface types
-and material exceptions. Simple GI and Texel Linked GI use generated textures with their own Lit templates
-so they read the selected lighting even on Mobile. These templates take precedence over the texture cache setting.
+and material exceptions. Texel Linked GI uses generated textures with its own Lit templates
+so that its surfaces read its light even on Mobile. These templates take precedence over the texture cache setting.
 
 Each child keeps its own data. After geometry changes, select
 Baked GI and **Build Geometry** then **Bake**. Select Texel Linked GI and **Bake**: it stores how the surfaces

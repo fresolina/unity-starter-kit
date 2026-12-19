@@ -1064,7 +1064,6 @@ They meet in the material and the mesh, never in C#. The demo's Playground runs 
 - **Template per lighting.** A material's keywords decide which shader variants are in a build, so a keyword switched on only by code at
   runtime would be missing from the player. The template is therefore a material asset with its keywords on, and the code only sets
   textures. This package ships one for URP Lit. The demo, which may know all packages, has one for each GI package's Lit.
-- **Simple GI** takes the base map's mean colour when it collects its boxes, so it needs the placeholder's mean to be right.
 - **Baked GI** builds from the meshes, their UV1 and the materials' mean colour. Changing a type changes the colour, so it
   will say the build is out of date, as with any material. So does giving an object its first type, which replaces its mesh by a
   copy: build after that. Fitting again changes only UV0 and tangents, which it does not look at.

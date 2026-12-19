@@ -37,9 +37,6 @@
         "packages/dynamic-sky": {
             "component": "dynamic-sky"
         },
-        "packages/simple-gi": {
-            "component": "simple-gi"
-        },
         "packages/baked-gi": {
             "component": "baked-gi"
         },
