@@ -209,8 +209,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             foreach (int room in rooms) {
                 string name = ObjectNames.GetUniqueName(names.ToArray(), room == layout.Exterior ? OutsideName : layout.RoomNames[room]);
                 names.Add(name);
-                float texelSize = TexelLinkedGiBaker.TexelSizeOf(volume, room == layout.Exterior, true, Area(polygons.Where(p => p.Room == room))) / Mathf.Max(original.scaleInLightmap, 0.01f);
-                Mesh cut = Build(mesh, faces.Where(f => f.Room == room).ToList(), points, toVolume.inverse, texelSize, out int[] submeshes);
+                Mesh cut = Build(mesh, faces.Where(f => f.Room == room).ToList(), points, toVolume.inverse, out int[] submeshes);
                 cut.name = $"{original.name} {name}";
                 // The mesh is the scene's own, so that Undo and Restore leave no file behind.
                 Undo.RegisterCreatedObjectUndo(cut, "Cut At Rooms");

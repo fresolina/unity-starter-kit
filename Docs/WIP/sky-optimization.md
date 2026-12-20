@@ -5,6 +5,13 @@ Start with the [rendering baseline](rendering-performance.md#r0-establish-a-comp
 ambient updates and directional caching. This file covers distinct follow-ups. Consult the
 [design](../dynamic-sky/design.md) and [previous trials](../dynamic-sky/performance.md) before choosing a variant.
 
+## S0 Wrong ambient light after a jump in time
+
+- [ ] After a jump from day to night, and in a scene that starts at night, the ambient light from below stays far too bright: 834 nits in Playground at 23:00, where it should be under 1, for about 14 s, until the moon has
+  moved enough to draw the probe again (measured 2026-12-20). Cause: the probe's ground is lit by the last probe's light (`DynamicSky.UpdateGround`, `_ambientUp`), and `UpdateAmbient` draws it again only when the sky has
+  changed, not when the ground has. `UpdateAmbientNow` draws it twice for this reason. To try: draw it once more when the light from above came out much different from what the ground was lit by.
+  **Test:** after a jump from noon to midnight the probe settles, without the clock moving, to what `UpdateAmbientNow` gives.
+
 ## S1 Seed-change stalls
 
 - [ ] Measure a cache miss in Runtime/SkyNoise.cs from SkyNoise.Get through Generate and first texture upload. Separate CPU work, main-thread waiting and upload. Compare changing seed with repeated requests for the same seed. The rows already use Parallel.For where supported.

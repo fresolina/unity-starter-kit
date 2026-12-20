@@ -25,17 +25,20 @@ Done: two are left, this package and Baked GI.
 - [x] **Baked GI baked again in Playground** (2026-12-19), after the cut.
 - [x] **Simple GI removed** (2026-12-19), with the Sponza scene and its visual checks: far over the frame budget on Quest 3, and nothing used it. The only one that needed no bake, and the only one whose moving objects blocked
   and bounced light. In Git's history, last in commit d79c7fa.
-- [ ] **Comparison pictures for this package:** the same views before and after a change, as `scripts/BakedGiShots.cs` does for Baked GI, in Play mode's exposure.
+- [x] **Comparison pictures for this package** (2026-12-20): `scripts/TexelLinkedGiShots.cs`, nine views of Playground by day with the doors shut and open, and by night, in about a minute. Each as a player sees it, in the
+  game's exposure, and as light in nits, which is what it compares, as the exposure hides a change. Two sets of one commit differ by 0.3 % at most; without the limit on reflections, the window wall differs by 6 %.
 
 ## Faults in the light
 
 Noted and not mended. Judge each one live, with the game's auto exposure, before mending it.
 
 - [x] **A ball in Playground's north room was black** (mended 2026-12-19): its reflection probe was empty. With Baked GI it still is, as that package captures none.
-- [ ] **A bright patch** on a log of the cabin's east wall, beside the bookshelf. Cause not looked for.
-- [ ] **Dark gaps between the cabin's logs,** and a black side on its bed, where Baked GI has light. Cause not looked for.
-- [ ] **Check Geometry misses faces of one room too close in UV1:** the wall above the house's window had two bright patches and no warning, as the light came from the
-  window's own sunlit head, which counts as the same room. Cutting the wall ended them in Playground, as it lays UV1 out anew with more space.
+- [x] **Faces too close together in the light map** (mended 2026-12-20; the design, Texels). Bright streaks and patches on the cabin's logs, a white wedge above the cellar's shut door, black sides on the bed and the bookshelf,
+  and dark gaps between the logs came from charts closer in UV1 than a texel. The bake now lays them out itself. In the pictures by day a third as many pixels of the cabin are near black.
+  - [ ] **Not measured on Quest 3:** the update, 0.05 to 0.08 ms more by estimate, and what the vertex streams cost. If they cost anything, a build can write the layout into copies of the meshes, as Baked GI's does for cut ones.
+- [ ] **The sun's view is coarse for thin trim:** 256 pixels over 40 m, 16 cm each, so a 9 cm board gets a whole pixel's light or none. At 13:00, 65 of 4,061 sunlit texels have more light than full sun, up to 1.9 times, and at other hours up to 7 times
+  (2026-12-20). Some of it may have come from the charts above: look again.
+- [ ] **Every room of Playground counts as changed since its bake,** and only the mean colours of Dark Varnished Wood, Cellar Earth and Field Stone differ, by up to 0.001. Cause not looked for.
 - [ ] **Outdoor faces narrower than a texel show black** at the exterior's 1 m: a texel none of whose four sample points is free is dropped, and the nearest is too
   far to copy. Cut pieces are spared it; any other outdoor mesh with narrow faces is not.
 - [ ] **The light texture's border copies across a wall** at a surface's outer corner: `MapPixels` takes the diagonal texel before the one straight beside it.
@@ -88,11 +91,13 @@ builds. The Procedural Materials part is in Procedural Materials commits.
 
 - [ ] **Output:** the light texture as RGBA half (a `Texture2D` cannot be R11G11B10), shared with Unity through
   `Texture2D.CreateExternalTexture`, with no copy, and registered in `LightmapSettings.lightmaps`; each receiver's
-  `lightmapIndex` assigned, and its `lightmapScaleOffset` set to (1, 1, 0, 0) since its UV1 holds atlas coordinates, in
+  `lightmapIndex` assigned, and its `lightmapScaleOffset` set to its rect, which the shader now applies to UV1 itself, in
   `OnEnable`, as an index set in code is not saved with the scene; probe readers through `LightProbeUsage.CustomProvided`.
   Android's lightmap encoding set to High, or compose divided by the Low encoding's decode factor (about 4.59); Lightmap
   Modes set to Custom, keeping Baked Non-Directional, so that builds keep the light map variant. If sharing fails on a
   platform, copy with `Graphics.CopyTexture` on frames the light changed (the same image in Traced Surface GI's test).
+  UV1 stays the channel for this: stock URP and Shader Graph read a light map only there. UV2 is Enlighten's, which Unity 6.7 calls obsolete and whose texture a script cannot supply. Where a scene has Unity's own light maps
+  too, the package's shader reads their shadow mask at the wrong place, and Subtractive mode takes the main light out of this light (read in the code, not tried).
 - [ ] **Check,** on the clone: URP Lit and a Shader Graph Lit material read the same light as `Texel Linked GI/Lit` within 1 % (contact
   occlusion and Reflections Follow Light off in both); after scene loads, Play mode and a domain reload; in player builds on
   Windows, Quest 3 (Vulkan) and WebGPU, with the shared texture following the light as it changes; statically batched

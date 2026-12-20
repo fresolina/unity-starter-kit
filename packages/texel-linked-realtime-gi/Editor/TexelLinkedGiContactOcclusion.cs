@@ -80,11 +80,11 @@ namespace Acurati.TexelLinkedGi.Editor {
         /// Turns the traced points into the data's blocks (<see cref="TexelLinkedGiData.AoPixels"/>): each of a texel's 4 x 4
         /// values the mean of its 2 x 2 subsamples that a triangle covers and that are not buried under geometry; a value with
         /// none takes the mean of its nearest seen values, so the strip of a surface beside a seam keeps the darkness of its own
-        /// subsamples nearest the corner rather than going black or open. A padding pixel takes its texel's block stretched
+        /// subsamples nearest the corner rather than going black or open. A padding pixel takes the block of its own chart's nearest texel stretched
         /// outward, per axis, so that filtering across a chart's edge does not reach into the open. Only blocks with some
         /// occlusion are kept.
         /// </summary>
-        static void OcclusionBlocks(List<Texel> texels, float[] open, TexelLinkedGiData data) {
+        static void OcclusionBlocks(List<Texel> texels, float[] open, PaddingSet padding, TexelLinkedGiData data) {
             const int side = TexelLinkedGiData.AoSide, parts = side * side, per = AoSubsamples / side;
             var blocks = new byte[texels.Count][];
             var value = new float[parts];
@@ -150,8 +150,8 @@ namespace Acurati.TexelLinkedGi.Editor {
                 }
             }
             var stretched = new byte[parts];
-            for (int p = 0; p + 1 < data.Padding.Length; p += 2) {
-                uint pixel = data.Padding[p], texel = data.Padding[p + 1];
+            for (int p = 0; p < padding.Own.Count; p++) {
+                uint pixel = padding.Pixels[p * 2], texel = padding.Own[p];
                 if (texel >= (uint)texels.Count || blocks[texel] == null) {
                     continue;
                 }

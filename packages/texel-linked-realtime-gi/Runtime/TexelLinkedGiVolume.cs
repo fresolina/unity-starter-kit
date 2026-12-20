@@ -112,6 +112,7 @@ namespace Acurati.TexelLinkedGi {
         TexelLinkedGiView _view;
         TexelLinkedGiReaders _readers;
         TexelLinkedGiReflectionCaptures _captures;
+        TexelLinkedGiStreams _streams;
         int _sinceProbeSearch;
         // The buffer and count of readers last given to the shader.
         GraphicsBuffer _boundReaders;
@@ -302,10 +303,8 @@ namespace Acurati.TexelLinkedGi {
             var rects = new Vector4[_receivers.Length + 1];
             for (int i = 0; i < _receivers.Length && i < _receiverRects.Length; i++) {
                 rects[i + 1] = _receiverRects[i];
-                if (_receivers[i] != null) {
-                    _receivers[i].SetShaderUserValue((uint)i + 1u);
-                }
             }
+            _streams = new TexelLinkedGiStreams(_receivers, data);
             _rects = new GraphicsBuffer(GraphicsBuffer.Target.Structured, rects.Length, 16);
             _rects.SetData(rects);
             _lightWidth = Mathf.Max(data.AtlasWidth, 1);
@@ -317,11 +316,8 @@ namespace Acurati.TexelLinkedGi {
         }
 
         void Unload() {
-            foreach (MeshRenderer receiver in _receivers) {
-                if (receiver != null) {
-                    receiver.SetShaderUserValue(0u);
-                }
-            }
+            _streams?.Release();
+            _streams = null;
             _doors?.Release();
             _readers?.Release();
             _readers = null;

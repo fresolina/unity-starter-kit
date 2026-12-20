@@ -200,7 +200,7 @@ namespace Acurati.TexelLinkedGi.Tests {
             TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_volume);
             TexelLinkedGiData data = result.Data;
 
-            bool[] inside = NodesHolding(data, t => FacesIn(result.SampleCentres[t], data.TexelNormals[t]));
+            bool[] inside = NodesHolding(data, t => IsInside(result.SampleCentres[t], data.TexelNormals[t]));
             int outside = 0;
             for (int p = 0; p < data.TexelCount; p++) {
                 if (!IsOutside(result.SampleCentres[p], data.TexelNormals[p])) {

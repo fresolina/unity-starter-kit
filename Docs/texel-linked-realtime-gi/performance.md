@@ -851,3 +851,46 @@ Vulkan, 1680 x 1760 an eye, GPU level 4. Its clock was seen at 545, 599 and 640 
 
 - **No cost that can be told from the spread:** -0.03, 0.08 and 0.18 ms, where the rounds of one case differ by 0.3 to 1.1 ms. 91 and 87 FPS with it and without.
 - The sheen around the window shows on the headset without the limit, and is gone with it.
+
+## 2026-12-20 14:59: charts moved apart in the light map (an experiment)
+
+What more texels cost the update, for the fix of light that passes between faces close together in UV1 (the plan, Faults in the light). NVIDIA GeForce GTX 1080 at 1,911 MHz, Direct3D 12, AMD Ryzen 9 3900X, Windows 11; Unity 6000.7.0f1, in the Editor,
+"Desktop" quality, MSAA 4; commit f5425da. `scripts/TexelLinkedGiCost.cs`, `Bakes`, 25 rounds, every other in reverse order, three bakes of Playground taking turns: as it is, with every chart on whole texels of its own two texels from the next, and the
+same with the faces that have no texel copying the nearest in the world. The last two came from copies of the scene and are not kept. Five lights on, every room gathering. Milliseconds a time, the median and the range.
+
+| | As it is | Charts apart | And filled |
+| --- | --- | --- | --- |
+| Texels | 19,709 | 21,439 | 21,439 |
+| Nodes | 29,030 | 32,086 | 32,086 |
+| Link slots | 1,227,264 | 1,320,320 | 1,320,320 |
+| Padding pixels | 15,780 | 35,021 | 40,919 |
+
+| The whole update while | As it is | Charts apart | And filled |
+| --- | --- | --- | --- |
+| the light bounces on, no light changing | 0.312 (0.278 to 0.383) | 0.311 (0.280 to 0.445) | 0.308 (0.273 to 0.419) |
+| all three candles flicker and the sky changes | 0.380 (0.344 to 0.424) | 0.381 (0.346 to 0.457) | 0.378 (0.342 to 0.405) |
+| the sun turns | 0.561 (0.514 to 0.654) | 0.562 (0.513 to 0.610) | 0.563 (0.511 to 0.611) |
+| a door swings | 0.612 (0.550 to 0.746) | 0.613 (0.558 to 0.734) | 0.610 (0.552 to 0.813) |
+
+- **9 % more texels cost nothing that can be measured on a PC:** under 1 % in every row, where the reference drifted by 1.2 %. The gather alone read 0.071, 0.099 and 0.072 ms, though the last two bakes have the same links: noise.
+- **On Quest 3 about 0.05 to 0.08 ms an update** would follow from its times per link, texel and padding pixel (2026-12-18 13:45 and 2026-12-19 00:40): an estimate. While nothing changes it is nothing.
+
+Not measured: Quest 3, and what the changed UV1 costs the pixels when it is given to each renderer as a vertex stream.
+
+## 2026-12-20: charts laid out by the bake, as built
+
+Playground baked by the new code, against the experiment above, whose setup it shares. The older code's bake cannot be loaded beside it, so there is no pair in one session.
+
+| | Before | The experiment, filled | As built |
+| --- | --- | --- | --- |
+| Texels | 19,709 | 21,439 | 20,914 |
+| Nodes | 29,030 | 32,086 | 31,252 |
+| Link slots | 1,227,264 | 1,320,320 | 1,287,872 |
+| Padding pixels | 15,780 | 40,919 | 33,712 |
+| Rays lost in the bake | 3.1 % | 1.9 % | 1.6 % |
+
+- **The update with all three candles flickering and the sky changing: 0.372 ms** (0.359 to 0.461, 7 rounds), where the experiment read 0.380 before and 0.378 filled, in another session. No cost shows.
+- The streams hold 8 bytes per vertex.
+- A web build (WebGPU) shows the light through the streams, without warnings; its speed was not measured.
+
+Not measured: Quest 3, neither the update nor the pixels.

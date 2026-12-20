@@ -33,6 +33,8 @@ namespace Acurati.TexelLinkedGi.Editor {
         /// <summary>Rays per sample point that decide whether it lies inside geometry, and the share of back faces that says it does.</summary>
         const int ClassifyRays = 32;
         const float MaxBackFaceShare = 0.1f;
+        /// <summary>A surface this near another, in metres, lies against it.</summary>
+        const float Touching = 0.001f;
         /// <summary>
         /// How far above their surfaces two sample points are joined to see whether something stands between them (a
         /// wall on a floor that runs on under it), in metres.
@@ -57,11 +59,18 @@ namespace Acurati.TexelLinkedGi.Editor {
             public int Group;
             public Vector3[] Positions;
             public Vector3[] Normals;
+            /// <summary>The mesh's UV1 as read; once laid out (LayOutCharts), each vertex's place in the rect, from 0 to 1.</summary>
             public Vector2[] Uv1;
+            /// <summary>Per vertex its UV chart, -1 for one that no triangle uses.</summary>
+            public int[] VertexChart;
+            public Chart[] Charts;
+            /// <summary>How many metres a texel measures, unless its chart is narrower.</summary>
+            public float TexelSize;
             public List<int> Triangles = new List<int>();
             public List<int> TriangleMaterial = new List<int>();
             public Color[] Albedo;
             public Color[] Emission;
+            /// <summary>Per triangle, its UV chart.</summary>
             public int[] Chart;
             /// <summary>Per triangle: texels per metre on it, its UV's largest rate of change (TexelLinkedGiLinks.Hit.TexelsPerMetre).</summary>
             public float[] TexelsPerMetre;
@@ -75,6 +84,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             public int[] PixelTexel;
             /// <summary>Per pixel of the bordered rect: true where a valid texel sits, false where it is copied from one.</summary>
             public bool[] OwnTexel;
+            /// <summary>Per pixel of the bordered rect: true where it is buried and the texel it copies does not see it.</summary>
+            public bool[] Unseen;
             public int Side => Size + 2 * Border;
         }
 
@@ -88,6 +99,9 @@ namespace Acurati.TexelLinkedGi.Editor {
             public List<Vector3> SamplePositions = new List<Vector3>(MaxSamplePoints);
             public List<Vector3> SampleNormals = new List<Vector3>(MaxSamplePoints);
             public int Chart;
+            /// <summary>How far the surface moves from it to the next texel along x and along y.</summary>
+            public Vector3 StepX;
+            public Vector3 StepY;
             public Color Albedo;
             public Color Emission;
             /// <summary>The room it lies in (TexelLinkedGiLayout.RoomAt), the layout's Exterior when in none.</summary>
@@ -97,7 +111,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             /// for the texel at (X + dx, Y + dy) (<see cref="FindNeighbours"/>).
             /// </summary>
             public int Neighbours;
-            /// <summary>It lost sample points under geometry or to a wall's other side: it gathers for part of its area only.</summary>
+            /// <summary>Part of it lies under geometry or on a wall's other side: it gathers for the rest only, and a hit on it must see where.</summary>
             public bool Partial;
             /// <summary>
             /// It straddles something standing on its surface (a wall on a floor running on under it, a doorway's plane) and
@@ -380,11 +394,12 @@ namespace Acurati.TexelLinkedGi.Editor {
 
         // Texels per side of a renderer's rect, before clamping: a texel covers about the volume's texel size on its
         // surface, scaled by the renderer's Scale In Lightmap.
-        static int Texels(Renderer renderer, float worldArea, float uvArea, float texelSize) {
-            var serialized = new SerializedObject(renderer);
-            SerializedProperty scaleProperty = serialized.FindProperty("m_ScaleInLightmap");
-            float scale = scaleProperty != null && scaleProperty.floatValue > 0f ? scaleProperty.floatValue : 1f;
-            return Mathf.CeilToInt(Mathf.Sqrt(worldArea / Mathf.Max(uvArea, 1e-6f)) / (texelSize / scale));
+        static int Texels(Renderer renderer, float worldArea, float uvArea, float texelSize) =>
+            Mathf.CeilToInt(Mathf.Sqrt(worldArea / Mathf.Max(uvArea, 1e-6f)) / (texelSize / ScaleInLightmap(renderer)));
+
+        static float ScaleInLightmap(Renderer renderer) {
+            SerializedProperty scale = new SerializedObject(renderer).FindProperty("m_ScaleInLightmap");
+            return scale != null && scale.floatValue > 0f ? scale.floatValue : 1f;
         }
 
         static int RectSize(Renderer renderer, List<int> triangles, NativeArray<Vector3> local, Matrix4x4 toVolume, float uvArea, float texelSize) {
@@ -398,8 +413,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             return Texels(renderer, worldArea, uvArea, texelSize);
         }
 
-        // Each receiver's rect: sized so a texel covers about the volume's texel size (scaled by the renderer's Scale In
-        // Lightmap) on its surface, and packed in shelves with its border. Where the scene states rooms, a receiver none of whose
+        // Each receiver's rect: its charts laid out so that a texel covers about the volume's texel size (scaled by the renderer's Scale In
+        // Lightmap) on its surface, and the rects packed in shelves, each with its border. Where the scene states rooms, a receiver none of whose
         // triangles faces into one is outdoors and takes the exterior's coarser texels: the outside of a house's walls, roof and
         // floor as a mesh of its own, though its bounds hold the rooms.
         // Whether no part of the front of any of the receiver's triangles, a centimetre off it, lies in a room. Any part: a floor that runs on under
@@ -456,7 +471,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             return outdoors && !(piece && small) ? volume.ExteriorTexelSize : volume.TexelSize;
         }
 
-        static Vector2Int Pack(List<Receiver> receivers, TexelLinkedGiVolume volume, TexelLinkedGiLayout layout) {
+        static Vector2Int Pack(List<Receiver> receivers, TexelLinkedGiVolume volume, TexelLinkedGiLayout layout, TexelLinkedGiRays.Opening[] openings) {
             long area = 0;
             foreach (Receiver receiver in receivers) {
                 for (int t = 0; t < receiver.Triangles.Count; t += 3) {
@@ -467,7 +482,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 }
                 bool outdoors = layout.RoomCount > 0 && Outdoors(receiver, layout, volume.transform.position);
                 float texelSize = TexelSizeOf(volume, outdoors, TexelLinkedGiCutter.CutOf(receiver.Renderer) != null, receiver.WorldArea);
-                receiver.Size = Mathf.Clamp(Texels(receiver.Renderer, receiver.WorldArea, receiver.UvArea, texelSize), MinRectSize, MaxRectSize);
+                LayOutCharts(receiver, texelSize / ScaleInLightmap(receiver.Renderer), openings);
                 area += (long)receiver.Side * receiver.Side;
             }
             int widest = receivers.Count == 0 ? 1 : receivers.Max(r => r.Side);
@@ -494,7 +509,6 @@ namespace Acurati.TexelLinkedGi.Editor {
         static void Rasterise(Receiver receiver, int receiverIndex, List<Texel> texels) {
             int side = receiver.Side;
             int triangles = receiver.Triangles.Count / 3;
-            receiver.Chart = Charts(receiver.Triangles, triangles);
             receiver.TexelsPerMetre = TexelsPerMetre(receiver, triangles);
             var subsamples = new Dictionary<int, List<(int sub, Vector3 p, Vector3 n, float w, int triangle)>>();
             float step = 1f / Supersampling;
@@ -562,6 +576,10 @@ namespace Acurati.TexelLinkedGi.Editor {
                 texel.Emission /= texel.Area;
                 texel.Normal = normal.normalized;
                 texel.Chart = chartWeights.OrderByDescending(c => c.Value).First().Key;
+                int most = list.GroupBy(s => s.triangle).OrderByDescending(g => g.Count()).First().Key * 3;
+                int ta = receiver.Triangles[most], tb = receiver.Triangles[most + 1], tc = receiver.Triangles[most + 2];
+                Steps(receiver.Positions[ta], receiver.Positions[tb], receiver.Positions[tc], receiver.Uv1[ta] * receiver.Size,
+                    receiver.Uv1[tb] * receiver.Size, receiver.Uv1[tc] * receiver.Size, out texel.StepX, out texel.StepY);
                 texel.Subsamples = list.Select(s => (s.sub, s.p, s.n)).ToArray();
                 var chosen = new HashSet<int>();
                 foreach (Vector2 quadrant in quadrants) {
@@ -576,7 +594,8 @@ namespace Acurati.TexelLinkedGi.Editor {
         }
 
         // Per triangle, texels per metre on it: the largest rate of change of its texel coordinates along its surface, the
-        // larger singular value of the map from its plane to its rect. 0 for a triangle without area.
+        // larger singular value of the map from its plane to its rect. 0 for a triangle without area. Across a chart narrower than a
+        // texel, which is stretched to fill one, the rate is higher, but has no finer texels to choose from: the receiver's holds there.
         static float[] TexelsPerMetre(Receiver receiver, int triangles) {
             var rates = new float[triangles];
             for (int t = 0; t < triangles; t++) {
@@ -595,62 +614,35 @@ namespace Acurati.TexelLinkedGi.Editor {
                 float b = (f2.x - a * e2x) / e2y, d = (f2.y - c * e2x) / e2y;
                 float squares = a * a + b * b + c * c + d * d, determinant = a * d - b * c;
                 float root = Mathf.Sqrt(Mathf.Max(squares * squares - 4f * determinant * determinant, 0f));
-                rates[t] = Mathf.Sqrt((squares + root) * 0.5f);
+                rates[t] = Mathf.Min(Mathf.Sqrt((squares + root) * 0.5f), 1f / receiver.TexelSize);
             }
             return rates;
         }
 
-        // UV charts: triangles joined by an edge whose two vertices they share (a UV seam splits vertices).
-        static int[] Charts(List<int> triangleIndices, int triangles) {
-            var parent = new int[triangles];
-            for (int t = 0; t < triangles; t++) {
-                parent[t] = t;
-            }
-            int Find(int t) {
-                while (parent[t] != t) {
-                    parent[t] = parent[parent[t]];
-                    t = parent[t];
-                }
-                return t;
-            }
-            var edges = new Dictionary<long, int>();
-            for (int t = 0; t < triangles; t++) {
-                for (int e = 0; e < 3; e++) {
-                    int i = triangleIndices[t * 3 + e];
-                    int j = triangleIndices[t * 3 + (e + 1) % 3];
-                    long key = ((long)Mathf.Min(i, j) << 32) | (uint)Mathf.Max(i, j);
-                    if (edges.TryGetValue(key, out int other)) {
-                        parent[Find(t)] = Find(other);
-                    } else {
-                        edges.Add(key, t);
-                    }
-                }
-            }
-            var chart = new int[triangles];
-            for (int t = 0; t < triangles; t++) {
-                chart[t] = Find(t);
-            }
-            return chart;
-        }
-
         // Drops the sample points whose rays mostly hit back faces, which lie inside or under geometry, keeps one side of
         // a texel straddling a wall (KeepOneSide), and drops the texels left without any.
+        // Whether a point on a surface lies inside or under geometry: too many of the rays from it hit back faces, or a front that touches it. Two
+        // surfaces pressed together are each before or behind the other by the last digit of their coordinates.
+        static bool Buried(Vector3 position, Vector3 normal, uint pattern, TriangleBvh bvh) {
+            int back = 0;
+            Vector3 origin = TexelLinkedGiRays.Offset(position, normal);
+            for (int r = 0; r < ClassifyRays; r++) {
+                Vector3 direction = TexelLinkedGiRays.CosineDirection(r, ClassifyRays, pattern, normal);
+                if (bvh.Trace(origin, direction, 0f, MaxRayDistance, out TriangleBvh.Hit hit) && (hit.BackFace || hit.T < Touching)) {
+                    back++;
+                }
+            }
+            return back > ClassifyRays * MaxBackFaceShare;
+        }
+
         static List<Texel> DropBuried(List<Texel> texels, TriangleBvh bvh, TexelLinkedGiRays.Opening[] openings, ParallelOptions workers) {
             var keep = new bool[texels.Count];
             Parallel.For(0, texels.Count, workers, i => {
                 Texel texel = texels[i];
                 int sampled = texel.SamplePositions.Count;
                 for (int s = texel.SamplePositions.Count - 1; s >= 0; s--) {
-                    int back = 0;
                     uint pattern = TexelLinkedGiRays.Hash((uint)(i * MaxSamplePoints + s) ^ 0x9E3779B9u);
-                    Vector3 origin = TexelLinkedGiRays.Offset(texel.SamplePositions[s], texel.SampleNormals[s]);
-                    for (int r = 0; r < ClassifyRays; r++) {
-                        Vector3 direction = TexelLinkedGiRays.CosineDirection(r, ClassifyRays, pattern, texel.SampleNormals[s]);
-                        if (bvh.Trace(origin, direction, 0f, MaxRayDistance, out TriangleBvh.Hit hit) && hit.BackFace) {
-                            back++;
-                        }
-                    }
-                    if (back > ClassifyRays * MaxBackFaceShare) {
+                    if (Buried(texel.SamplePositions[s], texel.SampleNormals[s], pattern, bvh)) {
                         texel.SamplePositions.RemoveAt(s);
                         texel.SampleNormals.RemoveAt(s);
                     }
@@ -658,7 +650,9 @@ namespace Acurati.TexelLinkedGi.Editor {
                 if (texel.SamplePositions.Count > 1) {
                     KeepOneSide(texel, bvh, openings);
                 }
-                texel.Partial = texel.SamplePositions.Count < sampled;
+                // A thin wall can stand between the sample points, and a strip beyond it then counts as this side's: so every part is asked.
+                texel.Partial = texel.SamplePositions.Count < sampled || texel.SamplePositions.Count > 0
+                    && texel.Subsamples.Any(s => Buried(s.p, s.n, TexelLinkedGiRays.Hash((uint)(i * 16 + s.sub) ^ 0x7F4A7C15u), bvh));
                 if (texel.Partial && texel.SamplePositions.Count > 0) {
                     FindAcross(texel, bvh, openings);
                 }
@@ -792,82 +786,6 @@ namespace Acurati.TexelLinkedGi.Editor {
                 }
             }
             return SeeEachOther(a.SamplePositions[nearestA], a.SampleNormals[nearestA], b.SamplePositions[nearestB], b.SampleNormals[nearestB], bvh, openings);
-        }
-
-        // Every pixel of each receiver's bordered rect gets the valid texel it holds, or else the nearest one (by steps
-        // through neighbouring pixels), so a ray hitting a gap between texels still finds a texel, and the padding knows
-        // what to copy.
-        static void MapPixels(List<Receiver> receivers, List<Texel> texels) {
-            foreach (Receiver receiver in receivers) {
-                receiver.PixelTexel = Enumerable.Repeat(-1, receiver.Side * receiver.Side).ToArray();
-                receiver.OwnTexel = new bool[receiver.Side * receiver.Side];
-            }
-            var queues = new Dictionary<Receiver, Queue<int>>();
-            for (int i = 0; i < texels.Count; i++) {
-                Receiver receiver = receivers[texels[i].Receiver];
-                int pixel = texels[i].Y * receiver.Side + texels[i].X;
-                receiver.PixelTexel[pixel] = i;
-                receiver.OwnTexel[pixel] = true;
-                if (!queues.TryGetValue(receiver, out Queue<int> queue)) {
-                    queues.Add(receiver, queue = new Queue<int>());
-                }
-                queue.Enqueue(pixel);
-            }
-            foreach (KeyValuePair<Receiver, Queue<int>> entry in queues) {
-                Receiver receiver = entry.Key;
-                Queue<int> queue = entry.Value;
-                int side = receiver.Side;
-                while (queue.Count > 0) {
-                    int pixel = queue.Dequeue();
-                    int x = pixel % side, y = pixel / side;
-                    for (int dy = -1; dy <= 1; dy++) {
-                        for (int dx = -1; dx <= 1; dx++) {
-                            int nx = x + dx, ny = y + dy;
-                            if ((dx == 0 && dy == 0) || nx < 0 || ny < 0 || nx >= side || ny >= side) {
-                                continue;
-                            }
-                            int neighbour = ny * side + nx;
-                            if (receiver.PixelTexel[neighbour] < 0) {
-                                receiver.PixelTexel[neighbour] = receiver.PixelTexel[pixel];
-                                queue.Enqueue(neighbour);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // The padding: every pixel of a bordered rect within two pixels of a valid texel, but not one itself, copies
-        // the nearest one, so bilinear sampling at chart edges and over dropped texels reads its light.
-        static uint[] Padding(List<Receiver> receivers, out int count) {
-            var padding = new List<uint>();
-            foreach (Receiver receiver in receivers) {
-                int side = receiver.Side;
-                for (int y = 0; y < side; y++) {
-                    for (int x = 0; x < side; x++) {
-                        int texel = receiver.PixelTexel[y * side + x];
-                        if (texel < 0 || receiver.OwnTexel[y * side + x] || !WithinTwo(receiver, x, y)) {
-                            continue;
-                        }
-                        padding.Add((uint)(receiver.AtlasX + x) | ((uint)(receiver.AtlasY + y) << 16));
-                        padding.Add((uint)texel);
-                    }
-                }
-            }
-            count = padding.Count / 2;
-            return padding.ToArray();
-        }
-
-        static bool WithinTwo(Receiver receiver, int x, int y) {
-            for (int dy = -2; dy <= 2; dy++) {
-                for (int dx = -2; dx <= 2; dx++) {
-                    int nx = x + dx, ny = y + dy;
-                    if (nx >= 0 && ny >= 0 && nx < receiver.Side && ny < receiver.Side && receiver.OwnTexel[ny * receiver.Side + nx]) {
-                        return true;
-                    }
-                }
-            }
-            return false;
         }
 
         // The rays and their links, a slice of texels at a time (TexelLinkedGiBaker.Job): set up once, then each slice
@@ -1145,7 +1063,7 @@ namespace Acurati.TexelLinkedGi.Editor {
         }
 
         // The texel at a hit on a receiver's triangle: UV1 there, in the receiver's rect, and the texel that pixel holds
-        // or copies. A pixel without a texel of its own copies the nearest one in the rect, and a texel that lost sample
+        // or copies. A pixel without a texel of its own copies the nearest one of its chart, and a texel that lost sample
         // points under something gathers on one side of it only; either can lie across a wall from the hit. The mantel's
         // 5 cm overhang past a fireplace jamb has no texel of its own (its sample points lie on the jamb's top), and the
         // nearest one is over the fire: the wall beside the jamb, which sees the overhang, glowed with the fire's light.

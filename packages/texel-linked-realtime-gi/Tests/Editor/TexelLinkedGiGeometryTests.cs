@@ -106,38 +106,6 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         [Test]
-        public void FacesOfTwoRoomsTooCloseInTheUvsAreWarnedOf() {
-            Floor(-2f, -0.1f);
-            Floor(0.1f, 2f);
-            Walls(0.2f);
-            // Two panels, one in each room, in one mesh: their charts touch, or stand apart.
-            GameObject Panels(float gap) {
-                GameObject go = _scene.Slab(s_centre + new Vector3(0f, 0.5f, 0f), Vector3.one, _grey);
-                float v = 0.5f - gap / 2f;
-                Mesh mesh = go.GetComponent<MeshFilter>().sharedMesh;
-                mesh.Clear();
-                mesh.vertices = new[] {
-                    new Vector3(-1.5f, 0.2f, -1f), new Vector3(-1.5f, 0.2f, 1f), new Vector3(-0.5f, 0.2f, 1f), new Vector3(-0.5f, 0.2f, -1f),
-                    new Vector3(0.5f, 0.2f, -1f), new Vector3(0.5f, 0.2f, 1f), new Vector3(1.5f, 0.2f, 1f), new Vector3(1.5f, 0.2f, -1f),
-                };
-                mesh.normals = Enumerable.Repeat(Vector3.up, 8).ToArray();
-                mesh.uv2 = new[] {
-                    new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, v), new Vector2(0f, v),
-                    new Vector2(0f, 1f - v), new Vector2(1f, 1f - v), new Vector2(1f, 1f), new Vector2(0f, 1f),
-                };
-                mesh.triangles = new[] { 0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7 };
-                mesh.RecalculateBounds();
-                return go;
-            }
-            GameObject touching = Panels(0f);
-            TexelLinkedGiGeometryReport.Finding finding = Of(touching);
-            Assert.That(finding.FromCharts, Is.GreaterThan(6));
-            Assert.That(finding.Describe(), Does.Contain("UV charts"));
-            Object.DestroyImmediate(touching);
-            Assert.That(Of(Panels(0.5f))?.FromCharts ?? 0, Is.Zero);
-        }
-
-        [Test]
         public void GroundRunningIntoARoomIsWarnedOfForItsTexels() {
             GameObject ground = _scene.Slab(s_centre + new Vector3(0f, -0.05f, 0f), new Vector3(16f, 0.1f, 16f), _grey);
             _scene.Room("Hut", s_centre + new Vector3(0f, 1f, 0f), new Vector3(2f, 2f, 2f));
@@ -181,8 +149,8 @@ namespace Acurati.TexelLinkedGi.Tests {
             Assert.That(EditorJsonUtility.ToJson(_scene.Volume) + EditorJsonUtility.ToJson(floor.GetComponent<MeshRenderer>()), Is.EqualTo(before));
             Assert.That(floor.GetComponent<MeshFilter>().sharedMesh, Is.SameAs(mesh));
             TexelLinkedGiGeometryReport bake = TexelLinkedGiBaker.Compute(_scene.Volume).Geometry;
-            Assert.That(bake.Findings.Select(f => (f.Renderer, f.ThroughWalls, f.FromCharts, f.Wasted, f.Split)),
-                Is.EqualTo(check.Findings.Select(f => (f.Renderer, f.ThroughWalls, f.FromCharts, f.Wasted, f.Split))));
+            Assert.That(bake.Findings.Select(f => (f.Renderer, f.ThroughWalls, f.Wasted, f.Split)),
+                Is.EqualTo(check.Findings.Select(f => (f.Renderer, f.ThroughWalls, f.Wasted, f.Split))));
             Assert.That(check.Summary(), Does.Contain("Check Geometry"));
         }
     }

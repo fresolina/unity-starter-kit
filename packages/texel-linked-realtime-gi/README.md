@@ -19,7 +19,8 @@ Requires Unity 6000.7, URP 17.7 with Forward or Forward+, and a platform with co
 
 ## Quick start
 
-1. **Static geometry.** Mark it **Contribute Global Illumination**, with lightmap UVs (UV1), and give it the shader **Texel Linked GI/Lit** (URP Lit, same properties).
+1. **Static geometry.** Mark it **Contribute Global Illumination**, with lightmap UVs (UV1; they need no margins, as the bake moves the faces apart), and give it the shader **Texel Linked GI/Lit** (URP Lit, same properties).
+   Leave **Batching Static** off, which would drop the bake's UVs.
 2. **Volume.** Add a **Texel Linked GI Volume** (Component > Rendering) and size its box around the geometry.
 3. **Rooms and openings.** Add a **Texel Linked GI Room** per room, its box fitted to the inside walls, and a **Texel Linked GI Opening** per doorway, window and passage.
    Uncovered space is the exterior.
