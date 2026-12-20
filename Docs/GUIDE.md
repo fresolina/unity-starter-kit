@@ -440,8 +440,10 @@ Bake once: the same bake serves the door open, shut and between.
 
 - **Which lights bounce:** every directional, point and spot light whose **Indirect Multiplier** is above 0. Set it to 0 for a light whose bounce
   nobody would miss. Cookies do not show in the bounce.
-- **What costs:** a light that stands still costs almost nothing, and switching it is cheap. A flickering one keeps the bounce at work. A moving one,
+- **What costs:** a light that stands still costs almost nothing, and switching it is cheap. A flickering one keeps the bounce at work, unless it is held steady (below). A moving one,
   and one within reach of a swinging door, is drawn again every frame, a point light more than a spot. So give lamps and candles no longer **Range** than they need.
+- **Candles and fires:** add **Texel Linked GI Steady Light** to the flame's light and set its **Intensity** to the flicker's mean, *Base Intensity* on a **Flame Flicker**. The flame still
+  flickers on screen, and its bounce stays even and costs nothing while it burns. Leave it off a light that is dimmed: its bounce would not follow.
 - **Shadows on screen** are still URP's. A lamp without shadows shines through walls directly, though its bounce does not.
 - **Glowing surfaces** light the room with their material's emission as it was at the bake. To dim or flicker them, list them in a
   **Texel Linked GI Emission** and change its **Scale**. Bake again after adding one.

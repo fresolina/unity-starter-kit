@@ -52,6 +52,80 @@ namespace Acurati.TexelLinkedGi.Tests {
             Assert.That(runtime.Draws, Is.EqualTo(draws));
         }
 
+        [Test]
+        public void AFlickeringLightHeldSteadyBouncesOnlyWhenSwitchedOrMoved() {
+            using TexelLinkedGiRuntime runtime = Runtime(Bake());
+            var lights = new TexelLinkedGiLights(runtime, null);
+            var go = new GameObject("Candle");
+            try {
+                go.transform.position = s_centre + new Vector3(-1.5f, 1.5f, 0f);
+                var light = go.AddComponent<Light>();
+                light.type = LightType.Point;
+                light.intensity = 2f;
+                var steady = go.AddComponent<TexelLinkedGiSteadyLight>();
+                steady.Intensity = 1f;
+                lights.Update();
+                TexelLinkedGiRuntime.DrawnLight drawn = null;
+                foreach (TexelLinkedGiRuntime.DrawnLight one in runtime.Lights) {
+                    if (one.Source.Kind == TexelLinkedGiLights.Kind.Point && (one.Source.Position - go.transform.position).sqrMagnitude < 1e-6f) {
+                        drawn = one;
+                    }
+                }
+                Assert.That(drawn, Is.Not.Null);
+                Vector3 held = drawn.Colour;
+                Assert.That(held.x, Is.GreaterThan(0f));
+                for (int i = 0; i < 10; i++) {
+                    light.intensity = 2f + (i % 2);
+                    lights.Update();
+                    Assert.That(drawn.Colour, Is.EqualTo(held), "a flicker changes nothing");
+                }
+                light.enabled = false;
+                lights.Update();
+                Assert.That(drawn.Colour, Is.EqualTo(Vector3.zero), "switched off");
+                light.enabled = true;
+                lights.Update();
+                Assert.That(drawn.Colour, Is.EqualTo(held), "and on");
+                go.transform.position += Vector3.up * 0.1f;
+                lights.Update();
+                Assert.That(drawn.Source.Position, Is.EqualTo(go.transform.position), "moved");
+                light.intensity = 3f;
+                steady.enabled = false;
+                lights.Update();
+                Assert.That(drawn.Colour.x, Is.GreaterThan(held.x * 2f), "without it, the light's own intensity");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void TheLastBitOfATexelsLightIsNoChange([Values(1, 16)] int steps) {
+            // Two bright texels that light each other can flip by the last bit of the halves they are stored in for ever, which in a dim
+            // room is more than the share of its mean that has settled.
+            using TexelLinkedGiRuntime runtime = Runtime(Bake());
+            runtime.AddLight(Lamp());
+            for (int i = 0; i < 60; i++) {
+                runtime.Work();
+                Update(runtime);
+            }
+            var incoming = (GraphicsBuffer)typeof(TexelLinkedGiRuntime)
+                .GetField("_incoming", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(runtime);
+            var words = new uint[incoming.count * 2];
+            incoming.GetData(words);
+            int brightest = 0;
+            for (int t = 0; t < runtime.TexelCount; t++) {
+                if ((words[t * 2] & 0xFFFFu) > (words[brightest * 2] & 0xFFFFu)) {
+                    brightest = t;
+                }
+            }
+            words[brightest * 2] += (uint)steps;
+            incoming.SetData(words);
+            runtime.Work();
+            Update(runtime);
+            incoming.GetData(words);
+            float change = Mathf.HalfToFloat((ushort)(words[brightest * 2 + 1] >> 16));
+            Assert.That(change, steps == 1 ? Is.Zero : Is.GreaterThan(0f));
+        }
+
         [UnityTest]
         public IEnumerator TheBounceStopsWithinFiveUpdatesOfSettling([Values(true, false)] bool on) {
             // A lamp switched on, and one switched off, whose light fades by the same share of what is left for ever.
@@ -197,7 +271,10 @@ namespace Acurati.TexelLinkedGi.Tests {
                 var camera = go.AddComponent<Camera>();
                 bool[] From(Vector3 offset, Vector3 forward) {
                     go.transform.SetPositionAndRotation(s_centre + offset, Quaternion.LookRotation(forward));
-                    view.Clear();
+                    // Two frames on, nothing of the view before is left.
+                    view.NextFrame();
+                    view.NextFrame();
+                    Assert.That(view.Any, Is.False);
                     view.Add(camera, runtime);
                     return (bool[])view.InView.Clone();
                 }
@@ -213,6 +290,13 @@ namespace Acurati.TexelLinkedGi.Tests {
                 view.Add(camera, runtime);
                 Assert.That(both[East], Is.False);
                 Assert.That(view.InView, Is.EqualTo(new[] { true, true, false }), "two cameras, the rooms of both");
+                view.NextFrame();
+                Assert.That(view.InView, Is.EqualTo(new[] { true, true, false }), "a frame on, before its cameras are known: those of the frame before");
+                go.transform.position = s_centre + new Vector3(-8f, 1.2f, 0f);
+                view.Add(camera, runtime);
+                Assert.That(view.InView, Is.EqualTo(new[] { true, true, true }), "with the first camera's");
+                view.NextFrame();
+                Assert.That(view.InView, Is.EqualTo(new[] { false, false, true }), "a frame further on, those before are out of view");
             } finally {
                 UnityEngine.Object.DestroyImmediate(go);
             }

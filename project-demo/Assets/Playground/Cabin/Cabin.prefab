@@ -4833,6 +4833,7 @@ GameObject:
   - component: {fileID: 5119321198856441713}
   - component: {fileID: 2089096563482599537}
   - component: {fileID: 450516511422452083}
+  - component: {fileID: 813838306727827860}
   m_Layer: 0
   m_Name: Flicker Light
   m_TagString: Untagged
@@ -4964,6 +4965,19 @@ MonoBehaviour:
   m_ShadowLayerMask: 1
   m_RenderingLayers: 1
   m_ShadowRenderingLayers: 1
+--- !u!114 &813838306727827860
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5984883384395905465}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c8ee290d85c5a7e4780b292f4b3c89f3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Acurati.TexelLinkedGi::Acurati.TexelLinkedGi.TexelLinkedGiSteadyLight
+  _intensity: 1.6
 --- !u!1 &6014475242036710663
 GameObject:
   m_ObjectHideFlags: 0
@@ -8273,8 +8287,29 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5909683437636102004, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6793737014874536512}
   m_SourcePrefab: {fileID: 100100000, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
+--- !u!1 &75992179322986190 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5909683437636102004, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
+  m_PrefabInstance: {fileID: 75992179322986189}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &6793737014874536512
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 75992179322986190}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c8ee290d85c5a7e4780b292f4b3c89f3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Acurati.TexelLinkedGi::Acurati.TexelLinkedGi.TexelLinkedGiSteadyLight
+  _intensity: 0.15
 --- !u!4 &4277935602575910325 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 4202911509024193400, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}

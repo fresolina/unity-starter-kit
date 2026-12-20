@@ -68,6 +68,8 @@ namespace Acurati.TexelLinkedGi {
         // A light and what the runtime keeps of it.
         sealed class Tracked {
             public Light Light;
+            /// <summary>What holds its bounce steady, or null.</summary>
+            public TexelLinkedGiSteadyLight Steady;
             public TexelLinkedGiRuntime.DrawnLight Drawn;
         }
 
@@ -104,7 +106,7 @@ namespace Acurati.TexelLinkedGi {
                     continue;
                 }
                 bool on = Lights(light);
-                Source source = Read(light);
+                Source source = Read(light, tracked.Steady);
                 if (on && source.MovedFrom(tracked.Drawn.Source)) {
                     _runtime.MoveLight(tracked.Drawn, source);
                 }
@@ -117,17 +119,21 @@ namespace Acurati.TexelLinkedGi {
 
         // Finds the lights, and gives each new one to the runtime.
         void Search() {
+            foreach (Tracked tracked in _tracked) {
+                tracked.Steady = tracked.Light != null ? tracked.Light.GetComponent<TexelLinkedGiSteadyLight>() : null;
+            }
             _found.Clear();
             _found.AddRange(Object.FindObjectsByType<Light>(FindObjectsInactive.Include));
             foreach (Light light in _found) {
                 if (light == null || Tracks(light) || !Bounces(light)) {
                     continue;
                 }
-                TexelLinkedGiRuntime.DrawnLight drawn = _runtime.AddLight(Read(light));
+                var steady = light.GetComponent<TexelLinkedGiSteadyLight>();
+                TexelLinkedGiRuntime.DrawnLight drawn = _runtime.AddLight(Read(light, steady));
                 if (!Lights(light)) {
                     _runtime.SetColour(drawn, Vector3.zero);
                 }
-                _tracked.Add(new Tracked { Light = light, Drawn = drawn });
+                _tracked.Add(new Tracked { Light = light, Steady = steady, Drawn = drawn });
             }
         }
 
@@ -147,10 +153,10 @@ namespace Acurati.TexelLinkedGi {
         // Whether it lights now: on, bright, and bouncing.
         static bool Lights(Light light) => light.isActiveAndEnabled && light.intensity > 0f && Bounces(light);
 
-        /// <summary>A light as the injection draws it, in its colour.</summary>
-        public static Source Read(Light light) {
+        /// <summary>A light as the injection draws it, in its colour, at the intensity of what holds it steady, if anything does.</summary>
+        public static Source Read(Light light, TexelLinkedGiSteadyLight steady = null) {
             Transform t = light.transform;
-            Color colour = LightColour(light) * light.bounceIntensity;
+            Color colour = LightColour(light, steady != null && steady.isActiveAndEnabled ? steady.Intensity : light.intensity) * light.bounceIntensity;
             return light.type switch {
                 LightType.Directional => Source.Directional(t.forward, colour),
                 LightType.Spot => Source.Spot(t.position, t.forward, colour, light.range, light.spotAngle, light.innerSpotAngle),
@@ -159,10 +165,10 @@ namespace Acurati.TexelLinkedGi {
         }
 
         /// <summary>The light's colour as URP lights a surface with it: linear, times intensity and colour temperature.</summary>
-        static Color LightColour(Light light) {
+        static Color LightColour(Light light, float intensity) {
             Color colour = GraphicsSettings.lightsUseLinearIntensity
-                ? light.color.linear * light.intensity
-                : (light.color * light.intensity).linear;
+                ? light.color.linear * intensity
+                : (light.color * intensity).linear;
             if (GraphicsSettings.lightsUseColorTemperature && light.useColorTemperature) {
                 colour *= Mathf.CorrelatedColorTemperatureToRGB(light.colorTemperature);
             }

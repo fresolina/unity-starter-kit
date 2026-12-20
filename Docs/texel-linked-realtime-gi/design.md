@@ -350,6 +350,9 @@ higher one an update later.
 - **Bounced again** after any change of more than 1 % (a colour, the sky, a scale), a switch, or a light that moved, until
   it settles (The update, Settling). A switched light so fades in and out by its own
   bounces, and a flickering one keeps the bounce working.
+- **A flicker need not bounce:** a candle's is too small and quick to be missed in its indirect light. `TexelLinkedGiSteadyLight` beside a light gives the bounce a fixed
+  intensity, the flicker's mean, so that a flame computes nothing while it burns; a switch or a move is bounced as ever. It is set by hand, as a change of intensity does not say whether it is
+  a flicker or a dimmer.
 - **Memory:** per light, its direct light per texel (16 bytes a texel); the light map, outgoing light per node and the
   summed direct light once.
 - **Nothing baked of the light:** the runtime starts dark and bounces the light in over its first updates, as after any
@@ -409,7 +412,9 @@ light the player sees is still URP's, per pixel, with its own shadows.
 ## The update
 
 All GPU work runs in one command buffer before the first camera renders (`RenderPipelineManager.beginContextRendering`), once
-a frame for both eyes, and only when there is work: a frame in which nothing changed dispatches nothing.
+a frame for both eyes, and only when there is work: a frame in which nothing changed dispatches nothing. Cameras that render by
+request, as auto exposure's metering and reflection probes, come in contexts of their own: the frame's first context updates the light
+for all of them. In Edit mode and while paused each context does, as no frames pass there.
 
 **Which rooms** (Barringer's visible modules and their inputs): while the light is bounced, it gathers every update in the
 rooms the camera sees (its own, and those it sees through open openings in its frustum, for both eyes) and in their input
@@ -417,7 +422,8 @@ rooms, and every fourth update elsewhere, staggered so that updates cost alike. 
 the player opens its door. Once the rooms gathered every update have settled, the others gather every update too: at a
 quarter of the rate to the end they would prolong the bounce fourfold, with the settled rooms gathered all the while. Which
 rooms a camera sees is found from room to room through the openings in its frustum that are not shut; walls are not tested, so
-it may take a room too many. In a house whose rooms all light each other, most rooms are an input of one in view: on the
+it may take a room too many. The first context's camera can see less than the player's, so the rooms seen in the frame before count as
+seen too. In a house whose rooms all light each other, most rooms are an input of one in view: on the
 Rooms sample 55 to 100 % of the texels gather in an update, and the saving is within the noise. A budget of link reads and drawn faces per frame is added only if the measured costs show a
 frame's work spiking.
 
@@ -438,7 +444,8 @@ one follows an update later.
 asynchronously, with the room's mean; a room under 0.5 % of its mean for two gathers in a row has settled, and once all have the
 bounce stops, after at most 64 updates. The answer arrives a few frames late, which costs a few updates more. A light
 switched off fades by the same share of what is left for ever, so the mean counts as at least 1 % of the brightest the room
-has been since the light last settled.
+has been since the light last settled. A change of a texel by less than 1/512 of its own light counts as none: bright texels that
+light each other can flip by the last bit of the halves they are stored in for ever, which in a dim room is more than 0.5 % of its mean.
 
 **The light texture** is written by the gather, then its padding, each padding pixel copying one texel (as in Precomputed
 Radiosity).
@@ -650,6 +657,7 @@ covers every door.
 | `TexelLinkedGiReflectionCaptures` | the reflection probes rendered in Play mode |
 | `TexelLinkedGiRoom` | a room, as boxes of empty space |
 | `TexelLinkedGiOpening` | a window, doorway or hatch; for a door, `Open` and its leaf's renderers |
+| `TexelLinkedGiSteadyLight` | holds a flickering light's bounce at a fixed intensity |
 | `TexelLinkedGiEmission` | a group of glowing renderers with a scale, to keep a fire's embers in step with its flicker |
 | `TexelLinkedGiCut` | on the pieces of a surface split by Cut At Rooms: cut again, or restore |
 | `Texel Linked GI/Lit` | the copy of URP Lit; `ShaderLibrary/TexelLinkedGiLit.hlsl` gives custom shaders the same read |

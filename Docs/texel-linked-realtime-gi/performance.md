@@ -894,3 +894,124 @@ Playground baked by the new code, against the experiment above, whose setup it s
 - A web build (WebGPU) shows the light through the streams, without warnings; its speed was not measured.
 
 Not measured: Quest 3, neither the update nor the pixels.
+
+## 2026-12-20: the update once a frame, and what keeps the light from settling
+
+Counts, not times: what an update costs is as before. Playground from where the player starts, 13:00, doors shut, in Play mode in the Editor on the PC above, about 84 FPS, 15 s a case. The commit before (0b64e2f), then with the change, in
+one session; counted per frame by the volume's own counters.
+
+| Case | | Frames | Contexts | Bounces | Frames of two bounces |
+| --- | --- | --- | --- | --- | --- |
+| As it is, three candles | before | 1,256 | 1,398 | 1,218 | 122 |
+| | once a frame | 1,246 | 1,385 | 1,178 | 0 |
+| The flames' light held still | before | 1,288 | 1,431 | 79 | 7 |
+| | once a frame | 1,284 | 1,426 | 64 | 0 |
+
+- **No frame pays for two updates any longer;** every tenth did. The contexts beyond one a frame are all auto exposure's metering camera.
+- **The average hardly changes:** other runs of the first case gave 1,159 bounces before, and 1,198 and 1,202 after. The light settles after a number of bounces, so those saved in one frame are mostly made in another.
+
+What bounces the light, with the change and the flames held still, 15 s a case:
+
+| Day | Frames | Bounces | Lights drawn again | Sky changes | Sun or moon recoloured |
+| --- | --- | --- | --- | --- | --- |
+| 20 minutes (Playground's), 13:00 | 1,311 | 64 | 8 | 0 | 0 |
+| 20 minutes, 18:00 | 1,310 | 108 | 7 | 0 | 7 |
+| 20 minutes, 00:00 | 1,243 | 186 | 7 | 84 | 15 |
+| 2 hours, 13:00 | 1,291 | 8 | 1 | 0 | 0 |
+| 24 hours, 13:00 | 1,295 | 0 | 0 | 0 | 0 |
+
+- **The candles keep the light bouncing, not the sun:** 94 to 95 % of the frames with them, 5 % by day without.
+- Each time the sun has turned half a degree it is drawn again, and the light settles about 8 bounces later.
+
+Not measured: GPU times, and Quest 3.
+
+## 2026-12-20: flames whose flicker does not bounce
+
+Playground as in the entry above, in the same Editor, 15 s a case; its candles held steady by `TexelLinkedGiSteadyLight`. Counts, not times.
+
+| Case | Frames | Bounces |
+| --- | --- | --- |
+| Three candles flickering, bounced (above) | 1,246 | 1,178 |
+| Three candles flickering, held steady | 1,275 | 58 |
+| The flames' light held still altogether | 1,253 | 64 |
+
+- **The candles now cost no updates:** what is left is the sun's 8 steps. 95 % of the frames dispatch no bounce, where 5 % did not.
+
+Not measured: GPU times, and Quest 3, where the update took 0.87 ms in a frame in which the candles flickered (2026-12-19).
+
+## 2026-12-20: flames held steady, and the charts moved apart, on Quest 3
+
+Quest 3, Vulkan, "Mobile" quality, 1680 x 1760 an eye; `debug.oculus.gpuLevel` pinned at 4 by hand. One development build of 2de634b, `scripts/quest-texel-linked-gi-bench.ps1 -Scene Playground`, then `-Bench Pixel`: two and six rounds.
+Battery 35 to 40 °C. The clock was 640 MHz in every case below but those marked *, which hold 90 FPS and ran at 545 or 599 MHz in some rounds, so their times read too high. Playground: 20,914 texels, 31,252 nodes, 1,287,872 link slots, 33,712 padding pixels.
+
+The frame, GPU mean of both rounds. "The flicker bounced" is as before the flames were held steady; "as played" has the candles burning and the sky moving:
+
+| Case | From the start | FPS | Inside | FPS |
+| --- | --- | --- | --- | --- |
+| GI off | 7.70, 8.14 ms * | 90 | 7.90, 8.12 ms | 90 |
+| Nothing changing | 8.75, 8.97 ms * | 91 | 10.27, 10.08 ms | 83 |
+| The candles' flicker bounced, the sky still | 9.57, 9.54 ms | 86 | 11.14, 10.94 ms | 77 |
+| As played, the flames held steady | 9.27, 9.24 ms | 88 | 10.39, 10.90 ms | 80 |
+| The sky moving, the candles out of it | 9.14, 8.96 ms | 88 | 10.69, 10.94 ms | 79 |
+
+Frames with a bounce: all of them while the flicker bounced, 31 to 36 % from the start and 41 to 48 % inside as played.
+
+| The update | Median |
+| --- | --- |
+| The candles' flicker bounced | 0.89 to 0.90 ms |
+| A door swings | 1.16 to 1.17 ms |
+| The cabin's door swings | 1.84 to 1.86 ms |
+| The flashlight turns | 1.12 to 1.19 ms |
+
+- **Holding the flames steady gives 2 to 3 FPS** in play, where nothing changing at all would give 5 to 6.
+- **The charts moved apart cost the update 0.02 to 0.03 ms:** 0.89 to 0.90 against 0.87 on 2026-12-19 00:40, less than the 0.05 to 0.08 estimated.
+
+Per pixel, six rounds, against the same views earlier the same day, before the charts were moved apart and got their vertex streams (above, reflections held to the light received):
+
+| View | | GI off | With it | The difference |
+| --- | --- | --- | --- | --- |
+| From the start | before | 7.95 ms | 8.56 ms | 0.61 |
+| | now | 8.06 ms * | 8.60 ms | 0.55 |
+| Inside | before | 8.20 ms | 9.81 ms | 1.61 |
+| | now | 8.20 ms * | 9.87 ms | 1.67 |
+
+- **The vertex streams cost nothing that can be told from the spread,** 0.3 to 0.8 ms between rounds of one case. Two builds in two sessions, so no more than that.
+
+**The sun's steps keep the light at work far longer than on the PC.** From the start, two steps in a window of 4 s came with 108 to 147 bounces, and in many earlier runs with 143 to 145: about 72 a step, where the most after one change is 64
+(`SettleBounces`). On the PC at the same hour, 13:00, 15 s of play: 1 to 12 bounces a step, but for one that took all 64. So the light often goes on to that most without being found settled, seldom on the PC and, by these counts,
+at most steps on Quest 3. Inside it is more still, 134 to 190 with one or two steps. The cause is not known; per step it was counted on the PC only.
+
+Not measured: the charts before and after in one session, and the steps one by one on Quest 3.
+
+## 2026-12-20: a texel's last bit no longer keeps the light at work
+
+Playground in Play mode in the Editor, on the PC of the entries above, 60 s a case from 13:00; bounces after each of the sun's steps, 39 a case. Counts, not times.
+
+| View | | Steps that ran to 64 bounces | The others |
+| --- | --- | --- | --- |
+| From the start | before | 0 | 2 to 10 |
+| | after | 0 | 5 to 8 |
+| Inside | before | 2 | 5 to 10 |
+| | after | 0 | 6 to 8 |
+
+- **The cause in both:** every other room had settled after 9 bounces, while one to eight texels on the sides of the cabin's doorway, at 500 to 900 against a mean of 16, changed by one or two steps of a half at every bounce, 0.03 to 0.1 % of their own light.
+
+Not measured: Quest 3, where most steps seemed to run to the most, and the cost of the test in the gather, a compare a texel.
+
+## 2026-12-20: the light settles on Quest 3 too
+
+The build of cab6c81 against that of 2de634b (above, flames held steady), hours apart, the same bench and headset; GPU level pinned at 4 by hand, 640 MHz in every case below but the start's "nothing changing", which was at 599 MHz in its first
+round of both runs. Battery 35 to 39 °C. Two rounds of 4 s a case.
+
+| Case | View | Bounces before | after | GPU mean before | after | FPS before | after |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| As played | start | 128, 108 of 352 frames | 22, 22 of 359 | 9.27, 9.24 ms | 8.67, 8.93 ms | 88 | 90 |
+| As played | inside | 134, 152 of 320 | 24, 21 of 330 | 10.39, 10.90 ms | 10.16, 10.54 ms | 80 | 83 |
+| The sky moving | start | 147, 131 of 352 | 21, 22 of 359 | 9.14, 8.96 ms | 8.86, 8.83 ms | 88 | 90 |
+| The sky moving | inside | 154, 190 of 318 | 31, 45 of 328 | 10.69, 10.94 ms | 10.12, 10.25 ms | 79 | 82 |
+| Nothing changing (reference) | start | 0 | 0 | 8.75, 8.97 ms | 8.54, 8.84 ms | 91 | 90 |
+| Nothing changing (reference) | inside | 0 | 0 | 10.27, 10.08 ms | 9.83, 9.79 ms | 83 | 84 |
+
+- **6 to 7 % of the frames bounce as played,** where 31 to 48 % did: about 11 bounces a step of the sun, not 72. The last bit was the cause here too.
+- **2 to 3 FPS more as played,** within 1 of nothing changing at all. The reference drifted by 1 FPS, and by 0.1 to 0.4 ms.
+- **The gather costs what it did:** 0.35 ms, the whole update 0.89 to 0.90 while a flicker is bounced.
