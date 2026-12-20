@@ -307,7 +307,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             int _maxSlice;
             float _linksMean;
             int _linksMost;
-            uint[] _hashes;
+            RoomInputs _inputs;
             Vector4[] _aoPositions;
             Vector4[] _aoNormals;
             float[] _aoOpen;
@@ -417,7 +417,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 _indices = new List<int>();
                 _owners = new List<TriangleOwner>();
                 _clock.Start();
-                var inputs = new List<(Bounds, ulong)>();
+                var inputs = new List<Input>();
                 _groups = EmissionGroups(_volume, _receivers);
                 _occluders = TexelLinkedGiBaker.Collect(_volume, _origin, _receivers, _vertices, _indices, _owners, inputs);
                 _atlas = Pack(_receivers, _volume, _layout, _openings);
@@ -431,7 +431,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 _texelSize = _volume.TexelSize;
                 _exteriorTexelSize = _volume.ExteriorTexelSize;
                 _useGpu = _gpu && TexelLinkedGiTracer.Supported;
-                _hashes = RoomHashes(_layout, inputs, _openings, _settings, _volume.TexelSize, _volume.ExteriorTexelSize, _volume.OcclusionRadius);
+                _inputs = InputsByRoom(_layout, inputs, _openings, _settings, _volume.TexelSize, _volume.ExteriorTexelSize, _volume.OcclusionRadius);
                 Mark("reading the scene");
                 CancellationToken cancel = _cancel.Token;
                 _task = Task.Run(() => Prepare(cancel), cancel);
@@ -623,7 +623,9 @@ namespace Acurati.TexelLinkedGi.Editor {
                         _tracing.Data.ReceiverUvFirst[r + 1] = _tracing.Data.ReceiverUvFirst[r] + (uint)_receivers[r].Uv1.Length;
                     }
                     _tracing.Data.ReceiverUvs = _receivers.SelectMany(r => r.Uv1).ToArray();
-                    _tracing.Data.RoomHashes = _hashes;
+                    _tracing.Data.RoomHashes = _inputs.Hashes;
+                    _tracing.Data.RoomColourFirst = _inputs.ColourFirst;
+                    _tracing.Data.RoomColours = _inputs.Colours;
                     GiMesh(_vertices, _indices, _owners, _receivers, _origin, _tracing.Data);
                     if (_aoOpen != null) {
                         OcclusionBlocks(_texels, _aoOpen, padding, _tracing.Data);

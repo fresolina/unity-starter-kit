@@ -239,7 +239,7 @@ namespace Acurati.TexelLinkedGi.Editor {
         // Transparent submeshes (glass) neither block nor receive. Positions are relative to the origin. Returns the number
         // of occluders.
         static int Collect(TexelLinkedGiVolume volume, Vector3 origin, List<Receiver> receivers, List<Vector3> vertices, List<int> indices,
-            List<TriangleOwner> owners, List<(Bounds bounds, ulong hash)> inputs = null) {
+            List<TriangleOwner> owners, List<Input> inputs = null) {
             Bounds box = volume.Bounds;
             var means = new Dictionary<Texture, Color>();
             int occluders = 0;
@@ -347,22 +347,24 @@ namespace Acurati.TexelLinkedGi.Editor {
                         occluders++;
                     }
                     if (inputs != null) {
-                        // What the bake reads of it: its triangles where they stand, its lightmap UVs and its materials' colours.
+                        // What the bake reads of it: its triangles where they stand and its lightmap UVs, exactly, and its materials' colours.
                         ulong hash = Fnv(14695981039346656037UL, receiver != null ? 1u : 0u);
                         for (int i = firstIndex; i < indices.Count; i++) {
                             Vector3 p = vertices[indices[i]];
                             hash = Fnv(Fnv(Fnv(hash, Bits(p.x)), Bits(p.y)), Bits(p.z));
                         }
+                        var colours = new List<Vector4>();
                         if (receiver != null) {
                             foreach (Vector2 uv in receiver.Uv1) {
                                 hash = Fnv(Fnv(hash, Bits(uv.x)), Bits(uv.y));
                             }
+                            hash = Fnv(hash, (uint)receiver.Albedo.Length);
                             for (int m = 0; m < receiver.Albedo.Length; m++) {
-                                Color a = receiver.Albedo[m], e = receiver.Emission[m];
-                                hash = Fnv(Fnv(Fnv(Fnv(Fnv(Fnv(hash, Bits(a.r)), Bits(a.g)), Bits(a.b)), Bits(e.r)), Bits(e.g)), Bits(e.b));
+                                colours.Add(receiver.Albedo[m]);
+                                colours.Add(receiver.Emission[m]);
                             }
                         }
-                        inputs.Add((renderer.bounds, hash));
+                        inputs.Add(new Input { Bounds = renderer.bounds, Hash = hash, Colours = colours });
                     }
                 }
                 local.Dispose();
@@ -1242,9 +1244,25 @@ namespace Acurati.TexelLinkedGi.Editor {
             return QualitySettings.activeColorSpace == ColorSpace.Linear ? colour.linear : colour;
         }
 
+        /// <summary>What the bake reads of a renderer, to tell later whether it has changed.</summary>
+        sealed class Input {
+            public Bounds Bounds;
+            public ulong Hash;
+            /// <summary>Per material its albedo and its emission; none for a blocker.</summary>
+            public List<Vector4> Colours;
+        }
+
+        /// <summary>What each room's part of a bake depends on, as <see cref="TexelLinkedGiData"/> keeps it.</summary>
+        struct RoomInputs {
+            public uint[] Hashes;
+            public uint[] ColourFirst;
+            public Vector4[] Colours;
+        }
+
         // Per room and then the exterior, a hash of what its part of the bake depends on, two words each: the renderers
-        // touching its boxes (the exterior's, those touching none) in hierarchy order, every opening, and the bake's settings.
-        static uint[] RoomHashes(TexelLinkedGiLayout layout, List<(Bounds bounds, ulong hash)> inputs, TexelLinkedGiRays.Opening[] openings,
+        // touching its boxes (the exterior's, those touching none) in hierarchy order, every opening, and the bake's settings; and the
+        // colours of those renderers' materials, which are compared and not hashed (SameRoom).
+        static RoomInputs InputsByRoom(TexelLinkedGiLayout layout, List<Input> inputs, TexelLinkedGiRays.Opening[] openings,
             LinkSettings settings, float texelSize, float exteriorTexelSize, float occlusionRadius) {
             ulong common = Fnv(Fnv(Fnv(Fnv(Fnv(14695981039346656037UL, (uint)settings.Rays), (uint)settings.Budget), Bits(settings.Smoothing)),
                 Bits(texelSize)), Bits(exteriorTexelSize));
@@ -1255,23 +1273,50 @@ namespace Acurati.TexelLinkedGi.Editor {
                 common = Fnv(Fnv(Fnv(common, Bits(opening.Outward.x)), Bits(opening.Outward.y)), Bits(opening.Outward.z));
             }
             var hashes = new uint[(layout.RoomCount + 1) * 2];
+            var first = new uint[layout.RoomCount + 2];
+            var colours = new List<Vector4>();
             for (int room = 0; room <= layout.RoomCount; room++) {
                 ulong hash = Fnv(common, (uint)room);
-                foreach ((Bounds bounds, ulong input) in inputs) {
-                    bool touches = layout.Boxes.Any(b => b.Bounds.Intersects(bounds) && b.Room == room);
-                    bool outdoors = !layout.Boxes.Any(b => b.Bounds.Intersects(bounds));
+                foreach (Input input in inputs) {
+                    bool touches = layout.Boxes.Any(b => b.Bounds.Intersects(input.Bounds) && b.Room == room);
+                    bool outdoors = !layout.Boxes.Any(b => b.Bounds.Intersects(input.Bounds));
                     if (room < layout.RoomCount ? touches : outdoors) {
-                        hash = Fnv(Fnv(hash, (uint)input), (uint)(input >> 32));
+                        hash = Fnv(Fnv(hash, (uint)input.Hash), (uint)(input.Hash >> 32));
+                        colours.AddRange(input.Colours);
                     }
                 }
+                first[room + 1] = (uint)colours.Count;
                 hashes[room * 2] = (uint)hash;
                 hashes[room * 2 + 1] = (uint)(hash >> 32);
             }
-            return hashes;
+            return new RoomInputs { Hashes = hashes, ColourFirst = first, Colours = colours.ToArray() };
+        }
+
+        // Whether a room's part of a bake still matches: the same geometry, openings and settings, and colours that differ by less than shows.
+        // A texture's mean colour depends on the build target, whose textures are compressed differently and whose shaders, which draw Procedural
+        // Materials', are compiled differently: compared exactly, every room had changed after a switch from Windows to Android.
+        static bool SameRoom(TexelLinkedGiData data, RoomInputs now, int room) {
+            const float least = 0.002f, share = 0.02f;
+            if (data.RoomHashes[room * 2] != now.Hashes[room * 2] || data.RoomHashes[room * 2 + 1] != now.Hashes[room * 2 + 1]) {
+                return false;
+            }
+            uint first = data.RoomColourFirst[room], count = data.RoomColourFirst[room + 1] - first;
+            if (now.ColourFirst[room + 1] - now.ColourFirst[room] != count) {
+                return false;
+            }
+            for (uint c = 0; c < count; c++) {
+                Vector4 a = data.RoomColours[first + c], b = now.Colours[now.ColourFirst[room] + c];
+                for (int k = 0; k < 3; k++) {
+                    if (Mathf.Abs(a[k] - b[k]) > least + share * Mathf.Max(a[k], b[k])) {
+                        return false;
+                    }
+                }
+            }
+            return true;
         }
 
         /// <summary>
-        /// The rooms whose part of the volume's bake no longer matches the scene, by name: what <see cref="RoomHashes"/> gives
+        /// The rooms whose part of the volume's bake no longer matches the scene, by name: what <see cref="InputsByRoom"/> gives
         /// now against what the bake stored. Empty when the bake is current; null when there is no bake to compare.
         /// </summary>
         public static List<string> ChangedRooms(TexelLinkedGiVolume volume) {
@@ -1284,28 +1329,26 @@ namespace Acurati.TexelLinkedGi.Editor {
             } catch (InvalidDataException) {
                 return null;
             }
-            uint[] now = CurrentHashes(volume, new LinkSettings {
+            RoomInputs now = CurrentInputs(volume, new LinkSettings {
                 Rays = volume.RaysPerTexel, Budget = Mathf.Clamp(volume.LinkBudget, 1, MaxLinks), Smoothing = volume.Smoothing, Merge = true,
             }, out TexelLinkedGiLayout layout);
             var changed = new List<string>();
             for (int room = 0; room <= layout.RoomCount; room++) {
-                bool same = room <= data.RoomCount && data.RoomHashes.Length >= room * 2 + 2 && layout.RoomCount == data.RoomCount
-                    && data.RoomHashes[room * 2] == now[room * 2] && data.RoomHashes[room * 2 + 1] == now[room * 2 + 1];
-                if (!same) {
+                if (layout.RoomCount != data.RoomCount || !SameRoom(data, now, room)) {
                     changed.Add(room < layout.RoomCount ? layout.RoomNames[room] : "the exterior");
                 }
             }
             return changed;
         }
 
-        // The room hashes of the scene as it stands, on the main thread: the bake's collecting without its texels.
-        static uint[] CurrentHashes(TexelLinkedGiVolume volume, LinkSettings settings, out TexelLinkedGiLayout layout) {
+        // The rooms' inputs of the scene as it stands, on the main thread: the bake's collecting without its texels.
+        static RoomInputs CurrentInputs(TexelLinkedGiVolume volume, LinkSettings settings, out TexelLinkedGiLayout layout) {
             layout = TexelLinkedGiLayout.Of(volume);
             Vector3 origin = volume.transform.position;
             TexelLinkedGiRays.Opening[] openings = layout.Openings.Select(o => new TexelLinkedGiRays.Opening(o, origin)).ToArray();
-            var inputs = new List<(Bounds, ulong)>();
+            var inputs = new List<Input>();
             Collect(volume, origin, new List<Receiver>(), new List<Vector3>(), new List<int>(), new List<TriangleOwner>(), inputs);
-            return RoomHashes(layout, inputs, openings, settings, volume.TexelSize, volume.ExteriorTexelSize, volume.OcclusionRadius);
+            return InputsByRoom(layout, inputs, openings, settings, volume.TexelSize, volume.ExteriorTexelSize, volume.OcclusionRadius);
         }
 
         static ulong Fnv(ulong hash, uint value) {
@@ -1364,12 +1407,12 @@ namespace Acurati.TexelLinkedGi.Editor {
             }
         }
 
-        // Refuses a bake whose inputs changed while it ran: the scene's room hashes now against those it took at its start.
+        // Refuses a bake whose inputs changed while it ran: the scene's rooms now against what it took at its start.
         internal static void CheckInputs(TexelLinkedGiVolume volume, TexelLinkedGiData data) {
-            uint[] now = CurrentHashes(volume, new LinkSettings {
+            RoomInputs now = CurrentInputs(volume, new LinkSettings {
                 Rays = volume.RaysPerTexel, Budget = Mathf.Clamp(volume.LinkBudget, 1, MaxLinks), Smoothing = volume.Smoothing, Merge = true,
-            }, out _);
-            if (!now.SequenceEqual(data.RoomHashes)) {
+            }, out TexelLinkedGiLayout layout);
+            if (layout.RoomCount != data.RoomCount || Enumerable.Range(0, layout.RoomCount + 1).Any(room => !SameRoom(data, now, room))) {
                 throw new InvalidOperationException("The scene changed during the bake, so the bake was not written: bake again.");
             }
         }
