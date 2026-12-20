@@ -38,7 +38,7 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
   - [x] **Measured on Quest 3** (2026-12-20): the update takes 0.02 to 0.03 ms more, and the vertex streams nothing that shows, so builds need no copies of the meshes.
 - [x] **The sun's view was coarse for thin trim** (mended 2026-12-20; the design, Direct light): the exterior's 1 m texels counted in the mean it takes its size from, so Playground got 256 pixels of 16 cm where its rooms call for 512. The sun's light
   per texel is now 0.5 to 2.5 % off a view of 2,048 pixels, from 1.6 to 17 %. A sun step takes 0.08 ms more on a PC (performance log). In the pictures it hardly shows: 2.3 % at most in one view.
-  - [ ] **Not measured on Quest 3:** a sun step there draws and scatters four times the pixels. Run `-Run sun-view` when the headset is at hand.
+  - [x] **Measured on Quest 3** (2026-12-20): a sun step takes 0.30 ms more, 0.26 of it adding its pixels to the texels, and as played, with two steps in 360 frames, the frame rate is what it was.
 - [ ] **Every room of Playground counts as changed since its bake,** and only the mean colours of Dark Varnished Wood, Cellar Earth and Field Stone differ, by up to 0.001. Cause not looked for.
 - [ ] **A low outdoor face that stands alone can show black.** Narrow outdoor faces mostly did, at the exterior's 1 m; since the bake lays the charts out itself, each has a texel, and one whose sample points are all buried
   takes the light of the nearest surface within four texels that faces much the same way. Where none does, it still shows nothing. Checked 2026-12-20: in Playground, 2 of 99,489 outdoor points seen from 400 places outdoors,

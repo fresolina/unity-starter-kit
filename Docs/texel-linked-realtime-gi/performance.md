@@ -1048,4 +1048,24 @@ Drift of the reference: -1.3 %. **0.08 ms more for each step of the sun,** every
 The total never changed. At 1,024 pixels the light is 0.2 to 0.9 % off, for four times the pixels again: not taken. Two runs of one size differ by up to 0.4 points in a room's bounce. In `scripts/TexelLinkedGiShots.cs`' pictures the two sizes
 differ by 2.3 % at most, the cabin's bookshelf by day with the doors open.
 
-Not measured: Quest 3.
+Quest 3: the next entry.
+
+## 2026-12-20: the sun's finer view on Quest 3
+
+Playground from where the player starts, the sun turned 0.75 degrees every frame, so that each draws it; both sizes in one build (cb5c5ab, the old size set by the bench), taking turns in four rounds of 4 s. GPU level pinned at 4 by hand, 640 MHz in every
+case; battery 38 to 39 °C. Milliseconds, the range of the rounds' medians.
+
+| | 256 pixels, before | 512 pixels, now |
+| --- | --- | --- |
+| Drawing the sun | 0.169 to 0.170 | 0.209 to 0.212 |
+| Scattering it | 0.083 to 0.084 | 0.342 to 0.346 |
+| The gather (reference) | 0.344 to 0.345 | 0.344 to 0.345 |
+| The whole update | 1.233 to 1.279 | 1.547 to 1.571 |
+| FPS, a step in every frame | 81 | 79 |
+| FPS, nothing changing | | 91 |
+
+- **0.30 ms more for a step of the sun,** nearly all of it in scattering four times the pixels.
+- **As played it does not show:** the whole bench on the finer view, against the build of "the light settles on Quest 3 too" above, hours apart, gives 90 FPS from the start and 83 inside in both; a front door swinging 85 and 75, the cabin's 80
+  and 71, also the same. Two steps came in a window of some 360 frames. A swinging front door draws the sun again around its leaf: 0.079 to 0.095 ms, and 0.016 to 0.021 to scatter.
+
+That longer run's clock was at 545 MHz for 12 of its 373 s. The bench now has the sun turning in Playground too (`sun-turning`).
