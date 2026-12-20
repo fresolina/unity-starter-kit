@@ -22,6 +22,12 @@ The starter kit gives a new Unity game a playable first scene with one player pr
 - With Baked GI, indoor lighting uses room-local responses and shadow masks for up to four baked lamps per surface block. A moving light contributes real-time direct light and an approximate room bounce.
 - Each package works on its own. Integration between packages belongs in the demo. Rendering designs live with the [GI and rendering documentation](../README.md).
 
+## Project setup
+
+- Project settings and web pages cannot come with a package, so the kit has a command that gives them to a project: sharp, soft shadows and smooth edges on its quality levels, no Unity splash screen, and a small WebGPU web build on the kit's own page. It shows every difference before changing it. What a game keeps different is remembered with the project, so that the command can be run again when the kit is updated.
+- The package is the only place the recommended settings are written. The demo is held to them by a test, with its exceptions listed and explained.
+- The kit's web page is an installable app that keeps its build in the browser, one store per address, and stays up as a loading screen until the game has something to show. The pictures and colours on it are the game's.
+
 ## Samples and demo
 
 - **PlayerDemo** demonstrates movement, interactions with props, a branching conversation, and save and load. The cellar can be opened with a key or with explosives lit from a flame.

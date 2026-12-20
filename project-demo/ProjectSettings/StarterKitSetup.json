@@ -1,0 +1,40 @@
+{
+    "kept": [
+        {
+            "id": "desktop.m_Cascade4Split",
+            "why": "The GI packages' shaders need no bias, and indoors the sharpest shadows belong close by."
+        },
+        {
+            "id": "desktop.m_CascadeBorder",
+            "why": "The GI packages' shaders need no bias, and indoors the sharpest shadows belong close by."
+        },
+        {
+            "id": "desktop.m_ShadowDepthBias",
+            "why": "The GI packages' shaders need no bias, and indoors the sharpest shadows belong close by."
+        },
+        {
+            "id": "desktop.m_ShadowNormalBias",
+            "why": "The GI packages' shaders need no bias, and indoors the sharpest shadows belong close by."
+        },
+        {
+            "id": "mobile.m_Cascade4Split",
+            "why": "The GI packages' shaders need no bias, and indoors the sharpest shadows belong close by."
+        },
+        {
+            "id": "mobile.m_CascadeBorder",
+            "why": "The GI packages' shaders need no bias, and indoors the sharpest shadows belong close by."
+        },
+        {
+            "id": "mobile.m_ShadowDepthBias",
+            "why": "The GI packages' shaders need no bias, and indoors the sharpest shadows belong close by."
+        },
+        {
+            "id": "mobile.m_ShadowNormalBias",
+            "why": "The GI packages' shaders need no bias, and indoors the sharpest shadows belong close by."
+        },
+        {
+            "id": "Assets/Settings/Build Profiles/Web - Mobile - Release.asset.il2cppCodeGeneration",
+            "why": "Phones need the speed more than the smaller download."
+        }
+    ]
+}

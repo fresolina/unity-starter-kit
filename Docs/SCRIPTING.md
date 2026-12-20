@@ -436,6 +436,12 @@ Start from `SaveGame.Save(slot)`, `Load(slot)` and `HasSave(slot)`.
 - `SaveMenuButtons` puts Save and Load in the settings menu; a game with its own save screen calls
   `SaveGame` instead.
 
+## Loading screen of the web page
+
+The kit's web page covers the game until the first scene is loaded. When that scene only loads another, call
+`WebLoadingScreen.Hold()` in an `Awake` of it and `WebLoadingScreen.Done()` when there is something to see; `Step` and
+`Progress` move the bar meanwhile. Outside a web build the calls do nothing, so they need no `#if`.
+
 ## Screen fade
 
 `ScreenFader.Instance` fades the view with the `FadeOut`, `FadeIn` and `FadeTo` coroutines. It

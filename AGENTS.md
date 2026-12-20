@@ -82,6 +82,10 @@ the device. A new demo scene is an entry there, then **Demo > Write Build Scene 
 **Quality levels:** "Mobile" and "Desktop", each with its pipeline and renderer asset in `project-demo/Assets/Settings`, shared by all
 scenes. "Desktop" is the one to commit as `m_CurrentQuality`.
 
+**Settings for games:** `packages/starter-kit/Editor/ProjectSetup` holds the project settings and the web page that games get. Change a
+recommended setting or the page's `index.html`, `ServiceWorker.js` or `manifest.webmanifest` there, then run **Tools > Acurati Starter Kit >
+Set Up Project** in the demo. `DemoSettingsTests` (assembly `Acurati.Demo.Tests.Editor`) fails while the two differ.
+
 ## Namespaces & style
 
 - Use the package's namespace from the table for runtime code, and the same with `.Editor` for editor code.

@@ -6,14 +6,14 @@ using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
-namespace Acurati.Demo.Editor {
+namespace Acurati.StarterKit.Editor {
     /// <summary>
     /// Writes version.json into a web build made with the AcuratiPwa template: a new name for the build and the files
     /// it consists of. The page compares the name with the build it has and offers to download these files. The name is
     /// also written into index.html, which tells the page of this build from an earlier one's.
     /// </summary>
     class WebVersionStamp : IPostprocessBuildWithReport {
-        const string Template = "PROJECT:AcuratiPwa";
+        const string Template = ProjectSetup.WebTemplate;
         const string FileName = "version.json";
 
         public int callbackOrder => 0;

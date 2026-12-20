@@ -36,6 +36,8 @@ The pieces a new Unity game needs on day one, playable on desktop, in VR, and wi
   tables exchanged with translators as CSV, with voice per language and fonts for scripts such as
   Chinese. The kit's own menus and prompts come in English, Swedish and Simplified Chinese.
 - **Player messages, screen fade, additive scene loader.**
+- **Project setup** — a command that shows where a project's quality, player and web settings differ from the kit's, changes
+  what is ticked and remembers the rest; with a web page that installs as an app, starts offline and asks before updating.
 
 VR builds on the XR Interaction Toolkit (a dependency) but not on any device SDK: the game picks
 its XR loader (OpenXR for Quest, Index, and the rest).
@@ -76,9 +78,10 @@ saved, as a save names them by their full type name.
 
 ## Quick start
 
-1. **GameObject > Acurati Starter Kit > Player** in a scene with a floor.
-2. Press Play. WASD and the mouse on desktop; Escape for the settings menu.
-3. Make something interactive: add `Interactable` and an `Interaction` subclass to an object with a
+1. **Tools > Acurati Starter Kit > Set Up Project**, and **Apply**, for the recommended project settings.
+2. **GameObject > Acurati Starter Kit > Player** in a scene with a floor.
+3. Press Play. WASD and the mouse on desktop; Escape for the settings menu.
+4. Make something interactive: add `Interactable` and an `Interaction` subclass to an object with a
    collider. Import the **Usage samples** from the Package Manager for working examples.
 
 See the [level designer guide](../../Docs/GUIDE.md) for setting each part up in the Editor, and the

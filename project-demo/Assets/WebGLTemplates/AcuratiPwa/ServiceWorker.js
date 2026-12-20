@@ -4,32 +4,17 @@
 // This file is the same from build to build, so that a deployment does not make the browser fetch anything by itself.
 // A download takes only what has changed: the build's unchanged files are copied from the build in use.
 
-const buildPrefix = 'demo-build-';
-const stateCache = 'demo-state';
 const scope = self.registration.scope;
+// Every project's site on the same github.io account, and every version on one, shares the browser's caches, so each
+// keeps to names with its own address in them.
+const buildPrefix = 'build ' + scope + ' ';
+const stateCache = 'state ' + scope;
 const currentKey = new URL('current-version', scope).href;
 const versionUrl = new URL('version.json', scope).href;
 
-// Unity's own PWA template cached under "<company>-<product>-<version>" and never looked for a newer build.
-async function unityCaches() {
-    return (await caches.keys()).filter(name => name.startsWith('Acurati-'));
-}
-
 // A changed version of this file waits until the pages using the one before it are closed: such a page may be about to
-// ask the worker it knows for a download, and would get no answer from a replaced one. Unity's worker is replaced at once.
-self.addEventListener('install', e => e.waitUntil((async () => {
-    if (!self.registration.active || (await unityCaches()).length) await self.skipWaiting();
-})()));
-
-self.addEventListener('activate', e => e.waitUntil((async () => {
-    const old = await unityCaches();
-    for (const name of old) await caches.delete(name);
-    await self.clients.claim();
-    // Pages still showing that cached build are loaded again.
-    if (old.length) {
-        for (const client of await self.clients.matchAll({ type: 'window' })) client.navigate(client.url);
-    }
-})()));
+// ask the worker it knows for a download, and would get no answer from a replaced one.
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 
 // The scope's own address and index.html are the same page. Cloudflare Pages redirects the latter to the former, and a
 // redirected response cannot answer a navigation, so the page is stored under the folder's address.
@@ -98,8 +83,8 @@ async function download(manifest, port) {
             // Just after a deployment the server can still answer with the one before it. The build's files have names of
             // their own (Name Files As Hashes), so a missing one shows as the front page, and the page names its build.
             const isPage = (response.headers.get('content-type') || '').startsWith('text/html');
-            if (isPage !== (key === scope)) throw new Error(`${file.path}: not on the server yet`);
-            if (isPage && !(await response.clone().text()).includes(manifest.version)) throw new Error('The page is of another build.');
+            if (isPage !== file.path.endsWith('.html')) throw new Error(`${file.path}: not on the server yet`);
+            if (key === scope && !(await response.clone().text()).includes(manifest.version)) throw new Error('The page is of another build.');
 
             const reader = response.clone().body.getReader();
             const stored = cache.put(key, response);

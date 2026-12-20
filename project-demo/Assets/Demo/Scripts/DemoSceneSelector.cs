@@ -48,6 +48,8 @@ namespace Acurati.Demo {
         }
 
         void Awake() {
+            // This scene shows nothing: the page waits for the one it loads.
+            WebLoadingScreen.Hold();
             _setting = SettingsRegistry.Register(new SceneSetting(() => Scenes.Select(s => s.Label).ToArray()) {
                 OptionAvailable = i => Scenes[i].Unavailable() == null,
                 Tooltip = SettingTooltip(),
@@ -98,11 +100,11 @@ namespace Acurati.Demo {
                 SetWithoutLoading(Array.FindIndex(Scenes, s => s.Unavailable() == null));
             }
             int texelsPerFrame = ProceduralTextureCache.TexelsPerFrame;
-            if (LoadingScreen.IsShown) ProceduralTextureCache.TexelsPerFrame = TexelsPerFrame;
+            if (WebLoadingScreen.IsShown) ProceduralTextureCache.TexelsPerFrame = TexelsPerFrame;
             yield return Show(_setting.Index);
-            if (LoadingScreen.IsShown) yield return Settle();
+            if (WebLoadingScreen.IsShown) yield return Settle();
             ProceduralTextureCache.TexelsPerFrame = texelsPerFrame;
-            LoadingScreen.Done();
+            WebLoadingScreen.Done();
         }
 
         // Behind the loading screen: the surfaces' textures, then the first frames. On a first visit the browser compiles the
@@ -115,10 +117,10 @@ namespace Acurati.Demo {
                 most = Mathf.Max(most, left);
                 if (left > 0) {
                     float done = (2 * most - undrawn - left) / (2f * most);
-                    LoadingScreen.Progress(undrawn > 0 ? $"Drawing surfaces: {most - undrawn} of {most}" : $"Compressing surfaces: {most - left} of {most}",
+                    WebLoadingScreen.Progress(undrawn > 0 ? $"Drawing surfaces: {most - undrawn} of {most}" : $"Compressing surfaces: {most - left} of {most}",
                         Mathf.Lerp(0.65f, 0.97f, done));
                 } else {
-                    LoadingScreen.Progress("Almost ready", 0.97f);
+                    WebLoadingScreen.Progress("Almost ready", 0.97f);
                 }
                 float before = Time.realtimeSinceStartup;
                 yield return null;
@@ -171,14 +173,14 @@ namespace Acurati.Demo {
                 Debug.LogError($"Could not load '{demo.Scene}'. Is it in the build profile's scene list?", this);
                 yield break;
             }
-            if (LoadingScreen.IsShown) {
+            if (WebLoadingScreen.IsShown) {
                 // All its objects wake in one frame, so the page is told before it.
                 load.allowSceneActivation = false;
                 while (load.progress < 0.9f) {
-                    LoadingScreen.Progress("Loading the scene", Mathf.Lerp(LoadingScreen.Started, 0.6f, load.progress / 0.9f));
+                    WebLoadingScreen.Progress("Loading the scene", Mathf.Lerp(WebLoadingScreen.Started, 0.6f, load.progress / 0.9f));
                     yield return null;
                 }
-                yield return LoadingScreen.Step("Setting up the light", 0.6f);
+                yield return WebLoadingScreen.Step("Setting up the light", 0.6f);
                 load.allowSceneActivation = true;
             }
             yield return load;

@@ -1,4 +1,4 @@
-// Tells whether Unity still needs the web template's touch workaround (see index.html in Assets/WebGLTemplates): runs
+// Tells whether Unity still needs the web template's touch workaround (see index.html in the starter kit's WebPage~): runs
 // a web build in a headless, phone-like Chrome with the workaround blocked, and taps it.
 // Usage: node check-web-touch.js <build folder>
 // Exit code: 0 the error still happens, 2 it no longer does, 1 the check could not tell.

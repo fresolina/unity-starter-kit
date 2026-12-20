@@ -8,6 +8,22 @@ The sample scene (`Usage samples/Scenes/PlayerDemo.unity`, imported from the Pac
 under `Assets/_Samples/starter-kit` in the demo project) has a working example of everything below. When in
 doubt, copy what it does.
 
+## Setting up a project
+
+**Tools > Acurati Starter Kit > Set Up Project** lists where the project's settings differ from what the kit recommends, as
+*now → recommended*; hover over one for the reason. Untick what the game should keep, then press **Apply**. Commit the result,
+`ProjectSettings/StarterKitSetup.json` included: it remembers what is kept. Run it again after updating the kit.
+
+- **Quality:** the pipeline assets of the quality levels that Windows and Android start on, whatever those are called. The renderer
+  assets are left alone. The shadows are set for URP's own shaders and a view over some tens of metres. For a game seen from close
+  by, lower the *Cascade Splits*; with surfaces lit by the GI packages, set both shadow biases to 0.
+- **Player:** the same for the project's Player Settings and for web build profiles with their own.
+- **Web page:** `Assets/WebGLTemplates/AcuratiPwa`. Replace the pictures in its `TemplateData` and the colours in
+  `style.css` with the game's; the command never overwrites those. `index.html`, `ServiceWorker.js` and
+  `manifest.webmanifest` are the kit's: change them in the kit, or untick them.
+
+**The web build needs WebGPU.** For browsers without it, untick *Web: graphics API*.
+
 ## Setting up a scene
 
 1. Build the level from objects with colliders: a floor to stand on, walls to stop the player.
