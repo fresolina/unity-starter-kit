@@ -24,8 +24,6 @@ namespace Acurati.TexelLinkedGi.Editor {
             public MeshRenderer Renderer;
             /// <summary>Texels that show the light of another room, behind something standing on the same surface.</summary>
             public int ThroughWalls;
-            /// <summary>Texels that show the light of another room from another of the mesh's UV charts, too close beside theirs.</summary>
-            public int FromCharts;
             /// <summary>Texels a separate outdoor surface would save, as it would take the exterior's texel size.</summary>
             public int Wasted;
             /// <summary>Texels straddling something standing on the surface (Texel.Split): common under furniture, and no warning.</summary>
@@ -33,17 +31,13 @@ namespace Acurati.TexelLinkedGi.Editor {
             /// <summary>Where the texels that show another room's light are, in the world.</summary>
             public Vector3[] Places = Array.Empty<Vector3>();
 
-            public bool IsWarning => ThroughWalls > 0 || FromCharts > 0 || Wasted >= WorthSaving;
+            public bool IsWarning => ThroughWalls > 0 || Wasted >= WorthSaving;
 
             /// <summary>What is wrong and what to do about it, a line for each problem.</summary>
             public string Describe() {
                 var lines = new List<string>();
                 if (ThroughWalls > 0) {
                     lines.Add(Text("{0} with light from the other side of a wall. Give each room its own surface, ending at its walls.", Blending(ThroughWalls)));
-                }
-                if (FromCharts > 0) {
-                    lines.Add(Text("{0} with a face in another room, close by in the lightmap UVs. Leave more space between " +
-                        "the UV charts, or make the faces separate objects.", Blending(FromCharts)));
                 }
                 if (Wasted >= WorthSaving) {
                     lines.Add(Text("Its outdoor part takes the rooms' small texels. As an object of its own it would save about {0:N0}.", Wasted));
@@ -120,7 +114,7 @@ namespace Acurati.TexelLinkedGi.Editor {
         // Per receiver, what is wrong with its texels. A renderer's light is read with a bilinear filter, so a point on it shows the
         // texel it lies in and those beside it, on the side of the texel's middle the point is on. Where one of those is, or copies
         // (Padding), a texel of another room, that room's light shows: through a wall thinner than two texels standing on the
-        // surface, or from another chart. Texels on both sides of an opening's plane with nothing standing between them blend as they
+        // surface. Texels on both sides of an opening's plane with nothing standing between them blend as they
         // should. What stands in one room cannot leak to another: the underside of something on the floor only counts as outdoors, as
         // it lies just below the room's box.
         static TexelLinkedGiGeometryReport.Finding[] FindBadGeometry(List<Receiver> receivers, List<Texel> texels, TriangleBvh bvh,
@@ -128,7 +122,6 @@ namespace Acurati.TexelLinkedGi.Editor {
             var none = Array.Empty<TexelLinkedGiRays.Opening>();
             bool[] inOneRoom = receivers.Select(r => InOneRoom(r, layout, origin)).ToArray();
             var throughWall = new bool[texels.Count];
-            var fromChart = new bool[texels.Count];
             Parallel.For(0, texels.Count, workers, i => {
                 Texel texel = texels[i];
                 Receiver receiver = receivers[texel.Receiver];
@@ -145,9 +138,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     if (other < 0 || other == i || texels[other].Room == texel.Room) {
                         continue;
                     }
-                    if (texels[other].Chart != texel.Chart) {
-                        fromChart[i] = true;
-                    } else if (!NearestSeeEachOther(texel, texels[other], bvh, none)) {
+                    if (!NearestSeeEachOther(texel, texels[other], bvh, none)) {
                         throughWall[i] = true;
                     }
                 }
@@ -162,16 +153,15 @@ namespace Acurati.TexelLinkedGi.Editor {
                 var finding = new TexelLinkedGiGeometryReport.Finding {
                     Renderer = receivers[own.Key].Renderer,
                     ThroughWalls = own.Count(i => throughWall[i]),
-                    FromCharts = own.Count(i => fromChart[i]),
                     Wasted = mixed ? Mathf.RoundToInt(outdoors * (1f - share * share)) : 0,
                     Split = own.Count(i => texels[i].Split),
-                    Places = own.Where(i => throughWall[i] || fromChart[i]).Select(i => origin + texels[i].Position).ToArray(),
+                    Places = own.Where(i => throughWall[i]).Select(i => origin + texels[i].Position).ToArray(),
                 };
                 if (finding.IsWarning || finding.Split > 0) {
                     findings.Add(finding);
                 }
             }
-            return findings.OrderByDescending(f => f.IsWarning).ThenByDescending(f => f.ThroughWalls + f.FromCharts)
+            return findings.OrderByDescending(f => f.IsWarning).ThenByDescending(f => f.ThroughWalls)
                 .ThenByDescending(f => f.Wasted).ThenByDescending(f => f.Split).ToArray();
         }
 

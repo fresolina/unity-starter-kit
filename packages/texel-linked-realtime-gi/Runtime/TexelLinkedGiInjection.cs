@@ -56,14 +56,15 @@ namespace Acurati.TexelLinkedGi {
             _atlasWidth = Mathf.Max(data.AtlasWidth, 1);
             _atlasHeight = Mathf.Max(data.AtlasHeight, 1);
 
-            // Per light texture pixel, the texel it holds or copies.
+            // Per light texture pixel, the texel it holds or copies, which light landing there goes to. Not for a hidden pixel whose
+            // texel does not see it: sunlight on a buried board's edge lit the logs of a wall 3 m away.
             var pixelTexels = new uint[_atlasWidth * Mathf.Max(data.AtlasHeight, 1)];
             System.Array.Fill(pixelTexels, TexelLinkedGiData.NoNode);
             for (int t = 0; t < data.TexelCount; t++) {
                 uint pixel = data.TexelPixels[t];
                 pixelTexels[(pixel >> 16) * _atlasWidth + (pixel & 0xFFFFu)] = (uint)t;
             }
-            for (int p = 0; p + 1 < data.Padding.Length; p += 2) {
+            for (int p = 0; p + 1 < data.Padding.Length - data.UnlitCount * 2; p += 2) {
                 uint pixel = data.Padding[p];
                 pixelTexels[(pixel >> 16) * _atlasWidth + (pixel & 0xFFFFu)] = data.Padding[p + 1];
             }

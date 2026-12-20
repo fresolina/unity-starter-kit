@@ -164,9 +164,17 @@ sloping edges of the gaps between boards would take much of the day's light into
 Receivers are static renderers (Contribute Global Illumination) inside the volume, as for the other GI packages; **Scale In
 Lightmap** scales a renderer's texel size.
 
-- **Charts** come from UV1, in one rectangle per renderer in the light texture, with a two-texel gutter around it. A renderer with fewer than 4 × 4
-  texels reads probes instead. The charts of one renderer are not kept apart: two that lie closer in UV1 than a texel share it, and light passes from one to the
-  other (a known fault, in the [plan](../WIP/texel-linked-gi-next.md)).
+- **Charts** are the pieces UV1 falls into: triangles that share a vertex, or a place, a UV1 and much the same normal. Their shape comes from the mesh and their place from the bake, which gives each whole texels
+  of its own, two texels from the next, sized along U and V by what it measures in the world, so a stretched cube has square texels. UV1 therefore needs no margins, and may be shared by stretched copies of a mesh.
+  Charts closer than a texel would share one and pass light between faces that may be metres apart. A renderer with fewer than 4 × 4 texels reads probes instead.
+- **A chart through an opening** that is one texel across, such as a door's reveal, gets two, one for each room.
+- **Nothing crosses a chart:** a pixel without a texel of its own copies the nearest in its chart, in a straight line, and one under geometry the nearest that sees it. Where none sees it, it shows the nearest but takes no
+  direct light for it.
+- **A chart whose texels are all buried,** such as a board behind logs, seen through the gaps between them, shows the nearest texel in the world within four texels' reach that faces much the same way and can be seen
+  from there. It sends no light.
+- **Seams:** where two charts run on in one plane, the pixels around each copy the other's texels, so that the light has no edge there.
+- **The places reach the shader as UV1,** URP's channel for light maps, in a vertex stream per renderer (`additionalVertexStreams`), as renderers that share a mesh differ. In the Editor the streams are on only while something
+  renders, so that no scene is saved with them. Static batching drops them: such a renderer is warned of and keeps URP's ambient light.
 - **The bake never cuts a mesh.** Cutting at rooms was first planned for it, with generated meshes swapped in for rendering and out for saving.
   Surfaces shared by rooms are too rare to be worth that: the bake warns of them, and **Cut At Rooms** splits those the user chooses, for
   good, into ordinary objects.
@@ -190,7 +198,7 @@ Lightmap** scales a renderer's texel size.
 What keeps the light clean and the texels few, for whoever builds the level. **Check Geometry** on the volume, and every bake, lists the
 surfaces that show light from another room or take the rooms' small texels outdoors. It only warns: the bake never changes geometry.
 Light shows through a wall because the light texture is read with a bilinear filter, which blends texels side by side whatever stands
-between them: on a floor running on under a wall thinner than about two texels, and between two faces too close in UV1.
+between them: on a floor running on under a wall thinner than about two texels.
 
 **Cut At Rooms** mends such a surface: an object per room and one for the rest, cut along the walls' inner sides and the openings' planes.
 The faces are cut, not a solid, so together they are the same surface, and a pattern laid over them runs on. The strips
@@ -569,6 +577,7 @@ rooms with identical surroundings could share a section (Barringer's reuse): not
 | Per node | four children, each with its share of the area | 32 |
 | Probe link | as a link, and the mean of its rays' directions (octahedral, 2 × 12 bits, and its length) | 12 |
 | Probe site | position and room, sky patterns, map of how far it sees | about 300 |
+| Per receiver's vertex | its place in the light texture | 8 |
 | Per room | its first texel (texels lie in order of room), and a bit per room its texels link to | 4 + a bit a room |
 
 Links are stored per block of 64 texels, slot by slot (the block's first slot and slot count, then slot k of each texel
@@ -667,7 +676,7 @@ that leak between rooms, and Cut At Rooms splits them.
 **Runs on** Windows, Quest 3 (Vulkan) and the web (WebGPU in Chrome on a PC; a phone is not tried). Playground holds 72 Hz on Quest 3 as played, 84 FPS at the front door and 76 to 77 inside, and 71 to 72 inside while
 the cabin's door swings.
 
-**Not built:** Bake Changes, Projected receivers, occluders on moving objects, and per pixel Procedural Materials. **Known faults,** such as dark gaps between the cabin's logs, are in the
+**Not built:** Bake Changes, Projected receivers, occluders on moving objects, and per pixel Procedural Materials. **Known faults** are in the
 [list of what is left](../WIP/texel-linked-gi-next.md).
 
 The package's sample and demo scene is the Rooms scene, Baked GI's Rooms sample, the scene Baked GI and Traced Surface GI

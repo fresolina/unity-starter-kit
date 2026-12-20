@@ -876,3 +876,21 @@ same with the faces that have no texel copying the nearest in the world. The las
 - **On Quest 3 about 0.05 to 0.08 ms an update** would follow from its times per link, texel and padding pixel (2026-12-18 13:45 and 2026-12-19 00:40): an estimate. While nothing changes it is nothing.
 
 Not measured: Quest 3, and what the changed UV1 costs the pixels when it is given to each renderer as a vertex stream.
+
+## 2026-12-20: charts laid out by the bake, as built
+
+Playground baked by the new code, against the experiment above, whose setup it shares. The older code's bake cannot be loaded beside it, so there is no pair in one session.
+
+| | Before | The experiment, filled | As built |
+| --- | --- | --- | --- |
+| Texels | 19,709 | 21,439 | 20,914 |
+| Nodes | 29,030 | 32,086 | 31,252 |
+| Link slots | 1,227,264 | 1,320,320 | 1,287,872 |
+| Padding pixels | 15,780 | 40,919 | 33,712 |
+| Rays lost in the bake | 3.1 % | 1.9 % | 1.6 % |
+
+- **The update with all three candles flickering and the sky changing: 0.372 ms** (0.359 to 0.461, 7 rounds), where the experiment read 0.380 before and 0.378 filled, in another session. No cost shows.
+- The streams hold 8 bytes per vertex.
+- A web build (WebGPU) shows the light through the streams, without warnings; its speed was not measured.
+
+Not measured: Quest 3, neither the update nor the pixels.

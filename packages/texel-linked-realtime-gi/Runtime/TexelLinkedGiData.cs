@@ -13,7 +13,7 @@ namespace Acurati.TexelLinkedGi {
     /// </summary>
     sealed class TexelLinkedGiData {
         const uint Magic = 0x31474C54; // "TLG1"
-        const int Version = 11;
+        const int Version = 12;
         const uint PackedMagic = 0x5A474C54; // "TLGZ"
         const int PackedVersion = 1;
         const int PackedHeader = 16;
@@ -55,6 +55,8 @@ namespace Acurati.TexelLinkedGi {
         public int AtlasWidth;
         public int AtlasHeight;
         public int PaddingCount;
+        /// <summary>The last entries of <see cref="Padding"/>: hidden pixels whose texel does not see them. They show its light, but light landing on them is not its.</summary>
+        public int UnlitCount;
         /// <summary>Interior rooms (Docs/texel-linked-realtime-gi/design.md, Rooms and openings); the exterior is room RoomCount.</summary>
         public int RoomCount;
         /// <summary>Entries of <see cref="OpeningSky"/>.</summary>
@@ -128,7 +130,10 @@ namespace Acurati.TexelLinkedGi {
         /// &lt;&lt; 8), and its share and summed directions as four halves (as <see cref="TexelSky"/>).
         /// </summary>
         public uint[] OpeningSky = Array.Empty<uint>();
-        /// <summary>Per padding or invalid pixel of the light texture, two words: the pixel (x | y &lt;&lt; 16) and the texel it copies.</summary>
+        /// <summary>
+        /// Per pixel of the light texture that shows light without a texel of its own, two words: the pixel (x | y &lt;&lt; 16) and the texel
+        /// it copies. Of its own chart, or across a seam; some of the last <see cref="UnlitCount"/> of the nearest surface in the world.
+        /// </summary>
         public uint[] Padding = Array.Empty<uint>();
         /// <summary>
         /// Per room and then the exterior, two words: a hash of what its part of the bake depends on (its receivers' and
@@ -162,6 +167,10 @@ namespace Acurati.TexelLinkedGi {
         /// geometric normal (xyz).
         /// </summary>
         public Vector4[] GiVertices = Array.Empty<Vector4>();
+        /// <summary>Per receiver its first entry of <see cref="ReceiverUvs"/>, and their count at the end.</summary>
+        public uint[] ReceiverUvFirst = new uint[1];
+        /// <summary>Per receiver, per vertex of its mesh: its place in the receiver's rect of the light texture, from 0 to 1 (TexelLinkedGiStreams).</summary>
+        public Vector2[] ReceiverUvs = Array.Empty<Vector2>();
 
         /// <summary>The blocks as bytes, <see cref="AoSide"/> squared a pixel.</summary>
         public byte[] AoBytes() {
@@ -288,6 +297,9 @@ namespace Acurati.TexelLinkedGi {
                 writer.Write(AoCount);
                 writer.Write(GiVertexCount);
                 writer.Write(EmissionGroupCount);
+                writer.Write(UnlitCount);
+                writer.Write(ReceiverUvFirst.Length);
+                writer.Write(ReceiverUvs.Length);
                 writer.Write(LevelFirst.Length);
                 writer.Write(Links.Length);
                 writer.Write(ProbeLinks.Length);
@@ -320,6 +332,11 @@ namespace Acurati.TexelLinkedGi {
                 Write(writer, AoPixels);
                 Write(writer, AoBlocks);
                 Write(writer, GiVertices);
+                Write(writer, ReceiverUvFirst);
+                foreach (Vector2 uv in ReceiverUvs) {
+                    writer.Write(uv.x);
+                    writer.Write(uv.y);
+                }
             }
             return stream.ToArray();
         }
@@ -349,7 +366,9 @@ namespace Acurati.TexelLinkedGi {
                 AoCount = reader.Int(),
                 GiVertexCount = reader.Int(),
                 EmissionGroupCount = reader.Int(),
+                UnlitCount = reader.Int(),
             };
+            int receivers = reader.Int(), receiverUvs = reader.Int();
             int levels = reader.Int(), linkWords = reader.Int(), probeLinkWords = reader.Int();
             if (reader.Int() != VisibilityCells || reader.Int() != ChildSlots || reader.Int() != LinkBlock) {
                 throw new InvalidDataException("Baked Texel Linked GI data of another layout. Bake again.");
@@ -382,6 +401,8 @@ namespace Acurati.TexelLinkedGi {
             data.AoPixels = reader.UInts(data.AoCount);
             data.AoBlocks = reader.UInts(data.AoCount * AoBlockWords);
             data.GiVertices = reader.Vectors(data.GiVertexCount * 3);
+            data.ReceiverUvFirst = reader.UInts(receivers);
+            data.ReceiverUvs = reader.Places(receiverUvs);
             reader.End();
             return data;
         }
@@ -470,6 +491,19 @@ namespace Acurati.TexelLinkedGi {
                 var values = new Vector4[count];
                 for (int i = 0; i < count; i++) {
                     values[i] = new Vector4(floats[i * 4], floats[i * 4 + 1], floats[i * 4 + 2], floats[i * 4 + 3]);
+                }
+                return values;
+            }
+
+            public Vector2[] Places(int count) {
+                if (count < 0) {
+                    throw new InvalidDataException("Baked Texel Linked GI data is damaged. Bake again.");
+                }
+                var floats = new float[count * 2];
+                Take(floats, count * 8L);
+                var values = new Vector2[count];
+                for (int i = 0; i < count; i++) {
+                    values[i] = new Vector2(floats[i * 2], floats[i * 2 + 1]);
                 }
                 return values;
             }

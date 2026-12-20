@@ -290,6 +290,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             float _texelSize;
             float _exteriorTexelSize;
             List<Texel> _texels;
+            // The texels whose every sample point is inside or under geometry.
+            List<Texel> _dropped;
             TriangleBvh _bvh;
             TexelLinkedGiGeometryReport.Finding[] _geometry;
             TexelLinkedGiPyramid _pyramid;
@@ -418,7 +420,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 var inputs = new List<(Bounds, ulong)>();
                 _groups = EmissionGroups(_volume, _receivers);
                 _occluders = TexelLinkedGiBaker.Collect(_volume, _origin, _receivers, _vertices, _indices, _owners, inputs);
-                _atlas = Pack(_receivers, _volume, _layout);
+                _atlas = Pack(_receivers, _volume, _layout, _openings);
                 _settings = new LinkSettings {
                     Rays = _rays > 0 ? _rays : _volume.RaysPerTexel,
                     Budget = Mathf.Clamp(_budget > 0 ? _budget : _volume.LinkBudget, 1, MaxLinks),
@@ -449,7 +451,9 @@ namespace Acurati.TexelLinkedGi.Editor {
                 _bvh = new TriangleBvh(_vertices, _indices);
                 Mark("building the tree");
                 Stage = "Finding texels inside geometry";
+                List<Texel> laidOut = texels;
                 texels = DropBuried(texels, _bvh, _openings, Workers(cancel));
+                _dropped = laidOut.Where(t => t.SamplePositions.Count == 0).ToList();
                 Mark("finding buried sample points");
                 FindNeighbours(texels, _bvh, _openings, Workers(cancel));
                 Mark("finding neighbours");
@@ -464,7 +468,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     throw new InvalidOperationException($"{texels.Count:N0} texels and {_pyramid.NodeCount - texels.Count:N0} nodes above them; " +
                         "a volume holds at most 1,048,575 together. Make it smaller or its texels larger.");
                 }
-                MapPixels(_receivers, texels);
+                MapPixels(_receivers, texels, _dropped, _bvh, _openings);
                 _geometry = FindBadGeometry(_receivers, texels, _bvh, _layout, _origin, _texelSize, _exteriorTexelSize, Workers(cancel));
                 if (_useGpu && ReferenceLight == null) {
                     OcclusionPoints(texels, _receivers, out _aoPositions, out _aoNormals);
@@ -610,11 +614,19 @@ namespace Acurati.TexelLinkedGi.Editor {
                     }
                     _tracing.Data.AtlasWidth = _atlas.x;
                     _tracing.Data.AtlasHeight = _atlas.y;
-                    _tracing.Data.Padding = Padding(_receivers, out _tracing.Data.PaddingCount);
+                    PaddingSet padding = Padding(_receivers, _texels, _dropped, _bvh, _openings, _layout, _origin);
+                    _tracing.Data.Padding = padding.Pixels.ToArray();
+                    _tracing.Data.PaddingCount = padding.Own.Count;
+                    _tracing.Data.UnlitCount = padding.Unlit;
+                    _tracing.Data.ReceiverUvFirst = new uint[_receivers.Count + 1];
+                    for (int r = 0; r < _receivers.Count; r++) {
+                        _tracing.Data.ReceiverUvFirst[r + 1] = _tracing.Data.ReceiverUvFirst[r] + (uint)_receivers[r].Uv1.Length;
+                    }
+                    _tracing.Data.ReceiverUvs = _receivers.SelectMany(r => r.Uv1).ToArray();
                     _tracing.Data.RoomHashes = _hashes;
                     GiMesh(_vertices, _indices, _owners, _receivers, _origin, _tracing.Data);
                     if (_aoOpen != null) {
-                        OcclusionBlocks(_texels, _aoOpen, _tracing.Data);
+                        OcclusionBlocks(_texels, _aoOpen, padding, _tracing.Data);
                     }
                     if (ReferenceIncoming == null) {
                         ProbeSet probes = BakeProbes(_texels, _receivers, _owners, _bvh, _origin, _pyramid, _settings, _layout, _openings, Workers(cancel));

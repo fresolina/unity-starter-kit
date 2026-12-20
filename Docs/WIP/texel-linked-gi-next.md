@@ -33,35 +33,11 @@ Done: two are left, this package and Baked GI.
 Noted and not mended. Judge each one live, with the game's auto exposure, before mending it.
 
 - [x] **A ball in Playground's north room was black** (mended 2026-12-19): its reflection probe was empty. With Baked GI it still is, as that package captures none.
-- [ ] **Faces too close together in the light map** (looked into 2026-12-20). What it shows as in Playground by day: bright streaks and patches on the cabin's logs, a white wedge above the cellar's shut door, the bed's black side and the
-  bookshelf's black frame, and dark gaps between the logs. A renderer's charts may lie closer in UV1 than a texel, a fourteenth to a seventh of one in `CabinBuilder`'s meshes and a third between a thin wall's two faces in Unity's cube, and the bake keeps
-  renderers apart, not charts. Four faults follow, each shown by changing it alone:
-  1. **A texel holds several faces** and has the mean of their place and light (`Rasterise`): the streaks. The moss wall behind the east logs gets 99 % of its light from one texel of `Outside Timber`, which fills 43 % of its view and holds both the
-     trim beside that wall and trim on the sunlit south side. 2,040 of 19,709 texels hold faces more than 0.5 m apart.
-  2. **Sunlight on a pixel that only copies a texel goes to that texel,** wherever it is (`MapPixels`, then `CSInject` through `_PixelTexels`): the patches. With that light dropped the logs read 11 nits in place of 160, and the streaks and the wedge stay.
-  3. **The bilinear read blends in the chart beside:** the wedge, which is the outer face of its own wall, and the patch on the north wall, whose light belongs to a log of the east wall 3 m away.
-  4. **A face whose texels are all buried shows black,** or a stranger's light: the moss wall seen through the seams between the logs, which cover it.
-
-  Not the cause, each tested: the sun's shadow maps, gaps in the walls, sunlight that comes in by the window, a lamp, the reflections, UV1 as a channel, and a bake out of date (baked again unchanged, the pictures are the same within 0.3 %).
-
-  **Tried** on copies of the scene, with the geometry, lights and code as they are: each chart on whole texels of its own, two texels from the next. Streaks, patches, wedge and the black furniture are gone. Without the space between, the wedge is worse
-  than now. It takes 21,439 texels, 9 % more, and no time that can be measured on a PC (performance log, 2026-12-20 14:59). Faces without a texel then show black, twice as many black pixels in the cabin as now, unless their pixels copy the nearest
-  texel in the world: then a third fewer. The pictures are in `VisualChecks/Texel Linked GI/target-islands`, which is not in Git.
-
-  **The fix** belongs in the bake, so that no mesh has to change: Unity's cube cannot, and better margins in the others would have to follow every change of texel size. Traced Surface GI had it (its design at d79c7fa, Atlas), and so has Baked GI, whose
-  `BakedGiBuilder` has the parts to take over: `FindCharts`, `SizeChart`, `PackAtlas`, `Padding` and `SeamFinder`. Unity's Enlighten repacked each renderer's charts for the same reason.
-  - [ ] **Layout:** in `TexelLinkedGiBaker`, once the scene is read, each receiver's charts get whole texels of their own in its rect, two texels apart, each sized along U and along V by what it measures in the world, so that a stretched cube has square
-    texels. A chart is what shares a vertex, or a place and a UV1. Everything after reads `Receiver.Uv1`, so it is replaced there. One UV a vertex goes into the baked data (version 12); no vertex is added.
-  - [ ] **Nothing crosses a chart:** `MapPixels`, `Padding` and the hits' search (`HitTexel` and the GPU's) stay within one, by straight distance and not by steps, which mends the border below too. Direct light goes only to a texel of the chart it lands on.
-  - [ ] **A chart without a texel** copies, a pixel at a time, the nearest texel in the world that faces much the same way, in the room the pixel looks into, and passes it no direct light. This should also mend the narrow outdoor faces below.
-  - [ ] **Seams:** where two charts run on in one plane, the gutter copies the other's texel (`SeamFinder`), or the light shows a hard edge there.
-  - [ ] **On the renderers** as a stream of UV1 (`additionalVertexStreams`; tried in Playground, the same pictures, 64 KB), in the Editor only while rendering, as Baked GI does, so that no scene is saved with it. Static batching drops it: warn. **First measure
-    what a stream costs on Quest 3,** which nobody has. If it costs anything, a build writes the layout into copies of the meshes, as Baked GI's does for cut ones.
-  - [ ] **Tests:** `TwoFacesCloseInUv1ShareNoTexel`; `LightOnAFaceWithoutATexelGoesToNoOther`; `AFaceWithoutATexelShowsTheNearestInTheWorld`; `LightRunsOnAcrossASeam`; `AStretchedCubeHasSquareTexels`; `TheStreamsAreGoneWithTheVolume`.
-  - [ ] **Check:** Playground and the Rooms sample baked again; `scripts/TexelLinkedGiShots.cs` before and after, with a look for hard edges at seams; the update and the pixels on Quest 3, inside with the cabin's door swinging, where there is least to spare
-    (0.05 to 0.08 ms more for the update expected). Then remove Check Geometry's warning of charts too close (`FromCharts`) and the cut tool's search for a margin (`LayOut`).
+- [x] **Faces too close together in the light map** (mended 2026-12-20; the design, Texels). Bright streaks and patches on the cabin's logs, a white wedge above the cellar's shut door, black sides on the bed and the bookshelf,
+  and dark gaps between the logs came from charts closer in UV1 than a texel. The bake now lays them out itself. In the pictures by day a third as many pixels of the cabin are near black.
+  - [ ] **Not measured on Quest 3:** the update, 0.05 to 0.08 ms more by estimate, and what the vertex streams cost. If they cost anything, a build can write the layout into copies of the meshes, as Baked GI's does for cut ones.
 - [ ] **The sun's view is coarse for thin trim:** 256 pixels over 40 m, 16 cm each, so a 9 cm board gets a whole pixel's light or none. At 13:00, 65 of 4,061 sunlit texels have more light than full sun, up to 1.9 times, and at other hours up to 7 times
-  (2026-12-20). Some of it may be fault 2 above: look again once that is mended.
+  (2026-12-20). Some of it may have come from the charts above: look again.
 - [ ] **Every room of Playground counts as changed since its bake,** and only the mean colours of Dark Varnished Wood, Cellar Earth and Field Stone differ, by up to 0.001. Cause not looked for.
 - [ ] **Outdoor faces narrower than a texel show black** at the exterior's 1 m: a texel none of whose four sample points is free is dropped, and the nearest is too
   far to copy. Cut pieces are spared it; any other outdoor mesh with narrow faces is not.

@@ -12,8 +12,6 @@ namespace Acurati.TexelLinkedGi.Editor {
         const float Reach = 0.05f;
         /// <summary>Places closer than this are one, in metres.</summary>
         const float Weld = 1e-4f;
-        /// <summary>Texels left free between a piece's UV charts: a gutter for each.</summary>
-        const float ChartGap = 2.5f;
 
         // A convex part of space that belongs to a room: inside, every plane's distance is positive.
         struct Region {
@@ -240,7 +238,7 @@ namespace Acurati.TexelLinkedGi.Editor {
 
         // A piece's mesh in the original's space: what its vertices held is carried over to the new corners, and UV1 is laid out anew.
         // submeshes: which of the original's each of the piece's is.
-        static Mesh Build(Mesh source, List<Face> faces, Points points, Matrix4x4 toLocal, float texelSize, out int[] submeshes) {
+        static Mesh Build(Mesh source, List<Face> faces, Points points, Matrix4x4 toLocal, out int[] submeshes) {
             var from = new Streams(source);
             var to = new Streams();
             var positions = new List<Vector3>();
@@ -272,43 +270,16 @@ namespace Acurati.TexelLinkedGi.Editor {
             for (int s = 0; s < submeshes.Length; s++) {
                 mesh.SetTriangles(triangles[s], s);
             }
-            LayOut(mesh, texelSize);
+            // The bake lays the charts out anew, with the space they need.
+            if (!Unwrapping.GenerateSecondaryUVSet(mesh)) {
+                throw new InvalidOperationException("Unity could not lay out the lightmap UVs of a piece.");
+            }
             mesh.SetVertices(mesh.vertices.Select(toLocal.MultiplyPoint3x4).ToArray());
             if (source.normals.Length == 0) {
                 mesh.RecalculateNormals();
             }
             mesh.RecalculateBounds();
             return mesh;
-        }
-
-        static float Area(IEnumerable<Polygon> polygons) => polygons.Sum(p => Enumerable.Range(1, p.Corners.Count - 2)
-            .Sum(i => Vector3.Cross(p.Corners[i].Position - p.Corners[0].Position, p.Corners[i + 1].Position - p.Corners[0].Position).magnitude / 2f));
-
-        // UV1 with room between its charts for each one's gutter in the light texture. The margin is a share of the UV space, whose
-        // size in texels depends on how well the charts fill it, so it is found in a few rounds.
-        static void LayOut(Mesh mesh, float texelSize) {
-            UnwrapParam.SetDefaults(out UnwrapParam settings);
-            for (int round = 0; round < 4; round++) {
-                if (!Unwrapping.GenerateSecondaryUVSet(mesh, settings)) {
-                    throw new InvalidOperationException("Unity could not lay out the lightmap UVs of a piece.");
-                }
-                Vector3[] vertices = mesh.vertices;
-                Vector2[] uvs = mesh.uv2;
-                int[] triangles = mesh.triangles;
-                float area = 0f, uvArea = 0f;
-                for (int t = 0; t < triangles.Length; t += 3) {
-                    int a = triangles[t], b = triangles[t + 1], c = triangles[t + 2];
-                    area += Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]).magnitude;
-                    Vector2 e = uvs[b] - uvs[a], f = uvs[c] - uvs[a];
-                    uvArea += Mathf.Abs(e.x * f.y - e.y * f.x);
-                }
-                float texels = Mathf.Max(Mathf.Sqrt(area / Mathf.Max(uvArea, 1e-9f)) / texelSize, 1f);
-                float margin = Mathf.Min(ChartGap / texels, 0.1f);
-                if (margin <= settings.packMargin) {
-                    return;
-                }
-                settings.packMargin = margin * 1.1f;
-            }
         }
 
         struct Vertex {

@@ -404,7 +404,7 @@ shows seven rooms with lamps, a sun, two doors and a flashlight (F switches it, 
 ### Setting it up
 
 1. **Geometry.** Tick **Contribute Global Illumination** on what does not move, give it lightmap UVs, and use the shader **Texel Linked GI/Lit**
-   (URP Lit, with the same properties). In the demo the [GI Selector](#switching-gi-in-playground) puts the shader on.
+   (URP Lit, with the same properties). The UVs need no margins, as the bake moves the faces apart. Leave **Batching Static** off: such a renderer gets no bounced light. In the demo the [GI Selector](#switching-gi-in-playground) puts the shader on.
 2. **Volume.** Add a **Texel Linked GI Volume** and set its **Size** so that its box holds the level.
 3. **Rooms.** Add a **Texel Linked GI Room** per room and fit its box to the inside of the walls, floor and ceiling. Use **Extensions**
    for an L shape. What no room holds is outdoors.
