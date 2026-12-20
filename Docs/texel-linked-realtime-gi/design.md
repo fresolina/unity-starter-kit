@@ -575,7 +575,8 @@ renderers uses it now.
 
 `<Volume>.texellinkedgi.bytes` next to the scene, in Git LFS, packed with deflate behind a header with its version and lengths, as
 Baked GI's. It is held in sections per room, each with a hash of what it depends on (its geometry and its input set's,
-albedo, settings). Bake Changes is not built; with it, the hashes would say what to bake a changed room again on its own, with the rooms that link into it. Identical
+settings). The colours of its materials are kept beside it and compared, allowing 0.002 and 2 %, as a texture's mean colour differs a little between
+build targets: compared exactly, every room had changed after a switch to Android. Bake Changes is not built; with it, the hashes would say what to bake a changed room again on its own, with the rooms that link into it. Identical
 rooms with identical surroundings could share a section (Barringer's reuse): not planned for the cabin.
 
 | Data | Format | Bytes |
