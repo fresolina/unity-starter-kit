@@ -46,6 +46,8 @@ pub struct Options {
     pub hosts: Vec<String>,
     /// Seconds; 0 for never.
     pub keyframe_interval: u32,
+    /// What the server tells anyone who asks what it is; up to the game.
+    pub description: Vec<u8>,
 }
 
 impl Options {
@@ -63,6 +65,7 @@ impl Options {
             key: None,
             hosts: vec!["localhost".into(), "127.0.0.1".into(), "::1".into()],
             keyframe_interval: 0,
+            description: Vec::new(),
         };
         let mut args = args;
         while let Some(name) = args.next() {
@@ -172,6 +175,7 @@ async fn serve<S: Simulation>(options: Options, world: S) -> Result<(), String> 
     }
 
     let mut server = ServerCore::<Peer, S>::new(world, options.max_players);
+    server.set_description(&options.description);
     server.set_keyframe_interval(options.keyframe_interval * TICK_HZ);
     let mut desyncs = 0;
     let mut tick_cost = 0.0f32;

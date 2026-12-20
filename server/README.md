@@ -140,9 +140,13 @@ three small crates that depend on these:
    type that implements `PlayerInput`. `World` in `net/src/world.rs` is the example. The trait's
    documentation lists what it must promise: exact arithmetic, an exact `Clone`, and all its state
    in `to_bytes` and `sync_hash`. Its `fingerprint` should change with the level and the rules, so
-   that a client with other content is turned away. Use the `rapier3d` this crate re-exports.
+   that a client with other content is turned away. Use the `rapier3d` this crate re-exports. What
+   everybody should know of a player, such as a name, travels as their profile
+   (`ClientCore::set_profile`, `Simulation::set_player_profile`).
 2. **The server:** `lsk_server::run(options, world)`. `Options::parse` takes a closure for options
    of the game's own.
+   `options.description` is what the server tells anyone who asks what it is (`protocol::encode_query`,
+   which may be broadcast on a local network), for a list of servers to choose from.
 3. **The plugin:** a C interface over `ClientCore<YourWorld>`, as `plugin/` is for the demo. In
    Unity, the starter kit's `UdpTransport` carries its datagrams.
 

@@ -590,3 +590,32 @@ fn a_replay_is_as_long_as_the_round_trip_and_is_timed() {
         );
     }
 }
+
+#[test]
+fn a_server_says_what_it_is_to_anyone_who_asks_and_no_more_than_was_asked_with() {
+    use lsk_net::protocol::{self, VERSION};
+    let mut server: ServerCore<usize, World> = ServerCore::new(World::new(), 8);
+    server.set_description(b"The old mill");
+    let ask = |server: &mut ServerCore<usize, World>, query: &[u8]| {
+        let mut replies = Vec::new();
+        server.handle_packet(7, false, query, &mut |to, bytes| replies.push((*to, bytes.to_vec())));
+        replies
+    };
+    let mut query = Vec::new();
+    protocol::encode_query(&mut query, 1234);
+    let replies = ask(&mut server, &query);
+    assert_eq!(replies.len(), 1);
+    let (to, bytes) = &replies[0];
+    assert_eq!(*to, 7);
+    let said = protocol::decode_announcement(bytes).unwrap();
+    assert_eq!((said.nonce, said.version), (1234, VERSION));
+    assert_eq!((said.players, said.max_players), (0, 8));
+    assert_eq!(said.description, b"The old mill");
+    assert_eq!(server.player_count(), 0, "asking is not joining");
+
+    server.set_description(&[b'x'; 500]);
+    let replies = ask(&mut server, &query);
+    assert!(replies[0].1.len() <= query.len(), "an amplifier for forged addresses");
+    assert!(protocol::decode_announcement(&replies[0].1).is_some());
+    assert!(ask(&mut server, &query[..query.len() - 1]).is_empty());
+}

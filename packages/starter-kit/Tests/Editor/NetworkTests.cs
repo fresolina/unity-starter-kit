@@ -59,7 +59,7 @@ namespace Acurati.StarterKit.Tests {
 
                 var buffer = new byte[NetworkNative.lsk_max_datagram()];
                 uint length = NetworkNative.lsk_client_poll_send(client, buffer, (uint)buffer.Length);
-                Assert.That(length, Is.EqualTo(14u), "a hello: type, magic, version, nonce, fingerprint of the world");
+                Assert.That(length, Is.EqualTo(15u), "a hello: type, magic, version, nonce, fingerprint of the world, an empty profile");
                 Assert.That(buffer[0], Is.EqualTo(1));
 
                 // Six seconds of silence, in frames short enough to count in full.

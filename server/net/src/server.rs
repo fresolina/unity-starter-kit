@@ -64,6 +64,7 @@ impl Transfer {
 struct Client<P, I> {
     peer: P,
     nonce: u32,
+    profile: Vec<u8>,
     last_heard: u64,
     last_sent: u64,
     /// Not in the world yet; goes in at the next tick.
@@ -114,6 +115,7 @@ pub struct ServerCore<P, S: Simulation> {
     max_players: usize,
     /// Keys the connect tokens; random per process.
     secret: RandomState,
+    description: Vec<u8>,
     /// Counts every call to `tick`, including the idle ones. Used for timeouts.
     clock: u64,
     stats: ServerStats,
@@ -136,6 +138,7 @@ impl<P: Copy + Eq + Hash, S: Simulation> ServerCore<P, S> {
             hashes: VecDeque::with_capacity(HASHES_KEPT),
             max_players: max_players.clamp(1, MAX_PLAYERS),
             secret: RandomState::new(),
+            description: Vec::new(),
             clock: 0,
             stats: ServerStats::default(),
             tick_cost: 0,
@@ -169,6 +172,12 @@ impl<P: Copy + Eq + Hash, S: Simulation> ServerCore<P, S> {
         self.keyframe_interval = ticks;
     }
 
+    /// What the server says of itself to anyone who asks ([`protocol::encode_query`]), such as
+    /// the map it runs: at most [`MAX_DESCRIPTION`](protocol::MAX_DESCRIPTION) bytes.
+    pub fn set_description(&mut self, description: &[u8]) {
+        self.description = description.to_vec();
+    }
+
     fn token(&self, peer: &P, nonce: u32) -> u32 {
         self.secret.hash_one((peer, nonce)) as u32
     }
@@ -192,7 +201,9 @@ impl<P: Copy + Eq + Hash, S: Simulation> ServerCore<P, S> {
                     protocol::encode_denied(&mut self.scratch, nonce, protocol::DENIED_VERSION);
                     send(&peer, &self.scratch);
                 } else if verified {
-                    self.connect(peer, nonce, send);
+                    if let Some(profile) = protocol::decode_profile(&mut reader) {
+                        self.connect(peer, nonce, profile, send);
+                    }
                 } else {
                     let token = self.token(&peer, nonce);
                     protocol::encode_challenge(&mut self.scratch, nonce, token);
@@ -203,9 +214,30 @@ impl<P: Copy + Eq + Hash, S: Simulation> ServerCore<P, S> {
                 let (Some(nonce), Some(token)) = (reader.u32(), reader.u32()) else {
                     return;
                 };
-                if token == self.token(&peer, nonce) {
-                    self.connect(peer, nonce, send);
+                if token == self.token(&peer, nonce)
+                    && let Some(profile) = protocol::decode_profile(&mut reader)
+                {
+                    self.connect(peer, nonce, profile, send);
                 }
+            }
+            Some(protocol::QUERY) => {
+                let (Some(protocol::MAGIC), Some(nonce)) = (reader.u32(), reader.u32()) else {
+                    return;
+                };
+                // Never answer with more than was asked with.
+                if data.len() < protocol::QUERY_SIZE {
+                    return;
+                }
+                let server = protocol::Announcement {
+                    nonce,
+                    version: protocol::VERSION,
+                    id: self.secret.hash_one("server") as u32,
+                    players: self.by_peer.len() as u8,
+                    max_players: self.max_players as u8,
+                    description: self.description.clone(),
+                };
+                protocol::encode_announcement(&mut self.scratch, &server);
+                send(&peer, &self.scratch);
             }
             Some(protocol::UPDATE) => {
                 let Some(slot) = self.by_peer.get(&peer).copied() else {
@@ -297,7 +329,7 @@ impl<P: Copy + Eq + Hash, S: Simulation> ServerCore<P, S> {
         }
     }
 
-    fn connect(&mut self, peer: P, nonce: u32, send: &mut impl FnMut(&P, &[u8])) {
+    fn connect(&mut self, peer: P, nonce: u32, profile: Vec<u8>, send: &mut impl FnMut(&P, &[u8])) {
         if let Some(slot) = self.by_peer.get(&peer).copied() {
             if self.clients[slot].as_ref().is_some_and(|c| c.nonce == nonce) {
                 // Our welcome was lost and the client asked again.
@@ -318,6 +350,7 @@ impl<P: Copy + Eq + Hash, S: Simulation> ServerCore<P, S> {
         self.clients[slot] = Some(Client {
             peer,
             nonce,
+            profile,
             last_heard: self.clock,
             last_sent: 0,
             joining: true,
@@ -434,7 +467,9 @@ impl<P: Copy + Eq + Hash, S: Simulation> ServerCore<P, S> {
             if client.joining {
                 client.joining = false;
                 self.world.set_player_active(slot, true);
-                self.log.push_back((tick, Event::Join(slot as u8)));
+                self.world.set_player_profile(slot, &client.profile);
+                self.log
+                    .push_back((tick, Event::Join(slot as u8, client.profile.clone())));
             }
             // An input made for a tick already past takes effect now: the server does not rewind.
             while client.pending.front().is_some_and(|(due, _)| *due <= tick) {

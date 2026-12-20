@@ -193,6 +193,8 @@ pub struct ClientCore<S: Simulation> {
     stats: ClientStats,
     server_info: Option<protocol::ServerInfo>,
     wants_info: bool,
+    /// What everybody is told of us.
+    profile: Vec<u8>,
     clock: Option<Clock>,
 }
 
@@ -234,6 +236,7 @@ impl<S: Simulation> ClientCore<S> {
             stats: ClientStats::default(),
             server_info: None,
             wants_info: false,
+            profile: Vec::new(),
             clock: platform_clock(),
         }
     }
@@ -299,12 +302,20 @@ impl<S: Simulation> ClientCore<S> {
         self.server_info
     }
 
+    /// What every player is told of this one, such as a name: at most
+    /// [`MAX_PROFILE`](protocol::MAX_PROFILE) bytes, sent when connecting.
+    pub fn set_profile(&mut self, profile: &[u8]) {
+        self.profile = profile.to_vec();
+    }
+
     /// Starts connecting. `nonce` should be random: it tells this session's replies from those
     /// meant for an earlier one on the same address.
     pub fn connect(&mut self, nonce: u32) {
         let wants_info = self.wants_info;
         let clock = self.clock;
+        let profile = std::mem::take(&mut self.profile);
         *self = Self::new(self.blank.clone());
+        self.profile = profile;
         self.wants_info = wants_info;
         self.clock = clock;
         self.nonce = nonce;
@@ -349,8 +360,10 @@ impl<S: Simulation> ClientCore<S> {
                     self.hello_timer = 0.0;
                     let mut packet = Vec::new();
                     match self.token {
-                        Some(token) => protocol::encode_connect(&mut packet, self.nonce, token),
-                        None => protocol::encode_hello(&mut packet, self.nonce, self.blank.fingerprint()),
+                        Some(token) => protocol::encode_connect(&mut packet, self.nonce, token, &self.profile),
+                        None => {
+                            protocol::encode_hello(&mut packet, self.nonce, self.blank.fingerprint(), &self.profile)
+                        }
                     }
                     self.outgoing.push_back(packet);
                 }
@@ -622,7 +635,10 @@ impl<S: Simulation> ClientCore<S> {
                 match event {
                     Event::Input(slot, input) => world.set_input(slot as usize, input),
                     Event::Leave(slot) => world.set_player_active(slot as usize, false),
-                    Event::Join(slot) => world.set_player_active(slot as usize, true),
+                    Event::Join(slot, profile) => {
+                        world.set_player_active(slot as usize, true);
+                        world.set_player_profile(slot as usize, &profile);
+                    }
                     Event::Keyframe(state) => {
                         if let Some(loaded) = self.blank.load_keyframe(tick, &state) {
                             *world = loaded;

@@ -43,6 +43,10 @@ pub trait Simulation: Clone {
     fn active_mask(&self) -> u16;
     /// Puts a player into the world, or takes them out, and clears the slot's input.
     fn set_player_active(&mut self, slot: usize, active: bool);
+    /// What the player who has just been put into this slot sent about themselves when they
+    /// connected: up to [`MAX_PROFILE`](crate::protocol::MAX_PROFILE) bytes, as anybody on the
+    /// network may have written them. Optional.
+    fn set_player_profile(&mut self, _slot: usize, _profile: &[u8]) {}
     fn input(&self, slot: usize) -> Self::Input;
     fn set_input(&mut self, slot: usize, input: Self::Input);
 

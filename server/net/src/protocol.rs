@@ -15,10 +15,14 @@
 //!
 //! | type | name       | body                                                        |
 //! |------|------------|-------------------------------------------------------------|
-//! | 0x01 | Hello      | magic u32, version u8, nonce u32, world u32                        |
-//! | 0x02 | Connect    | nonce u32, token u32                                        |
+//! | 0x01 | Hello      | magic u32, version u8, nonce u32, world u32, profile        |
+//! | 0x02 | Connect    | nonce u32, token u32, profile                               |
 //! | 0x03 | Update     | see [`encode_update`]                                       |
 //! | 0x04 | Disconnect | nonce u32                                                   |
+//! | 0x05 | Query      | see [`encode_query`]                                        |
+//!
+//! A profile is what the game wants everybody to know of a player (a name, a car): a length and
+//! at most [`MAX_PROFILE`] bytes.
 //!
 //! Server to client:
 //!
@@ -30,6 +34,7 @@
 //! | 0x84 | Denied    | nonce u32, reason u8                                         |
 //! | 0x85 | State     | see [`encode_state_chunk`]                                   |
 //! | 0x86 | Info      | see [`encode_info`]                                          |
+//! | 0x87 | Server    | see [`encode_announcement`]                                  |
 
 use crate::simulation::PlayerInput;
 use crate::{MAX_DATAGRAM, MAX_PLAYERS};
@@ -37,18 +42,28 @@ use crate::{MAX_DATAGRAM, MAX_PLAYERS};
 pub const MAGIC: u32 = u32::from_le_bytes(*b"LSK1");
 /// Bump on any change to the messages. A change to the game itself changes its
 /// [`fingerprint`](crate::simulation::Simulation::fingerprint) instead.
-pub const VERSION: u8 = 5;
+pub const VERSION: u8 = 6;
 
 pub const HELLO: u8 = 0x01;
 pub const CONNECT: u8 = 0x02;
 pub const UPDATE: u8 = 0x03;
 pub const DISCONNECT: u8 = 0x04;
+pub const QUERY: u8 = 0x05;
 pub const CHALLENGE: u8 = 0x81;
 pub const WELCOME: u8 = 0x82;
 pub const EVENTS: u8 = 0x83;
 pub const DENIED: u8 = 0x84;
 pub const STATE: u8 = 0x85;
 pub const INFO: u8 = 0x86;
+pub const SERVER: u8 = 0x87;
+
+/// Most bytes of a player's profile: sixteen of them in one tick still fit a datagram.
+pub const MAX_PROFILE: usize = 48;
+/// A query is padded to this, so that the answer is never larger: a forged source address cannot
+/// use a server to multiply traffic.
+pub const QUERY_SIZE: usize = 64;
+/// Most bytes of a server's description of itself.
+pub const MAX_DESCRIPTION: usize = QUERY_SIZE - 13;
 
 pub const DENIED_VERSION: u8 = 1;
 pub const DENIED_FULL: u8 = 2;
@@ -80,8 +95,8 @@ pub enum Event<I> {
     Input(u8, I),
     /// The player in this slot is gone.
     Leave(u8),
-    /// A player has taken this slot and appears at its spawn point.
-    Join(u8),
+    /// A player with this profile has taken this slot and appears at its spawn point.
+    Join(u8, Vec<u8>),
     /// The world is this, exactly: every peer, the server included, rebuilds its simulation from
     /// this quantised snapshot. A way to put everyone on one state at once; not used for joins,
     /// which send the newcomer alone the complete state instead (see [`StateChunk`]).
@@ -141,20 +156,105 @@ pub fn put_vector(out: &mut Vec<u8>, value: [i16; 3]) {
     }
 }
 
-pub fn encode_hello(out: &mut Vec<u8>, nonce: u32, fingerprint: u32) {
+/// Writes a length and the bytes, at most `most` of them.
+fn put_bytes(out: &mut Vec<u8>, bytes: &[u8], most: usize) {
+    let bytes = &bytes[..bytes.len().min(most)];
+    out.push(bytes.len() as u8);
+    out.extend_from_slice(bytes);
+}
+
+fn read_bytes<'a>(reader: &mut Reader<'a>, most: usize) -> Option<&'a [u8]> {
+    let length = reader.u8()? as usize;
+    if length > most { None } else { reader.take(length) }
+}
+
+/// Reads a player's profile at the end of a Hello or a Connect.
+pub fn decode_profile(reader: &mut Reader) -> Option<Vec<u8>> {
+    read_bytes(reader, MAX_PROFILE).map(<[u8]>::to_vec)
+}
+
+/// Asks whoever listens at an address what it is, without connecting. May be broadcast.
+///
+/// ```text
+/// u8  0x05
+/// u32 magic
+/// u32 nonce
+/// zeros up to 64 bytes
+/// ```
+pub fn encode_query(out: &mut Vec<u8>, nonce: u32) {
+    out.clear();
+    out.push(QUERY);
+    put_u32(out, MAGIC);
+    put_u32(out, nonce);
+    out.resize(QUERY_SIZE, 0);
+}
+
+/// What a server says of itself to anyone who asks.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Announcement {
+    /// The query's.
+    pub nonce: u32,
+    /// The server's protocol version: a client on another one cannot join.
+    pub version: u8,
+    /// Random per server process: tells one server heard at two addresses from two servers.
+    pub id: u32,
+    pub players: u8,
+    pub max_players: u8,
+    /// Up to the game.
+    pub description: Vec<u8>,
+}
+
+/// ```text
+/// u8  0x87
+/// u32 nonce
+/// u8  version
+/// u32 id
+/// u8  players, u8 player slots
+/// u8  description length, the description
+/// ```
+pub fn encode_announcement(out: &mut Vec<u8>, server: &Announcement) {
+    out.clear();
+    out.push(SERVER);
+    put_u32(out, server.nonce);
+    out.push(server.version);
+    put_u32(out, server.id);
+    out.push(server.players);
+    out.push(server.max_players);
+    put_bytes(out, &server.description, MAX_DESCRIPTION);
+}
+
+/// Reads an answer to a query, type byte included. None for any other datagram.
+pub fn decode_announcement(data: &[u8]) -> Option<Announcement> {
+    let mut reader = Reader::new(data);
+    if reader.u8()? != SERVER {
+        return None;
+    }
+    Some(Announcement {
+        nonce: reader.u32()?,
+        version: reader.u8()?,
+        id: reader.u32()?,
+        players: reader.u8()?,
+        max_players: reader.u8()?,
+        description: read_bytes(&mut reader, MAX_DESCRIPTION)?.to_vec(),
+    })
+}
+
+pub fn encode_hello(out: &mut Vec<u8>, nonce: u32, fingerprint: u32, profile: &[u8]) {
     out.clear();
     out.push(HELLO);
     put_u32(out, MAGIC);
     out.push(VERSION);
     put_u32(out, nonce);
     put_u32(out, fingerprint);
+    put_bytes(out, profile, MAX_PROFILE);
 }
 
-pub fn encode_connect(out: &mut Vec<u8>, nonce: u32, token: u32) {
+pub fn encode_connect(out: &mut Vec<u8>, nonce: u32, token: u32, profile: &[u8]) {
     out.clear();
     out.push(CONNECT);
     put_u32(out, nonce);
     put_u32(out, token);
+    put_bytes(out, profile, MAX_PROFILE);
 }
 
 pub fn encode_disconnect(out: &mut Vec<u8>, nonce: u32) {
@@ -460,7 +560,10 @@ pub fn encode_events<'a, I: PlayerInput + 'a>(
                 input.encode(out);
             }
             Event::Leave(slot) => out.push(EVENT_LEAVE + *slot),
-            Event::Join(slot) => out.push(EVENT_JOIN + *slot),
+            Event::Join(slot, profile) => {
+                out.push(EVENT_JOIN + *slot);
+                put_bytes(out, profile, MAX_PROFILE);
+            }
             Event::Keyframe(state) => {
                 out.push(EVENT_KEYFRAME);
                 put_u16(out, state.len() as u16);
@@ -500,7 +603,9 @@ pub fn decode_events<I: PlayerInput>(reader: &mut Reader) -> Option<Events<I>> {
         let event = match reader.u8()? {
             slot if (slot as usize) < MAX_PLAYERS => Event::Input(slot, I::decode(reader)?),
             code if (EVENT_LEAVE..EVENT_LEAVE + MAX_PLAYERS as u8).contains(&code) => Event::Leave(code - EVENT_LEAVE),
-            code if (EVENT_JOIN..EVENT_JOIN + MAX_PLAYERS as u8).contains(&code) => Event::Join(code - EVENT_JOIN),
+            code if (EVENT_JOIN..EVENT_JOIN + MAX_PLAYERS as u8).contains(&code) => {
+                Event::Join(code - EVENT_JOIN, decode_profile(reader)?)
+            }
             EVENT_KEYFRAME => {
                 let length = reader.u16()? as usize;
                 Event::Keyframe(reader.take(length)?.to_vec())
@@ -548,7 +653,7 @@ mod tests {
                 ),
             ),
             (41, Event::Leave(9)),
-            (41, Event::Join(11)),
+            (41, Event::Join(11, b"Frida".to_vec())),
             (300, Event::Input(15, Input::default())),
         ];
         let (decoded, _, complete) = round_trip(40, 400, &events);
