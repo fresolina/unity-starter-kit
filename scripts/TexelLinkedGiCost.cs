@@ -282,7 +282,7 @@ public static class TexelLinkedGiCost {
             foreach (Light light in Object.FindObjectsByType<Light>(FindObjectsInactive.Include).Where(l => !s_setup.OnlyLit || l.isActiveAndEnabled)
                 .OrderBy(l => l.name, StringComparer.Ordinal).ThenBy(l => PathOf(l.transform), StringComparer.Ordinal)) {
                 for (int c = 0; c < (light.type == LightType.Point ? copies : 1); c++) {
-                    object source = read.Invoke(null, new object[] { light });
+                    object source = read.Invoke(null, new object[] { light, light.GetComponent<TexelLinkedGiSteadyLight>() });
                     FieldInfo position = source.GetType().GetField("Position");
                     position.SetValue(source, (Vector3)position.GetValue(source) + Vector3.right * (Spacing * c));
                     Lights.Add((Call("AddLight", source), source, PathOf(light.transform)));
