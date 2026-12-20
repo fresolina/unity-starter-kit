@@ -215,7 +215,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             }
             /// <summary>Rays that reached the sky, a back face, an occluder, a receiver without a texel they reach, a texel.</summary>
             public uint Fate(int texel, int fate) => _words[texel * ResultStride + 1 + fate];
-            public uint Overflow(int texel) => _words[texel * ResultStride + 6];
+            public bool Overflowed(int texel) => _words[texel * ResultStride + 6] != 0u;
             /// <summary>The rays it traced: its rays, unless the GPU skipped some.</summary>
             public uint Traced(int texel) => _words[texel * ResultStride + 7];
             public uint Visibility(int texel, int word) => _words[texel * ResultStride + ResultHeader + word];

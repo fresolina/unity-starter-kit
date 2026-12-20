@@ -667,7 +667,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                     Layout = _layout,
                     TraceSeconds = _traceWatch.Elapsed.TotalSeconds,
                     RayFates = _tracing.Fates,
-                    Overflow = _tracing.Overflow / (double)TexelLinkedGiLinks.One,
+                    Retraced = _tracing.Retraced,
                     GpuRaysTraced = _tracing.Traced,
                     BytesReadBack = _tracer?.BytesReadBack ?? 0,
                     EmissionGroups = _groups ?? Array.Empty<TexelLinkedGiEmission>(),

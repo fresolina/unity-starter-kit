@@ -298,7 +298,6 @@ void CSTraceRays(uint3 id : SV_DispatchThreadID) {
 #define FILTER_THREADS 128u
 #define TABLE_BITS 11u
 #define TABLE_SIZE (1u << TABLE_BITS)
-#define MAX_PROBES 64u
 #define EMPTY_KEY 0xFFFFFFFFu
 #define NO_PATH 0xFFFFu
 #define SKY_PATHS 8u
@@ -353,6 +352,7 @@ groupshared int gs_SkyY[SKY_PATHS];
 groupshared int gs_SkyZ[SKY_PATHS];
 // Rays that reached the sky, a back face, an occluder, a receiver without a texel they reach, and a texel.
 groupshared uint gs_Fates[5];
+// Above 0 when the texel has more candidates, or sky through more paths, than fit here: the CPU then traces it again (Tracing.TakeFromGpu).
 groupshared uint gs_Overflow;
 groupshared uint gs_Candidates;
 groupshared uint gs_First;
@@ -479,7 +479,9 @@ void AddCandidate(uint key, uint weight) {
         return;
     }
     uint slot = (key * 2654435761u) >> (32u - TABLE_BITS);
-    for (uint probe = 0u; probe < MAX_PROBES; probe++) {
+    // Every slot is tried, so that the table overflows only where there are more keys than slots, whatever order the threads run in; after
+    // a fixed number of tries it depended on that order, and two bakes of a scene differed. Once it has, the rest need no place.
+    for (uint probe = 0u; probe < TABLE_SIZE && gs_Overflow == 0u; probe++) {
         uint previous;
         InterlockedCompareExchange(gs_Keys[slot], EMPTY_KEY, key, previous);
         if (previous == EMPTY_KEY || previous == key) {
@@ -488,7 +490,7 @@ void AddCandidate(uint key, uint weight) {
         }
         slot = (slot + 1u) & (TABLE_SIZE - 1u);
     }
-    InterlockedAdd(gs_Overflow, weight);
+    InterlockedOr(gs_Overflow, 1u);
 }
 
 uint Beside(uint block, int dx, int dy) {
@@ -541,7 +543,7 @@ void FilterHit(uint texel, float2 place, float level, uint path) {
     }
 }
 
-// Sky through a path: its slot, slot 0 being no opening at all; a path past the slots counts as none.
+// Sky through a path: its slot, slot 0 being no opening at all. More paths than slots overflow, as candidates do.
 void AddSky(uint path, float3 direction) {
     uint slot = 0u;
     for (uint s = 1u; s < SKY_PATHS && path != NO_PATH; s++) {
@@ -551,6 +553,9 @@ void AddSky(uint path, float3 direction) {
             slot = s;
             break;
         }
+    }
+    if (slot == 0u && path != NO_PATH) {
+        InterlockedOr(gs_Overflow, 1u);
     }
     InterlockedAdd(gs_SkyCounts[slot], 1u);
     InterlockedAdd(gs_SkyX[slot], (int)round(direction.x * 65536.0));

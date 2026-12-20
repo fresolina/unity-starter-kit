@@ -188,8 +188,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             public double TraceSeconds;
             /// <summary>How many of the texels' rays ended each way, by <see cref="RayFate"/>.</summary>
             public long[] RayFates;
-            /// <summary>Candidate weight that overflowed a texel's table on the GPU, in texels' whole views: dropped.</summary>
-            public double Overflow;
+            /// <summary>The texels with more candidate links, or sky through more openings, than the GPU has room for: traced again on the CPU.</summary>
+            public int Retraced;
             /// <summary>The rays the GPU says it traced (0 on the CPU): to check its counts of how they ended.</summary>
             public long GpuRaysTraced;
             /// <summary>How long each stage of the bake took.</summary>
@@ -800,8 +800,8 @@ namespace Acurati.TexelLinkedGi.Editor {
         sealed class Tracing {
             public readonly TexelLinkedGiData Data;
             public readonly long[] Fates = new long[RayFateCount];
-            /// <summary>Candidate weight that overflowed the GPU's table, in fixed point; dropped.</summary>
-            public long Overflow;
+            /// <summary>The texels that overflowed the GPU's tables, which were traced again on the CPU.</summary>
+            public int Retraced;
             /// <summary>The rays the GPU says it traced, to check its counts of how they ended.</summary>
             public long Traced;
             long _workerTicks;
@@ -893,6 +893,14 @@ namespace Acurati.TexelLinkedGi.Editor {
                 long start = Stopwatch.GetTimestamp();
                 Parallel.For(0, results.Count, workers, t => {
                     int i = first + t;
+                    Interlocked.Add(ref Traced, results.Traced(t));
+                    if (results.Overflowed(t)) {
+                        // Which candidates found no place follows the order the GPU's threads ran in, so that two bakes of one scene
+                        // differed, and their light was lost. The CPU has no such limit.
+                        Interlocked.Increment(ref Retraced);
+                        TraceTexelOnCpu(i);
+                        return;
+                    }
                     var candidates = new Dictionary<long, long>(results.CandidateCount(t));
                     for (int k = 0; k < results.CandidateCount(t); k++) {
                         (uint key, uint weight) = results.Candidate(t, k);
@@ -915,8 +923,6 @@ namespace Acurati.TexelLinkedGi.Editor {
                     for (int fate = 0; fate < RayFateCount; fate++) {
                         Interlocked.Add(ref Fates[fate], results.Fate(t, fate));
                     }
-                    Interlocked.Add(ref Overflow, results.Overflow(t));
-                    Interlocked.Add(ref Traced, results.Traced(t));
                     _links[i] = TexelLinkedGiLinks.Finish(_pyramid, candidates, _settings.Budget, _settings.Merge);
                     _sky[i] = sky;
                 });
