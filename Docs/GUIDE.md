@@ -441,7 +441,8 @@ They do not bounce light or shade the bounce themselves.
 
 Smooth metal and glass show what a reflection probe near them holds. Add a **Reflection Probe** to each room, fit its box to just outside the walls, tick **Box Projection** and set its
 **Type** to **Custom** with no cubemap. In Play mode the volume renders it, and again when the room's light has changed, such as by a lamp, a door or the sun. In Edit mode it stays empty, so metal
-near it looks black there. Clear **Capture Reflection Probes** on the volume to do without.
+near it looks black there. The quality level needs **Realtime Reflection Probes** on (Project Settings > Quality).
+Clear **Capture Reflection Probes** on the volume to do without.
 
 ### Geometry that does not leak
 

@@ -822,3 +822,18 @@ With realtime shadows it is the faster one in every case too, by 13 to 23 FPS.
   With a single lamp flickering Traced Surface GI may be the faster one there, as it computes nothing. The user decided that this is enough (2026-12-19).
 
 Not compared: the pictures, whose texels differ in size.
+
+## 2026-12-20, about 01:00, Quest 3: rendering the reflection probes
+
+What a capture costs a frame: Playground from where the player starts, the probes rendered one after another without a pause, a face a frame, against none. `scripts/quest-playground-bench.ps1 -Bench playgroundProbeBench -Runs 2`, two rounds
+a case in each run, Mobile quality, Vulkan, 1680 x 1760 an eye, the volume's own captures off. GPU level 4 throughout, but its clock was seen at 545 and 640 MHz, so the times may not be compared with other entries; the cases took turns.
+
+| Case | GPU, median | FPS |
+| --- | --- | --- |
+| No captures | 10.06 ms | 84 |
+| Captures without a pause | 11.35 ms | 74 |
+| No captures, the candle off | 10.02 ms | 84 |
+| Captures without a pause, the candle off | 11.21 ms | 75 |
+
+- **1.2 to 1.3 ms of GPU time in each frame that renders a probe,** and 10 FPS if it never stopped. 223 captures in 24 s, so about 8 frames each. In play there are three as the scene opens and then one now and then, so 8 frames at a time.
+- **Not measured:** the CPU's part, and a frame in which all faces are rendered at once, which only a capture that failed asks for.

@@ -112,6 +112,26 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         [UnityTest]
+        public IEnumerator AQualityLevelWithoutRealtimeProbesIsSaidOnceAndCapturesNothing() {
+            ReflectionProbe probe = Probe("Free", new Vector3(-1f, 1f, 0f));
+            _captures.Find(s_box);
+            bool original = QualitySettings.realtimeReflectionProbes;
+            try {
+                QualitySettings.realtimeReflectionProbes = false;
+                LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Realtime Reflection Probes is off"));
+                yield return Frames(80, _ => 1f);
+                Assert.That(_captures.Rendering, Is.False);
+                Assert.That(probe.customBakedTexture, Is.Null);
+                LogAssert.NoUnexpectedReceived();
+                QualitySettings.realtimeReflectionProbes = true;
+                yield return Frames(80, _ => 1f);
+                Assert.That(_captures.Count, Is.EqualTo(1), "once it is on");
+            } finally {
+                QualitySettings.realtimeReflectionProbes = original;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator AProbeIsCapturedAgainWhenItsRoomsLightChanges() {
             ReflectionProbe changing = Probe("Changing", new Vector3(-1f, 1f, 0f));
             ReflectionProbe steady = Probe("Steady", new Vector3(1f, 1f, 0f));

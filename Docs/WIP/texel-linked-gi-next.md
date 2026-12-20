@@ -17,7 +17,7 @@ Done: two are left, this package and Baked GI.
   - [x] **This package is faster** (2026-12-19), the user's condition: on Quest 3 in every case, 75 to 90 FPS where Traced Surface GI has 33 to 89 (performance log, 15:09). On a PC not measured cleanly; the user decided that it is enough.
   - [x] **Auto exposure moved out** (2026-12-19), to Dynamic Sky as `SkyAutoExposure`, with its GUID. It no longer pauses in Traced Surface GI's Light view, as no package may refer to another.
   - [x] **Reflection probes captured by this package** (2026-12-19; the design, Reflection probes). Playground's three were empty with this GI chosen. Unlike Traced Surface GI's, a capture follows
-    its own room's mean light, not a list of causes. In Playground its fast day calls for one every 5 s in all, at a sun step of 5 degrees; it is 15 now. Not measured on Quest 3.
+    its own room's mean light, not a list of causes. In Playground its fast day calls for one every 5 s in all, at a sun step of 5 degrees; it is 15 now. What a capture costs on Quest 3: performance log, 2026-12-20.
   - [x] **The old Playground scene removed** (2026-12-19), the last scene lit by it but for its own samples.
   - Not needed for it: its room finder (Baked GI has one too; here rooms and openings are placed by hand), light saved solved, its per pixel surfaces (step 12). Its
     traced light is exact where this package's links are 14 % off, so a reference to compare with goes too.
@@ -41,9 +41,7 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
 - [ ] **The light texture's border copies across a wall** at a surface's outer corner: `MapPixels` takes the diagonal texel before the one straight beside it.
   One texel on each end of a wall that stands at the edge of the surface's rect.
 
-- [ ] **Playground's reflection probes do not finish their first capture on Quest 3** (Room 2 and Room 3 in two smoke tests, 2026-12-19 and 20, in either order, each after 5 s with a face a frame; no such warning on a PC). The test ends before the third would
-  have had its 5 s, so probably no capture with a face a frame finishes there. They are tried again 10 s later, all faces at once,
-  which may drop a frame. Whether that second try succeeds there was not seen: the smoke test leaves the scene after 16 s. Look at the ball and the cellar in the headset, and log when a capture finishes.
+- [x] **Playground's reflection probes were never rendered on Quest 3** (mended 2026-12-20): the Mobile quality level had Realtime Reflection Probes off, without which Unity renders none.
 
 ## Cheaper on Quest 3 (13b)
 

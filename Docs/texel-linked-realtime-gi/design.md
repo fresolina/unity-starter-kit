@@ -496,7 +496,8 @@ polished metal near it black.
   has turned by 15 degrees makes all old, for sunlit patches and shadows that moved. An object moved or a new material is not
   seen: `RecaptureReflectionProbes`.
 - **Cost.** One probe at a time, a face a frame, at least 2 s between two of a probe: six frames with one small camera more. Dynamic Sky's Auto Exposure gives reflection
-  cameras a fixed exposure. If Unity does not finish a capture in 5 s, the probe keeps its last picture and is tried again 10 s later, all faces at once. Not measured on Quest 3.
+  cameras a fixed exposure. If Unity does not finish a capture in 5 s, the probe keeps its last picture and is tried again 10 s later, all faces at once. On Quest 3 a frame that renders a face takes 1.2 to 1.3 ms more GPU time, and a capture is about 8 frames ([performance log](performance.md), 2026-12-20).
+- **Realtime Reflection Probes** has to be on in the project's quality level: Unity renders no probe without it, and says nothing. The volume says so once, and captures once it is on.
 - **Everything is drawn,** whatever the probe's Dynamic Objects says: off, it leaves out what is not Reflection Probe Static, and Playground's cellar was missing from its own picture.
 - **Not in Edit mode,** where Unity renders no face for a request while only the Scene view redraws.
 

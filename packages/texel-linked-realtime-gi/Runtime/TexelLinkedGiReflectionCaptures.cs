@@ -61,6 +61,7 @@ namespace Acurati.TexelLinkedGi {
         // Per room, the exterior last, its mean light smoothed over SmoothTime.
         readonly Vector3[] _smooth;
         bool _followed;
+        bool _saidOff;
         double _last;
 
         public TexelLinkedGiReflectionCaptures(TexelLinkedGiRuntime runtime, TexelLinkedGiView.RoomBox[] boxes) {
@@ -115,6 +116,15 @@ namespace Acurati.TexelLinkedGi {
         public void Step(double now) {
             // No light has been bounced and read back yet, so a picture would be of the dark.
             if (_runtime.RoomLightVersion == 0) {
+                return;
+            }
+            // Unity takes the request and never renders it.
+            if (!QualitySettings.realtimeReflectionProbes) {
+                if (!_saidOff && _captures.Count > 0) {
+                    _saidOff = true;
+                    Debug.LogWarning("Texel Linked GI cannot render the reflection probes, as Realtime Reflection Probes is off in the quality level "
+                        + $"{QualitySettings.names[QualitySettings.GetQualityLevel()]}. Turn it on, or give the probes cubemaps of their own.");
+                }
                 return;
             }
             float blend = _followed ? 1f - Mathf.Exp((float)((_last - now) / SmoothTime)) : 1f;
