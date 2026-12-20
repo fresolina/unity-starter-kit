@@ -164,8 +164,9 @@ sloping edges of the gaps between boards would take much of the day's light into
 Receivers are static renderers (Contribute Global Illumination) inside the volume, as for the other GI packages; **Scale In
 Lightmap** scales a renderer's texel size.
 
-- **Charts** come from UV1, in one rectangle per renderer in the light texture, with two-texel gutters. A renderer with fewer than 4 × 4
-  texels reads probes instead. A texel lies in one chart.
+- **Charts** come from UV1, in one rectangle per renderer in the light texture, with a two-texel gutter around it. A renderer with fewer than 4 × 4
+  texels reads probes instead. The charts of one renderer are not kept apart: two that lie closer in UV1 than a texel share it, and light passes from one to the
+  other (a known fault, in the [plan](../WIP/texel-linked-gi-next.md)).
 - **The bake never cuts a mesh.** Cutting at rooms was first planned for it, with generated meshes swapped in for rendering and out for saving.
   Surfaces shared by rooms are too rare to be worth that: the bake warns of them, and **Cut At Rooms** splits those the user chooses, for
   good, into ordinary objects.
