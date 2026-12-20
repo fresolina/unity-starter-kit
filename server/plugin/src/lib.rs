@@ -11,7 +11,7 @@
 use lsk_net::MAX_PLAYERS;
 use lsk_net::client::ClientCore;
 use lsk_net::scene;
-use lsk_net::world::Input;
+use lsk_net::world::{Input, World};
 
 /// Set when the body is in the world (player slots not in use are not).
 pub const BODY_ACTIVE: u32 = 1;
@@ -72,14 +72,14 @@ pub extern "C" fn lsk_tick_rate() -> u32 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn lsk_client_new() -> *mut ClientCore {
-    Box::into_raw(Box::new(ClientCore::new()))
+pub extern "C" fn lsk_client_new() -> *mut ClientCore<World> {
+    Box::into_raw(Box::new(ClientCore::new(World::new())))
 }
 
 /// # Safety
 /// `client` must come from `lsk_client_new` and must not be used afterwards.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_free(client: *mut ClientCore) {
+pub unsafe extern "C" fn lsk_client_free(client: *mut ClientCore<World>) {
     if !client.is_null() {
         drop(unsafe { Box::from_raw(client) });
     }
@@ -88,7 +88,7 @@ pub unsafe extern "C" fn lsk_client_free(client: *mut ClientCore) {
 /// # Safety
 /// See the module documentation.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_connect(client: *mut ClientCore, nonce: u32) {
+pub unsafe extern "C" fn lsk_client_connect(client: *mut ClientCore<World>, nonce: u32) {
     if let Some(client) = unsafe { client.as_mut() } {
         client.connect(nonce);
     }
@@ -97,7 +97,7 @@ pub unsafe extern "C" fn lsk_client_connect(client: *mut ClientCore, nonce: u32)
 /// # Safety
 /// See the module documentation.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_disconnect(client: *mut ClientCore) {
+pub unsafe extern "C" fn lsk_client_disconnect(client: *mut ClientCore<World>) {
     if let Some(client) = unsafe { client.as_mut() } {
         client.disconnect();
     }
@@ -108,7 +108,7 @@ pub unsafe extern "C" fn lsk_client_disconnect(client: *mut ClientCore) {
 /// # Safety
 /// See the module documentation.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_state(client: *const ClientCore) -> u32 {
+pub unsafe extern "C" fn lsk_client_state(client: *const ClientCore<World>) -> u32 {
     unsafe { client.as_ref() }.map_or(0, |client| client.state() as u32)
 }
 
@@ -117,7 +117,7 @@ pub unsafe extern "C" fn lsk_client_state(client: *const ClientCore) -> u32 {
 /// # Safety
 /// See the module documentation.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_slot(client: *const ClientCore) -> u32 {
+pub unsafe extern "C" fn lsk_client_slot(client: *const ClientCore<World>) -> u32 {
     unsafe { client.as_ref() }.map_or(0, |client| client.slot() as u32)
 }
 
@@ -127,7 +127,7 @@ pub unsafe extern "C" fn lsk_client_slot(client: *const ClientCore) -> u32 {
 /// # Safety
 /// See the module documentation.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_set_input(client: *mut ClientCore, move_x: f32, move_z: f32, buttons: u32) {
+pub unsafe extern "C" fn lsk_client_set_input(client: *mut ClientCore<World>, move_x: f32, move_z: f32, buttons: u32) {
     let quantise = |value: f32| (value.clamp(-1.0, 1.0) * 127.0).round() as i8;
     if let Some(client) = unsafe { client.as_mut() } {
         client.set_input(Input {
@@ -143,7 +143,7 @@ pub unsafe extern "C" fn lsk_client_set_input(client: *mut ClientCore, move_x: f
 /// # Safety
 /// See the module documentation.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_update(client: *mut ClientCore, dt: f32) -> u32 {
+pub unsafe extern "C" fn lsk_client_update(client: *mut ClientCore<World>, dt: f32) -> u32 {
     unsafe { client.as_mut() }.map_or(0, |client| client.update(dt))
 }
 
@@ -152,7 +152,7 @@ pub unsafe extern "C" fn lsk_client_update(client: *mut ClientCore, dt: f32) -> 
 /// # Safety
 /// `data` must point at `length` readable bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_receive(client: *mut ClientCore, data: *const u8, length: u32) {
+pub unsafe extern "C" fn lsk_client_receive(client: *mut ClientCore<World>, data: *const u8, length: u32) {
     if data.is_null() {
         return;
     }
@@ -167,7 +167,7 @@ pub unsafe extern "C" fn lsk_client_receive(client: *mut ClientCore, data: *cons
 /// # Safety
 /// `buffer` must point at `capacity` writable bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_poll_send(client: *mut ClientCore, buffer: *mut u8, capacity: u32) -> u32 {
+pub unsafe extern "C" fn lsk_client_poll_send(client: *mut ClientCore<World>, buffer: *mut u8, capacity: u32) -> u32 {
     let Some(client) = (unsafe { client.as_mut() }) else {
         return 0;
     };
@@ -191,7 +191,7 @@ pub extern "C" fn lsk_max_datagram() -> u32 {
 /// # Safety
 /// `stats` must point at a writable `LskStats`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_stats(client: *const ClientCore, stats: *mut LskStats) {
+pub unsafe extern "C" fn lsk_client_stats(client: *const ClientCore<World>, stats: *mut LskStats) {
     let (Some(client), Some(out)) = (unsafe { client.as_ref() }, unsafe { stats.as_mut() }) else {
         return;
     };
@@ -240,7 +240,7 @@ pub struct LskServerInfo {
 /// # Safety
 /// See the module documentation.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_set_debug(client: *mut ClientCore, debug: u32) {
+pub unsafe extern "C" fn lsk_client_set_debug(client: *mut ClientCore<World>, debug: u32) {
     if let Some(client) = unsafe { client.as_mut() } {
         client.set_wants_info(debug != 0);
     }
@@ -251,7 +251,7 @@ pub unsafe extern "C" fn lsk_client_set_debug(client: *mut ClientCore, debug: u3
 /// # Safety
 /// `info` must point at a writable `LskServerInfo`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_server_info(client: *const ClientCore, info: *mut LskServerInfo) -> u32 {
+pub unsafe extern "C" fn lsk_client_server_info(client: *const ClientCore<World>, info: *mut LskServerInfo) -> u32 {
     let (Some(client), Some(out)) = (unsafe { client.as_ref() }, unsafe { info.as_mut() }) else {
         return 0;
     };
@@ -284,7 +284,11 @@ pub extern "C" fn lsk_body_count() -> u32 {
 /// # Safety
 /// `bodies` must point at `capacity` writable `LskBody` values.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_read_bodies(client: *const ClientCore, bodies: *mut LskBody, capacity: u32) -> u32 {
+pub unsafe extern "C" fn lsk_client_read_bodies(
+    client: *const ClientCore<World>,
+    bodies: *mut LskBody,
+    capacity: u32,
+) -> u32 {
     let Some(client) = (unsafe { client.as_ref() }) else {
         return 0;
     };

@@ -1,5 +1,6 @@
-//! Shared netcode for the Acurati Starter Kit: the deterministic Rapier world, the wire protocol,
-//! and both ends of it. The server binary and the Unity plugin are thin shells around this crate,
+//! Shared netcode for the Acurati Starter Kit: the wire protocol and both ends of it, for any game
+//! that implements [`Simulation`](simulation::Simulation), and the demo's deterministic Rapier world.
+//! The server binary and the Unity plugin are thin shells around this crate,
 //! so client and server run the same simulation code by construction.
 //!
 //! Nothing in here does I/O or reads a clock. Packets come in as byte slices and go out through
@@ -10,7 +11,10 @@ pub mod protocol;
 pub mod quant;
 pub mod scene;
 pub mod server;
+pub mod simulation;
 pub mod world;
+
+pub use rapier3d;
 
 /// Simulation steps per second. Part of the protocol: both ends must agree.
 pub const TICK_HZ: u32 = 60;

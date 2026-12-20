@@ -12,13 +12,14 @@ the server only has to say what happened, not where everything is. A sub-plan of
   have to travel: a hundred crates flying costs the same bandwidth as none.
 - The server is the ground truth, and can put every client back on exactly its own state.
 - Browsers and desktop players on the same server.
+- Any game's own simulation on the same netcode, without changing it.
 
 ## Shape
 
 | Piece | Where | What it is |
 | --- | --- | --- |
-| Shared netcode | `server/net` (Rust, `lsk-net`) | The Rapier world, the game rules, the wire protocol, `ServerCore` and `ClientCore`. No I/O, no clock. |
-| Server | `server/server` (Rust, `lsk-server`) | Sockets around `ServerCore`: UDP and WebTransport. A Dockerfile builds it into an empty image. |
+| Shared netcode | `server/net` (Rust, `lsk-net`) | The wire protocol, `ServerCore` and `ClientCore` for any `Simulation`, and the demo's simulation: a Rapier world and its rules. No I/O, no clock. |
+| Server | `server/server` (Rust, `lsk-server`) | Sockets around `ServerCore`: UDP and WebTransport. A library for any game, and the demo's server. A Dockerfile builds the latter into an empty image. |
 | Client plugin | `server/plugin` (Rust, `lsk-plugin`) | C interface over `ClientCore`. Built as a Windows DLL and a WebGL static library into `packages/starter-kit/Runtime/Network/Plugins`. |
 | Unity client | `packages/starter-kit/Runtime/Network` | `NetworkClient` (socket and frame loop around the plugin), `NetworkPlayerInput`, `NetworkWorldView`, `NetworkFollowCamera`. |
 | Demo | `Samples~/Usage samples/Scenes/NetworkDemo.unity` | An arena with crates and balls to push around, a HUD with the netcode's counters. |
@@ -84,6 +85,13 @@ the server only has to say what happened, not where everything is. A sub-plan of
   everyone starting fresh from it). It puts all peers on one state at once. Nothing in normal play
   uses it; it is there on request (`ServerCore::request_keyframe`) and on a schedule
   (`--keyframe-interval`). Resting bodies stir and settle again when one is taken.
+- **The netcode is generic over the simulation.** `ServerCore` and `ClientCore` know a game only
+  through the `Simulation` trait: step it, give it inputs, hash it, copy it, turn it into bytes and
+  back. Both ends are handed a ready world, so a level loaded at run time works as well as one
+  compiled in, and the world's fingerprint is part of the handshake: a client with another level or
+  other rules is refused at the door. Keyframes are optional for a simulation.
+- **Corrections of a body's rotation are blended out like those of its position.** A vehicle that
+  turned unforeseen otherwise snaps to its new direction while it glides to its new place.
 - **Two worlds per client, and an exact copy between them.** Rapier's sets clone, and its
   pipelines hold only scratch memory, so a copied world steps bit-identically to its original (a
   test re-copies mid-collision for 1500 ticks). That lets the prediction be thrown away and

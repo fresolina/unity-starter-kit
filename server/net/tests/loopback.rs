@@ -39,8 +39,8 @@ impl Link {
 }
 
 struct Harness {
-    server: ServerCore<usize>,
-    clients: Vec<ClientCore>,
+    server: ServerCore<usize, World>,
+    clients: Vec<ClientCore<World>>,
     link: Link,
     rng: Rng,
     now: u32,
@@ -60,7 +60,7 @@ struct Harness {
 impl Harness {
     fn new(clients: usize, link: Link) -> Self {
         let mut harness = Self {
-            server: ServerCore::new(MAX_PLAYERS),
+            server: ServerCore::new(World::new(), MAX_PLAYERS),
             clients: Vec::new(),
             link,
             rng: Rng(0x9E37_79B9_7F4A_7C15),
@@ -81,7 +81,7 @@ impl Harness {
     }
 
     fn join(&mut self) -> usize {
-        let mut client = ClientCore::new();
+        let mut client = ClientCore::new(World::new());
         client.connect(1000 + self.clients.len() as u32);
         self.clients.push(client);
         self.clients.len() - 1
