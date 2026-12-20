@@ -265,6 +265,18 @@ namespace Acurati.TexelLinkedGi.Tests {
             Assert.That(outside, Is.GreaterThan(30));
         }
 
+        [Test]
+        public void GroundOutsideLeavesTheSunsViewFineEnoughForTheRooms() {
+            // Ground of 1 m texels around a room of 25 cm ones: the sun's pixels stay half a room's texel or smaller.
+            Material grey = _scene.Material(0.5f);
+            ClosedRoom(grey, volume: false);
+            _scene.Slab(s_centre + new Vector3(0f, -0.3f, 0f), new Vector3(20f, 0.2f, 20f), grey);
+            _scene.MakeVolume(s_centre + new Vector3(0f, 1.5f, 0f), new Vector3(24f, 5f, 24f), rays: 64);
+            TexelLinkedGiData data = TexelLinkedGiBaker.Compute(_scene.Volume).Data;
+            using var runtime = new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), data);
+            Assert.That(runtime.SunPixel(new Vector3(1f, -1f, 0.3f)), Is.LessThanOrEqualTo(0.125f));
+        }
+
         // A closed room 3 m inside around the centre, its floor's top at the centre's height.
         void ClosedRoom(Material material, bool volume = true) {
             _scene.Slab(s_centre + new Vector3(0f, -0.05f, 0f), new Vector3(3.2f, 0.1f, 3.2f), material);
