@@ -487,6 +487,14 @@ surfaces near them (see [Ambient occlusion](#ambient-occlusion)).
 - **`Texel Linked GI/Lit`** is a copy of URP Lit 17.7 with its changes marked `Texel Linked GI`, like the other GI packages' copies:
   `InitializeBakedGI` and `TransformLightmapUV` replaced, `LIGHTMAP_ON` defined under the package's keyword, UV1 read as
   atlas coordinates (see [Texels](#texels)). One bilinear fetch a pixel, as for a baked light map.
+- **Unity's lightmap slot:** other shaders read the light as a lightmap: URP Lit, Shader Graph and any shader that supports lightmaps. Each loaded
+  volume shares its light texture with Unity as a `Texture2D` with no copy (`CreateExternalTexture`), adds it to `LightmapSettings.lightmaps`
+  after the scene's own, and sets each receiver's lightmap index and its rect as its scale and offset; all of it is taken back when the volume
+  unloads, and none of it is saved with the scene. A neutral direction texture leaves the light as it is where the scene asks for directional
+  lightmaps. Read so, URP Lit gives Texel Linked GI/Lit's light to the last digit, and a Shader Graph Lit material within 1 % (Playground, Direct3D 12).
+  The build needs lightmap encoding High, as the texture holds light as it is, and Lightmap Modes that keep Baked Non-Directional; the volume's
+  inspector says so and sets them. What only the copy does: contact occlusion, Reflections Follow Light, edge pixels kept in their
+  triangle, and the probes' light for renderers without texels.
 - **Edge pixels stay inside their triangle:** the position, the normal and the light texture's UV are taken there. Otherwise MSAA
   shades a partly covered pixel outside its triangle, where it reads the next chart or the wall behind: white specks in a dark room.
   On Vulkan the point is moved to the middle of the samples the triangle covers (`TexelLinkedGiEdgePixels`); elsewhere the values
@@ -651,7 +659,8 @@ covers every door.
 - The light is as soft as the texels: 25 cm inside.
 - A rebake after a change to static geometry, albedo, rooms or openings, of the whole volume.
 - One volume; volumes do not exchange light.
-- Only materials with `Texel Linked GI/Lit` or a sibling read the texels; any shader can read the probes.
+- Materials with `Texel Linked GI/Lit` read the texels with contact occlusion and the rest; other shaders that read lightmaps read them as one. Only the copy
+  gives the probes' light to renderers without texels.
 
 ## Package
 
@@ -716,18 +725,7 @@ of scale use copies of it side by side. Room 7 stays dark behind its shut door.
 
 ## Open questions
 
-- Unity's own light map slot, so that any shader that reads light maps reads the GI (URP Lit, Simple Lit, Shader Graph)
-  without a copy of Lit or siblings. Traced Surface GI tried it on its Rooms sample (2026-11-26, in the Editor on Direct3D
-  12): with each receiver's `lightmapIndex` set in code and its `lightmapScaleOffset` (1, 1, 0, 0), as its UV1 already held
-  atlas coordinates, the indirect light matched its Lit copy pixel for pixel. It found that `Texture2D.CreateExternalTexture`
-  shares the light texture with Unity with no copy at all, but that a `Texture2D` cannot be R11G11B10, so the light texture
-  must be RGBA half; that Android's default lightmap encoding is Low, whose decode multiplies by about 4.59, so it must be set
-  to High or the light divided when composing; that an index set in code is not saved with the scene, so the volume assigns
-  it in `OnEnable`; and that probe readers work through `LightProbeUsage.CustomProvided`, outside the SRP Batcher. Not
-  tried: Vulkan, Quest and builds, where Lightmap Modes left at Automatic strip the light map variant from a scene with no
-  baked lightmaps (set them to Custom). Stock shaders read neither the contact occlusion nor Reflections Follow Light, so
-  they would lean on URP's GTAO. Procedural Materials' per pixel shaders have no light map variant yet; adding one would also
-  let them read Unity's own baked lightmaps. To be tried on Quest.
+- Unity's lightmap slot in player builds on Quest 3 (Vulkan) and WebGPU, where sharing the light texture with no copy is not tried yet.
 - A door's swing: per marked link, how much light passes at a few angles of the leaf, interpolated by its angle.
 - A directional light texture (the light's main direction per texel), so that normal maps show where the bounce comes from.
   The direction from each sender's centre needs no storage; the output needs a second texture.
