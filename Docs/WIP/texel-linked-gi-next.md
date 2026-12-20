@@ -33,8 +33,15 @@ Done: two are left, this package and Baked GI.
 Noted and not mended. Judge each one live, with the game's auto exposure, before mending it.
 
 - [x] **A ball in Playground's north room was black** (mended 2026-12-19): its reflection probe was empty. With Baked GI it still is, as that package captures none.
-- [ ] **A bright patch** on a log of the cabin's east wall, beside the bookshelf. Cause not looked for.
-- [ ] **Bright streaks between the logs of the cabin's east wall** by day, left of the window (`cabin bed, day shut`), perhaps the same fault as the patch above. Cause not looked for.
+- [ ] **Texels that hold faces from different places:** the bright streaks between the logs of the cabin's east wall by day, and the bright patches on single logs (looked into 2026-12-20). Such a texel has the mean of its
+  faces' light and place, so it carries light from one to the other: a texel of the moss wall behind the east logs gets 99 % of its light from one texel of `Outside Timber`, which fills 43 % of its view and holds trim of the sunlit south side and trim
+  beside that wall. The sun's shadows have no part in it. 2,040 of Playground's 19,709 texels hold faces more than 0.5 m apart: 738 of the 1,186 of the cabin's logs, and most of the thin posts, shelves and frames in the level.
+  - Cause: too little space between the charts in UV1. `CabinBuilder` leaves 4/1024 of the layout, about a seventh of a texel; Unity's cube, which the level's thin parts are, has a fixed layout too.
+  - Fix: space of 2.5 texels, as the cut tool's `LayOut` already works out from the texel size. Tried on copies of 27 of the cabin's meshes: 1,966 mixed texels become 173, and 7,200 texels 10,300. The 173 are nearly all in
+    the wall pieces South 1, 4 and 7, which stay mixed at any gap: find out why.
+  - [ ] **Check Geometry** finds them in one room too (below), and offers to lay out such a mesh anew with that function, as a mesh of its own.
+  - [ ] `CabinBuilder` spaces its charts by the texel size. Then the cabin and the level's thin parts laid out anew, and baked.
+  - [ ] **Check:** `scripts/TexelLinkedGiShots.cs` before and after; the cost of the added texels on Quest 3. Look again at the cellar door's wedge, the gaps between the logs and the bed below: their meshes are among these.
 - [ ] **A white wedge above the cellar's door** by day, shut too (`cellar shelves, day shut`). Cause not looked for.
 - [ ] **Dark gaps between the cabin's logs,** and a black side on its bed, where Baked GI has light. Cause not looked for.
 - [ ] **Check Geometry misses faces of one room too close in UV1:** the wall above the house's window had two bright patches and no warning, as the light came from the
