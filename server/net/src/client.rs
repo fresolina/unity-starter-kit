@@ -752,9 +752,15 @@ impl<S: Simulation> ClientCore<S> {
         (position + self.offsets[id], self.turns[id] * rotation)
     }
 
+    /// How far this frame is from the last tick but one (0) to the last (1). For drawing what a
+    /// game has besides bodies in step with [`view_pose`](Self::view_pose).
+    pub fn view_fraction(&self) -> f32 {
+        (self.accumulator / TICK_DT).clamp(0.0, 1.0)
+    }
+
     /// Where to draw a body this frame.
     pub fn view_pose(&self, id: usize) -> ViewPose {
-        let alpha = (self.accumulator / TICK_DT).clamp(0.0, 1.0);
+        let alpha = self.view_fraction();
         let (from_position, from_rotation) = self.previous[id];
         let (to_position, to_rotation) = self.predicted.pose(id);
         ViewPose {
