@@ -159,5 +159,29 @@ namespace Acurati.TexelLinkedGi.Tests {
             slab.transform.position += new Vector3(0.2f, 0f, 0f);
             Assert.Throws<InvalidOperationException>(() => TexelLinkedGiBaker.CheckInputs(_scene.Volume, data), "a block moved");
         }
+
+        [Test]
+        public void AColourChangesItsRoomsOnlyWhenItWouldShow() {
+            // A texture's mean colour differs a little between build targets, which must not ask for a new bake.
+            Material grey = _scene.Material(0.5f), glow = _scene.Material(0.5f, 0.4f);
+            _scene.TwoRooms(s_centre, grey);
+            _scene.Slab(s_centre + new Vector3(-1f, 0.3f, 0f), new Vector3(0.6f, 0.6f, 0.6f), glow);
+            TexelLinkedGiData data = TexelLinkedGiData.FromBytes(TexelLinkedGiBaker.Compute(_scene.Volume).Data.Pack());
+            void Check(string what, float albedo, float emission, bool changed) {
+                grey.SetColor("_BaseColor", _scene.Material(albedo).GetColor("_BaseColor"));
+                glow.SetColor("_EmissionColor", _scene.Material(0.5f, emission).GetColor("_EmissionColor"));
+                TestDelegate check = () => TexelLinkedGiBaker.CheckInputs(_scene.Volume, data);
+                if (changed) {
+                    Assert.Throws<InvalidOperationException>(check, what);
+                } else {
+                    Assert.DoesNotThrow(check, what);
+                }
+            }
+            Check("nothing changed", 0.5f, 0.4f, false);
+            Check("another build target's colours", 0.503f, 0.402f, false);
+            Check("a lighter paint", 0.54f, 0.4f, true);
+            Check("a brighter glow", 0.5f, 0.45f, true);
+            Check("as it was", 0.5f, 0.4f, false);
+        }
     }
 }

@@ -13,7 +13,7 @@ namespace Acurati.TexelLinkedGi {
     /// </summary>
     sealed class TexelLinkedGiData {
         const uint Magic = 0x31474C54; // "TLG1"
-        const int Version = 12;
+        const int Version = 13;
         const uint PackedMagic = 0x5A474C54; // "TLGZ"
         const int PackedVersion = 1;
         const int PackedHeader = 16;
@@ -137,9 +137,15 @@ namespace Acurati.TexelLinkedGi {
         public uint[] Padding = Array.Empty<uint>();
         /// <summary>
         /// Per room and then the exterior, two words: a hash of what its part of the bake depends on (its receivers' and
-        /// blockers' geometry, materials and placement, its openings, the bake's settings), to tell when the scene has moved on.
+        /// blockers' geometry and placement, its openings, the bake's settings), to tell when the scene has moved on.
         /// </summary>
         public uint[] RoomHashes = Array.Empty<uint>();
+        /// <summary>
+        /// Per room and then the exterior, its first in <see cref="RoomColours"/>, and their count at the end: the albedo and the emission of
+        /// every material of its receivers. Not hashed, as a texture's mean colour differs a little from one build target to another.
+        /// </summary>
+        public uint[] RoomColourFirst = Array.Empty<uint>();
+        public Vector4[] RoomColours = Array.Empty<Vector4>();
         /// <summary>Per probe site (Docs/texel-linked-realtime-gi/design.md, Probes): its position (xyz) and room (w).</summary>
         public Vector4[] ProbePositions = Array.Empty<Vector4>();
         /// <summary>Per probe site, its sky as <see cref="TexelSky"/>, over the whole sphere, without what it sees through openings.</summary>
@@ -303,6 +309,8 @@ namespace Acurati.TexelLinkedGi {
                 writer.Write(LevelFirst.Length);
                 writer.Write(Links.Length);
                 writer.Write(ProbeLinks.Length);
+                writer.Write(RoomColourFirst.Length);
+                writer.Write(RoomColours.Length);
                 writer.Write(VisibilityCells);
                 writer.Write(ChildSlots);
                 writer.Write(LinkBlock);
@@ -324,6 +332,8 @@ namespace Acurati.TexelLinkedGi {
                 Write(writer, OpeningSky);
                 Write(writer, Padding);
                 Write(writer, RoomHashes);
+                Write(writer, RoomColourFirst);
+                Write(writer, RoomColours);
                 Write(writer, ProbePositions);
                 Write(writer, ProbeSky);
                 Write(writer, ProbeLinkRanges);
@@ -370,6 +380,7 @@ namespace Acurati.TexelLinkedGi {
             };
             int receivers = reader.Int(), receiverUvs = reader.Int();
             int levels = reader.Int(), linkWords = reader.Int(), probeLinkWords = reader.Int();
+            int roomColourFirst = reader.Int(), roomColours = reader.Int();
             if (reader.Int() != VisibilityCells || reader.Int() != ChildSlots || reader.Int() != LinkBlock) {
                 throw new InvalidDataException("Baked Texel Linked GI data of another layout. Bake again.");
             }
@@ -393,6 +404,8 @@ namespace Acurati.TexelLinkedGi {
             data.OpeningSky = reader.UInts(data.OpeningSkyCount * 4);
             data.Padding = reader.UInts(data.PaddingCount * 2);
             data.RoomHashes = reader.UInts((data.RoomCount + 1) * 2);
+            data.RoomColourFirst = reader.UInts(roomColourFirst);
+            data.RoomColours = reader.Vectors(roomColours);
             data.ProbePositions = reader.Vectors(data.ProbeCount);
             data.ProbeSky = reader.UInts(data.ProbeCount * 2);
             data.ProbeLinkRanges = reader.UInts(data.ProbeCount * 2);

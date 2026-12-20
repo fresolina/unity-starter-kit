@@ -130,7 +130,7 @@ namespace Acurati.TexelLinkedGi.Tests {
             TexelLinkedGiBaker.Result gpu = TexelLinkedGiBaker.Compute(_scene.Volume, gpu: true);
             TexelLinkedGiBaker.Result cpu = TexelLinkedGiBaker.Compute(_scene.Volume, gpu: false);
             Assert.That(gpu.Data.TexelCount, Is.EqualTo(cpu.Data.TexelCount));
-            Assert.That(gpu.Overflow, Is.EqualTo(0.0), "no texel's candidates overflowed its table");
+            Assert.That(gpu.Retraced, Is.EqualTo(0), "no texel's candidates overflowed its table");
 
             long rays = cpu.RayFates.Sum();
             Assert.That(gpu.RayFates.Sum(), Is.EqualTo(rays), $"rays by fate: GPU {string.Join(", ", gpu.RayFates)} of {gpu.GpuRaysTraced} traced, CPU {string.Join(", ", cpu.RayFates)}");

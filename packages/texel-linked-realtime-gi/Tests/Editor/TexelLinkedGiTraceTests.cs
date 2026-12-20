@@ -155,6 +155,26 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         [Test]
+        public void ABakeIsTheSameTwiceWhereTexelsSeeMoreThanTheirTableHolds() {
+            // A hall so large that its texels each see thousands of others: their tables on the GPU overflow.
+            using var scene = new TestScene();
+            Material grey = scene.Material(0.5f);
+            Vector3 centre = new Vector3(400f, 2f, 300f);
+            scene.Slab(centre + new Vector3(0f, -1.55f, 0f), new Vector3(9.2f, 0.1f, 9.2f), grey);
+            scene.Slab(centre + new Vector3(0f, 1.55f, 0f), new Vector3(9.2f, 0.1f, 9.2f), grey);
+            foreach (float side in new[] { -4.55f, 4.55f }) {
+                scene.Slab(centre + new Vector3(side, 0f, 0f), new Vector3(0.1f, 3f, 9.2f), grey);
+                scene.Slab(centre + new Vector3(0f, 0f, side), new Vector3(9f, 3f, 0.1f), grey);
+            }
+            scene.Room("Hall", centre, new Vector3(9f, 3f, 9f));
+            TexelLinkedGiVolume volume = scene.MakeVolume(centre, new Vector3(11f, 5f, 11f), rays: 2048);
+            TexelLinkedGiBaker.Result first = TexelLinkedGiBaker.Compute(volume), second = TexelLinkedGiBaker.Compute(volume);
+            Assert.That(first.Retraced, Is.GreaterThan(0), "texels whose table overflowed");
+            Assert.That(second.Retraced, Is.EqualTo(first.Retraced), "the same texels overflow");
+            Assert.That(System.Linq.Enumerable.SequenceEqual(second.Data.ToBytes(), first.Data.ToBytes()), "the same bytes");
+        }
+
+        [Test]
         public void TheSliceSizeDoesNotChangeTheBake() {
             Scene();
             // About 3,000 texels at 64 rays: slices of 2,048 texels, and of 256.
