@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Acurati.BakedGi;
 using Acurati.ProceduralMaterials;
+using Acurati.TexelLinkedGi;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -153,8 +154,10 @@ namespace Acurati.Demo {
             RenderTexture target = null;
             Coroutine capture = null;
             if (_measureProbes) {
-                // Off in Mobile quality, and a probe is not rendered without it.
+                // A probe is not rendered without it.
                 QualitySettings.realtimeReflectionProbes = true;
+                // It renders the same probes now and then.
+                foreach (TexelLinkedGiVolume volume in FindObjectsByType<TexelLinkedGiVolume>()) volume.CaptureReflectionProbes = false;
                 target = new RenderTexture(new RenderTextureDescriptor(probes[0].resolution, probes[0].resolution, RenderTextureFormat.DefaultHDR, 24) {
                     dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = false
                 });
