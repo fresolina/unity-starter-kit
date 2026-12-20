@@ -997,3 +997,21 @@ Playground in Play mode in the Editor, on the PC of the entries above, 60 s a ca
 - **The cause in both:** every other room had settled after 9 bounces, while one to eight texels on the sides of the cabin's doorway, at 500 to 900 against a mean of 16, changed by one or two steps of a half at every bounce, 0.03 to 0.1 % of their own light.
 
 Not measured: Quest 3, where most steps seemed to run to the most, and the cost of the test in the gather, a compare a texel.
+
+## 2026-12-20: the light settles on Quest 3 too
+
+The build of cab6c81 against that of 2de634b (above, flames held steady), hours apart, the same bench and headset; GPU level pinned at 4 by hand, 640 MHz in every case below but the start's "nothing changing", which was at 599 MHz in its first
+round of both runs. Battery 35 to 39 °C. Two rounds of 4 s a case.
+
+| Case | View | Bounces before | after | GPU mean before | after | FPS before | after |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| As played | start | 128, 108 of 352 frames | 22, 22 of 359 | 9.27, 9.24 ms | 8.67, 8.93 ms | 88 | 90 |
+| As played | inside | 134, 152 of 320 | 24, 21 of 330 | 10.39, 10.90 ms | 10.16, 10.54 ms | 80 | 83 |
+| The sky moving | start | 147, 131 of 352 | 21, 22 of 359 | 9.14, 8.96 ms | 8.86, 8.83 ms | 88 | 90 |
+| The sky moving | inside | 154, 190 of 318 | 31, 45 of 328 | 10.69, 10.94 ms | 10.12, 10.25 ms | 79 | 82 |
+| Nothing changing (reference) | start | 0 | 0 | 8.75, 8.97 ms | 8.54, 8.84 ms | 91 | 90 |
+| Nothing changing (reference) | inside | 0 | 0 | 10.27, 10.08 ms | 9.83, 9.79 ms | 83 | 84 |
+
+- **6 to 7 % of the frames bounce as played,** where 31 to 48 % did: about 11 bounces a step of the sun, not 72. The last bit was the cause here too.
+- **2 to 3 FPS more as played,** within 1 of nothing changing at all. The reference drifted by 1 FPS, and by 0.1 to 0.4 ms.
+- **The gather costs what it did:** 0.35 ms, the whole update 0.89 to 0.90 while a flicker is bounced.

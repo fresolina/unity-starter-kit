@@ -57,8 +57,7 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
   5 % of the frames on a PC, and none when the day has its real length.
 - [x] **A dim room could keep the light at work to the most allowed, 64 bounces** (mended 2026-12-20; the design, Settling): a bright texel in the cabin's doorway flipped by the last bit it is stored in, 0.1 % of its own
   light but 3 % of the room's mean. Found on a PC, where a sun step now settles within 8 bounces.
-  - [ ] **Check it on Quest 3,** where a sun step took about 72 bounces (performance log, 2026-12-20): run `scripts/quest-texel-linked-gi-bench.ps1 -Scene Playground -Build` and compare the bounces and FPS of `played-ing`. If they are
-    not down to a tenth of the frames, something else keeps it from settling there.
+  - [x] **Confirmed on Quest 3** (2026-12-20): 6 to 7 % of Playground's frames bounce as played, from 31 to 48 %, and it runs within 1 FPS of nothing changing at all. A coarser sun step has nothing left to save.
 - [ ] **Probes** (step 10) add 0.075 ms to a bounce on a PC with 112 objects and 222 sites, as much as 68 % of one that has none. On Quest 3 they add 0.13 ms there and 0.28 ms in
   Playground, a third of its update. To try: only the rooms that hold an object, or every other bounce.
 - [ ] **The cabin's candle still costs its door 0.6 ms an update** on Quest 3, 0.48 of it drawing, and 4 to 5 FPS: 71 to 72 inside, 76 with its Indirect Multiplier at 0. Neither passes, geometry nor pixels explain it. If it matters: draw a lamp every other frame while
