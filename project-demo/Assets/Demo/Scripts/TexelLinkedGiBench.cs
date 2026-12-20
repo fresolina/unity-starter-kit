@@ -57,6 +57,9 @@ namespace Acurati.Demo {
         // A flashlight from where the view is, for what follows it.
         [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
         static readonly string[] s_flashlightCases = { "flashlight-turning start", "flashlight-turning inside" };
+        // A step of the sun every frame, where play has one in some hundred: what one costs shows only so.
+        [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
+        static readonly string[] s_sunCases = { "sun-turning start", "sun-turning inside" };
         // What a door's swing costs Texel Linked GI without the cabin's candle, whose Indirect Multiplier is then 0, and with all of the
         // geometry drawn from every light.
         [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
@@ -138,6 +141,7 @@ namespace Acurati.Demo {
         bool _playground;
         Sky _sky;
         float _clockSpeed;
+        float _sunTurnsFrom;
         Light[] _candles;
         float[] _candleIntensities;
         TexelLinkedGiSteadyLight[] _steadies;
@@ -297,7 +301,7 @@ namespace Acurati.Demo {
             }
             string[] cases = !_playground ? _pixels ? s_pixelCases : s_cases
                 : !_pixels ? _baked != null ? s_playgroundCases
-                    : s_playgroundCases.Concat(s_flashlightCases).Concat(Application.isEditor ? Array.Empty<string>() : s_doorCases).ToArray() : _baked != null ? s_playgroundPixelCases.Concat(s_bakedPixelCases).ToArray() : s_playgroundPixelCases;
+                    : s_playgroundCases.Concat(s_flashlightCases).Concat(s_sunCases).Concat(Application.isEditor ? Array.Empty<string>() : s_doorCases).ToArray() : _baked != null ? s_playgroundPixelCases.Concat(s_bakedPixelCases).ToArray() : s_playgroundPixelCases;
             if (_trace != null) {
                 if (Array.IndexOf(cases, _trace) < 0) {
                     Debug.LogError($"{Tag} Timed out: there is no case {_trace}.");
@@ -460,6 +464,9 @@ namespace Acurati.Demo {
         string Keyword => _baked != null ? BakedGiVolume.Keyword : TexelLinkedGiVolume.Keyword;
 
         void SetCase(string name, Light[] lights, LightShadows[] shadows, string shadowing) {
+            // The sky's sun is turned by its clock, which then goes back to where it was.
+            if (_playground && _case == "sun-turning") _sky.TimeOfDay = _sunTurnsFrom;
+            if (_playground && name == "sun-turning") _sunTurnsFrom = _sky.TimeOfDay;
             _case = name;
             for (int i = 0; i < lights.Length; i++) {
                 if (lights[i] == null) continue;
@@ -524,6 +531,10 @@ namespace Acurati.Demo {
                 case "cabin-door-whole-mesh":
                     _cabinDoor.Open = _cabinSwitch.Open = swing;
                     _cabinHinge.localRotation = _cabinRotation * Quaternion.Euler(0f, 90f * swing, 0f);
+                    break;
+                case "sun-turning" when _playground:
+                    // 0.75 degrees a frame.
+                    _sky.TimeOfDay = _sunTurnsFrom + 3f * swing;
                     break;
                 case "sun-turning":
                     _sun.transform.rotation = Quaternion.Euler(0f, Mathf.Lerp(-25f, 25f, swing), 0f) * _sunRotation;
