@@ -17,7 +17,7 @@
 
 use crate::protocol::{self, Event, NO_WORLD, Reader, StateChunk, Update};
 use crate::server::{HASH_INTERVAL, LEAD_UNKNOWN};
-use crate::world::{Input, World, WorldState};
+use crate::simulation::Simulation;
 use crate::{MAX_PLAYERS, TICK_DT};
 use rapier3d::prelude::{Rotation, Vector};
 use std::collections::VecDeque;
@@ -37,8 +37,6 @@ const KEEPALIVE_TICKS: u32 = 15;
 const RESEND_TICKS: u32 = 3;
 /// A correction is blended out by this factor per tick (half gone in about four ticks).
 const OFFSET_DECAY: f32 = 0.85;
-/// A correction larger than this is shown at once: the body really is somewhere else.
-const MAX_OFFSET: f32 = 2.0;
 /// Packets we could not use in a row before asking the server for the state again.
 const GAPS_BEFORE_ASKING: u32 = 20;
 
@@ -110,7 +108,7 @@ fn platform_clock() -> Option<Clock> {
         use std::sync::OnceLock;
         use std::time::Instant;
         static START: OnceLock<Instant> = OnceLock::new();
-        return Some(|| START.get_or_init(Instant::now).elapsed().as_nanos() as u64);
+        Some(|| START.get_or_init(Instant::now).elapsed().as_nanos() as u64)
     }
     #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
     None
@@ -148,7 +146,7 @@ struct Loading {
     have: usize,
 }
 
-pub struct ClientCore {
+pub struct ClientCore<S: Simulation> {
     state: ClientState,
     nonce: u32,
     token: Option<u32>,
@@ -156,8 +154,8 @@ pub struct ClientCore {
     silence: f32,
     slot: usize,
     /// The server's world as far as we have been told. None until the first keyframe.
-    confirmed: Option<World>,
-    predicted: World,
+    confirmed: Option<S>,
+    predicted: S,
     /// False until the prediction has been started from a confirmed world.
     synced: bool,
     accumulator: f32,
@@ -167,14 +165,14 @@ pub struct ClientCore {
     /// Ticks until the next lead report is acted on by jumping; reports already in flight
     /// describe the time before the last jump.
     lead_cooldown: u32,
-    current_input: Input,
+    current_input: S::Input,
     /// Our input for each recent tick, to replay.
-    inputs: Vec<(u32, Input)>,
+    inputs: Vec<(u32, S::Input)>,
     /// The predicted world's hash at each recent tick, to compare the confirmed world against.
     hashes: Vec<(u32, u32)>,
     /// Input changes the server has not confirmed receiving, oldest first.
-    changes: VecDeque<(u32, Input)>,
-    last_sent_input: Input,
+    changes: VecDeque<(u32, S::Input)>,
+    last_sent_input: S::Input,
     ticks_since_send: u32,
     /// The server sent something worth confirming at once.
     ack_due: bool,
@@ -185,26 +183,25 @@ pub struct ClientCore {
     /// A state arriving in chunks.
     loading: Option<Loading>,
     wants_state: bool,
-    blank: WorldState,
+    /// A world nothing has happened in: what the server's state is loaded into.
+    blank: S,
     previous: Vec<(Vector, Rotation)>,
+    /// What is added to each body when drawn, to blend out a correction.
     offsets: Vec<Vector>,
+    turns: Vec<Rotation>,
     outgoing: VecDeque<Vec<u8>>,
     stats: ClientStats,
     server_info: Option<protocol::ServerInfo>,
     wants_info: bool,
+    /// What everybody is told of us.
+    profile: Vec<u8>,
     clock: Option<Clock>,
 }
 
-impl Default for ClientCore {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl ClientCore {
-    pub fn new() -> Self {
-        let world = World::new();
-        let count = world.bodies().len();
+impl<S: Simulation> ClientCore<S> {
+    /// `world` is the map to play on, as yet untouched; the server must run the same one.
+    pub fn new(world: S) -> Self {
+        let count = world.body_count();
         Self {
             state: ClientState::Idle,
             nonce: 0,
@@ -212,9 +209,10 @@ impl ClientCore {
             hello_timer: 0.0,
             silence: 0.0,
             slot: 0,
-            blank: world.capture(),
+            blank: world.clone(),
             previous: (0..count).map(|id| world.pose(id)).collect(),
             offsets: vec![Vector::ZERO; count],
+            turns: vec![Rotation::IDENTITY; count],
             confirmed: None,
             predicted: world,
             synced: false,
@@ -222,11 +220,11 @@ impl ClientCore {
             time_scale: 1.0,
             stall: 0,
             lead_cooldown: 0,
-            current_input: Input::default(),
-            inputs: vec![(u32::MAX, Input::default()); WINDOW],
+            current_input: S::Input::default(),
+            inputs: vec![(u32::MAX, S::Input::default()); WINDOW],
             hashes: vec![(u32::MAX, 0); WINDOW],
             changes: VecDeque::new(),
-            last_sent_input: Input::default(),
+            last_sent_input: S::Input::default(),
             ticks_since_send: 0,
             ack_due: false,
             hash_report: None,
@@ -238,6 +236,7 @@ impl ClientCore {
             stats: ClientStats::default(),
             server_info: None,
             wants_info: false,
+            profile: Vec::new(),
             clock: platform_clock(),
         }
     }
@@ -258,18 +257,18 @@ impl ClientCore {
     }
 
     /// The world as drawn: the prediction.
-    pub fn world(&self) -> &World {
+    pub fn world(&self) -> &S {
         &self.predicted
     }
 
     /// For tests of what happens when a client's world goes wrong.
     #[doc(hidden)]
-    pub fn confirmed_world_mut(&mut self) -> Option<&mut World> {
+    pub fn confirmed_world_mut(&mut self) -> Option<&mut S> {
         self.confirmed.as_mut()
     }
 
     /// The server's world as far as it is known here.
-    pub fn confirmed_world(&self) -> Option<&World> {
+    pub fn confirmed_world(&self) -> Option<&S> {
         self.confirmed.as_ref()
     }
 
@@ -303,12 +302,20 @@ impl ClientCore {
         self.server_info
     }
 
+    /// What every player is told of this one, such as a name: at most
+    /// [`MAX_PROFILE`](protocol::MAX_PROFILE) bytes, sent when connecting.
+    pub fn set_profile(&mut self, profile: &[u8]) {
+        self.profile = profile.to_vec();
+    }
+
     /// Starts connecting. `nonce` should be random: it tells this session's replies from those
     /// meant for an earlier one on the same address.
     pub fn connect(&mut self, nonce: u32) {
         let wants_info = self.wants_info;
         let clock = self.clock;
-        *self = Self::new();
+        let profile = std::mem::take(&mut self.profile);
+        *self = Self::new(self.blank.clone());
+        self.profile = profile;
         self.wants_info = wants_info;
         self.clock = clock;
         self.nonce = nonce;
@@ -329,7 +336,7 @@ impl ClientCore {
     }
 
     /// The controls to apply from the next tick on.
-    pub fn set_input(&mut self, input: Input) {
+    pub fn set_input(&mut self, input: S::Input) {
         self.current_input = input;
     }
 
@@ -353,8 +360,10 @@ impl ClientCore {
                     self.hello_timer = 0.0;
                     let mut packet = Vec::new();
                     match self.token {
-                        Some(token) => protocol::encode_connect(&mut packet, self.nonce, token),
-                        None => protocol::encode_hello(&mut packet, self.nonce),
+                        Some(token) => protocol::encode_connect(&mut packet, self.nonce, token, &self.profile),
+                        None => {
+                            protocol::encode_hello(&mut packet, self.nonce, self.blank.fingerprint(), &self.profile)
+                        }
                     }
                     self.outgoing.push_back(packet);
                 }
@@ -411,13 +420,16 @@ impl ClientCore {
         for offset in &mut self.offsets {
             *offset *= OFFSET_DECAY;
         }
+        for turn in &mut self.turns {
+            *turn = Rotation::IDENTITY.slerp(*turn, OFFSET_DECAY);
+        }
         self.lead_cooldown = self.lead_cooldown.saturating_sub(1);
         self.ticks_since_send += 1;
         self.stats.tick = self.predicted.tick();
     }
 
     /// Steps the prediction with our input and remembers its hash for that tick.
-    fn step_recorded(&mut self, input: Input) {
+    fn step_recorded(&mut self, input: S::Input) {
         for (id, pose) in self.previous.iter_mut().enumerate() {
             *pose = self.predicted.pose(id);
         }
@@ -514,7 +526,7 @@ impl ClientCore {
                 }
             }
             (protocol::EVENTS, ClientState::Connected) => {
-                if let Some(events) = protocol::decode_events(&mut reader, &self.blank) {
+                if let Some(events) = protocol::decode_events(&mut reader) {
                     self.receive_events(events);
                 }
             }
@@ -557,7 +569,7 @@ impl ClientCore {
 
         let loading = self.loading.take().expect("still there");
         let bytes: Vec<u8> = loading.chunks.into_iter().flatten().flatten().collect();
-        match World::from_bytes(&bytes) {
+        match self.blank.load(&bytes) {
             Some(world) => {
                 self.stats.confirmed_tick = world.tick();
                 self.stats.snapshots += 1;
@@ -572,7 +584,7 @@ impl ClientCore {
         }
     }
 
-    fn receive_events(&mut self, message: protocol::Events) {
+    fn receive_events(&mut self, message: protocol::Events<S::Input>) {
         self.silence = 0.0;
         self.stats.packets += 1;
         while self.changes.front().is_some_and(|(tick, _)| *tick <= message.input_ack) {
@@ -587,7 +599,7 @@ impl ClientCore {
             && let Some((_, Event::Keyframe(state))) =
                 events.next_if(|(tick, event)| *tick == message.from && matches!(event, Event::Keyframe(_)))
         {
-            self.confirmed = Some(World::from_state(&state));
+            self.confirmed = self.blank.load_keyframe(message.from, &state);
             self.stats.snapshots += 1;
         }
         let clock = self.clock;
@@ -623,9 +635,14 @@ impl ClientCore {
                 match event {
                     Event::Input(slot, input) => world.set_input(slot as usize, input),
                     Event::Leave(slot) => world.set_player_active(slot as usize, false),
-                    Event::Join(slot) => world.set_player_active(slot as usize, true),
+                    Event::Join(slot, profile) => {
+                        world.set_player_active(slot as usize, true);
+                        world.set_player_profile(slot as usize, &profile);
+                    }
                     Event::Keyframe(state) => {
-                        *world = World::from_state(&state);
+                        if let Some(loaded) = self.blank.load_keyframe(tick, &state) {
+                            *world = loaded;
+                        }
                         self.stats.snapshots += 1;
                     }
                 }
@@ -663,9 +680,7 @@ impl ClientCore {
         if tick != base || hash != confirmed.sync_hash() {
             // The prediction was wrong at this tick. Start again from the truth and replay our
             // inputs since.
-            let before: Vec<Vector> = (0..self.offsets.len())
-                .map(|id| self.predicted.pose(id).0 + self.offsets[id])
-                .collect();
+            let before: Vec<(Vector, Rotation)> = (0..self.offsets.len()).map(|id| self.drawn(id)).collect();
             let started = now_ns(self.clock);
             self.predicted = confirmed.clone();
             for tick in base..now {
@@ -679,12 +694,15 @@ impl ClientCore {
             self.stats.last_replay_us = took;
             self.stats.worst_replay_us = self.stats.worst_replay_us.max(took);
             // Keep drawing each body where it was and let the difference fade, instead of popping.
-            for (id, offset) in self.offsets.iter_mut().enumerate() {
-                let jump = before[id] - self.predicted.pose(id).0;
-                *offset = if jump.length() <= MAX_OFFSET {
-                    jump
+            for (id, (position, rotation)) in before.into_iter().enumerate() {
+                let (now_at, now_facing) = self.predicted.pose(id);
+                let jump = position - now_at;
+                let blend = jump.length() <= S::MAX_BLENDED_CORRECTION;
+                self.offsets[id] = if blend { jump } else { Vector::ZERO };
+                self.turns[id] = if blend {
+                    (rotation * now_facing.inverse()).normalize()
                 } else {
-                    Vector::ZERO
+                    Rotation::IDENTITY
                 };
             }
         }
@@ -714,7 +732,8 @@ impl ClientCore {
         for (id, pose) in self.previous.iter_mut().enumerate() {
             *pose = self.predicted.pose(id);
         }
-        self.offsets.iter_mut().for_each(|o| *o = Vector::ZERO);
+        self.offsets.fill(Vector::ZERO);
+        self.turns.fill(Rotation::IDENTITY);
         self.ack_due = true;
     }
 
@@ -743,14 +762,26 @@ impl ClientCore {
         }
     }
 
+    /// A body's latest predicted pose with the correction being blended out.
+    fn drawn(&self, id: usize) -> (Vector, Rotation) {
+        let (position, rotation) = self.predicted.pose(id);
+        (position + self.offsets[id], self.turns[id] * rotation)
+    }
+
+    /// How far this frame is from the last tick but one (0) to the last (1). For drawing what a
+    /// game has besides bodies in step with [`view_pose`](Self::view_pose).
+    pub fn view_fraction(&self) -> f32 {
+        (self.accumulator / TICK_DT).clamp(0.0, 1.0)
+    }
+
     /// Where to draw a body this frame.
     pub fn view_pose(&self, id: usize) -> ViewPose {
-        let alpha = (self.accumulator / TICK_DT).clamp(0.0, 1.0);
+        let alpha = self.view_fraction();
         let (from_position, from_rotation) = self.previous[id];
         let (to_position, to_rotation) = self.predicted.pose(id);
         ViewPose {
             position: from_position.lerp(to_position, alpha) + self.offsets[id],
-            rotation: from_rotation.slerp(to_rotation, alpha),
+            rotation: self.turns[id] * from_rotation.slerp(to_rotation, alpha),
         }
     }
 }

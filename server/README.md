@@ -6,8 +6,8 @@ with exactly the simulation the server runs.
 
 | Crate | What it is |
 | --- | --- |
-| `net/` (`lsk-net`) | The deterministic [Rapier](https://rapier.rs) world, the wire protocol, and both ends of it (`ServerCore`, `ClientCore`). No I/O and no clock, so the tests run a server and clients in one process. |
-| `server/` (`lsk-server`) | The server binary: UDP and WebTransport sockets around `ServerCore`. |
+| `net/` (`lsk-net`) | The wire protocol and both ends of it (`ServerCore`, `ClientCore`), for any deterministic `Simulation`, and the demo's: an arena in [Rapier](https://rapier.rs). No I/O and no clock, so the tests run a server and clients in one process. |
+| `server/` (`lsk-server`) | UDP and WebTransport sockets around `ServerCore`: a library any game's server can run, and the demo's server binary. |
 | `plugin/` (`lsk-plugin`) | A C interface over `ClientCore` for Unity (`packages/starter-kit/Runtime/Network`). |
 
 ## Running it
@@ -108,8 +108,9 @@ The container runs as user 65534, which must be able to read those files.
   can neither occupy one nor make the server send more than it received.
 
 The message layouts are documented at the top of `net/src/protocol.rs`. Bump `VERSION` there on
-any change to the messages, the arena (`scene.rs`) or the simulation rules (`world.rs`): a client
-on another version is turned away instead of being resynchronised for ever.
+any change to the messages, and `ARENA_VERSION` in `world.rs` on any change to the arena
+(`scene.rs`) or its rules (`world.rs`): a client on another version of either is turned away
+instead of being resynchronised for ever.
 
 ## Changing the game
 
@@ -129,6 +130,25 @@ cargo test
 `packages/starter-kit/Runtime/Network/Plugins`. Close the Unity Editor first: it keeps the DLL loaded once play
 mode has used it. Keep the simulation to `+ - * /` and `sqrt` on `f32`; functions like `sin` come
 from each platform's own maths library and would break the determinism.
+
+## Another game on the same netcode
+
+The netcode does not know what it is synchronising. A game of its own is a Rust workspace with
+three small crates that depend on these:
+
+1. **The simulation:** a type that implements `Simulation` (`net/src/simulation.rs`), with an input
+   type that implements `PlayerInput`. `World` in `net/src/world.rs` is the example. The trait's
+   documentation lists what it must promise: exact arithmetic, an exact `Clone`, and all its state
+   in `to_bytes` and `sync_hash`. Its `fingerprint` should change with the level and the rules, so
+   that a client with other content is turned away. Use the `rapier3d` this crate re-exports. What
+   everybody should know of a player, such as a name, travels as their profile
+   (`ClientCore::set_profile`, `Simulation::set_player_profile`).
+2. **The server:** `lsk_server::run(options, world)`. `Options::parse` takes a closure for options
+   of the game's own.
+   `options.description` is what the server tells anyone who asks what it is (`protocol::encode_query`,
+   which may be broadcast on a local network), for a list of servers to choose from.
+3. **The plugin:** a C interface over `ClientCore<YourWorld>`, as `plugin/` is for the demo. In
+   Unity, the starter kit's `UdpTransport` carries its datagrams.
 
 ## Trying it without Unity
 

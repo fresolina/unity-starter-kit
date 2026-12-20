@@ -6,13 +6,13 @@
 //! every bot reports what its netcode did.
 
 use lsk_net::client::{ClientCore, ClientState};
-use lsk_net::world::{BUTTON_JUMP, Input};
+use lsk_net::world::{BUTTON_JUMP, Input, World};
 use lsk_net::{MAX_DATAGRAM, TICK_DT};
 use std::net::UdpSocket;
 use std::time::{Duration, Instant};
 
 struct Bot {
-    client: ClientCore,
+    client: ClientCore<World>,
     socket: UdpSocket,
     sent: usize,
     received: usize,
@@ -38,7 +38,7 @@ fn main() -> Result<(), String> {
             .connect(&address)
             .map_err(|e| format!("cannot reach {address}: {e}"))?;
         socket.set_nonblocking(true).map_err(|e| e.to_string())?;
-        let mut client = ClientCore::new();
+        let mut client = ClientCore::new(World::new());
         client.connect(0x5eed_0000 + index as u32);
         bots.push(Bot {
             client,

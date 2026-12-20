@@ -5,8 +5,10 @@
 //! state and inputs give bit-identical results on the Linux server, a Windows client and a
 //! browser.
 
+use crate::protocol::{Reader, put_u16, put_u32, put_vector};
 use crate::quant::{self, FLAG_SLEEPING, QBody};
 use crate::scene::{self, Shape};
+use crate::simulation::{PlayerInput, Simulation};
 use crate::{MAX_PLAYERS, TICK_DT};
 use rapier3d::prelude::*;
 
@@ -433,6 +435,174 @@ impl World {
     }
 }
 
+impl PlayerInput for Input {
+    fn encode(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&[self.move_x as u8, self.move_z as u8, self.buttons]);
+    }
+
+    fn decode(reader: &mut Reader) -> Option<Self> {
+        let bytes = reader.take(3)?;
+        Some(Self {
+            move_x: bytes[0] as i8,
+            move_z: bytes[1] as i8,
+            buttons: bytes[2],
+        })
+    }
+}
+
+/// Bump on any change to the arena ([`scene`]) or the rules in this file.
+const ARENA_VERSION: u32 = 1;
+
+impl Simulation for World {
+    type Input = Input;
+
+    fn fingerprint(&self) -> u32 {
+        ARENA_VERSION
+    }
+
+    fn tick(&self) -> u32 {
+        self.tick
+    }
+
+    fn step(&mut self) {
+        World::step(self);
+    }
+
+    fn active_mask(&self) -> u16 {
+        self.active
+    }
+
+    fn set_player_active(&mut self, slot: usize, active: bool) {
+        World::set_player_active(self, slot, active);
+    }
+
+    fn input(&self, slot: usize) -> Input {
+        self.inputs[slot]
+    }
+
+    fn set_input(&mut self, slot: usize, input: Input) {
+        self.inputs[slot] = input;
+    }
+
+    fn body_count(&self) -> usize {
+        self.bodies.len()
+    }
+
+    fn pose(&self, id: usize) -> (Vector, Rotation) {
+        World::pose(self, id)
+    }
+
+    fn awake_count(&self) -> usize {
+        World::awake_count(self)
+    }
+
+    fn sync_hash(&self) -> u32 {
+        World::sync_hash(self)
+    }
+
+    fn to_bytes(&self) -> Vec<u8> {
+        World::to_bytes(self)
+    }
+
+    fn load(&self, bytes: &[u8]) -> Option<Self> {
+        World::from_bytes(bytes)
+    }
+
+    fn to_keyframe(&self) -> Option<Vec<u8>> {
+        let mut bytes = Vec::new();
+        encode_keyframe(&mut bytes, &self.capture());
+        Some(bytes)
+    }
+
+    fn load_keyframe(&self, tick: u32, bytes: &[u8]) -> Option<Self> {
+        let state = decode_keyframe(&mut Reader::new(bytes), tick, &self.capture())?;
+        Some(World::from_state(&state))
+    }
+}
+
+/// Per-body record flag in a keyframe: linear (and for props angular) velocity follows.
+const RECORD_MOVING: u8 = 2;
+
+/// The whole world, quantised: the body of a keyframe.
+///
+/// ```text
+/// u16 active player slots
+/// u16 player slots standing on the ground
+/// 3 bytes of input per active player
+/// u8  record count
+/// per record: u8 body id, u8 flags, position 3 x i16,
+///             rotation u32 (props only),
+///             if moving: linear velocity 3 x i16, angular velocity 3 x i16 (props only)
+/// ```
+fn encode_keyframe(out: &mut Vec<u8>, state: &WorldState) {
+    put_u16(out, state.active);
+    put_u16(out, state.grounded);
+    for slot in 0..MAX_PLAYERS {
+        if state.active & (1 << slot) != 0 {
+            state.inputs[slot].encode(out);
+        }
+    }
+    let count_at = out.len();
+    out.push(0);
+    let mut count = 0u8;
+    for (id, body) in state.bodies.iter().enumerate() {
+        let is_player = id < MAX_PLAYERS;
+        if is_player && state.active & (1 << id) == 0 {
+            continue;
+        }
+        let moving = body.is_moving();
+        out.push(id as u8);
+        out.push((body.flags & FLAG_SLEEPING) | if moving { RECORD_MOVING } else { 0 });
+        put_vector(out, body.pos);
+        if !is_player {
+            put_u32(out, body.rot);
+        }
+        if moving {
+            put_vector(out, body.lin);
+            if !is_player {
+                put_vector(out, body.ang);
+            }
+        }
+        count += 1;
+    }
+    out[count_at] = count;
+}
+
+fn decode_keyframe(reader: &mut Reader, tick: u32, blank: &WorldState) -> Option<WorldState> {
+    let mut state = blank.clone();
+    state.tick = tick;
+    state.active = reader.u16()?;
+    state.grounded = reader.u16()?;
+    state.inputs = [Input::default(); MAX_PLAYERS];
+    for slot in 0..MAX_PLAYERS {
+        if state.active & (1 << slot) != 0 {
+            state.inputs[slot] = Input::decode(reader)?;
+        }
+    }
+    let count = reader.u8()?;
+    for _ in 0..count {
+        let id = reader.u8()? as usize;
+        let flags = reader.u8()?;
+        let body = state.bodies.get_mut(id)?;
+        let is_player = id < MAX_PLAYERS;
+        body.flags = flags & FLAG_SLEEPING;
+        body.pos = reader.vector()?;
+        if !is_player {
+            body.rot = reader.u32()?;
+        }
+        if flags & RECORD_MOVING != 0 {
+            body.lin = reader.vector()?;
+            if !is_player {
+                body.ang = reader.vector()?;
+            }
+        } else {
+            body.lin = [0; 3];
+            body.ang = [0; 3];
+        }
+    }
+    Some(state)
+}
+
 /// Runs a fixed script of two players charging around for `ticks` ticks and returns a hash of the
 /// exact result. Every build of this code, on any platform, must return the same number for the
 /// same `ticks`; the server prints it with `--selftest` and the Unity client can show its own.
@@ -524,6 +694,30 @@ mod tests {
     #[test]
     fn the_determinism_check_gives_the_pinned_hash() {
         assert_eq!(determinism_check(600), 0xe966_a844);
+    }
+
+    #[test]
+    fn a_keyframe_round_trips_and_the_worst_one_fits_a_datagram() {
+        let world = run(40);
+        let state = world.capture();
+        let bytes = world.to_keyframe().unwrap();
+        let back = decode_keyframe(&mut Reader::new(&bytes), 40, &World::new().capture()).unwrap();
+        assert_eq!(
+            (back.tick, back.active, back.grounded),
+            (40, state.active, state.grounded)
+        );
+        assert_eq!(back.bodies[5], state.bodies[5]);
+        assert_eq!(back.bodies[MAX_PLAYERS..], state.bodies[MAX_PLAYERS..]);
+
+        let mut worst = World::new().capture();
+        worst.active = u16::MAX;
+        for body in &mut worst.bodies {
+            body.lin = [1; 3];
+        }
+        let mut bytes = Vec::new();
+        encode_keyframe(&mut bytes, &worst);
+        // The events message around it: its header, and the event's tick, code and length.
+        assert!(bytes.len() + 11 + 5 <= crate::MAX_DATAGRAM, "{} bytes", bytes.len());
     }
 
     #[test]

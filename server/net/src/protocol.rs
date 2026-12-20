@@ -15,10 +15,14 @@
 //!
 //! | type | name       | body                                                        |
 //! |------|------------|-------------------------------------------------------------|
-//! | 0x01 | Hello      | magic u32, version u8, nonce u32                            |
-//! | 0x02 | Connect    | nonce u32, token u32                                        |
+//! | 0x01 | Hello      | magic u32, version u8, nonce u32, world u32, profile        |
+//! | 0x02 | Connect    | nonce u32, token u32, profile                               |
 //! | 0x03 | Update     | see [`encode_update`]                                       |
 //! | 0x04 | Disconnect | nonce u32                                                   |
+//! | 0x05 | Query      | see [`encode_query`]                                        |
+//!
+//! A profile is what the game wants everybody to know of a player (a name, a car): a length and
+//! at most [`MAX_PROFILE`] bytes.
 //!
 //! Server to client:
 //!
@@ -30,25 +34,36 @@
 //! | 0x84 | Denied    | nonce u32, reason u8                                         |
 //! | 0x85 | State     | see [`encode_state_chunk`]                                   |
 //! | 0x86 | Info      | see [`encode_info`]                                          |
+//! | 0x87 | Server    | see [`encode_announcement`]                                  |
 
-use crate::quant::FLAG_SLEEPING;
-use crate::world::{Input, WorldState};
+use crate::simulation::PlayerInput;
 use crate::{MAX_DATAGRAM, MAX_PLAYERS};
 
 pub const MAGIC: u32 = u32::from_le_bytes(*b"LSK1");
-/// Bump on any change to the messages, the scene or the simulation rules.
-pub const VERSION: u8 = 4;
+/// Bump on any change to the messages. A change to the game itself changes its
+/// [`fingerprint`](crate::simulation::Simulation::fingerprint) instead.
+pub const VERSION: u8 = 6;
 
 pub const HELLO: u8 = 0x01;
 pub const CONNECT: u8 = 0x02;
 pub const UPDATE: u8 = 0x03;
 pub const DISCONNECT: u8 = 0x04;
+pub const QUERY: u8 = 0x05;
 pub const CHALLENGE: u8 = 0x81;
 pub const WELCOME: u8 = 0x82;
 pub const EVENTS: u8 = 0x83;
 pub const DENIED: u8 = 0x84;
 pub const STATE: u8 = 0x85;
 pub const INFO: u8 = 0x86;
+pub const SERVER: u8 = 0x87;
+
+/// Most bytes of a player's profile: sixteen of them in one tick still fit a datagram.
+pub const MAX_PROFILE: usize = 48;
+/// A query is padded to this, so that the answer is never larger: a forged source address cannot
+/// use a server to multiply traffic.
+pub const QUERY_SIZE: usize = 64;
+/// Most bytes of a server's description of itself.
+pub const MAX_DESCRIPTION: usize = QUERY_SIZE - 13;
 
 pub const DENIED_VERSION: u8 = 1;
 pub const DENIED_FULL: u8 = 2;
@@ -72,23 +87,20 @@ const EVENT_KEYFRAME: u8 = 0xFF;
 /// Bytes of an events message before its first event.
 const EVENTS_HEADER: usize = 11;
 
-/// Per-body record flag in a keyframe: linear (and for props angular) velocity follows.
-const RECORD_MOVING: u8 = 2;
-
 /// Something that changes the course of the simulation. Applied at the start of its tick, before
 /// the step from that tick to the next.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Event {
+pub enum Event<I> {
     /// The player in this slot holds these controls from now on.
-    Input(u8, Input),
+    Input(u8, I),
     /// The player in this slot is gone.
     Leave(u8),
-    /// A player has taken this slot and appears at its spawn point.
-    Join(u8),
+    /// A player with this profile has taken this slot and appears at its spawn point.
+    Join(u8, Vec<u8>),
     /// The world is this, exactly: every peer, the server included, rebuilds its simulation from
     /// this quantised snapshot. A way to put everyone on one state at once; not used for joins,
     /// which send the newcomer alone the complete state instead (see [`StateChunk`]).
-    Keyframe(Box<WorldState>),
+    Keyframe(Vec<u8>),
 }
 
 pub struct Reader<'a> {
@@ -100,7 +112,7 @@ impl<'a> Reader<'a> {
         Self { data }
     }
 
-    fn take(&mut self, count: usize) -> Option<&'a [u8]> {
+    pub fn take(&mut self, count: usize) -> Option<&'a [u8]> {
         if self.data.len() < count {
             return None;
         }
@@ -125,51 +137,124 @@ impl<'a> Reader<'a> {
         self.take(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
 
-    fn vector(&mut self) -> Option<[i16; 3]> {
+    pub fn vector(&mut self) -> Option<[i16; 3]> {
         Some([self.i16()?, self.i16()?, self.i16()?])
     }
-
-    fn input(&mut self) -> Option<Input> {
-        let b = self.take(3)?;
-        Some(Input {
-            move_x: b[0] as i8,
-            move_z: b[1] as i8,
-            buttons: b[2],
-        })
-    }
 }
 
-fn put_u16(out: &mut Vec<u8>, value: u16) {
+pub fn put_u16(out: &mut Vec<u8>, value: u16) {
     out.extend_from_slice(&value.to_le_bytes());
 }
 
-fn put_u32(out: &mut Vec<u8>, value: u32) {
+pub fn put_u32(out: &mut Vec<u8>, value: u32) {
     out.extend_from_slice(&value.to_le_bytes());
 }
 
-fn put_vector(out: &mut Vec<u8>, value: [i16; 3]) {
+pub fn put_vector(out: &mut Vec<u8>, value: [i16; 3]) {
     for component in value {
         out.extend_from_slice(&component.to_le_bytes());
     }
 }
 
-fn put_input(out: &mut Vec<u8>, input: Input) {
-    out.extend_from_slice(&[input.move_x as u8, input.move_z as u8, input.buttons]);
+/// Writes a length and the bytes, at most `most` of them.
+fn put_bytes(out: &mut Vec<u8>, bytes: &[u8], most: usize) {
+    let bytes = &bytes[..bytes.len().min(most)];
+    out.push(bytes.len() as u8);
+    out.extend_from_slice(bytes);
 }
 
-pub fn encode_hello(out: &mut Vec<u8>, nonce: u32) {
+fn read_bytes<'a>(reader: &mut Reader<'a>, most: usize) -> Option<&'a [u8]> {
+    let length = reader.u8()? as usize;
+    if length > most { None } else { reader.take(length) }
+}
+
+/// Reads a player's profile at the end of a Hello or a Connect.
+pub fn decode_profile(reader: &mut Reader) -> Option<Vec<u8>> {
+    read_bytes(reader, MAX_PROFILE).map(<[u8]>::to_vec)
+}
+
+/// Asks whoever listens at an address what it is, without connecting. May be broadcast.
+///
+/// ```text
+/// u8  0x05
+/// u32 magic
+/// u32 nonce
+/// zeros up to 64 bytes
+/// ```
+pub fn encode_query(out: &mut Vec<u8>, nonce: u32) {
+    out.clear();
+    out.push(QUERY);
+    put_u32(out, MAGIC);
+    put_u32(out, nonce);
+    out.resize(QUERY_SIZE, 0);
+}
+
+/// What a server says of itself to anyone who asks.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Announcement {
+    /// The query's.
+    pub nonce: u32,
+    /// The server's protocol version: a client on another one cannot join.
+    pub version: u8,
+    /// Random per server process: tells one server heard at two addresses from two servers.
+    pub id: u32,
+    pub players: u8,
+    pub max_players: u8,
+    /// Up to the game.
+    pub description: Vec<u8>,
+}
+
+/// ```text
+/// u8  0x87
+/// u32 nonce
+/// u8  version
+/// u32 id
+/// u8  players, u8 player slots
+/// u8  description length, the description
+/// ```
+pub fn encode_announcement(out: &mut Vec<u8>, server: &Announcement) {
+    out.clear();
+    out.push(SERVER);
+    put_u32(out, server.nonce);
+    out.push(server.version);
+    put_u32(out, server.id);
+    out.push(server.players);
+    out.push(server.max_players);
+    put_bytes(out, &server.description, MAX_DESCRIPTION);
+}
+
+/// Reads an answer to a query, type byte included. None for any other datagram.
+pub fn decode_announcement(data: &[u8]) -> Option<Announcement> {
+    let mut reader = Reader::new(data);
+    if reader.u8()? != SERVER {
+        return None;
+    }
+    Some(Announcement {
+        nonce: reader.u32()?,
+        version: reader.u8()?,
+        id: reader.u32()?,
+        players: reader.u8()?,
+        max_players: reader.u8()?,
+        description: read_bytes(&mut reader, MAX_DESCRIPTION)?.to_vec(),
+    })
+}
+
+pub fn encode_hello(out: &mut Vec<u8>, nonce: u32, fingerprint: u32, profile: &[u8]) {
     out.clear();
     out.push(HELLO);
     put_u32(out, MAGIC);
     out.push(VERSION);
     put_u32(out, nonce);
+    put_u32(out, fingerprint);
+    put_bytes(out, profile, MAX_PROFILE);
 }
 
-pub fn encode_connect(out: &mut Vec<u8>, nonce: u32, token: u32) {
+pub fn encode_connect(out: &mut Vec<u8>, nonce: u32, token: u32, profile: &[u8]) {
     out.clear();
     out.push(CONNECT);
     put_u32(out, nonce);
     put_u32(out, token);
+    put_bytes(out, profile, MAX_PROFILE);
 }
 
 pub fn encode_disconnect(out: &mut Vec<u8>, nonce: u32) {
@@ -202,7 +287,7 @@ pub fn encode_welcome(out: &mut Vec<u8>, nonce: u32, slot: u8) {
 
 /// What a client tells the server.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Update {
+pub struct Update<I> {
     /// The newest tick the client has simulated an input for. Its controls for every tick up to
     /// this one follow from `changes` and what the server already has.
     pub now: u32,
@@ -223,7 +308,7 @@ pub struct Update {
     pub loading: Option<(u8, u16)>,
     /// Ticks at which the controls changed, oldest first: everything the server has not yet
     /// confirmed receiving.
-    pub changes: Vec<(u32, Input)>,
+    pub changes: Vec<(u32, I)>,
 }
 
 /// ```text
@@ -236,9 +321,9 @@ pub struct Update {
 /// [u32 hash tick, u32 hash]
 /// [u8 epoch being loaded, u16 chunks received in a row]
 /// u8  change count
-/// per change: u16 ticks before `now`, 3 bytes of input
+/// per change: u16 ticks before `now`, the input, as the simulation encodes it
 /// ```
-pub fn encode_update(out: &mut Vec<u8>, update: &Update) {
+pub fn encode_update<I: PlayerInput>(out: &mut Vec<u8>, update: &Update<I>) {
     out.clear();
     out.push(UPDATE);
     put_u32(out, update.now);
@@ -272,12 +357,12 @@ pub fn encode_update(out: &mut Vec<u8>, update: &Update) {
     out.push(changes.len() as u8);
     for (tick, input) in changes {
         put_u16(out, update.now.wrapping_sub(*tick).min(u16::MAX as u32) as u16);
-        put_input(out, *input);
+        input.encode(out);
     }
 }
 
 /// Decodes an update after its type byte.
-pub fn decode_update(reader: &mut Reader) -> Option<Update> {
+pub fn decode_update<I: PlayerInput>(reader: &mut Reader) -> Option<Update<I>> {
     let now = reader.u32()?;
     let ack = reader.u32()?;
     let epoch = reader.u8()?;
@@ -299,7 +384,7 @@ pub fn decode_update(reader: &mut Reader) -> Option<Update> {
     let mut changes = Vec::with_capacity(count);
     for _ in 0..count {
         let back = reader.u16()? as u32;
-        changes.push((now.wrapping_sub(back), reader.input()?));
+        changes.push((now.wrapping_sub(back), I::decode(reader)?));
     }
     Some(Update {
         now,
@@ -416,7 +501,7 @@ pub fn decode_state_chunk<'a>(reader: &mut Reader<'a>) -> Option<StateChunk<'a>>
 
 /// What the server tells a client: everything that happened in the ticks `from..to`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Events {
+pub struct Events<I> {
     pub from: u32,
     /// The client may simulate up to this tick: there are no events before it other than these.
     pub to: u32,
@@ -424,7 +509,7 @@ pub struct Events {
     pub lead: i8,
     /// The newest `now` the server has received from this client.
     pub input_ack: u32,
-    pub events: Vec<(u32, Event)>,
+    pub events: Vec<(u32, Event<I>)>,
 }
 
 /// Writes the events of the ticks `from..to` that fit one datagram, and returns the tick they are
@@ -438,20 +523,20 @@ pub struct Events {
 /// i16 input ack - to
 /// u8  event count
 /// per event: u16 tick - from, u8 code, body
-///   code 0x00..0x0F  input of that player slot: 3 bytes
+///   code 0x00..0x0F  input of that player slot, as the simulation encodes it
 ///   code 0x10..0x1F  the player in slot (code - 0x10) left
 ///   code 0x20..0x2F  a player joined in slot (code - 0x20)
-///   code 0xFF        keyframe: see `encode_world`
+///   code 0xFF        keyframe: u16 length, then the simulation's own bytes
 /// ```
 ///
 /// `events` must be in tick order and hold nothing outside `from..to`.
-pub fn encode_events<'a>(
+pub fn encode_events<'a, I: PlayerInput + 'a>(
     out: &mut Vec<u8>,
     from: u32,
     to: u32,
     lead: i8,
     input_ack: u32,
-    events: impl Iterator<Item = &'a (u32, Event)>,
+    events: impl Iterator<Item = &'a (u32, Event<I>)>,
 ) -> u32 {
     out.clear();
     out.resize(EVENTS_HEADER, 0);
@@ -472,13 +557,17 @@ pub fn encode_events<'a>(
         match event {
             Event::Input(slot, input) => {
                 out.push(*slot);
-                put_input(out, *input);
+                input.encode(out);
             }
             Event::Leave(slot) => out.push(EVENT_LEAVE + *slot),
-            Event::Join(slot) => out.push(EVENT_JOIN + *slot),
+            Event::Join(slot, profile) => {
+                out.push(EVENT_JOIN + *slot);
+                put_bytes(out, profile, MAX_PROFILE);
+            }
             Event::Keyframe(state) => {
                 out.push(EVENT_KEYFRAME);
-                encode_world(out, state);
+                put_u16(out, state.len() as u16);
+                out.extend_from_slice(state);
             }
         }
         // A tick goes whole or not at all. The first tick always goes, whatever its size, or a
@@ -501,9 +590,8 @@ pub fn encode_events<'a>(
     complete_to
 }
 
-/// Decodes an events message after its type byte. `blank` is any state with the right number of
-/// bodies, for keyframes to be decoded into.
-pub fn decode_events(reader: &mut Reader, blank: &WorldState) -> Option<Events> {
+/// Decodes an events message after its type byte.
+pub fn decode_events<I: PlayerInput>(reader: &mut Reader) -> Option<Events<I>> {
     let to = reader.u32()?;
     let from = to.checked_sub(reader.u16()? as u32)?;
     let lead = reader.u8()? as i8;
@@ -513,10 +601,15 @@ pub fn decode_events(reader: &mut Reader, blank: &WorldState) -> Option<Events> 
     for _ in 0..count {
         let tick = from + reader.u16()? as u32;
         let event = match reader.u8()? {
-            slot if (slot as usize) < MAX_PLAYERS => Event::Input(slot, reader.input()?),
+            slot if (slot as usize) < MAX_PLAYERS => Event::Input(slot, I::decode(reader)?),
             code if (EVENT_LEAVE..EVENT_LEAVE + MAX_PLAYERS as u8).contains(&code) => Event::Leave(code - EVENT_LEAVE),
-            code if (EVENT_JOIN..EVENT_JOIN + MAX_PLAYERS as u8).contains(&code) => Event::Join(code - EVENT_JOIN),
-            EVENT_KEYFRAME => Event::Keyframe(Box::new(decode_world(reader, tick, blank)?)),
+            code if (EVENT_JOIN..EVENT_JOIN + MAX_PLAYERS as u8).contains(&code) => {
+                Event::Join(code - EVENT_JOIN, decode_profile(reader)?)
+            }
+            EVENT_KEYFRAME => {
+                let length = reader.u16()? as usize;
+                Event::Keyframe(reader.take(length)?.to_vec())
+            }
             _ => return None,
         };
         events.push((tick, event));
@@ -530,113 +623,24 @@ pub fn decode_events(reader: &mut Reader, blank: &WorldState) -> Option<Events> 
     })
 }
 
-/// The whole world, quantised: the body of a keyframe.
-///
-/// ```text
-/// u16 active player slots
-/// u16 player slots standing on the ground
-/// 3 bytes of input per active player
-/// u8  record count
-/// per record: u8 body id, u8 flags, position 3 x i16,
-///             rotation u32 (props only),
-///             if moving: linear velocity 3 x i16, angular velocity 3 x i16 (props only)
-/// ```
-fn encode_world(out: &mut Vec<u8>, state: &WorldState) {
-    put_u16(out, state.active);
-    put_u16(out, state.grounded);
-    for slot in 0..MAX_PLAYERS {
-        if state.active & (1 << slot) != 0 {
-            put_input(out, state.inputs[slot]);
-        }
-    }
-    let count_at = out.len();
-    out.push(0);
-    let mut count = 0u8;
-    for (id, body) in state.bodies.iter().enumerate() {
-        let is_player = id < MAX_PLAYERS;
-        if is_player && state.active & (1 << id) == 0 {
-            continue;
-        }
-        let moving = body.is_moving();
-        out.push(id as u8);
-        out.push((body.flags & FLAG_SLEEPING) | if moving { RECORD_MOVING } else { 0 });
-        put_vector(out, body.pos);
-        if !is_player {
-            put_u32(out, body.rot);
-        }
-        if moving {
-            put_vector(out, body.lin);
-            if !is_player {
-                put_vector(out, body.ang);
-            }
-        }
-        count += 1;
-    }
-    out[count_at] = count;
-}
-
-fn decode_world(reader: &mut Reader, tick: u32, blank: &WorldState) -> Option<WorldState> {
-    let mut state = blank.clone();
-    state.tick = tick;
-    state.active = reader.u16()?;
-    state.grounded = reader.u16()?;
-    state.inputs = [Input::default(); MAX_PLAYERS];
-    for slot in 0..MAX_PLAYERS {
-        if state.active & (1 << slot) != 0 {
-            state.inputs[slot] = reader.input()?;
-        }
-    }
-    let count = reader.u8()?;
-    for _ in 0..count {
-        let id = reader.u8()? as usize;
-        let flags = reader.u8()?;
-        let body = state.bodies.get_mut(id)?;
-        let is_player = id < MAX_PLAYERS;
-        body.flags = flags & FLAG_SLEEPING;
-        body.pos = reader.vector()?;
-        if !is_player {
-            body.rot = reader.u32()?;
-        }
-        if flags & RECORD_MOVING != 0 {
-            body.lin = reader.vector()?;
-            if !is_player {
-                body.ang = reader.vector()?;
-            }
-        } else {
-            body.lin = [0; 3];
-            body.ang = [0; 3];
-        }
-    }
-    Some(state)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::World;
+    use crate::MAX_PLAYERS;
+    use crate::world::Input;
 
-    fn round_trip(from: u32, to: u32, events: &[(u32, Event)]) -> (Events, usize, u32) {
+    fn round_trip(from: u32, to: u32, events: &[(u32, Event<Input>)]) -> (Events<Input>, usize, u32) {
         let mut out = Vec::new();
         let complete = encode_events(&mut out, from, to, -3, to + 5, events.iter());
         let mut reader = Reader::new(&out);
         assert_eq!(reader.u8(), Some(EVENTS));
-        (
-            decode_events(&mut reader, &World::new().capture()).unwrap(),
-            out.len(),
-            complete,
-        )
+        (decode_events(&mut reader).unwrap(), out.len(), complete)
     }
 
     #[test]
     fn events_round_trip() {
-        let mut world = World::new();
-        world.set_player_active(2, true);
-        for _ in 0..40 {
-            world.step();
-        }
-        let keyframe = world.capture();
         let events = vec![
-            (40, Event::Keyframe(Box::new(keyframe.clone()))),
+            (40, Event::Keyframe(vec![1, 2, 3])),
             (
                 41,
                 Event::Input(
@@ -649,7 +653,7 @@ mod tests {
                 ),
             ),
             (41, Event::Leave(9)),
-            (41, Event::Join(11)),
+            (41, Event::Join(11, b"Frida".to_vec())),
             (300, Event::Input(15, Input::default())),
         ];
         let (decoded, _, complete) = round_trip(40, 400, &events);
@@ -659,17 +663,7 @@ mod tests {
             (40, 400, -3, 405)
         );
         assert_eq!(decoded.events.len(), 5);
-        assert_eq!(decoded.events[1..], events[1..]);
-        // A keyframe carries no state for player slots nobody is in.
-        let (tick, Event::Keyframe(state)) = &decoded.events[0] else {
-            panic!("not a keyframe")
-        };
-        assert_eq!(
-            (*tick, state.tick, state.active, state.grounded),
-            (40, 40, keyframe.active, keyframe.grounded)
-        );
-        assert_eq!(state.bodies[2], keyframe.bodies[2]);
-        assert_eq!(state.bodies[MAX_PLAYERS..], keyframe.bodies[MAX_PLAYERS..]);
+        assert_eq!(decoded.events, events);
     }
 
     #[test]
@@ -704,18 +698,6 @@ mod tests {
         assert_eq!(decoded.to, complete);
         assert_eq!(decoded.events.len() % MAX_PLAYERS, 0, "a tick was split");
         assert!(decoded.events.iter().all(|(tick, _)| *tick < complete));
-    }
-
-    #[test]
-    fn the_worst_keyframe_fits_one_datagram() {
-        let mut state = World::new().capture();
-        state.active = u16::MAX;
-        for body in &mut state.bodies {
-            body.lin = [1; 3];
-        }
-        let (decoded, length, complete) = round_trip(7, 8, &[(7, Event::Keyframe(Box::new(state)))]);
-        assert!(length <= MAX_DATAGRAM, "{length} bytes");
-        assert_eq!((complete, decoded.events.len()), (8, 1));
     }
 
     #[test]
@@ -777,7 +759,7 @@ mod tests {
 
         encode_update(
             &mut out,
-            &Update {
+            &Update::<Input> {
                 now: 9,
                 ack: NO_WORLD,
                 ..Update::default()
