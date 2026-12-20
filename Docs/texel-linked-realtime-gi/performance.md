@@ -982,3 +982,18 @@ Per pixel, six rounds, against the same views earlier the same day, before the c
 at most steps on Quest 3. Inside it is more still, 134 to 190 with one or two steps. The cause is not known; per step it was counted on the PC only.
 
 Not measured: the charts before and after in one session, and the steps one by one on Quest 3.
+
+## 2026-12-20: a texel's last bit no longer keeps the light at work
+
+Playground in Play mode in the Editor, on the PC of the entries above, 60 s a case from 13:00; bounces after each of the sun's steps, 39 a case. Counts, not times.
+
+| View | | Steps that ran to 64 bounces | The others |
+| --- | --- | --- | --- |
+| From the start | before | 0 | 2 to 10 |
+| | after | 0 | 5 to 8 |
+| Inside | before | 2 | 5 to 10 |
+| | after | 0 | 6 to 8 |
+
+- **The cause in both:** every other room had settled after 9 bounces, while one to eight texels on the sides of the cabin's doorway, at 500 to 900 against a mean of 16, changed by one or two steps of a half at every bounce, 0.03 to 0.1 % of their own light.
+
+Not measured: Quest 3, where most steps seemed to run to the most, and the cost of the test in the gather, a compare a texel.

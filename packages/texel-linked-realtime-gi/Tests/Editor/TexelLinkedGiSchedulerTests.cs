@@ -97,6 +97,35 @@ namespace Acurati.TexelLinkedGi.Tests {
             }
         }
 
+        [Test]
+        public void TheLastBitOfATexelsLightIsNoChange([Values(1, 16)] int steps) {
+            // Two bright texels that light each other can flip by the last bit of the halves they are stored in for ever, which in a dim
+            // room is more than the share of its mean that has settled.
+            using TexelLinkedGiRuntime runtime = Runtime(Bake());
+            runtime.AddLight(Lamp());
+            for (int i = 0; i < 60; i++) {
+                runtime.Work();
+                Update(runtime);
+            }
+            var incoming = (GraphicsBuffer)typeof(TexelLinkedGiRuntime)
+                .GetField("_incoming", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(runtime);
+            var words = new uint[incoming.count * 2];
+            incoming.GetData(words);
+            int brightest = 0;
+            for (int t = 0; t < runtime.TexelCount; t++) {
+                if ((words[t * 2] & 0xFFFFu) > (words[brightest * 2] & 0xFFFFu)) {
+                    brightest = t;
+                }
+            }
+            words[brightest * 2] += (uint)steps;
+            incoming.SetData(words);
+            runtime.Work();
+            Update(runtime);
+            incoming.GetData(words);
+            float change = Mathf.HalfToFloat((ushort)(words[brightest * 2 + 1] >> 16));
+            Assert.That(change, steps == 1 ? Is.Zero : Is.GreaterThan(0f));
+        }
+
         [UnityTest]
         public IEnumerator TheBounceStopsWithinFiveUpdatesOfSettling([Values(true, false)] bool on) {
             // A lamp switched on, and one switched off, whose light fades by the same share of what is left for ever.

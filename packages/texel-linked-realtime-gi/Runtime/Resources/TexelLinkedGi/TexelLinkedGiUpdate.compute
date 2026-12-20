@@ -139,7 +139,11 @@ void CSGather(uint3 id : SV_DispatchThreadID) {
     }
     // With how much it changed, as stored, for CSRoomLight to tell when the light has settled.
     uint2 stored = TexelLinkedGiPackHalf3(incoming);
-    float3 change = abs(TexelLinkedGiUnpackHalf3(stored) - TexelLinkedGiUnpackHalf3(_WritableIncoming[texel]));
+    // Not the last bit of a half, up to 1/1024 of it: bright texels that light each other can flip by it for ever, and one such
+    // texel in a dim room would keep the bounce going.
+    float3 now = TexelLinkedGiUnpackHalf3(stored);
+    float3 change = abs(now - TexelLinkedGiUnpackHalf3(_WritableIncoming[texel]));
+    change *= step(now / 512.0, change);
     stored.y |= f32tof16(max(change.r, max(change.g, change.b))) << 16;
     _WritableIncoming[texel] = stored;
     if (_GatherWritesLight != 0u) {

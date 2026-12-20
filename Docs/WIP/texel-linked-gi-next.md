@@ -55,9 +55,10 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
 - [x] **The light settles while candles burn** (2026-12-20): their flicker no longer bounces, by the user's decision, as it never shows in the indirect light. `TexelLinkedGiSteadyLight` holds a flame's bounce at its mean; it is on
   Playground's three candles and two fireplaces. 58 bounces in 1,275 frames, from 1,178 in 1,246 (performance log). What is left is the sun, drawn again every 0.5 degrees, 1.7 s apart in the 20 minute day:
   5 % of the frames on a PC, and none when the day has its real length.
-- [ ] **On Quest 3 a sun step keeps the light at work for about 72 bounces, against about 8 on a PC** (performance log, 2026-12-20): 31 to 48 % of Playground's frames as played. It seems to run to the most allowed, 64, without
-  being found settled; one step in 22 does on the PC too, where the cause can be looked for: which room stays over 0.5 %, and whether its light swings, its change is rounding, or its read back comes late. Mended,
-  about 6 % of the frames would be left, worth up to 3 FPS. Only then is a coarser sun step worth a thought.
+- [x] **A dim room could keep the light at work to the most allowed, 64 bounces** (mended 2026-12-20; the design, Settling): a bright texel in the cabin's doorway flipped by the last bit it is stored in, 0.1 % of its own
+  light but 3 % of the room's mean. Found on a PC, where a sun step now settles within 8 bounces.
+  - [ ] **Check it on Quest 3,** where a sun step took about 72 bounces (performance log, 2026-12-20): run `scripts/quest-texel-linked-gi-bench.ps1 -Scene Playground -Build` and compare the bounces and FPS of `played-ing`. If they are
+    not down to a tenth of the frames, something else keeps it from settling there.
 - [ ] **Probes** (step 10) add 0.075 ms to a bounce on a PC with 112 objects and 222 sites, as much as 68 % of one that has none. On Quest 3 they add 0.13 ms there and 0.28 ms in
   Playground, a third of its update. To try: only the rooms that hold an object, or every other bounce.
 - [ ] **The cabin's candle still costs its door 0.6 ms an update** on Quest 3, 0.48 of it drawing, and 4 to 5 FPS: 71 to 72 inside, 76 with its Indirect Multiplier at 0. Neither passes, geometry nor pixels explain it. If it matters: draw a lamp every other frame while

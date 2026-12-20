@@ -444,7 +444,8 @@ one follows an update later.
 asynchronously, with the room's mean; a room under 0.5 % of its mean for two gathers in a row has settled, and once all have the
 bounce stops, after at most 64 updates. The answer arrives a few frames late, which costs a few updates more. A light
 switched off fades by the same share of what is left for ever, so the mean counts as at least 1 % of the brightest the room
-has been since the light last settled.
+has been since the light last settled. A change of a texel by less than 1/512 of its own light counts as none: bright texels that
+light each other can flip by the last bit of the halves they are stored in for ever, which in a dim room is more than 0.5 % of its mean.
 
 **The light texture** is written by the gather, then its padding, each padding pixel copying one texel (as in Precomputed
 Radiosity).
