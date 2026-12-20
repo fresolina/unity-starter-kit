@@ -32,7 +32,7 @@ Requires Unity 6000.7, URP 17.7 with Forward or Forward+, and a platform with co
 Reflection probes in the volume of type **Custom** with no cubemap are rendered in Play mode, and again as the light changes.
 
 Every directional, point and spot light with an **Indirect Multiplier** above 0 bounces, and can change at any time. Glowing surfaces bounce as baked; a **Texel Linked GI
-Emission** scales a group of them. Objects that move take the light of the room they stand in. The
+Emission** scales a group of them. A **Texel Linked GI Steady Light** beside a flickering light keeps its bounce even, which then costs nothing. Objects that move take the light of the room they stand in. The
 [level designer guide](../../Docs/GUIDE.md#texel-linked-gi) has the details, and the [scripting guide](../../Docs/SCRIPTING.md#texel-linked-gi) what game code has to set.
 
 ## Limits

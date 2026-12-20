@@ -924,3 +924,17 @@ What bounces the light, with the change and the flames held still, 15 s a case:
 - Each time the sun has turned half a degree it is drawn again, and the light settles about 8 bounces later.
 
 Not measured: GPU times, and Quest 3.
+
+## 2026-12-20: flames whose flicker does not bounce
+
+Playground as in the entry above, in the same Editor, 15 s a case; its candles held steady by `TexelLinkedGiSteadyLight`. Counts, not times.
+
+| Case | Frames | Bounces |
+| --- | --- | --- |
+| Three candles flickering, bounced (above) | 1,246 | 1,178 |
+| Three candles flickering, held steady | 1,275 | 58 |
+| The flames' light held still altogether | 1,253 | 64 |
+
+- **The candles now cost no updates:** what is left is the sun's 8 steps. 95 % of the frames dispatch no bounce, where 5 % did not.
+
+Not measured: GPU times, and Quest 3, where the update took 0.87 ms in a frame in which the candles flickered (2026-12-19).

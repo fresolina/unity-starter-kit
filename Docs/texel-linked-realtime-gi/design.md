@@ -350,6 +350,9 @@ higher one an update later.
 - **Bounced again** after any change of more than 1 % (a colour, the sky, a scale), a switch, or a light that moved, until
   it settles (The update, Settling). A switched light so fades in and out by its own
   bounces, and a flickering one keeps the bounce working.
+- **A flicker need not bounce:** a candle's is too small and quick to be missed in its indirect light. `TexelLinkedGiSteadyLight` beside a light gives the bounce a fixed
+  intensity, the flicker's mean, so that a flame computes nothing while it burns; a switch or a move is bounced as ever. It is set by hand, as a change of intensity does not say whether it is
+  a flicker or a dimmer.
 - **Memory:** per light, its direct light per texel (16 bytes a texel); the light map, outgoing light per node and the
   summed direct light once.
 - **Nothing baked of the light:** the runtime starts dark and bounces the light in over its first updates, as after any
@@ -653,6 +656,7 @@ covers every door.
 | `TexelLinkedGiReflectionCaptures` | the reflection probes rendered in Play mode |
 | `TexelLinkedGiRoom` | a room, as boxes of empty space |
 | `TexelLinkedGiOpening` | a window, doorway or hatch; for a door, `Open` and its leaf's renderers |
+| `TexelLinkedGiSteadyLight` | holds a flickering light's bounce at a fixed intensity |
 | `TexelLinkedGiEmission` | a group of glowing renderers with a scale, to keep a fire's embers in step with its flicker |
 | `TexelLinkedGiCut` | on the pieces of a surface split by Cut At Rooms: cut again, or restore |
 | `Texel Linked GI/Lit` | the copy of URP Lit; `ShaderLibrary/TexelLinkedGiLit.hlsl` gives custom shaders the same read |

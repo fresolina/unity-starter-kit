@@ -52,6 +52,51 @@ namespace Acurati.TexelLinkedGi.Tests {
             Assert.That(runtime.Draws, Is.EqualTo(draws));
         }
 
+        [Test]
+        public void AFlickeringLightHeldSteadyBouncesOnlyWhenSwitchedOrMoved() {
+            using TexelLinkedGiRuntime runtime = Runtime(Bake());
+            var lights = new TexelLinkedGiLights(runtime, null);
+            var go = new GameObject("Candle");
+            try {
+                go.transform.position = s_centre + new Vector3(-1.5f, 1.5f, 0f);
+                var light = go.AddComponent<Light>();
+                light.type = LightType.Point;
+                light.intensity = 2f;
+                var steady = go.AddComponent<TexelLinkedGiSteadyLight>();
+                steady.Intensity = 1f;
+                lights.Update();
+                TexelLinkedGiRuntime.DrawnLight drawn = null;
+                foreach (TexelLinkedGiRuntime.DrawnLight one in runtime.Lights) {
+                    if (one.Source.Kind == TexelLinkedGiLights.Kind.Point && (one.Source.Position - go.transform.position).sqrMagnitude < 1e-6f) {
+                        drawn = one;
+                    }
+                }
+                Assert.That(drawn, Is.Not.Null);
+                Vector3 held = drawn.Colour;
+                Assert.That(held.x, Is.GreaterThan(0f));
+                for (int i = 0; i < 10; i++) {
+                    light.intensity = 2f + (i % 2);
+                    lights.Update();
+                    Assert.That(drawn.Colour, Is.EqualTo(held), "a flicker changes nothing");
+                }
+                light.enabled = false;
+                lights.Update();
+                Assert.That(drawn.Colour, Is.EqualTo(Vector3.zero), "switched off");
+                light.enabled = true;
+                lights.Update();
+                Assert.That(drawn.Colour, Is.EqualTo(held), "and on");
+                go.transform.position += Vector3.up * 0.1f;
+                lights.Update();
+                Assert.That(drawn.Source.Position, Is.EqualTo(go.transform.position), "moved");
+                light.intensity = 3f;
+                steady.enabled = false;
+                lights.Update();
+                Assert.That(drawn.Colour.x, Is.GreaterThan(held.x * 2f), "without it, the light's own intensity");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
         [UnityTest]
         public IEnumerator TheBounceStopsWithinFiveUpdatesOfSettling([Values(true, false)] bool on) {
             // A lamp switched on, and one switched off, whose light fades by the same share of what is left for ever.

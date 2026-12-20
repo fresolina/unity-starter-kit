@@ -48,13 +48,13 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
 
 ## Cheaper on Quest 3 (13b)
 
-- [ ] **The update is 0.87 ms there,** against 0.6: the gather 0.35, the objects without texels 0.17, adding up the lights 0.12, the probes 0.10. To try: every other frame while only candles flicker.
+- [ ] **The update is 0.87 ms there,** against 0.6: the gather 0.35, the objects without texels 0.17, adding up the lights 0.12, the probes 0.10. Measured while the candles
+  flickered, which no longer bounces: it is now paid only while a light moves or switches, a door swings, or the sun or the sky takes a step.
 - [x] **The update runs once a frame** (2026-12-20), not once for every context that renders: auto exposure's metering camera made it run twice in every tenth frame. It ends those frames' double cost; the
   average hardly changes (performance log).
-- [ ] **The light hardly ever settles, because of the candles:** 1,178 bounces in 1,246 frames of Playground, 64 with the flames off (performance log, 2026-12-20). Every room then gathers at full cost, also those the
-  flicker does not reach. To try: every other frame while only colours change, as above; a room's flicker gathered only where it reaches.
-  - Not the sun: in Playground's 20 minute day it is drawn again every 0.5 degrees, 1.7 s apart, and the light has settled about 8 bounces later, so it keeps 5 to 6 % of the frames busy, and none when the day has its real length.
-    With the candles lit those frames bounce anyway, and only the drawing is the sun's. A coarser step would save at most that, for a larger jump each time.
+- [x] **The light settles while candles burn** (2026-12-20): their flicker no longer bounces, by the user's decision, as it never shows in the indirect light. `TexelLinkedGiSteadyLight` holds a flame's bounce at its mean; it is on
+  Playground's three candles and two fireplaces. 58 bounces in 1,275 frames, from 1,178 in 1,246 (performance log). What is left is the sun, drawn again every 0.5 degrees, 1.7 s apart in the 20 minute day:
+  5 % of the frames, and none when the day has its real length. A coarser step would save at most that, for a larger jump each time.
 - [ ] **Probes** (step 10) add 0.075 ms to a bounce on a PC with 112 objects and 222 sites, as much as 68 % of one that has none. On Quest 3 they add 0.13 ms there and 0.28 ms in
   Playground, a third of its update. To try: only the rooms that hold an object, or every other bounce.
 - [ ] **The cabin's candle still costs its door 0.6 ms an update** on Quest 3, 0.48 of it drawing, and 4 to 5 FPS: 71 to 72 inside, 76 with its Indirect Multiplier at 0. Neither passes, geometry nor pixels explain it. If it matters: draw a lamp every other frame while
