@@ -8,7 +8,7 @@
 # After a build it checks, in a headless Chrome or Edge, whether Unity still needs the template's touch workaround
 # (about a minute). The script fails when it no longer does: remove the workaround then.
 #
-# CI cannot build the demo's Unity version yet (Docs/Plans/monorepo.md), so this is how the web version is made.
+# CI builds the same profile on a release and publishes it to the preview site (.github/workflows/webgl-pages.yml).
 # Close the Editor first: a project opens in one Editor at a time. Needs the Editor's Web Build Support module.
 
 param(

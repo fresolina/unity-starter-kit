@@ -11,12 +11,8 @@ Precomputed Radiosity, Traced Surface GI and Simple GI with Sponza, which this p
   errors (README, Verified), but only looked at them from one place.
 - Archive `simple-gi`, with a pointer here.
 
-**Much later: CI, once Unity 6.7.0 is released.** Nothing to do before that; `scripts/build-web.ps1` builds the web version meanwhile.
-
-- Check whether GameCI has an image for 6000.7.0f1 (`unityci/editor` on Docker Hub), or whether `unity/editor-base` works without a
-  floating licence server by then (CI cannot build 6.7 yet, below).
-- Move the demo and the packages to the release version.
-- Add the `PAGES_DEPLOY_KEY` secret and set the repository variable `BUILD_WEB_IN_CI` to `true`.
+**CI builds the web version again**, as GameCI has an image for 6000.7.0f1. A test build of 2026-12-20 took 25 minutes and was published to
+the [preview site](https://fresolina.github.io/unity-starter-kit-Preview/), where Playground looks as in a local build.
 
 **What turned out differently from the plan below:**
 
@@ -144,10 +140,10 @@ WebGPU also has no synchronous readback. Simple GI's `BoxCoverage.Capture` calls
 collected, so it needs an asynchronous path. `DynamicSky.UpdateAmbientNow` waits too, but is only for
 tests and tools.
 
-### CI cannot build 6.7 yet
+### CI could not build the 6.7 beta
 
-There is no GameCI image for any 6000.7 version (Docker Hub, 2026-12-02); 6000.6.0f1 has one. Moving the
-demo to 6.7 therefore stops `webgl-pages.yml` until there is another way to build it.
+GameCI had no image for any 6000.7 version on 2026-12-02, so moving the demo to 6.7 stopped `webgl-pages.yml`. It has one for
+6000.7.0f1 since 2026-12-09, and the workflow is in use again. What was found about the alternative, for the next time:
 
 **Unity's own image, `unity/editor-base`** (public beta,
 [announcement](https://discussions.unity.com/t/build-unity-projects-in-docker-with-the-new-unity-editor-base-image-beta-now-available/1742375),
@@ -165,15 +161,7 @@ GameCI here yet:
 Unity staff say in the thread that Personal licences are fine with the image, but the question of how a
 Personal user gets a floating licence had no answer when this was written.
 
-What to do instead, in this order:
-
-1. **Build on the development PC for now.** It has the Editor and a working licence. A script builds the web
-   version and pushes it to the preview site. To start it by itself on a release, the same PC can be a
-   self-hosted GitHub runner.
-2. **When GameCI has a 6000.7 image**, go back to the present workflow; only the version changes.
-3. **Look at `unity/editor-base` again** when Unity documents it for licences without a licence server.
-
-The site cannot be published from CI today in any case: the repository has no `PAGES_DEPLOY_KEY` secret.
+Until there is an image for a new version, `scripts/build-web.ps1` builds the web version on the development PC.
 
 ### Exposure is one setting for the whole project
 
