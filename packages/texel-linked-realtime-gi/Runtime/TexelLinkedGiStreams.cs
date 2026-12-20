@@ -11,6 +11,8 @@ namespace Acurati.TexelLinkedGi {
     sealed class TexelLinkedGiStreams {
         struct Entry {
             public MeshRenderer Receiver;
+            /// <summary>Its place in the volume's receivers.</summary>
+            public int Index;
             public Mesh Stream;
             /// <summary>The stream that was on the renderer before.</summary>
             public Mesh Before;
@@ -46,7 +48,7 @@ namespace Acurati.TexelLinkedGi {
                 stream.SetVertexBufferData(data.ReceiverUvs, first, 0, count);
                 stream.UploadMeshData(true);
                 receiver.SetShaderUserValue((uint)i + 1u);
-                entries.Add(new Entry { Receiver = receiver, Stream = stream });
+                entries.Add(new Entry { Receiver = receiver, Index = i, Stream = stream });
             }
             _entries = entries.ToArray();
 #if UNITY_EDITOR
@@ -55,6 +57,15 @@ namespace Acurati.TexelLinkedGi {
 #else
             PutOn();
 #endif
+        }
+
+        /// <summary>The receivers that got a stream, and their places in the volume's receivers: those that read its light.</summary>
+        public IEnumerable<(MeshRenderer receiver, int index)> Readers {
+            get {
+                foreach (Entry entry in _entries) {
+                    yield return (entry.Receiver, entry.Index);
+                }
+            }
         }
 
         public void Release() {

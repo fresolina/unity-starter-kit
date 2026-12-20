@@ -113,6 +113,7 @@ namespace Acurati.TexelLinkedGi {
         TexelLinkedGiReaders _readers;
         TexelLinkedGiReflectionCaptures _captures;
         TexelLinkedGiStreams _streams;
+        TexelLinkedGiLightmaps.Entry _lightmap;
         int _sinceProbeSearch;
         // The frame the light was last updated in.
         int _updatedFrame = -1;
@@ -307,6 +308,15 @@ namespace Acurati.TexelLinkedGi {
                 rects[i + 1] = _receiverRects[i];
             }
             _streams = new TexelLinkedGiStreams(_receivers, data);
+            var lit = new List<MeshRenderer>();
+            var litRects = new List<Vector4>();
+            foreach ((MeshRenderer receiver, int index) in _streams.Readers) {
+                if (index < _receiverRects.Length) {
+                    lit.Add(receiver);
+                    litRects.Add(_receiverRects[index]);
+                }
+            }
+            _lightmap = TexelLinkedGiLightmaps.Add(_runtime.LightTexture, lit.ToArray(), litRects.ToArray());
             _updatedFrame = -1;
             _rects = new GraphicsBuffer(GraphicsBuffer.Target.Structured, rects.Length, 16);
             _rects.SetData(rects);
@@ -319,6 +329,8 @@ namespace Acurati.TexelLinkedGi {
         }
 
         void Unload() {
+            TexelLinkedGiLightmaps.Remove(_lightmap);
+            _lightmap = null;
             _streams?.Release();
             _streams = null;
             _doors?.Release();
@@ -453,6 +465,8 @@ namespace Acurati.TexelLinkedGi {
             using (s_recordMarker.Auto()) {
                 _commands.Clear();
                 _runtime.Record(_commands);
+                // Made again with the device: shared again.
+                TexelLinkedGiLightmaps.Refresh(_lightmap);
                 context.ExecuteCommandBuffer(_commands);
             }
         }
