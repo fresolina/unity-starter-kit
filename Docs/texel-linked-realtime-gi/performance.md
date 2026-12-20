@@ -938,3 +938,47 @@ Playground as in the entry above, in the same Editor, 15 s a case; its candles h
 - **The candles now cost no updates:** what is left is the sun's 8 steps. 95 % of the frames dispatch no bounce, where 5 % did not.
 
 Not measured: GPU times, and Quest 3, where the update took 0.87 ms in a frame in which the candles flickered (2026-12-19).
+
+## 2026-12-20: flames held steady, and the charts moved apart, on Quest 3
+
+Quest 3, Vulkan, "Mobile" quality, 1680 x 1760 an eye; `debug.oculus.gpuLevel` pinned at 4 by hand. One development build of 2de634b, `scripts/quest-texel-linked-gi-bench.ps1 -Scene Playground`, then `-Bench Pixel`: two and six rounds.
+Battery 35 to 40 °C. The clock was 640 MHz in every case below but those marked *, which hold 90 FPS and ran at 545 or 599 MHz in some rounds, so their times read too high. Playground: 20,914 texels, 31,252 nodes, 1,287,872 link slots, 33,712 padding pixels.
+
+The frame, GPU mean of both rounds. "The flicker bounced" is as before the flames were held steady; "as played" has the candles burning and the sky moving:
+
+| Case | From the start | FPS | Inside | FPS |
+| --- | --- | --- | --- | --- |
+| GI off | 7.70, 8.14 ms * | 90 | 7.90, 8.12 ms | 90 |
+| Nothing changing | 8.75, 8.97 ms * | 91 | 10.27, 10.08 ms | 83 |
+| The candles' flicker bounced, the sky still | 9.57, 9.54 ms | 86 | 11.14, 10.94 ms | 77 |
+| As played, the flames held steady | 9.27, 9.24 ms | 88 | 10.39, 10.90 ms | 80 |
+| The sky moving, the candles out of it | 9.14, 8.96 ms | 88 | 10.69, 10.94 ms | 79 |
+
+Frames with a bounce: all of them while the flicker bounced, 31 to 36 % from the start and 41 to 48 % inside as played.
+
+| The update | Median |
+| --- | --- |
+| The candles' flicker bounced | 0.89 to 0.90 ms |
+| A door swings | 1.16 to 1.17 ms |
+| The cabin's door swings | 1.84 to 1.86 ms |
+| The flashlight turns | 1.12 to 1.19 ms |
+
+- **Holding the flames steady gives 2 to 3 FPS** in play, where nothing changing at all would give 5 to 6.
+- **The charts moved apart cost the update 0.02 to 0.03 ms:** 0.89 to 0.90 against 0.87 on 2026-12-19 00:40, less than the 0.05 to 0.08 estimated.
+
+Per pixel, six rounds, against the same views earlier the same day, before the charts were moved apart and got their vertex streams (above, reflections held to the light received):
+
+| View | | GI off | With it | The difference |
+| --- | --- | --- | --- | --- |
+| From the start | before | 7.95 ms | 8.56 ms | 0.61 |
+| | now | 8.06 ms * | 8.60 ms | 0.55 |
+| Inside | before | 8.20 ms | 9.81 ms | 1.61 |
+| | now | 8.20 ms * | 9.87 ms | 1.67 |
+
+- **The vertex streams cost nothing that can be told from the spread,** 0.3 to 0.8 ms between rounds of one case. Two builds in two sessions, so no more than that.
+
+**The sun's steps keep the light at work far longer than on the PC.** From the start, two steps in a window of 4 s came with 108 to 147 bounces, and in many earlier runs with 143 to 145: about 72 a step, where the most after one change is 64
+(`SettleBounces`). On the PC at the same hour, 13:00, 15 s of play: 1 to 12 bounces a step, but for one that took all 64. So the light often goes on to that most without being found settled, seldom on the PC and, by these counts,
+at most steps on Quest 3. Inside it is more still, 134 to 190 with one or two steps. The cause is not known; per step it was counted on the PC only.
+
+Not measured: the charts before and after in one session, and the steps one by one on Quest 3.
