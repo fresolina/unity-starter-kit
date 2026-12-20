@@ -11,11 +11,8 @@ Precomputed Radiosity, Traced Surface GI and Simple GI with Sponza, which this p
   errors (README, Verified), but only looked at them from one place.
 - Archive `simple-gi`, with a pointer here.
 
-**CI builds the web version again**, as GameCI has an image for 6000.7.0f1. Left to do before the next release:
-
-- Add a deploy key with write access to the preview repository, and its private half here as the `PAGES_DEPLOY_KEY` secret.
-- Turn on GitHub Pages in the preview repository, from its `gh-pages` branch.
-- Run `webgl-pages.yml` by hand once and open the published page.
+**CI builds the web version again**, as GameCI has an image for 6000.7.0f1. A test build of 2026-12-20 took 25 minutes and was published to
+the [preview site](https://fresolina.github.io/unity-starter-kit-Preview/), where Playground looks as in a local build.
 
 **What turned out differently from the plan below:**
 
