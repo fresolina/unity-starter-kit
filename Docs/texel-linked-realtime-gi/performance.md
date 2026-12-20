@@ -1015,3 +1015,57 @@ round of both runs. Battery 35 to 39 °C. Two rounds of 4 s a case.
 - **6 to 7 % of the frames bounce as played,** where 31 to 48 % did: about 11 bounces a step of the sun, not 72. The last bit was the cause here too.
 - **2 to 3 FPS more as played,** within 1 of nothing changing at all. The reference drifted by 1 FPS, and by 0.1 to 0.4 ms.
 - **The gather costs what it did:** 0.35 ms, the whole update 0.89 to 0.90 while a flicker is bounced.
+
+## 2026-12-20 19:15: the sun's view at twice the pixels
+
+NVIDIA GeForce GTX 1080, Direct3D12, AMD Ryzen 9 3900X 12-Core Processor, Windows 11  (10.0.26300); Unity 6000.7.0f1, in the Editor, "Desktop" quality, MSAA 4; commit cdfc876 with the change. `scripts/TexelLinkedGiCost.cs`, `Bakes`, 15 rounds, every
+other in reverse order; both sizes in one session, the old one set by hand. Playground, 20,914 texels. Milliseconds a time, the median and the range.
+
+| | 256 pixels, before | 512 pixels, now |
+| --- | --- | --- |
+| A blit of 1024 x 1024 pixels (reference) | 0.0315 (0.0296 to 0.0351) | |
+| Drawing the sun, 1 view | 0.0477 (0.0463 to 0.0544) | 0.0537 (0.0522 to 0.0605) |
+| Scattering the sun, 1 view | 0.0220 (0.0212 to 0.0700) | 0.0676 (0.0669 to 0.0869) |
+| The whole update while the sun turns | 0.5124 (0.5011 to 0.5995) | 0.5897 (0.5725 to 0.6496) |
+| while a door swings | 0.5554 (0.5425 to 0.8097) | 0.5643 (0.5568 to 0.6607) |
+| while a door swings, its lights drawn whole | 0.5729 (0.5594 to 0.8154) | 0.6516 (0.6312 to 0.7174) |
+| while the light bounces on, no light changing | 0.2843 (0.2703 to 0.3042) | 0.3003 (0.2830 to 0.3102) |
+
+Drift of the reference: -1.3 %. **0.08 ms more for each step of the sun,** every 0.5 degrees, and nothing in the other frames; what the light bouncing on seems to cost is drift, as no stage of it changed. The view's target takes 5 MB, from 1.3.
+
+**What it buys:** the sun's light with the lamps off and the doors as the scene has them, against a view of 2,048 pixels; 3,231 to 4,274 texels in the sun. A room's bounce is the worst room's mean difference.
+
+| Hour | The sun's light off by: 256 | 512 | Texels under half or over 1.5 times theirs: 256 | 512 | Worst room's bounce off by: 256 | 512 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 7:30 | 2.6 % | 1.1 % | 56 | 18 | 0.6 % | 0.1 % |
+| 9:00 | 2.5 % | 0.8 % | 290 | 118 | 0.7 % | 0.2 % |
+| 11:00 | 1.7 % | 0.5 % | 281 | 86 | 1.0 % | 0.6 % |
+| 13:00 | 1.6 % | 0.5 % | 236 | 84 | 3.3 % | 1.3 % |
+| 15:00 | 2.3 % | 0.8 % | 219 | 80 | 8.1 % | 1.7 % |
+| 17:00 | 3.2 % | 1.7 % | 34 | 2 | 2.8 % | 2.6 % |
+| 18:30 | 17.4 % | 2.5 % | 1,669 | 16 | 1.8 % | 2.1 % |
+
+The total never changed. At 1,024 pixels the light is 0.2 to 0.9 % off, for four times the pixels again: not taken. Two runs of one size differ by up to 0.4 points in a room's bounce. In `scripts/TexelLinkedGiShots.cs`' pictures the two sizes
+differ by 2.3 % at most, the cabin's bookshelf by day with the doors open.
+
+Quest 3: the next entry.
+
+## 2026-12-20: the sun's finer view on Quest 3
+
+Playground from where the player starts, the sun turned 0.75 degrees every frame, so that each draws it; both sizes in one build (cb5c5ab, the old size set by the bench), taking turns in four rounds of 4 s. GPU level pinned at 4 by hand, 640 MHz in every
+case; battery 38 to 39 °C. Milliseconds, the range of the rounds' medians.
+
+| | 256 pixels, before | 512 pixels, now |
+| --- | --- | --- |
+| Drawing the sun | 0.169 to 0.170 | 0.209 to 0.212 |
+| Scattering it | 0.083 to 0.084 | 0.342 to 0.346 |
+| The gather (reference) | 0.344 to 0.345 | 0.344 to 0.345 |
+| The whole update | 1.233 to 1.279 | 1.547 to 1.571 |
+| FPS, a step in every frame | 81 | 79 |
+| FPS, nothing changing | | 91 |
+
+- **0.30 ms more for a step of the sun,** nearly all of it in scattering four times the pixels.
+- **As played it does not show:** the whole bench on the finer view, against the build of "the light settles on Quest 3 too" above, hours apart, gives 90 FPS from the start and 83 inside in both; a front door swinging 85 and 75, the cabin's 80
+  and 71, also the same. Two steps came in a window of some 360 frames. A swinging front door draws the sun again around its leaf: 0.079 to 0.095 ms, and 0.016 to 0.021 to scatter.
+
+That longer run's clock was at 545 MHz for 12 of its 373 s. The bench now has the sun turning in Playground too (`sun-turning`).

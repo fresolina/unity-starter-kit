@@ -365,7 +365,8 @@ Barringer's injection, on the GPU. A light's direct light is drawn into a small 
 view:
 
 - a point light into six cube faces of 128 × 128, side by side in one target and drawn in one render pass, a spot light into one frustum of 128 × 128, a directional light into an
-  orthographic view of the rooms it lights at about two pixels a texel;
+  orthographic view of the whole volume at two pixels or more to a texel of the rooms, at most 2,048 a side. The exterior's texels do not count where there is a room: their
+  metre made the view too coarse for window trims and shelves, which got a whole pixel of sun or none;
 - the static geometry is one mesh written by the bake, whose vertices carry their atlas coordinates. A front face writes its
   texel's ID; a back face writes none, so it blocks without receiving: a single-sided wall seen from outside must not light
   its inside;

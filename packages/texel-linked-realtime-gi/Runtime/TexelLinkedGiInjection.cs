@@ -123,17 +123,28 @@ namespace Acurati.TexelLinkedGi {
             _giMesh.SetIndices(indices, MeshTopology.Triangles, 0, false);
             SetBlocks(_giMesh);
             _giMesh.bounds = _bounds;
-            double area = 0.0;
-            for (int t = 0; t < data.TexelCount; t++) {
-                area += data.TexelPositions[t].w;
-            }
-            _texelSide = data.TexelCount > 0 ? Mathf.Sqrt((float)(area / data.TexelCount)) : 0.25f;
+            _texelSide = RoomTexelSide(data);
 
             var shader = Resources.Load<Shader>(TexelIdShaderPath);
             if (shader != null) {
                 _idMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
             }
             _faceIds = IdTarget(InjectionSize * ViewsAcross, InjectionSize * 2);
+        }
+
+        // The mean texel of the rooms, as the side of a square. The exterior's, four times as long, count only where there is no room: in the mean
+        // they made the sun's view too coarse for the rooms, whose window trims and shelves then got a whole pixel of sun or none.
+        static float RoomTexelSide(TexelLinkedGiData data) {
+            double area = 0.0, all = 0.0;
+            int count = 0;
+            for (int t = 0; t < data.TexelCount; t++) {
+                all += data.TexelPositions[t].w;
+                if (data.TexelRooms[t] < data.RoomCount) {
+                    area += data.TexelPositions[t].w;
+                    count++;
+                }
+            }
+            return count > 0 ? Mathf.Sqrt((float)(area / count)) : data.TexelCount > 0 ? Mathf.Sqrt((float)(all / data.TexelCount)) : 0.25f;
         }
 
         static RenderTexture IdTarget(int width, int height) {
@@ -290,7 +301,7 @@ namespace Acurati.TexelLinkedGi {
         }
 
         // A directional light's view of the volume, orthographic and about its middle: its up, half its width and depth in
-        // metres, and its pixels a side, about two a texel.
+        // metres, and its pixels a side, at least two to a texel of the rooms up to MaxSunSize.
         void SunView(TexelLinkedGiLights.Source source, out Vector3 up, out float half, out float depth, out int size) {
             Vector3 forward = source.Forward, extents = _bounds.extents;
             up = Perpendicular(forward);
@@ -304,6 +315,12 @@ namespace Acurati.TexelLinkedGi {
             }
             half = Mathf.Max(half, 0.01f);
             size = Mathf.Clamp(Mathf.NextPowerOfTwo(Mathf.CeilToInt(4f * half / Mathf.Max(_texelSide, 0.01f))), InjectionSize, MaxSunSize);
+        }
+
+        /// <summary>The side of a pixel of a directional light's view, in metres: for tests.</summary>
+        public float SunPixel(Vector3 forward) {
+            SunView(TexelLinkedGiLights.Source.Directional(forward, Color.white), out _, out float half, out _, out int size);
+            return 2f * half / size;
         }
 
         RenderTexture DrawSun(CommandBuffer commands, TexelLinkedGiLights.Source source, bool parts, out float half) {
