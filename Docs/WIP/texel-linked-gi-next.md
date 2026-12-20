@@ -39,10 +39,13 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
 - [ ] **The sun's view is coarse for thin trim:** 256 pixels over 40 m, 16 cm each, so a 9 cm board gets a whole pixel's light or none. At 13:00, 65 of 4,061 sunlit texels have more light than full sun, up to 1.9 times, and at other hours up to 7 times
   (2026-12-20). Some of it may have come from the charts above: look again.
 - [ ] **Every room of Playground counts as changed since its bake,** and only the mean colours of Dark Varnished Wood, Cellar Earth and Field Stone differ, by up to 0.001. Cause not looked for.
-- [ ] **Outdoor faces narrower than a texel show black** at the exterior's 1 m: a texel none of whose four sample points is free is dropped, and the nearest is too
-  far to copy. Cut pieces are spared it; any other outdoor mesh with narrow faces is not.
-- [ ] **The light texture's border copies across a wall** at a surface's outer corner: `MapPixels` takes the diagonal texel before the one straight beside it.
-  One texel on each end of a wall that stands at the edge of the surface's rect.
+- [ ] **A low outdoor face that stands alone can show black.** Narrow outdoor faces mostly did, at the exterior's 1 m; since the bake lays the charts out itself, each has a texel, and one whose sample points are all buried
+  takes the light of the nearest surface within four texels that faces much the same way. Where none does, it still shows nothing. Checked 2026-12-20: in Playground, 2 of 99,489 outdoor points seen from 400 places outdoors,
+  both on the chimney's stone at the roof. In a scene made for it, parts of two kerbs that stood 4 and 10 cm out of the ground; a 10 cm plank, a 10 cm post and a wall behind boards were all lit. Worth mending only if a scene has such kerbs:
+  when all four sample points of an outdoor texel are buried, try more and keep those that are free, with the texel's area counting only the free part, so that the face gathers and bounces its own light. Outdoors only, as slivers indoors are
+  rightly dropped; compare the bake before and after. Not by borrowing the light of the ground beside it: that sees the whole sky and the face about half, so it would often be too bright.
+- [x] **The light texture's border copied across a wall** at a surface's outer corner (mended by the same change; checked 2026-12-20): a pixel now takes the nearest texel in a straight line. Of 17,966 such pixels in Playground
+  straight beside a texel, 2 show another room than that texel, rightly: they lie on the other side of the cellar's doorway themselves.
 
 - [x] **Playground's reflection probes were never rendered on Quest 3** (mended 2026-12-20): the Mobile quality level had Realtime Reflection Probes off, without which Unity renders none.
 
