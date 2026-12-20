@@ -10,7 +10,7 @@
 param(
     [string[]]$Apk = @(),
     # As in the demo catalogue, with underscores for spaces.
-    [string]$Scene = 'Playground_2_(baked_GI)',
+    [string]$Scene = 'Playground',
     [string]$BenchArguments = '',
     # Before profiling, for the scene to load and its textures to be baked.
     [int]$Settle = 20

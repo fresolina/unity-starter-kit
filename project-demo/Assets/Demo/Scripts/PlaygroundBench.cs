@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Acurati.BakedGi;
 using Acurati.ProceduralMaterials;
+using Acurati.TexelLinkedGi;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -17,7 +18,7 @@ namespace Acurati.Demo {
     /// <c>-demoScene Playground -playgroundBench</c>. Logs frame times and XR app GPU times when available.
     /// Use <c>-playgroundShadowBench</c> for one versus four sun-shadow cascades under identical shadow settings, and
     /// <c>-playgroundCandleBench</c> for what a candle's light, shadows and bounce cost, from a view beside it. The candle is
-    /// the scene's light with Baked GI Bounce Light (Playground 2). <c>-playgroundProbeBench</c> measures what capturing the
+    /// the scene's light with Baked GI Bounce Light (Playground). <c>-playgroundProbeBench</c> measures what capturing the
     /// scene's reflection probes costs: without and with one capture after another, a face a frame, with the candle's shadowed
     /// light and without it. <c>-playgroundCostBench</c> switches what the render pipeline asset pays for even when a
     /// scene does not use it, one at a time: point and spot lights' shadows, and light layers.
@@ -153,8 +154,10 @@ namespace Acurati.Demo {
             RenderTexture target = null;
             Coroutine capture = null;
             if (_measureProbes) {
-                // Off in Mobile quality, and a probe is not rendered without it.
+                // A probe is not rendered without it.
                 QualitySettings.realtimeReflectionProbes = true;
+                // It renders the same probes now and then.
+                foreach (TexelLinkedGiVolume volume in FindObjectsByType<TexelLinkedGiVolume>()) volume.CaptureReflectionProbes = false;
                 target = new RenderTexture(new RenderTextureDescriptor(probes[0].resolution, probes[0].resolution, RenderTextureFormat.DefaultHDR, 24) {
                     dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = false
                 });

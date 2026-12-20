@@ -6,15 +6,12 @@ them all on desktop, VR and the web.
 | Package | What it is |
 | --- | --- |
 | [`com.acurati.starter-kit`](packages/starter-kit/README.md) | A player for desktop, VR and point and click, settings with a generated menu, interaction, dialogue, saved games and networking |
-| [`com.acurati.simple-gi`](packages/simple-gi/README.md) | Dynamic global illumination traced against one box per mesh, without baking |
-| [`com.acurati.precomputed-radiosity`](packages/precomputed-radiosity/README.md) | Global illumination for static interiors with dynamic lights, from a bake of how surfaces see each other |
-| [`com.acurati.traced-surface-gi`](packages/traced-surface-gi/README.md) | Global illumination for static scenes with dynamic lights, traced against the triangles at runtime |
 | [`com.acurati.baked-gi`](packages/baked-gi/README.md) | Global illumination for static interiors baked in the Editor, with lights and doors that switch the baked light on and off |
 | [`com.acurati.texel-linked-realtime-gi`](packages/texel-linked-realtime-gi/README.md) | Global illumination for static rooms with lights that move and doors that swing, from a bake of how surfaces see each other; nothing to compute while nothing changes |
 | [`com.acurati.dynamic-sky`](packages/dynamic-sky/README.md) | A day and night sky with clouds, sun, moon and stars that lights the scene |
 | [`com.acurati.procedural-materials`](packages/procedural-materials/README.md) | Brick, wood, tile, stone and earth surfaces generated for objects, with UVs laid out by themselves |
 
-No package needs another. The five GI packages are alternatives: use one at a time.
+No package needs another. The two GI packages are alternatives: use one at a time.
 
 - `packages/` — the packages.
 - `project-demo/` — the Unity project that consumes them, based on
@@ -35,11 +32,8 @@ As of 2026-12-02, on Unity 6000.7.0b11; Texel Linked Realtime GI as of 2026-12-1
 | --- | --- | --- | --- |
 | Starter kit | tests, played | played | runs, 3.8 ms |
 | Procedural Materials | tests, seen | not checked | runs, 3.7 to 5.4 ms |
-| Dynamic Sky | tests, played | not checked: the only scene with it also needs Traced Surface GI | runs with Traced Surface GI, 10.2 ms |
-| Simple GI | tests, played, looks as before the move | played | runs, but too slow: 16 ms in a box room, 88 ms in Sponza |
-| Precomputed Radiosity | tests, played, looks as before the move | played | runs, 6.1 ms |
-| Traced Surface GI | tests, played, looks as before the move | compiles, but does not run: too many storage buffers | runs, 6.0 to 7.2 ms |
-| Texel Linked Realtime GI | tests, played | Playground 2 runs, not walked through; on a phone not tried | runs, 9.3 to 11.0 ms in Playground 2 |
+| Dynamic Sky | tests, played | runs in Playground | runs in Playground |
+| Texel Linked Realtime GI | tests, played | Playground runs, not walked through; on a phone not tried | runs, 9.3 to 11.0 ms in Playground |
 
 Quest 3: `scripts/quest-smoke.ps1`, each scene seen from one place for 16 seconds, both eyes right and no errors logged. The times are the
 headset's own GPU times at the clocks it chose; a frame at its 72 Hz is 13.9 ms. Walking about, the controllers and the menu have not been
@@ -89,7 +83,7 @@ attach a MonoBehaviour defined in an Editor assembly — so the interaction test
 scripts\build-web.ps1 -Serve
 ```
 
-builds the web version and serves it on http://localhost:8080. A scene can be asked for in the address: `?scene=Sponza,+Simple+GI`.
+builds the web version and serves it on http://localhost:8080. A scene can be asked for in the address: `?scene=Playground`.
 
 The script builds with the "Web - Desktop - Release" build profile; `-BuildProfile` names another one in
 `project-demo/Assets/Settings/Build Profiles`. The web profiles use the `AcuratiPwa` web template, whose loading screen stays up until the first scene is set up

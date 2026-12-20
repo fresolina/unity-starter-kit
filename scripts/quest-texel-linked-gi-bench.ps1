@@ -6,7 +6,7 @@
 #     without GI, and soft shadows against hard (about 5 minutes).
 #   Trace: the Pixel bench's cases under the headset's own profiler, which tells the eye texture's shading from the compositor's
 #     interruptions and counts instructions and texture reads per pixel. A start of the app per case (about 6 minutes).
-# With -Scene Playground2 the Update bench runs there instead: nothing changing, the candles flickering, the sky moving, both as in
+# With -Scene Playground the Update bench runs there instead: nothing changing, the candles flickering, the sky moving, both as in
 # play, and the front and the cabin's door swinging, the latter also without its candle's bounce and both with all the geometry drawn from
 # every light, from where the player starts and from inside the house; and the Pixel bench its cases from both.
 # -Gi Baked measures a copy of that scene lit by Baked GI in the same way, to compare with. Make the copy first, with
@@ -16,14 +16,14 @@
 #
 #   scripts\quest-texel-linked-gi-bench.ps1 -Build               # builds and installs the demo first; close the Editor
 #   scripts\quest-texel-linked-gi-bench.ps1 -Bench Pixel
-#   scripts\quest-texel-linked-gi-bench.ps1 -Scene Playground2
-#   scripts\quest-texel-linked-gi-bench.ps1 -Scene Playground2 -Gi Baked
+#   scripts\quest-texel-linked-gi-bench.ps1 -Scene Playground
+#   scripts\quest-texel-linked-gi-bench.ps1 -Scene Playground -Gi Baked
 #   scripts\quest-texel-linked-gi-bench.ps1 -Summarise log.txt   # reads an earlier run's log again
 
 param(
     [ValidateSet('Update', 'Pixel', 'Trace')]
     [string]$Bench = 'Update',
-    [ValidateSet('Rooms', 'Playground2')]
+    [ValidateSet('Rooms', 'Playground')]
     [string]$Scene = 'Rooms',
     [ValidateSet('TexelLinked', 'Baked')]
     [string]$Gi = 'TexelLinked',
@@ -41,9 +41,9 @@ $package = 'com.acurati.demo'
 $tag = '[TexelLinkedGiBench]'
 $project = (Resolve-Path (Join-Path $PSScriptRoot '..\project-demo')).Path
 $apk = Join-Path $project 'Builds\Quest\texel-linked-gi.apk'
-if ($Scene -eq 'Rooms' -and $Gi -eq 'Baked') { throw 'Baked GI is measured in Playground 2 only.' }
+if ($Scene -eq 'Rooms' -and $Gi -eq 'Baked') { throw 'Baked GI is measured in Playground only.' }
 # As in the demo catalogue, with underscores for spaces.
-$demoScene = if ($Scene -eq 'Rooms') { 'Rooms,_texel_linked_GI' } elseif ($Gi -eq 'Baked') { 'Playground_2_comparison' } else { 'Playground_2_(baked_GI)' }
+$demoScene = if ($Scene -eq 'Rooms') { 'Rooms,_texel_linked_GI' } elseif ($Gi -eq 'Baked') { 'Playground_comparison' } else { 'Playground' }
 $results = Join-Path $project "Builds\Quest\texel-linked-gi-$($Bench.ToLower())$(if ($Scene -ne 'Rooms') { "-$($Scene.ToLower())" })$(if ($Gi -eq 'Baked') { '-baked' })$(if ($Run) { "-$Run" })"
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 

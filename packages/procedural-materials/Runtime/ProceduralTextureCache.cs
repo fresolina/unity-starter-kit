@@ -21,8 +21,6 @@ namespace Acurati.ProceduralMaterials {
         const string MapsTemplateResource = "ProceduralMaterials/Surface Template Maps";
         // Added to a template's name for the one whose shader reads Baked GI's light.
         const string BakedGiSuffix = " Baked GI";
-        // And for the one that reads Precomputed Radiosity's.
-        const string RadiositySuffix = " Radiosity";
         const string HeightResource = "ProceduralMaterials/Height";
         const string ParallaxKeyword = "_PARALLAXMAP";
         const string MetallicKeyword = "_METALLICSPECGLOSSMAP", EmissionKeyword = "_EMISSION";
@@ -152,16 +150,16 @@ namespace Acurati.ProceduralMaterials {
         internal static int Count => s_sets.Count;
 
         /// <summary>
-        /// The material showing a type. A per pixel type without a template gets its generator's own lit shader; with <paramref name="bakedGi"/> or <paramref name="radiosity"/> the one that reads that package's light (Baked GI's if both); otherwise
+        /// The material showing a type. A per pixel type without a template gets its generator's own lit shader; with <paramref name="bakedGi"/> the one that reads Baked GI's light; otherwise
         /// the textures are baked, into a copy of the template material (when none is given, the package's URP Lit one, or
         /// with <paramref name="bakedGi"/> its one that reads Baked GI's light). A type with a height map needs a template with a height map of its own, which has URP's parallax switched on.
         /// Likewise a surface with a metal or emission map needs a template with that map.
         /// </summary>
-        public static Material Acquire(SurfaceType type, Material template = null, bool bakedGi = false, bool radiosity = false) {
+        public static Material Acquire(SurfaceType type, Material template = null, bool bakedGi = false) {
             if (type == null || type.Generator == null) {
                 throw new ArgumentException("A surface type with a generator is needed.", nameof(type));
             }
-            return Acquire(type, template, !IsPerPixel(type, template), false, Suffix(bakedGi, radiosity));
+            return Acquire(type, template, !IsPerPixel(type, template), false, Suffix(bakedGi));
         }
 
         /// <summary>Whether <see cref="Acquire(SurfaceType, Material)"/> gives a type, with a template, a per pixel material.</summary>
@@ -169,10 +167,10 @@ namespace Acurati.ProceduralMaterials {
             template == null && type.PerPixel && type.Generator.PixelShaderResource != null;
 
         /// <summary>The baked material of a type that is otherwise per pixel. To be released like any other.</summary>
-        internal static Material AcquireBaked(SurfaceType type, bool bakedGi, bool radiosity) =>
-            Acquire(type, null, true, true, Suffix(bakedGi, radiosity));
+        internal static Material AcquireBaked(SurfaceType type, bool bakedGi) =>
+            Acquire(type, null, true, true, Suffix(bakedGi));
 
-        static string Suffix(bool bakedGi, bool radiosity) => bakedGi ? BakedGiSuffix : radiosity ? RadiositySuffix : "";
+        static string Suffix(bool bakedGi) => bakedGi ? BakedGiSuffix : "";
 
         /// <summary>Whether a baked material's textures have been generated.</summary>
         internal static bool IsReady(Material material) => s_materials.TryGetValue(material, out TextureSet set) && set.Work == null;

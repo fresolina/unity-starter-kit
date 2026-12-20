@@ -34,9 +34,6 @@ namespace Acurati.Demo {
         /// <summary>The shader of a solution's Lit materials.</summary>
         public static string LitShader(Solution solution) => solution switch {
             Solution.Urp => "Universal Render Pipeline/Lit",
-            Solution.SimpleGi => "Simple GI/Lit",
-            Solution.PrecomputedRadiosity => "Precomputed Radiosity/Lit",
-            Solution.TracedSurfaceGi => "Traced Surface GI/Lit",
             Solution.BakedGi => "Baked GI/Lit",
             Solution.TexelLinkedGi => "Texel Linked GI/Lit",
             _ => throw new ArgumentOutOfRangeException(nameof(solution)),
@@ -71,7 +68,6 @@ namespace Acurati.Demo {
                 surface.ShownLighting = null;
                 surface.Template = shown.Template;
                 surface.BakedGi = shown.BakedGi;
-                surface.Radiosity = shown.Radiosity;
                 for (int i = 0; i < surface.Exceptions.Count; i++) {
                     ProceduralSurface.MaterialException entry = surface.Exceptions[i];
                     entry.Material = Copy(entry.Material, solution, shader);
@@ -160,9 +156,9 @@ namespace Acurati.Demo {
 
         ProceduralSurface.Lighting LightingOf(ProceduralSurface surface, Solution solution, Shader shader) {
             Material template = surface.Template;
-            // Simple GI and Texel Linked GI have no per-pixel generators. Traced GI's default cached maps use URP Lit,
-            // so give them an explicit Lit template that still reads the selected GI on Mobile.
-            if (template == null && solution is Solution.SimpleGi or Solution.TracedSurfaceGi or Solution.TexelLinkedGi) {
+            // Texel Linked GI has no per-pixel generators: an explicit Lit template reads its light, also where
+            // textures are cached.
+            if (template == null && solution == Solution.TexelLinkedGi) {
                 SurfaceType[] types = surface.Exceptions.Select(e => e.Type).Append(surface.Type).Where(t => t != null && t.Generator != null).ToArray();
                 string suffix = types.Any(t => t.Generator.ExtraMap != ExtraMap.None) ? " Maps" : types.Any(t => t.HeightMap) ? " Height" : "";
                 template = Resources.Load<Material>("ProceduralMaterials/Surface Template" + suffix);
@@ -171,7 +167,7 @@ namespace Acurati.Demo {
                 }
             }
             return new ProceduralSurface.Lighting {
-                BakedGi = solution == Solution.BakedGi, Radiosity = solution == Solution.PrecomputedRadiosity, Template = Copy(template, solution, shader),
+                BakedGi = solution == Solution.BakedGi, Template = Copy(template, solution, shader),
                 // Its exceptions name the original materials.
                 Original = Source,
             };

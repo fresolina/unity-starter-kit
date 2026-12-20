@@ -478,6 +478,7 @@ Rules that span it:
 - **New lights and objects** are looked for every 30 updates, so one spawned in play joins the bounce up to half a second late. To switch a light at once, keep it in the
   scene and set `enabled`, or its object active or not.
 - **Nothing static may move in play.** The bake holds where it stood. What moves should not be marked Contribute Global Illumination.
+- **Reflection probes** the volume renders follow the light, not objects: after moving or repainting something large, call `TexelLinkedGiVolume.RecaptureReflectionProbes()`.
 - **One volume at a time.** Unloading its scene or disabling it frees what it holds, and enabling it starts dark and bounces the light in over some frames.
 - **A shader of your own** reads the light with `ShaderLibrary/TexelLinkedGiLit.hlsl`, included as `TexelLinkedGiLit.shader` does. Any other shader gets URP's ambient light, the
   sky's, also in a dark room.

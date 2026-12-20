@@ -4,8 +4,8 @@
 
 Global illumination for static interiors, baked in the Editor and played back by the player without tracing a ray. The
 light is baked per light, room and state of the doors, so lights switch on and off and doors open and close at runtime, and
-the light follows. Any number of lights, doors and rooms can be baked; each light is stored only for the rooms it reaches. It is [Traced Surface GI](../traced-surface-gi/README.md) cut down to what a bake needs: one detail
-level, one probe per room, nothing traced at runtime. See [its design document](../../Docs/baked-gi/design.md).
+the light follows. Any number of lights, doors and rooms can be baked; each light is stored only for the rooms it reaches. It keeps one detail
+level and one probe per room, and traces nothing at runtime. See [its design document](../../Docs/baked-gi/design.md).
 
 ## Install
 

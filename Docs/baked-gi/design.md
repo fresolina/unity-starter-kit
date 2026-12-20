@@ -1,7 +1,7 @@
 # Baked GI: design
 
-`com.acurati.baked-gi` (`Acurati.BakedGi`) is the baked variant of [Traced Surface GI](../traced-surface-gi/design.md), cut
-down to what a bake needs. The Editor traces the scene once, per light and per state of the doors, and the runtime only mixes
+`com.acurati.baked-gi` (`Acurati.BakedGi`) is the baked variant of Traced Surface GI, cut
+down to what a bake needs. That package, which traced at runtime, was removed on 2026-12-19; it and its design are in Git's history, last in d79c7fa. The Editor traces the scene once, per light and per state of the doors, and the runtime only mixes
 the results. Nothing is traced in a player: a lit frame costs one small compute pass when a light's strength or a door's
 openness changes, and nothing otherwise.
 
@@ -183,7 +183,7 @@ Both are in Git LFS (the root `.gitattributes`).
 The bake is written **packed**: the data deflated, behind a header with the container's version, the codec and both
 lengths, so that a cut off file is refused before anything is allocated. It is decompressed as it is read, and the data
 without the container still reads. Deflate was chosen over Brotli, whose best setting is a third smaller but takes two
-minutes a bake for Playground2, and over a predictor on the light pixels, which saves a sixth to a quarter more but
+minutes a bake for Playground, and over a predictor on the light pixels, which saves a sixth to a quarter more but
 triples the decode time.
 
 A web player inflates the file with the package's own C# decompressor, and keeps the mask tiles it stores for later

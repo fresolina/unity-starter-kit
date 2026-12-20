@@ -146,8 +146,6 @@ Packages/packages-lock.json linguist-generated
 *.webp                  lfs
 
 # Baked GI data, which changes as a whole on every bake
-*.radiosity.bytes       lfs
-*.tracedgi.bytes        lfs
 *.bakedgi.bytes        lfs
 *.texellinkedgi.bytes   lfs
 

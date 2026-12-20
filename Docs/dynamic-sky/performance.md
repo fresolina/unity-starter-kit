@@ -1,5 +1,7 @@
 # Dynamic Sky performance log
 
+Until 2026-12-19 the scene now called Playground was Playground 2, which the entries call it; their Playground is an older scene that is gone.
+
 `scripts/SkyCost.cs` draws the skybox over a whole 1920 x 1080 half-float target and times it to a readback (how to run
 it: its header), and `scripts/quest-sky-bench.ps1` measures on a headset. Not measured on the web.
 

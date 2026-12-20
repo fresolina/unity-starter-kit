@@ -1,5 +1,7 @@
 # Baked GI: performance log
 
+Until 2026-12-19 the scene now called Playground was Playground 2, which the entries call it; their Playground is an older scene that is gone.
+
 Entries by date, oldest first. The dev laptop's GPU timings drift up to 2x within a session; compare versions interleaved.
 
 ## 2026-12-09, the Rooms sample (60 receivers, 7 rooms, 2 switches, 3 baked lights), first working version

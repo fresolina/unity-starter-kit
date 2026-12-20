@@ -160,7 +160,7 @@ graph and the determinism hash, and has a field to connect elsewhere. In a brows
 server and its certificate hash can be given in the page address (`?server=…&cert=…`). It is not
 in the build scene list.
 
-The demo's own `Assets/Playground/Playground.unity` is a copy of PlayerDemo that combines the kit with three other packages:
+The demo's own `Assets/Playground/Playground.unity` grew from a copy of PlayerDemo and combines the kit with the other packages:
 
 - **House**: the brick house has a roof and two rooms linked by an open doorway. The front room holds the bed and cupboard.
   The back room holds the fireplace, stove and table, with an open east-facing window above a wooden sill.
@@ -169,20 +169,19 @@ The demo's own `Assets/Playground/Playground.unity` is a copy of PlayerDemo that
   doors, splinters and crates, each choosing types by the object's material: dark stone tiles on the ground, red brick round
   the room, old brick round the cellar, yellow brick pillars, dark brick fireplace, white tiled stove, and woods for the
   furniture, doors and crates. Mobile quality defaults to cached textures, and Desktop defaults to procedural shading.
-  The procedural shaders read traced light directly. Its materials in `Assets/Playground/Materials` are copies of the sample's
-  with Traced Surface GI/Lit. Paper, accent and brass objects keep a plain colour.
+  The GI Selector puts the chosen GI package's Lit shader on them. Its materials in `Assets/Playground/Materials` are copies of the sample's. Paper, accent and brass objects keep a plain colour.
 - **Sky** from the shared Dynamic Sky prefab, including its sun and moon lights. Clock Speed scales the day cycle,
   cloud drift and weather together.
   At speed 0, the sky still responds to manual edits and finishes pending lighting updates.
   Playground starts on day 150 at 13:00, at 55 degrees north, with a 20-minute day at Clock Speed 1.
   Cloud drift uses a wind speed of 160 km/h so that clouds can cross the upper sky faster than the accelerated sun.
-- **Light** (Traced Surface GI): one volume covers the yard, both house rooms and the cellar. Geometry separates the three rooms within the volume,
-  and light can travel through the window and doorways. The Mixed point lights have baked GI and the sun updates at runtime.
+- **Light** (Texel Linked Realtime GI; the GI Selector can choose another): one volume covers the yard, the house, the cellar and the cabin, with rooms and openings stated.
+  Lamps, candles, the sun and the doors change the bounced light as they change.
   Auto exposure (adaptation 0.6, EV up to 17) and AgX tonemapping (contrast 0.9) come from `Assets/Settings/Global Post-processing.asset`.
   Reflection cameras use a fixed exposure while the player's exposure continues adapting.
-  In Play Mode, probe captures finish before lighting changes can trigger another update, with a cooldown after completion and a retry if a capture stalls.
-  The light is in nits, so the flame materials are brighter copies. The lamp casts shadows. What moves (doors, crates, props)
-  neither blocks nor holds traced light, and takes its light from the probes.
+  In Play Mode the volume renders the three rooms' reflection probes, and again when a room's light has changed.
+  The light is in nits, so the flame materials are brighter copies. The lamp casts shadows. What moves (crates, props)
+  neither blocks nor holds bounced light, and takes its light from the probes.
 - No static object is Batching Static, which neither the surfaces nor the GI allow.
 - Playground adds its rendering controls to the pause menu's **Graphics** tab on desktop and in VR. Players can switch procedural surfaces to
   cached textures, pick Full or Super Cheap sky rendering, and toggle dynamic sky reflections. The choices apply
@@ -196,7 +195,7 @@ The demo's `Assets/Scenes/Bootstrap.unity` holds only a `DemoSceneSelector` (`As
 have no player: they get the kit's, without saving (`Demo Player.prefab`), where their camera stands, and mesh colliders as they are built
 or played, so the packages' samples need neither. Each scene says how many storage buffers it needs;
 the menu leaves out what the device cannot run and its tooltip says why. A scene can be asked for with `-demoScene "Rooms"` or, on the
-web, `?scene=Rooms`. Without either, every start shows the catalogue's first scene, Playground 2: the choice in the menu is not saved. The build scene list is Bootstrap, then the catalogue's scenes.
+web, `?scene=Rooms`. Without either, every start shows the catalogue's first scene, Playground: the choice in the menu is not saved. The build scene list is Bootstrap, then the catalogue's scenes.
 
 The demo has two quality levels, shared by all scenes, with their assets in `Assets/Settings`: "Desktop" (Windows, the web and
 consoles; not on iPhone) and "Mobile" (Android, iPhone and headsets). Both are Forward+ with 4x MSAA. "Desktop" has four shadow

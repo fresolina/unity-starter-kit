@@ -9,7 +9,7 @@ namespace Acurati.DynamicSky {
     /// asynchronously, and projected into Unity's spherical harmonics. Unity's ambient probe is the
     /// radiance already convolved with the cosine, what a Lambert surface of albedo 1 shows (<c>Evaluate(n)</c> is the
     /// light on a surface facing n), so a uniform sky of radiance L has <c>Evaluate(n) = L</c> everywhere.
-    /// Renderers that read the probe (URP's Lit, the traced and precomputed GI packages) pick it up from
+    /// Renderers that read the probe (URP's Lit, the GI packages) pick it up from
     /// <see cref="RenderSettings.ambientProbe"/>.
     /// </summary>
     // Kept on entering play mode: the statics are constants of the process, worked out once, and scratch.

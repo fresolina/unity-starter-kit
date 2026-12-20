@@ -16,7 +16,7 @@ namespace Acurati.Demo.Editor {
         const string PassagePrefix = "Baked GI Passage ";
         const string DoorPrefab = "Assets/_Samples/starter-kit/Usage samples/Prefabs/Door.prefab";
         // The door model must take its light from the volume, as the walls do.
-        const string DoorMaterial = "Assets/Playground2/Materials/Wood.mat";
+        const string DoorMaterial = "Assets/Playground/Materials/Wood.mat";
         const float LeafThickness = 0.08f;
 
         public override void OnInspectorGUI() {
@@ -46,8 +46,8 @@ namespace Acurati.Demo.Editor {
             GameObjectUtility.SetParentAndAlign(go, command.context as GameObject);
             Undo.RegisterCreatedObjectUndo(go, "Create Room");
             var shell = go.AddComponent<RoomShell>();
-            shell.FloorMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Playground2/Materials/Floor.mat");
-            shell.WallMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Playground2/Materials/Wall.mat");
+            shell.FloorMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Playground/Materials/Floor.mat");
+            shell.WallMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Playground/Materials/Wall.mat");
             shell.CeilingMaterial = shell.WallMaterial;
             // Beside the rooms there are, a shared wall's two thicknesses apart.
             RoomShell last = Object.FindObjectsByType<RoomShell>().Where(r => r != shell && r.gameObject.scene == go.scene)

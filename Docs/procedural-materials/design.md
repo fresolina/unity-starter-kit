@@ -252,7 +252,7 @@ touching the fitter, the cache or the component.
   texture at three larger scales for its outlines and humps, so those differ from the baked ones. Stretched like that it
   is soft, which is why the grain is a texture of its own.
 - **Ready type:** _Cellar Stone_, shown in the _Gallery_'s stone bay as a three sided corner lit by a lantern, and on the
-  walls of the cellar in the demo's _Playground 2_.
+  walls of the cellar in the demo's _Playground_.
 - **Limits:** courses are level and of one height; there is no random rubble without courses, and no dressed quoins.
 
 ### Packed earth
@@ -263,7 +263,7 @@ sizes pressed into it, loose straws and damp patches.
 - **No layout:** no joints or courses, so a face starts anywhere in the texture, which covers 2.4 m.
 - **Baked,** at about 850 texels a metre the grit stays sharp enough, and a floor costs a pixel no more than other
   baked types; per pixel it stays sharp at any distance.
-- **Ready type:** _Cellar Earth_, on the floor of the cellar in the demo's _Playground 2_. With **Gravel**, **Puddles** and
+- **Ready type:** _Cellar Earth_, on the floor of the cellar in the demo's _Playground_. With **Gravel**, **Puddles** and
   **Roots** it also makes the [library](#the-library-for-woods-cellars-and-cabins)'s _Dirt Path_, _Mud_, _Gravel_ and
   _Rooted Earth_.
 
@@ -500,8 +500,8 @@ The texture repeats every 1.8 m. Two things hide it without a shader of our own:
   the meshes are shared. A mesh is destroyed with its last user. Shared copies look the same, down to each knot. Copies
   turned differently may or may not come out alike, since some directions are chosen by the world's axes.
 - **Sharing is not instancing:** URP's SRP Batcher still draws each renderer. It is what instancing would need first.
-- **Not `additionalVertexStreams`.** It would avoid the copy, but Traced Surface GI uses that slot for its UV1.
-- **Vertices are not split.** Traced Surface GI drops an object whose vertex count changed after its build. Faces of hard-edged
+- **Not `additionalVertexStreams`.** It would avoid the copy, but Baked GI uses that slot for its UV1.
+- **Vertices are not split.** A GI package's bake no longer fits an object whose vertex count changed. Faces of hard-edged
   models already have their own vertices. Where two faces share vertices (a rounded model), the face cannot be
   fitted: the Inspector says so, and the object needs [Baked surfaces](#baked-surfaces).
 - **Not Batching Static.** Static batching merges meshes before any scene processing runs, in Play mode and in builds,
@@ -835,7 +835,7 @@ can instead be worked out in every pixel, much as a vector drawing is:
 
 A generator offers it with `PixelShaderResource`; the surface type's **Per Pixel** switches it (on by default). It is
 used only where the Procedural Surface has no **Template**: a template, such as one of a GI package's Lit, gets baked
-textures. With Traced Surface GI installed the per pixel shaders read its light
+textures. With Baked GI installed they have siblings that read its light
 ([With the other packages](#with-the-other-packages)). Every generator of the package has one, and every new surface
 type gets one.
 
@@ -867,7 +867,7 @@ The 95th-percentile frame interval was 27.78 ms with procedural shading and 13.8
 cached textures in both views. The texture cache reported 25.3 MiB while baked surfaces
 were shown and 1.3 MiB with procedural shading. Cache generation was outside the timed windows.
 Playground now defaults to caching on Mobile quality. Cached surfaces use the package's
-baked URP Lit templates, so their traced-light response can differ from the procedural shaders'.
+baked URP Lit templates.
 Surfaces with Baked GI get templates that still read it (Per pixel with Baked GI, below).
 
 **Wood** computes the board a point is in, its place in the trunk, the rings, knots and gaps. The trunk is the baked
@@ -1051,33 +1051,23 @@ While a 2048 x 2048 type is generated, its targets take about 80 MB more. One ty
 
 ## With the other packages
 
-They meet in the material and the mesh, never in C#. Only Traced Surface GI has been run with this package, in the
-demo's Playground; the rest is read from their source.
+They meet in the material and the mesh, never in C#. The demo's Playground runs this package with each of the GI packages.
 
-- **Per pixel with Traced Surface GI.** Each per pixel shader has two SubShaders. The first has
-  `PackageRequirements { "com.acurati.traced-surface-gi" }`: its forward pass is Traced Surface GI/Lit's, its tag has the
-  package light moving objects from its probes, and its shadow pass takes culling and bias from globals the package sets,
-  as its own Lit's while a volume lights the scene (back faces only, so a single sided mesh needs Cast Shadows set to Two
-  Sided) and URP's else. Without the package Unity leaves that SubShader out, and the second, lit as URP's Lit, is used.
-  The other GI packages have no such SubShader, and with them per pixel surfaces get URP's ambient light.
-- **Per pixel with Baked GI.** Each per pixel shader has a sibling, `<name> Baked GI.shader`, with the same SubShader for [Baked GI](../baked-gi/design.md) (`PackageRequirements { "com.acurati.baked-gi" }`, `BakedGiLit.hlsl`, the tag `"BakedGi" = "Lit"`) and the same fallback. It is a shader of its own, not a second SubShader of the first: Unity takes the first SubShader whose package is installed, so with both GI packages in a project (the demo) one shader could serve only one of them. A Procedural Surface chooses with **Baked GI** (`ProceduralSurface.BakedGi`); `ProceduralTextureCache` keeps those materials apart. `CacheTextures` swaps such a surface for baked textures as it does any other (since 2026-12-10), and its baked material still reads Baked GI: the templates `Surface Template Baked GI` (and `Height`) use `Cached Lit Baked GI.shader`: `Baked GI/Lit`'s passes with only the templates' features, or URP Lit's without the package. The passes are written out: a first version took them with `UsePass`, which rendered in the Editor but had no program in a Quest build. A type that is not per pixel gets the same material. Traced Surface GI has no such pair: its cached surfaces are lit as URP's Lit. Baked GI reads the surface's mean colour for its bounces, as Traced Surface GI does.
-- **Per pixel with Precomputed Radiosity.** A second sibling, `<name> Radiosity.shader`, does the same for [Precomputed Radiosity](../precomputed-radiosity/design.md) (`PackageRequirements { "com.acurati.precomputed-radiosity" }`, `RadiosityLit.hlsl`), with the plain `<name>.shader` as its fallback. It has no shadow caster of its own to share: Radiosity needs none. A Procedural Surface chooses with **Radiosity** (`ProceduralSurface.Radiosity`; Baked GI wins when both are ticked), and the templates `Surface Template Radiosity` (and `Height`, `Maps`) use `Cached Lit Radiosity.shader`, so cached surfaces read it too. Radiosity bounces a material's colour, not its texture. Its GPU cost per pixel has not been measured.
+- **Per pixel with Baked GI.** Each per pixel shader has a sibling, `<name> Baked GI.shader`, with a SubShader for [Baked GI](../baked-gi/design.md) before the plain one (`PackageRequirements { "com.acurati.baked-gi" }`, `BakedGiLit.hlsl`, the tag `"BakedGi" = "Lit"`, which has the package light moving objects from its probes). Its shadow pass takes culling and bias from globals the package sets while a volume lights the scene. Without the package Unity leaves that SubShader out, and the plain one, lit as URP's Lit, is used. It is a shader of its own, not a SubShader of the first: Unity takes the first SubShader whose package is installed, so with two such GI packages in a project (the demo) one shader could serve only one of them. A Procedural Surface chooses with **Baked GI** (`ProceduralSurface.BakedGi`); `ProceduralTextureCache` keeps those materials apart. `CacheTextures` swaps such a surface for baked textures as it does any other (since 2026-12-10), and its baked material still reads Baked GI: the templates `Surface Template Baked GI` (and `Height`) use `Cached Lit Baked GI.shader`: `Baked GI/Lit`'s passes with only the templates' features, or URP Lit's without the package. The passes are written out: a first version took them with `UsePass`, which rendered in the Editor but had no program in a Quest build. A type that is not per pixel gets the same material. Baked GI reads the surface's mean colour for its bounces.
 - **An optional SubShader holds all it needs inside its passes** (found 2026-12-05, Unity 6000.7.0b11): Unity hands a
   left-out SubShader's `HLSLINCLUDE` to the next one, and an `#include` of the missing package fails even behind an `#if`
   in a file both include.
-- **Not done:** the requirement names no minimum version of Traced Surface GI, so a project with an older one gets the
+- **Not done:** the requirement names no minimum version of Baked GI, so a project with an older one gets the
   optional SubShader and compile errors. Name the first release with these globals once there is one. Not tried: a player
   build without the package, and the GPU cost on a headset.
+- **Texel Linked Realtime GI** takes a template with its Lit, and reads the materials' mean colour for its bounces as it bakes.
 - **Template per lighting.** A material's keywords decide which shader variants are in a build, so a keyword switched on only by code at
   runtime would be missing from the player. The template is therefore a material asset with its keywords on, and the code only sets
   textures. This package ships one for URP Lit. The demo, which may know all packages, has one for each GI package's Lit.
-- **Simple GI** takes the base map's mean colour when it collects its boxes, so it needs the placeholder's mean to be right.
-- **Traced Surface GI** builds from the meshes, their UV1 and the materials' mean colour. Changing a type changes the colour, so it
+- **Baked GI** builds from the meshes, their UV1 and the materials' mean colour. Changing a type changes the colour, so it
   will say the build is out of date, as with any material. So does giving an object its first type, which replaces its mesh by a
   copy: build after that. Fitting again changes only UV0 and tangents, which it does not look at.
   Splitting off end grain changes the triangle order, which it does.
-- **Precomputed Radiosity** reads only the material's base colour, not its texture, and would take every generated surface as
-  white. It has that gap with all textures. Until it reads the mean, as Traced Surface GI does, its scenes need a base colour set by hand.
 
 ## Alternatives not chosen
 

@@ -26,8 +26,8 @@ public static class BakedGiShots {
 
     static readonly (string scene, string name, Vector3 from, Vector3 to)[] s_views = {
         ("Assets/_Samples/baked-gi/Rooms/Rooms.unity", "room7", new Vector3(-11.7f, 1.7f, -5.7f), new Vector3(-9.4f, 1f, -2.6f)),
-        ("Assets/Playground2/Playground2.unity", "cellar", new Vector3(-2f, 1.8f, -11f), new Vector3(1f, 0.8f, -13.8f)),
-        ("Assets/Playground2/Playground2.unity", "cabin", new Vector3(-11.7f, 1.7f, 2.2f), new Vector3(-8.8f, 0.9f, 5.4f)),
+        ("Assets/Playground/Playground.unity", "cellar", new Vector3(-2f, 1.8f, -11f), new Vector3(1f, 0.8f, -13.8f)),
+        ("Assets/Playground/Playground.unity", "cabin", new Vector3(-11.7f, 1.7f, 2.2f), new Vector3(-8.8f, 0.9f, 5.4f)),
     };
 
     // Every door at one openness, the baked point lamps on or off, without and with multisampling.

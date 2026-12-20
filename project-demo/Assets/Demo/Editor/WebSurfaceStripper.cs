@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Acurati.ProceduralMaterials;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Profile;
@@ -16,8 +17,8 @@ namespace Acurati.Demo.Editor {
     /// counts when a scene of the build depends on it, and a GI variant when a scene holds that GI's volume.
     /// </summary>
     class WebSurfaceStripper : IPreprocessBuildWithReport, IPreprocessShaders {
-        // Null outside a web build, which strips nothing.
-        static HashSet<string> s_unused;
+        // Null outside a web build, which strips nothing. Kept: each build sets it anew.
+        [NoAutoStaticsCleanup] static HashSet<string> s_unused;
 
         public int callbackOrder => 0;
 
@@ -36,7 +37,6 @@ namespace Acurati.Demo.Editor {
             // The suffixes a surface takes: none, or that of the GI lighting it.
             var suffixes = new List<string>();
             if (Holds(paths, "BakedGiVolume")) suffixes.Add(" Baked GI");
-            if (Holds(paths, "RadiosityVolume")) suffixes.Add(" Radiosity");
             if (suffixes.Count == 0) suffixes.Add("");
 
             var used = new HashSet<string>(paths.Select(AssetDatabase.LoadAssetAtPath<SurfaceType>)
@@ -47,7 +47,7 @@ namespace Acurati.Demo.Editor {
             foreach (Type type in TypeCache.GetTypesDerivedFrom<SurfaceGenerator>().Where(t => !t.IsAbstract)) {
                 string resource = ((SurfaceGenerator)Activator.CreateInstance(type)).PixelShaderResource;
                 if (resource == null) continue;
-                foreach (string suffix in new[] { "", " Baked GI", " Radiosity" }) {
+                foreach (string suffix in new[] { "", " Baked GI" }) {
                     if (used.Contains(resource + suffix)) continue;
                     var shader = Resources.Load<Shader>(resource + suffix);
                     if (shader != null) unused.Add(shader.name);

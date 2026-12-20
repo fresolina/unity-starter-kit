@@ -1,5 +1,5 @@
 // The same surface as Ash Lit.shader, lit by the light of Baked GI (com.acurati.baked-gi) when that package is installed. A Procedural Surface
-// with Baked GI ticked uses it: the per pixel path that Traced Surface GI's SubShader of Ash Lit.shader takes, for Baked GI.
+// with Baked GI ticked uses it: the surface of Ash Lit.shader, lit by Baked GI where that package is installed.
 // AshGenerator's surface worked out in every pixel, lit as URP's Lit. UVs are in tiles of the texture, as for the baked
 // textures. Docs/procedural-materials/design.md, Per pixel.
 Shader "Procedural Materials/Ash Lit Baked GI" {

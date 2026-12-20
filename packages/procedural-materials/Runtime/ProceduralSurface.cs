@@ -46,7 +46,7 @@ namespace Acurati.ProceduralMaterials {
         /// How a surface is lit in place of its own settings, for code that switches a scene's lighting: see <see cref="ShownLighting"/>.
         /// </summary>
         public sealed class Lighting {
-            public bool BakedGi, Radiosity;
+            public bool BakedGi;
             public Material Template;
             /// <summary>
             /// For a material now on a renderer, the one that the surface's exceptions name, where that code swapped it; null: itself.
@@ -72,8 +72,6 @@ namespace Acurati.ProceduralMaterials {
         Material _template;
         [SerializeField, Tooltip("The surfaces read the light of the com.acurati.baked-gi package, per pixel and, when textures are baked or cached, with them. Without the package they are lit as URP's Lit. Not for a Template of your own, which decides its shader.")]
         bool _bakedGi;
-        [SerializeField, Tooltip("The same for the com.acurati.precomputed-radiosity package. Baked GI wins when both are ticked.")]
-        bool _radiosity;
         // A duplicate of this object, or a prefab made from it, copies the generated references and needs the changes to
         // put the originals back: it finds them in s_made by this key. The list itself is not serialized: Unity keeps a
         // prefab instance's overrides for the entries of a list after it is emptied, and saves them into the scene.
@@ -133,18 +131,6 @@ namespace Acurati.ProceduralMaterials {
             }
         }
 
-        /// <summary>
-        /// Whether surfaces without a template of their own use materials that read Precomputed Radiosity's light, per pixel
-        /// or baked. <see cref="BakedGi"/> wins when both are set.
-        /// </summary>
-        public bool Radiosity {
-            get => _radiosity;
-            set {
-                _radiosity = value;
-                Refresh();
-            }
-        }
-
         public Material Template {
             get => _template;
             set {
@@ -154,7 +140,7 @@ namespace Acurati.ProceduralMaterials {
         }
 
         /// <summary>
-        /// Lighting to show in place of <see cref="BakedGi"/>, <see cref="Radiosity"/> and <see cref="Template"/>; null: the surface's own. Never saved,
+        /// Lighting to show in place of <see cref="BakedGi"/> and <see cref="Template"/>; null: the surface's own. Never saved,
         /// and not copied with the object.
         /// </summary>
         public Lighting ShownLighting {
@@ -566,13 +552,13 @@ namespace Acurati.ProceduralMaterials {
             SurfaceType[] types = target != null ? target.Types : TypesFor(materials);
             var given = (Material[])materials.Clone();
             Material template = _shown != null ? _shown.Template : _template;
-            bool bakedGi = _shown?.BakedGi ?? _bakedGi, radiosity = _shown?.Radiosity ?? _radiosity;
+            bool bakedGi = _shown?.BakedGi ?? _bakedGi;
             for (int i = 0; i < given.Length; i++) {
                 if (types[i] != null) {
-                    given[i] = ProceduralTextureCache.Acquire(types[i], template, bakedGi, radiosity);
+                    given[i] = ProceduralTextureCache.Acquire(types[i], template, bakedGi);
                     _held.Add(given[i]);
                     if (_cached && ProceduralTextureCache.IsPerPixel(types[i], template)) {
-                        Material cached = ProceduralTextureCache.AcquireBaked(types[i], bakedGi, radiosity);
+                        Material cached = ProceduralTextureCache.AcquireBaked(types[i], bakedGi);
                         _held.Add(cached);
                         _waiting.Add(new Waiting { Change = _changes.Count, Slot = i, Cached = cached });
                     }

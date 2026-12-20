@@ -30,7 +30,7 @@ using Object = UnityEngine.Object;
 // Another scene, with one bake or several taking turns in the same rounds, is measured by Bakes: how the update's cost follows what was baked.
 // The scene's lights, doors and rooms are the same for each, so only the static geometry may differ between them:
 //   ... --entry TexelLinkedGiCost.Bakes --args '[["", "Logs/TexelLinkedGiCost/uncut.bytes"], ["", ""], ["cut", "uncut"], 15, "title"]' --timeout 900
-// The scene is Playground 2 (s_playground below). Per column its bake, "" the scene's own or a file; its kernels, "" the package's or a compute shader in
+// The scene is Playground (s_playground below). Per column its bake, "" the scene's own or a file; its kernels, "" the package's or a compute shader in
 // Assets, as for Run; and its name. The scene is open after the run, unsaved changes refused.
 //
 // The update: single dispatches take some microseconds, so each is recorded many times into one command buffer, which is
@@ -65,7 +65,7 @@ public static class TexelLinkedGiCost {
     };
 
     static readonly Setup s_playground = new Setup {
-        Path = "Assets/Playground2/Playground2.unity", Door = "Front Doorway, Door Half", DoorOpen = 0f, OnlyLit = true, Title = "Playground 2",
+        Path = "Assets/Playground/Playground.unity", Door = "Front Doorway, Door Half", DoorOpen = 0f, OnlyLit = true, Title = "Playground",
         Lights = new[] { ("a candle, 6 views", "House/Candle/Flame/Flicker Light", 6), ("the sun, 1 view", "Sun", 1) },
         Flicker = new[] {
             ("one candle flickers", new[] { "House/Candle/Flame/Flicker Light" }),

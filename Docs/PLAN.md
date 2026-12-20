@@ -25,16 +25,15 @@ The starter kit gives a new Unity game a playable first scene with one player pr
 ## Samples and demo
 
 - **PlayerDemo** demonstrates movement, interactions with props, a branching conversation, and save and load. The cellar can be opened with a key or with explosives lit from a flame.
-- **Playground** adapts PlayerDemo with generated materials, a changing sky, and traced lighting. Its graphics settings let players trade rendering quality for cost.
 - **NetworkDemo** demonstrates client prediction and reports connection and simulation diagnostics.
 - Scripted Quest builds skip the Unity splash because its final blit is incompatible with the tile-only renderer.
 - On Quest the demo runs at 90 Hz with foveated rendering that eases off while the GPU has time to spare, and asks for sustained high GPU performance, trading one CPU level for a higher GPU level (6 on a Quest 3). The resolution stays full: dynamic resolution is on but pinned at 1, for the GPU level alone, as scaling it breaks the on-tile post-processing that the demo keeps for its lower cost. The Playground benchmarks turn foveation off while measuring.
-- Playground 2 has a one-room log cabin, a prefab, its logs sealed with moss (in a plain version on the Mobile quality level), with surfaces from Procedural Materials: a door that opens, two windows, a stone fireplace and chimney that can be lit, a bed to sleep in, a shelf of books, a table, a chest and firewood.
-- A plaque by Playground 2's start says what sets each package it uses apart, in the player's language. The demo starts in English until the player picks another language.
-- Playground 2's locked cellar is a stone cellar: rubble walls, a packed earth floor, old timber beams, barrels, a shelf of bottles and jars, and warm light from a lantern and a candle. It is made with the demo's Room tool and generated textures.
-- Playground 2 keeps its geometry, lights and sky in one scene when the designer switches between URP, Simple GI, Precomputed Radiosity, Traced Surface GI, Baked GI and Texel Linked GI in the Editor. Each solution keeps its own data. Shared material assets stay unchanged and the saved choice determines which solver runs.
-- The demo always starts in Playground 2, lit by Texel Linked GI, without remembering the last scene shown, and offers scenes compatible with the current device.
-- The web demo holds Playground 2 alone, with only the surface shaders it draws with, so that its download stays small and each file fits the host's 25 MiB limit. The other scenes stay in the project and in other builds.
+- Playground has a one-room log cabin, a prefab, its logs sealed with moss (in a plain version on the Mobile quality level), with surfaces from Procedural Materials: a door that opens, two windows, a stone fireplace and chimney that can be lit, a bed to sleep in, a shelf of books, a table, a chest and firewood.
+- A plaque by Playground's start says what sets each package it uses apart, in the player's language. The demo starts in English until the player picks another language.
+- Playground's locked cellar is a stone cellar: rubble walls, a packed earth floor, old timber beams, barrels, a shelf of bottles and jars, and warm light from a lantern and a candle. It is made with the demo's Room tool and generated textures.
+- Playground keeps its geometry, lights and sky in one scene when the designer switches between URP, Baked GI and Texel Linked GI in the Editor. Each solution keeps its own data. Shared material assets stay unchanged and the saved choice determines which solver runs.
+- The demo always starts in Playground, lit by Texel Linked GI, without remembering the last scene shown, and offers scenes compatible with the current device.
+- The web demo holds Playground alone, with only the surface shaders it draws with, so that its download stays small and each file fits the host's 25 MiB limit. The other scenes stay in the project and in other builds.
 - The web demo built with a web build profile is an installable app that keeps its build in the browser, so it starts without a connection. When the server has a newer build, it asks at start whether to download and start it; declining keeps the current one. An update downloads only the game files that changed. On phones and tablets it fills the screen in landscape where the browser allows it.
 
 See the [starter kit and demo design](Plans/starter-kit-design.md) for detailed design, [The Cabin migration](Plans/the-cabin-migration.md) for integration history, and the [monorepo plan](Plans/monorepo.md) for repository and release work.
@@ -56,13 +55,13 @@ See the [starter kit and demo design](Plans/starter-kit-design.md) for detailed 
    voice; then the later items in [Plans/dialogue.md](Plans/dialogue.md).
 6. Networking: a real network and the target host; then the plugin for more client platforms and
    the kit's own player rig on a networked body. See [Plans/networking.md](Plans/networking.md).
-7. Traced Surface GI on WebGPU, and what else is left of the move to one repository: [Plans/monorepo.md](Plans/monorepo.md).
+7. What is left of the move to one repository: [Plans/monorepo.md](Plans/monorepo.md).
 8. Much later, once Unity 6.7.0 is released: building and publishing the web demo in CI, also in
    [Plans/monorepo.md](Plans/monorepo.md).
 9. Performance logging for the other packages: give `SkyCost.cs`, `ComposeCost.cs` and `HouseCost.cs` the same output
    as `TextureCost.cs` (machine-readable lines, a setup line, a reference row) and a comparison script like
-   `scripts/compare-cost.sh` for their package, then go through the Baked GI, Dynamic Sky and Traced Surface GI
+   `scripts/compare-cost.sh` for their package, then go through the Baked GI and Dynamic Sky
    performance logs and replace entries that cannot be compared (no before and after in one run, no script) by a short
    summary of their ratios.
-10. Fewer GI packages: Precomputed Radiosity and Traced Surface GI are to go, once Texel Linked Realtime GI has shown that it replaces them. That, its remaining
+10. Texel Linked Realtime GI: its remaining
     faults and its costs on Quest 3: [WIP/texel-linked-gi-next.md](WIP/texel-linked-gi-next.md).

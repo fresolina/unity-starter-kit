@@ -13,7 +13,7 @@ variants. This file owns runtime memory, update scheduling and shading across th
 
 - [x] Restore both pipeline assets, QualitySettings and ProjectSettings to 93fdd9f. Verified identical files for scaling, light cookies, LOD transitions and Windows API selection.
 - [ ] Check a cookie light and an LOD transition after an Editor restart. Confirm the active API and rerun affected comparisons with settings identical.
-- [ ] Capture Rooms at the door between interiors. In Playground2 capture spawn, cellar and full sky. Reuse matching [GI validation captures](baked-gi-verification.md#remaining-checks) when the revision and settings agree. Use the scripts and capture matrix below. Record the revision and the exact camera transforms. Separate first entry, warm entry and steady frames. Keep cached surfaces enabled on Mobile for the baseline.
+- [ ] Capture Rooms at the door between interiors. In Playground capture spawn, cellar and full sky. Reuse matching [GI validation captures](baked-gi-verification.md#remaining-checks) when the revision and settings agree. Use the scripts and capture matrix below. Record the revision and the exact camera transforms. Separate first entry, warm entry and steady frames. Keep cached surfaces enabled on Mobile for the baseline.
 - [ ] Use Quest 3 at 72 Hz as the primary target (13.89 ms per frame). Keep desktop and WebGPU results separate. Compare CPU and GPU critical paths separately. Repeat with the order reversed and report the run-to-run spread. If a target is unavailable, mark its check pending.
 - [ ] Run `dotnet build project-demo/project-demo.slnx` after code changes. From project-demo run `unity command "test run" --mode editor --filter Acurati.BakedGi.Tests.Editor --filter-type Assembly` for GI. Substitute `Acurati.DynamicSky.Tests.Editor` or `Acurati.ProceduralMaterials.Tests.Editor` for the other packages. Run one assembly at a time with a graphics device and clean scenes.
 
@@ -86,7 +86,7 @@ recovery of lost buffers on a real device.
 
 Later, by the user (2026-12-18): first two GI systems go, and some shaders with them. Measure again after that, before any of these steps.
 
-Playground 2 takes 20.5 s until it can be played on a first visit and 5.5 s on a return visit. 13.6 s of the first is the browser compiling
+Playground takes 20.5 s until it can be played on a first visit and 5.5 s on a return visit. 13.6 s of the first is the browser compiling
 shaders, the slowest 2.4 s, the nine slowest over 60 % ([measured](../procedural-materials/performance.md), 2026-12-18 23:45). A shader costs this time only when the scene
 draws with it: removing one that is in the build but not drawn with makes the download smaller and the build faster, not this wait shorter.
 
@@ -105,7 +105,7 @@ draws with it: removing one that is in the build but not drawn with makes the do
 - [x] Skip mask tile scans when switch positions are unchanged after initial composition. Keep the existing block and weight paths.
 - [ ] **Verify.** Log parts visited, mask dispatches, probe rooms and dirty blocks for idle, sky-only, lamp-only and door-only frames. Compare the full atlas and probe values after a long sequence. Require zero tile visits as well as zero mask dispatches for sky-only updates after initialization. Test the first enable path from R1b.
   Mask scans and dispatches now happen only when a door moves (tested by tile visits). Rejected: layer and switch to part
-  lists with per-room re-summing, as composing takes at most 0.11 ms median on Playground2 ([measured](../baked-gi/performance.md#2026-12-16--work-per-update)).
+  lists with per-room re-summing, as composing takes at most 0.11 ms median on Playground ([measured](../baked-gi/performance.md#2026-12-16--work-per-update)).
 
 ### R4b Address recurring CPU spikes
 
@@ -118,7 +118,7 @@ draws with it: removing one that is in the build but not drawn with makes the do
 
 ### R4c Measure the reflection path separately
 
-- [ ] Playground 2 enables reflections following light. [BakedGiLit.hlsl](../../packages/baked-gi/ShaderLibrary/BakedGiLit.hlsl) evaluates rough probe irradiance for normalization as well as glossy reflection. Test the switch with fixed sky and screen-space reflection settings. For sky-only environments try a low-order directional approximation of the *same reflection source* for the denominator. The clear ambient probe can differ from a cloudy cubemap and local probes, so keep the exact path there. Check dark interiors, shiny door edges and reflected highlights. When fill is active, test packing the room identifier alongside existing block metadata to save a lookup. Fill already switches off when all rooms are dark.
+- [ ] Playground enables reflections following light. [BakedGiLit.hlsl](../../packages/baked-gi/ShaderLibrary/BakedGiLit.hlsl) evaluates rough probe irradiance for normalization as well as glossy reflection. Test the switch with fixed sky and screen-space reflection settings. For sky-only environments try a low-order directional approximation of the *same reflection source* for the denominator. The clear ambient probe can differ from a cloudy cubemap and local probes, so keep the exact path there. Check dark interiors, shiny door edges and reflected highlights. When fill is active, test packing the room identifier alongside existing block metadata to save a lookup. Fill already switches off when all rooms are dark.
 - [ ] **Verify.** Use matched HDR views with local and sky-only probes. Measure reflection GPU time with normalization held constant, then vary only the denominator. Preserve the exact path when the probe differs.
   Open: Editor render times with the switch on and off overlap; the directional approximation was not tried and needs GPU
   timing on Quest to be judged.
@@ -127,7 +127,7 @@ draws with it: removing one that is in the build but not drawn with makes the do
 
 - [ ] Profile the existing Moving Shadow Layer with and without moving casters, a stationary lamp, a carried light and a moving sun. Check whether any static lamp still draws redundant realtime shadows. Change settings only for demonstrated duplicate work. Leave new portal visibility experiments to the indoor plan.
 - [ ] **Verify.** Capture lamp-only, sun-only and mixed cases with a moving caster. Compare shadow passes and leakage on both sides of a closed door before changing defaults.
-  Open: not profiled. Playground2 already has a moving shadow layer (107 casters).
+  Open: not profiled. Playground already has a moving shadow layer (107 casters).
 
 ### R4e Make the Quest's shadow softness a choice (later)
 
@@ -173,7 +173,7 @@ Quest builds draw hard realtime shadows by accident: URP keeps only the soft sha
 | Test | Capture | Decision |
 |---|---|---|
 | Cold start, warm restart, repeated scene unload and reload | Load-to-interactive, peak and settled managed/native/graphics bytes, upload calls, cache holders | Confirm memory is released and re-entry reproduces the same image. |
-| Playground 2 spawn, full sky, cellar, moving candle and door | CPU and GPU p50/p95/p99, missed 72 Hz frames, compose blocks, mask tiles, scan frames, per-pass GPU time | Accept a memory optimization only after checking worst-view frame cost and shadow leakage. |
+| Playground spawn, full sky, cellar, moving candle and door | CPU and GPU p50/p95/p99, missed 72 Hz frames, compose blocks, mask tiles, scan frames, per-pass GPU time | Accept a memory optimization only after checking worst-view frame cost and shadow leakage. |
 | Fixed noon, twilight, overcast, accelerated day, abrupt clock jump | LUT draws, reflection steps, probe publications, GI bursts, both-eye captures | Separate visible sky cost from reflections and indirect lighting. Check temporal stability. |
 | New material burst, pooled prefabs, quality toggle, WebGPU cold and warm | Fit time, generation stages, compression queue, first visible and final material, GC allocation | Reject changes that move stalls to the final swap or create repeated churn. |
 | 8/32/64 rooms and a junction with 3–5 doors | Bake phase timings, variant histogram, resident bytes, edits per second, exact image differences | Identify the crossover before adopting indexing or approximate variants. |
