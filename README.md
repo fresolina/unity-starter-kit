@@ -77,6 +77,13 @@ PlayerPrefs. A component attached in a test must come from a runtime assembly â€
 attach a MonoBehaviour defined in an Editor assembly â€” so the interaction tests use the kit's
 `Grab`.
 
+## Settings shared with games
+
+Games get their project settings and web page from the starter kit (**Tools > Acurati Starter Kit > Set Up Project**), not from
+`project-demo`. A setting made better in the demo belongs in `ProjectSetup.cs` or `WebPage~` in
+`packages/starter-kit/Editor/ProjectSetup`. The test `DemoSettingsTests` fails while the demo differs, unless
+`project-demo/ProjectSettings/StarterKitSetup.json` says why it does.
+
 ## Building the demo
 
 ```powershell
@@ -87,7 +94,7 @@ builds the web version and serves it on http://localhost:8080. A scene can be as
 
 The script builds with the "Web - Desktop - Release" build profile; `-BuildProfile` names another one in
 `project-demo/Assets/Settings/Build Profiles`. The web profiles use the `AcuratiPwa` web template, whose loading screen stays up until the first scene is set up
-(`LoadingScreen.cs` tells it the steps), and which asks returning visitors whether
+(`WebLoadingScreen` in the starter kit tells it the steps), and which asks returning visitors whether
 to download a newer build, so deploy a build made with one of them.
 
 The template also works around a Unity error on touch devices. After a build the script taps it in a headless Chrome or Edge with the

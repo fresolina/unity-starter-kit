@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200" role="img" aria-label="Loading">
+  <circle cx="160" cy="100" r="44" fill="none" stroke="#4a4446" stroke-width="10"/>
+  <path d="M160 56a44 44 0 0 1 44 44" fill="none" stroke="#e9c46a" stroke-width="10" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" values="0 160 100;360 160 100" dur="1.2s" repeatCount="indefinite"/></path>
+  <path d="M148 80v40l34-20Z" fill="#e9c46a"/>
+</svg>

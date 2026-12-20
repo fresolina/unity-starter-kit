@@ -4,8 +4,7 @@
     <meta charset="utf-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <meta name="build-version" content="BUILD_VERSION">
-    <title>Unity Web Player | {{{ PRODUCT_NAME }}}</title>
-    <link rel="icon" href="TemplateData/favicon.ico" sizes="48x48">
+    <title>{{{ PRODUCT_NAME }}}</title>
     <link rel="icon" href="TemplateData/icons/icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="TemplateData/style.css">
     <link rel="manifest" href="manifest.webmanifest">
@@ -16,7 +15,7 @@
       // Unity 6000.7.0f1 bug: with WebGPU, every touch throws "SuspendError: trying to suspend without
       // WebAssembly.promising", as the engine's touch handler reaches a function that may pause (JSPI). Without JSPI
       // the player runs as in a browser that lacks it, where nothing can wait for the GPU. Must run before the player
-      // loads. scripts/build-web.ps1 fails once Unity no longer needs this.
+      // loads. scripts/build-web.ps1 in unity-starter-kit fails once Unity no longer needs this.
       if (navigator.maxTouchPoints > 0) {
         delete WebAssembly.Suspending;
         delete WebAssembly.promising;
@@ -36,7 +35,7 @@
         <canvas id="unity-canvas" width="{{{ WIDTH }}}" height="{{{ HEIGHT }}}" tabindex="-1"></canvas>
         <div id="unity-loading-container">
           <div id="unity-loading-bar">
-            <img id="loading-art" src="TemplateData/loading.svg" width="320" height="200" alt="A sandcastle growing in a sandbox">
+            <img id="loading-art" src="TemplateData/loading.svg" width="320" height="200" alt="Loading">
             <div id="unity-progress-bar-empty">
               <div id="unity-progress-bar-full"></div>
               <div id="unity-progress-bar-sheen"></div>
@@ -68,8 +67,8 @@
       var loadingStep = document.querySelector("#unity-loading-step");
 
       // The loading screen: how far it is, 0 to 1, and never back. It stays up after the player has started, while the
-      // game sets its scene up, until the game takes it down (LoadingScreen.cs).
-      const playerStarted = 0.5; // LoadingScreen.Started
+      // game sets its scene up, until the game takes it down (WebLoadingScreen.cs).
+      const playerStarted = 0.5; // WebLoadingScreen.Started
       var loadedFraction = 0;
       var loadingGivesUp;
       function showLoading(fraction, step) {
@@ -78,13 +77,13 @@
         progressBarFull.style.width = 100 * loadedFraction + "%";
         if (step !== undefined) loadingStep.textContent = step;
       }
-      window.demoLoading = {
+      window.gameLoading = {
         isShown: () => loadingContainer.style.display === "block",
         step: (text, fraction) => {
           showLoading(fraction, text);
           // A game that fails while it sets up says no more: show what there is of it.
           clearTimeout(loadingGivesUp);
-          loadingGivesUp = setTimeout(window.demoLoading.done, 60000);
+          loadingGivesUp = setTimeout(window.gameLoading.done, 60000);
         },
         done: () => {
           clearTimeout(loadingGivesUp);
@@ -209,6 +208,8 @@
           createUnityInstance(canvas, config, (progress) => {
             if (loadedFraction < playerStarted) showLoading(from + (playerStarted - from) * progress, "Starting");
           }).then((unityInstance) => {
+            // A game that fails while it sets up says no more: show what there is of it.
+            if (window.gameLoading.isShown()) loadingGivesUp = setTimeout(window.gameLoading.done, 60000);
 #if SHOW_DIAGNOSTICS
             document.getElementById("diagnostics-icon").onclick = () => {
                 unityDiagnostics.openDiagnosticsDiv(unityInstance.GetMetricsInfo);
@@ -222,7 +223,7 @@
             document.body.appendChild(profile);
 #endif
           }).catch((message) => {
-            window.demoLoading.done();
+            window.gameLoading.done();
             alert(message);
           });
         };

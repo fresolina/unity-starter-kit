@@ -37,7 +37,7 @@ if (-not $NoBuild) {
             node (Join-Path $PSScriptRoot 'check-web-touch.js') $output
             if ($LASTEXITCODE -eq 2) {
                 throw ("The build succeeded, but Unity no longer needs the touch workaround. Remove its script from " +
-                    "project-demo/Assets/WebGLTemplates/AcuratiPwa/index.html, then scripts/check-web-touch.js and this check.")
+                    "packages/starter-kit/Editor/ProjectSetup/WebPage~/index.html and the demo's copy, then scripts/check-web-touch.js and this check.")
             }
             if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not check whether the touch workaround is still needed.' }
         } else {
