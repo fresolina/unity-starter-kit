@@ -42,7 +42,8 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
 - [ ] **A low outdoor face that stands alone can show black.** Narrow outdoor faces mostly did, at the exterior's 1 m; since the bake lays the charts out itself, each has a texel, and one whose sample points are all buried
   takes the light of the nearest surface within four texels that faces much the same way. Where none does, it still shows nothing. Checked 2026-12-20: in Playground, 2 of 99,489 outdoor points seen from 400 places outdoors,
   both on the chimney's stone at the roof. In a scene made for it, parts of two kerbs that stood 4 and 10 cm out of the ground; a 10 cm plank, a 10 cm post and a wall behind boards were all lit. Worth mending only if a scene has such kerbs:
-  the ground beside the face could lend its light.
+  when all four sample points of an outdoor texel are buried, try more and keep those that are free, with the texel's area counting only the free part, so that the face gathers and bounces its own light. Outdoors only, as slivers indoors are
+  rightly dropped; compare the bake before and after. Not by borrowing the light of the ground beside it: that sees the whole sky and the face about half, so it would often be too bright.
 - [x] **The light texture's border copied across a wall** at a surface's outer corner (mended by the same change; checked 2026-12-20): a pixel now takes the nearest texel in a straight line. Of 17,966 such pixels in Playground
   straight beside a texel, 2 show another room than that texel, rightly: they lie on the other side of the cellar's doorway themselves.
 
