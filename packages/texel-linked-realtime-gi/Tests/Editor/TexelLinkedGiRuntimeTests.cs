@@ -133,6 +133,45 @@ namespace Acurati.TexelLinkedGi.Tests {
                     // URP's diffuse: the albedo times one minus a dielectric's reflectivity.
                     Assert.That(twice - once, Is.EqualTo(0.5f * 0.96f * 0.25f).Within(0.01f), $"{once} then {twice}");
 
+                    // A reflection whose blurred mips hold a light that nothing in front of the quad gives, as from a window behind it: a rough
+                    // surface does not mirror what it does not receive, and a polished one still shows it.
+                    var cube = new Cubemap(64, TextureFormat.RGBAHalf, true);
+                    DefaultReflectionMode mode = RenderSettings.defaultReflectionMode;
+                    Texture custom = RenderSettings.customReflectionTexture;
+                    float intensity = RenderSettings.reflectionIntensity;
+                    try {
+                        for (int mip = 0; mip < cube.mipmapCount; mip++) {
+                            float held = mip == cube.mipmapCount - 1 ? 0.01f : 100f;
+                            var pixels = new Color[(64 >> mip) * (64 >> mip)];
+                            System.Array.Fill(pixels, new Color(held, held, held));
+                            for (int face = 0; face < 6; face++) {
+                                cube.SetPixels(pixels, (CubemapFace)face, mip);
+                            }
+                        }
+                        cube.Apply(false);
+                        RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+                        RenderSettings.customReflectionTexture = cube;
+                        RenderSettings.reflectionIntensity = 1f;
+                        float Reflected(float smoothness, int follow) {
+                            material.SetFloat("_Smoothness", smoothness);
+                            Shader.SetGlobalInteger("_TexelLinkedGiReflectionsFollowLight", follow);
+                            return Render(camera, light, 0.25f);
+                        }
+                        RenderSettings.reflectionIntensity = 0f;
+                        float without = Reflected(0.5f, 0);
+                        RenderSettings.reflectionIntensity = 1f;
+                        Assert.That(Reflected(0.5f, 0) - without, Is.GreaterThan(2f), "the reflection as it is");
+                        Assert.That(Reflected(0.5f, 1) - without, Is.InRange(0.01f, 0.1f), "held to the light received");
+                        Assert.That(Reflected(1f, 1), Is.EqualTo(Reflected(1f, 0)).Within(1f).Percent, "polished");
+                    } finally {
+                        material.SetFloat("_Smoothness", 0f);
+                        Shader.SetGlobalInteger("_TexelLinkedGiReflectionsFollowLight", 0);
+                        RenderSettings.defaultReflectionMode = mode;
+                        RenderSettings.customReflectionTexture = custom;
+                        RenderSettings.reflectionIntensity = intensity;
+                        Object.DestroyImmediate(cube);
+                    }
+
                     // The first user value past the rects' is the first reader's: its probe's even light, and little of one from beyond the
                     // quad, which faces the camera.
                     renderer.SetShaderUserValue(2u);

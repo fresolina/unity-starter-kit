@@ -207,8 +207,20 @@ AmbientOcclusionFactor TexelLinkedGiAoFactor(float2 normalizedScreenSpaceUV, hal
 #define CreateAmbientOcclusionFactor(first, second, isSurfaceTypeTransparent) TexelLinkedGiAoFactor(first, second, isSurfaceTypeTransparent)
 #define TransformLightmapUV(lightmapUV, lightmapScaleOffset) TexelLinkedGiLightUV(lightmapUV)
 
+// A reflection held to what the surface can reflect of the light it receives. A probe's blurred mips mix in what lies behind the
+// surface: beside a window, the wall it is in mirrored the window itself near its corners, a thousand times brighter than anything that
+// wall sees. The light received leaks nothing, and a GGX lobe can gather at most 1 / (a^2 (4 - 3a)) times its mean: the mean itself
+// from a rough surface, and all but unlimited from a polished one.
+half3 TexelLinkedGiLimitReflection(half3 reflection, half3 received, half roughness) {
+    if (_TexelLinkedGiReflectionsFollowLight == 0u) {
+        return reflection;
+    }
+    float a = max((float)roughness, 0.01);
+    return (half3)min((float3)reflection, (float3)received / (a * a * (4.0 - 3.0 * a)));
+}
+
 // URP's eleven-argument GlobalIllumination (GlobalIllumination.hlsl, URP 17.7) with one change, marked Texel
-// Linked GI: the environment reflection is scaled by tlg_ReflectionScale. Redo the copy on a URP upgrade.
+// Linked GI: the environment reflection is scaled by tlg_ReflectionScale and limited by the light received. Redo the copy on a URP upgrade.
 URP_LIGHT_ACCUM3 TexelLinkedGiGlobalIllumination(BRDFData brdfData, BRDFData brdfDataClearCoat, float clearCoatMask,
     URP_LIGHT_ACCUM3 bakedGI, half occlusion, float3 positionWS,
     half3 normalWS, half3 viewDirectionWS, float2 normalizedScreenSpaceUV, bool useClearCoat, bool useEnvironmentReflections)
@@ -228,6 +240,7 @@ URP_LIGHT_ACCUM3 TexelLinkedGiGlobalIllumination(BRDFData brdfData, BRDFData brd
     URP_LIGHT_ACCUM3 indirectDiffuse = bakedGI;
     half3 indirectSpecular = GlossyEnvironmentReflection(reflectVector, positionWS, brdfData.perceptualRoughness, 1.0h, normalizedScreenSpaceUV, useEnvironmentReflections)
         * tlg_ReflectionScale; // Texel Linked GI
+    indirectSpecular = TexelLinkedGiLimitReflection(indirectSpecular, (half3)bakedGI, brdfData.roughness); // Texel Linked GI
 
     URP_LIGHT_ACCUM3 color = EnvironmentBRDF(brdfData, indirectDiffuse, indirectSpecular, fresnelTerm);
 
@@ -240,6 +253,7 @@ URP_LIGHT_ACCUM3 TexelLinkedGiGlobalIllumination(BRDFData brdfData, BRDFData brd
     {
         half3 coatIndirectSpecular = GlossyEnvironmentReflection(reflectVector, positionWS, brdfDataClearCoat.perceptualRoughness, 1.0h, normalizedScreenSpaceUV, useEnvironmentReflections)
             * tlg_ReflectionScale; // Texel Linked GI
+        coatIndirectSpecular = TexelLinkedGiLimitReflection(coatIndirectSpecular, (half3)bakedGI, brdfDataClearCoat.roughness); // Texel Linked GI
         // TODO: "grazing term" causes problems on full roughness
         half3 coatColor = EnvironmentBRDFClearCoat(brdfDataClearCoat, clearCoatMask, coatIndirectSpecular, fresnelTerm);
 

@@ -478,6 +478,9 @@ surfaces near them (see [Ambient occlusion](#ambient-occlusion)).
   mirror the sky. It costs a probe sample a pixel, to be measured on Quest: Baked GI's Editor renders with it on and off
   overlapped. If it costs, its denominator can come from the ambient probe's SH where no local reflection probe applies,
   keeping the exact read near local probes (an option open in the rendering plan for Baked GI too).
+  The reflection is also held to what the surface can reflect of the light it receives: the mean of it from a rough surface, up to
+  1 / (a² (4 - 3a)) times that for a roughness a, so all but no limit on polished ones. A probe's blurred mips otherwise mix in what lies behind
+  the surface: the wall around Playground's bright window showed the window itself as a grey, noisy sheen near its corners (2026-12-20).
 - **Reflection probes** are Unity's, which the volume can render itself: see [Reflection probes](#reflection-probes).
 - **Ambient occlusion** goes into the surface's occlusion: see [Ambient occlusion](#ambient-occlusion).
 - **Procedural Materials:** its surfaces use generated textures with `Texel Linked GI/Lit` now. Not built: sibling shaders `<Name> Lit Texel Linked GI.shader` and `Cached Lit Texel Linked GI.shader`, and templates,
