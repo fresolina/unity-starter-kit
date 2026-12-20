@@ -146,8 +146,8 @@ static materials, press **Bake** on its Texel Linked GI Volume and save the scen
 
 ### Judging a lighting change
 
-Render the same views before and after. `scripts/BakedGiShots.cs` does it for Baked GI, in Rooms and Playground (its header says how). There is no such script for
-Texel Linked GI. Judge brightness in Play mode with the game's auto exposure. Captures for HDR or exposure must use an
+Render the same views before and after. `scripts/BakedGiShots.cs` does it for Baked GI, in Rooms and Playground, and `scripts/TexelLinkedGiShots.cs`
+for Texel Linked GI, in Playground (their headers say how). Judge brightness in Play mode with the game's auto exposure. Captures for HDR or exposure must use an
 HDR target: URP renders a camera whose target is an 8-bit render texture in 8 bits throughout.
 
 ### Performance checks

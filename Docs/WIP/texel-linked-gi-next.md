@@ -25,7 +25,8 @@ Done: two are left, this package and Baked GI.
 - [x] **Baked GI baked again in Playground** (2026-12-19), after the cut.
 - [x] **Simple GI removed** (2026-12-19), with the Sponza scene and its visual checks: far over the frame budget on Quest 3, and nothing used it. The only one that needed no bake, and the only one whose moving objects blocked
   and bounced light. In Git's history, last in commit d79c7fa.
-- [ ] **Comparison pictures for this package:** the same views before and after a change, as `scripts/BakedGiShots.cs` does for Baked GI, in Play mode's exposure.
+- [x] **Comparison pictures for this package** (2026-12-20): `scripts/TexelLinkedGiShots.cs`, nine views of Playground by day with the doors shut and open, and by night, in about a minute. Each as a player sees it, in the
+  game's exposure, and as light in nits, which is what it compares, as the exposure hides a change. Two sets of one commit differ by 0.3 % at most; without the limit on reflections, the window wall differs by 6 %.
 
 ## Faults in the light
 
@@ -33,6 +34,8 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
 
 - [x] **A ball in Playground's north room was black** (mended 2026-12-19): its reflection probe was empty. With Baked GI it still is, as that package captures none.
 - [ ] **A bright patch** on a log of the cabin's east wall, beside the bookshelf. Cause not looked for.
+- [ ] **Bright streaks between the logs of the cabin's east wall** by day, left of the window (`cabin bed, day shut`), perhaps the same fault as the patch above. Cause not looked for.
+- [ ] **A white wedge above the cellar's door** by day, shut too (`cellar shelves, day shut`). Cause not looked for.
 - [ ] **Dark gaps between the cabin's logs,** and a black side on its bed, where Baked GI has light. Cause not looked for.
 - [ ] **Check Geometry misses faces of one room too close in UV1:** the wall above the house's window had two bright patches and no warning, as the light came from the
   window's own sunlit head, which counts as the same room. Cutting the wall ended them in Playground, as it lays UV1 out anew with more space.
