@@ -197,7 +197,10 @@ namespace Acurati.TexelLinkedGi.Tests {
                 var camera = go.AddComponent<Camera>();
                 bool[] From(Vector3 offset, Vector3 forward) {
                     go.transform.SetPositionAndRotation(s_centre + offset, Quaternion.LookRotation(forward));
-                    view.Clear();
+                    // Two frames on, nothing of the view before is left.
+                    view.NextFrame();
+                    view.NextFrame();
+                    Assert.That(view.Any, Is.False);
                     view.Add(camera, runtime);
                     return (bool[])view.InView.Clone();
                 }
@@ -213,6 +216,13 @@ namespace Acurati.TexelLinkedGi.Tests {
                 view.Add(camera, runtime);
                 Assert.That(both[East], Is.False);
                 Assert.That(view.InView, Is.EqualTo(new[] { true, true, false }), "two cameras, the rooms of both");
+                view.NextFrame();
+                Assert.That(view.InView, Is.EqualTo(new[] { true, true, false }), "a frame on, before its cameras are known: those of the frame before");
+                go.transform.position = s_centre + new Vector3(-8f, 1.2f, 0f);
+                view.Add(camera, runtime);
+                Assert.That(view.InView, Is.EqualTo(new[] { true, true, true }), "with the first camera's");
+                view.NextFrame();
+                Assert.That(view.InView, Is.EqualTo(new[] { false, false, true }), "a frame further on, those before are out of view");
             } finally {
                 UnityEngine.Object.DestroyImmediate(go);
             }

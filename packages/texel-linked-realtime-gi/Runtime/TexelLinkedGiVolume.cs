@@ -114,6 +114,8 @@ namespace Acurati.TexelLinkedGi {
         TexelLinkedGiReflectionCaptures _captures;
         TexelLinkedGiStreams _streams;
         int _sinceProbeSearch;
+        // The frame the light was last updated in.
+        int _updatedFrame = -1;
         // The buffer and count of readers last given to the shader.
         GraphicsBuffer _boundReaders;
         int _boundReaderCount;
@@ -305,6 +307,7 @@ namespace Acurati.TexelLinkedGi {
                 rects[i + 1] = _receiverRects[i];
             }
             _streams = new TexelLinkedGiStreams(_receivers, data);
+            _updatedFrame = -1;
             _rects = new GraphicsBuffer(GraphicsBuffer.Target.Structured, rects.Length, 16);
             _rects.SetData(rects);
             _lightWidth = Mathf.Max(data.AtlasWidth, 1);
@@ -400,12 +403,34 @@ namespace Acurati.TexelLinkedGi {
             }
         }
 
-        // Once per frame, before any camera renders: the light doesn't depend on the view, so it is updated once for
-        // every camera and both eyes.
+        // Whether contexts share a frame's update. Not in Edit mode nor paused, where views are drawn without the frame count
+        // moving on, and each has to bring the light further.
+        static bool FramesPass {
+            get {
+#if UNITY_EDITOR
+                if (UnityEditor.EditorApplication.isPaused) {
+                    return false;
+                }
+#endif
+                return Application.isPlaying;
+            }
+        }
+
+        // Before any camera renders: the light doesn't depend on the view, so it is updated once a frame for every camera and
+        // both eyes. Cameras that render by request, as auto exposure's metering and the reflection probes do, come in contexts
+        // of their own, often before the player's: those after the first only say which rooms they see, for the next update.
         void OnBeginContextRendering(ScriptableRenderContext context, List<Camera> cameras) {
             if (_runtime == null || Active != this) {
                 return;
             }
+            if (FramesPass && Time.frameCount == _updatedFrame) {
+                using (s_viewMarker.Auto()) {
+                    RoomsInView(cameras);
+                }
+                return;
+            }
+            _updatedFrame = Time.frameCount;
+            _view?.NextFrame();
             using var marker = s_updateMarker.Auto();
             using (s_lightsMarker.Auto()) {
                 _lights.Update();
@@ -432,20 +457,18 @@ namespace Acurati.TexelLinkedGi {
             }
         }
 
-        // The rooms the frame's cameras see between them, or null when unknown: an asset's preview stands in no room.
+        // The rooms seen by these cameras and those before them, back to the frame before, or null when unknown: an asset's preview
+        // stands in no room.
         bool[] RoomsInView(List<Camera> cameras) {
             if (_view == null) {
                 return null;
             }
-            _view.Clear();
-            bool any = false;
             foreach (Camera camera in cameras) {
                 if (camera.cameraType != CameraType.Preview) {
                     _view.Add(camera, _runtime);
-                    any = true;
                 }
             }
-            return any ? _view.InView : null;
+            return _view.Any ? _view.InView : null;
         }
 
         void OnValidate() {

@@ -409,7 +409,9 @@ light the player sees is still URP's, per pixel, with its own shadows.
 ## The update
 
 All GPU work runs in one command buffer before the first camera renders (`RenderPipelineManager.beginContextRendering`), once
-a frame for both eyes, and only when there is work: a frame in which nothing changed dispatches nothing.
+a frame for both eyes, and only when there is work: a frame in which nothing changed dispatches nothing. Cameras that render by
+request, as auto exposure's metering and reflection probes, come in contexts of their own: the frame's first context updates the light
+for all of them. In Edit mode and while paused each context does, as no frames pass there.
 
 **Which rooms** (Barringer's visible modules and their inputs): while the light is bounced, it gathers every update in the
 rooms the camera sees (its own, and those it sees through open openings in its frustum, for both eyes) and in their input
@@ -417,7 +419,8 @@ rooms, and every fourth update elsewhere, staggered so that updates cost alike. 
 the player opens its door. Once the rooms gathered every update have settled, the others gather every update too: at a
 quarter of the rate to the end they would prolong the bounce fourfold, with the settled rooms gathered all the while. Which
 rooms a camera sees is found from room to room through the openings in its frustum that are not shut; walls are not tested, so
-it may take a room too many. In a house whose rooms all light each other, most rooms are an input of one in view: on the
+it may take a room too many. The first context's camera can see less than the player's, so the rooms seen in the frame before count as
+seen too. In a house whose rooms all light each other, most rooms are an input of one in view: on the
 Rooms sample 55 to 100 % of the texels gather in an update, and the saving is within the noise. A budget of link reads and drawn faces per frame is added only if the measured costs show a
 frame's work spiking.
 

@@ -894,3 +894,33 @@ Playground baked by the new code, against the experiment above, whose setup it s
 - A web build (WebGPU) shows the light through the streams, without warnings; its speed was not measured.
 
 Not measured: Quest 3, neither the update nor the pixels.
+
+## 2026-12-20: the update once a frame, and what keeps the light from settling
+
+Counts, not times: what an update costs is as before. Playground from where the player starts, 13:00, doors shut, in Play mode in the Editor on the PC above, about 84 FPS, 15 s a case. The commit before (0b64e2f), then with the change, in
+one session; counted per frame by the volume's own counters.
+
+| Case | | Frames | Contexts | Bounces | Frames of two bounces |
+| --- | --- | --- | --- | --- | --- |
+| As it is, three candles | before | 1,256 | 1,398 | 1,218 | 122 |
+| | once a frame | 1,246 | 1,385 | 1,178 | 0 |
+| The flames' light held still | before | 1,288 | 1,431 | 79 | 7 |
+| | once a frame | 1,284 | 1,426 | 64 | 0 |
+
+- **No frame pays for two updates any longer;** every tenth did. The contexts beyond one a frame are all auto exposure's metering camera.
+- **The average hardly changes:** other runs of the first case gave 1,159 bounces before, and 1,198 and 1,202 after. The light settles after a number of bounces, so those saved in one frame are mostly made in another.
+
+What bounces the light, with the change and the flames held still, 15 s a case:
+
+| Day | Frames | Bounces | Lights drawn again | Sky changes | Sun or moon recoloured |
+| --- | --- | --- | --- | --- | --- |
+| 20 minutes (Playground's), 13:00 | 1,311 | 64 | 8 | 0 | 0 |
+| 20 minutes, 18:00 | 1,310 | 108 | 7 | 0 | 7 |
+| 20 minutes, 00:00 | 1,243 | 186 | 7 | 84 | 15 |
+| 2 hours, 13:00 | 1,291 | 8 | 1 | 0 | 0 |
+| 24 hours, 13:00 | 1,295 | 0 | 0 | 0 | 0 |
+
+- **The candles keep the light bouncing, not the sun:** 94 to 95 % of the frames with them, 5 % by day without.
+- Each time the sun has turned half a degree it is drawn again, and the light settles about 8 bounces later.
+
+Not measured: GPU times, and Quest 3.
