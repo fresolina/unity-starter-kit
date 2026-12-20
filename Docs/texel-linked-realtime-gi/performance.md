@@ -837,3 +837,17 @@ a case in each run, Mobile quality, Vulkan, 1680 x 1760 an eye, the volume's own
 
 - **1.2 to 1.3 ms of GPU time in each frame that renders a probe,** and 10 FPS if it never stopped. 223 captures in 24 s, so about 8 frames each. In play there are three as the scene opens and then one now and then, so 8 frames at a time.
 - **Not measured:** the CPU's part, and a frame in which all faces are rendered at once, which only a capture that failed asks for.
+
+## 2026-12-20, Quest 3: reflections held to the light received
+
+What the limit on rough surfaces' reflections costs a pixel (9652173). Playground, `scripts/quest-texel-linked-gi-bench.ps1 -Scene Playground -Bench Pixel`, in a build of its own in which a case could switch the limit off: six rounds, the cases in turn. Mobile quality,
+Vulkan, 1680 x 1760 an eye, GPU level 4. Its clock was seen at 545, 599 and 640 MHz, so small differences say little.
+
+| View | GI off | Without the limit | With it | Without Reflections Follow Light |
+| --- | --- | --- | --- | --- |
+| From the start | 7.95 ms | 8.59 (8.44 to 8.74) | 8.56 (8.45 to 8.80) | 8.35 |
+| Inside | 8.20 ms | 9.73 (9.32 to 10.07) | 9.81 (9.48 to 10.22) | 9.49 |
+| At the wall with the window | not measured | 9.53 (9.28 to 10.02) | 9.71 (9.24 to 10.37) | not measured |
+
+- **No cost that can be told from the spread:** -0.03, 0.08 and 0.18 ms, where the rounds of one case differ by 0.3 to 1.1 ms. 91 and 87 FPS with it and without.
+- The sheen around the window shows on the headset without the limit, and is gone with it.
