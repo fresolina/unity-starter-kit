@@ -140,6 +140,7 @@ namespace Acurati.Demo {
         float _clockSpeed;
         Light[] _candles;
         float[] _candleIntensities;
+        TexelLinkedGiSteadyLight[] _steadies;
         Light _cabinCandle;
         float _cabinCandleBounce;
         // Whether every light draws all of the geometry: the runtime's own switch for comparing, reached past its access.
@@ -184,6 +185,7 @@ namespace Acurati.Demo {
                 _flickers = FindObjectsByType<FlameFlicker>().Where(f => f.GetComponent<Light>().isActiveAndEnabled).ToArray();
                 _candles = Array.ConvertAll(_flickers, f => f.GetComponent<Light>());
                 _candleIntensities = Array.ConvertAll(_candles, l => l.intensity);
+                _steadies = _candles.Select(l => l.GetComponent<TexelLinkedGiSteadyLight>()).Where(s => s != null).ToArray();
                 if (_sky == null || _candles.Length == 0) {
                     Debug.LogError($"{Tag} Timed out: Playground has no Dynamic Sky or no candle that burns.");
                     yield break;
@@ -487,6 +489,10 @@ namespace Acurati.Demo {
                 _cabinCandle.bounceIntensity = name == "cabin-door-no-candle" ? 0f : _cabinCandleBounce;
                 _wholeMesh?.Invoke(name.EndsWith("whole-mesh", StringComparison.Ordinal));
                 bool played = name == "played-ing";
+                // What a flicker costs shows only where it bounces.
+                foreach (TexelLinkedGiSteadyLight steady in _steadies) {
+                    steady.enabled = name != "candles-flickering";
+                }
                 _sky.ClockSpeed = played || name == "sky-moving" ? _clockSpeed : 0f;
                 for (int i = 0; i < _candles.Length; i++) {
                     _candles[i].intensity = _candleIntensities[i];

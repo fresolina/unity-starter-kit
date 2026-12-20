@@ -6874,7 +6874,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5720217741941560782, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 447671833}
   m_SourcePrefab: {fileID: 100100000, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
 --- !u!4 &447671829 stripped
 Transform:
@@ -6891,6 +6894,24 @@ Light:
   m_CorrespondingSourceObject: {fileID: 6586412758452495110, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
   m_PrefabInstance: {fileID: 447671828}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &447671832 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5720217741941560782, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
+  m_PrefabInstance: {fileID: 447671828}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &447671833
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 447671832}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c8ee290d85c5a7e4780b292f4b3c89f3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Acurati.TexelLinkedGi::Acurati.TexelLinkedGi.TexelLinkedGiSteadyLight
+  _intensity: 0.5
 --- !u!1 &455083276
 GameObject:
   m_ObjectHideFlags: 0
@@ -21212,13 +21233,34 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5172936273281566873, guid: 3a69be4a2eb51bb4ba04445822c31129, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1272515449}
   m_SourcePrefab: {fileID: 100100000, guid: 3a69be4a2eb51bb4ba04445822c31129, type: 3}
 --- !u!4 &1272515447 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 3429810366935782549, guid: 3a69be4a2eb51bb4ba04445822c31129, type: 3}
   m_PrefabInstance: {fileID: 1272515446}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1272515448 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5172936273281566873, guid: 3a69be4a2eb51bb4ba04445822c31129, type: 3}
+  m_PrefabInstance: {fileID: 1272515446}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1272515449
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1272515448}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c8ee290d85c5a7e4780b292f4b3c89f3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Acurati.TexelLinkedGi::Acurati.TexelLinkedGi.TexelLinkedGiSteadyLight
+  _intensity: 0.15
 --- !u!1 &1295627085
 GameObject:
   m_ObjectHideFlags: 0
@@ -32667,8 +32709,29 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5172936273281566873, guid: 3a69be4a2eb51bb4ba04445822c31129, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 9178633648274601203}
   m_SourcePrefab: {fileID: 100100000, guid: 3a69be4a2eb51bb4ba04445822c31129, type: 3}
+--- !u!1 &9178633648274601202 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5172936273281566873, guid: 3a69be4a2eb51bb4ba04445822c31129, type: 3}
+  m_PrefabInstance: {fileID: 9178633648274601201}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &9178633648274601203
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9178633648274601202}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c8ee290d85c5a7e4780b292f4b3c89f3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Acurati.TexelLinkedGi::Acurati.TexelLinkedGi.TexelLinkedGiSteadyLight
+  _intensity: 0.15
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
