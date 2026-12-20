@@ -265,6 +265,7 @@ leaking.
   candidates, merges them and holds them to the budget. Baked GI read Playground's light back as floats, 2.8 GB of them,
   and repacking them took most of its 125 s bake; read as its own packed words it was 0.8 GB and 69 s, and floats under
   2⁻¹⁴ had come back wrong.
+  A texel with more than 2,048 candidates, or sky through more than seven pairs of openings, has no room for them there, and the CPU traces it again: in Playground 2,767 of 20,914 texels, 6 s of its 42 s bake.
 - **Hits:** a front face of a receiver names its chart and texel through UV1 at the hit. A hit on a texel that lost sample
   points must see one of them, else takes the nearest texel it sees, else nothing (Precomputed Radiosity's rule). A back
   face ends the ray dark and counts toward the buried test. A probe reader or a projected renderer ends the ray without a
@@ -273,7 +274,8 @@ leaking.
 - **Openings:** a ray that crosses an opening's rectangle records it, as above.
 - **Repeatable:** the same scene bakes to the same bytes, which Bake Changes and every comparison depend on. Renderers are
   taken in hierarchy order, sample patterns are seeded by a hash of the texel's plane, and every sum is taken in a fixed
-  order. Baked GI's bakes differed until three faults were fixed, each a rule here: every GPU buffer is cleared before it
+  order. Threads that run at the same time may fill a table in any order, but not decide by it what is kept: a table that is full drops nothing, its texel is traced again.
+  Baked GI's bakes differed until three faults were fixed, each a rule here: every GPU buffer is cleared before it
   is read (an earlier pass's memory had added light); a slice of work may follow the frame time, but results may not
   (each ray writes its own slot, and its filtering is merged in texel order); and lights are ordered by name and place,
   never as Unity returns them. Charts are cut in the order of where the rooms stand, not of the room list, and coordinates
