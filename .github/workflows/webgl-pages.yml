@@ -215,6 +215,8 @@ jobs:
         with:
           projectPath: ${{ env.PROJECT_PATH }}
           targetPlatform: WebGL
+          # The same profile as scripts/build-web.ps1: it brings the page template, the scenes and the compression.
+          buildProfile: Assets/Settings/Build Profiles/Web - Desktop - Release.asset
           unityVersion: ${{ steps.unity_version.outputs.unity_version }}
           allowDirtyBuild: true
           # A release stamps its own version into the player; any other build derives one from git.

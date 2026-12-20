@@ -117,8 +117,8 @@ changelog entry. Merging that pull request:
 2. bumps `version` in each package's `package.json` and writes its `CHANGELOG.md`;
 3. when the starter kit is among them, builds the demo for the web and publishes it to the preview site, under
    `versions/<version>/` and `latest/`, with the release notes on the index page, and adds the play links to the GitHub
-   release. This step is off until the repository variable `BUILD_WEB_IN_CI` is `true`, as there is no build image for
-   the demo's Unity version yet.
+   release. The build runs in GameCI's image for the demo's Unity version, so check that
+   [there is one](https://hub.docker.com/r/unityci/editor/tags) before moving the demo to another version.
 
 Consumers pin a release by tag:
 
@@ -137,7 +137,6 @@ under **Settings > Secrets and variables > Actions**:
 | `UNITY_LICENSE`, `UNITY_EMAIL`, `UNITY_PASSWORD` | secrets | Unity build licence |
 | `PAGES_DEPLOY_KEY` | secret | SSH deploy key with write access on the site repository |
 | `PAGES_REPOSITORY` | variable | `owner/repo` of the site repository; defaults to `<owner>/<repo>-Preview` |
-| `BUILD_WEB_IN_CI` | variable | `true` to build and publish the web demo on a release |
 | `SITE_TITLE` | variable | Name on the index page; defaults to the repository name with dashes as spaces |
 
 `webgl-pages.yml` can also be run by hand from the Actions tab to publish an unreleased build. It

@@ -9,9 +9,6 @@ name: release-please
 # request holds all of them. The site is built when the starter kit is among them, and is named after its
 # version.
 #
-# The build only runs when the repository variable BUILD_WEB_IN_CI is 'true': GameCI has no image for the
-# demo's Unity version yet (Docs/Plans/monorepo.md). Until then scripts/build-web.ps1 builds it locally.
-#
 # The build runs here, on the push to main, rather than on the release pull request's closed event:
 # a pull_request run can only write caches to the pull request's merge ref, which is gone once it is
 # merged, so the Unity Library cache was never saved from a release build.
@@ -57,7 +54,7 @@ jobs:
 
   publish-webgl-pages:
     needs: release-please
-    if: needs.release-please.outputs.release_created == 'true' && vars.BUILD_WEB_IN_CI == 'true'
+    if: needs.release-please.outputs.release_created == 'true'
     uses: ./.github/workflows/webgl-pages.yml
     with:
       git_ref: ${{ github.sha }}
