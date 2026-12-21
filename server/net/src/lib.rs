@@ -14,7 +14,10 @@ pub mod rooms;
 pub mod scene;
 pub mod server;
 pub mod simulation;
+#[doc(hidden)]
+pub mod testing;
 pub mod world;
+pub mod world_abi;
 
 pub use rapier3d;
 

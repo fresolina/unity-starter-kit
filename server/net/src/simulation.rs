@@ -7,9 +7,19 @@ use rapier3d::prelude::{Rotation, Vector};
 use std::fmt::Debug;
 
 /// One player's controls for one tick.
+///
+/// Clients outside Rust (the kit's C# client) never decode an input: they carry its bytes and
+/// compare them. So the codec must be a bijection on [`SIZE`](Self::SIZE) bytes:
+/// [`encode`](Self::encode) writes exactly `SIZE` bytes, [`decode`](Self::decode) never fails on
+/// `SIZE` bytes, and `encode(decode(b)) == b` for every `b`. A decode that normalises (masks
+/// unused button bits, clamps a stick) breaks that. [`export_world_abi!`](crate::export_world_abi)
+/// generates a test of it in the game's crate.
 pub trait PlayerInput: Copy + Eq + Default + Debug {
-    /// Appends the controls to a datagram. Always the same number of bytes, and few: every change
-    /// is sent to every player.
+    /// Bytes [`encode`](Self::encode) writes: always the same, from 1 to
+    /// [`MAX_INPUT_SIZE`](crate::protocol::MAX_INPUT_SIZE).
+    const SIZE: usize;
+    /// Appends the controls to a datagram. Always [`SIZE`](Self::SIZE) bytes, and few: every
+    /// change is sent to every player.
     fn encode(&self, out: &mut Vec<u8>);
     /// Reads what [`encode`](Self::encode) wrote. None when the datagram ends too early.
     fn decode(reader: &mut Reader) -> Option<Self>;
@@ -54,6 +64,11 @@ pub trait Simulation: Clone {
     fn body_count(&self) -> usize;
     /// Where a body is drawn.
     fn pose(&self, id: usize) -> (Vector, Rotation);
+    /// The body was put where it is by the last step rather than moved there (a respawn, a
+    /// teleport): drawing must not slide it from where it was, nor blend a correction into it.
+    fn teleported(&self, _id: usize) -> bool {
+        false
+    }
     /// Bodies being simulated. For debug displays only.
     fn awake_count(&self) -> usize;
 

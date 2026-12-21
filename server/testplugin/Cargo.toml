@@ -1,0 +1,14 @@
+[package]
+name = "lsk-test-plugin"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# The kit's C# client tests run against this: the real server, the reference Rust clients and a
+# test world, in one library that only the Unity Editor's tests load (never a player).
+[dependencies]
+lsk-net = { version = "0.1.0", path = "../net" }
+
+[lib]
+name = "lsk_test"
+crate-type = ["cdylib"]

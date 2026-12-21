@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Acurati.StarterKit {
     /// <summary>
-    /// Carries datagrams between a <see cref="NetworkClient"/> and the server. Unreliable and
+    /// Carries datagrams between a client (<see cref="NetworkLink"/>) and a server. Unreliable and
     /// unordered by contract: the protocol above expects loss.
     /// </summary>
     public interface INetworkTransport : IDisposable {
@@ -115,4 +115,29 @@ namespace Acurati.StarterKit {
         public void Dispose() => LskWebTransport_Close(_id);
     }
 #endif
+
+    /// <summary>The transport each platform uses.</summary>
+    public static class NetworkTransports {
+        /// <summary>
+        /// UDP to <paramref name="udpPort"/> on desktop and in the Editor; WebTransport to
+        /// <paramref name="webPort"/> in a WebGL player, with <paramref name="certificateHash"/>
+        /// (64 hex digits) for a self-signed development server, empty for a trusted certificate.
+        /// </summary>
+        public static INetworkTransport Open(string host, int udpPort, int webPort, string certificateHash) {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            return new WebTransportTransport(host, webPort, certificateHash);
+#else
+            return new UdpTransport(host, udpPort);
+#endif
+        }
+
+        /// <summary>How <see cref="Open"/> reaches a server on this platform: the address and "UDP" or "WebTransport".</summary>
+        public static string Describe(string host, int udpPort, int webPort) {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            return $"{host}:{webPort} (WebTransport)";
+#else
+            return $"{host}:{udpPort} (UDP)";
+#endif
+        }
+    }
 }

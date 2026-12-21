@@ -1,6 +1,10 @@
 //! The wire format. Every message is one datagram, little-endian, first byte the message type.
 //! The same bytes travel over UDP (desktop) and WebTransport datagrams (browser).
 //!
+//! **The normative description is `server/PROTOCOL.md`; change both together**, and the golden
+//! vectors (`tests/protocol_vectors.rs`) with them. The kit's C# client implements these messages
+//! from that document and is checked against those vectors.
+//!
 //! The server does not send where things are. It sends what happened: which player's input
 //! changed at which tick, who joined, who left. A client that joins is sent the server's complete
 //! simulation state once, in chunks; from then on it applies the same events at the same ticks to
@@ -90,6 +94,15 @@ pub const DENIED_NOT_INVITED: u8 = 3;
 /// Most input changes one update carries. A client with more than this unconfirmed has lost its
 /// connection in all but name.
 pub const MAX_INPUT_CHANGES: usize = 32;
+
+/// Most bytes of one player's input ([`PlayerInput::SIZE`]): the largest update (a 23-byte header
+/// with every option, then 32 changes of a 2-byte tick and the input) must fit a datagram.
+pub const MAX_INPUT_SIZE: usize = 31;
+/// Bytes of an update before its changes, with a hash and loading progress.
+pub const UPDATE_HEADER_MAX: usize = 23;
+
+const _: () = assert!(UPDATE_HEADER_MAX + MAX_INPUT_CHANGES * (2 + MAX_INPUT_SIZE) <= MAX_DATAGRAM);
+const _: () = assert!(UPDATE_HEADER_MAX + MAX_INPUT_CHANGES * (2 + MAX_INPUT_SIZE + 1) > MAX_DATAGRAM);
 
 /// In an update's `ack`: the client has no world yet.
 pub const NO_WORLD: u32 = u32::MAX;

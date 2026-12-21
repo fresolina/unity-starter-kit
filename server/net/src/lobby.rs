@@ -7,6 +7,11 @@
 //! Requests that change something are numbered and queued: only the oldest unanswered one is on
 //! the wire, sent again after 0.15 s, 0.3 s and then every 0.6 s until the server answers it. A
 //! change of car or vote made while one is queued replaces it rather than queueing behind it.
+//!
+//! **This is the reference implementation of the lobby client of `server/PROTOCOL.md` (section 9).**
+//! The kit's C# `LobbyClient` (`packages/starter-kit/Runtime/Network`) is a port of it, and its
+//! differential test requires the two to send the same datagrams and hold the same room: change both
+//! together.
 
 use crate::protocol::{self, RoomHeader, RoomOp};
 use std::collections::VecDeque;
@@ -115,6 +120,16 @@ impl LobbyClient {
         }
         client.nonce = client.draw_nonce();
         client
+    }
+
+    /// For tests of sequence numbers wrapping: the next request is numbered `seq`. Only on a
+    /// client that has sent nothing yet.
+    #[doc(hidden)]
+    pub fn start_seq_for_tests(&mut self, seq: u16) {
+        if self.state == LobbyState::Idle && self.queue.is_empty() {
+            self.next_seq = seq;
+            self.applied = seq.wrapping_sub(1);
+        }
     }
 
     fn draw_nonce(&mut self) -> u32 {

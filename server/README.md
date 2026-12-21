@@ -1,14 +1,20 @@
 # Network server
 
-The authoritative game server for the starter kit's network demo, and the client-side netcode
-Unity loads as a native plugin. Both are built from the same Rust code, so the client predicts
-with exactly the simulation the server runs.
+The authoritative game server for the starter kit's network demo, and the deterministic world that
+Unity loads as a native plugin. The client itself is C# (`packages/starter-kit/Runtime/Network`):
+the only Rust on a client is the world, so that it steps bit for bit as the server's.
+
+**[PROTOCOL.md](PROTOCOL.md) is the protocol**: every message, byte layout, rule and timing, enough
+to write a client or a server from scratch. The Rust and the C# implementations are held to it,
+and to each other, by golden byte vectors and a differential test (see "How the two clients are
+kept equal").
 
 | Crate | What it is |
 | --- | --- |
-| `net/` (`lsk-net`) | The wire protocol and both ends of it (`ServerCore`, `ClientCore`), for any deterministic `Simulation`, and the demo's: an arena in [Rapier](https://rapier.rs). Also rooms: a lobby server (`RoomServer`) whose rooms each race on a `ServerCore` of their own, and its client (`LobbyClient`). No I/O and no clock, so the tests run a server and clients in one process. |
+| `net/` (`lsk-net`) | The wire protocol and both ends of it (`ServerCore`, `ClientCore`), for any deterministic `Simulation`, and the demo's: an arena in [Rapier](https://rapier.rs). Also rooms: a lobby server (`RoomServer`) whose rooms each race on a `ServerCore` of their own, and its client (`LobbyClient`). The world's C interface (`world_abi`, `export_world_abi!`). No I/O and no clock, so the tests run a server and clients in one process. `ClientCore` and `LobbyClient` are the reference implementations the C# client follows, and what the bots run. |
 | `server/` (`lsk-server`) | UDP and WebTransport sockets around `ServerCore` or `RoomServer`: a library any game's server can run, and the demo's server binary. |
-| `plugin/` (`lsk-plugin`) | A C interface over `ClientCore` for Unity (`packages/starter-kit/Runtime/Network`). |
+| `plugin/` (`lsk-plugin`) | The demo's world for Unity: `lsk_world_*` (the world interface) and the demo's read-outs (`lsk_world_read_bodies`, the arena). |
+| `testplugin/` (`lsk-test-plugin`) | For the C# client's tests only (`lsk_test.dll`, loaded by the Editor's tests, never by a player): the real server, the reference Rust clients and a test world, behind a C interface. |
 
 ## Running it
 
@@ -110,15 +116,34 @@ The container runs as user 65534, which must be able to read those files.
   datagrams. A UDP client has to echo a token before it gets a slot, so a forged source address
   can neither occupy one nor make the server send more than it received.
 
-The message layouts are documented at the top of `net/src/protocol.rs`. Bump `VERSION` there on
-any change to the messages, and `ARENA_VERSION` in `world.rs` on any change to the arena
-(`scene.rs`) or its rules (`world.rs`): a client on another version of either is turned away
-instead of being resynchronised for ever.
+The messages, their layouts and every rule a client follows are [PROTOCOL.md](PROTOCOL.md). Bump
+`VERSION` in `net/src/protocol.rs` on any change to the messages (and change PROTOCOL.md and the
+golden vectors with it), and `ARENA_VERSION` in `world.rs` on any change to the arena (`scene.rs`)
+or its rules (`world.rs`): a client on another version of either is turned away instead of being
+resynchronised for ever.
+
+### How the two clients are kept equal
+
+The protocol has two client implementations: the reference `ClientCore` and `LobbyClient` in
+Rust, and the kit's C# `RaceClient` and `LobbyClient`, which Unity runs over the native world.
+
+- **Golden vectors.** `net/tests/protocol_vectors.rs` writes every message, as the Rust encoders
+  write it, into `packages/starter-kit/Tests/Editor/ProtocolVectors.txt` (at input sizes 3, 4 and
+  1, with the bad cases a decoder must reject). `cargo test` fails while the file differs from
+  what it would write; `LSK_VECTORS=write cargo test -p lsk-net --test protocol_vectors` writes it
+  again. The C# tests encode and decode every line.
+- **The differential test.** `RaceClientTests` in the kit runs the real server and the Rust client
+  (both from `lsk_test.dll`) next to a second real server and the C# client, through identical
+  simulated networks, and requires every datagram, world hash and counter to be the same every
+  frame, over clean and bad links, joins, repairs, keyframes, clock jumps, timeouts and crafted
+  packets. `LobbyClientTests` does the same for the lobby.
+- **The truth tests** run the C# client against the real server as `net/tests/loopback.rs` runs
+  the Rust one, checking its world against the server's at every tick.
 
 ## Changing the game
 
 The arena is data in `net/src/scene.rs`; the player's movement is `World::drive_player` in
-`net/src/world.rs`. Unity draws whatever the plugin describes, so neither change needs C# work,
+`net/src/world.rs`. Unity draws whatever the plugin's world describes, so neither change needs C# work,
 but both ends must be rebuilt:
 
 ```bash
@@ -129,29 +154,38 @@ cargo test
 ./build-plugin.ps1
 ```
 
-`build-plugin.ps1` builds the plugin for Windows and WebGL and copies it into
-`packages/starter-kit/Runtime/Network/Plugins`. Close the Unity Editor first: it keeps the DLL loaded once play
-mode has used it. Keep the simulation to `+ - * /` and `sqrt` on `f32`; functions like `sin` come
+`build-plugin.ps1` builds the demo's world for Windows and WebGL and copies it into
+`packages/starter-kit/Runtime/Network/Plugins`, and the C# client's test library (`testplugin/`)
+into `packages/starter-kit/Tests/Editor/Plugins`. Close the Unity Editor first: it keeps the DLLs
+loaded once they have been used. Keep the simulation to `+ - * /` and `sqrt` on `f32`; functions like `sin` come
 from each platform's own maths library and would break the determinism.
 
 ## Another game on the same netcode
 
 The netcode does not know what it is synchronising. A game of its own is a Rust workspace with
-three small crates that depend on these:
+three small crates that depend on these, and C# in Unity:
 
 1. **The simulation:** a type that implements `Simulation` (`net/src/simulation.rs`), with an input
-   type that implements `PlayerInput`. `World` in `net/src/world.rs` is the example. The trait's
-   documentation lists what it must promise: exact arithmetic, an exact `Clone`, and all its state
-   in `to_bytes` and `sync_hash`. Its `fingerprint` should change with the level and the rules, so
-   that a client with other content is turned away. Use the `rapier3d` this crate re-exports. What
-   everybody should know of a player, such as a name, travels as their profile
-   (`ClientCore::set_profile`, `Simulation::set_player_profile`).
+   type that implements `PlayerInput` (a fixed `SIZE` of 1 to 31 bytes, and a codec that gives back
+   the bytes it read: clients outside Rust compare inputs as bytes). `World` in `net/src/world.rs`
+   is the example. The trait's documentation lists what it must promise: exact arithmetic, an exact
+   `Clone`, and all its state in `to_bytes` and `sync_hash`. Its `fingerprint` should change with
+   the level and the rules, so that a client with other content is turned away. Use the `rapier3d`
+   this crate re-exports. What everybody should know of a player, such as a name, travels as their
+   profile (`Simulation::set_player_profile`). A body the game places rather than moves (a respawn)
+   says so with `teleported`, so it is not drawn sliding there.
 2. **The server:** `lsk_server::run(options, world)`. `Options::parse` takes a closure for options
    of the game's own.
-   `options.description` is what the server tells anyone who asks what it is (`protocol::encode_query`,
-   which may be broadcast on a local network), for a list of servers to choose from.
-3. **The plugin:** a C interface over `ClientCore<YourWorld>`, as `plugin/` is for the demo. In
-   Unity, the starter kit's `UdpTransport` carries its datagrams.
+   `options.description` is what the server tells anyone who asks what it is (the QUERY of
+   PROTOCOL.md, which may be broadcast on a local network), for a list of servers to choose from.
+3. **The plugin:** the world's C interface, exported with
+   `lsk_net::export_world_abi! { prefix: "game", world: YourWorld, new: |data| ..., pose: ... }`
+   (`new` makes a world from the game's data, such as a map; `pose` turns the simulation's poses
+   into Unity's space, `lsk_net::world_abi::unity_pose` for Rapier's), plus whatever the game draws
+   of its world, as functions taking a world handle. The macro also adds a test of the input codec.
+4. **In Unity:** a class implementing `INativeWorldApi` with `[DllImport]`s of those functions (the
+   kit's is `LskWorldApi`); then the kit's `RaceClient`, `RoomConnection` and `ServerFinder` do the
+   rest (see the kit's `Docs/SCRIPTING.md`, "Networking").
 
 ## Rooms
 
@@ -168,24 +202,14 @@ owner), each member's profile (the same profile the race uses) and member bytes 
 say), decides when a room starts (`Start::Not`, `After(ticks)` or `Now`, asked every tick), makes
 the race's world and chooses its racers (`create_world`, given secret dice for its choices), says
 how a race is going and when it is over, writes the line of the public list, and hands clients a
-catalogue (up to 1 kB, fetched once: the maps it has). The client end is `LobbyClient`
-(`net/src/lobby.rs`); the race client is an ordinary `ClientCore`, made when the room state says
-this client races. Both use one socket: the server passes a race packet to the race of its
-sender's room, and only if the sender races in it. The race admits only the racers the room gave
-it (its roster), each in the slot of its member index and with the profile it had in the room.
+catalogue (up to 1 kB, fetched once: the maps it has). The client end is the lobby client (the kit's
+C# `LobbyClient`, or `net/src/lobby.rs`); the race client is an ordinary race client, made when the
+room state says this client races (the kit's `RoomConnection` does that handoff). Both use one
+socket: the server passes a race packet to the race of its sender's room, and only if the sender
+races in it. The race admits only the racers the room gave it (its roster), each in the slot of its
+member index and with the profile it had in the room.
 
-| Type | Message | Who gets it |
-| --- | --- | --- |
-| `0x06` | Room request: 17-byte header (type, magic, version, nonce, token, seq, op), then the op's body | |
-| `0x88` | Room challenge: the token to echo, 9 bytes | an unproven address, for any request |
-| `0x89` | Room state, up to 1081 bytes | members only |
-| `0x8A` | Room denied: seq, reason, seconds to wait, 9 bytes | the requester |
-| `0x8B` | A page of the public list, up to 1000 bytes | anyone, for a list request padded to 1000 |
-| `0x8C` | The catalogue, up to 1031 bytes | anyone, for a request padded to 1031 |
-| `0x8D` | Room left, 7 bytes | the requester, or a member kicked or closed out |
-| `0x84` | Race denied (not invited), 6 bytes | a race hello from somebody not racing |
-
-The layouts are at the top of `net/src/protocol.rs`.
+The messages are section 9 of [PROTOCOL.md](PROTOCOL.md), and the handoff section 10.
 
 - **Nothing an address that is not a member is sent is larger than what it sent.** A request
   without the right token (per address, over UDP) is answered with the 9-byte challenge only.

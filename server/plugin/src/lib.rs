@@ -1,23 +1,33 @@
-//! C interface to the client netcode, for Unity. The game engine owns the socket and the frame
-//! loop; this library owns everything in between: handshake, prediction, reconciliation and the
-//! poses to draw.
+//! The demo's world for Unity: the arena's deterministic Rapier simulation behind the world
+//! interface of [`lsk_net::world_abi`] (`lsk_world_*`), plus what the demo draws of it. The
+//! network client itself is C# (`packages/starter-kit/Runtime/Network`), speaking the protocol of
+//! `server/PROTOCOL.md`; the world is the one part that must be the server's own code, so that a
+//! client steps it bit for bit as the server does.
 //!
 //! Positions and rotations cross this boundary in Unity's left-handed coordinates (z flipped
 //! against Rapier's), so the C# side never converts anything.
 //!
-//! Every function taking a client pointer requires one returned by `lsk_client_new` and not yet
-//! freed, used from one thread at a time. A null pointer is tolerated and does nothing.
+//! Every function taking a world requires one returned by `lsk_world_new` or `lsk_world_clone`
+//! and not yet freed, used from one thread at a time. A null world does nothing.
 
 use lsk_net::MAX_PLAYERS;
-use lsk_net::client::ClientCore;
 use lsk_net::scene;
-use lsk_net::world::{Input, World};
+use lsk_net::simulation::Simulation;
+use lsk_net::world::World;
+
+lsk_net::export_world_abi! {
+    prefix: "lsk",
+    world: lsk_net::world::World,
+    // The arena is compiled in: any game data makes it.
+    new: |_data: &[u8]| Some(lsk_net::world::World::new()),
+    pose: lsk_net::world_abi::unity_pose,
+}
 
 /// Set when the body is in the world (player slots not in use are not).
 pub const BODY_ACTIVE: u32 = 1;
 pub const BODY_SLEEPING: u32 = 2;
 pub const BODY_PLAYER: u32 = 4;
-/// The player this client controls.
+/// The player this client controls. Never set here: the client knows its slot, the world does not.
 pub const BODY_LOCAL: u32 = 8;
 /// Never moves: part of the arena.
 pub const BODY_STATIC: u32 = 16;
@@ -36,280 +46,38 @@ pub struct LskBody {
     pub rotation: [f32; 4],
 }
 
-/// Matches `NetworkStats` in C#.
-#[repr(C)]
-pub struct LskStats {
-    pub tick: u32,
-    pub confirmed_tick: u32,
-    pub packets: u32,
-    pub snapshots: u32,
-    pub corrections: u32,
-    pub replayed_ticks: u32,
-    pub lead: i32,
-    pub round_trip_ms: f32,
-    pub time_scale: f32,
-    pub awake_bodies: u32,
-    pub players: u32,
-    pub pending_inputs: u32,
-    pub loading_have: u32,
-    pub loading_total: u32,
-    pub confirmed_step_us: f32,
-    pub predicted_step_us: f32,
-    pub last_replay_ticks: u32,
-    pub last_replay_us: f32,
-    pub worst_replay_us: f32,
-}
+// NetworkTests checks the C# side's size.
+const _: () = assert!(size_of::<LskBody>() == 52);
 
 /// Bumped when a struct or function here changes shape, so C# can refuse a stale library; also
-/// when the protocol version changes, so a library built before is caught rather than turned away
-/// by every server (5: protocol version 7, rooms).
+/// when the protocol version changes (6: the client moved to C#; only the world is left here).
 #[unsafe(no_mangle)]
 pub extern "C" fn lsk_abi_version() -> u32 {
-    5
+    6
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn lsk_tick_rate() -> u32 {
-    lsk_net::TICK_HZ
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn lsk_client_new() -> *mut ClientCore<World> {
-    Box::into_raw(Box::new(ClientCore::new(World::new())))
-}
-
-/// # Safety
-/// `client` must come from `lsk_client_new` and must not be used afterwards.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_free(client: *mut ClientCore<World>) {
-    if !client.is_null() {
-        drop(unsafe { Box::from_raw(client) });
-    }
-}
-
-/// # Safety
-/// See the module documentation.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_connect(client: *mut ClientCore<World>, nonce: u32) {
-    if let Some(client) = unsafe { client.as_mut() } {
-        client.connect(nonce);
-    }
-}
-
-/// # Safety
-/// See the module documentation.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_disconnect(client: *mut ClientCore<World>) {
-    if let Some(client) = unsafe { client.as_mut() } {
-        client.disconnect();
-    }
-}
-
-/// See `ClientState` for the values.
+/// Writes every body of a world into `bodies` (up to `capacity`) and returns how many were
+/// written: shape, size and flags, and the pose of the world's current tick (not interpolated;
+/// the C# client draws its own view poses).
 ///
 /// # Safety
-/// See the module documentation.
+/// `world` must be a live world or null; `bodies` must point at `capacity` writable `LskBody`
+/// values or be null.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_state(client: *const ClientCore<World>) -> u32 {
-    unsafe { client.as_ref() }.map_or(0, |client| client.state() as u32)
-}
-
-/// The local player's body id.
-///
-/// # Safety
-/// See the module documentation.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_slot(client: *const ClientCore<World>) -> u32 {
-    unsafe { client.as_ref() }.map_or(0, |client| client.slot() as u32)
-}
-
-/// Sets the controls used from the next tick on. `move_x` and `move_z` are the wish direction in
-/// Unity world space, each -1..1.
-///
-/// # Safety
-/// See the module documentation.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_set_input(client: *mut ClientCore<World>, move_x: f32, move_z: f32, buttons: u32) {
-    let quantise = |value: f32| (value.clamp(-1.0, 1.0) * 127.0).round() as i8;
-    if let Some(client) = unsafe { client.as_mut() } {
-        client.set_input(Input {
-            move_x: quantise(move_x),
-            move_z: quantise(-move_z),
-            buttons: buttons as u8,
-        });
-    }
-}
-
-/// Advances by `dt` seconds. Returns the number of ticks simulated.
-///
-/// # Safety
-/// See the module documentation.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_update(client: *mut ClientCore<World>, dt: f32) -> u32 {
-    unsafe { client.as_mut() }.map_or(0, |client| client.update(dt))
-}
-
-/// Hands over one datagram received from the server.
-///
-/// # Safety
-/// `data` must point at `length` readable bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_receive(client: *mut ClientCore<World>, data: *const u8, length: u32) {
-    if data.is_null() {
-        return;
-    }
-    if let Some(client) = unsafe { client.as_mut() } {
-        client.receive(unsafe { std::slice::from_raw_parts(data, length as usize) });
-    }
-}
-
-/// Copies the next datagram to send into `buffer` and returns its length, or 0 when there is
-/// none. A datagram that does not fit is dropped; `lsk_max_datagram` bytes always fit.
-///
-/// # Safety
-/// `buffer` must point at `capacity` writable bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_poll_send(client: *mut ClientCore<World>, buffer: *mut u8, capacity: u32) -> u32 {
-    let Some(client) = (unsafe { client.as_mut() }) else {
-        return 0;
-    };
-    if buffer.is_null() {
-        return 0;
-    }
-    while let Some(packet) = client.poll_send() {
-        if packet.len() <= capacity as usize {
-            unsafe { std::ptr::copy_nonoverlapping(packet.as_ptr(), buffer, packet.len()) };
-            return packet.len() as u32;
-        }
-    }
-    0
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn lsk_max_datagram() -> u32 {
-    lsk_net::MAX_DATAGRAM as u32
-}
-
-/// # Safety
-/// `stats` must point at a writable `LskStats`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_stats(client: *const ClientCore<World>, stats: *mut LskStats) {
-    let (Some(client), Some(out)) = (unsafe { client.as_ref() }, unsafe { stats.as_mut() }) else {
-        return;
-    };
-    let stats = client.stats();
-    *out = LskStats {
-        tick: stats.tick,
-        confirmed_tick: stats.confirmed_tick,
-        packets: stats.packets,
-        snapshots: stats.snapshots,
-        corrections: stats.corrections,
-        replayed_ticks: stats.replayed_ticks,
-        lead: stats.lead,
-        round_trip_ms: stats.round_trip_ms,
-        time_scale: stats.time_scale,
-        awake_bodies: stats.awake_bodies,
-        players: stats.players,
-        pending_inputs: stats.pending_inputs,
-        loading_have: stats.loading_have,
-        loading_total: stats.loading_total,
-        confirmed_step_us: stats.confirmed_step_us,
-        predicted_step_us: stats.predicted_step_us,
-        last_replay_ticks: stats.last_replay_ticks,
-        last_replay_us: stats.last_replay_us,
-        worst_replay_us: stats.worst_replay_us,
-    };
-}
-
-/// Matches `NetworkServerInfo` in C#.
-#[repr(C)]
-pub struct LskServerInfo {
-    pub players: u32,
-    pub max_players: u32,
-    pub awake_bodies: u32,
-    /// Microseconds per server tick; 0 if the server does not measure it.
-    pub tick_cost: u32,
-    pub uptime_seconds: u32,
-    pub transfers: u32,
-    pub keyframes: u32,
-    pub desyncs: u32,
-    pub log_length: u32,
-}
-
-/// Asks the server to report on itself once a second (`debug` non-zero) or to stop. Meant for
-/// while a debug display is visible.
-///
-/// # Safety
-/// See the module documentation.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_set_debug(client: *mut ClientCore<World>, debug: u32) {
-    if let Some(client) = unsafe { client.as_mut() } {
-        client.set_wants_info(debug != 0);
-    }
-}
-
-/// Writes the server's latest report on itself and returns 1, or returns 0 if there is none yet.
-///
-/// # Safety
-/// `info` must point at a writable `LskServerInfo`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_server_info(client: *const ClientCore<World>, info: *mut LskServerInfo) -> u32 {
-    let (Some(client), Some(out)) = (unsafe { client.as_ref() }, unsafe { info.as_mut() }) else {
-        return 0;
-    };
-    let Some(info) = client.server_info() else {
-        return 0;
-    };
-    *out = LskServerInfo {
-        players: info.players as u32,
-        max_players: info.max_players as u32,
-        awake_bodies: info.awake_bodies as u32,
-        tick_cost: info.tick_cost as u32,
-        uptime_seconds: info.uptime,
-        transfers: info.transfers as u32,
-        keyframes: info.keyframes as u32,
-        desyncs: info.desyncs as u32,
-        log_length: info.log_length as u32,
-    };
-    1
-}
-
-/// Number of moving bodies: the player slots first, then the props. Constant.
-#[unsafe(no_mangle)]
-pub extern "C" fn lsk_body_count() -> u32 {
-    (MAX_PLAYERS + scene::props().len()) as u32
-}
-
-/// Writes every body's pose for this frame into `bodies` (up to `capacity`) and returns how many
-/// were written. Poses are interpolated between ticks, so call it once per rendered frame.
-///
-/// # Safety
-/// `bodies` must point at `capacity` writable `LskBody` values.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_client_read_bodies(
-    client: *const ClientCore<World>,
-    bodies: *mut LskBody,
-    capacity: u32,
-) -> u32 {
-    let Some(client) = (unsafe { client.as_ref() }) else {
+pub unsafe extern "C" fn lsk_world_read_bodies(world: *const World, bodies: *mut LskBody, capacity: u32) -> u32 {
+    let Some(world) = (unsafe { world.as_ref() }) else {
         return 0;
     };
     if bodies.is_null() {
         return 0;
     }
-    let world = client.world();
-    let connected = client.state() == lsk_net::client::ClientState::Connected;
     let count = world.bodies().len().min(capacity as usize);
     for (id, info) in world.bodies().iter().take(count).enumerate() {
-        let pose = client.view_pose(id);
         let mut flags = 0;
         if id < MAX_PLAYERS {
             flags |= BODY_PLAYER;
             if world.is_active(id) {
                 flags |= BODY_ACTIVE;
-            }
-            if connected && id == client.slot() {
-                flags |= BODY_LOCAL;
             }
         } else {
             flags |= BODY_ACTIVE;
@@ -317,15 +85,16 @@ pub unsafe extern "C" fn lsk_client_read_bodies(
         if world.is_sleeping(id) {
             flags |= BODY_SLEEPING;
         }
-        let (p, r) = (pose.position, pose.rotation);
+        let (position, rotation) = Simulation::pose(world, id);
+        let (position, rotation) = lsk_net::world_abi::unity_pose(position, rotation);
         unsafe {
             bodies.add(id).write(LskBody {
                 id: id as u32,
                 shape: info.shape as u32,
                 flags,
                 dims: info.dims,
-                position: [p.x, p.y, -p.z],
-                rotation: [-r.x, -r.y, r.z, r.w],
+                position,
+                rotation,
             });
         }
     }
@@ -424,4 +193,39 @@ mod host_allocator {
 
     #[global_allocator]
     static ALLOCATOR: Host = Host;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_body_of_the_arena_is_described() {
+        unsafe {
+            let world = lsk_net::world_abi::new(std::ptr::null(), 0, |_| Some(World::new()));
+            assert!(!world.is_null());
+            let count = (*world).bodies().len();
+            let mut bodies: Vec<LskBody> = (0..count)
+                .map(|_| LskBody {
+                    id: 0,
+                    shape: 0,
+                    flags: 0,
+                    dims: [0.0; 3],
+                    position: [0.0; 3],
+                    rotation: [0.0; 4],
+                })
+                .collect();
+            assert_eq!(
+                lsk_world_read_bodies(world, bodies.as_mut_ptr(), count as u32),
+                count as u32
+            );
+            for (id, body) in bodies.iter().enumerate() {
+                assert_eq!(body.id, id as u32);
+                assert_eq!(body.flags & BODY_PLAYER != 0, id < MAX_PLAYERS);
+                assert_eq!(body.flags & BODY_ACTIVE != 0, id >= MAX_PLAYERS);
+            }
+            assert_eq!(lsk_world_read_bodies(std::ptr::null(), bodies.as_mut_ptr(), 4), 0);
+            lsk_net::world_abi::free(world);
+        }
+    }
 }

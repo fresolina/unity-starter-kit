@@ -491,37 +491,72 @@ Rules that span it:
 
 ## Networking
 
-`NetworkClient` is the entry point: one component that owns the connection to the game server
-and a local copy of its simulation. The simulation itself is native code (`lsk_plugin`, built from
-`server/` in the repository), the same code the server runs; C# never steps physics or parses a
-packet.
+The kit's network client is C#, speaking the protocol of `server/PROTOCOL.md` to the Rust game
+server in `server/`. The only native code on a client is the game's **world**: its simulation, the
+same code the server runs, so the client steps it bit for bit as the server does. C# never steps
+physics and never reads a world's bytes; it carries them.
 
-- **Give it input, read back bodies.** Call `SetInput` with a world-space wish direction and the
-  held buttons whenever they change (`NetworkPlayerInput` does this from the Input System). Read
-  `Bodies` to draw: every body's pose for this frame, already interpolated between ticks and
-  smoothed after a correction. `NetworkWorldView` is a ready-made reader.
-- **Order within a frame.** `NetworkClient` updates at execution order -50. Set input before that
-  (`NetworkPlayerInput` runs at -60) or it applies a frame late; read `Bodies` in `LateUpdate`, or
-  from a script that runs after it.
+Which type to start from:
+
+- **`NetworkClient`** (a component): the demo's arena on a one-world server, input in and bodies
+  out. Start here for the demo, or as the example to copy.
+- **`RaceClient`**: one race connection to any game's world (handshake, inputs, state transfer,
+  prediction and rollback, clock steering, view poses). `NetworkClient` is a thin component around
+  one.
+- **`RoomConnection`**: a room server's lobby (`LobbyClient`) and its races on one socket; it
+  makes a `RaceClient` whenever the room says this player races, and ends it after.
+- **`ServerFinder`**: finds servers on the local network and at known addresses (LAN broadcast on
+  desktop, one WebTransport session per known host in a browser).
+
+Rules that span the types:
+
+- **A game brings its world as `INativeWorldApi`.** Export the world from the game's Rust crate with
+  `lsk_net::export_world_abi!` and implement the interface with `[DllImport]`s of those functions,
+  as `LskWorldApi` does for the demo; everything else is the kit's. Pass every span with its length
+  (the input functions take one and ignore an input of the wrong size). A world library is checked
+  when a `RaceClient` is made, its interface version first (`NativeWorld.CheckAbi`, before any other
+  call), then a world's info (`NativeWorld.CheckCompatible`): a stale library throws, naming what
+  does not match.
+- **Order within a frame**: receive, the lobby's update, the race's update, send (`NetworkLink`
+  does the receiving and sending; `RoomConnection.Update` does all four). Pass unscaled time: the
+  server's clock does not slow down with the game's. `NetworkClient` runs at execution order -50;
+  set its input before that (`NetworkPlayerInput` runs at -60) or it applies a frame late, and read
+  `Bodies` in `LateUpdate`.
+- **Inputs are bytes.** `RaceClient.SetInput` takes the world's input as it encodes it
+  (`WorldInfo.InputSize` bytes; the demo's is `DemoInput`). Keep the encoding in the game's Rust
+  (an `encode` function in its plugin) so rounding is the server's.
+- **Read worlds each frame, never keep their handles.** `RaceClient.PredictedWorld` is what is
+  drawn; pass it to the game's read-out functions every frame. A `RoomConnection` disposes a race
+  client right after `RaceEnded`, and a disposed client's worlds are `IntPtr.Zero`, which every
+  world function treats as nothing. The lobby's `Room` and `List` (and the `RoomView` a
+  `RaceDataProvider` is given) are reused objects too, valid until the next `Receive` or `Update`:
+  copy one with `CopyFrom` to keep it.
+- **Draw with the view poses.** `RaceClient.GetViewPose` interpolates between ticks and blends a
+  correction out; `ViewFraction` is the same interpolation for whatever else a game draws. Poses
+  are in Unity's coordinates (the world's `pose` converter in Rust).
 - **Bodies are indexed by id, and the list never changes length.** The first sixteen are the
-  player slots, used or not; check `NetworkBodyFlags.Active`. `LocalBodyId` is the local player's
-  index, -1 while not connected.
-- **Poses are in Unity's coordinates.** The plugin converts from the simulation's right-handed
-  space.
+  player slots, used or not; the player in slot s is body s. `NetworkClient.LocalBodyId` is the
+  local player's index, -1 while not connected.
 - **Nothing here is a Unity physics object.** A networked body has no `Rigidbody` or collider, so
   raycasts, triggers and the kit's `Interactor` do not see it. Game logic that depends on the
-  simulation belongs in the simulation (`server/net`), where the server runs it too.
+  simulation belongs in the simulation (Rust), where the server runs it too.
 - **Do not move what `NetworkWorldView` creates.** It sets each body's root every frame. Attach
   effects to the root (`NetworkWorldView.LocalPlayer` is the local player's) or swap the `Model`
   through the view's prefab fields.
-- **Numbers for a readout.** `Stats`, the per-second byte and packet counts and `ServerAddress`
-  are always there. `ServerInfo` is the server's report on itself and is null unless `DebugInfo`
-  is on, which asks the server to send it once a second: switch it on while your display is
-  visible and off again after, as `NetworkDebugHud` does.
-- **`StateChanged` for flow.** It fires on connecting, connected, and the three ways it ends:
-  `Disconnected`, `ServerFull`, `VersionMismatch`. `Connect()` may be called again from any state.
+- **Numbers for a readout.** `RaceClient.Stats` (round trip, lead, time scale, corrections,
+  replays and their timings, snapshots, loading), `NetworkLink.Traffic` (bytes and datagrams of
+  the one socket, lobby and race together, without IP or UDP headers). The server's own report
+  (`TryGetServerInfo`) comes only while `WantsServerInfo` is on: switch it on while a display is
+  visible and off after, as `NetworkDebugHud` does through `NetworkClient.DebugInfo`.
+- **States for flow.** `NetworkState`: connecting, connected, and the ways it ends:
+  `Disconnected`, `ServerFull`, `VersionMismatch`, `NotInvited` (a room's race this player is not
+  in). `Connect` may be called again from any state (`RoomConnection.RejoinRace` does, with a new
+  nonce).
+- **No allocation per frame.** The clients allocate nothing in steady state, corrections and
+  replays included; keep game read-outs the same way (buffers made once).
 - **Another transport** implements `INetworkTransport`: unreliable, unordered datagrams, polled
-  from the main thread. The protocol assumes loss and never needs a reliable channel.
-- **A new platform needs the plugin built for it**, and `NetworkClient` disables itself with an
-  error where it is missing. Changing the arena or the movement rules means rebuilding it for
-  every platform and the server together; `server/README.md` has the steps.
+  from the main thread (wrap one to add delay or loss in tests). `NetworkTransports.Open` picks UDP
+  or WebTransport by platform.
+- **Changing the protocol** means changing `server/PROTOCOL.md`, the Rust and the C# together: the
+  golden vectors (`Tests/Editor/ProtocolVectors.txt`) and the differential tests fail until they
+  agree. A new platform needs the game's world library built for it.

@@ -2,23 +2,13 @@ using System;
 using UnityEngine;
 
 namespace Acurati.StarterKit {
-    /// <summary>Where a <see cref="NetworkClient"/> is with its server. The values match the plugin's.</summary>
-    public enum NetworkState {
-        Idle = 0,
-        Connecting = 1,
-        Connected = 2,
-        /// <summary>The server stopped answering, could not be reached, or we left.</summary>
-        Disconnected = 3,
-        ServerFull = 4,
-        /// <summary>The server runs another version of the protocol or the simulation.</summary>
-        VersionMismatch = 5,
-    }
-
     /// <summary>
-    /// Connection to the kit's Rust game server (<c>server/</c> in the repository). Runs the same
-    /// Rapier simulation as the server, a few ticks ahead of it, so the local player's input shows
-    /// at once. The server sends what happened (whose input changed when) rather than where things
-    /// are, and the client replays from the tick in question when that differs from what it assumed.
+    /// Connection to the kit's game server (<c>server/</c> in the repository) for the demo's arena:
+    /// a <see cref="RaceClient"/> on a <see cref="NetworkLink"/>, over the demo's native world
+    /// (<see cref="LskWorldApi"/>). The client runs the same Rapier simulation as the server, a few
+    /// ticks ahead of it, so the local player's input shows at once. The server sends what happened
+    /// (whose input changed when) rather than where things are, and the client replays from the
+    /// tick in question when that differs from what it assumed.
     /// <para>
     /// Feed it input with <see cref="SetInput"/> (or add a <see cref="NetworkPlayerInput"/>), and
     /// read <see cref="Bodies"/> to draw the world (or add a <see cref="NetworkWorldView"/>).
@@ -28,7 +18,7 @@ namespace Acurati.StarterKit {
     [DefaultExecutionOrder(-50)]
     public class NetworkClient : MonoBehaviour {
         /// <summary>Button bit for <see cref="SetInput"/>.</summary>
-        public const uint JumpButton = 1;
+        public const uint JumpButton = DemoInput.Jump;
 
         [SerializeField, Tooltip("Server name or address.")]
         string _host = "127.0.0.1";
@@ -40,15 +30,16 @@ namespace Acurati.StarterKit {
         string _certificateHash = "";
         [SerializeField] bool _connectOnStart = true;
 
-        IntPtr _client;
-        INetworkTransport _transport;
-        byte[] _buffer;
+        RaceClient _race;
+        NetworkLink _link;
+        readonly byte[] _input = new byte[DemoInput.Size];
         NetworkBody[] _bodies = Array.Empty<NetworkBody>();
         int _bodyCount;
         NetworkState _state;
         NetworkStats _stats;
+        NetworkTraffic _counted;
         float _rateWindow;
-        int _sentInWindow, _receivedInWindow, _packetsSentInWindow, _packetsReceivedInWindow;
+        long _sentInWindow, _receivedInWindow, _packetsSentInWindow, _packetsReceivedInWindow;
         NetworkServerInfo _serverInfo;
         bool _hasServerInfo, _debugInfo;
 
@@ -85,6 +76,9 @@ namespace Acurati.StarterKit {
 
         public NetworkStats Stats => _stats;
 
+        /// <summary>The race client itself, for what this component does not show; null when the plugin is missing.</summary>
+        public RaceClient Race => _race;
+
         /// <summary>Payload bytes per second over the last second, without UDP or QUIC overhead.</summary>
         public int BytesSentPerSecond { get; private set; }
         public int BytesReceivedPerSecond { get; private set; }
@@ -94,19 +88,11 @@ namespace Acurati.StarterKit {
         public int PacketsReceivedPerSecond { get; private set; }
 
         /// <summary>Payload bytes since the last <see cref="Connect"/>.</summary>
-        public long TotalBytesSent { get; private set; }
-        public long TotalBytesReceived { get; private set; }
+        public long TotalBytesSent => _counted.BytesOut;
+        public long TotalBytesReceived => _counted.BytesIn;
 
         /// <summary>How this client reaches the server: "UDP" or "WebTransport", with the address.</summary>
-        public string ServerAddress {
-            get {
-#if UNITY_WEBGL && !UNITY_EDITOR
-                return $"{_host}:{_webPort} (WebTransport)";
-#else
-                return $"{_host}:{_udpPort} (UDP)";
-#endif
-            }
-        }
+        public string ServerAddress => NetworkTransports.Describe(_host, _udpPort, _webPort);
 
         /// <summary>
         /// Asks the server to report on itself once a second, for a debug display. Costs about 20
@@ -117,7 +103,7 @@ namespace Acurati.StarterKit {
             get => _debugInfo;
             set {
                 _debugInfo = value;
-                if (_client != IntPtr.Zero) NetworkNative.lsk_client_set_debug(_client, value ? 1u : 0u);
+                if (_race != null) _race.WantsServerInfo = value;
             }
         }
 
@@ -125,7 +111,7 @@ namespace Acurati.StarterKit {
         public NetworkServerInfo? ServerInfo => _hasServerInfo && _debugInfo ? _serverInfo : null;
 
         /// <summary>Index into <see cref="Bodies"/> of the body this client controls, or -1 while not connected.</summary>
-        public int LocalBodyId => _state == NetworkState.Connected ? (int)NetworkNative.lsk_client_slot(_client) : -1;
+        public int LocalBodyId => _state == NetworkState.Connected ? _race.Slot : -1;
 
         /// <summary>
         /// Every moving body at its pose for this frame: the player slots first, then the props.
@@ -135,37 +121,38 @@ namespace Acurati.StarterKit {
         public ReadOnlySpan<NetworkBody> Bodies => new(_bodies, 0, _bodyCount);
 
         /// <summary>The pieces the arena is built from. The same on every peer, and needs no connection.</summary>
-        public static NetworkBody[] ReadArena() {
-            var pieces = new NetworkBody[NetworkNative.lsk_static_count()];
-            NetworkNative.lsk_read_statics(pieces, (uint)pieces.Length);
-            return pieces;
-        }
+        public static NetworkBody[] ReadArena() => LskDemo.ReadArena();
 
         /// <summary>
         /// Runs the simulation's scripted self-check and returns a hash of the exact result. The
         /// server prints the same number for <c>lsk-server --selftest &lt;ticks&gt;</c> when both
         /// compute the same physics.
         /// </summary>
-        public static uint DeterminismCheck(uint ticks) => NetworkNative.lsk_determinism_check(ticks);
+        public static uint DeterminismCheck(uint ticks) => LskDemo.DeterminismCheck(ticks);
 
         void Awake() {
             uint abi;
             try {
-                abi = NetworkNative.lsk_abi_version();
+                abi = LskDemo.LibraryAbi();
             } catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) {
                 Debug.LogError($"The network plugin (lsk_plugin) is not available on this platform: {e.Message}", this);
                 enabled = false;
                 return;
             }
-            if (abi != NetworkNative.AbiVersion) {
-                Debug.LogError($"The network plugin is version {abi}, but this code needs {NetworkNative.AbiVersion}. Rebuild it with server/build-plugin.ps1.", this);
+            if (abi != LskDemo.AbiVersion) {
+                Debug.LogError($"The network plugin is version {abi}, but this code needs {LskDemo.AbiVersion}. Rebuild it with server/build-plugin.ps1.", this);
                 enabled = false;
                 return;
             }
-            _client = NetworkNative.lsk_client_new();
-            _buffer = new byte[NetworkNative.lsk_max_datagram()];
-            _bodies = new NetworkBody[NetworkNative.lsk_body_count()];
-            if (_debugInfo) NetworkNative.lsk_client_set_debug(_client, 1);
+            try {
+                _race = new RaceClient(LskWorldApi.Instance, ReadOnlySpan<byte>.Empty);
+            } catch (InvalidOperationException e) {
+                Debug.LogError($"The network plugin does not fit this client: {e.Message}", this);
+                enabled = false;
+                return;
+            }
+            _bodies = new NetworkBody[_race.BodyCount];
+            _race.WantsServerInfo = _debugInfo;
         }
 
         void Start() {
@@ -174,25 +161,20 @@ namespace Acurati.StarterKit {
 
         /// <summary>Connects to <see cref="Host"/>, dropping any connection there is.</summary>
         public void Connect() {
-            if (_client == IntPtr.Zero) return;
-            CloseTransport();
-#if UNITY_WEBGL && !UNITY_EDITOR
-            _transport = new WebTransportTransport(_host, _webPort, _certificateHash);
-#else
-            _transport = new UdpTransport(_host, _udpPort);
-#endif
+            if (_race == null) return;
+            CloseLink();
+            _link = new NetworkLink(NetworkTransports.Open(_host, _udpPort, _webPort, _certificateHash)) { Race = _race };
+            _counted = default;
             // The nonce tells this session's replies from those meant for an earlier one.
-            TotalBytesSent = TotalBytesReceived = 0;
-            NetworkNative.lsk_client_connect(_client, (uint)Guid.NewGuid().GetHashCode());
+            _race.Connect((uint)Guid.NewGuid().GetHashCode());
             RefreshState();
         }
 
         /// <summary>Leaves the server.</summary>
         public void Disconnect() {
-            if (_client == IntPtr.Zero) return;
-            NetworkNative.lsk_client_disconnect(_client);
-            FlushOutgoing();
-            CloseTransport();
+            if (_race == null) return;
+            _race.Disconnect();
+            CloseLink();
             RefreshState();
         }
 
@@ -202,34 +184,27 @@ namespace Acurati.StarterKit {
         /// <param name="move">Wish direction in world space (x, z), up to length 1.</param>
         /// <param name="buttons">Held buttons, such as <see cref="JumpButton"/>.</param>
         public void SetInput(Vector2 move, uint buttons) {
-            if (_client != IntPtr.Zero) NetworkNative.lsk_client_set_input(_client, move.x, move.y, buttons);
+            if (_race == null) return;
+            DemoInput.Encode(move, buttons, _input);
+            _race.SetInput(_input);
         }
 
         void Update() {
-            if (_client == IntPtr.Zero) return;
+            if (_race == null) return;
 
-            if (_transport != null) {
-                int length;
-                while ((length = _transport.Receive(_buffer)) > 0) {
-                    _receivedInWindow += length;
-                    _packetsReceivedInWindow++;
-                    TotalBytesReceived += length;
-                    NetworkNative.lsk_client_receive(_client, _buffer, (uint)length);
-                }
-            }
+            _link?.Receive();
             // Unscaled: the server's clock does not slow down when the game's does.
-            NetworkNative.lsk_client_update(_client, Time.unscaledDeltaTime);
-            FlushOutgoing();
+            _race.Update(Time.unscaledDeltaTime);
+            _link?.Flush();
+            CountTraffic();
 
-            if (_transport is { HasFailed: true } && _state is NetworkState.Connecting or NetworkState.Connected) {
-                NetworkNative.lsk_client_disconnect(_client);
-            }
+            if (_link is { HasFailed: true } && _state is NetworkState.Connecting or NetworkState.Connected) _race.Disconnect();
             RefreshState();
-            if (_state is not (NetworkState.Connecting or NetworkState.Connected)) CloseTransport();
+            if (_state is not (NetworkState.Connecting or NetworkState.Connected)) CloseLink();
 
-            _bodyCount = (int)NetworkNative.lsk_client_read_bodies(_client, _bodies, (uint)_bodies.Length);
-            NetworkNative.lsk_client_stats(_client, out _stats);
-            _hasServerInfo = _state == NetworkState.Connected && NetworkNative.lsk_client_server_info(_client, out _serverInfo) != 0;
+            ReadBodies();
+            _stats = _race.Stats;
+            _hasServerInfo = _state == NetworkState.Connected && _race.TryGetServerInfo(out _serverInfo);
 
             _rateWindow += Time.unscaledDeltaTime;
             if (_rateWindow >= 1f) {
@@ -242,37 +217,50 @@ namespace Acurati.StarterKit {
             }
         }
 
-        void FlushOutgoing() {
-            uint length;
-            while ((length = NetworkNative.lsk_client_poll_send(_client, _buffer, (uint)_buffer.Length)) > 0) {
-                if (_transport == null) continue;
-                _sentInWindow += (int)length;
-                _packetsSentInWindow++;
-                TotalBytesSent += length;
-                _transport.Send(_buffer, (int)length);
+        /// <summary>Shapes and flags from the drawn world, poses from the client's view (interpolated, corrections blended).</summary>
+        void ReadBodies() {
+            _bodyCount = LskDemo.ReadBodies(_race.PredictedWorld, _bodies);
+            int local = LocalBodyId;
+            for (int i = 0; i < _bodyCount; i++) {
+                ref NetworkBody body = ref _bodies[i];
+                _race.GetViewPose(i, out body.Position, out body.Rotation);
+                if (i == local) body.Flags |= NetworkBodyFlags.Local;
             }
         }
 
+        void CountTraffic() {
+            if (_link == null) return;
+            NetworkTraffic now = _link.Traffic;
+            _sentInWindow += now.BytesOut - _counted.BytesOut;
+            _receivedInWindow += now.BytesIn - _counted.BytesIn;
+            _packetsSentInWindow += now.PacketsOut - _counted.PacketsOut;
+            _packetsReceivedInWindow += now.PacketsIn - _counted.PacketsIn;
+            _counted = now;
+        }
+
         void RefreshState() {
-            var state = (NetworkState)NetworkNative.lsk_client_state(_client);
+            NetworkState state = _race.State;
             if (state == _state) return;
             _state = state;
             StateChanged?.Invoke(state);
         }
 
-        void CloseTransport() {
-            _transport?.Dispose();
-            _transport = null;
+        /// <summary>Sends what is queued (a goodbye, say) and closes the socket.</summary>
+        void CloseLink() {
+            if (_link == null) return;
+            _link.Flush();
+            CountTraffic();
+            _link.Dispose();
+            _link = null;
         }
 
         void OnDestroy() {
-            if (_client == IntPtr.Zero) return;
+            if (_race == null) return;
             // Tell the server, so the slot is free at once rather than after its timeout.
-            NetworkNative.lsk_client_disconnect(_client);
-            FlushOutgoing();
-            CloseTransport();
-            NetworkNative.lsk_client_free(_client);
-            _client = IntPtr.Zero;
+            _race.Disconnect();
+            CloseLink();
+            _race.Dispose();
+            _race = null;
         }
     }
 }

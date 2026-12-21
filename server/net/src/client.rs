@@ -14,6 +14,11 @@
 //! thrown away, copied afresh from the confirmed one, and the ticks since are replayed with our
 //! inputs. The same thing happens whenever news of an earlier tick arrives late or out of order:
 //! the confirmed world moves forward from where it was, and the prediction is rebuilt on top.
+//!
+//! **This is the reference implementation of the client algorithm of `server/PROTOCOL.md`
+//! (section 7).** The kit's C# `RaceClient` (`packages/starter-kit/Runtime/Network`) is a port of
+//! it, function by function, and its differential test requires the two to send the same datagrams
+//! and hold the same worlds every frame: change both together.
 
 use crate::protocol::{self, Event, NO_WORLD, Reader, StateChunk, Update};
 use crate::server::{HASH_INTERVAL, LEAD_UNKNOWN};
@@ -167,6 +172,8 @@ pub struct ClientCore<S: Simulation> {
     /// Ticks until the next lead report is acted on by jumping; reports already in flight
     /// describe the time before the last jump.
     lead_cooldown: u32,
+    /// Starts as the untouched world's input (slot 0), what the server's world holds for a
+    /// slot nobody has sent an input for; see `server/PROTOCOL.md`, section 7.
     current_input: S::Input,
     /// Our input for each recent tick, to replay.
     inputs: Vec<(u32, S::Input)>,
@@ -204,6 +211,7 @@ impl<S: Simulation> ClientCore<S> {
     /// `world` is the map to play on, as yet untouched; the server must run the same one.
     pub fn new(world: S) -> Self {
         let count = world.body_count();
+        let untouched = world.input(0);
         Self {
             state: ClientState::Idle,
             nonce: 0,
@@ -222,11 +230,11 @@ impl<S: Simulation> ClientCore<S> {
             time_scale: 1.0,
             stall: 0,
             lead_cooldown: 0,
-            current_input: S::Input::default(),
-            inputs: vec![(u32::MAX, S::Input::default()); WINDOW],
+            current_input: untouched,
+            inputs: vec![(u32::MAX, untouched); WINDOW],
             hashes: vec![(u32::MAX, 0); WINDOW],
             changes: VecDeque::new(),
-            last_sent_input: S::Input::default(),
+            last_sent_input: untouched,
             ticks_since_send: 0,
             ack_due: false,
             hash_report: None,
@@ -425,6 +433,7 @@ impl<S: Simulation> ClientCore<S> {
         for turn in &mut self.turns {
             *turn = Rotation::IDENTITY.slerp(*turn, OFFSET_DECAY);
         }
+        self.forget_teleported_corrections();
         self.lead_cooldown = self.lead_cooldown.saturating_sub(1);
         self.ticks_since_send += 1;
         self.stats.tick = self.predicted.tick();
@@ -708,6 +717,7 @@ impl<S: Simulation> ClientCore<S> {
                     Rotation::IDENTITY
                 };
             }
+            self.forget_teleported_corrections();
         }
         if lead != LEAD_UNKNOWN {
             self.steer_clock(lead as i32);
@@ -765,6 +775,18 @@ impl<S: Simulation> ClientCore<S> {
         }
     }
 
+    /// A body the last step placed rather than moved is drawn where it is now: a correction
+    /// blended into it would show it sliding from where it was, and would come back on the next
+    /// tick if it were only skipped while drawing.
+    fn forget_teleported_corrections(&mut self) {
+        for id in 0..self.offsets.len() {
+            if self.predicted.teleported(id) {
+                self.offsets[id] = Vector::ZERO;
+                self.turns[id] = Rotation::IDENTITY;
+            }
+        }
+    }
+
     /// A body's latest predicted pose with the correction being blended out.
     fn drawn(&self, id: usize) -> (Vector, Rotation) {
         let (position, rotation) = self.predicted.pose(id);
@@ -782,9 +804,126 @@ impl<S: Simulation> ClientCore<S> {
         let alpha = self.view_fraction();
         let (from_position, from_rotation) = self.previous[id];
         let (to_position, to_rotation) = self.predicted.pose(id);
+        if self.predicted.teleported(id) {
+            // Placed by the last step: no sliding from where it was before.
+            return ViewPose {
+                position: to_position,
+                rotation: to_rotation,
+            };
+        }
         ViewPose {
             position: from_position.lerp(to_position, alpha) + self.offsets[id],
             rotation: self.turns[id] * from_rotation.slerp(to_rotation, alpha),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::Flagged;
+    use crate::world::Input;
+
+    /// A client whose prediction runs from a world nobody has touched, flagging a teleport on
+    /// every body whose id plus the tick is a multiple of five.
+    fn client() -> ClientCore<Flagged> {
+        let mut client = ClientCore::new(Flagged::from_data(&[5]));
+        client.state = ClientState::Connected;
+        client
+    }
+
+    fn some_turn() -> Rotation {
+        Rotation::from_rotation_y(0.3)
+    }
+
+    #[test]
+    fn the_first_input_is_the_untouched_worlds_not_the_types_default() {
+        let held = Input {
+            move_x: 20,
+            move_z: -3,
+            buttons: 0,
+        };
+        let mut world = Flagged::from_data(&[]);
+        for slot in 0..MAX_PLAYERS {
+            world.set_input(slot, held);
+        }
+        let mut client = ClientCore::new(world);
+        client.state = ClientState::Connected;
+        assert_eq!((client.current_input, client.last_sent_input), (held, held));
+        client.predict_tick();
+        assert!(client.changes.is_empty(), "the server's world holds this input already");
+        client.set_input(Input::default());
+        client.predict_tick();
+        assert_eq!(
+            client.changes.iter().copied().collect::<Vec<_>>(),
+            [(1, Input::default())]
+        );
+    }
+
+    #[test]
+    fn a_teleported_body_is_drawn_where_it_is_with_nothing_blended_into_it() {
+        let mut client = client();
+        client.offsets.fill(Vector::new(0.5, 0.0, 0.0));
+        client.turns.fill(some_turn());
+        for pose in &mut client.previous {
+            pose.0 += Vector::new(0.0, 1.0, 0.0);
+        }
+        client.accumulator = TICK_DT * 0.5;
+        // Tick 0: body 5 is flagged, body 4 is not.
+        assert!(client.predicted.teleported(5) && !client.predicted.teleported(4));
+        let placed = client.view_pose(5);
+        let (position, rotation) = client.predicted.pose(5);
+        assert_eq!((placed.position, placed.rotation), (position, rotation));
+        let moved = client.view_pose(4);
+        assert_ne!(moved.position, client.predicted.pose(4).0);
+    }
+
+    #[test]
+    fn a_tick_forgets_the_corrections_of_the_bodies_it_placed() {
+        let mut client = client();
+        client.offsets.fill(Vector::new(1.0, 0.0, 0.0));
+        client.turns.fill(some_turn());
+        client.predict_tick();
+        // Tick 1 now: body 4 was placed, body 3 was not.
+        assert_eq!(client.predicted.tick(), 1);
+        assert_eq!((client.offsets[4], client.turns[4]), (Vector::ZERO, Rotation::IDENTITY));
+        assert_eq!(client.offsets[3], Vector::new(OFFSET_DECAY, 0.0, 0.0));
+        assert_ne!(client.turns[3], Rotation::IDENTITY);
+    }
+
+    #[test]
+    fn a_rebuilt_prediction_blends_nothing_into_the_bodies_placed_at_its_end() {
+        let mut client = client();
+        client.confirmed = Some(Flagged::from_data(&[5]));
+        client.resynchronise();
+        assert_eq!(client.predicted.tick(), TARGET_LEAD as u32 + 2);
+        // The server says something the prediction did not have: a player came in at tick 0.
+        let world = client.confirmed.as_mut().unwrap();
+        world.set_player_active(3, true);
+        world.set_input(
+            3,
+            Input {
+                move_x: 127,
+                move_z: 0,
+                buttons: 0,
+            },
+        );
+        world.step();
+        client.offsets.fill(Vector::new(0.5, 0.0, 0.0));
+        client.reconcile(LEAD_UNKNOWN);
+        assert_eq!(client.stats.corrections, 1);
+        // The prediction is at tick 4 again: bodies 1, 6, 11, 16 were placed by that step.
+        for id in 0..client.offsets.len() {
+            let placed = client.predicted.teleported(id);
+            assert_eq!(placed, (4 + id).is_multiple_of(5));
+            if placed {
+                assert_eq!(
+                    (client.offsets[id], client.turns[id]),
+                    (Vector::ZERO, Rotation::IDENTITY)
+                );
+            }
+        }
+        // Untouched props keep the correction being blended out.
+        assert_eq!(client.offsets[17], Vector::new(0.5, 0.0, 0.0));
     }
 }
