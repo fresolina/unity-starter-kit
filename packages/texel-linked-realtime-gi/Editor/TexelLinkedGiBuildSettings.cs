@@ -46,6 +46,13 @@ namespace Acurati.TexelLinkedGi.Editor {
                 }
             }
             SerializedObject graphics = Graphics();
+            // Custom keeps every mode ticked, and all are until a project chooses: leaving Automatic, keep the plain one only, which is
+            // all the light needs (TexelLinkedGiLightmaps reads it non-directionally); each mode kept multiplies the lit shaders' variants.
+            if (graphics.FindProperty("m_LightmapStripping").intValue == 0) {
+                foreach (string mode in new[] { "DirCombined", "DynamicPlain", "DynamicDirCombined", "ShadowMask", "Subtractive" }) {
+                    graphics.FindProperty("m_LightmapKeep" + mode).boolValue = false;
+                }
+            }
             graphics.FindProperty("m_LightmapStripping").intValue = 1;
             graphics.FindProperty("m_LightmapKeepPlain").boolValue = true;
             graphics.ApplyModifiedPropertiesWithoutUndo();

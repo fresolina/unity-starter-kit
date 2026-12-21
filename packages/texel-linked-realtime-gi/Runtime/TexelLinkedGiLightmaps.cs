@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Acurati.TexelLinkedGi {
     /// <summary>
@@ -16,16 +17,20 @@ namespace Acurati.TexelLinkedGi {
         internal sealed class Entry {
             public RenderTexture Light;
             public Texture2D Shared;
-            public System.IntPtr Pointer;
             public MeshRenderer[] Renderers;
             public Vector4[] Rects;
             /// <summary>Per renderer, its lightmap index and scale and offset before, given back when the volume unloads.</summary>
             public int[] IndexBefore;
             public Vector4[] RectBefore;
+            /// <summary>The lightmap's index, and a renderer whose own index shows when something else has moved it.</summary>
+            public int Index = -1;
+            public MeshRenderer Probe;
         }
 
         static readonly List<Entry> s_entries = new List<Entry>();
         static Texture2D s_direction;
+        static LightmapsMode? s_modeBefore;
+        static bool s_sceneLoaded;
 
         /// <summary>
         /// Adds a volume's light texture as a lightmap for the renderers, each at its rect (UV1's scale in xy, its offset in zw). The renderers
@@ -46,6 +51,9 @@ namespace Acurati.TexelLinkedGi {
                 }
             }
             Share(entry);
+            if (s_entries.Count == 0) {
+                SceneManager.sceneLoaded += SceneLoaded;
+            }
             s_entries.Add(entry);
             Apply(null);
             return entry;
@@ -55,6 +63,9 @@ namespace Acurati.TexelLinkedGi {
         public static void Remove(Entry entry) {
             if (entry == null || !s_entries.Remove(entry)) {
                 return;
+            }
+            if (s_entries.Count == 0) {
+                SceneManager.sceneLoaded -= SceneLoaded;
             }
             Apply(entry.Shared);
             for (int i = 0; i < entry.Renderers.Length; i++) {
@@ -66,18 +77,30 @@ namespace Acurati.TexelLinkedGi {
             Destroy(entry.Shared);
         }
 
-        /// <summary>Shares the light texture again where it was made again, with the device: its memory is not the one shared before.</summary>
-        public static void Refresh(Entry entry) {
-            if (entry == null || entry.Shared == null || entry.Light.GetNativeTexturePtr() == entry.Pointer) {
+        /// <summary>
+        /// Shares the light texture again where it was made again, with the device: its memory is not the one shared before. Told, not looked
+        /// up: asking for the native pointer waits for the render thread, 0.08 ms a frame on Quest 3.
+        /// </summary>
+        public static void Refresh(Entry entry, bool lightMadeAgain) {
+            if (entry == null || entry.Shared == null) {
                 return;
             }
-            entry.Pointer = entry.Light.GetNativeTexturePtr();
-            entry.Shared.UpdateExternalTexture(entry.Pointer);
+            // A player loading a scene additively appends its lightmaps and adds the count before them to its renderers' indices, after the
+            // volume has set them: put back. Only then, so that game code may still take a renderer off its lightmap.
+            if (s_sceneLoaded) {
+                s_sceneLoaded = false;
+                if (entry.Probe != null && entry.Probe.lightmapIndex != entry.Index) {
+                    Apply(null);
+                }
+            }
+            if (lightMadeAgain) {
+                entry.Shared.UpdateExternalTexture(entry.Light.GetNativeTexturePtr());
+            }
         }
 
         static void Share(Entry entry) {
-            entry.Pointer = entry.Light.GetNativeTexturePtr();
-            entry.Shared = Texture2D.CreateExternalTexture(entry.Light.width, entry.Light.height, TextureFormat.RGBAHalf, false, true, entry.Pointer);
+            entry.Shared = Texture2D.CreateExternalTexture(entry.Light.width, entry.Light.height, TextureFormat.RGBAHalf, false, true,
+                entry.Light.GetNativeTexturePtr());
             entry.Shared.name = "Texel Linked GI Lightmap";
             entry.Shared.filterMode = FilterMode.Bilinear;
             entry.Shared.wrapMode = TextureWrapMode.Clamp;
@@ -86,10 +109,15 @@ namespace Acurati.TexelLinkedGi {
 
         // The scene's own lightmaps, then each volume's; and the renderers' indices to them. Leaves out one being removed.
         static void Apply(Texture2D removed) {
+            // Every other slot stays where it is, an empty one too: a player gives each scene loaded additively one, and its renderers' indices
+            // count them.
             var lightmaps = new List<LightmapData>();
+            bool own = false;
             foreach (LightmapData data in LightmapSettings.lightmaps) {
-                if (data == null || (data.lightmapColor != removed && !IsOurs(data.lightmapColor))) {
+                Texture colour = data?.lightmapColor;
+                if (!IsOurs(colour) && (removed == null || colour != removed)) {
                     lightmaps.Add(data);
+                    own |= colour != null;
                 }
             }
             int first = lightmaps.Count;
@@ -98,16 +126,33 @@ namespace Acurati.TexelLinkedGi {
                 // (URP's DecodeDirectionalLightmap), exactly in halves, where a byte's 0.502 would dim it by 0.4 %.
                 lightmaps.Add(new LightmapData { lightmapColor = entry.Shared, lightmapDir = Direction() });
             }
+            // With no lightmaps of the scene's own, read the light non-directionally: the direction adds nothing, and builds then need
+            // only the plain lightmap variants (TexelLinkedGiBuildSettings). The scene's mode comes back with the last volume.
+            if (!own && s_entries.Count > 0) {
+                s_modeBefore ??= LightmapSettings.lightmapsMode;
+                LightmapSettings.lightmapsMode = LightmapsMode.NonDirectional;
+            } else if (s_modeBefore is LightmapsMode before) {
+                LightmapSettings.lightmapsMode = before;
+                s_modeBefore = null;
+            }
             LightmapSettings.lightmaps = lightmaps.ToArray();
             for (int e = 0; e < s_entries.Count; e++) {
                 Entry entry = s_entries[e];
+                entry.Index = first + e;
+                entry.Probe = null;
                 for (int i = 0; i < entry.Renderers.Length; i++) {
                     if (entry.Renderers[i] != null) {
+                        entry.Probe ??= entry.Renderers[i];
                         entry.Renderers[i].lightmapIndex = first + e;
                         entry.Renderers[i].lightmapScaleOffset = entry.Rects[i];
                     }
                 }
             }
+        }
+
+        /// <summary>Marks that a scene has loaded, so the next refresh looks whether it moved the renderers.</summary>
+        internal static void SceneLoaded(Scene scene, LoadSceneMode mode) {
+            s_sceneLoaded = true;
         }
 
         static bool IsOurs(Texture texture) {

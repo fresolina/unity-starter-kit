@@ -465,8 +465,7 @@ namespace Acurati.TexelLinkedGi {
             using (s_recordMarker.Auto()) {
                 _commands.Clear();
                 _runtime.Record(_commands);
-                // Made again with the device: shared again.
-                TexelLinkedGiLightmaps.Refresh(_lightmap);
+                TexelLinkedGiLightmaps.Refresh(_lightmap, _runtime.LightTextureMadeAgain);
                 context.ExecuteCommandBuffer(_commands);
             }
         }

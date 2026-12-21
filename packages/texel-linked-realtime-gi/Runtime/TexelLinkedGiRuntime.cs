@@ -156,6 +156,8 @@ namespace Acurati.TexelLinkedGi {
         public int PaddingCount { get; }
         /// <summary>The indirect light per texel, read by Texel Linked GI/Lit through UV1.</summary>
         public RenderTexture LightTexture { get; }
+        /// <summary>Whether the last <see cref="Record"/> had to make the light texture again, so that its memory is another.</summary>
+        public bool LightTextureMadeAgain { get; private set; }
         /// <summary>The most bounces gathered after a change, where the light does not settle before or cannot be read back.</summary>
         public int SettleBounces { get; set; } = DefaultSettleBounces;
         /// <summary>
@@ -265,7 +267,8 @@ namespace Acurati.TexelLinkedGi {
             }
             // A render texture is lost with the device (a reset, a driver update, Android pausing): made again and
             // cleared, the next gathers and padding fill it.
-            if (!LightTexture.IsCreated()) {
+            LightTextureMadeAgain = !LightTexture.IsCreated();
+            if (LightTextureMadeAgain) {
                 CreateLightTexture(commands);
                 Work();
             }
