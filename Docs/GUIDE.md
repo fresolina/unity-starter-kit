@@ -1107,7 +1107,8 @@ connection and the netcode are doing. Add it to any scene with a Network Client 
   account first and the prediction second, and the two together as a share of the sixtieth of a
   second a tick has. The prediction usually reads several times higher: it steps once a frame,
   between Unity's own work, so its memory is cold, while the server's account steps a few ticks
-  at a time. It reads "not measured" in a WebGL build, which gives the plugin no clock.
+  at a time. It is measured with `Stopwatch` and averaged. In a browser the clock is coarser
+  (browsers round timers for security), so read it there as a rough figure.
 - *Unconfirmed inputs* are changes of control the server has not acknowledged yet; more than a
   few for long means packets are being lost on the way up.
 - *Snapshots* counts the whole worlds the server has sent this client. It is 1: the state you

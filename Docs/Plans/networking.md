@@ -18,10 +18,12 @@ the server only has to say what happened, not where everything is. A sub-plan of
 
 | Piece | Where | What it is |
 | --- | --- | --- |
-| Shared netcode | `server/net` (Rust, `lsk-net`) | The wire protocol, `ServerCore` and `ClientCore` for any `Simulation`, and the demo's simulation: a Rapier world and its rules. No I/O, no clock. |
-| Server | `server/server` (Rust, `lsk-server`) | Sockets around `ServerCore`: UDP and WebTransport. A library for any game, and the demo's server. A Dockerfile builds the latter into an empty image. |
-| Client plugin | `server/plugin` (Rust, `lsk-plugin`) | C interface over `ClientCore`. Built as a Windows DLL and a WebGL static library into `packages/starter-kit/Runtime/Network/Plugins`. |
-| Unity client | `packages/starter-kit/Runtime/Network` | `NetworkClient` (socket and frame loop around the plugin), `NetworkPlayerInput`, `NetworkWorldView`, `NetworkFollowCamera`. |
+| Shared netcode | `server/net` (Rust, `lsk-net`) | The wire protocol, `ServerCore` and `ClientCore` for any `Simulation`, rooms (`RoomServer`, `LobbyClient`), the world's C interface (`world_abi`), and the demo's simulation: a Rapier world and its rules. No I/O, no clock. `ClientCore` and `LobbyClient` are the reference clients. |
+| Server | `server/server` (Rust, `lsk-server`) | Sockets around `ServerCore` (`run`) or `RoomServer` (`run_rooms`): UDP and WebTransport. A library for any game, and the demo's server. A Dockerfile builds the latter into an empty image. |
+| Protocol | `server/PROTOCOL.md` | Every message, layout, rule and timing: the one description both clients and the server follow. |
+| World plugin | `server/plugin` (Rust, `lsk-plugin`) | The demo's world behind the world interface (`lsk_world_*`), and what the demo draws of it. Built as a Windows DLL and a WebGL static library into `packages/starter-kit/Runtime/Network/Plugins`. |
+| Unity client | `packages/starter-kit/Runtime/Network` | The C# client: the codec (`Protocol/`), `RaceClient`, `LobbyClient`, `NetworkLink`, `RoomConnection`, `ServerFinder`, over a game's `INativeWorldApi`; the demo's `NetworkClient`, `NetworkPlayerInput`, `NetworkWorldView`, `NetworkFollowCamera`. |
+| Test plugin | `server/testplugin` (Rust, `lsk-test-plugin`) | For the C# client's tests only: the real server and the reference Rust clients, to test the C# client against and compare it with. |
 | Demo | `Samples~/Usage samples/Scenes/NetworkDemo.unity` | An arena with crates and balls to push around, a HUD with the netcode's counters. |
 
 ## How a session runs
@@ -125,10 +127,23 @@ the server only has to say what happened, not where everything is. A sub-plan of
   sender's address and a per-process secret, and creates a client only when it comes back. A
   forged source address can neither take a slot nor make the server send more than it was sent.
   WebTransport has done this already, so its clients skip the step.
-- **The client plugin owns the netcode; C# owns the socket and the frame.** `NetworkClient` moves
-  datagrams between the transport and the plugin, tells it how much time passed and what the
-  player wants, and reads back poses to draw. Handshake, clock steering, prediction, replay and
-  smoothing are one tested Rust implementation shared with the tools.
+- **On a client, Rust is the world alone; the protocol is C#.** Only the simulation has to be the
+  server's own code, so only the world is native: twenty C functions (step it, copy it, save and
+  load it, hash it, set inputs, read poses), exported by any game with `export_world_abi!`. Finding
+  servers, the lobby and the race connection (handshake, inputs and resends, state transfer,
+  keyframes, clock steering, prediction bookkeeping and rollback) are C# in the kit, written from
+  `server/PROTOCOL.md`, so a game's plugin carries no netcode and the client is debugged in C#.
+  There are then two implementations of the client, one per language; they are held equal by
+  golden byte vectors the Rust tests write and the C# tests read, and by a differential test that
+  runs the Rust client and the C# one side by side against two real servers and requires every
+  datagram, world hash and counter to be identical every frame (`RaceClientTests`,
+  `LobbyClientTests`). The Rust clients stay as the reference and run the bots.
+- **Rollback copies the confirmed world; it never loads bytes.** Measured on this laptop for the
+  demo's world (four players, Rapier internals at opt-level 3): a copy (`clone_from`) is about
+  105 us, loading the 18 kB state about 2 ms and saving it about 2.7 ms, a step and hash about
+  30 us. So a correction is a copy and a replay (about 0.7 ms native for 20 ticks), and bytes are
+  only for a join or a repair. The game data is parsed once per race client: its three worlds are
+  clones of one.
 - **The world is drawn from the simulation's own description.** `NetworkWorldView` builds the
   arena and the bodies from what the plugin reports, so the visuals cannot drift from the
   colliders, and changing the arena needs no scene work.
@@ -146,9 +161,49 @@ the server only has to say what happened, not where everything is. A sub-plan of
   once, instead of every third tick, was tried: the replay stayed the same and the packets
   increased. What shortens the wait is a closer server; what bounds the cost is that a tick is
   cheap (below).
-- **The client times itself with a clock the platform supplies.** `ClientCore` has no I/O, so the
-  timings in its stats (each world's step, the latest and worst replay) use `Instant` where it
-  exists and report 0 where it does not: `wasm32-unknown-unknown` panics on `Instant::now`.
+- **The client times itself with a clock the platform supplies.** The C# client's timings (each
+  world's step, the latest and worst replay) use `Stopwatch`, which works in WebGL too; `ClientCore`
+  has no I/O, so it uses `Instant` where it exists and reports 0 where it does not
+  (`wasm32-unknown-unknown` panics on `Instant::now`).
+- **A body the simulation places is drawn there.** A respawn or a teleport (`Simulation::teleported`)
+  is drawn at its new pose at once, with nothing interpolated or blended into it, by both clients.
+
+## Rooms
+
+A second way to serve a game, for games played in small groups: `lsk_server::run_rooms` with the
+game's `RoomGame`, instead of `run` with one world. Protocol version 7. The messages and the rules
+of client and server are in `server/PROTOCOL.md` (sections 9 and 10), the limits also in
+`server/README.md` (Rooms); the decisions:
+
+- **The lobby lives on the game server, not on a service of its own.** One process holds the rooms
+  (`RoomServer`, I/O-free like `ServerCore`) and each room's race is a `ServerCore` of its own,
+  made when the room starts and dropped when the race is over. Nothing else to deploy or pay for.
+- **One socket per client, address as identity.** The lobby client and the race client share the
+  socket; the server routes a race packet to the race of its sender's room, and the race admits
+  only the room's racers (a roster: slot = member index, profile = the room's). No ticket travels
+  in the race handshake; a NAT that changes the client's port mid-session drops it, as before.
+- **The kit owns the mechanics, the game owns the meaning.** Rooms, numbers, members, Ready, the
+  owner, kicks, the countdown and the handoff are the kit's; settings, member bytes (votes), the
+  start rule, the choice of map and racers, the race's status and the public list's line are opaque
+  bytes the game interprets through `RoomGame`.
+- **Six-digit numbers, private by default.** A private room is found only by its number, so
+  numbers come from a secret PRF (not the race's dice, which every racer sees in its world), wrong
+  numbers are rate-limited per address once they are proven by the token (5 a minute, plus a
+  server-wide budget that limits only repeat offenders), and a room made private is renumbered.
+  Public numbers are listed, so a limited address may still join those.
+- **No amplification, as for the race.** Anything sent to an address that is not a member is no
+  larger than the datagram it answers; list and catalogue requests are padded to their answers'
+  size. Room states go only to members, through a token-verified create or join.
+- **Requests are numbered and answered once.** Each create and join starts a new nonce (a leave
+  may carry the new nonce of a join still on the way, which ends the old membership at once); a copy of
+  a handled request gets its old answer and does nothing again. That is what makes a resent wrong
+  number one miss, and a join arriving after the leave harmless. The client keeps one request on
+  the wire and folds repeated car or vote changes into one; the server answers at most 10 times a
+  second per member and handles at most 10 requests a second per session.
+- **Loopback is exempt from the rate limits** (`--limit-loopback` lifts that), so test instances on
+  one machine do not lock each other out.
+- **The server ticks while anything waits on time** (a session, a room, a rate-limit window, a
+  quarantined number), and stands still otherwise, as the one-world server does when empty.
 
 ## Numbers
 
@@ -191,6 +246,25 @@ whatever it runs into. The arena is data (`server/net/src/scene.rs`).
   over a link that loses a third of its packets, a client whose world was tampered with being
   sent a new one while the others are left alone, keyframes on request and on a schedule, a full
   server, timeouts, bandwidth.
+- Rooms (`net/tests/rooms.rs`), with hand-made requests and with real lobby and race clients over
+  a delayed link, and the whole flows again over one that loses and duplicates a tenth of the
+  datagrams: making and joining by number, the public list and its pages, no answer to a
+  non-member larger than its request, wrong numbers limited per address and only when proven
+  (resent copies counted once, over a slow link too), the server-wide budget, the full miss map,
+  create throttling and the number quarantine's cap, copies after a leave, stale nonces, a
+  farewell sent while a join is still on the way, independent numbers and dice (no die is ever a
+  room number given out), renumbering, the request flood bound, starting at once and after
+  exactly five seconds, a countdown stopped by Ready-off and by a newcomer and resumed after join
+  churn, races waiting for a free core, owner handover, kicks and bans, timeouts that race packets
+  do not prevent and resent joins do, idle rooms (the time counted again from the moment a room
+  comes down to one member), a race server's roster on its own (strangers turned away, roster
+  slots and profiles, a reconnect waiting for its old slot to leave, an empty roster open to all),
+  a racer's slot and profile from the room, members turned away from a race they are not in, a
+  member the game leaves out, the return to the lobby, abandoned races, and two rooms racing at
+  once in sync.
+- `run_rooms` over real UDP on loopback, once by hand (2026-12-21): a query, the catalogue, a public
+  room made, listed and joined by three clients, a race all three connected to, the return to the
+  lobby and a farewell seen by the others at once.
 - The same determinism hash from the Windows build and the Linux container. The self-check
   rebuilds the world from a keyframe and copies it half way through, so the hash covers both.
 - The whole Rust test suite compiled to WebAssembly (`wasm32-wasip1`) and run under Node, with the
@@ -200,14 +274,32 @@ whatever it runs into. The arena is data (`server/net/src/scene.rs`).
 - Headless bots (`cargo run -p lsk-server --example bots`) against the server over UDP: twelve
   joining four that were already playing, nobody resent a state and nobody out of sync.
 - The first, state-sending version of the protocol was also run as a WebGL build in a browser
-  over WebTransport against the server in Docker. The plugin has been rebuilt since; the browser
+  over WebTransport against the server in Docker. The client has changed since (it is C# now); the browser
   run has not been repeated with the input-only protocol.
+
+- The C# client (Unity EditMode tests, `Acurati.StarterKit.Tests.Editor`, 2026-12-21): every line of
+  the golden vectors encoded and decoded, at input sizes 3, 4 and 1; the `loopback.rs` tests ported
+  and run against the real server (`lsk_test.dll`), drawn worlds compared with the server's too; the
+  differential test of the race client against the Rust one in twenty scenarios (clean and bad
+  links, a late joiner, a world gone wrong, keyframes, jittery frames, a delay jump, a two-second
+  frame, a silent server, a server that only challenges, nothing arriving upstream until the
+  timeout, server info on and off, leaving and coming back, not invited, another world, twenty
+  unusable packets, a state that is not a world, a keyframe that does not load, replays of no tick
+  and of one, teleported bodies) with every datagram, hash and counter identical every frame; the
+  lobby client against the Rust one through a scripted server, also with sequence numbers
+  wrapping; `RoomConnection` against the real room server through two races, a player who misses
+  the lobby between them, a kick and a farewell; no allocation in a client frame with corrections
+  and replays (measured with Unity's allocation constraint, with a positive control).
+- The C# client against the real `lsk-server` over UDP on loopback through a delaying, lossy
+  transport (100 ms, 5 % loss, 20 s; `RaceClientAgainstTheRealServer`, explicit), and the demo
+  scene in the Editor against it with four bots: connected, one snapshot, corrections when bots
+  shove, no mismatch on the server.
 
 Not yet verified: a real network between client and server, and the server on the target host.
 
 ## Next steps
 
-1. More client platforms for the plugin: Linux, macOS, Android (Quest). The crate needs no
+1. More client platforms for the world plugin: Linux, macOS, Android (Quest). The crate needs no
    changes; `build-plugin.ps1` needs the targets and Unity the import settings.
 2. Drive the kit's player rig (first person, VR) from a networked body instead of the demo's
    capsule and follow camera.

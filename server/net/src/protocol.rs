@@ -1,6 +1,10 @@
 //! The wire format. Every message is one datagram, little-endian, first byte the message type.
 //! The same bytes travel over UDP (desktop) and WebTransport datagrams (browser).
 //!
+//! **The normative description is `server/PROTOCOL.md`; change both together**, and the golden
+//! vectors (`tests/protocol_vectors.rs`) with them. The kit's C# client implements these messages
+//! from that document and is checked against those vectors.
+//!
 //! The server does not send where things are. It sends what happened: which player's input
 //! changed at which tick, who joined, who left. A client that joins is sent the server's complete
 //! simulation state once, in chunks; from then on it applies the same events at the same ticks to
@@ -20,6 +24,7 @@
 //! | 0x03 | Update     | see [`encode_update`]                                       |
 //! | 0x04 | Disconnect | nonce u32                                                   |
 //! | 0x05 | Query      | see [`encode_query`]                                        |
+//! | 0x06 | Room       | a lobby request, see [`encode_room_request`]                |
 //!
 //! A profile is what the game wants everybody to know of a player (a name, a car): a length and
 //! at most [`MAX_PROFILE`] bytes.
@@ -35,6 +40,22 @@
 //! | 0x85 | State     | see [`encode_state_chunk`]                                   |
 //! | 0x86 | Info      | see [`encode_info`]                                          |
 //! | 0x87 | Server    | see [`encode_announcement`]                                  |
+//! | 0x88 | RoomChallenge | nonce u32, token u32                                     |
+//! | 0x89 | RoomState | see [`encode_room_state`]                                    |
+//! | 0x8A | RoomDenied | nonce u32, seq u16, reason u8, retry seconds u8             |
+//! | 0x8B | RoomList  | see [`encode_room_list`]                                     |
+//! | 0x8C | RoomCatalog | nonce u32, u16 length, the game's bytes                    |
+//! | 0x8D | RoomLeft  | nonce u32, seq u16: you are in no room                       |
+//!
+//! The room messages are the lobby of a room server ([`crate::rooms`]): players make and join
+//! rooms by number, and a room's race runs on its own [`ServerCore`](crate::server::ServerCore)
+//! that the race messages (0x01 to 0x04) reach through the room. The lobby types are apart from
+//! the race types, so a [`ClientCore`](crate::client::ClientCore) and a
+//! [`LobbyClient`](crate::lobby::LobbyClient) can share one socket and each ignore the other's.
+//!
+//! **Frozen across all versions:** the first ten bytes of a room request (type, magic, version,
+//! nonce) and the room-denied message with reason [`ROOM_VERSION`]. That is what lets any later
+//! server tell a client of an older version that it is one.
 
 use crate::simulation::PlayerInput;
 use crate::{MAX_DATAGRAM, MAX_PLAYERS};
@@ -42,7 +63,7 @@ use crate::{MAX_DATAGRAM, MAX_PLAYERS};
 pub const MAGIC: u32 = u32::from_le_bytes(*b"LSK1");
 /// Bump on any change to the messages. A change to the game itself changes its
 /// [`fingerprint`](crate::simulation::Simulation::fingerprint) instead.
-pub const VERSION: u8 = 6;
+pub const VERSION: u8 = 7;
 
 pub const HELLO: u8 = 0x01;
 pub const CONNECT: u8 = 0x02;
@@ -67,10 +88,21 @@ pub const MAX_DESCRIPTION: usize = QUERY_SIZE - 13;
 
 pub const DENIED_VERSION: u8 = 1;
 pub const DENIED_FULL: u8 = 2;
+/// The server only admits the players it was told to expect (a room's race) and this is not one.
+pub const DENIED_NOT_INVITED: u8 = 3;
 
 /// Most input changes one update carries. A client with more than this unconfirmed has lost its
 /// connection in all but name.
 pub const MAX_INPUT_CHANGES: usize = 32;
+
+/// Most bytes of one player's input ([`PlayerInput::SIZE`]): the largest update (a 23-byte header
+/// with every option, then 32 changes of a 2-byte tick and the input) must fit a datagram.
+pub const MAX_INPUT_SIZE: usize = 31;
+/// Bytes of an update before its changes, with a hash and loading progress.
+pub const UPDATE_HEADER_MAX: usize = 23;
+
+const _: () = assert!(UPDATE_HEADER_MAX + MAX_INPUT_CHANGES * (2 + MAX_INPUT_SIZE) <= MAX_DATAGRAM);
+const _: () = assert!(UPDATE_HEADER_MAX + MAX_INPUT_CHANGES * (2 + MAX_INPUT_SIZE + 1) > MAX_DATAGRAM);
 
 /// In an update's `ack`: the client has no world yet.
 pub const NO_WORLD: u32 = u32::MAX;
@@ -156,14 +188,15 @@ pub fn put_vector(out: &mut Vec<u8>, value: [i16; 3]) {
     }
 }
 
-/// Writes a length and the bytes, at most `most` of them.
-fn put_bytes(out: &mut Vec<u8>, bytes: &[u8], most: usize) {
-    let bytes = &bytes[..bytes.len().min(most)];
+/// Writes a length and the bytes, at most `most` of them (and never more than 255).
+pub fn put_bytes(out: &mut Vec<u8>, bytes: &[u8], most: usize) {
+    let bytes = &bytes[..bytes.len().min(most).min(u8::MAX as usize)];
     out.push(bytes.len() as u8);
     out.extend_from_slice(bytes);
 }
 
-fn read_bytes<'a>(reader: &mut Reader<'a>, most: usize) -> Option<&'a [u8]> {
+/// Reads what [`put_bytes`] wrote. None when the datagram ends early or holds more than `most`.
+pub fn read_bytes<'a>(reader: &mut Reader<'a>, most: usize) -> Option<&'a [u8]> {
     let length = reader.u8()? as usize;
     if length > most { None } else { reader.take(length) }
 }
@@ -623,6 +656,618 @@ pub fn decode_events<I: PlayerInput>(reader: &mut Reader) -> Option<Events<I>> {
     })
 }
 
+// ---------------------------------------------------------------------------------------------
+// Rooms: the lobby messages of a room server (crate::rooms) and its clients (crate::lobby).
+// ---------------------------------------------------------------------------------------------
+
+pub const ROOM_REQUEST: u8 = 0x06;
+pub const ROOM_CHALLENGE: u8 = 0x88;
+pub const ROOM_STATE: u8 = 0x89;
+pub const ROOM_DENIED: u8 = 0x8A;
+pub const ROOM_LIST: u8 = 0x8B;
+pub const ROOM_CATALOG: u8 = 0x8C;
+pub const ROOM_LEFT: u8 = 0x8D;
+
+/// Most bytes of a room's settings: opaque to the netcode, set by its owner.
+pub const MAX_SETTINGS: usize = 16;
+/// Most bytes a member carries besides its profile (a vote, say): opaque to the netcode.
+pub const MAX_MEMBER_BYTES: usize = 12;
+/// Most bytes that say what a room's race is (which map): opaque to the netcode.
+pub const MAX_RACE_BYTES: usize = 8;
+/// Most bytes of a race's status, for members waiting and for the list (a lap count).
+pub const MAX_STATUS: usize = 8;
+/// Most bytes of one line of the public list (an owner's name).
+pub const MAX_LISTING: usize = 32;
+pub const ROOMS_PER_PAGE: usize = 15;
+/// Most bytes of the game's server-wide catalogue (the maps it has).
+pub const MAX_CATALOG: usize = 1024;
+/// Room numbers have six digits and never a leading zero.
+pub const ROOM_FIRST: u32 = 100_000;
+pub const ROOM_LAST: u32 = 999_999;
+/// Bytes of every room request before its operation's body.
+pub const ROOM_REQUEST_HEADER: usize = 17;
+/// The largest room state: sixteen members with every field full.
+pub const ROOM_STATE_MAX: usize = 57 + 16 * 64;
+/// The largest page of the public list.
+pub const ROOM_LIST_MAX: usize = 10 + ROOMS_PER_PAGE * 66;
+/// The largest catalogue message.
+pub const ROOM_CATALOG_MAX: usize = 7 + MAX_CATALOG;
+/// A list request is padded to the largest answer, so that the answer is never larger.
+pub const LIST_REQUEST_SIZE: usize = ROOM_LIST_MAX;
+/// A catalogue request likewise.
+pub const CATALOG_REQUEST_SIZE: usize = ROOM_CATALOG_MAX;
+
+const _: () = assert!(ROOM_STATE_MAX <= MAX_DATAGRAM);
+const _: () = assert!(ROOM_LIST_MAX <= MAX_DATAGRAM);
+const _: () = assert!(ROOM_CATALOG_MAX <= MAX_DATAGRAM);
+const _: () = assert!(LIST_REQUEST_SIZE <= MAX_DATAGRAM);
+const _: () = assert!(CATALOG_REQUEST_SIZE <= MAX_DATAGRAM);
+
+pub const OP_CREATE: u8 = 1;
+pub const OP_JOIN: u8 = 2;
+pub const OP_LEAVE: u8 = 3;
+pub const OP_READY: u8 = 4;
+pub const OP_PROFILE: u8 = 5;
+pub const OP_MEMBER_BYTES: u8 = 6;
+pub const OP_SETTINGS: u8 = 7;
+pub const OP_KEEPALIVE: u8 = 8;
+pub const OP_LIST: u8 = 9;
+pub const OP_CATALOG: u8 = 10;
+pub const OP_KICK: u8 = 11;
+
+/// Reasons in a room-denied message.
+pub const ROOM_NO_ROOM: u8 = 1;
+pub const ROOM_FULL: u8 = 2;
+/// Too many wrong numbers or new rooms from this address: the retry seconds say for how long.
+pub const ROOM_RATE_LIMITED: u8 = 3;
+/// Malformed, refused by the game, or not possible in the room's phase.
+pub const ROOM_BAD_REQUEST: u8 = 4;
+/// Too many rooms or sessions, on the server or from this address.
+pub const ROOM_SERVER_FULL: u8 = 5;
+pub const ROOM_NOT_OWNER: u8 = 6;
+/// The server speaks another protocol version. Frozen: see the top of this file.
+pub const ROOM_VERSION: u8 = 7;
+/// Kicked from that room recently: the retry seconds say for how long.
+pub const ROOM_BANNED: u8 = 8;
+
+/// A room's phase, as the room state and the list give it.
+pub const PHASE_LOBBY: u8 = 0;
+pub const PHASE_COUNTDOWN: u8 = 1;
+pub const PHASE_RACING: u8 = 2;
+
+/// A member's flags in a room state.
+pub const MEMBER_READY: u8 = 1;
+pub const MEMBER_IN_RACE: u8 = 2;
+pub const MEMBER_OWNER: u8 = 4;
+
+/// What a room request asks for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RoomOp {
+    /// Makes a room and joins it. Always with a new nonce.
+    Create {
+        public: bool,
+        max: u8,
+        settings: Vec<u8>,
+        profile: Vec<u8>,
+        bytes: Vec<u8>,
+    },
+    /// Joins the room with this number. Always with a new nonce.
+    Join {
+        number: u32,
+        profile: Vec<u8>,
+        bytes: Vec<u8>,
+    },
+    Leave,
+    Ready(bool),
+    Profile(Vec<u8>),
+    MemberBytes(Vec<u8>),
+    /// The owner changes the room.
+    Settings {
+        public: bool,
+        max: u8,
+        settings: Vec<u8>,
+    },
+    /// Keeps the session alive and acknowledges the newest room state. Never sequenced: its seq
+    /// is the newest one the client has seen answered.
+    Keepalive {
+        acked: u16,
+    },
+    /// A page of the public rooms. Padded to [`LIST_REQUEST_SIZE`].
+    List {
+        page: u16,
+    },
+    /// The game's catalogue. Padded to [`CATALOG_REQUEST_SIZE`].
+    Catalog,
+    /// The owner removes a member, who may not come back for a while.
+    Kick(u8),
+}
+
+impl RoomOp {
+    pub fn code(&self) -> u8 {
+        match self {
+            RoomOp::Create { .. } => OP_CREATE,
+            RoomOp::Join { .. } => OP_JOIN,
+            RoomOp::Leave => OP_LEAVE,
+            RoomOp::Ready(_) => OP_READY,
+            RoomOp::Profile(_) => OP_PROFILE,
+            RoomOp::MemberBytes(_) => OP_MEMBER_BYTES,
+            RoomOp::Settings { .. } => OP_SETTINGS,
+            RoomOp::Keepalive { .. } => OP_KEEPALIVE,
+            RoomOp::List { .. } => OP_LIST,
+            RoomOp::Catalog => OP_CATALOG,
+            RoomOp::Kick(_) => OP_KICK,
+        }
+    }
+}
+
+/// Requests that are numbered, handled once, and answered with their number.
+pub fn is_sequenced_op(op: u8) -> bool {
+    matches!(op, OP_CREATE..=OP_SETTINGS | OP_KICK)
+}
+
+/// The ops that may carry a nonce the session has not had yet, and so start a new membership
+/// (create, join) or end the current one under the new nonce (leave: a client that quits while
+/// its join is still on the way leaves its old room at once, and the join, arriving later under
+/// that nonce with an older seq, is answered as already handled).
+pub fn renews_session(op: u8) -> bool {
+    matches!(op, OP_CREATE | OP_JOIN | OP_LEAVE)
+}
+
+/// The fixed start of every room request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RoomHeader {
+    pub version: u8,
+    /// The lobby session: a new one for every create and join.
+    pub nonce: u32,
+    /// What the server's challenge said, or 0 before it has said anything.
+    pub token: u32,
+    /// The request's number. See [`crate::rooms`].
+    pub seq: u16,
+    pub op: u8,
+}
+
+/// ```text
+/// u8  0x06
+/// u32 magic
+/// u8  version
+/// u32 nonce
+/// u32 token
+/// u16 seq
+/// u8  op
+/// the op's body:
+///   1 create        u8 public, u8 max, settings, profile, member bytes (each u8 length + bytes)
+///   2 join          u32 number, profile, member bytes
+///   3 leave         -
+///   4 ready         u8 0 or 1
+///   5 profile       profile
+///   6 member bytes  member bytes
+///   7 settings      u8 public, u8 max, settings
+///   8 keepalive     u16 the newest room revision received
+///   9 list          u16 page, zeros up to LIST_REQUEST_SIZE
+///  10 catalogue     zeros up to CATALOG_REQUEST_SIZE
+///  11 kick          u8 member index
+/// ```
+pub fn encode_room_request(out: &mut Vec<u8>, header: &RoomHeader, op: &RoomOp) {
+    out.clear();
+    out.push(ROOM_REQUEST);
+    put_u32(out, MAGIC);
+    out.push(header.version);
+    put_u32(out, header.nonce);
+    put_u32(out, header.token);
+    put_u16(out, header.seq);
+    out.push(op.code());
+    match op {
+        RoomOp::Create {
+            public,
+            max,
+            settings,
+            profile,
+            bytes,
+        } => {
+            out.push(*public as u8);
+            out.push(*max);
+            put_bytes(out, settings, MAX_SETTINGS);
+            put_bytes(out, profile, MAX_PROFILE);
+            put_bytes(out, bytes, MAX_MEMBER_BYTES);
+        }
+        RoomOp::Join { number, profile, bytes } => {
+            put_u32(out, *number);
+            put_bytes(out, profile, MAX_PROFILE);
+            put_bytes(out, bytes, MAX_MEMBER_BYTES);
+        }
+        RoomOp::Leave => {}
+        RoomOp::Ready(ready) => out.push(*ready as u8),
+        RoomOp::Profile(profile) => put_bytes(out, profile, MAX_PROFILE),
+        RoomOp::MemberBytes(bytes) => put_bytes(out, bytes, MAX_MEMBER_BYTES),
+        RoomOp::Settings { public, max, settings } => {
+            out.push(*public as u8);
+            out.push(*max);
+            put_bytes(out, settings, MAX_SETTINGS);
+        }
+        RoomOp::Keepalive { acked } => put_u16(out, *acked),
+        RoomOp::List { page } => {
+            put_u16(out, *page);
+            out.resize(LIST_REQUEST_SIZE, 0);
+        }
+        RoomOp::Catalog => out.resize(CATALOG_REQUEST_SIZE, 0),
+        RoomOp::Kick(member) => out.push(*member),
+    }
+}
+
+/// Reads the header of a room request, type byte included. None for anything shorter than
+/// [`ROOM_REQUEST_HEADER`], of another type or with the wrong magic.
+pub fn decode_room_header(data: &[u8]) -> Option<RoomHeader> {
+    if data.len() < ROOM_REQUEST_HEADER {
+        return None;
+    }
+    let mut reader = Reader::new(data);
+    if reader.u8()? != ROOM_REQUEST || reader.u32()? != MAGIC {
+        return None;
+    }
+    Some(RoomHeader {
+        version: reader.u8()?,
+        nonce: reader.u32()?,
+        token: reader.u32()?,
+        seq: reader.u16()?,
+        op: reader.u8()?,
+    })
+}
+
+/// Reads an operation's body: the bytes after the header. None when it is malformed.
+pub fn decode_room_op(op: u8, body: &[u8]) -> Option<RoomOp> {
+    let mut reader = Reader::new(body);
+    let flag = |value: u8| match value {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    };
+    let bytes = |reader: &mut Reader, most| read_bytes(reader, most).map(<[u8]>::to_vec);
+    Some(match op {
+        OP_CREATE => RoomOp::Create {
+            public: flag(reader.u8()?)?,
+            max: reader.u8()?,
+            settings: bytes(&mut reader, MAX_SETTINGS)?,
+            profile: bytes(&mut reader, MAX_PROFILE)?,
+            bytes: bytes(&mut reader, MAX_MEMBER_BYTES)?,
+        },
+        OP_JOIN => RoomOp::Join {
+            number: reader.u32()?,
+            profile: bytes(&mut reader, MAX_PROFILE)?,
+            bytes: bytes(&mut reader, MAX_MEMBER_BYTES)?,
+        },
+        OP_LEAVE => RoomOp::Leave,
+        OP_READY => RoomOp::Ready(flag(reader.u8()?)?),
+        OP_PROFILE => RoomOp::Profile(bytes(&mut reader, MAX_PROFILE)?),
+        OP_MEMBER_BYTES => RoomOp::MemberBytes(bytes(&mut reader, MAX_MEMBER_BYTES)?),
+        OP_SETTINGS => RoomOp::Settings {
+            public: flag(reader.u8()?)?,
+            max: reader.u8()?,
+            settings: bytes(&mut reader, MAX_SETTINGS)?,
+        },
+        OP_KEEPALIVE => RoomOp::Keepalive { acked: reader.u16()? },
+        OP_LIST => RoomOp::List { page: reader.u16()? },
+        OP_CATALOG => RoomOp::Catalog,
+        OP_KICK => RoomOp::Kick(reader.u8()?),
+        _ => return None,
+    })
+}
+
+/// ```text
+/// u8  0x88
+/// u32 nonce
+/// u32 token: to be put in every room request from this address
+/// ```
+pub fn encode_room_challenge(out: &mut Vec<u8>, nonce: u32, token: u32) {
+    out.clear();
+    out.push(ROOM_CHALLENGE);
+    put_u32(out, nonce);
+    put_u32(out, token);
+}
+
+/// ```text
+/// u8  0x8A
+/// u32 nonce
+/// u16 seq of the request refused (0 for ROOM_VERSION)
+/// u8  reason
+/// u8  seconds to wait before trying again, for ROOM_RATE_LIMITED and ROOM_BANNED
+/// ```
+pub fn encode_room_denied(out: &mut Vec<u8>, nonce: u32, seq: u16, reason: u8, retry_seconds: u8) {
+    out.clear();
+    out.push(ROOM_DENIED);
+    put_u32(out, nonce);
+    put_u16(out, seq);
+    out.push(reason);
+    out.push(retry_seconds);
+}
+
+/// ```text
+/// u8  0x8D
+/// u32 nonce
+/// u16 seq of the newest request handled
+/// ```
+pub fn encode_room_left(out: &mut Vec<u8>, nonce: u32, seq: u16) {
+    out.clear();
+    out.push(ROOM_LEFT);
+    put_u32(out, nonce);
+    put_u16(out, seq);
+}
+
+/// ```text
+/// u8  0x8C
+/// u32 nonce
+/// u16 length, then the game's bytes (at most MAX_CATALOG)
+/// ```
+pub fn encode_room_catalog(out: &mut Vec<u8>, nonce: u32, catalog: &[u8]) {
+    let catalog = &catalog[..catalog.len().min(MAX_CATALOG)];
+    out.clear();
+    out.push(ROOM_CATALOG);
+    put_u32(out, nonce);
+    put_u16(out, catalog.len() as u16);
+    out.extend_from_slice(catalog);
+}
+
+/// One member of a room, as its members see it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LobbyMember {
+    /// Fixed while the member stays; also its slot in the room's race. Not a row number: indices
+    /// can have gaps and exceed the room's size.
+    pub index: u8,
+    pub ready: bool,
+    pub in_race: bool,
+    pub owner: bool,
+    pub profile: Vec<u8>,
+    pub bytes: Vec<u8>,
+}
+
+/// A room as one of its members is told it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RoomView {
+    /// Changes when a public room is made private.
+    pub number: u32,
+    /// Changes with anything in here but the countdown's ticking.
+    pub revision: u16,
+    /// One of the `PHASE_` values.
+    pub phase: u8,
+    /// Ticks to the start, in a countdown; 0 in a countdown means waiting for the server to have
+    /// room for another race.
+    pub countdown_ticks: u32,
+    /// Counts the races started in this room, wrapping.
+    pub race_no: u8,
+    /// The recipient's member index.
+    pub you: u8,
+    pub owner: u8,
+    pub max: u8,
+    pub public: bool,
+    pub settings: Vec<u8>,
+    /// What the race is, while racing.
+    pub race: Vec<u8>,
+    /// How it is going, while racing.
+    pub status: Vec<u8>,
+    /// In index order.
+    pub members: Vec<LobbyMember>,
+}
+
+/// The fixed part of a room state, for [`encode_room_state`].
+pub struct RoomStateHead<'a> {
+    pub nonce: u32,
+    pub number: u32,
+    pub revision: u16,
+    pub applied: u16,
+    pub phase: u8,
+    pub countdown_ticks: u16,
+    pub race_no: u8,
+    pub you: u8,
+    pub owner: u8,
+    pub max: u8,
+    pub public: bool,
+    pub settings: &'a [u8],
+    pub race: &'a [u8],
+    pub status: &'a [u8],
+}
+
+/// One member, for [`encode_room_state`]: index, `MEMBER_` flags, profile, member bytes.
+pub type RoomStateMember<'a> = (u8, u8, &'a [u8], &'a [u8]);
+
+/// A room as one member is told it: sent only to members, at most 10 times a second each.
+///
+/// ```text
+/// u8  0x89
+/// u32 nonce: the recipient's lobby session
+/// u32 room number
+/// u16 revision
+/// u16 applied: the recipient's newest request handled
+/// u8  phase, u16 countdown ticks, u8 race number
+/// u8  you, u8 owner, u8 max, u8 public
+/// settings (u8 length + up to 16), race (u8 length + up to 8), status (u8 length + up to 8)
+/// u8  member count
+/// per member: u8 index, u8 flags (1 ready, 2 in the race, 4 owner),
+///             profile (u8 length + up to 48), member bytes (u8 length + up to 12)
+/// ```
+pub fn encode_room_state<'a>(
+    out: &mut Vec<u8>,
+    head: &RoomStateHead,
+    members: impl Iterator<Item = RoomStateMember<'a>>,
+) {
+    out.clear();
+    out.push(ROOM_STATE);
+    put_u32(out, head.nonce);
+    put_u32(out, head.number);
+    put_u16(out, head.revision);
+    put_u16(out, head.applied);
+    out.push(head.phase);
+    put_u16(out, head.countdown_ticks);
+    out.extend_from_slice(&[head.race_no, head.you, head.owner, head.max, head.public as u8]);
+    put_bytes(out, head.settings, MAX_SETTINGS);
+    put_bytes(out, head.race, MAX_RACE_BYTES);
+    put_bytes(out, head.status, MAX_STATUS);
+    let count_at = out.len();
+    out.push(0);
+    let mut count = 0u8;
+    for (index, flags, profile, bytes) in members.take(MAX_PLAYERS) {
+        out.push(index);
+        out.push(flags);
+        put_bytes(out, profile, MAX_PROFILE);
+        put_bytes(out, bytes, MAX_MEMBER_BYTES);
+        count += 1;
+    }
+    out[count_at] = count;
+}
+
+/// Reads a room state, type byte included: (nonce, applied, the room).
+pub fn decode_room_state(data: &[u8]) -> Option<(u32, u16, RoomView)> {
+    let mut reader = Reader::new(data);
+    if reader.u8()? != ROOM_STATE {
+        return None;
+    }
+    let nonce = reader.u32()?;
+    let number = reader.u32()?;
+    let revision = reader.u16()?;
+    let applied = reader.u16()?;
+    let phase = reader.u8()?;
+    let countdown_ticks = reader.u16()? as u32;
+    let [race_no, you, owner, max, public] = [reader.u8()?, reader.u8()?, reader.u8()?, reader.u8()?, reader.u8()?];
+    let settings = read_bytes(&mut reader, MAX_SETTINGS)?.to_vec();
+    let race = read_bytes(&mut reader, MAX_RACE_BYTES)?.to_vec();
+    let status = read_bytes(&mut reader, MAX_STATUS)?.to_vec();
+    let count = reader.u8()? as usize;
+    if count > MAX_PLAYERS {
+        return None;
+    }
+    let mut members = Vec::with_capacity(count);
+    for _ in 0..count {
+        let index = reader.u8()?;
+        let flags = reader.u8()?;
+        members.push(LobbyMember {
+            index,
+            ready: flags & MEMBER_READY != 0,
+            in_race: flags & MEMBER_IN_RACE != 0,
+            owner: flags & MEMBER_OWNER != 0,
+            profile: read_bytes(&mut reader, MAX_PROFILE)?.to_vec(),
+            bytes: read_bytes(&mut reader, MAX_MEMBER_BYTES)?.to_vec(),
+        });
+    }
+    Some((
+        nonce,
+        applied,
+        RoomView {
+            number,
+            revision,
+            phase,
+            countdown_ticks,
+            race_no,
+            you,
+            owner,
+            max,
+            public: public != 0,
+            settings,
+            race,
+            status,
+            members,
+        },
+    ))
+}
+
+/// One public room in the list.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ListEntry {
+    pub number: u32,
+    pub members: u8,
+    pub max: u8,
+    pub phase: u8,
+    pub settings: Vec<u8>,
+    pub status: Vec<u8>,
+    /// Up to the game: [`RoomGame::listing`](crate::rooms::RoomGame::listing).
+    pub listing: Vec<u8>,
+}
+
+/// A page of the public rooms, in number order.
+///
+/// ```text
+/// u8  0x8B
+/// u32 nonce
+/// u16 page, u16 public rooms in all
+/// u8  count (at most ROOMS_PER_PAGE)
+/// per room: u32 number, u8 members, u8 max, u8 phase, settings (u8 length + up to 16),
+///           status (u8 length + up to 8), listing (u8 length + up to 32)
+/// ```
+pub fn encode_room_list(out: &mut Vec<u8>, nonce: u32, page: u16, total: u16, entries: &[ListEntry]) {
+    out.clear();
+    out.push(ROOM_LIST);
+    put_u32(out, nonce);
+    put_u16(out, page);
+    put_u16(out, total);
+    let entries = &entries[..entries.len().min(ROOMS_PER_PAGE)];
+    out.push(entries.len() as u8);
+    for entry in entries {
+        put_u32(out, entry.number);
+        out.extend_from_slice(&[entry.members, entry.max, entry.phase]);
+        put_bytes(out, &entry.settings, MAX_SETTINGS);
+        put_bytes(out, &entry.status, MAX_STATUS);
+        put_bytes(out, &entry.listing, MAX_LISTING);
+    }
+}
+
+/// Reads a page of the list, type byte included: (nonce, page, total, the rooms).
+pub fn decode_room_list(data: &[u8]) -> Option<(u32, u16, u16, Vec<ListEntry>)> {
+    let mut reader = Reader::new(data);
+    if reader.u8()? != ROOM_LIST {
+        return None;
+    }
+    let nonce = reader.u32()?;
+    let page = reader.u16()?;
+    let total = reader.u16()?;
+    let count = reader.u8()? as usize;
+    if count > ROOMS_PER_PAGE {
+        return None;
+    }
+    let mut entries = Vec::with_capacity(count);
+    for _ in 0..count {
+        entries.push(ListEntry {
+            number: reader.u32()?,
+            members: reader.u8()?,
+            max: reader.u8()?,
+            phase: reader.u8()?,
+            settings: read_bytes(&mut reader, MAX_SETTINGS)?.to_vec(),
+            status: read_bytes(&mut reader, MAX_STATUS)?.to_vec(),
+            listing: read_bytes(&mut reader, MAX_LISTING)?.to_vec(),
+        });
+    }
+    Some((nonce, page, total, entries))
+}
+
+/// Reads a room challenge, type byte included: (nonce, token).
+pub fn decode_room_challenge(data: &[u8]) -> Option<(u32, u32)> {
+    let mut reader = Reader::new(data);
+    (reader.u8()? == ROOM_CHALLENGE).then_some(())?;
+    Some((reader.u32()?, reader.u32()?))
+}
+
+/// Reads a room denial, type byte included: (nonce, seq, reason, retry seconds).
+pub fn decode_room_denied(data: &[u8]) -> Option<(u32, u16, u8, u8)> {
+    let mut reader = Reader::new(data);
+    (reader.u8()? == ROOM_DENIED).then_some(())?;
+    Some((reader.u32()?, reader.u16()?, reader.u8()?, reader.u8()?))
+}
+
+/// Reads a room-left message, type byte included: (nonce, seq).
+pub fn decode_room_left(data: &[u8]) -> Option<(u32, u16)> {
+    let mut reader = Reader::new(data);
+    (reader.u8()? == ROOM_LEFT).then_some(())?;
+    Some((reader.u32()?, reader.u16()?))
+}
+
+/// Reads a catalogue, type byte included: (nonce, the game's bytes).
+pub fn decode_room_catalog(data: &[u8]) -> Option<(u32, Vec<u8>)> {
+    let mut reader = Reader::new(data);
+    (reader.u8()? == ROOM_CATALOG).then_some(())?;
+    let nonce = reader.u32()?;
+    let length = reader.u16()? as usize;
+    if length > MAX_CATALOG {
+        return None;
+    }
+    Some((nonce, reader.take(length)?.to_vec()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -766,5 +1411,171 @@ mod tests {
             },
         );
         assert_eq!(out.len(), 12);
+    }
+
+    fn header(op: &RoomOp) -> RoomHeader {
+        RoomHeader {
+            version: VERSION,
+            nonce: 0xA1B2_C3D4,
+            token: 77,
+            seq: 65530,
+            op: op.code(),
+        }
+    }
+
+    #[test]
+    fn every_room_request_round_trips() {
+        let ops = [
+            RoomOp::Create {
+                public: true,
+                max: 8,
+                settings: vec![1; MAX_SETTINGS],
+                profile: vec![2; MAX_PROFILE],
+                bytes: vec![3; MAX_MEMBER_BYTES],
+            },
+            RoomOp::Join {
+                number: 123_456,
+                profile: b"Frida".to_vec(),
+                bytes: vec![],
+            },
+            RoomOp::Leave,
+            RoomOp::Ready(true),
+            RoomOp::Ready(false),
+            RoomOp::Profile(b"Max".to_vec()),
+            RoomOp::MemberBytes(vec![9, 8, 7]),
+            RoomOp::Settings {
+                public: false,
+                max: 16,
+                settings: vec![0],
+            },
+            RoomOp::Keepalive { acked: 513 },
+            RoomOp::List { page: 3 },
+            RoomOp::Catalog,
+            RoomOp::Kick(15),
+        ];
+        let mut out = Vec::new();
+        for op in ops {
+            encode_room_request(&mut out, &header(&op), &op);
+            assert!(out.len() >= ROOM_REQUEST_HEADER && out.len() <= MAX_DATAGRAM);
+            let decoded = decode_room_header(&out).unwrap();
+            assert_eq!(decoded, header(&op));
+            assert_eq!(
+                decode_room_op(decoded.op, &out[ROOM_REQUEST_HEADER..]),
+                Some(op.clone())
+            );
+            assert_eq!(
+                is_sequenced_op(decoded.op),
+                !matches!(op.code(), OP_KEEPALIVE | OP_LIST | OP_CATALOG)
+            );
+        }
+        // Too short, or malformed, is nothing.
+        encode_room_request(&mut out, &header(&RoomOp::Leave), &RoomOp::Leave);
+        assert!(decode_room_header(&out[..ROOM_REQUEST_HEADER - 1]).is_none());
+        assert_eq!(decode_room_op(OP_READY, &[2]), None);
+        assert_eq!(decode_room_op(OP_PROFILE, &[49]), None);
+        assert_eq!(decode_room_op(99, &[]), None);
+    }
+
+    #[test]
+    fn list_and_catalog_requests_are_as_large_as_their_largest_answers() {
+        let mut out = Vec::new();
+        let op = RoomOp::List { page: 0 };
+        encode_room_request(&mut out, &header(&op), &op);
+        assert_eq!(out.len(), LIST_REQUEST_SIZE);
+        encode_room_request(&mut out, &header(&RoomOp::Catalog), &RoomOp::Catalog);
+        assert_eq!(out.len(), CATALOG_REQUEST_SIZE);
+
+        let catalog = vec![5u8; MAX_CATALOG + 10];
+        encode_room_catalog(&mut out, 4, &catalog);
+        assert_eq!(out.len(), ROOM_CATALOG_MAX);
+        assert_eq!(decode_room_catalog(&out), Some((4, vec![5u8; MAX_CATALOG])));
+    }
+
+    #[test]
+    fn a_full_room_state_fits_a_datagram_and_round_trips() {
+        let profile = [b'p'; MAX_PROFILE + 5];
+        let bytes = [b'b'; MAX_MEMBER_BYTES + 5];
+        let head = RoomStateHead {
+            nonce: 1,
+            number: 999_999,
+            revision: 400,
+            applied: 7,
+            phase: PHASE_COUNTDOWN,
+            countdown_ticks: 300,
+            race_no: 255,
+            you: 15,
+            owner: 3,
+            max: 16,
+            public: true,
+            settings: &[1; MAX_SETTINGS + 3],
+            race: &[2; MAX_RACE_BYTES + 3],
+            status: &[3; MAX_STATUS + 3],
+        };
+        let mut out = Vec::new();
+        encode_room_state(
+            &mut out,
+            &head,
+            (0..MAX_PLAYERS as u8).map(|index| (index, MEMBER_READY | MEMBER_OWNER, &profile[..], &bytes[..])),
+        );
+        assert_eq!(out.len(), ROOM_STATE_MAX);
+        assert!(out.len() <= MAX_DATAGRAM);
+        let (nonce, applied, view) = decode_room_state(&out).unwrap();
+        assert_eq!((nonce, applied), (1, 7));
+        assert_eq!(
+            (view.number, view.revision, view.phase, view.countdown_ticks),
+            (999_999, 400, 1, 300)
+        );
+        assert_eq!(
+            (view.race_no, view.you, view.owner, view.max, view.public),
+            (255, 15, 3, 16, true)
+        );
+        assert_eq!(view.settings.len(), MAX_SETTINGS);
+        assert_eq!((view.race.len(), view.status.len()), (MAX_RACE_BYTES, MAX_STATUS));
+        assert_eq!(view.members.len(), MAX_PLAYERS);
+        let last = &view.members[15];
+        assert_eq!(
+            (last.index, last.ready, last.in_race, last.owner),
+            (15, true, false, true)
+        );
+        assert_eq!((last.profile.len(), last.bytes.len()), (MAX_PROFILE, MAX_MEMBER_BYTES));
+    }
+
+    #[test]
+    fn a_full_list_page_fits_its_request() {
+        let entry = ListEntry {
+            number: 100_000,
+            members: 16,
+            max: 16,
+            phase: PHASE_RACING,
+            settings: vec![1; MAX_SETTINGS],
+            status: vec![2; MAX_STATUS],
+            listing: vec![3; MAX_LISTING],
+        };
+        let entries = vec![entry.clone(); ROOMS_PER_PAGE + 2];
+        let mut out = Vec::new();
+        encode_room_list(&mut out, 9, 2, 47, &entries);
+        assert_eq!(out.len(), ROOM_LIST_MAX);
+        assert!(out.len() <= 1000 && out.len() <= LIST_REQUEST_SIZE);
+        let (nonce, page, total, decoded) = decode_room_list(&out).unwrap();
+        assert_eq!((nonce, page, total, decoded.len()), (9, 2, 47, ROOMS_PER_PAGE));
+        assert_eq!(decoded[14], entry);
+    }
+
+    #[test]
+    fn the_small_room_answers_round_trip_and_are_smaller_than_any_request() {
+        let mut out = Vec::new();
+        encode_room_challenge(&mut out, 5, 6);
+        assert_eq!((out.len(), decode_room_challenge(&out)), (9, Some((5, 6))));
+        encode_room_denied(&mut out, 5, 300, ROOM_BANNED, 200);
+        assert_eq!(
+            (out.len(), decode_room_denied(&out)),
+            (9, Some((5, 300, ROOM_BANNED, 200)))
+        );
+        encode_room_left(&mut out, 5, 301);
+        assert_eq!((out.len(), decode_room_left(&out)), (7, Some((5, 301))));
+        assert!(decode_room_left(&[ROOM_DENIED, 0, 0, 0, 0, 0, 0]).is_none());
+        // The frozen layout of a version denial.
+        encode_room_denied(&mut out, 0xDEAD_BEEF, 0, ROOM_VERSION, 0);
+        assert_eq!(out, [0x8A, 0xEF, 0xBE, 0xAD, 0xDE, 0, 0, 7, 0]);
     }
 }

@@ -1,17 +1,68 @@
 using System;
+using System.Runtime.InteropServices;
 using NUnit.Framework;
 
 namespace Acurati.StarterKit.Tests {
     /// <summary>
-    /// The native plugin as the Editor loads it. The netcode's own behaviour is tested in Rust
-    /// (<c>cargo test</c> in <c>server/</c>); these check that the binary in the package is the
-    /// one this C# code was written against.
+    /// The demo's native world (<c>lsk_plugin</c>) as the Editor loads it: the binary in the
+    /// package is the one this C# code was written against, and computes what the server does.
+    /// The client itself is tested in <see cref="RaceClientTests"/> and the codec in
+    /// <see cref="ProtocolVectorTests"/>.
     /// </summary>
     public class NetworkTests {
         [Test]
         public void PluginMatchesTheBindings() {
-            Assert.That(NetworkNative.lsk_abi_version(), Is.EqualTo(NetworkNative.AbiVersion));
-            Assert.That(NetworkNative.lsk_tick_rate(), Is.EqualTo(60u));
+            Assert.That(LskDemo.LibraryAbi(), Is.EqualTo(LskDemo.AbiVersion));
+            Assert.That(LskWorldApi.Instance.Abi(), Is.EqualTo(NativeWorld.AbiVersion));
+            using var world = new NativeWorld(LskWorldApi.Instance, ReadOnlySpan<byte>.Empty);
+            NativeWorldInfo info = world.Info;
+            Assert.That(info.ProtocolVersion, Is.EqualTo((uint)NetProtocol.Version));
+            Assert.That(info.TickRate, Is.EqualTo(60u));
+            Assert.That(info.MaxPlayers, Is.EqualTo(16u));
+            Assert.That(info.InputSize, Is.EqualTo((uint)DemoInput.Size));
+            NativeWorld.CheckCompatible(LskWorldApi.Instance, info);
+        }
+
+        /// <summary>The structs crossing to Rust have its sizes (asserted there at compile time).</summary>
+        [Test]
+        public void StructsHaveTheSizesOfTheirRustTwins() {
+            Assert.That(Marshal.SizeOf<NativeWorldInfo>(), Is.EqualTo(32), "LskWorldInfo");
+            Assert.That(Marshal.SizeOf<NetworkPose>(), Is.EqualTo(32), "LskPose");
+            Assert.That(Marshal.SizeOf<NetworkBody>(), Is.EqualTo(52), "LskBody");
+        }
+
+        /// <summary>
+        /// The library reads and writes an input only when the span is exactly the input size, so a
+        /// short span is never overrun; an empty one steps the prediction with the input unchanged.
+        /// </summary>
+        [Test]
+        public void AnInputSpanOfTheWrongLengthIsIgnored() {
+            LskWorldApi api = LskWorldApi.Instance;
+            using var world = new NativeWorld(api, ReadOnlySpan<byte>.Empty);
+            using var twin = new NativeWorld(api, ReadOnlySpan<byte>.Empty);
+            api.SetActive(world.Handle, 0, true);
+            api.SetActive(twin.Handle, 0, true);
+            byte[] held = { 40, 0, 0 };
+            api.SetInput(world.Handle, 0, held);
+            api.SetInput(twin.Handle, 0, held);
+
+            byte[] wrong = { 9, 9, 9, 9 };
+            api.SetInput(world.Handle, 0, wrong.AsSpan(0, 2));
+            api.SetInput(world.Handle, 0, wrong);
+            Assert.That(api.Predict(world.Handle, 0, wrong.AsSpan(0, 2)), Is.EqualTo(0u));
+            Assert.That(api.Tick(world.Handle), Is.EqualTo(0u), "nothing stepped");
+
+            byte[] read = { 0xEE, 0xEE, 0xEE, 0xEE };
+            api.GetInput(world.Handle, 0, read.AsSpan(0, 2));
+            api.GetInput(world.Handle, 0, read);
+            Assert.That(read, Is.EqualTo(new byte[] { 0xEE, 0xEE, 0xEE, 0xEE }), "nothing written");
+            api.GetInput(world.Handle, 0, read.AsSpan(0, DemoInput.Size));
+            Assert.That(read.AsSpan(0, DemoInput.Size).ToArray(), Is.EqualTo(held));
+
+            // Empty, whatever the pointer: a step with the input held.
+            uint hash = api.Predict(world.Handle, 0, held.AsSpan(held.Length));
+            api.Step(twin.Handle);
+            Assert.That((api.Tick(world.Handle), hash), Is.EqualTo((1u, api.SyncHash(twin.Handle))));
         }
 
         /// <summary>
@@ -32,42 +83,43 @@ namespace Acurati.StarterKit.Tests {
             Assert.That(arena, Is.Not.Empty);
             Assert.That(arena, Has.All.Matches<NetworkBody>(piece => piece.Has(NetworkBodyFlags.Static)));
 
-            IntPtr client = NetworkNative.lsk_client_new();
-            try {
-                var bodies = new NetworkBody[NetworkNative.lsk_body_count()];
-                Assert.That(NetworkNative.lsk_client_read_bodies(client, bodies, (uint)bodies.Length), Is.EqualTo((uint)bodies.Length));
-                // Sixteen player slots, none in use before a server says so, then the props.
-                for (int i = 0; i < bodies.Length; i++) {
-                    Assert.That(bodies[i].Id, Is.EqualTo((uint)i));
-                    Assert.That(bodies[i].Has(NetworkBodyFlags.Player), Is.EqualTo(i < 16), $"body {i}");
-                    Assert.That(bodies[i].Has(NetworkBodyFlags.Active), Is.EqualTo(i >= 16), $"body {i}");
-                }
-                Assert.That(bodies.Length, Is.GreaterThan(16));
-            } finally {
-                NetworkNative.lsk_client_free(client);
+            using var world = new NativeWorld(LskWorldApi.Instance, ReadOnlySpan<byte>.Empty);
+            var bodies = new NetworkBody[world.Info.BodyCount];
+            Assert.That(LskDemo.ReadBodies(world.Handle, bodies), Is.EqualTo(bodies.Length));
+            // Sixteen player slots, none in use before a server says so, then the props.
+            for (int i = 0; i < bodies.Length; i++) {
+                Assert.That(bodies[i].Id, Is.EqualTo((uint)i));
+                Assert.That(bodies[i].Has(NetworkBodyFlags.Player), Is.EqualTo(i < 16), $"body {i}");
+                Assert.That(bodies[i].Has(NetworkBodyFlags.Active), Is.EqualTo(i >= 16), $"body {i}");
             }
+            Assert.That(bodies.Length, Is.GreaterThan(16));
+
+            // The world interface agrees on the poses and which bodies are in the world.
+            var poses = new NetworkPose[bodies.Length];
+            Assert.That(LskWorldApi.Instance.ReadPoses(world.Handle, poses), Is.EqualTo(bodies.Length));
+            for (int i = 0; i < bodies.Length; i++) {
+                Assert.That(poses[i].Position, Is.EqualTo(bodies[i].Position), $"body {i}");
+                Assert.That(poses[i].Has(NetworkPoseFlags.Active), Is.EqualTo(bodies[i].Has(NetworkBodyFlags.Active)), $"body {i}");
+            }
+            // A null world is no world, not a crash.
+            Assert.That(LskDemo.ReadBodies(IntPtr.Zero, bodies), Is.EqualTo(0));
         }
 
         [Test]
         public void ConnectingAsksTheServerAndGivesUpWhenNobodyAnswers() {
-            IntPtr client = NetworkNative.lsk_client_new();
-            try {
-                Assert.That((NetworkState)NetworkNative.lsk_client_state(client), Is.EqualTo(NetworkState.Idle));
-                NetworkNative.lsk_client_connect(client, 1234);
-                NetworkNative.lsk_client_update(client, 0.01f);
-                Assert.That((NetworkState)NetworkNative.lsk_client_state(client), Is.EqualTo(NetworkState.Connecting));
+            using var client = new RaceClient(LskWorldApi.Instance, ReadOnlySpan<byte>.Empty);
+            Assert.That(client.State, Is.EqualTo(NetworkState.Idle));
+            client.Connect(1234);
+            client.Update(0.01f);
+            Assert.That(client.State, Is.EqualTo(NetworkState.Connecting));
 
-                var buffer = new byte[NetworkNative.lsk_max_datagram()];
-                uint length = NetworkNative.lsk_client_poll_send(client, buffer, (uint)buffer.Length);
-                Assert.That(length, Is.EqualTo(15u), "a hello: type, magic, version, nonce, fingerprint of the world, an empty profile");
-                Assert.That(buffer[0], Is.EqualTo(1));
+            Assert.That(client.Outgoing.TryDequeue(out byte[] buffer, out int length), Is.True);
+            Assert.That(length, Is.EqualTo(15), "a hello: type, magic, version, nonce, fingerprint of the world, an empty profile");
+            Assert.That(buffer[0], Is.EqualTo(NetProtocol.Hello));
 
-                // Six seconds of silence, in frames short enough to count in full.
-                for (int i = 0; i < 60; i++) NetworkNative.lsk_client_update(client, 0.1f);
-                Assert.That((NetworkState)NetworkNative.lsk_client_state(client), Is.EqualTo(NetworkState.Disconnected));
-            } finally {
-                NetworkNative.lsk_client_free(client);
-            }
+            // Six seconds of silence, in frames short enough to count in full.
+            for (int i = 0; i < 60; i++) client.Update(0.1f);
+            Assert.That(client.State, Is.EqualTo(NetworkState.Disconnected));
         }
     }
 }

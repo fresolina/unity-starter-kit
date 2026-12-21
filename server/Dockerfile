@@ -15,6 +15,8 @@ COPY Cargo.toml Cargo.lock ./
 COPY net net
 COPY plugin plugin
 COPY server server
+# A workspace member (the Editor tests' library): only its manifest is read, it is not built.
+COPY testplugin testplugin
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --release --locked -p lsk-server \

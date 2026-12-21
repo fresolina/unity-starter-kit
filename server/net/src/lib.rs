@@ -7,12 +7,17 @@
 //! a callback or a queue, which is what lets the tests run a server and clients in one process.
 
 pub mod client;
+pub mod lobby;
 pub mod protocol;
 pub mod quant;
+pub mod rooms;
 pub mod scene;
 pub mod server;
 pub mod simulation;
+#[doc(hidden)]
+pub mod testing;
 pub mod world;
+pub mod world_abi;
 
 pub use rapier3d;
 

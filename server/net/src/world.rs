@@ -436,6 +436,8 @@ impl World {
 }
 
 impl PlayerInput for Input {
+    const SIZE: usize = 3;
+
     fn encode(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&[self.move_x as u8, self.move_z as u8, self.buttons]);
     }

@@ -89,6 +89,15 @@ struct Client<P, I> {
     lead: i8,
 }
 
+/// A player a server with a roster expects: who, in which slot, and as whom.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RosterEntry<P> {
+    pub peer: P,
+    pub slot: u8,
+    /// Replaces whatever profile the player connects with.
+    pub profile: Vec<u8>,
+}
+
 /// Counters for whoever runs the server.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct ServerStats {
@@ -115,6 +124,8 @@ pub struct ServerCore<P, S: Simulation> {
     max_players: usize,
     /// Keys the connect tokens; random per process.
     secret: RandomState,
+    /// Sets this server's tokens apart from others drawn under the same secret.
+    salt: u64,
     description: Vec<u8>,
     /// Counts every call to `tick`, including the idle ones. Used for timeouts.
     clock: u64,
@@ -122,6 +133,10 @@ pub struct ServerCore<P, S: Simulation> {
     /// Microseconds a tick takes, as measured by whoever drives the server.
     tick_cost: u16,
     scratch: Vec<u8>,
+    /// Set by [`ServerCore::set_roster`]: only the players on the roster are let in.
+    invite_only: bool,
+    roster: Vec<RosterEntry<P>>,
+    has_had_players: bool,
 }
 
 impl<P: Copy + Eq + Hash, S: Simulation> ServerCore<P, S> {
@@ -138,16 +153,40 @@ impl<P: Copy + Eq + Hash, S: Simulation> ServerCore<P, S> {
             hashes: VecDeque::with_capacity(HASHES_KEPT),
             max_players: max_players.clamp(1, MAX_PLAYERS),
             secret: RandomState::new(),
+            salt: 0,
             description: Vec::new(),
             clock: 0,
             stats: ServerStats::default(),
             tick_cost: 0,
             scratch: Vec::with_capacity(crate::MAX_DATAGRAM),
+            invite_only: false,
+            roster: Vec::new(),
+            has_had_players: false,
         }
     }
 
     pub fn player_count(&self) -> usize {
         self.by_peer.len()
+    }
+
+    /// Admits only these players from now on, each in its own slot and with the profile given
+    /// here, whatever it connects with: for a race whose players were chosen elsewhere (a room).
+    /// Anybody else is turned away with [`DENIED_NOT_INVITED`](protocol::DENIED_NOT_INVITED).
+    /// An empty roster leaves the server open to anyone, as it is without one.
+    pub fn set_roster(&mut self, roster: Vec<RosterEntry<P>>) {
+        self.invite_only = !roster.is_empty();
+        self.roster = roster;
+    }
+
+    /// Takes a player off the roster, and out of the world if it is connected.
+    pub fn drop_from_roster(&mut self, peer: &P) {
+        self.roster.retain(|entry| entry.peer != *peer);
+        self.disconnect_peer(peer);
+    }
+
+    /// Whether anybody has ever been let in.
+    pub fn has_had_players(&self) -> bool {
+        self.has_had_players
     }
 
     pub fn world(&self) -> &S {
@@ -178,8 +217,16 @@ impl<P: Copy + Eq + Hash, S: Simulation> ServerCore<P, S> {
         self.description = description.to_vec();
     }
 
+    /// Keys the connect tokens with `secret`, for a server that is one of many under one secret
+    /// (a room server's races): `salt` must be this server's alone. Every hash under the secret
+    /// starts with its own label, so the tokens say nothing of anything else drawn from it.
+    pub fn set_secret(&mut self, secret: RandomState, salt: u64) {
+        self.secret = secret;
+        self.salt = salt;
+    }
+
     fn token(&self, peer: &P, nonce: u32) -> u32 {
-        self.secret.hash_one((peer, nonce)) as u32
+        self.secret.hash_one(("race", self.salt, peer, nonce)) as u32
     }
 
     /// Handles one datagram. `verified` says the transport already proved the sender owns its
@@ -342,11 +389,28 @@ impl<P: Copy + Eq + Hash, S: Simulation> ServerCore<P, S> {
         }
         // A slot whose player is still on the way out of the world is not free yet.
         let free = |slot: &usize| self.clients[*slot].is_none() && !self.leaving.contains(&(*slot as u8));
-        let Some(slot) = (0..self.max_players).find(free) else {
-            protocol::encode_denied(&mut self.scratch, nonce, protocol::DENIED_FULL);
-            send(&peer, &self.scratch);
-            return;
+        let (slot, profile) = if self.invite_only {
+            let Some(entry) = self.roster.iter().find(|entry| entry.peer == peer) else {
+                protocol::encode_denied(&mut self.scratch, nonce, protocol::DENIED_NOT_INVITED);
+                send(&peer, &self.scratch);
+                return;
+            };
+            let slot = entry.slot as usize;
+            if slot >= MAX_PLAYERS || !free(&slot) {
+                // Its earlier session is still leaving the world: the client asks again, and gets
+                // in after the next tick.
+                return;
+            }
+            (slot, entry.profile.clone())
+        } else {
+            let Some(slot) = (0..self.max_players).find(free) else {
+                protocol::encode_denied(&mut self.scratch, nonce, protocol::DENIED_FULL);
+                send(&peer, &self.scratch);
+                return;
+            };
+            (slot, profile)
         };
+        self.has_had_players = true;
         self.clients[slot] = Some(Client {
             peer,
             nonce,

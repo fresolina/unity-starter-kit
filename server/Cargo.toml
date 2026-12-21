@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["net", "server", "plugin"]
+members = ["net", "server", "plugin", "testplugin"]
 
 
 [profile.release]
