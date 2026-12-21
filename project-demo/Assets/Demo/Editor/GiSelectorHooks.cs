@@ -63,7 +63,7 @@ namespace Acurati.Demo.Editor {
             if (!s_shown.TryGetValue(scene, out GiMaterials materials)) {
                 s_shown.Add(scene, materials = new GiMaterials());
             }
-            materials.Show(selector.Selected, scene.GetRootGameObjects());
+            materials.Show(selector.Selected, scene.GetRootGameObjects(), selector.PerPixelSurfaces);
         }
 
         static void Hide(Scene scene) {

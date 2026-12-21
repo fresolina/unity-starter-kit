@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Acurati.ProceduralMaterials;
+using Acurati.TexelLinkedGi;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using Solution = Acurati.Demo.GiSelector.Solution;
@@ -40,7 +41,8 @@ namespace Acurati.Demo {
         };
 
         /// <summary>Shows a solution, in place of the one shown before, if any.</summary>
-        public void Show(Solution solution, GameObject[] roots) {
+        /// <param name="perPixel">As <see cref="GiSelector.PerPixelSurfaces"/>.</param>
+        public void Show(Solution solution, GameObject[] roots, bool perPixel = false) {
             Shader shader = Shader.Find(LitShader(solution));
             if (shader == null) {
                 throw new InvalidOperationException($"Missing shader {LitShader(solution)}.");
@@ -49,9 +51,10 @@ namespace Acurati.Demo {
             foreach (Renderer renderer in In<Renderer>(roots)) {
                 Swap(renderer, material => Copy(material, solution, shader));
             }
+            TexelLinkedGiVolume volume = perPixel && solution == Solution.TexelLinkedGi ? In<TexelLinkedGiVolume>(roots).FirstOrDefault() : null;
             foreach (ProceduralSurface surface in In<ProceduralSurface>(roots)) {
                 // Not its own settings, which are saved with the scene.
-                surface.ShownLighting = LightingOf(surface, solution, shader);
+                surface.ShownLighting = LightingOf(surface, solution, shader, volume);
                 surface.Resume();
             }
         }
@@ -59,8 +62,8 @@ namespace Acurati.Demo {
         /// <summary>
         /// Makes a solution's materials the scene's own, to be saved with it: for a build's copy of a scene. The copies must have no flags.
         /// </summary>
-        public void Keep(Solution solution, GameObject[] roots) {
-            Show(solution, roots);
+        public void Keep(Solution solution, GameObject[] roots, bool perPixel = false) {
+            Show(solution, roots, perPixel);
             Shader shader = Shader.Find(LitShader(solution));
             foreach (ProceduralSurface surface in In<ProceduralSurface>(roots)) {
                 ProceduralSurface.Lighting shown = surface.ShownLighting;
@@ -68,6 +71,10 @@ namespace Acurati.Demo {
                 surface.ShownLighting = null;
                 surface.Template = shown.Template;
                 surface.BakedGi = shown.BakedGi;
+                surface.PerPixelRenderers.Clear();
+                if (shown.PerPixelRenderers != null) {
+                    surface.PerPixelRenderers.AddRange(shown.PerPixelRenderers);
+                }
                 for (int i = 0; i < surface.Exceptions.Count; i++) {
                     ProceduralSurface.MaterialException entry = surface.Exceptions[i];
                     entry.Material = Copy(entry.Material, solution, shader);
@@ -154,10 +161,12 @@ namespace Acurati.Demo {
             return changed;
         }
 
-        ProceduralSurface.Lighting LightingOf(ProceduralSurface surface, Solution solution, Shader shader) {
+        ProceduralSurface.Lighting LightingOf(ProceduralSurface surface, Solution solution, Shader shader, TexelLinkedGiVolume perPixelBy) {
             Material template = surface.Template;
-            // Texel Linked GI has no per-pixel generators: an explicit Lit template reads its light, also where
-            // textures are cached.
+            // An explicit Lit template reads all of Texel Linked GI's light, also where textures are cached. The per pixel shaders read
+            // it as a lightmap, which only what has texels has.
+            MeshRenderer[] perPixel = template == null && perPixelBy != null
+                ? surface.GetComponentsInChildren<MeshRenderer>(true).Where(perPixelBy.HasTexels).ToArray() : null;
             if (template == null && solution == Solution.TexelLinkedGi) {
                 SurfaceType[] types = surface.Exceptions.Select(e => e.Type).Append(surface.Type).Where(t => t != null && t.Generator != null).ToArray();
                 string suffix = types.Any(t => t.Generator.ExtraMap != ExtraMap.None) ? " Maps" : types.Any(t => t.HeightMap) ? " Height" : "";
@@ -167,7 +176,7 @@ namespace Acurati.Demo {
                 }
             }
             return new ProceduralSurface.Lighting {
-                BakedGi = solution == Solution.BakedGi, Template = Copy(template, solution, shader),
+                BakedGi = solution == Solution.BakedGi, Template = Copy(template, solution, shader), PerPixelRenderers = perPixel,
                 // Its exceptions name the original materials.
                 Original = Source,
             };
