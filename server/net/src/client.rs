@@ -53,6 +53,8 @@ pub enum ClientState {
     DeniedFull = 4,
     /// The server speaks another protocol version.
     DeniedVersion = 5,
+    /// The server only admits players it expects (a room's race), and we are not one of them.
+    DeniedNotInvited = 6,
 }
 
 #[derive(Clone, Copy, Default, Debug)]
@@ -507,6 +509,7 @@ impl<S: Simulation> ClientCore<S> {
                 if reader.u32() == Some(self.nonce) {
                     self.state = match reader.u8() {
                         Some(protocol::DENIED_FULL) => ClientState::DeniedFull,
+                        Some(protocol::DENIED_NOT_INVITED) => ClientState::DeniedNotInvited,
                         _ => ClientState::DeniedVersion,
                     };
                 }

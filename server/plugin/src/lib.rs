@@ -60,10 +60,12 @@ pub struct LskStats {
     pub worst_replay_us: f32,
 }
 
-/// Bumped when a struct or function here changes shape, so C# can refuse a stale library.
+/// Bumped when a struct or function here changes shape, so C# can refuse a stale library; also
+/// when the protocol version changes, so a library built before is caught rather than turned away
+/// by every server (5: protocol version 7, rooms).
 #[unsafe(no_mangle)]
 pub extern "C" fn lsk_abi_version() -> u32 {
-    4
+    5
 }
 
 #[unsafe(no_mangle)]

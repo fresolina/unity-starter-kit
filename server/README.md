@@ -6,8 +6,8 @@ with exactly the simulation the server runs.
 
 | Crate | What it is |
 | --- | --- |
-| `net/` (`lsk-net`) | The wire protocol and both ends of it (`ServerCore`, `ClientCore`), for any deterministic `Simulation`, and the demo's: an arena in [Rapier](https://rapier.rs). No I/O and no clock, so the tests run a server and clients in one process. |
-| `server/` (`lsk-server`) | UDP and WebTransport sockets around `ServerCore`: a library any game's server can run, and the demo's server binary. |
+| `net/` (`lsk-net`) | The wire protocol and both ends of it (`ServerCore`, `ClientCore`), for any deterministic `Simulation`, and the demo's: an arena in [Rapier](https://rapier.rs). Also rooms: a lobby server (`RoomServer`) whose rooms each race on a `ServerCore` of their own, and its client (`LobbyClient`). No I/O and no clock, so the tests run a server and clients in one process. |
+| `server/` (`lsk-server`) | UDP and WebTransport sockets around `ServerCore` or `RoomServer`: a library any game's server can run, and the demo's server binary. |
 | `plugin/` (`lsk-plugin`) | A C interface over `ClientCore` for Unity (`packages/starter-kit/Runtime/Network`). |
 
 ## Running it
@@ -35,11 +35,14 @@ is a single static binary in an empty base image, about 4 MB.
 | --- | --- | --- |
 | `--udp-port <port>` | 7777 | Desktop clients and the Unity Editor. 0 turns it off. |
 | `--web-port <port>` | 7778 | WebTransport, for WebGL players. UDP as well (QUIC). 0 turns it off. |
-| `--max-players <n>` | 16 | Player slots, 1 to 16. |
+| `--max-players <n>` | 16 | Player slots, 1 to 16. A server with rooms ignores it. |
 | `--cert <file>` `--key <file>` | | TLS certificate chain and private key for WebTransport, PEM. |
 | `--host <name>` | | Extra name or address for the self-signed certificate. Repeatable. |
 | `--keyframe-interval <seconds>` | 0 | Put the server and every client on one common snapshot of the world this often. 0 for never; nothing in normal play needs it. |
 | `--selftest <ticks>` | | Print the determinism hash for that many ticks and exit. |
+| `--max-rooms <n>` | 256 | A server with rooms: rooms at once, 1 to 4096. |
+| `--max-races <n>` | 32 | A server with rooms: races at once, 1 to 256. A room that is ready waits for one to end. |
+| `--limit-loopback` | | A server with rooms: rate-limit clients on this machine too (see Rooms). |
 
 ### Browsers and certificates
 
@@ -149,6 +152,82 @@ three small crates that depend on these:
    which may be broadcast on a local network), for a list of servers to choose from.
 3. **The plugin:** a C interface over `ClientCore<YourWorld>`, as `plugin/` is for the demo. In
    Unity, the starter kit's `UdpTransport` carries its datagrams.
+
+## Rooms
+
+A game whose players meet in small groups (a race of eight, a match of four) runs
+`lsk_server::run_rooms(options, game)` instead of `run`. One process then holds many rooms. A
+player makes a room and gets its six-digit number; others join by typing the number, or find a
+public room in the list. Everyone gets ready, and the room's race runs on a `ServerCore` of its
+own; afterwards everyone is back in the room, nobody ready.
+
+The kit owns the rooms, their numbers, the members, Ready, the countdown, the owner (whoever has
+been in the room longest), kicks, and the handoff to the race. What the bytes mean is the game's,
+through `RoomGame` (`net/src/rooms.rs`): it checks a room's settings (up to 16 bytes, set by the
+owner), each member's profile (the same profile the race uses) and member bytes (up to 12: a vote,
+say), decides when a room starts (`Start::Not`, `After(ticks)` or `Now`, asked every tick), makes
+the race's world and chooses its racers (`create_world`, given secret dice for its choices), says
+how a race is going and when it is over, writes the line of the public list, and hands clients a
+catalogue (up to 1 kB, fetched once: the maps it has). The client end is `LobbyClient`
+(`net/src/lobby.rs`); the race client is an ordinary `ClientCore`, made when the room state says
+this client races. Both use one socket: the server passes a race packet to the race of its
+sender's room, and only if the sender races in it. The race admits only the racers the room gave
+it (its roster), each in the slot of its member index and with the profile it had in the room.
+
+| Type | Message | Who gets it |
+| --- | --- | --- |
+| `0x06` | Room request: 17-byte header (type, magic, version, nonce, token, seq, op), then the op's body | |
+| `0x88` | Room challenge: the token to echo, 9 bytes | an unproven address, for any request |
+| `0x89` | Room state, up to 1081 bytes | members only |
+| `0x8A` | Room denied: seq, reason, seconds to wait, 9 bytes | the requester |
+| `0x8B` | A page of the public list, up to 1000 bytes | anyone, for a list request padded to 1000 |
+| `0x8C` | The catalogue, up to 1031 bytes | anyone, for a request padded to 1031 |
+| `0x8D` | Room left, 7 bytes | the requester, or a member kicked or closed out |
+| `0x84` | Race denied (not invited), 6 bytes | a race hello from somebody not racing |
+
+The layouts are at the top of `net/src/protocol.rs`.
+
+- **Nothing an address that is not a member is sent is larger than what it sent.** A request
+  without the right token (per address, over UDP) is answered with the 9-byte challenge only.
+  Denials and room-left messages are smaller than any request; list and catalogue requests are
+  padded to the size of their largest answer, and shorter ones are dropped; a query is answered
+  as `ServerCore` answers it. Room states are larger than the keep-alive that acknowledges them,
+  so they go only to members, who got in with a token-verified create or join.
+- **Sessions.** The first verified numbered request from an address makes a session, whether or
+  not it gets a room, and 15 seconds without a verified lobby request ends it (race packets do not
+  count). Every create and join uses a new nonce, which ends the session's previous membership;
+  a leave may carry that new nonce too, so a client that quits while its join is still on the way
+  leaves its old room at once. Other requests with any other nonce are dropped, and so is anything
+  with one of the session's last four nonces, so a delayed copy from an earlier membership can never
+  act on the current one. Numbered requests (create, join, leave, ready, profile, member bytes,
+  settings, kick) are handled once: a copy of one already handled gets the answer it got, so a
+  wrong number sent three times is one wrong number, and a join arriving after the leave does not
+  join again. The client keeps one request on the wire at a time, sends a keep-alive every half
+  second, and gives up after 15 seconds of silence.
+- **Rate limits.** Five wrong room numbers a minute from one address, and that address may only
+  join public rooms (whose numbers are listed anyway; a private number and an absent one get the
+  same answer). Over 300 wrong numbers a minute from everyone, an address with any is limited;
+  addresses with none still get their lookups. Four new rooms at once from one address, then one
+  every ten seconds, and at most four live rooms per address. Ten requests a second per session;
+  more are dropped unanswered. One address is an IPv4 address, or an IPv6 /64. **Addresses on
+  this machine (loopback) are exempt**, so that test instances do not lock each other out; run
+  with `--limit-loopback` to try the limits locally. Behind a proxy that rewrites source
+  addresses (Docker's userland proxy, for instance) every client shares one address and one limit.
+- **Numbers** come from a secret pseudorandom function, and the race's dice from the same key
+  under another label (as do the tokens and each race's tokens: one random key per process, every
+  use hashing its own label first, which keeps them as unrelated as separate keys would), so the
+  dice a client sees in its world tell it nothing of any room's number. A closed room's
+  number is not given out again for ten minutes (as far as a cap of 4096 allows), and a room made
+  private gets a new number.
+- **Kicks** bar the address from that room for five minutes. A room with one member and nothing
+  happening for fifteen minutes is closed.
+- **The version check is frozen.** The first ten bytes of a room request (type, magic, version,
+  nonce) and the denial with reason 7 (`ROOM_VERSION`) keep their layout in every version, so a
+  server can always tell an old client that it is one.
+- **Queries.** A server with rooms answers a query with the members in all its rooms as its
+  players, and the rooms in use as its player slots.
+- **The console** shows rooms, members and races whenever they change, and any tick that takes
+  more than 8 ms.
 
 ## Trying it without Unity
 

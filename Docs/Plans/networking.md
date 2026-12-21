@@ -18,8 +18,8 @@ the server only has to say what happened, not where everything is. A sub-plan of
 
 | Piece | Where | What it is |
 | --- | --- | --- |
-| Shared netcode | `server/net` (Rust, `lsk-net`) | The wire protocol, `ServerCore` and `ClientCore` for any `Simulation`, and the demo's simulation: a Rapier world and its rules. No I/O, no clock. |
-| Server | `server/server` (Rust, `lsk-server`) | Sockets around `ServerCore`: UDP and WebTransport. A library for any game, and the demo's server. A Dockerfile builds the latter into an empty image. |
+| Shared netcode | `server/net` (Rust, `lsk-net`) | The wire protocol, `ServerCore` and `ClientCore` for any `Simulation`, rooms (`RoomServer`, `LobbyClient`), and the demo's simulation: a Rapier world and its rules. No I/O, no clock. |
+| Server | `server/server` (Rust, `lsk-server`) | Sockets around `ServerCore` (`run`) or `RoomServer` (`run_rooms`): UDP and WebTransport. A library for any game, and the demo's server. A Dockerfile builds the latter into an empty image. |
 | Client plugin | `server/plugin` (Rust, `lsk-plugin`) | C interface over `ClientCore`. Built as a Windows DLL and a WebGL static library into `packages/starter-kit/Runtime/Network/Plugins`. |
 | Unity client | `packages/starter-kit/Runtime/Network` | `NetworkClient` (socket and frame loop around the plugin), `NetworkPlayerInput`, `NetworkWorldView`, `NetworkFollowCamera`. |
 | Demo | `Samples~/Usage samples/Scenes/NetworkDemo.unity` | An arena with crates and balls to push around, a HUD with the netcode's counters. |
@@ -150,6 +150,42 @@ the server only has to say what happened, not where everything is. A sub-plan of
   timings in its stats (each world's step, the latest and worst replay) use `Instant` where it
   exists and report 0 where it does not: `wasm32-unknown-unknown` panics on `Instant::now`.
 
+## Rooms
+
+A second way to serve a game, for games played in small groups: `lsk_server::run_rooms` with the
+game's `RoomGame`, instead of `run` with one world. Protocol version 7. The details, the message
+table and the limits are in `server/README.md` (Rooms); the decisions:
+
+- **The lobby lives on the game server, not on a service of its own.** One process holds the rooms
+  (`RoomServer`, I/O-free like `ServerCore`) and each room's race is a `ServerCore` of its own,
+  made when the room starts and dropped when the race is over. Nothing else to deploy or pay for.
+- **One socket per client, address as identity.** The lobby client and the race client share the
+  socket; the server routes a race packet to the race of its sender's room, and the race admits
+  only the room's racers (a roster: slot = member index, profile = the room's). No ticket travels
+  in the race handshake; a NAT that changes the client's port mid-session drops it, as before.
+- **The kit owns the mechanics, the game owns the meaning.** Rooms, numbers, members, Ready, the
+  owner, kicks, the countdown and the handoff are the kit's; settings, member bytes (votes), the
+  start rule, the choice of map and racers, the race's status and the public list's line are opaque
+  bytes the game interprets through `RoomGame`.
+- **Six-digit numbers, private by default.** A private room is found only by its number, so
+  numbers come from a secret PRF (not the race's dice, which every racer sees in its world), wrong
+  numbers are rate-limited per address once they are proven by the token (5 a minute, plus a
+  server-wide budget that limits only repeat offenders), and a room made private is renumbered.
+  Public numbers are listed, so a limited address may still join those.
+- **No amplification, as for the race.** Anything sent to an address that is not a member is no
+  larger than the datagram it answers; list and catalogue requests are padded to their answers'
+  size. Room states go only to members, through a token-verified create or join.
+- **Requests are numbered and answered once.** Each create and join starts a new nonce (a leave
+  may carry the new nonce of a join still on the way, which ends the old membership at once); a copy of
+  a handled request gets its old answer and does nothing again. That is what makes a resent wrong
+  number one miss, and a join arriving after the leave harmless. The client keeps one request on
+  the wire and folds repeated car or vote changes into one; the server answers at most 10 times a
+  second per member and handles at most 10 requests a second per session.
+- **Loopback is exempt from the rate limits** (`--limit-loopback` lifts that), so test instances on
+  one machine do not lock each other out.
+- **The server ticks while anything waits on time** (a session, a room, a rate-limit window, a
+  quarantined number), and stands still otherwise, as the one-world server does when empty.
+
 ## Numbers
 
 Fixed by the protocol (`server/net/src/lib.rs`): 60 ticks a second, events reported at most every
@@ -191,6 +227,25 @@ whatever it runs into. The arena is data (`server/net/src/scene.rs`).
   over a link that loses a third of its packets, a client whose world was tampered with being
   sent a new one while the others are left alone, keyframes on request and on a schedule, a full
   server, timeouts, bandwidth.
+- Rooms (`net/tests/rooms.rs`), with hand-made requests and with real lobby and race clients over
+  a delayed link, and the whole flows again over one that loses and duplicates a tenth of the
+  datagrams: making and joining by number, the public list and its pages, no answer to a
+  non-member larger than its request, wrong numbers limited per address and only when proven
+  (resent copies counted once, over a slow link too), the server-wide budget, the full miss map,
+  create throttling and the number quarantine's cap, copies after a leave, stale nonces, a
+  farewell sent while a join is still on the way, independent numbers and dice (no die is ever a
+  room number given out), renumbering, the request flood bound, starting at once and after
+  exactly five seconds, a countdown stopped by Ready-off and by a newcomer and resumed after join
+  churn, races waiting for a free core, owner handover, kicks and bans, timeouts that race packets
+  do not prevent and resent joins do, idle rooms (the time counted again from the moment a room
+  comes down to one member), a race server's roster on its own (strangers turned away, roster
+  slots and profiles, a reconnect waiting for its old slot to leave, an empty roster open to all),
+  a racer's slot and profile from the room, members turned away from a race they are not in, a
+  member the game leaves out, the return to the lobby, abandoned races, and two rooms racing at
+  once in sync.
+- `run_rooms` over real UDP on loopback, once by hand (2026-12-21): a query, the catalogue, a public
+  room made, listed and joined by three clients, a race all three connected to, the return to the
+  lobby and a farewell seen by the others at once.
 - The same determinism hash from the Windows build and the Linux container. The self-check
   rebuilds the world from a keyframe and copies it half way through, so the hash covers both.
 - The whole Rust test suite compiled to WebAssembly (`wasm32-wasip1`) and run under Node, with the

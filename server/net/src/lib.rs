@@ -7,8 +7,10 @@
 //! a callback or a queue, which is what lets the tests run a server and clients in one process.
 
 pub mod client;
+pub mod lobby;
 pub mod protocol;
 pub mod quant;
+pub mod rooms;
 pub mod scene;
 pub mod server;
 pub mod simulation;

@@ -127,7 +127,7 @@ namespace Acurati.StarterKit {
 #endif
 
         /// <summary>What <see cref="lsk_abi_version"/> must return for this C# code.</summary>
-        public const uint AbiVersion = 4;
+        public const uint AbiVersion = 5;
 
         [DllImport(Library)] public static extern uint lsk_abi_version();
         [DllImport(Library)] public static extern uint lsk_tick_rate();
