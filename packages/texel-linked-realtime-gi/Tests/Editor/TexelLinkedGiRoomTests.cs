@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Acurati.TexelLinkedGi.Editor;
 using NUnit.Framework;
 using UnityEditor;
@@ -113,9 +114,64 @@ namespace Acurati.TexelLinkedGi.Tests {
                     Assert.That(result.Data.TexelRooms[t], Is.EqualTo((uint)result.Layout.Exterior));
                 }
             }
-            // At 1 m an 8 m slab's top and bottom are about 128 texels with their sides; at 25 cm they would be about 2,000.
-            Assert.That(ground, Is.InRange(64, 400));
+            // At 1 m an 8 m slab's top is 64 texels, with its sides about 100; at 25 cm it would be about 1,000.
+            Assert.That(ground, Is.InRange(64, 200));
         }
+
+        [Test]
+        public void TheGroundsUndersideGetsATexel() {
+            TwoRooms(s_centre, westFirst: true);
+            Slab(s_centre + new Vector3(0f, -3f, 0f), new Vector3(8f, 0.1f, 8f));
+            TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_volume);
+            Assert.That(At(result, s_centre.y - 3.05f), Is.EqualTo(1), "nobody can stand below it");
+            Assert.That(At(result, s_centre.y - 2.95f), Is.EqualTo(64), "its top keeps its texels");
+        }
+
+        [Test]
+        public void WhatTheSkyOrTheGroundSeesKeepsItsTexels() {
+            // A roof standing out over the ground, as eaves or a balcony do, beside a hut that states a room.
+            Slab(s_centre + new Vector3(0f, -0.05f, 0f), new Vector3(12f, 0.1f, 12f));
+            Slab(s_centre + new Vector3(0f, 3.05f, 0f), new Vector3(8f, 0.1f, 8f));
+            Room("Hut", s_centre + new Vector3(8.5f, 1f, 0f), new Vector3(2f, 2f, 2f));
+            Volume(s_centre, new Vector3(20f, 8f, 14f));
+            TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_volume);
+            Assert.That(At(result, s_centre.y + 3.1f), Is.EqualTo(64), "the roof's top sees the sky");
+            Assert.That(At(result, s_centre.y + 3f), Is.EqualTo(64), "its underside sees the ground");
+            Assert.That(At(result, s_centre.y - 0.1f), Is.EqualTo(1), "the ground's underside sees neither");
+        }
+
+        [Test]
+        public void AClosedSpaceThatStatesNoRoomKeepsItsTexels() {
+            // A cellar under the ground: its floor sees only walls and a ceiling, which nobody stands on. The ceiling's top, 10 cm
+            // under the ground, is hidden.
+            Slab(s_centre + new Vector3(0f, 2.25f, 0f), new Vector3(8f, 0.1f, 8f));
+            Slab(s_centre + new Vector3(0f, 2.05f, 0f), new Vector3(4f, 0.1f, 4f));
+            Slab(s_centre + new Vector3(0f, -0.05f, 0f), new Vector3(4f, 0.1f, 4f));
+            foreach (float side in new[] { -2.05f, 2.05f }) {
+                Slab(s_centre + new Vector3(side, 1.05f, 0f), new Vector3(0.1f, 2.3f, 4.2f));
+                Slab(s_centre + new Vector3(0f, 1.05f, side), new Vector3(4f, 2.3f, 0.1f));
+            }
+            Volume(s_centre, new Vector3(10f, 8f, 10f));
+            TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_volume);
+            Assert.That(At(result, s_centre.y), Is.EqualTo(256), "the floor");
+            Assert.That(At(result, s_centre.y + 2f), Is.GreaterThan(250), "the ceiling");
+            Assert.That(At(result, s_centre.y + 2.1f), Is.EqualTo(1), "the ceiling's top, shut in by the walls");
+            Assert.That(At(result, s_centre.y - 0.1f), Is.EqualTo(5), "the undersides of the floor and the four walls");
+        }
+
+        [Test]
+        public void ACeilingInARoomKeepsItsTexelsWithoutAFloor() {
+            // The floor may be something the bake does not know, such as a Terrain.
+            Slab(s_centre + new Vector3(0f, 2.05f, 0f), new Vector3(4f, 0.1f, 4f));
+            Room("Hut", s_centre + new Vector3(0f, 1f, 0f), new Vector3(4f, 2f, 4f));
+            Volume(s_centre, new Vector3(8f, 8f, 8f));
+            Assert.That(At(TexelLinkedGiBaker.Compute(_volume), s_centre.y + 2f), Is.EqualTo(256));
+        }
+
+        // The level texels at a height; the slabs are 0.1 m thick, so it tells their tops from their undersides.
+        static int At(TexelLinkedGiBaker.Result result, float height) =>
+            Enumerable.Range(0, result.Data.TexelCount).Count(t => Mathf.Abs(result.SampleCentres[t].y - height) < 0.005f
+                && Mathf.Abs(result.Data.TexelNormals[t].y) > 0.9f);
 
         [Test]
         public void AFloorRunningOnUnderARoomTakesTheRoomsTexelSize() {
@@ -132,6 +188,61 @@ namespace Acurati.TexelLinkedGi.Tests {
                 }
             }
             Assert.That(inside, Is.GreaterThan(40));
+        }
+
+        // A hut on ground that runs on under it, with a floor of its own 4 cm thick, that far above the ground.
+        [TestCase(0f, false)]
+        [TestCase(0f, true)]
+        [TestCase(0.01f, false)]
+        [TestCase(0.01f, true)]
+        [TestCase(0.05f, false)]
+        [TestCase(0.05f, true)]
+        public void GroundUnderARoomsOwnFloorTakesTheExteriorTexelSize(float gap, bool roomDownToTheGround) {
+            Slab(s_centre + new Vector3(0f, -0.05f, 0f), new Vector3(20f, 0.1f, 20f));
+            Slab(s_centre + new Vector3(0f, gap + 0.02f, 0f), new Vector3(4f, 0.04f, 4f));
+            foreach (float side in new[] { -2.1f, 2.1f }) {
+                Slab(s_centre + new Vector3(side, 1.25f, 0f), new Vector3(0.2f, 2.5f, 4.4f));
+                Slab(s_centre + new Vector3(0f, 1.25f, side), new Vector3(4f, 2.5f, 0.2f));
+            }
+            Slab(s_centre + new Vector3(0f, 2.55f, 0f), new Vector3(4.4f, 0.1f, 4.4f));
+            float bottom = roomDownToTheGround ? 0f : gap + 0.04f;
+            Room("Hut", s_centre + new Vector3(0f, (bottom + 2.5f) / 2f, 0f), new Vector3(4f, 2.5f - bottom, 4f));
+            Volume(s_centre + new Vector3(0f, 1f, 0f), new Vector3(22f, 6f, 22f));
+            TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_volume);
+            Assert.That(At(result, s_centre.y), Is.InRange(380, 400), "the ground, 1 m a texel");
+            Assert.That(At(result, s_centre.y + gap + 0.04f), Is.EqualTo(256), "the floor, 25 cm a texel");
+            for (int t = 0; t < result.Data.TexelCount; t++) {
+                if (Mathf.Abs(result.SampleCentres[t].y - s_centre.y) < 0.003f && result.Data.TexelNormals[t].y > 0.9f) {
+                    Assert.That(result.Data.TexelRooms[t], Is.EqualTo((uint)result.Layout.Exterior), "hidden from the room, whatever its box holds");
+                }
+            }
+        }
+
+        // The walls reach down past the floor to the ground, so that their lowest texels lie partly in the dark below it.
+        [TestCase(0.05f, false)]
+        [TestCase(0.05f, true)]
+        [TestCase(0.15f, true)]
+        public void AWallsFootShowsTheLightAboveARaisedFloor(float gap, bool roomDownToTheGround) {
+            Slab(s_centre + new Vector3(0f, -0.05f, 0f), new Vector3(8f, 0.1f, 8f));
+            Slab(s_centre + new Vector3(0f, gap + 0.02f, 0f), new Vector3(4f, 0.04f, 4f));
+            foreach (float side in new[] { -2.1f, 2.1f }) {
+                Slab(s_centre + new Vector3(side, 1.25f, 0f), new Vector3(0.2f, 2.5f, 4.4f));
+                Slab(s_centre + new Vector3(0f, 1.25f, side), new Vector3(4f, 2.5f, 0.2f));
+            }
+            Slab(s_centre + new Vector3(0f, 2.55f, 0f), new Vector3(4.4f, 0.1f, 4.4f));
+            float bottom = roomDownToTheGround ? 0f : gap + 0.04f;
+            Room("Hut", s_centre + new Vector3(0f, (bottom + 2.5f) / 2f, 0f), new Vector3(4f, 2.5f - bottom, 4f));
+            Volume(s_centre + new Vector3(0f, 1f, 0f), new Vector3(10f, 6f, 10f));
+            TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_volume);
+            TexelLinkedGiData data = result.Data;
+            // The same direct light on every texel of the room above the floor, and none elsewhere.
+            Vector3[] direct = Enumerable.Range(0, data.TexelCount).Select(t => data.TexelRooms[t] == 0u && data.TexelPositions[t].y > s_centre.y + 0.3f ? Vector3.one : Vector3.zero).ToArray();
+            Vector3[] light = TexelLinkedGiCpuSolver.Run(data, direct, 20);
+            int[] wall = Enumerable.Range(0, data.TexelCount).Where(t => Mathf.Abs(data.TexelPositions[t].x - s_centre.x + 2f) < 0.01f && data.TexelNormals[t].x > 0.9f
+                && Mathf.Abs(data.TexelPositions[t].z - s_centre.z) < 1.5f).ToArray();
+            float Mean(float from, float to) => wall.Where(t => data.TexelPositions[t].y - s_centre.y >= from && data.TexelPositions[t].y - s_centre.y < to).Average(t => light[t].x);
+            Assert.That(Mean(0f, 0.25f), Is.GreaterThan(0.7f * Mean(0.25f, 0.5f)), "the foot is about as bright as the wall just above it");
+            Assert.That(result.Geometry.Warnings, Is.Empty);
         }
 
         [Test]

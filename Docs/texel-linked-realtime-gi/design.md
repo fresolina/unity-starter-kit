@@ -178,15 +178,19 @@ Lightmap** scales a renderer's texel size.
 - **The bake never cuts a mesh.** Cutting at rooms was first planned for it, with generated meshes swapped in for rendering and out for saving.
   Surfaces shared by rooms are too rare to be worth that: the bake warns of them, and **Cut At Rooms** splits those the user chooses, for
   good, into ordinary objects.
-- **Texel size:** the rooms' for a receiver with any face in a room, the exterior's for one with none. A piece of a cut surface keeps
+- **Texel size:** the rooms' for a receiver with any face in a room, the exterior's for one with none. A face counts as in a room only where someone in the room could see it, so ground that runs on under the rooms' own floors is outdoors, whatever the
+  rooms' boxes hold. A piece of a cut surface keeps
   the rooms' outdoors too, unless it is so large that the exterior's saves 5,000 texels: large texels miss faces narrower than themselves.
+- **What nobody can see gets a texel a chart,** whatever it measures: the underside of the ground, or a ceiling's upper side below it. No ray from such a chart reaches the sky above the horizon or passes through a place where someone's eyes
+  could be, 30 cm or more over a surface that faces up, and no part of it faces a room. A flat roof sees the sky, and eaves see the space over the ground, so both keep their texels. Ground the bake does not know, such as a Terrain, leaves the eaves over it with a texel each: coarse,
+  but lit, which is why such charts are not left out.
 - **Per texel:** the triangles overlapping it in UV space, found by conservative rasterisation and clipped to its edges
   (Barringer, part 2); their area, which turns direct light into irradiance; up to four sample points spread over the
   clipped polygons by area; its normal; its albedo, the material's base colour times its base map's mean colour, clamped to
   0.95 (Baked GI's, so that Procedural Materials' surfaces bounce their mean colour, also before their textures are ready);
   and its emission.
 - **Buried and split texels** follow Precomputed Radiosity's rules: a sample point whose rays mostly hit back faces is
-  dropped; a texel with sample points on both sides of a thin wall keeps the side holding more of its area; its neighbours
+  dropped; a texel partly in sight (above) keeps only its points there, so that a wall reaching on down past a raised floor is not black at its foot; a texel with sample points on both sides of a thin wall keeps the side holding more of its area; its neighbours
   are those on its own side of anything standing on the surface (their nearest sample points see each other 2 cm above it).
   The bake also notes which of a split or partly buried texel's 4 × 4 parts lie across (each subsample that does not see
   its nearest kept sample point), so that direct light landing there goes to the texels across. Its other side, a strip
@@ -222,7 +226,7 @@ under the walls are kept, as Procedural Materials joins what touches. The origin
 
 ### Projected receivers
 
-Not built: an idea for larger scenes. A renderer marked **Projected** (thin trim, the rounded logs of a log wall, small furniture) gets no texels. Its vertices
+Not built: thin trim holds 4 % of Playground's texels, 17 % with its log and timber walls, too few to pay (performance log, 2026-12-21). The idea: a renderer marked **Projected** (thin trim, the rounded logs of a log wall, small furniture) gets no texels. Its vertices
 take the UV of the nearest receiver texel of its room along their normal, in a second UV stream
 (`MeshRenderer.additionalVertexStreams`, as Traced Surface GI's remapped UV1). It still blocks light, as a probe reader does,
 unless a proxy stands in for it: a coarse static renderer that is never drawn (`Renderer.forceRenderingOff`), such as a flat
@@ -316,7 +320,7 @@ L = log2(2 · r · k)               level, k the hit triangle's texels per metre
 Barringer's part 3: links whose weights vary little across a group of texels, gathered once for the group. Counted on the Rooms
 sample's bake and not built: 2 × 2 groups sharing what varies by less than 20 % save 9.5 % of the links, and the slots a gather walks
 become more. The budget coarsens each texel's weakest links by itself, so neighbours see the same wall through different nodes.
-Coarsening a group together, for one list of nodes with a weight per texel, is an idea left for larger scenes.
+Coarsening a group together, for one list of nodes with a weight per texel, would save hardly more than a link in one word (performance log, 2026-12-21).
 
 ## Sky
 

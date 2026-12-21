@@ -107,11 +107,11 @@ namespace Acurati.TexelLinkedGi.Tests {
 
         [Test]
         public void GroundRunningIntoARoomIsWarnedOfForItsTexels() {
-            GameObject ground = _scene.Slab(s_centre + new Vector3(0f, -0.05f, 0f), new Vector3(16f, 0.1f, 16f), _grey);
+            GameObject ground = _scene.Slab(s_centre + new Vector3(0f, -0.05f, 0f), new Vector3(24f, 0.1f, 24f), _grey);
             _scene.Room("Hut", s_centre + new Vector3(0f, 1f, 0f), new Vector3(2f, 2f, 2f));
-            _scene.MakeVolume(s_centre, new Vector3(20f, 6f, 20f));
+            _scene.MakeVolume(s_centre, new Vector3(28f, 6f, 28f));
             TexelLinkedGiGeometryReport.Finding finding = Of(ground);
-            // Top and bottom, 512 m2 less the 4 in the hut, at 16 texels a square metre; 1 m texels take a sixteenth.
+            // Its top, 576 m2 less the 4 in the hut, at 16 texels a square metre; 1 m texels take a sixteenth.
             Assert.That(finding.Wasted, Is.InRange(6000, 9000));
             Assert.That(finding.Describe(), Does.Contain("would save"));
         }

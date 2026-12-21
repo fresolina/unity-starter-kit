@@ -423,7 +423,9 @@ namespace Acurati.TexelLinkedGi.Editor {
                 var inputs = new List<Input>();
                 _groups = EmissionGroups(_volume, _receivers);
                 _occluders = TexelLinkedGiBaker.Collect(_volume, _origin, _receivers, _vertices, _indices, _owners, inputs);
-                _atlas = Pack(_receivers, _volume, _layout, _openings);
+                // Before the texels: which charts can be seen decides how many they get.
+                _bvh = new TriangleBvh(_vertices, _indices);
+                _atlas = Pack(_receivers, _volume, _layout, _openings, _bvh, _vertices, _indices);
                 _settings = new LinkSettings {
                     Rays = _rays > 0 ? _rays : _volume.RaysPerTexel,
                     Budget = Mathf.Clamp(_budget > 0 ? _budget : _volume.LinkBudget, 1, MaxLinks),
@@ -435,7 +437,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 _exteriorTexelSize = _volume.ExteriorTexelSize;
                 _useGpu = _gpu && TexelLinkedGiTracer.Supported;
                 _inputs = InputsByRoom(_layout, inputs, _openings, _settings, _volume.TexelSize, _volume.ExteriorTexelSize, _volume.OcclusionRadius);
-                Mark("reading the scene");
+                Mark("reading the scene, building the tree and finding what nobody can see");
                 CancellationToken cancel = _cancel.Token;
                 _task = Task.Run(() => Prepare(cancel), cancel);
                 Stage = "Laying out texels";
@@ -450,17 +452,14 @@ namespace Acurati.TexelLinkedGi.Editor {
                     Rasterise(_receivers[r], r, texels);
                 }
                 Mark("laying out texels");
-                Stage = "Building the ray hierarchy";
-                _bvh = new TriangleBvh(_vertices, _indices);
-                Mark("building the tree");
                 Stage = "Finding texels inside geometry";
                 List<Texel> laidOut = texels;
-                texels = DropBuried(texels, _bvh, _openings, Workers(cancel));
+                texels = DropBuried(texels, _bvh, _vertices, _indices, _openings, Workers(cancel));
                 _dropped = laidOut.Where(t => t.SamplePositions.Count == 0).ToList();
                 Mark("finding buried sample points");
                 FindNeighbours(texels, _bvh, _openings, Workers(cancel));
                 Mark("finding neighbours");
-                AssignRooms(texels, _layout, _origin);
+                AssignRooms(texels, _receivers, _layout, _origin);
                 // In order of room, so that a layer keeps its light per room in one block (TexelLinkedGiData.RoomFirst).
                 texels = texels.OrderBy(t => t.Room).ToList();
                 Stage = "Building the pyramid";

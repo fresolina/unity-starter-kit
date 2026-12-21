@@ -426,7 +426,8 @@ shows seven rooms with lamps, a sun, two doors and a flashlight (F switches it, 
    occlusion, Reflections Follow Light, and the fix for bright specks at edges with MSAA. Without Reflections Follow Light, smooth surfaces mirror the bright sky even in a closed, dark room: give the room a reflection probe or the material little smoothness. And things that move need Texel Linked GI/Lit to take a room's light. The UVs need no margins, as the bake moves the faces apart. Leave **Batching Static** off: such a renderer gets no bounced light. In the demo the [GI Selector](#switching-gi-in-playground) puts the shader on.
 2. **Volume.** Add a **Texel Linked GI Volume** and set its **Size** so that its box holds the level.
 3. **Rooms.** Add a **Texel Linked GI Room** per room and fit its box to the inside of the walls, floor and ceiling. Use **Extensions**
-   for an L shape. What no room holds is outdoors.
+   for an L shape. What no room holds is outdoors. Ground may run on under a house whose rooms have floors of their own: hidden by them, it
+   keeps the large texels of the outdoors.
 4. **Openings.** Add a **Texel Linked GI Opening** to every doorway, window, passage and hatch: the middle of its bottom edge, the direction out through
    the wall, its width and height, and the wall's depth. Light reaches the next room only through an opening.
 5. Press **Check Geometry** on the volume and mend what it lists (below). Then save the scene and press **Bake**.
@@ -480,7 +481,7 @@ outdoors. Click one to see it: every purple square is a texel that picks up anot
 
 | On the volume | What it does |
 | --- | --- |
-| Texel Size, Exterior Texel Size | How fine the bounce is, in rooms and outdoors. Smaller costs more in the bake and while the light changes. A renderer's **Scale In Lightmap** changes it for that object |
+| Texel Size, Exterior Texel Size | How fine the bounce is, in rooms and outdoors. Smaller costs more in the bake and while the light changes. A renderer's **Scale In Lightmap** changes it for that object: 0.25 on far ground gives it texels four times as wide. Outdoors, keep the ground apart from the rooms' floors, and ground that lies far off apart from the ground beside the house |
 | Link Budget | The most connections a texel keeps to what it sees. Fewer cost less and are less exact |
 | Filter Light | Evens out blotches between neighbouring texels |
 | Reflections Follow Light | Dims the reflections in dark rooms, so that they do not mirror the bright sky |
