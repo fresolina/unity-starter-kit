@@ -194,6 +194,12 @@ namespace Acurati.TexelLinkedGi {
         internal TexelLinkedGiRuntime Runtime => _runtime;
         internal IReadOnlyList<MeshRenderer> Receivers => _receivers;
 
+        /// <summary>
+        /// Whether a renderer has texels of its own in the bake, so that a shader that reads lightmaps shows its light. All others, moving
+        /// objects among them, need Texel Linked GI/Lit to take the light of the room they stand in.
+        /// </summary>
+        public bool HasTexels(MeshRenderer renderer) => renderer != null && Array.IndexOf(_receivers, renderer) >= 0;
+
         /// <summary>The volume Texel Linked GI/Lit reads: the first enabled one with its data loaded, or null.</summary>
         internal static TexelLinkedGiVolume Active {
             get {

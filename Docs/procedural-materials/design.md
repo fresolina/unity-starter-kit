@@ -53,6 +53,7 @@ Scene view. So a house has one on its root set to bricks, and its floor, a child
 | Exceptions | Optional, a list of material and type: where a renderer had that material, it gets that type instead. An imported house in one piece gets bricks on its _Wall_ material and wood on its _Floor_ this way. |
 | Direction  | Which way courses or boards run. Automatic: courses are level; boards follow the face's longest side. Or along the object's X, Y or Z.                                                                    |
 | Template   | The material to copy, which decides the shader: the package's URP Lit one, or one using a GI package's Lit.                                                                                               |
+| Per Pixel Renderers | Optional, with a Template: renderers drawn per pixel all the same, such as those that read a lightmap. The others, and all where textures are cached, get the Template. |
 
 ### Choosing a type
 
@@ -1057,6 +1058,10 @@ They meet in the material and the mesh, never in C#. The demo's Playground runs 
 - **An optional SubShader holds all it needs inside its passes** (found 2026-12-05, Unity 6000.7.0b11): Unity hands a
   left-out SubShader's `HLSLINCLUDE` to the next one, and an `#include` of the missing package fails even behind an `#if`
   in a file both include.
+- **Per pixel with a lightmap** (2026-12-21): the per pixel shaders read lightmaps as URP's Lit does, Unity's own or [Texel Linked GI](../texel-linked-realtime-gi/design.md)'s light in Unity's lightmap slot, so that package needs no siblings. Two things follow.
+  - **Reflections are held to the lightmap's light** (`ProceduralMaterialsLightmapReflections.hlsl`, a copy of URP's `GlobalIllumination` with the rule of the GI packages' Reflections Follow Light). URP reflects the sky's probe wherever no other stands, and
+    nothing occludes it: Playground's closed rooms came out up to a hundred times too bright, every wall mirroring the day outside.
+  - **What moves has no lightmap,** and needs the Template of a GI package that gives it light. One surface may cover both, a house and its doors, so **Per Pixel Renderers** names those that go per pixel.
 - **Not done:** the requirement names no minimum version of Baked GI, so a project with an older one gets the
   optional SubShader and compile errors. Name the first release with these globals once there is one. Not tried: a player
   build without the package, and the GPU cost on a headset.

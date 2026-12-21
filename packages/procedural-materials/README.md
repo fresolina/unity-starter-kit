@@ -43,6 +43,7 @@ for bricks and tiles. Changed from that, or with another type, it is fitted whil
 | Exceptions | Optional: where a renderer has a given material, it gets another type.                                                                                             |
 | Direction  | Which way courses or boards run. Automatic: courses are level, boards follow each face's longest side.                                                             |
 | Template   | The material to copy, which decides the shader. Empty: URP Lit. A template needs **Normal Map** assigned and **Source** of the smoothness set to **Albedo Alpha**. |
+| Per Pixel Renderers | Optional, with a Template: renderers drawn per pixel all the same, such as those with a lightmap. |
 
 A surface type's **Generator** dropdown picks the kind of surface, and the Inspector shows its settings.
 

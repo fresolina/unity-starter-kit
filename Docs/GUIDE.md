@@ -319,7 +319,9 @@ solution's shader when the scene is opened, and takes them off while it is saved
 solution, cannot be edited. Edit the original material asset, then click **Refresh materials** to pick up edits or newly added renderers.
 Unlit, flame and other custom shaders keep their own lighting. Procedural Materials keeps its surface types
 and material exceptions. Texel Linked GI uses generated textures with its own Lit templates
-so that its surfaces read its light even on Mobile. These templates take precedence over the texture cache setting.
+so that its surfaces read its light even on Mobile. These templates take precedence over the texture cache setting. With **Per Pixel Surfaces** on, the surfaces that have
+light texels are drawn per pixel instead: sharp at any distance, without contact occlusion. Moving objects keep the textures, and so does everything
+where textures are cached, as on Mobile. The surfaces' mean colours differ a little between the two, so press **Bake** after switching, and **Refresh materials** after a bake that adds objects.
 
 Each child keeps its own data. After geometry changes, select
 Baked GI and **Build Geometry** then **Bake**. Select Texel Linked GI and **Bake**: it stores how the surfaces
@@ -421,7 +423,7 @@ shows seven rooms with lamps, a sun, two doors and a flashlight (F switches it, 
 
 1. **Geometry.** Tick **Contribute Global Illumination** on what does not move, give it lightmap UVs, and use the shader **Texel Linked GI/Lit**
    (URP Lit, with the same properties). URP Lit, Shader Graph and other shaders that read lightmaps get the light too, without contact
-   occlusion, Reflections Follow Light, and the fix for bright specks at edges with MSAA; and things that move need Texel Linked GI/Lit to take a room's light. The UVs need no margins, as the bake moves the faces apart. Leave **Batching Static** off: such a renderer gets no bounced light. In the demo the [GI Selector](#switching-gi-in-playground) puts the shader on.
+   occlusion, Reflections Follow Light, and the fix for bright specks at edges with MSAA. Without Reflections Follow Light, smooth surfaces mirror the bright sky even in a closed, dark room: give the room a reflection probe or the material little smoothness. And things that move need Texel Linked GI/Lit to take a room's light. The UVs need no margins, as the bake moves the faces apart. Leave **Batching Static** off: such a renderer gets no bounced light. In the demo the [GI Selector](#switching-gi-in-playground) puts the shader on.
 2. **Volume.** Add a **Texel Linked GI Volume** and set its **Size** so that its box holds the level.
 3. **Rooms.** Add a **Texel Linked GI Room** per room and fit its box to the inside of the walls, floor and ceiling. Use **Extensions**
    for an L shape. What no room holds is outdoors.

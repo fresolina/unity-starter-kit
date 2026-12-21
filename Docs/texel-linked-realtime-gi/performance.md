@@ -1096,3 +1096,21 @@ The rounds of one case spread over 0.3 to 0.9 ms: **no cost shows.** The receive
 
 **The first version cost 0.08 ms in every frame,** by asking for the light texture's native pointer, which waits for the render thread; now it is asked for only when the texture is made again. The last run was cut off in its second round,
 after 22 of the first round's 24 cases.
+
+## 2026-12-21: a faster bake
+
+Playground, 26,122 triangles, 20,914 texels, 4,096 rays a texel, 85.7 million rays, 384 probe sites; baked in the Editor's updates without writing it (`TexelLinkedGiBaker.StartMeasuredBake`), one bake of each on one evening. Windows, Editor, GTX 1080, Ryzen 9 3900X,
+Direct3D 12. The Editor in its Debug code mode, unless said. Seconds:
+
+| | Before | Before, Release code mode | Burst merges the links | and traces the CPU's rays | and overflowing texels stay on the GPU |
+| --- | --- | --- | --- | --- | --- |
+| **In all** | 42.7 | 28.6 | 25.4 | 18.0 | **12.5 to 14.2** |
+| Tracing, filtering and finishing links | 24.9 | 17.6 | 9.9 | 7.1 | 2.4 to 3.1 |
+| Finding buried sample points | 6.6 | 4.6 | 6.4 | 2.0 | 1.9 |
+| Writing the links, baking the probes | 4.4 | 2.0 | 2.4 | 2.1 | 2.0 to 2.3 |
+| Laying out texels, the pyramid, the tree, uploading | 5.4 | 3.2 | 5.4 | 5.4 | 5.0 to 5.5 |
+
+The GPU was busy for 1.2 s of the first; the rest of the tracing stage was the CPU's, half of it merging 12.7 million candidates in dictionaries, half tracing 2,767 texels again whose table had overflowed (since the bakes became repeatable). None of them overflows in four parts.
+
+**The same bake:** merged by Burst, the file is the old one to the last byte. Traced by Burst, rays round differently in their last digit, and 2 more texels keep a sample point at the edge of being buried. The overflowing texels, traced on the GPU in place of the CPU, move 0.02 % of the
+links' weight. The pictures of the two bakes differ by 0.15 % at most in the worst of 27 views. A bake made before stays valid.

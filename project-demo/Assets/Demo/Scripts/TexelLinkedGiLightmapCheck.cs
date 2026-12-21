@@ -18,7 +18,8 @@ namespace Acurati.Demo {
     /// settled at 13:00: every renderer that reads the volume's lightmap is made flat grey in each of those shaders, and in URP Lit with no
     /// lightmap, which must differ; contact occlusion and Reflections Follow Light are off, which the stock shaders do not have. Four views,
     /// rendered in HDR by a camera of its own, each logged against Texel Linked GI/Lit rendered in the same frame, as the auto exposure,
-    /// the clouds and the candles change from one frame to the next. Started with <c>-texelLinkedGiLightmapCheck</c> on the
+    /// the clouds and the candles change from one frame to the next. Then the scene as it is, with the lightmap and without: only per pixel
+    /// procedural surfaces (GiSelector.PerPixelSurfaces) read it there. Started with <c>-texelLinkedGiLightmapCheck</c> on the
     /// command line or <c>lightmapCheck</c> in the page's address, with Playground as the first scene; its lines start with its tag.
     /// </summary>
     sealed class TexelLinkedGiLightmapCheck : MonoBehaviour {
@@ -82,6 +83,8 @@ namespace Acurati.Demo {
             own.SetFloat("_Smoothness", 0f);
             own.SetFloat("_Metallic", 0f);
             var kept = readers.ToDictionary(r => r, r => r.sharedMaterials);
+            int perPixel = readers.Count(r => r.sharedMaterials.Any(m => m != null && m.shader.name.StartsWith("Procedural Materials/")));
+            Debug.Log($"{Tag} {perPixel} of them have per pixel surfaces");
             int occlusion = Shader.GetGlobalInteger(s_occlusionOn), reflections = Shader.GetGlobalInteger(s_reflectionsFollow);
             var target = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGBHalf) { antiAliasing = 1 };
             var ownTarget = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGBHalf) { antiAliasing = 1 };
@@ -130,12 +133,30 @@ namespace Acurati.Demo {
                     line += string.Format(CultureInfo.InvariantCulture, " {0} (mean {1:G3}) off by {2:P2} on the whole, 99 % of pixels within {3:P1}{4};", variant, mean,
                         whole, most, expected ? "" : " (NOT AS EXPECTED)");
                 }
+                Shader.SetGlobalInteger(s_occlusionOn, occlusion);
+                Shader.SetGlobalInteger(s_reflectionsFollow, reflections);
+                Undress(kept, -1);
+                camera.targetTexture = ownTarget;
+                camera.Render();
+                Undress(kept, index);
+                camera.targetTexture = target;
+                camera.Render();
+                float[] without = null, asPlayed = null;
+                yield return Read(ownTarget, result => without = result);
+                yield return Read(target, result => asPlayed = result);
+                if (without == null || asPlayed == null) {
+                    Debug.LogError($"{Tag} Failed: the readback of the scene as it is in {name} failed.");
+                    yield break;
+                }
+                Save($"{name} - as played", asPlayed, asPlayed.Average());
+                double read = Difference(without, asPlayed).whole;
+                bool right = perPixel > 0 ? read >= 0.01 : read <= 0.01;
+                failed += right ? 0 : 1;
+                line += string.Format(CultureInfo.InvariantCulture, " as played (mean {0:G3}) off by {1:P2} from the same without the lightmap{2}", asPlayed.Average(), read,
+                    right ? "" : " (NOT AS EXPECTED)");
                 Debug.Log(line);
             }
-            foreach (KeyValuePair<MeshRenderer, Material[]> entry in kept) {
-                entry.Key.sharedMaterials = entry.Value;
-                entry.Key.lightmapIndex = index;
-            }
+            Undress(kept, index);
             Shader.SetGlobalInteger(s_occlusionOn, occlusion);
             Shader.SetGlobalInteger(s_reflectionsFollow, reflections);
             Destroy(go);
@@ -148,6 +169,13 @@ namespace Acurati.Demo {
             foreach (MeshRenderer reader in readers) {
                 reader.sharedMaterials = Enumerable.Repeat(material, reader.sharedMaterials.Length).ToArray();
                 reader.lightmapIndex = lightmap;
+            }
+        }
+
+        static void Undress(Dictionary<MeshRenderer, Material[]> kept, int lightmap) {
+            foreach (KeyValuePair<MeshRenderer, Material[]> entry in kept) {
+                entry.Key.sharedMaterials = entry.Value;
+                entry.Key.lightmapIndex = lightmap;
             }
         }
 

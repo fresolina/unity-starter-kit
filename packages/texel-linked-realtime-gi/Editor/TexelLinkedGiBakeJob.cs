@@ -305,6 +305,9 @@ namespace Acurati.TexelLinkedGi.Editor {
             int _next;
             int _slice;
             int _maxSlice;
+            // The texels that overflowed their tables on the GPU, traced again in this many parts each; null while all are traced once.
+            uint[] _again;
+            int _parts = 1;
             float _linksMean;
             int _linksMost;
             RoomInputs _inputs;
@@ -527,12 +530,14 @@ namespace Acurati.TexelLinkedGi.Editor {
                         double took = _traceWatch.Elapsed.TotalSeconds - _dispatched;
                         // Slices sized by their time, about SliceSeconds each, growing at most twice a step: no submission keeps
                         // the GPU long enough for Windows to reset it, as Baked GI's bake. The time includes waiting for frames.
-                        if (_sliceRays <= 0 && _pendingCount == _slice) {
+                        if (_sliceRays <= 0 && _pendingCount == Mathf.Max(1, _slice / _parts) * _parts) {
                             _slice = Mathf.Clamp((int)(_slice * Math.Min(2.0, SliceSeconds / Math.Max(took, 1e-3))), 1, _maxSlice);
                         }
                         int first = _pendingFirst;
                         _pending = null;
-                        _inFlight.Add((Task.Run(() => _tracing.TakeFromGpu(first, results, Workers(cancel)), cancel), words));
+                        uint[] again = _again;
+                        int parts = _parts;
+                        _inFlight.Add((Task.Run(() => _tracing.TakeFromGpu(first, results, Workers(cancel), again, parts), cancel), words));
                     }
                 }
                 for (int k = _inFlight.Count - 1; k >= 0; k--) {
@@ -551,29 +556,38 @@ namespace Acurati.TexelLinkedGi.Editor {
                     }
                     return;
                 }
-                int count = _texels.Count;
+                int count = _again != null ? _again.Length : _texels.Count;
                 if (_next < count) {
-                    int sliceCount = Mathf.Min(_slice, count - _next);
+                    // As many groups on the GPU whether a texel takes one or several.
+                    int sliceCount = Mathf.Min(Mathf.Max(1, _slice / _parts), count - _next);
                     if (_tracer != null) {
                         _pendingFirst = _next;
-                        _pendingCount = sliceCount;
+                        _pendingCount = sliceCount * _parts;
                         _dispatched = _traceWatch.Elapsed.TotalSeconds;
                         _traceWatch.Start();
                         _pending = ReferenceIncoming != null
                             ? _tracer.DispatchReference(_next, sliceCount, _settings.Rays, MaxRayDistance)
-                            : _tracer.DispatchFilter(_next, sliceCount, _settings.Rays, _settings.Smoothing, MaxRayDistance);
+                            : _tracer.DispatchFilter(_next, sliceCount, _settings.Rays, _settings.Smoothing, MaxRayDistance, _again, _parts);
                     } else {
                         int first = _next;
                         _inFlight.Add((Task.Run(() => _tracing.TraceOnCpu(first, sliceCount, Workers(cancel)), cancel), null));
                     }
                     _next += sliceCount;
-                    Fraction = 0.1f + 0.85f * _next / count;
+                    Fraction = _again != null ? 0.95f : 0.1f + 0.85f * _next / count;
                     return;
                 }
                 if (_inFlight.Count > 0) {
                     if (wait) {
                         Ready(_inFlight[0].task, true);
                     }
+                    return;
+                }
+                if (!_tracing.Overflowed.IsEmpty) {
+                    _again = _tracing.Overflowed.OrderBy(t => t).ToArray();
+                    _tracing.Overflowed.Clear();
+                    _parts = _parts == 1 ? FirstParts : MaxParts;
+                    _next = 0;
+                    Stage = string.Format(CultureInfo.InvariantCulture, "Tracing {0:N0} texels that see much again", _again.Length);
                     return;
                 }
                 Mark("tracing, filtering and finishing links");

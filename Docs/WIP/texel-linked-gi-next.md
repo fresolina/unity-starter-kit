@@ -88,14 +88,7 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
 
 ## Per pixel procedural surfaces (12)
 
-In Procedural Materials commits. Not needed if Unity's lightmap slot, below, works out.
-
-- [ ] **Siblings:** `<Name> Lit Texel Linked GI.shader` for every per pixel type, `Cached Lit Texel Linked GI.shader`, and
-  `Surface Template{, Height, Maps} Texel Linked GI.mat`. `ProceduralSurface`'s Baked GI tick becomes a choice
-  (none, Baked GI, Texel Linked GI), with old scenes migrated; `ProceduralTextureCache` keyed by it;
-  `packages/procedural-materials/AGENTS.md` and `Docs/procedural-materials/design.md` updated.
-- [ ] **Tests:** `ThePerPixelShadersCompile` with the new siblings; a test that each sibling differs from its Baked GI one in
-  the package only, as `TheBakedGiSiblingDiffersOnlyInThePackage`; `AnOldSurfaceKeepsItsGiChoice`.
+- [x] **Siblings are not needed** (2026-12-21): the per pixel shaders read the light through Unity's lightmap slot, below.
 
 ## Unity's lightmap slot (19)
 
@@ -125,20 +118,18 @@ builds. The Procedural Materials part is in Procedural Materials commits.
   - [x] **In player builds** (2026-12-21) on Windows (Direct3D 12), Quest 3 (Vulkan) and WebGPU: the same four views, each material against Texel Linked GI/Lit
     rendered in the same frame. URP Lit within 0.02 % of a view, Shader Graph Lit within 0.7 %, URP Lit without the lightmap 11 % off or more. Repeat it with
     `-demoScene Playground -texelLinkedGiLightmapCheck` (`?scene=Playground&lightmapCheck` on the web). Cost on Quest 3: the performance log.
-- [ ] **Procedural Materials:** `#pragma multi_compile _ LIGHTMAP_ON` in the forward pass of every `<Name> Lit.shader` and
-  `Cached Lit.shader`, through the lightmap path its setup already has for the Baked GI siblings. Tests:
-  `ThePerPixelShadersCompile` with the new variant; a surface reads a lightmap texel's value. Measure with
-  `scripts/compare-cost.sh`: build size, shader compile time, and the cost per pixel against the variant without.
-- [ ] **Keep** if the light matches on all three platforms, nothing resets, and Procedural Materials' per pixel cost does not
-  rise beyond the drift. Then the Texel Linked GI siblings of step 12 are not needed; record the decision in the design.
-  Procedural Materials' surfaces would also read Unity's own baked lightmaps.
+- [x] **Procedural Materials** (2026-12-21): their per pixel shaders had `LIGHTMAP_ON` already, so no variant was added. What was missing:
+  - [x] **Reflections held to the light received,** in the shaders with a lightmap. With URP's own, Playground's closed rooms were up to a hundred times too bright, every wall mirroring the day. The check above did not show it, as it compared matte materials with
+    reflections off. URP Lit and Shader Graph materials still do it; the guide says what to do.
+  - [x] **A choice per renderer,** `ProceduralSurface.PerPixelRenderers`, as moving objects have no lightmap and need `Texel Linked GI/Lit`; and **Per Pixel Surfaces** on the demo's GI Selector, off by default, as contact occlusion is lost.
+  - [x] **Checked:** every type's light is in proportion to its lightmap (`APerPixelSurfaceReadsItsLightmap`); 27 views of Playground against the textures: the mean light within 4 % but for the three of the window wall, up to 11 % darker, where the mortar is thinner per pixel; and a Windows player, where 117 of 120
+    readers are per pixel. Cost: Procedural Materials' performance log.
+  - [x] **In a web player** (WebGPU) alike, with the shaders that `WebSurfaceStripper` keeps. On Quest 3 textures are cached, so it draws what it did.
+- [x] **Keep** (2026-12-21).
 
 ## Bake Changes (17)
 
-- [ ] Room sections baked again when their hash changes, the cache keyed by the package's own source files too and a clean
-  bake when they cannot be read (Baked GI's solver fingerprint, pull request 64); Preview Changes lists what would be traced.
-  **Tests:** a change in one room bakes that room and the rooms linking into it, and nothing else; the result equals a full
-  bake byte for byte; `AChangedBakerBakesClean`.
+- [x] **Dropped for a faster whole bake** (2026-12-21): Playground's rooms see each other through their openings, so a change in one would bake 72 to 100 % of the texels again. The whole bake now takes 12 to 14 s, from 43 (performance log).
 
 ## Moving objects (10, 20)
 

@@ -11,5 +11,10 @@ namespace Acurati.Demo {
         public enum Solution { Urp = 0, BakedGi = 4, TexelLinkedGi = 5 }
 
         public Solution Selected;
+        /// <summary>
+        /// With Texel Linked GI: procedural surfaces with light texels are drawn per pixel, and read the light through Unity's lightmap slot. Sharp at
+        /// any distance, but without contact occlusion, which generated textures on the solution's Lit shader have.
+        /// </summary>
+        public bool PerPixelSurfaces;
     }
 }

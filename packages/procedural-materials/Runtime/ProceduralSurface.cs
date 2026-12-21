@@ -48,6 +48,8 @@ namespace Acurati.ProceduralMaterials {
         public sealed class Lighting {
             public bool BakedGi;
             public Material Template;
+            /// <summary>As <see cref="ProceduralSurface.PerPixelRenderers"/>; null: none.</summary>
+            public ICollection<MeshRenderer> PerPixelRenderers;
             /// <summary>
             /// For a material now on a renderer, the one that the surface's exceptions name, where that code swapped it; null: itself.
             /// </summary>
@@ -70,6 +72,8 @@ namespace Acurati.ProceduralMaterials {
         [SerializeField] SurfaceDirection _direction;
         [SerializeField, Tooltip("The material to copy, which decides the shader. Empty: the package's URP Lit one.")]
         Material _template;
+        [SerializeField, Tooltip("Optional, with a Template: the renderers whose per pixel types are drawn per pixel all the same, such as those that read a lightmap, while the others need the Template's shader. Cached textures get the Template.")]
+        List<MeshRenderer> _perPixelRenderers = new List<MeshRenderer>();
         [SerializeField, Tooltip("The surfaces read the light of the com.acurati.baked-gi package, per pixel and, when textures are baked or cached, with them. Without the package they are lit as URP's Lit. Not for a Template of your own, which decides its shader.")]
         bool _bakedGi;
         // A duplicate of this object, or a prefab made from it, copies the generated references and needs the changes to
@@ -140,7 +144,14 @@ namespace Acurati.ProceduralMaterials {
         }
 
         /// <summary>
-        /// Lighting to show in place of <see cref="BakedGi"/> and <see cref="Template"/>; null: the surface's own. Never saved,
+        /// With a <see cref="Template"/>: the renderers whose per pixel types are drawn per pixel all the same. Their shaders read what URP's Lit
+        /// reads, a lightmap among it, but no more: a template may have a shader that lights what has no lightmap. Where
+        /// <see cref="ProceduralTextureCache.CacheTextures"/> is on they get textures as the others do. Call <see cref="Refresh"/> after a change.
+        /// </summary>
+        public List<MeshRenderer> PerPixelRenderers => _perPixelRenderers;
+
+        /// <summary>
+        /// Lighting to show in place of <see cref="BakedGi"/>, <see cref="Template"/> and <see cref="PerPixelRenderers"/>; null: the surface's own. Never saved,
         /// and not copied with the object.
         /// </summary>
         public Lighting ShownLighting {
@@ -551,14 +562,18 @@ namespace Acurati.ProceduralMaterials {
         void Materials(MeshRenderer renderer, MeshFilter filter, Target target, Material[] materials) {
             SurfaceType[] types = target != null ? target.Types : TypesFor(materials);
             var given = (Material[])materials.Clone();
-            Material template = _shown != null ? _shown.Template : _template;
+            Material textured = _shown != null ? _shown.Template : _template;
+            ICollection<MeshRenderer> perPixel = _shown != null ? _shown.PerPixelRenderers : _perPixelRenderers;
+            bool listed = perPixel != null && perPixel.Contains(renderer);
             bool bakedGi = _shown?.BakedGi ?? _bakedGi;
             for (int i = 0; i < given.Length; i++) {
                 if (types[i] != null) {
+                    // A type that is not per pixel keeps the template, which may read light that the package's own one does not.
+                    Material template = listed && ProceduralTextureCache.IsPerPixel(types[i], null) ? null : textured;
                     given[i] = ProceduralTextureCache.Acquire(types[i], template, bakedGi);
                     _held.Add(given[i]);
                     if (_cached && ProceduralTextureCache.IsPerPixel(types[i], template)) {
-                        Material cached = ProceduralTextureCache.AcquireBaked(types[i], bakedGi);
+                        Material cached = ProceduralTextureCache.AcquireBaked(types[i], textured, bakedGi);
                         _held.Add(cached);
                         _waiting.Add(new Waiting { Change = _changes.Count, Slot = i, Cached = cached });
                     }

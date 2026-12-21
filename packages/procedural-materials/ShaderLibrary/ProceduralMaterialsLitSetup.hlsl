@@ -27,4 +27,8 @@
 #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #undef InitializeStandardLitSurfaceData
 
+#if LIGHTMAP_ON && !defined(DT_BAKED_GI)
+    #include "Packages/com.acurati.procedural-materials/ShaderLibrary/ProceduralMaterialsLightmapReflections.hlsl"
+#endif
+
 #endif

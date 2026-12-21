@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Acurati.ProceduralMaterials;
 using Unity.Scripting.LifecycleManagement;
@@ -37,7 +38,8 @@ namespace Acurati.Demo.Editor {
             // The suffixes a surface takes: none, or that of the GI lighting it.
             var suffixes = new List<string>();
             if (Holds(paths, "BakedGiVolume")) suffixes.Add(" Baked GI");
-            if (suffixes.Count == 0) suffixes.Add("");
+            // Texel Linked GI lights the plain ones, through Unity's lightmap slot, where a scene's GI Selector says so.
+            if (suffixes.Count == 0 || scenes.Any(s => s.enabled && File.ReadAllText(s.path).Contains("\n  PerPixelSurfaces: 1"))) suffixes.Add("");
 
             var used = new HashSet<string>(paths.Select(AssetDatabase.LoadAssetAtPath<SurfaceType>)
                 .Where(t => t != null && t.Generator?.PixelShaderResource != null)

@@ -30,8 +30,22 @@ namespace Acurati.Demo.Editor {
             if (active is TexelLinkedGiVolume l && !l.BakedData)
                 EditorGUILayout.HelpBox("Select the volume and press Bake to compute how the surfaces see each other.", MessageType.Info);
             if (active is TexelLinkedGiVolume)
-                EditorGUILayout.HelpBox("Procedural surfaces use generated textures with this solution's Lit shader.", MessageType.Info);
+                PerPixelToggle(selector);
             if (active && GUILayout.Button("Select " + active.name)) Selection.activeGameObject = active.gameObject;
+        }
+
+        static void PerPixelToggle(GiSelector selector) {
+            bool perPixel = EditorGUILayout.Toggle(new GUIContent("Per Pixel Surfaces",
+                "Draws procedural surfaces that have light texels per pixel. They read the light through Unity's lightmap slot."), selector.PerPixelSurfaces);
+            EditorGUILayout.HelpBox(perPixel
+                ? "Procedural surfaces with light texels are drawn per pixel: sharp at any distance, without contact occlusion. The others, and all where textures "
+                    + "are cached (Mobile), use generated textures with this solution's Lit shader. Bake after switching: the mean colours differ a little."
+                : "Procedural surfaces use generated textures with this solution's Lit shader.", MessageType.Info);
+            if (perPixel == selector.PerPixelSurfaces) return;
+            Undo.RecordObject(selector, "Per Pixel Surfaces");
+            selector.PerPixelSurfaces = perPixel;
+            GiSelectorHooks.Show(selector.gameObject.scene);
+            EditorSceneManager.MarkSceneDirty(selector.gameObject.scene);
         }
 
         static string Name(Solution choice) => choice switch {
@@ -159,7 +173,7 @@ namespace Acurati.Demo.Editor {
         /// <summary>Leaves a scene with the chosen solution only, its materials the scene's own.</summary>
         public static void Bake(Scene scene) {
             foreach (var selector in scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<GiSelector>(true)).ToArray()) {
-                new GiMaterials(HideFlags.None).Keep(selector.Selected, scene.GetRootGameObjects());
+                new GiMaterials(HideFlags.None).Keep(selector.Selected, scene.GetRootGameObjects(), selector.PerPixelSurfaces);
                 foreach (var volume in selector.GetComponentsInChildren<Behaviour>(true))
                     if (!volume.isActiveAndEnabled && volume is BakedGiVolume or TexelLinkedGiVolume)
                         UnityEngine.Object.DestroyImmediate(volume);

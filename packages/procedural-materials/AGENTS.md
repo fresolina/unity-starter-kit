@@ -26,6 +26,8 @@ What a per pixel shader is made of, in the shape of Hearth Ash's (read it first:
 - In the generator: `PixelShaderResource`, `PixelShaderReadsDetail => false`, `MeanColour` (what the surface fades to from
   afar) and the values both shaders read, set in `SetProperties`. `Version` is for the baked texture: raise it when the baked
   result changes, not for a change to the per pixel shader alone.
+- `ProceduralMaterialsLightmapReflections.hlsl` holds a copy of URP's `GlobalIllumination`, for surfaces with a lightmap: redo it on a URP upgrade, together with the keywords in
+  `ProceduralMaterialsLitKeywords.hlsl`. Its rule is Texel Linked GI's, in `TexelLinkedGiLit.hlsl`: change the two together.
 - The same look as the baked texture in kind, not in every pixel: the pieces, edges and colours the surface is known for, sharp
   at any distance. The Gallery's **Cache textures** checkbox shows the same wall baked: look at both.
 

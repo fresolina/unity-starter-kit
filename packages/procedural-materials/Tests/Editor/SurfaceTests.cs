@@ -379,6 +379,156 @@ namespace Acurati.ProceduralMaterials.Tests {
             }
         }
 
+        // The light a camera sees of the test's cube, its mean, with a lightmap of one colour on it.
+        Color Lit(Color light) {
+            var lightmap = new Texture2D(4, 4, TextureFormat.RGBAFloat, false, true);
+            var target = new RenderTexture(32, 32, 24, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+            var read = new Texture2D(32, 32, TextureFormat.RGBAFloat, false, true);
+            var eye = new GameObject("Eye");
+            RenderTexture active = RenderTexture.active;
+            try {
+                lightmap.SetPixels(Enumerable.Repeat(light, 16).ToArray());
+                lightmap.Apply();
+                LightmapSettings.lightmapsMode = LightmapsMode.NonDirectional;
+                LightmapSettings.lightmaps = new[] { new LightmapData { lightmapColor = lightmap } };
+                _renderer.lightmapIndex = 0;
+                _renderer.lightmapScaleOffset = new Vector4(1f, 1f, 0f, 0f);
+                // Close enough that the cube's 3 x 2 m face fills the picture.
+                eye.transform.position = _root.transform.position + new Vector3(0f, 0f, -1f);
+                Camera camera = eye.AddComponent<Camera>();
+                camera.fieldOfView = 60f;
+                camera.nearClipPlane = 0.05f;
+                camera.allowMSAA = false;
+                camera.targetTexture = target;
+                camera.Render();
+                RenderTexture.active = target;
+                read.ReadPixels(new Rect(0, 0, 32, 32), 0, 0);
+                Color[] pixels = read.GetPixels();
+                return new Color(pixels.Average(p => p.r), pixels.Average(p => p.g), pixels.Average(p => p.b));
+            } finally {
+                RenderTexture.active = active;
+                foreach (Object made in new Object[] { eye, target, read, lightmap }) {
+                    Object.DestroyImmediate(made);
+                }
+            }
+        }
+
+        [Test]
+        public void APerPixelSurfaceReadsItsLightmap([ValueSource(nameof(PerPixelGenerators))] Type generator) {
+            LightmapData[] lightmaps = LightmapSettings.lightmaps;
+            LightmapsMode mode = LightmapSettings.lightmapsMode;
+            DefaultReflectionMode reflections = RenderSettings.defaultReflectionMode;
+            Texture reflection = RenderSettings.customReflectionTexture;
+            bool async = ShaderUtil.allowAsyncCompilation;
+            SurfaceType type = Make((SurfaceGenerator)Activator.CreateInstance(generator));
+            type.PerPixel = true;
+            var black = new Cubemap(4, TextureFormat.RGBA32, false);
+            foreach (CubemapFace face in new[] { CubemapFace.PositiveX, CubemapFace.NegativeX, CubemapFace.PositiveY, CubemapFace.NegativeY,
+                CubemapFace.PositiveZ, CubemapFace.NegativeZ }) {
+                black.SetPixels(Enumerable.Repeat(Color.black, 16).ToArray(), face);
+            }
+            black.Apply();
+            try {
+                // Else the first picture has the placeholder's colour.
+                ShaderUtil.allowAsyncCompilation = false;
+                // Nothing to reflect: how much a surface reflects follows its light too, but only up to what there is.
+                RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+                RenderSettings.customReflectionTexture = black;
+                _root.transform.position = new Vector3(5000f, 5000f, 5000f);
+                _renderer.sharedMaterial = ProceduralTextureCache.Acquire(type);
+                // What else lights it, the scene's lights and sky, is the same in all.
+                Color none = Lit(Color.black), once = Lit(new Color(0f, 1f, 0f)) - none, twice = Lit(new Color(0f, 2f, 0f)) - none;
+                Assert.Greater(once.g, 0.005f, "the lightmap lights the surface");
+                Assert.AreEqual(2f, twice.g / once.g, 0.02f, "in proportion to its light");
+                Assert.AreEqual(0f, once.r, once.g * 0.01f, "in its own colour");
+            } finally {
+                ShaderUtil.allowAsyncCompilation = async;
+                RenderSettings.defaultReflectionMode = reflections;
+                RenderSettings.customReflectionTexture = reflection;
+                Object.DestroyImmediate(black);
+                LightmapSettings.lightmaps = lightmaps;
+                LightmapSettings.lightmapsMode = mode;
+                Object.DestroyImmediate(type);
+            }
+        }
+
+        [Test]
+        public void ASurfaceWhoseLightmapIsDarkMirrorsNoBrightSky() {
+            LightmapData[] lightmaps = LightmapSettings.lightmaps;
+            LightmapsMode mode = LightmapSettings.lightmapsMode;
+            DefaultReflectionMode reflections = RenderSettings.defaultReflectionMode;
+            Texture reflection = RenderSettings.customReflectionTexture;
+            bool async = ShaderUtil.allowAsyncCompilation;
+            var sky = new Cubemap(16, TextureFormat.RGBAHalf, true);
+            SurfaceType type = Make(new TileGenerator());
+            type.PerPixel = true;
+            try {
+                ShaderUtil.allowAsyncCompilation = false;
+                _root.transform.position = new Vector3(5000f, 5000f, 5000f);
+                _renderer.sharedMaterial = ProceduralTextureCache.Acquire(type);
+                Color Under(float bright, float light) {
+                    foreach (CubemapFace face in new[] { CubemapFace.PositiveX, CubemapFace.NegativeX, CubemapFace.PositiveY, CubemapFace.NegativeY,
+                        CubemapFace.PositiveZ, CubemapFace.NegativeZ }) {
+                        sky.SetPixels(Enumerable.Repeat(new Color(bright, bright, bright), 256).ToArray(), face);
+                    }
+                    sky.Apply(true);
+                    RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+                    RenderSettings.customReflectionTexture = sky;
+                    return Lit(new Color(light, light, light));
+                }
+                Color dark = Under(0f, 0f);
+                Assert.AreEqual(dark.g, Under(100f, 0f).g, 0.001f, "in the dark");
+                Assert.Greater(Under(100f, 100f).g, Under(0f, 100f).g * 1.02f, "but where as much light reaches it, it does");
+            } finally {
+                ShaderUtil.allowAsyncCompilation = async;
+                RenderSettings.defaultReflectionMode = reflections;
+                RenderSettings.customReflectionTexture = reflection;
+                LightmapSettings.lightmaps = lightmaps;
+                LightmapSettings.lightmapsMode = mode;
+                Object.DestroyImmediate(sky);
+                Object.DestroyImmediate(type);
+            }
+        }
+
+        [Test]
+        public void ARendererMayGoPerPixelWhereTheOthersHaveTheTemplate() {
+            _bricks.PerPixel = true;
+            GameObject other = Object.Instantiate(_renderer.gameObject, _root.transform);
+            var otherRenderer = other.GetComponent<MeshRenderer>();
+            // Another shader than the package's own template has, to tell them apart.
+            var template = new Material(Resources.Load<Material>("ProceduralMaterials/Surface Template")) { shader = Shader.Find("Universal Render Pipeline/Simple Lit") };
+            try {
+                ProceduralSurface surface = _root.AddComponent<ProceduralSurface>();
+                surface.Template = template;
+                surface.PerPixelRenderers.Add(_renderer);
+                surface.Type = _bricks;
+                Shader perPixel = Resources.Load<Shader>(_bricks.Generator.PixelShaderResource);
+                Assert.AreSame(perPixel, _renderer.sharedMaterial.shader);
+                Assert.AreSame(template.shader, otherRenderer.sharedMaterial.shader);
+
+                // Cached, it has the template's shader too, which may read light that the per pixel one does not.
+                ProceduralTextureCache.CacheTextures = true;
+                surface.Refresh();
+                ProceduralTextureCache.Finish();
+                surface.ShowCached();
+                Assert.AreSame(otherRenderer.sharedMaterial, _renderer.sharedMaterial);
+
+                ProceduralTextureCache.CacheTextures = false;
+                surface.ShownLighting = new ProceduralSurface.Lighting { Template = template };
+                Assert.AreSame(template.shader, _renderer.sharedMaterial.shader, "the lighting shown has its own list");
+                surface.ShownLighting = new ProceduralSurface.Lighting { Template = template, PerPixelRenderers = new[] { otherRenderer } };
+                Assert.AreSame(template.shader, _renderer.sharedMaterial.shader);
+                Assert.AreSame(perPixel, otherRenderer.sharedMaterial.shader);
+
+                surface.ShownLighting = null;
+                _bricks.PerPixel = false;
+                surface.Refresh();
+                Assert.AreSame(template.shader, _renderer.sharedMaterial.shader, "a type that is not per pixel keeps the template");
+            } finally {
+                Object.DestroyImmediate(template);
+            }
+        }
+
         // A shader file's lines without comments and blank lines.
         static string Code(string resource) {
             string path = Path.GetFullPath(AssetDatabase.GetAssetPath(Resources.Load<Shader>(resource)));
