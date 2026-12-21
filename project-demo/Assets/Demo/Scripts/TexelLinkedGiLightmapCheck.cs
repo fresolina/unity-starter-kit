@@ -133,6 +133,8 @@ namespace Acurati.Demo {
                     line += string.Format(CultureInfo.InvariantCulture, " {0} (mean {1:G3}) off by {2:P2} on the whole, 99 % of pixels within {3:P1}{4};", variant, mean,
                         whole, most, expected ? "" : " (NOT AS EXPECTED)");
                 }
+                Shader.SetGlobalInteger(s_occlusionOn, occlusion);
+                Shader.SetGlobalInteger(s_reflectionsFollow, reflections);
                 Undress(kept, -1);
                 camera.targetTexture = ownTarget;
                 camera.Render();
