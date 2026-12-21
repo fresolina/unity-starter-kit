@@ -147,21 +147,21 @@ builds. The Procedural Materials part is in Procedural Materials commits.
 
 ## Larger scenes (14b, 15, 18)
 
-Barringer's optimizations that are left, for when a scene needs more texels. Each is measured with `scripts/TexelLinkedGiCost.cs` and kept only if it pays.
+Checked again on 2026-12-21, with 1, 2, 4 and 8 copies of the Rooms sample on a PC ([performance log](../texel-linked-realtime-gi/performance.md)). An update grows by less than its texels, 3.5 times for 8 times
+as many, and is paid only while a light moves or switches, or a door swings: with a flashlight in hand, in every frame. What grows fastest is adding up the lights, every one that is on over every texel, which no step here covered. The gather, which most of them were
+about, is 15 % of the update. 4 copies are 28 rooms with 14 lights on, about as large as a real house.
 
-- [ ] **Scaling scene:** copies of the Rooms sample side by side, baked at 1, 2, 4 and 8 copies (about 9,500 texels each),
-  and the link budget at 16, 32 and 64; GPU time against texels and against link slots read, at one GPU clock. **Result:** how many
-  texels and links fit in 0.6 ms.
-- [ ] **Link format:** try, each measured against the one before in the same session: a link in one word (node in 20 bits,
-  weight in 12) with the paths in a short list of their own, as few links cross openings; weights as halves; the openness
-  multiply skipped for links with no path (a flag bit) against reading it for all; links sorted by node within a block for
-  the cache. **Keep** what saves more than the drift.
-- [ ] **One list of nodes a group,** from step 14: the 2 × 2 texels under a first level node held to the budget together, so that they link to the
-  same nodes through the same openings, each with a weight of its own. Today four texels have 244.5 links to 90.0 different nodes; with 64 for the group, a link
-  for four texels takes 12 bytes in place of 32, and its node's light is read once. Nothing is carried from texel to texel, so no seams; the
-  coarser choice may cost error, 14.2 % now (`TexelLinkedGiLinkError`). **Keep** if the gather on Quest 3 falls by more than the drift and
-  the error stays under 16 %.
-- [ ] The second UV stream of **Projected** renderers, into their room's receivers; proxies never drawn. Measure the texels
-  saved on the clone's table, cabinet and door and window trims, and compare the light on them. **Keep** if texels fall by a quarter with no visible change.
-- [ ] Rooms beyond the camera room's input set gather at coarse levels only. **Keep** if the clone's exterior and farthest
-  rooms update for less with no visible change.
+- [x] **Scaling scene.** Done on a PC. How much fits in 0.6 ms on Quest 3 is not measured with copies; Playground's 20,914 texels already take 0.9 ms there.
+- [ ] **Add up only the lights that change.** Keep the sum of the lights that stay as they are in a buffer of its own; an update then adds the ones that moved or changed colour to it, in one pass over the texels. Made again when a light
+  joins or leaves those that change. Files: `TexelLinkedGiRuntime.cs` (`RecordCombine`), `TexelLinkedGiInjection.cs`, `TexelLinkedGiUpdate.compute` (`CSAddDirect`). It should save about 0.11 of the flashlight's 0.6 ms at 4 copies and 0.3 of 1.2 ms at 8,
+  measured as two passes in place of one a light, and cost 16 bytes a texel. By the cost of a light and a texel in the Rooms sample there, it would be about 0.5 ms on Quest 3 at 4 copies; an estimate, to be measured. **Tests:** the sum equals the old one after a light moves, dims, is switched,
+  added and removed, and a door swings. **Keep** if the flashlight's update at 4 copies falls by more than the spread, 1 copy costs no more, and Quest 3 agrees.
+- [ ] **A link in one word** (node in 20 bits, weight in 12), the paths in a list of their own: at best 0.035 of 0.6 ms at 4 copies, with 40 % off the gather. It halves the links' memory, 18 MB at 4 copies. A Quest 3 optimization above all, where the gather
+  is a third of the update, so it waits with the others there (Cheaper on Quest 3).
+
+**Dropped,** as they no longer pay:
+
+- **Links sorted by node, and a flag for links with no path:** nothing beyond the spread at 4 copies.
+- **One list of nodes a group:** at best 0.006 ms less than a link in one word at 4 copies, for coarser light.
+- **Projected renderers:** thin trim holds 4 % of Playground's texels, and with all its log and timber walls about 17 %, where the step asked for a quarter.
+- **Hidden rooms at coarse levels only:** they gather in every fourth update until they settle, so at most 0.01 ms an update is left to save at 4 copies.

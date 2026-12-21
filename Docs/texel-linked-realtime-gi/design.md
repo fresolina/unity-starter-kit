@@ -222,7 +222,7 @@ under the walls are kept, as Procedural Materials joins what touches. The origin
 
 ### Projected receivers
 
-Not built: an idea for larger scenes. A renderer marked **Projected** (thin trim, the rounded logs of a log wall, small furniture) gets no texels. Its vertices
+Not built: thin trim holds 4 % of Playground's texels, 17 % with its log and timber walls, too few to pay (performance log, 2026-12-21). The idea: a renderer marked **Projected** (thin trim, the rounded logs of a log wall, small furniture) gets no texels. Its vertices
 take the UV of the nearest receiver texel of its room along their normal, in a second UV stream
 (`MeshRenderer.additionalVertexStreams`, as Traced Surface GI's remapped UV1). It still blocks light, as a probe reader does,
 unless a proxy stands in for it: a coarse static renderer that is never drawn (`Renderer.forceRenderingOff`), such as a flat
@@ -316,7 +316,7 @@ L = log2(2 · r · k)               level, k the hit triangle's texels per metre
 Barringer's part 3: links whose weights vary little across a group of texels, gathered once for the group. Counted on the Rooms
 sample's bake and not built: 2 × 2 groups sharing what varies by less than 20 % save 9.5 % of the links, and the slots a gather walks
 become more. The budget coarsens each texel's weakest links by itself, so neighbours see the same wall through different nodes.
-Coarsening a group together, for one list of nodes with a weight per texel, is an idea left for larger scenes.
+Coarsening a group together, for one list of nodes with a weight per texel, would save hardly more than a link in one word (performance log, 2026-12-21).
 
 ## Sky
 

@@ -1114,3 +1114,53 @@ The GPU was busy for 1.2 s of the first; the rest of the tracing stage was the C
 
 **The same bake:** merged by Burst, the file is the old one to the last byte. Traced by Burst, rays round differently in their last digit, and 2 more texels keep a sample point at the edge of being buried. The overflowing texels, traced on the GPU in place of the CPU, move 0.02 % of the
 links' weight. The pictures of the two bakes differ by 0.15 % at most in the worst of 27 views. A bake made before stays valid.
+
+## 2026-12-21 11:55: how the update grows with the scene
+
+NVIDIA GeForce GTX 1080 at 1,898 to 1,911 MHz, Direct3D 12, AMD Ryzen 9 3900X, Windows 11; Unity 6000.7.0f1, in the Editor, "Desktop" quality, MSAA 4; commit d0c7e9c. `scripts/TexelLinkedGiCost.cs`, 15 rounds, every other in reverse order.
+The Rooms sample and copies of it side by side, every light on, every room gathering. Milliseconds a time, the median and the range.
+
+| | 1 copy | 2 copies | 4 copies | 8 copies |
+| --- | --- | --- | --- | --- |
+| Texels | 8,744 | 17,424 | 34,848 | 69,696 |
+| Link slots | 548,224 | 1,108,288 | 2,230,656 | 4,456,960 |
+| Lights on | 5 | 8 | 14 | 26 |
+| A blit of 1024 x 1024 pixels (reference) | 0.028 (0.027 to 0.029) | 0.030 (0.029 to 0.032) | 0.032 (0.031 to 0.036) | 0.036 (0.035 to 0.077) |
+| **Summing the lights** | 0.042 (0.041 to 0.045) | 0.068 (0.067 to 0.070) | 0.133 (0.131 to 0.181) | 0.408 (0.400 to 0.781) |
+| Gather | 0.043 (0.042 to 0.044) | 0.054 (0.053 to 0.055) | 0.092 (0.090 to 0.107) | 0.189 (0.186 to 0.212) |
+| Drawing and scattering the sun | 0.043 | 0.065 | 0.131 | 0.343 |
+| Drawing and scattering the flashlight | 0.040 | 0.040 | 0.045 | 0.072 |
+| The rooms' mean light and doorways | 0.012 (0.011 to 0.043) | 0.014 (0.014 to 0.015) | 0.022 (0.020 to 0.052) | 0.058 (0.057 to 0.119) |
+| Outgoing, pyramid, filter and padding | 0.058 | 0.065 | 0.078 | 0.120 |
+
+| The whole update while | 1 copy | 2 copies | 4 copies | 8 copies |
+| --- | --- | --- | --- | --- |
+| the light bounces on, no light changing | 0.183 (0.174 to 0.252) | 0.203 (0.189 to 0.285) | 0.274 (0.247 to 0.317) | 0.514 (0.398 to 0.727) |
+| a lamp flickers | 0.229 (0.216 to 0.297) | 0.265 (0.259 to 0.287) | 0.411 (0.392 to 0.490) | 0.818 (0.787 to 1.691) |
+| the flashlight turns | 0.359 (0.353 to 0.393) | 0.415 (0.405 to 0.509) | 0.611 (0.588 to 0.680) | 1.251 (1.222 to 2.039) |
+| the sun turns | 0.360 (0.351 to 0.415) | 0.442 (0.436 to 0.473) | 0.697 (0.668 to 0.734) | 1.385 (1.360 to 1.641) |
+| a door swings | 0.778 (0.757 to 0.916) | 0.878 (0.853 to 1.060) | 1.125 (1.088 to 1.372) | 2.125 (2.061 to 2.383) |
+
+The reference drifted by 1.2 % at most within a size. It grows by itself with the size, 0.028 to 0.036 ms, as does an empty dispatch, 0.007 to 0.021 ms; not looked into. While nothing changed, nothing was dispatched, at every size.
+
+What the ideas for larger scenes could save at best: kernels that do only the cheaper version's work, with the light left wrong, all sizes and kinds taking turns in one session of 15 rounds. Not kept; the reference drifted by 0.6 %.
+
+| | 1 copy | 2 copies | 4 copies | 8 copies |
+| --- | --- | --- | --- | --- |
+| Gather, as it is (reference) | 0.046 (0.045 to 0.056) | 0.056 (0.055 to 0.109) | 0.088 (0.087 to 0.090) | 0.206 (0.199 to 0.365) |
+| Links sorted by node | 0.043 (0.042 to 0.049) | 0.054 (0.053 to 0.087) | 0.089 (0.088 to 0.133) | 0.190 (0.186 to 0.194) |
+| The doors' openness not read | 0.030 (0.029 to 0.081) | 0.045 (0.044 to 0.066) | 0.088 (0.085 to 0.091) | 0.186 (0.183 to 0.352) |
+| A link in one word, no openness | 0.027 (0.026 to 0.042) | 0.032 (0.032 to 0.035) | 0.053 (0.052 to 0.091) | 0.115 (0.111 to 0.199) |
+| One list of 64 nodes for four texels, no openness | 0.026 (0.025 to 0.059) | 0.027 (0.027 to 0.030) | 0.047 (0.046 to 0.054) | 0.089 (0.085 to 0.162) |
+| 32 slots a texel | 0.025 (0.025 to 0.030) | 0.033 (0.032 to 0.035) | 0.066 (0.062 to 0.070) | 0.111 (0.108 to 0.115) |
+| Only the rooms that light one in view, the others skipped, as now | 0.041 (0.040 to 0.050) | 0.044 (0.043 to 0.057) | 0.049 (0.048 to 0.084) | 0.065 (0.063 to 0.076) |
+| Summing every light, as it is (reference) | 0.043 (0.041 to 0.052) | 0.069 (0.068 to 0.081) | 0.135 (0.132 to 0.202) | 0.390 (0.382 to 0.397) |
+| Two passes in place of one a light | 0.015 (0.014 to 0.020) | 0.019 (0.016 to 0.028) | 0.024 (0.019 to 0.040) | 0.075 (0.044 to 0.130) |
+
+- **Summing the lights grows fastest,** by lights times texels: 12 % of the flashlight's update at 1 copy, 22 % at 4 and 33 % at 8. Every light that is on is added again over every texel when one of them changes.
+- **The gather grows with the texels,** and is 15 % of the flashlight's update at 4 and 8 copies. Skipping rooms already takes 44 % off it at 4 copies, but does not show in the whole update: 0.56 against 0.58 ms, within the spread.
+- **The CPU** hardly grows: recording the flashlight's update takes 0.061, 0.067, 0.076 and 0.095 ms, a door's 0.32 to 0.37.
+
+Trim in Playground, of its 20,914 texels: 842 on the 29 renderers no thicker than 25 cm in two directions, and about 2,800 more on log and timber walls.
+
+Not measured: Quest 3, finding the rooms in view with more rooms, and the copies' pixels.
