@@ -564,10 +564,12 @@ namespace Acurati.ProceduralMaterials {
             var given = (Material[])materials.Clone();
             Material textured = _shown != null ? _shown.Template : _template;
             ICollection<MeshRenderer> perPixel = _shown != null ? _shown.PerPixelRenderers : _perPixelRenderers;
-            Material template = perPixel != null && perPixel.Contains(renderer) ? null : textured;
+            bool listed = perPixel != null && perPixel.Contains(renderer);
             bool bakedGi = _shown?.BakedGi ?? _bakedGi;
             for (int i = 0; i < given.Length; i++) {
                 if (types[i] != null) {
+                    // A type that is not per pixel keeps the template, which may read light that the package's own one does not.
+                    Material template = listed && ProceduralTextureCache.IsPerPixel(types[i], null) ? null : textured;
                     given[i] = ProceduralTextureCache.Acquire(types[i], template, bakedGi);
                     _held.Add(given[i]);
                     if (_cached && ProceduralTextureCache.IsPerPixel(types[i], template)) {

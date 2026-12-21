@@ -417,12 +417,23 @@ namespace Acurati.ProceduralMaterials.Tests {
         public void APerPixelSurfaceReadsItsLightmap([ValueSource(nameof(PerPixelGenerators))] Type generator) {
             LightmapData[] lightmaps = LightmapSettings.lightmaps;
             LightmapsMode mode = LightmapSettings.lightmapsMode;
+            DefaultReflectionMode reflections = RenderSettings.defaultReflectionMode;
+            Texture reflection = RenderSettings.customReflectionTexture;
             bool async = ShaderUtil.allowAsyncCompilation;
             SurfaceType type = Make((SurfaceGenerator)Activator.CreateInstance(generator));
             type.PerPixel = true;
+            var black = new Cubemap(4, TextureFormat.RGBA32, false);
+            foreach (CubemapFace face in new[] { CubemapFace.PositiveX, CubemapFace.NegativeX, CubemapFace.PositiveY, CubemapFace.NegativeY,
+                CubemapFace.PositiveZ, CubemapFace.NegativeZ }) {
+                black.SetPixels(Enumerable.Repeat(Color.black, 16).ToArray(), face);
+            }
+            black.Apply();
             try {
                 // Else the first picture has the placeholder's colour.
                 ShaderUtil.allowAsyncCompilation = false;
+                // Nothing to reflect: how much a surface reflects follows its light too, but only up to what there is.
+                RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+                RenderSettings.customReflectionTexture = black;
                 _root.transform.position = new Vector3(5000f, 5000f, 5000f);
                 _renderer.sharedMaterial = ProceduralTextureCache.Acquire(type);
                 // What else lights it, the scene's lights and sky, is the same in all.
@@ -432,6 +443,9 @@ namespace Acurati.ProceduralMaterials.Tests {
                 Assert.AreEqual(0f, once.r, once.g * 0.01f, "in its own colour");
             } finally {
                 ShaderUtil.allowAsyncCompilation = async;
+                RenderSettings.defaultReflectionMode = reflections;
+                RenderSettings.customReflectionTexture = reflection;
+                Object.DestroyImmediate(black);
                 LightmapSettings.lightmaps = lightmaps;
                 LightmapSettings.lightmapsMode = mode;
                 Object.DestroyImmediate(type);
@@ -481,7 +495,8 @@ namespace Acurati.ProceduralMaterials.Tests {
             _bricks.PerPixel = true;
             GameObject other = Object.Instantiate(_renderer.gameObject, _root.transform);
             var otherRenderer = other.GetComponent<MeshRenderer>();
-            var template = new Material(Resources.Load<Material>("ProceduralMaterials/Surface Template"));
+            // Another shader than the package's own template has, to tell them apart.
+            var template = new Material(Resources.Load<Material>("ProceduralMaterials/Surface Template")) { shader = Shader.Find("Universal Render Pipeline/Simple Lit") };
             try {
                 ProceduralSurface surface = _root.AddComponent<ProceduralSurface>();
                 surface.Template = template;
@@ -504,6 +519,11 @@ namespace Acurati.ProceduralMaterials.Tests {
                 surface.ShownLighting = new ProceduralSurface.Lighting { Template = template, PerPixelRenderers = new[] { otherRenderer } };
                 Assert.AreSame(template.shader, _renderer.sharedMaterial.shader);
                 Assert.AreSame(perPixel, otherRenderer.sharedMaterial.shader);
+
+                surface.ShownLighting = null;
+                _bricks.PerPixel = false;
+                surface.Refresh();
+                Assert.AreSame(template.shader, _renderer.sharedMaterial.shader, "a type that is not per pixel keeps the template");
             } finally {
                 Object.DestroyImmediate(template);
             }
