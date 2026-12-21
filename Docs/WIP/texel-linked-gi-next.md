@@ -88,7 +88,7 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
 
 ## Per pixel procedural surfaces (12)
 
-In Procedural Materials commits. Not needed if Unity's lightmap slot, below, works out.
+Postponed with the lightmap slot's Procedural Materials step, below, for the same reasons. In Procedural Materials commits. Not needed if that step works out.
 
 - [ ] **Siblings:** `<Name> Lit Texel Linked GI.shader` for every per pixel type, `Cached Lit Texel Linked GI.shader`, and
   `Surface Template{, Height, Maps} Texel Linked GI.mat`. `ProceduralSurface`'s Baked GI tick becomes a choice
@@ -125,11 +125,13 @@ builds. The Procedural Materials part is in Procedural Materials commits.
   - [x] **In player builds** (2026-12-21) on Windows (Direct3D 12), Quest 3 (Vulkan) and WebGPU: the same four views, each material against Texel Linked GI/Lit
     rendered in the same frame. URP Lit within 0.02 % of a view, Shader Graph Lit within 0.7 %, URP Lit without the lightmap 11 % off or more. Repeat it with
     `-demoScene Playground -texelLinkedGiLightmapCheck` (`?scene=Playground&lightmapCheck` on the web). Cost on Quest 3: the performance log.
-- [ ] **Procedural Materials:** `#pragma multi_compile _ LIGHTMAP_ON` in the forward pass of every `<Name> Lit.shader` and
+- [ ] **Procedural Materials,** postponed by the user (2026-12-21) until close-up sharpness, texture memory or load time is a problem: no light is missing, as with this GI the surfaces show
+  generated textures on `Texel Linked GI/Lit`. Drawn per pixel through the slot they would be sharp at any distance and need no textures, but have no contact occlusion or Reflections Follow Light, and
+  add shader variants. To do then: `#pragma multi_compile _ LIGHTMAP_ON` in the forward pass of every `<Name> Lit.shader` and
   `Cached Lit.shader`, through the lightmap path its setup already has for the Baked GI siblings. Tests:
   `ThePerPixelShadersCompile` with the new variant; a surface reads a lightmap texel's value. Measure with
   `scripts/compare-cost.sh`: build size, shader compile time, and the cost per pixel against the variant without.
-- [ ] **Keep** if the light matches on all three platforms, nothing resets, and Procedural Materials' per pixel cost does not
+- [ ] **Keep,** postponed with it: if the light matches on all three platforms, nothing resets, and Procedural Materials' per pixel cost does not
   rise beyond the drift. Then the Texel Linked GI siblings of step 12 are not needed; record the decision in the design.
   Procedural Materials' surfaces would also read Unity's own baked lightmaps.
 
