@@ -170,7 +170,7 @@ namespace Acurati.TexelLinkedGi.Tests {
 
         // The level texels at a height; the slabs are 0.1 m thick, so it tells their tops from their undersides.
         static int At(TexelLinkedGiBaker.Result result, float height) =>
-            Enumerable.Range(0, result.Data.TexelCount).Count(t => Mathf.Abs(result.SampleCentres[t].y - height) < 0.01f
+            Enumerable.Range(0, result.Data.TexelCount).Count(t => Mathf.Abs(result.SampleCentres[t].y - height) < 0.005f
                 && Mathf.Abs(result.Data.TexelNormals[t].y) > 0.9f);
 
         [Test]
@@ -188,6 +188,34 @@ namespace Acurati.TexelLinkedGi.Tests {
                 }
             }
             Assert.That(inside, Is.GreaterThan(40));
+        }
+
+        // A hut on ground that runs on under it, with a floor of its own 4 cm thick, that far above the ground.
+        [TestCase(0f, false)]
+        [TestCase(0f, true)]
+        [TestCase(0.01f, false)]
+        [TestCase(0.01f, true)]
+        [TestCase(0.05f, false)]
+        [TestCase(0.05f, true)]
+        public void GroundUnderARoomsOwnFloorTakesTheExteriorTexelSize(float gap, bool roomDownToTheGround) {
+            Slab(s_centre + new Vector3(0f, -0.05f, 0f), new Vector3(20f, 0.1f, 20f));
+            Slab(s_centre + new Vector3(0f, gap + 0.02f, 0f), new Vector3(4f, 0.04f, 4f));
+            foreach (float side in new[] { -2.1f, 2.1f }) {
+                Slab(s_centre + new Vector3(side, 1.25f, 0f), new Vector3(0.2f, 2.5f, 4.4f));
+                Slab(s_centre + new Vector3(0f, 1.25f, side), new Vector3(4f, 2.5f, 0.2f));
+            }
+            Slab(s_centre + new Vector3(0f, 2.55f, 0f), new Vector3(4.4f, 0.1f, 4.4f));
+            float bottom = roomDownToTheGround ? 0f : gap + 0.04f;
+            Room("Hut", s_centre + new Vector3(0f, (bottom + 2.5f) / 2f, 0f), new Vector3(4f, 2.5f - bottom, 4f));
+            Volume(s_centre + new Vector3(0f, 1f, 0f), new Vector3(22f, 6f, 22f));
+            TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_volume);
+            Assert.That(At(result, s_centre.y), Is.InRange(380, 400), "the ground, 1 m a texel");
+            Assert.That(At(result, s_centre.y + gap + 0.04f), Is.EqualTo(256), "the floor, 25 cm a texel");
+            for (int t = 0; t < result.Data.TexelCount; t++) {
+                if (Mathf.Abs(result.SampleCentres[t].y - s_centre.y) < 0.003f && result.Data.TexelNormals[t].y > 0.9f) {
+                    Assert.That(result.Data.TexelRooms[t], Is.EqualTo((uint)result.Layout.Exterior), "hidden from the room, whatever its box holds");
+                }
+            }
         }
 
         [Test]

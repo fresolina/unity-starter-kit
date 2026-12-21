@@ -426,8 +426,8 @@ shows seven rooms with lamps, a sun, two doors and a flashlight (F switches it, 
    occlusion, Reflections Follow Light, and the fix for bright specks at edges with MSAA. Without Reflections Follow Light, smooth surfaces mirror the bright sky even in a closed, dark room: give the room a reflection probe or the material little smoothness. And things that move need Texel Linked GI/Lit to take a room's light. The UVs need no margins, as the bake moves the faces apart. Leave **Batching Static** off: such a renderer gets no bounced light. In the demo the [GI Selector](#switching-gi-in-playground) puts the shader on.
 2. **Volume.** Add a **Texel Linked GI Volume** and set its **Size** so that its box holds the level.
 3. **Rooms.** Add a **Texel Linked GI Room** per room and fit its box to the inside of the walls, floor and ceiling. Use **Extensions**
-   for an L shape. What no room holds is outdoors. Ground may run on under a house whose rooms have floors of their own: let the box begin at the top of the floor, not at the
-   ground, or all of the ground gets the rooms' small texels.
+   for an L shape. What no room holds is outdoors. Ground may run on under a house whose rooms have floors of their own: hidden by them, it
+   keeps the large texels of the outdoors.
 4. **Openings.** Add a **Texel Linked GI Opening** to every doorway, window, passage and hatch: the middle of its bottom edge, the direction out through
    the wall, its width and height, and the wall's depth. Light reaches the next room only through an opening.
 5. Press **Check Geometry** on the volume and mend what it lists (below). Then save the scene and press **Bake**.

@@ -1189,3 +1189,6 @@ in one session, and again with their places swapped. Playground, five lights on,
 - **The light is the same:** `scripts/TexelLinkedGiShots.cs`' 27 pictures differ by 0.85 % at most, the cellar by day with the doors open.
 
 The reference drifted by 0.9 and 1.4 %. Not measured: Quest 3, and a scene with a large ground, where half the ground's texels should go.
+
+Later the same day Playground came to 19,910 texels: the cabin's ceiling, which ends where its room begins, had been taken for outdoors by a rounding and had texels of 1 m. It has the rooms' 25 cm now. The cabin's pictures differ by 2.2 % at most, the
+others by under 0.1 %. The cost was not measured again.

@@ -82,6 +82,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             /// <summary>Per triangle: texels per metre on it, its UV's largest rate of change (TexelLinkedGiLinks.Hit.TexelsPerMetre).</summary>
             public float[] TexelsPerMetre;
             public float WorldArea;
+            /// <summary>Whether nobody in a room can see it (TexelLinkedGiBaker.Outdoors); never where the scene states no rooms.</summary>
+            public bool Outdoors;
             public float UvArea;
             /// <summary>Texels per side of the rect UV1 covers; the rect has <see cref="Border"/> more pixels on each side.</summary>
             public int Size;
@@ -426,10 +428,13 @@ namespace Acurati.TexelLinkedGi.Editor {
         // Lightmap) on its surface, and the rects packed in shelves, each with its border. Where the scene states rooms, a receiver none of whose
         // triangles faces into one is outdoors and takes the exterior's coarser texels: the outside of a house's walls, roof and
         // floor as a mesh of its own, though its bounds hold the rooms.
-        // Whether no part of the front of any of the receiver's triangles, a centimetre off it, lies in a room. Any part: a floor that runs on under
-        // a whole house is two triangles, whose middles may lie outside the rooms or under a wall.
-        static bool Outdoors(Receiver receiver, TexelLinkedGiLayout layout, Vector3 origin) {
+        // Whether nobody in a room can see any part of the receiver that lies in it. Any part: a floor that runs on under a whole house is two
+        // triangles, whose middles may lie outside the rooms or under a wall. Ground under the rooms' own floors is outdoors, though
+        // the rooms' boxes may reach down to it.
+        static bool Outdoors(Receiver receiver, float texelSize, TexelLinkedGiLayout layout, Vector3 origin, TriangleBvh bvh) {
+            // With a margin: a floor ends where its room's box begins, and rounding would decide whether they touch.
             Bounds bounds = receiver.Renderer.bounds;
+            bounds.Expand(0.04f);
             if (!layout.Boxes.Any(b => b.Bounds.Intersects(bounds))) {
                 return true;
             }
@@ -437,16 +442,18 @@ namespace Acurati.TexelLinkedGi.Editor {
                 Vector3 a = receiver.Positions[receiver.Triangles[t]];
                 Vector3 b = receiver.Positions[receiver.Triangles[t + 1]];
                 Vector3 c = receiver.Positions[receiver.Triangles[t + 2]];
-                if (FacesRoom(a, b, c, layout, origin)) {
+                if (SeenInRoom(a, b, c, t, texelSize, layout, origin, bvh)) {
                     return false;
                 }
             }
             return true;
         }
 
-        // Whether any of a triangle lies in a box, more than a millimetre inside: what is left of it when cut at planes that far inside
-        // its six sides. A surface ending exactly at a room's walls would else count as in it, by what rounding leaves.
-        static bool ReachesInto(Vector3 a, Vector3 b, Vector3 c, Bounds box) {
+        static bool ReachesInto(Vector3 a, Vector3 b, Vector3 c, Bounds box) => PartIn(a, b, c, box).Count > 2;
+
+        // The part of a triangle in a box, more than a millimetre inside, as a polygon: what is left of it when cut at planes that far inside
+        // its six sides; fewer than three corners for none. A surface ending exactly at a room's walls would else count as in it, by what rounding leaves.
+        static List<Vector3> PartIn(Vector3 a, Vector3 b, Vector3 c, Bounds box) {
             var left = new List<Vector3> { a, b, c };
             var cut = new List<Vector3>();
             for (int plane = 0; plane < 6 && left.Count > 0; plane++) {
@@ -466,7 +473,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 }
                 (left, cut) = (cut, left);
             }
-            return left.Count > 2;
+            return left;
         }
 
         /// <summary>
@@ -489,8 +496,8 @@ namespace Acurati.TexelLinkedGi.Editor {
                     Vector3 c = receiver.Positions[receiver.Triangles[t + 2]];
                     receiver.WorldArea += Vector3.Cross(b - a, c - a).magnitude * 0.5f;
                 }
-                bool outdoors = layout.RoomCount > 0 && Outdoors(receiver, layout, volume.transform.position);
-                float texelSize = TexelSizeOf(volume, outdoors, TexelLinkedGiCutter.CutOf(receiver.Renderer) != null, receiver.WorldArea);
+                receiver.Outdoors = layout.RoomCount > 0 && Outdoors(receiver, volume.TexelSize, layout, volume.transform.position, bvh);
+                float texelSize = TexelSizeOf(volume, receiver.Outdoors, TexelLinkedGiCutter.CutOf(receiver.Renderer) != null, receiver.WorldArea);
                 texelSize /= ScaleInLightmap(receiver.Renderer);
                 MakeCharts(receiver, texelSize, openings);
                 MarkHidden(receiver, texelSize, bvh, vertices, indices, layout, volume.transform.position);
@@ -1154,8 +1161,9 @@ namespace Acurati.TexelLinkedGi.Editor {
 
         // Each texel's room: where its kept sample points are, just above its surface. A texel on a floor running under
         // the wall between two rooms has kept one side's points (KeepOneSide), so it takes that side's room; one in a
-        // doorway takes the side of the opening's plane it faces.
-        static void AssignRooms(List<Texel> texels, TexelLinkedGiLayout layout, Vector3 origin) {
+        // doorway takes the side of the opening's plane it faces. Ground hidden under a room's floor is outdoors, whatever the room's box
+        // holds: dark there, it would dim the room's mean light.
+        static void AssignRooms(List<Texel> texels, List<Receiver> receivers, TexelLinkedGiLayout layout, Vector3 origin) {
             foreach (Texel texel in texels) {
                 Vector3 position = Vector3.zero, normal = Vector3.zero;
                 for (int s = 0; s < texel.SamplePositions.Count; s++) {
@@ -1163,7 +1171,8 @@ namespace Acurati.TexelLinkedGi.Editor {
                     normal += texel.SampleNormals[s];
                 }
                 position /= texel.SamplePositions.Count;
-                texel.Room = layout.RoomAt(origin + position + normal.normalized * SideLift);
+                Vector3 at = origin + position + normal.normalized * SideLift;
+                texel.Room = receivers[texel.Receiver].Outdoors && !layout.InOpening(at) ? layout.Exterior : layout.RoomAt(at);
             }
         }
 

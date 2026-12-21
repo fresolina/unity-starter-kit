@@ -459,7 +459,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 Mark("finding buried sample points");
                 FindNeighbours(texels, _bvh, _openings, Workers(cancel));
                 Mark("finding neighbours");
-                AssignRooms(texels, _layout, _origin);
+                AssignRooms(texels, _receivers, _layout, _origin);
                 // In order of room, so that a layer keeps its light per room in one block (TexelLinkedGiData.RoomFirst).
                 texels = texels.OrderBy(t => t.Room).ToList();
                 Stage = "Building the pyramid";

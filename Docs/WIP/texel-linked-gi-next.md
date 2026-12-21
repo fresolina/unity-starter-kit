@@ -160,15 +160,15 @@ about, is 15 % of the update. 4 copies are 28 rooms with 14 lights on, about as 
   is a third of the update, so it waits with the others there (Cheaper on Quest 3).
 
 - [x] **A texel for what nobody can see** (2026-12-21): the ground's underside, and what lies hidden below it, no longer take as many texels as the side that shows. Playground has 8 % fewer, 19,187 from 20,916; a large box as ground should take half as many.
-- [ ] **Ground that runs on under a house** (the user, 2026-12-21: the usual scene has one ground, and a floor of its own in each room, just above it). It works uncut where the rooms' boxes begin at their floors. Where a box reaches down to the ground, all of the
-  ground takes the rooms' texels, though the floor hides it from the room. Tried on 30 × 30 m of ground under a hut of 6 × 6 m with a floor 4 cm thick: 14,351 texels in place of 900, and where the floor lies right on the ground, 13,775 without a
-  warning. **To do:** a surface counts as in a room (`Outdoors`, `TexelLinkedGiBaker.cs`) only where someone in that room could see it, by the same rays as `MarkHidden`. **Tests:** that hut, the floor on the ground, 1 cm and 5 cm above it, its box to the
-  floor and to the ground: about 900 texels in all six; a room without a floor of its own keeps the rooms' texels on the ground. Then the walls' feet: with the floor 5 cm up, the walls reaching down to the ground are warned of as passing light, 24 to 26 texels each; see whether any shows.
+- [x] **Ground that runs on under a house** (2026-12-21; the user: the usual scene has one ground, and a floor of its own in each room, just above it). It keeps the outdoors' large texels, also where the rooms' boxes reach down to it: a surface counts as in a
+  room only where someone in the room could see it. A hut of 6 × 6 m on 30 × 30 m of ground took 14,351 texels for the ground before, 900 now.
+- [ ] **The walls' feet over such ground.** With the floor 5 cm above the ground, Check Geometry warns that 24 to 26 texels of each wall blend with light from its other side, where the walls reach on down to the ground. See whether any of it shows;
+  if not, the warning should not count what the floor hides.
 - [ ] **Ground that gets coarser with distance** (asked by the user, 2026-12-21; for when a scene has a large outdoors). Outdoors every texel is 1 m, so 200 × 200 m of ground takes 40,000, twice all of Playground. By hand, today: make the ground of
   several objects, and lower **Scale In Lightmap** on the far ones.
 
   Not with **Cut At Rooms** (the user, 2026-12-21): it is for a surface that rooms share, as Playground's floor was, which ran on as its ground. Ground is an object of its own, runs on under the house and stays whole. Pieces of different
-  texel sizes would also show seams. The step above comes first.
+  texel sizes would also show seams. It keeps its large texels there already.
   1. **A ground mesh with a UV1 of its own.** A plane has four corners, so its texels cannot change size across it. A mesh with rows and columns of vertices where the size changes can: UV1 gives the outer ones less room. It stays one
      object and one chart, so the light has no seam. A tool of its own makes it from a flat ground object, around what the user names as its middle (the house): 1 m texels up to 8 m from it, then 2, 4 and 8 m. Far texels beside the house's
      rows are long and narrow; for a house of 10 × 10 m it comes to about 58 × 58, 3,400 texels.

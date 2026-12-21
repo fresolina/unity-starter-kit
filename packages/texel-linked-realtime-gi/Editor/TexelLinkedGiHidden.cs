@@ -91,6 +91,45 @@ namespace Acurati.TexelLinkedGi.Editor {
             }
         }
 
+        // Whether someone in a room can see a part of a triangle's front in it, a centimetre off it: from some point of that part a ray passes
+        // through the room where an eye could be, with no surface close below. What stands there need not be in the bake, as a Terrain is not.
+        static bool SeenInRoom(Vector3 a, Vector3 b, Vector3 c, int seed, float texelSize, TexelLinkedGiLayout layout, Vector3 origin, TriangleBvh bvh) {
+            // A ray that hits nothing near is looked along this far, in metres.
+            const float far = 2f;
+            // The rays start this far off the surface: cutting the triangle moves its corners by more than TexelLinkedGiRays.Offset makes up for.
+            const float lift = 0.001f;
+            Vector3 normal = Vector3.Cross(b - a, c - a).normalized, front = normal * 0.01f;
+            foreach (TexelLinkedGiLayout.Box box in layout.Boxes) {
+                // Relative to the origin, as far from the world's the corners would be too coarse.
+                var bounds = new Bounds(box.Bounds.center - origin, box.Bounds.size);
+                List<Vector3> part = PartIn(a + front, b + front, c + front, bounds);
+                for (int corner = 1; corner + 1 < part.Count; corner++) {
+                    Vector3 first = part[0] - front + normal * lift, along = part[corner] - part[0], across = part[corner + 1] - part[0];
+                    int count = Mathf.Max(1, Mathf.CeilToInt(Mathf.Max(along.magnitude, across.magnitude, (across - along).magnitude) / texelSize));
+                    for (int row = 0; row < count; row++) {
+                        for (int i = 0; i < 2 * (count - row) - 1; i++) {
+                            float third = i % 2 == 0 ? 1f / 3f : 2f / 3f;
+                            Vector3 from = first + along * ((i / 2 + third) / count) + across * ((row + third) / count);
+                            uint pattern = TexelLinkedGiRays.Hash((uint)i ^ TexelLinkedGiRays.Hash((uint)row ^ TexelLinkedGiRays.Hash((uint)(seed + corner))));
+                            for (int r = 0; r < ClassifyRays; r++) {
+                                Vector3 direction = TexelLinkedGiRays.CosineDirection(r, ClassifyRays, pattern, normal);
+                                bool hits = bvh.Trace(from, direction, 0f, MaxRayDistance, out TriangleBvh.Hit hit);
+                                if (hits && hit.BackFace) {
+                                    continue;
+                                }
+                                Vector3 eye = from + direction * (Mathf.Min(hits ? hit.T : far, far) * 0.5f);
+                                if (layout.Boxes.Any(other => other.Room == box.Room && other.Bounds.Contains(origin + eye))
+                                    && (!bvh.Trace(eye, Vector3.down, 0f, MaxRayDistance, out TriangleBvh.Hit below) || (below.T > LowestEye && !below.BackFace))) {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
         /// <summary>Whether any part of the front of a triangle, a centimetre off it, lies in a room.</summary>
         static bool FacesRoom(Vector3 a, Vector3 b, Vector3 c, TexelLinkedGiLayout layout, Vector3 origin) {
             Vector3 front = origin + Vector3.Cross(b - a, c - a).normalized * 0.01f;

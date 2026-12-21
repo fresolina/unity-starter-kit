@@ -52,6 +52,9 @@ namespace Acurati.TexelLinkedGi {
             return BoxRoomAt(point);
         }
 
+        /// <summary>Whether a point is inside an opening's box.</summary>
+        public bool InOpening(Vector3 point) => Portals.Any(p => p.Bounds.Contains(point));
+
         int BoxRoomAt(Vector3 point) {
             foreach (Box box in Boxes) {
                 if (box.Bounds.Contains(point)) {
