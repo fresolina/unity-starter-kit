@@ -490,10 +490,13 @@ surfaces near them (see [Ambient occlusion](#ambient-occlusion)).
 - **Unity's lightmap slot:** other shaders read the light as a lightmap: URP Lit, Shader Graph and any shader that supports lightmaps. Each loaded
   volume shares its light texture with Unity as a `Texture2D` with no copy (`CreateExternalTexture`), adds it to `LightmapSettings.lightmaps`
   after the scene's own, and sets each receiver's lightmap index and its rect as its scale and offset; all of it is taken back when the volume
-  unloads, and none of it is saved with the scene. A neutral direction texture leaves the light as it is where the scene asks for directional
-  lightmaps. Read so, URP Lit gives Texel Linked GI/Lit's light to the last digit, and a Shader Graph Lit material within 1 % (Playground, Direct3D 12).
-  The build needs lightmap encoding High, as the texture holds light as it is, and Lightmap Modes that keep Baked Non-Directional; the volume's
-  inspector says so and sets them. What only the copy does: contact occlusion, Reflections Follow Light, edge pixels kept in their
+  unloads, and none of it is saved with the scene. With no lightmaps of the scene's own the light is read non-directionally; otherwise a neutral
+  direction texture leaves it as it is where the scene asks for directional lightmaps. A player that loads a scene additively appends an empty lightmap
+  and moves the scene's renderers to it after the volume has set them, which the Editor does not: the volume puts them back in the first frame after a
+  scene load, and only then, so game code may take a renderer off its lightmap. Read so, URP Lit gives Texel Linked GI/Lit's light within 0.02 %, and a
+  Shader Graph Lit material within 1 %, in players on Windows (Direct3D 12), Quest 3 (Vulkan) and the web (WebGPU).
+  The build needs lightmap encoding High, as the texture holds light as it is, and Lightmap Modes that keep Baked Non-Directional, and no other mode, as
+  each one multiplies the lit shaders' variants; the volume's inspector says so and sets them. What only the copy does: contact occlusion, Reflections Follow Light, edge pixels kept in their
   triangle, and the probes' light for renderers without texels.
 - **Edge pixels stay inside their triangle:** the position, the normal and the light texture's UV are taken there. Otherwise MSAA
   shades a partly covered pixel outside its triangle, where it reads the next chart or the wall behind: white specks in a dark room.
@@ -725,7 +728,6 @@ of scale use copies of it side by side. Room 7 stays dark behind its shut door.
 
 ## Open questions
 
-- Unity's lightmap slot in player builds on Quest 3 (Vulkan) and WebGPU, where sharing the light texture with no copy is not tried yet.
 - A door's swing: per marked link, how much light passes at a few angles of the leaf, interpolated by its angle.
 - A directional light texture (the light's main direction per texel), so that normal maps show where the bounce comes from.
   The direction from each sender's centre needs no storage; the output needs a second texture.

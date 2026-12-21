@@ -428,7 +428,7 @@ shows seven rooms with lamps, a sun, two doors and a flashlight (F switches it, 
 4. **Openings.** Add a **Texel Linked GI Opening** to every doorway, window, passage and hatch: the middle of its bottom edge, the direction out through
    the wall, its width and height, and the wall's depth. Light reaches the next room only through an opening.
 5. Press **Check Geometry** on the volume and mend what it lists (below). Then save the scene and press **Bake**.
-6. If the volume asks for it, press **Fix the Project Settings**: other shaders need lightmap encoding High and the lightmap variants kept in builds.
+6. If the volume asks for it, press **Fix the Project Settings**: other shaders need lightmap encoding High and the lightmap variants kept in builds. It keeps only **Baked Non-Directional** when Lightmap Modes were Automatic: if scenes of yours have Unity's own baked lightmaps, tick the modes they use too, under **Project Settings > Graphics**.
 
 In the demo, a Room Shell states its own room and openings when its rooms are rebuilt, or with **State Room to Texel Linked GI**, which leaves its walls as they are.
 

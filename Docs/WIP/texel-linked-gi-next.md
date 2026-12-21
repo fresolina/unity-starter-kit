@@ -108,11 +108,11 @@ builds. The Procedural Materials part is in Procedural Materials commits.
   one's. The receivers keep the stream that holds their UV1 (`TexelLinkedGiStreams`), which stock shaders read as Texel Linked GI/Lit does; that shader keeps
   its own path. Checked in the Editor (2026-12-20): the shared texture reads as the light texture to the last bit on Direct3D 12 and on Vulkan, and so does a copy;
   setting the lightmap marks no scene changed, and a scene saved meanwhile holds none of it. Shared again when the light texture is made again.
-  A copy (`Graphics.CopyTexture` after each gather) where sharing fails in a build.
+  Sharing works in every player build tried, so no copy is needed.
 - [x] **Settings the light needs in a build** (2026-12-20): lightmap encoding High (full HDR) on every target, as the texture holds light as it is: Android is Normal in the
   demo, whose decode would change it. Lightmap Modes stripping Custom, keeping Baked Non-Directional, as Automatic strips `LIGHTMAP_ON` from a build with no
-  baked lightmaps. The demo set so; the volume's inspector says when either is not, and the guide says why.
-- [ ] **Check,** on the clone: URP Lit and a Shader Graph Lit material read the same light as `Texel Linked GI/Lit` within 1 % (contact
+  baked lightmaps; the other modes off, which Custom keeps ticked: with all of them a Quest build took 142 minutes. The demo set so; the volume's inspector says when either is not, and the guide says why.
+- [x] **Check** (2026-12-21): URP Lit and a Shader Graph Lit material read the same light as `Texel Linked GI/Lit` within 1 % (contact
   occlusion and Reflections Follow Light off in both); after scene loads, Play mode and a domain reload; with the light following as it changes; in player builds on
   Windows, Quest 3 (Vulkan) and WebGPU. Stock shaders read no contact occlusion and no reflection scale: compare them with
   URP's GTAO on where it is affordable (step 13b). Probe readers are not part of this: other shaders on moving objects are (Moving objects, below).
@@ -122,7 +122,9 @@ builds. The Procedural Materials part is in Procedural Materials commits.
     99 % of its pixels, and URP Lit without the lightmap differs by 100 % on at least 1 % of the pixels. One lightmap, all 120 receivers pointing at it, and no
     scene changed, in Edit mode, in Play mode, back and after a script reload; none left in an empty scene. Without MSAA: stock shaders do not keep edge pixels
     in their triangle.
-  - [ ] **In player builds** on Windows, Quest 3 and WebGPU.
+  - [x] **In player builds** (2026-12-21) on Windows (Direct3D 12), Quest 3 (Vulkan) and WebGPU: the same four views, each material against Texel Linked GI/Lit
+    rendered in the same frame. URP Lit within 0.02 % of a view, Shader Graph Lit within 0.7 %, URP Lit without the lightmap 11 % off or more. Repeat it with
+    `-demoScene Playground -texelLinkedGiLightmapCheck` (`?scene=Playground&lightmapCheck` on the web). Cost on Quest 3: the performance log.
 - [ ] **Procedural Materials:** `#pragma multi_compile _ LIGHTMAP_ON` in the forward pass of every `<Name> Lit.shader` and
   `Cached Lit.shader`, through the lightmap path its setup already has for the Baked GI siblings. Tests:
   `ThePerPixelShadersCompile` with the new variant; a surface reads a lightmap texel's value. Measure with
