@@ -137,10 +137,7 @@ builds. The Procedural Materials part is in Procedural Materials commits.
 
 ## Bake Changes (17)
 
-- [ ] Room sections baked again when their hash changes, the cache keyed by the package's own source files too and a clean
-  bake when they cannot be read (Baked GI's solver fingerprint, pull request 64); Preview Changes lists what would be traced.
-  **Tests:** a change in one room bakes that room and the rooms linking into it, and nothing else; the result equals a full
-  bake byte for byte; `AChangedBakerBakesClean`.
+- [x] **Dropped for a faster whole bake** (2026-12-21): Playground's rooms see each other through their openings, so a change in one would bake 72 to 100 % of the texels again. The whole bake now takes 12 to 14 s, from 43 (performance log).
 
 ## Moving objects (10, 20)
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Burst;
 using UnityEngine;
 
 namespace Acurati.TexelLinkedGi.Editor {
@@ -18,7 +19,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             public bool BackFace;
         }
 
-        struct Node {
+        internal struct Node {
             public Vector3 Min;
             public Vector3 Max;
             // A leaf has Count > 0 and its triangles at _order[Start .. Start + Count); an inner node has Count 0, its
@@ -31,7 +32,7 @@ namespace Acurati.TexelLinkedGi.Editor {
         const int Bins = 16;
         // Below this depth the splits are at the median, so that no tree outgrows the traversal stack.
         const int MedianDepth = 32;
-        const int StackSize = 64;
+        internal const int StackSize = 64;
 
         readonly Vector3[] _v0;
         readonly Vector3[] _e1;
@@ -179,21 +180,57 @@ namespace Acurati.TexelLinkedGi.Editor {
         }
 
         /// <summary>The closest triangle the ray hits between <paramref name="tMin"/> and <paramref name="tMax"/>.</summary>
-        public bool Trace(Vector3 origin, Vector3 direction, float tMin, float tMax, out Hit hit) {
+        public unsafe bool Trace(Vector3 origin, Vector3 direction, float tMin, float tMax, out Hit hit) {
             hit = default;
             hit.Triangle = -1;
             if (_nodeArray.Length == 0) {
                 return false;
             }
+            int found;
+            fixed (Node* nodes = _nodeArray)
+            fixed (int* order = _order)
+            fixed (Vector3* v0 = _v0, e1 = _e1, e2 = _e2)
+            fixed (Hit* result = &hit) {
+                var tree = new Tree { Nodes = nodes, Order = order, V0 = v0, E1 = e1, E2 = e2 };
+                found = TriangleBvhTrace.Nearest(&tree, &origin, &direction, tMin, tMax, result);
+            }
+            if (found < 0) {
+                throw new InvalidOperationException("The bake's hierarchy is deeper than its traversal stack.");
+            }
+            return found > 0;
+        }
+
+        /// <summary>The tree's arrays, for the tracing that Burst compiles.</summary>
+        internal unsafe struct Tree {
+            public Node* Nodes;
+            public int* Order;
+            public Vector3* V0;
+            public Vector3* E1;
+            public Vector3* E2;
+        }
+    }
+
+    /// <summary>
+    /// The tracing of <see cref="TriangleBvh.Trace"/>, compiled by Burst: a bake traces tens of millions of rays on the CPU, several times
+    /// slower in the Editor's Debug code mode.
+    /// </summary>
+    [BurstCompile]
+    static unsafe class TriangleBvhTrace {
+        /// <summary>1 with the nearest hit, 0 for none, -1 when the tree is deeper than the stack.</summary>
+        [BurstCompile(CompileSynchronously = true)]
+        public static int Nearest(TriangleBvh.Tree* tree, Vector3* from, Vector3* along, float tMin, float tMax, TriangleBvh.Hit* result) {
+            Vector3 origin = *from, direction = *along;
+            TriangleBvh.Hit hit = *result;
+            TriangleBvh.Node* nodes = tree->Nodes;
             var inverse = new Vector3(1f / NonZero(direction.x), 1f / NonZero(direction.y), 1f / NonZero(direction.z));
             float best = tMax;
             // The nodes still to visit, each with where the ray enters its box: the nearer child is taken first, and a
             // node entered beyond the hit found by then is passed over.
-            Span<int> stack = stackalloc int[StackSize];
-            Span<float> entries = stackalloc float[StackSize];
+            int* stack = stackalloc int[TriangleBvh.StackSize];
+            float* entries = stackalloc float[TriangleBvh.StackSize];
             int depth = 0;
-            if (!Slab(in _nodeArray[0], origin, inverse, tMin, best, out float rootEntry)) {
-                return false;
+            if (!Slab(in nodes[0], origin, inverse, tMin, best, out float rootEntry)) {
+                return 0;
             }
             stack[depth] = 0;
             entries[depth++] = rootEntry;
@@ -202,11 +239,11 @@ namespace Acurati.TexelLinkedGi.Editor {
                 if (entries[depth] > best) {
                     continue;
                 }
-                ref readonly Node node = ref _nodeArray[nodeIndex];
+                ref TriangleBvh.Node node = ref nodes[nodeIndex];
                 if (node.Count > 0) {
                     for (int i = node.Start; i < node.Start + node.Count; i++) {
-                        int t = _order[i];
-                        if (Intersect(t, origin, direction, tMin, best, out float distance, out float u, out float v, out bool back)) {
+                        int t = tree->Order[i];
+                        if (Intersect(tree, t, origin, direction, tMin, best, out float distance, out float u, out float v, out bool back)) {
                             best = distance;
                             hit.Triangle = t;
                             hit.T = distance;
@@ -217,13 +254,13 @@ namespace Acurati.TexelLinkedGi.Editor {
                     }
                     continue;
                 }
-                if (depth + 2 > StackSize) {
-                    throw new InvalidOperationException("The bake's hierarchy is deeper than its traversal stack.");
+                if (depth + 2 > TriangleBvh.StackSize) {
+                    return -1;
                 }
                 // The first child sits right after its parent, the second at Start.
                 int first = nodeIndex + 1, second = node.Start;
-                bool hitFirst = Slab(in _nodeArray[first], origin, inverse, tMin, best, out float firstEntry);
-                bool hitSecond = Slab(in _nodeArray[second], origin, inverse, tMin, best, out float secondEntry);
+                bool hitFirst = Slab(in nodes[first], origin, inverse, tMin, best, out float firstEntry);
+                bool hitSecond = Slab(in nodes[second], origin, inverse, tMin, best, out float secondEntry);
                 if (hitFirst && hitSecond && secondEntry < firstEntry) {
                     (first, second) = (second, first);
                     (firstEntry, secondEntry) = (secondEntry, firstEntry);
@@ -237,18 +274,18 @@ namespace Acurati.TexelLinkedGi.Editor {
                     entries[depth++] = firstEntry;
                 }
             }
-            return hit.Triangle >= 0;
+            *result = hit;
+            return hit.Triangle >= 0 ? 1 : 0;
         }
 
-        // Moller-Trumbore, written out in floats: the Editor's compiler does not inline Vector3's operators well, and
-        // this and Slab are where the bake spends its rays.
-        bool Intersect(int t, Vector3 origin, Vector3 direction, float tMin, float tMax, out float distance, out float u, out float v, out bool back) {
+        // Moller-Trumbore.
+        static bool Intersect(TriangleBvh.Tree* tree, int t, Vector3 origin, Vector3 direction, float tMin, float tMax, out float distance, out float u, out float v, out bool back) {
             distance = 0f;
             u = 0f;
             v = 0f;
             back = false;
-            ref readonly Vector3 e1 = ref _e1[t];
-            ref readonly Vector3 e2 = ref _e2[t];
+            ref Vector3 e1 = ref tree->E1[t];
+            ref Vector3 e2 = ref tree->E2[t];
             float px = direction.y * e2.z - direction.z * e2.y;
             float py = direction.z * e2.x - direction.x * e2.z;
             float pz = direction.x * e2.y - direction.y * e2.x;
@@ -257,7 +294,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 return false;
             }
             float inverseDet = 1f / det;
-            ref readonly Vector3 v0 = ref _v0[t];
+            ref Vector3 v0 = ref tree->V0[t];
             float sx = origin.x - v0.x, sy = origin.y - v0.y, sz = origin.z - v0.z;
             u = (sx * px + sy * py + sz * pz) * inverseDet;
             if (u < 0f || u > 1f) {
@@ -279,7 +316,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             return true;
         }
 
-        static bool Slab(in Node node, Vector3 origin, Vector3 inverse, float tMin, float tMax, out float entry) {
+        static bool Slab(in TriangleBvh.Node node, Vector3 origin, Vector3 inverse, float tMin, float tMax, out float entry) {
             float a = (node.Min.x - origin.x) * inverse.x, b = (node.Max.x - origin.x) * inverse.x;
             float near = a < b ? a : b, far = a < b ? b : a;
             a = (node.Min.y - origin.y) * inverse.y;

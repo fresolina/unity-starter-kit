@@ -104,6 +104,7 @@ namespace Acurati.TexelLinkedGi.Editor {
         int _referenceLights;
         int _referenceTexels;
         GraphicsBuffer _candidates;
+        GraphicsBuffer _texelList;
         GraphicsBuffer _candidateCount;
         int _occlusionKernel;
         GraphicsBuffer _aoPoints;
@@ -162,7 +163,7 @@ namespace Acurati.TexelLinkedGi.Editor {
         public const int ResultVisibility = TexelLinkedGiData.VisibilityWordsPerTexel;
         public const int SkyPaths = 8;
         public const int ResultSky = SkyPaths * 5;
-        /// <summary>The most candidate links a texel's table holds; past it, a candidate's weight counts as overflow.</summary>
+        /// <summary>The most candidate links a texel's table holds; past it, the texel overflows and is traced again in parts.</summary>
         public const int MaxCandidates = 2048;
         public const int ResultStride = ResultHeader + ResultVisibility + ResultSky;
 
@@ -192,7 +193,7 @@ namespace Acurati.TexelLinkedGi.Editor {
         /// <summary>
         /// A slice's filtered results (<see cref="DispatchFilter"/>), per texel of the slice: its candidate links, as keys
         /// (node, and path above it) and weights in fixed point (TexelLinkedGiLinks.One), in no order; how its rays ended;
-        /// the weight that overflowed its table; its visibility map; its sky per opening path. They hold the array they were
+        /// whether its table overflowed; its visibility map; its sky per opening path. They hold the array they were
         /// collected into: good until it is reused.
         /// </summary>
         public readonly struct FilterResults {
@@ -215,7 +216,10 @@ namespace Acurati.TexelLinkedGi.Editor {
             }
             /// <summary>Rays that reached the sky, a back face, an occluder, a receiver without a texel they reach, a texel.</summary>
             public uint Fate(int texel, int fate) => _words[texel * ResultStride + 1 + fate];
-            public bool Overflowed(int texel) => _words[texel * ResultStride + 6] != 0u;
+            /// <summary>Whether it had more candidates than its table holds: some are missing.</summary>
+            public bool Overflowed(int texel) => (_words[texel * ResultStride + 6] & 1u) != 0u;
+            /// <summary>Whether it sees sky through more paths than it has slots for: some of it is missing.</summary>
+            public bool SkyOverflowed(int texel) => (_words[texel * ResultStride + 6] & 2u) != 0u;
             /// <summary>The rays it traced: its rays, unless the GPU skipped some.</summary>
             public uint Traced(int texel) => _words[texel * ResultStride + 7];
             public uint Visibility(int texel, int word) => _words[texel * ResultStride + ResultHeader + word];
@@ -266,15 +270,22 @@ namespace Acurati.TexelLinkedGi.Editor {
         /// <summary>
         /// Starts tracing and filtering the rays of <paramref name="count"/> texels from <paramref name="firstTexel"/> on, a
         /// group of threads each, and returns at once; collect the results with <see cref="CollectFilter"/>. One slice is on
-        /// its way at a time.
+        /// its way at a time. With <paramref name="texels"/>, the texels are those from <paramref name="firstTexel"/> on in that list, each
+        /// traced <paramref name="parts"/> times: result t * parts + p is texel t's with part p of its candidates, all else complete.
         /// </summary>
-        public Pending DispatchFilter(int firstTexel, int count, int rays, float smoothing, float maxDistance) {
+        public Pending DispatchFilter(int firstTexel, int count, int rays, float smoothing, float maxDistance, uint[] texels = null, int parts = 1) {
             if (_pending != null) {
                 throw new InvalidOperationException("A slice is already on its way back; collect it first.");
             }
             if (_texelInfoAll == null) {
                 throw new InvalidOperationException("Hand the filter its scene first (SetScene).");
             }
+            if (texels != null) {
+                Grow(ref _texelList, count, 4);
+                _texelList.SetData(texels, firstTexel, 0, count);
+                count *= parts;
+            }
+            Grow(ref _texelList, 1, 4);
             int words = count * ResultStride;
             var pending = new Pending { Count = count, WordCount = words };
             _pending = pending;
@@ -304,6 +315,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             _shader.SetBuffer(kernel, "_CandidateCount", _candidateCount);
             _shader.SetInt("_AtlasWidth", _atlasWidth);
             _shader.SetInt("_FirstTexel", firstTexel);
+            _shader.SetInt("_Parts", texels != null ? parts : 1);
+            _shader.SetBuffer(kernel, "_TexelList", _texelList);
             _shader.SetInt("_Rays", rays);
             _shader.SetInt("_Columns", columns);
             _shader.SetInt("_PatternRows", (rays + columns - 1) / columns);
@@ -560,6 +573,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             _normals?.Dispose();
             _results?.Dispose();
             _candidates?.Dispose();
+            _texelList?.Dispose();
             _candidateCount?.Dispose();
             _aoPoints?.Dispose();
             _aoNormals?.Dispose();

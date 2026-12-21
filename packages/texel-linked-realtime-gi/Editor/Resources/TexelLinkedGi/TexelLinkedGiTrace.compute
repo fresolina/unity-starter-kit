@@ -335,6 +335,10 @@ RWStructuredBuffer<uint2> _Candidates;
 RWStructuredBuffer<uint> _CandidateCount;
 uint _AtlasWidth;
 uint _FirstTexel;
+// Above 1 for texels whose candidates overflowed their table: each is traced this many times, a group each, which keeps only the
+// candidates of its part of the keys, so that the parts together hold them all; the texels are then those listed.
+uint _Parts;
+StructuredBuffer<uint> _TexelList;
 float _Smoothing;
 // A ray's share of its texel's view in fixed point (TexelLinkedGiLinks.One / rays).
 uint _Share;
@@ -352,12 +356,15 @@ groupshared int gs_SkyY[SKY_PATHS];
 groupshared int gs_SkyZ[SKY_PATHS];
 // Rays that reached the sky, a back face, an occluder, a receiver without a texel they reach, and a texel.
 groupshared uint gs_Fates[5];
-// Above 0 when the texel has more candidates, or sky through more paths, than fit here: the CPU then traces it again (Tracing.TakeFromGpu).
+// Bit 0: the texel has more candidates than fit here, and is traced again in parts; bit 1: sky through more paths, and the CPU traces it
+// again (Tracing.TakeFromGpu).
 groupshared uint gs_Overflow;
 groupshared uint gs_Candidates;
 groupshared uint gs_First;
 groupshared uint gs_Written;
 groupshared uint gs_Traced;
+// The part of the keys this group keeps, of _Parts.
+static uint s_part;
 
 bool TraceAny(float3 origin, float3 direction, float tMax) {
     float3 inverse = Inverse(direction);
@@ -475,7 +482,8 @@ float FilterLevel(float distance, float cosine, float hitCos, float sine, float 
 }
 
 void AddCandidate(uint key, uint weight) {
-    if (weight == 0u) {
+    // Other bits of the key than its slot goes by, or a part would crowd into a few places of the table.
+    if (weight == 0u || ((((key ^ (key >> 13)) * 0x85EBCA6Bu) >> 20) % _Parts) != s_part) {
         return;
     }
     uint slot = (key * 2654435761u) >> (32u - TABLE_BITS);
@@ -555,7 +563,7 @@ void AddSky(uint path, float3 direction) {
         }
     }
     if (slot == 0u && path != NO_PATH) {
-        InterlockedOr(gs_Overflow, 1u);
+        InterlockedOr(gs_Overflow, 2u);
     }
     InterlockedAdd(gs_SkyCounts[slot], 1u);
     InterlockedAdd(gs_SkyX[slot], (int)round(direction.x * 65536.0));
@@ -596,7 +604,8 @@ uint EncodeDistance(float metres) {
 
 [numthreads(FILTER_THREADS, 1, 1)]
 void CSFilter(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
-    uint texel = _FirstTexel + group.x;
+    uint texel = _Parts > 1u ? _TexelList[group.x / _Parts] : _FirstTexel + group.x;
+    s_part = group.x % _Parts;
     for (uint i = lane; i < TABLE_SIZE; i += FILTER_THREADS) {
         gs_Keys[i] = EMPTY_KEY;
         gs_Weights[i] = 0u;

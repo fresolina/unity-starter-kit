@@ -1,4 +1,6 @@
 using System;
+using System.Buffers;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -52,6 +54,11 @@ namespace Acurati.TexelLinkedGi.Editor {
         const double SliceSeconds = 0.1;
         const int FirstSliceRays = 1 << 20;
         const int MaxSliceRays = 1 << 22;
+        /// <summary>
+        /// Into how many parts a texel's candidates are split when they overflow its table on the GPU, and then into how many more. Of
+        /// Playground's 20,914 texels 2,767 overflow, none of them in the first number of parts; what overflows in the last is the CPU's.
+        /// </summary>
+        const int FirstParts = 4, MaxParts = 16;
 
         sealed class Receiver {
             public MeshRenderer Renderer;
@@ -800,8 +807,10 @@ namespace Acurati.TexelLinkedGi.Editor {
         sealed class Tracing {
             public readonly TexelLinkedGiData Data;
             public readonly long[] Fates = new long[RayFateCount];
-            /// <summary>The texels that overflowed the GPU's tables, which were traced again on the CPU.</summary>
+            /// <summary>The texels that overflowed the GPU's tables, which were traced again.</summary>
             public int Retraced;
+            /// <summary>The texels to trace again in parts, or in more.</summary>
+            public readonly ConcurrentQueue<uint> Overflowed = new ConcurrentQueue<uint>();
             /// <summary>The rays the GPU says it traced, to check its counts of how they ended.</summary>
             public long Traced;
             long _workerTicks;
@@ -888,23 +897,44 @@ namespace Acurati.TexelLinkedGi.Editor {
                 Interlocked.Add(ref _workerTicks, Stopwatch.GetTimestamp() - start);
             }
 
-            /// <summary>Finishes a slice the GPU traced and filtered: its candidates merged and held to the budget, its sky, its map.</summary>
-            public void TakeFromGpu(int first, TexelLinkedGiTracer.FilterResults results, ParallelOptions workers) {
+            /// <summary>
+            /// Finishes a slice the GPU traced and filtered: its candidates merged and held to the budget, its sky, its map. The slice's
+            /// texels are those from <paramref name="first"/> on, or with <paramref name="texels"/> from there on in that list, each in
+            /// <paramref name="parts"/> parts.
+            /// </summary>
+            public void TakeFromGpu(int first, TexelLinkedGiTracer.FilterResults results, ParallelOptions workers, uint[] texels = null, int parts = 1) {
                 long start = Stopwatch.GetTimestamp();
-                Parallel.For(0, results.Count, workers, t => {
-                    int i = first + t;
-                    Interlocked.Add(ref Traced, results.Traced(t));
-                    if (results.Overflowed(t)) {
+                Parallel.For(0, results.Count / parts, workers, at => {
+                    int i = texels != null ? (int)texels[first + at] : first + at, t = at * parts;
+                    if (parts == 1) {
+                        Interlocked.Add(ref Traced, results.Traced(t));
+                    }
+                    bool overflowed = false;
+                    int candidates = 0;
+                    for (int p = 0; p < parts; p++) {
+                        overflowed |= results.Overflowed(t + p);
+                        candidates += results.CandidateCount(t + p);
+                    }
+                    if (overflowed || results.SkyOverflowed(t)) {
                         // Which candidates found no place follows the order the GPU's threads ran in, so that two bakes of one scene
-                        // differed, and their light was lost. The CPU has no such limit.
-                        Interlocked.Increment(ref Retraced);
-                        TraceTexelOnCpu(i);
+                        // differed, and their light was lost.
+                        if (parts == 1) {
+                            Interlocked.Increment(ref Retraced);
+                        }
+                        if (parts < MaxParts && !results.SkyOverflowed(t)) {
+                            Overflowed.Enqueue((uint)i);
+                        } else {
+                            TraceTexelOnCpu(i);
+                        }
                         return;
                     }
-                    var candidates = new Dictionary<long, long>(results.CandidateCount(t));
-                    for (int k = 0; k < results.CandidateCount(t); k++) {
-                        (uint key, uint weight) = results.Candidate(t, k);
-                        candidates.Add(TexelLinkedGiLinks.Key((int)(key & 0xFFFFFu), GpuPath(key >> 20)), weight);
+                    long[] keys = ArrayPool<long>.Shared.Rent(candidates), weights = ArrayPool<long>.Shared.Rent(candidates);
+                    for (int p = 0, k = 0; p < parts; p++) {
+                        for (int c = 0; c < results.CandidateCount(t + p); c++, k++) {
+                            (uint key, uint weight) = results.Candidate(t + p, c);
+                            keys[k] = TexelLinkedGiLinks.Key((int)(key & 0xFFFFFu), GpuPath(key >> 20));
+                            weights[k] = weight;
+                        }
                     }
                     int rays = _settings.Rays;
                     var sky = new Dictionary<int, Vector4>();
@@ -923,7 +953,9 @@ namespace Acurati.TexelLinkedGi.Editor {
                     for (int fate = 0; fate < RayFateCount; fate++) {
                         Interlocked.Add(ref Fates[fate], results.Fate(t, fate));
                     }
-                    _links[i] = TexelLinkedGiLinks.Finish(_pyramid, candidates, _settings.Budget, _settings.Merge);
+                    _links[i] = TexelLinkedGiLinks.Finish(_pyramid, keys, weights, candidates, _settings.Budget, _settings.Merge);
+                    ArrayPool<long>.Shared.Return(keys);
+                    ArrayPool<long>.Shared.Return(weights);
                     _sky[i] = sky;
                 });
                 Interlocked.Add(ref _workerTicks, Stopwatch.GetTimestamp() - start);

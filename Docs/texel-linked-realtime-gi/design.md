@@ -272,7 +272,10 @@ leaking.
   link.
 - **Escapes** add to the texel's sky visibility.
 - **Openings:** a ray that crosses an opening's rectangle records it, as above.
-- **Repeatable:** the same scene bakes to the same bytes, which Bake Changes and every comparison depend on. Renderers are
+- **What sees more than its table holds** (2,048 candidates a texel, all that a thread group's shared memory has room for) is traced again on the GPU, four times over, each time keeping the candidates of a quarter
+  of the keys, and in sixteen parts if that overflows too; only what is left, or sees the sky through more than seven pairs of openings, is traced on the CPU.
+- **Burst** compiles the CPU's share where the time goes: tracing single rays (buried points, probes) and merging the links. The Editor's Debug code mode, which many work in, does not slow it.
+- **Repeatable:** the same scene bakes to the same bytes, which every comparison depends on. Renderers are
   taken in hierarchy order, sample patterns are seeded by a hash of the texel's plane, and every sum is taken in a fixed
   order. Threads that run at the same time may fill a table in any order, but not decide by it what is kept: a table that is full drops nothing, its texel is traced again.
   Baked GI's bakes differed until three faults were fixed, each a rule here: every GPU buffer is cleared before it
@@ -589,7 +592,8 @@ renderers uses it now.
 `<Volume>.texellinkedgi.bytes` next to the scene, in Git LFS, packed with deflate behind a header with its version and lengths, as
 Baked GI's. It is held in sections per room, each with a hash of what it depends on (its geometry and its input set's,
 settings). The colours of its materials are kept beside it and compared, allowing 0.002 and 2 %, as a texture's mean colour differs a little between
-build targets: compared exactly, every room had changed after a switch to Android. Bake Changes is not built; with it, the hashes would say what to bake a changed room again on its own, with the rooms that link into it. Identical
+build targets: compared exactly, every room had changed after a switch to Android. The hashes only say that a bake is out of date. Baking only the changed rooms (Bake Changes) was dropped: rooms see each other through their openings,
+so a change in one of Playground's means baking 72 to 100 % of the texels again, and a whole bake takes about 12 s. Identical
 rooms with identical surroundings could share a section (Barringer's reuse): not planned for the cabin.
 
 | Data | Format | Bytes |
@@ -606,7 +610,7 @@ Links are stored per block of 64 texels, slot by slot (the block's first slot an
 in turn), so that a GPU wave reads them side by side; a texel with fewer links than the block's most pads with zero
 weights. Neighbouring texels' lists are alike, which is where deflate gains. As built the links are one array for
 the volume and a node is a 32-bit index; sections per room with 16-bit nodes and delta coding per tile, 4 bytes a link,
-would come with Bake Changes, where a room is baked again on its own.
+were planned for baking a room again on its own.
 
 What Baked GI's optimization work settled for its own bake file:
 
@@ -616,9 +620,6 @@ What Baked GI's optimization work settled for its own bake file:
   third smaller but takes two minutes to pack, and a predictor on the light triples the time to unpack.
 - **Publishing:** a bake's inputs are captured when it starts and checked again before anything is written; the file is
   written aside, checked and then put in place, so that a bake that fails keeps the last one.
-- **Bake Changes**, once built, keys its cache by the package's own source files too, and bakes clean when they cannot be read, so that a
-  changed baker never reuses old results. Baked GI's rebuilt an unchanged Playground in 4.5 s against 55 s, and one moved
-  lamp in 14.7 s, each byte for byte a full bake's.
 - **Loading:** a player drops its decoded arrays once they are uploaded, and makes the light texture again from the file
   when it is lost. The Editor keeps decoded data across Play mode, which took Baked GI's Play mode entry from 3.7 to 1.2 s.
 
@@ -700,7 +701,7 @@ that leak between rooms, and Cut At Rooms splits them.
 **Runs on** Windows, Quest 3 (Vulkan) and the web (WebGPU in Chrome on a PC; a phone is not tried). Playground holds 72 Hz on Quest 3 as played, 84 FPS at the front door and 76 to 77 inside, and 71 to 72 inside while
 the cabin's door swings.
 
-**Not built:** Bake Changes, Projected receivers, occluders on moving objects, and per pixel Procedural Materials. **Known faults** are in the
+**Not built:** Projected receivers, occluders on moving objects, and per pixel Procedural Materials. **Known faults** are in the
 [list of what is left](../WIP/texel-linked-gi-next.md).
 
 The package's sample and demo scene is the Rooms scene, Baked GI's Rooms sample, the scene Baked GI and Traced Surface GI

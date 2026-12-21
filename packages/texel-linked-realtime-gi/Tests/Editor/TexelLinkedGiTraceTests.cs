@@ -172,6 +172,20 @@ namespace Acurati.TexelLinkedGi.Tests {
             Assert.That(first.Retraced, Is.GreaterThan(0), "texels whose table overflowed");
             Assert.That(second.Retraced, Is.EqualTo(first.Retraced), "the same texels overflow");
             Assert.That(System.Linq.Enumerable.SequenceEqual(second.Data.ToBytes(), first.Data.ToBytes()), "the same bytes");
+
+            // Traced again in parts, each texel has all its candidates: the light through its links is what the CPU's give, which has no such table.
+            // One half of the hall is lit.
+            Vector3[] direct = System.Array.ConvertAll(first.Data.TexelPositions, p => p.x > centre.x ? Vector3.one : Vector3.zero);
+            Vector3[] gpu = TexelLinkedGiCpuSolver.Run(first.Data, direct, 4);
+            Vector3[] cpu = TexelLinkedGiCpuSolver.Run(TexelLinkedGiBaker.Compute(volume, gpu: false).Data, direct, 4);
+            Assert.That(gpu.Length, Is.EqualTo(cpu.Length));
+            float difference = 0f, sum = 0f;
+            for (int i = 0; i < cpu.Length; i++) {
+                difference += Mathf.Abs(gpu[i].x - cpu[i].x);
+                sum += cpu[i].x;
+            }
+            Assert.That(sum, Is.GreaterThan(0f));
+            Assert.That(difference / sum, Is.LessThan(0.01f), "the light differs from the CPU's by under 1 % on average");
         }
 
         [Test]

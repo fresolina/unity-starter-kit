@@ -1,4 +1,4 @@
-using System;
+using System.Buffers;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -125,229 +125,59 @@ namespace Acurati.TexelLinkedGi.Editor {
         /// </summary>
         public static List<Link> Finish(TexelLinkedGiPyramid pyramid, Dictionary<long, long> candidates, int budget, bool merge = true,
             Dictionary<long, Vector3> moments = null) {
-            // Per path, its links by node; with moments given, their moments by key.
-            var paths = new SortedDictionary<int, Dictionary<int, long>>();
-            Dictionary<long, Vector3> carried = moments != null ? new Dictionary<long, Vector3>(moments) : null;
+            int count = candidates.Count, k = 0;
+            long[] keys = ArrayPool<long>.Shared.Rent(count), weights = ArrayPool<long>.Shared.Rent(count);
+            Vector3[] carried = moments != null ? new Vector3[count] : null;
             foreach (KeyValuePair<long, long> candidate in candidates) {
-                if (candidate.Value <= 0) {
-                    continue;
+                keys[k] = candidate.Key;
+                weights[k] = candidate.Value;
+                if (carried != null && moments.TryGetValue(candidate.Key, out Vector3 moment)) {
+                    carried[k] = moment;
                 }
-                int path = (int)(candidate.Key >> 32);
-                if (!paths.TryGetValue(path, out Dictionary<int, long> links)) {
-                    paths.Add(path, links = new Dictionary<int, long>());
-                }
-                links[(int)(uint)candidate.Key] = candidate.Value;
+                k++;
             }
-            if (merge) {
-                foreach (KeyValuePair<int, Dictionary<int, long>> path in paths) {
-                    Merge(pyramid, path.Value, path.Key, carried);
-                }
-            }
-            int count = 0;
-            foreach (Dictionary<int, long> links in paths.Values) {
-                count += links.Count;
-            }
-            if (count > budget) {
-                Coarsen(pyramid, paths, count, budget, carried);
-            }
-            var result = new List<Link>(Math.Min(count, budget));
-            foreach (KeyValuePair<int, Dictionary<int, long>> path in paths) {
-                var nodes = new List<int>(path.Value.Keys);
-                nodes.Sort();
-                foreach (int node in nodes) {
-                    result.Add(new Link {
-                        Node = node, Path = path.Key, Weight = path.Value[node],
-                        Moment = carried != null && carried.TryGetValue(Key(node, path.Key), out Vector3 moment) ? moment : Vector3.zero,
-                    });
-                }
-            }
-            return result;
+            List<Link> links = Finish(pyramid, keys, weights, count, budget, merge, carried);
+            ArrayPool<long>.Shared.Return(keys);
+            ArrayPool<long>.Shared.Return(weights);
+            return links;
         }
 
-        // The merges, both exact whatever the light, as a node sends its children's area-weighted mean: from the top down,
-        // a link to a node whose children are all linked is pushed down into them by their areas; then from the bottom up,
-        // links to all of a node's children in proportion to the children's areas, within MergeTolerance, become one link
-        // to the node.
-        static void Merge(TexelLinkedGiPyramid pyramid, Dictionary<int, long> links, int path, Dictionary<long, Vector3> moments) {
-            var children = new int[4];
-            for (int level = TexelLinkedGiPyramid.MaxLevel; level >= 1; level--) {
-                foreach (int node in Sorted(links.Keys, pyramid, level)) {
-                    int n = Children(pyramid, node, children);
-                    if (n == 0 || !AllLinked(links, children, n)) {
-                        continue;
-                    }
-                    long weight = links[node];
-                    links.Remove(node);
-                    long left = weight;
-                    for (int c = 0; c < n; c++) {
-                        long part = c == n - 1 ? left : (long)(weight * (double)(pyramid.NodeArea[children[c]] / pyramid.NodeArea[node]));
-                        left -= part;
-                        links[children[c]] += part;
-                        Move(moments, path, node, children[c], weight > 0 ? part / (double)weight : 0.0);
-                    }
-                    Forget(moments, path, node);
-                }
+        /// <summary>
+        /// The same of <paramref name="count"/> candidates in arrays, each key once, in any order. Overwrites the arrays.
+        /// </summary>
+        public static unsafe List<Link> Finish(TexelLinkedGiPyramid pyramid, long[] keys, long[] weights, int count, int budget, bool merge,
+            Vector3[] moments = null) {
+            if (count == 0) {
+                return new List<Link>();
             }
-            for (int level = 1; level <= TexelLinkedGiPyramid.MaxLevel; level++) {
-                var parents = new SortedSet<int>();
-                foreach (int node in links.Keys) {
-                    int parent = pyramid.NodeParent[node];
-                    if (parent != TexelLinkedGiPyramid.NoNode && pyramid.NodeLevel[parent] == level && pyramid.NodeValid[parent]) {
-                        parents.Add(parent);
-                    }
-                }
-                foreach (int parent in parents) {
-                    int n = Children(pyramid, parent, children);
-                    if (n < 2 || !AllLinked(links, children, n)) {
-                        continue;
-                    }
-                    long total = 0;
-                    for (int c = 0; c < n; c++) {
-                        total += links[children[c]];
-                    }
-                    bool proportional = true;
-                    for (int c = 0; c < n && proportional; c++) {
-                        double expected = pyramid.NodeArea[children[c]] / pyramid.NodeArea[parent];
-                        proportional = Math.Abs(links[children[c]] / (double)total - expected) <= MergeTolerance * expected;
-                    }
-                    if (!proportional) {
-                        continue;
-                    }
-                    for (int c = 0; c < n; c++) {
-                        links.Remove(children[c]);
-                        Move(moments, path, children[c], parent, 1.0);
-                        Forget(moments, path, children[c]);
-                    }
-                    links[parent] = (links.TryGetValue(parent, out long w) ? w : 0L) + total;
-                }
+            int entries = TexelLinkedGiLinkMerge.EntriesFor(count), table = Mathf.NextPowerOfTwo(entries * 2);
+            int[] slots = ArrayPool<int>.Shared.Rent(table), order = ArrayPool<int>.Shared.Rent(entries * 2);
+            long[] entryKeys = ArrayPool<long>.Shared.Rent(entries), entryWeights = ArrayPool<long>.Shared.Rent(entries);
+            Vector3[] entryMoments = moments != null ? new Vector3[entries] : null;
+            int left;
+            fixed (int* level = pyramid.NodeLevel, parent = pyramid.NodeParent, children = pyramid.NodeChildren, slot = slots, place = order)
+            fixed (float* area = pyramid.NodeArea)
+            fixed (bool* valid = pyramid.NodeValid)
+            fixed (long* key = keys, weight = weights, entryKey = entryKeys, entryWeight = entryWeights)
+            fixed (Vector3* moment = moments, entryMoment = entryMoments) {
+                var work = new TexelLinkedGiLinkMerge.Work {
+                    TexelCount = pyramid.TexelCount, NodeLevel = level, NodeParent = parent, NodeChildren = children, NodeArea = area, NodeValid = valid,
+                    Keys = key, Weights = weight, Moments = moment, Count = count, Budget = budget, Merge = merge ? 1 : 0, MergeTolerance = MergeTolerance,
+                    Table = slot, TableSize = table, EntryKeys = entryKey, EntryWeights = entryWeight, EntryMoments = entryMoment, Order = place,
+                };
+                left = TexelLinkedGiLinkMerge.Run(&work);
             }
-        }
-
-        // Over the budget: the weakest links move to the nearest node above them that may be linked to, joining that node's
-        // link if it has one, until the budget holds; so far links coarsen and the strongest keep their level. A pass moves
-        // the weakest as many as the texel is over its budget, all at once: one at a time, a texel with a thousand candidates
-        // took milliseconds. A link with no such node above it stays; if only such links are left over the budget, the
-        // weakest are dropped and their weight shared among the rest of their path by weight, so that the texel still gathers
-        // its whole view.
-        static void Coarsen(TexelLinkedGiPyramid pyramid, SortedDictionary<int, Dictionary<int, long>> paths, int count, int budget,
-            Dictionary<long, Vector3> moments) {
-            var movable = new List<(long weight, long key)>();
-            while (count > budget) {
-                movable.Clear();
-                foreach (KeyValuePair<int, Dictionary<int, long>> path in paths) {
-                    foreach (KeyValuePair<int, long> link in path.Value) {
-                        if (pyramid.ValidParent(link.Key) != TexelLinkedGiPyramid.NoNode) {
-                            movable.Add((link.Value, Key(link.Key, path.Key)));
-                        }
-                    }
-                }
-                if (movable.Count == 0) {
-                    break;
-                }
-                movable.Sort();
-                int moves = Math.Min(movable.Count, count - budget);
-                for (int m = 0; m < moves; m++) {
-                    int node = (int)(uint)movable[m].key, pathKey = (int)(movable[m].key >> 32);
-                    Dictionary<int, long> links = paths[pathKey];
-                    if (!links.TryGetValue(node, out long weight)) {
-                        continue;
-                    }
-                    int parent = pyramid.ValidParent(node);
-                    links.Remove(node);
-                    Move(moments, pathKey, node, parent, 1.0);
-                    Forget(moments, pathKey, node);
-                    if (links.TryGetValue(parent, out long existing)) {
-                        links[parent] = existing + weight;
-                        count--;
-                    } else {
-                        links[parent] = weight;
-                    }
-                }
+            ArrayPool<int>.Shared.Return(slots);
+            ArrayPool<int>.Shared.Return(order);
+            ArrayPool<long>.Shared.Return(entryKeys);
+            ArrayPool<long>.Shared.Return(entryWeights);
+            var links = new List<Link>(left);
+            for (int i = 0; i < left; i++) {
+                links.Add(new Link {
+                    Node = (int)(uint)keys[i], Path = (int)(keys[i] >> 32), Weight = weights[i], Moment = moments != null ? moments[i] : Vector3.zero,
+                });
             }
-            if (count > budget) {
-                Drop(paths, count - budget, moments);
-            }
-        }
-
-        static void Drop(SortedDictionary<int, Dictionary<int, long>> paths, int excess, Dictionary<long, Vector3> moments) {
-            var all = new List<(long weight, int path, int node)>();
-            foreach (KeyValuePair<int, Dictionary<int, long>> path in paths) {
-                foreach (KeyValuePair<int, long> link in path.Value) {
-                    all.Add((link.Value, path.Key, link.Key));
-                }
-            }
-            all.Sort();
-            for (int i = 0; i < excess; i++) {
-                (_, int pathKey, int node) = all[i];
-                Dictionary<int, long> links = paths[pathKey];
-                // Its weight now, with what earlier drops shared to it.
-                long weight = links[node];
-                links.Remove(node);
-                long rest = 0;
-                foreach (long w in links.Values) {
-                    rest += w;
-                }
-                if (rest <= 0) {
-                    continue;
-                }
-                var nodes = new List<int>(links.Keys);
-                nodes.Sort();
-                long left = weight;
-                for (int k = 0; k < nodes.Count; k++) {
-                    long part = k == nodes.Count - 1 ? left : (long)(weight * (double)links[nodes[k]] / rest);
-                    left -= part;
-                    links[nodes[k]] += part;
-                    Move(moments, pathKey, node, nodes[k], weight > 0 ? part / (double)weight : 0.0);
-                }
-                Forget(moments, pathKey, node);
-            }
-        }
-
-        // A share of one link's moment added to another's, as its weight moves.
-        static void Move(Dictionary<long, Vector3> moments, int path, int from, int to, double share) {
-            if (moments == null || !moments.TryGetValue(Key(from, path), out Vector3 moment)) {
-                return;
-            }
-            long key = Key(to, path);
-            moments[key] = (moments.TryGetValue(key, out Vector3 sum) ? sum : Vector3.zero) + moment * (float)share;
-        }
-
-        static void Forget(Dictionary<long, Vector3> moments, int path, int node) {
-            moments?.Remove(Key(node, path));
-        }
-
-        static IEnumerable<int> Sorted(IEnumerable<int> nodes, TexelLinkedGiPyramid pyramid, int level) {
-            var list = new List<int>();
-            foreach (int node in nodes) {
-                if (pyramid.NodeLevel[node] == level) {
-                    list.Add(node);
-                }
-            }
-            list.Sort();
-            return list;
-        }
-
-        static int Children(TexelLinkedGiPyramid pyramid, int node, int[] children) {
-            if (node < pyramid.TexelCount) {
-                return 0;
-            }
-            int n = 0;
-            for (int slot = 0; slot < 4; slot++) {
-                int child = pyramid.NodeChildren[(node - pyramid.TexelCount) * 4 + slot];
-                if (child != TexelLinkedGiPyramid.NoNode) {
-                    children[n++] = child;
-                }
-            }
-            return n;
-        }
-
-        static bool AllLinked(Dictionary<int, long> links, int[] children, int n) {
-            for (int c = 0; c < n; c++) {
-                if (!links.ContainsKey(children[c])) {
-                    return false;
-                }
-            }
-            return true;
+            return links;
         }
     }
 }
