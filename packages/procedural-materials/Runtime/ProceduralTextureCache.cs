@@ -166,9 +166,9 @@ namespace Acurati.ProceduralMaterials {
         internal static bool IsPerPixel(SurfaceType type, Material template) =>
             template == null && type.PerPixel && type.Generator.PixelShaderResource != null;
 
-        /// <summary>The baked material of a type that is otherwise per pixel. To be released like any other.</summary>
-        internal static Material AcquireBaked(SurfaceType type, bool bakedGi) =>
-            Acquire(type, null, true, true, Suffix(bakedGi));
+        /// <summary>The baked material, from a template or null, of a type that is otherwise per pixel. To be released like any other.</summary>
+        internal static Material AcquireBaked(SurfaceType type, Material template, bool bakedGi) =>
+            Acquire(type, template, true, true, Suffix(bakedGi));
 
         static string Suffix(bool bakedGi) => bakedGi ? BakedGiSuffix : "";
 

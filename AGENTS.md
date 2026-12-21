@@ -130,6 +130,7 @@ URP functions in `ShaderLibrary/`, which must keep URP's signatures:
   `ShaderLibrary/BakedGiLit.hlsl` and `BakedGiBake.cs`, `BakedGiMasks.cs`.
 - Baked GI and Procedural Materials: the shadow caster pass and forward pass of `Shaders/BakedGiLit.shader` and the ones of `Runtime/Resources/ProceduralMaterials/* Lit Baked GI.shader` (`Cached Lit Baked GI.shader` among them), which share `BakedGiVolume.BindShadowState`'s state and
   `ShaderLibrary/BakedGiShadowPass.hlsl`; `* Lit Baked GI.shader` is `* Lit.shader` with that SubShader before its own.
+- Texel Linked GI and Procedural Materials: how reflections follow the light received, in `ShaderLibrary/TexelLinkedGiLit.hlsl` and `ShaderLibrary/ProceduralMaterialsLightmapReflections.hlsl`, each with a copy of URP's `GlobalIllumination`.
 - Baked GI and Texel Linked GI: `BakedGiInflate.cs` and `TexelLinkedGiInflate.cs`, and `BakedGiEdgePixels.cs` and `TexelLinkedGiEdgePixels.cs`, the same but for their names;
   `ShaderLibrary/BakedGiLitForwardPass.hlsl` and `TexelLinkedGiLitForwardPass.hlsl`, the same but for Baked GI's geometric gate.
 - Texel Linked GI: `Runtime/Resources/TexelLinkedGi/TexelLinkedGiUpdate.compute` and `TexelLinkedGiRuntime.cs` with its other parts (`TexelLinkedGiInjection.cs`, `TexelLinkedGiRedraw.cs`, `TexelLinkedGiDoorsRuntime.cs`,

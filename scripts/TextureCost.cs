@@ -27,8 +27,10 @@ using UnityEngine.Rendering;
 // the closest view there is (a pixel is under a millimetre of the surface), where a per pixel surface works out its finest detail
 // and costs most. "@" and metres after the name ("Hearth Ash@2") puts the layers that far off with the surface at its true
 // size, as in a scene: a pixel is the size it has there, and the finer detail is left out as it is far.
+// ", lightmapped" last ("Red Brick@2, lightmapped") gives the layers a lightmap, as Unity's or Texel Linked GI's light in Unity's slot.
 public static class TextureCost {
     const string Folder = "Packages/com.acurati.procedural-materials/Runtime/Types/";
+    const string Lightmapped = ", lightmapped";
     const int Few = 4;
     const int Many = 24;
     const float Distance = 5f;                  // metres from the camera to the layers, unless a case names another
@@ -82,7 +84,18 @@ public static class TextureCost {
         var made = new List<UnityEngine.Object>();
         var target = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32);
         made.Add(target);
+        LightmapData[] lightmaps = LightmapSettings.lightmaps;
+        LightmapsMode lightmapsMode = LightmapSettings.lightmapsMode;
+        bool async = ShaderUtil.allowAsyncCompilation;
         try {
+            // Else layers are drawn with a placeholder while their shader compiles.
+            ShaderUtil.allowAsyncCompilation = false;
+            var lightmap = new Texture2D(64, 64, TextureFormat.RGBAHalf, false, true);
+            made.Add(lightmap);
+            lightmap.SetPixels(Enumerable.Repeat(new Color(0.5f, 0.45f, 0.4f), 64 * 64).ToArray());
+            lightmap.Apply();
+            LightmapSettings.lightmapsMode = LightmapsMode.NonDirectional;
+            LightmapSettings.lightmaps = new[] { new LightmapData { lightmapColor = lightmap } };
             var host = new GameObject("Texture Cost") { hideFlags = HideFlags.HideAndDontSave };
             made.Add(host);
             var camera = new GameObject("Camera", typeof(Camera)).GetComponent<Camera>();
@@ -128,6 +141,8 @@ public static class TextureCost {
                     layer.SetTextureScale("_BaseMap", tiles);
                     made.Add(layer);
                     quad.GetComponent<Renderer>().sharedMaterial = layer;
+                    quad.GetComponent<Renderer>().lightmapIndex = name.EndsWith(Lightmapped) ? 0 : -1;
+                    quad.GetComponent<Renderer>().lightmapScaleOffset = new Vector4(1f, 1f, 0f, 0f);
                     quad.SetActive(false);
                     pile[i] = quad;
                 }
@@ -163,6 +178,9 @@ public static class TextureCost {
             foreach (UnityEngine.Object thing in made) {
                 UnityEngine.Object.DestroyImmediate(thing);
             }
+            ShaderUtil.allowAsyncCompilation = async;
+            LightmapSettings.lightmaps = lightmaps;
+            LightmapSettings.lightmapsMode = lightmapsMode;
             ProceduralTextureCache.TexelsPerFrame = texels;
             ProceduralTextureCache.Clear();
             QualitySettings.SetQualityLevel(quality, true);
@@ -212,10 +230,12 @@ public static class TextureCost {
     }
 
     // A case's name is the type's, and may end in "@" and the distance in metres.
-    static string TypeOf(string name) => name.Contains('@') ? name.Substring(0, name.IndexOf('@')) : name;
+    static string TypeOf(string name) => Plain(name).Split('@')[0];
+
+    static string Plain(string name) => name.EndsWith(Lightmapped) ? name.Substring(0, name.Length - Lightmapped.Length) : name;
 
     static float DistanceOf(string name) =>
-        name.Contains('@') ? float.Parse(name.Substring(name.IndexOf('@') + 1), CultureInfo.InvariantCulture) : Distance;
+        Plain(name).Contains('@') ? float.Parse(Plain(name).Substring(Plain(name).IndexOf('@') + 1), CultureInfo.InvariantCulture) : Distance;
 
     // Draws the texture into one pixel and reads it back, which waits for all the GPU work before it.
     static void Wait(Material material) => Wait(material.GetTexture("_BaseMap"));
