@@ -516,8 +516,10 @@ surfaces near them (see [Ambient occlusion](#ambient-occlusion)).
   the surface: the wall around Playground's bright window showed the window itself as a grey, noisy sheen near its corners (2026-12-20).
 - **Reflection probes** are Unity's, which the volume can render itself: see [Reflection probes](#reflection-probes).
 - **Ambient occlusion** goes into the surface's occlusion: see [Ambient occlusion](#ambient-occlusion).
-- **Procedural Materials:** its surfaces use generated textures with `Texel Linked GI/Lit` now. Not built: sibling shaders `<Name> Lit Texel Linked GI.shader` and `Cached Lit Texel Linked GI.shader`, and templates,
-  as for the other GI packages, chosen per `ProceduralSurface`, whose two GI ticks become one choice.
+- **Procedural Materials:** its surfaces show generated textures on `Texel Linked GI/Lit`, or are drawn per pixel, sharp at any distance, and read the light through the lightmap slot. Their own shaders then hold reflections to the light received, as
+  Reflections Follow Light does; contact occlusion and edge pixels are only this package's. What has no texels (`TexelLinkedGiVolume.HasTexels`), moving objects among it, needs this shader for its room's light, so it keeps the textures. No shaders made for this package are
+  needed there. The demo's GI Selector has the choice, **Per Pixel Surfaces**, off by default.
+  **Other shaders mirror the sky in closed rooms:** URP Lit and Shader Graph reflect the sky's probe, however dark the room, up to a hundred times brighter than its light. Give each room a reflection probe, or their materials little smoothness.
 
 ## Reflection probes
 
@@ -701,7 +703,7 @@ that leak between rooms, and Cut At Rooms splits them.
 **Runs on** Windows, Quest 3 (Vulkan) and the web (WebGPU in Chrome on a PC; a phone is not tried). Playground holds 72 Hz on Quest 3 as played, 84 FPS at the front door and 76 to 77 inside, and 71 to 72 inside while
 the cabin's door swings.
 
-**Not built:** Projected receivers, occluders on moving objects, and per pixel Procedural Materials. **Known faults** are in the
+**Not built:** Projected receivers, and occluders on moving objects. **Known faults** are in the
 [list of what is left](../WIP/texel-linked-gi-next.md).
 
 The package's sample and demo scene is the Rooms scene, Baked GI's Rooms sample, the scene Baked GI and Traced Surface GI
