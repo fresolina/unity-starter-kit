@@ -14,6 +14,8 @@ namespace Acurati.TexelLinkedGi.Editor {
         // not every repaint, as it reads every mesh in the volume.
         System.Collections.Generic.List<string> _changed;
         bool _checked;
+        // The project settings that URP and Shader Graph materials need to read the light in a build: when the inspector opens and after a fix.
+        System.Collections.Generic.List<string> _settings;
         bool _wasBaking;
         bool _showGeometry = true;
         // The finding whose texels the Scene view marks.
@@ -54,6 +56,14 @@ namespace Acurati.TexelLinkedGi.Editor {
             }
             if (GUILayout.Button("Check the Bake Against the Scene")) {
                 _checked = false;
+            }
+            _settings ??= TexelLinkedGiBuildSettings.Problems();
+            if (_settings.Count > 0) {
+                EditorGUILayout.HelpBox(string.Join("\n", _settings), MessageType.Warning);
+                if (GUILayout.Button("Fix the Project Settings")) {
+                    TexelLinkedGiBuildSettings.Fix();
+                    _settings = null;
+                }
             }
             Geometry(volume);
             TexelLinkedGiRuntime runtime = volume.Runtime;

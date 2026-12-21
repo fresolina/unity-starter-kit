@@ -102,20 +102,29 @@ In Procedural Materials commits. Not needed if Unity's lightmap slot, below, wor
 Traced Surface GI tried this on its Rooms sample in the Editor (its design: Standard URP instead of the Lit copy), and the light matched its Lit copy pixel for pixel; what is left is Vulkan, Quest and
 builds. The Procedural Materials part is in Procedural Materials commits.
 
-- [ ] **Output:** the light texture as RGBA half (a `Texture2D` cannot be R11G11B10), shared with Unity through
-  `Texture2D.CreateExternalTexture`, with no copy, and registered in `LightmapSettings.lightmaps`; each receiver's
-  `lightmapIndex` assigned, and its `lightmapScaleOffset` set to its rect, which the shader now applies to UV1 itself, in
-  `OnEnable`, as an index set in code is not saved with the scene; probe readers through `LightProbeUsage.CustomProvided`.
-  Android's lightmap encoding set to High, or compose divided by the Low encoding's decode factor (about 4.59); Lightmap
-  Modes set to Custom, keeping Baked Non-Directional, so that builds keep the light map variant. If sharing fails on a
-  platform, copy with `Graphics.CopyTexture` on frames the light changed (the same image in Traced Surface GI's test).
-  UV1 stays the channel for this: stock URP and Shader Graph read a light map only there. UV2 is Enlighten's, which Unity 6.7 calls obsolete and whose texture a script cannot supply. Where a scene has Unity's own light maps
-  too, the package's shader reads their shadow mask at the wrong place, and Subtractive mode takes the main light out of this light (read in the code, not tried).
-- [ ] **Check,** on the clone: URP Lit and a Shader Graph Lit material read the same light as `Texel Linked GI/Lit` within 1 % (contact
-  occlusion and Reflections Follow Light off in both); after scene loads, Play mode and a domain reload; in player builds on
-  Windows, Quest 3 (Vulkan) and WebGPU, with the shared texture following the light as it changes; statically batched
-  receivers reading the right texels. Stock shaders read no contact occlusion and no reflection scale: compare them with
-  URP's GTAO on where it is affordable (step 13b).
+- [x] **Output** (2026-12-20; the design, Unity's lightmap slot): the light texture, already RGBA half, shared with Unity through `Texture2D.CreateExternalTexture` with no copy, and added to
+  `LightmapSettings.lightmaps` after the scene's own, which stay; each receiver's `lightmapIndex` set to it and its `lightmapScaleOffset` to its rect, when the
+  volume loads its bake, and both taken back when it unloads. Every loaded volume adds its own, so stock shaders read each volume's light, not only the active
+  one's. The receivers keep the stream that holds their UV1 (`TexelLinkedGiStreams`), which stock shaders read as Texel Linked GI/Lit does; that shader keeps
+  its own path. Checked in the Editor (2026-12-20): the shared texture reads as the light texture to the last bit on Direct3D 12 and on Vulkan, and so does a copy;
+  setting the lightmap marks no scene changed, and a scene saved meanwhile holds none of it. Shared again when the light texture is made again.
+  Sharing works in every player build tried, so no copy is needed.
+- [x] **Settings the light needs in a build** (2026-12-20): lightmap encoding High (full HDR) on every target, as the texture holds light as it is: Android is Normal in the
+  demo, whose decode would change it. Lightmap Modes stripping Custom, keeping Baked Non-Directional, as Automatic strips `LIGHTMAP_ON` from a build with no
+  baked lightmaps; the other modes off, which Custom keeps ticked: with all of them a Quest build took 142 minutes. The demo set so; the volume's inspector says when either is not, and the guide says why.
+- [x] **Check** (2026-12-21): URP Lit and a Shader Graph Lit material read the same light as `Texel Linked GI/Lit` within 1 % (contact
+  occlusion and Reflections Follow Light off in both); after scene loads, Play mode and a domain reload; with the light following as it changes; in player builds on
+  Windows, Quest 3 (Vulkan) and WebGPU. Stock shaders read no contact occlusion and no reflection scale: compare them with
+  URP's GTAO on where it is affordable (step 13b). Probe readers are not part of this: other shaders on moving objects are (Moving objects, below).
+  Statically batched receivers need nothing: they have no light of their own already (`TexelLinkedGiStreams` warns).
+  - [x] **In the Editor** (2026-12-20, Direct3D 12): Playground with every receiver flat grey, 13:00, contact occlusion and Reflections Follow Light off, four views:
+    URP Lit gives Texel Linked GI/Lit's light to the last digit, a Shader Graph Lit material (the core package's SG_SimpleLit) within 0.8 % of a view and 1.8 % of
+    99 % of its pixels, and URP Lit without the lightmap differs by 100 % on at least 1 % of the pixels. One lightmap, all 120 receivers pointing at it, and no
+    scene changed, in Edit mode, in Play mode, back and after a script reload; none left in an empty scene. Without MSAA: stock shaders do not keep edge pixels
+    in their triangle.
+  - [x] **In player builds** (2026-12-21) on Windows (Direct3D 12), Quest 3 (Vulkan) and WebGPU: the same four views, each material against Texel Linked GI/Lit
+    rendered in the same frame. URP Lit within 0.02 % of a view, Shader Graph Lit within 0.7 %, URP Lit without the lightmap 11 % off or more. Repeat it with
+    `-demoScene Playground -texelLinkedGiLightmapCheck` (`?scene=Playground&lightmapCheck` on the web). Cost on Quest 3: the performance log.
 - [ ] **Procedural Materials:** `#pragma multi_compile _ LIGHTMAP_ON` in the forward pass of every `<Name> Lit.shader` and
   `Cached Lit.shader`, through the lightmap path its setup already has for the Baked GI siblings. Tests:
   `ThePerPixelShadersCompile` with the new variant; a surface reads a lightmap texel's value. Measure with

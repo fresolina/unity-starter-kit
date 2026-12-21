@@ -1069,3 +1069,30 @@ case; battery 38 to 39 °C. Milliseconds, the range of the rounds' medians.
   and 71, also the same. Two steps came in a window of some 360 frames. A swinging front door draws the sun again around its leaf: 0.079 to 0.095 ms, and 0.016 to 0.021 to scatter.
 
 That longer run's clock was at 545 MHz for 12 of its 373 s. The bench now has the sun turning in Playground too (`sun-turning`).
+
+## 2026-12-21: Unity's lightmap slot on Quest 3
+
+Playground, the light texture given to Unity as a lightmap that 120 receivers point at, before the commit. GPU level pinned at 4 by hand; 640 MHz but for 7 to 15 s of each run at 599 or 545 MHz; battery 37 to 41 °C.
+
+**GPU,** the frame's milliseconds with the receivers on the lightmap and off it, taking turns in one build, medians of the rounds; two runs:
+
+| | On | Off | Difference | FPS, on and off |
+| --- | --- | --- | --- | --- |
+| Start, first run | 8.79 | 8.73 | +0.06 | 91, 91 |
+| Start, second run | 8.68 | 8.67 | +0.01 | 91, 91 |
+| Inside, first run | 9.99 | 9.89 | +0.10 | 87, 87 |
+| Inside, second run | 9.57 | 9.71 | -0.14 | 86, 87 |
+
+The rounds of one case spread over 0.3 to 0.9 ms: **no cost shows.** The receivers have the packages' own shaders, as played; what URP Lit or Shader Graph materials cost is not measured.
+
+**CPU,** the median milliseconds of recording the update, in every frame. Before is the run of "the sun's finer view on Quest 3" above, in an earlier session; one round of each:
+
+| | Before | The slot, first version | The slot, now |
+| --- | --- | --- | --- |
+| Nothing changing, start | 0.014 | 0.095 | 0.015 |
+| Nothing changing, inside | 0.014 | 0.091 | 0.015 |
+| Candles flickering, start | 0.037 | 0.120 | 0.038 |
+| The cabin's door swinging, start | 0.146 | 0.225 | 0.151 |
+
+**The first version cost 0.08 ms in every frame,** by asking for the light texture's native pointer, which waits for the render thread; now it is asked for only when the texture is made again. The last run was cut off in its second round,
+after 22 of the first round's 24 cases.

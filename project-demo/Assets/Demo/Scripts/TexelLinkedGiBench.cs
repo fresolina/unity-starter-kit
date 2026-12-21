@@ -69,8 +69,8 @@ namespace Acurati.Demo {
         };
         [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
         static readonly string[] s_playgroundPixelCases = {
-            "gi-off start", "light-only start", "no-occlusion start", "no-reflection-scale start", "still start",
-            "gi-off inside", "light-only inside", "no-occlusion inside", "no-reflection-scale inside", "still inside",
+            "gi-off start", "light-only start", "no-occlusion start", "no-reflection-scale start", "still start", "no-lightmap start",
+            "gi-off inside", "light-only inside", "no-occlusion inside", "no-reflection-scale inside", "still inside", "no-lightmap inside",
         };
         // What only Baked GI reads: its shadow masks, and the bounce of the lights it did not bake.
         [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
@@ -151,6 +151,10 @@ namespace Acurati.Demo {
         Action<bool> _wholeMesh;
         Behaviour[] _flickers;
         Pose _startView;
+        // The renderers that read the volume's light as a lightmap too (Unity's lightmap slot), and its index: taken from them in no-lightmap, to tell what
+        // it costs Texel Linked GI/Lit, which reads the light itself.
+        MeshRenderer[] _lightmapped = Array.Empty<MeshRenderer>();
+        int _lightmap = -1;
         // Inside the house's north room, along its longest diagonal.
         static readonly Pose s_inside = new Pose(new Vector3(-4f, 1.7f, 0.6f), Quaternion.LookRotation(new Vector3(8f, -0.9f, 3.4f)));
 
@@ -468,6 +472,13 @@ namespace Acurati.Demo {
             if (_playground && _case == "sun-turning") _sky.TimeOfDay = _sunTurnsFrom;
             if (_playground && name == "sun-turning") _sunTurnsFrom = _sky.TimeOfDay;
             _case = name;
+            // Found here, not at setup: a player moves them to the slot only once the scene has loaded (TexelLinkedGiLightmaps).
+            if (_volume != null && _lightmap < 0) {
+                _lightmap = Array.FindIndex(LightmapSettings.lightmaps, l => l != null && l.lightmapColor != null && l.lightmapColor.name == "Texel Linked GI Lightmap");
+                _lightmapped = _lightmap < 0 ? Array.Empty<MeshRenderer>() : FindObjectsByType<MeshRenderer>().Where(r => r.lightmapIndex == _lightmap).ToArray();
+                Debug.Log($"{Tag} lightmap {_lightmap}, read by {_lightmapped.Length} renderers");
+            }
+            foreach (MeshRenderer lightmapped in _lightmapped) lightmapped.lightmapIndex = name == "no-lightmap" ? -1 : _lightmap;
             for (int i = 0; i < lights.Length; i++) {
                 if (lights[i] == null) continue;
                 lights[i].shadows = shadows[i] == LightShadows.None || shadowing == "no-shadows" ? LightShadows.None
