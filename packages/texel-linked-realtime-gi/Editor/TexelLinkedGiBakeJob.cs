@@ -454,7 +454,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 Mark("laying out texels");
                 Stage = "Finding texels inside geometry";
                 List<Texel> laidOut = texels;
-                texels = DropBuried(texels, _bvh, _openings, Workers(cancel));
+                texels = DropBuried(texels, _bvh, _vertices, _indices, _openings, Workers(cancel));
                 _dropped = laidOut.Where(t => t.SamplePositions.Count == 0).ToList();
                 Mark("finding buried sample points");
                 FindNeighbours(texels, _bvh, _openings, Workers(cancel));

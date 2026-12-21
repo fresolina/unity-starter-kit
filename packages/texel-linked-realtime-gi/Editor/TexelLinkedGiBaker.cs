@@ -654,7 +654,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             return back > ClassifyRays * MaxBackFaceShare;
         }
 
-        static List<Texel> DropBuried(List<Texel> texels, TriangleBvh bvh, TexelLinkedGiRays.Opening[] openings, ParallelOptions workers) {
+        static List<Texel> DropBuried(List<Texel> texels, TriangleBvh bvh, List<Vector3> vertices, List<int> indices, TexelLinkedGiRays.Opening[] openings,
+            ParallelOptions workers) {
             var keep = new bool[texels.Count];
             Parallel.For(0, texels.Count, workers, i => {
                 Texel texel = texels[i];
@@ -665,6 +666,9 @@ namespace Acurati.TexelLinkedGi.Editor {
                         texel.SamplePositions.RemoveAt(s);
                         texel.SampleNormals.RemoveAt(s);
                     }
+                }
+                if (texel.SamplePositions.Count > 0) {
+                    KeepWhatIsSeen(texel, (uint)i, bvh, vertices, indices);
                 }
                 if (texel.SamplePositions.Count > 1) {
                     KeepOneSide(texel, bvh, openings);

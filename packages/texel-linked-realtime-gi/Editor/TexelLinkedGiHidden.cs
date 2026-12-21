@@ -62,6 +62,34 @@ namespace Acurati.TexelLinkedGi.Editor {
                 receiver.Positions[receiver.Triangles[t * 3 + 1]], receiver.Positions[receiver.Triangles[t * 3 + 2]]);
         }
 
+        // A texel partly in sight gathers its light there: at a wall's foot that reaches on down past a raised floor, the points under the floor would
+        // else win as often as not, and the strip above it show their darkness. Where none of its sample points is in sight, but some of the
+        // finer ones it was measured with are, it takes up to as many of those as a texel has. One wholly out of sight keeps its points.
+        static void KeepWhatIsSeen(Texel texel, uint seed, TriangleBvh bvh, List<Vector3> vertices, List<int> indices) {
+            bool Seen(Vector3 p, Vector3 n, int k) => SeenFrom(p, n, TexelLinkedGiRays.Hash(seed * 32u + (uint)k), bvh, vertices, indices);
+            var positions = new List<Vector3>(MaxSamplePoints);
+            var normals = new List<Vector3>(MaxSamplePoints);
+            for (int s = 0; s < texel.SamplePositions.Count; s++) {
+                if (Seen(texel.SamplePositions[s], texel.SampleNormals[s], s)) {
+                    positions.Add(texel.SamplePositions[s]);
+                    normals.Add(texel.SampleNormals[s]);
+                }
+            }
+            if (positions.Count == 0) {
+                foreach ((int sub, Vector3 p, Vector3 n) in texel.Subsamples) {
+                    uint pattern = TexelLinkedGiRays.Hash((seed * 32u + (uint)sub) ^ 0x3C6EF372u);
+                    if (positions.Count < MaxSamplePoints && !Buried(p, n, pattern, bvh) && Seen(p, n, MaxSamplePoints + sub)) {
+                        positions.Add(p);
+                        normals.Add(n);
+                    }
+                }
+            }
+            if (positions.Count > 0) {
+                texel.SamplePositions = positions;
+                texel.SampleNormals = normals;
+            }
+        }
+
         // Whether a point on a surface sees, and so is seen from, a place where someone could be.
         static bool SeenFrom(Vector3 position, Vector3 normal, uint pattern, TriangleBvh bvh, List<Vector3> vertices, List<int> indices) {
             Vector3 from = TexelLinkedGiRays.Offset(position, normal);

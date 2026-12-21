@@ -162,8 +162,8 @@ about, is 15 % of the update. 4 copies are 28 rooms with 14 lights on, about as 
 - [x] **A texel for what nobody can see** (2026-12-21): the ground's underside, and what lies hidden below it, no longer take as many texels as the side that shows. Playground has 8 % fewer, 19,187 from 20,916; a large box as ground should take half as many.
 - [x] **Ground that runs on under a house** (2026-12-21; the user: the usual scene has one ground, and a floor of its own in each room, just above it). It keeps the outdoors' large texels, also where the rooms' boxes reach down to it: a surface counts as in a
   room only where someone in the room could see it. A hut of 6 × 6 m on 30 × 30 m of ground took 14,351 texels for the ground before, 900 now.
-- [ ] **The walls' feet over such ground.** With the floor 5 cm above the ground, Check Geometry warns that 24 to 26 texels of each wall blend with light from its other side, where the walls reach on down to the ground. See whether any of it shows;
-  if not, the warning should not count what the floor hides.
+- [x] **The walls' feet over such ground** (2026-12-21). It showed: with a floor whose top is 9 to 19 cm above the ground, the lowest strip of every wall was black, up to 16 cm high, as its texels gathered in the gap under the floor. A texel partly in sight now
+  gathers there. Left: a strip narrower than about 3 cm, between a texel's edge and its outermost sample point, can still be black.
 - [ ] **Ground that gets coarser with distance** (asked by the user, 2026-12-21; for when a scene has a large outdoors). Outdoors every texel is 1 m, so 200 × 200 m of ground takes 40,000, twice all of Playground. By hand, today: make the ground of
   several objects, and lower **Scale In Lightmap** on the far ones.
 

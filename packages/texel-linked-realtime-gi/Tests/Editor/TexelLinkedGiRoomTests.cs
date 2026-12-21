@@ -218,6 +218,33 @@ namespace Acurati.TexelLinkedGi.Tests {
             }
         }
 
+        // The walls reach down past the floor to the ground, so that their lowest texels lie partly in the dark below it.
+        [TestCase(0.05f, false)]
+        [TestCase(0.05f, true)]
+        [TestCase(0.15f, true)]
+        public void AWallsFootShowsTheLightAboveARaisedFloor(float gap, bool roomDownToTheGround) {
+            Slab(s_centre + new Vector3(0f, -0.05f, 0f), new Vector3(8f, 0.1f, 8f));
+            Slab(s_centre + new Vector3(0f, gap + 0.02f, 0f), new Vector3(4f, 0.04f, 4f));
+            foreach (float side in new[] { -2.1f, 2.1f }) {
+                Slab(s_centre + new Vector3(side, 1.25f, 0f), new Vector3(0.2f, 2.5f, 4.4f));
+                Slab(s_centre + new Vector3(0f, 1.25f, side), new Vector3(4f, 2.5f, 0.2f));
+            }
+            Slab(s_centre + new Vector3(0f, 2.55f, 0f), new Vector3(4.4f, 0.1f, 4.4f));
+            float bottom = roomDownToTheGround ? 0f : gap + 0.04f;
+            Room("Hut", s_centre + new Vector3(0f, (bottom + 2.5f) / 2f, 0f), new Vector3(4f, 2.5f - bottom, 4f));
+            Volume(s_centre + new Vector3(0f, 1f, 0f), new Vector3(10f, 6f, 10f));
+            TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_volume);
+            TexelLinkedGiData data = result.Data;
+            // The same direct light on every texel of the room above the floor, and none elsewhere.
+            Vector3[] direct = Enumerable.Range(0, data.TexelCount).Select(t => data.TexelRooms[t] == 0u && data.TexelPositions[t].y > s_centre.y + 0.3f ? Vector3.one : Vector3.zero).ToArray();
+            Vector3[] light = TexelLinkedGiCpuSolver.Run(data, direct, 20);
+            int[] wall = Enumerable.Range(0, data.TexelCount).Where(t => Mathf.Abs(data.TexelPositions[t].x - s_centre.x + 2f) < 0.01f && data.TexelNormals[t].x > 0.9f
+                && Mathf.Abs(data.TexelPositions[t].z - s_centre.z) < 1.5f).ToArray();
+            float Mean(float from, float to) => wall.Where(t => data.TexelPositions[t].y - s_centre.y >= from && data.TexelPositions[t].y - s_centre.y < to).Average(t => light[t].x);
+            Assert.That(Mean(0f, 0.25f), Is.GreaterThan(0.7f * Mean(0.25f, 0.5f)), "the foot is about as bright as the wall just above it");
+            Assert.That(result.Geometry.Warnings, Is.Empty);
+        }
+
         [Test]
         public void AFloorEndingAtARoomsWallsTakesTheExteriorTexelSize() {
             // Ground up to a hut's side and no further, at places where rounding may put its edge a hair inside.
