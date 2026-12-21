@@ -530,7 +530,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                         double took = _traceWatch.Elapsed.TotalSeconds - _dispatched;
                         // Slices sized by their time, about SliceSeconds each, growing at most twice a step: no submission keeps
                         // the GPU long enough for Windows to reset it, as Baked GI's bake. The time includes waiting for frames.
-                        if (_sliceRays <= 0 && _pendingCount == _slice) {
+                        if (_sliceRays <= 0 && _pendingCount == Mathf.Max(1, _slice / _parts) * _parts) {
                             _slice = Mathf.Clamp((int)(_slice * Math.Min(2.0, SliceSeconds / Math.Max(took, 1e-3))), 1, _maxSlice);
                         }
                         int first = _pendingFirst;
