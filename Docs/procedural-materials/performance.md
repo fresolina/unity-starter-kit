@@ -505,3 +505,38 @@ Seconds until the loading screen is gone.
 - **Leaving out the copy** saves 0.3 s of a return visit, and nothing that shows in a first one.
 
 Not measured: a phone, other browsers, and a build without the sets.
+
+## 2026-12-21 03:43: reflections held to the lightmap's light
+
+NVIDIA GeForce GTX 1080, Direct3D12, build target StandaloneWindows64, quality level Desktop, Quality 0, 2026-12-21, with `scripts/compare-cost.sh` (`scripts/TextureCost.cs`). Commits: after `f8dcce9`, before `4a7acdb`,
+run in the order after, before, after again.
+
+Method: *frame* is 4 and 24 wall-filling layers of the material, drawn back to front into 1920 x 1080: the time of
+`Camera.Render` and a one pixel readback, the difference divided by 20, median of 15 rounds, cases in random order.
+*Generating* is a type's baked textures all at once to a one pixel readback, best / median of 9 rounds.
+
+Frame, ms a screen:
+
+| case | f8dcce9 | 4a7acdb | f8dcce9 again |
+| --- | --- | --- | --- |
+| URP Lit | 0.23 | 0.23 | 0.22 |
+| Red Brick | 0.40 | 0.40 | 0.40 |
+| Red Brick baked | 0.23 | 0.23 | 0.23 |
+| Cellar Stone | 0.44 | 0.45 | 0.46 |
+| Moss | 0.99 | 0.99 | 1.00 |
+| URP Lit, lightmapped | 0.21 | 0.20 | 0.21 |
+| Red Brick, lightmapped | 0.42 | 0.37 | 0.42 |
+| Red Brick@2, lightmapped | 0.41 | 0.39 | 0.41 |
+| Cellar Stone, lightmapped | 0.46 | 0.42 | 0.47 |
+
+Generating, ms (best / median):
+
+| type | f8dcce9 | 4a7acdb | f8dcce9 again |
+| --- | --- | --- | --- |
+| Red Brick | 34 / 36 | 34 / 35 | 34 / 36 |
+| Moss | 21 / 25 | 20 / 25 | 21 / 25 |
+| Cellar Stone | 43 / 45 | 43 / 45 | 43 / 44 |
+
+Drift in this session, from URP Lit, which the package does not touch: +0 %. Verdict: a per pixel surface with a lightmap takes 0.02 to 0.05 ms a screen more, 5 to 13 %, for the light of the reflection probes behind it; without a lightmap nothing changed.
+
+Compared with URP Lit, whose reflections do not follow the light: 0.21 ms with a lightmap. Not measured: Quest, where textures are cached and these shaders are not drawn, and the web.
