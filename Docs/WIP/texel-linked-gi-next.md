@@ -124,7 +124,7 @@ builds. The Procedural Materials part is in Procedural Materials commits.
   - [x] **A choice per renderer,** `ProceduralSurface.PerPixelRenderers`, as moving objects have no lightmap and need `Texel Linked GI/Lit`; and **Per Pixel Surfaces** on the demo's GI Selector, off by default, as contact occlusion is lost.
   - [x] **Checked:** every type's light is in proportion to its lightmap (`APerPixelSurfaceReadsItsLightmap`); 27 views of Playground against the textures: the mean light within 4 % but for the three of the window wall, up to 11 % darker, where the mortar is thinner per pixel; and a Windows player, where 117 of 120
     readers are per pixel. Cost: Procedural Materials' performance log.
-  - [ ] **In a web player with Per Pixel Surfaces on:** not tried. `WebSurfaceStripper` keeps the shaders it needs. On Quest 3 textures are cached, so it draws what it did.
+  - [x] **In a web player** (WebGPU) alike, with the shaders that `WebSurfaceStripper` keeps. On Quest 3 textures are cached, so it draws what it did.
 - [x] **Keep** (2026-12-21).
 
 ## Bake Changes (17)
