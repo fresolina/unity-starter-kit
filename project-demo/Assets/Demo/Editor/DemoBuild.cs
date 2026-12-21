@@ -42,6 +42,17 @@ namespace Acurati.Demo.Editor {
             }
         }
 
+        /// <summary>A Windows player, to check in a build what differs from the Editor without a headset.</summary>
+        public static void Windows() {
+            string output = Output("Builds/Windows/demo.exe");
+            Check(BuildTarget.StandaloneWindows64, output, BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+                scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray(),
+                locationPathName = output,
+                target = BuildTarget.StandaloneWindows64,
+                options = BuildOptions.Development,
+            }));
+        }
+
         static string Output(string defaultOutput) {
             string[] arguments = Environment.GetCommandLineArgs();
             int i = Array.IndexOf(arguments, "-demoOutput");
