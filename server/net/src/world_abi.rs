@@ -438,12 +438,12 @@ macro_rules! export_world_abi {
             );
         };
 
+        // In the caller's own scope, not a module of its own, so that `$world` names what it
+        // names where the macro is used (a type imported there, say).
         #[cfg(test)]
-        mod __lsk_world_abi_tests {
-            #[test]
-            fn the_input_codec_is_a_bijection() {
-                $crate::world_abi::check_input_round_trip::<<$world as $crate::simulation::Simulation>::Input>();
-            }
+        #[test]
+        fn __lsk_world_abi_input_codec_is_a_bijection() {
+            $crate::world_abi::check_input_round_trip::<<$world as $crate::simulation::Simulation>::Input>();
         }
 
         const _: () = {
@@ -563,7 +563,8 @@ mod tests {
 
     crate::export_world_abi! {
         prefix: "lsk_abi_test",
-        world: crate::world::World,
+        // A name imported here: the macro's own test must find it too.
+        world: World,
         new: |_data: &[u8]| Some(crate::world::World::new()),
         pose: crate::world_abi::unity_pose,
     }
