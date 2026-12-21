@@ -159,6 +159,20 @@ about, is 15 % of the update. 4 copies are 28 rooms with 14 lights on, about as 
 - [ ] **A link in one word** (node in 20 bits, weight in 12), the paths in a list of their own: at best 0.035 of 0.6 ms at 4 copies, with 40 % off the gather. It halves the links' memory, 18 MB at 4 copies. A Quest 3 optimization above all, where the gather
   is a third of the update, so it waits with the others there (Cheaper on Quest 3).
 
+- [x] **A texel for what nobody can see** (2026-12-21): the ground's underside, and what lies hidden below it, no longer take as many texels as the side that shows. Playground has 8 % fewer, 19,187 from 20,916; a large box as ground should take half as many.
+- [ ] **Ground that gets coarser with distance** (asked by the user, 2026-12-21; for when a scene has a large outdoors). Outdoors every texel is 1 m, so 200 × 200 m of ground takes 40,000, twice all of Playground. With 1 m up to 8 m from a
+  house of 10 × 10 m, 2 m up to 16, 4 m up to 32 and 8 m beyond, it would take about 1,600. By hand, today: split the ground, and lower **Scale In Lightmap** on the far pieces.
+  1. **The size by distance.** `TexelSizeOf` (`TexelLinkedGiBaker.cs`) takes, for a receiver outdoors, how far its nearest point is from the nearest room's box or opening, and doubles the exterior's size at each doubling of that distance past
+     8 m, to 8 m at most; Scale In Lightmap still applies. Pieces cut by hand gain from this alone.
+  2. **The cut.** A quad has four corners, so its texels cannot change size across it unless it is cut, and the bake never cuts a mesh. So the tool behind **Cut At Rooms** (`TexelLinkedGiCutter`) also cuts large outdoor surfaces, where the size changes,
+     into ordinary objects, when the user asks; Check Geometry points out a surface that would save 5,000 texels.
+  3. **The seams.** Where 1 m meets 2 m, the pixels around a chart copy the texel nearest in the other (`Seams`, `TexelLinkedGiCharts.cs`), which now looks only for one a texel's step away: it must find one of twice the size, and the step in the
+     light must not show.
+  4. **The sun's view** covers the whole volume in at most 2,048 pixels, 14 cm each at 200 m: check that window trims in the house keep their sun, or draw the far ground apart.
+
+  **Tests:** the size at each distance; a ground cut and baked has under a tenth of the texels, and one lamp's light on it is the same on both sides of a seam within 5 %. **Before and after,** in Playground with its ground widened to 200 m: texels, the
+  bake's time and size, the flashlight's and the sun's update (`scripts/TexelLinkedGiCost.cs`), and pictures from the door and from outside. **Keep** if the rooms' light changes by under 1 % and no seam shows.
+
 **Dropped,** as they no longer pay:
 
 - **Links sorted by node, and a flag for links with no path:** nothing beyond the spread at 4 copies.

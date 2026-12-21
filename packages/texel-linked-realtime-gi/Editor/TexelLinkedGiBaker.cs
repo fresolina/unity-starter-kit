@@ -437,8 +437,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 Vector3 a = receiver.Positions[receiver.Triangles[t]];
                 Vector3 b = receiver.Positions[receiver.Triangles[t + 1]];
                 Vector3 c = receiver.Positions[receiver.Triangles[t + 2]];
-                Vector3 front = origin + Vector3.Cross(b - a, c - a).normalized * 0.01f;
-                if (layout.Boxes.Any(box => ReachesInto(a + front, b + front, c + front, box.Bounds))) {
+                if (FacesRoom(a, b, c, layout, origin)) {
                     return false;
                 }
             }
@@ -480,7 +479,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             return outdoors && !(piece && small) ? volume.ExteriorTexelSize : volume.TexelSize;
         }
 
-        static Vector2Int Pack(List<Receiver> receivers, TexelLinkedGiVolume volume, TexelLinkedGiLayout layout, TexelLinkedGiRays.Opening[] openings) {
+        static Vector2Int Pack(List<Receiver> receivers, TexelLinkedGiVolume volume, TexelLinkedGiLayout layout, TexelLinkedGiRays.Opening[] openings,
+            TriangleBvh bvh, List<Vector3> vertices, List<int> indices) {
             long area = 0;
             foreach (Receiver receiver in receivers) {
                 for (int t = 0; t < receiver.Triangles.Count; t += 3) {
@@ -491,7 +491,10 @@ namespace Acurati.TexelLinkedGi.Editor {
                 }
                 bool outdoors = layout.RoomCount > 0 && Outdoors(receiver, layout, volume.transform.position);
                 float texelSize = TexelSizeOf(volume, outdoors, TexelLinkedGiCutter.CutOf(receiver.Renderer) != null, receiver.WorldArea);
-                LayOutCharts(receiver, texelSize / ScaleInLightmap(receiver.Renderer), openings);
+                texelSize /= ScaleInLightmap(receiver.Renderer);
+                MakeCharts(receiver, texelSize, openings);
+                MarkHidden(receiver, texelSize, bvh, vertices, indices, layout, volume.transform.position);
+                LayOutCharts(receiver, texelSize);
                 area += (long)receiver.Side * receiver.Side;
             }
             int widest = receivers.Count == 0 ? 1 : receivers.Max(r => r.Side);

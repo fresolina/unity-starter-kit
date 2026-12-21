@@ -26,6 +26,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             public Vector2 Extent;
             /// <summary>The fewest texels along U and along V: two where it runs through an opening, one for each room.</summary>
             public Vector2Int Fewest = Vector2Int.one;
+            /// <summary>Whether nobody can see it (MarkHidden): it then gets the fewest texels, whatever it measures.</summary>
+            public bool Hidden;
             public int Width;
             public int Height;
             public int X;
@@ -85,13 +87,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             return charts;
         }
 
-        /// <summary>
-        /// Lays a receiver's charts out in its rect, on whole texels with <see cref="ChartGap"/> between them, and puts their new
-        /// places in its UV1. A chart is as many texels long and wide as it measures in the world, each way by itself, so that an unevenly
-        /// scaled box has square texels, and at least one; stretched to fill them, it ends where a texel does. A door's reveal has two from
-        /// one room to the other.
-        /// </summary>
-        static void LayOutCharts(Receiver receiver, float texelSize, TexelLinkedGiRays.Opening[] openings) {
+        // A receiver's charts, measured but without their places.
+        static void MakeCharts(Receiver receiver, float texelSize, TexelLinkedGiRays.Opening[] openings) {
             receiver.VertexChart = FindCharts(receiver, out int count);
             var charts = new Chart[count];
             for (int c = 0; c < count; c++) {
@@ -109,6 +106,17 @@ namespace Acurati.TexelLinkedGi.Editor {
                     Divide(receiver, chart, opening, 2f * texelSize);
                 }
             }
+            receiver.Charts = charts;
+        }
+
+        /// <summary>
+        /// Lays a receiver's charts (MakeCharts) out in its rect, on whole texels with <see cref="ChartGap"/> between them, and puts their new
+        /// places in its UV1. A chart is as many texels long and wide as it measures in the world, each way by itself, so that an unevenly
+        /// scaled box has square texels, and at least one; stretched to fill them, it ends where a texel does. A door's reveal has two from
+        /// one room to the other.
+        /// </summary>
+        static void LayOutCharts(Receiver receiver, float texelSize) {
+            Chart[] charts = receiver.Charts;
             // A surface too large for a rect takes larger texels.
             float texel = texelSize;
             int side;
@@ -117,7 +125,6 @@ namespace Acurati.TexelLinkedGi.Editor {
             }
             receiver.TexelSize = texel;
             receiver.Size = side;
-            receiver.Charts = charts;
             var places = new Vector2[receiver.Uv1.Length];
             for (int v = 0; v < places.Length; v++) {
                 if (receiver.VertexChart[v] < 0) {
@@ -194,8 +201,9 @@ namespace Acurati.TexelLinkedGi.Editor {
             long cells = 0;
             int side = MinRectSize;
             foreach (Chart chart in charts) {
-                chart.Width = Mathf.Max(chart.Fewest.x, Mathf.RoundToInt(chart.Extent.x / texelSize));
-                chart.Height = Mathf.Max(chart.Fewest.y, Mathf.RoundToInt(chart.Extent.y / texelSize));
+                Vector2 extent = chart.Hidden ? Vector2.zero : chart.Extent / texelSize;
+                chart.Width = Mathf.Max(chart.Fewest.x, Mathf.RoundToInt(extent.x));
+                chart.Height = Mathf.Max(chart.Fewest.y, Mathf.RoundToInt(extent.y));
                 cells += (long)(chart.Width + ChartGap) * (chart.Height + ChartGap);
                 side = Mathf.Max(side, Mathf.Max(chart.Width, chart.Height));
             }

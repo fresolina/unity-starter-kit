@@ -91,9 +91,9 @@ namespace Acurati.TexelLinkedGi.Tests {
             go.transform.localScale = new Vector3(2f, 0.25f, 0.5f);
             _scene.MakeVolume(s_centre, Vector3.one * 10f);
             TexelLinkedGiData data = TexelLinkedGiBaker.Compute(_scene.Volume).Data;
-            // 8 x 2 above and below, 8 x 1 before and behind, 2 x 1 at the ends.
-            Assert.That(data.TexelCount, Is.EqualTo(2 * (16 + 8 + 2)));
-            Assert.That(data.TexelPositions.Select(p => p.w), Is.All.EqualTo(0.0625f).Within(1e-4f));
+            // 8 x 2 above, 8 x 1 before and behind, 2 x 1 at the ends; below, where nobody can see it, one.
+            Assert.That(data.TexelCount, Is.EqualTo(16 + 2 * (8 + 2) + 1));
+            Assert.That(data.TexelPositions.Select(p => p.w).OrderBy(area => area).Take(36), Is.All.EqualTo(0.0625f).Within(1e-4f));
         }
 
         // A panel under a roof, and one in the open under a block that leaves a strip of 2 cm bare along one side: too little for any of

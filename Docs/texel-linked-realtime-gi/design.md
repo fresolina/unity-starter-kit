@@ -180,6 +180,9 @@ Lightmap** scales a renderer's texel size.
   good, into ordinary objects.
 - **Texel size:** the rooms' for a receiver with any face in a room, the exterior's for one with none. A piece of a cut surface keeps
   the rooms' outdoors too, unless it is so large that the exterior's saves 5,000 texels: large texels miss faces narrower than themselves.
+- **What nobody can see gets a texel a chart,** whatever it measures: the underside of the ground, or a ceiling's upper side below it. No ray from such a chart reaches the sky above the horizon or passes through a place where someone's eyes
+  could be, 30 cm or more over a surface that faces up, and no part of it faces a room. A flat roof sees the sky, and eaves see the space over the ground, so both keep their texels. Ground the bake does not know, such as a Terrain, leaves the eaves over it with a texel each: coarse,
+  but lit, which is why such charts are not left out.
 - **Per texel:** the triangles overlapping it in UV space, found by conservative rasterisation and clipped to its edges
   (Barringer, part 2); their area, which turns direct light into irradiance; up to four sample points spread over the
   clipped polygons by area; its normal; its albedo, the material's base colour times its base map's mean colour, clamped to

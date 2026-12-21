@@ -91,7 +91,7 @@ namespace Acurati.TexelLinkedGi.Tests {
             Assert.That(floor.enabled, Is.False);
             TexelLinkedGiGeometryReport after = TexelLinkedGiBaker.CheckGeometry(_scene.Volume);
             Assert.That(after.Findings.Where(f => Pieces(floor).Contains(f.Renderer) && f.IsWarning).Select(f => f.Renderer.name + ": " + f.Describe()), Is.Empty);
-            Assert.That(after.Texels, Is.LessThan(before.Texels - 6000));
+            Assert.That(after.Texels, Is.LessThan(before.Texels - 3000));
         }
 
         [Test]

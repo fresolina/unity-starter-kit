@@ -480,7 +480,7 @@ outdoors. Click one to see it: every purple square is a texel that picks up anot
 
 | On the volume | What it does |
 | --- | --- |
-| Texel Size, Exterior Texel Size | How fine the bounce is, in rooms and outdoors. Smaller costs more in the bake and while the light changes. A renderer's **Scale In Lightmap** changes it for that object |
+| Texel Size, Exterior Texel Size | How fine the bounce is, in rooms and outdoors. Smaller costs more in the bake and while the light changes. A renderer's **Scale In Lightmap** changes it for that object: 0.25 on far ground gives it texels four times as wide. Outdoors, keep the ground apart from the rooms' floors, and ground that lies far off apart from the ground beside the house |
 | Link Budget | The most connections a texel keeps to what it sees. Fewer cost less and are less exact |
 | Filter Light | Evens out blotches between neighbouring texels |
 | Reflections Follow Light | Dims the reflections in dark rooms, so that they do not mirror the bright sky |

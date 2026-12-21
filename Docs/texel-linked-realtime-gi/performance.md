@@ -1164,3 +1164,28 @@ What the ideas for larger scenes could save at best: kernels that do only the ch
 Trim in Playground, of its 20,914 texels: 842 on the 29 renderers no thicker than 25 cm in two directions, and about 2,800 more on log and timber walls.
 
 Not measured: Quest 3, finding the rooms in view with more rooms, and the copies' pixels.
+
+## 2026-12-21 12:25: a texel for what nobody can see
+
+NVIDIA GeForce GTX 1080 at 1,911 MHz, Direct3D 12, AMD Ryzen 9 3900X, Windows 11; Unity 6000.7.0f1, in the Editor, "Desktop" quality, MSAA 4; bac033c with the change. `scripts/TexelLinkedGiCost.cs`, `Bakes`, 15 rounds, every other in reverse order, both bakes taking turns
+in one session, and again with their places swapped. Playground, five lights on, every room gathering. Milliseconds a time, the median and the range.
+
+| | Before | After |
+| --- | --- | --- |
+| Texels | 20,916 | 19,187 |
+| Link slots | 1,287,872 | 1,225,664 |
+| The bake, one run each | 13.7 s, 5.8 MB | 12.5 s, 5.7 MB |
+| A blit of 1024 x 1024 pixels (reference) | 0.029 (0.028 to 0.057) | |
+| Gather | 0.066 (0.065 to 0.070) | 0.059 (0.058 to 0.064) |
+| Scattering the sun, 1 view | 0.064 (0.063 to 0.101) | 0.078 (0.076 to 0.103) |
+| The whole update while the light bounces on | 0.294 (0.274 to 0.454) | 0.286 (0.266 to 0.314) |
+| while a candle flickers | 0.340 (0.319 to 0.530) | 0.333 (0.313 to 0.397) |
+| while the sun turns | 0.559 (0.551 to 0.651) | 0.566 (0.557 to 0.600) |
+| while a door swings | 0.534 (0.530 to 0.620) | 0.521 (0.515 to 0.601) |
+
+- **8 % fewer texels,** nearly all of them the underside of the ground's box, 900 m², and what lies hidden just below it. The Rooms sample has 8,555 from 8,744.
+- **The gather costs 5 to 10 % less;** the whole update is the same within its spread.
+- **Scattering the sun costs 0.015 ms more,** in both runs, paid when the sun takes a step. The cause was not found. The other stages that differed in one run did not in the other.
+- **The light is the same:** `scripts/TexelLinkedGiShots.cs`' 27 pictures differ by 0.85 % at most, the cellar by day with the doors open.
+
+The reference drifted by 0.9 and 1.4 %. Not measured: Quest 3, and a scene with a large ground, where half the ground's texels should go.
