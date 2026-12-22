@@ -186,12 +186,11 @@ fn kit_commit(lock: &str) -> Result<String, String> {
     }
 }
 
-/// What a record should say of the code and the libraries but does not: the lines' keys and what comes after them.
-fn changed<'a>(now: &'a str, then: &str) -> Vec<(&'a str, &'a str)> {
-    let new = now.lines().filter(|line| then.lines().all(|old| old != *line));
-    new.filter_map(|line| line.split_once(' '))
-        .filter(|(key, _)| ["code", "kit", "file"].contains(key))
-        .collect()
+/// What a record says of the code and the libraries: all but the comment and the kit's commit, which can be others while
+/// the libraries are up to date.
+fn facts_in(record: &str) -> Vec<&str> {
+    let is_fact = |line: &&str| !line.starts_with('#') && !line.starts_with("kit-commit ");
+    record.lines().filter(is_fact).collect()
 }
 
 /// Libraries that are built from Rust code and committed, and their record.
@@ -242,9 +241,10 @@ impl Libraries<'_> {
             .map_err(|error| format!("{} cannot be written: {error}", self.shown(self.record)))
     }
 
-    /// Writes the record when the libraries are up to date without it, and fails as `compare` does when they are not.
+    /// Writes the record when only its comment or the kit's commit is another, and fails as `compare` does when more is: it
+    /// would call old libraries new.
     pub fn rewrite(&self) -> Result<(), String> {
-        let up_to_date = changed(&self.describe()?, &self.read()?).is_empty();
+        let up_to_date = facts_in(&self.describe()?) == facts_in(&self.read()?);
         if up_to_date { self.write() } else { self.compare() }
     }
 
@@ -260,24 +260,35 @@ impl Libraries<'_> {
             commit.unwrap_or("none").to_owned()
         };
         let (old, new) = (commit_in(&then), commit_in(&now));
+        let (facts, recorded) = (facts_in(&now), facts_in(&then));
 
         let mut wrong = String::new();
-        for (key, value) in changed(&now, &then) {
+        for fact in facts.iter().filter(|fact| !recorded.contains(fact)) {
+            let (key, value) = fact.split_once(' ').unwrap_or_default();
             wrong += &match key {
                 "code" => {
                     let from: Vec<String> = self.from.iter().map(|path| self.shown(path)).collect();
                     format!("- The code has changed: something in {}.\n", from.join(", "))
                 }
                 "kit" => format!("- The starter kit's code has changed: from commit {old} to {new}.\n"),
-                _ => {
+                "file" => {
                     let path = value.split_once(' ').map_or(value, |(_, path)| path);
                     format!("- {} is not the library that was built.\n", self.shown(path))
                 }
+                _ => continue,
             };
         }
         if !wrong.is_empty() {
             return Err(format!(
                 "The libraries do not belong to this code, as {record} shows:\n{wrong}\
+                 Run {script}, and commit the libraries and the record with the code."
+            ));
+        }
+        // It has all that it should, but not that alone: one side's code and the other side's library, say.
+        if facts != recorded {
+            return Err(format!(
+                "{record} is not as the script writes it. After a merge it can have lines of both sides, and then nothing \
+                 tells whether the libraries belong to this code.\n\
                  Run {script}, and commit the libraries and the record with the code."
             ));
         }
