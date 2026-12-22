@@ -32,8 +32,17 @@ namespace Acurati.StarterKit {
         static InputAction Create(string name, InputActionType type, string controlType, string[] bindings) {
             var action = new InputAction(name, type, expectedControlType: controlType);
             foreach (string path in bindings) action.AddBinding(path);
-            return action;
+            return Finished(action);
         }
+
+        /// <summary>
+        /// The action as a component's field initialiser must hand it over. Adding bindings makes the
+        /// input system keep a list of them beside the one that is serialized, and Unity, which fills
+        /// in a component after its initialisers ran, replaces the serialized list only: the action
+        /// would go on listening to the default keys, whatever the Inspector says. A clone has no
+        /// second list yet, and makes it from the serialized one when it is first used.
+        /// </summary>
+        static InputAction Finished(InputAction action) => action.Clone();
 
         /// <summary>WASD, arrow keys and the left gamepad stick.</summary>
         public static InputAction Move() {
@@ -41,7 +50,7 @@ namespace Acurati.StarterKit {
             AddVector2Composite(action, "<Keyboard>/w", "<Keyboard>/s", "<Keyboard>/a", "<Keyboard>/d");
             AddVector2Composite(action, "<Keyboard>/upArrow", "<Keyboard>/downArrow", "<Keyboard>/leftArrow", "<Keyboard>/rightArrow");
             action.AddBinding("<Gamepad>/leftStick");
-            return action;
+            return Finished(action);
         }
 
         /// <summary>Steering from -1 (left) to 1 (right): A and D, the left and right arrows, and the left gamepad stick sideways.</summary>
@@ -50,7 +59,7 @@ namespace Acurati.StarterKit {
             AddAxisComposite(action, "<Keyboard>/a", "<Keyboard>/d");
             AddAxisComposite(action, "<Keyboard>/leftArrow", "<Keyboard>/rightArrow");
             action.AddBinding("<Gamepad>/leftStick/x");
-            return action;
+            return Finished(action);
         }
 
         /// <summary>
