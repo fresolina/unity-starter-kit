@@ -572,7 +572,7 @@ Rules that span the types:
 ### Changing the Rust code with the Editor open
 
 Changed Rust code is in the next play session, as changed C# is. A game registers its library for that, with the cargo package
-that makes it and the record beside the committed libraries (`server/README.md`, "Libraries that are out of date"):
+that makes it and the record in that package's folder (`server/README.md`, "Libraries that are out of date"):
 
 ```csharp
 [InitializeOnLoad]
@@ -581,22 +581,28 @@ static class GameWorldLibrary {
 }
 ```
 
-- **What Play does.** While the code is the one in the record, the committed library is used. Otherwise Play has cargo build the
-  changed code first, without a release's optimising: seconds after a change, minutes the first time, with a progress bar that can
-  cancel it. The same code is built once.
-- **Code that does not compile** keeps the Editor in edit mode, with the compiler's errors in the Console. In batch mode the Editor
-  ends with exit code 1, as whatever asked for play mode would wait for it for ever.
-- **Without Rust on the computer**, or without a record that fits, a warning says so and the committed library is used.
+- **What Play does.** While the code and the library are the ones in the record, the committed library is used. Otherwise Play has cargo
+  build the code first, without a release's optimising: seconds after a change, minutes the first time, with a progress bar that can
+  cancel it. The same code is built once. What is saved while cargo works may have to wait for the next Play.
+- **Code that does not compile** keeps the Editor in edit mode, with the compiler's errors in the Console, and so does anything else that
+  goes wrong. In batch mode an Editor with `-runTests` or `-executeMethod` ends with exit code 1, as it would wait for play mode for ever.
+- **Without Rust on the computer**, or when the record is missing or unusable, a warning says so and the committed library is used.
+  Virtual players of Multiplayer Play Mode have no record in their folder, so they always use the committed library.
 - **Nobody else has the change yet**, until the game's build script makes new libraries with their record, which are committed with the
-  code. The Editor may stay open for that. A build of the game stops until then, as its players would have the old rules.
+  code. The Editor may stay open for that. A build of the game stops until then, as its players would have the old rules, and at any
+  library that is not the recorded one. It cannot tell whether a starter kit in a folder has changed.
 - **Editor tests** run on the library that the last Play left. To have them test the code as it is, call `Prepare(out _)` before them,
   in a `[SetUpFixture]`.
 - **The Editor uses a copy of the library** (`EditorLibrary`), or the file could not be built again. So compile no `[DllImport]`
   of it in the Editor: ask `EditorLibrary.Find` for its functions, each time rather than once, as `LskWorldApi` does. A play session
-  keeps the library it began with. Outside play mode a new one counts at once, and a world of the old one is still stepped and
-  freed by the `NativeWorldApi` that made it.
-- **A server of the same code**: `Prepare(out string built, "game-server")` builds programs too and says where they are. Call it on
-  the way into play mode (`PlayModeStateChange.ExitingEditMode`), as the Console forgets on Play what it was told before, and from a
-  handler added before `Register`, so that cargo runs once. During the build the environment variable `LSK_TRIAL` holds the
-  start of the code's hash. A game that mixes `option_env!("LSK_TRIAL")` into its world's fingerprint has servers with other rules
+  keeps the library it began with. Outside play mode a new one counts from the next update of the Editor on: whoever holds a world for
+  longer keeps with it the `NativeWorldApi` that made it and the address of the game's own table.
+- **A server of the same code**: `Prepare(out string built, "game-server")` builds programs too and says where they are. The last server
+  must have ended by then, or cargo cannot replace it. Call it on the way into play mode (`PlayModeStateChange.ExitingEditMode`), from
+  a handler added before `Register`, so that cargo runs once. Let no exception out of that handler: Unity asks nobody after it then, and
+  Play starts with the old library. What it has to say it tells with `WorldLibraryBuild.LogOnPlay`, as the Console's Clear on Play wipes
+  anything else.
+- **A number of its own**, eight hexadecimal digits made of the code's hash and the starter kit's commit, is in the environment variable
+  `LSK_TRIAL` during the build. (With a starter kit in a folder it stays the same when the kit changes.) A game that mixes
+  `option_env!("LSK_TRIAL")` into its world's fingerprint has servers with other rules, such as those of the last release,
   turn the changed world away.
