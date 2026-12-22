@@ -9,6 +9,16 @@ use serde::{Deserialize, Serialize};
 const LANDED_FROM_ABOVE: f32 = 0.5;
 /// Marks the dice of a piece that shatters, by its slot, from those of a whole thing, by its index.
 const SHATTERS: u64 = 0x800;
+/// A light piece that a knocker meets slower than this, in metres per second, stays where it is: one that lies against a
+/// knocker can fall asleep.
+const SLOWEST_KNOCK: f32 = 0.1;
+/// How fast a light piece that is inside a knocker, as when that was put down there, is pushed out: in metres per second
+/// for each metre.
+const PUSH_OUT: f32 = 3.0;
+
+/// The collision group of the light pieces. Leave it out of the filter of a collider that knocks them away
+/// ([`Destruction::knock_away`]), so that the two do not collide as well.
+pub const LIGHT_PIECES: Group = Group::GROUP_32;
 
 /// How pieces fly, as far as that is the same for every kind. Speeds are in metres per second.
 #[derive(Clone, Copy, Debug)]
@@ -27,6 +37,16 @@ pub struct Tuning {
     /// The least they turn over backwards, the foot going first, in radians per second. The most is the kind's
     /// spin.
     pub knock_spin: f32,
+    /// How a light piece goes that something runs into. Lowest and highest, as shares of how fast the two meet: how much
+    /// faster than that one it goes ahead, how fast up, and to the side on which it is, out of the way.
+    pub away_ahead: (f32, f32),
+    pub away_up: (f32, f32),
+    pub away_aside: (f32, f32),
+    /// How fast it turns, in radians per second, for each metre per second and each metre off its middle that it is hit.
+    pub away_spin: f32,
+    /// How much the air holds it back from then on: its linear damping. It leaves faster than what hit it, and would fly
+    /// and slide a long way without.
+    pub away_drag: f32,
 }
 
 /// A thing in the world that can break: a box with a fixed body of its own.
@@ -106,7 +126,7 @@ impl Blast {
     }
 }
 
-/// A ball that knocks things over by touching them, without feeling it.
+/// A ball that knocks things over, and light pieces away, by touching them, without feeling it.
 #[derive(Clone, Copy, Debug)]
 pub struct Knocker {
     pub centre: Vector,
@@ -193,11 +213,13 @@ pub struct Destruction {
     /// Of the pieces: first the heavy ones.
     bodies: Vec<RigidBodyHandle>,
     big: usize,
+    /// How far a light piece reaches from its origin, at most.
+    light_reach: f32,
 }
 
 /// Puts the bodies for `big` heavy and `small` light pieces into a new world, switched off: the most
 /// there can be at once. The heavy ones come first. `big_data` and `small_data` go into their
-/// colliders' user data, for the game to know them by in its queries.
+/// colliders' user data, for the game to know them by in its queries. The light ones are in the group [`LIGHT_PIECES`].
 pub fn add_pieces(
     physics: &mut PhysicsWorld,
     (big, big_data): (usize, u128),
@@ -205,6 +227,11 @@ pub fn add_pieces(
 ) -> Vec<RigidBodyHandle> {
     (0..big + small)
         .map(|slot| {
+            let (data, groups) = if slot < big {
+                (big_data, InteractionGroups::all())
+            } else {
+                (small_data, InteractionGroups::all().with_memberships(LIGHT_PIECES))
+            };
             let (body, _) = physics.insert(
                 RigidBodyBuilder::dynamic().enabled(false).angular_damping(0.5),
                 ColliderBuilder::cuboid(0.5, 0.5, 0.5)
@@ -214,7 +241,8 @@ pub fn add_pieces(
                     .friction_combine_rule(CoefficientCombineRule::Max)
                     .restitution(0.2)
                     .restitution_combine_rule(CoefficientCombineRule::Max)
-                    .user_data(if slot < big { big_data } else { small_data }),
+                    .collision_groups(groups)
+                    .user_data(data),
             );
             body
         })
@@ -234,12 +262,15 @@ impl Destruction {
         assert!(big > 0 && big < pieces.len(), "there must be pieces of each size");
         assert!(pieces.len() <= u8::MAX as usize, "a piece's number is a byte");
         assert!(breakables.iter().all(|part| (part.kind as usize) < kinds.len()));
+        let light = kinds.iter().flat_map(|kind| &kind.pieces).filter(|piece| !piece.big);
+        let light_reach = light.map(BreakablePiece::reach).fold(0.0, f32::max);
         Self {
             tuning,
             kinds,
             breakables,
             bodies: pieces,
             big,
+            light_reach,
         }
     }
 
@@ -332,9 +363,8 @@ impl Destruction {
         body.set_position(pose, true);
         body.set_linvel(velocity, true);
         body.set_angvel(spin, true);
-        let collider = &mut physics.colliders[body.colliders()[0]];
-        collider.set_shape(what.shape());
-        collider.set_mass(what.mass);
+        body.set_linear_damping(0.0);
+        what.fit(&mut physics.colliders[body.colliders()[0]]);
     }
 
     /// The whole thing goes, and each of its pieces starts with the velocity and spin that `start` gives for it and
@@ -394,7 +424,10 @@ impl Destruction {
             } else if let Some(shove) = blast.shove(body.center_of_mass()) {
                 let share = if big { self.tuning.big_blast_share } else { 1.0 };
                 let velocity = body.linvel() + shove * share;
-                physics.bodies[self.bodies[slot]].set_linvel(velocity, true);
+                let body = &mut physics.bodies[self.bodies[slot]];
+                body.set_linvel(velocity, true);
+                // One that was knocked away before flies like the others.
+                body.set_linear_damping(0.0);
             }
         }
         for (index, part) in self.breakables.iter().enumerate() {
@@ -445,6 +478,72 @@ impl Destruction {
         }
     }
 
+    /// After the physics of a tick: a light piece that one of the `knockers` runs into, or that flies at one, goes ahead of
+    /// it and out of its way. This is instead of a collision, in which a ball catches what lies flat between itself and
+    /// the ground, and stops as if at a wall: see [`LIGHT_PIECES`].
+    pub fn knock_away(&self, rubble: &Rubble, physics: &mut PhysicsWorld, knockers: &[Knocker]) {
+        let dt = physics.integration_parameters.dt;
+        for slot in self.big..self.bodies.len() {
+            let Some(piece) = rubble.pieces[slot] else {
+                continue;
+            };
+            for by in knockers {
+                let body = &physics.bodies[self.bodies[slot]];
+                if let Some((velocity, spin)) = self.knocked_away(&piece, body, by, dt) {
+                    let body = &mut physics.bodies[self.bodies[slot]];
+                    body.set_linvel(velocity, true);
+                    body.set_angvel(spin, true);
+                    body.set_linear_damping(self.tuning.away_drag);
+                }
+            }
+        }
+    }
+
+    /// The velocity and spin that a light piece gets from a knocker; none when they will not have met in `dt` seconds.
+    fn knocked_away(&self, piece: &Piece, body: &RigidBody, by: &Knocker, dt: f32) -> Option<(Vector, Vector)> {
+        let relative = by.velocity - body.linvel();
+        // Most are nowhere near.
+        let far = by.radius + self.light_reach + relative.length() * dt;
+        if (body.translation() - by.centre).length_squared() > far * far {
+            return None;
+        }
+        let what = &self.kinds[piece.kind as usize].pieces[piece.piece as usize];
+        let nearest = what.nearest(body.position(), by.centre);
+        let to = nearest - by.centre;
+        if to.y < -by.radius {
+            // It passes over it.
+            return None;
+        }
+        // Level or up, never down: pressed against the ground it would stay under the ball.
+        let to = Vector::new(to.x, to.y.max(0.0), to.z);
+        let distance = to.length();
+        let ahead = level(relative, by.forward);
+        let way = if distance > 1e-3 { to / distance } else { ahead };
+        let meet = relative.dot(way);
+        if distance > by.radius + meet.max(0.0) * dt {
+            return None;
+        }
+
+        let tuning = &self.tuning;
+        let mut dice = Dice::new(by.seed ^ u64::from(piece.id) << 12);
+        let hit = meet.max(0.0);
+        let mut share = |(low, high): (f32, f32)| hit * dice.between(low, high);
+        let ahead_of_it = (hit + share(tuning.away_ahead)).max(meet + (by.radius - distance) * PUSH_OUT);
+        if ahead_of_it < SLOWEST_KNOCK {
+            return None;
+        }
+        let right = Vector::Y.cross(ahead);
+        let middle = body.translation() + *body.rotation() * what.balance();
+        let aside = if (middle - by.centre).dot(right) < 0.0 {
+            -right
+        } else {
+            right
+        };
+        let push = way * ahead_of_it + Vector::Y * share(tuning.away_up) + aside * share(tuning.away_aside);
+        let turn = (nearest - middle).cross(way) * tuning.away_spin * hit;
+        Some((body.linvel() + push, body.angvel() + turn))
+    }
+
     /// How the heavy pieces move, before the physics of a tick stops any of them. For [`landed_on`](Self::landed_on).
     pub fn falling(&self, rubble: &Rubble, physics: &PhysicsWorld) -> Vec<Falling> {
         (0..self.big)
@@ -482,8 +581,10 @@ impl Destruction {
             // One that comes down in front of the body is a wall to it.
             (physics.narrow_phase.contact_pair(mine, collider)).is_some_and(|pair| {
                 let up = if pair.collider1 == mine { 1.0 } else { -1.0 };
+                // Of a piece made of several boxes, the pair's plain manifolds have no solved contacts: Rapier merges
+                // them into others.
                 pair.has_any_active_contact()
-                    && (pair.manifolds().iter()).any(|touch| {
+                    && (pair.solver_manifolds().iter()).any(|touch| {
                         !touch.data.solver_contacts.is_empty() && touch.data.normal.y * up > LANDED_FROM_ABOVE
                     })
             })

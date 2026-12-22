@@ -17,7 +17,8 @@
 //!    the network that is not [`Destruction::fits`].
 //! 4. Every tick, before the physics: [`Destruction::tidy`], then [`Destruction::blast`] for each
 //!    explosion, and [`Destruction::falling`]. After the physics: [`Destruction::landed_on`] for each
-//!    body that a heavy piece hurts, and [`Destruction::knock_over`] with those that knock things over.
+//!    body that a heavy piece hurts, and with those that knock things about [`Destruction::knock_away`], for the
+//!    light pieces in their way, and [`Destruction::knock_over`].
 //! 5. [`Destruction::mend`] makes everything whole again.
 //!
 //! The game decides who or what an owner is, what a hit does, and which way pieces fly by
@@ -32,5 +33,7 @@
 mod destruction;
 mod kinds;
 
-pub use destruction::{Blast, Breakable, Destruction, Falling, Knocker, Piece, Rubble, Tuning, add_pieces};
+pub use destruction::{
+    Blast, Breakable, Destruction, Falling, Knocker, LIGHT_PIECES, Piece, Rubble, Tuning, add_pieces,
+};
 pub use kinds::{BreakableKind, BreakablePiece, PieceBox, Point, Shard, check_kinds};
