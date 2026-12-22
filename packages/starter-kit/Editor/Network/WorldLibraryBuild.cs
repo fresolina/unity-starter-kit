@@ -24,7 +24,7 @@ namespace Acurati.StarterKit.Editor {
     /// </code>
     /// </summary>
     public sealed class WorldLibraryBuild {
-        /// <summary>What the starter kit's commit is called where Cargo.lock names none, as while it is taken from a folder.</summary>
+        /// <summary>The commit of a crate of the starter kit that comes from a folder. Whether that has changed, only cargo finds out.</summary>
         const string NoCommit = "none";
 
         readonly string _library, _package, _record;
@@ -99,8 +99,7 @@ namespace Acurati.StarterKit.Editor {
             if (code.Id == _refused) return false;
 
             string[] files = LastBuild(code.Id, programCode);
-            // Whether a starter kit in a folder has changed, only cargo finds out.
-            if (files == null || code.Kit == NoCommit) {
+            if (files == null || code.Kit.Contains(NoCommit)) {
                 string cargo = FindCargo();
                 if (cargo == null) {
                     Log(LogType.Warning, $"The Rust code of {_library} has changed, but it cannot be built here: that takes the Editor for Windows and cargo (https://rustup.rs). The library is used as committed, without the changes.");
@@ -162,17 +161,17 @@ namespace Acurati.StarterKit.Editor {
             } catch (FileNotFoundException e) {
                 throw new FileNotFoundException($"{record} is not the record of this code: {e.Message}", e);
             }
-            // Of a starter kit in a folder nothing tells here whether it has changed.
-            code.HasChanged = code.Hash != hash || (kit != null && (code.Kit != kit || code.Kit == NoCommit));
+            code.HasChanged = code.Hash != hash || (kit != null && (code.Kit != kit || code.Kit.Contains(NoCommit)));
             return code;
         }
 
         static bool IsUnreadable(Exception e) => e is IOException or InvalidDataException or UnauthorizedAccessException;
 
-        static string KitCommit(string workspace) {
-            MatchCollection sources = Regex.Matches(File.ReadAllText(Path.Combine(workspace, "Cargo.lock")), @"^source = .*unity-starter-kit\.git.*#(\w+)", RegexOptions.Multiline);
-            return string.Join(" ", sources.Select(source => source.Groups[1].Value).Distinct().DefaultIfEmpty(NoCommit));
-        }
+        /// <summary>Where Cargo.lock has the starter kit's crates from: one commit, unless some come from elsewhere.</summary>
+        static string KitCommit(string workspace) => string.Join(" ", File.ReadAllText(Path.Combine(workspace, "Cargo.lock"))
+            .Split(new[] { "[[package]]" }, StringSplitOptions.None).Where(package => package.Contains("\nname = \"lsk-"))
+            .Select(package => Regex.Match(package, "^source = \".*#(.*)\"", RegexOptions.Multiline)).Select(source => source.Success ? source.Groups[1].Value : NoCommit)
+            .Distinct().DefaultIfEmpty(NoCommit));
 
         // What is remembered of the last quick build that worked
 

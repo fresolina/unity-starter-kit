@@ -223,15 +223,20 @@ namespace Acurati.StarterKit.Tests {
         [Test]
         public void AnotherCommitOfTheKitIsAChange() {
             string record = File.ReadAllText(Path.Combine(_workspace, "plugin/libraries.txt"));
-            const string Commit = "c3825848c466b8a9570bfca2487a88f4bb8eae06";
+            const string Commit = "c3825848c466b8a9570bfca2487a88f4bb8eae06", Other = "4ccd7b5b8a9570bfca2487a88f4bb8eae06c3825";
+            static string Crate(string name, string commit) => $"[[package]]\nname = \"{name}\"\nversion = \"0.1.0\"\n"
+                + (commit == null ? "" : $"source = \"git+https://github.com/fresolina/unity-starter-kit.git?rev={commit}#{commit}\"\n") + "\n";
+
             Write("plugin/libraries.txt", record + $"kit 0\nkit-commit {Commit}\n");
-            Write("Cargo.lock", $"version = 4\n\n[[package]]\nname = \"lsk-net\"\nsource = \"git+https://github.com/fresolina/unity-starter-kit.git?rev={Commit}#{Commit}\"\n");
+            Write("Cargo.lock", "version = 4\n\n" + Crate("lsk-destruction", Commit) + Crate("lsk-net", Commit) + Crate("tiny-net", null));
             Assert.That(_build.HasChanged, Is.False);
-            Write("plugin/libraries.txt", record + "kit 0\nkit-commit 4ccd7b5\n");
+            Write("Cargo.lock", "version = 4\n\n" + Crate("lsk-destruction", Other) + Crate("lsk-net", Other) + Crate("tiny-net", null));
             Assert.That(_build.HasChanged, Is.True, "another commit");
-            Write("Cargo.lock", "version = 4\n\n[[package]]\nname = \"lsk-net\"\n");
+            Write("Cargo.lock", "version = 4\n\n" + Crate("lsk-destruction", Commit) + Crate("lsk-net", null) + Crate("tiny-net", null));
+            Assert.That(_build.HasChanged, Is.True, "one crate from a folder");
+            Write("Cargo.lock", "version = 4\n\n" + Crate("lsk-destruction", null) + Crate("lsk-net", null) + Crate("tiny-net", null));
             Write("plugin/libraries.txt", record + "kit 0\nkit-commit none\n");
-            Assert.That(_build.HasChanged, Is.True, "from a folder, where only cargo knows");
+            Assert.That(_build.HasChanged, Is.True, "from a folder then and now, but only cargo knows whether it is the same");
         }
 
         /// <summary>As Unity does with C# that does not compile, also when a script asks for play mode.</summary>
