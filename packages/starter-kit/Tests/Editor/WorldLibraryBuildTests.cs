@@ -1,6 +1,7 @@
 #if UNITY_EDITOR_WIN
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -20,7 +21,9 @@ namespace Acurati.StarterKit.Tests {
     /// number. A build takes about a second.
     /// </summary>
     public class WorldLibraryBuildTests {
-        const string Library = "tiny_net", Package = "tiny-net";
+        const string Library = "tiny_net", Package = "tiny-net", Memory = "Library/WorldLibraries/" + Library + ".txt";
+        /// <summary>Two commits of the starter kit.</summary>
+        const string Commit = "c3825848c466b8a9570bfca2487a88f4bb8eae06", Other = "4ccd7b5b8a9570bfca2487a88f4bb8eae06c3825";
         static readonly string[] s_code = { "Cargo.toml", "plugin/Cargo.toml", "plugin/src" };
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate uint Number();
@@ -46,7 +49,7 @@ namespace Acurati.StarterKit.Tests {
             if (_build == null) return;
             EditorApplication.playModeStateChanged -= _build.OnPlayModeStateChanged;
             EditorLibrary.Use(Library, null);
-            File.Delete($"Library/WorldLibraries/{Library}.txt");
+            File.Delete(Memory);
             // That this works shows that nothing holds what cargo made, either.
             Directory.Delete(_workspace, true);
         }
@@ -62,9 +65,41 @@ namespace Acurati.StarterKit.Tests {
         /// <summary>Makes the code as it is now that of the committed library.</summary>
         void Record() => Write("plugin/libraries.txt", $"# A comment.\nfrom {string.Join(" ", s_code)}\ncode {SourceRecord.HashCode(_workspace, s_code)}\n");
 
+        /// <summary>The record of a game, whose libraries have the starter kit's code in them too.</summary>
+        void RecordKit(string commit) {
+            Record();
+            File.AppendAllText(Path.Combine(_workspace, "plugin/libraries.txt"), $"kit 0\nkit-commit {commit}\n");
+        }
+
+        /// <summary>A Cargo.lock with these crates of the starter kit: name, and commit or null for one from a folder.</summary>
+        void Lock(params (string name, string commit)[] crates) => Write("Cargo.lock", "version = 4\n\n" + string.Concat(crates.Select(crate => $"[[package]]\nname = \"{crate.name}\"\nversion = \"0.1.0\"\n"
+            + (crate.commit == null ? "" : $"source = \"git+https://github.com/fresolina/unity-starter-kit.git?rev={crate.commit}#{crate.commit}\"\n") + "\n")));
+
         static Number Find(string function = "number") => Marshal.GetDelegateForFunctionPointer<Number>(EditorLibrary.Find(Library, function));
 
         static void ExpectBuilt() => LogAssert.Expect(LogType.Log, new Regex($"{Library} was built from its changed Rust code in [0-9.,]+ s"));
+
+        /// <summary>
+        /// Presses Play in a game whose own handler comes first. Says whether play mode would start, and does not let it: a test has no use for it.
+        /// </summary>
+        bool PressPlay(Action game = null) {
+            bool starts = false;
+            void Game(PlayModeStateChange change) {
+                if (change == PlayModeStateChange.ExitingEditMode) game?.Invoke();
+            }
+            void Refuse(PlayModeStateChange change) {
+                if (change != PlayModeStateChange.ExitingEditMode) return;
+                starts = EditorApplication.isPlayingOrWillChangePlaymode;
+                EditorApplication.isPlaying = false;
+            }
+            Action<PlayModeStateChange>[] handlers = { Game, _build.OnPlayModeStateChanged, Refuse };
+            _build.EndsBatchMode = false;
+            foreach (var handler in handlers) EditorApplication.playModeStateChanged += handler;
+            // It calls them at once.
+            EditorApplication.EnterPlaymode();
+            foreach (var handler in handlers) EditorApplication.playModeStateChanged -= handler;
+            return starts;
+        }
 
         [Test]
         public void ChangedCodeArrivesInTheSameEditor() {
@@ -111,6 +146,48 @@ namespace Acurati.StarterKit.Tests {
         }
 
         [Test]
+        public void CodeThatIsSavedWhileCargoWorksDoesNotCountAsBuilt() {
+            // cargo runs this before it compiles the library: it waits until the code has been saved again.
+            Write("plugin/build.rs", "fn main() {\n    while !std::path::Path::new(\"../saved\").exists() {\n        std::thread::sleep(std::time::Duration::from_millis(5));\n    }\n}\n");
+            _build.ShowProgress = (_, _, _) => {
+                if (!File.Exists(Path.Combine(_workspace, "saved"))) {
+                    WriteNumber("3");
+                    Write("saved", "");
+                }
+                return false;
+            };
+            WriteNumber("2");
+            ExpectBuilt();
+            Assert.That(_build.Prepare(out _), Is.True);
+            Assert.That(Find()(), Is.EqualTo(3), "what was built is used all the same");
+
+            WriteNumber("2");
+            ExpectBuilt();
+            Assert.That(_build.Prepare(out _), Is.True);
+            Assert.That(Find()(), Is.EqualTo(2), "the change was taken back");
+        }
+
+        [Test]
+        public void WhatCannotBeWrittenDownIsUsedAndCargoIsAskedAgain() {
+            WriteNumber("2");
+            Directory.CreateDirectory(Path.GetDirectoryName(Memory));
+            using (File.Open(Memory, FileMode.Create, FileAccess.ReadWrite, FileShare.None)) {
+                ExpectBuilt();
+                Assert.That(_build.Prepare(out _), Is.True);
+                Assert.That(Find()(), Is.EqualTo(2));
+            }
+            int asked = 0;
+            _build.FindCargo = () => {
+                asked++;
+                return WorldLibraryBuild.FindCargoHere();
+            };
+            Assert.That(_build.Prepare(out _), Is.True);
+            Assert.That(_build.Prepare(out _), Is.True);
+            Assert.That(asked, Is.EqualTo(1));
+            Assert.That(Find()(), Is.EqualTo(2));
+        }
+
+        [Test]
         public void CodeThatDoesNotCompileIsToldAndTheOldLibraryStays() {
             WriteNumber("2");
             ExpectBuilt();
@@ -121,7 +198,6 @@ namespace Acurati.StarterKit.Tests {
             Assert.That(_build.Prepare(out string built), Is.False);
             Assert.That(built, Is.Null);
             Assert.That(Find()(), Is.EqualTo(2));
-            Assert.That(_build.Prepare(out _), Is.False, "asked again at the same press of Play: no, but the errors are told once");
             LogAssert.NoUnexpectedReceived();
 
             WriteNumber("3");
@@ -146,7 +222,7 @@ namespace Acurati.StarterKit.Tests {
             LogAssert.NoUnexpectedReceived();
 
             // cargo is asked again, but finds nothing to compile. It repeats its warnings then.
-            File.Delete($"Library/WorldLibraries/{Library}.txt");
+            File.Delete(Memory);
             Assert.That(_build.Prepare(out _), Is.True);
             LogAssert.NoUnexpectedReceived();
         }
@@ -209,6 +285,8 @@ namespace Acurati.StarterKit.Tests {
         public void WithoutAUsableRecordTheLibraryIsUsedAsCommitted() {
             Write("plugin/libraries.txt", "from Cargo.toml race/src\ncode 0\n");
             Expect(@"race/src is not in .*");
+            Write("plugin/libraries.txt", "from Cargo.toml <<<|>>>\ncode 0\n");
+            Expect(@"<<<\|>>> is not in .*");
             Write("plugin/libraries.txt", "# Nothing in it.\n");
             Expect("does not say what code it is the record of");
             File.Delete(Path.Combine(_workspace, "plugin/libraries.txt"));
@@ -231,27 +309,95 @@ namespace Acurati.StarterKit.Tests {
             Assert.Throws<BuildFailedException>(_build.CheckForBuild, "a quick build is for this Editor alone");
             Record();
             Assert.DoesNotThrow(_build.CheckForBuild);
+            using (File.Open(Path.Combine(_workspace, "plugin/src/lib.rs"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+                Assert.That(() => _build.CheckForBuild(), Throws.TypeOf<BuildFailedException>().With.Message.Contains("lib.rs"));
+            }
             File.Delete(Path.Combine(_workspace, "plugin/libraries.txt"));
             Assert.Throws<BuildFailedException>(_build.CheckForBuild, "nothing tells");
         }
 
         [Test]
         public void AnotherCommitOfTheKitIsAChange() {
-            string record = File.ReadAllText(Path.Combine(_workspace, "plugin/libraries.txt"));
-            const string Commit = "c3825848c466b8a9570bfca2487a88f4bb8eae06", Other = "4ccd7b5b8a9570bfca2487a88f4bb8eae06c3825";
-            static string Crate(string name, string commit) => $"[[package]]\nname = \"{name}\"\nversion = \"0.1.0\"\n"
-                + (commit == null ? "" : $"source = \"git+https://github.com/fresolina/unity-starter-kit.git?rev={commit}#{commit}\"\n") + "\n";
-
-            Write("plugin/libraries.txt", record + $"kit 0\nkit-commit {Commit}\n");
-            Write("Cargo.lock", "version = 4\n\n" + Crate("lsk-destruction", Commit) + Crate("lsk-net", Commit) + Crate("tiny-net", null));
+            RecordKit(Commit);
+            Lock(("lsk-destruction", Commit), ("lsk-net", Commit), ("tiny-net", null));
             Assert.That(_build.HasChanged, Is.False);
-            Write("Cargo.lock", "version = 4\n\n" + Crate("lsk-destruction", Other) + Crate("lsk-net", Other) + Crate("tiny-net", null));
+            Lock(("lsk-destruction", Other), ("lsk-net", Other), ("tiny-net", null));
             Assert.That(_build.HasChanged, Is.True, "another commit");
-            Write("Cargo.lock", "version = 4\n\n" + Crate("lsk-destruction", Commit) + Crate("lsk-net", null) + Crate("tiny-net", null));
+            Assert.Throws<BuildFailedException>(_build.CheckForBuild);
+            Lock(("lsk-destruction", Commit), ("lsk-net", null), ("tiny-net", null));
             Assert.That(_build.HasChanged, Is.True, "one crate from a folder");
-            Write("Cargo.lock", "version = 4\n\n" + Crate("lsk-destruction", null) + Crate("lsk-net", null) + Crate("tiny-net", null));
-            Write("plugin/libraries.txt", record + "kit 0\nkit-commit none\n");
+
+            RecordKit("none");
+            Lock(("lsk-destruction", null), ("lsk-net", null), ("tiny-net", null));
             Assert.That(_build.HasChanged, Is.True, "from a folder then and now, but only cargo knows whether it is the same");
+            Assert.DoesNotThrow(_build.CheckForBuild, "so this lets it pass");
+        }
+
+        /// <summary>A game asks for its server at a press of Play, before Play itself brings the library up to date.</summary>
+        [UnityTest]
+        public IEnumerator AGameAndPlayGetTheSameAnswer() {
+            WriteNumber("2");
+            ExpectBuilt();
+            bool starts = PressPlay(() => {
+                _build.Prepare(out _, "tiny-server");
+                WriteNumber("3");
+            });
+            Assert.That(starts, Is.True);
+            Assert.That(Find()(), Is.EqualTo(2), "the server's code, though it has been saved again");
+            ExpectBuilt();
+            Assert.That(PressPlay(), Is.True);
+            Assert.That(Find()(), Is.EqualTo(3), "the next press of Play");
+
+            WriteNumber("nothing");
+            LogAssert.Expect(LogType.Error, new Regex(@"\Aerror\[E0425\]: cannot find value `nothing`"));
+            LogAssert.Expect(LogType.Error, new Regex("Play mode does not start"));
+            Assert.That(PressPlay(() => _build.Prepare(out _, "tiny-server")), Is.False, "and the errors are told once");
+
+            WriteNumber("3");
+            Assert.That(_build.Prepare(out _), Is.True);
+            yield return null;
+            WriteNumber("4");
+            ExpectBuilt();
+            Assert.That(PressPlay(), Is.True);
+            Assert.That(Find()(), Is.EqualTo(4), "that was asked at another time");
+        }
+
+        [Test]
+        public void PlayModeDoesNotStartWhileAFileOfTheCodeCannotBeRead() {
+            WriteNumber("2");
+            LogAssert.Expect(LogType.Error, new Regex(@"tiny_net: System\.IO\.IOException: .*lib\.rs"));
+            LogAssert.Expect(LogType.Error, new Regex("Play mode does not start"));
+            using (File.Open(Path.Combine(_workspace, "plugin/src/lib.rs"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+                Assert.That(PressPlay(), Is.False);
+            }
+        }
+
+        [Test]
+        public void WhatIsSaidOnTheWayIntoPlayModeIsToldAfterwards() {
+            var told = new List<string>();
+            void Listen(string text, string stackTrace, LogType type) => told.Add(text);
+            Application.logMessageReceived += Listen;
+            try {
+                bool wasTold = true;
+                PressPlay(() => {
+                    WorldLibraryBuild.LogOnPlay(LogType.Warning, "There is no server.");
+                    wasTold = told.Contains("There is no server.");
+                });
+                Assert.That(wasTold, Is.False, "Clear on Play would wipe it");
+                Assert.That(told, Does.Contain("There is no server."));
+                WorldLibraryBuild.LogOnPlay(LogType.Warning, "At any other time.");
+                Assert.That(told, Does.Contain("At any other time."));
+            } finally {
+                Application.logMessageReceived -= Listen;
+            }
+        }
+
+        [Test]
+        public void OnlyAnEditorThatWaitsForPlayModeEndsWithoutIt() {
+            Assert.That(WorldLibraryBuild.WaitsForPlayMode(new[] { "Unity.exe", "-batchmode", "-runTests", "-testPlatform", "PlayMode" }), Is.True);
+            Assert.That(WorldLibraryBuild.WaitsForPlayMode(new[] { "Unity.exe", "-batchmode", "-executeMethod", "Game.Film" }), Is.True);
+            Assert.That(WorldLibraryBuild.WaitsForPlayMode(new[] { "Unity.exe", "-batchMode", "-executemethod", "Game.Film" }), Is.True, "Unity takes it like that too");
+            Assert.That(WorldLibraryBuild.WaitsForPlayMode(new[] { "Unity.exe", "-batchmode", "-projectPath", "Game" }), Is.False, "another program drives it");
         }
 
         /// <summary>As Unity does with C# that does not compile, also when a script asks for play mode.</summary>

@@ -33,14 +33,22 @@ namespace Acurati.StarterKit.Editor {
 
         [NoAutoStaticsCleanup] // Kept: games register when scripts are loaded, not on Play.
         static readonly List<WorldLibraryBuild> s_registered = new();
+        [NoAutoStaticsCleanup] // Kept: it counts the updates of the Editor.
+        static int s_update;
 
         readonly string _library, _package, _record;
-        /// <summary>The code that did not compile, or whose build was cancelled, at this press of Play.</summary>
-        string _refused;
+        /// <summary>
+        /// What <see cref="Prepare"/> said last, and in which update. At a press of Play a game may ask for a server before Play itself asks, and that
+        /// answer is for both: errors are told once, and the library is of the server's code, also when that has been saved again meanwhile.
+        /// </summary>
+        (bool works, int update)? _answer;
 
         /// <param name="library">Its name, "racetastic_net".</param>
         /// <param name="package">The cargo package that makes it, "racetastic-net".</param>
-        /// <param name="record">The record beside the committed libraries (<see cref="SourceRecord"/>), from the project's folder: "Server/plugin/libraries.txt".</param>
+        /// <param name="record">
+        /// The record of the committed libraries (<see cref="SourceRecord"/>), in the folder of the crate that makes them; from the project's
+        /// folder: "Server/plugin/libraries.txt".
+        /// </param>
         public WorldLibraryBuild(string library, string package, string record) => (_library, _package, _record) = (library, package, record);
 
         // Tests have others in the place of these.
@@ -48,7 +56,7 @@ namespace Acurati.StarterKit.Editor {
         /// <summary>Shows a title, what is going on and how much of it is done; true: the user cancels it.</summary>
         internal Func<string, string, float, bool> ShowProgress { get; set; } = (title, doing, done) =>
             !Application.isBatchMode && EditorUtility.DisplayCancelableProgressBar(title, doing, done);
-        internal bool EndsBatchMode { get; set; } = true;
+        internal bool EndsBatchMode { get; set; } = Application.isBatchMode && WaitsForPlayMode(Environment.GetCommandLineArgs());
 
         /// <summary>From now on Play brings this library up to date first, and a build of the game stops while the committed one is of other code.</summary>
         public void Register() {
@@ -57,15 +65,33 @@ namespace Acurati.StarterKit.Editor {
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
         }
 
+        /// <summary>
+        /// For the Console, from a game's own handler on the way into play mode (<see cref="PlayModeStateChange.ExitingEditMode"/>): told once play mode is
+        /// on, or was refused, as Clear on Play would wipe it. At any other time it is told at once.
+        /// </summary>
+        public static void LogOnPlay(LogType type, string text) => MessagesOnPlay.Log(type, text);
+
+        [InitializeOnLoadMethod]
+        static void CountUpdates() => EditorApplication.update += () => s_update++;
+
         internal void OnPlayModeStateChanged(PlayModeStateChange change) {
+            bool? answer = _answer?.update == s_update ? _answer.Value.works : null;
+            // It is for one press of Play. The updates alone would not tell: they are not counted while another's callback throws in each of them.
+            _answer = null;
             // Another may have refused play mode already.
-            if (change != PlayModeStateChange.ExitingEditMode || !EditorApplication.isPlayingOrWillChangePlaymode || Prepare(out _)) return;
+            if (change != PlayModeStateChange.ExitingEditMode || !EditorApplication.isPlayingOrWillChangePlaymode) return;
+            if (answer ?? Prepare(out _)) return;
             // At this point it keeps the Editor in edit mode.
             EditorApplication.isPlaying = false;
-            Log(LogType.Error, $"Play mode does not start, as {_library} could not be built from its changed Rust code.");
-            // As with C# that does not compile: what asked for play mode, a test run say, would wait for it for ever.
-            if (Application.isBatchMode && EndsBatchMode) EditorApplication.Exit(1);
+            Log(LogType.Error, $"Play mode does not start, as {_library} could not be brought up to date with its Rust code.");
+            if (EndsBatchMode) EditorApplication.Exit(1);
         }
+
+        /// <summary>
+        /// Whether an Editor started like this waits for play mode, and would for ever when it is refused: in a test run, or in a method that asks for
+        /// it. Any other stays open, as with C# that does not compile.
+        /// </summary>
+        internal static bool WaitsForPlayMode(string[] commandLine) => commandLine.Any(argument => argument.ToLowerInvariant() is "-runtests" or "-executemethod");
 
         /// <summary>
         /// Whether the Rust code differs from what the committed libraries were built from. False as well when that cannot be told, and
@@ -75,26 +101,39 @@ namespace Acurati.StarterKit.Editor {
             get {
                 try {
                     return ReadCode().HasChanged;
-                } catch (Exception e) when (IsUnreadable(e)) {
+                } catch (Exception) {
                     return false;
                 }
             }
         }
 
         /// <summary>
-        /// Brings the library up to date with the code: the committed one while nothing has changed, else a quick build (cargo's dev profile).
-        /// <paramref name="programs"/> are further cargo packages with a program to build from the same code, such as a server;
-        /// <paramref name="built"/> is where cargo put things (…/target/debug), or null while nothing has changed. False, with the compiler's
-        /// errors in the Console, when the code does not compile or the user cancelled.
+        /// Brings the library up to date with the code: the committed one while nothing has changed, else a quick build (cargo's dev profile). False,
+        /// with the reason in the Console, when the code does not compile, the user cancelled or something else went wrong.
         /// </summary>
+        /// <param name="built">Where cargo put things (…/target/debug); null when the library is used as committed.</param>
+        /// <param name="programs">
+        /// Further cargo packages with a program to build from the same code, such as a server. One can have options for cargo behind it. Those that choose
+        /// what is built count for the library too, so <c>--lib</c> has to be among them: "game-server --lib --bins --examples".
+        /// </param>
         public bool Prepare(out string built, params string[] programs) {
             built = null;
+            bool works = false;
+            try {
+                works = BringUpToDate(ref built, programs);
+            } catch (Exception e) {
+                // Not thrown on: from a game's handler it would keep Unity from calling the one above, and play mode would start.
+                Log(LogType.Error, $"{_library}: {e}");
+            }
+            _answer = (works, s_update);
+            return works;
+        }
+
+        bool BringUpToDate(ref string built, string[] programs) {
             Code code;
-            string programCode;
             try {
                 code = ReadCode();
-                programCode = programs.Length > 0 ? StampPrograms(code.Workspace, programs) : "";
-            } catch (Exception e) when (IsUnreadable(e)) {
+            } catch (NoRecordException e) {
                 Log(LogType.Warning, $"{e.Message} So nothing tells whether the Rust code of {_library} has changed, and the library is used as committed.");
                 Use(null);
                 return true;
@@ -103,11 +142,11 @@ namespace Acurati.StarterKit.Editor {
                 Use(null);
                 return true;
             }
-            // A game may ask as well at the same press of Play, and needs no second try with the same errors.
-            if (code.Id == _refused) return false;
 
+            string programCode = programs.Length > 0 ? StampPrograms(code.Workspace, programs) : "";
             string[] files = LastBuild(code.Id, programCode);
-            if (files == null || code.Kit.Contains(NoCommit)) {
+            bool asksCargo = files == null || code.HasKitInFolder;
+            if (asksCargo) {
                 string cargo = FindCargo();
                 if (cargo == null) {
                     Log(LogType.Warning, $"The Rust code of {_library} has changed, but it cannot be built here: that takes the Editor for Windows and cargo (https://rustup.rs). The library is used as committed, without the changes.");
@@ -115,16 +154,11 @@ namespace Acurati.StarterKit.Editor {
                     return true;
                 }
                 files = Build(cargo, code, programs);
-                if (files == null) {
-                    _refused = code.Id;
-                    EditorApplication.delayCall += () => _refused = null;
-                    return false;
-                }
-                Directory.CreateDirectory(Path.GetDirectoryName(MemoryFile));
-                File.WriteAllLines(MemoryFile, files.Select(Stamp).Prepend(programCode).Prepend(code.Id));
+                if (files == null) return false;
             }
             Use(files[0]);
             built = Path.GetDirectoryName(files[0]);
+            if (asksCargo) Remember(code, programCode, files);
             return true;
         }
 
@@ -136,16 +170,16 @@ namespace Acurati.StarterKit.Editor {
         }
 
         internal void CheckForBuild() {
-            Code code;
+            string problem = null;
             try {
-                code = ReadCode();
-            } catch (Exception e) when (IsUnreadable(e)) {
-                throw new BuildFailedException(e.Message);
+                Code code = ReadCode();
+                // With a starter kit in a folder this never knows. Only somebody who works on both has that, never a release.
+                if (code.HasChanged && !code.HasKitInFolder) problem = $"The committed libraries of {_library} are not of the Rust code as it is. Run the script that builds them ({_record} names it).";
+            } catch (Exception e) {
+                // Unity would log any other exception than the one below, and go on with the build.
+                problem = e.Message;
             }
-            // With a starter kit in a folder this never knows. Only somebody who works on both has that, never a release.
-            if (code.HasChanged && !code.Kit.Contains(NoCommit)) {
-                throw new BuildFailedException($"The committed libraries of {_library} are not of the Rust code as it is. Run the script that builds them ({_record} names it).");
-            }
+            if (problem != null) throw new BuildFailedException(problem);
         }
 
         void Use(string file) {
@@ -154,46 +188,59 @@ namespace Acurati.StarterKit.Editor {
 #endif
         }
 
-        static void Log(LogType type, string text) => MessagesOnPlay.Log(type, "[World Library] " + text);
+        static void Log(LogType type, string text) => LogOnPlay(type, "[World Library] " + text);
 
         // What has changed
 
         /// <summary>The Rust code as it is now.</summary>
         sealed class Code {
-            /// <summary>The cargo workspace's folder.</summary>
+            /// <summary>The cargo workspace's folder. The paths in the record start there.</summary>
             public string Workspace;
+            /// <summary>What counts as the code: files, and folders with Rust code.</summary>
+            public string[] From;
+            /// <summary>See <see cref="StampCode"/>. From before the files were read.</summary>
+            public string Stamp;
             public string Hash;
             /// <summary>The commit of the starter kit's crates; empty for a library whose record has none, the kit's own.</summary>
             public string Kit;
+            /// <summary>It is not the code of the record, or may not be.</summary>
             public bool HasChanged;
+            public bool HasKitInFolder => Kit.Contains(NoCommit);
             public string Id => $"{Hash} {Kit}";
+        }
+
+        /// <summary>Nothing says what the committed libraries were built from.</summary>
+        sealed class NoRecordException : Exception {
+            public NoRecordException(string message) : base(message) { }
         }
 
         Code ReadCode() {
             string record = Path.GetFullPath(_record);
-            if (!File.Exists(record)) throw new FileNotFoundException($"There is no {record}, the record that the library's build script writes.");
+            if (!File.Exists(record)) throw new NoRecordException($"There is no {record}, the record that the library's build script writes.");
             ILookup<string, string> lines = File.ReadLines(record).Select(line => line.Split(new[] { ' ' }, 2)).Where(parts => parts.Length == 2)
                 .ToLookup(parts => parts[0], parts => parts[1].Trim());
             string hash = lines["code"].FirstOrDefault(), kit = lines["kit-commit"].FirstOrDefault();
             string[] from = lines["from"].SelectMany(paths => paths.Split(' ')).ToArray();
-            if (hash == null || from.Length == 0) throw new InvalidDataException($"{record} does not say what code it is the record of.");
+            if (hash == null || from.Length == 0) throw new NoRecordException($"{record} does not say what code it is the record of.");
 
-            // The record lies beside the library's crate, so below the workspace's folder.
+            // The record lies in the folder of the library's crate, so below the workspace's.
             string workspace = Path.GetDirectoryName(record);
             do workspace = Path.GetDirectoryName(workspace); while (workspace != null && !File.Exists(Path.Combine(workspace, "Cargo.toml")));
-            if (workspace == null) throw new FileNotFoundException($"No folder above {record} has a Cargo.toml.");
+            if (workspace == null) throw new NoRecordException($"No folder above {record} has a Cargo.toml.");
+            // Not by Path.Combine, which throws at odd characters.
+            string missing = from.FirstOrDefault(path => !File.Exists($"{workspace}/{path}") && !Directory.Exists($"{workspace}/{path}"));
+            if (missing != null) throw new NoRecordException($"{record} is not the record of this code: {missing} is not in {workspace}.");
 
-            var code = new Code { Workspace = workspace, Kit = kit == null ? "" : KitCommit(workspace) };
-            try {
-                code.Hash = SourceRecord.HashCode(workspace, from);
-            } catch (FileNotFoundException e) {
-                throw new FileNotFoundException($"{record} is not the record of this code: {e.Message}", e);
-            }
-            code.HasChanged = code.Hash != hash || (kit != null && (code.Kit != kit || code.Kit.Contains(NoCommit)));
+            var code = new Code {
+                Workspace = workspace,
+                From = from,
+                Stamp = StampCode(workspace, from),
+                Hash = SourceRecord.HashCode(workspace, from),
+                Kit = kit == null ? "" : KitCommit(workspace),
+            };
+            code.HasChanged = code.Hash != hash || (kit != null && (code.Kit != kit || code.HasKitInFolder));
             return code;
         }
-
-        static bool IsUnreadable(Exception e) => e is IOException or InvalidDataException or UnauthorizedAccessException;
 
         /// <summary>Where Cargo.lock has the starter kit's crates from: one commit, unless some come from elsewhere.</summary>
         static string KitCommit(string workspace) {
@@ -210,9 +257,26 @@ namespace Acurati.StarterKit.Editor {
         /// <summary>In the project's Library folder. A line for the code (<see cref="Code.Id"/>), one for the programs, and one for each file, the library first.</summary>
         string MemoryFile => $"Library/WorldLibraries/{_library}.txt";
 
+        void Remember(Code code, string programCode, string[] files) {
+            try {
+                // Code that was saved while cargo worked may be in these files or not.
+                if (StampCode(code.Workspace, code.From) != code.Stamp) return;
+                Directory.CreateDirectory(Path.GetDirectoryName(MemoryFile));
+                File.WriteAllLines(MemoryFile, files.Select(Stamp).Prepend(programCode).Prepend(code.Id));
+            } catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+                // Then cargo is asked again.
+            }
+        }
+
         /// <summary>The files that the last quick build made. Null when it was of other code, or not of these programs, or they are not as it left them.</summary>
         string[] LastBuild(string code, string programCode) {
-            string[] lines = File.Exists(MemoryFile) ? File.ReadAllLines(MemoryFile) : Array.Empty<string>();
+            string[] lines;
+            try {
+                lines = File.ReadAllLines(MemoryFile);
+            } catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+                // There is none yet, or another program has it open.
+                return null;
+            }
             if (lines.Length < 3 || lines[0] != code || (programCode.Length > 0 && lines[1] != programCode)) return null;
             string[] files = lines.Skip(2).Select(line => line.Split('|')[0]).ToArray();
             return files.All(File.Exists) && files.Select(Stamp).SequenceEqual(lines.Skip(2)) ? files : null;
@@ -220,8 +284,12 @@ namespace Acurati.StarterKit.Editor {
 
         static string Stamp(string path) {
             var file = new FileInfo(path);
-            return $"{path}|{file.Length} bytes|{file.LastWriteTimeUtc:O}";
+            return file.Exists ? $"{path}|{file.Length} bytes|{file.LastWriteTimeUtc:O}" : path;
         }
+
+        /// <summary>Another text after any write to a file of the code, also one that was taken back.</summary>
+        static string StampCode(string workspace, string[] from) => string.Join("\n", from.Select(path => Path.Combine(workspace, path))
+            .SelectMany(path => Directory.Exists(path) ? Directory.GetFiles(path, "*.rs", SearchOption.AllDirectories) : new[] { path }).Select(Stamp));
 
         /// <summary>Programs have code of their own, which the record does not name: this is another text after a change to any file of the workspace.</summary>
         static string StampPrograms(string workspace, string[] programs) {
