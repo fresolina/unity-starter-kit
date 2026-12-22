@@ -210,7 +210,8 @@ or another commit of the kit with the same code need no new libraries. A game
    (`build-plugin.ps1` is the kit's).
 
 `changed_files` checks the record of anything else that is made from files and committed, such as levels exported from
-Unity's scenes. The format, for programs that write or read one in another language, is in `record/src/lib.rs`.
+Unity's scenes. The Editor writes those (the kit's `Docs/SCRIPTING.md`, "Levels that the server reads"). The format, for programs that
+write or read a record in another language, is in `record/src/lib.rs`.
 
 ## Things that break
 

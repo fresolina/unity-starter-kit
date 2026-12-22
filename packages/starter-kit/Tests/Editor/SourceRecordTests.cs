@@ -92,5 +92,27 @@ namespace Acurati.StarterKit.Tests {
             Assert.That(SourceRecord.HashFile(Write("library.dll", "MZ\0\r\n")), Is.EqualTo(Sha256("MZ\0\r\n")), "not a text");
             Assert.That(SourceRecord.HashFile(Write("pointer.dll", $"version https://git-lfs.github.com/spec/v1\r\noid sha256:{hash}\r\nsize 8\r\n")), Is.EqualTo(hash));
         }
+
+        [Test]
+        public void ARecordOfFilesTellsWhichAreNotAsTheyWere() {
+            string level = Write("Level one.json", "{}\n");
+            string scene = Write("Level one.unity", "walls\n");
+            string prefab = Write("Wall.prefab", "wall\n");
+            string record = Write("Level one.txt", SourceRecord.Make("What the level was made from.", new[] { level, scene, prefab }));
+            Assert.That(File.ReadLines(record).First(), Is.EqualTo("# What the level was made from."));
+            Assert.That(SourceRecord.Check(record), Is.Empty);
+
+            // As Git may write it on Windows, and leave it after a merge.
+            File.WriteAllText(record, File.ReadAllText(record).Replace("\n", "\r\n") + "<<<<<<< HEAD\r\n");
+            File.WriteAllText(scene, "other walls\n");
+            File.Delete(prefab);
+            Assert.That(SourceRecord.Check(record), Is.EqualTo(new[] {
+                $"{scene} has changed",
+                $"{prefab} is missing: put it back, or take out what uses it",
+                $"line 5 of {record} makes no sense: <<<<<<< HEAD",
+            }));
+            File.Delete(record);
+            Assert.That(SourceRecord.Check(record), Is.EqualTo(new[] { $"there is no {record}" }));
+        }
     }
 }
