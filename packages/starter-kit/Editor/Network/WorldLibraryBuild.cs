@@ -24,7 +24,7 @@ namespace Acurati.StarterKit.Editor {
     /// </code>
     /// </summary>
     public sealed class WorldLibraryBuild {
-        /// <summary>What the starter kit's commit is called where Cargo.lock names none, as while it is taken from a folder.</summary>
+        /// <summary>The commit of a crate of the starter kit that comes from a folder. Whether that has changed, only cargo finds out.</summary>
         const string NoCommit = "none";
 
         readonly string _library, _package, _record;
@@ -82,8 +82,10 @@ namespace Acurati.StarterKit.Editor {
         public bool Prepare(out string built, params string[] programs) {
             built = null;
             Code code;
+            string programCode;
             try {
                 code = ReadCode();
+                programCode = programs.Length > 0 ? StampPrograms(code.Workspace, programs) : "";
             } catch (Exception e) when (IsUnreadable(e)) {
                 Log(LogType.Warning, $"{e.Message} So nothing tells whether the Rust code of {_library} has changed, and the library is used as committed.");
                 Use(null);
@@ -96,12 +98,11 @@ namespace Acurati.StarterKit.Editor {
             // A game may ask as well at the same press of Play, and needs no second try with the same errors.
             if (code.Id == _refused) return false;
 
-            string[] files = FilesOf(code);
-            // Only cargo can tell whether a program's own code has changed, or a starter kit in a folder.
-            if (files == null || programs.Length > 0 || code.Kit == NoCommit) {
+            string[] files = LastBuild(code.Id, programCode);
+            if (files == null || code.Kit.Contains(NoCommit)) {
                 string cargo = FindCargo();
                 if (cargo == null) {
-                    Log(LogType.Warning, $"The Rust code of {_library} has changed, but there is no cargo on this computer to build it (https://rustup.rs). The library is used as committed, without the changes.");
+                    Log(LogType.Warning, $"The Rust code of {_library} has changed, but it cannot be built here: that takes the Editor for Windows and cargo (https://rustup.rs). The library is used as committed, without the changes.");
                     Use(null);
                     return true;
                 }
@@ -111,8 +112,8 @@ namespace Acurati.StarterKit.Editor {
                     EditorApplication.delayCall += () => _refused = null;
                     return false;
                 }
-                Directory.CreateDirectory(Path.GetDirectoryName(Memory));
-                File.WriteAllLines(Memory, Describe(code, files));
+                Directory.CreateDirectory(Path.GetDirectoryName(MemoryFile));
+                File.WriteAllLines(MemoryFile, files.Select(Stamp).Prepend(programCode).Prepend(code.Id));
             }
             Use(files[0]);
             built = Path.GetDirectoryName(files[0]);
@@ -142,7 +143,7 @@ namespace Acurati.StarterKit.Editor {
 
         Code ReadCode() {
             string record = Path.GetFullPath(_record);
-            if (!File.Exists(record)) throw new FileNotFoundException($"{record} is missing, the record that the script which builds the library writes.");
+            if (!File.Exists(record)) throw new FileNotFoundException($"There is no {record}, the record that the library's build script writes.");
             ILookup<string, string> lines = File.ReadLines(record).Select(line => line.Split(new[] { ' ' }, 2)).Where(parts => parts.Length == 2)
                 .ToLookup(parts => parts[0], parts => parts[1].Trim());
             string hash = lines["code"].FirstOrDefault(), kit = lines["kit-commit"].FirstOrDefault();
@@ -160,33 +161,44 @@ namespace Acurati.StarterKit.Editor {
             } catch (FileNotFoundException e) {
                 throw new FileNotFoundException($"{record} is not the record of this code: {e.Message}", e);
             }
-            // Whether a starter kit in a folder has changed, only cargo finds out.
-            code.HasChanged = code.Hash != hash || (kit != null && (code.Kit != kit || code.Kit == NoCommit));
+            code.HasChanged = code.Hash != hash || (kit != null && (code.Kit != kit || code.Kit.Contains(NoCommit)));
             return code;
         }
 
         static bool IsUnreadable(Exception e) => e is IOException or InvalidDataException or UnauthorizedAccessException;
 
-        static string KitCommit(string workspace) {
-            MatchCollection sources = Regex.Matches(File.ReadAllText(Path.Combine(workspace, "Cargo.lock")), @"^source = .*unity-starter-kit\.git.*#(\w+)", RegexOptions.Multiline);
-            return string.Join(" ", sources.Select(source => source.Groups[1].Value).Distinct().DefaultIfEmpty(NoCommit));
+        /// <summary>Where Cargo.lock has the starter kit's crates from: one commit, unless some come from elsewhere.</summary>
+        static string KitCommit(string workspace) => string.Join(" ", File.ReadAllText(Path.Combine(workspace, "Cargo.lock"))
+            .Split(new[] { "[[package]]" }, StringSplitOptions.None).Where(package => package.Contains("\nname = \"lsk-"))
+            .Select(package => Regex.Match(package, "^source = \".*#(.*)\"", RegexOptions.Multiline)).Select(source => source.Success ? source.Groups[1].Value : NoCommit)
+            .Distinct().DefaultIfEmpty(NoCommit));
+
+        // What is remembered of the last quick build that worked
+
+        /// <summary>In the project's Library folder. A line for the code (<see cref="Code.Id"/>), one for the programs, and one for each file, the library first.</summary>
+        string MemoryFile => $"Library/WorldLibraries/{_library}.txt";
+
+        /// <summary>The files that the last quick build made. Null when it was of other code, or not of these programs, or they are not as it left them.</summary>
+        string[] LastBuild(string code, string programCode) {
+            string[] lines = File.Exists(MemoryFile) ? File.ReadAllLines(MemoryFile) : Array.Empty<string>();
+            if (lines.Length < 3 || lines[0] != code || (programCode.Length > 0 && lines[1] != programCode)) return null;
+            string[] files = lines.Skip(2).Select(line => line.Split('|')[0]).ToArray();
+            return files.All(File.Exists) && files.Select(Stamp).SequenceEqual(lines.Skip(2)) ? files : null;
         }
 
-        // The last quick build that worked, remembered in the project's Library folder: its code, then a line for each file
-
-        string Memory => $"Library/WorldLibraries/{_library}.txt";
-
-        static IEnumerable<string> Describe(Code code, IEnumerable<string> files) => files.Select(path => {
+        static string Stamp(string path) {
             var file = new FileInfo(path);
-            return $"{path}|{(file.Exists ? $"{file.Length} bytes of {file.LastWriteTimeUtc.Ticks}" : "gone")}";
-        }).Prepend(code.Id);
+            return $"{path}|{file.Length} bytes|{file.LastWriteTimeUtc:O}";
+        }
 
-        /// <summary>What the last quick build made, the library first. Null when it was of other code, or its files are not as it left them.</summary>
-        string[] FilesOf(Code code) {
-            if (!File.Exists(Memory)) return null;
-            string[] lines = File.ReadAllLines(Memory);
-            string[] files = lines.Skip(1).Select(line => line.Split('|')[0]).ToArray();
-            return files.Length > 0 && files.All(File.Exists) && lines.SequenceEqual(Describe(code, files)) ? files : null;
+        /// <summary>Programs have code of their own, which the record does not name: this is another text after a change to any file of the workspace.</summary>
+        static string StampPrograms(string workspace, string[] programs) {
+            const int Most = 5000;
+            FileInfo[] files = new DirectoryInfo(workspace).EnumerateDirectories().Where(folder => folder.Name != "target")
+                .SelectMany(folder => folder.EnumerateFiles("*", SearchOption.AllDirectories)).Take(Most + 1).ToArray();
+            // More than cargo takes to look for itself, as where the workspace is all of the repository: never the same text.
+            if (files.Length > Most) return Guid.NewGuid().ToString();
+            return $"{string.Join(" ", programs)}|{files.Length} files of {files.Sum(file => file.Length)} bytes|{files.Max(file => file.LastWriteTimeUtc):O}";
         }
 
         // cargo
@@ -251,7 +263,7 @@ namespace Acurati.StarterKit.Editor {
             process.BeginErrorReadLine();
             try {
                 while (!process.WaitForExit(100)) {
-                    (string doing, float done) = ReadStatus(status.LastOrDefault() ?? "");
+                    (string doing, float done) = ReadStatus(status.LastOrDefault() ?? "Starting cargo");
                     if (!ShowProgress($"Building {_library} from its Rust code", $"{doing}. The first time takes minutes.", done)) continue;
                     try {
                         // What it has started ends with it: on Windows cargo sees to that.
@@ -273,16 +285,15 @@ namespace Acurati.StarterKit.Editor {
             bool works = process.ExitCode == 0;
             // When nothing had to be compiled, cargo repeats the last warnings.
             bool isNew = messages.Any(message => message.filenames.Length > 0 && !message.fresh);
-            if (isNew || !works) Show(LogType.Warning, "warning");
-            if (!works) {
-                // What is not the compiler's, such as a mistake in a Cargo.toml, cargo tells in words of its own.
-                if (!Show(LogType.Error, "error")) MessagesOnPlay.Log(LogType.Error, string.Join("\n", status.SkipWhile(line => !line.StartsWith("error", StringComparison.Ordinal)).DefaultIfEmpty($"cargo ended with {process.ExitCode}.")));
-                return null;
+            if (isNew || !works) {
+                foreach (string warning in Diagnostics(messages, "warning")) MessagesOnPlay.Log(LogType.Warning, warning);
             }
-            bool Show(LogType type, string level) {
-                List<string> texts = messages.Where(message => message.message.level.StartsWith(level, StringComparison.Ordinal)).Select(message => message.message.rendered.TrimEnd()).Distinct().ToList();
-                texts.ForEach(text => MessagesOnPlay.Log(type, text));
-                return texts.Count > 0;
+            if (!works) {
+                List<string> errors = Diagnostics(messages, "error");
+                // What is not the compiler's, such as a mistake in a Cargo.toml, cargo tells in words of its own.
+                if (errors.Count == 0) errors.Add(string.Join("\n", status.SkipWhile(line => !line.StartsWith("error", StringComparison.Ordinal)).DefaultIfEmpty($"cargo ended with {process.ExitCode}.")));
+                foreach (string error in errors) MessagesOnPlay.Log(LogType.Error, error);
+                return null;
             }
 
             string library = messages.SelectMany(message => message.filenames).FirstOrDefault(file => Path.GetFileName(file) == _library + ".dll");
@@ -294,12 +305,16 @@ namespace Acurati.StarterKit.Editor {
             return messages.Select(message => message.executable).Where(file => !string.IsNullOrEmpty(file)).Prepend(library).ToArray();
         }
 
+        /// <summary>The compiler's warnings or errors, each once and whole.</summary>
+        static List<string> Diagnostics(List<CargoMessage> messages, string level) => messages.Select(message => message.message)
+            .Where(message => message.level.StartsWith(level, StringComparison.Ordinal)).Select(message => message.rendered.TrimEnd()).Distinct().ToList();
+
         /// <summary>Reads how far cargo is from the last line it wrote, such as "    Building [====>    ] 97/211: parry3d, rapier3d".</summary>
         static (string doing, float done) ReadStatus(string line) {
             Match building = Regex.Match(line, @"^\s*Building \[.*\] (\d+)/(\d+)(?:: (.*?))?\s*$");
             if (!building.Success) return (line.Trim(), 0f);
             string done = building.Groups[1].Value, all = building.Groups[2].Value;
-            return ($"{building.Groups[3].Value} ({done} of {all})", float.Parse(done) / float.Parse(all));
+            return ($"Compiling {building.Groups[3].Value} ({done} of {all})", float.Parse(done) / float.Parse(all));
         }
 
         internal static string FindCargoHere() {
@@ -325,7 +340,7 @@ namespace Acurati.StarterKit.Editor {
 
         public static void Log(LogType type, string text) {
             if (EditorApplication.isPlaying || !EditorApplication.isPlayingOrWillChangePlaymode) {
-                Debug.LogFormat(type, LogOption.NoStacktrace, null, "{0}", text);
+                Tell(type, text);
                 return;
             }
             MessagesOnPlay messages = Waiting;
@@ -333,6 +348,8 @@ namespace Acurati.StarterKit.Editor {
             messages.texts.Add(text);
             SessionState.SetString(Key, JsonUtility.ToJson(messages));
         }
+
+        static void Tell(LogType type, string text) => Debug.LogFormat(type, LogOption.NoStacktrace, null, "{0}", text);
 
         static MessagesOnPlay Waiting => JsonUtility.FromJson<MessagesOnPlay>(SessionState.GetString(Key, "{}"));
 
@@ -342,7 +359,7 @@ namespace Acurati.StarterKit.Editor {
             if (change == PlayModeStateChange.ExitingEditMode) return;
             MessagesOnPlay messages = Waiting;
             SessionState.EraseString(Key);
-            for (int i = 0; i < messages.texts.Count; i++) Debug.LogFormat(messages.types[i], LogOption.NoStacktrace, null, "{0}", messages.texts[i]);
+            for (int i = 0; i < messages.texts.Count; i++) Tell(messages.types[i], messages.texts[i]);
         };
     }
 }

@@ -69,6 +69,16 @@ namespace Acurati.StarterKit.Tests {
         }
 
         [Test]
+        public void CodeAfterTheTestsIsRefused() {
+            const string Tests = "fn drive() {}\n\n#[cfg(test)]\nmod trace;\n\n#[cfg(test)]\nmod tests {\n    fn drives() {}\n}\n";
+            Write("race/kart.rs", Tests);
+            SourceRecord.HashCode(_folder, new[] { "race" });
+            Write("race/kart.rs", Tests + "\n/// More.\npub fn brake() {}\n");
+            var refused = Assert.Throws<InvalidDataException>(() => SourceRecord.HashCode(_folder, new[] { "race" }));
+            Assert.That(refused.Message, Does.StartWith("race/kart.rs has code after its tests").And.EndsWith("pub fn brake() {}"));
+        }
+
+        [Test]
         public void ANamedFileThatIsNotThereIsNamed() {
             var missing = Assert.Throws<FileNotFoundException>(() => SourceRecord.HashCode(_folder, new[] { "race/src" }));
             Assert.That(missing.Message, Does.Contain("race/src is not in").And.Contain(_folder));

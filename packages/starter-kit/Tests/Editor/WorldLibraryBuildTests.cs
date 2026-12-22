@@ -144,11 +144,9 @@ namespace Acurati.StarterKit.Tests {
             Assert.That(_build.Prepare(out _), Is.True);
             LogAssert.NoUnexpectedReceived();
 
-            // With a program cargo is asked each time, and it repeats the warnings each time.
-            LogAssert.Expect(LogType.Warning, new Regex("`spare` is never used"));
-            ExpectBuilt();
-            Assert.That(_build.Prepare(out _, "tiny-server"), Is.True);
-            Assert.That(_build.Prepare(out _, "tiny-server"), Is.True, "nothing new");
+            // cargo is asked again, but finds nothing to compile. It repeats its warnings then.
+            File.Delete($"Library/WorldLibraries/{Library}.txt");
+            Assert.That(_build.Prepare(out _), Is.True);
             LogAssert.NoUnexpectedReceived();
         }
 
@@ -160,11 +158,17 @@ namespace Acurati.StarterKit.Tests {
             string server = Path.Combine(built, "tiny-server.exe");
             Assert.That(File.Exists(server));
 
+            Func<string> cargo = _build.FindCargo;
+            _build.FindCargo = () => throw new AssertionException("cargo was asked for");
+            Assert.That(_build.Prepare(out _, "tiny-server"), Is.True);
+            Assert.That(_build.Prepare(out _), Is.True, "without the server, as the Play button asks after a game's own script did");
+
+            _build.FindCargo = cargo;
             DateTime before = File.GetLastWriteTimeUtc(server);
             Write("server/src/main.rs", "fn main() { println!(\"changed\"); }\n");
             ExpectBuilt();
             Assert.That(_build.Prepare(out _, "tiny-server"), Is.True);
-            Assert.That(File.GetLastWriteTimeUtc(server), Is.GreaterThan(before), "its own code has changed, which the record does not know");
+            Assert.That(File.GetLastWriteTimeUtc(server), Is.GreaterThan(before), "its own code has changed, of which the record knows nothing");
         }
 
         [Test]
@@ -196,7 +200,7 @@ namespace Acurati.StarterKit.Tests {
         public void WithoutCargoTheLibraryIsUsedAsCommitted() {
             WriteNumber("2");
             _build.FindCargo = () => null;
-            LogAssert.Expect(LogType.Warning, new Regex("The Rust code of tiny_net has changed, but there is no cargo on this computer"));
+            LogAssert.Expect(LogType.Warning, new Regex("The Rust code of tiny_net has changed, but it cannot be built here"));
             Assert.That(_build.Prepare(out string built) && built == null);
         }
 
@@ -207,7 +211,7 @@ namespace Acurati.StarterKit.Tests {
             Write("plugin/libraries.txt", "# Nothing in it.\n");
             Expect("does not say what code it is the record of");
             File.Delete(Path.Combine(_workspace, "plugin/libraries.txt"));
-            Expect(@"plugin\\libraries\.txt is missing");
+            Expect(@"There is no .*plugin\\libraries\.txt");
 
             void Expect(string problem) {
                 LogAssert.Expect(LogType.Warning, new Regex(problem + ".*, and the library is used as committed"));
@@ -219,15 +223,20 @@ namespace Acurati.StarterKit.Tests {
         [Test]
         public void AnotherCommitOfTheKitIsAChange() {
             string record = File.ReadAllText(Path.Combine(_workspace, "plugin/libraries.txt"));
-            const string Commit = "c3825848c466b8a9570bfca2487a88f4bb8eae06";
+            const string Commit = "c3825848c466b8a9570bfca2487a88f4bb8eae06", Other = "4ccd7b5b8a9570bfca2487a88f4bb8eae06c3825";
+            static string Crate(string name, string commit) => $"[[package]]\nname = \"{name}\"\nversion = \"0.1.0\"\n"
+                + (commit == null ? "" : $"source = \"git+https://github.com/fresolina/unity-starter-kit.git?rev={commit}#{commit}\"\n") + "\n";
+
             Write("plugin/libraries.txt", record + $"kit 0\nkit-commit {Commit}\n");
-            Write("Cargo.lock", $"version = 4\n\n[[package]]\nname = \"lsk-net\"\nsource = \"git+https://github.com/fresolina/unity-starter-kit.git?rev={Commit}#{Commit}\"\n");
+            Write("Cargo.lock", "version = 4\n\n" + Crate("lsk-destruction", Commit) + Crate("lsk-net", Commit) + Crate("tiny-net", null));
             Assert.That(_build.HasChanged, Is.False);
-            Write("plugin/libraries.txt", record + "kit 0\nkit-commit 4ccd7b5\n");
+            Write("Cargo.lock", "version = 4\n\n" + Crate("lsk-destruction", Other) + Crate("lsk-net", Other) + Crate("tiny-net", null));
             Assert.That(_build.HasChanged, Is.True, "another commit");
-            Write("Cargo.lock", "version = 4\n\n[[package]]\nname = \"lsk-net\"\n");
+            Write("Cargo.lock", "version = 4\n\n" + Crate("lsk-destruction", Commit) + Crate("lsk-net", null) + Crate("tiny-net", null));
+            Assert.That(_build.HasChanged, Is.True, "one crate from a folder");
+            Write("Cargo.lock", "version = 4\n\n" + Crate("lsk-destruction", null) + Crate("lsk-net", null) + Crate("tiny-net", null));
             Write("plugin/libraries.txt", record + "kit 0\nkit-commit none\n");
-            Assert.That(_build.HasChanged, Is.True, "from a folder, where only cargo knows");
+            Assert.That(_build.HasChanged, Is.True, "from a folder then and now, but only cargo knows whether it is the same");
         }
 
         /// <summary>As Unity does with C# that does not compile, also when a script asks for play mode.</summary>
