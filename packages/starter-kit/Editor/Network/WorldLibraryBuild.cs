@@ -8,24 +8,31 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
 
 namespace Acurati.StarterKit.Editor {
     /// <summary>
     /// Keeps a game's world library up to date with the game's own Rust code while the Editor is open: changed code is in the next play
-    /// session, as changed C# is. A game registers its library in a class of its own:
+    /// session, as changed C# is. A build of the game stops instead while the committed library is of other code. A game registers its
+    /// library in a class of its own:
     /// <code>
     /// [InitializeOnLoad]
     /// static class GameWorldLibrary {
-    ///     static GameWorldLibrary() => new WorldLibraryBuild("game_net", "game-net", "Server/plugin/libraries.txt").BuildOnPlay();
+    ///     static GameWorldLibrary() => new WorldLibraryBuild("game_net", "game-net", "Server/plugin/libraries.txt").Register();
     /// }
     /// </code>
     /// </summary>
     public sealed class WorldLibraryBuild {
         /// <summary>The commit of a crate of the starter kit that comes from a folder. Whether that has changed, only cargo finds out.</summary>
         const string NoCommit = "none";
+
+        [NoAutoStaticsCleanup] // Kept: games register when scripts are loaded, not on Play.
+        static readonly List<WorldLibraryBuild> s_registered = new();
 
         readonly string _library, _package, _record;
         /// <summary>The code that did not compile, or whose build was cancelled, at this press of Play.</summary>
@@ -43,9 +50,10 @@ namespace Acurati.StarterKit.Editor {
             !Application.isBatchMode && EditorUtility.DisplayCancelableProgressBar(title, doing, done);
         internal bool EndsBatchMode { get; set; } = true;
 
-        /// <summary>From now on Play brings this library up to date first.</summary>
-        public void BuildOnPlay() {
-            EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+        /// <summary>From now on Play brings this library up to date first, and a build of the game stops while the committed one is of other code.</summary>
+        public void Register() {
+            if (s_registered.Contains(this)) return;
+            s_registered.Add(this);
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
         }
 
@@ -118,6 +126,26 @@ namespace Acurati.StarterKit.Editor {
             Use(files[0]);
             built = Path.GetDirectoryName(files[0]);
             return true;
+        }
+
+        /// <summary>Stops a build of the game whose players would not have the rules that the code shows, and that a server built from it has.</summary>
+        sealed class BuildCheck : IPreprocessBuildWithReport {
+            public int callbackOrder => 0;
+
+            public void OnPreprocessBuild(BuildReport report) => s_registered.ForEach(library => library.CheckForBuild());
+        }
+
+        internal void CheckForBuild() {
+            Code code;
+            try {
+                code = ReadCode();
+            } catch (Exception e) when (IsUnreadable(e)) {
+                throw new BuildFailedException(e.Message);
+            }
+            // With a starter kit in a folder this never knows. Only somebody who works on both has that, never a release.
+            if (code.HasChanged && !code.Kit.Contains(NoCommit)) {
+                throw new BuildFailedException($"The committed libraries of {_library} are not of the Rust code as it is. Run the script that builds them ({_record} names it).");
+            }
         }
 
         void Use(string file) {

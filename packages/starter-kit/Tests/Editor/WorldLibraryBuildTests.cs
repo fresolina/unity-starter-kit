@@ -10,6 +10,7 @@ using System.Threading;
 using Acurati.StarterKit.Editor;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -218,6 +219,20 @@ namespace Acurati.StarterKit.Tests {
                 Assert.That(_build.HasChanged, Is.False);
                 Assert.That(_build.Prepare(out string built) && built == null);
             }
+        }
+
+        [Test]
+        public void ABuildOfTheGameStopsWhileTheLibraryIsOfOtherCode() {
+            Assert.DoesNotThrow(_build.CheckForBuild);
+            WriteNumber("2");
+            Assert.That(() => _build.CheckForBuild(), Throws.TypeOf<BuildFailedException>().With.Message.Contains("tiny_net are not of the Rust code as it is"));
+            ExpectBuilt();
+            Assert.That(_build.Prepare(out _), Is.True);
+            Assert.Throws<BuildFailedException>(_build.CheckForBuild, "a quick build is for this Editor alone");
+            Record();
+            Assert.DoesNotThrow(_build.CheckForBuild);
+            File.Delete(Path.Combine(_workspace, "plugin/libraries.txt"));
+            Assert.Throws<BuildFailedException>(_build.CheckForBuild, "nothing tells");
         }
 
         [Test]
