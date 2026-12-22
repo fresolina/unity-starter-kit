@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -47,6 +48,42 @@ namespace Acurati.StarterKit.Tests {
             Press(keyboard.sKey);
             Assert.That(input.Steer, Is.EqualTo(-1f));
             Assert.That(input.Brake, Is.EqualTo(1f));
+        }
+
+        /// <summary>As the guide promises, and as a prefab or a scene holds them: the copy reads what was serialized.</summary>
+        [Test]
+        public void ListensToTheKeysSetInTheInspector() {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var changed = new GameObject("Changed Input");
+            _objects.Add(changed);
+            var serialized = new SerializedObject(changed.AddComponent<VehicleInput>());
+            SerializedProperty brake = serialized.FindProperty("_brake.m_Action.m_SingletonActionBindings");
+            brake.GetArrayElementAtIndex(0).FindPropertyRelative("m_Path").stringValue = "<Keyboard>/leftShift";
+            // One more than there were, at the end.
+            brake.InsertArrayElementAtIndex(brake.arraySize - 1);
+            brake.GetArrayElementAtIndex(brake.arraySize - 1).FindPropertyRelative("m_Path").stringValue = "<Keyboard>/rightShift";
+            // The left key of the first composite.
+            SerializedProperty steer = serialized.FindProperty("_steer.m_Action.m_SingletonActionBindings");
+            steer.GetArrayElementAtIndex(1).FindPropertyRelative("m_Path").stringValue = "<Keyboard>/j";
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            GameObject copy = Object.Instantiate(changed);
+            _objects.Add(copy);
+            var input = copy.GetComponent<VehicleInput>();
+            input.Listen();
+
+            Press(keyboard.sKey);
+            Assert.That(input.Brake, Is.EqualTo(0f), "the default key was replaced");
+            Press(keyboard.leftShiftKey);
+            Assert.That(input.Brake, Is.EqualTo(1f));
+            Release(keyboard.leftShiftKey);
+            Press(keyboard.rightShiftKey);
+            Assert.That(input.Brake, Is.EqualTo(1f), "the added key");
+            Press(keyboard.jKey);
+            Assert.That(input.Steer, Is.EqualTo(-1f));
+            Release(keyboard.jKey);
+            Press(keyboard.dKey);
+            Assert.That(input.Steer, Is.EqualTo(1f), "the rest of the composite is as it was");
         }
 
         [Test]
