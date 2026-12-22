@@ -62,8 +62,9 @@ namespace Acurati.StarterKit.Tests {
 
         void WriteNumber(string number, string more = "") => Write("plugin/src/lib.rs", "#[unsafe(no_mangle)]\npub extern \"C\" fn number() -> u32 {\n    " + number + "\n}\n" + more);
 
-        /// <summary>Makes the code as it is now that of the committed library.</summary>
-        void Record() => Write("plugin/libraries.txt", $"# A comment.\nfrom {string.Join(" ", s_code)}\ncode {SourceRecord.HashCode(_workspace, s_code)}\n");
+        /// <summary>Makes the code as it is now that of the committed libraries, and these files the libraries.</summary>
+        void Record(params string[] libraries) => Write("plugin/libraries.txt", $"# A comment.\nfrom {string.Join(" ", s_code)}\ncode {SourceRecord.HashCode(_workspace, s_code)}\n"
+            + string.Concat(libraries.Select(library => $"file {SourceRecord.HashFile(Path.Combine(_workspace, library))} {library}\n")));
 
         /// <summary>The record of a game, whose libraries have the starter kit's code in them too.</summary>
         void RecordKit(string commit) {
@@ -77,7 +78,7 @@ namespace Acurati.StarterKit.Tests {
 
         static Number Find(string function = "number") => Marshal.GetDelegateForFunctionPointer<Number>(EditorLibrary.Find(Library, function));
 
-        static void ExpectBuilt() => LogAssert.Expect(LogType.Log, new Regex($"{Library} was built from its changed Rust code in [0-9.,]+ s"));
+        static void ExpectBuilt() => LogAssert.Expect(LogType.Log, new Regex($"{Library} was built from its Rust code in [0-9.,]+ s"));
 
         /// <summary>
         /// Presses Play in a game whose own handler comes first. Says whether play mode would start, and does not let it: a test has no use for it.
@@ -277,7 +278,7 @@ namespace Acurati.StarterKit.Tests {
         public void WithoutCargoTheLibraryIsUsedAsCommitted() {
             WriteNumber("2");
             _build.FindCargo = () => null;
-            LogAssert.Expect(LogType.Warning, new Regex("The Rust code of tiny_net has changed, but it cannot be built here"));
+            LogAssert.Expect(LogType.Warning, new Regex("tiny_net is not of the Rust code as it is, and cannot be built here"));
             Assert.That(_build.Prepare(out string built) && built == null);
         }
 
@@ -317,6 +318,31 @@ namespace Acurati.StarterKit.Tests {
         }
 
         [Test]
+        public void AnotherLibraryThanTheRecordedOneIsAChange() {
+            const string Dll = "plugins/tiny_net.dll", Web = "plugins/libtiny_net.a";
+            Write(Dll, "The Editor's.");
+            Write(Web, "The browser's.");
+            Record(Dll, Web);
+            Assert.That(_build.HasChanged, Is.False);
+            Assert.DoesNotThrow(_build.CheckForBuild);
+
+            Write(Web, "Of other code.");
+            Assert.That(_build.HasChanged, Is.False, "the Editor does not use it");
+            Assert.That(() => _build.CheckForBuild(), Throws.TypeOf<BuildFailedException>().With.Message.Contains(@"plugins\libtiny_net.a"));
+
+            Record(Dll, Web);
+            Write(Dll, "Of other code.");
+            Assert.That(_build.HasChanged, Is.True);
+            Assert.That(() => _build.CheckForBuild(), Throws.TypeOf<BuildFailedException>().With.Message.Contains(@"plugins\tiny_net.dll"));
+            ExpectBuilt();
+            Assert.That(_build.Prepare(out _), Is.True);
+            Assert.That(Find()(), Is.EqualTo(1), "built from the code as it is");
+            File.Delete(Path.Combine(_workspace, Dll));
+            Assert.That(_build.HasChanged, Is.True, "it is gone");
+            Assert.Throws<BuildFailedException>(_build.CheckForBuild);
+        }
+
+        [Test]
         public void AnotherCommitOfTheKitIsAChange() {
             RecordKit(Commit);
             Lock(("lsk-destruction", Commit), ("lsk-net", Commit), ("tiny-net", null));
@@ -331,6 +357,8 @@ namespace Acurati.StarterKit.Tests {
             Lock(("lsk-destruction", null), ("lsk-net", null), ("tiny-net", null));
             Assert.That(_build.HasChanged, Is.True, "from a folder then and now, but only cargo knows whether it is the same");
             Assert.DoesNotThrow(_build.CheckForBuild, "so this lets it pass");
+            WriteNumber("2");
+            Assert.Throws<BuildFailedException>(_build.CheckForBuild, "but not the game's own code");
         }
 
         /// <summary>A game asks for its server at a press of Play, before Play itself brings the library up to date.</summary>

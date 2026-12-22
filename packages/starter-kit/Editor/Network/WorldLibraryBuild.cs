@@ -18,7 +18,7 @@ using Debug = UnityEngine.Debug;
 namespace Acurati.StarterKit.Editor {
     /// <summary>
     /// Keeps a game's world library up to date with the game's own Rust code while the Editor is open: changed code is in the next play
-    /// session, as changed C# is. A build of the game stops instead while the committed library is of other code. A game registers its
+    /// session, as changed C# is. A build of the game stops instead while the committed libraries are of other code. A game registers its
     /// library in a class of its own:
     /// <code>
     /// [InitializeOnLoad]
@@ -58,7 +58,7 @@ namespace Acurati.StarterKit.Editor {
             !Application.isBatchMode && EditorUtility.DisplayCancelableProgressBar(title, doing, done);
         internal bool EndsBatchMode { get; set; } = Application.isBatchMode && WaitsForPlayMode(Environment.GetCommandLineArgs());
 
-        /// <summary>From now on Play brings this library up to date first, and a build of the game stops while the committed one is of other code.</summary>
+        /// <summary>From now on Play brings this library up to date first, and a build of the game stops while the committed ones are of other code.</summary>
         public void Register() {
             if (s_registered.Contains(this)) return;
             s_registered.Add(this);
@@ -94,8 +94,8 @@ namespace Acurati.StarterKit.Editor {
         internal static bool WaitsForPlayMode(string[] commandLine) => commandLine.Any(argument => argument.ToLowerInvariant() is "-runtests" or "-executemethod");
 
         /// <summary>
-        /// Whether the Rust code differs from what the committed libraries were built from. False as well when that cannot be told, and
-        /// <see cref="Prepare"/> says why.
+        /// Whether the Rust code, or the library that the Editor uses, is not the one in the record, so that <see cref="Prepare"/> builds it. False as
+        /// well when that cannot be told, and <see cref="Prepare"/> says why.
         /// </summary>
         public bool HasChanged {
             get {
@@ -149,7 +149,7 @@ namespace Acurati.StarterKit.Editor {
             if (asksCargo) {
                 string cargo = FindCargo();
                 if (cargo == null) {
-                    Log(LogType.Warning, $"The Rust code of {_library} has changed, but it cannot be built here: that takes the Editor for Windows and cargo (https://rustup.rs). The library is used as committed, without the changes.");
+                    Log(LogType.Warning, $"{_library} is not of the Rust code as it is, and cannot be built here: that takes the Editor for Windows and cargo (https://rustup.rs). The library is used as committed.");
                     Use(null);
                     return true;
                 }
@@ -173,8 +173,10 @@ namespace Acurati.StarterKit.Editor {
             string problem = null;
             try {
                 Code code = ReadCode();
-                // With a starter kit in a folder this never knows. Only somebody who works on both has that, never a release.
-                if (code.HasChanged && !code.HasKitInFolder) problem = $"The committed libraries of {_library} are not of the Rust code as it is. Run the script that builds them ({_record} names it).";
+                string others = string.Join(" and ", FindOthers(code.Workspace, code.Libraries));
+                // Whether a starter kit in a folder has changed, this never knows. Only somebody who works on both has that, never a release.
+                if (code.IsOther) problem = $"The committed libraries of {_library} are not of the Rust code as it is. Run the script that builds them ({_record} names it).";
+                else if (others.Length > 0) problem = $"Not what {_record} was written for: {others}. Commit the libraries together with their record, or run the script that builds both (the record names it).";
             } catch (Exception e) {
                 // Unity would log any other exception than the one below, and go on with the build.
                 problem = e.Message;
@@ -203,7 +205,11 @@ namespace Acurati.StarterKit.Editor {
             public string Hash;
             /// <summary>The commit of the starter kit's crates; empty for a library whose record has none, the kit's own.</summary>
             public string Kit;
-            /// <summary>It is not the code of the record, or may not be.</summary>
+            /// <summary>The committed libraries as the record has them, each as "hash path".</summary>
+            public string[] Libraries;
+            /// <summary>It is not the code of the record.</summary>
+            public bool IsOther;
+            /// <summary>It is not, or may not be, or the library that the Editor uses is not the recorded one.</summary>
             public bool HasChanged;
             public bool HasKitInFolder => Kit.Contains(NoCommit);
             public string Id => $"{Hash} {Kit}";
@@ -237,8 +243,11 @@ namespace Acurati.StarterKit.Editor {
                 Stamp = StampCode(workspace, from),
                 Hash = SourceRecord.HashCode(workspace, from),
                 Kit = kit == null ? "" : KitCommit(workspace),
+                Libraries = lines["file"].ToArray(),
             };
-            code.HasChanged = code.Hash != hash || (kit != null && (code.Kit != kit || code.HasKitInFolder));
+            code.IsOther = code.Hash != hash || (kit != null && code.Kit != kit && !code.HasKitInFolder);
+            code.HasChanged = code.IsOther || code.HasKitInFolder
+                || FindOthers(workspace, code.Libraries.Where(line => line.EndsWith($"/{_library}.dll", StringComparison.Ordinal))).Any();
             return code;
         }
 
@@ -250,6 +259,14 @@ namespace Acurati.StarterKit.Editor {
                 return source.Success ? source.Groups[1].Value : NoCommit;
             });
             return string.Join(" ", commits.Distinct().DefaultIfEmpty(NoCommit));
+        }
+
+        /// <summary>The files that are not the ones of these lines of the record ("hash path"), or missing. Reads them whole.</summary>
+        static IEnumerable<string> FindOthers(string workspace, IEnumerable<string> lines) {
+            foreach (string line in lines) {
+                string path = line.Substring(line.IndexOf(' ') + 1), file = Path.GetFullPath(Path.Combine(workspace, path));
+                if (!File.Exists(file) || line != $"{SourceRecord.HashFile(file)} {path}") yield return file;
+            }
         }
 
         // What is remembered of the last quick build that worked
@@ -401,7 +418,7 @@ namespace Acurati.StarterKit.Editor {
                 Log(LogType.Error, $"The cargo package {_package} makes no {_library}.dll.");
                 return null;
             }
-            if (isNew) Log(LogType.Log, $"{_library} was built from its changed Rust code in {watch.Elapsed.TotalSeconds:0.0} s.");
+            if (isNew) Log(LogType.Log, $"{_library} was built from its Rust code in {watch.Elapsed.TotalSeconds:0.0} s.");
             return messages.Select(message => message.executable).Where(file => !string.IsNullOrEmpty(file)).Prepend(library).ToArray();
         }
 
