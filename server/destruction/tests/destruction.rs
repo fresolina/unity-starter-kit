@@ -4,7 +4,7 @@ use lsk_destruction::*;
 use lsk_net::rapier3d::prelude::*;
 
 /// What a level file would hold: a wall of one heavy block, which comes apart into two light ones, with a light one
-/// on top; and a cone.
+/// on top; a cone; and a heavy board made of two boxes side by side.
 const KINDS: &str = r#"[
     {
         "upMin": 6, "upMax": 8, "towardsMin": 1, "towardsMax": 3, "side": 1, "spin": 3, "bigShare": 0.8,
@@ -36,6 +36,20 @@ const KINDS: &str = r#"[
                 "mass": 3, "big": false, "flies": true, "shatters": []
             }
         ]
+    },
+    {
+        "upMin": 0, "upMax": 0, "towardsMin": 0, "towardsMax": 0, "side": 0, "spin": 0, "bigShare": 1,
+        "reach": 0, "toppleSpeed": 0, "toppleChance": 0,
+        "pieces": [
+            {
+                "centre": { "x": 0, "y": 0, "z": 0 },
+                "boxes": [
+                    { "centre": { "x": -0.5, "y": 0, "z": 0 }, "halfExtents": { "x": 0.5, "y": 0.2, "z": 0.5 } },
+                    { "centre": { "x": 0.5, "y": 0, "z": 0 }, "halfExtents": { "x": 0.5, "y": 0.2, "z": 0.5 } }
+                ],
+                "mass": 80, "big": true, "flies": true, "shatters": []
+            }
+        ]
     }
 ]"#;
 
@@ -50,6 +64,8 @@ const TUNING: Tuning = Tuning {
 };
 const WALL: usize = 0;
 const CONE: usize = 1;
+/// The kind of a board that falls straight down when it comes loose. Only in a world that asks for one.
+const BOARD: u8 = 2;
 const BIG: usize = 4;
 const SMALL: usize = 8;
 const RADIUS: f32 = 0.5;
@@ -80,6 +96,12 @@ fn copy_of(p: &PhysicsWorld) -> PhysicsWorld {
 
 /// The wall stands 6 m along z, the cone 6 m along x, and the ball in the middle.
 fn build() -> (Destruction, PhysicsWorld, RigidBodyHandle) {
+    build_with(&[])
+}
+
+/// The same with more things that break: the kind of each, the middle of its box, that one's half size, and whether it
+/// is knocked over.
+fn build_with(more: &[(u8, Vector, Vector, bool)]) -> (Destruction, PhysicsWorld, RigidBodyHandle) {
     let kinds: Vec<BreakableKind> = serde_json::from_str(KINDS).unwrap();
     check_kinds(&kinds).unwrap();
     let mut physics = PhysicsWorld::new();
@@ -88,10 +110,9 @@ fn build() -> (Destruction, PhysicsWorld, RigidBodyHandle) {
     let floor = RigidBodyBuilder::fixed().translation(Vector::new(0.0, -0.5, 0.0));
     physics.insert(floor, ColliderBuilder::cuboid(100.0, 0.5, 100.0));
     let mut breakables = Vec::new();
-    for (kind, at, half, knocked_over) in [
-        (0, Vector::new(0.0, 1.0, 6.0), Vector::new(1.0, 1.0, 0.5), false),
-        (1, Vector::new(6.0, 0.5, 0.0), Vector::new(0.3, 0.5, 0.3), true),
-    ] {
+    let wall = (0, Vector::new(0.0, 1.0, 6.0), Vector::new(1.0, 1.0, 0.5), false);
+    let cone = (1, Vector::new(6.0, 0.5, 0.0), Vector::new(0.3, 0.5, 0.3), true);
+    for (kind, at, half, knocked_over) in [wall, cone].iter().chain(more).copied() {
         let pose = Pose::from_translation(at);
         let (body, _) = physics.insert(
             RigidBodyBuilder::fixed().pose(pose),
@@ -278,6 +299,26 @@ fn a_block_that_lands_on_the_ball_says_whose_it_is() {
     world.put_ball(Vector::new(below.x, below.y.max(RADIUS), below.z), along);
     let owner = (0..60).find_map(|_| world.step());
     assert_eq!(owner, Some(3));
+}
+
+#[test]
+fn a_board_of_two_halves_that_lands_flat_on_the_ball_says_whose_it_is() {
+    let hung = Vector::new(-6.0, 4.0, 0.0);
+    let built = build_with(&[(BOARD, hung, Vector::new(1.0, 0.2, 0.5), false)]);
+    // Both halves come down on a ball under the seam, and one on a ball farther out.
+    let missed = [0.0, 0.1, 0.4, 0.8].into_iter().filter(|aside| {
+        let mut world = World::new(&built);
+        world.put_ball(Vector::new(hung.x + aside, RADIUS, hung.z), Vector::ZERO);
+        // It comes loose and falls as it hung.
+        world.blast(hung + Vector::Y * 0.5, 1);
+        assert_eq!(world.pieces(), [0]);
+        (0..90).find_map(|_| world.step()) != Some(3)
+    });
+    let missed: Vec<f32> = missed.collect();
+    assert!(
+        missed.is_empty(),
+        "not noticed with the ball {missed:?} m beside the seam"
+    );
 }
 
 #[test]

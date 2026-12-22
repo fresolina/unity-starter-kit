@@ -482,8 +482,10 @@ impl Destruction {
             // One that comes down in front of the body is a wall to it.
             (physics.narrow_phase.contact_pair(mine, collider)).is_some_and(|pair| {
                 let up = if pair.collider1 == mine { 1.0 } else { -1.0 };
+                // Of a piece made of several boxes, the pair's plain manifolds have no solved contacts: Rapier merges
+                // them into others.
                 pair.has_any_active_contact()
-                    && (pair.manifolds().iter()).any(|touch| {
+                    && (pair.solver_manifolds().iter()).any(|touch| {
                         !touch.data.solver_contacts.is_empty() && touch.data.normal.y * up > LANDED_FROM_ABOVE
                     })
             })
