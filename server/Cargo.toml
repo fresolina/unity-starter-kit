@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["net", "destruction", "server", "plugin", "testplugin"]
+members = ["net", "destruction", "record", "server", "plugin", "testplugin"]
 
 
 [profile.release]
@@ -9,6 +9,11 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# What Unity loads. There a mistake (a panic) must not end the program: world_abi::guard catches it, which takes unwinding.
+[profile.library]
+inherits = "release"
+panic = "unwind"
 
 # Rapier is unusably slow unoptimised, and the Unity plugin is built in release anyway.
 [profile.dev.package."*"]

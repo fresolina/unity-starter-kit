@@ -1,0 +1,6 @@
+[workspace]
+members = ["race"]
+
+[workspace.dependencies]
+lsk-net = { git = "https://github.com/fresolina/unity-starter-kit.git", rev = "1111111111111111111111111111111111111111" }
+serde = "1"

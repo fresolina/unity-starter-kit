@@ -725,7 +725,12 @@ name = "lsk-plugin"
 version = "0.1.0"
 dependencies = [
  "lsk-net",
+ "lsk-record",
 ]
+
+[[package]]
+name = "lsk-record"
+version = "0.1.0"
 
 [[package]]
 name = "lsk-server"
