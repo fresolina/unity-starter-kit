@@ -121,6 +121,9 @@ fn tests_and_line_ends_are_no_change() {
         game.change(path, "\n", "\r\n");
     }
     assert_eq!(game.problem(), "");
+    game.libraries().write().unwrap();
+    let record = fs::read_to_string(format!("{}/Server/plugin/libraries.txt", game.folder)).unwrap();
+    assert!(record.contains("\r\n"), "a record that is right is left alone");
 }
 
 /// It would count for nothing, so that nobody would hear that the libraries are old.

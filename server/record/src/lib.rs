@@ -234,7 +234,11 @@ impl Libraries<'_> {
     /// Writes the record for the code and the libraries as they are now. Only right after building them: at any
     /// other time it would call old libraries new.
     pub fn write(&self) -> Result<(), String> {
-        fs::write(self.path(self.record), self.describe()?)
+        let text = self.describe()?;
+        if self.read().is_ok_and(|now| now == text) {
+            return Ok(()); // Written with other line ends it would look changed to Git.
+        }
+        fs::write(self.path(self.record), text)
             .map_err(|error| format!("{} cannot be written: {error}", self.shown(self.record)))
     }
 
