@@ -159,7 +159,10 @@ cargo test
 `packages/starter-kit/Runtime/Network/Plugins`, and the C# client's test library (`testplugin/`)
 into `packages/starter-kit/Tests/Editor/Plugins`. Close the Unity Editor first: it keeps the DLLs
 loaded once they have been used. Keep the simulation to `+ - * /` and `sqrt` on `f32`; functions like `sin` come
-from each platform's own maths library and would break the determinism.
+from each platform's own maths library and would break the determinism. Rapier calls two of them itself, also with
+`enhanced-determinism`: it finds the inertia of a compound shape or a mesh by way of `acos` and `cos` (seen in 0.36). Give a body
+that moves and has such a shape finished mass properties instead (`Collider::set_mass_properties`), as `destruction/` does for
+pieces of several boxes.
 
 ## Another game on the same netcode
 
