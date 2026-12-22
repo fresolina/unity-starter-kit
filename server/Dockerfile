@@ -16,8 +16,10 @@ COPY net net
 COPY destruction destruction
 COPY plugin plugin
 COPY server server
-# A workspace member (the Editor tests' library): only its manifest is read, it is not built.
+# Workspace members of which only the manifests are read, as they are not built: the Editor tests' library, and the
+# record of what the plugins were built from.
 COPY testplugin testplugin
+COPY record record
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --release --locked -p lsk-server \

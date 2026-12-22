@@ -1,0 +1,6 @@
+# What the libraries were built from. server/build-plugin.ps1 writes this, and cargo test compares it with the code.
+from Cargo.toml Cargo.lock net/Cargo.toml net/src plugin/Cargo.toml plugin/src testplugin/Cargo.toml testplugin/src
+code 029d45c300431b7f91b35053ee922cf91bb1a753a5d40adf0bb14b6a782b5f0d
+file 57bb4fc6659436bcce723a1aceb13b278824165f5c2e3f4569d96a0023f9d5f3 ../packages/starter-kit/Runtime/Network/Plugins/x86_64/lsk_plugin.dll
+file 300f7e324646447465068999a591862bde55ae295adef31c5456818dd408deeb ../packages/starter-kit/Runtime/Network/Plugins/WebGL/liblsk_plugin.a
+file 5aaf9a391a5130fe7b66019ad7484755e9c586df93a59f0628fd41ff27e07bef ../packages/starter-kit/Tests/Editor/Plugins/x86_64/lsk_test.dll

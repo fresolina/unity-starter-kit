@@ -16,6 +16,7 @@ kept equal").
 | `server/` (`lsk-server`) | UDP and WebTransport sockets around `ServerCore` or `RoomServer`: a library any game's server can run, and the demo's server binary. |
 | `plugin/` (`lsk-plugin`) | The demo's world for Unity: `lsk_world_*` (the world interface) and the demo's read-outs (`lsk_world_read_bodies`, the arena). |
 | `testplugin/` (`lsk-test-plugin`) | For the C# client's tests only (`lsk_test.dll`, loaded by the Editor's tests, never by a player): the real server, the reference Rust clients and a test world, behind a C interface. |
+| `record/` (`lsk-record`) | For tests only: whether committed libraries, and other files made from files, are up to date (see "Libraries that are out of date"). |
 
 ## Running it
 
@@ -157,8 +158,10 @@ cargo test
 
 `build-plugin.ps1` builds the demo's world for Windows and WebGL and copies it into
 `packages/starter-kit/Runtime/Network/Plugins`, and the C# client's test library (`testplugin/`)
-into `packages/starter-kit/Tests/Editor/Plugins`. Close the Unity Editor first: it keeps the DLLs
-loaded once they have been used. Keep the simulation to `+ - * /` and `sqrt` on `f32`; functions like `sin` come
+into `packages/starter-kit/Tests/Editor/Plugins`. Commit them with the code and with their record,
+`plugin/libraries.txt`, which it writes too (see "Libraries that are out of date"). The Unity Editor may stay open, as
+it loads a copy of the world's library; only after its network tests, which load the test library itself, does it have
+to be closed. Keep the simulation to `+ - * /` and `sqrt` on `f32`; functions like `sin` come
 from each platform's own maths library and would break the determinism.
 
 ## Another game on the same netcode
@@ -187,6 +190,22 @@ three small crates that depend on these, and C# in Unity:
 4. **In Unity:** a class implementing `INativeWorldApi` with `[DllImport]`s of those functions (the
    kit's is `LskWorldApi`); then the kit's `RaceClient`, `RoomConnection` and `ServerFinder` do the
    rest (see the kit's `Docs/SCRIPTING.md`, "Networking").
+
+## Libraries that are out of date
+
+The libraries that Unity loads are built by hand and committed, so they can be forgotten after a change. With `lsk-record`
+`cargo test` fails then, without Unity and without building them. Beside them lies a record: a text with the hashes of
+the code they were built from, of the kit's code in them and of the libraries themselves. A changed test, other line ends
+or another commit of the kit with the same code need no new libraries. A game
+
+1. has `lsk-record` in its `[dev-dependencies]`, from the same commit of the kit as `lsk-net`;
+2. calls `Libraries::check` in a test, with what its libraries are built from (`plugin/tests/libraries.rs` is the kit's);
+3. has a script that builds all of them with the profile "library" (as in `Cargo.toml` here), copies them once every
+   build has worked, and then runs that test with `LSK_RECORD=write` in the environment, which writes the record
+   (`build-plugin.ps1` is the kit's).
+
+`changed_files` checks the record of anything else that is made from files and committed, such as levels exported from
+Unity's scenes. The format, for programs that write or read one in another language, is in `record/src/lib.rs`.
 
 ## Things that break
 

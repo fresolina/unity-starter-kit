@@ -1,0 +1,6 @@
+# An example of a record, for server/record and for the kit's SourceRecord.cs. Nothing writes this one: its hashes stay as they are.
+from Cargo.toml Cargo.lock race/Cargo.toml race/src
+code 51998915a09f3eac119bd53c7b1d0efe44bdf9e26fdd9dcb4df4a03207db0949
+file d9a2cfbfdbfef76e8c3a6493da1d7f29300fb6cdd646e789c8acbf764548e48a plugin/library.bin
+file d9a2cfbfdbfef76e8c3a6493da1d7f29300fb6cdd646e789c8acbf764548e48a plugin/pointer.bin
+file 72ced9503c43179dc0a6a59ce6efafeda0176dff6f2557386232bc80e103d46b plugin/text.txt
