@@ -266,7 +266,10 @@ fn the_files_of_any_record_can_be_checked() {
         format!("# What it was exported from.\r\nfile {hash} Level one.txt\r\nfile {hash} Level two.txt\r\nfil\r\n");
     assert_eq!(
         changed_files(Path::new(&game.folder), &record),
-        ["Level two.txt is missing", "line 4 of the record makes no sense: fil"]
+        [
+            "Level two.txt is missing: put it back, or take out what uses it",
+            "line 4 of the record makes no sense: fil"
+        ]
     );
 
     game.put("Level one.txt", "a tree\n");
