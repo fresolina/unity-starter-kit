@@ -13,6 +13,7 @@ RUN apk add --no-cache musl-dev gcc
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY net net
+COPY destruction destruction
 COPY plugin plugin
 COPY server server
 # A workspace member (the Editor tests' library): only its manifest is read, it is not built.
