@@ -149,12 +149,15 @@ The arena is data in `net/src/scene.rs`; the player's movement is `World::drive_
 but both ends must be rebuilt:
 
 ```bash
-cargo test
+cargo test --no-fail-fast
 ```
 
 ```powershell
 ./build-plugin.ps1
 ```
+
+(Without that option cargo stops at the first test program that fails. While the code is being changed that is the check of
+the libraries, and the tests after it would not run.)
 
 `build-plugin.ps1` builds the demo's world for Windows and WebGL and copies it into
 `packages/starter-kit/Runtime/Network/Plugins`, and the C# client's test library (`testplugin/`)
