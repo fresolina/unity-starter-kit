@@ -12,6 +12,7 @@ kept equal").
 | Crate | What it is |
 | --- | --- |
 | `net/` (`lsk-net`) | The wire protocol and both ends of it (`ServerCore`, `ClientCore`), for any deterministic `Simulation`, and the demo's: an arena in [Rapier](https://rapier.rs). Also rooms: a lobby server (`RoomServer`) whose rooms each race on a `ServerCore` of their own, and its client (`LobbyClient`). The world's C interface (`world_abi`, `export_world_abi!`). No I/O and no clock, so the tests run a server and clients in one process. `ClientCore` and `LobbyClient` are the reference implementations the C# client follows, and what the bots run. |
+| `destruction/` (`lsk-destruction`) | Things that break in a game's Rapier world: walls that fly to pieces, trees that topple, cones that are knocked over (see "Things that break"). The demo does not use it. |
 | `server/` (`lsk-server`) | UDP and WebTransport sockets around `ServerCore` or `RoomServer`: a library any game's server can run, and the demo's server binary. |
 | `plugin/` (`lsk-plugin`) | The demo's world for Unity: `lsk_world_*` (the world interface) and the demo's read-outs (`lsk_world_read_bodies`, the arena). |
 | `testplugin/` (`lsk-test-plugin`) | For the C# client's tests only (`lsk_test.dll`, loaded by the Editor's tests, never by a player): the real server, the reference Rust clients and a test world, behind a C interface. |
@@ -186,6 +187,25 @@ three small crates that depend on these, and C# in Unity:
 4. **In Unity:** a class implementing `INativeWorldApi` with `[DllImport]`s of those functions (the
    kit's is `LskWorldApi`); then the kit's `RaceClient`, `RoomConnection` and `ServerFinder` do the
    rest (see the kit's `Docs/SCRIPTING.md`, "Networking").
+
+## Things that break
+
+`lsk-destruction` is for a `Simulation` with a Rapier world in which explosions blow things to pieces
+and bodies knock them over. The pieces are ordinary bodies from a pool of a fixed size, and nothing is sent
+about them: every client breaks the same things the same way. The game
+
+1. lists its `BreakableKind`s (what each comes apart into, and how it flies), usually in its level file, and
+   checks them with `check_kinds`;
+2. inserts a fixed body for each thing that breaks, then the bodies for the pieces (`add_pieces`, which sets how many
+   there can be), and makes a `Destruction` of them, which copies of the world share in an `Arc`;
+3. keeps a `Rubble` (from `Destruction::rubble`) in its state: in the clone, in `to_bytes`, and in `sync_hash` with
+   `Rubble::mix`. `load` refuses one that is not `Destruction::fits`;
+4. calls, every tick, `tidy`, `blast` for each explosion and `falling` before the physics, and `landed_on` and
+   `knock_over` after it. `mend` makes everything whole again.
+
+Who did it is a number of the game's own, and so is the seed for how pieces fly: made of what caused it (which player,
+which shot), never drawn from the world's dice, so that a client foresees the right pieces.
+`destruction/tests/destruction.rs` is a small world that does all of this.
 
 ## Rooms
 

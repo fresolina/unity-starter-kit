@@ -1,0 +1,384 @@
+//! A world of its own for the crate: a floor, a wall, a cone and a ball.
+
+use lsk_destruction::*;
+use lsk_net::rapier3d::prelude::*;
+
+/// What a level file would hold: a wall of one heavy block, which comes apart into two light ones, with a light one
+/// on top; and a cone.
+const KINDS: &str = r#"[
+    {
+        "upMin": 6, "upMax": 8, "towardsMin": 1, "towardsMax": 3, "side": 1, "spin": 3, "bigShare": 0.8,
+        "reach": 0, "toppleSpeed": 0, "toppleChance": 0,
+        "pieces": [
+            {
+                "centre": { "x": 0, "y": -0.25, "z": 0 },
+                "boxes": [{ "centre": { "x": 0, "y": 0, "z": 0 }, "halfExtents": { "x": 1, "y": 0.75, "z": 0.5 } }],
+                "mass": 300, "big": true, "flies": true,
+                "shatters": [
+                    { "piece": 1, "centre": { "x": -0.5, "y": 0, "z": 0 } },
+                    { "piece": 1, "centre": { "x": 0.5, "y": 0, "z": 0 } }
+                ]
+            },
+            {
+                "centre": { "x": 0, "y": 0.75, "z": 0 },
+                "boxes": [{ "centre": { "x": 0, "y": 0, "z": 0 }, "halfExtents": { "x": 0.4, "y": 0.2, "z": 0.4 } }],
+                "mass": 10, "big": false, "flies": true, "shatters": []
+            }
+        ]
+    },
+    {
+        "upMin": 3, "upMax": 5, "towardsMin": 0, "towardsMax": 1, "side": 1, "spin": 6, "bigShare": 1,
+        "reach": 2, "toppleSpeed": 0, "toppleChance": 0,
+        "pieces": [
+            {
+                "centre": { "x": 0, "y": 0, "z": 0 },
+                "boxes": [{ "centre": { "x": 0, "y": 0, "z": 0 }, "halfExtents": { "x": 0.3, "y": 0.5, "z": 0.3 } }],
+                "mass": 3, "big": false, "flies": true, "shatters": []
+            }
+        ]
+    }
+]"#;
+
+const TUNING: Tuning = Tuning {
+    topple_spread: 0.5,
+    big_blast_share: 0.5,
+    knock_share: (0.9, 1.2),
+    knock_ahead: (1.0, 2.0),
+    knock_up: (2.0, 4.0),
+    knock_aside: 1.0,
+    knock_spin: 1.0,
+};
+const WALL: usize = 0;
+const CONE: usize = 1;
+const BIG: usize = 4;
+const SMALL: usize = 8;
+const RADIUS: f32 = 0.5;
+
+struct World<'a> {
+    destruction: &'a Destruction,
+    physics: PhysicsWorld,
+    rubble: Rubble,
+    ball: RigidBodyHandle,
+}
+
+fn copy_of(p: &PhysicsWorld) -> PhysicsWorld {
+    PhysicsWorld {
+        gravity: p.gravity,
+        integration_parameters: p.integration_parameters,
+        islands: p.islands.clone(),
+        broad_phase: p.broad_phase.clone(),
+        narrow_phase: p.narrow_phase.clone(),
+        bodies: p.bodies.clone(),
+        colliders: p.colliders.clone(),
+        impulse_joints: p.impulse_joints.clone(),
+        multibody_joints: p.multibody_joints.clone(),
+        soft_bodies: p.soft_bodies.clone(),
+        ccd_solver: p.ccd_solver.clone(),
+        ..PhysicsWorld::new()
+    }
+}
+
+/// The wall stands 6 m along z, the cone 6 m along x, and the ball in the middle.
+fn build() -> (Destruction, PhysicsWorld, RigidBodyHandle) {
+    let kinds: Vec<BreakableKind> = serde_json::from_str(KINDS).unwrap();
+    check_kinds(&kinds).unwrap();
+    let mut physics = PhysicsWorld::new();
+    physics.integration_parameters.dt = lsk_net::TICK_DT;
+    physics.gravity = Vector::new(0.0, -9.81, 0.0);
+    let floor = RigidBodyBuilder::fixed().translation(Vector::new(0.0, -0.5, 0.0));
+    physics.insert(floor, ColliderBuilder::cuboid(100.0, 0.5, 100.0));
+    let mut breakables = Vec::new();
+    for (kind, at, half, knocked_over) in [
+        (0, Vector::new(0.0, 1.0, 6.0), Vector::new(1.0, 1.0, 0.5), false),
+        (1, Vector::new(6.0, 0.5, 0.0), Vector::new(0.3, 0.5, 0.3), true),
+    ] {
+        let pose = Pose::from_translation(at);
+        let (body, _) = physics.insert(
+            RigidBodyBuilder::fixed().pose(pose),
+            ColliderBuilder::cuboid(half.x, half.y, half.z).enabled(!knocked_over),
+        );
+        breakables.push(Breakable {
+            body,
+            pose,
+            half_extents: half,
+            kind,
+            knocked_over,
+        });
+    }
+    let (ball, _) = physics.insert(
+        RigidBodyBuilder::dynamic()
+            .translation(Vector::Y * RADIUS)
+            .can_sleep(false),
+        ColliderBuilder::ball(RADIUS)
+            .mass(100.0)
+            .friction(0.0)
+            .friction_combine_rule(CoefficientCombineRule::Min),
+    );
+    let pieces = add_pieces(&mut physics, (BIG, 1), (SMALL, 2));
+    (Destruction::new(TUNING, kinds, breakables, pieces, BIG), physics, ball)
+}
+
+impl<'a> World<'a> {
+    fn new((destruction, physics, ball): &'a (Destruction, PhysicsWorld, RigidBodyHandle)) -> Self {
+        Self {
+            destruction,
+            physics: copy_of(physics),
+            rubble: destruction.rubble(),
+            ball: *ball,
+        }
+    }
+
+    /// Returns whose piece landed on the ball, if one did.
+    fn step(&mut self) -> Option<u8> {
+        self.destruction.tidy(&mut self.rubble, &mut self.physics, -10.0);
+        let falling = self.destruction.falling(&self.rubble, &self.physics);
+        self.physics.step();
+        let ball = &self.physics.bodies[self.ball];
+        let knocker = Knocker {
+            centre: ball.translation(),
+            radius: RADIUS,
+            velocity: ball.linvel(),
+            forward: Vector::Z,
+            owner: 7,
+            seed: 7 << 32,
+        };
+        (self.destruction).knock_over(&mut self.rubble, &mut self.physics, &[knocker]);
+        (self.destruction).landed_on(&self.rubble, &self.physics, &falling, self.ball, 2.0)
+    }
+
+    fn run(&mut self, ticks: u32) {
+        for _ in 0..ticks {
+            self.step();
+        }
+    }
+
+    /// Pieces fly towards the middle.
+    fn blast(&mut self, at: Vector, shot: u64) -> Blast {
+        let blast = Blast {
+            at,
+            break_radius: 0.5,
+            radius: 5.0,
+            push: 8.0,
+            lift: 4.0,
+            forward: Vector::Z,
+        };
+        let middle = |from: Vector| -Vector::new(from.x, 0.0, from.z).normalize();
+        (self.destruction).blast(&mut self.rubble, &mut self.physics, &blast, 3, shot << 12, middle);
+        blast
+    }
+
+    fn put_ball(&mut self, at: Vector, velocity: Vector) {
+        let ball = &mut self.physics.bodies[self.ball];
+        ball.set_translation(at, true);
+        ball.set_linvel(velocity, true);
+    }
+
+    fn pieces(&self) -> Vec<usize> {
+        let slots = 0..self.rubble.pieces.len();
+        slots.filter(|slot| self.rubble.pieces[*slot].is_some()).collect()
+    }
+
+    fn piece(&self, slot: usize) -> &RigidBody {
+        &self.physics.bodies[self.destruction.pieces()[slot]]
+    }
+
+    fn hash(&self) -> Vec<u32> {
+        let mut all = Vec::new();
+        self.rubble.mix(&mut |value| all.push(value));
+        for (_, body) in self.physics.bodies.iter().filter(|(_, body)| body.is_enabled()) {
+            let (p, v, w) = (body.translation(), body.linvel(), body.angvel());
+            all.extend([p.x, p.y, p.z, v.x, v.y, v.z, w.x, w.y, w.z].map(f32::to_bits));
+        }
+        all
+    }
+}
+
+const BEFORE_WALL: Vector = Vector::new(0.0, 1.0, 5.3);
+
+#[test]
+fn a_blast_breaks_a_wall_and_its_block_comes_apart_when_hit_again() {
+    let built = build();
+    let mut world = World::new(&built);
+    let blast = world.blast(BEFORE_WALL, 1);
+    assert_eq!(world.rubble.broken, [true, false]);
+    assert_eq!(world.pieces(), [0, BIG], "a heavy one and a light one");
+    assert!(world.rubble.pieces[0].is_some_and(|piece| piece.owner == 3 && piece.just_placed));
+    let velocity = world.piece(BIG).linvel();
+    assert!(
+        velocity.y >= 6.0 && velocity.z < 0.0,
+        "up and to the middle: {velocity}"
+    );
+    // For the game's own bodies: away from it, and nothing out of reach.
+    assert!(
+        blast
+            .shove(Vector::new(0.0, 1.0, 3.0))
+            .is_some_and(|push| push.z < 0.0 && push.y > 0.0)
+    );
+    assert!(blast.shove(Vector::ZERO).is_none());
+
+    world.run(600);
+    assert_eq!(world.pieces(), [0, BIG], "they stay");
+    assert!(world.piece(0).is_sleeping() && world.piece(BIG).is_sleeping());
+    let block = world.piece(0).translation();
+    world.blast(block, 2);
+    assert_eq!(
+        world.pieces(),
+        [BIG, BIG + 1, BIG + 2],
+        "the block is two light ones now"
+    );
+    for slot in [BIG + 1, BIG + 2] {
+        let up = world.piece(slot).linvel().y;
+        assert!(
+            (6.0..=8.0).contains(&up),
+            "thrown, not pushed by the blast as well: {up}"
+        );
+    }
+}
+
+#[test]
+fn a_ball_knocks_the_cone_over_and_does_not_feel_it() {
+    let built = build();
+    let mut world = World::new(&built);
+    world.put_ball(Vector::Y * RADIUS, Vector::X * 10.0);
+    world.run(30);
+    assert_eq!(world.rubble.broken, [false, false], "not there yet");
+    while !world.rubble.broken[CONE] {
+        world.step();
+        assert!(
+            world.physics.bodies[world.ball].translation().x < 6.0,
+            "it went through"
+        );
+    }
+    assert_eq!(world.pieces(), [BIG]);
+    assert_eq!(world.rubble.pieces[BIG].map(|piece| piece.owner), Some(7));
+    let (cone, ball) = (world.piece(BIG).linvel(), world.physics.bodies[world.ball].linvel());
+    assert!(ball.x > 9.9, "{ball}");
+    assert!(cone.x >= 0.9 * ball.x + 1.0 && cone.y >= 2.0, "{cone}");
+}
+
+#[test]
+fn a_blast_reaches_the_cone_from_farther_away_than_the_wall() {
+    let built = build();
+    let mut world = World::new(&built);
+    world.blast(Vector::new(6.0, 0.5, 2.0), 1);
+    assert_eq!(world.rubble.broken, [false, true]);
+}
+
+#[test]
+fn a_block_that_lands_on_the_ball_says_whose_it_is() {
+    let built = build();
+    let mut world = World::new(&built);
+    world.blast(BEFORE_WALL, 1);
+    while world.piece(0).linvel().y > -3.0 {
+        world.step();
+    }
+    let block = world.piece(0);
+    let below = block.translation() - Vector::Y * 1.8;
+    let along = Vector::new(block.linvel().x, 0.0, block.linvel().z);
+    world.put_ball(Vector::new(below.x, below.y.max(RADIUS), below.z), along);
+    let owner = (0..60).find_map(|_| world.step());
+    assert_eq!(owner, Some(3));
+}
+
+#[test]
+fn mended_everything_is_as_it_was() {
+    let built = build();
+    let mut world = World::new(&built);
+    let hits_wall = |world: &mut World| {
+        world.put_ball(Vector::Y * RADIUS, Vector::Z * 10.0);
+        world.run(90);
+        world.physics.bodies[world.ball].translation().z < 6.0
+    };
+    assert!(hits_wall(&mut world));
+    world.blast(BEFORE_WALL, 1);
+    world.blast(Vector::new(6.0, 0.5, 0.0), 2);
+    assert_eq!(world.rubble.broken, [true, true]);
+    world.run(60);
+    world.destruction.mend(&mut world.rubble, &mut world.physics);
+    assert_eq!(world.rubble.broken, [false, false]);
+    assert!(world.pieces().is_empty());
+    assert!(hits_wall(&mut world));
+    // The cone is back, and still not in the way.
+    world.put_ball(Vector::new(3.0, RADIUS, 0.0), Vector::X * 10.0);
+    world.run(30);
+    assert!(world.rubble.broken[CONE] && !world.rubble.broken[WALL]);
+    assert!(world.physics.bodies[world.ball].linvel().x > 9.0);
+}
+
+#[test]
+fn the_oldest_pieces_make_way() {
+    let built = build();
+    let mut world = World::new(&built);
+    for shot in 1..=20 {
+        world.blast(BEFORE_WALL, shot);
+        world.run(5);
+        world.rubble.broken[WALL] = false;
+    }
+    let ids = |slots: std::ops::Range<usize>| slots.map(|slot| world.rubble.pieces[slot].map(|piece| piece.id));
+    let newest = ids(0..BIG + SMALL).flatten().max().unwrap();
+    assert!(newest > 30);
+    let light: Vec<_> = ids(BIG..BIG + SMALL).map(Option::unwrap).collect();
+    assert!(
+        light.iter().all(|id| *id + 3 * SMALL as u32 > newest),
+        "{light:?} of {newest}"
+    );
+}
+
+#[test]
+fn a_copy_and_a_loaded_world_go_on_the_same() {
+    let built = build();
+    let mut world = World::new(&built);
+    world.put_ball(Vector::Y * RADIUS, Vector::X * 10.0);
+    world.blast(BEFORE_WALL, 1);
+    world.run(30);
+    let bytes = postcard::to_stdvec(&(&world.rubble, &world.physics)).unwrap();
+    let (rubble, physics): (Rubble, PhysicsWorld) = postcard::from_bytes(&bytes).unwrap();
+    assert!(world.destruction.fits(&rubble));
+    let mut others = [
+        World {
+            physics,
+            rubble,
+            ..World::new(&built)
+        },
+        World {
+            physics: copy_of(&world.physics),
+            rubble: world.rubble.clone(),
+            ..World::new(&built)
+        },
+    ];
+    for tick in 0..300 {
+        for world in others.iter_mut().chain([&mut world]) {
+            if tick == 100 {
+                let block = world.piece(0).translation();
+                world.blast(block, 2);
+            }
+            world.step();
+        }
+        for other in &others {
+            assert_eq!(other.hash(), world.hash(), "tick {tick}");
+        }
+    }
+    assert_eq!(world.rubble.broken, [true, true]);
+    assert_eq!(world.pieces().len(), 4);
+}
+
+#[test]
+fn what_makes_no_sense_is_refused() {
+    let built = build();
+    let world = World::new(&built);
+    let mut kinds: Vec<BreakableKind> = serde_json::from_str(KINDS).unwrap();
+    kinds[0].pieces[0].shatters[0].piece = 0;
+    assert!(check_kinds(&kinds).is_err(), "a block that breaks into itself");
+    let mut other = world.rubble.clone();
+    other.broken.pop();
+    assert!(!world.destruction.fits(&other));
+    let mut other = world.rubble.clone();
+    other.pieces[0] = Some(Piece {
+        id: 1,
+        kind: 9,
+        piece: 0,
+        owner: 0,
+        just_placed: false,
+    });
+    assert!(!world.destruction.fits(&other));
+}
