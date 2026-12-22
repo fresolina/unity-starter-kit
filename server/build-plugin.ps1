@@ -20,7 +20,7 @@ param([switch]$RecordOnly)
 
 $ErrorActionPreference = 'Stop'
 $server = $PSScriptRoot
-$package = Join-Path $server '..\packages\starter-kit'
+$package = Join-Path (Split-Path $server) 'packages\starter-kit'
 $libraries = [ordered]@{
     'target\library\lsk_plugin.dll' = Join-Path $package 'Runtime\Network\Plugins\x86_64\lsk_plugin.dll'
     'target\library\lsk_test.dll' = Join-Path $package 'Tests\Editor\Plugins\x86_64\lsk_test.dll'

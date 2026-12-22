@@ -160,12 +160,33 @@ fn another_commit_of_the_kit_with_the_same_code_needs_only_a_new_record() {
     );
     game.libraries().rewrite().unwrap();
     assert_eq!(game.problem(), "");
+}
 
-    game.put(
-        "Server/Cargo.lock",
-        format!("{LOCK}{}", LOCK.replace(COMMIT, OTHER_COMMIT)),
+/// The hash of the kit's code is of the checkout that lsk-record comes from, so everything else must come from it too.
+#[test]
+fn the_kits_crates_must_come_from_one_place() {
+    let game = Game::new("places");
+    let record = LOCK.replace("lsk-net", "lsk-record").replace(COMMIT, OTHER_COMMIT);
+    game.put("Server/Cargo.lock", format!("{LOCK}{record}"));
+    assert_eq!(
+        game.problem(),
+        format!(
+            "Server/Cargo.lock takes the starter kit's crates from different places ({COMMIT} and {OTHER_COMMIT}): take all \
+             from the same in Cargo.toml"
+        )
     );
-    assert!(game.problem().contains("takes the starter kit from commit"));
+    // The one from a folder on this computer, as while both are being changed, and the other forgotten.
+    let from_folder = LOCK.replace("source = ", "# source = ");
+    game.put("Server/Cargo.lock", format!("{from_folder}{record}"));
+    assert!(
+        game.problem().contains(&format!("({OTHER_COMMIT} and none)")),
+        "{}",
+        game.problem()
+    );
+    game.put("Server/Cargo.lock", from_folder);
+    game.libraries().write().unwrap();
+    let text = fs::read_to_string(format!("{}/Server/plugin/libraries.txt", game.folder)).unwrap();
+    assert!(text.contains("\nkit-commit none\n"), "{text}");
 }
 
 #[test]

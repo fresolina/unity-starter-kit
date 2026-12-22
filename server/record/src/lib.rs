@@ -162,19 +162,27 @@ pub fn changed_files(root: &Path, record: &str) -> Vec<String> {
     wrong
 }
 
-/// The commit of the starter kit that a `Cargo.lock` names.
+/// The commit of the starter kit that a `Cargo.lock` names. All of the kit's crates must come from it, as the hash of the
+/// kit's code is of the checkout that this one lies in.
 fn kit_commit(lock: &str) -> Result<String, String> {
-    let sources = lock.lines().filter(|line| line.starts_with("source = "));
-    let commits: BTreeSet<&str> = sources
-        .filter(|line| line.contains(KIT_REPOSITORY))
-        .filter_map(|line| Some(line.trim_end_matches('"').rsplit_once('#')?.1))
-        .collect();
+    let mut commits = BTreeSet::new();
+    for package in lock.split("[[package]]") {
+        let value = |key: &str| {
+            package
+                .lines()
+                .find_map(|line| line.strip_prefix(key)?.strip_suffix('"'))
+        };
+        if value("name = \"").is_some_and(|name| name.starts_with("lsk-")) {
+            let source = value("source = \"").and_then(|source| source.rsplit_once('#'));
+            commits.insert(source.map_or("none", |(_, commit)| commit));
+        }
+    }
     match Vec::from_iter(commits)[..] {
-        [] => Ok("none".to_owned()),
         [commit] => Ok(commit.to_owned()),
         [one, other, ..] => Err(format!(
-            "it takes the starter kit from commit {one} and from {other}; name one for all in Cargo.toml"
+            "takes the starter kit's crates from different places ({one} and {other}): take all from the same in Cargo.toml"
         )),
+        [] => Err("names no crate of the starter kit".to_owned()),
     }
 }
 
@@ -300,10 +308,9 @@ impl Libraries<'_> {
         text += &format!("from {}\n", self.from.join(" "));
         text += &format!("code {}\n", hash(self.workspace, &self.path(""), self.from)?);
         if self.kit {
-            let commit = fs::read_to_string(self.path("Cargo.lock"))
-                .map_err(|error| error.to_string())
-                .and_then(|lock| kit_commit(&lock))
-                .map_err(|error| format!("{}: {error}", self.shown("Cargo.lock")))?;
+            let path = self.shown("Cargo.lock");
+            let lock = fs::read_to_string(self.path("Cargo.lock")).map_err(|error| unreadable(&path, &error))?;
+            let commit = kit_commit(&lock).map_err(|error| format!("{path} {error}"))?;
             let kit = hash("the starter kit", Path::new(KIT_SERVER), &KIT_CODE)?;
             text += &format!("kit {kit}\nkit-commit {commit}\n");
         }
