@@ -402,16 +402,31 @@ namespace Acurati.StarterKit.Tests {
             harness.AssertInSync(1);
         }
 
+        /// <summary>A game's own functions read the race's world too, and the client only hears of a mistake in one from the game.</summary>
+        [Test]
+        public void AMistakeInAReadOutOfTheGamesOwnEndsTheRaceToo() {
+            using var harness = new NetworkHarness(TestServer.OneWorld(), LinkConditions.Clean(2), () => new CSharpClient(LsktWorldApi.Instance));
+            harness.Join();
+            harness.Run(60, Busy);
+            RaceClient race = Client(harness, 0).Race;
+            Assert.That(race.State, Is.EqualTo(NetworkState.Connected));
+            LogAssert.Expect(LogType.Exception, new Regex("a read-out's mistake"));
+            race.Fail(new NativeWorldException("a read-out's mistake"));
+            Assert.That((race.State, race.PredictedWorld), Is.EqualTo((NetworkState.Disconnected, IntPtr.Zero)));
+            Assert.That(race.Fault.Message, Is.EqualTo("a read-out's mistake"));
+            harness.Run(20, Busy);
+            Assert.That(harness.Server.State().Players, Is.Zero, "it said goodbye");
+        }
+
         [Test]
         public void AWorldTheClientCannotRunIsRefused() {
-            var refusal = Assert.Throws<ArgumentException>(() => new RaceClient(new RefusingWorld(), ReadOnlySpan<byte>.Empty));
-            Assert.That(refusal.Message, Does.Contain("refused on principle"));
-            // Another world interface: refused before any other function is called, since their
-            // signatures and the info struct may be different.
-            var other = new RefusingWorld { AbiVersion = NativeWorld.AbiVersion + 1 };
+            var refusal = Assert.Throws<ArgumentException>(() => new RaceClient(LsktWorldApi.Instance, new byte[4]));
+            Assert.That(refusal.Message, Does.Contain("takes 3 bytes, not 4"));
+            // No library, so another world interface: refused before any other function is called, since their
+            // signatures and the info struct may be different. (Here a call would crash.)
+            var other = new NativeWorldApi("other", IntPtr.Zero);
             Assert.Throws<InvalidOperationException>(() => new RaceClient(other, ReadOnlySpan<byte>.Empty));
             Assert.Throws<InvalidOperationException>(() => new NativeWorld(other, ReadOnlySpan<byte>.Empty));
-            Assert.That(other.Created, Is.False);
             var info = new NativeWorldInfo { Abi = NativeWorld.AbiVersion, ProtocolVersion = NetProtocol.Version, TickRate = 60, MaxPlayers = 16, InputSize = 3, BodyCount = 20 };
             NativeWorld.CheckCompatible(null, info);
             foreach (NativeWorldInfo wrong in new[] {
@@ -437,36 +452,6 @@ namespace Acurati.StarterKit.Tests {
             public uint MaxPlayers { set => Info.MaxPlayers = value; }
             public uint BodyCount { set => Info.BodyCount = value; }
             public uint InputSize { set => Info.InputSize = value; }
-        }
-
-        /// <summary>A world library whose game data is never a world; it can claim another world interface.</summary>
-        sealed class RefusingWorld : INativeWorldApi {
-            public uint AbiVersion = NativeWorld.AbiVersion;
-            public bool Created;
-            public uint Abi() => AbiVersion;
-            public IntPtr Create(ReadOnlySpan<byte> gameData) {
-                Created = true;
-                return IntPtr.Zero;
-            }
-            public string TakeError() => "it is refused on principle";
-            public void Free(IntPtr world) { }
-            public void Info(IntPtr world, out NativeWorldInfo info) => info = default;
-            public IntPtr Clone(IntPtr source) => IntPtr.Zero;
-            public void Copy(IntPtr destination, IntPtr source) { }
-            public bool Load(IntPtr destination, IntPtr basis, ReadOnlySpan<byte> state) => false;
-            public int Save(IntPtr world, Span<byte> buffer) => 0;
-            public bool LoadKeyframe(IntPtr destination, IntPtr basis, uint tick, ReadOnlySpan<byte> keyframe) => false;
-            public uint Tick(IntPtr world) => 0;
-            public uint SyncHash(IntPtr world) => 0;
-            public uint ActiveMask(IntPtr world) => 0;
-            public void SetActive(IntPtr world, int slot, bool active) { }
-            public void SetProfile(IntPtr world, int slot, ReadOnlySpan<byte> profile) { }
-            public void SetInput(IntPtr world, int slot, ReadOnlySpan<byte> input) { }
-            public void GetInput(IntPtr world, int slot, Span<byte> input) { }
-            public void Step(IntPtr world) { }
-            public uint Predict(IntPtr world, int slot, ReadOnlySpan<byte> input) => 0;
-            public int ReadPoses(IntPtr world, Span<NetworkPose> poses) => 0;
-            public uint AwakeCount(IntPtr world) => 0;
         }
 
         [Test]

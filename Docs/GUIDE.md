@@ -1031,7 +1031,10 @@ networked bodies are not Unity rigidbodies and have no Unity colliders.
 
 `Usage samples/Scenes/NetworkDemo.unity` is the working example. To try it, start the server
 (`cargo run --release -p lsk-server` in `server/`, or its Docker image; see `server/README.md`),
-open the scene and press Play. For a second player, run a build of the scene next to the Editor.
+open the scene and press Play. For a second player, run a build of the scene next to the Editor. In a
+project of your own such a build needs `STARTERKIT_DEMO_WORLD` among the **Scripting Define Symbols**
+(Project Settings > Player > Other Settings, for each platform): builds leave the demo's world out
+otherwise, as a game has one of its own or none.
 
 ### Setting up a scene
 

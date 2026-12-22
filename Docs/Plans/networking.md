@@ -22,7 +22,7 @@ the server only has to say what happened, not where everything is. A sub-plan of
 | Server | `server/server` (Rust, `lsk-server`) | Sockets around `ServerCore` (`run`) or `RoomServer` (`run_rooms`): UDP and WebTransport. A library for any game, and the demo's server. A Dockerfile builds the latter into an empty image. |
 | Protocol | `server/PROTOCOL.md` | Every message, layout, rule and timing: the one description both clients and the server follow. |
 | World plugin | `server/plugin` (Rust, `lsk-plugin`) | The demo's world behind the world interface (`lsk_world_*`), and what the demo draws of it. Built as a Windows DLL and a WebGL static library into `packages/starter-kit/Runtime/Network/Plugins`. |
-| Unity client | `packages/starter-kit/Runtime/Network` | The C# client: the codec (`Protocol/`), `RaceClient`, `LobbyClient`, `NetworkLink`, `RoomConnection`, `ServerFinder`, over a game's `INativeWorldApi`; the demo's `NetworkClient`, `NetworkPlayerInput`, `NetworkWorldView`, `NetworkFollowCamera`. |
+| Unity client | `packages/starter-kit/Runtime/Network` | The C# client: the codec (`Protocol/`), `RaceClient`, `LobbyClient`, `NetworkLink`, `RoomConnection`, `ServerFinder`, over a game's `NativeWorldApi`; the demo's `NetworkClient`, `NetworkPlayerInput`, `NetworkWorldView`, `NetworkFollowCamera`. |
 | Test plugin | `server/testplugin` (Rust, `lsk-test-plugin`) | For the C# client's tests only: the real server and the reference Rust clients, to test the C# client against and compare it with. |
 | Demo | `Samples~/Usage samples/Scenes/NetworkDemo.unity` | An arena with crates and balls to push around, a HUD with the netcode's counters. |
 
@@ -128,7 +128,7 @@ the server only has to say what happened, not where everything is. A sub-plan of
   forged source address can neither take a slot nor make the server send more than it was sent.
   WebTransport has done this already, so its clients skip the step.
 - **On a client, Rust is the world alone; the protocol is C#.** Only the simulation has to be the
-  server's own code, so only the world is native: twenty C functions (step it, copy it, save and
+  server's own code, so only the world is native: a table of C functions (step it, copy it, save and
   load it, hash it, set inputs, read poses), exported by any game with `export_world_abi!`. Finding
   servers, the lobby and the race connection (handshake, inputs and resends, state transfer,
   keyframes, clock steering, prediction bookkeeping and rollback) are C# in the kit, written from
@@ -138,6 +138,13 @@ the server only has to say what happened, not where everything is. A sub-plan of
   runs the Rust client and the C# one side by side against two real servers and requires every
   datagram, world hash and counter to be identical every frame (`RaceClientTests`,
   `LobbyClientTests`). The Rust clients stay as the reference and run the bots.
+- **A mistake in a game's Rust code ends its race, not the program.** The library catches a panic in the
+  function it happened in, C# throws it with its file and line, and `RaceClient` leaves the race, which
+  can be joined again. In a browser, where Rust cannot unwind, JavaScript catches it. A server still
+  ends with one, as one loop runs all its worlds.
+- **A game's Rust code is worked on like its C#.** The Editor loads a copy of the library, so changed
+  code can be built with the Editor open, and Play does it. A record says what code the committed
+  libraries are of, and `cargo test` and a build of the game stop at old ones.
 - **Rollback copies the confirmed world; it never loads bytes.** Measured on this laptop for the
   demo's world (four players, Rapier internals at opt-level 3): a copy (`clone_from`) is about
   105 us, loading the 18 kB state about 2 ms and saving it about 2.7 ms, a step and hash about

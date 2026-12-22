@@ -10,7 +10,7 @@ namespace Acurati.StarterKit {
     /// the two behave identically datagram for datagram; the test <c>RaceClientMatchesTheRustClient</c>
     /// holds them to that. The protocol is <c>server/PROTOCOL.md</c>.
     /// <para>
-    /// The client keeps two copies of the game's native world (<see cref="INativeWorldApi"/>, the
+    /// The client keeps two copies of the game's native world (<see cref="NativeWorldApi"/>, the
     /// only Rust on a client): the <b>confirmed</b> world applies only what the server said
     /// happened, at the ticks it said, and so is the server's world exactly, a little in the past;
     /// the <b>predicted</b> world is drawn, a few ticks ahead, with this player's input applied at
@@ -46,7 +46,7 @@ namespace Acurati.StarterKit {
 
         const int ChangeRingStart = 1024;
 
-        readonly INativeWorldApi _api;
+        readonly NativeWorldApi _api;
         readonly NativeWorldInfo _info;
         readonly int _inputSize;
         IntPtr _blank, _confirmed, _predicted;
@@ -117,42 +117,41 @@ namespace Acurati.StarterKit {
         /// </summary>
         /// <exception cref="ArgumentException">The data is not a world of this game; the message says why.</exception>
         /// <exception cref="InvalidOperationException">The library is not one this client can run (<see cref="NativeWorld.CheckAbi"/>, then <see cref="NativeWorld.CheckCompatible"/>).</exception>
-        public RaceClient(INativeWorldApi api, ReadOnlySpan<byte> gameData) {
+        public RaceClient(NativeWorldApi api, ReadOnlySpan<byte> gameData) {
             _api = api ?? throw new ArgumentNullException(nameof(api));
             // Before any other call: their signatures and structs are what this version guards.
             NativeWorld.CheckAbi(api);
             _blank = api.Create(gameData);
             if (_blank == IntPtr.Zero) throw NativeWorld.Refused(api, nameof(gameData));
+            Outgoing = new PacketQueue();
+            Clock = Stopwatch.GetTimestamp;
             try {
                 api.Info(_blank, out _info);
                 NativeWorld.CheckCompatible(api, _info);
+                _confirmed = api.Clone(_blank);
+                _predicted = api.Clone(_blank);
+                _inputSize = (int)_info.InputSize;
+                int bodies = (int)_info.BodyCount;
+
+                _defaultInput = new byte[_inputSize];
+                api.GetInput(_blank, 0, _defaultInput);
+                _currentInput = new byte[_inputSize];
+                _lastSentInput = new byte[_inputSize];
+                _inputBytes = new byte[Window * _inputSize];
+                _changeTicks = new uint[ChangeRingStart];
+                _changeInputs = new byte[ChangeRingStart * _inputSize];
+                _sendInputs = new byte[NetProtocol.MaxInputChanges * _inputSize];
+                _previous = new NetworkPose[bodies];
+                _current = new NetworkPose[bodies];
+                _offsets = new Vector3[bodies];
+                _turns = new Quaternion[bodies];
+                _beforePositions = new Vector3[bodies];
+                _beforeRotations = new Quaternion[bodies];
+                Reset();
             } catch {
-                api.Free(_blank);
-                _blank = IntPtr.Zero;
+                Dispose();
                 throw;
             }
-            _confirmed = api.Clone(_blank);
-            _predicted = api.Clone(_blank);
-            _inputSize = (int)_info.InputSize;
-            int bodies = (int)_info.BodyCount;
-
-            _defaultInput = new byte[_inputSize];
-            api.GetInput(_blank, 0, _defaultInput);
-            _currentInput = new byte[_inputSize];
-            _lastSentInput = new byte[_inputSize];
-            _inputBytes = new byte[Window * _inputSize];
-            _changeTicks = new uint[ChangeRingStart];
-            _changeInputs = new byte[ChangeRingStart * _inputSize];
-            _sendInputs = new byte[NetProtocol.MaxInputChanges * _inputSize];
-            _previous = new NetworkPose[bodies];
-            _current = new NetworkPose[bodies];
-            _offsets = new Vector3[bodies];
-            _turns = new Quaternion[bodies];
-            _beforePositions = new Vector3[bodies];
-            _beforeRotations = new Quaternion[bodies];
-            Outgoing = new PacketQueue();
-            Clock = Stopwatch.GetTimestamp;
-            Reset();
         }
 
         /// <summary>Where this client is with its server.</summary>
@@ -218,8 +217,12 @@ namespace Acurati.StarterKit {
                 // client.rs: stats
                 NetworkStats stats = _stats;
                 stats.TimeScale = _timeScale;
-                stats.AwakeBodies = _api.AwakeCount(PredictedWorld);
-                stats.Players = PopCount(_api.ActiveMask(PredictedWorld));
+                try {
+                    stats.AwakeBodies = _api.AwakeCount(PredictedWorld);
+                    stats.Players = PopCount(_api.ActiveMask(PredictedWorld));
+                } catch (NativeWorldException mistake) {
+                    Fail(mistake);
+                }
                 stats.PendingInputs = (uint)_changeCount;
                 stats.LoadingHave = _loading ? (uint)_loadingHave : 0;
                 stats.LoadingTotal = _loading ? (uint)_loadingTotal : 0;
@@ -261,8 +264,8 @@ namespace Acurati.StarterKit {
         public int Update(float deltaTime) {
             try {
                 return Advance(deltaTime);
-            } catch (NativeWorldException fault) {
-                End(fault);
+            } catch (NativeWorldException mistake) {
+                Fail(mistake);
                 return 0;
             }
         }
@@ -271,15 +274,19 @@ namespace Acurati.StarterKit {
         public void Receive(ReadOnlySpan<byte> datagram) {
             try {
                 Take(datagram);
-            } catch (NativeWorldException fault) {
-                End(fault);
+            } catch (NativeWorldException mistake) {
+                Fail(mistake);
             }
         }
 
-        /// <summary>A world stopped at a mistake, maybe half way through a tick: it is never stepped or drawn again, and this client leaves the race.</summary>
-        void End(NativeWorldException fault) {
-            Fault = fault;
-            UnityEngine.Debug.LogException(fault);
+        /// <summary>
+        /// Ends this race over a mistake in the game's Rust code (<see cref="Fault"/>). Its own calls do that by themselves; it is for a
+        /// function of the game's own that threw while it read <see cref="PredictedWorld"/>. The world may be half way through a tick
+        /// then, so it is never stepped or drawn again.
+        /// </summary>
+        public void Fail(NativeWorldException mistake) {
+            Fault = mistake;
+            UnityEngine.Debug.LogException(mistake);
             Disconnect();
         }
 
