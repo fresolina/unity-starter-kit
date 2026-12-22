@@ -19,7 +19,7 @@ lsk_net::export_world_abi! {
     prefix: "lsk",
     world: lsk_net::world::World,
     // The arena is compiled in: any game data makes it.
-    new: |_data: &[u8]| Some(lsk_net::world::World::new()),
+    new: |_data: &[u8]| Ok(lsk_net::world::World::new()),
     pose: lsk_net::world_abi::unity_pose,
 }
 
@@ -49,11 +49,29 @@ pub struct LskBody {
 // NetworkTests checks the C# side's size.
 const _: () = assert!(size_of::<LskBody>() == 52);
 
-/// Bumped when a struct or function here changes shape, so C# can refuse a stale library; also
-/// when the protocol version changes (6: the client moved to C#; only the world is left here).
+/// What the demo draws of its world, as one table. Matches `LskDemo.Functions` in C#.
+#[repr(C)]
+pub struct DemoFunctions {
+    /// Bumped when a struct or function here changes shape, so C# can refuse a stale library; also
+    /// when the protocol version changes (7: this table instead of a function for each).
+    pub version: u32,
+    pub read_bodies: unsafe extern "C" fn(*const World, *mut LskBody, u32) -> u32,
+    pub static_count: extern "C" fn() -> u32,
+    pub read_statics: unsafe extern "C" fn(*mut LskBody, u32) -> u32,
+    pub determinism_check: extern "C" fn(u32) -> u32,
+}
+
+static FUNCTIONS: DemoFunctions = DemoFunctions {
+    version: 7,
+    read_bodies,
+    static_count,
+    read_statics,
+    determinism_check,
+};
+
 #[unsafe(no_mangle)]
-pub extern "C" fn lsk_abi_version() -> u32 {
-    6
+pub extern "C" fn lsk_functions() -> *const DemoFunctions {
+    &FUNCTIONS
 }
 
 /// Writes every body of a world into `bodies` (up to `capacity`) and returns how many were
@@ -63,8 +81,7 @@ pub extern "C" fn lsk_abi_version() -> u32 {
 /// # Safety
 /// `world` must be a live world or null; `bodies` must point at `capacity` writable `LskBody`
 /// values or be null.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_world_read_bodies(world: *const World, bodies: *mut LskBody, capacity: u32) -> u32 {
+unsafe extern "C" fn read_bodies(world: *const World, bodies: *mut LskBody, capacity: u32) -> u32 {
     let Some(world) = (unsafe { world.as_ref() }) else {
         return 0;
     };
@@ -102,8 +119,7 @@ pub unsafe extern "C" fn lsk_world_read_bodies(world: *const World, bodies: *mut
 }
 
 /// Number of pieces the arena is built from. Constant.
-#[unsafe(no_mangle)]
-pub extern "C" fn lsk_static_count() -> u32 {
+extern "C" fn static_count() -> u32 {
     scene::statics().len() as u32
 }
 
@@ -111,8 +127,7 @@ pub extern "C" fn lsk_static_count() -> u32 {
 ///
 /// # Safety
 /// `bodies` must point at `capacity` writable `LskBody` values.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn lsk_read_statics(bodies: *mut LskBody, capacity: u32) -> u32 {
+unsafe extern "C" fn read_statics(bodies: *mut LskBody, capacity: u32) -> u32 {
     if bodies.is_null() {
         return 0;
     }
@@ -135,9 +150,8 @@ pub unsafe extern "C" fn lsk_read_statics(bodies: *mut LskBody, capacity: u32) -
 
 /// Runs the scripted determinism check for `ticks` ticks and returns the state hash. Compare
 /// with the server's `--selftest` output: the numbers match when both run the same simulation.
-#[unsafe(no_mangle)]
-pub extern "C" fn lsk_determinism_check(ticks: u32) -> u32 {
-    lsk_net::world::determinism_check(ticks.min(100_000))
+extern "C" fn determinism_check(ticks: u32) -> u32 {
+    lsk_net::world_abi::guard(0, || lsk_net::world::determinism_check(ticks.min(100_000)))
 }
 
 /// In a Unity WebGL build this library is linked into the player's own WebAssembly module, and
@@ -202,7 +216,7 @@ mod tests {
     #[test]
     fn every_body_of_the_arena_is_described() {
         unsafe {
-            let world = lsk_net::world_abi::new(std::ptr::null(), 0, |_| Some(World::new()));
+            let world = lsk_net::world_abi::new(std::ptr::null(), 0, |_| Ok(World::new()));
             assert!(!world.is_null());
             let count = (*world).bodies().len();
             let mut bodies: Vec<LskBody> = (0..count)
@@ -216,7 +230,7 @@ mod tests {
                 })
                 .collect();
             assert_eq!(
-                lsk_world_read_bodies(world, bodies.as_mut_ptr(), count as u32),
+                read_bodies(world, bodies.as_mut_ptr(), count as u32),
                 count as u32
             );
             for (id, body) in bodies.iter().enumerate() {
@@ -224,7 +238,7 @@ mod tests {
                 assert_eq!(body.flags & BODY_PLAYER != 0, id < MAX_PLAYERS);
                 assert_eq!(body.flags & BODY_ACTIVE != 0, id >= MAX_PLAYERS);
             }
-            assert_eq!(lsk_world_read_bodies(std::ptr::null(), bodies.as_mut_ptr(), 4), 0);
+            assert_eq!(read_bodies(std::ptr::null(), bodies.as_mut_ptr(), 4), 0);
             lsk_net::world_abi::free(world);
         }
     }

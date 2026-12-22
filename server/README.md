@@ -14,7 +14,7 @@ kept equal").
 | `net/` (`lsk-net`) | The wire protocol and both ends of it (`ServerCore`, `ClientCore`), for any deterministic `Simulation`, and the demo's: an arena in [Rapier](https://rapier.rs). Also rooms: a lobby server (`RoomServer`) whose rooms each race on a `ServerCore` of their own, and its client (`LobbyClient`). The world's C interface (`world_abi`, `export_world_abi!`). No I/O and no clock, so the tests run a server and clients in one process. `ClientCore` and `LobbyClient` are the reference implementations the C# client follows, and what the bots run. |
 | `destruction/` (`lsk-destruction`) | Things that break in a game's Rapier world: walls that fly to pieces, trees that topple, cones that are knocked over (see "Things that break"). The demo does not use it. |
 | `server/` (`lsk-server`) | UDP and WebTransport sockets around `ServerCore` or `RoomServer`: a library any game's server can run, and the demo's server binary. |
-| `plugin/` (`lsk-plugin`) | The demo's world for Unity: `lsk_world_*` (the world interface) and the demo's read-outs (`lsk_world_read_bodies`, the arena). |
+| `plugin/` (`lsk-plugin`) | The demo's world for Unity: `lsk_world_*` (the world interface) and what the demo draws of it (`lsk_functions`: bodies, the arena). |
 | `testplugin/` (`lsk-test-plugin`) | For the C# client's tests only (`lsk_test.dll`, loaded by the Editor's tests, never by a player): the real server, the reference Rust clients and a test world, behind a C interface. |
 
 ## Running it
@@ -181,12 +181,14 @@ three small crates that depend on these, and C# in Unity:
    PROTOCOL.md, which may be broadcast on a local network), for a list of servers to choose from.
 3. **The plugin:** the world's C interface, exported with
    `lsk_net::export_world_abi! { prefix: "game", world: YourWorld, new: |data| ..., pose: ... }`
-   (`new` makes a world from the game's data, such as a map; `pose` turns the simulation's poses
-   into Unity's space, `lsk_net::world_abi::unity_pose` for Rapier's), plus whatever the game draws
-   of its world, as functions taking a world handle. The macro also adds a test of the input codec.
-4. **In Unity:** a class implementing `INativeWorldApi` with `[DllImport]`s of those functions (the
-   kit's is `LskWorldApi`); then the kit's `RaceClient`, `RoomConnection` and `ServerFinder` do the
-   rest (see the kit's `Docs/SCRIPTING.md`, "Networking").
+   (`new` makes a world from the game's data, such as a map, or says why it cannot; `pose` turns the
+   simulation's poses into Unity's space, `lsk_net::world_abi::unity_pose` for Rapier's), plus
+   whatever the game draws of its world: functions taking a world handle, in a table of the game's
+   own (`plugin/src/lib.rs` is the example), each in `world_abi::guard`, so that a mistake in one ends
+   a race and not the program. The macro also adds a test of the input codec.
+4. **In Unity:** a class that finds the two tables (the kit's is `LskWorldApi`); then the kit's
+   `RaceClient`, `RoomConnection` and `ServerFinder` do the rest (see the kit's `Docs/SCRIPTING.md`,
+   "Networking").
 
 ## Things that break
 

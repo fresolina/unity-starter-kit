@@ -510,13 +510,18 @@ Which type to start from:
 
 Rules that span the types:
 
-- **A game brings its world as `INativeWorldApi`.** Export the world from the game's Rust crate with
-  `lsk_net::export_world_abi!` and implement the interface with `[DllImport]`s of those functions,
-  as `LskWorldApi` does for the demo; everything else is the kit's. Pass every span with its length
-  (the input functions take one and ignore an input of the wrong size). A world library is checked
-  when a `RaceClient` is made, its interface version first (`NativeWorld.CheckAbi`, before any other
-  call), then a world's info (`NativeWorld.CheckCompatible`): a stale library throws, naming what
-  does not match.
+- **A game brings its world as a library.** Export the world from the game's Rust crate with
+  `lsk_net::export_world_abi!`, and what the game draws of it as a table of functions of its own. In C#
+  write a class like `LskWorldApi`, which finds the two tables: `NativeWorldApi` calls the world's for any
+  game, and everything else is the kit's. A world library is checked when a `RaceClient` is made, its
+  interface version first (`NativeWorld.CheckAbi`, before any other call), then a world's info
+  (`NativeWorld.CheckCompatible`): a stale library throws, naming what does not match. Game data that the
+  library refuses throws too, with the library's own reason.
+- **A mistake in the Rust code is a `NativeWorldException`**, with its file and line, thrown by the call it
+  happened in. The world may be half way through a tick then, so never step or draw it again: end that
+  race. `RaceClient` does so by itself (it logs the mistake, leaves the server and keeps it in `Fault`);
+  a game that steps a world of its own catches the exception where it does, and calls
+  `NativeWorldApi.ThrowIfFailed` after functions of its own.
 - **Order within a frame**: receive, the lobby's update, the race's update, send (`NetworkLink`
   does the receiving and sending; `RoomConnection.Update` does all four). Pass unscaled time: the
   server's clock does not slow down with the game's. `NetworkClient` runs at execution order -50;

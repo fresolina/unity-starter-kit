@@ -15,17 +15,24 @@ pub struct Flagged {
     pub period: u32,
     /// Added to the world's fingerprint, to make a client the server turns away.
     pub fingerprint_offset: u32,
+    /// The step after this tick stops at a mistake (a panic), as a bug in a game's rules would; 0 for never.
+    pub fails_at: u32,
 }
 
 impl Flagged {
-    /// From game data `[period, fingerprint_offset]`, either byte missing meaning 0: `[]` is
-    /// exactly the demo's world.
-    pub fn from_data(data: &[u8]) -> Self {
-        Self {
-            world: World::new(),
-            period: data.first().copied().unwrap_or(0) as u32,
-            fingerprint_offset: data.get(1).copied().unwrap_or(0) as u32,
+    /// From game data `[period, fingerprint_offset, fails_at]`, a byte missing meaning 0: `[]` is
+    /// exactly the demo's world. More bytes are no world.
+    pub fn from_data(data: &[u8]) -> Result<Self, String> {
+        if data.len() > 3 {
+            return Err(format!("the test world takes 3 bytes, not {}", data.len()));
         }
+        let number = |at: usize| data.get(at).copied().unwrap_or(0) as u32;
+        Ok(Self {
+            world: World::new(),
+            period: number(0),
+            fingerprint_offset: number(1),
+            fails_at: number(2),
+        })
     }
 
     fn with(&self, world: World) -> Self {
@@ -33,6 +40,7 @@ impl Flagged {
             world,
             period: self.period,
             fingerprint_offset: self.fingerprint_offset,
+            fails_at: self.fails_at,
         }
     }
 }
@@ -47,6 +55,9 @@ impl Simulation for Flagged {
         Simulation::tick(&self.world)
     }
     fn step(&mut self) {
+        if self.fails_at != 0 && self.tick() == self.fails_at {
+            panic!("the test world was told to fail at tick {}", self.fails_at);
+        }
         Simulation::step(&mut self.world)
     }
     fn active_mask(&self) -> u16 {

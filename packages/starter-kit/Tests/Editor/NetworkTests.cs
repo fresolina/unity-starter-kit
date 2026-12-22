@@ -37,7 +37,7 @@ namespace Acurati.StarterKit.Tests {
         /// </summary>
         [Test]
         public void AnInputSpanOfTheWrongLengthIsIgnored() {
-            LskWorldApi api = LskWorldApi.Instance;
+            NativeWorldApi api = LskWorldApi.Instance;
             using var world = new NativeWorld(api, ReadOnlySpan<byte>.Empty);
             using var twin = new NativeWorld(api, ReadOnlySpan<byte>.Empty);
             api.SetActive(world.Handle, 0, true);
@@ -63,6 +63,27 @@ namespace Acurati.StarterKit.Tests {
             uint hash = api.Predict(world.Handle, 0, held.AsSpan(held.Length));
             api.Step(twin.Handle);
             Assert.That((api.Tick(world.Handle), hash), Is.EqualTo((1u, api.SyncHash(twin.Handle))));
+        }
+
+        /// <summary>A bug in a game's rules is an exception that says where, and the end of that world only.</summary>
+        [Test]
+        public void AMistakeInTheLibraryIsAnException() {
+            NativeWorldApi api = LsktWorldApi.Instance;
+            using var world = new NativeWorld(api, new byte[] { 0, 0, 3 });
+            for (int i = 0; i < 3; i++) api.Step(world.Handle);
+            var mistake = Assert.Throws<NativeWorldException>(() => api.Step(world.Handle));
+            Assert.That(mistake.Message, Does.Contain("testing.rs:").And.Contain("told to fail at tick 3"));
+            // It is told once, and the next world is none the worse for it.
+            api.ThrowIfFailed();
+            using var next = new NativeWorld(api, ReadOnlySpan<byte>.Empty);
+            for (int i = 0; i < 10; i++) api.Step(next.Handle);
+            Assert.That(api.Tick(next.Handle), Is.EqualTo(10u));
+        }
+
+        [Test]
+        public void RefusedGameDataSaysWhy() {
+            var refusal = Assert.Throws<ArgumentException>(() => new NativeWorld(LsktWorldApi.Instance, new byte[4]));
+            Assert.That(refusal.Message, Does.Contain("takes 3 bytes, not 4"));
         }
 
         /// <summary>

@@ -755,14 +755,16 @@ request).
   relies on. Clients and servers of different versions do not talk (DENIED 1, `ROOM_VERSION`).
 - **The fingerprint** (section 6) is the game's: it changes with the map or the rules.
 - **Frozen bytes**: the first ten bytes of a room request and the version denial (section 9).
-- **The world interface** (`WORLD_ABI` = 1, `server/net/src/world_abi.rs`). A client outside Rust
-  runs the game's world through twenty C functions, exported with
+- **The world interface** (`WORLD_ABI` = 2, `server/net/src/world_abi.rs`). A client outside Rust
+  runs the game's world through C functions, exported with
   `lsk_net::export_world_abi! { prefix: "P", world: ..., new: ..., pose: ... }`:
 
   | Function | Does |
   |---|---|
   | `u32 P_world_abi()` | `WORLD_ABI` |
-  | `W* P_world_new(const u8* data, u32 len)` | an untouched world from the game's data; null when it is not a world of this game |
+  | `const WorldFunctions* P_world_functions()` | a table of all the functions below, for a client that wants one name to look up: `WORLD_ABI` (`u32`), a pointer to the fault flag (`u32`), then a function pointer each, in the order of `WorldFunctions` in `world_abi.rs` |
+  | `u32 P_world_error(u8* buf, u32 cap)` | the text (UTF-8) of what went wrong last, cut to `cap`; returns the length copied. Taken: afterwards there is none, and the fault flag is 0 |
+  | `W* P_world_new(const u8* data, u32 len)` | an untouched world from the game's data; null when it is not a world of this game, and `P_world_error` then says why |
   | `void P_world_free(W*)` | |
   | `void P_world_info(const W*, LskWorldInfo* out)` | abi, protocol version, tick rate, max players, input size, body count, fingerprint (`u32` each), max blended correction (`f32`) |
   | `W* P_world_clone(const W*)` | a copy sharing nothing mutable (the game data is not parsed again) |
@@ -786,14 +788,20 @@ request).
   `P_world_predict` with `len` 0 steps (above). A slot of 16 or more is ignored. One thread at a
   time per world. `LskWorldInfo` and `LskPose` are 32 bytes each; both sides check it in tests.
 
-  A client calls **`P_world_abi()` first, before any other function**, and uses the library only
-  when it returns the `WORLD_ABI` it was written against: every other function's signature and
-  struct depends on it. Then it checks `P_world_info` of a new world: the same protocol version,
+  **Mistakes**: a panic in the game's Rust code ends in the function it happened in, which returns 0
+  or null; the fault flag is then not 0, and `P_world_error` gives the text, with file and line. The
+  world it was working on may be half way through a tick: free it, or copy another over it, and use
+  it for nothing else. (In a browser, where Rust cannot unwind, the library makes its calls through a
+  function `LskTry(call, job)` that the page has to have: `LskTry.jslib` in the kit's package.)
+
+  A client looks at **`WORLD_ABI` first** (`P_world_abi()`, or the start of the table), **before it
+  calls any other function**, and uses the library only when it is the one it was written against:
+  every other function's signature and struct depends on it. Then it checks `P_world_info` of a new world: the same protocol version,
   tick rate and player slots, at least 16 bodies, an input of 1 to 31 bytes.
 - **`PlayerInput`**: `SIZE` bytes and `encode(decode(b)) == b` for every `b` (section 6); the
   macro adds a test of it to the game's crate.
 - **Plugin versions**: each game library has its own version of its own functions besides the
-  world interface (the kit's `lsk_abi_version` = 6).
+  world interface (the kit's, at the start of the table that `lsk_functions` gives, is 7).
 - **Golden vectors**: `packages/starter-kit/Tests/Editor/ProtocolVectors.txt` holds every message
   as the Rust encoders write it, at input sizes 3, 4 and 1, with the bad cases a decoder must
   reject and the outcome of each lenient handshake reply. It is written by

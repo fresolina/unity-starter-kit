@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using NUnit.Framework.Constraints;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
+using UnityEngine.TestTools;
 using UnityEngine.TestTools.Constraints;
 using Is = UnityEngine.TestTools.Constraints.Is;
 
@@ -375,19 +377,45 @@ namespace Acurati.StarterKit.Tests {
             race.Dispose();
         }
 
+        /// <summary>A bug in the rules that only this client runs into: it leaves, the server and the others race on, and it can come back.</summary>
+        [Test]
+        public void AMistakeInTheWorldEndsTheRaceAndItCanBeJoinedAgain() {
+            using var harness = new NetworkHarness(TestServer.OneWorld(), LinkConditions.Clean(2), () => new CSharpClient(LsktWorldApi.Instance));
+            harness.Join();
+            harness.Join(new CSharpClient(LsktWorldApi.Instance, new byte[] { 0, 0, 100 }));
+            RaceClient race = Client(harness, 1).Race;
+            harness.Run(60, Busy);
+            Assert.That((race.State, race.Fault), Is.EqualTo((NetworkState.Connected, (NativeWorldException)null)));
+
+            LogAssert.Expect(LogType.Exception, new Regex("told to fail at tick 100"));
+            harness.Run(60, Busy);
+            Assert.That(race.State, Is.EqualTo(NetworkState.Disconnected));
+            Assert.That(race.Fault.Message, Does.Contain("testing.rs:"));
+            Assert.That((race.PredictedWorld, race.ConfirmedWorld), Is.EqualTo((IntPtr.Zero, IntPtr.Zero)));
+            Assert.That(harness.Server.State().Players, Is.EqualTo(1), "it said goodbye");
+            harness.AssertInSync(0);
+
+            race.Connect(77);
+            harness.Run(120, Busy);
+            Assert.That((race.State, race.Fault), Is.EqualTo((NetworkState.Connected, (NativeWorldException)null)));
+            harness.AssertInSync(0);
+            harness.AssertInSync(1);
+        }
+
         [Test]
         public void AWorldTheClientCannotRunIsRefused() {
-            Assert.Throws<ArgumentException>(() => new RaceClient(new RefusingWorld(), ReadOnlySpan<byte>.Empty));
+            var refusal = Assert.Throws<ArgumentException>(() => new RaceClient(new RefusingWorld(), ReadOnlySpan<byte>.Empty));
+            Assert.That(refusal.Message, Does.Contain("refused on principle"));
             // Another world interface: refused before any other function is called, since their
             // signatures and the info struct may be different.
             var other = new RefusingWorld { AbiVersion = NativeWorld.AbiVersion + 1 };
             Assert.Throws<InvalidOperationException>(() => new RaceClient(other, ReadOnlySpan<byte>.Empty));
             Assert.Throws<InvalidOperationException>(() => new NativeWorld(other, ReadOnlySpan<byte>.Empty));
             Assert.That(other.Created, Is.False);
-            var info = new NativeWorldInfo { Abi = 1, ProtocolVersion = NetProtocol.Version, TickRate = 60, MaxPlayers = 16, InputSize = 3, BodyCount = 20 };
+            var info = new NativeWorldInfo { Abi = NativeWorld.AbiVersion, ProtocolVersion = NetProtocol.Version, TickRate = 60, MaxPlayers = 16, InputSize = 3, BodyCount = 20 };
             NativeWorld.CheckCompatible(null, info);
             foreach (NativeWorldInfo wrong in new[] {
-                         With(info, i => i.Abi = 2), With(info, i => i.ProtocolVersion = 6), With(info, i => i.TickRate = 30),
+                         With(info, i => i.Abi = NativeWorld.AbiVersion + 1), With(info, i => i.ProtocolVersion = 6), With(info, i => i.TickRate = 30),
                          With(info, i => i.MaxPlayers = 8), With(info, i => i.BodyCount = 15), With(info, i => i.InputSize = 0),
                          With(info, i => i.InputSize = 32),
                      }) {
@@ -420,6 +448,7 @@ namespace Acurati.StarterKit.Tests {
                 Created = true;
                 return IntPtr.Zero;
             }
+            public string TakeError() => "it is refused on principle";
             public void Free(IntPtr world) { }
             public void Info(IntPtr world, out NativeWorldInfo info) => info = default;
             public IntPtr Clone(IntPtr source) => IntPtr.Zero;

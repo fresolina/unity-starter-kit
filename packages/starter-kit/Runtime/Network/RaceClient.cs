@@ -115,14 +115,14 @@ namespace Acurati.StarterKit {
         /// Makes the blank, confirmed and predicted worlds from the game's data (parsed once: the
         /// other two are clones).
         /// </summary>
-        /// <exception cref="ArgumentException">The data is not a world of this game.</exception>
+        /// <exception cref="ArgumentException">The data is not a world of this game; the message says why.</exception>
         /// <exception cref="InvalidOperationException">The library is not one this client can run (<see cref="NativeWorld.CheckAbi"/>, then <see cref="NativeWorld.CheckCompatible"/>).</exception>
         public RaceClient(INativeWorldApi api, ReadOnlySpan<byte> gameData) {
             _api = api ?? throw new ArgumentNullException(nameof(api));
             // Before any other call: their signatures and structs are what this version guards.
             NativeWorld.CheckAbi(api);
             _blank = api.Create(gameData);
-            if (_blank == IntPtr.Zero) throw new ArgumentException("The game data is not a world of this game.", nameof(gameData));
+            if (_blank == IntPtr.Zero) throw NativeWorld.Refused(api, nameof(gameData));
             try {
                 api.Info(_blank, out _info);
                 NativeWorld.CheckCompatible(api, _info);
@@ -157,6 +157,11 @@ namespace Acurati.StarterKit {
 
         /// <summary>Where this client is with its server.</summary>
         public NetworkState State => _state;
+        /// <summary>
+        /// The mistake in the game's Rust code that ended this race for this client (also logged, as the bug it is); null while there was
+        /// none. The state is <see cref="NetworkState.Disconnected"/> then and nothing is drawn of the worlds; <see cref="Connect"/> starts afresh.
+        /// </summary>
+        public NativeWorldException Fault { get; private set; }
         /// <summary>This client's player slot, which is also its body's index. Meaningful once <see cref="NetworkState.Connected"/>.</summary>
         public int Slot => _slot;
         /// <summary>Bytes of one input of this world.</summary>
@@ -167,13 +172,13 @@ namespace Acurati.StarterKit {
         public NativeWorldInfo WorldInfo => _info;
         /// <summary>
         /// The world that is drawn, for the game's read-outs. <see cref="IntPtr.Zero"/> once
-        /// disposed (the world interface treats it as a no-op), so a stale read cannot touch freed
-        /// memory. Read it each frame and never keep it: a <see cref="RoomConnection"/> disposes a
+        /// disposed and after a <see cref="Fault"/> (the world interface treats it as a no-op), so a stale
+        /// read cannot touch freed memory. Read it each frame and never keep it: a <see cref="RoomConnection"/> disposes a
         /// race's client right after <see cref="RoomConnection.RaceEnded"/>.
         /// </summary>
-        public IntPtr PredictedWorld => _disposed ? IntPtr.Zero : _predicted;
-        /// <summary>The server's world as far as it is known here; <see cref="IntPtr.Zero"/> until the first state, and once disposed.</summary>
-        public IntPtr ConfirmedWorld => _disposed || !_hasConfirmed ? IntPtr.Zero : _confirmed;
+        public IntPtr PredictedWorld => _disposed || Fault != null ? IntPtr.Zero : _predicted;
+        /// <summary>The server's world as far as it is known here; <see cref="IntPtr.Zero"/> until the first state, once disposed, and after a <see cref="Fault"/>.</summary>
+        public IntPtr ConfirmedWorld => _disposed || Fault != null || !_hasConfirmed ? IntPtr.Zero : _confirmed;
         /// <summary>Datagrams to send to the server.</summary>
         public PacketQueue Outgoing { get; }
 
@@ -254,6 +259,31 @@ namespace Acurati.StarterKit {
 
         /// <summary>Advances by <paramref name="deltaTime"/> seconds of real time (unscaled). Returns the ticks predicted.</summary>
         public int Update(float deltaTime) {
+            try {
+                return Advance(deltaTime);
+            } catch (NativeWorldException fault) {
+                End(fault);
+                return 0;
+            }
+        }
+
+        /// <summary>Handles one datagram from the server; anything that is not a race message, or not for this state, is ignored.</summary>
+        public void Receive(ReadOnlySpan<byte> datagram) {
+            try {
+                Take(datagram);
+            } catch (NativeWorldException fault) {
+                End(fault);
+            }
+        }
+
+        /// <summary>A world stopped at a mistake, maybe half way through a tick: it is never stepped or drawn again, and this client leaves the race.</summary>
+        void End(NativeWorldException fault) {
+            Fault = fault;
+            UnityEngine.Debug.LogException(fault);
+            Disconnect();
+        }
+
+        int Advance(float deltaTime) {
             if (_disposed) return 0;
             // client.rs: update. A frame that took seconds is not seconds of silence, and not
             // worth simulating in full either.
@@ -308,8 +338,7 @@ namespace Acurati.StarterKit {
             }
         }
 
-        /// <summary>Handles one datagram from the server; anything that is not a race message, or not for this state, is ignored.</summary>
-        public void Receive(ReadOnlySpan<byte> datagram) {
+        void Take(ReadOnlySpan<byte> datagram) {
             if (_disposed || datagram.Length == 0) return;
             // client.rs: receive
             switch (datagram[0]) {
@@ -412,6 +441,7 @@ namespace Acurati.StarterKit {
 
         /// <summary>Everything as client.rs's ClientCore::new has it, but the profile, the wish for server info and the clock.</summary>
         void Reset() {
+            Fault = null;
             _state = NetworkState.Idle;
             _nonce = 0;
             _hasToken = false;
