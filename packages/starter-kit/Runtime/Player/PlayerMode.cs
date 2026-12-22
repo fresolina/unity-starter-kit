@@ -1,4 +1,7 @@
 using System.Collections.Generic;
+#if UNITY_WEBGL && !UNITY_EDITOR
+using System.Runtime.InteropServices;
+#endif
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -59,6 +62,16 @@ namespace Acurati.StarterKit {
             SubsystemManager.GetSubsystems(s_displays);
             return s_displays.Count > 0 && !IsXrDisplayRunning();
         }
+
+        /// <summary>Whether the game runs in the browser of a phone or a tablet. An iPad's counts, although it calls itself a Mac's.</summary>
+        public static bool IsPhoneBrowser() =>
+#if UNITY_WEBGL && !UNITY_EDITOR
+            Application.isMobilePlatform || StarterKitPage_IsTouchMac() != 0;
+
+        [DllImport("__Internal")] static extern int StarterKitPage_IsTouchMac();
+#else
+            false;
+#endif
 
         /// <summary>
         /// Whether touch is the main way of pointing: a phone or tablet, including a mobile browser,

@@ -24,6 +24,10 @@ doubt, copy what it does.
 
 **The web build needs WebGPU.** For browsers without it, untick *Web: graphics API*.
 
+**Phones and tablets in the browser** start on the quality level named *Mobile*. Unity has one level for the web on every device, a computer's
+as a rule, and that is too much for a phone. Name the light level so, and tick it in the web's column in *Project Settings > Quality*. A game
+without such a level starts on the web's own. The player can pick another in the settings menu, and *Reset* brings this one back.
+
 ## Setting up a scene
 
 1. Build the level from objects with colliders: a floor to stand on, walls to stop the player.
