@@ -75,7 +75,7 @@ namespace Acurati.StarterKit.Tests {
             SourceRecord.HashCode(_folder, new[] { "race" });
             Write("race/kart.rs", Tests + "\n/// More.\npub fn brake() {}\n");
             var refused = Assert.Throws<InvalidDataException>(() => SourceRecord.HashCode(_folder, new[] { "race" }));
-            Assert.That(refused.Message, Does.StartWith("race/kart.rs has code after its tests").And.EndsWith("pub fn brake() {}"));
+            Assert.That(refused.Message, Does.StartWith("race/kart.rs has code after its tests ('pub fn brake() {}')"));
         }
 
         [Test]

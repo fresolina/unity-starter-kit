@@ -168,10 +168,14 @@ namespace Acurati.StarterKit.Editor {
         static bool IsUnreadable(Exception e) => e is IOException or InvalidDataException or UnauthorizedAccessException;
 
         /// <summary>Where Cargo.lock has the starter kit's crates from: one commit, unless some come from elsewhere.</summary>
-        static string KitCommit(string workspace) => string.Join(" ", File.ReadAllText(Path.Combine(workspace, "Cargo.lock"))
-            .Split(new[] { "[[package]]" }, StringSplitOptions.None).Where(package => package.Contains("\nname = \"lsk-"))
-            .Select(package => Regex.Match(package, "^source = \".*#(.*)\"", RegexOptions.Multiline)).Select(source => source.Success ? source.Groups[1].Value : NoCommit)
-            .Distinct().DefaultIfEmpty(NoCommit));
+        static string KitCommit(string workspace) {
+            string[] packages = File.ReadAllText(Path.Combine(workspace, "Cargo.lock")).Split(new[] { "[[package]]" }, StringSplitOptions.None);
+            IEnumerable<string> commits = packages.Where(package => package.Contains("\nname = \"lsk-")).Select(package => {
+                Match source = Regex.Match(package, "^source = \".*#(.*)\"", RegexOptions.Multiline);
+                return source.Success ? source.Groups[1].Value : NoCommit;
+            });
+            return string.Join(" ", commits.Distinct().DefaultIfEmpty(NoCommit));
+        }
 
         // What is remembered of the last quick build that worked
 
