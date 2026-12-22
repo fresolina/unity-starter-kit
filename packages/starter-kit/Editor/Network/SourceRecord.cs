@@ -9,8 +9,8 @@ using Unity.Scripting.LifecycleManagement;
 
 namespace Acurati.StarterKit.Editor {
     /// <summary>
-    /// The hashes in a record of what a committed file was made from, such as a library from its Rust code. The crate
-    /// <c>lsk-record</c> (<c>server/record</c>) makes the same ones and says what counts; both are held to its example.
+    /// Records of what committed files were made from: a library from its Rust code, a level from its scene (<see cref="SourceFiles"/>). The crate
+    /// <c>lsk-record</c> (<c>server/record</c>) makes the same hashes and says what counts; both are held to its example.
     /// </summary>
     public static class SourceRecord {
         /// <summary>One character per byte, so that nothing is lost, whatever the bytes mean.</summary>
@@ -55,6 +55,34 @@ namespace Acurati.StarterKit.Editor {
                 code.Write(s_bytes.GetBytes(WhatCounts(path, ReadText(File.ReadAllBytes(file))) + "\n"));
             }
             return Hash(code.ToArray());
+        }
+
+        /// <summary>The text of a record of files: a comment that says what it is, and the hash of each file.</summary>
+        /// <param name="files">Paths from the project's folder: first what was made, and then what that was made from.</param>
+        public static string Make(string comment, IEnumerable<string> files) {
+            var record = new StringBuilder($"# {comment}\n");
+            foreach (string file in files) record.Append($"file {HashFile(file)} {file}\n");
+            return record.ToString();
+        }
+
+        /// <summary>
+        /// What is wrong with a record of files: a sentence for each file that is not as it was, and for each line that makes no sense. The crate's
+        /// <c>changed_files</c> says the same without Unity.
+        /// </summary>
+        /// <param name="record">Its path, from the project's folder as those in it.</param>
+        public static List<string> Check(string record) {
+            if (!File.Exists(record)) return new List<string> { $"there is no {record}" };
+            var wrong = new List<string>();
+            string[] lines = File.ReadAllLines(record);
+            for (int i = 0; i < lines.Length; i++) {
+                if (lines[i].Length == 0 || lines[i][0] == '#') continue;
+                string[] parts = lines[i].Split(' ', 3);
+                if (parts.Length < 3 || parts[0] != "file") wrong.Add($"line {i + 1} of {record} makes no sense: {lines[i]}");
+                // Made again without it, the thing may well come out wrong, with a new record that no longer names the file.
+                else if (!File.Exists(parts[2])) wrong.Add($"{parts[2]} is missing: put it back, or take out what uses it");
+                else if (HashFile(parts[2]) != parts[1]) wrong.Add($"{parts[2]} has changed");
+            }
+            return wrong;
         }
 
         static string WhatCounts(string path, string text) {

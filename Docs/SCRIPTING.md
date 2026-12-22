@@ -600,3 +600,32 @@ static class GameWorldLibrary {
   handler added before `Register`, so that cargo runs once. During the build the environment variable `LSK_TRIAL` holds the
   start of the code's hash. A game that mixes `option_env!("LSK_TRIAL")` into its world's fingerprint has servers with other rules
   turn the changed world away.
+
+### Levels that the server reads
+
+A level that the server reads is exported from its scene and committed, and that is as easily forgotten as a library. So a record of what it was
+made from goes beside it as well (`server/README.md`, "Libraries that are out of date"). The game's exporter says what it reads to a
+`SourceFiles`, and `SourceRecord` makes the record of that:
+
+```csharp
+var files = new SourceFiles();
+files.AddFile(scene.path);
+files.AddFile("Assets/Game/Editor/LevelExporter.cs");
+foreach (GameObject root in scene.GetRootGameObjects()) files.AddParts(root);
+foreach (Tile tile in FindTiles(scene)) {
+    files.AddPart(tile.Collider);
+    var ground = files.Follow<GroundType>(new SerializedObject(tile).FindProperty("_ground"));
+    // ... writes both into the level
+}
+if (files.Lost.Count > 0 || files.FindUnsaved().Any()) return; // and says in the Console what is in the way
+File.WriteAllText("Assets/Levels/One.json", level);
+File.WriteAllText("Assets/Levels/One.txt", SourceRecord.Make("What One.json was exported from.", files.Paths.Prepend("Assets/Levels/One.json")));
+```
+
+- **Who looks at it.** `SourceRecord.Check` tells what is no longer as the record says: call it in an `IPreprocessBuildWithReport`, so that no
+  build of the game has an old level. `changed_files` of `lsk-record` does the same in `cargo test`, on every pull request and without Unity.
+- **Export nothing while something is in `Lost`.** To Unity a thing whose file is gone was never there: a wall without its prefab is no wall, and a
+  field is null as if it had been left empty. The level would come out wrong, with a new record that no longer names the file. `AddParts` finds
+  lost prefabs and scripts, and `Follow` lost references, so read every reference that counts with it.
+- **What else decides about a level** is for the exporter to add: the project settings it reads, such as layers and gravity, and the code that works
+  something out for it. Leave out code that mostly changes for other reasons, and hold every level against a new export in an Editor test.

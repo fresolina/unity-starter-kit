@@ -9,8 +9,8 @@
 //! # The format
 //!
 //! Text, one thing a line. The kit's C# makes the same hashes (`SourceRecord.cs` in
-//! `packages/starter-kit/Editor/Network`), as the Editor looks whether a library is up to date. The
-//! example in `tests/example` holds both to what is written here.
+//! `packages/starter-kit/Editor/Network`): the Editor looks whether a library is up to date, and writes the
+//! records of levels. The example in `tests/example` holds both to what is written here.
 //!
 //! ```text
 //! # A comment.
@@ -141,7 +141,8 @@ fn code_after(tests: &str) -> Option<&str> {
 }
 
 /// What is wrong with the files of a record, whose paths start from `root`: a sentence for each file that is
-/// not as it was, and for each line that makes no sense.
+/// not as it was, and for each line that makes no sense. Of a missing file it says what to do: what is made
+/// again without it may well come out wrong, and with a new record nobody would hear of it.
 pub fn changed_files(root: &Path, record: &str) -> Vec<String> {
     let mut wrong = Vec::new();
     for (number, line) in record.lines().enumerate() {
@@ -156,6 +157,9 @@ pub fn changed_files(root: &Path, record: &str) -> Vec<String> {
         match hash_file(&root.join(path)) {
             Ok(now) if now == hash => {}
             Ok(_) => wrong.push(format!("{path} has changed")),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                wrong.push(format!("{path} is missing: put it back, or take out what uses it"));
+            }
             Err(error) => wrong.push(unreadable(path, &error)),
         }
     }
