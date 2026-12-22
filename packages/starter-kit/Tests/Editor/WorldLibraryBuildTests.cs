@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Acurati.StarterKit.Editor;
@@ -249,12 +250,16 @@ namespace Acurati.StarterKit.Tests {
             Assert.That(File.GetLastWriteTimeUtc(server), Is.GreaterThan(before), "its own code has changed, of which the record knows nothing");
         }
 
+        /// <summary>The number is another one with other code, and with another commit of the starter kit.</summary>
         [Test]
-        public void TheBuildKnowsItsCodesHash() {
+        public void TheBuildKnowsANumberOfItsCode() {
+            RecordKit(Commit);
+            Lock(("lsk-net", Commit));
             WriteNumber("u32::from_str_radix(option_env!(\"LSK_TRIAL\").unwrap_or(\"\"), 16).unwrap_or(0)");
             ExpectBuilt();
             Assert.That(_build.Prepare(out _), Is.True);
-            Assert.That(Find()().ToString("x8"), Is.EqualTo(SourceRecord.HashCode(_workspace, s_code).Substring(0, 8)));
+            string code = $"{SourceRecord.HashCode(_workspace, s_code)} {Commit}";
+            Assert.That(Find()().ToString("x8"), Is.EqualTo(SourceRecord.Hash(Encoding.UTF8.GetBytes(code)).Substring(0, 8)));
         }
 
         [Test]
@@ -359,6 +364,34 @@ namespace Acurati.StarterKit.Tests {
             Assert.DoesNotThrow(_build.CheckForBuild, "so this lets it pass");
             WriteNumber("2");
             Assert.Throws<BuildFailedException>(_build.CheckForBuild, "but not the game's own code");
+        }
+
+        /// <summary>Until cargo runs, Cargo.lock does not have another commit or a folder that it is to take the kit from.</summary>
+        [Test]
+        public void AKitThatIsOnlyAskedForIsAChange() {
+            string toml = File.ReadAllText(Path.Combine(_workspace, "plugin/Cargo.toml"));
+            void Ask(string what) => Write("plugin/Cargo.toml", $"{toml}\n[dependencies]\nlsk-net = {{ git = \"https://github.com/fresolina/unity-starter-kit.git\", {what} }}\n");
+
+            Ask($"rev = \"{Commit}\"");
+            RecordKit(Commit);
+            Lock(("lsk-net", Commit));
+            Assert.That(_build.HasChanged, Is.False);
+            Ask($"rev = \"{Other}\"");
+            Assert.That(_build.HasChanged, Is.True);
+            Assert.Throws<BuildFailedException>(_build.CheckForBuild);
+
+            Ask("branch = \"feat/wheels\"");
+            Assert.That(_build.HasChanged, Is.True);
+            Write("Cargo.lock", File.ReadAllText(Path.Combine(_workspace, "Cargo.lock")).Replace($"?rev={Commit}#", "?branch=feat%2Fwheels#"));
+            Assert.That(_build.HasChanged, Is.False, "as cargo writes it");
+            File.AppendAllText(Path.Combine(_workspace, "plugin/Cargo.toml"), $"# lsk-net = {{ git = \"https://github.com/fresolina/unity-starter-kit.git\", rev = \"{Other}\" }}\n");
+            Assert.That(_build.HasChanged, Is.False, "a comment");
+
+            const string Patch = "[patch.\"https://github.com/fresolina/unity-starter-kit.git\"]\nlsk-net = { path = \"../kit/server/net\" }\n";
+            Write(".cargo/config.toml", Patch);
+            Assert.That(_build.HasChanged, Is.True, "a folder");
+            Write(".cargo/config.toml", "# " + Patch);
+            Assert.That(_build.HasChanged, Is.False, "a comment");
         }
 
         /// <summary>A game asks for its server at a press of Play, before Play itself brings the library up to date.</summary>

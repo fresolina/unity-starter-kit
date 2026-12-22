@@ -242,7 +242,7 @@ namespace Acurati.StarterKit.Editor {
                 From = from,
                 Stamp = StampCode(workspace, from),
                 Hash = SourceRecord.HashCode(workspace, from),
-                Kit = kit == null ? "" : KitCommit(workspace),
+                Kit = kit == null ? "" : KitCommit(workspace, from),
                 Libraries = lines["file"].ToArray(),
             };
             code.IsOther = code.Hash != hash || (kit != null && code.Kit != kit && !code.HasKitInFolder);
@@ -251,14 +251,28 @@ namespace Acurati.StarterKit.Editor {
             return code;
         }
 
-        /// <summary>Where Cargo.lock has the starter kit's crates from: one commit, unless some come from elsewhere.</summary>
-        static string KitCommit(string workspace) {
-            string[] packages = File.ReadAllText(Path.Combine(workspace, "Cargo.lock")).Split(new[] { "[[package]]" }, StringSplitOptions.None);
+        /// <summary>
+        /// Where the starter kit's crates come from: one commit, unless some come from elsewhere. Until cargo runs, Cargo.lock does not have what has been
+        /// asked for since, so that is added: another commit in a Cargo.toml ("rev=…"), or a folder in .cargo/config.toml.
+        /// </summary>
+        static string KitCommit(string workspace, string[] from) {
+            string Read(string path) => File.ReadAllText(Path.Combine(workspace, path));
+            // Names of branches are escaped in it.
+            string lockFile = Uri.UnescapeDataString(Read("Cargo.lock"));
+            string[] packages = lockFile.Split(new[] { "[[package]]" }, StringSplitOptions.None);
             IEnumerable<string> commits = packages.Where(package => package.Contains("\nname = \"lsk-")).Select(package => {
                 Match source = Regex.Match(package, "^source = \".*#(.*)\"", RegexOptions.Multiline);
                 return source.Success ? source.Groups[1].Value : NoCommit;
             });
-            return string.Join(" ", commits.Distinct().DefaultIfEmpty(NoCommit));
+            // The start of a line that has the kit's address, and not in a comment.
+            const string Kit = @"^(?=[^#\n]*unity-starter-kit\.git)";
+            IEnumerable<string> asked = from.Where(path => Path.GetFileName(path) == "Cargo.toml")
+                .SelectMany(path => Regex.Matches(Read(path), Kit + @".*\b(rev|tag|branch)\s*=\s*""(.+?)""", RegexOptions.Multiline).Cast<Match>())
+                .Select(line => $"{line.Groups[1].Value}={line.Groups[2].Value}").Where(commit => !lockFile.Contains($"unity-starter-kit.git?{commit}#"));
+            // A [patch] there takes the crates from a folder.
+            const string Config = ".cargo/config.toml";
+            if (File.Exists(Path.Combine(workspace, Config)) && Regex.IsMatch(Read(Config), Kit, RegexOptions.Multiline)) commits = commits.Append(NoCommit);
+            return string.Join(" ", commits.Concat(asked).Distinct().DefaultIfEmpty(NoCommit));
         }
 
         /// <summary>The files that are not the ones of these lines of the record ("hash path"), or missing. Reads them whole.</summary>
@@ -352,7 +366,7 @@ namespace Acurati.StarterKit.Editor {
                 StandardErrorEncoding = Encoding.UTF8,
             };
             // A game mixes it into its fingerprint, so that servers with other rules turn this build away.
-            start.EnvironmentVariables["LSK_TRIAL"] = code.Hash.Substring(0, 8);
+            start.EnvironmentVariables["LSK_TRIAL"] = SourceRecord.Hash(Encoding.UTF8.GetBytes(code.Id)).Substring(0, 8);
             // How far it is, which cargo tells only a terminal by itself.
             start.EnvironmentVariables["CARGO_TERM_PROGRESS_WHEN"] = "always";
             start.EnvironmentVariables["CARGO_TERM_PROGRESS_WIDTH"] = "160";
