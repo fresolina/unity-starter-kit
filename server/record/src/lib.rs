@@ -217,9 +217,12 @@ fn facts_in(record: &str) -> Vec<&str> {
 
 /// Libraries that are built from Rust code and committed, and their record.
 pub struct Libraries<'a> {
-    /// The repository's folder. Messages name files from there.
+    /// The repository's folder, from the package of the test, where cargo runs it: `../..`. (Not with
+    /// `env!("CARGO_MANIFEST_DIR")`, which is the folder that the test was compiled in. That is another checkout's when a
+    /// build folder was copied or is shared, and cargo does not compile again for it.)
     pub repository: &'a str,
-    /// The folder of the cargo workspace in it, such as `Server`. The other paths start from there.
+    /// The folder of the cargo workspace in it, such as `Server`. The other paths start from there, and messages name files
+    /// from the repository's folder.
     pub workspace: &'a str,
     /// The record's file, beside the crate that the libraries are built from.
     pub record: &'a str,

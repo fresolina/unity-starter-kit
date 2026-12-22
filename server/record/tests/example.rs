@@ -15,7 +15,7 @@ use std::path::Path;
 
 #[test]
 fn the_example_has_the_hashes_in_its_record() {
-    let example = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/example"));
+    let example = Path::new("tests/example");
     let record = std::fs::read_to_string(example.join("plugin/libraries.txt")).unwrap();
     let value = |key: &str| record.lines().find_map(|line| line.strip_prefix(key)).unwrap();
     let from: Vec<&str> = value("from ").split(' ').collect();

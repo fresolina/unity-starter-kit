@@ -27,7 +27,6 @@ use lsk_net::simulation::PlayerInput;
 use lsk_net::world::{Input, World};
 use lsk_net::{MAX_DATAGRAM, MAX_PLAYERS};
 use std::fmt::Write as _;
-use std::path::PathBuf;
 
 const NONCE: u32 = 0x1122_3344;
 const TOKEN: u32 = 0xAABB_CCDD;
@@ -1243,28 +1242,17 @@ fn the_csharp_tests_have_every_message_of_the_protocol() {
     write_block(&mut text, Wide::SIZE, &wide);
     write_block(&mut text, Narrow::SIZE, &narrow);
 
-    let path: PathBuf = [
-        env!("CARGO_MANIFEST_DIR"),
-        "..",
-        "..",
-        "packages",
-        "starter-kit",
-        "Tests",
-        "Editor",
-        "ProtocolVectors.txt",
-    ]
-    .iter()
-    .collect();
+    // From the package's folder, where cargo runs it. One compiled in is another checkout's after a build folder was copied.
+    let path = "../../packages/starter-kit/Tests/Editor/ProtocolVectors.txt";
     let write = std::env::var("LSK_VECTORS").is_ok_and(|value| value == "write");
     if write {
-        std::fs::write(&path, text).unwrap();
+        std::fs::write(path, text).unwrap();
         return;
     }
-    let existing = std::fs::read_to_string(&path)
-        .unwrap_or_else(|_| panic!("{} is missing: write it with LSK_VECTORS=write", path.display()));
+    let existing =
+        std::fs::read_to_string(path).unwrap_or_else(|_| panic!("{path} is missing: write it with LSK_VECTORS=write"));
     assert!(
         existing.replace("\r\n", "\n") == text,
-        "{} differs from the protocol: write it again with LSK_VECTORS=write and bring the C# codec along",
-        path.display()
+        "{path} differs from the protocol: write it again with LSK_VECTORS=write and bring the C# codec along"
     );
 }
