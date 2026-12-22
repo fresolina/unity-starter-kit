@@ -48,10 +48,10 @@ namespace Acurati.StarterKit.Tests {
 
     sealed class CSharpClient : HarnessClient {
         public readonly RaceClient Race;
-        public readonly INativeWorldApi Api;
+        public readonly NativeWorldApi Api;
         readonly NetworkPose[] _poses;
 
-        public CSharpClient(INativeWorldApi api, byte[] data = null) {
+        public CSharpClient(NativeWorldApi api, byte[] data = null) {
             Api = api;
             Race = new RaceClient(api, data ?? Array.Empty<byte>()) { Clock = null };
             _poses = new NetworkPose[Race.BodyCount];
@@ -157,7 +157,7 @@ namespace Acurati.StarterKit.Tests {
         }
 
         /// <summary>A harness of C# clients over the demo's world against a one-world server.</summary>
-        public static NetworkHarness OfCSharp(int clients, LinkConditions link, INativeWorldApi api = null, int maxPlayers = NetProtocol.MaxPlayers) {
+        public static NetworkHarness OfCSharp(int clients, LinkConditions link, NativeWorldApi api = null, int maxPlayers = NetProtocol.MaxPlayers) {
             api ??= LskWorldApi.Instance;
             var harness = new NetworkHarness(TestServer.OneWorld(maxPlayers), link, () => new CSharpClient(api));
             for (int i = 0; i < clients; i++) harness.Join();

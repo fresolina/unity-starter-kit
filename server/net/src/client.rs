@@ -827,7 +827,7 @@ mod tests {
     /// A client whose prediction runs from a world nobody has touched, flagging a teleport on
     /// every body whose id plus the tick is a multiple of five.
     fn client() -> ClientCore<Flagged> {
-        let mut client = ClientCore::new(Flagged::from_data(&[5]));
+        let mut client = ClientCore::new(Flagged::from_data(&[5]).unwrap());
         client.state = ClientState::Connected;
         client
     }
@@ -843,7 +843,7 @@ mod tests {
             move_z: -3,
             buttons: 0,
         };
-        let mut world = Flagged::from_data(&[]);
+        let mut world = Flagged::from_data(&[]).unwrap();
         for slot in 0..MAX_PLAYERS {
             world.set_input(slot, held);
         }
@@ -894,7 +894,7 @@ mod tests {
     #[test]
     fn a_rebuilt_prediction_blends_nothing_into_the_bodies_placed_at_its_end() {
         let mut client = client();
-        client.confirmed = Some(Flagged::from_data(&[5]));
+        client.confirmed = Some(Flagged::from_data(&[5]).unwrap());
         client.resynchronise();
         assert_eq!(client.predicted.tick(), TARGET_LEAD as u32 + 2);
         // The server says something the prediction did not have: a player came in at tick 0.

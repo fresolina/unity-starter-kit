@@ -5,72 +5,35 @@ using UnityEngine;
 
 namespace Acurati.StarterKit {
     /// <summary>
-    /// The demo's world (the arena of <c>server/plugin</c>, library <c>lsk_plugin</c>) behind
-    /// <see cref="INativeWorldApi"/>: a DLL next to this file on desktop, linked into the player on
-    /// WebGL. Its game data is empty: the arena is compiled in.
+    /// The demo's library, <c>lsk_plugin</c> (<c>server/plugin</c>): its world for <see cref="RaceClient"/>, and the way to what the demo draws of
+    /// it (<see cref="LskDemo"/>). A DLL beside this file on desktop, linked into the player on WebGL. A game of its own has a class like
+    /// this one, and declares no more of its library than these two functions. Only a project with the scripting define
+    /// <c>STARTERKIT_DEMO_WORLD</c>, as the kit's demo has, gets this library into its builds.
     /// </summary>
-    public sealed class LskWorldApi : INativeWorldApi {
-#if UNITY_WEBGL && !UNITY_EDITOR
-        const string Library = "__Internal";
-#else
+    public static class LskWorldApi {
         const string Library = "lsk_plugin";
+
+        [NoAutoStaticsCleanup] // Says only where the library's functions are.
+        static NativeWorldApi s_instance;
+
+        /// <summary>The demo's world. Its game data is empty: the arena is compiled in.</summary>
+        public static NativeWorldApi Instance => NativeWorldApi.Latest(ref s_instance, Library, WorldFunctions());
+
+#if UNITY_EDITOR_WIN
+        static IntPtr WorldFunctions() => Call("lsk_world_functions");
+        internal static IntPtr DemoFunctions() => Call("lsk_functions");
+
+        static unsafe IntPtr Call(string function) => ((delegate* unmanaged[Cdecl]<IntPtr>)EditorLibrary.Find(Library, function))();
+#elif !STARTERKIT_DEMO_WORLD
+        static IntPtr WorldFunctions() => throw new DllNotFoundException("The kit's demo world is only in builds with the scripting define STARTERKIT_DEMO_WORLD.");
+        internal static IntPtr DemoFunctions() => WorldFunctions();
+#elif UNITY_WEBGL
+        [DllImport("__Internal", EntryPoint = "lsk_world_functions")] static extern IntPtr WorldFunctions();
+        [DllImport("__Internal", EntryPoint = "lsk_functions")] internal static extern IntPtr DemoFunctions();
+#else
+        [DllImport(Library, EntryPoint = "lsk_world_functions")] static extern IntPtr WorldFunctions();
+        [DllImport(Library, EntryPoint = "lsk_functions")] internal static extern IntPtr DemoFunctions();
 #endif
-
-        /// <summary>The one instance; the class holds no state.</summary>
-        [NoAutoStaticsCleanup] // Stateless, so nothing to reset between play sessions.
-        public static readonly LskWorldApi Instance = new();
-
-        LskWorldApi() { }
-
-        public uint Abi() => lsk_world_abi();
-        public IntPtr Create(ReadOnlySpan<byte> gameData) => lsk_world_new(ref MemoryMarshal.GetReference(gameData), (uint)gameData.Length);
-        public void Free(IntPtr world) => lsk_world_free(world);
-        public void Info(IntPtr world, out NativeWorldInfo info) {
-            info = default;
-            lsk_world_info(world, ref info);
-        }
-        public IntPtr Clone(IntPtr source) => lsk_world_clone(source);
-        public void Copy(IntPtr destination, IntPtr source) => lsk_world_copy(destination, source);
-        public bool Load(IntPtr destination, IntPtr basis, ReadOnlySpan<byte> state) =>
-            lsk_world_load(destination, basis, ref MemoryMarshal.GetReference(state), (uint)state.Length) != 0;
-        public int Save(IntPtr world, Span<byte> buffer) =>
-            (int)lsk_world_save(world, ref MemoryMarshal.GetReference(buffer), (uint)buffer.Length);
-        public bool LoadKeyframe(IntPtr destination, IntPtr basis, uint tick, ReadOnlySpan<byte> keyframe) =>
-            lsk_world_load_keyframe(destination, basis, tick, ref MemoryMarshal.GetReference(keyframe), (uint)keyframe.Length) != 0;
-        public uint Tick(IntPtr world) => lsk_world_tick(world);
-        public uint SyncHash(IntPtr world) => lsk_world_sync_hash(world);
-        public uint ActiveMask(IntPtr world) => lsk_world_active_mask(world);
-        public void SetActive(IntPtr world, int slot, bool active) => lsk_world_set_active(world, (uint)slot, active ? 1u : 0u);
-        public void SetProfile(IntPtr world, int slot, ReadOnlySpan<byte> profile) =>
-            lsk_world_set_profile(world, (uint)slot, ref MemoryMarshal.GetReference(profile), (uint)profile.Length);
-        public void SetInput(IntPtr world, int slot, ReadOnlySpan<byte> input) => lsk_world_set_input(world, (uint)slot, ref MemoryMarshal.GetReference(input), (uint)input.Length);
-        public void GetInput(IntPtr world, int slot, Span<byte> input) => lsk_world_get_input(world, (uint)slot, ref MemoryMarshal.GetReference(input), (uint)input.Length);
-        public void Step(IntPtr world) => lsk_world_step(world);
-        public uint Predict(IntPtr world, int slot, ReadOnlySpan<byte> input) => lsk_world_predict(world, (uint)slot, ref MemoryMarshal.GetReference(input), (uint)input.Length);
-        public int ReadPoses(IntPtr world, Span<NetworkPose> poses) =>
-            (int)lsk_world_read_poses(world, ref MemoryMarshal.GetReference(poses), (uint)poses.Length);
-        public uint AwakeCount(IntPtr world) => lsk_world_awake_count(world);
-
-        [DllImport(Library)] static extern uint lsk_world_abi();
-        [DllImport(Library)] static extern IntPtr lsk_world_new(ref byte data, uint length);
-        [DllImport(Library)] static extern void lsk_world_free(IntPtr world);
-        [DllImport(Library)] static extern void lsk_world_info(IntPtr world, ref NativeWorldInfo info);
-        [DllImport(Library)] static extern IntPtr lsk_world_clone(IntPtr source);
-        [DllImport(Library)] static extern void lsk_world_copy(IntPtr destination, IntPtr source);
-        [DllImport(Library)] static extern uint lsk_world_load(IntPtr destination, IntPtr basis, ref byte bytes, uint length);
-        [DllImport(Library)] static extern uint lsk_world_save(IntPtr world, ref byte buffer, uint capacity);
-        [DllImport(Library)] static extern uint lsk_world_load_keyframe(IntPtr destination, IntPtr basis, uint tick, ref byte bytes, uint length);
-        [DllImport(Library)] static extern uint lsk_world_tick(IntPtr world);
-        [DllImport(Library)] static extern uint lsk_world_sync_hash(IntPtr world);
-        [DllImport(Library)] static extern uint lsk_world_active_mask(IntPtr world);
-        [DllImport(Library)] static extern void lsk_world_set_active(IntPtr world, uint slot, uint active);
-        [DllImport(Library)] static extern void lsk_world_set_profile(IntPtr world, uint slot, ref byte bytes, uint length);
-        [DllImport(Library)] static extern void lsk_world_set_input(IntPtr world, uint slot, ref byte input, uint length);
-        [DllImport(Library)] static extern void lsk_world_get_input(IntPtr world, uint slot, ref byte input, uint length);
-        [DllImport(Library)] static extern void lsk_world_step(IntPtr world);
-        [DllImport(Library)] static extern uint lsk_world_predict(IntPtr world, uint slot, ref byte input, uint length);
-        [DllImport(Library)] static extern uint lsk_world_read_poses(IntPtr world, ref NetworkPose poses, uint capacity);
-        [DllImport(Library)] static extern uint lsk_world_awake_count(IntPtr world);
     }
 
     /// <summary>Collider shape of a <see cref="NetworkBody"/>.</summary>
@@ -113,43 +76,51 @@ namespace Acurati.StarterKit {
         public readonly bool Has(NetworkBodyFlags flag) => (Flags & flag) != 0;
     }
 
-    /// <summary>The demo's own read-outs of <c>lsk_plugin</c>, besides the world interface.</summary>
-    public static class LskDemo {
-#if UNITY_WEBGL && !UNITY_EDITOR
-        const string Library = "__Internal";
-#else
-        const string Library = "lsk_plugin";
-#endif
+    /// <summary>The demo's own read-outs of <c>lsk_plugin</c>, besides the world interface. A mistake in one is a <see cref="NativeWorldException"/>.</summary>
+    public static unsafe class LskDemo {
+        /// <summary>What the library must say its version is for this C# code.</summary>
+        public const uint AbiVersion = 7;
 
-        /// <summary>What <c>lsk_abi_version</c> must return for this C# code.</summary>
-        public const uint AbiVersion = 6;
+        /// <summary>What <c>lsk_functions</c> points at. The layout matches <c>DemoFunctions</c> in Rust.</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        struct Functions {
+#pragma warning disable 0649 // Only the library writes them.
+            public uint Version;
+            public delegate* unmanaged[Cdecl]<IntPtr, NetworkBody*, uint, uint> ReadBodies;
+            public delegate* unmanaged[Cdecl]<uint> StaticCount;
+            public delegate* unmanaged[Cdecl]<NetworkBody*, uint, uint> ReadStatics;
+            public delegate* unmanaged[Cdecl]<uint, uint> DeterminismCheck;
+#pragma warning restore 0649
+        }
+
+        static Functions* Library => (Functions*)LskWorldApi.DemoFunctions();
 
         /// <summary>The plugin's version of its own functions (not the world interface's).</summary>
-        public static uint LibraryAbi() => lsk_abi_version();
+        public static uint LibraryAbi() => Library->Version;
 
         /// <summary>
         /// Every body of a world (the player slots first, then the props): shape, size and flags,
         /// and the pose of the world's current tick. Returns how many were written; 0 for a null
         /// world.
         /// </summary>
-        public static int ReadBodies(IntPtr world, Span<NetworkBody> bodies) =>
-            (int)lsk_world_read_bodies(world, ref MemoryMarshal.GetReference(bodies), (uint)bodies.Length);
+        public static int ReadBodies(IntPtr world, Span<NetworkBody> bodies) {
+            fixed (NetworkBody* to = bodies) return (int)Checked(Library->ReadBodies(world, to, (uint)bodies.Length));
+        }
 
         /// <summary>The pieces the arena is built from. The same on every peer.</summary>
         public static NetworkBody[] ReadArena() {
-            var pieces = new NetworkBody[lsk_static_count()];
-            lsk_read_statics(ref MemoryMarshal.GetReference(pieces.AsSpan()), (uint)pieces.Length);
+            var pieces = new NetworkBody[Checked(Library->StaticCount())];
+            fixed (NetworkBody* to = pieces) Checked(Library->ReadStatics(to, (uint)pieces.Length));
             return pieces;
         }
 
         /// <summary>The scripted determinism check: <c>lsk-server --selftest &lt;ticks&gt;</c> prints the same number when both compute the same physics.</summary>
-        public static uint DeterminismCheck(uint ticks) => lsk_determinism_check(ticks);
+        public static uint DeterminismCheck(uint ticks) => Checked(Library->DeterminismCheck(ticks));
 
-        [DllImport(Library)] static extern uint lsk_abi_version();
-        [DllImport(Library)] static extern uint lsk_world_read_bodies(IntPtr world, ref NetworkBody bodies, uint capacity);
-        [DllImport(Library)] static extern uint lsk_static_count();
-        [DllImport(Library)] static extern uint lsk_read_statics(ref NetworkBody bodies, uint capacity);
-        [DllImport(Library)] static extern uint lsk_determinism_check(uint ticks);
+        static uint Checked(uint result) {
+            LskWorldApi.Instance.ThrowIfFailed();
+            return result;
+        }
     }
 
     /// <summary>The demo world's input: three bytes, as <c>world::Input</c> encodes it.</summary>

@@ -7,61 +7,15 @@ namespace Acurati.StarterKit.Tests {
     /// <summary>
     /// The test world of <c>lsk_test</c> (<c>server/testplugin</c>): the demo's arena, identical in
     /// every byte and hash, that flags some bodies as teleported. Game data
-    /// <c>[period, fingerprint_offset]</c>: a body is flagged on ticks where
-    /// <c>(tick + id) % period == 0</c>; the offset changes the fingerprint.
+    /// <c>[period, fingerprint_offset, fails_at]</c>, a byte missing meaning 0: a body is flagged on ticks where
+    /// <c>(tick + id) % period == 0</c>; the offset changes the fingerprint; the step after tick <c>fails_at</c> stops at a mistake.
     /// </summary>
-    sealed class LsktWorldApi : INativeWorldApi {
-        const string Library = TestNative.Library;
-        [NoAutoStaticsCleanup] // Stateless.
-        public static readonly LsktWorldApi Instance = new();
+    static class LsktWorldApi {
+        [NoAutoStaticsCleanup] // Says only where the library's functions are.
+        static NativeWorldApi s_instance;
+        public static NativeWorldApi Instance => NativeWorldApi.Latest(ref s_instance, TestNative.Library, lskt_world_functions());
 
-        public uint Abi() => lskt_world_abi();
-        public IntPtr Create(ReadOnlySpan<byte> gameData) => lskt_world_new(ref MemoryMarshal.GetReference(gameData), (uint)gameData.Length);
-        public void Free(IntPtr world) => lskt_world_free(world);
-        public void Info(IntPtr world, out NativeWorldInfo info) {
-            info = default;
-            lskt_world_info(world, ref info);
-        }
-        public IntPtr Clone(IntPtr source) => lskt_world_clone(source);
-        public void Copy(IntPtr destination, IntPtr source) => lskt_world_copy(destination, source);
-        public bool Load(IntPtr destination, IntPtr basis, ReadOnlySpan<byte> state) =>
-            lskt_world_load(destination, basis, ref MemoryMarshal.GetReference(state), (uint)state.Length) != 0;
-        public int Save(IntPtr world, Span<byte> buffer) => (int)lskt_world_save(world, ref MemoryMarshal.GetReference(buffer), (uint)buffer.Length);
-        public bool LoadKeyframe(IntPtr destination, IntPtr basis, uint tick, ReadOnlySpan<byte> keyframe) =>
-            lskt_world_load_keyframe(destination, basis, tick, ref MemoryMarshal.GetReference(keyframe), (uint)keyframe.Length) != 0;
-        public uint Tick(IntPtr world) => lskt_world_tick(world);
-        public uint SyncHash(IntPtr world) => lskt_world_sync_hash(world);
-        public uint ActiveMask(IntPtr world) => lskt_world_active_mask(world);
-        public void SetActive(IntPtr world, int slot, bool active) => lskt_world_set_active(world, (uint)slot, active ? 1u : 0u);
-        public void SetProfile(IntPtr world, int slot, ReadOnlySpan<byte> profile) =>
-            lskt_world_set_profile(world, (uint)slot, ref MemoryMarshal.GetReference(profile), (uint)profile.Length);
-        public void SetInput(IntPtr world, int slot, ReadOnlySpan<byte> input) => lskt_world_set_input(world, (uint)slot, ref MemoryMarshal.GetReference(input), (uint)input.Length);
-        public void GetInput(IntPtr world, int slot, Span<byte> input) => lskt_world_get_input(world, (uint)slot, ref MemoryMarshal.GetReference(input), (uint)input.Length);
-        public void Step(IntPtr world) => lskt_world_step(world);
-        public uint Predict(IntPtr world, int slot, ReadOnlySpan<byte> input) => lskt_world_predict(world, (uint)slot, ref MemoryMarshal.GetReference(input), (uint)input.Length);
-        public int ReadPoses(IntPtr world, Span<NetworkPose> poses) => (int)lskt_world_read_poses(world, ref MemoryMarshal.GetReference(poses), (uint)poses.Length);
-        public uint AwakeCount(IntPtr world) => lskt_world_awake_count(world);
-
-        [DllImport(Library)] static extern uint lskt_world_abi();
-        [DllImport(Library)] static extern IntPtr lskt_world_new(ref byte data, uint length);
-        [DllImport(Library)] static extern void lskt_world_free(IntPtr world);
-        [DllImport(Library)] static extern void lskt_world_info(IntPtr world, ref NativeWorldInfo info);
-        [DllImport(Library)] static extern IntPtr lskt_world_clone(IntPtr source);
-        [DllImport(Library)] static extern void lskt_world_copy(IntPtr destination, IntPtr source);
-        [DllImport(Library)] static extern uint lskt_world_load(IntPtr destination, IntPtr basis, ref byte bytes, uint length);
-        [DllImport(Library)] static extern uint lskt_world_save(IntPtr world, ref byte buffer, uint capacity);
-        [DllImport(Library)] static extern uint lskt_world_load_keyframe(IntPtr destination, IntPtr basis, uint tick, ref byte bytes, uint length);
-        [DllImport(Library)] static extern uint lskt_world_tick(IntPtr world);
-        [DllImport(Library)] static extern uint lskt_world_sync_hash(IntPtr world);
-        [DllImport(Library)] static extern uint lskt_world_active_mask(IntPtr world);
-        [DllImport(Library)] static extern void lskt_world_set_active(IntPtr world, uint slot, uint active);
-        [DllImport(Library)] static extern void lskt_world_set_profile(IntPtr world, uint slot, ref byte bytes, uint length);
-        [DllImport(Library)] static extern void lskt_world_set_input(IntPtr world, uint slot, ref byte input, uint length);
-        [DllImport(Library)] static extern void lskt_world_get_input(IntPtr world, uint slot, ref byte input, uint length);
-        [DllImport(Library)] static extern void lskt_world_step(IntPtr world);
-        [DllImport(Library)] static extern uint lskt_world_predict(IntPtr world, uint slot, ref byte input, uint length);
-        [DllImport(Library)] static extern uint lskt_world_read_poses(IntPtr world, ref NetworkPose poses, uint capacity);
-        [DllImport(Library)] static extern uint lskt_world_awake_count(IntPtr world);
+        [DllImport(TestNative.Library)] static extern IntPtr lskt_world_functions();
     }
 
     /// <summary>What a test reads of a server's world. Matches <c>LskTestServerState</c>.</summary>

@@ -14,8 +14,9 @@ kept equal").
 | `net/` (`lsk-net`) | The wire protocol and both ends of it (`ServerCore`, `ClientCore`), for any deterministic `Simulation`, and the demo's: an arena in [Rapier](https://rapier.rs). Also rooms: a lobby server (`RoomServer`) whose rooms each race on a `ServerCore` of their own, and its client (`LobbyClient`). The world's C interface (`world_abi`, `export_world_abi!`). No I/O and no clock, so the tests run a server and clients in one process. `ClientCore` and `LobbyClient` are the reference implementations the C# client follows, and what the bots run. |
 | `destruction/` (`lsk-destruction`) | Things that break in a game's Rapier world: walls that fly to pieces, trees that topple, cones that are knocked over (see "Things that break"). The demo does not use it. |
 | `server/` (`lsk-server`) | UDP and WebTransport sockets around `ServerCore` or `RoomServer`: a library any game's server can run, and the demo's server binary. |
-| `plugin/` (`lsk-plugin`) | The demo's world for Unity: `lsk_world_*` (the world interface) and the demo's read-outs (`lsk_world_read_bodies`, the arena). |
+| `plugin/` (`lsk-plugin`) | The demo's world for Unity: `lsk_world_*` (the world interface) and what the demo draws of it (`lsk_functions`: bodies, the arena). |
 | `testplugin/` (`lsk-test-plugin`) | For the C# client's tests only (`lsk_test.dll`, loaded by the Editor's tests, never by a player): the real server, the reference Rust clients and a test world, behind a C interface. |
+| `record/` (`lsk-record`) | For tests only: whether committed libraries, and other files made from files, are up to date (see "Libraries that are out of date"). |
 
 ## Running it
 
@@ -157,9 +158,14 @@ cargo test
 
 `build-plugin.ps1` builds the demo's world for Windows and WebGL and copies it into
 `packages/starter-kit/Runtime/Network/Plugins`, and the C# client's test library (`testplugin/`)
-into `packages/starter-kit/Tests/Editor/Plugins`. Close the Unity Editor first: it keeps the DLLs
-loaded once they have been used. Keep the simulation to `+ - * /` and `sqrt` on `f32`; functions like `sin` come
-from each platform's own maths library and would break the determinism.
+into `packages/starter-kit/Tests/Editor/Plugins`. Commit them with the code and with their record,
+`plugin/libraries.txt`, which it writes too (see "Libraries that are out of date"). The Unity Editor may stay open, as
+it loads a copy of the world's library; only after its network tests, which load the test library itself, does it have
+to be closed. Keep the simulation to `+ - * /` and `sqrt` on `f32`; functions like `sin` come
+from each platform's own maths library and would break the determinism. Rapier calls two of them itself, also with
+`enhanced-determinism`: it finds the inertia of a compound shape or a mesh by way of `acos` and `cos` (seen in 0.36). Give a body
+that moves and has such a shape finished mass properties instead (`Collider::set_mass_properties`), as `destruction/` does for
+pieces of several boxes.
 
 ## Another game on the same netcode
 
@@ -181,12 +187,30 @@ three small crates that depend on these, and C# in Unity:
    PROTOCOL.md, which may be broadcast on a local network), for a list of servers to choose from.
 3. **The plugin:** the world's C interface, exported with
    `lsk_net::export_world_abi! { prefix: "game", world: YourWorld, new: |data| ..., pose: ... }`
-   (`new` makes a world from the game's data, such as a map; `pose` turns the simulation's poses
-   into Unity's space, `lsk_net::world_abi::unity_pose` for Rapier's), plus whatever the game draws
-   of its world, as functions taking a world handle. The macro also adds a test of the input codec.
-4. **In Unity:** a class implementing `INativeWorldApi` with `[DllImport]`s of those functions (the
-   kit's is `LskWorldApi`); then the kit's `RaceClient`, `RoomConnection` and `ServerFinder` do the
-   rest (see the kit's `Docs/SCRIPTING.md`, "Networking").
+   (`new` makes a world from the game's data, such as a map, or says why it cannot; `pose` turns the
+   simulation's poses into Unity's space, `lsk_net::world_abi::unity_pose` for Rapier's), plus
+   whatever the game draws of its world: functions taking a world handle, in a table of the game's
+   own (`plugin/src/lib.rs` is the example), each in `world_abi::guard`, so that a mistake in one ends
+   a race and not the program. The macro also adds a test of the input codec.
+4. **In Unity:** a class that finds the two tables (the kit's is `LskWorldApi`); then the kit's
+   `RaceClient`, `RoomConnection` and `ServerFinder` do the rest (see the kit's `Docs/SCRIPTING.md`,
+   "Networking").
+
+## Libraries that are out of date
+
+The libraries that Unity loads are built by hand and committed, so they can be forgotten after a change. With `lsk-record`
+`cargo test` fails then, without Unity and without building them. Beside them lies a record: a text with the hashes of
+the code they were built from, of the kit's code in them and of the libraries themselves. A changed test, other line ends
+or another commit of the kit with the same code need no new libraries. A game
+
+1. has `lsk-record` in its `[dev-dependencies]`, from the same commit of the kit as `lsk-net`;
+2. calls `Libraries::check` in a test, with what its libraries are built from (`plugin/tests/libraries.rs` is the kit's);
+3. has a script that builds all of them with the profile "library" (as in `Cargo.toml` here), copies them once every
+   build has worked, and then runs that test with `LSK_RECORD=write` in the environment, which writes the record
+   (`build-plugin.ps1` is the kit's).
+
+`changed_files` checks the record of anything else that is made from files and committed, such as levels exported from
+Unity's scenes. The format, for programs that write or read one in another language, is in `record/src/lib.rs`.
 
 ## Things that break
 

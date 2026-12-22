@@ -158,7 +158,13 @@ namespace Acurati.StarterKit {
             AddRow(simulation, "Players");
             if (_determinismTicks > 0 && _client != null && _client.enabled) {
                 // The server prints the same number for `lsk-server --selftest <ticks>`.
-                AddRow(simulation, "Determinism").text = $"{NetworkClient.DeterminismCheck((uint)_determinismTicks):x8} ({_determinismTicks} ticks)";
+                Label row = AddRow(simulation, "Determinism");
+                try {
+                    row.text = $"{NetworkClient.DeterminismCheck((uint)_determinismTicks):x8} ({_determinismTicks} ticks)";
+                } catch (NativeWorldException mistake) {
+                    // The panel is there to see such things with.
+                    Debug.LogException(mistake, this);
+                }
             }
 
             _serverSection = AddSection("Server");

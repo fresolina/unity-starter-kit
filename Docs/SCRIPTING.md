@@ -510,13 +510,21 @@ Which type to start from:
 
 Rules that span the types:
 
-- **A game brings its world as `INativeWorldApi`.** Export the world from the game's Rust crate with
-  `lsk_net::export_world_abi!` and implement the interface with `[DllImport]`s of those functions,
-  as `LskWorldApi` does for the demo; everything else is the kit's. Pass every span with its length
-  (the input functions take one and ignore an input of the wrong size). A world library is checked
-  when a `RaceClient` is made, its interface version first (`NativeWorld.CheckAbi`, before any other
-  call), then a world's info (`NativeWorld.CheckCompatible`): a stale library throws, naming what
-  does not match.
+- **A game brings its world as a library.** Export the world from the game's Rust crate with
+  `lsk_net::export_world_abi!`, and what the game draws of it as a table of functions of its own. In C#
+  write a class like `LskWorldApi`, which finds the two tables: `NativeWorldApi` calls the world's for any
+  game, and everything else is the kit's. Leave the scripting define `STARTERKIT_DEMO_WORLD` out then: two
+  such libraries do not link into one web player. A world library is checked when a `RaceClient` is made, its
+  interface version first (`NativeWorld.CheckAbi`, before any other call), then a world's info
+  (`NativeWorld.CheckCompatible`): a stale library throws, naming what does not match. Game data that the
+  library refuses throws too, with the library's own reason.
+- **A mistake in the Rust code is a `NativeWorldException`**, with its file and line, thrown by the call it
+  happened in. The world may be half way through a tick then, so never step or draw it again: end that
+  race. `RaceClient` does so by itself (it logs the mistake, leaves the server and keeps it in `Fault`).
+  After a function of the game's own call `NativeWorldApi.ThrowIfFailed`, and where it read a
+  `RaceClient`'s world pass what that throws to `RaceClient.Fail`. A game that steps a world itself
+  catches the exception where it does. Two mistakes still end the program: a stack that is too deep on
+  the desktop, and memory that has run out.
 - **Order within a frame**: receive, the lobby's update, the race's update, send (`NetworkLink`
   does the receiving and sending; `RoomConnection.Update` does all four). Pass unscaled time: the
   server's clock does not slow down with the game's. `NetworkClient` runs at execution order -50;
@@ -569,7 +577,7 @@ that makes it and the record beside the committed libraries (`server/README.md`,
 ```csharp
 [InitializeOnLoad]
 static class GameWorldLibrary {
-    static GameWorldLibrary() => new WorldLibraryBuild("game_net", "game-net", "Server/plugin/libraries.txt").BuildOnPlay();
+    static GameWorldLibrary() => new WorldLibraryBuild("game_net", "game-net", "Server/plugin/libraries.txt").Register();
 }
 ```
 
@@ -579,16 +587,16 @@ static class GameWorldLibrary {
 - **Code that does not compile** keeps the Editor in edit mode, with the compiler's errors in the Console. In batch mode the Editor
   ends with exit code 1, as whatever asked for play mode would wait for it for ever.
 - **Without Rust on the computer**, or without a record that fits, a warning says so and the committed library is used.
-- **Nobody else has the change yet.** Builds of the game and other people use the committed library until the game's build script
-  makes a new one with its record. The Editor may stay open for that.
-- **Editor tests** run on the library that the last Play left, and in an Editor just started on the committed one. To test the
-  code as it is, call `Prepare(out _)` before the tests, in a `[SetUpFixture]`.
+- **Nobody else has the change yet**, until the game's build script makes new libraries with their record, which are committed with the
+  code. The Editor may stay open for that. A build of the game stops until then, as its players would have the old rules.
+- **Editor tests** run on the library that the last Play left. To have them test the code as it is, call `Prepare(out _)` before them,
+  in a `[SetUpFixture]`.
 - **The Editor uses a copy of the library** (`EditorLibrary`), or the file could not be built again. So compile no `[DllImport]`
   of it in the Editor: ask `EditorLibrary.Find` for its functions, each time rather than once, as `LskWorldApi` does. A play session
   keeps the library it began with. Outside play mode a new one counts at once, and a world of the old one is still stepped and
   freed by the `NativeWorldApi` that made it.
 - **A server of the same code**: `Prepare(out string built, "game-server")` builds programs too and says where they are. Call it on
   the way into play mode (`PlayModeStateChange.ExitingEditMode`), as the Console forgets on Play what it was told before, and from a
-  handler added before `BuildOnPlay`'s, so that cargo runs once. During the build the environment variable `LSK_TRIAL` holds the
+  handler added before `Register`, so that cargo runs once. During the build the environment variable `LSK_TRIAL` holds the
   start of the code's hash. A game that mixes `option_env!("LSK_TRIAL")` into its world's fingerprint has servers with other rules
   turn the changed world away.

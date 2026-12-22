@@ -4,8 +4,21 @@
 //! state transfer, prediction and rollback) is the client's, from `server/PROTOCOL.md`.
 //!
 //! A game exports its world with [`export_world_abi!`](crate::export_world_abi), which makes
-//! twenty `extern "C"` functions named after a prefix (`lsk_world_step` for the prefix `lsk`).
-//! The functions here are what they call; they are generic over any [`Simulation`].
+//! `extern "C"` functions named after a prefix (`lsk_world_step` for the prefix `lsk`), and one
+//! that gives them all as a table ([`WorldFunctions`]). The functions here are what they call; they
+//! are generic over any [`Simulation`].
+//!
+//! # Mistakes
+//!
+//! A panic must not leave a function that C calls: it would end the program, the Unity Editor
+//! included. So every exported function runs in [`guard`], a game's own ones too. It catches the
+//! panic, keeps its text for [`error`], raises [`FAULT`] and returns 0, null or nothing. The world
+//! that was being worked on may be half way through a tick then: free it, or make it a copy of
+//! another, and use it for nothing else. Build the library with `panic = "unwind"` (the profile
+//! `library`), as nothing can be caught otherwise.
+//!
+//! Two mistakes still end the program: a stack that is too deep on the desktop, and memory that has
+//! run out.
 //!
 //! # Pointer and slice rules
 //!
@@ -23,15 +36,17 @@
 //! - `copy(w, w)` does nothing; `load` and `load_keyframe` may name the same world as destination
 //!   and basis.
 //! - A slot of [`MAX_PLAYERS`] or more is ignored.
-//! - One thread at a time per world.
+//! - One thread at a time for the whole library: its worlds share [`FAULT`] and the text of a mistake.
 
 use crate::protocol::{MAX_INPUT_SIZE, MAX_PROFILE, Reader, VERSION};
 use crate::simulation::{PlayerInput, Simulation};
 use crate::{MAX_PLAYERS, TICK_HZ};
 use rapier3d::prelude::{Rotation, Vector};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Mutex, Once, PoisonError};
 
 /// Bumped when a function or struct of this interface changes.
-pub const WORLD_ABI: u32 = 1;
+pub const WORLD_ABI: u32 = 2;
 
 /// Pose flag: a prop, or a player slot in use.
 pub const POSE_ACTIVE: u32 = 1;
@@ -78,6 +93,125 @@ pub struct LskPose {
 /// Turns the simulation's pose into the game's drawing space (Unity's flips z).
 pub type PoseConverter = fn(Vector, Rotation) -> ([f32; 3], [f32; 4]);
 
+/// Not 0 once a call has stopped at a mistake, until [`error`] is called. A client looks at it after
+/// every call, which costs it nothing.
+pub static FAULT: AtomicU32 = AtomicU32::new(0);
+
+/// What [`error`] gives next.
+static ERROR: Mutex<String> = Mutex::new(String::new());
+
+fn set_error(text: String) {
+    *ERROR.lock().unwrap_or_else(PoisonError::into_inner) = text;
+}
+
+/// Runs the body of a function that C calls, and returns `otherwise` when it stops at a mistake
+/// (see the module's "Mistakes").
+pub fn guard<T>(otherwise: T, body: impl FnOnce() -> T) -> T {
+    static HOOK: Once = Once::new();
+    // A hook, because only it is told the file and the line, and because it still runs where a panic cannot be caught.
+    HOOK.call_once(|| {
+        let usual = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |mistake| {
+            set_error(mistake.to_string());
+            FAULT.store(1, Ordering::Release);
+            usual(mistake);
+        }));
+    });
+    attempt(body).unwrap_or_else(|| {
+        if FAULT.swap(1, Ordering::AcqRel) == 0 {
+            // The hook was not asked: the game has set one of its own in its place, or it was no panic.
+            let text = "the world library stopped without a message: a panic hook of the game's own, no memory left, or a \
+                        stack that is too deep";
+            set_error(text.into());
+        }
+        otherwise
+    })
+}
+
+/// What `body` returns, or None when it panicked.
+#[cfg(not(target_arch = "wasm32"))]
+fn attempt<T>(body: impl FnOnce() -> T) -> Option<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)).ok()
+}
+
+/// What `body` returns, or None when it panicked. Rust cannot unwind in a browser: a panic ends in a
+/// trap there, which only JavaScript can catch. So the call goes through `LskTry` of the Unity
+/// package (`LskTry.jslib`). What the body held is lost, not freed.
+#[cfg(target_arch = "wasm32")]
+fn attempt<T, F: FnOnce() -> T>(body: F) -> Option<T> {
+    use std::ffi::c_void;
+
+    unsafe extern "C" {
+        fn LskTry(call: unsafe extern "C" fn(*mut c_void), job: *mut c_void);
+    }
+    struct Job<T, F> {
+        body: Option<F>,
+        result: Option<T>,
+    }
+    unsafe extern "C" fn run<T, F: FnOnce() -> T>(job: *mut c_void) {
+        let job = unsafe { &mut *job.cast::<Job<T, F>>() };
+        job.result = job.body.take().map(|body| body());
+    }
+
+    let mut job = Job {
+        body: Some(body),
+        result: None,
+    };
+    unsafe { LskTry(run::<T, F>, (&raw mut job).cast()) };
+    job.result
+}
+
+/// The text of what went wrong last (UTF-8, cut to `capacity`): the mistake that a call stopped at,
+/// with its file and line, or why [`new`] refused the game's data. Returns the length copied. It is
+/// taken: the next call gives nothing, and [`FAULT`] is down again.
+///
+/// # Safety
+/// A non-null `buffer` must have `capacity` writable bytes.
+pub unsafe fn error(buffer: *mut u8, capacity: u32) -> u32 {
+    let text = std::mem::take(&mut *ERROR.lock().unwrap_or_else(PoisonError::into_inner));
+    FAULT.store(0, Ordering::Release);
+    if buffer.is_null() {
+        return 0;
+    }
+    let length = text.len().min(capacity as usize);
+    unsafe { std::ptr::copy_nonoverlapping(text.as_ptr(), buffer, length) };
+    length as u32
+}
+
+/// The whole interface in one table, as `P_world_functions` gives it: a client that loads the
+/// library itself has one name to look up, and one class can serve every game. Matches
+/// `NativeWorldFunctions` in C#; the functions are those of the same names.
+#[repr(C)]
+pub struct WorldFunctions<S> {
+    /// [`WORLD_ABI`]. Look at it first: everything after it depends on it.
+    pub abi: u32,
+    /// [`FAULT`].
+    pub fault: *const AtomicU32,
+    pub error: unsafe extern "C" fn(*mut u8, u32) -> u32,
+    pub new: unsafe extern "C" fn(*const u8, u32) -> *mut S,
+    pub free: unsafe extern "C" fn(*mut S),
+    pub info: unsafe extern "C" fn(*const S, *mut LskWorldInfo),
+    pub clone: unsafe extern "C" fn(*const S) -> *mut S,
+    pub copy: unsafe extern "C" fn(*mut S, *const S),
+    pub load: unsafe extern "C" fn(*mut S, *const S, *const u8, u32) -> u32,
+    pub save: unsafe extern "C" fn(*const S, *mut u8, u32) -> u32,
+    pub load_keyframe: unsafe extern "C" fn(*mut S, *const S, u32, *const u8, u32) -> u32,
+    pub tick: unsafe extern "C" fn(*const S) -> u32,
+    pub sync_hash: unsafe extern "C" fn(*const S) -> u32,
+    pub active_mask: unsafe extern "C" fn(*const S) -> u32,
+    pub set_active: unsafe extern "C" fn(*mut S, u32, u32),
+    pub set_profile: unsafe extern "C" fn(*mut S, u32, *const u8, u32),
+    pub set_input: unsafe extern "C" fn(*mut S, u32, *const u8, u32),
+    pub get_input: unsafe extern "C" fn(*const S, u32, *mut u8, u32),
+    pub step: unsafe extern "C" fn(*mut S),
+    pub predict: unsafe extern "C" fn(*mut S, u32, *const u8, u32) -> u32,
+    pub read_poses: unsafe extern "C" fn(*const S, *mut LskPose, u32) -> u32,
+    pub awake_count: unsafe extern "C" fn(*const S) -> u32,
+}
+
+// Nobody writes to the table, and the flag it points at is atomic.
+unsafe impl<S> Sync for WorldFunctions<S> {}
+
 /// The bytes at `(ptr, len)`: the empty slice for `len == 0` whatever the pointer, None for a
 /// null pointer with bytes.
 ///
@@ -93,12 +227,20 @@ pub unsafe fn slice<'a>(ptr: *const u8, len: u32) -> Option<&'a [u8]> {
     }
 }
 
+/// A world from the game's data; null when `make` refuses it, and [`error`] then says why.
+///
 /// # Safety
 /// `data`: see [`slice`].
-pub unsafe fn new<S: Simulation>(data: *const u8, len: u32, make: impl Fn(&[u8]) -> Option<S>) -> *mut S {
-    match unsafe { slice(data, len) }.and_then(make) {
-        Some(world) => Box::into_raw(Box::new(world)),
-        None => std::ptr::null_mut(),
+pub unsafe fn new<S: Simulation>(data: *const u8, len: u32, make: impl Fn(&[u8]) -> Result<S, String>) -> *mut S {
+    let Some(data) = (unsafe { slice(data, len) }) else {
+        return std::ptr::null_mut();
+    };
+    match make(data) {
+        Ok(world) => Box::into_raw(Box::new(world)),
+        Err(why) => {
+            set_error(why);
+            std::ptr::null_mut()
+        }
     }
 }
 
@@ -407,26 +549,27 @@ pub fn check_input_round_trip<I: PlayerInput>() {
     }
 }
 
-/// Exports a game's world as the twenty functions of the world interface, named after a prefix:
+/// Exports a game's world as the functions of the world interface, named after a prefix:
 ///
 /// ```ignore
 /// lsk_net::export_world_abi! {
 ///     prefix: "lsk",
 ///     world: lsk_net::world::World,
-///     // The game's data (a map) to an untouched world; None: not a world of this game.
-///     new: |_data: &[u8]| Some(lsk_net::world::World::new()),
+///     // The game's data (a map) to an untouched world, or why it is not a world of this game.
+///     new: |_data: &[u8]| Ok(lsk_net::world::World::new()),
 ///     // The simulation's pose in the game's drawing space: Unity's has z flipped.
 ///     pose: |p: Vector, r: Rotation| ([p.x, p.y, -p.z], [-r.x, -r.y, r.z, r.w]),
 /// }
 /// ```
 ///
-/// gives `lsk_world_abi`, `lsk_world_new`, `lsk_world_free`, `lsk_world_info`, `lsk_world_clone`,
-/// `lsk_world_copy`, `lsk_world_load`, `lsk_world_save`, `lsk_world_load_keyframe`,
-/// `lsk_world_tick`, `lsk_world_sync_hash`, `lsk_world_active_mask`, `lsk_world_set_active`,
-/// `lsk_world_set_profile`, `lsk_world_set_input`, `lsk_world_get_input`, `lsk_world_step`,
-/// `lsk_world_predict`, `lsk_world_read_poses` and `lsk_world_awake_count` (see `server/PROTOCOL.md`,
-/// "Versions and compatibility", for their signatures). It also checks at compile time that the
-/// input fits the protocol, and adds a test that its codec is a bijection. Use it once per crate.
+/// gives `lsk_world_abi`, `lsk_world_functions` (all the others as a table), `lsk_world_error`,
+/// `lsk_world_new`, `lsk_world_free`, `lsk_world_info`, `lsk_world_clone`, `lsk_world_copy`,
+/// `lsk_world_load`, `lsk_world_save`, `lsk_world_load_keyframe`, `lsk_world_tick`,
+/// `lsk_world_sync_hash`, `lsk_world_active_mask`, `lsk_world_set_active`, `lsk_world_set_profile`,
+/// `lsk_world_set_input`, `lsk_world_get_input`, `lsk_world_step`, `lsk_world_predict`,
+/// `lsk_world_read_poses` and `lsk_world_awake_count` (see `server/PROTOCOL.md`, "Versions and
+/// compatibility", for their signatures). It also checks at compile time that the input fits the
+/// protocol, and adds a test that its codec is a bijection. Use it once per crate.
 #[macro_export]
 macro_rules! export_world_abi {
     (prefix: $prefix:literal, world: $world:ty, new: $new:expr, pose: $pose:expr $(,)?) => {
@@ -462,32 +605,32 @@ macro_rules! export_world_abi {
             }
             #[unsafe(export_name = concat!($prefix, "_world_new"))]
             unsafe extern "C" fn world_new(data: *const u8, len: u32) -> *mut W {
-                let make: fn(&[u8]) -> Option<W> = $new;
-                unsafe { abi::new(data, len, make) }
+                let make: fn(&[u8]) -> Result<W, String> = $new;
+                abi::guard(std::ptr::null_mut(), || unsafe { abi::new(data, len, make) })
             }
             #[unsafe(export_name = concat!($prefix, "_world_free"))]
             unsafe extern "C" fn world_free(world: *mut W) {
-                unsafe { abi::free(world) }
+                abi::guard((), || unsafe { abi::free(world) })
             }
             #[unsafe(export_name = concat!($prefix, "_world_info"))]
             unsafe extern "C" fn world_info(world: *const W, out: *mut abi::LskWorldInfo) {
-                unsafe { abi::info(world, out) }
+                abi::guard((), || unsafe { abi::info(world, out) })
             }
             #[unsafe(export_name = concat!($prefix, "_world_clone"))]
             unsafe extern "C" fn world_clone(source: *const W) -> *mut W {
-                unsafe { abi::clone(source) }
+                abi::guard(std::ptr::null_mut(), || unsafe { abi::clone(source) })
             }
             #[unsafe(export_name = concat!($prefix, "_world_copy"))]
             unsafe extern "C" fn world_copy(destination: *mut W, source: *const W) {
-                unsafe { abi::copy(destination, source) }
+                abi::guard((), || unsafe { abi::copy(destination, source) })
             }
             #[unsafe(export_name = concat!($prefix, "_world_load"))]
             unsafe extern "C" fn world_load(destination: *mut W, basis: *const W, bytes: *const u8, len: u32) -> u32 {
-                unsafe { abi::load(destination, basis, bytes, len) }
+                abi::guard(0, || unsafe { abi::load(destination, basis, bytes, len) })
             }
             #[unsafe(export_name = concat!($prefix, "_world_save"))]
             unsafe extern "C" fn world_save(world: *const W, buffer: *mut u8, capacity: u32) -> u32 {
-                unsafe { abi::save(world, buffer, capacity) }
+                abi::guard(0, || unsafe { abi::save(world, buffer, capacity) })
             }
             #[unsafe(export_name = concat!($prefix, "_world_load_keyframe"))]
             unsafe extern "C" fn world_load_keyframe(
@@ -497,51 +640,86 @@ macro_rules! export_world_abi {
                 bytes: *const u8,
                 len: u32,
             ) -> u32 {
-                unsafe { abi::load_keyframe(destination, basis, tick, bytes, len) }
+                abi::guard(0, || unsafe {
+                    abi::load_keyframe(destination, basis, tick, bytes, len)
+                })
             }
             #[unsafe(export_name = concat!($prefix, "_world_tick"))]
             unsafe extern "C" fn world_tick(world: *const W) -> u32 {
-                unsafe { abi::tick(world) }
+                abi::guard(0, || unsafe { abi::tick(world) })
             }
             #[unsafe(export_name = concat!($prefix, "_world_sync_hash"))]
             unsafe extern "C" fn world_sync_hash(world: *const W) -> u32 {
-                unsafe { abi::sync_hash(world) }
+                abi::guard(0, || unsafe { abi::sync_hash(world) })
             }
             #[unsafe(export_name = concat!($prefix, "_world_active_mask"))]
             unsafe extern "C" fn world_active_mask(world: *const W) -> u32 {
-                unsafe { abi::active_mask(world) }
+                abi::guard(0, || unsafe { abi::active_mask(world) })
             }
             #[unsafe(export_name = concat!($prefix, "_world_set_active"))]
             unsafe extern "C" fn world_set_active(world: *mut W, slot: u32, active: u32) {
-                unsafe { abi::set_active(world, slot, active) }
+                abi::guard((), || unsafe { abi::set_active(world, slot, active) })
             }
             #[unsafe(export_name = concat!($prefix, "_world_set_profile"))]
             unsafe extern "C" fn world_set_profile(world: *mut W, slot: u32, bytes: *const u8, len: u32) {
-                unsafe { abi::set_profile(world, slot, bytes, len) }
+                abi::guard((), || unsafe { abi::set_profile(world, slot, bytes, len) })
             }
             #[unsafe(export_name = concat!($prefix, "_world_set_input"))]
             unsafe extern "C" fn world_set_input(world: *mut W, slot: u32, input: *const u8, len: u32) {
-                unsafe { abi::set_input(world, slot, input, len) }
+                abi::guard((), || unsafe { abi::set_input(world, slot, input, len) })
             }
             #[unsafe(export_name = concat!($prefix, "_world_get_input"))]
             unsafe extern "C" fn world_get_input(world: *const W, slot: u32, out: *mut u8, len: u32) {
-                unsafe { abi::get_input(world, slot, out, len) }
+                abi::guard((), || unsafe { abi::get_input(world, slot, out, len) })
             }
             #[unsafe(export_name = concat!($prefix, "_world_step"))]
             unsafe extern "C" fn world_step(world: *mut W) {
-                unsafe { abi::step(world) }
+                abi::guard((), || unsafe { abi::step(world) })
             }
             #[unsafe(export_name = concat!($prefix, "_world_predict"))]
             unsafe extern "C" fn world_predict(world: *mut W, slot: u32, input: *const u8, len: u32) -> u32 {
-                unsafe { abi::predict(world, slot, input, len) }
+                abi::guard(0, || unsafe { abi::predict(world, slot, input, len) })
             }
             #[unsafe(export_name = concat!($prefix, "_world_read_poses"))]
             unsafe extern "C" fn world_read_poses(world: *const W, out: *mut abi::LskPose, capacity: u32) -> u32 {
-                unsafe { abi::read_poses(world, out, capacity, convert) }
+                abi::guard(0, || unsafe { abi::read_poses(world, out, capacity, convert) })
             }
             #[unsafe(export_name = concat!($prefix, "_world_awake_count"))]
             unsafe extern "C" fn world_awake_count(world: *const W) -> u32 {
-                unsafe { abi::awake_count(world) }
+                abi::guard(0, || unsafe { abi::awake_count(world) })
+            }
+            #[unsafe(export_name = concat!($prefix, "_world_error"))]
+            unsafe extern "C" fn world_error(buffer: *mut u8, capacity: u32) -> u32 {
+                unsafe { abi::error(buffer, capacity) }
+            }
+
+            static FUNCTIONS: abi::WorldFunctions<W> = abi::WorldFunctions {
+                abi: abi::WORLD_ABI,
+                fault: &raw const abi::FAULT,
+                error: world_error,
+                new: world_new,
+                free: world_free,
+                info: world_info,
+                clone: world_clone,
+                copy: world_copy,
+                load: world_load,
+                save: world_save,
+                load_keyframe: world_load_keyframe,
+                tick: world_tick,
+                sync_hash: world_sync_hash,
+                active_mask: world_active_mask,
+                set_active: world_set_active,
+                set_profile: world_set_profile,
+                set_input: world_set_input,
+                get_input: world_get_input,
+                step: world_step,
+                predict: world_predict,
+                read_poses: world_read_poses,
+                awake_count: world_awake_count,
+            };
+            #[unsafe(export_name = concat!($prefix, "_world_functions"))]
+            extern "C" fn world_functions() -> *const abi::WorldFunctions<W> {
+                &FUNCTIONS
             }
         };
     };
@@ -565,7 +743,10 @@ mod tests {
         prefix: "lsk_abi_test",
         // A name imported here: the macro's own test must find it too.
         world: World,
-        new: |_data: &[u8]| Some(crate::world::World::new()),
+        new: |data: &[u8]| match data {
+            [] => Ok(crate::world::World::new()),
+            _ => Err(format!("{} bytes too many", data.len())),
+        },
         pose: crate::world_abi::unity_pose,
     }
 
@@ -574,7 +755,7 @@ mod tests {
     }
 
     fn make() -> *mut World {
-        let world = unsafe { new(null(), 0, |_| Some(World::new())) };
+        let world = unsafe { new(null(), 0, |_| Ok(World::new())) };
         assert!(!world.is_null(), "empty game data is a world");
         world
     }
@@ -814,6 +995,55 @@ mod tests {
         }
     }
 
+    fn take_error() -> String {
+        let mut buffer = [0u8; 400];
+        let length = unsafe { error(buffer.as_mut_ptr(), buffer.len() as u32) };
+        String::from_utf8(buffer[..length as usize].to_vec()).unwrap()
+    }
+
+    /// One test for all of it, as a library has one text and one flag.
+    #[test]
+    fn a_mistake_is_caught_and_told_and_so_is_a_refusal() {
+        unsafe extern "C" {
+            fn lsk_abi_test_world_functions() -> *const WorldFunctions<World>;
+        }
+        let functions = unsafe { &*lsk_abi_test_world_functions() };
+        assert_eq!(functions.abi, WORLD_ABI);
+        let fault = || unsafe { &*functions.fault }.load(Ordering::Acquire);
+
+        // The table is the interface: a world made, stepped and asked through it.
+        let world = unsafe { (functions.new)(null(), 0) };
+        unsafe { (functions.step)(world) };
+        assert_eq!(unsafe { (functions.tick)(world) }, 1);
+        assert_eq!((fault(), take_error()), (0, String::new()));
+
+        // Refused data is no mistake.
+        assert!(unsafe { (functions.new)([1u8, 2].as_ptr(), 2) }.is_null());
+        assert_eq!((fault(), take_error()), (0, "2 bytes too many".into()));
+
+        // A mistake: what the call returns, the flag and the text, which is taken with the flag.
+        assert_eq!(guard(7, || -> u32 { [1u32, 2][std::hint::black_box(5)] }), 7);
+        assert_eq!(fault(), 1);
+        let mut start = [0u8; 8];
+        assert_eq!(unsafe { error(start.as_mut_ptr(), 8) }, 8, "cut to the buffer");
+        assert_eq!((&start, fault(), take_error()), (b"panicked", 0, String::new()));
+        guard((), || panic!("at tick {}", 3));
+        let text = take_error();
+        assert!(text.contains("world_abi.rs:") && text.contains("at tick 3"), "{text}");
+
+        // One that the hook does not hear of, as when a game's code has set a hook of its own.
+        assert_eq!(guard(7, || -> u32 { std::panic::resume_unwind(Box::new(())) }), 7);
+        assert_eq!(fault(), 1);
+        let text = take_error();
+        assert!(text.contains("without a message"), "{text}");
+
+        // And life goes on, the world included.
+        unsafe { (functions.step)(world) };
+        assert_eq!(unsafe { (functions.tick)(world) }, 2);
+        assert_eq!(fault(), 0);
+        unsafe { (functions.free)(world) };
+    }
+
     #[test]
     fn null_handles_and_self_copies_do_nothing() {
         let world = busy();
@@ -842,7 +1072,7 @@ mod tests {
             super::info(none, &mut info);
             assert_eq!(info, LskWorldInfo::default());
             assert_eq!(read_poses(none, null_mut(), 10, unity_pose), 0);
-            assert!(new::<World>(null(), 4, |_| Some(World::new())).is_null());
+            assert!(new::<World>(null(), 4, |_| Ok(World::new())).is_null());
             assert_eq!(bytes(world), before);
             free(world);
         }

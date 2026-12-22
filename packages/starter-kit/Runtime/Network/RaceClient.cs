@@ -10,7 +10,7 @@ namespace Acurati.StarterKit {
     /// the two behave identically datagram for datagram; the test <c>RaceClientMatchesTheRustClient</c>
     /// holds them to that. The protocol is <c>server/PROTOCOL.md</c>.
     /// <para>
-    /// The client keeps two copies of the game's native world (<see cref="INativeWorldApi"/>, the
+    /// The client keeps two copies of the game's native world (<see cref="NativeWorldApi"/>, the
     /// only Rust on a client): the <b>confirmed</b> world applies only what the server said
     /// happened, at the ticks it said, and so is the server's world exactly, a little in the past;
     /// the <b>predicted</b> world is drawn, a few ticks ahead, with this player's input applied at
@@ -46,7 +46,7 @@ namespace Acurati.StarterKit {
 
         const int ChangeRingStart = 1024;
 
-        readonly INativeWorldApi _api;
+        readonly NativeWorldApi _api;
         readonly NativeWorldInfo _info;
         readonly int _inputSize;
         IntPtr _blank, _confirmed, _predicted;
@@ -115,48 +115,52 @@ namespace Acurati.StarterKit {
         /// Makes the blank, confirmed and predicted worlds from the game's data (parsed once: the
         /// other two are clones).
         /// </summary>
-        /// <exception cref="ArgumentException">The data is not a world of this game.</exception>
+        /// <exception cref="ArgumentException">The data is not a world of this game; the message says why.</exception>
         /// <exception cref="InvalidOperationException">The library is not one this client can run (<see cref="NativeWorld.CheckAbi"/>, then <see cref="NativeWorld.CheckCompatible"/>).</exception>
-        public RaceClient(INativeWorldApi api, ReadOnlySpan<byte> gameData) {
+        public RaceClient(NativeWorldApi api, ReadOnlySpan<byte> gameData) {
             _api = api ?? throw new ArgumentNullException(nameof(api));
             // Before any other call: their signatures and structs are what this version guards.
             NativeWorld.CheckAbi(api);
             _blank = api.Create(gameData);
-            if (_blank == IntPtr.Zero) throw new ArgumentException("The game data is not a world of this game.", nameof(gameData));
+            if (_blank == IntPtr.Zero) throw NativeWorld.Refused(api, nameof(gameData));
+            Outgoing = new PacketQueue();
+            Clock = Stopwatch.GetTimestamp;
             try {
                 api.Info(_blank, out _info);
                 NativeWorld.CheckCompatible(api, _info);
+                _confirmed = api.Clone(_blank);
+                _predicted = api.Clone(_blank);
+                _inputSize = (int)_info.InputSize;
+                int bodies = (int)_info.BodyCount;
+
+                _defaultInput = new byte[_inputSize];
+                api.GetInput(_blank, 0, _defaultInput);
+                _currentInput = new byte[_inputSize];
+                _lastSentInput = new byte[_inputSize];
+                _inputBytes = new byte[Window * _inputSize];
+                _changeTicks = new uint[ChangeRingStart];
+                _changeInputs = new byte[ChangeRingStart * _inputSize];
+                _sendInputs = new byte[NetProtocol.MaxInputChanges * _inputSize];
+                _previous = new NetworkPose[bodies];
+                _current = new NetworkPose[bodies];
+                _offsets = new Vector3[bodies];
+                _turns = new Quaternion[bodies];
+                _beforePositions = new Vector3[bodies];
+                _beforeRotations = new Quaternion[bodies];
+                Reset();
             } catch {
-                api.Free(_blank);
-                _blank = IntPtr.Zero;
+                Dispose();
                 throw;
             }
-            _confirmed = api.Clone(_blank);
-            _predicted = api.Clone(_blank);
-            _inputSize = (int)_info.InputSize;
-            int bodies = (int)_info.BodyCount;
-
-            _defaultInput = new byte[_inputSize];
-            api.GetInput(_blank, 0, _defaultInput);
-            _currentInput = new byte[_inputSize];
-            _lastSentInput = new byte[_inputSize];
-            _inputBytes = new byte[Window * _inputSize];
-            _changeTicks = new uint[ChangeRingStart];
-            _changeInputs = new byte[ChangeRingStart * _inputSize];
-            _sendInputs = new byte[NetProtocol.MaxInputChanges * _inputSize];
-            _previous = new NetworkPose[bodies];
-            _current = new NetworkPose[bodies];
-            _offsets = new Vector3[bodies];
-            _turns = new Quaternion[bodies];
-            _beforePositions = new Vector3[bodies];
-            _beforeRotations = new Quaternion[bodies];
-            Outgoing = new PacketQueue();
-            Clock = Stopwatch.GetTimestamp;
-            Reset();
         }
 
         /// <summary>Where this client is with its server.</summary>
         public NetworkState State => _state;
+        /// <summary>
+        /// The mistake in the game's Rust code that ended this race for this client (also logged, as the bug it is); null while there was
+        /// none. The state is <see cref="NetworkState.Disconnected"/> then and nothing is drawn of the worlds; <see cref="Connect"/> starts afresh.
+        /// </summary>
+        public NativeWorldException Fault { get; private set; }
         /// <summary>This client's player slot, which is also its body's index. Meaningful once <see cref="NetworkState.Connected"/>.</summary>
         public int Slot => _slot;
         /// <summary>Bytes of one input of this world.</summary>
@@ -167,13 +171,13 @@ namespace Acurati.StarterKit {
         public NativeWorldInfo WorldInfo => _info;
         /// <summary>
         /// The world that is drawn, for the game's read-outs. <see cref="IntPtr.Zero"/> once
-        /// disposed (the world interface treats it as a no-op), so a stale read cannot touch freed
-        /// memory. Read it each frame and never keep it: a <see cref="RoomConnection"/> disposes a
+        /// disposed and after a <see cref="Fault"/> (the world interface treats it as a no-op), so a stale
+        /// read cannot touch freed memory. Read it each frame and never keep it: a <see cref="RoomConnection"/> disposes a
         /// race's client right after <see cref="RoomConnection.RaceEnded"/>.
         /// </summary>
-        public IntPtr PredictedWorld => _disposed ? IntPtr.Zero : _predicted;
-        /// <summary>The server's world as far as it is known here; <see cref="IntPtr.Zero"/> until the first state, and once disposed.</summary>
-        public IntPtr ConfirmedWorld => _disposed || !_hasConfirmed ? IntPtr.Zero : _confirmed;
+        public IntPtr PredictedWorld => _disposed || Fault != null ? IntPtr.Zero : _predicted;
+        /// <summary>The server's world as far as it is known here; <see cref="IntPtr.Zero"/> until the first state, once disposed, and after a <see cref="Fault"/>.</summary>
+        public IntPtr ConfirmedWorld => _disposed || Fault != null || !_hasConfirmed ? IntPtr.Zero : _confirmed;
         /// <summary>Datagrams to send to the server.</summary>
         public PacketQueue Outgoing { get; }
 
@@ -213,8 +217,12 @@ namespace Acurati.StarterKit {
                 // client.rs: stats
                 NetworkStats stats = _stats;
                 stats.TimeScale = _timeScale;
-                stats.AwakeBodies = _api.AwakeCount(PredictedWorld);
-                stats.Players = PopCount(_api.ActiveMask(PredictedWorld));
+                try {
+                    stats.AwakeBodies = _api.AwakeCount(PredictedWorld);
+                    stats.Players = PopCount(_api.ActiveMask(PredictedWorld));
+                } catch (NativeWorldException mistake) {
+                    Fail(mistake);
+                }
                 stats.PendingInputs = (uint)_changeCount;
                 stats.LoadingHave = _loading ? (uint)_loadingHave : 0;
                 stats.LoadingTotal = _loading ? (uint)_loadingTotal : 0;
@@ -254,6 +262,35 @@ namespace Acurati.StarterKit {
 
         /// <summary>Advances by <paramref name="deltaTime"/> seconds of real time (unscaled). Returns the ticks predicted.</summary>
         public int Update(float deltaTime) {
+            try {
+                return Advance(deltaTime);
+            } catch (NativeWorldException mistake) {
+                Fail(mistake);
+                return 0;
+            }
+        }
+
+        /// <summary>Handles one datagram from the server; anything that is not a race message, or not for this state, is ignored.</summary>
+        public void Receive(ReadOnlySpan<byte> datagram) {
+            try {
+                Take(datagram);
+            } catch (NativeWorldException mistake) {
+                Fail(mistake);
+            }
+        }
+
+        /// <summary>
+        /// Ends this race over a mistake in the game's Rust code (<see cref="Fault"/>). Its own calls do that by themselves; it is for a
+        /// function of the game's own that threw while it read <see cref="PredictedWorld"/>. The world may be half way through a tick
+        /// then, so it is never stepped or drawn again.
+        /// </summary>
+        public void Fail(NativeWorldException mistake) {
+            Fault = mistake;
+            UnityEngine.Debug.LogException(mistake);
+            Disconnect();
+        }
+
+        int Advance(float deltaTime) {
             if (_disposed) return 0;
             // client.rs: update. A frame that took seconds is not seconds of silence, and not
             // worth simulating in full either.
@@ -308,8 +345,7 @@ namespace Acurati.StarterKit {
             }
         }
 
-        /// <summary>Handles one datagram from the server; anything that is not a race message, or not for this state, is ignored.</summary>
-        public void Receive(ReadOnlySpan<byte> datagram) {
+        void Take(ReadOnlySpan<byte> datagram) {
             if (_disposed || datagram.Length == 0) return;
             // client.rs: receive
             switch (datagram[0]) {
@@ -412,6 +448,7 @@ namespace Acurati.StarterKit {
 
         /// <summary>Everything as client.rs's ClientCore::new has it, but the profile, the wish for server info and the clock.</summary>
         void Reset() {
+            Fault = null;
             _state = NetworkState.Idle;
             _nonce = 0;
             _hasToken = false;

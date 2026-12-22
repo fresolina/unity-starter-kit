@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Acurati.StarterKit.Tests {
     /// <summary>
@@ -254,6 +257,20 @@ namespace Acurati.StarterKit.Tests {
             }
             Assert.That(asked, Is.EqualTo(1));
             Assert.That(watcher.Race, Is.Null);
+
+            // Nor every frame when the library cannot make the world of what it is given.
+            var refused = new QueueTransport();
+            using var stuck = new RoomConnection(refused, LsktWorldApi.Instance, _ => new byte[4], 7);
+            stuck.Lobby.Join(123_456, default, default);
+            stuck.Update(NetProtocol.TickDt);
+            RoomMessages.TryDecodeRequestHeader(refused.Sent[0], out join);
+            length = RoomMessages.EncodeState(buffer, stuck.Lobby.Nonce, join.Seq, room);
+            LogAssert.Expect(LogType.Exception, new Regex("takes 3 bytes, not 4"));
+            for (int i = 0; i < 5; i++) {
+                refused.Inbox.Enqueue(buffer.AsSpan(0, length).ToArray());
+                stuck.Update(NetProtocol.TickDt);
+            }
+            Assert.That(stuck.Race, Is.Null);
         }
     }
 }

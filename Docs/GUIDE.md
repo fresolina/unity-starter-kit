@@ -24,6 +24,10 @@ doubt, copy what it does.
 
 **The web build needs WebGPU.** For browsers without it, untick *Web: graphics API*.
 
+**Phones and tablets in the browser** start on the quality level named *Mobile*. Unity has one level for the web on every device, a computer's
+as a rule, and that is too much for a phone. Name the light level so, and tick it in the web's column in *Project Settings > Quality*. A game
+without such a level starts on the web's own. The player can pick another in the settings menu, and *Reset* brings this one back.
+
 ## Setting up a scene
 
 1. Build the level from objects with colliders: a floor to stand on, walls to stop the player.
@@ -1027,7 +1031,10 @@ networked bodies are not Unity rigidbodies and have no Unity colliders.
 
 `Usage samples/Scenes/NetworkDemo.unity` is the working example. To try it, start the server
 (`cargo run --release -p lsk-server` in `server/`, or its Docker image; see `server/README.md`),
-open the scene and press Play. For a second player, run a build of the scene next to the Editor.
+open the scene and press Play. For a second player, run a build of the scene next to the Editor. In a
+project of your own such a build needs `STARTERKIT_DEMO_WORLD` among the **Scripting Define Symbols**
+(Project Settings > Player > Other Settings, for each platform): builds leave the demo's world out
+otherwise, as a game has one of its own or none.
 
 ### Setting up a scene
 

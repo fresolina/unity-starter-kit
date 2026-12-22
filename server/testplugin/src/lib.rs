@@ -4,7 +4,7 @@
 //! can be run against the server and compared with the Rust client step by step.
 //!
 //! The world is [`Flagged`]: the demo's arena with some bodies flagged as teleported, exported as
-//! `lskt_world_*`. Game data `[period, fingerprint_offset]` (either byte missing meaning 0).
+//! `lskt_world_*`. Its game data is that of [`Flagged::from_data`].
 //!
 //! Peers are `u32` at this boundary and `usize` inside (the room server's rate limits are defined
 //! for `usize`). Every pointer may be null, which makes a call do nothing (or return 0).
@@ -24,7 +24,7 @@ use std::collections::VecDeque;
 lsk_net::export_world_abi! {
     prefix: "lskt",
     world: lsk_net::testing::Flagged,
-    new: |data: &[u8]| Some(lsk_net::testing::Flagged::from_data(data)),
+    new: lsk_net::testing::Flagged::from_data,
     pose: lsk_net::world_abi::unity_pose,
 }
 
@@ -92,7 +92,7 @@ impl RoomGame for TestRooms {
             .iter()
             .filter(|member| member.bytes != [0u8].as_slice())
             .fold(0u16, |mask, member| mask | 1 << member.index);
-        Ok((Flagged::from_data(&[]), vec![7], racers))
+        Ok((Flagged::from_data(&[])?, vec![7], racers))
     }
     fn race_status(&self, world: &Flagged) -> (Vec<u8>, bool) {
         let tick = world.tick();
@@ -153,7 +153,7 @@ pub struct LskTestServerState {
 /// `data`: `len` readable bytes or null.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lsk_test_server_new(max_players: u32, data: *const u8, len: u32) -> *mut TestServer {
-    let world = Flagged::from_data(unsafe { bytes(data, len) });
+    let world = Flagged::from_data(unsafe { bytes(data, len) }).expect("a test's own data");
     Box::into_raw(Box::new(TestServer {
         core: Core::One(Box::new(ServerCore::new(world, max_players as usize))),
         outbox: VecDeque::new(),
@@ -407,7 +407,7 @@ pub struct LskStats {
 /// `data`: `len` readable bytes or null.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lsk_test_client_new(data: *const u8, len: u32) -> *mut Client {
-    let mut client = ClientCore::new(Flagged::from_data(unsafe { bytes(data, len) }));
+    let mut client = ClientCore::new(Flagged::from_data(unsafe { bytes(data, len) }).expect("a test's own data"));
     client.set_clock(None);
     Box::into_raw(Box::new(client))
 }

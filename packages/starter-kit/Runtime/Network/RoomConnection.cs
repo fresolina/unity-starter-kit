@@ -29,7 +29,7 @@ namespace Acurati.StarterKit {
         /// </summary>
         public delegate byte[] RaceDataProvider(RoomView room);
 
-        readonly INativeWorldApi _api;
+        readonly NativeWorldApi _api;
         readonly RaceDataProvider _raceData;
         readonly byte[] _farewell = new byte[NetProtocol.MaxDatagram];
         ulong _rng;
@@ -42,7 +42,7 @@ namespace Acurati.StarterKit {
         /// <param name="api">The game's world, which every race runs.</param>
         /// <param name="raceData">The game data of each race's world.</param>
         /// <param name="seed">Random: makes the lobby's nonces and the races'.</param>
-        public RoomConnection(INetworkTransport transport, INativeWorldApi api, RaceDataProvider raceData, ulong seed) {
+        public RoomConnection(INetworkTransport transport, NativeWorldApi api, RaceDataProvider raceData, ulong seed) {
             _api = api ?? throw new ArgumentNullException(nameof(api));
             _raceData = raceData ?? throw new ArgumentNullException(nameof(raceData));
             Link = new NetworkLink(transport);
@@ -96,7 +96,15 @@ namespace Acurati.StarterKit {
                 _declinedRaceNo = room.RaceNo;
                 return;
             }
-            var race = new RaceClient(_api, data);
+            RaceClient race;
+            try {
+                race = new RaceClient(_api, data);
+            } catch (Exception e) when (e is NativeWorldException or ArgumentException) {
+                // The library stopped at a mistake while it made this race's world, or refused the data: as good as no data.
+                UnityEngine.Debug.LogException(e);
+                _declinedRaceNo = room.RaceNo;
+                return;
+            }
             race.SetProfile(Profile);
             race.Connect(NextNonce());
             Race = race;

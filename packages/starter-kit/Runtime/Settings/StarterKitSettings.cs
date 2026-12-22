@@ -117,7 +117,7 @@ namespace Acurati.StarterKit {
         [NoAutoStaticsCleanup]
         public static readonly ChoiceSetting Quality = SettingsRegistry.Register(
             new ChoiceSetting("starterkit.quality", "Quality", GraphicsCategory,
-                QualitySettings.GetQualityLevel(), () => QualitySettings.names));
+                FirstQuality(PlayerModeDetection.IsPhoneBrowser(), QualitySettings.GetQualityLevel(), QualitySettings.names), () => QualitySettings.names));
 
         [NoAutoStaticsCleanup]
         public static readonly FloatSetting RenderScale = SettingsRegistry.Register(
@@ -240,6 +240,15 @@ namespace Acurati.StarterKit {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void RestoreRenderScale() {
             RenderScaleRestore.Reset();
+        }
+
+        /// <summary>
+        /// The quality level a player starts on and gets back with the defaults. Unity has one for the web on every device, a computer's as a
+        /// rule, which is too much for a phone: in the browser of a phone or a tablet it is the level named "Mobile", when the project has one.
+        /// </summary>
+        internal static int FirstQuality(bool phoneBrowser, int platformLevel, string[] names) {
+            int mobile = phoneBrowser ? System.Array.IndexOf(names, "Mobile") : -1;
+            return mobile >= 0 ? mobile : platformLevel;
         }
 
         static void ApplyQuality(Setting _) {
