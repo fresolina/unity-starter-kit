@@ -37,6 +37,8 @@ namespace Acurati.StarterKit {
             /// <summary>The last play session that used the copy.</summary>
             public int playSession;
             [NonSerialized] public IntPtr Module;
+            /// <summary>It is known since <see cref="LookAgain"/> whether the file has changed.</summary>
+            [NonSerialized] public bool Looked;
         }
 
         // Kept: a loaded library is never let go of, as worlds that it made may still call it.
@@ -48,6 +50,7 @@ namespace Acurati.StarterKit {
 
         static EditorLibrary() {
             EditorApplication.projectChanged += s_ownPlugins.Clear;
+            EditorApplication.update += LookAgain;
             EditorApplication.playModeStateChanged += change => {
                 if (change == PlayModeStateChange.ExitingEditMode) BeginPlaySession();
             };
@@ -55,8 +58,8 @@ namespace Acurati.StarterKit {
 
         /// <summary>
         /// The address of an exported function. Throws <see cref="DllNotFoundException"/> or <see cref="EntryPointNotFoundException"/>, as a
-        /// <c>[DllImport]</c> would. Outside play mode a file that has changed since is loaded anew first (then every address is another
-        /// one); in play mode never, as worlds of the old one are in use.
+        /// <c>[DllImport]</c> would. Outside play mode the first call in each update of the Editor looks whether the file has changed, and loads
+        /// it anew then (every address is another one from there on). In play mode the library stays the same, as worlds of it are in use.
         /// </summary>
         public static IntPtr Find(string library, string function) => Find(library, function, EditorApplication.isPlaying);
 
@@ -67,13 +70,23 @@ namespace Acurati.StarterKit {
         public static void Use(string library, string file) {
             State state = StateOf(library);
             state.used = file == null ? "" : Path.GetFullPath(file);
+            state.Looked = false;
             Keep(library, state);
+        }
+
+        /// <summary>
+        /// Outside play mode the next <see cref="Find(string, string)"/> looks whether its file has changed. Called once in each update of the Editor, so
+        /// that a test, which runs within one, keeps the library that made its worlds.
+        /// </summary>
+        internal static void LookAgain() {
+            foreach (State state in s_states.Values) state.Looked = false;
         }
 
         internal static IntPtr Find(string library, string function, bool playing) {
             State state = StateOf(library);
             // A play session looks at the file once, when it first needs the library.
-            if (!playing || state.playSession != s_playSession || state.Module == IntPtr.Zero) Update(library, state, playing);
+            bool looked = playing ? state.playSession == s_playSession : state.Looked;
+            if (!looked || state.Module == IntPtr.Zero) Update(library, state, playing);
             IntPtr address = GetProcAddress(state.Module, function);
             return address != IntPtr.Zero ? address : throw new EntryPointNotFoundException($"{state.file} has no function {function}.");
         }
@@ -101,6 +114,7 @@ namespace Acurati.StarterKit {
             bool upToDate = state.Module != IntPtr.Zero && file.FullName == state.file
                 && (!isThere || (file.LastWriteTimeUtc.Ticks == state.time && file.Length == state.size));
             if (!upToDate) Load(library, file, state);
+            state.Looked = true;
             if (playing) state.playSession = s_playSession;
             if (!upToDate || playing) Keep(library, state);
         }

@@ -91,7 +91,7 @@ namespace Acurati.StarterKit.Editor {
                 if (!tests.Success) return text;
                 // A line that starts with a small letter begins something: a module of tests, or code.
                 Match code = Regex.Match(text.Substring(tests.Index), @"^(?!(?<=^#\[cfg\(test\)\]\n)mod )[a-z].*", RegexOptions.Multiline);
-                if (code.Success) throw new InvalidDataException($"{path} has code after its tests, where a change to it goes unnoticed; put it before them: {code.Value}");
+                if (code.Success) throw new InvalidDataException($"{path} has code after its tests ('{code.Value}'), where a change to it goes unnoticed. Put it before them.");
                 return text.Substring(0, tests.Index);
             }
             // Which commit of the starter kit a game takes says nothing about the kit's code.
@@ -100,7 +100,7 @@ namespace Acurati.StarterKit.Editor {
 
         static string ReadText(byte[] content) => s_bytes.GetString(content).Replace("\r", "");
 
-        static string Hash(byte[] content) {
+        internal static string Hash(byte[] content) {
             using var sha = SHA256.Create();
             return BitConverter.ToString(sha.ComputeHash(content)).Replace("-", "").ToLowerInvariant();
         }

@@ -1,10 +1,12 @@
 #if UNITY_EDITOR_WIN
 using System;
+using System.Collections;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEngine.TestTools;
 using PackageInfo = UnityEditor.PackageManager.PackageInfo;
 
 namespace Acurati.StarterKit.Tests {
@@ -41,19 +43,22 @@ namespace Acurati.StarterKit.Tests {
 
         [Test]
         public void TheProjectsOwnPluginIsUsedThroughACopy() {
-            string file = FileOf(EditorLibrary.Find("lsk_plugin", First));
-            Assert.That(file, Does.StartWith(Path.GetFullPath(EditorLibrary.Folder)).And.Contain("lsk_plugin-"));
-            Assert.That(File.ReadAllBytes(file).AsSpan().SequenceEqual(File.ReadAllBytes(FirstVersion)));
+            // Not the demo's: Play has another file used for that when its code has changed.
+            string file = FileOf(EditorLibrary.Find("lsk_test", Second));
+            Assert.That(file, Does.StartWith(Path.GetFullPath(EditorLibrary.Folder)).And.Contain("lsk_test-"));
+            Assert.That(File.ReadAllBytes(file).AsSpan().SequenceEqual(File.ReadAllBytes(SecondVersion)));
         }
 
-        [Test]
-        public void AChangedFileIsLoadedAnew() {
+        [UnityTest]
+        public IEnumerator AChangedFileIsLoadedAnewAfterAnUpdateOfTheEditor() {
             IntPtr first = EditorLibrary.Find(Library, First);
-            Assert.That(EditorLibrary.Find(Library, First), Is.EqualTo(first));
             Become(SecondVersion);
+            Assert.That(EditorLibrary.Find(Library, First), Is.EqualTo(first), "a test has one library from beginning to end, as its worlds are of that");
+            yield return null;
             Assert.That(EditorLibrary.Find(Library, Second), Is.Not.EqualTo(IntPtr.Zero));
             Assert.Throws<EntryPointNotFoundException>(() => EditorLibrary.Find(Library, First));
             Become(FirstVersion);
+            yield return null;
             Assert.That(EditorLibrary.Find(Library, First), Is.EqualTo(first), "the same content is the same copy");
         }
 
@@ -94,6 +99,7 @@ namespace Acurati.StarterKit.Tests {
             string first = FileOf(EditorLibrary.Find(Library, First)), old = Path.Combine(EditorLibrary.Folder, Library + "-of-an-earlier-editor.dll");
             File.WriteAllText(old, "");
             Become(SecondVersion);
+            EditorLibrary.LookAgain();
             EditorLibrary.Find(Library, Second);
             Assert.That(File.Exists(old), Is.False);
             Assert.That(File.Exists(first), "worlds may still call it");

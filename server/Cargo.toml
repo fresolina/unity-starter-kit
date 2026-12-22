@@ -15,6 +15,6 @@ strip = true
 inherits = "release"
 panic = "unwind"
 
-# Rapier is unusably slow unoptimised, and the Unity plugin is built in release anyway.
+# Rapier is unusably slow unoptimised, in the tests and in the library that the Editor builds on Play.
 [profile.dev.package."*"]
 opt-level = 3
