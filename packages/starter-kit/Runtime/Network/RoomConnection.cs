@@ -96,7 +96,15 @@ namespace Acurati.StarterKit {
                 _declinedRaceNo = room.RaceNo;
                 return;
             }
-            var race = new RaceClient(_api, data);
+            RaceClient race;
+            try {
+                race = new RaceClient(_api, data);
+            } catch (Exception e) when (e is NativeWorldException or ArgumentException) {
+                // The library stopped at a mistake while it made this race's world, or refused the data: as good as no data.
+                UnityEngine.Debug.LogException(e);
+                _declinedRaceNo = room.RaceNo;
+                return;
+            }
             race.SetProfile(Profile);
             race.Connect(NextNonce());
             Race = race;
