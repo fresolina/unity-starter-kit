@@ -1,7 +1,7 @@
 //! Records of what committed files were made from, so that nothing out of date gets into a release.
 //!
 //! Some files are made from others and committed with them: the libraries that Unity loads, from Rust
-//! code, and the levels that a server reads, from Unity's scenes. Beside such a file lies a record: the
+//! code, and the levels that a server reads, from Unity's scenes. With such a file goes a record: the
 //! hashes of what it was made from and of the file itself. What makes the file writes its record too,
 //! and a test holds the record against the files as they are, on every pull request and without Unity:
 //! [`Libraries::check`] for libraries, [`changed_files`] for anything else.
@@ -202,7 +202,8 @@ fn kit_commit(lock: &str) -> Result<String, String> {
     match Vec::from_iter(commits)[..] {
         [commit] => Ok(commit.to_owned()),
         [one, other, ..] => Err(format!(
-            "takes the starter kit's crates from different places ({one} and {other}): take all from the same in Cargo.toml"
+            "takes the starter kit's crates from different places ({one} and {other}): take all from the same, in Cargo.toml or \
+             in the [patch] of .cargo/config.toml"
         )),
         [] => Err("names no crate of the starter kit".to_owned()),
     }
@@ -230,7 +231,8 @@ pub struct Libraries<'a> {
     /// `-RecordOnly` it writes the record alone.
     pub script: &'a str,
     /// The code they are built from: files, and folders with Rust code. `Cargo.lock` is one of them, for the
-    /// crates from elsewhere.
+    /// crates from elsewhere. Nobody hears of a change in what is not named here: the kit's `server/README.md` says what is
+    /// easily forgotten ("Libraries that are out of date").
     pub from: &'a [&'a str],
     /// Whether the starter kit's code goes into them too, as into every game's.
     pub kit: bool,

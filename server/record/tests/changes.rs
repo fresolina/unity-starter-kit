@@ -184,7 +184,7 @@ fn the_kits_crates_must_come_from_one_place() {
         game.problem(),
         format!(
             "Server/Cargo.lock takes the starter kit's crates from different places ({COMMIT} and {OTHER_COMMIT}): take all \
-             from the same in Cargo.toml"
+             from the same, in Cargo.toml or in the [patch] of .cargo/config.toml"
         )
     );
     // The one from a folder on this computer, as while both are being changed, and the other forgotten.

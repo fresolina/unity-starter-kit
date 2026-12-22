@@ -16,7 +16,7 @@ kept equal").
 | `server/` (`lsk-server`) | UDP and WebTransport sockets around `ServerCore` or `RoomServer`: a library any game's server can run, and the demo's server binary. |
 | `plugin/` (`lsk-plugin`) | The demo's world for Unity: `lsk_world_*` (the world interface) and what the demo draws of it (`lsk_functions`: bodies, the arena). |
 | `testplugin/` (`lsk-test-plugin`) | For the C# client's tests only (`lsk_test.dll`, loaded by the Editor's tests, never by a player): the real server, the reference Rust clients and a test world, behind a C interface. |
-| `record/` (`lsk-record`) | For tests only: whether committed libraries, and other files made from files, are up to date (see "Libraries that are out of date"). |
+| `record/` (`lsk-record`) | For tests only: whether committed libraries, and other files made from files, are up to date. Beside it the script that builds such libraries (see "Libraries that are out of date"). |
 
 ## Running it
 
@@ -170,7 +170,9 @@ pieces of several boxes.
 ## Another game on the same netcode
 
 The netcode does not know what it is synchronising. A game of its own is a Rust workspace with
-three small crates that depend on these, and C# in Unity:
+three small crates that depend on these, and C# in Unity. The workspace needs the profiles of the kit's `Cargo.toml`:
+`library` for what Unity loads, and the optimised dependencies in `dev`, without which the library that the Editor builds
+on Play is far too slow. The parts:
 
 1. **The simulation:** a type that implements `Simulation` (`net/src/simulation.rs`), with an input
    type that implements `PlayerInput` (a fixed `SIZE` of 1 to 31 bytes, and a codec that gives back
@@ -196,18 +198,52 @@ three small crates that depend on these, and C# in Unity:
    `RaceClient`, `RoomConnection` and `ServerFinder` do the rest (see the kit's `Docs/SCRIPTING.md`,
    "Networking").
 
+The game's `Cargo.toml` takes the kit's crates from one commit of this repository (`git` and `rev`). **While both are being
+changed,** cargo takes them from a folder instead with a `.cargo/config.toml` in the game's workspace, here for a checkout of
+the kit beside the game's repository:
+
+```toml
+[patch."https://github.com/fresolina/unity-starter-kit.git"]
+lsk-destruction = { path = "../../unity-starter-kit/server/destruction" }
+lsk-net = { path = "../../unity-starter-kit/server/net" }
+lsk-record = { path = "../../unity-starter-kit/server/record" }
+lsk-server = { path = "../../unity-starter-kit/server/server" }
+```
+
+List every crate of the kit's that the game uses. Commit neither this file nor the `Cargo.lock` that cargo writes while it is
+there, which names no commit. (A `path` in `Cargo.toml` would be changed code of the game's libraries, see below.)
+
 ## Libraries that are out of date
 
 The libraries that Unity loads are built by hand and committed, so they can be forgotten after a change. With `lsk-record`
-`cargo test` fails then, without Unity and without building them. Beside them lies a record: a text with the hashes of
-the code they were built from, of the kit's code in them and of the libraries themselves. A changed test, other line ends
-or another commit of the kit with the same code need no new libraries. A game
+`cargo test` fails then, without Unity and without building them. In the folder of the crate that makes them lies a record,
+`libraries.txt`: a text with the hashes of the code they were built from, of the kit's code in them and of the libraries
+themselves. A changed test, other line ends or another commit of the kit with the same code need no new libraries. That crate
 
 1. has `lsk-record` in its `[dev-dependencies]`, from the same commit of the kit as `lsk-net`;
-2. calls `Libraries::check` in a test, with what its libraries are built from (`plugin/tests/libraries.rs` is the kit's);
-3. has a script that builds all of them with the profile "library" (as in `Cargo.toml` here), copies them once every
-   build has worked, and then runs that test with `LSK_RECORD=write` in the environment, which writes the record
-   (`build-plugin.ps1` is the kit's).
+2. calls `Libraries::check` in its test `tests/libraries.rs`, with what the libraries are built from (`plugin/tests/libraries.rs`
+   is the kit's).
+
+And the game has a script, such as `build-plugin.ps1` here, that says which libraries there are and where they go. The rest is done
+by `record/build-libraries.ps1`: it builds them, copies them once every build has worked, and has the test write the record. A
+game's script asks cargo where the kit is:
+
+```powershell
+[Console]::OutputEncoding = [Text.Encoding]::UTF8 # as cargo writes
+$metadata = cargo metadata --format-version 1 | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'cargo metadata failed.' }
+$kit = Split-Path ($metadata.packages | Where-Object name -eq 'lsk-record').manifest_path
+& "$kit\build-libraries.ps1" -RecordOnly:$RecordOnly -Package game-net -Libraries "$plugins\x86_64\game_net.dll", "$plugins\WebGL\libgame_net.a"
+```
+
+**The record knows only what the test names,** and nobody hears of a change in anything else:
+
+- a file that the code takes in with `include_str!` or `include_bytes!`, a `build.rs`, the compiler's version in a
+  `rust-toolchain.toml`: name such files in `from` too;
+- settings in `.cargo/config.toml`, and flags in the script: put in `Cargo.toml` what can be there, and build the libraries again
+  after changing the rest;
+- features on a line of `Cargo.toml` with the kit's address, which does not count, as another commit there may well have the same
+  code: switch them on where the crate is used, `lsk-net = { workspace = true, features = ["..."] }`.
 
 `changed_files` checks the record of anything else that is made from files and committed, such as levels exported from
 Unity's scenes. The format, for programs that write or read one in another language, is in `record/src/lib.rs`.

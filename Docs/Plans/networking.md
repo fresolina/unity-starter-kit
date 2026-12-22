@@ -300,7 +300,7 @@ Not yet verified: a real network between client and server, and the server on th
 ## Next steps
 
 1. More client platforms for the world plugin: Linux, macOS, Android (Quest). The crate needs no
-   changes; `build-plugin.ps1` needs the targets and Unity the import settings.
+   changes; `server/record/build-libraries.ps1` needs the targets and Unity the import settings.
 2. Drive the kit's player rig (first person, VR) from a networked body instead of the demo's
    capsule and follow camera.
 3. Game state beyond rigid bodies (who holds what, doors, scores) as part of the world, its
