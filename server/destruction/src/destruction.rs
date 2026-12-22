@@ -364,9 +364,7 @@ impl Destruction {
         body.set_linvel(velocity, true);
         body.set_angvel(spin, true);
         body.set_linear_damping(0.0);
-        let collider = &mut physics.colliders[body.colliders()[0]];
-        collider.set_shape(what.shape());
-        collider.set_mass(what.mass);
+        what.fit(&mut physics.colliders[body.colliders()[0]]);
     }
 
     /// The whole thing goes, and each of its pieces starts with the velocity and spin that `start` gives for it and

@@ -4,7 +4,7 @@ use lsk_destruction::*;
 use lsk_net::rapier3d::prelude::*;
 
 /// What a level file would hold: a wall of one heavy block, which comes apart into two light ones, with a light one
-/// on top; a cone; a heavy board made of two boxes side by side; and a light tile.
+/// on top; a cone; a heavy board made of two boxes side by side; a light tile; and a heavy stone of an arch, in three steps.
 const KINDS: &str = r#"[
     {
         "upMin": 6, "upMax": 8, "towardsMin": 1, "towardsMax": 3, "side": 1, "spin": 3, "bigShare": 0.8,
@@ -61,6 +61,21 @@ const KINDS: &str = r#"[
                 "mass": 10, "big": false, "flies": true, "shatters": []
             }
         ]
+    },
+    {
+        "upMin": 0, "upMax": 0, "towardsMin": 0, "towardsMax": 0, "side": 0, "spin": 0, "bigShare": 1,
+        "reach": 0, "toppleSpeed": 0, "toppleChance": 0,
+        "pieces": [
+            {
+                "centre": { "x": 0, "y": 0, "z": 0 },
+                "boxes": [
+                    { "centre": { "x": 0.3, "y": -1.65, "z": 0 }, "halfExtents": { "x": 3, "y": 0.8, "z": 1.3 } },
+                    { "centre": { "x": 1, "y": 0, "z": 0.1 }, "halfExtents": { "x": 2.3, "y": 0.8, "z": 1.3 } },
+                    { "centre": { "x": 1.6, "y": 1.65, "z": 0.2 }, "halfExtents": { "x": 1.7, "y": 0.8, "z": 1.3 } }
+                ],
+                "mass": 80, "big": true, "flies": true, "shatters": []
+            }
+        ]
     }
 ]"#;
 
@@ -80,9 +95,11 @@ const TUNING: Tuning = Tuning {
 };
 const WALL: usize = 0;
 const CONE: usize = 1;
-/// The kinds of a board and a tile that fall straight down when they come loose. Only in a world that asks for them.
+/// The kinds of a board, a tile and a stone that fall straight down when they come loose. Only in a world that asks for
+/// them.
 const BOARD: u8 = 2;
 const TILE: u8 = 3;
+const STONE: u8 = 4;
 const TILE_HALF: Vector = Vector::new(0.6, 0.2, 0.6);
 const BIG: usize = 4;
 const SMALL: usize = 8;
@@ -465,6 +482,34 @@ fn a_heavy_piece_still_lies_on_a_light_one() {
     let board = world.piece(0).translation().y;
     assert!((0.55..0.65).contains(&board), "on the tile it is 0.6 m up, not {board}");
     assert!(world.piece(0).is_sleeping() && world.piece(BIG).is_sleeping());
+}
+
+#[test]
+fn a_piece_of_several_boxes_is_as_hard_to_turn_on_every_system() {
+    let hung = Vector::new(-6.0, 6.0, 0.0);
+    let built = build_with(&[(STONE, hung, Vector::splat(1.0), false)]);
+    let mut world = World::new(&built);
+    world.blast(hung, 1);
+    let collider = &world.physics.colliders[world.piece(0).colliders()[0]];
+    let own = collider.mass_properties();
+    // As hard as Rapier finds it, which asks the system for cosines on the way.
+    let mut rapiers = collider.shape().mass_properties(1.0);
+    rapiers.set_mass(80.0, true);
+    assert!((own.mass() - 80.0).abs() < 1e-3);
+    assert!((own.local_com - rapiers.local_com).length() < 1e-4);
+    let (a, b) = (own.reconstruct_inertia_matrix(), rapiers.reconstruct_inertia_matrix());
+    let differ = (a - b).to_cols_array().map(f32::abs).into_iter().fold(0.0, f32::max);
+    let most = b.to_cols_array().into_iter().fold(0.0, f32::max);
+    assert!(differ < most * 1e-5, "{a} is not {b}");
+    // And to the last bit the same wherever this runs, or copies of a world go different ways when it turns.
+    let turned = own.principal_inertia_local_frame;
+    let numbers = [own.local_com.to_array(), own.inv_principal_inertia.to_array()].concat();
+    let numbers = numbers.into_iter().chain(turned.to_array());
+    let bits: Vec<String> = numbers.map(|number| format!("{:08x}", number.to_bits())).collect();
+    assert_eq!(
+        bits.join(" "),
+        "3f5880bb be9ce436 3da6c406 3bcc3cf3 3b6dbad4 3b3d4628 3d1e9171 bc144f6a 3ea09c37 3f72dd7d"
+    );
 }
 
 #[test]
