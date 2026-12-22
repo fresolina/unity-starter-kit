@@ -76,7 +76,7 @@ namespace Acurati.StarterKit {
         public readonly bool Has(NetworkBodyFlags flag) => (Flags & flag) != 0;
     }
 
-    /// <summary>The demo's own read-outs of <c>lsk_plugin</c>, besides the world interface.</summary>
+    /// <summary>The demo's own read-outs of <c>lsk_plugin</c>, besides the world interface. A mistake in one is a <see cref="NativeWorldException"/>.</summary>
     public static unsafe class LskDemo {
         /// <summary>What the library must say its version is for this C# code.</summary>
         public const uint AbiVersion = 7;
@@ -104,18 +104,23 @@ namespace Acurati.StarterKit {
         /// world.
         /// </summary>
         public static int ReadBodies(IntPtr world, Span<NetworkBody> bodies) {
-            fixed (NetworkBody* to = bodies) return (int)Library->ReadBodies(world, to, (uint)bodies.Length);
+            fixed (NetworkBody* to = bodies) return (int)Checked(Library->ReadBodies(world, to, (uint)bodies.Length));
         }
 
         /// <summary>The pieces the arena is built from. The same on every peer.</summary>
         public static NetworkBody[] ReadArena() {
-            var pieces = new NetworkBody[Library->StaticCount()];
-            fixed (NetworkBody* to = pieces) Library->ReadStatics(to, (uint)pieces.Length);
+            var pieces = new NetworkBody[Checked(Library->StaticCount())];
+            fixed (NetworkBody* to = pieces) Checked(Library->ReadStatics(to, (uint)pieces.Length));
             return pieces;
         }
 
         /// <summary>The scripted determinism check: <c>lsk-server --selftest &lt;ticks&gt;</c> prints the same number when both compute the same physics.</summary>
-        public static uint DeterminismCheck(uint ticks) => Library->DeterminismCheck(ticks);
+        public static uint DeterminismCheck(uint ticks) => Checked(Library->DeterminismCheck(ticks));
+
+        static uint Checked(uint result) {
+            LskWorldApi.Instance.ThrowIfFailed();
+            return result;
+        }
     }
 
     /// <summary>The demo world's input: three bytes, as <c>world::Input</c> encodes it.</summary>

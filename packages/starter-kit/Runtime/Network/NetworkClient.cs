@@ -219,7 +219,12 @@ namespace Acurati.StarterKit {
 
         /// <summary>Shapes and flags from the drawn world, poses from the client's view (interpolated, corrections blended).</summary>
         void ReadBodies() {
-            _bodyCount = LskDemo.ReadBodies(_race.PredictedWorld, _bodies);
+            try {
+                _bodyCount = LskDemo.ReadBodies(_race.PredictedWorld, _bodies);
+            } catch (NativeWorldException mistake) {
+                _race.Fail(mistake);
+                _bodyCount = 0;
+            }
             int local = LocalBodyId;
             for (int i = 0; i < _bodyCount; i++) {
                 ref NetworkBody body = ref _bodies[i];

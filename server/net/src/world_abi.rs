@@ -17,6 +17,9 @@
 //! another, and use it for nothing else. Build the library with `panic = "unwind"` (the profile
 //! `library`), as nothing can be caught otherwise.
 //!
+//! Two mistakes still end the program: a stack that is too deep on the desktop, and memory that has
+//! run out.
+//!
 //! # Pointer and slice rules
 //!
 //! - A byte slice crosses as a pointer and a length. A length of 0 is the empty slice whatever the
@@ -33,7 +36,7 @@
 //! - `copy(w, w)` does nothing; `load` and `load_keyframe` may name the same world as destination
 //!   and basis.
 //! - A slot of [`MAX_PLAYERS`] or more is ignored.
-//! - One thread at a time per world.
+//! - One thread at a time for the whole library: its worlds share [`FAULT`] and the text of a mistake.
 
 use crate::protocol::{MAX_INPUT_SIZE, MAX_PROFILE, Reader, VERSION};
 use crate::simulation::{PlayerInput, Simulation};
@@ -114,7 +117,15 @@ pub fn guard<T>(otherwise: T, body: impl FnOnce() -> T) -> T {
             usual(mistake);
         }));
     });
-    attempt(body).unwrap_or(otherwise)
+    attempt(body).unwrap_or_else(|| {
+        if FAULT.swap(1, Ordering::AcqRel) == 0 {
+            // The hook was not asked: the game has set one of its own in its place, or it was no panic.
+            let text = "the world library stopped without a message: a panic hook of the game's own, no memory left, or a \
+                        stack that is too deep";
+            set_error(text.into());
+        }
+        otherwise
+    })
 }
 
 /// What `body` returns, or None when it panicked.
@@ -125,13 +136,13 @@ fn attempt<T>(body: impl FnOnce() -> T) -> Option<T> {
 
 /// What `body` returns, or None when it panicked. Rust cannot unwind in a browser: a panic ends in a
 /// trap there, which only JavaScript can catch. So the call goes through `LskTry` of the Unity
-/// package (`LskTry.jslib`), which returns 0 after one. What the body held is lost, not freed.
+/// package (`LskTry.jslib`). What the body held is lost, not freed.
 #[cfg(target_arch = "wasm32")]
 fn attempt<T, F: FnOnce() -> T>(body: F) -> Option<T> {
     use std::ffi::c_void;
 
     unsafe extern "C" {
-        fn LskTry(call: unsafe extern "C" fn(*mut c_void), job: *mut c_void) -> u32;
+        fn LskTry(call: unsafe extern "C" fn(*mut c_void), job: *mut c_void);
     }
     struct Job<T, F> {
         body: Option<F>,
@@ -146,11 +157,7 @@ fn attempt<T, F: FnOnce() -> T>(body: F) -> Option<T> {
         body: Some(body),
         result: None,
     };
-    let finished = unsafe { LskTry(run::<T, F>, (&raw mut job).cast()) } != 0;
-    if !finished && FAULT.swap(1, Ordering::AcqRel) == 0 {
-        // Not a panic, or its hook would have said so.
-        set_error("the world library stopped without a message: out of memory, or a stack that is too deep".into());
-    }
+    unsafe { LskTry(run::<T, F>, (&raw mut job).cast()) };
     job.result
 }
 
@@ -633,7 +640,9 @@ macro_rules! export_world_abi {
                 bytes: *const u8,
                 len: u32,
             ) -> u32 {
-                abi::guard(0, || unsafe { abi::load_keyframe(destination, basis, tick, bytes, len) })
+                abi::guard(0, || unsafe {
+                    abi::load_keyframe(destination, basis, tick, bytes, len)
+                })
             }
             #[unsafe(export_name = concat!($prefix, "_world_tick"))]
             unsafe extern "C" fn world_tick(world: *const W) -> u32 {
@@ -1021,6 +1030,12 @@ mod tests {
         guard((), || panic!("at tick {}", 3));
         let text = take_error();
         assert!(text.contains("world_abi.rs:") && text.contains("at tick 3"), "{text}");
+
+        // One that the hook does not hear of, as when a game's code has set a hook of its own.
+        assert_eq!(guard(7, || -> u32 { std::panic::resume_unwind(Box::new(())) }), 7);
+        assert_eq!(fault(), 1);
+        let text = take_error();
+        assert!(text.contains("without a message"), "{text}");
 
         // And life goes on, the world included.
         unsafe { (functions.step)(world) };

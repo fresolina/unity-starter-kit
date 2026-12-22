@@ -786,13 +786,15 @@ request).
   (returning 0 where it returns a value), with two exceptions: `P_world_save` returns the state's
   length also when the buffer is null or too small, writing nothing (the size query), and
   `P_world_predict` with `len` 0 steps (above). A slot of 16 or more is ignored. One thread at a
-  time per world. `LskWorldInfo` and `LskPose` are 32 bytes each; both sides check it in tests.
+  time for the whole library, as its worlds share the fault flag. `LskWorldInfo` and `LskPose` are 32
+  bytes each; both sides check it in tests.
 
   **Mistakes**: a panic in the game's Rust code ends in the function it happened in, which returns 0
   or null; the fault flag is then not 0, and `P_world_error` gives the text, with file and line. The
   world it was working on may be half way through a tick: free it, or copy another over it, and use
   it for nothing else. (In a browser, where Rust cannot unwind, the library makes its calls through a
-  function `LskTry(call, job)` that the page has to have: `LskTry.jslib` in the kit's package.)
+  function `LskTry(call, job)` that the page has to have: `LskTry.jslib` in the kit's package.) A stack
+  that is too deep still ends the program on the desktop, and so does memory that has run out.
 
   A client looks at **`WORLD_ABI` first** (`P_world_abi()`, or the start of the table), **before it
   calls any other function**, and uses the library only when it is the one it was written against:
