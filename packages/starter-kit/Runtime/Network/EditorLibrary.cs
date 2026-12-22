@@ -60,7 +60,10 @@ namespace Acurati.StarterKit {
         /// </summary>
         public static IntPtr Find(string library, string function) => Find(library, function, EditorApplication.isPlaying);
 
-        /// <summary>From the next <see cref="Find(string, string)"/> on, the library is this file (a quick build, say); null: the project's own plugin again. Until the Editor closes. In play mode it waits for the end of it.</summary>
+        /// <summary>
+        /// From the next <see cref="Find(string, string)"/> on, the library is this file (a quick build, say); null: the project's own plugin
+        /// again. Until the Editor closes. A play session that has begun to use the library keeps the one it has.
+        /// </summary>
         public static void Use(string library, string file) {
             State state = StateOf(library);
             state.used = file == null ? "" : Path.GetFullPath(file);
@@ -92,9 +95,11 @@ namespace Acurati.StarterKit {
 
         static void Update(string library, State state, bool playing) {
             var file = new FileInfo(state.used.Length > 0 ? state.used : OwnPlugin(library));
+            // This looks up its time and size too: before it is read, so that a change meanwhile is seen the next time.
+            bool isThere = file.Exists;
             // A file that is gone, after a cargo clean say, is no reason to do without the copy.
             bool upToDate = state.Module != IntPtr.Zero && file.FullName == state.file
-                && (!file.Exists || (file.LastWriteTimeUtc.Ticks == state.time && file.Length == state.size));
+                && (!isThere || (file.LastWriteTimeUtc.Ticks == state.time && file.Length == state.size));
             if (!upToDate) Load(library, file, state);
             if (playing) state.playSession = s_playSession;
             if (!upToDate || playing) Keep(library, state);

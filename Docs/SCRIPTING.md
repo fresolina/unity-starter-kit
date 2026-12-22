@@ -560,3 +560,34 @@ Rules that span the types:
 - **Changing the protocol** means changing `server/PROTOCOL.md`, the Rust and the C# together: the
   golden vectors (`Tests/Editor/ProtocolVectors.txt`) and the differential tests fail until they
   agree. A new platform needs the game's world library built for it.
+
+### Changing the Rust code with the Editor open
+
+Changed Rust code is in the next play session, as changed C# is. A game registers its library for that, with the cargo package
+that makes it and the record beside the committed libraries (`server/README.md`, "Libraries that are out of date"):
+
+```csharp
+[InitializeOnLoad]
+static class GameWorldLibrary {
+    static GameWorldLibrary() => new WorldLibraryBuild("game_net", "game-net", "Server/plugin/libraries.txt").BuildOnPlay();
+}
+```
+
+- **What Play does.** While the code is the one in the record, the committed library is used. Otherwise Play has cargo build the
+  changed code first, without a release's optimising: seconds after a change, minutes the first time, with a progress bar that can
+  cancel it. The same code is built once.
+- **Code that does not compile** keeps the Editor in edit mode, with the compiler's errors in the Console. In batch mode the Editor
+  ends with exit code 1, as whatever asked for play mode would wait for it for ever.
+- **Without Rust on the computer**, or without a record that fits, a warning says so and the committed library is used.
+- **Nobody else has the change yet.** Builds of the game and other people use the committed library until the game's build script
+  makes a new one with its record. The Editor may stay open for that.
+- **Editor tests** run on the library that the last Play left, and in an Editor just started on the committed one. To test the
+  code as it is, call `Prepare(out _)` before the tests, in a `[SetUpFixture]`.
+- **The Editor uses a copy of the library** (`EditorLibrary`), or the file could not be built again. So compile no `[DllImport]`
+  of it in the Editor: ask `EditorLibrary.Find` for its functions, each time rather than once, as `LskWorldApi` does. A play session
+  keeps the library it began with. Outside play mode a new one counts at once, and a world of the old one is still stepped and
+  freed by the `NativeWorldApi` that made it.
+- **A server of the same code**: `Prepare(out string built, "game-server")` builds programs too and says where they are. Call it on
+  the way into play mode (`PlayModeStateChange.ExitingEditMode`): with its Clear on Play the Console forgets what it was told before.
+  During the build the environment variable `LSK_TRIAL` holds the start of the code's hash. A game that mixes
+  `option_env!("LSK_TRIAL")` into its world's fingerprint has servers with other rules turn the changed world away.

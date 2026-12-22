@@ -32,6 +32,7 @@ namespace Acurati.StarterKit.Editor {
         /// <summary>The hash of code: of the files that <paramref name="from"/> names, and of the Rust code in the folders that it names, without its tests.</summary>
         /// <param name="workspace">The folder that the paths start from.</param>
         /// <exception cref="FileNotFoundException">It names something that is not there.</exception>
+        /// <exception cref="InvalidDataException">A file has code after its tests, where it would not count.</exception>
         public static string HashCode(string workspace, IEnumerable<string> from) {
             // Each file once, by its path from the workspace.
             var files = new Dictionary<string, string>();
@@ -51,18 +52,22 @@ namespace Acurati.StarterKit.Editor {
             // In the order of the bytes: of text in hexadecimal that is the order of the text.
             foreach ((string path, string file) in files.OrderBy(f => BitConverter.ToString(Encoding.UTF8.GetBytes(f.Key)), StringComparer.Ordinal)) {
                 code.Write(Encoding.UTF8.GetBytes(path + "\n"));
-                code.Write(s_bytes.GetBytes(WhatCounts(Path.GetFileName(path), ReadText(File.ReadAllBytes(file))) + "\n"));
+                code.Write(s_bytes.GetBytes(WhatCounts(path, ReadText(File.ReadAllBytes(file))) + "\n"));
             }
             return Hash(code.ToArray());
         }
 
-        static string WhatCounts(string name, string text) {
-            if (name.EndsWith(".rs", StringComparison.Ordinal)) {
+        static string WhatCounts(string path, string text) {
+            if (path.EndsWith(".rs", StringComparison.Ordinal)) {
                 Match tests = Regex.Match(text, @"^#\[cfg\(test\)\]\nmod ", RegexOptions.Multiline);
-                return tests.Success ? text.Substring(0, tests.Index) : text;
+                if (!tests.Success) return text;
+                // A line that starts with a small letter begins something: a module of tests, or code.
+                Match code = Regex.Match(text.Substring(tests.Index), @"^(?!(?<=^#\[cfg\(test\)\]\n)mod )[a-z].*", RegexOptions.Multiline);
+                if (code.Success) throw new InvalidDataException($"{path} has code after its tests, where a change to it goes unnoticed; put it before them: {code.Value}");
+                return text.Substring(0, tests.Index);
             }
             // Which commit of the starter kit a game takes says nothing about the kit's code.
-            return name is "Cargo.toml" or "Cargo.lock" ? Regex.Replace(text, @"^.*unity-starter-kit\.git.*\n?", "", RegexOptions.Multiline) : text;
+            return Path.GetFileName(path) is "Cargo.toml" or "Cargo.lock" ? Regex.Replace(text, @"^.*unity-starter-kit\.git.*\n?", "", RegexOptions.Multiline) : text;
         }
 
         static string ReadText(byte[] content) => s_bytes.GetString(content).Replace("\r", "");
