@@ -90,6 +90,16 @@ namespace Acurati.StarterKit.Tests {
         }
 
         [Test]
+        public void CopiesThatNothingHoldsAreDeleted() {
+            string first = FileOf(EditorLibrary.Find(Library, First)), old = Path.Combine(EditorLibrary.Folder, Library + "-of-an-earlier-editor.dll");
+            File.WriteAllText(old, "");
+            Become(SecondVersion);
+            EditorLibrary.Find(Library, Second);
+            Assert.That(File.Exists(old), Is.False);
+            Assert.That(File.Exists(first), "worlds may still call it");
+        }
+
+        [Test]
         public void ALibraryWhoseFileIsGoneStillWorks() {
             IntPtr first = EditorLibrary.Find(Library, First);
             File.Delete(_file);

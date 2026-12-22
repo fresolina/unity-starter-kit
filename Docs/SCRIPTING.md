@@ -588,6 +588,7 @@ static class GameWorldLibrary {
   keeps the library it began with. Outside play mode a new one counts at once, and a world of the old one is still stepped and
   freed by the `NativeWorldApi` that made it.
 - **A server of the same code**: `Prepare(out string built, "game-server")` builds programs too and says where they are. Call it on
-  the way into play mode (`PlayModeStateChange.ExitingEditMode`): with its Clear on Play the Console forgets what it was told before.
-  During the build the environment variable `LSK_TRIAL` holds the start of the code's hash. A game that mixes
-  `option_env!("LSK_TRIAL")` into its world's fingerprint has servers with other rules turn the changed world away.
+  the way into play mode (`PlayModeStateChange.ExitingEditMode`), as the Console forgets on Play what it was told before, and from a
+  handler added before `BuildOnPlay`'s, so that cargo runs once. During the build the environment variable `LSK_TRIAL` holds the
+  start of the code's hash. A game that mixes `option_env!("LSK_TRIAL")` into its world's fingerprint has servers with other rules
+  turn the changed world away.
