@@ -1,0 +1,50 @@
+name: server-tests
+
+# Runs the tests of the network server and the netcode (cargo test in server) on every pull request and every push to main. One of
+# them fails while the committed libraries are of other code. Without this job that shows only in the demo's web build, which
+# stops at such libraries when the release is out already.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+# A newer push to a pull request ends the run before it; each push to main has a run of its own.
+concurrency:
+  group: server-tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      # Without the files in Git LFS: of the libraries the tests read only the hash, which the pointer in a library's place has too.
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # The runner's own, which is updated now and then.
+      - name: See which Rust there is
+        id: rust
+        run: echo "version=$(rustc --version | cut -d " " -f 2)" >> "$GITHUB_OUTPUT"
+
+      # Saved once for each set of dependencies and each compiler, as they take most of the time.
+      - name: Cache the compiled dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            server/target
+          key: server-tests-${{ steps.rust.outputs.version }}-${{ hashFiles('server/Cargo.lock') }}
+
+      # All of them, also when one fails.
+      - name: Test
+        working-directory: server
+        run: cargo test --locked --no-fail-fast

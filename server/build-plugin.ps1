@@ -19,50 +19,15 @@
 param([switch]$RecordOnly)
 
 $ErrorActionPreference = 'Stop'
-$server = $PSScriptRoot
-$package = Join-Path (Split-Path $server) 'packages\starter-kit'
-$libraries = [ordered]@{
-    'target\library\lsk_plugin.dll' = Join-Path $package 'Runtime\Network\Plugins\x86_64\lsk_plugin.dll'
-    'target\library\lsk_test.dll' = Join-Path $package 'Tests\Editor\Plugins\x86_64\lsk_test.dll'
-    'target\wasm32-unknown-unknown\library\liblsk_plugin.a' = Join-Path $package 'Runtime\Network\Plugins\WebGL\liblsk_plugin.a'
-}
+$package = Join-Path (Split-Path $PSScriptRoot) 'packages\starter-kit'
 
-function Invoke-Cargo([string]$What, [string[]]$Arguments) {
-    cargo @Arguments
-    if ($LASTEXITCODE -ne 0) { throw "$What failed." }
-}
-
-Push-Location $server
+Push-Location $PSScriptRoot
 try {
-    if ($RecordOnly) {
-        # It refuses when the libraries are out of date too. Built as cargo test builds it, so there is nothing more to build.
-        $env:LSK_RECORD = 'rewrite'
-        Invoke-Cargo 'Writing the record' @('test', '-p', 'lsk-plugin', '--test', 'libraries')
-        return
-    }
-
-    # Rust writes the path of every source file into a library, for its messages, and those of crates start with the
-    # user's folder: that becomes ~. (CARGO_ENCODED_RUSTFLAGS is RUSTFLAGS for paths that may have a space in them.)
-    $env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~"
-    $start = Get-Date
-    Invoke-Cargo 'The Windows build' @('build', '--profile', 'library', '-p', 'lsk-plugin', '-p', 'lsk-test-plugin')
-    # A static library only: Unity's own toolchain links it, so no Emscripten is needed here.
-    Invoke-Cargo 'The WebGL build' @('rustc', '--profile', 'library', '-p', 'lsk-plugin', '--target', 'wasm32-unknown-unknown', '--crate-type', 'staticlib')
-
-    # All or none, and only of the code as it is: anything else makes two different worlds.
-    $code = 'Cargo.toml', 'net\Cargo.toml', 'net\src', 'plugin\Cargo.toml', 'plugin\src', 'testplugin\Cargo.toml', 'testplugin\src'
-    $changed = Get-ChildItem $code -Recurse -Include *.rs, *.toml | Where-Object LastWriteTime -gt $start
-    if ($changed) { throw "Nothing was copied, because $(@($changed)[0].FullName) was changed during the build. Run this again." }
-    foreach ($library in $libraries.Values) {
-        try { if (Test-Path $library) { [IO.File]::Open($library, 'Open', 'Write').Close() } }
-        catch { throw "Nothing was copied, because a program has $library open. Close it and run this again." }
-    }
-    foreach ($built in $libraries.Keys) { Copy-Item $built $libraries[$built] -Force }
-
-    $env:LSK_RECORD = 'write'
-    Invoke-Cargo 'Writing the record' @('test', '--profile', 'library', '-p', 'lsk-plugin', '--test', 'libraries')
-    Write-Host "Commit the libraries in $package and the record $server\plugin\libraries.txt with the code."
+    & .\record\build-libraries.ps1 -RecordOnly:$RecordOnly -Package lsk-plugin -WindowsPackages lsk-test-plugin -Libraries @(
+        "$package\Runtime\Network\Plugins\x86_64\lsk_plugin.dll"
+        "$package\Runtime\Network\Plugins\WebGL\liblsk_plugin.a"
+        "$package\Tests\Editor\Plugins\x86_64\lsk_test.dll"
+    )
 } finally {
-    Remove-Item Env:LSK_RECORD, Env:CARGO_ENCODED_RUSTFLAGS -ErrorAction SilentlyContinue
     Pop-Location
 }

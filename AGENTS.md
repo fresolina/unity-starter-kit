@@ -63,9 +63,10 @@ state and measured costs. Update it with changes to the design. Keep measured re
 - `packages/<package>/Samples~/` — sample content (scenes, UI, sample scripts).
 - `project-demo/` — the Unity project that consumes the packages, via `file:../../packages/<package>`. Its own scene
   is `Assets/Playground/`.
-- `.github/workflows/` — release-please, and the web build published to the preview site.
+- `.github/workflows/` — release-please, the web build published to the preview site, and `server-tests`: `cargo test` in
+  `server/`, on every pull request.
 - `scripts/` — developer setup and measuring scripts; `Docs/` — plans, guides and design documents.
-- `server/` — the network game server and the client netcode, in Rust (`cargo test` and
+- `server/` — the network game server and the client netcode, in Rust (`cargo test --no-fail-fast` and
   `cargo build --release` there). `server/build-plugin.ps1` builds the Unity plugin into
   `packages/starter-kit/Runtime/Network/Plugins`; rebuild and commit it whenever `server/net` or
   `server/plugin` changes, and bump `VERSION` in `server/net/src/protocol.rs` when the messages,

@@ -78,6 +78,19 @@ namespace Acurati.StarterKit.Tests {
             Assert.That(refused.Message, Does.StartWith("race/kart.rs has code after its tests ('pub fn brake() {}')"));
         }
 
+        /// <summary>Where it is easily overlooked: farther in, or with something else on its line.</summary>
+        [TestCase("    pub fn brake() {}")]
+        [TestCase("#[inline] pub fn brake() {}")]
+        [TestCase("/* Hard. */ pub fn brake() {}")]
+        [TestCase("#[cfg(test)]\nmod trace; pub fn brake() {}")]
+        [TestCase("#[cfg(test)]\nmod more {} pub fn brake() {}")]
+        [TestCase("#[cfg(test)]\nmod more {\n} pub fn brake() {}")]
+        [TestCase("#[cfg(test)]\nmod more {\n    }\npub const GEARS: u32 = 5;")]
+        public void HiddenCodeAfterTheTestsIsRefusedToo(string code) {
+            Write("race/kart.rs", $"#[cfg(test)]\nmod tests {{\n}}\n\n{code}\n");
+            Assert.Throws<InvalidDataException>(() => SourceRecord.HashCode(_folder, new[] { "race" }));
+        }
+
         [Test]
         public void ANamedFileThatIsNotThereIsNamed() {
             var missing = Assert.Throws<FileNotFoundException>(() => SourceRecord.HashCode(_folder, new[] { "race/src" }));

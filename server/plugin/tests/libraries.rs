@@ -6,7 +6,7 @@ use lsk_record::Libraries;
 #[test]
 fn the_libraries_are_built_from_this_code() {
     let libraries = Libraries {
-        repository: concat!(env!("CARGO_MANIFEST_DIR"), "/../.."),
+        repository: "../..",
         workspace: "server",
         record: "plugin/libraries.txt",
         script: "server/build-plugin.ps1",

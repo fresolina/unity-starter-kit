@@ -1,7 +1,7 @@
 //! Records of what committed files were made from, so that nothing out of date gets into a release.
 //!
 //! Some files are made from others and committed with them: the libraries that Unity loads, from Rust
-//! code, and the levels that a server reads, from Unity's scenes. Beside such a file lies a record: the
+//! code, and the levels that a server reads, from Unity's scenes. With such a file goes a record: the
 //! hashes of what it was made from and of the file itself. What makes the file writes its record too,
 //! and a test holds the record against the files as they are, on every pull request and without Unity:
 //! [`Libraries::check`] for libraries, [`changed_files`] for anything else.
@@ -25,16 +25,19 @@
 //!
 //! **The hash of a file** is the SHA-256 of its bytes. A text (no NUL byte in it) is hashed without its
 //! carriage returns, which Git adds and takes away. A Git LFS pointer, which lies in a file's place where
-//! Git LFS is not used, has the hash of that file. (Git LFS hashes all bytes, so a text with carriage
-//! returns would have two hashes there.)
+//! Git LFS is not used, has the hash of that file: the one in its line `oid sha256:`. With two such lines it
+//! is what a merge conflict leaves, and a text like any other. (Git LFS hashes all bytes, so a text with
+//! carriage returns would have two hashes there.)
 //!
 //! **The hash of code** is the SHA-256 over `<path>\n<text>\n` of every file, in the order of the paths'
 //! bytes: of the files named, and of every `.rs` file in and below the folders named. The text is without
 //! carriage returns, and without what makes no other library:
 //!
 //! - in a `.rs` file its tests: all from the first line `#[cfg(test)]` that has a line starting with `mod `
-//!   after it. So the tests come last in a file, and code after them is an error here. (A file with nothing
-//!   but tests counts, as only the file that names it says so: it is better off in the crate's `tests`);
+//!   after it. So the tests come last in a file. Such a module ends at its closing line, `}`; after it there
+//!   may be more of them, blank lines and `//` comments, and anything else is code and an error here. (A file
+//!   with nothing but tests counts, as only the file that names it says so: it is better off in the crate's
+//!   `tests`);
 //! - in `Cargo.toml` and `Cargo.lock` the lines with `unity-starter-kit.git`: another commit of the kit may
 //!   well have the same code, and `kit` says whether it has.
 
@@ -69,7 +72,8 @@ pub fn hash_file(path: &Path) -> io::Result<String> {
     let mut bytes = fs::read(path)?;
     if bytes.starts_with(LFS_POINTER) {
         let pointer = String::from_utf8_lossy(&bytes);
-        if let Some(hash) = pointer.lines().find_map(|line| line.strip_prefix("oid sha256:")) {
+        let mut hashes = pointer.lines().filter_map(|line| line.strip_prefix("oid sha256:"));
+        if let (Some(hash), None) = (hashes.next(), hashes.next()) {
             return Ok(hash.to_owned());
         }
     }
@@ -89,11 +93,13 @@ pub fn hash_code(workspace: &Path, from: &[&str]) -> io::Result<String> {
             files.insert(path.to_string());
         }
     }
-    let mut code = String::new();
+    let mut code = Vec::new();
     for path in files {
-        code += &format!("{path}\n{}\n", read_code(workspace, &path)?);
+        code.extend_from_slice(format!("{path}\n").as_bytes());
+        code.extend(read_code(workspace, &path)?);
+        code.push(b'\n');
     }
-    Ok(sha256(code.as_bytes()))
+    Ok(sha256(&code))
 }
 
 fn find_code(workspace: &Path, folder: &str, files: &mut BTreeSet<String>) -> io::Result<()> {
@@ -109,12 +115,17 @@ fn find_code(workspace: &Path, folder: &str, files: &mut BTreeSet<String>) -> io
     Ok(())
 }
 
-/// What counts of a file of code.
-fn read_code(workspace: &Path, path: &str) -> io::Result<String> {
-    let mut text = fs::read_to_string(workspace.join(path))
-        .map_err(|error| io::Error::new(error.kind(), unreadable(path, &error)))?
-        .replace('\r', "");
-    if path.ends_with(".rs") {
+/// What counts of a file of code. It need not be a text: code can take in any file.
+fn read_code(workspace: &Path, path: &str) -> io::Result<Vec<u8>> {
+    let mut bytes =
+        fs::read(workspace.join(path)).map_err(|error| io::Error::new(error.kind(), unreadable(path, &error)))?;
+    bytes.retain(|byte| *byte != b'\r');
+    let is_rust = path.ends_with(".rs");
+    if !is_rust && !matches!(path.rsplit('/').next(), Some("Cargo.toml" | "Cargo.lock")) {
+        return Ok(bytes);
+    }
+    let mut text = String::from_utf8(bytes).map_err(|_| io::Error::other(format!("{path} is not UTF-8")))?;
+    if is_rust {
         let mut modules = text.match_indices(TESTS).map(|(at, _)| at);
         if let Some(tests) = modules.find(|at| *at == 0 || text[..*at].ends_with('\n')) {
             if let Some(line) = code_after(&text[tests..]) {
@@ -123,21 +134,32 @@ fn read_code(workspace: &Path, path: &str) -> io::Result<String> {
             }
             text.truncate(tests);
         }
-    } else if matches!(path.rsplit('/').next(), Some("Cargo.toml" | "Cargo.lock")) {
+    } else {
         let lines = text.split_inclusive('\n');
         text = lines.filter(|line| !line.contains(KIT_REPOSITORY)).collect();
     }
-    Ok(text)
+    Ok(text.into_bytes())
 }
 
-/// The first line of code that is not in one of these modules of tests.
+/// The first line of code that is in none of these modules of tests.
 fn code_after(tests: &str) -> Option<&str> {
-    let mut before = "";
-    tests.lines().find(|line| {
-        let module = before == "#[cfg(test)]" && line.starts_with("mod ");
-        before = line;
-        !module && line.starts_with(|first: char| first.is_ascii_lowercase())
-    })
+    let mut lines = tests.lines().peekable();
+    while let Some(line) = lines.next() {
+        // What the line has outside of such a module.
+        let rest = match lines.next_if(|next| line == "#[cfg(test)]" && next.starts_with("mod ")) {
+            Some(module) => match module.split_once([';', '}']) {
+                Some((_, rest)) => rest,
+                // It goes on to its closing line; without one there is no telling where it ends.
+                None => lines.find(|line| line.starts_with('}')).map_or(module, |end| &end[1..]),
+            },
+            None => line,
+        };
+        let rest = rest.trim_start();
+        if !rest.is_empty() && !rest.starts_with("//") {
+            return Some(rest);
+        }
+    }
+    None
 }
 
 /// What is wrong with the files of a record, whose paths start from `root`: a sentence for each file that is
@@ -184,25 +206,28 @@ fn kit_commit(lock: &str) -> Result<String, String> {
     match Vec::from_iter(commits)[..] {
         [commit] => Ok(commit.to_owned()),
         [one, other, ..] => Err(format!(
-            "takes the starter kit's crates from different places ({one} and {other}): take all from the same in Cargo.toml"
+            "takes the starter kit's crates from different places ({one} and {other}): take all from the same, in Cargo.toml or \
+             in the [patch] of .cargo/config.toml"
         )),
         [] => Err("names no crate of the starter kit".to_owned()),
     }
 }
 
-/// What a record should say of the code and the libraries but does not: the lines' keys and what comes after them.
-fn changed<'a>(now: &'a str, then: &str) -> Vec<(&'a str, &'a str)> {
-    let new = now.lines().filter(|line| then.lines().all(|old| old != *line));
-    new.filter_map(|line| line.split_once(' '))
-        .filter(|(key, _)| ["code", "kit", "file"].contains(key))
-        .collect()
+/// What a record says of the code and the libraries: all but the comment and the kit's commit, which can be others while
+/// the libraries are up to date.
+fn facts_in(record: &str) -> Vec<&str> {
+    let is_fact = |line: &&str| !line.starts_with('#') && !line.starts_with("kit-commit ");
+    record.lines().filter(is_fact).collect()
 }
 
 /// Libraries that are built from Rust code and committed, and their record.
 pub struct Libraries<'a> {
-    /// The repository's folder. Messages name files from there.
+    /// The repository's folder, from the package of the test, where cargo runs it: `../..`. (Not with
+    /// `env!("CARGO_MANIFEST_DIR")`, which is the folder that the test was compiled in. That is another checkout's when a
+    /// build folder was copied or is shared, and cargo does not compile again for it.)
     pub repository: &'a str,
-    /// The folder of the cargo workspace in it, such as `Server`. The other paths start from there.
+    /// The folder of the cargo workspace in it, such as `Server`. The other paths start from there, and messages name files
+    /// from the repository's folder.
     pub workspace: &'a str,
     /// The record's file, beside the crate that the libraries are built from.
     pub record: &'a str,
@@ -210,7 +235,8 @@ pub struct Libraries<'a> {
     /// `-RecordOnly` it writes the record alone.
     pub script: &'a str,
     /// The code they are built from: files, and folders with Rust code. `Cargo.lock` is one of them, for the
-    /// crates from elsewhere.
+    /// crates from elsewhere. Nobody hears of a change in what is not named here: the kit's `server/README.md` says what is
+    /// easily forgotten ("Libraries that are out of date").
     pub from: &'a [&'a str],
     /// Whether the starter kit's code goes into them too, as into every game's.
     pub kit: bool,
@@ -246,9 +272,10 @@ impl Libraries<'_> {
             .map_err(|error| format!("{} cannot be written: {error}", self.shown(self.record)))
     }
 
-    /// Writes the record when the libraries are up to date without it, and fails as `compare` does when they are not.
+    /// Writes the record when only its comment or the kit's commit is another, and fails as `compare` does when more is: it
+    /// would call old libraries new.
     pub fn rewrite(&self) -> Result<(), String> {
-        let up_to_date = changed(&self.describe()?, &self.read()?).is_empty();
+        let up_to_date = facts_in(&self.describe()?) == facts_in(&self.read()?);
         if up_to_date { self.write() } else { self.compare() }
     }
 
@@ -264,24 +291,35 @@ impl Libraries<'_> {
             commit.unwrap_or("none").to_owned()
         };
         let (old, new) = (commit_in(&then), commit_in(&now));
+        let (facts, recorded) = (facts_in(&now), facts_in(&then));
 
         let mut wrong = String::new();
-        for (key, value) in changed(&now, &then) {
+        for fact in facts.iter().filter(|fact| !recorded.contains(fact)) {
+            let (key, value) = fact.split_once(' ').unwrap_or_default();
             wrong += &match key {
                 "code" => {
                     let from: Vec<String> = self.from.iter().map(|path| self.shown(path)).collect();
                     format!("- The code has changed: something in {}.\n", from.join(", "))
                 }
                 "kit" => format!("- The starter kit's code has changed: from commit {old} to {new}.\n"),
-                _ => {
+                "file" => {
                     let path = value.split_once(' ').map_or(value, |(_, path)| path);
                     format!("- {} is not the library that was built.\n", self.shown(path))
                 }
+                _ => continue,
             };
         }
         if !wrong.is_empty() {
             return Err(format!(
                 "The libraries do not belong to this code, as {record} shows:\n{wrong}\
+                 Run {script}, and commit the libraries and the record with the code."
+            ));
+        }
+        // It has all that it should, but not that alone: one side's code and the other side's library, say.
+        if facts != recorded {
+            return Err(format!(
+                "{record} is not as the script writes it. After a merge it can have lines of both sides, and then nothing \
+                 tells whether the libraries belong to this code.\n\
                  Run {script}, and commit the libraries and the record with the code."
             ));
         }

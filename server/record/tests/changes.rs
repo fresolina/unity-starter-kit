@@ -29,6 +29,7 @@ mod tests {
 }
 ";
 const LIBRARY: &str = "Assets/Plugins/x86_64/game.dll";
+const RECORD: &str = "Server/plugin/libraries.txt";
 
 struct Game {
     folder: String,
@@ -66,6 +67,10 @@ impl Game {
     /// What the check says; nothing when all is well.
     fn problem(&self) -> String {
         self.libraries().compare().err().unwrap_or_default()
+    }
+
+    fn record(&self) -> String {
+        fs::read_to_string(Path::new(&self.folder).join(RECORD)).unwrap()
     }
 
     fn put(&self, path: &str, bytes: impl AsRef<[u8]>) {
@@ -116,36 +121,40 @@ fn tests_and_line_ends_are_no_change() {
         "Server/Cargo.toml",
         "Server/Cargo.lock",
         "Server/race/src/lib.rs",
-        "Server/plugin/libraries.txt",
+        RECORD,
     ] {
         game.change(path, "\n", "\r\n");
     }
     assert_eq!(game.problem(), "");
     game.libraries().write().unwrap();
-    let record = fs::read_to_string(format!("{}/Server/plugin/libraries.txt", game.folder)).unwrap();
-    assert!(record.contains("\r\n"), "a record that is right is left alone");
+    assert!(game.record().contains("\r\n"), "a record that is right is left alone");
 }
 
 /// It would count for nothing, so that nobody would hear that the libraries are old.
 #[test]
 fn code_after_the_tests_is_refused() {
     let game = Game::new("order");
-    game.put(
-        "Server/race/src/lib.rs",
-        format!("{CODE}\npub fn karts() -> u32 {{\n    8\n}}\n"),
-    );
-    let problem = game.problem();
-    assert!(
-        problem.starts_with("In Server: race/src/lib.rs has code after its tests"),
-        "{problem}"
-    );
-    assert!(problem.ends_with(": pub fn karts() -> u32 {"), "{problem}");
-    // Several modules of tests are fine.
-    game.put(
-        "Server/race/src/lib.rs",
-        format!("{CODE}\n#[cfg(test)]\nmod more_tests {{}}\n"),
-    );
-    assert_eq!(game.problem(), "");
+    for (after, code) in [
+        ("\npub fn karts() -> u32 {\n    8\n}\n", "pub fn karts() -> u32 {"),
+        // Where it is easily overlooked: farther in, or with something else on its line.
+        ("\n    pub fn karts() {}\n", "pub fn karts() {}"),
+        ("\n#[inline] pub fn karts() {}\n", "#[inline] pub fn karts() {}"),
+        ("\n/* 8 */ pub fn karts() {}\n", "/* 8 */ pub fn karts() {}"),
+        ("\n#[cfg(test)]\nmod trace; pub fn karts() {}\n", "pub fn karts() {}"),
+        ("\n#[cfg(test)]\nmod more {} pub fn karts() {}\n", "pub fn karts() {}"),
+        ("\n#[cfg(test)]\nmod more {\n} pub fn karts() {}\n", "pub fn karts() {}"),
+        // It may be anywhere in this, as the module's end is not where rustfmt puts it.
+        (
+            "\n#[cfg(test)]\nmod more {\n    }\npub const KARTS: u32 = 8;\n",
+            "mod more {",
+        ),
+    ] {
+        game.put("Server/race/src/lib.rs", format!("{CODE}{after}"));
+        assert_eq!(
+            game.problem(),
+            format!("In Server: race/src/lib.rs has code after its tests, where it does not count: {code}")
+        );
+    }
 }
 
 #[test]
@@ -175,7 +184,7 @@ fn the_kits_crates_must_come_from_one_place() {
         game.problem(),
         format!(
             "Server/Cargo.lock takes the starter kit's crates from different places ({COMMIT} and {OTHER_COMMIT}): take all \
-             from the same in Cargo.toml"
+             from the same, in Cargo.toml or in the [patch] of .cargo/config.toml"
         )
     );
     // The one from a folder on this computer, as while both are being changed, and the other forgotten.
@@ -188,16 +197,15 @@ fn the_kits_crates_must_come_from_one_place() {
     );
     game.put("Server/Cargo.lock", from_folder);
     game.libraries().write().unwrap();
-    let text = fs::read_to_string(format!("{}/Server/plugin/libraries.txt", game.folder)).unwrap();
-    assert!(text.contains("\nkit-commit none\n"), "{text}");
+    assert!(game.record().contains("\nkit-commit none\n"), "{}", game.record());
 }
 
 #[test]
 fn other_code_of_the_kit_needs_new_libraries() {
     let game = Game::new("kit");
     // As if they had been built with another version of it.
-    game.change("Server/plugin/libraries.txt", "\nkit ", "\nkit 0");
-    game.change("Server/plugin/libraries.txt", COMMIT, OTHER_COMMIT);
+    game.change(RECORD, "\nkit ", "\nkit 0");
+    game.change(RECORD, COMMIT, OTHER_COMMIT);
     let problem = game.problem();
     assert!(
         problem.contains(&format!(
@@ -220,7 +228,7 @@ fn a_library_must_be_the_one_that_was_built() {
 
     // Without Git LFS there is a pointer in its place, to the library that was built or to another.
     let pointer = "version https://git-lfs.github.com/spec/v1\noid sha256:HASH\nsize 15\n";
-    let record = fs::read_to_string(format!("{}/Server/plugin/libraries.txt", game.folder)).unwrap();
+    let record = game.record();
     let built = record.lines().find_map(|line| line.strip_prefix("file ")).unwrap();
     game.put(LIBRARY, pointer.replace("HASH", built.split_once(' ').unwrap().0));
     assert_eq!(game.problem(), "");
@@ -234,24 +242,47 @@ fn a_library_must_be_the_one_that_was_built() {
     );
 }
 
+/// Both sides of a merge can have built the libraries. Their record then has the code of one side and the library of the
+/// other, whichever was kept of each.
+#[test]
+fn a_record_with_both_sides_of_a_merge_needs_new_libraries() {
+    let game = Game::new("merge");
+    let ours = game.record();
+    game.change("Server/race/src/lib.rs", "    3", "    4");
+    game.put(LIBRARY, "MZ\0 for Windows, with 4 laps");
+    game.libraries().write().unwrap();
+    let theirs = game.record();
+    game.change("Server/race/src/lib.rs", "    4", "    3");
+    for merged in [
+        format!("<<<<<<< HEAD\n{ours}=======\n{theirs}>>>>>>> main\n"),
+        format!("{ours}{theirs}"),
+    ] {
+        game.put(RECORD, &merged);
+        assert_eq!(
+            game.problem(),
+            "Server/plugin/libraries.txt is not as the script writes it. After a merge it can have lines of both sides, and \
+             then nothing tells whether the libraries belong to this code.\n\
+             Run Server/build-plugin.ps1, and commit the libraries and the record with the code."
+        );
+        assert_eq!(game.libraries().rewrite().unwrap_err(), game.problem());
+        assert_eq!(game.record(), merged);
+    }
+}
+
 #[test]
 fn a_record_must_be_there_and_whole() {
     let game = Game::new("record");
-    game.change(
-        "Server/plugin/libraries.txt",
-        "\nkit-commit",
-        "\n<<<<<<< HEAD\nkit-commit",
-    );
+    game.change(RECORD, "# What", "# From what");
     assert!(
         game.problem()
             .contains("is not as the script writes it.\nRun Server/build-plugin.ps1 -RecordOnly")
     );
-    fs::remove_file(format!("{}/Server/plugin/libraries.txt", game.folder)).unwrap();
+    fs::remove_file(Path::new(&game.folder).join(RECORD)).unwrap();
     assert_eq!(
         game.problem(),
         "Server/plugin/libraries.txt is missing.\nRun Server/build-plugin.ps1, which writes it."
     );
-    game.put("Server/plugin/libraries.txt", "");
+    game.put(RECORD, "");
     fs::remove_dir_all(format!("{}/Server/race", game.folder)).unwrap();
     assert_eq!(game.problem(), "In Server: race/src is missing");
 }
