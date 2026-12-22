@@ -129,6 +129,14 @@ namespace Acurati.StarterKit.Tests {
         }
 
         [Test]
+        public void PhonesAndTabletsStartOnTheMobileQualityLevelInABrowser() {
+            string[] names = { "Mobile", "PC" };
+            Assert.That(StarterKitSettings.FirstQuality(phoneBrowser: true, 1, names), Is.EqualTo(0));
+            Assert.That(StarterKitSettings.FirstQuality(phoneBrowser: false, 1, names), Is.EqualTo(1), "a computer keeps the platform's level");
+            Assert.That(StarterKitSettings.FirstQuality(phoneBrowser: true, 1, new[] { "Low", "High" }), Is.EqualTo(1), "and so does a project without such a level");
+        }
+
+        [Test]
         public void BuiltInSettingsAreRegistered() {
             StarterKitSettings.Initialize();
             Assert.That(SettingsRegistry.Find("starterkit.mouseSensitivity"), Is.SameAs(StarterKitSettings.MouseSensitivity));
