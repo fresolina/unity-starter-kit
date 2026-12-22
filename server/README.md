@@ -200,8 +200,13 @@ about them: every client breaks the same things the same way. The game
    there can be), and makes a `Destruction` of them, which copies of the world share in an `Arc`;
 3. keeps a `Rubble` (from `Destruction::rubble`) in its state: in the clone, in `to_bytes`, and in `sync_hash` with
    `Rubble::mix`. `load` refuses one that is not `Destruction::fits`;
-4. calls, every tick, `tidy`, `blast` for each explosion and `falling` before the physics, and `landed_on` and
+4. calls, every tick, `tidy`, `blast` for each explosion and `falling` before the physics, and `landed_on`, `knock_away` and
    `knock_over` after it. `mend` makes everything whole again.
+
+Heavy pieces are in everybody's way. Light ones make way for the bodies that the game gives to `knock_away`: a piece flies ahead
+of such a body and to the side, and the body feels nothing. Leave `LIGHT_PIECES` out of the filter of its collider, so that the
+two do not collide as well: a ball catches a tyre that lies flat between itself and the ground, and stops dead whatever the two
+weigh. (Rapier's dominance groups are no cure: heavy pieces would sink into the light ones they lie on.)
 
 Who did it is a number of the game's own, and so is the seed for how pieces fly: made of what caused it (which player,
 which shot), never drawn from the world's dice, so that a client foresees the right pieces.

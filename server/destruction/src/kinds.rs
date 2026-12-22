@@ -123,11 +123,27 @@ impl BreakablePiece {
 
     /// How far `point` is from the nearest of its boxes; 0 inside one.
     pub(crate) fn distance(&self, pose: &Pose, point: Vector) -> f32 {
-        let boxes = self.boxes.iter().map(|part| {
-            let at = pose.translation + pose.rotation * Vector::from(part.centre);
-            distance_to_box(&Pose::from_parts(at, pose.rotation), part.half_extents.into(), point)
+        (self.nearest(pose, point) - point).length()
+    }
+
+    /// How far it reaches from its origin, at most.
+    pub(crate) fn reach(&self) -> f32 {
+        let corners = self
+            .boxes
+            .iter()
+            .map(|part| Vector::from(part.centre).abs() + Vector::from(part.half_extents));
+        corners.map(|corner| corner.length()).fold(0.0, f32::max)
+    }
+
+    /// The place in its boxes that is nearest to `point`: that itself inside one.
+    pub(crate) fn nearest(&self, pose: &Pose, point: Vector) -> Vector {
+        let local = pose.rotation.inverse() * (point - pose.translation);
+        let places = self.boxes.iter().map(|part| {
+            let (centre, half) = (Vector::from(part.centre), Vector::from(part.half_extents));
+            centre + (local - centre).clamp(-half, half)
         });
-        boxes.fold(f32::INFINITY, f32::min)
+        let nearest = places.min_by(|a, b| (*a - local).length().total_cmp(&(*b - local).length()));
+        pose.translation + pose.rotation * nearest.expect("a piece has boxes")
     }
 }
 

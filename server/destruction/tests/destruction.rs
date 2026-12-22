@@ -4,7 +4,7 @@ use lsk_destruction::*;
 use lsk_net::rapier3d::prelude::*;
 
 /// What a level file would hold: a wall of one heavy block, which comes apart into two light ones, with a light one
-/// on top; a cone; and a heavy board made of two boxes side by side.
+/// on top; a cone; a heavy board made of two boxes side by side; and a light tile.
 const KINDS: &str = r#"[
     {
         "upMin": 6, "upMax": 8, "towardsMin": 1, "towardsMax": 3, "side": 1, "spin": 3, "bigShare": 0.8,
@@ -50,6 +50,17 @@ const KINDS: &str = r#"[
                 "mass": 80, "big": true, "flies": true, "shatters": []
             }
         ]
+    },
+    {
+        "upMin": 0, "upMax": 0, "towardsMin": 0, "towardsMax": 0, "side": 0, "spin": 0, "bigShare": 1,
+        "reach": 0, "toppleSpeed": 0, "toppleChance": 0,
+        "pieces": [
+            {
+                "centre": { "x": 0, "y": 0, "z": 0 },
+                "boxes": [{ "centre": { "x": 0, "y": 0, "z": 0 }, "halfExtents": { "x": 0.6, "y": 0.2, "z": 0.6 } }],
+                "mass": 10, "big": false, "flies": true, "shatters": []
+            }
+        ]
     }
 ]"#;
 
@@ -61,11 +72,18 @@ const TUNING: Tuning = Tuning {
     knock_up: (2.0, 4.0),
     knock_aside: 1.0,
     knock_spin: 1.0,
+    away_ahead: (0.1, 0.3),
+    away_up: (0.1, 0.2),
+    away_aside: (0.25, 0.4),
+    away_spin: 0.25,
+    away_drag: 2.0,
 };
 const WALL: usize = 0;
 const CONE: usize = 1;
-/// The kind of a board that falls straight down when it comes loose. Only in a world that asks for one.
+/// The kinds of a board and a tile that fall straight down when they come loose. Only in a world that asks for them.
 const BOARD: u8 = 2;
+const TILE: u8 = 3;
+const TILE_HALF: Vector = Vector::new(0.6, 0.2, 0.6);
 const BIG: usize = 4;
 const SMALL: usize = 8;
 const RADIUS: f32 = 0.5;
@@ -133,7 +151,8 @@ fn build_with(more: &[(u8, Vector, Vector, bool)]) -> (Destruction, PhysicsWorld
         ColliderBuilder::ball(RADIUS)
             .mass(100.0)
             .friction(0.0)
-            .friction_combine_rule(CoefficientCombineRule::Min),
+            .friction_combine_rule(CoefficientCombineRule::Min)
+            .collision_groups(InteractionGroups::all().with_filter(!LIGHT_PIECES)),
     );
     let pieces = add_pieces(&mut physics, (BIG, 1), (SMALL, 2));
     (Destruction::new(TUNING, kinds, breakables, pieces, BIG), physics, ball)
@@ -163,6 +182,7 @@ impl<'a> World<'a> {
             owner: 7,
             seed: 7 << 32,
         };
+        (self.destruction).knock_away(&self.rubble, &mut self.physics, &[knocker]);
         (self.destruction).knock_over(&mut self.rubble, &mut self.physics, &[knocker]);
         (self.destruction).landed_on(&self.rubble, &self.physics, &falling, self.ball, 2.0)
     }
@@ -319,6 +339,132 @@ fn a_board_of_two_halves_that_lands_flat_on_the_ball_says_whose_it_is() {
         missed.is_empty(),
         "not noticed with the ball {missed:?} m beside the seam"
     );
+}
+
+/// A world where a tile has come loose from `at`, and the same without it. The ball starts at `from`.
+fn with_tile(at: Vector, from: Vector, velocity: Vector) -> [(Destruction, PhysicsWorld, RigidBodyHandle); 2] {
+    [build_with(&[(TILE, at, TILE_HALF, false)]), build()].map(|(destruction, mut physics, ball)| {
+        physics.bodies[ball].set_translation(from, true);
+        physics.bodies[ball].set_linvel(velocity, true);
+        (destruction, physics, ball)
+    })
+}
+
+impl World<'_> {
+    fn ball(&self) -> (Vector, Vector) {
+        let ball = &self.physics.bodies[self.ball];
+        (ball.translation(), ball.linvel())
+    }
+
+    /// How deep the ball is in the tile.
+    fn depth(&self) -> f32 {
+        let tile = self.piece(BIG).position();
+        let local = tile.rotation.inverse() * (self.ball().0 - tile.translation);
+        RADIUS - (local.abs() - TILE_HALF).max(Vector::ZERO).length()
+    }
+}
+
+#[test]
+fn a_ball_knocks_a_light_piece_out_of_its_way_and_does_not_feel_it() {
+    // Flat on the floor and lower than the ball's middle, which would press it down and stop.
+    let lies = Vector::new(-20.0, 0.2, -20.0);
+    for (speed, least, most) in [(2.0, 0.3, 8.0), (15.0, 5.0, 12.0), (40.0, 15.0, 30.0)] {
+        for aside in [-0.8, -0.3, 0.0, 0.5] {
+            let start = lies + Vector::new(aside, RADIUS - 0.2, -4.0);
+            let [with, without] = with_tile(lies, start, Vector::Z * speed);
+            let (mut world, mut empty) = (World::new(&with), World::new(&without));
+            world.blast(lies, 1);
+            assert_eq!(world.pieces(), [BIG]);
+            let mut deepest = f32::MIN;
+            for tick in 0..60 * 6 {
+                world.step();
+                empty.step();
+                assert_eq!(world.ball(), empty.ball(), "{speed} m/s, {aside} m aside, tick {tick}");
+                deepest = deepest.max(world.depth());
+            }
+            let went = (world.piece(BIG).translation() - lies).length();
+            println!("{speed} m/s, {aside} m aside: the tile went {went} m and was {deepest} m in the ball");
+            assert!((least..most).contains(&went), "{speed} m/s, {aside} m aside: {went} m");
+            assert!(
+                deepest < 0.02,
+                "{speed} m/s, {aside} m aside: {deepest} m inside the ball"
+            );
+            assert!(world.piece(BIG).is_sleeping(), "it comes to rest");
+        }
+    }
+}
+
+#[test]
+fn a_ball_that_starts_against_a_light_piece_moves_it() {
+    let lies = Vector::new(-20.0, 0.2, -20.0);
+    let start = lies + Vector::new(0.0, RADIUS - 0.2, -TILE_HALF.z - RADIUS);
+    let [with, _] = with_tile(lies, start, Vector::ZERO);
+    let mut world = World::new(&with);
+    world.blast(lies, 1);
+    world.run(120);
+    assert!(world.piece(BIG).is_sleeping(), "a ball that stands does nothing to it");
+    let before = world.piece(BIG).translation();
+    for _ in 0..60 {
+        let (at, velocity) = world.ball();
+        world.put_ball(at, velocity + Vector::Z * 0.1);
+        world.step();
+        assert!(world.depth() < 0.02, "{} m inside the ball", world.depth());
+    }
+    let went = (world.piece(BIG).translation() - before).length();
+    assert!(went > 1.0, "{went}");
+}
+
+#[test]
+fn a_ball_that_is_put_down_in_a_light_piece_pushes_it_out_gently() {
+    let lies = Vector::new(-20.0, 0.2, -20.0);
+    let start = lies + Vector::new(0.1, RADIUS - 0.2, -0.7);
+    let [with, _] = with_tile(lies, start, Vector::ZERO);
+    let mut world = World::new(&with);
+    world.blast(lies, 1);
+    assert!(world.depth() > 0.3, "{}", world.depth());
+    world.run(180);
+    let went = (world.piece(BIG).translation() - lies).length();
+    assert!(
+        world.depth() < 0.05 && went < 1.0,
+        "{} m inside, went {went} m",
+        world.depth()
+    );
+    assert!(world.piece(BIG).is_sleeping());
+}
+
+#[test]
+fn a_light_piece_that_falls_on_the_ball_slides_off_it() {
+    let start = Vector::new(-20.0, RADIUS, -20.0);
+    let hung = start + Vector::new(0.1, 3.0, 0.0);
+    let [with, without] = with_tile(hung, start, Vector::ZERO);
+    let (mut world, mut empty) = (World::new(&with), World::new(&without));
+    world.blast(hung, 1);
+    for tick in 0..60 * 8 {
+        world.step();
+        empty.step();
+        assert_eq!(world.ball(), empty.ball(), "tick {tick}");
+        assert!(world.depth() < 0.1, "{} m inside the ball at {tick}", world.depth());
+    }
+    assert!(world.piece(BIG).translation().y < 0.5, "it lies on the floor");
+    assert!(world.piece(BIG).is_sleeping());
+}
+
+#[test]
+fn a_heavy_piece_still_lies_on_a_light_one() {
+    // Light pieces are nothing only to what knocks them away.
+    let lies = Vector::new(-20.0, 0.2, -20.0);
+    let hung = lies + Vector::Y * 1.0;
+    let built = build_with(&[
+        (TILE, lies, TILE_HALF, false),
+        (BOARD, hung, Vector::new(1.0, 0.2, 0.5), false),
+    ]);
+    let mut world = World::new(&built);
+    world.blast(lies + Vector::Y * 0.5, 1);
+    assert_eq!(world.pieces(), [0, BIG]);
+    world.run(60 * 6);
+    let board = world.piece(0).translation().y;
+    assert!((0.55..0.65).contains(&board), "on the tile it is 0.6 m up, not {board}");
+    assert!(world.piece(0).is_sleeping() && world.piece(BIG).is_sleeping());
 }
 
 #[test]
