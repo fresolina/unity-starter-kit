@@ -25,16 +25,19 @@
 //!
 //! **The hash of a file** is the SHA-256 of its bytes. A text (no NUL byte in it) is hashed without its
 //! carriage returns, which Git adds and takes away. A Git LFS pointer, which lies in a file's place where
-//! Git LFS is not used, has the hash of that file. (Git LFS hashes all bytes, so a text with carriage
-//! returns would have two hashes there.)
+//! Git LFS is not used, has the hash of that file: the one in its line `oid sha256:`. With two such lines it
+//! is what a merge conflict leaves, and a text like any other. (Git LFS hashes all bytes, so a text with
+//! carriage returns would have two hashes there.)
 //!
 //! **The hash of code** is the SHA-256 over `<path>\n<text>\n` of every file, in the order of the paths'
 //! bytes: of the files named, and of every `.rs` file in and below the folders named. The text is without
 //! carriage returns, and without what makes no other library:
 //!
 //! - in a `.rs` file its tests: all from the first line `#[cfg(test)]` that has a line starting with `mod `
-//!   after it. So the tests come last in a file, and code after them is an error here. (A file with nothing
-//!   but tests counts, as only the file that names it says so: it is better off in the crate's `tests`);
+//!   after it. So the tests come last in a file. Such a module ends at its closing line, `}`; after it there
+//!   may be more of them, blank lines and `//` comments, and anything else is code and an error here. (A file
+//!   with nothing but tests counts, as only the file that names it says so: it is better off in the crate's
+//!   `tests`);
 //! - in `Cargo.toml` and `Cargo.lock` the lines with `unity-starter-kit.git`: another commit of the kit may
 //!   well have the same code, and `kit` says whether it has.
 
@@ -69,7 +72,8 @@ pub fn hash_file(path: &Path) -> io::Result<String> {
     let mut bytes = fs::read(path)?;
     if bytes.starts_with(LFS_POINTER) {
         let pointer = String::from_utf8_lossy(&bytes);
-        if let Some(hash) = pointer.lines().find_map(|line| line.strip_prefix("oid sha256:")) {
+        let mut hashes = pointer.lines().filter_map(|line| line.strip_prefix("oid sha256:"));
+        if let (Some(hash), None) = (hashes.next(), hashes.next()) {
             return Ok(hash.to_owned());
         }
     }
@@ -89,11 +93,13 @@ pub fn hash_code(workspace: &Path, from: &[&str]) -> io::Result<String> {
             files.insert(path.to_string());
         }
     }
-    let mut code = String::new();
+    let mut code = Vec::new();
     for path in files {
-        code += &format!("{path}\n{}\n", read_code(workspace, &path)?);
+        code.extend_from_slice(format!("{path}\n").as_bytes());
+        code.extend(read_code(workspace, &path)?);
+        code.push(b'\n');
     }
-    Ok(sha256(code.as_bytes()))
+    Ok(sha256(&code))
 }
 
 fn find_code(workspace: &Path, folder: &str, files: &mut BTreeSet<String>) -> io::Result<()> {
@@ -109,12 +115,17 @@ fn find_code(workspace: &Path, folder: &str, files: &mut BTreeSet<String>) -> io
     Ok(())
 }
 
-/// What counts of a file of code.
-fn read_code(workspace: &Path, path: &str) -> io::Result<String> {
-    let mut text = fs::read_to_string(workspace.join(path))
-        .map_err(|error| io::Error::new(error.kind(), unreadable(path, &error)))?
-        .replace('\r', "");
-    if path.ends_with(".rs") {
+/// What counts of a file of code. It need not be a text: code can take in any file.
+fn read_code(workspace: &Path, path: &str) -> io::Result<Vec<u8>> {
+    let mut bytes =
+        fs::read(workspace.join(path)).map_err(|error| io::Error::new(error.kind(), unreadable(path, &error)))?;
+    bytes.retain(|byte| *byte != b'\r');
+    let is_rust = path.ends_with(".rs");
+    if !is_rust && !matches!(path.rsplit('/').next(), Some("Cargo.toml" | "Cargo.lock")) {
+        return Ok(bytes);
+    }
+    let mut text = String::from_utf8(bytes).map_err(|_| io::Error::other(format!("{path} is not UTF-8")))?;
+    if is_rust {
         let mut modules = text.match_indices(TESTS).map(|(at, _)| at);
         if let Some(tests) = modules.find(|at| *at == 0 || text[..*at].ends_with('\n')) {
             if let Some(line) = code_after(&text[tests..]) {
@@ -123,21 +134,32 @@ fn read_code(workspace: &Path, path: &str) -> io::Result<String> {
             }
             text.truncate(tests);
         }
-    } else if matches!(path.rsplit('/').next(), Some("Cargo.toml" | "Cargo.lock")) {
+    } else {
         let lines = text.split_inclusive('\n');
         text = lines.filter(|line| !line.contains(KIT_REPOSITORY)).collect();
     }
-    Ok(text)
+    Ok(text.into_bytes())
 }
 
-/// The first line of code that is not in one of these modules of tests.
+/// The first line of code that is in none of these modules of tests.
 fn code_after(tests: &str) -> Option<&str> {
-    let mut before = "";
-    tests.lines().find(|line| {
-        let module = before == "#[cfg(test)]" && line.starts_with("mod ");
-        before = line;
-        !module && line.starts_with(|first: char| first.is_ascii_lowercase())
-    })
+    let mut lines = tests.lines().peekable();
+    while let Some(line) = lines.next() {
+        // What the line has outside of such a module.
+        let rest = match lines.next_if(|next| line == "#[cfg(test)]" && next.starts_with("mod ")) {
+            Some(module) => match module.split_once([';', '}']) {
+                Some((_, rest)) => rest,
+                // It goes on to its closing line; without one there is no telling where it ends.
+                None => lines.find(|line| line.starts_with('}')).map_or(module, |end| &end[1..]),
+            },
+            None => line,
+        };
+        let rest = rest.trim_start();
+        if !rest.is_empty() && !rest.starts_with("//") {
+            return Some(rest);
+        }
+    }
+    None
 }
 
 /// What is wrong with the files of a record, whose paths start from `root`: a sentence for each file that is

@@ -15,5 +15,17 @@ pub fn laps() -> u32 {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn this_does_not_count() {}
+    fn this_does_not_count() {
+        let text = "a text over several lines,
+pub fn looks_like_code() {
+as this one";
+        /*
+and so does this
+        */
+    }
 }
+
+// Nor does this, or the next one.
+
+#[cfg(test)]
+mod more_tests {}

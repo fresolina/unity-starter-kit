@@ -134,22 +134,27 @@ fn tests_and_line_ends_are_no_change() {
 #[test]
 fn code_after_the_tests_is_refused() {
     let game = Game::new("order");
-    game.put(
-        "Server/race/src/lib.rs",
-        format!("{CODE}\npub fn karts() -> u32 {{\n    8\n}}\n"),
-    );
-    let problem = game.problem();
-    assert!(
-        problem.starts_with("In Server: race/src/lib.rs has code after its tests"),
-        "{problem}"
-    );
-    assert!(problem.ends_with(": pub fn karts() -> u32 {"), "{problem}");
-    // Several modules of tests are fine.
-    game.put(
-        "Server/race/src/lib.rs",
-        format!("{CODE}\n#[cfg(test)]\nmod more_tests {{}}\n"),
-    );
-    assert_eq!(game.problem(), "");
+    for (after, code) in [
+        ("\npub fn karts() -> u32 {\n    8\n}\n", "pub fn karts() -> u32 {"),
+        // Where it is easily overlooked: farther in, or with something else on its line.
+        ("\n    pub fn karts() {}\n", "pub fn karts() {}"),
+        ("\n#[inline] pub fn karts() {}\n", "#[inline] pub fn karts() {}"),
+        ("\n/* 8 */ pub fn karts() {}\n", "/* 8 */ pub fn karts() {}"),
+        ("\n#[cfg(test)]\nmod trace; pub fn karts() {}\n", "pub fn karts() {}"),
+        ("\n#[cfg(test)]\nmod more {} pub fn karts() {}\n", "pub fn karts() {}"),
+        ("\n#[cfg(test)]\nmod more {\n} pub fn karts() {}\n", "pub fn karts() {}"),
+        // It may be anywhere in this, as the module's end is not where rustfmt puts it.
+        (
+            "\n#[cfg(test)]\nmod more {\n    }\npub const KARTS: u32 = 8;\n",
+            "mod more {",
+        ),
+    ] {
+        game.put("Server/race/src/lib.rs", format!("{CODE}{after}"));
+        assert_eq!(
+            game.problem(),
+            format!("In Server: race/src/lib.rs has code after its tests, where it does not count: {code}")
+        );
+    }
 }
 
 #[test]

@@ -23,8 +23,9 @@ namespace Acurati.StarterKit.Editor {
             if (Array.IndexOf(content, (byte)0) >= 0) return Hash(content);
             string text = ReadText(content);
             if (text.StartsWith("version https://git-lfs.github.com/spec/v1", StringComparison.Ordinal)) {
-                Match hash = Regex.Match(text, @"^oid sha256:(.*)", RegexOptions.Multiline);
-                if (hash.Success) return hash.Groups[1].Value;
+                MatchCollection hashes = Regex.Matches(text, @"^oid sha256:(.*)", RegexOptions.Multiline);
+                // A merge conflict leaves two.
+                if (hashes.Count == 1) return hashes[0].Groups[1].Value;
             }
             return Hash(s_bytes.GetBytes(text));
         }
@@ -61,8 +62,9 @@ namespace Acurati.StarterKit.Editor {
             if (path.EndsWith(".rs", StringComparison.Ordinal)) {
                 Match tests = Regex.Match(text, @"^#\[cfg\(test\)\]\nmod ", RegexOptions.Multiline);
                 if (!tests.Success) return text;
-                // A line that starts with a small letter begins something: a module of tests, or code.
-                Match code = Regex.Match(text.Substring(tests.Index), @"^(?!(?<=^#\[cfg\(test\)\]\n)mod )[a-z].*", RegexOptions.Multiline);
+                // Modules of tests, each up to its closing line, blank lines and comments may follow each other. What comes after them is code.
+                Match code = Regex.Match(Regex.Replace(text.Substring(tests.Index),
+                    @"\A((#\[cfg\(test\)\]\nmod [^;}\n]*([;}]|\n((?!\}).*\n)*\}))?[ \t]*(//.*)?(\n|\z))*", ""), ".+");
                 if (code.Success) throw new InvalidDataException($"{path} has code after its tests, where a change to it goes unnoticed; put it before them: {code.Value}");
                 return text.Substring(0, tests.Index);
             }
