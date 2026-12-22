@@ -56,6 +56,14 @@ const KIT_SERVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 /// The kit's code that goes into a game's library, from there.
 const KIT_CODE: [&str; 4] = ["net/Cargo.toml", "net/src", "destruction/Cargo.toml", "destruction/src"];
 
+/// What is wrong with a file that cannot be read. (The system's own words are in the language of the system.)
+fn unreadable(path: &str, error: &io::Error) -> String {
+    match error.kind() {
+        io::ErrorKind::NotFound => format!("{path} is missing"),
+        _ => format!("{path} cannot be read: {error}"),
+    }
+}
+
 /// The hash of a file.
 pub fn hash_file(path: &Path) -> io::Result<String> {
     let mut bytes = fs::read(path)?;
@@ -84,7 +92,7 @@ pub fn hash_code(workspace: &Path, from: &[&str]) -> io::Result<String> {
     let mut code = String::new();
     for path in files {
         let text =
-            read_code(workspace, &path).map_err(|error| io::Error::new(error.kind(), format!("{path}: {error}")))?;
+            read_code(workspace, &path).map_err(|error| io::Error::new(error.kind(), unreadable(&path, &error)))?;
         code += &format!("{path}\n{text}\n");
     }
     Ok(sha256(code.as_bytes()))
@@ -110,8 +118,7 @@ fn read_code(workspace: &Path, path: &str) -> io::Result<String> {
         let mut modules = text.match_indices(TESTS).map(|(at, _)| at);
         if let Some(tests) = modules.find(|at| *at == 0 || text[..*at].ends_with('\n')) {
             if let Some(line) = code_after(&text[tests..]) {
-                let problem =
-                    format!("this comes after its tests, where it would not count; put it before them: {line}");
+                let problem = format!("this comes after its tests and would not count; put it before them: {line}");
                 return Err(io::Error::other(problem));
             }
             text.truncate(tests);
@@ -149,7 +156,7 @@ pub fn changed_files(root: &Path, record: &str) -> Vec<String> {
         match hash_file(&root.join(path)) {
             Ok(now) if now == hash => {}
             Ok(_) => wrong.push(format!("{path} has changed")),
-            Err(error) => wrong.push(format!("{path} cannot be read: {error}")),
+            Err(error) => wrong.push(unreadable(path, &error)),
         }
     }
     wrong
@@ -256,7 +263,7 @@ impl Libraries<'_> {
         }
         if !wrong.is_empty() {
             return Err(format!(
-                "By their record, {record}, the libraries are not what the code gives now:\n{wrong}\
+                "The libraries do not belong to this code, as {record} shows:\n{wrong}\
                  Run {script}, and commit the libraries and the record with the code."
             ));
         }
@@ -276,13 +283,14 @@ impl Libraries<'_> {
         let (record, script) = (self.shown(self.record), self.script);
         fs::read_to_string(self.path(self.record))
             .map(|text| text.replace('\r', ""))
-            .map_err(|error| format!("{record} cannot be read: {error}\nRun {script}, which writes it."))
+            .map_err(|error| format!("{}.\nRun {script}, which writes it.", unreadable(&record, &error)))
     }
 
     /// The record as it should be for the code and the libraries as they are now.
     fn describe(&self) -> Result<String, String> {
         let hash = |folder: &Path, from: &[&str]| {
-            hash_code(folder, from).map_err(|error| format!("The code of the libraries cannot be read: {error}"))
+            hash_code(folder, from)
+                .map_err(|error| format!("The code of the libraries is not as it should be: {error}"))
         };
         let mut text = format!(
             "# What the libraries were built from. {} writes this, and cargo test compares it with the code.\n",
@@ -299,7 +307,7 @@ impl Libraries<'_> {
         }
         for file in self.files {
             let hash = hash_file(&self.path(file))
-                .map_err(|error| format!("{} cannot be read: {error}\nRun {}.", self.shown(file), self.script))?;
+                .map_err(|error| format!("{}.\nRun {}.", unreadable(&self.shown(file), &error), self.script))?;
             text += &format!("file {hash} {file}\n");
         }
         Ok(text)

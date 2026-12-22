@@ -87,7 +87,7 @@ fn changed_code_needs_new_libraries() {
     game.change("Server/race/src/lib.rs", "    3", "    4");
     assert_eq!(
         game.problem(),
-        "By their record, Server/plugin/libraries.txt, the libraries are not what the code gives now:\n\
+        "The libraries do not belong to this code, as Server/plugin/libraries.txt shows:\n\
          - The code has changed: something in Server/Cargo.toml, Server/Cargo.lock, Server/race/src, Server/plugin/src.\n\
          Run Server/build-plugin.ps1, and commit the libraries and the record with the code."
     );
@@ -133,7 +133,7 @@ fn code_after_the_tests_is_refused() {
     );
     let problem = game.problem();
     assert!(
-        problem.contains("race/src/lib.rs: this comes after its tests"),
+        problem.contains("race/src/lib.rs cannot be read: this comes after its tests"),
         "{problem}"
     );
     assert!(problem.ends_with("pub fn karts() -> u32 {"), "{problem}");
@@ -204,7 +204,10 @@ fn a_library_must_be_the_one_that_was_built() {
     assert!(game.problem().contains(LIBRARY));
 
     fs::remove_file(format!("{}/{LIBRARY}", game.folder)).unwrap();
-    assert!(game.problem().starts_with(&format!("{LIBRARY} cannot be read: ")));
+    assert_eq!(
+        game.problem(),
+        format!("{LIBRARY} is missing.\nRun Server/build-plugin.ps1.")
+    );
 }
 
 #[test]
@@ -220,15 +223,13 @@ fn a_record_must_be_there_and_whole() {
             .contains("is not as the script writes it.\nRun Server/build-plugin.ps1 -RecordOnly")
     );
     fs::remove_file(format!("{}/Server/plugin/libraries.txt", game.folder)).unwrap();
-    let problem = game.problem();
-    assert!(
-        problem.starts_with("Server/plugin/libraries.txt cannot be read: "),
-        "{problem}"
+    assert_eq!(
+        game.problem(),
+        "Server/plugin/libraries.txt is missing.\nRun Server/build-plugin.ps1, which writes it."
     );
-    assert!(
-        problem.ends_with("\nRun Server/build-plugin.ps1, which writes it."),
-        "{problem}"
-    );
+    game.put("Server/plugin/libraries.txt", "");
+    fs::remove_dir_all(format!("{}/Server/race", game.folder)).unwrap();
+    assert!(game.problem().contains(": race/src is missing"));
 }
 
 /// The record of something else than a library, such as a level that was exported from a scene.
@@ -239,10 +240,10 @@ fn the_files_of_any_record_can_be_checked() {
     let hash = lsk_record::hash_file(&Path::new(&game.folder).join("Level one.txt")).unwrap();
     let record =
         format!("# What it was exported from.\r\nfile {hash} Level one.txt\r\nfile {hash} Level two.txt\r\nfil\r\n");
-    let wrong = changed_files(Path::new(&game.folder), &record);
-    assert_eq!(wrong.len(), 2, "{wrong:?}");
-    assert!(wrong[0].starts_with("Level two.txt cannot be read: "), "{wrong:?}");
-    assert_eq!(wrong[1], "line 4 of the record makes no sense: fil");
+    assert_eq!(
+        changed_files(Path::new(&game.folder), &record),
+        ["Level two.txt is missing", "line 4 of the record makes no sense: fil"]
+    );
 
     game.put("Level one.txt", "a tree\n");
     game.put("Level two.txt", "a wall\n");
