@@ -71,7 +71,6 @@ namespace Acurati.Demo {
 
         IEnumerator Start() {
             StarterKitSettings.Initialize();
-            UseMobileQualityInPhoneBrowsers();
             // In the Editor a scene may already be open next to this one: play that.
             for (int i = 0; i < SceneManager.sceneCount; i++) {
                 Scene open = SceneManager.GetSceneAt(i);
@@ -126,15 +125,6 @@ namespace Acurati.Demo {
                 yield return null;
                 smooth = left > 0 || Time.realtimeSinceStartup - before > SmoothSeconds ? 0 : smooth + 1;
             }
-        }
-
-        // Unity has one default quality level for the whole web platform, the desktop one. A level the player picked is kept.
-        static void UseMobileQualityInPhoneBrowsers() {
-            if (Application.platform != RuntimePlatform.WebGLPlayer || !Application.isMobilePlatform) return;
-            if (SettingsRegistry.Store.GetInt(StarterKitSettings.Quality.Key, -1) >= 0) return;
-            int level = Array.IndexOf(QualitySettings.names, "Mobile");
-            if (level < 0) Debug.LogError("[Demo] There is no 'Mobile' quality level in this build.");
-            else StarterKitSettings.Quality.Index = level;
         }
 
         void SetWithoutLoading(int index) {

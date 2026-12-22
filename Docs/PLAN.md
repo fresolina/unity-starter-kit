@@ -27,6 +27,7 @@ The starter kit gives a new Unity game a playable first scene with one player pr
 - Project settings and web pages cannot come with a package, so the kit has a command that gives them to a project: sharp, soft shadows and smooth edges on its quality levels, no Unity splash screen, and a small WebGPU web build on the kit's own page. It shows every difference before changing it. What a game keeps different is remembered with the project, so that the command can be run again when the kit is updated.
 - The package is the only place the recommended settings are written. The demo is held to them by a test, with its exceptions listed and explained.
 - The kit's web page is an installable app that keeps its build in the browser, one store per address, and stays up as a loading screen until the game has something to show. The pictures and colours on it are the game's.
+- In the browser of a phone or a tablet a game starts on its Mobile quality level, as Unity gives the web on every device a computer's.
 
 ## Samples and demo
 
