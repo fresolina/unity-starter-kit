@@ -133,10 +133,10 @@ fn code_after_the_tests_is_refused() {
     );
     let problem = game.problem();
     assert!(
-        problem.contains("race/src/lib.rs cannot be read: this comes after its tests"),
+        problem.starts_with("In Server: race/src/lib.rs has code after its tests"),
         "{problem}"
     );
-    assert!(problem.ends_with("pub fn karts() -> u32 {"), "{problem}");
+    assert!(problem.ends_with(": pub fn karts() -> u32 {"), "{problem}");
     // Several modules of tests are fine.
     game.put(
         "Server/race/src/lib.rs",
@@ -229,7 +229,7 @@ fn a_record_must_be_there_and_whole() {
     );
     game.put("Server/plugin/libraries.txt", "");
     fs::remove_dir_all(format!("{}/Server/race", game.folder)).unwrap();
-    assert!(game.problem().contains(": race/src is missing"));
+    assert_eq!(game.problem(), "In Server: race/src is missing");
 }
 
 /// The record of something else than a library, such as a level that was exported from a scene.

@@ -91,9 +91,7 @@ pub fn hash_code(workspace: &Path, from: &[&str]) -> io::Result<String> {
     }
     let mut code = String::new();
     for path in files {
-        let text =
-            read_code(workspace, &path).map_err(|error| io::Error::new(error.kind(), unreadable(&path, &error)))?;
-        code += &format!("{path}\n{text}\n");
+        code += &format!("{path}\n{}\n", read_code(workspace, &path)?);
     }
     Ok(sha256(code.as_bytes()))
 }
@@ -113,12 +111,14 @@ fn find_code(workspace: &Path, folder: &str, files: &mut BTreeSet<String>) -> io
 
 /// What counts of a file of code.
 fn read_code(workspace: &Path, path: &str) -> io::Result<String> {
-    let mut text = fs::read_to_string(workspace.join(path))?.replace('\r', "");
+    let mut text = fs::read_to_string(workspace.join(path))
+        .map_err(|error| io::Error::new(error.kind(), unreadable(path, &error)))?
+        .replace('\r', "");
     if path.ends_with(".rs") {
         let mut modules = text.match_indices(TESTS).map(|(at, _)| at);
         if let Some(tests) = modules.find(|at| *at == 0 || text[..*at].ends_with('\n')) {
             if let Some(line) = code_after(&text[tests..]) {
-                let problem = format!("this comes after its tests and would not count; put it before them: {line}");
+                let problem = format!("{path} has code after its tests, where it does not count: {line}");
                 return Err(io::Error::other(problem));
             }
             text.truncate(tests);
@@ -192,6 +192,7 @@ pub struct Libraries<'a> {
     pub repository: &'a str,
     /// The folder of the cargo workspace in it, such as `Server`. The other paths start from there.
     pub workspace: &'a str,
+    /// The record's file, beside the crate that the libraries are built from.
     pub record: &'a str,
     /// The script that builds the libraries and then writes the record, as messages name it. With
     /// `-RecordOnly` it writes the record alone.
@@ -201,6 +202,7 @@ pub struct Libraries<'a> {
     pub from: &'a [&'a str],
     /// Whether the starter kit's code goes into them too, as into every game's.
     pub kit: bool,
+    /// The libraries, where they are committed.
     pub files: &'a [&'a str],
 }
 
@@ -288,22 +290,22 @@ impl Libraries<'_> {
 
     /// The record as it should be for the code and the libraries as they are now.
     fn describe(&self) -> Result<String, String> {
-        let hash = |folder: &Path, from: &[&str]| {
-            hash_code(folder, from)
-                .map_err(|error| format!("The code of the libraries is not as it should be: {error}"))
+        let hash = |place: &str, folder: &Path, from: &[&str]| {
+            hash_code(folder, from).map_err(|error| format!("In {place}: {error}"))
         };
         let mut text = format!(
             "# What the libraries were built from. {} writes this, and cargo test compares it with the code.\n",
             self.script
         );
         text += &format!("from {}\n", self.from.join(" "));
-        text += &format!("code {}\n", hash(&self.path(""), self.from)?);
+        text += &format!("code {}\n", hash(self.workspace, &self.path(""), self.from)?);
         if self.kit {
             let commit = fs::read_to_string(self.path("Cargo.lock"))
                 .map_err(|error| error.to_string())
                 .and_then(|lock| kit_commit(&lock))
                 .map_err(|error| format!("{}: {error}", self.shown("Cargo.lock")))?;
-            text += &format!("kit {}\nkit-commit {commit}\n", hash(Path::new(KIT_SERVER), &KIT_CODE)?);
+            let kit = hash("the starter kit", Path::new(KIT_SERVER), &KIT_CODE)?;
+            text += &format!("kit {kit}\nkit-commit {commit}\n");
         }
         for file in self.files {
             let hash = hash_file(&self.path(file))
