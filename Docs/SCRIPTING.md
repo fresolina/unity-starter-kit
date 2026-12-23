@@ -65,6 +65,10 @@ public class KartMotor : MonoBehaviour {
 - **Buttons in `FixedUpdate`**: `ConsumeUse()` and `ConsumeReset()` keep a press until it is asked
   for, so a tap between two physics steps is not lost. Ask from one place, as asking takes the
   press. `UsePressed` and `ResetPressed` are the same presses as events.
+- **Without a frame's delay**: Unity runs a frame's physics steps before it takes in the input, so a
+  motor in `FixedUpdate` reacts a frame late. `InputTiming.ReadBeforePhysics()`, called once from a
+  `[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]`, puts the input first.
+  It is for the whole game, so the kit leaves it to the game to ask for.
 - **Pausing needs no code in the motor.** The input reads neutral, and drops presses, while
   `GameplayInput.IsBlocked` (the menu is open) and while the rig's `ControlEnabled` is off. A
   countdown before the start is `rig.ControlEnabled = false` until "go". A motor that must do more
