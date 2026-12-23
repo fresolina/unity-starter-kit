@@ -392,8 +392,16 @@ Shader "Acurati/Flame Volume"
                 half stepH = (half)stepLen;
                 // Exposed before the march, in float: an unexposed physical flame (about 10,000
                 // nits) summed in half and multiplied afterwards would overflow at night's exposure.
-                // 1 without pre-exposure. Clamped to keep the sum in half range.
-                half intensity = (half)min(_Intensity * GetPreExposureMultiplier(), 20000.0);
+                // 1 without pre-exposure.
+                #if defined(_EXPOSURE)
+                    // All channels alike: a tonemapper, and a bloom's clamp, cut each channel off on
+                    // its own and make a flame exposed for the dark room it lights white all through.
+                    // At 8 its core is as good as white and its edges keep their orange.
+                    const float brightest = 8.0;
+                #else
+                    const float brightest = 20000.0; // keeps the sum in half range
+                #endif
+                half intensity = (half)min(_Intensity * GetPreExposureMultiplier(), brightest);
 
                 [loop]
                 for (int i = 0; i < FLAME_STEPS; i++) {

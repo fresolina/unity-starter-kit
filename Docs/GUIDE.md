@@ -970,7 +970,8 @@ On the material:
 - **Cost**: *Ray Steps* and *Detail Noise*. Use Low with detail off on Quest and phones.
 - **Physical light levels**: in a scene whose lights are in physical units (a light's intensity
   its lux divided by pi) with URP's *Use Exposure* on, the flame is in nits too: set *Intensity*
-  to about 4,000 for a wood fire, whose core is about 10,000 nits. It follows the exposure itself.
+  to about 4,000 for a wood fire, whose core is about 10,000 nits. It follows the exposure itself,
+  and in the dark it stops getting brighter before its colours turn white.
 
 The **Flicker Light** child is a point light. Its **Flame Flicker** sets *Base Intensity*,
 *Flicker Amount* and *Speed*; keep the speed near the material's *Sway Speed* so light and flame
