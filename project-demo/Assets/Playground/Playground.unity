@@ -28505,15 +28505,18 @@ MonoBehaviour:
   _adaptation: 0.6
   _fullAdaptationNits: 100
   _centreWeight: 0.5
-  _centreBiasEv: 1
-  _rangeEv: 3
-  _highlightEv: 1.5
+  _brightLimitEv: 3
+  _ignoredLayers:
+    serializedVersion: 2
+    m_Bits: 32
   _speedUp: 1.5
   _speedDown: 3
   _startEv: 8
   _meterInterval: 8
+  _keepHighlights: 1
+  _brightestNits: 12000
   _rodVision: 1
-  _rodLuminance: 0.04
+  _rodLuminance: 0.01
   _rodTint: {r: 0.78, g: 0.9, b: 1.15, a: 1}
 --- !u!4 &1902939578
 Transform:

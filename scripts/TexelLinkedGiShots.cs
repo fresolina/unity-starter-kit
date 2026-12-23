@@ -6,6 +6,7 @@
 // Writes project-demo/VisualChecks/Texel Linked GI/<set>/, per shot
 //   .png   what a player sees: the scene's auto exposure, settled, and its post processing. Judge brightness by this one;
 //   .half  the light itself, linear and in nits, without either: what Compare counts, as the exposure would hide a change in it.
+//          But the sign's text and the lantern's glass are drawn as bright at any exposure, so they differ where the exposure does.
 // Compare writes <first> vs <second>/ beside them: the two pictures of a shot and, to their right, where the light differs.
 // What moves is held still: the sky's clock, the flames' light (at its mean; the flames themselves are hidden) and the doors.
 using System;
@@ -36,8 +37,8 @@ public static class TexelLinkedGiShots {
     const int QuietFrames = 45;
     const float Timeout = 60f;
 
-    // Indoors a window or an open door is out of the view or small in it: the eye adapts to it, and the room goes black. The doors swing
-    // in, so a view has to be clear of an open leaf too.
+    // Indoors a window or an open door is out of the view or small in it, as the views were chosen when either blacked the room out. The
+    // doors swing in, so a view has to be clear of an open leaf too.
     static readonly (string name, Vector3 from, Vector3 to)[] s_views = {
         ("start", new Vector3(-0.29f, 1.65f, -9.08f), new Vector3(-0.29f, 1.3f, 0f)),
         ("cabin outside", new Vector3(-7f, 1.65f, -11.5f), new Vector3(-10f, 1.6f, -5f)),
