@@ -9,29 +9,29 @@ using UnityEngine.Rendering.Universal;
 namespace Acurati.DynamicSky {
     /// <summary>
     /// Human vision for physically scaled light (Docs/dynamic-sky/design.md, Exposure): meters the view and drives URP's pre-exposure
-    /// (the Exposure volume's fixed EV; turn on Use Exposure in the Graphics settings) so that what the eye looks at lands
-    /// near middle grey, within the limits of the eye's adaptation, adapting over time; and, below about 0.04 nits, fades
-    /// colour to the bluish grey of rod vision, pixel by pixel. URP shows a pixel times 2^-EV, applied by each shader to
-    /// its own lighting, so there is no full-screen pass of its own and lighting is summed in full float. Pair it with a
-    /// tonemapper (AgX) in the scene's volume: the eye compresses highlights, and without one a window ten stops brighter
-    /// than the room clips to white.
+    /// (the Exposure volume's fixed EV; turn on Use Exposure in the Graphics settings) so that the light around the viewer lands
+    /// near middle grey, within the limits of the eye's adaptation, adapting over time. A window or a flame seen from a dim room
+    /// hardly changes it, as to the eye, and what is outside is seen with its colours and detail all the same (Keep Highlights). Below
+    /// about 0.04 nits colour fades to the bluish grey of rod vision, pixel by pixel. URP shows a pixel times 2^-EV, applied by each
+    /// shader to its own lighting, and the rest is part of URP's colour grading, so there is no full-screen pass of its own and
+    /// lighting is summed in full float. Pair it with a tonemapper (AgX) in the scene's volume, and set Grading Mode in the URP
+    /// asset to High Dynamic Range: without it, highlights cannot be kept, and a window ten stops brighter than the room is white.
     ///
     /// Meant for light in nits: a light's intensity its illuminance in lux divided by pi, so that a white surface it
     /// lights renders at its luminance in cd/m2 (the sun about 31,800, the full moon about 0.08).
     ///
     /// Metering: every few frames a hidden camera renders the main camera's view into a 64 x 64 target of its own, which
-    /// is read back asynchronously; the centre-weighted log-average of its luminance, times 2^EV, is the scene's. It never
+    /// is read back asynchronously; what of its light the eye adapts to (SkyLightMeter), times 2^EV, is the scene's. It never
     /// reads the frame itself: on a tile-based GPU (Quest) reading the camera's colour mid-frame breaks the render pass
     /// and writes the whole multisampled image out to memory, and URP's Tile-Only mode forbids it. The global
     /// _ExposureLinear (2^-EV) is published too, for shaders that expose themselves.
     /// </summary>
-    // Kept on entering play mode: the statics are a shader property ID, a table of constants and a reflected field, all
-    // fixed for the process.
+    // Kept on entering play mode: the statics are a shader property ID and a reflected field, both fixed for the process.
     [NoAutoStaticsCleanup]
     [DisallowMultipleComponent, ExecuteAlways]
     [AddComponentMenu("Rendering/Auto Exposure")]
     public sealed class SkyAutoExposure : MonoBehaviour {
-        [SerializeField, Tooltip("The metered average is exposed to this value: 0.18 is middle grey.")]
+        [SerializeField, Tooltip("What the eye is adapted to is exposed to this value: 0.18 is middle grey.")]
         float _key = 0.18f;
         [SerializeField, Tooltip("EV limits. The sun-lit outdoors needs about 15. The lower one is how far the eye's adaptation " +
             "makes up for a dark scene: at -2.5 a moonlit white surface (0.06 nits) shows as a dim grey, as it looks to the " +
@@ -45,20 +45,16 @@ namespace Acurati.DynamicSky {
         [SerializeField, Min(0.01f), Tooltip("The scene luminance, in nits, from which the eye is fully adapted: brighter scenes average middle grey. " +
             "Below it the scene is shown darker (see Adaptation). About 100 is a well lit room.")]
         float _fullAdaptationNits = 100f;
-        [SerializeField, Range(0f, 1f), Tooltip("How much the metering favours the middle of the view, where the eye looks: " +
-            "look out of a window and it adapts to the outside, as the eye does, instead of to the room around it. 0 meters " +
+        [SerializeField, Range(0f, 1f), Tooltip("How much the metering favours the middle of the view, where the eye looks. 0 meters " +
             "the whole view evenly.")]
-        float _centreWeight = 0.85f;
-        [SerializeField, Min(0f), Tooltip("How many stops the metering of the middle of the view may differ from that of the whole view. " +
-            "Without a limit, a dark object filling the middle (a black sign in daylight) brightens everything else.")]
-        float _centreBiasEv = 2f;
-        [SerializeField, Min(1f), Tooltip("The most stops below the bright part of the view that the metering counts: a dark object " +
-            "(a black sign in daylight) counts as this dark, not its true black, so it cannot raise the exposure much.")]
-        float _rangeEv = 5f;
-        [SerializeField, Min(1f), Tooltip("The most stops the brightest 2 % of the view may lie above the metered average. A small sunlit " +
-            "patch seen past a big dark object (a black sign filling the view) is then not raised to white: the exposure is lowered " +
-            "until it is this far above.")]
-        float _highlightEv = 1.5f;
+        float _centreWeight = 0.5f;
+        [SerializeField, Min(1f), Tooltip("What is far brighter than the rest of the view (a window seen from a dim room, a flame, a lamp) counts as " +
+            "at most this many stops brighter. It then darkens the rest by how much of the view it fills, not by how bright it is. " +
+            "Higher, and the room around a bright window gets darker.")]
+        float _brightLimitEv = 3f;
+        [SerializeField, Tooltip("Layers that the metering leaves out: what is not light. UI in the world, such as the text of a sign, is drawn as bright " +
+            "at any exposure, so it would be taken for a dark thing in daylight and for a lamp at night.")]
+        LayerMask _ignoredLayers = 1 << 5; // UI
         [SerializeField, Tooltip("EV per second while brightening (adapting to a darker scene) and darkening.")]
         float _speedUp = 1.5f;
         [SerializeField] float _speedDown = 3f;
@@ -69,10 +65,21 @@ namespace Acurati.DynamicSky {
             "measurements a second are plenty.")]
         int _meterInterval = 8;
 
+        [Header("Highlights")]
+        [SerializeField, Tooltip("Shows what is far brighter than the scene with its colours and detail, as the eye does, which adapts to each part of a " +
+            "view by itself: the landscape outside a dim room's window. Off, it is white. By night, below about EV 3, it changes nothing: there a " +
+            "flame or a lamp dazzles. Drives the master and Lum vs Sat curves of the volume's Color Curves, and Color Adjustments' Post " +
+            "Exposure and Color Filter. Needs Grading Mode in the URP asset set to High Dynamic Range.")]
+        bool _keepHighlights = true;
+        [SerializeField, Min(100f), Tooltip("The brightest light, in nits, that keeps its detail: a sunlit wall is about 10,000, a blue sky 5,000. Lower shows " +
+            "what is outside a window with more contrast, and burns out what is brighter. In a dark room less keeps its detail, whatever this is " +
+            "set to: at most 9.5 stops over middle grey, which is 12,000 nits from EV 6.5 up and 4,000 at EV 5.")]
+        float _brightestNits = 12000f;
+
         [Header("Rod vision")]
         [SerializeField, Tooltip("Below about 0.04 nits the eye sees with its rods: colour fades to a bluish grey, pixel by " +
             "pixel, so a moonlit room is grey and blue while the fire-lit part keeps its colour. Drives the Lum vs Sat and " +
-            "the red, green and blue curves of the volume's Color Curves; built for URP's LDR colour grading.")]
+            "the red, green and blue curves of the volume's Color Curves.")]
         bool _rodVision = true;
         [SerializeField, Tooltip("The luminance in nits at which rods and cones contribute equally (Krawczyk et al. 2005: 0.04).")]
         float _rodLuminance = 0.04f;
@@ -82,32 +89,23 @@ namespace Acurati.DynamicSky {
         const int MeterSize = 64;
         // Every face of a probe uses the same EV. URP stores it on the probe and reverses it when sampling the cubemap.
         const float ReflectionEv = 8f;
-        // The weighted log-average of the pixels between these percentiles of luminance: a plain average was ruled by the
-        // black pixels of a moonlit room (shadow, and the night outside) and pinned the exposure at its limit, while the few
-        // lit ones are what the eye adapts to. The brightest few (a flame, the sun's disc) are left out as well.
-        const float LowPercentile = 0.3f, HighPercentile = 0.98f;
-        // The part of the view that counts as its bright part, for the floor under what is metered.
-        const float BrightPercentile = 0.9f;
-        // The width of the centre weighting's Gaussian, in fractions of the view's width.
-        const float CentreSigma = 0.12f;
+        // The width of the centre weighting's Gaussian, in fractions of the view's width: a player's eyes wander about the middle.
+        const float CentreSigma = 0.25f;
         // Seconds after which a readback that has not answered counts as lost.
         const float LostAfter = 2f;
         // While following (Follow): frames between measurements, and the most stops a brightening view lags behind.
         const int FollowInterval = 2;
         const float FollowDazzleEv = 2f;
         static readonly int s_exposureLinear = Shader.PropertyToID("_ExposureLinear");
-        // The display values the rod curves are sampled at, denser in the dark where they change.
-        static readonly float[] s_curveX = { 0f, 0.001f, 0.0025f, 0.005f, 0.01f, 0.02f, 0.04f, 0.07f, 0.12f, 0.2f, 0.35f, 0.6f, 1f };
         static readonly FieldInfo s_rendererIndex =
             typeof(UniversalAdditionalCameraData).GetField("m_RendererIndex", BindingFlags.Instance | BindingFlags.NonPublic);
 
         Volume _volume;
         VolumeProfile _profile;
         ExposureVolume _exposure;
-        ColorCurves _curves;
+        SkyEyeResponse _response;
         float _ev;
-        float _curvesEv = float.NaN;
-        float _measuredLog2 = float.NaN; // log2 of the metered (pre-exposed) average, and the EV it was taken at
+        float _measuredLog2 = float.NaN; // log2 of the metered (pre-exposed) light, and the EV it was taken at
         float _measuredAtEv;
 
         // The meter: a hidden camera of its own and its target.
@@ -118,13 +116,12 @@ namespace Acurati.DynamicSky {
         float _followUntil;
         bool _pending;
         float _requestedAt;
-        readonly float[] _logs = new float[MeterSize * MeterSize];
-        readonly float[] _weights = new float[MeterSize * MeterSize];
+        readonly SkyLightMeter _meter = new SkyLightMeter();
         readonly float[] _centre = CentreWeights();
         string _lastWarning;
         // What the meter got through, for the warning when no measurement arrives.
         float _enabledAt;
-        bool _warnedUnmeasured;
+        bool _warnedUnmeasured, _warnedGrading;
         int _rendered, _answered;
 
         /// <summary>
@@ -146,21 +143,20 @@ namespace Acurati.DynamicSky {
         /// <summary>The EV in use now.</summary>
         public float Ev => _ev;
 
-        /// <summary>The scene's average luminance as last metered, in nits; NaN before the first measurement.</summary>
+        /// <summary>The luminance the eye adapts to in the view, as last metered, in nits; NaN before the first measurement.</summary>
         public float SceneLuminance => Mathf.Pow(2f, _measuredLog2 + _measuredAtEv);
 
         void OnEnable() {
             _ev = _startEv;
-            _curvesEv = float.NaN;
             _enabledAt = Time.realtimeSinceStartup;
-            _warnedUnmeasured = false;
+            _warnedUnmeasured = _warnedGrading = false;
             _rendered = _answered = 0;
             _followUntil = 0f;
             _pending = false;
             _profile = ScriptableObject.CreateInstance<VolumeProfile>();
             _profile.hideFlags = HideFlags.DontSave;
             _exposure = _profile.Add<ExposureVolume>(true);
-            _curves = _profile.Add<ColorCurves>();
+            _response = new SkyEyeResponse(_profile);
             // After a script reload in the Editor the reference is gone but the hidden volume is still there.
             if (_volume == null) {
                 _volume = GetComponent<Volume>();
@@ -189,16 +185,16 @@ namespace Acurati.DynamicSky {
             if (_volume != null) {
                 _volume.enabled = false;
             }
-            if (_curves != null) {
-                ReleaseCurves();
-            }
+            _response?.Release();
+            _response = null;
             if (_profile != null) {
                 DestroyImmediate(_profile);
             }
             _profile = null;
-            _curves = null;
             Shader.SetGlobalFloat(s_exposureLinear, 1f);
         }
+
+        void OnValidate() => _response?.SetDirty();
 
         void Update() {
             if (Application.isPlaying && float.IsNaN(_measuredLog2) && !_warnedUnmeasured && Time.realtimeSinceStartup - _enabledAt > 5f) {
@@ -207,13 +203,7 @@ namespace Acurati.DynamicSky {
                     $"{(Camera.main ? Camera.main.name : "none")}; views rendered {_rendered}, readbacks answered {_answered}.", this);
             }
             if (!float.IsNaN(_measuredLog2)) {
-                float sceneEv = _measuredLog2 + _measuredAtEv; // log2 of the scene's average luminance
-                // The EV that shows the average at the key, darker in dark scenes.
-                float target = sceneEv - Mathf.Log(_key, 2f);
-                // Partial adaptation: below the full-adaptation luminance the shown average falls as a power law of the scene's, so
-                // a dim room and a moonlit night stay darker than middle grey. Above it, the average is middle grey.
-                float darker = Mathf.Max(Mathf.Log(_fullAdaptationNits, 2f) - sceneEv, 0f);
-                target = Mathf.Clamp(target + (1f - _adaptation) * darker, _minEv, _maxEv);
+                float target = TargetEv(_measuredLog2 + _measuredAtEv);
                 float speed = target < _ev ? _speedUp : _speedDown;
                 // Following (Follow): never whiter than this, the rest as ever, so that small steps stay gentle.
                 if (Following) _ev = Mathf.Max(_ev, target - FollowDazzleEv);
@@ -222,12 +212,28 @@ namespace Acurati.DynamicSky {
             Apply();
         }
 
+        // The EV that shows light of so many log2 nits at the key, darker in dark scenes.
+        float TargetEv(float sceneEv) {
+            // Partial adaptation: below the full-adaptation luminance the shown average falls as a power law of the scene's, so
+            // a dim room and a moonlit night stay darker than middle grey. Above it, the average is middle grey.
+            float darker = Mathf.Max(Mathf.Log(_fullAdaptationNits, 2f) - sceneEv, 0f);
+            return Mathf.Clamp(sceneEv - Mathf.Log(_key, 2f) + (1f - _adaptation) * darker, _minEv, _maxEv);
+        }
+
         // After the cameras have moved for the frame.
         void LateUpdate() => Meter();
 
         void Apply() {
             ApplyExposure(_ev);
-            ApplyRodVision();
+            // The scene's own, as this component leaves it alone: of the camera drawn last, which is soon enough.
+            ColorAdjustments scene = VolumeManager.instance.stack?.GetComponent<ColorAdjustments>();
+            _response.Apply(_ev, _keepHighlights ? _brightestNits : 0f, _rodVision ? _rodLuminance : 0f, _rodTint, scene != null ? scene.contrast.value : 0f);
+            if (Application.isPlaying && _keepHighlights && !_warnedGrading && !SkyEyeResponse.GradesInHdr) {
+                _warnedGrading = true;
+                RenderPipelineAsset pipeline = GraphicsSettings.currentRenderPipeline;
+                Debug.LogWarning($"Auto Exposure: Keep Highlights needs Grading Mode set to High Dynamic Range in {(pipeline ? pipeline.name : "the URP asset")}. " +
+                    "Without it, what is far brighter than the scene is white.", this);
+            }
         }
 
         // URP updates the camera's volume stack after beginCameraRendering, so only the reflection draw reads this EV.
@@ -247,59 +253,6 @@ namespace Acurati.DynamicSky {
             _exposure.mode.Override(ExposureVolume.Mode.Fixed);
             _exposure.fixedExposure.Override(ev);
             Shader.SetGlobalFloat(s_exposureLinear, Mathf.Pow(2f, -ev));
-        }
-
-        // Rod vision, through the LUT's curves: a display value x is a luminance of about x * 2^EV nits (the tonemapper's
-        // toe, where rods matter, is close to linear), whose rod share is sigma = r / (r + L) (Krawczyk et al. 2005). Lum vs
-        // Sat takes that share of the colour away, and the per-channel curves, which come after it, tint the grey that is
-        // left by the same share. Rebuilt only when the EV has moved, since each rebuild makes new curve textures.
-        void ApplyRodVision() {
-            _curves.active = _rodVision;
-            if (!_rodVision || Mathf.Abs(_ev - _curvesEv) < 0.05f) {
-                return;
-            }
-            _curvesEv = _ev;
-            float scale = Mathf.Pow(2f, _ev);
-            int n = s_curveX.Length;
-            var sat = new float[n];
-            var r = new float[n];
-            var g = new float[n];
-            var b = new float[n];
-            for (int i = 0; i < n; i++) {
-                float x = s_curveX[i];
-                float rod = _rodLuminance / (_rodLuminance + x * scale);
-                sat[i] = 0.5f * (1f - rod); // 0.5 leaves saturation as it is
-                r[i] = Mathf.Min(1f, x * Mathf.Lerp(1f, _rodTint.r, rod));
-                g[i] = Mathf.Min(1f, x * Mathf.Lerp(1f, _rodTint.g, rod));
-                b[i] = Mathf.Min(1f, x * Mathf.Lerp(1f, _rodTint.b, rod));
-            }
-            ReleaseCurves();
-            _curves.lumVsSat.Override(Curve(sat, 0.5f));
-            _curves.red.Override(Curve(r, 0f));
-            _curves.green.Override(Curve(g, 0f));
-            _curves.blue.Override(Curve(b, 0f));
-        }
-
-        // Piecewise linear through the samples: each key's tangents are the slopes of the segments beside it.
-        static TextureCurve Curve(float[] y, float zero) {
-            int n = y.Length;
-            var keys = new Keyframe[n];
-            for (int i = 0; i < n; i++) {
-                float inSlope = i > 0 ? (y[i] - y[i - 1]) / (s_curveX[i] - s_curveX[i - 1]) : 0f;
-                float outSlope = i < n - 1 ? (y[i + 1] - y[i]) / (s_curveX[i + 1] - s_curveX[i]) : inSlope;
-                keys[i] = new Keyframe(s_curveX[i], y[i], i > 0 ? inSlope : outSlope, outSlope);
-            }
-            return new TextureCurve(keys, zero, false, new Vector2(0f, 1f));
-        }
-
-        void ReleaseCurves() {
-            if (!_curves.lumVsSat.overrideState) {
-                return; // still the defaults, shared with every other ColorCurves
-            }
-            _curves.lumVsSat.value.Release();
-            _curves.red.value.Release();
-            _curves.green.value.Release();
-            _curves.blue.value.Release();
         }
 
         void CreateMeter() {
@@ -371,17 +324,21 @@ namespace Acurati.DynamicSky {
             }
             _framesToMeter = Following ? Mathf.Min(FollowInterval, _meterInterval) : _meterInterval;
             Camera source = MeteredCamera();
-            if (source == null) {
-                return;
+            if (source != null) {
+                Meter(source);
             }
-            // The source's view: its pose (in VR the centre eye), its vertical field of view, what it draws and with which
-            // renderer, so a level that switches the main camera's renderer is metered as it is seen.
+        }
+
+        // Has the view of `source` metered; the answer comes some frames later.
+        internal void Meter(Camera source) {
+            // The source's view, squeezed into a square: its pose (in VR the centre eye), what it draws and with which renderer, so a
+            // level that switches the main camera's renderer is metered as it is seen.
             _meterCamera.transform.SetPositionAndRotation(source.transform.position, source.transform.rotation);
             _meterCamera.fieldOfView = source.fieldOfView;
-            _meterCamera.aspect = 1f;
+            _meterCamera.aspect = source.aspect;
             _meterCamera.nearClipPlane = source.nearClipPlane;
             _meterCamera.farClipPlane = source.farClipPlane;
-            _meterCamera.cullingMask = source.cullingMask;
+            _meterCamera.cullingMask = source.cullingMask & ~_ignoredLayers.value;
             _meterCamera.clearFlags = source.clearFlags;
             _meterCamera.backgroundColor = source.backgroundColor;
             if (s_rendererIndex != null && source.TryGetComponent(out UniversalAdditionalCameraData sourceData)) {
@@ -392,9 +349,12 @@ namespace Acurati.DynamicSky {
                 Warn("the render pipeline cannot render the meter's view");
                 return;
             }
+            // A requested view is drawn with the volumes of the camera drawn last, usually the main camera's a frame ago: with their
+            // EV, which is not yet this frame's, nor this component's at all if that camera does not see its volume.
+            ExposureVolume drawn = VolumeManager.instance.stack?.GetComponent<ExposureVolume>();
+            float ev = drawn != null ? drawn.fixedExposure.value : _ev;
             RenderPipeline.SubmitRenderRequest(_meterCamera, request);
             _rendered++;
-            float ev = _ev;
             _pending = true;
             _requestedAt = Time.realtimeSinceStartup;
             // In the target's own format: a readback that converts formats fails on some mobile GPUs.
@@ -422,7 +382,7 @@ namespace Acurati.DynamicSky {
             return centre;
         }
 
-        // The weighted log-average of the pre-exposed view's luminance, with the EV it was drawn with.
+        // What of the pre-exposed view's light the eye adapts to, with the EV it was drawn with.
         void OnReadback(AsyncGPUReadbackRequest request, float ev) {
             _pending = false;
             if (this == null) {
@@ -434,54 +394,18 @@ namespace Acurati.DynamicSky {
                 return;
             }
             NativeArray<ushort> halves = request.GetData<ushort>(); // R16G16B16A16_SFloat: four halves a pixel
-            int n = 0;
-            float total = 0f;
+            _meter.Clear();
             for (int i = 0; i < halves.Length / 4; i++) {
                 float r = Mathf.HalfToFloat(halves[i * 4]), g = Mathf.HalfToFloat(halves[i * 4 + 1]), b = Mathf.HalfToFloat(halves[i * 4 + 2]);
                 float luminance = 0.2126f * r + 0.7152f * g + 0.0722f * b;
                 if (float.IsNaN(luminance) || float.IsInfinity(luminance)) {
                     continue;
                 }
-                _logs[n] = Mathf.Log(Mathf.Max(luminance, 1e-6f), 2f);
-                _weights[n] = Mathf.Lerp(1f, _centre[i], _centreWeight);
-                total += _weights[n];
-                n++;
+                _meter.Add(Mathf.Log(Mathf.Max(luminance, SkyLightMeter.Darkest), 2f), Mathf.Lerp(1f, _centre[i], _centreWeight));
             }
-            if (n == 0 || total <= 0f) {
-                return;
-            }
-            System.Array.Sort(_logs, _weights, 0, n);
-            // The eye does not weigh the black of a sign or a shadow as it would a surface of its own: no pixel counts for more than
-            // so many stops below the bright part of the view (its 90th percentile), so a big dark thing cannot raise the exposure
-            // to show it. Still sorted, as the floor only lifts the lowest.
-            float floor = _logs[Mathf.Min(n - 1, (int)(n * BrightPercentile))] - _rangeEv;
-            for (int i = 0; i < n && _logs[i] < floor; i++) {
-                _logs[i] = floor;
-            }
-            // The weighted percentiles: the pixels whose cumulative weight lies in the band, the edges partly.
-            float from = total * LowPercentile, to = total * HighPercentile, below = 0f;
-            double sum = 0, weight = 0;
-            for (int i = 0; i < n; i++) {
-                float w = _weights[i];
-                float inBand = Mathf.Max(0f, Mathf.Min(below + w, to) - Mathf.Max(below, from));
-                sum += inBand * _logs[i];
-                weight += inBand;
-                below += w;
-            }
-            if (weight > 0) {
-                float centred = (float)(sum / weight);
-                // The same band of the whole view, unweighted: _logs is sorted. The centre may differ from it by only so much, so
-                // that a dark object in the middle (a black sign in daylight) cannot light the rest of the view up.
-                int lo = Mathf.Min(n - 1, (int)(n * LowPercentile)), hi = Mathf.Max(lo + 1, Mathf.CeilToInt(n * HighPercentile));
-                double whole = 0;
-                for (int i = lo; i < hi; i++) {
-                    whole += _logs[i];
-                }
-                float wholeLog = (float)(whole / (hi - lo));
-                float measured = Mathf.Clamp(centred, wholeLog - _centreBiasEv, wholeLog + _centreBiasEv);
-                // The bright end may not clip: a higher measure is a lower exposure. A few pixels (a sun disc, a lamp) do not count.
-                float bright = _logs[Mathf.Min(n - 1, (int)(n * HighPercentile))];
-                _measuredLog2 = Mathf.Max(measured, bright - _highlightEv);
+            float adapted = _meter.Adapted(_brightLimitEv);
+            if (!float.IsNaN(adapted)) {
+                _measuredLog2 = adapted;
                 _measuredAtEv = ev;
             }
         }

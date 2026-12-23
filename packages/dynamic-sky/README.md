@@ -11,8 +11,8 @@ and moon lights, the ambient light and the reflections, in nits. Fragment shader
    The prefab includes the Dynamic Sky component
    and its Sun and Moon lights. To set up an existing GameObject, add the **Dynamic Sky** component (`Rendering/Dynamic Sky`).
 2. Set **Time Of Day**, **Day Of Year**, **Latitude** and the **Weather**. **Day Length Minutes** sets the cycle duration at **Clock Speed** 1. Set **Clock Speed** to 2 for a day half as long and twice the cloud and weather speed. Set **Day Length Minutes** to 0 to hold the time of day while clouds and weather keep moving.
-3. For a physically scaled scene, turn on **Use Exposure** in the URP global settings and add auto exposure and a tonemapper
-   (**Rendering > Auto Exposure**, with AgX; see HDR and exposure): a day is 100,000 lux and a night 0.25.
+3. For a physically scaled scene, turn on **Use Exposure** in the URP global settings, set **Grading Mode** in the URP asset to High Dynamic
+   Range, and add auto exposure and a tonemapper (**Rendering > Auto Exposure**, with AgX; see HDR and exposure): a day is 100,000 lux and a night 0.25.
 
 The **Seed** drives the cloud shapes, the stars and the made-up weather (**Weather Mode** Procedural). The same seed and the same
 `ClockSeconds`, `TimeOfDay` and `DayOfYear` give the same sky; `Evaluate()` applies changes at once.
@@ -34,12 +34,23 @@ frame while the sky changes. A scene with a custom reflection cubemap of its own
 The sky is in nits: URP's **Use Exposure** has to be on. The camera's HDR may be off, but highlights then clip before the
 tonemapper.
 
-**Rendering > Auto Exposure** (`SkyAutoExposure`) meters the main camera's view, favouring its middle, and sets URP's exposure, adapting like
-an eye between its EV limits, with dark scenes kept a little dark. Below about 0.04 nits it fades colour to the bluish grey of rod vision (**Rod
-Vision**, through the volume's Color Curves). Add a volume with **Tonemapping** set to **AgX**, HDR in the URP asset and post-processing on the
-camera: without a tonemapper a window ten stops brighter than the room clips to white. It works without the sky too, for lights in nits: a light's
+**Rendering > Auto Exposure** (`SkyAutoExposure`) meters the main camera's view and sets URP's exposure, adapting like
+an eye between its EV limits, with dark scenes kept a little dark. Add a volume with **Tonemapping** set to **AgX**, HDR in the URP asset and post-processing on the
+camera. It works without the sky too, for lights in nits: a light's
 intensity is its illuminance in lux divided by pi, the sun about 31,800 and the full moon about 0.08. Call `Follow(seconds)` while something changes
 the light quickly, such as a door opening onto daylight.
+
+- **It adapts to the room, not to its window.** A window, a flame or a lamp seen from a dim room counts as at most **Bright Limit EV** brighter than the
+  rest, so it darkens the room by how much of the view it fills. One that fills the view is adapted to. What is black does not count.
+- **Keep Highlights** shows what is far brighter than the scene all the same: the sky and the landscape outside a dim room's window. By night it changes nothing: a flame or a lamp
+  dazzles. It needs **Grading Mode** in every URP asset in use set to **High Dynamic Range**; without it what is outside is white, and a warning says so. It uses the volume's Color Curves
+  (Master, Lum vs Sat) and Color Adjustments (Post Exposure, Color Filter), so a scene's own values of these have no effect.
+- **Bloom**: set its **Clamp** to about 8. A window is 40 to 60 times as bright as white in the room, and with more it fogs the wall around it.
+- **A flame or a lamp of your own** in nits: limit its exposed light to about 8 in the shader, all channels alike, or it is white all through in a dark room, however orange.
+- **UI in the world, and a fade over the view,** go on the UI layer, or another of **Ignored Layers**. They are drawn as bright at any exposure, so the meter would take a dark sign
+  for a dark place and open the exposure in front of it, and a black screen for the night.
+- **Rod Vision** fades colour to a bluish grey below about 0.04 nits (**Rod Luminance**), through the volume's Color Curves (Lum vs Sat, Red, Green, Blue). Lower it where flames are dimmer than real
+  ones, a candle's light being about 0.32, or the room they light turns grey.
 
 ## Sample
 

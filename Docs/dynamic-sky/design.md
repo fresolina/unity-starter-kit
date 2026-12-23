@@ -244,7 +244,7 @@ was reflected. Checked with a mirror sphere against the sky in seven directions 
 
 Real-world light varies by eighteen stops between sun and moon, and bounced light makes it vary within a scene too, so a fixed
 exposure fits neither. It works with any lighting in nits, with or without this package's sky, and was Traced Surface GI's until 2026-12-19. `SkyAutoExposure` (**Rendering > Auto Exposure**) models the parts of human vision a
-display needs: the eye's adaptation, how far it goes in the dark, where the eye looks, and rod vision at night. It
+display needs: what the eye adapts to, how far it adapts in the dark, that it sees what is far brighter all the same, and rod vision at night. It
 drives URP 6.7's pre-exposure: the Exposure volume's fixed EV, with Use Exposure on in the Graphics settings. URP then
 shows a pixel times 2^-EV, multiplied in by each shader into its own lighting, which it sums in full float, so a sun
 at 31,800 does not overflow half floats, and there is no full-screen pass of its own (Quest).
@@ -255,52 +255,89 @@ at 31,800 does not overflow half floats, and there is no full-screen pass of its
   day's about 6,000 nits on average, a moonlit night's about 0.003, and the ambient probe taken from such a skybox is
   the sky's light. Emissive things are in nits too: a flame's core is about 10,000.
 - **Tonemapping.** The eye compresses highlights; a display clips them. Without a tonemapper everything above 1 after
-  exposure clips to white: a window ten stops brighter than the room, a moonlit patch the exposure has lifted, the
-  flame in front of the fireplace's bricks. Pair the component with AgX in the scene's volume (about 16 stops; its
-  contrast 0.9 rather than 1.19 keeps a little more of the highlights), HDR on in the URP asset, and post-processing
-  on for the camera. LDR colour grading is enough: URP tonemaps the HDR colour in the uber pass before the LUT. Check
+  exposure clips to white. Pair the component with AgX in the scene's volume (its contrast 0.9 rather than 1.19 keeps a
+  little more of the highlights), HDR on in the URP asset with **Grading Mode** set to High Dynamic Range (see Highlights),
+  and post-processing on for the camera. Check
   that the renderer has post-processing at all: a URP renderer without post-process data runs none, silently (The
   Cabin's mobile renderer, so the tonemapping never ran on its Quest). On a tile-based GPU (Quest) use URP 17.7's
   On-Tile Post Processing renderer feature with Tile-Only mode instead of URP's post-processing: it reads the colour
   in the same render pass and resolves MSAA in the shader, covering tonemapping, the grading LUT with its curves,
   colour adjustments, vignette and film grain. Measured in The Cabin on a Quest 3: no cost against the final copy
   the frame makes anyway.
-- **Metering.** Every 8 frames (Meter Interval) a hidden camera renders the main camera's view (its pose, field of
+- **Metering picture.** Every 8 frames (Meter Interval) a hidden camera renders the main camera's view (its pose, field of
   view, culling and renderer) into a 64 x 64 HDR target of its own, already pre-exposed, which is read back
   asynchronously. It used to downsample the frame itself after transparents; on a Quest that read broke the render
   pass and wrote the 4x multisampled image out to memory to resolve it, 0.7 ms a frame, and Tile-Only mode forbids
   it. The camera costs the scene's draw calls and shadow map once more per measurement: 0.03 ms a frame measured on
-  the Quest. The weighted log-average of the pixels between the 30th
-  and 98th percentile of weight, ordered by luminance, times 2^EV, is the scene's: a plain log-average was ruled by a
-  moonlit room's black pixels and pinned the exposure at its limit. The weight favours the middle of the view, where
-  the eye looks (a Gaussian 0.12 of the view's width wide, mixed 85% with an even weight), so the eye adapts to a window or
-  a fire it looks at rather than only to the room. In VR the camera's pose is the centre eye's.
-- **Adaptation.** The target EV puts the average at middle grey (0.18), plus up to 2.5 EV darker below a scene EV of
-  2 down to -2, so that night stays dark; it moves at 1.5 EV a second while brightening and 3 while darkening, faster
+  the Quest. In VR its pose is the centre eye's. URP draws a requested view with the volumes of the camera drawn last, so its light is
+  worked out with that EV, not with the one just set.
+- **What is not light is not metered.** URP exposes no UI and no unlit colour: they are drawn as bright at any exposure. A sign's
+  dark panel then reads darker the more the exposure opens, and would open it for ever. So the metering leaves layers out
+  (**Ignored Layers**, the UI layer by default); UI in the world belongs on one of them. The sign in Playground is a sunlit pine
+  board to it. A black fade over the view belongs there too, as the starter kit's does: metered, a second of black opened the exposure by 6 stops, and waking up was blinding.
+- **What the eye adapts to** (`SkyLightMeter`). The eye adapts to the light around what it looks at, within about half a degree (Vangorp et al.
+  2015). What is bright elsewhere reaches it as light scattered in the eye, which veils a dim room somewhat, but does not black it out because a
+  window or a flame comes into view. One exposure for the whole picture has to be the room's. It is taken from a log average, in which:
+  - the darkest 30 % of the view do not count. A plain average was ruled by a moonlit room's black pixels and pinned the exposure at
+    its limit;
+  - nor does what is black, up to 90 % of the view. It stays black however far the exposure opens, so counted as dark it opens it all the way, and half a view of
+    it whitens the other half. Where there is hardly anything else, it is dark, and the eye adapts to that;
+  - what is more than 3 stops brighter than the result counts as 3 stops brighter (**Bright Limit EV**), so a bright thing pulls by how much of the view it fills, not by how bright
+    it is. A window of 6,000 nits that fills 2, 5, 10 and 20 % of the view darkens Playground's rooms by 0.1, 0.2, 0.5 and 1.1 stops. Gilchrist's area rule for
+    perceived lightness, a guide only, as it is known from plain fields of two tones, gives 0.1, 0.2, 0.3 and 0.7. From about a third of the view on the window takes
+    over: then one is looking out;
+  - what is more than 5 stops darker than the result counts as 5 stops darker and a quarter of the rest. A doorway into an unlit room that fills 45 % of a sunlit view brightens it by
+    2 stops, and hardly at all when it fills a third. With none of the rest counted, the exposure would jump where a window comes to fill about half of the view;
+  - the middle of the view counts up to twice as much (a Gaussian of a quarter of the view's width). The whole width is metered: with only
+    the middle square, a window at the side came in at once, and in most of Playground's rooms the exposure moved more while looking about.
+
+  It changes gradually with the view, on purpose. The rule before let the brightest 2 % of the view lie at most 1.5 stops
+  above the average, and counted nothing as more than 3 stops below the 90th percentile, both against the sign above. A window that
+  grew from 1.9 to 2.3 % of the view darkened the room by 5 stops, and a fire lit in a dark room by up to 14.
+- **Adaptation.** The target EV puts that light at middle grey (0.18), and in a scene darker than 100 nits (Full Adaptation Nits) darker than that by a power
+  law (Adaptation), so that dim rooms look dim and night stays dark. It moves at 1.5 EV a second while brightening and 3 while darkening, faster
   the further it is, between EV -2.5 and 16. The lower limit is how much the dark-adapted eye makes up for darkness,
   not how dark the eye can see: at -2.5 a moonlit white surface (0.06 nits) shows as a dim grey. At -8, its first
   value, the exposure multiplied moonlight 256 times, and a moonlit table looked sunlit.
+- **Highlights** (`SkyEyeResponse`, **Keep Highlights**). Exposed for the room, a window is 7 to 10 stops brighter than middle grey, and AgX shows
+  everything from 6.5 up as white; the eye sees the landscape, as it adapts to it by itself. So light is compressed before the tonemapper: from a stop
+  over middle grey up its contrast is reduced such that **Brightest Nits** (12,000: a sunlit wall, a bright sky) lands 4 stops over it, at 0.89 of the display's range. That makes
+  the outside pale, so it gets some of its colour back, up to 1.4 times in a dim room: the sky is blue, not grey. It
+  depends on the exposure alone, not on what is in view, so it cannot flicker, has no halos and is the same in both eyes.
+  - Outdoors by day it changes nothing, and by night neither: it fades out from EV 3.5 to 2.5. There a flame or a lamp dazzles the eye; compressed as if a daylit window could come
+    into view, it looked unlit.
+  - It is in the hidden volume's Color Curves (Master, Lum vs Sat), which URP bakes into its colour table every frame anyway, tonemapper included: no pass and
+    nothing more per pixel, on the Quest's on-tile post-processing too. That needs **HDR grading**: in LDR the curves come after the tonemapper, when highlights are gone.
+  - The table ends 8.35 stops over middle grey and cuts each channel off by itself, which turned a bright sky green. So Post Exposure darkens the
+    picture by 2 stops before the table and Color Filter brightens it by as much inside. A scene's own values of these two, and of the curves the component uses, have no effect.
+    Its Contrast has: URP applies it between the two, where it would cut the dark parts of a room off to black, so while it is set the picture is not darkened, and a bright sky loses its colour.
+  - The reach of the curve is 9.5 stops over middle grey, where its last texel lies: 12,000 nits from EV 6.6 up, 4,000 at EV 5. In the darkest rooms by day the sky outside is one pale tone,
+    whatever Brightest Nits is.
+  - With a table of 32 the picture is within one step of 255 of the exact curve in the room, and within five in the highlights.
+  - A curve that gives the outside a contrast of its own, out of the gap between it and the room, was tried: what lies in the gap, a window's reveal or an open door, went flat grey.
+  - The kit's flame limits its own exposed brightness to 8, all channels alike: exposed for the room it lights, it would be cut off to white channel by channel, and so would its bloom.
+  - The glow round a window or a flame is left to the scene's bloom, which the on-tile post-processing does not have. Its **Clamp** is best at that same 8: a window is 40 to 60 times as bright as white in
+    the room, and at 20 it fogged its own bars and the wall around it.
 - **Rod vision.** Below about 0.04 nits the eye sees with its rods: no colour, a shift towards blue. The share of rods
   at a luminance L is 0.04 / (0.04 + L) (Krawczyk et al. 2005), per pixel: the component's hidden volume carries Color
   Curves whose Lum vs Sat curve takes that share of the colour away and whose red, green and blue curves then tint
-  the grey that is left by the same share. A display value x is a luminance of about x * 2^EV (the tonemapper's toe
-  is close to linear), so the curves are rebuilt whenever the EV moves by 0.05. A moonlit room is grey-blue while the
-  part the fire lights keeps its colour; by day nothing visible changes. Built for LDR colour grading, where the
-  curves see display values.
+  the grey that is left by the same share. The curves are written again whenever the EV moves by 0.05. A moonlit room is grey-blue while the
+  part the fire lights keeps its colour; by day nothing visible changes. With HDR grading the curves see light, and the picture is within two steps of 255 of the formula by day,
+  and by firelight within about four in its darkest tones. With LDR grading they see display values, where x is a luminance of about x * 2^EV (the tonemapper's toe is close to linear), and
+  the table's first cell spans everything darker than 50 of 255. URP looks Lum vs Sat up half a texel lower than the other curves, and the component writes it so: before, whatever
+  was shown darker than 20 of 255 had no colour, at noon too, and brown wood came out green. Playground sets 0.01 nits, as its flames are far dimmer than real ones: at 0.04 the
+  bricks beside its fire were grey.
 - **Following a sudden change.** From a black cellar, daylight is 14 stops over-exposed, and at the usual rate and
   metering interval a door opening whites the screen out. Game code that knows the light is changing quickly (a door
   swinging, a lamp switched on) calls `Follow(seconds)`: for that long the view is metered every other frame and shown
   at most 2 stops brighter than its target, the rest adapting as ever. The extra metering renders cost only then. Two
   frames of dazzle remain, the light's compose and the readback's delay. Not automatic: detecting the change would
   take that metering all the time.
-- **Not modelled.** Local adaptation: the eye adapts to each part of the view, so from across a sunny room it sees
-  both the room and, through the window, the outside. A global exposure must choose; the centre weighting adapts to
-  the window once the eye is on it and it fills the middle of the view, and a local tonemapping pass would be the
-  next step, at the cost of a full-screen pass. The middle's metering may differ from the whole view's by only 2 stops
-  (Centre Bias EV), so that a dark object filling the middle (a black sign in daylight) does not light everything
-  else up, and no pixel counts for more than 5 stops (Range EV) below the view's bright part (its 90th percentile), so a
-  big dark thing is not metered as the black it is. The view's brightest 2 % may lie at most 1.5 stops (Highlight EV)
-  above the metering, so the sunlit brick beside a black sign filling the view keeps its colour, not white. Nor glare, or the loss of acuity at night.
+- **Not modelled.** Contrast in the highlights: seen from a dim room, what is outside a window keeps a good third of its contrast. More of it
+  needs a local tonemapper, which reads the picture around each pixel, as the Quest's Tile-Only mode forbids. The veil that light scattered in the eye lays over a dim room beside
+  a window, but for the scene's bloom. Paint: the meter sees luminance, not light, so a black
+  painted thing that fills half of a daylit view brightens the rest by 0.6 stops (tested on Playground's views; 0.3 with the rule before). Metering the light without the paint would need
+  a variant of every lit shader. Nor the loss of acuity at night. MSAA averages its samples before the tonemapper, so a window's bars against daylight have harder edges than others.
 - Measured in The Cabin's playground, in the Editor: night by moonlight EV -2.5 (its limit; scene average 1e-6 nits),
   by the fire about 0 (0.03 nits), by day 6 to 7.6 (13 to 35 nits, the sky's light through two small windows
   included).

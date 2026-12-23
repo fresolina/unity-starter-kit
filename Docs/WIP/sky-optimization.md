@@ -12,6 +12,18 @@ ambient updates and directional caching. This file covers distinct follow-ups. C
   changed, not when the ground has. `UpdateAmbientNow` draws it twice for this reason. To try: draw it once more when the light from above came out much different from what the ground was lit by.
   **Test:** after a jump from noon to midnight the probe settles, without the clock moving, to what `UpdateAmbientNow` gives.
 
+## S0b What auto exposure still takes for light
+
+Noted on 2026-12-23, while it was made to adapt to the room; found by reading the code, not seen in play.
+
+- [ ] **VR panels that are not interactive** (`VrPanelSurface`) are on their owner's layer, not on UI, and drawn unexposed when no compositor layer is used.
+- [ ] **Another panel on the UI layer blocks the VR menu** (not an exposure fault, but the UI layer is where the meter wants world UI): while a `VrPanelSurface` holds the controllers' rays they see that layer
+  only, and a UI Document in front of the menu, within about 1.6 m, catches them with the trigger collider that Unity gives it. Playground's sign has none (Collider Update Mode Keep). To try: the rays ignore UI
+  Documents' triggers while the surface holds them.
+- [ ] **Playground's flames are dimmer than real ones,** so its fire-lit rooms stay dark whatever the exposure does: the fireplaces' lights are 0.5 and 1.6 where a real fire is about 32, and
+  the candle on the cabin's table has the sample's flame material (Intensity 2.2, the other two 800), so its flame is dark by day. Rod Luminance is 0.01 there for the same reason, and goes back to
+  0.04 with real intensities.
+
 ## S1 Seed-change stalls
 
 - [ ] Measure a cache miss in Runtime/SkyNoise.cs from SkyNoise.Get through Generate and first texture upload. Separate CPU work, main-thread waiting and upload. Compare changing seed with repeated requests for the same seed. The rows already use Parallel.For where supported.

@@ -347,6 +347,27 @@ throughout. The headset's own GPU time in ms, median of 18 samples, over a view 
 
 A flat colour skybox cost 0.32 ms and the compared skybox 0.46 ms.
 
+## 2026-12-23
+
+23:54, `scripts/ExposureCost.cs`, AMD Radeon(TM) Graphics, Direct3D 12, in the Editor, colour table of 32: Auto Exposure adapts to the room and keeps highlights, after
+`c5e7cf9`. Three runs one after the other; a row's times are the medians of 14 rounds, in which the rows take turns.
+
+| An empty view, 3840 x 2160, over the same without post-processing | ms |
+|---|---:|
+| no post-processing (reference, by itself) | 2.06 / 2.10 / 2.06 |
+| AgX, LDR grading, as before | 3.29 / 3.64 / 3.37 |
+| AgX, HDR grading, highlights kept | 2.67 / 2.82 / 2.55 |
+
+| On the CPU | before, µs | after, µs |
+|---|---:|---:|
+| what the eye adapts to, of 64 x 64 pixels, one frame in eight | 1,201 / 1,172 / 1,282 | 214 / 158 / 169 |
+| the curves, when the exposure has moved 0.05 EV | 375 / 374 / 405 | 120 / 144 / 141 |
+
+- **HDR grading costs less than LDR,** by 0.6 to 0.8 ms at this size: the tonemapper runs in the table's 32,768 texels instead of in every pixel. The Quest's on-tile pass and the web were not
+  measured.
+- **The metering camera's picture costs 0.35 to 0.67 ms more,** one frame in eight, as it covers the whole width of a wide screen instead of its middle square: 4.45 from 3.78 ms outdoors in Playground,
+  5.14 from 4.79 in the cabin, the CPU's 0.25 to 0.37 ms included (medians of 34 rounds in turn). In a headset an eye's view is about square, so there it is the same picture as before.
+
 ## Scene context
 
 In the Rooms Sky scene (the L-shaped house of the Traced GI Rooms sample, lit by this sky): the east window of Room 3
