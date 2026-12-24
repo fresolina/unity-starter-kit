@@ -157,9 +157,10 @@ bounce it to the other along links that cross no opening. A reveal that ends at 
 
 **What lights a leaf.** It has no texels, so each of its sides takes the bounce light of the wall round its doorway, on the side of the wall it looks to: the texels within a metre of
 the doorway, the nearest counting most, summed by a kernel with the rooms' mean light and read back without waiting. A shut door so looks lit as the wall it hangs in. A side that looks at its open doorway,
-as the leaf is swung into a room, has the light from beyond in it as well, by how much of its view the doorway fills (Lambert's formula, at nine points of the leaf); the side turned away has none,
-and the edges have that of the room the leaf stands in. The leaf gets it as a light probe of its own. A point takes its side's, told by the plane through the middle of the leaf, however it is tilted: by its normal, the
-sloping edges of the gaps between boards would take much of the day's light into a dark cellar. Against what stands before each side, added up from pictures of it, Playground's three doors get 0.2 to 2.3
+as the leaf is swung into a room, has the light from beyond in it as well, by how much of its view the doorway fills (Lambert's formula, at nine points of the leaf); the side turned away has none.
+A leaf hung in its middle, half in each room, is worked out the same way, point by point. The leaf gets it as a light probe of its own. A point takes its side's, told by the plane through the middle of the leaf, however it is
+tilted: by its normal, the sloping edges of the gaps between boards would take much of the day's light into a dark cellar. What faces along the leaf, as its edges and the ends of its battens do, takes the light of the room the leaf
+has swung into; on a shut leaf, that of its side. Against what stands before each side, added up from pictures of it, Playground's three doors get 0.2 to 2.3
 times their light by day, shut, half open and open. With the mean light of the two rooms, half of each on an open leaf's sides, it was 1.6 to 120 times: the outdoors' mean is the open ground's, under the whole sky, and a
 cellar's door glowed from inside (until 2026-12-24). A few frames pass before it follows a change.
 

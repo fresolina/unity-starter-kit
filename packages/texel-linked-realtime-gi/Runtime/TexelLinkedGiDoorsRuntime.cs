@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace Acurati.TexelLinkedGi {
-    // Doors (Docs/texel-linked-realtime-gi/design.md, Doors): each opening's openness, which scales the links whose rays
+    // Doors (Docs/texel-linked-realtime-gi/design.md, Rooms and openings): each opening's openness, which scales the links whose rays
     // crossed it and the sky seen through it, and the meshes of door leaves, drawn into each light's view as blockers.
     sealed partial class TexelLinkedGiRuntime {
         /// <summary>

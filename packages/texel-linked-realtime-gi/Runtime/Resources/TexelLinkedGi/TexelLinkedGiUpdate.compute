@@ -364,8 +364,8 @@ void CSSky(uint3 id : SV_DispatchThreadID) {
 // One group per room, then the exterior: the mean of the bounce light its texels receive, by area, and the largest change of
 // any of them in the room's last gather; and what the room sees at each opening, a
 // thread an opening: how far it stands open, and the light its door's leaf sends into the room, the room's mean light, bounced
-// and direct, times the leaf's albedo, as much as the door is shut. Only the two rooms it lies between see its leaf. What has no texels and
-// stands in a room, a door's leaf, takes its light from it (TexelLinkedGiDoors).
+// and direct, times the leaf's albedo, as much as the door is shut. Only the two rooms it lies between see its leaf. The mean also tells when
+// the bounce has settled, and lights a leaf that has no wall with texels beside it (CSDoorLight, for the others).
 StructuredBuffer<uint> _RoomFirst;          // per room, then the exterior, its first texel; the texel count at the end
 RWStructuredBuffer<float4> _WritableRoomLight; // per room, then the exterior: its mean incoming light (rgb), its largest change (w)
 StructuredBuffer<uint4> _Leaves;            // per opening: its leaf's albedo (float bits), black for none; the rooms on its sides, 16 bits each

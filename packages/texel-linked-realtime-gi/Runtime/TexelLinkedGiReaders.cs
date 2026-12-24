@@ -54,7 +54,7 @@ namespace Acurati.TexelLinkedGi {
         readonly int _exterior;
         readonly Bounds _area;
         readonly uint _firstValue;
-        // Receivers, which have texels, and doors' leaves, which take the light of both their rooms (TexelLinkedGiDoors).
+        // Receivers, which have texels, and doors' leaves, which take the light of the wall round their doorway (TexelLinkedGiDoors).
         readonly HashSet<Renderer> _others = new HashSet<Renderer>();
         readonly Dictionary<Renderer, Reader> _known = new Dictionary<Renderer, Reader>();
         readonly List<Reader> _readers = new List<Reader>();

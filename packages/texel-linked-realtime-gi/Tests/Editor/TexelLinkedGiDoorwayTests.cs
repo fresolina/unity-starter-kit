@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Acurati.TexelLinkedGi.Tests {
     /// <summary>
-    /// How much of the light on a side of a door's leaf comes from beyond its doorway (Docs/texel-linked-realtime-gi/design.md, Doors): none on a
+    /// How much of the light on a side of a door's leaf comes from beyond its doorway (Docs/texel-linked-realtime-gi/design.md, Rooms and openings): none on a
     /// side turned away from it, and on the other as much as rays from it find.
     /// </summary>
     public class TexelLinkedGiDoorwayTests {
@@ -47,6 +47,36 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         [Test]
+        public void ALeafHungInItsMiddleSeesBothRoomsAsRaysDo([Values(10f, 30f, 60f, 89f, 91f, 100f)] float angle) {
+            // As a revolving door: half of it in each room, so that each half of a side looks into its own.
+            TexelLinkedGiDoorway doorway = Doorway(0.02f);
+            foreach (float side in new[] { -1f, 1f }) {
+                float seen = FromBehind(doorway, doorway.Middle, angle, side, 1f), rays = RaysFromTheMiddle(doorway, angle, side);
+                TestContext.WriteLine($"{rays:P1} of its light from behind, worked out as {seen:P1}");
+                Assert.That(seen, Is.EqualTo(rays).Within(0.06f));
+            }
+        }
+
+        [Test]
+        public void ALeafReachesIntoTheRoomItSwingsInto([Values(-1f, 1f)] float into) {
+            TexelLinkedGiDoorway doorway = Doorway(0.2f);
+            Vector2 Reach(Vector3 middle, float angle) => doorway.Reach(middle, Turned(doorway, angle) * (Width * 0.5f), doorway.Up * (Height * 0.5f));
+            Assert.That(Reach(doorway.Middle, 0f).x, Is.Zero, "shut in its wall");
+            float before = 0f;
+            for (float angle = 0f; angle <= 110f; angle += 0.5f) {
+                Vector2 now = Reach(Middle(doorway, angle, into), angle * into);
+                Assert.That(now.x, Is.InRange(before, before + 0.25f), $"at {angle} degrees");
+                Assert.That(now.y, Is.EqualTo(now.x > 0f && into > 0f ? 1f : 0f), $"at {angle} degrees");
+                before = now.x;
+            }
+            Assert.That(before, Is.EqualTo(1f));
+            Assert.That(Reach(doorway.Middle + doorway.Outward * (0.17f * into), 0f).x, Is.EqualTo(1f).Within(1e-3f), "one hung before the wall is in the room, shut or not");
+            Vector2 both = Reach(doorway.Middle, 80f * into);
+            Assert.That(both.x, Is.EqualTo(1f));
+            Assert.That(both.y, Is.EqualTo(0.5f).Within(1e-3f), "one hung in its middle in both");
+        }
+
+        [Test]
         public void ASwingChangesItEvenly() {
             // From shut to wide open: never a jump, which would show as a flash on the leaf.
             TexelLinkedGiDoorway doorway = Doorway(0.2f);
@@ -55,7 +85,7 @@ namespace Acurati.TexelLinkedGi.Tests {
                 Vector3 middle = Middle(doorway, angle, -1f);
                 float open = Mathf.Clamp01(angle / 100f), now = FromBehind(doorway, middle, -angle, 1f, open);
                 Assert.That(now, Is.LessThanOrEqualTo(before + 0.02f).And.GreaterThan(before - 0.06f), $"at {angle} degrees");
-                Assert.That(FromBehind(doorway, middle, -angle, -1f, open), Is.Zero, $"its other side, at {angle} degrees");
+                Assert.That(FromBehind(doorway, middle, -angle, -1f, open), Is.LessThan(0.01f), $"its other side, at {angle} degrees");
                 before = now;
             }
             Assert.That(before, Is.LessThan(0.3f));
@@ -92,6 +122,28 @@ namespace Acurati.TexelLinkedGi.Tests {
         static float FromBehind(TexelLinkedGiDoorway doorway, Vector3 middle, float angle, float side, float open, params TexelLinkedGiDoorway[] beside) {
             Vector3 normal = Normal(doorway, angle, side);
             return doorway.FromBehind(middle + normal * (Thickness * 0.5f), Turned(doorway, angle) * (Width * 0.5f), doorway.Up * (Height * 0.5f), normal, open, beside);
+        }
+
+        // Of a leaf hung in the middle of the doorway, how much of the light on a side comes from the room behind: by the wall's plane, which rays from
+        // either half of it cross through the doorway or not.
+        static float RaysFromTheMiddle(TexelLinkedGiDoorway doorway, float angle, float side) {
+            var random = new System.Random(9);
+            float Next() => (float)random.NextDouble();
+            Vector3 normal = Normal(doorway, angle, side), along = Turned(doorway, angle);
+            int behind = 0, rays = 60000;
+            for (int i = 0; i < rays; i++) {
+                Vector3 from = normal * (Thickness * 0.5f) + along * ((Next() - 0.5f) * Width) + doorway.Up * ((Next() - 0.5f) * Height);
+                float r = Mathf.Sqrt(Next()), turn = Next() * 2f * Mathf.PI;
+                Vector3 direction = normal * Mathf.Sqrt(1f - r * r) + along * (r * Mathf.Cos(turn)) + doorway.Up * (r * Mathf.Sin(turn));
+                float depth = Vector3.Dot(from, doorway.Outward), towards = Vector3.Dot(direction, doorway.Outward);
+                bool ends = depth > 0f;
+                if (depth * towards < 0f) {
+                    Vector3 hit = from - direction * (depth / towards);
+                    ends ^= Mathf.Abs(Vector3.Dot(hit, doorway.Right)) < doorway.Half.x && Mathf.Abs(Vector3.Dot(hit, doorway.Up)) < doorway.Half.y;
+                }
+                behind += ends ? 1 : 0;
+            }
+            return behind / (float)rays;
         }
 
         // The share of rays from all over a side of a leaf, cosine-weighted, that leave its room through the doorway. `into`: the room it stands in.

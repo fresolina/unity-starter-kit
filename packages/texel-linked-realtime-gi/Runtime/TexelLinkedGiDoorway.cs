@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Acurati.TexelLinkedGi {
     /// <summary>
     /// A door's opening in its wall, and how much of the light from beyond it reaches a leaf (Docs/texel-linked-realtime-gi/design.md,
-    /// Doors). Arithmetic only, so that it is tested without rendering.
+    /// Rooms and openings). Arithmetic only, so that it is tested without rendering.
     /// </summary>
     readonly struct TexelLinkedGiDoorway {
         // How far outside the wall a point still counts as in the opening, in metres: a leaf shut flush with the wall is.
@@ -13,6 +13,8 @@ namespace Acurati.TexelLinkedGi {
         static readonly float[] s_places = { -0.7745967f, 0f, 0.7745967f }, s_shares = { 5f / 18f, 8f / 18f, 5f / 18f };
         // How far a door is open when light comes round the edges of a leaf that hangs before its opening.
         const float Ajar = 0.25f;
+        // How far a leaf reaches out of its wall, in metres, when it stands in the room there and no more in the opening.
+        const float Out = 0.05f;
 
         /// <summary>The middle of the opening, and its directions; outward is from the room in front to the one behind.</summary>
         public readonly Vector3 Middle, Outward, Right, Up;
@@ -33,10 +35,16 @@ namespace Acurati.TexelLinkedGi {
         public bool IsBeside(in TexelLinkedGiDoorway other) =>
             Mathf.Abs(Vector3.Dot(Outward, other.Outward)) > 0.99f && Mathf.Abs(Vector3.Dot(other.Middle - Middle, Outward)) < HalfDepth + Flush;
 
-        /// <summary>Which room a point is in: 1 the one behind the opening, -1 the one in front, 0 between the wall's faces.</summary>
-        public int SideOf(Vector3 point) {
-            float depth = Vector3.Dot(point - Middle, Outward);
-            return depth > HalfDepth + Flush ? 1 : depth < -HalfDepth - Flush ? -1 : 0;
+        /// <summary>
+        /// How far a leaf reaches out of the opening (x), 0 shut in its wall to 1 standing in a room, and how much of that is into the room behind (y).
+        /// </summary>
+        /// <param name="across">From its middle to its edge one way.</param>
+        /// <param name="along">And the other way.</param>
+        public Vector2 Reach(Vector3 middle, Vector3 across, Vector3 along) {
+            float depth = Vector3.Dot(middle - Middle, Outward);
+            float half = Mathf.Abs(Vector3.Dot(across, Outward)) + Mathf.Abs(Vector3.Dot(along, Outward)) - HalfDepth - Flush;
+            float behind = Mathf.Max(half + depth, 0f), front = Mathf.Max(half - depth, 0f);
+            return behind + front > 0f ? new Vector2(Mathf.Min(Mathf.Max(behind, front) / Out, 1f), behind / (behind + front)) : Vector2.zero;
         }
 
         /// <summary>
@@ -51,19 +59,27 @@ namespace Acurati.TexelLinkedGi {
         /// <param name="open">How far the door is open, 0 to 1.</param>
         /// <param name="beside">Openings beside it that are always open, as the other half of a wide doorway is.</param>
         public float FromBehind(Vector3 middle, Vector3 across, Vector3 along, Vector3 normal, float open, TexelLinkedGiDoorway[] beside) {
-            bool behind = Vector3.Dot(middle - Middle, Outward) > 0f;
-            if (Vector3.Dot(Middle - middle, normal) <= 0f) {
-                return behind ? 1f : 0f;
+            float depth = Vector3.Dot(middle - Middle, Outward);
+            bool within = Mathf.Abs(depth) <= HalfDepth + Flush;
+            if (!within && Vector3.Dot(Middle - middle, normal) <= 0f) {
+                return depth > 0f ? 1f : 0f;
             }
-            float beyond = 0f;
+            float share = 0f;
             for (int y = 0; y < s_places.Length; y++) {
                 for (int x = 0; x < s_places.Length; x++) {
-                    beyond += s_shares[x] * s_shares[y] * Beyond(middle + across * s_places[x] + along * s_places[y], normal, behind, beside);
+                    Vector3 point = middle + across * s_places[x] + along * s_places[y];
+                    // A leaf in its opening may reach into both rooms, as one hung in its middle does.
+                    bool behind = within ? Vector3.Dot(point - Middle, Outward) > 0f : depth > 0f;
+                    float beyond = Beyond(point, normal, behind, beside);
+                    share += s_shares[x] * s_shares[y] * (behind ? 1f - beyond : beyond);
                 }
             }
+            if (within) {
+                return share;
+            }
             // A leaf shut before its opening, not in it, has a gap to it, but no light of its own room gets in there.
-            beyond = 1f - (1f - beyond) * Mathf.Min(open / Ajar, 1f);
-            return behind ? 1f - beyond : beyond;
+            float ajar = Mathf.Min(open / Ajar, 1f);
+            return depth > 0f ? share * ajar : 1f - (1f - share) * ajar;
         }
 
         // Of a point's light on a side that looks at the opening, how much comes from the room beyond it, seen from the one the leaf stands in.
@@ -73,7 +89,7 @@ namespace Acurati.TexelLinkedGi {
             if (depth <= edge) {
                 // Between the wall's faces it sees both rooms.
                 float there = Sees(point, normal, -face), here = Sees(point, normal, face);
-                return there + here > 1e-3f ? there / (there + here) : 1f;
+                return there + here > 1e-3f ? there / (there + here) : 0f;
             }
             float seen = Sees(point, normal, face);
             foreach (TexelLinkedGiDoorway other in beside) {

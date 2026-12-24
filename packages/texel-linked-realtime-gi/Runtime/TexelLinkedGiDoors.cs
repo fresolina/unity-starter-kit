@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 
 namespace Acurati.TexelLinkedGi {
     /// <summary>
-    /// A volume's openings as they stand (Docs/texel-linked-realtime-gi/design.md, Doors): each frame, how far each door is
+    /// A volume's openings as they stand (Docs/texel-linked-realtime-gi/design.md, Rooms and openings): each frame, how far each door is
     /// open, to the runtime, and its leaf's meshes, as blockers of the lights' direct light, drawn again where they moved. A
     /// leaf has no texels: each of its sides takes the bounce light of the wall round its doorway, and where it looks at the open
     /// doorway, that from beyond it (<see cref="TexelLinkedGiDoorway"/>), as a light probe of its own, which the Lit shader reads by
@@ -25,14 +25,14 @@ namespace Acurati.TexelLinkedGi {
             /// </summary>
             public Vector4 Plane;
             public Vector2 FromBehind;
-            /// <summary>Which room it stands in: 1 the one behind the opening, -1 the one in front, 0 in the opening.</summary>
-            public int Side;
+            /// <summary>How far it reaches out of the opening into a room (x), and how much of that into the room behind (y).</summary>
+            public Vector2 Reach;
             public Matrix4x4 Stood;
             public float WasOpen;
             public int LookedAt;
         }
 
-        static readonly int s_leafPlane = Shader.PropertyToID("_TexelLinkedGiLeaf");
+        static readonly int s_leafPlane = Shader.PropertyToID("_TexelLinkedGiLeaf"), s_leafEdges = Shader.PropertyToID("_TexelLinkedGiLeafEdges");
         // How far outside a panel something mounted on it may stand, in metres.
         const float Mounted = 0.15f;
 
@@ -178,21 +178,24 @@ namespace Acurati.TexelLinkedGi {
         void Light(Leaf leaf) {
             Vector3 front = _runtime.DoorLight(leaf.Opening, 0), back = _runtime.DoorLight(leaf.Opening, 1);
             Leaf panel = leaf.Panel;
-            Vector4 plane = Vector4.zero;
+            Vector4 plane = Vector4.zero, edges = Vector4.zero;
             if (panel.Renderer != null) {
                 LookAt(panel);
                 plane = panel.Plane;
-                // Its edges see the room it stands in, and none of the doorway; shut, they face the wall in the gap, dark from the dark side.
-                Vector3 edges = panel.Side > 0 || (panel.Side == 0 && back.y < front.y) ? back : front;
-                _probe[0] = Probe(Vector3.Lerp(front, back, panel.FromBehind.x), Vector3.Lerp(front, back, panel.FromBehind.y), edges, plane);
+                // Its edges see the room it stands in, and none of the doorway. While it is shut in its wall, what faces along it on one of its sides,
+                // as the ends of a batten do, is lit as that side.
+                edges = Vector3.Lerp(front, back, panel.Reach.y);
+                edges.w = panel.Reach.x;
+                _probe[0] = Probe(Vector3.Lerp(front, back, panel.FromBehind.x), Vector3.Lerp(front, back, panel.FromBehind.y), plane);
             } else {
                 // Without its panel, one destroyed since, it is lit by the way it faces.
-                _probe[0] = Probe(front, back, (front + back) * 0.5f, _doorways[leaf.Opening].Outward);
+                _probe[0] = Probe(front, back, _doorways[leaf.Opening].Outward);
             }
             leaf.Renderer.lightProbeUsage = LightProbeUsage.CustomProvided;
             leaf.Renderer.GetPropertyBlock(_block);
             _block.CopySHCoefficientArraysFrom(_probe);
             _block.SetVector(s_leafPlane, plane);
+            _block.SetVector(s_leafEdges, edges);
             leaf.Renderer.SetPropertyBlock(_block);
         }
 
@@ -212,7 +215,7 @@ namespace Acurati.TexelLinkedGi {
             panel.Plane = MiddlePlane(panel.Renderer, out Vector3 middle, out float half, out Vector3 across, out Vector3 along);
             Vector3 normal = panel.Plane;
             TexelLinkedGiDoorway doorway = _doorways[panel.Opening];
-            panel.Side = doorway.SideOf(middle);
+            panel.Reach = doorway.Reach(middle, across, along);
             TexelLinkedGiDoorway[] beside = _beside[panel.Opening];
             panel.FromBehind = new Vector2(doorway.FromBehind(middle - normal * half, across, along, -normal, open, beside),
                 doorway.FromBehind(middle + normal * half, across, along, normal, open, beside));
@@ -220,24 +223,16 @@ namespace Acurati.TexelLinkedGi {
 
         /// <summary>
         /// A probe whose light on a surface facing against <paramref name="outward"/>, a unit long, is <paramref name="front"/>, facing along it
-        /// <paramref name="back"/>, and across it <paramref name="edges"/>: Unity's coefficients as its shaders read them.
+        /// <paramref name="back"/>, and in between by the cosine, so never below zero: Unity's coefficients as its shaders read them.
         /// </summary>
-        public static SphericalHarmonicsL2 Probe(Vector3 front, Vector3 back, Vector3 edges, Vector3 outward) {
+        public static SphericalHarmonicsL2 Probe(Vector3 front, Vector3 back, Vector3 outward) {
             var probe = new SphericalHarmonicsL2();
-            Vector3 n = outward;
             for (int c = 0; c < 3; c++) {
-                // In the cosine x to outward: edges + (back - front) / 2 x + ((back + front) / 2 - edges) x^2. The square is the second band's
-                // n n^T, less the third of it that is the same all round.
-                float change = (back[c] - front[c]) * 0.5f, square = (back[c] + front[c]) * 0.5f - edges[c];
-                probe[c, 0] = edges[c] + square / 3f;
-                probe[c, 1] = change * n.y;
-                probe[c, 2] = change * n.z;
-                probe[c, 3] = change * n.x;
-                probe[c, 4] = square * 2f * n.x * n.y;
-                probe[c, 5] = square * 2f * n.y * n.z;
-                probe[c, 6] = square * (3f * n.z * n.z - 1f) / 6f;
-                probe[c, 7] = square * 2f * n.z * n.x;
-                probe[c, 8] = square * (n.x * n.x - n.y * n.y) * 0.5f;
+                float change = (back[c] - front[c]) * 0.5f;
+                probe[c, 0] = (back[c] + front[c]) * 0.5f;
+                probe[c, 1] = change * outward.y;
+                probe[c, 2] = change * outward.z;
+                probe[c, 3] = change * outward.x;
             }
             return probe;
         }

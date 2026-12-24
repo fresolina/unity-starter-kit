@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace Acurati.TexelLinkedGi {
-    // What lights a door's leaf (Docs/texel-linked-realtime-gi/design.md, Doors): the bounce light on the wall round its doorway, on each
+    // What lights a door's leaf (Docs/texel-linked-realtime-gi/design.md, Rooms and openings): the bounce light on the wall round its doorway, on each
     // of its two sides. The mean of a whole room is no measure of it: outdoors that is the open ground's, under the whole sky.
     sealed partial class TexelLinkedGiRuntime {
         // How far from the doorway's edge the wall is looked at, in metres: the exterior's texels are a metre.

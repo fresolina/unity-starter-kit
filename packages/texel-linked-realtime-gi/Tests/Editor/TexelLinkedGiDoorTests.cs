@@ -9,7 +9,7 @@ using UnityEngine.TestTools;
 
 namespace Acurati.TexelLinkedGi.Tests {
     /// <summary>
-    /// Doors (Docs/texel-linked-realtime-gi/design.md, Doors): one bake with every door open serves every door's state. A
+    /// Doors (Docs/texel-linked-realtime-gi/design.md, Rooms and openings): one bake with every door open serves every door's state. A
     /// shut door's links and its sky pass nothing, and its leaf hides the lights' direct light; between, the light lies
     /// between, and it follows a swinging door smoothly.
     /// </summary>
@@ -265,7 +265,8 @@ namespace Acurati.TexelLinkedGi.Tests {
 
         [UnityTest]
         public IEnumerator EachRoomsLightIsReadBack() {
-            // The mean bounce light of each room's texels, by area, read back without waiting: what a door's leaf is lit by.
+            // The mean bounce light of each room's texels, by area, read back without waiting: what settles the bounce, and what lights a leaf with
+            // no wall beside it.
             Rooms rooms = Build(2, frontDoor: false);
             TexelLinkedGiRuntime.Leaf[] leaves = Leaves(rooms);
             leaves[rooms.Index(0)].Doorway = default;
@@ -327,25 +328,24 @@ namespace Acurati.TexelLinkedGi.Tests {
                 (least, most) = OnWall(runtime, rooms, 1);
                 Assert.That(lit, Is.InRange(least, most), $"and in the lit one, {angle} degrees");
                 Assert.That(lit, Is.GreaterThan(4f * dark));
-                (float away, float towards, float edge) = OnLeaf(leaf);
-                TestContext.WriteLine($"{angle} degrees: walls {dark:G3} and {lit:G3}, the leaf's sides {away:G3} and {towards:G3}, its edge {edge:G3}");
+                (float away, float towards, Vector4 edges) = OnLeaf(leaf);
+                TestContext.WriteLine($"{angle} degrees: walls {dark:G3} and {lit:G3}, the leaf's sides {away:G3} and {towards:G3}, its edges {edges.x:G3}, {edges.w:P0}");
                 Assert.That(away, Is.EqualTo(dark).Within(1e-3f * lit), $"the side facing the dark room, {angle} degrees");
-                Assert.That(edge, Is.EqualTo(dark).Within(1e-3f * lit), $"its edges, {angle} degrees");
+                Assert.That(edges.w, Is.EqualTo(angle > 0f ? 1f : 0f), "shut, what stands out from a side is lit as that; swung out, as the room it is in");
+                Assert.That(angle == 0f || Mathf.Abs(edges.x - dark) < 1e-3f * lit, Is.True, "which is dark");
                 Assert.That(towards, angle == 0f ? Is.EqualTo(lit).Within(1e-3f * lit) : Is.InRange(dark + 0.1f * (lit - dark), dark + 0.35f * (lit - dark)), $"the other side, {angle} degrees");
             }
             doors.Release();
             Assert.That(leaf.HasPropertyBlock(), Is.False, "given back");
         }
 
-        // The light on a leaf's side that faces the room in front when it is shut, on its other side and on its edge, red, as the shader reads it.
-        static (float away, float towards, float edge) OnLeaf(MeshRenderer leaf) {
+        // The light on a leaf's side that faces the room in front when it is shut, on its other side and on its edges, red, as the shader reads it.
+        static (float away, float towards, Vector4 edges) OnLeaf(MeshRenderer leaf) {
             var block = new MaterialPropertyBlock();
             leaf.GetPropertyBlock(block);
-            Vector4 linear = block.GetVector("unity_SHAr"), square = block.GetVector("unity_SHBr");
-            float last = block.GetVector("unity_SHC").x;
-            float At(Vector3 n) => linear.x * n.x + linear.y * n.y + linear.z * n.z + linear.w + square.x * n.x * n.y + square.y * n.y * n.z + square.z * n.z * n.z
-                + square.w * n.z * n.x + last * (n.x * n.x - n.y * n.y);
-            return (At(-leaf.transform.right), At(leaf.transform.right), At(leaf.transform.forward));
+            Vector4 probe = block.GetVector("unity_SHAr");
+            float At(Vector3 n) => probe.x * n.x + probe.y * n.y + probe.z * n.z + probe.w;
+            return (At(-leaf.transform.right), At(leaf.transform.right), block.GetVector("_TexelLinkedGiLeafEdges"));
         }
 
         // The least and the most bounce light of the wall's texels round the first doorway, on its side in a room.
@@ -386,9 +386,9 @@ namespace Acurati.TexelLinkedGi.Tests {
 
         [Test]
         public void ALeafsFacesTakeTheLightOfTheRoomsTheyLookInto() {
-            Vector3 front = new Vector3(0.05f, 0.1f, 0.2f), back = new Vector3(0.8f, 0.6f, 0.4f), edges = new Vector3(0.05f, 0.7f, 0.1f);
+            Vector3 front = new Vector3(0.05f, 0.1f, 0.2f), back = new Vector3(0.8f, 0.6f, 0.4f), between = (front + back) * 0.5f;
             foreach (Vector3 outward in new[] { new Vector3(0.6f, 0f, -0.8f), Vector3.up, new Vector3(2f, 3f, -6f) / 7f }) {
-                SphericalHarmonicsL2 probe = TexelLinkedGiDoors.Probe(front, back, edges, outward);
+                SphericalHarmonicsL2 probe = TexelLinkedGiDoors.Probe(front, back, outward);
                 Vector3 across = Vector3.Cross(outward, new Vector3(0.3f, 0.5f, 0.8f)).normalized;
                 Vector3[] directions = { outward, -outward, across, Vector3.Cross(outward, across) };
                 var light = new Color[4];
@@ -396,8 +396,8 @@ namespace Acurati.TexelLinkedGi.Tests {
                 for (int c = 0; c < 3; c++) {
                     Assert.That(light[0][c], Is.EqualTo(back[c]).Within(1e-4f), "the face looking into the room behind");
                     Assert.That(light[1][c], Is.EqualTo(front[c]).Within(1e-4f), "the face looking into the room in front");
-                    Assert.That(light[2][c], Is.EqualTo(edges[c]).Within(1e-4f), "an edge");
-                    Assert.That(light[3][c], Is.EqualTo(edges[c]).Within(1e-4f), "the other");
+                    Assert.That(light[2][c], Is.EqualTo(between[c]).Within(1e-4f), "one looking into neither");
+                    Assert.That(light[3][c], Is.EqualTo(between[c]).Within(1e-4f), "and the other");
                 }
             }
         }
