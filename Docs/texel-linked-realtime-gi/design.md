@@ -407,7 +407,7 @@ meanwhile or a door moved in its reach.
 
 **What a view draws.** The mesh is cut into at most about 64 blocks of triangles that lie together, in a tree. A view draws the blocks that reach into it, or into the part of it drawn
 again, and leaves out those beyond the light's range, which take no light and hide only what takes none. The result is the same to the last bit. Not by rooms: one room can hold most
-of the triangles, as Playground's cabin does, where a candle reaches a sixth of them. It saves most of a lamp's drawing on a PC, and about a quarter of it on Quest 3.
+of the triangles, as Playground's cabin does, where a candle with a range of 2.5 m reaches a sixth of them. It saves most of a lamp's drawing on a PC, and about a quarter of it on Quest 3.
 
 **Where a leaf moves.** A light keeps its flux, as scattered, from all of its views but the part that shows the box a door's leaf moves in. While the
 door swings, only that part is drawn and scattered again, on top of what is kept. The flux is summed in whole numbers, so the result is the same to the last
