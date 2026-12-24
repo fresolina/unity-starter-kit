@@ -283,6 +283,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             TexelLinkedGiLayout _layout;
             Vector3 _origin;
             TexelLinkedGiRays.Opening[] _openings;
+            TexelLinkedGiDoorway[] _doorways;
             int _occluders;
             Vector2Int _atlas;
             TexelLinkedGiEmission[] _groups;
@@ -415,6 +416,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 // world's origin would be 12 cm, more than a wall.
                 _origin = _volume.transform.position;
                 _openings = _layout.Openings.Select(o => new TexelLinkedGiRays.Opening(o, _origin)).ToArray();
+                _doorways = _layout.Openings.Select(o => new TexelLinkedGiDoorway(o)).ToArray();
                 _receivers = new List<Receiver>();
                 _vertices = new List<Vector3>();
                 _indices = new List<int>();
@@ -436,7 +438,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                 _texelSize = _volume.TexelSize;
                 _exteriorTexelSize = _volume.ExteriorTexelSize;
                 _useGpu = _gpu && TexelLinkedGiTracer.Supported;
-                _inputs = InputsByRoom(_layout, inputs, _openings, _settings, _volume.TexelSize, _volume.ExteriorTexelSize, _volume.OcclusionRadius);
+                _inputs = InputsByRoom(_layout, inputs, _openings, _origin, _settings, _volume.TexelSize, _volume.ExteriorTexelSize, _volume.OcclusionRadius);
                 Mark("reading the scene, building the tree and finding what nobody can see");
                 CancellationToken cancel = _cancel.Token;
                 _task = Task.Run(() => Prepare(cancel), cancel);
@@ -644,7 +646,7 @@ namespace Acurati.TexelLinkedGi.Editor {
                         OcclusionBlocks(_texels, _aoOpen, padding, _tracing.Data);
                     }
                     if (ReferenceIncoming == null) {
-                        ProbeSet probes = BakeProbes(_texels, _receivers, _owners, _bvh, _origin, _pyramid, _settings, _layout, _openings, Workers(cancel));
+                        ProbeSet probes = BakeProbes(_texels, _receivers, _owners, _bvh, _origin, _pyramid, _settings, _layout, _openings, _doorways, Workers(cancel));
                         TexelLinkedGiData data = _tracing.Data;
                         data.ProbeCount = probes.Positions.Count;
                         data.ProbePositions = probes.Positions.ToArray();
@@ -652,6 +654,8 @@ namespace Acurati.TexelLinkedGi.Editor {
                         data.ProbeLinkRanges = probes.Ranges.ToArray();
                         data.ProbeLinks = probes.Links.ToArray();
                         data.ProbeDistances = probes.Distances.ToArray();
+                        data.ProbeOpeningFirst = probes.OpeningFirst.ToArray();
+                        data.ProbeOpenings = probes.Openings.ToArray();
                     }
                 }, cancel);
                 _phase = Phase.Finish;

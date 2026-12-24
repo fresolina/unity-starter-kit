@@ -24,8 +24,8 @@ using Object = UnityEngine.Object;
 //
 // To compare the kernels with another commit's, put that commit's TexelLinkedGiUpdate.compute in Assets under another name and
 // give its asset path: every row of the update is then measured with both, one after the other, in the same rounds, through
-// the current C#. Remove it afterwards. A change to the C# needs two runs, with a checkout between them, and so do kernels from before
-// 2026-12-24, which lack one that the C# looks for: this script then runs with that commit's C# too, without the rows it has no code for.
+// the current C#. Remove it afterwards. A change to the C# needs two runs, with a checkout between them (and that commit's baked files), and so do kernels from
+// before 2026-12-25, whose readers want other buffers than the C# now sets: this script then runs with that commit's C# too, without the rows it has no code for.
 //
 // Another scene, with one bake or several taking turns in the same rounds, is measured by Bakes: how the update's cost follows what was baked.
 // The scene's lights, doors and rooms are the same for each, so only the static geometry may differ between them:
@@ -225,8 +225,12 @@ public static class TexelLinkedGiCost {
         return report.ToString();
     }
 
+    // The vectors a reader's light takes: three in code from before 2026-12-25.
+    static int ReaderVectors() => (int)(TypeOf("TexelLinkedGiRuntime").GetField("ReaderVectors", Any)?.GetRawConstantValue() ?? 3);
+
     // The most any reader's light differs between two rigs of one bake, of the brightest of its own numbers.
     static string ReadersDiffer(Rig a, Rig b) {
+        int vectors = ReaderVectors();
         Vector4[] Read(Rig rig) {
             // Bounced until nothing is left to change: where the update stops by itself, a dark room may still be far off in proportion.
             using var commands = new CommandBuffer();
@@ -238,7 +242,7 @@ public static class TexelLinkedGiCost {
                 Graphics.ExecuteCommandBuffer(commands);
                 AsyncGPUReadback.WaitAllRequests();
             }
-            var light = new Vector4[rig.Property<int>("ReaderCount") * 3];
+            var light = new Vector4[rig.Property<int>("ReaderCount") * vectors];
             rig.Property<GraphicsBuffer>("ReaderLight").GetData(light);
             return light;
         }
@@ -254,7 +258,9 @@ public static class TexelLinkedGiCost {
                 worst = i;
             }
         }
-        return $"at most {most * 100f:G3} % off, {x.Length / 3} readers, the brightest {x.Max(v => v.w):G4}; the worst, reader {worst / 3}, {x[worst].w:G4} and {y[worst].w:G4}.";
+        // Past its first six a reader's vectors are no light.
+        float brightest = x.Where((_, i) => i % vectors < 6).Max(v => v.w);
+        return $"at most {most * 100f:G3} % off, {x.Length / vectors} readers, the brightest {brightest:G4}; the worst, reader {worst / vectors}, {x[worst].w:G4} and {y[worst].w:G4}.";
     }
 
     static void Heading(StringBuilder report, string title, int rounds) {
@@ -320,24 +326,49 @@ public static class TexelLinkedGiCost {
                     Call("SetOpenness", i, order.First(o => o.name == all[i].name && (o.Centre - all[i].centre).sqrMagnitude < 1e-4f).Open);
                 }
             }
-            // Readers in every room of the first copy: a row along each room's middle.
+            // Readers in every room of the first copy, a row along each room's middle, and one on either side of each opening.
             AddReaders(volume);
             _changed = true;
             Reset();
         }
 
+        /// <summary>How many of the readers stand right beside an opening.</summary>
+        public int BesideOpenings { get; private set; }
+
         void AddReaders(TexelLinkedGiVolume volume) {
-            var places = new List<Vector4>();
+            var at = new List<Vector3>();
+            foreach (TexelLinkedGiOpening opening in (TexelLinkedGiOpening[])Get(volume, "_openings")) {
+                Vector3 away = opening.Frame().outward * (opening.Depth * 0.5f + 0.1f);
+                at.Add(opening.Centre - away);
+                at.Add(opening.Centre + away);
+            }
+            BesideOpenings = at.Count;
             foreach (object box in (Array)Get(volume, "_roomBoxes")) {
                 var bounds = (Bounds)Get(box, "Bounds");
-                int room = (int)Get(box, "Room");
-                for (int i = 0; i < ReadersARoom; i++) {
-                    Vector3 at = bounds.min + Vector3.Scale(bounds.size, new Vector3((i + 0.5f) / ReadersARoom, 0.3f, 0.5f));
-                    places.Add(new Vector4(at.x, at.y, at.z, 0.3f));
-                    places.Add(new Vector4(room, room, 0f, 0f));
-                }
+                at.AddRange(Enumerable.Range(0, ReadersARoom).Select(i => bounds.min + Vector3.Scale(bounds.size, new Vector3((i + 0.5f) / ReadersARoom, 0.3f, 0.5f))));
             }
-            Call("SetReaders", places.ToArray(), places.Count / 2);
+            object own = Get(volume, "_readers");
+            Type type = own.GetType();
+            MethodInfo set = type.GetMethod("SetPoints", Any);
+            // The first copy's rooms have the numbers they have in the scene's own bake, but the exterior is behind all copies'.
+            int outdoors = (int)Get(own, "_exterior"), exterior = Field<int>("_rooms") - 1;
+            int Room(int room) => room == outdoors ? exterior : room;
+            if (set != null) {
+                object readers = Activator.CreateInstance(type, Any, null, new[] {
+                    _runtime, Get(volume, "_roomBoxes"), Get(volume, "_openings"),
+                    ((Vector2Int[])Get(volume, "_openingRooms")).Select(rooms => new Vector2Int(Room(rooms.x), Room(rooms.y))).ToArray(), exterior, volume.Bounds, Array.Empty<Renderer>(), 1u,
+                }, null);
+                set.Invoke(readers, new object[] { at, 0.3f });
+                return;
+            }
+            // In code from before 2026-12-25, two vectors a reader, with the doors as the volume's own readers know them.
+            type.GetMethod("Update", Any).Invoke(own, null);
+            MethodInfo placeOf = type.GetMethod("PlaceOf", Any);
+            Vector4[] places = at.SelectMany(point => {
+                object place = placeOf.Invoke(own, new object[] { point });
+                return new[] { new Vector4(point.x, point.y, point.z, 0.3f), new Vector4(Room((int)Get(place, "Room")), Room((int)Get(place, "Other")), (float)Get(place, "Share"), 0f) };
+            }).ToArray();
+            Call("SetReaders", places, at.Count);
         }
 
         public object Call(string name, params object[] arguments) {
@@ -651,8 +682,10 @@ public static class TexelLinkedGiCost {
         rows.Add(Kernel("Filter", "CSFilter", Groups(texels)));
         rows.Add(Kernel("Padding", "CSPadding", Groups(rig.Property<int>("PaddingCount"))));
         int sites = rig.Property<int>("ProbeCount"), readers = rig.Property<int>("ReaderCount");
-        rows.Add(Kernel($"Probes, {sites} sites", "CSProbes", Groups(sites)));
-        rows.Add(Kernel($"Their light to {readers} readers", "CSReaders", Groups(readers)));
+        // Since 2026-12-25 one more for each opening that a site sees.
+        int probes = rig.Field<int>("_probeCount");
+        rows.Add(Kernel($"Probes, {sites} sites", "CSProbes", Groups(probes)));
+        rows.Add(Kernel($"Their light to {readers} readers, {rig.BesideOpenings} of them beside openings", "CSReaders", Groups(readers)));
         return rows;
     }
 
@@ -755,6 +788,7 @@ public static class TexelLinkedGiCost {
         var made = new List<Object>();
         int occlusion = Shader.PropertyToID("_TexelLinkedGiAoOn"), reflections = Shader.PropertyToID("_TexelLinkedGiReflectionsFollowLight");
         int originalOcclusion = Shader.GetGlobalInteger(occlusion), originalReflections = Shader.GetGlobalInteger(reflections);
+        GraphicsBuffer readers = null;
         const int width = 1920, height = 1080, few = 4, many = 24, layer = 31;
         try {
             var target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGBHalf);
@@ -773,7 +807,16 @@ public static class TexelLinkedGiCost {
             // The receiver with the most texels, across the screen: its whole rect of the light texture and of contact occlusion.
             var rects = (Vector4[])Get(volume, "_receiverRects");
             int receiver = Enumerable.Range(0, rects.Length).OrderByDescending(i => rects[i].x * rects[i].y).First();
-            GameObject[] Pile(string shader) {
+            // Two objects without texels, one with its room's light alone and one with an opening before it that fills all of its view, so that it reads both lights.
+            int vectors = ReaderVectors();
+            var light = new Vector4[2 * vectors];
+            for (int i = 0; i < light.Length; i++) {
+                int vector = i % vectors;
+                light[i] = vector < 6 ? new Vector4(0.1f, 0.2f, 0f, 1f) : vector == 6 && i > vectors ? new Vector4(0f, 0f, -0.5f, 0.5f) : Vector4.zero;
+            }
+            readers = new GraphicsBuffer(GraphicsBuffer.Target.Structured, light.Length, 16);
+            readers.SetData(light);
+            GameObject[] Pile(string shader, uint value) {
                 var pile = new GameObject[many];
                 for (int i = 0; i < many; i++) {
                     GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -792,13 +835,15 @@ public static class TexelLinkedGiCost {
                     var renderer = quad.GetComponent<MeshRenderer>();
                     renderer.sharedMaterial = material;
                     renderer.shadowCastingMode = ShadowCastingMode.Off;
-                    renderer.SetShaderUserValue((uint)receiver + 1u);
+                    renderer.SetShaderUserValue(value);
                     quad.SetActive(false);
                     pile[i] = quad;
                 }
                 return pile;
             }
-            GameObject[] lit = Pile("Universal Render Pipeline/Lit"), linked = Pile("Texel Linked GI/Lit");
+            uint own = (uint)receiver + 1u, past = (uint)rects.Length + 1u;
+            GameObject[] lit = Pile("Universal Render Pipeline/Lit", own), linked = Pile("Texel Linked GI/Lit", own), ambient = Pile("Texel Linked GI/Lit", 0u),
+                inRoom = Pile("Texel Linked GI/Lit", past), atOpening = Pile("Texel Linked GI/Lit", past + 1u);
             // Through a one pixel target, as a readback of the whole one is slow and keeps its memory.
             void Wait() {
                 RenderTexture one = RenderTexture.GetTemporary(1, 1, 0, RenderTextureFormat.ARGB32);
@@ -832,6 +877,8 @@ public static class TexelLinkedGiCost {
                 last = volume.Counts.Bounces;
             }
             int bounces = volume.Counts.Bounces;
+            Shader.SetGlobalBuffer("_TexelLinkedGiReaders", readers);
+            Shader.SetGlobalInteger("_TexelLinkedGiReaderCount", 2);
 
             var cases = new (string name, GameObject[] pile, bool gi, bool occlusion, bool reflections)[] {
                 ("URP Lit (reference)", lit, false, false, false),
@@ -840,6 +887,9 @@ public static class TexelLinkedGiCost {
                 ("The light and Reflections Follow Light", linked, true, false, true),
                 ("The light and contact occlusion", linked, true, true, false),
                 ("All", linked, true, true, true),
+                ("An object without texels, outdoors: URP's ambient light", ambient, true, true, true),
+                ("in a room, no opening near", inRoom, true, true, true),
+                ("with an opening before it", atOpening, true, true, true),
             };
             List<double>[] results = cases.Select(_ => new List<double>()).ToArray();
             for (int round = -1; round < rounds; round++) {
@@ -868,7 +918,9 @@ public static class TexelLinkedGiCost {
         } finally {
             Shader.SetGlobalInteger(occlusion, originalOcclusion);
             Shader.SetGlobalInteger(reflections, originalReflections);
-            Shader.EnableKeyword(TexelLinkedGiVolume.Keyword);
+            // The volume's own readers again.
+            typeof(TexelLinkedGiVolume).GetMethod("BindGlobals", Any).Invoke(null, null);
+            readers?.Release();
             RenderTexture.active = null;
             foreach (Object thing in made) {
                 Object.DestroyImmediate(thing);

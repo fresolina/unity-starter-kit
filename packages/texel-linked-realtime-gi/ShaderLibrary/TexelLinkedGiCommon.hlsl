@@ -36,9 +36,5 @@ float2 TexelLinkedGiHemiOct(float3 d, float3 n) {
     return float2(l.x + l.y, l.x - l.y) * 0.5 + 0.5;
 }
 
-// TexelLinkedGiData.DecodeDistance: the visibility map's nearest hit, in metres; 255 is nothing hit.
-float TexelLinkedGiDecodeDistance(uint value) {
-    return value == 255u ? 1e30 : exp2((float)value / 16.0) - 1.0;
-}
 
 #endif

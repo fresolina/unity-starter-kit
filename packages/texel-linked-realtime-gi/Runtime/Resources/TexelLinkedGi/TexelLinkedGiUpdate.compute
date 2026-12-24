@@ -364,8 +364,8 @@ void CSSky(uint3 id : SV_DispatchThreadID) {
 // One group per room, then the exterior: the mean of the bounce light its texels receive, by area, and the largest change of
 // any of them in the room's last gather; and what the room sees at each opening, a
 // thread an opening: how far it stands open, and the light its door's leaf sends into the room, the room's mean light, bounced
-// and direct, times the leaf's albedo, as much as the door is shut. Only the two rooms it lies between see its leaf. The mean also tells when
-// the bounce has settled, and lights a leaf that has no wall with texels beside it (CSDoorLight, for the others).
+// and direct, times the leaf's albedo, as much as the door is shut (outdoors CSDoorLight has the last word). Only the two rooms it lies between see its leaf. The mean
+// also tells when the bounce has settled, and lights a leaf that has no wall with texels beside it (CSDoorLight, for the others).
 StructuredBuffer<uint> _RoomFirst;          // per room, then the exterior, its first texel; the texel count at the end
 RWStructuredBuffer<float4> _WritableRoomLight; // per room, then the exterior: its mean incoming light (rgb), its largest change (w)
 StructuredBuffer<uint4> _Leaves;            // per opening: its leaf's albedo (float bits), black for none; the rooms on its sides, 16 bits each
@@ -416,8 +416,9 @@ void CSRoomLight(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
     _WritableDoorways[room * DOORWAYS + lane] = doorway;
 }
 
-// One thread per side of a door: the bounce light on the wall round its doorway there, which its leaf takes (TexelLinkedGiDoorLight.cs).
-// Behind the rooms in _WritableRoomLight, as they are read back together.
+// One thread per side of a door, after CSRoomLight: the bounce light on the wall round its doorway there, which its leaf takes (TexelLinkedGiDoorLight.cs). Behind the
+// rooms in _WritableRoomLight, as they are read back together. Outdoors that and the direct light there are also what the leaf sends back: the exterior's mean is the open
+// ground's, and a shut door in the shade lit what stands before it as if it stood in the sun.
 StructuredBuffer<uint2> _DoorSides;         // per side, an opening's front and then its back: its first texel in _DoorTexels, its texels
 StructuredBuffer<uint2> _DoorTexels;        // a texel, and its share of the side's light (float bits)
 uint _DoorSideCount;
@@ -430,12 +431,19 @@ void CSDoorLight(uint3 id : SV_DispatchThreadID) {
         return;
     }
     uint2 range = _DoorSides[side];
-    float3 light = 0.0;
+    float3 light = 0.0, direct = 0.0;
     for (uint i = range.x; i < range.x + range.y; i++) {
         uint2 entry = _DoorTexels[i];
         light += asfloat(entry.y) * TexelLinkedGiUnpackHalf3(_Incoming[entry.x]);
+        direct += asfloat(entry.y) * _Direct[entry.x].rgb;
     }
     _WritableRoomLight[_DoorSidesAt + side] = float4(light, 0.0);
+    uint opening = side >> 1u, exterior = _DoorSidesAt - 1u;
+    uint4 leaf = _Leaves[opening];
+    if (range.y > 0u && ((side & 1u) == 0u ? leaf.w & 0xFFFFu : leaf.w >> 16) == exterior && (leaf.w & 0xFFFFu) != leaf.w >> 16) {
+        float open = _Openness[opening];
+        _WritableDoorways[exterior * DOORWAYS + opening] = float4((1.0 - open) * asfloat(leaf.xyz) * (light + direct), open);
+    }
 }
 
 // One thread per texel, after the gather: the light shown, its incoming light blended with its neighbours' (weights 4 for
@@ -475,21 +483,16 @@ void CSFilter(uint3 id : SV_DispatchThreadID) {
 }
 
 // The probes: light for what has no texels (Docs/texel-linked-realtime-gi/design.md, Probes). A probe is three vectors, one a colour: the light
-// a surface facing n receives is w + dot(xyz, n), as URP's ambient probe's first two bands.
+// a surface facing n receives is w + dot(xyz, n), as URP's ambient probe's first two bands. There is one a site, and behind these one for each opening that a site
+// sees, of what comes to the site through it.
 #define PROBE_VECTORS 3u
-StructuredBuffer<float4> _ProbePositions;   // per site: where it is (xyz), its room (w)
-StructuredBuffer<uint2> _ProbeSky;          // per site: the share of its rays that escaped past no opening, and their directions summed (halves)
-StructuredBuffer<uint2> _ProbeLinkRanges;   // per site: its first link, its links
+StructuredBuffer<uint> _ProbeRooms;         // per probe: its site's room
+StructuredBuffer<uint2> _ProbeSky;          // per probe: the share of its rays that escaped past no opening, and their directions summed (halves)
+StructuredBuffer<uint2> _ProbeLinkRanges;   // per probe: its first link, its links
 StructuredBuffer<uint3> _ProbeLinks;        // node (TEXEL_LINKED_GI_NO_NODE: the sky), weight (unorm16) | path << 16, mean direction and its length
-StructuredBuffer<uint> _ProbeDistances;     // per site, PROBE_CELLS squared bytes: how far it sees
-StructuredBuffer<uint> _ProbeFirst;         // per room, then the exterior: its first site; the count at the end
-StructuredBuffer<float4> _Probes;           // PROBE_VECTORS a site
+StructuredBuffer<float4> _Probes;           // PROBE_VECTORS a probe
 RWStructuredBuffer<float4> _WritableProbes;
-StructuredBuffer<float4> _ReaderPlaces;     // two a reader: its middle (xyz), how far it reaches (w); its two rooms (xy), the second's share (z)
-RWStructuredBuffer<float4> _WritableReaders; // PROBE_VECTORS a reader, for the shader
 uint _ProbeCount;
-uint _ReaderCount;
-uint _Exterior;
 
 // TexelLinkedGiBaker.FromOctahedral.
 float3 FromOctahedral(float2 uv) {
@@ -501,22 +504,15 @@ float3 FromOctahedral(float2 uv) {
     return normalize(d);
 }
 
-// TexelLinkedGiBaker.Octahedral.
-float2 ToOctahedral(float3 d) {
-    d /= abs(d.x) + abs(d.y) + abs(d.z) + 1e-12;
-    float2 o = d.y >= 0.0 ? d.xz : (1.0 - abs(d.zx)) * float2(d.x < 0.0 ? -1.0 : 1.0, d.z < 0.0 ? -1.0 : 1.0);
-    return o * 0.5 + 0.5;
-}
-
-// One thread per site: the light arriving from each link's nodes, from its rays' mean direction, and the sky.
+// One thread per probe: the light arriving from each link's nodes, from its rays' mean direction, and the sky.
 [numthreads(GROUP_SIZE, 1, 1)]
 void CSProbes(uint3 id : SV_DispatchThreadID) {
-    uint site = id.x;
-    if (site >= _ProbeCount) {
+    uint probe = id.x;
+    if (probe >= _ProbeCount) {
         return;
     }
     // The sky's radiance along d is Sky.w + 1.5 * dot(Sky.xyz, d); its rays are taken to lie evenly round their mean.
-    float4 sky = TexelLinkedGiUnpackHalf4(_ProbeSky[site]);
+    float4 sky = TexelLinkedGiUnpackHalf4(_ProbeSky[probe]);
     float3 mean;
     float3 along[3];
     uint c;
@@ -524,8 +520,8 @@ void CSProbes(uint3 id : SV_DispatchThreadID) {
         mean[c] = sky.x * _Sky[c].w + 1.5 * dot(_Sky[c].xyz, sky.yzw);
         along[c] = _Sky[c].w * sky.yzw + 0.5 * sky.x * _Sky[c].xyz;
     }
-    uint2 range = _ProbeLinkRanges[site];
-    uint doorways = (uint)_ProbePositions[site].w * DOORWAYS;
+    uint2 range = _ProbeLinkRanges[probe];
+    uint doorways = _ProbeRooms[probe] * DOORWAYS;
     for (uint k = range.x; k < range.x + range.y; k++) {
         uint3 link = _ProbeLinks[k];
         float weight = (float)(link.y & 0xFFFFu) / 65535.0;
@@ -548,69 +544,95 @@ void CSProbes(uint3 id : SV_DispatchThreadID) {
     }
     [unroll] for (c = 0u; c < 3u; c++) {
         // Received by a surface: the band of the mean directions counts twice, so that light even over a half gives 1 + cosine.
-        _WritableProbes[site * PROBE_VECTORS + c] = float4(2.0 * along[c], max(mean[c], 0.0));
+        _WritableProbes[probe * PROBE_VECTORS + c] = float4(2.0 * along[c], max(mean[c], 0.0));
     }
 }
 
-// A room's light at a point: its sites', the nearest most, those that do not see it hardly. The exterior's is the sky.
-#define PROBE_CELLS 16u
-void RoomProbe(uint room, float3 at, float reach, out float4 probe[3]) {
+// The readers (Docs/texel-linked-realtime-gi/design.md, Moving objects). TexelLinkedGiRuntime.ReaderPlace and TexelLinkedGiSites.Part say what each number is.
+struct ReaderPlace {
+    uint first;
+    uint own;
+    uint beyond;
+    float crossing;
+    float4 left;
+    float4 right;
+    float4 ownSees;
+    float4 beyondSees;
+    float openSky;
+    float crossingSide;
+    float2 rest;
+};
+struct ReaderPart {
+    uint probe;
+    float share;
+    float beyond;
+    float side;
+    float leanX;
+    float leanY;
+    float leanZ;
+};
+// A reader's light, as TexelLinkedGiLit.hlsl reads it: TexelLinkedGiRuntime.ReaderVectors.
+#define READER_VECTORS 9u
+StructuredBuffer<ReaderPlace> _ReaderPlaces;
+StructuredBuffer<ReaderPart> _ReaderParts;
+RWStructuredBuffer<float4> _WritableReaders; // READER_VECTORS a reader
+uint _ReaderCount;
+
+// Adds up some of a reader's parts: the light of a room without what comes through the openings that count, what the room's sites see beyond those, the mean of what lies to
+// the left and to the right, and half of how much brighter it is to the right.
+void AddParts(uint first, uint count, out float4 room[3], out float4 beyond[3], out float3 side) {
     uint c;
+    side = 0.0;
     [unroll] for (c = 0u; c < 3u; c++) {
-        probe[c] = _Sky[c];
+        room[c] = 0.0;
+        beyond[c] = 0.0;
     }
-    uint first = _ProbeFirst[room], end = _ProbeFirst[room + 1u];
-    if (room == _Exterior || first == end) {
-        return;
-    }
-    float4 sum[3];
-    [unroll] for (c = 0u; c < 3u; c++) {
-        sum[c] = 0.0;
-    }
-    float total = 0.0;
-    for (uint site = first; site < end; site++) {
-        float3 to = at - _ProbePositions[site].xyz;
-        float distance = length(to);
-        uint2 cell = min((uint2)(ToOctahedral(to) * PROBE_CELLS), PROBE_CELLS - 1u);
-        uint index = cell.y * PROBE_CELLS + cell.x;
-        uint word = _ProbeDistances[site * (PROBE_CELLS * PROBE_CELLS / 4u) + index / 4u];
-        float sees = TexelLinkedGiDecodeDistance((word >> (8u * (index % 4u))) & 0xFFu);
-        // What it sees towards the reader may be the reader itself, as far out as it reaches. Never quite nothing: some site must do.
-        float visible = max(saturate((sees + reach + 0.25 - distance) * 4.0), 1e-4);
-        // Halved every 40 cm or so, so that sites a metre apart pass over smoothly.
-        float weight = visible * exp2(-6.0 * distance * distance) + 1e-30;
-        total += weight;
+    for (uint i = first; i < first + count; i++) {
+        ReaderPart part = _ReaderParts[i];
         [unroll] for (c = 0u; c < 3u; c++) {
-            sum[c] += weight * _Probes[site * PROBE_VECTORS + c];
+            float4 light = _Probes[part.probe * PROBE_VECTORS + c];
+            room[c] += part.share * light;
+            beyond[c] += part.beyond * light + float4(light.w * float3(part.leanX, part.leanY, part.leanZ), 0.0);
+            side[c] += part.side * light.w;
         }
     }
-    [unroll] for (c = 0u; c < 3u; c++) {
-        probe[c] = sum[c] / total;
-    }
 }
 
-// One thread per reader: the light of the room it stands in, or of both beside an opening.
+// A room's light that lacks what comes through its openings, with the wall going on in their place: as bright as what comes from that side past the openings, by how much of
+// that side there is past them.
+float4 WithWalls(float4 room, float4 sees) {
+    float towards = length(sees.xyz);
+    float wall = max(room.w + dot(room.xyz, sees.xyz / max(towards, 1e-9)), 0.0) / max(1.0 - sees.w - 2.0 * towards, 0.1);
+    room += wall * float4(2.0 * sees.xyz, sees.w);
+    return float4(room.xyz, max(room.w, 0.0));
+}
+
+// One thread per reader: the light of the room it stands in, and that of what lies beyond the opening near it. A room without sites has the sky's.
 [numthreads(GROUP_SIZE, 1, 1)]
 void CSReaders(uint3 id : SV_DispatchThreadID) {
     uint reader = id.x;
     if (reader >= _ReaderCount) {
         return;
     }
-    float4 place = _ReaderPlaces[reader * 2u], rooms = _ReaderPlaces[reader * 2u + 1u];
-    float4 own[3], other[3];
-    uint c;
-    [unroll] for (c = 0u; c < 3u; c++) {
-        own[c] = 0.0;
-        other[c] = 0.0;
+    ReaderPlace place = _ReaderPlaces[reader];
+    float4 own[3], seen[3], there[3], unused[3];
+    float3 side, unusedSide;
+    AddParts(place.first, place.own, own, seen, side);
+    AddParts(place.first + place.own, place.beyond, there, unused, unusedSide);
+    uint first = reader * READER_VECTORS;
+    [unroll] for (uint c = 0u; c < 3u; c++) {
+        // From well inside its room the light beyond is what its sites see through the openings; in an open one it is the other room's own.
+        float4 beyond = seen[c];
+        if (place.crossing > 0.0) {
+            float4 other = place.beyond == 0u ? _Sky[c] : WithWalls(there[c], place.beyondSees);
+            beyond += place.crossing * other;
+            side[c] += place.crossingSide * other.w;
+        }
+        _WritableReaders[first + c] = place.own == 0u ? _Sky[c] : WithWalls(own[c], place.ownSees);
+        _WritableReaders[first + PROBE_VECTORS + c] = beyond;
+        side[c] = clamp(side[c] / max(beyond.w, 1e-9), -1.0, 1.0);
     }
-    // Most stand beside no opening, and a room may have a hundred sites.
-    if (rooms.z < 1.0) {
-        RoomProbe((uint)rooms.x, place.xyz, place.w, own);
-    }
-    if (rooms.z > 0.0) {
-        RoomProbe((uint)rooms.y, place.xyz, place.w, other);
-    }
-    [unroll] for (c = 0u; c < 3u; c++) {
-        _WritableReaders[reader * PROBE_VECTORS + c] = lerp(own[c], other[c], rooms.z);
-    }
+    _WritableReaders[first + 2u * PROBE_VECTORS] = place.left;
+    _WritableReaders[first + 2u * PROBE_VECTORS + 1u] = place.right;
+    _WritableReaders[first + 2u * PROBE_VECTORS + 2u] = float4(place.openSky, side);
 }

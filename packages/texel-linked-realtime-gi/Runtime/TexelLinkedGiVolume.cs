@@ -166,7 +166,7 @@ namespace Acurati.TexelLinkedGi {
             public int LinkSlots;
             public int PaddingPixels;
             public int Probes;
-            /// <summary>Renderers without texels that stand in a room and take its light from the probes.</summary>
+            /// <summary>Renderers without texels that take their light from the probes: in a room, and outdoors near an opening to one.</summary>
             public int ProbeReaders;
             /// <summary>Bounces gathered, at most one a frame.</summary>
             public int Bounces;

@@ -134,7 +134,7 @@ URP functions in `ShaderLibrary/`, which must keep URP's signatures:
 - Baked GI and Texel Linked GI: `BakedGiInflate.cs` and `TexelLinkedGiInflate.cs`, and `BakedGiEdgePixels.cs` and `TexelLinkedGiEdgePixels.cs`, the same but for their names;
   `ShaderLibrary/BakedGiLitForwardPass.hlsl` and `TexelLinkedGiLitForwardPass.hlsl`, the same but for Baked GI's geometric gate.
 - Texel Linked GI: `Runtime/Resources/TexelLinkedGi/TexelLinkedGiUpdate.compute` and `TexelLinkedGiRuntime.cs` with its other parts (`TexelLinkedGiInjection.cs`, `TexelLinkedGiRedraw.cs`, `TexelLinkedGiDoorsRuntime.cs`,
-  `TexelLinkedGiLeaves.cs`, `TexelLinkedGiDoorLight.cs`, `TexelLinkedGiProbesRuntime.cs`, `TexelLinkedGiScheduler.cs`), and `TexelLinkedGiCpuSolver.cs`, the same bounces on the CPU; `ShaderLibrary/TexelLinkedGiCommon.hlsl` and `TexelLinkedGiData.cs`, `HemiOct.cs`;
+  `TexelLinkedGiLeaves.cs`, `TexelLinkedGiDoorLight.cs`, `TexelLinkedGiProbesRuntime.cs`, `TexelLinkedGiScheduler.cs`), `TexelLinkedGiSites.cs`' `Part`, and `TexelLinkedGiCpuSolver.cs`, the same bounces on the CPU; a reader's vectors in `TexelLinkedGiProbesRuntime.cs`, the compute shader and `ShaderLibrary/TexelLinkedGiLit.hlsl`; `ShaderLibrary/TexelLinkedGiCommon.hlsl` and `TexelLinkedGiData.cs`, `HemiOct.cs`;
   `Editor/Resources/TexelLinkedGi/TexelLinkedGiTrace.compute` and `GpuBvh.cs`, `TexelLinkedGiRays.cs`, `TexelLinkedGiTracer.cs`, `TexelLinkedGiLinks.cs`, `TexelLinkedGiPyramid.cs`.
 - Sky: `ShaderLibrary/SkyCommon.hlsl` and `SkyLuts.cs`' `SkyAtlasLayout`, `SkyRandom.cs`' hash; `SkyRender.hlsl`'s cloud shapes
   and `SkyClouds.cs`; `SkyRender.hlsl`'s mapping of the cloud layers and `SkySnapshot.cs`' `ShiftTo`.

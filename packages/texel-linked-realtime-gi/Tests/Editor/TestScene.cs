@@ -113,6 +113,96 @@ namespace Acurati.TexelLinkedGi.Tests {
             return door;
         }
 
+        /// <summary>
+        /// The same two rooms, each with floor, ceiling and walls of its own, so that they can be of two materials; the wall between them is split along its middle.
+        /// </summary>
+        /// <param name="eastDepth">How far the east one reaches from that wall, in metres.</param>
+        public TexelLinkedGiOpening TwoRooms(Vector3 centre, Material west, Material east, float eastDepth = 2f) {
+            foreach ((float side, Material material, string name, float depth) in new[] { (-1f, west, "West", 2f), (1f, east, "East", eastDepth) }) {
+                void Part(float x, float y, float z, float w, float h, float d) => Slab(centre + new Vector3(side * x, y, z), new Vector3(w, h, d), material);
+                float whole = depth + 0.15f;
+                Part(whole * 0.5f, -0.05f, 0f, whole, 0.1f, 2.2f);
+                Part(whole * 0.5f, 2.05f, 0f, whole, 0.1f, 2.2f);
+                Part(depth + 0.1f, 1f, 0f, 0.1f, 2f, 2.2f);
+                Part(whole * 0.5f, 1f, -1.05f, whole, 2f, 0.1f);
+                Part(whole * 0.5f, 1f, 1.05f, whole, 2f, 0.1f);
+                Part(0.025f, 1f, -0.7f, 0.05f, 2f, 0.6f);
+                Part(0.025f, 1f, 0.7f, 0.05f, 2f, 0.6f);
+                Part(0.025f, 1.9f, 0f, 0.05f, 0.2f, 0.8f);
+                Room(name, centre + new Vector3(side * (0.05f + depth * 0.5f), 1f, 0f), new Vector3(depth, 2f, 2f));
+            }
+            TexelLinkedGiOpening door = Opening(centre, Vector3.right, new Vector2(0.8f, 1.8f), 0.1f, door: true);
+            MakeVolume(centre + new Vector3(0f, 1f, 0f), new Vector3(6f, 4f, 4f));
+            return door;
+        }
+
+        /// <summary>A hut 2 m inside whose only way out is a front door, 0.8 m wide and 1.8 m high in its east wall; the floor's top is at the centre's height.</summary>
+        /// <param name="window">Whether it has a window too, 0.8 m wide and high, in the middle of its north wall.</param>
+        public TexelLinkedGiOpening Hut(Vector3 centre, Material material, bool window = false) {
+            void Part(float x, float y, float z, float w, float h, float d) => Slab(centre + new Vector3(x, y, z), new Vector3(w, h, d), material);
+            Part(0f, -0.05f, 0f, 2.2f, 0.1f, 2.2f);
+            Part(0f, 2.05f, 0f, 2.2f, 0.1f, 2.2f);
+            Part(-1.05f, 1f, 0f, 0.1f, 2f, 2.2f);
+            Part(0f, 1f, -1.05f, 2.2f, 2f, 0.1f);
+            if (window) {
+                Part(-0.75f, 1f, 1.05f, 0.7f, 2f, 0.1f);
+                Part(0.75f, 1f, 1.05f, 0.7f, 2f, 0.1f);
+                Part(0f, 0.4f, 1.05f, 0.8f, 0.8f, 0.1f);
+                Part(0f, 1.8f, 1.05f, 0.8f, 0.4f, 0.1f);
+                Opening(centre + new Vector3(0f, 0.8f, 1.05f), Vector3.forward, new Vector2(0.8f, 0.8f), 0.1f);
+            } else {
+                Part(0f, 1f, 1.05f, 2.2f, 2f, 0.1f);
+            }
+            Part(1.05f, 1f, -0.7f, 0.1f, 2f, 0.6f);
+            Part(1.05f, 1f, 0.7f, 0.1f, 2f, 0.6f);
+            Part(1.05f, 1.9f, 0f, 0.1f, 0.2f, 0.8f);
+            Room("Hut", centre + new Vector3(0f, 1f, 0f), new Vector3(2f, 2f, 2f));
+            TexelLinkedGiOpening door = Opening(centre + new Vector3(1.05f, 0f, 0f), Vector3.right, new Vector2(0.8f, 1.8f), 0.1f, door: true);
+            MakeVolume(centre + new Vector3(0f, 1f, 0f), new Vector3(4f, 4f, 4f));
+            return door;
+        }
+
+        /// <summary>
+        /// A room 6 m wide and 2 m deep whose east wall has three openings outdoors: a doorway 0.8 m wide and 1.8 m high in its middle, and a window 1 m wide and high either
+        /// side of it, 1.8 m away; the floor's top is at the centre's height.
+        /// </summary>
+        public void Front(Vector3 centre, Material material) {
+            void Part(float x, float y, float z, float w, float h, float d) => Slab(centre + new Vector3(x, y, z), new Vector3(w, h, d), material);
+            Part(0f, -0.05f, 0f, 2.2f, 0.1f, 6.2f);
+            Part(0f, 2.05f, 0f, 2.2f, 0.1f, 6.2f);
+            Part(-1.05f, 1f, 0f, 0.1f, 2f, 6.2f);
+            Part(0f, 1f, -3.05f, 2.2f, 2f, 0.1f);
+            Part(0f, 1f, 3.05f, 2.2f, 2f, 0.1f);
+            Part(1.05f, 1.9f, 0f, 0.1f, 0.2f, 0.8f);
+            Opening(centre + new Vector3(1.05f, 0f, 0f), Vector3.right, new Vector2(0.8f, 1.8f), 0.1f);
+            foreach (float side in new[] { -1f, 1f }) {
+                Part(1.05f, 1f, side * 0.85f, 0.1f, 2f, 0.9f);
+                Part(1.05f, 0.4f, side * 1.8f, 0.1f, 0.8f, 1f);
+                Part(1.05f, 1.9f, side * 1.8f, 0.1f, 0.2f, 1f);
+                Part(1.05f, 1f, side * 2.65f, 0.1f, 2f, 0.7f);
+                // One of them the other way round: its front is outdoors.
+                Opening(centre + new Vector3(1.05f, 0.8f, side * 1.8f), side * Vector3.right, new Vector2(1f, 1f), 0.1f);
+            }
+            Room("Room", centre + new Vector3(0f, 1f, 0f), new Vector3(2f, 2f, 6f));
+            MakeVolume(centre + new Vector3(0f, 1f, 0f), new Vector3(4f, 4f, 8f));
+        }
+
+        /// <summary>Three rooms in a row along x, 2 m each, all open to each other and at their east end to the outdoors, where a wall stands 3 m away.</summary>
+        public void Row(Vector3 centre, Material material) {
+            void Part(float x, float y, float z, float w, float h, float d) => Slab(centre + new Vector3(x, y, z), new Vector3(w, h, d), material);
+            Part(0f, -0.05f, 0f, 6f, 0.1f, 2.2f);
+            Part(0f, 2.05f, 0f, 6f, 0.1f, 2.2f);
+            Part(0f, 1f, -1.05f, 6f, 2f, 0.1f);
+            Part(0f, 1f, 1.05f, 6f, 2f, 0.1f);
+            Part(-3.05f, 1f, 0f, 0.1f, 2f, 2.2f);
+            Part(6.05f, 1f, 0f, 0.1f, 3f, 4f);
+            for (int room = 0; room < 3; room++) {
+                Room($"Room {room}", centre + new Vector3(room * 2f - 2f, 1f, 0f), new Vector3(2f, 2f, 2f));
+                Opening(centre + new Vector3(room * 2f - 1f, 0f, 0f), Vector3.right, new Vector2(2f, 2f), 0.1f);
+            }
+            MakeVolume(centre + new Vector3(1.5f, 1f, 0f), new Vector3(11f, 4f, 5f));
+        }
+
         public void Dispose() {
             foreach (Object created in _created) {
                 if (created != null) {

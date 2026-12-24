@@ -5,7 +5,8 @@ using UnityEngine.Rendering;
 
 namespace Acurati.TexelLinkedGi {
     // What lights a door's leaf (Docs/texel-linked-realtime-gi/design.md, Rooms and openings): the bounce light on the wall round its doorway, on each
-    // of its two sides. The mean of a whole room is no measure of it: outdoors that is the open ground's, under the whole sky.
+    // of its two sides. The mean of a whole room is no measure of it: outdoors that is the open ground's, under the whole sky. There the leaf sends back
+    // the wall's light too, and not the mean's as in a room (TexelLinkedGiLeaves.cs).
     sealed partial class TexelLinkedGiRuntime {
         // How far from the doorway's edge the wall is looked at, in metres: the exterior's texels are a metre.
         const float BesideDoor = 1f;
@@ -44,7 +45,7 @@ namespace Acurati.TexelLinkedGi {
                 Leaf leaf = leaves[side / 2];
                 int room = _sideRooms[side] = side % 2 == 0 ? leaf.Rooms.x : leaf.Rooms.y;
                 int first = texels.Count / 2;
-                if (leaf.Doorway.IsDoor && room >= 0 && room < _rooms) {
+                if (leaf.Doorway.Exists && room >= 0 && room < _rooms) {
                     FindWall(data, leaf.Doorway, side % 2 == 0 ? -1f : 1f, roomFirst[room], roomFirst[room + 1], texels);
                 }
                 ranges[side * 2] = (uint)first;
@@ -85,7 +86,7 @@ namespace Acurati.TexelLinkedGi {
             }
         }
 
-        // With the rooms' mean light, before it is read back.
+        // After the rooms' mean light, each time, and before either is read back.
         void RecordDoorLight(CommandBuffer commands) {
             if (Array.IndexOf(_sideHasWall, true) < 0) {
                 return;
@@ -95,7 +96,11 @@ namespace Acurati.TexelLinkedGi {
             commands.SetComputeBufferParam(_compute, _doorLightKernel, Ids.DoorSides, _doorSides);
             commands.SetComputeBufferParam(_compute, _doorLightKernel, Ids.DoorTexels, _doorTexels);
             commands.SetComputeBufferParam(_compute, _doorLightKernel, Ids.Incoming, _incoming);
+            commands.SetComputeBufferParam(_compute, _doorLightKernel, Ids.Direct, _direct);
+            commands.SetComputeBufferParam(_compute, _doorLightKernel, Ids.Openness, _opennessBuffer);
+            commands.SetComputeBufferParam(_compute, _doorLightKernel, Ids.Leaves, _leaves);
             commands.SetComputeBufferParam(_compute, _doorLightKernel, Ids.WritableRoomLight, _roomLight);
+            commands.SetComputeBufferParam(_compute, _doorLightKernel, Ids.WritableDoorways, _doorways);
             Dispatch(commands, _doorLightSampler, _doorLightKernel, CeilDiv(_doorLight.Length, GroupSize), 1, 1);
         }
 

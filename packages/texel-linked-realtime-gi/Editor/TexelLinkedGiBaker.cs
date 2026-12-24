@@ -1313,24 +1313,30 @@ namespace Acurati.TexelLinkedGi.Editor {
             public Vector4[] Colours;
         }
 
-        // Per room and then the exterior, a hash of what its part of the bake depends on, two words each: the renderers
-        // touching its boxes (the exterior's, those touching none) in hierarchy order, every opening, and the bake's settings; and the
+        // Per room and then the exterior, a hash of what its part of the bake depends on, two words each: its boxes (the exterior's, every room's), the renderers
+        // touching them (the exterior's, those touching none) in hierarchy order, every opening, and the bake's settings; and the
         // colours of those renderers' materials, which are compared and not hashed (SameRoom).
-        static RoomInputs InputsByRoom(TexelLinkedGiLayout layout, List<Input> inputs, TexelLinkedGiRays.Opening[] openings,
+        static RoomInputs InputsByRoom(TexelLinkedGiLayout layout, List<Input> inputs, TexelLinkedGiRays.Opening[] openings, Vector3 origin,
             LinkSettings settings, float texelSize, float exteriorTexelSize, float occlusionRadius) {
             ulong common = Fnv(Fnv(Fnv(Fnv(Fnv(14695981039346656037UL, (uint)settings.Rays), (uint)settings.Budget), Bits(settings.Smoothing)),
                 Bits(texelSize)), Bits(exteriorTexelSize));
             common = Fnv(Fnv(common, settings.Merge ? 1u : 0u), Bits(occlusionRadius));
-            foreach (TexelLinkedGiRays.Opening opening in openings) {
-                common = Fnv(Fnv(Fnv(Fnv(Fnv(common, Bits(opening.Centre.x)), Bits(opening.Centre.y)), Bits(opening.Centre.z)), Bits(opening.HalfWidth)),
-                    Bits(opening.HalfHeight));
-                common = Fnv(Fnv(Fnv(common, Bits(opening.Outward.x)), Bits(opening.Outward.y)), Bits(opening.Outward.z));
+            for (int o = 0; o < openings.Length; o++) {
+                TexelLinkedGiRays.Opening opening = openings[o];
+                common = Fnv(Fnv(Fnv(common, opening.Centre), Bits(opening.HalfWidth)), Bits(opening.HalfHeight));
+                // Its depth places the probes before it.
+                common = Fnv(Fnv(Fnv(common, opening.Outward), opening.Up), Bits(layout.Openings[o].Depth));
             }
             var hashes = new uint[(layout.RoomCount + 1) * 2];
             var first = new uint[layout.RoomCount + 2];
             var colours = new List<Vector4>();
             for (int room = 0; room <= layout.RoomCount; room++) {
                 ulong hash = Fnv(common, (uint)room);
+                foreach (TexelLinkedGiLayout.Box box in layout.Boxes) {
+                    if (box.Room == room || room == layout.RoomCount) {
+                        hash = Fnv(Fnv(hash, box.Bounds.min - origin), box.Bounds.max - origin);
+                    }
+                }
                 foreach (Input input in inputs) {
                     bool touches = layout.Boxes.Any(b => b.Bounds.Intersects(input.Bounds) && b.Room == room);
                     bool outdoors = !layout.Boxes.Any(b => b.Bounds.Intersects(input.Bounds));
@@ -1402,7 +1408,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             TexelLinkedGiRays.Opening[] openings = layout.Openings.Select(o => new TexelLinkedGiRays.Opening(o, origin)).ToArray();
             var inputs = new List<Input>();
             Collect(volume, origin, new List<Receiver>(), new List<Vector3>(), new List<int>(), new List<TriangleOwner>(), inputs);
-            return InputsByRoom(layout, inputs, openings, settings, volume.TexelSize, volume.ExteriorTexelSize, volume.OcclusionRadius);
+            return InputsByRoom(layout, inputs, openings, origin, settings, volume.TexelSize, volume.ExteriorTexelSize, volume.OcclusionRadius);
         }
 
         static ulong Fnv(ulong hash, uint value) {
@@ -1412,6 +1418,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             }
             return hash;
         }
+
+        static ulong Fnv(ulong hash, Vector3 value) => Fnv(Fnv(Fnv(hash, Bits(value.x)), Bits(value.y)), Bits(value.z));
 
         static uint Bits(float value) => (uint)BitConverter.SingleToInt32Bits(value);
 

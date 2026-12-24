@@ -4,7 +4,8 @@ using UnityEngine;
 
 namespace Acurati.TexelLinkedGi {
     // What a shut door's leaf gives back (Docs/texel-linked-realtime-gi/design.md, Rooms and openings): a link that crossed a door reads, as
-    // the door closes, the mean light of its own texel's room times the leaf's albedo instead of what lies beyond.
+    // the door closes, the mean light of its own texel's room times the leaf's albedo instead of what lies beyond; outdoors, that of the wall round
+    // the doorway (TexelLinkedGiDoorLight.cs).
     sealed partial class TexelLinkedGiRuntime {
         /// <summary>A door's leaf: the rooms on its two sides, and its albedo, linear; black sends nothing. And its doorway.</summary>
         public struct Leaf {
