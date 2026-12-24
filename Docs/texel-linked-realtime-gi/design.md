@@ -154,10 +154,14 @@ keeps its openings in the bake's order and passes each one's `Open` to the runti
 bounces the light again, so the light follows a swinging door over the frames. About a hundredth of what passes an open door
 still comes round a shut one: the texels of the doorway's reveal straddle the door's plane, take light on its one side and
 bounce it to the other along links that cross no opening. A reveal that ends at the door's plane, or is cut there (Cut At Rooms), has none.
-A leaf has no texels: each update that changes the light, a kernel takes the mean bounce light of each room's texels by
-area, read back without waiting, and each leaf gets it as a light probe of its own, each side the light of the room it
-looks into. A point takes its side's, told by the plane through the middle of the leaf, whichever way it faces: by its normal, the
-sloping edges of the gaps between boards would take much of the day's light into a dark cellar. Without it a leaf took URP's ambient light, the sky's, and glowed in a dark room.
+
+**What lights a leaf.** It has no texels, so each of its sides takes the bounce light of the wall round its doorway, on the side of the wall it looks to: the texels within a metre of
+the doorway, the nearest counting most, summed by a kernel with the rooms' mean light and read back without waiting. A shut door so looks lit as the wall it hangs in. A side that looks at its open doorway,
+as the leaf is swung into a room, has the light from beyond in it as well, by how much of its view the doorway fills (Lambert's formula, at nine points of the leaf); the side turned away has none,
+and the edges have that of the room the leaf stands in. The leaf gets it as a light probe of its own. A point takes its side's, told by the plane through the middle of the leaf, however it is tilted: by its normal, the
+sloping edges of the gaps between boards would take much of the day's light into a dark cellar. Against what stands before each side, added up from pictures of it, Playground's three doors get 0.2 to 2.3
+times their light by day, shut, half open and open. With the mean light of the two rooms, half of each on an open leaf's sides, it was 1.6 to 120 times: the outdoors' mean is the open ground's, under the whole sky, and a
+cellar's door glowed from inside (until 2026-12-24). A few frames pass before it follows a change.
 
 ## Texels
 
@@ -478,8 +482,8 @@ worked out again only when it moves or that door does; the scene is searched for
 reader there keeps URP's ambient probe, the sky's.
 
 The shader finds its probe by the renderer's user value (`SetShaderUserValue`), past those of the renderers with texels, which keeps the SRP Batcher, and
-reconstructs it with Geomerics' non-linear L1 (Baked GI's), which never goes below zero. Door leaves take the mean light of the rooms
-on their two sides instead (Doors). Any other shader keeps URP's ambient probe.
+reconstructs it with Geomerics' non-linear L1 (Baked GI's), which never goes below zero. Door leaves take the light of the wall round
+their doorway instead (Rooms and openings). Any other shader keeps URP's ambient probe.
 
 Moving objects neither block nor bounce the GI, except as optional blockers of direct light; occluders on them shade the
 surfaces near them (see [Ambient occlusion](#ambient-occlusion)).

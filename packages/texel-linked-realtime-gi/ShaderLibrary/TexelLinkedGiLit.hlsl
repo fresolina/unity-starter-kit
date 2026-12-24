@@ -127,7 +127,7 @@ half TexelLinkedGiProbeChannel(float4 sh, float3 direction) {
     return (half)(average * (lowest + (1.0 - lowest) * (power + 1.0) * pow(max(facing, 1e-5), power)));
 }
 
-// For a renderer of a door's leaf (TexelLinkedGiDoors.cs), the plane through the leaf's middle in the world; 0 for any other.
+// For a renderer of a door's leaf (TexelLinkedGiDoors.cs), the plane through the leaf's middle in the world, its normal a unit long; 0 for any other.
 float4 _TexelLinkedGiLeaf;
 
 // The indirect light at a pixel: the light texture at its UV, or for a renderer without a rect its room's probes, or URP's ambient
@@ -141,12 +141,14 @@ half3 TexelLinkedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS)
                 TexelLinkedGiProbeChannel(_TexelLinkedGiReaders[first + 1u], normalWS),
                 TexelLinkedGiProbeChannel(_TexelLinkedGiReaders[first + 2u], normalWS));
         }
-        // A leaf's probe holds the light of the rooms on its two sides, which may be a cellar's and the day's. A point takes that of
-        // its own side of the leaf, whichever way it faces: by its normal, the edges of the gaps between boards and the sides of a
-        // lock plate, which face along the leaf, would take half the day's light into the cellar.
+        // A leaf's probe holds the light on its two sides, which may be a cellar's and the day's, and across them that on its edges. A
+        // point takes that of its own side of the leaf, however it is tilted: by its normal, the slopes of the gaps between boards would
+        // take much of the day's light into the cellar. Only what faces along the leaf takes the edges'.
         if (any(_TexelLinkedGiLeaf.xyz != 0.0)) {
+            half3 leaf = (half3)_TexelLinkedGiLeaf.xyz;
             float side = dot(_TexelLinkedGiLeaf.xyz, positionWS) + _TexelLinkedGiLeaf.w;
-            normalWS = (half3)(side < 0.0 ? -_TexelLinkedGiLeaf.xyz : _TexelLinkedGiLeaf.xyz);
+            half facing = dot(normalWS, leaf), tilted = saturate((abs(facing) - 0.1h) / 0.3h);
+            normalWS = normalize((normalWS - leaf * facing) * (1.0h - tilted) + (side < 0.0 ? -leaf : leaf) * tilted);
         }
         return EvaluateAmbientProbe(normalWS);
     }

@@ -141,7 +141,7 @@ namespace Acurati.TexelLinkedGi {
             };
             CreateLightTexture(null);
             CreateInjection(data, fewestTriangles);
-            CreateDoors(data);
+            CreateDoors(data, leaves);
             CreateScheduler(data);
             CreateLeaves(leaves);
             CreateProbes(data);
@@ -546,6 +546,10 @@ namespace Acurati.TexelLinkedGi {
             public static readonly int WritableShown = Shader.PropertyToID("_WritableShown");
             public static readonly int TexelRooms = Shader.PropertyToID("_TexelRooms");
             public static readonly int RoomsGathered = Shader.PropertyToID("_RoomsGathered");
+            public static readonly int DoorSides = Shader.PropertyToID("_DoorSides");
+            public static readonly int DoorTexels = Shader.PropertyToID("_DoorTexels");
+            public static readonly int DoorSideCount = Shader.PropertyToID("_DoorSideCount");
+            public static readonly int DoorSidesAt = Shader.PropertyToID("_DoorSidesAt");
             public static readonly int RoomFirst = Shader.PropertyToID("_RoomFirst");
             public static readonly int WritableRoomLight = Shader.PropertyToID("_WritableRoomLight");
             public static readonly int ProbePositions = Shader.PropertyToID("_ProbePositions");

@@ -6,10 +6,11 @@ namespace Acurati.TexelLinkedGi {
     // What a shut door's leaf gives back (Docs/texel-linked-realtime-gi/design.md, Doors): a link that crossed a door reads, as
     // the door closes, the mean light of its own texel's room times the leaf's albedo instead of what lies beyond.
     sealed partial class TexelLinkedGiRuntime {
-        /// <summary>A door's leaf: the rooms on its two sides, and its albedo, linear; black sends nothing.</summary>
+        /// <summary>A door's leaf: the rooms on its two sides, and its albedo, linear; black sends nothing. And its doorway.</summary>
         public struct Leaf {
             public Vector2Int Rooms;
             public Vector3 Albedo;
+            public TexelLinkedGiDoorway Doorway;
         }
 
         // Entries a room in the doorways' table: an opening each, and the last for no opening. CSRoomLight writes one a thread.

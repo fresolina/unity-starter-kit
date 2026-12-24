@@ -267,7 +267,9 @@ namespace Acurati.TexelLinkedGi.Tests {
         public IEnumerator EachRoomsLightIsReadBack() {
             // The mean bounce light of each room's texels, by area, read back without waiting: what a door's leaf is lit by.
             Rooms rooms = Build(2, frontDoor: false);
-            using TexelLinkedGiRuntime runtime = Runtime(rooms.Data);
+            TexelLinkedGiRuntime.Leaf[] leaves = Leaves(rooms);
+            leaves[rooms.Index(0)].Doorway = default;
+            using TexelLinkedGiRuntime runtime = Runtime(rooms.Data, leaves);
             runtime.AddLight(Lamp(rooms, 0));
             Settle(runtime);
             // The read back's answer comes in the Editor's update: frames until one was asked for after the light settled.
@@ -289,8 +291,75 @@ namespace Acurati.TexelLinkedGi.Tests {
                     }
                 }
                 Assert.That(runtime.RoomLight[index].x, Is.EqualTo(sum / area).Within(0.01 * sum / area), $"room {room}");
+                Assert.That(runtime.DoorLight(rooms.Index(0), room), Is.EqualTo(runtime.RoomLight[index]), "beside a door with no wall to look at");
             }
             Assert.That(runtime.RoomLight[rooms.Room(0)].x, Is.GreaterThan(runtime.RoomLight[rooms.Room(1)].x), "the lamp's room the brighter");
+        }
+
+        [UnityTest]
+        public IEnumerator ALeafTakesTheLightOfTheWallsRoundItsDoorway() {
+            // A dark room and one with a lamp, and the door between them, hinged at one side of its doorway: shut, each side has the light of the
+            // wall it is in; swung into the dark room, the side turned from the doorway stays as dark, and the other has some of the lit room's.
+            Rooms rooms = Build(2, frontDoor: false);
+            MeshRenderer leaf = rooms.Leaves[0];
+            using TexelLinkedGiRuntime runtime = Runtime(rooms.Data, Leaves(rooms));
+            runtime.AddLight(Lamp(rooms, 1));
+            var ranks = Array.ConvertAll(rooms.Order, opening => new Vector2Int(rooms.Room(0), rooms.Room(1)));
+            var doors = new TexelLinkedGiDoors(runtime, rooms.Order, ranks);
+            int door = rooms.Index(0);
+            float x = rooms.Walls[0], hinge = s_centre.z - 0.4f;
+            foreach (float angle in new[] { 0f, 100f }) {
+                rooms.Doors[0].Open = angle > 0f ? 1f : 0f;
+                float turn = angle * Mathf.Deg2Rad;
+                leaf.transform.SetPositionAndRotation(new Vector3(x - 0.4f * Mathf.Sin(turn), s_centre.y + 0.9f, hinge + 0.4f * Mathf.Cos(turn)), Quaternion.Euler(0f, -angle, 0f));
+                doors.Update();
+                Settle(runtime);
+                int asked = runtime.RoomLightVersion;
+                for (int frame = 0; frame < 300 && runtime.RoomLightVersion < asked + 2; frame++) {
+                    Update(runtime, 1);
+                    AsyncGPUReadback.WaitAllRequests();
+                    yield return null;
+                }
+                doors.Update();
+                float dark = runtime.DoorLight(door, 0).x, lit = runtime.DoorLight(door, 1).x;
+                (float least, float most) = OnWall(runtime, rooms, 0);
+                Assert.That(dark, Is.InRange(least, most + 1e-6f), $"round the door in the dark room, {angle} degrees");
+                (least, most) = OnWall(runtime, rooms, 1);
+                Assert.That(lit, Is.InRange(least, most), $"and in the lit one, {angle} degrees");
+                Assert.That(lit, Is.GreaterThan(4f * dark));
+                (float away, float towards, float edge) = OnLeaf(leaf);
+                TestContext.WriteLine($"{angle} degrees: walls {dark:G3} and {lit:G3}, the leaf's sides {away:G3} and {towards:G3}, its edge {edge:G3}");
+                Assert.That(away, Is.EqualTo(dark).Within(1e-3f * lit), $"the side facing the dark room, {angle} degrees");
+                Assert.That(edge, Is.EqualTo(dark).Within(1e-3f * lit), $"its edges, {angle} degrees");
+                Assert.That(towards, angle == 0f ? Is.EqualTo(lit).Within(1e-3f * lit) : Is.InRange(dark + 0.1f * (lit - dark), dark + 0.35f * (lit - dark)), $"the other side, {angle} degrees");
+            }
+            doors.Release();
+            Assert.That(leaf.HasPropertyBlock(), Is.False, "given back");
+        }
+
+        // The light on a leaf's side that faces the room in front when it is shut, on its other side and on its edge, red, as the shader reads it.
+        static (float away, float towards, float edge) OnLeaf(MeshRenderer leaf) {
+            var block = new MaterialPropertyBlock();
+            leaf.GetPropertyBlock(block);
+            Vector4 linear = block.GetVector("unity_SHAr"), square = block.GetVector("unity_SHBr");
+            float last = block.GetVector("unity_SHC").x;
+            float At(Vector3 n) => linear.x * n.x + linear.y * n.y + linear.z * n.z + linear.w + square.x * n.x * n.y + square.y * n.y * n.z + square.z * n.z * n.z
+                + square.w * n.z * n.x + last * (n.x * n.x - n.y * n.y);
+            return (At(-leaf.transform.right), At(leaf.transform.right), At(leaf.transform.forward));
+        }
+
+        // The least and the most bounce light of the wall's texels round the first doorway, on its side in a room.
+        static (float least, float most) OnWall(TexelLinkedGiRuntime runtime, Rooms rooms, int room) {
+            Vector3[] incoming = runtime.ReadIncoming();
+            float facing = room == 0 ? -1f : 1f, least = float.MaxValue, most = 0f;
+            for (int t = 0; t < rooms.Data.TexelCount; t++) {
+                Vector4 at = rooms.Data.TexelPositions[t];
+                if (rooms.Data.TexelRooms[t] == rooms.Room(room) && rooms.Data.TexelNormals[t].x * facing > 0.9f && Mathf.Abs(at.x - rooms.Walls[0]) < 0.1f) {
+                    least = Mathf.Min(least, incoming[t].x);
+                    most = Mathf.Max(most, incoming[t].x);
+                }
+            }
+            return (least, most);
         }
 
         [Test]
@@ -317,16 +386,19 @@ namespace Acurati.TexelLinkedGi.Tests {
 
         [Test]
         public void ALeafsFacesTakeTheLightOfTheRoomsTheyLookInto() {
-            Vector3 front = new Vector3(0.05f, 0.1f, 0.2f), back = new Vector3(0.8f, 0.6f, 0.4f), outward = new Vector3(0.6f, 0f, -0.8f);
-            SphericalHarmonicsL2 probe = TexelLinkedGiDoors.Probe(front, back, outward);
-            Vector3[] directions = { outward, -outward, new Vector3(0.8f, 0f, 0.6f) };
-            var light = new Color[3];
-            probe.Evaluate(directions, light);
-            Vector3 middle = (front + back) * 0.5f;
-            for (int c = 0; c < 3; c++) {
-                Assert.That(light[0][c], Is.EqualTo(back[c]).Within(1e-4f), "the face looking into the room behind");
-                Assert.That(light[1][c], Is.EqualTo(front[c]).Within(1e-4f), "the face looking into the room in front");
-                Assert.That(light[2][c], Is.EqualTo(middle[c]).Within(1e-4f), "the edge, between");
+            Vector3 front = new Vector3(0.05f, 0.1f, 0.2f), back = new Vector3(0.8f, 0.6f, 0.4f), edges = new Vector3(0.05f, 0.7f, 0.1f);
+            foreach (Vector3 outward in new[] { new Vector3(0.6f, 0f, -0.8f), Vector3.up, new Vector3(2f, 3f, -6f) / 7f }) {
+                SphericalHarmonicsL2 probe = TexelLinkedGiDoors.Probe(front, back, edges, outward);
+                Vector3 across = Vector3.Cross(outward, new Vector3(0.3f, 0.5f, 0.8f)).normalized;
+                Vector3[] directions = { outward, -outward, across, Vector3.Cross(outward, across) };
+                var light = new Color[4];
+                probe.Evaluate(directions, light);
+                for (int c = 0; c < 3; c++) {
+                    Assert.That(light[0][c], Is.EqualTo(back[c]).Within(1e-4f), "the face looking into the room behind");
+                    Assert.That(light[1][c], Is.EqualTo(front[c]).Within(1e-4f), "the face looking into the room in front");
+                    Assert.That(light[2][c], Is.EqualTo(edges[c]).Within(1e-4f), "an edge");
+                    Assert.That(light[3][c], Is.EqualTo(edges[c]).Within(1e-4f), "the other");
+                }
             }
         }
 
@@ -396,6 +468,7 @@ namespace Acurati.TexelLinkedGi.Tests {
                 int behind = rooms.Room(door + 1);
                 leaves[rooms.Index(door)] = new TexelLinkedGiRuntime.Leaf {
                     Rooms = new Vector2Int(rooms.Room(door), behind >= 0 ? behind : rooms.Data.RoomCount), Albedo = TexelLinkedGiBaker.LeafAlbedo(opening),
+                    Doorway = new TexelLinkedGiDoorway(opening),
                 };
             }
             return leaves;

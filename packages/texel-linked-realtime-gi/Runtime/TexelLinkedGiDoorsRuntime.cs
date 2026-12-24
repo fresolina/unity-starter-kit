@@ -41,7 +41,7 @@ namespace Acurati.TexelLinkedGi {
         bool _roomLightStale = true;
         System.Action<AsyncGPUReadbackRequest> _onRoomLight;
 
-        void CreateDoors(TexelLinkedGiData data) {
+        void CreateDoors(TexelLinkedGiData data, Leaf[] leaves) {
             _skyKernel = _compute.FindKernel("CSSky");
             System.Array.Fill(_openness, 1f);
             _opennessBuffer = Buffer(_openness, 4);
@@ -60,9 +60,10 @@ namespace Acurati.TexelLinkedGi {
             _roomLightKernel = _compute.FindKernel("CSRoomLight");
             _rooms = data.RoomCount + 1;
             _roomFirst = Buffer(System.Array.ConvertAll(data.RoomRanges(), first => (uint)first), 4);
-            _roomLight = Buffer(new Vector4[_rooms], 16);
-            _roomLightValues = new Vector4[_rooms];
+            _roomLight = Buffer(new Vector4[_rooms + leaves.Length * 2], 16);
+            _roomLightValues = new Vector4[_rooms + leaves.Length * 2];
             RoomLight = new Vector3[_rooms];
+            CreateDoorLight(data, leaves);
             _onRoomLight = OnRoomLight;
             // The sky as the doors stand is made at the first update.
             _opennessChanged = true;
@@ -72,7 +73,7 @@ namespace Acurati.TexelLinkedGi {
 
         /// <summary>
         /// Per room, then the exterior: the mean bounce light its texels receive, by area, as last read back from the GPU, a
-        /// few frames behind. For what has no texels of its own: a door's leaf.
+        /// few frames behind.
         /// </summary>
         public Vector3[] RoomLight { get; private set; }
         /// <summary>Counts the read backs of <see cref="RoomLight"/>: it changed when this did.</summary>
@@ -103,6 +104,7 @@ namespace Acurati.TexelLinkedGi {
                 return;
             }
             _roomLightStale = false;
+            RecordDoorLight(commands);
             commands.RequestAsyncReadback(_roomLight, _onRoomLight);
             _gathered.CopyTo(_asked, 0);
             _roomLightPending = true;
@@ -117,6 +119,7 @@ namespace Acurati.TexelLinkedGi {
             for (int r = 0; r < _rooms; r++) {
                 RoomLight[r] = _roomLightValues[r];
             }
+            ReadDoorLight();
             RoomLightVersion++;
             Settle(_roomLightValues);
         }

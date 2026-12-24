@@ -291,9 +291,12 @@ namespace Acurati.TexelLinkedGi {
                 Debug.LogError($"{name}: {e.Message}", this);
                 return;
             }
-            var leaves = new TexelLinkedGiRuntime.Leaf[Mathf.Min(_leafAlbedos.Length, _openingRooms.Length)];
+            var leaves = new TexelLinkedGiRuntime.Leaf[_openingRooms.Length];
             for (int i = 0; i < leaves.Length; i++) {
-                leaves[i] = new TexelLinkedGiRuntime.Leaf { Rooms = _openingRooms[i], Albedo = _leafAlbedos[i] };
+                leaves[i] = new TexelLinkedGiRuntime.Leaf {
+                    Rooms = _openingRooms[i], Albedo = i < _leafAlbedos.Length ? _leafAlbedos[i] : Vector3.zero,
+                    Doorway = i < _openings.Length && _openings[i] != null && _openings[i].IsDoor ? new TexelLinkedGiDoorway(_openings[i]) : default,
+                };
             }
             _runtime = new TexelLinkedGiRuntime(compute, data, leaves);
             _runtime.Filter = _filterLight;
