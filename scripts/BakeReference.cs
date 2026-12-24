@@ -1,7 +1,7 @@
 // Bakes a reference in full without touching a scene or a committed bake: what it holds, what it took, and the whole
 // bake written to VisualChecks/Baked GI references/ for comparing later bakes with.
 // From project-demo run unity command "script run" --file <absolute path to this file> --entry BakeReference.Run
-// --args "[\"rooms\"]" (rooms, playground2, or a number of generated rooms: 8, 32). The open scene must be saved.
+// --args "[\"rooms\"]" (rooms, playground, or a number of generated rooms: 8, 32). The open scene must be saved.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -38,6 +38,9 @@ public static class BakeReference {
             } else {
                 EditorSceneManager.OpenScene(what == "rooms" ? "Assets/_Samples/baked-gi/Rooms/Rooms.unity"
                     : "Assets/Playground/Playground.unity");
+                // Playground is saved with the other solution chosen.
+                GiSelector selector = UnityEngine.Object.FindAnyObjectByType<GiSelector>();
+                if (selector != null) GiSelectorEditor.Switch(selector, GiSelector.Solution.BakedGi);
                 volume = UnityEngine.Object.FindObjectsByType<BakedGiVolume>(FindObjectsInactive.Exclude).Single();
                 data = typeof(BakedGiBuilder).GetMethod("BuiltData", Any).Invoke(null, new object[] { volume });
             }
@@ -85,7 +88,7 @@ public static class BakeReference {
     }
 
     static string Bake(string name, BakedGiVolume volume, object data) {
-        var bake = typeof(BakedGiBaker).GetMethod("BakeNow", Any).Invoke(null, new[] { volume, data, null, null });
+        var bake = typeof(BakedGiBaker).GetMethod("BakeNow", Any).Invoke(null, new object[] { volume, data, null, null, false });
         var times = typeof(BakedGiBaker).GetProperty("LastTimes", Any).GetValue(null);
         times.GetType().GetMethod("Stop", Any).Invoke(times, null);
 

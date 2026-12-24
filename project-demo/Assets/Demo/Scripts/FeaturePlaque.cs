@@ -55,7 +55,8 @@ namespace Acurati.Demo {
         }
 
         void Build() {
-            var host = new GameObject("Plaque panel") { hideFlags = HideFlags.HideAndDontSave, layer = gameObject.layer };
+            // On the UI layer, which auto exposure leaves out: a panel is drawn as bright at any exposure, so it is no light to meter.
+            var host = new GameObject("Plaque panel") { hideFlags = HideFlags.HideAndDontSave, layer = LayerMask.NameToLayer("UI") };
             host.SetActive(false);
             host.transform.SetParent(_anchor, false);
             // A world-space panel is 100 pixels a unit at scale 1.

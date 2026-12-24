@@ -12,6 +12,10 @@ PrefabInstance:
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
       objectReference: {fileID: 2100000, guid: 27fd11c8d0d948a48515bc9e91f124d0, type: 2}
+    - target: {fileID: 2157237679817735868, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
+      propertyPath: _baseIntensity
+      value: 0.7
+      objectReference: {fileID: 0}
     - target: {fileID: 2652209082587471563, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
       propertyPath: m_Name
       value: Candle Baked GI
@@ -55,6 +59,14 @@ PrefabInstance:
     - target: {fileID: 4202911509024193400, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5045863359542858172, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
+      propertyPath: m_Range
+      value: 5
+      objectReference: {fileID: 0}
+    - target: {fileID: 5045863359542858172, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
+      propertyPath: m_Intensity
+      value: 0.7
       objectReference: {fileID: 0}
     - target: {fileID: 5045863359542858172, guid: 267602c5a6c73dc4fbabaa4eac568dae, type: 3}
       propertyPath: m_Shadows.m_Type

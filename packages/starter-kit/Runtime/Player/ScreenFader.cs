@@ -82,13 +82,18 @@ namespace Acurati.StarterKit {
             _quad.SetLocalPositionAndRotation(new Vector3(0f, 0f, distance), Quaternion.identity);
             float size = distance * 20f;
             _quad.localScale = new Vector3(size, size, 1f);
-            _material.color = new Color(_color.r, _color.g, _color.b, _color.a * _alpha);
+            // The view's light falls with the square of what the fade leaves of it: with alpha itself, a window far brighter than the room was still light
+            // grey on the last frame before black. A higher power gains nothing, as the shader rounds alpha to 255ths.
+            float alpha = _alpha * (2f - _alpha);
+            _material.color = new Color(_color.r, _color.g, _color.b, _color.a * alpha);
         }
 
         void EnsureQuad() {
             if (_quad != null) return;
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Quad);
             go.name = "Screen Fade";
+            // A layer that auto exposure can leave out: it took a covered view for a dark one, and showed what came after it far too bright.
+            go.layer = LayerMask.NameToLayer("UI");
             Destroy(go.GetComponent<Collider>());
             _material = new Material(Shader.Find("UI/Default")) {
                 name = "Screen Fade",

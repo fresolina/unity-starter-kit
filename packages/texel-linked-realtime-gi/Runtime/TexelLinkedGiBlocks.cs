@@ -7,7 +7,7 @@ namespace Acurati.TexelLinkedGi {
     // Which of the geometry a light's view draws (Docs/texel-linked-realtime-gi/design.md, Direct light: drawn from each light). The
     // GI mesh is cut into blocks of triangles that lie together, in a tree, and a view draws those that reach into it, out to the
     // light's range. What is left out could not show, so the light is the same as when all is drawn. Not by rooms: in Playground
-    // the cabin alone holds three fifths of the triangles, and a candle in it reaches a sixth.
+    // the cabin alone holds three fifths of the triangles, and a candle in it with a range of 2.5 m reaches a sixth.
     sealed partial class TexelLinkedGiRuntime {
         // A block's triangles: about a sixty-fourth of the mesh, so that a view is a few draws, and no less than a draw is worth: at 64 the
         // Rooms sample, 1,448 triangles in all, took 4 to 10 % longer than undivided.

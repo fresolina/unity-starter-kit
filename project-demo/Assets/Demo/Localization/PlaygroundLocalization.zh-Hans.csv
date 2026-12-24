@@ -5,3 +5,4 @@ Playground features,Playground features,游乐场功能
 "A physically based day and night, with clouds, moon and stars, light enough for the web and VR.","A physically based day and night, with clouds, moon and stars, light enough for the web and VR.",基于物理的昼夜变化，有云层、月亮和星星，轻量到可用于网页和 VR。
 "No texture files, no UV mapping. Brick, wood and tiles fit each object and stay sharp up close, with performance texture cache support.","No texture files, no UV mapping. Brick, wood and tiles fit each object and stay sharp up close, with performance texture cache support.",无需纹理文件，无需 UV 展开。砖、木材和瓷砖自动适配每个物体，近看依然清晰，并支持提升性能的纹理缓存。
 "Behind you: a locked cellar. Find the key, or something stronger.","Behind you: a locked cellar. Find the key, or something stronger.",你身后：一个上锁的地下室。找到钥匙，或者更有力的东西。
+Lantern,Lantern,提灯

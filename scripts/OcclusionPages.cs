@@ -9,6 +9,8 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using Acurati.BakedGi;
+using Acurati.Demo;
+using Acurati.Demo.Editor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -23,8 +25,8 @@ public static class OcclusionPages {
         ("Assets/_Samples/baked-gi/Rooms/Rooms.unity", new Vector3(-11.7f, 1.7f, -5.7f), new Vector3(-9.4f, 1f, -2.6f)),
         ("Assets/_Samples/baked-gi/Rooms/Rooms.unity", new Vector3(-11.7f, 0.5f, -5.7f), new Vector3(-9.4f, 0f, -5.6f)),
         ("Assets/Playground/Playground.unity", new Vector3(-2f, 1.8f, -11f), new Vector3(1f, 0.8f, -13.8f)),
-        ("Assets/Playground/Playground.unity", new Vector3(-11.7f, 1.7f, 2.2f), new Vector3(-8.8f, 0.9f, 5.4f)),
-        ("Assets/Playground/Playground.unity", new Vector3(-11.7f, 0.5f, 2.2f), new Vector3(-8.8f, 0f, 2.3f)),
+        ("Assets/Playground/Playground.unity", new Vector3(-11.7f, 1.7f, -5.8f), new Vector3(-8.8f, 0.9f, -2.6f)),
+        ("Assets/Playground/Playground.unity", new Vector3(-11.7f, 0.5f, -5.8f), new Vector3(-8.8f, 0f, -5.7f)),
     };
 
     public static string Run() {
@@ -34,6 +36,12 @@ public static class OcclusionPages {
         try {
             foreach (var scene in s_views.GroupBy(v => v.scene)) {
                 EditorSceneManager.OpenScene(scene.Key);
+                // Playground is saved with the other solution chosen, and its cellar without any light.
+                GiSelector selector = Object.FindAnyObjectByType<GiSelector>();
+                if (selector != null) {
+                    GiSelectorEditor.Switch(selector, GiSelector.Solution.BakedGi);
+                    GameObject.Find("Level/Cellar/Lanterns/Lantern 1").transform.Find("Light").gameObject.SetActive(true);
+                }
                 var volume = Object.FindObjectsByType<BakedGiVolume>().Single();
                 var paged = typeof(BakedGiVolume).GetProperty("PagedOcclusion", Any);
                 void Set(bool pages) {

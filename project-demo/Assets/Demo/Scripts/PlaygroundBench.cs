@@ -18,7 +18,7 @@ namespace Acurati.Demo {
     /// <c>-demoScene Playground -playgroundBench</c>. Logs frame times and XR app GPU times when available.
     /// Use <c>-playgroundShadowBench</c> for one versus four sun-shadow cascades under identical shadow settings, and
     /// <c>-playgroundCandleBench</c> for what a candle's light, shadows and bounce cost, from a view beside it. The candle is
-    /// the scene's light with Baked GI Bounce Light (Playground). <c>-playgroundProbeBench</c> measures what capturing the
+    /// the house's, in Playground. <c>-playgroundProbeBench</c> measures what capturing the
     /// scene's reflection probes costs: without and with one capture after another, a face a frame, with the candle's shadowed
     /// light and without it. <c>-playgroundCostBench</c> switches what the render pipeline asset pays for even when a
     /// scene does not use it, one at a time: point and spot lights' shadows, and light layers.
@@ -135,9 +135,11 @@ namespace Acurati.Demo {
             BakedGiBounceLight bounce = null;
             Light candle = null;
             if (_measureCandle || _measureProbes) {
-                bounce = FindAnyObjectByType<BakedGiBounceLight>();
+                // The cabin's has one too, and no room for the view beside it.
+                GameObject house = GameObject.Find("Level/House/Candle");
+                bounce = house != null ? house.GetComponentInChildren<BakedGiBounceLight>() : null;
                 if (bounce == null) {
-                    Debug.LogError("[PlaygroundBench] Timed out: no light with Baked GI Bounce Light, so no candle to measure.");
+                    Debug.LogError("[PlaygroundBench] Timed out: the house has no candle with Baked GI Bounce Light, so there is none to measure.");
                     Destroy(gameObject);
                     yield break;
                 }

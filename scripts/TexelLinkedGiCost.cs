@@ -69,7 +69,7 @@ public static class TexelLinkedGiCost {
         Lights = new[] { ("a candle, 6 views", "House/Candle/Flame/Flicker Light", 6), ("the sun, 1 view", "Sun", 1) },
         Flicker = new[] {
             ("one candle flickers", new[] { "House/Candle/Flame/Flicker Light" }),
-            ("all three candles flicker", new[] { "House/Candle/Flame/Flicker Light", "Cellar Candle/Flame/Flicker Light", "Furniture/Candle/Flame/Flicker Light" }),
+            ("both lit candles flicker", new[] { "House/Candle/Flame/Flicker Light", "Furniture/Candle/Flame/Flicker Light" }),
         },
         Turn = new[] { ("the sun turns", "Sun") },
     };

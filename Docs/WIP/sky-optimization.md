@@ -11,6 +11,19 @@ ambient updates and directional caching. This file covers distinct follow-ups. C
   moved enough to draw the probe again (measured 2026-12-20). Cause: the probe's ground is lit by the last probe's light (`DynamicSky.UpdateGround`, `_ambientUp`), and `UpdateAmbient` draws it again only when the sky has
   changed, not when the ground has. `UpdateAmbientNow` draws it twice for this reason. To try: draw it once more when the light from above came out much different from what the ground was lit by.
   **Test:** after a jump from noon to midnight the probe settles, without the clock moving, to what `UpdateAmbientNow` gives.
+- [ ] The moon's height draws the ambient probe anew by day too, when its light is nothing beside the sun's: 17 times of 49 in Playground's day are with the sun above 30 degrees, where the sun's height draws none
+  (worked out from `UpdateAmbient`, 2026-12-24, not measured). To try: weigh the moon's share in what draws it by how much of the light it is.
+
+## S0b What auto exposure still takes for light
+
+Noted on 2026-12-23, while it was made to adapt to the room; found by reading the code, not seen in play.
+
+- [ ] **VR panels that are not interactive** (`VrPanelSurface`) are on their owner's layer, not on UI, and drawn unexposed when no compositor layer is used.
+- [ ] **Another panel on the UI layer blocks the VR menu** (not an exposure fault, but the UI layer is where the meter wants world UI): while a `VrPanelSurface` holds the controllers' rays they see that layer
+  only, and a UI Document in front of the menu, within about 1.6 m, catches them with the trigger collider that Unity gives it. Playground's sign has none (Collider Update Mode Keep). To try: the rays ignore UI
+  Documents' triggers while the surface holds them.
+- [ ] **A camera that clears to a colour** is metered as if the colour were light, but URP does not expose it, so it reads brighter the more the exposure closes. Playground's cameras clear to the sky. To try: the
+  metering camera clears to black instead.
 
 ## S1 Seed-change stalls
 

@@ -61,6 +61,9 @@ namespace Acurati.Demo {
                 sky.ClockSpeed = 0f;
                 sky.TimeOfDay = 13f;
             }
+            // Playground leaves its cellar without any light, which would leave nothing to compare there.
+            GameObject lantern = GameObject.Find("Level/Cellar/Lanterns/Lantern 1");
+            if (lantern != null) lantern.transform.Find("Light").gameObject.SetActive(true);
             while (ProceduralTextureCache.Unfinished > 0 && Time.realtimeSinceStartup < deadline + 60f) yield return null;
             yield return new WaitForSecondsRealtime(5f);
 
