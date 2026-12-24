@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Acurati.ProceduralMaterials;
+using Acurati.TexelLinkedGi;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -1009,12 +1010,13 @@ namespace Acurati.Demo.Editor {
             Light light = flame.GetComponentInChildren<Light>(true);
             light.transform.position = fire.transform.position + new Vector3(0.22f, -0.1f, 0f);
             light.transform.localScale = Vector3.one;
-            light.intensity = 1.6f;
-            light.range = 6f;
+            light.intensity = 32f;
+            light.range = 8f;
             light.shadows = LightShadows.Soft;
             var flicker = new SerializedObject(light.GetComponent("FlameFlicker"));
-            flicker.FindProperty("_baseIntensity").floatValue = 1.6f;
+            flicker.FindProperty("_baseIntensity").floatValue = light.intensity;
             flicker.ApplyModifiedPropertiesWithoutUndo();
+            light.GetComponent<TexelLinkedGiSteadyLight>().Intensity = light.intensity;
             Transform touch = fire.transform.Find("Touch Area");
             touch.localPosition = new Vector3(0.3f, -0.1f, 0f);
             touch.GetComponent<BoxCollider>().size = new Vector3(0.6f, 0.8f, 0.9f);
@@ -1038,9 +1040,13 @@ namespace Acurati.Demo.Editor {
             hook.Log(new Vector3(0f, 0.09f, 0f), new Vector3(0f, 0.12f, 0f), 0.05f, 10);
             Part(lamp.transform, "Hook", "Iron", hook, 0);
 
+            // Playground's own: the starter kit's flame and light are made for a scene that is not in nits.
             var candle = (GameObject)PrefabUtility.InstantiatePrefab(
-                AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Samples/starter-kit/Usage samples/Prefabs/Candle.prefab"), furniture);
+                AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Playground/Prefabs/Candle Baked GI.prefab"), furniture);
+            candle.name = "Candle";
             candle.transform.localPosition = new Vector3(-1.22f, Floor + 0.83f, -1.95f);
+            Light candleLight = candle.GetComponentInChildren<Light>(true);
+            candleLight.gameObject.AddComponent<TexelLinkedGiSteadyLight>().Intensity = candleLight.intensity;
 
             // The Room tool's door: the battens and irons that swing with it.
             Transform doorway = room.transform.Find("Door South 1");

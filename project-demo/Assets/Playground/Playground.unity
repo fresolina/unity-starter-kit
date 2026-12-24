@@ -3514,6 +3514,9 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 213764954}
+  - component: {fileID: 213764956}
+  - component: {fileID: 213764955}
+  - component: {fileID: 213764957}
   m_Layer: 0
   m_Name: Lantern 1
   m_TagString: Untagged
@@ -3534,7 +3537,6 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 1891868111}
   - {fileID: 1974602010}
   - {fileID: 1244495863}
   - {fileID: 2131784278}
@@ -3543,8 +3545,138 @@ Transform:
   - {fileID: 1738166860}
   - {fileID: 653986473}
   - {fileID: 2107839419}
+  - {fileID: 1893664267}
   m_Father: {fileID: 760137720}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &213764955
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 213764953}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f51a7d5afcc4a2ea1012616f50b2a68, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.Saveable
+  _id: 
+  _parts:
+  - rid: 7586086210572197049
+  - rid: 6672023220368271374
+  - rid: 4920293037406945260
+  references:
+    version: 2
+    RefIds:
+    - rid: 4920293037406945260
+      type: {class: SaveFields, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
+      data: 
+    - rid: 6672023220368271374
+      type: {class: SavePosition, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
+      data:
+        _local: 0
+        _velocity: 0
+    - rid: 7586086210572197049
+      type: {class: SaveChildrenActive, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
+      data:
+        _only: []
+--- !u!114 &213764956
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 213764953}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ddfa35d4e4667e44faf8104a9ce376e3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Acurati.StarterKit::Acurati.StarterKit.ConfigurableInteractable
+  _displayName:
+    _id: 
+    _text: Lantern
+  _description:
+    _id: 
+    _text: 
+  _legacyDisplayName: 
+  _legacyDescription: 
+  _entries:
+  - _label:
+      _id: 
+      _text: Turn on
+    _button: 0
+    _runOnTouch: 0
+    _conditions:
+    - rid: 8371307778725380174
+    _requirements: []
+    _hint:
+      _id: 
+      _text: 
+    _actions:
+    - rid: 8371307778725380175
+    _legacyLabel: 
+    _legacyHint: 
+  - _label:
+      _id: 
+      _text: Turn off
+    _button: 0
+    _runOnTouch: 0
+    _conditions:
+    - rid: 8371307778725380176
+    _requirements: []
+    _hint:
+      _id: 
+      _text: 
+    _actions:
+    - rid: 8371307778725380177
+    _legacyLabel: 
+    _legacyHint: 
+  references:
+    version: 2
+    RefIds:
+    - rid: 8371307778725380174
+      type: {class: IsActive, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
+      data:
+        _object: {fileID: 2107839418}
+        _expected: 0
+    - rid: 8371307778725380175
+      type: {class: SetActive, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
+      data:
+        _objects:
+        - {fileID: 2107839418}
+        _change: 0
+    - rid: 8371307778725380176
+      type: {class: IsActive, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
+      data:
+        _object: {fileID: 2107839418}
+        _expected: 1
+    - rid: 8371307778725380177
+      type: {class: SetActive, ns: Acurati.StarterKit, asm: Acurati.StarterKit}
+      data:
+        _objects:
+        - {fileID: 2107839418}
+        _change: 1
+--- !u!65 &213764957
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 213764953}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.17, y: 0.528, z: 0.17}
+  m_Center: {x: 0, y: -0.151, z: 0}
 --- !u!1 &215079176
 GameObject:
   m_ObjectHideFlags: 0
@@ -6824,6 +6956,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 314743982}
     m_Modifications:
+    - target: {fileID: 40864731023592454, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
+      propertyPath: _baseIntensity
+      value: 32
+      objectReference: {fileID: 0}
+    - target: {fileID: 3711549482765453168, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.125
+      objectReference: {fileID: 0}
     - target: {fileID: 4611686018427387904, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
       propertyPath: m_Name
       value: Fire
@@ -6877,8 +7017,20 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 2100000, guid: 55debc5ff6584ca78109c5f44aceca89, type: 2}
     - target: {fileID: 6586412758452495110, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
+      propertyPath: m_Range
+      value: 10
+      objectReference: {fileID: 0}
+    - target: {fileID: 6586412758452495110, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
+      propertyPath: m_Intensity
+      value: 32
+      objectReference: {fileID: 0}
+    - target: {fileID: 6586412758452495110, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
       propertyPath: m_Lightmapping
       value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6586412758452495110, guid: 7904eaa9da364d5389e22810b8a7da66, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 2
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -6920,7 +7072,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c8ee290d85c5a7e4780b292f4b3c89f3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Acurati.TexelLinkedGi::Acurati.TexelLinkedGi.TexelLinkedGiSteadyLight
-  _intensity: 0.5
+  _intensity: 32
 --- !u!1 &455083276
 GameObject:
   m_ObjectHideFlags: 0
@@ -21242,6 +21394,14 @@ PrefabInstance:
       propertyPath: m_Name
       value: Cellar Candle
       objectReference: {fileID: 0}
+    - target: {fileID: 5236487455049129303, guid: 3a69be4a2eb51bb4ba04445822c31129, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5948961595359459612, guid: 3a69be4a2eb51bb4ba04445822c31129, type: 3}
+      propertyPath: _description._text
+      value: 
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -21272,7 +21432,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c8ee290d85c5a7e4780b292f4b3c89f3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Acurati.TexelLinkedGi::Acurati.TexelLinkedGi.TexelLinkedGiSteadyLight
-  _intensity: 0.15
+  _intensity: 0.7
 --- !u!1 &1295627085
 GameObject:
   m_ObjectHideFlags: 0
@@ -28294,12 +28454,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1891868110}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 0.1, y: 0.14, z: 0.1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 213764954}
+  m_Father: {fileID: 2107839419}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!23 &1891868112
 MeshRenderer:
@@ -28358,6 +28518,59 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1891868110}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &1893664266
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1893664267}
+  - component: {fileID: 1893664268}
+  m_Layer: 0
+  m_Name: Model
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1893664267
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1893664266}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.0074999332, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 213764954}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &1893664268
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1893664266}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.16999996, y: 0.21000004, z: 0.17000008}
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &1901280135
 GameObject:
   m_ObjectHideFlags: 0
@@ -28502,6 +28715,7 @@ MonoBehaviour:
   _key: 0.18
   _minEv: -2.5
   _maxEv: 17
+  _darkEv: 0
   _adaptation: 0.6
   _fullAdaptationNits: 100
   _centreWeight: 0.5
@@ -28516,7 +28730,7 @@ MonoBehaviour:
   _keepHighlights: 1
   _brightestNits: 12000
   _rodVision: 1
-  _rodLuminance: 0.01
+  _rodLuminance: 0.02
   _rodTint: {r: 0.78, g: 0.9, b: 1.15, a: 1}
 --- !u!4 &1902939578
 Transform:
@@ -31165,7 +31379,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &2107839419
 Transform:
   m_ObjectHideFlags: 0
@@ -31178,7 +31392,8 @@ Transform:
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 1891868111}
   m_Father: {fileID: 213764954}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!108 &2107839420
@@ -32750,7 +32965,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c8ee290d85c5a7e4780b292f4b3c89f3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Acurati.TexelLinkedGi::Acurati.TexelLinkedGi.TexelLinkedGiSteadyLight
-  _intensity: 0.15
+  _intensity: 0.7
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

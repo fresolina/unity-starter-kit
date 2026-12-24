@@ -29,6 +29,8 @@ and MSAA 1 and 4 (usage in its header). It writes to `project-demo/VisualChecks/
 there records the cameras, doors, lamps, sun and pipeline. Post processing is off, so no exposure applies. The two sets establish repeatability on one revision. Capture the same matrix on both sides of any lighting change. Inspect moving edges in Play Mode.
 
 - [ ] Rebuild a RoomShell twice, undo and redo, then save and reopen the scene and regenerate the cabin prefab twice. Check MeshFilter references, chart counts and live mesh counts after clearing undo history in a disposable scene. RoomShellEditor creates scene meshes while CabinBuilder persists them by name. Exercise distinct materials with identical display names and verify that neither subasset is lost or swapped.
+- [ ] Playground has one block of the light texture that five lamps reach since its fires have the light of real ones (2026-12-24), so the bake leaves the dimmest out there and reports it. No range mends it: the block mixes small pieces of
+  the cabin and of the house. To try: when the light texture is laid out, keep small charts of rooms with different lamps out of one block.
 - [ ] Review the Unity 6000.7 deprecations in RoomShellEditor and RoomDoorLight before migrating occlusion culling. Compare visibility on both sides of moving doors with the existing portal setup on each target. Keep culling changes separate from GI ownership. The CS0649 fields in FeaturePlaque.Section and SurfaceGallery.Sign are populated by Playground and Gallery scene serialization. Preserve the serialized names.
 
 ## Release checks

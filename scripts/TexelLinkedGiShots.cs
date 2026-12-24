@@ -134,6 +134,8 @@ public static class TexelLinkedGiShots {
             flicker.GetComponent<Light>().intensity = new SerializedObject(flicker).FindProperty("_baseIntensity").floatValue;
             foreach (MeshRenderer flame in flicker.transform.parent.GetComponentsInChildren<MeshRenderer>()) flame.enabled = false;
         }
+        // The scene leaves the cellar without any light.
+        GameObject.Find("Level/Cellar/Lanterns/Lantern 1").transform.Find("Light").gameObject.SetActive(true);
         Door[] doors = Object.FindObjectsByType<Door>();
         int probes = Object.FindObjectsByType<ReflectionProbe>().Count(p => p.mode == ReflectionProbeMode.Custom && volume.Bounds.Contains(p.transform.position));
 
