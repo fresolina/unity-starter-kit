@@ -12,6 +12,8 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using Acurati.BakedGi;
+using Acurati.Demo;
+using Acurati.Demo.Editor;
 using Acurati.StarterKit.Samples;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -27,7 +29,7 @@ public static class BakedGiShots {
     static readonly (string scene, string name, Vector3 from, Vector3 to)[] s_views = {
         ("Assets/_Samples/baked-gi/Rooms/Rooms.unity", "room7", new Vector3(-11.7f, 1.7f, -5.7f), new Vector3(-9.4f, 1f, -2.6f)),
         ("Assets/Playground/Playground.unity", "cellar", new Vector3(-2f, 1.8f, -11f), new Vector3(1f, 0.8f, -13.8f)),
-        ("Assets/Playground/Playground.unity", "cabin", new Vector3(-11.7f, 1.7f, 2.2f), new Vector3(-8.8f, 0.9f, 5.4f)),
+        ("Assets/Playground/Playground.unity", "cabin", new Vector3(-11.7f, 1.7f, -5.8f), new Vector3(-8.8f, 0.9f, -2.6f)),
     };
 
     // Every door at one openness, the baked point lamps on or off, without and with multisampling.
@@ -50,6 +52,12 @@ public static class BakedGiShots {
                 foreach (var shot in s_cases) {
                     // A fresh scene per case: nothing carries over, and nothing is saved.
                     EditorSceneManager.OpenScene(group.Key);
+                    // Playground is saved with the other solution chosen, and its cellar without any light.
+                    GiSelector selector = Object.FindAnyObjectByType<GiSelector>();
+                    if (selector != null) {
+                        GiSelectorEditor.Switch(selector, GiSelector.Solution.BakedGi);
+                        GameObject.Find("Level/Cellar/Lanterns/Lantern 1").transform.Find("Light").gameObject.SetActive(true);
+                    }
                     var volume = Object.FindObjectsByType<BakedGiVolume>().Single();
                     SetDoors(shot.open);
                     var baked = Object.FindObjectsByType<Light>().Where(l => l.type != LightType.Directional).ToArray();
@@ -66,7 +74,9 @@ public static class BakedGiShots {
                 }
             }
         } finally {
+            // Never the scene as the last case left it: it would be saved with the other solution chosen.
             if (!string.IsNullOrEmpty(previous)) EditorSceneManager.OpenScene(previous);
+            else EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         }
         File.WriteAllText(Path.Combine(folder, "views.txt"), log.ToString());
         return log.ToString();

@@ -8,6 +8,8 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using Acurati.BakedGi;
+using Acurati.Demo;
+using Acurati.Demo.Editor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -24,6 +26,12 @@ public static class UpdateCost {
         try {
             foreach (string scene in new[] { "Assets/_Samples/baked-gi/Rooms/Rooms.unity", "Assets/Playground/Playground.unity" }) {
                 EditorSceneManager.OpenScene(scene);
+                // Playground is saved with the other solution chosen, and none of its baked lamps on.
+                GiSelector selector = Object.FindAnyObjectByType<GiSelector>();
+                if (selector != null) {
+                    GiSelectorEditor.Switch(selector, GiSelector.Solution.BakedGi);
+                    GameObject.Find("Level/Cellar/Lanterns/Lantern 1").transform.Find("Light").gameObject.SetActive(true);
+                }
                 Measure(Object.FindObjectsByType<BakedGiVolume>().Single(), report);
             }
         } finally {
