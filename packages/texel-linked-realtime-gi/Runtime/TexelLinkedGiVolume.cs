@@ -174,6 +174,8 @@ namespace Acurati.TexelLinkedGi {
             public int LightDraws;
             /// <summary>Reflection probes rendered.</summary>
             public int ReflectionCaptures;
+            /// <summary>Whether the light is at rest: nothing is left to bounce, not even what a slow change has left for later.</summary>
+            public bool Settled;
         }
 
         /// <summary>See <see cref="UpdateCounts"/>; all zero while no baked data is loaded.</summary>
@@ -187,6 +189,7 @@ namespace Acurati.TexelLinkedGi {
             Bounces = _runtime.Gathers,
             LightDraws = _runtime.Draws,
             ReflectionCaptures = _captures?.Count ?? 0,
+            Settled = _runtime.WorkLeft == 0,
         };
 
         /// <summary>True when baked data is loaded and the light is being updated.</summary>
@@ -453,8 +456,10 @@ namespace Acurati.TexelLinkedGi {
             _updatedFrame = Time.frameCount;
             _view?.NextFrame();
             using var marker = s_updateMarker.Auto();
+            // Where no frames pass, a view is all the time there is to show a change in.
+            bool slowly = FramesPass;
             using (s_lightsMarker.Auto()) {
-                _lights.Update();
+                _lights.Update(slowly);
             }
             using (s_doorsMarker.Auto()) {
                 _doors.Update();
@@ -467,7 +472,7 @@ namespace Acurati.TexelLinkedGi {
                     BindGlobals();
                 }
             }
-            _runtime.SetSky(new SHCoefficients(RenderSettings.ambientProbe));
+            _runtime.SetSky(new SHCoefficients(RenderSettings.ambientProbe), slowly);
             using (s_viewMarker.Auto()) {
                 _runtime.SetRoomsInView(RoomsInView(cameras));
             }

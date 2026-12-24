@@ -24,8 +24,8 @@ using Object = UnityEngine.Object;
 //
 // To compare the kernels with another commit's, put that commit's TexelLinkedGiUpdate.compute in Assets under another name and
 // give its asset path: every row of the update is then measured with both, one after the other, in the same rounds, through
-// the current C#. Remove it afterwards. A change to the C# needs two runs, with a checkout between them. Kernels from before
-// 2026-12-19 scatter a light's whole view where only a leaf's part was drawn: leave out their door cases.
+// the current C#. Remove it afterwards. A change to the C# needs two runs, with a checkout between them, and so do kernels from before
+// 2026-12-24, which lack one that the C# looks for: this script then runs with that commit's C# too, without the rows it has no code for.
 //
 // Another scene, with one bake or several taking turns in the same rounds, is measured by Bakes: how the update's cost follows what was baked.
 // The scene's lights, doors and rooms are the same for each, so only the static geometry may differ between them:
@@ -124,15 +124,21 @@ public static class TexelLinkedGiCost {
 
     // The scene's openings in the bake's order, which its links name: where each is, its leaf's albedo and its two rooms. Not by
     // its transform: the sample's two doors share a place, and differ in their rectangles.
-    static List<(Vector3 centre, Vector3 albedo, Vector2Int rooms, string name)> Openings(TexelLinkedGiVolume volume) {
+    // The doorway of a door, for the light on its leaf, or null: in code from before 2026-12-24 there is none.
+    static List<(Vector3 centre, Vector3 albedo, Vector2Int rooms, string name, object doorway)> Openings(TexelLinkedGiVolume volume) {
         object layout = TypeOf("TexelLinkedGiLayout").GetMethods(Any)
             .First(m => m.Name == "Of" && m.GetParameters()[0].ParameterType == typeof(TexelLinkedGiVolume)).Invoke(null, new object[] { volume });
         var portals = (Array)Get(layout, "Portals");
         MethodInfo albedo = typeof(TexelLinkedGiBaker).GetMethod("LeafAlbedo", Any);
+        // The volume's own while it runs: Activator leaves a struct with a constructor empty here.
+        object doors = Get(volume, "_doors");
+        var doorways = (Array)doors?.GetType().GetField("_doorways", Any)?.GetValue(doors);
+        var own = (TexelLinkedGiOpening[])Get(volume, "_openings");
         return ((TexelLinkedGiOpening[])Get(layout, "Openings")).Select((opening, i) => {
             object portal = portals.GetValue(i);
             return ((Vector3)Get(portal, "Centre"), (Vector3)albedo.Invoke(null, new object[] { opening }),
-                new Vector2Int((int)Get(portal, "Front"), (int)Get(portal, "Back")), opening.name);
+                new Vector2Int((int)Get(portal, "Front"), (int)Get(portal, "Back")), opening.name,
+                doorways != null && opening.IsDoor ? doorways.GetValue(Array.IndexOf(own, opening)) : null);
         }).ToList();
     }
 
@@ -192,7 +198,7 @@ public static class TexelLinkedGiCost {
             s_ambient = RenderSettings.ambientProbe;
             Heading(report, title, rounds);
             TexelLinkedGiVolume volume = Object.FindAnyObjectByType<TexelLinkedGiVolume>();
-            List<(Vector3 centre, Vector3 albedo, Vector2Int rooms, string name)> openings = Openings(volume);
+            List<(Vector3 centre, Vector3 albedo, Vector2Int rooms, string name, object doorway)> openings = Openings(volume);
             int door = openings.FindIndex(o => o.name == s_setup.Door);
             report.AppendLine($"**The update in {s_setup.Title}:** every room gathers. Milliseconds a time, the median and the range.").AppendLine();
             for (int b = 0; b < bakes.Length; b++) {
@@ -307,7 +313,7 @@ public static class TexelLinkedGiCost {
                 throw new InvalidOperationException("The scene lacks " + s_setup.Door);
             }
             // The other doors as the scene holds them.
-            List<(Vector3 centre, Vector3 albedo, Vector2Int rooms, string name)> all = Openings(volume);
+            List<(Vector3 centre, Vector3 albedo, Vector2Int rooms, string name, object doorway)> all = Openings(volume);
             if (copies == 1 && s_setup != s_rooms) {
                 var order = (TexelLinkedGiOpening[])Get(volume, "_openings");
                 for (int i = 0; i < all.Count; i++) {
@@ -338,8 +344,12 @@ public static class TexelLinkedGiCost {
             if (!_methods.TryGetValue(name, out MethodInfo method)) {
                 _methods.Add(name, method = _runtime.GetType().GetMethods(Any).First(m => m.Name == name));
             }
-            return method.Invoke(_runtime, arguments);
+            // What is left out has a default.
+            object[] all = arguments.Concat(Enumerable.Repeat(Type.Missing, method.GetParameters().Length - arguments.Length)).ToArray();
+            return method.Invoke(_runtime, Any | BindingFlags.OptionalParamBinding, null, all, null);
         }
+
+        public bool Has(string method) => _runtime.GetType().GetMethods(Any).Any(m => m.Name == method);
 
         public T Field<T>(string name) => (T)Get(_runtime, name);
         public T Property<T>(string name) => (T)_runtime.GetType().GetProperty(name, Any).GetValue(_runtime);
@@ -371,13 +381,17 @@ public static class TexelLinkedGiCost {
             Call("SetSky", new SHCoefficients(probe));
         }
 
-        public void Turn(int light, float degrees) {
+        /// <summary>Turns a light at once, or where <paramref name="slowly"/>, as the sun goes on its way.</summary>
+        public void Turn(int light, float degrees, bool slowly = false) {
             _changed = true;
             object source = Lights[light].source;
             object turned = typeof(object).GetMethod("MemberwiseClone", Any).Invoke(source, null);
             FieldInfo forward = turned.GetType().GetField("Forward");
-            forward.SetValue(turned, Quaternion.Euler(0f, degrees, 0f) * (Vector3)forward.GetValue(source));
-            Call("MoveLight", Lights[light].drawn, turned);
+            var old = (Vector3)forward.GetValue(source);
+            // Slowly by so much of its own direction, not of the compass: a high sun's hardly changes with that.
+            Vector3 axis = slowly ? Vector3.ProjectOnPlane(Vector3.up, old).normalized : Vector3.up;
+            forward.SetValue(turned, Quaternion.AngleAxis(degrees, axis) * old);
+            Call(slowly ? "TurnLight" : "MoveLight", Lights[light].drawn, turned);
         }
 
         public void Dim(int light, float scale) {
@@ -429,7 +443,7 @@ public static class TexelLinkedGiCost {
     static void Update(int copies, int rounds, ComputeShader now, ComputeShader before, StringBuilder report) {
         TexelLinkedGiVolume volume = Object.FindAnyObjectByType<TexelLinkedGiVolume>();
         byte[] bytes;
-        List<(Vector3 centre, Vector3 albedo, Vector2Int rooms, string name)> scene = Openings(volume), openings = scene;
+        List<(Vector3 centre, Vector3 albedo, Vector2Int rooms, string name, object doorway)> scene = Openings(volume), openings = scene;
         if (copies == 1) {
             bytes = volume.BakedData.bytes;
         } else {
@@ -438,10 +452,11 @@ public static class TexelLinkedGiCost {
                 throw new InvalidOperationException($"Run Prepare with {copies} copies first.");
             }
             bytes = File.ReadAllBytes(Directory.GetFiles(folder, "*.bytes")[0]);
-            openings = new List<(Vector3, Vector3, Vector2Int, string)>();
+            openings = new List<(Vector3, Vector3, Vector2Int, string, object)>();
             foreach (string line in File.ReadAllLines(Path.Combine(folder, "openings.txt"))) {
                 float[] v = line.Split(' ').Select(float.Parse).ToArray();
-                openings.Add((new Vector3(v[0], v[1], v[2]), new Vector3(v[3], v[4], v[5]), new Vector2Int((int)v[6], (int)v[7]), null));
+                var at = new Vector3(v[0], v[1], v[2]);
+                openings.Add((at, new Vector3(v[3], v[4], v[5]), new Vector2Int((int)v[6], (int)v[7]), null, CopyOf(scene, at)));
             }
         }
         object data = TypeOf("TexelLinkedGiData").GetMethod("FromBytes", Any).Invoke(null, new object[] { bytes });
@@ -463,13 +478,30 @@ public static class TexelLinkedGiCost {
         }
     }
 
-    static Array Leaves(List<(Vector3 centre, Vector3 albedo, Vector2Int rooms, string name)> openings) {
+    // The doorway in a copy, of the one in the scene it is a copy of.
+    static object CopyOf(List<(Vector3 centre, Vector3 albedo, Vector2Int rooms, string name, object doorway)> scene, Vector3 at) {
+        foreach ((Vector3 centre, _, _, _, object doorway) in scene) {
+            float copies = Mathf.Round((at.x - centre.x) / Spacing);
+            if (doorway != null && (at - centre - Vector3.right * (Spacing * copies)).sqrMagnitude < 1e-4f) {
+                object copy = typeof(object).GetMethod("MemberwiseClone", Any).Invoke(doorway, null);
+                FieldInfo middle = copy.GetType().GetField("Middle");
+                middle.SetValue(copy, (Vector3)middle.GetValue(copy) + Vector3.right * (Spacing * copies));
+                return copy;
+            }
+        }
+        return null;
+    }
+
+    static Array Leaves(List<(Vector3 centre, Vector3 albedo, Vector2Int rooms, string name, object doorway)> openings) {
         Type leafType = TypeOf("TexelLinkedGiRuntime").GetNestedType("Leaf", Any);
         Array leaves = Array.CreateInstance(leafType, openings.Count);
         for (int i = 0; i < openings.Count; i++) {
             object leaf = Activator.CreateInstance(leafType);
             leafType.GetField("Rooms").SetValue(leaf, openings[i].rooms);
             leafType.GetField("Albedo").SetValue(leaf, openings[i].albedo);
+            if (openings[i].doorway != null) {
+                leafType.GetField("Doorway").SetValue(leaf, openings[i].doorway);
+            }
             leaves.SetValue(leaf, i);
         }
         return leaves;
@@ -500,10 +532,13 @@ public static class TexelLinkedGiCost {
                     }
                 }
             }
+            Directory.CreateDirectory(Folder);
             // Two rounds to warm up and to size each row's batch.
             for (int round = -2; round < rounds; round++) {
                 for (int k = 0; k < rows.Count; k++) {
                     Row row = rows[(round & 1) == 0 ? k : rows.Count - 1 - k];
+                    // For when the GPU hangs, and the Editor with it.
+                    File.WriteAllText(Path.Combine(Folder, "row.txt"), $"round {round}, {row.Name}, {row.Repeats} times");
                     double ms = Time(row);
                     if (round >= 0) {
                         row.Times.Add(ms);
@@ -546,7 +581,9 @@ public static class TexelLinkedGiCost {
         void Draw(CommandBuffer c, int light) {
             Array one = Array.CreateInstance(rig.Lights[light].source.GetType(), 1);
             one.SetValue(rig.Lights[light].source, 0);
-            rig.Call("RecordDraw", c, Get(rig.Lights[light].drawn, "Direct"), one, true);
+            // A drawing is an object of its own since 2026-12-24.
+            object drawn = rig.Lights[light].drawn, drawing = drawn.GetType().GetField("Drawn", Any)?.GetValue(drawn) ?? drawn;
+            rig.Call("RecordDraw", c, Get(drawing, "Direct"), one, true);
         }
         Row Kernel(string name, string kernel, int groups) {
             int index = compute.FindKernel(kernel);
@@ -601,6 +638,13 @@ public static class TexelLinkedGiCost {
         rows.Add(new Row { Name = $"Summing the lights, {rig.Lights.Count} on", Rig = rig, First = Bind, Each = (c, _) => rig.Call("RecordCombine", c) });
         rows.Add(Kernel("Sky through the openings", "CSSky", Groups(texels)));
         rows.Add(Kernel("The rooms' mean light and doorways", "CSRoomLight", rig.Field<int>("_rooms")));
+        // Bound by the runtime only where there are such walls: dispatched without, it reads what a volume before left bound, and hangs the GPU.
+        if (compute.HasKernel("CSDoorLight") && rig.Field<bool[]>("_sideHasWall").Contains(true)) {
+            int walls = rig.Field<bool[]>("_sideHasWall").Count(wall => wall);
+            rows.Add(new Row {
+                Name = $"The light on {walls} walls round doors", Rig = rig, First = Bind, Each = (c, _) => rig.Call("RecordDoorLight", c),
+            });
+        }
         rows.Add(Kernel("Outgoing", "CSOutgoing", Groups(texels)));
         rows.Add(Levels("Pyramid, all levels", "CSLevel", false));
         rows.Add(Kernel("Gather", "CSGather", Groups(texels)));
@@ -646,6 +690,15 @@ public static class TexelLinkedGiCost {
             float degrees = light == "Sun" ? 25f : 30f;
             foreach (bool wholeMesh in new[] { false, true }) {
                 cases.Add(Case(name, i => rig.Turn(index, Mathf.Lerp(-degrees, degrees, PingPong(i))), wholeMesh));
+            }
+            if (light == "Sun" && rig.Has("TurnLight")) {
+                // An eighth of a degree a time, each a step of its light: a bounce, and a drawing in every sixteenth.
+                cases.Add(Case(name + " on its way, a step a time", i => rig.Turn(index, 0.125f * i, true)));
+                // Its leaf is drawn in both of the sun's drawings.
+                cases.Add(Case(name + " on its way, and a door swings", i => {
+                    rig.Turn(index, 0.125f * i, true);
+                    rig.Swing(1f - PingPong(i + 1));
+                }));
             }
         }
         foreach (bool wholeMesh in new[] { false, true }) {
@@ -828,7 +881,11 @@ public static class TexelLinkedGiCost {
     static void Cpu(StringBuilder report) {
         TexelLinkedGiVolume volume = Object.FindAnyObjectByType<TexelLinkedGiVolume>();
         object runtime = Get(volume, "_runtime"), lights = Get(volume, "_lights"), doors = Get(volume, "_doors"), readers = Get(volume, "_readers");
-        Action updateLights = Method<Action>(lights, "Update"), updateDoors = Method<Action>(doors, "Update"), updateReaders = Method<Action>(readers, "Update");
+        Action updateDoors = Method<Action>(doors, "Update"), updateReaders = Method<Action>(readers, "Update");
+        // Since 2026-12-24 it takes whether the sun goes on its way, as in Play mode.
+        bool goes = lights.GetType().GetMethod("Update", Any).GetParameters().Length > 0, slowly = false;
+        Action<bool> updateSlowly = goes ? Method<Action<bool>>(lights, "Update") : null;
+        Action updateLights = goes ? () => updateSlowly(slowly) : Method<Action>(lights, "Update");
         var rooms = Method<Func<List<Camera>, bool[]>>(volume, "RoomsInView");
         var inView = Method<Action<bool[]>>(runtime, "SetRoomsInView");
         var record = Method<Action<CommandBuffer>>(runtime, "Record");
@@ -902,6 +959,12 @@ public static class TexelLinkedGiCost {
         lamp.intensity = intensity;
         Case("The flashlight turning", i => flashlight.transform.localRotation = flashlightRotation * Quaternion.Euler(0f, Mathf.Lerp(-30f, 30f, PingPong(i)), 0f));
         Case("The sun turning", i => sun.transform.rotation = Quaternion.Euler(0f, Mathf.Lerp(-25f, 25f, PingPong(i)), 0f) * sunRotation);
+        if (goes) {
+            slowly = true;
+            Vector3 axis = Vector3.ProjectOnPlane(Vector3.up, sunRotation * Vector3.forward).normalized;
+            Case("The sun on its way, a step of its light a frame", i => sun.transform.rotation = Quaternion.AngleAxis(0.125f * i, axis) * sunRotation);
+            slowly = false;
+        }
         sun.transform.rotation = sunRotation;
         Case("A door swinging", i => {
             door.Open = PingPong(i);

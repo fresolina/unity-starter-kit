@@ -20,27 +20,25 @@ namespace Acurati.TexelLinkedGi {
         public int PartDraws { get; private set; }
 
         /// <summary>
-        /// Draws a light again where a leaf moved, its old place and its new one in <see cref="DrawnLight.Moved"/>; false when that is not
+        /// Draws a light again where a leaf moved, its old place and its new one in <paramref name="moved"/>; false when that is not
         /// in the light's view, and its light stays.
         /// </summary>
-        bool RecordLeafMoved(CommandBuffer commands, DrawnLight light) {
+        bool RecordLeafMoved(CommandBuffer commands, LightDrawing light, Bounds moved) {
             TexelLinkedGiLights.Source source = light.Source;
-            if (!FindParts(source, light.Moved)) {
-                light.HasMoved = false;
+            if (!FindParts(source, moved)) {
                 return false;
             }
-            bool kept = light.HasRest && Contains(light.Part, light.Moved);
+            bool kept = light.HasRest && Contains(light.Part, moved);
             if (!kept) {
                 // What is kept is made anew, without all that a leaf has moved in here: the next swing then finds it made.
-                Bounds part = light.Moved;
-                part.Expand(2f * PartMargin * Mathf.Max(part.size.x, part.size.y, part.size.z));
+                Bounds part = moved;
+                part.Expand(2f * PartMargin * Mathf.Max(part.size.x, Mathf.Max(part.size.y, part.size.z)));
                 if (light.HasRest && light.Part.Intersects(part)) {
                     part.Encapsulate(light.Part);
                 }
                 light.Part = part;
             }
             FindParts(source, light.Part);
-            light.HasMoved = false;
 
             commands.SetComputeBufferParam(_compute, _clearDirectKernel, Ids.WritableDirect, light.Direct);
             SetInjection(commands);

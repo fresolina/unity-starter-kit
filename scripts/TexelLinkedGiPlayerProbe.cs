@@ -105,7 +105,7 @@ namespace Acurati.Demo {
             for (int frame = 0; frame < 3000; frame++) {
                 yield return null;
                 int now = _volume.Counts.Bounces;
-                quiet = now == bounces ? quiet + 1 : 0;
+                quiet = now == bounces && _volume.Counts.Settled ? quiet + 1 : 0;
                 bounces = now;
                 if (quiet > 60 && now > 0) {
                     _settledAfter = now;

@@ -10,8 +10,8 @@ namespace Acurati.TexelLinkedGi {
     /// gathered an update from the last, while anything that lights it changes and until it settles. Each light's direct
     /// light is drawn in white when it is added or moves and kept, and their sum in their colours is made again when one
     /// is switched, dimmed or recoloured, or a door leaf in its reach moves; the sky, the emission groups' scales and how far each
-    /// door stands open are read by the bounce itself. Knows nothing
-    /// about scenes, so tests can drive it with data built by hand.
+    /// door stands open are read by the bounce itself. What changes slowly, the sun and the sky, bounces once a step (TexelLinkedGiSlow.cs).
+    /// Knows nothing about scenes, so tests can drive it with data built by hand.
     /// </summary>
     [AutoStaticsCleanup]
     sealed partial class TexelLinkedGiRuntime : IDisposable {
@@ -66,27 +66,49 @@ namespace Acurati.TexelLinkedGi {
         readonly int _filterKernel;
         readonly GraphicsBuffer _shown;
 
+        /// <summary>A light's direct light as drawn once, in white, and what of it no leaf changes.</summary>
+        internal sealed class LightDrawing {
+            /// <summary>The light as it was drawn.</summary>
+            public TexelLinkedGiLights.Source Source;
+            public GraphicsBuffer Direct;
+            /// <summary>Its flux per node, before it is spread, from its view outside the box a leaf moves in; whether it is made, and the box.</summary>
+            public GraphicsBuffer Rest;
+            public bool HasRest;
+            public Bounds Part;
+
+            public void Release() {
+                Direct?.Release();
+                Rest?.Release();
+                Direct = Rest = null;
+            }
+        }
+
         /// <summary>A light the runtime keeps the direct light of, drawn in white, and the colour it is summed in.</summary>
         public sealed class DrawnLight {
-            /// <summary>The light as it was last drawn.</summary>
-            public TexelLinkedGiLights.Source Source { get; internal set; }
+            /// <summary>The light as it was last drawn; one on its way, as in the drawing it comes from.</summary>
+            public TexelLinkedGiLights.Source Source => Drawn.Source;
             /// <summary>Its colour as summed: linear, times intensity and Indirect Multiplier; zero while it is off.</summary>
             public Vector3 Colour { get; internal set; }
-            internal GraphicsBuffer Direct;
-            /// <summary>Whether all of it is to be drawn again.</summary>
+            /// <summary>Its colour as last set: summed at the next bounce for a slow change, if it differs too little to bounce by itself.</summary>
+            internal Vector3 Wanted;
+            /// <summary>Its drawing; of a directional light on its way, the one it comes from.</summary>
+            internal LightDrawing Drawn = new LightDrawing();
+            /// <summary>Of a directional light on its way: where it is, the drawing it goes to, and whether that is still to be made.</summary>
+            internal TexelLinkedGiTurning Turning;
+            internal TexelLinkedGiLights.Source Now;
+            internal LightDrawing Ahead;
+            internal bool DrawAhead;
+            /// <summary>How much of <see cref="Ahead"/> there is in the sum of the lights; the rest is of <see cref="Drawn"/>.</summary>
+            internal float Summed;
+            /// <summary>Whether all of it is to be drawn again, where it is now.</summary>
             internal bool Draw;
             /// <summary>Whether a leaf in its range moved since it was drawn, and the box of where it was and is.</summary>
             internal bool HasMoved;
             internal Bounds Moved;
-            /// <summary>Its flux per node, before it is spread, from its view outside the box a leaf moves in.</summary>
-            internal GraphicsBuffer Rest;
-            internal bool HasRest;
-            internal Bounds Part;
 
             internal void Release() {
-                Direct?.Release();
-                Rest?.Release();
-                Direct = Rest = null;
+                Drawn.Release();
+                Ahead?.Release();
             }
         }
 
@@ -173,7 +195,10 @@ namespace Acurati.TexelLinkedGi {
                 }
             }
         }
-        /// <summary>The most bounces still to gather; 0 once settled, and an update then dispatches nothing.</summary>
+        /// <summary>
+        /// The most bounces still to gather; 0 once settled, and an update then dispatches nothing. While light changes slowly there is always some,
+        /// and only the updates of its steps bounce.
+        /// </summary>
         public int WorkLeft { get; private set; }
         /// <summary>Gathers dispatched so far, a bounce each: for tests and the cost script.</summary>
         public int Gathers { get; private set; }
@@ -183,19 +208,18 @@ namespace Acurati.TexelLinkedGi {
 
         /// <summary>Adds a light: drawn at the next update it is on, in white, and summed in its colour.</summary>
         public DrawnLight AddLight(TexelLinkedGiLights.Source source) {
-            var light = new DrawnLight {
-                Source = source,
-                Colour = new Vector3(source.Colour.r, source.Colour.g, source.Colour.b),
-                Direct = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Mathf.Max(TexelCount, 1), 16) { name = "TexelLinkedGi Light Direct" },
-                Draw = true,
-            };
+            var light = new DrawnLight();
+            light.Colour = light.Wanted = new Vector3(source.Colour.r, source.Colour.g, source.Colour.b);
+            MoveLight(light, source);
             _lights.Add(light);
             return light;
         }
 
         /// <summary>Draws a light again from where it now is, at the next update it is on.</summary>
         public void MoveLight(DrawnLight light, TexelLinkedGiLights.Source source) {
-            light.Source = source;
+            light.Drawn.Source = light.Now = source;
+            light.Turning.Hold(source.Forward);
+            light.DrawAhead = false;
             light.Draw = true;
         }
 
@@ -203,14 +227,18 @@ namespace Acurati.TexelLinkedGi {
         /// Sets the colour a light's direct light is summed in: zero switches it off. A change of more than
         /// <see cref="Tolerance"/>, or to or from zero, bounces the light again; the bounce follows over the next updates.
         /// </summary>
-        public void SetColour(DrawnLight light, Vector3 colour) {
+        /// <param name="slowly">Whether the colour changes slowly, as the sun's does: a step then bounces once, unless it is large.</param>
+        public void SetColour(DrawnLight light, Vector3 colour, bool slowly = false) {
             Vector3 old = light.Colour;
-            float scale = Mathf.Max(MaxAbs(colour), MaxAbs(old));
+            light.Wanted = colour;
+            float scale = Mathf.Max(MaxAbs(colour), MaxAbs(old)), change = MaxAbs(colour - old);
             bool switched = (MaxAbs(colour) == 0f) != (MaxAbs(old) == 0f);
-            if (switched || MaxAbs(colour - old) > Tolerance * scale) {
+            if (switched || change > (slowly ? Sudden : Tolerance) * scale) {
                 light.Colour = colour;
                 _combine = true;
                 Work();
+            } else {
+                _slowDue |= slowly && change > SlowStep * scale;
             }
         }
 
@@ -224,18 +252,21 @@ namespace Acurati.TexelLinkedGi {
         }
 
         /// <summary>Sets the sky from URP's ambient probe; a change of more than <see cref="Tolerance"/> bounces it again.</summary>
-        public void SetSky(SHCoefficients sky) {
+        /// <param name="slowly">Whether the sky changes slowly, as over a day: a step then bounces once, unless it is large.</param>
+        public void SetSky(SHCoefficients sky, bool slowly = false) {
             _newSky[0] = sky.SHAr;
             _newSky[1] = sky.SHAg;
             _newSky[2] = sky.SHAb;
             float change = 0f, scale = 0f;
             for (int c = 0; c < 3; c++) {
                 change = Mathf.Max(change, MaxAbs(_newSky[c] - _skyVectors[c]));
-                scale = Mathf.Max(scale, MaxAbs(_newSky[c]), MaxAbs(_skyVectors[c]));
+                scale = Mathf.Max(scale, Mathf.Max(MaxAbs(_newSky[c]), MaxAbs(_skyVectors[c])));
             }
-            if (change > Tolerance * scale) {
+            if (change > (slowly ? Sudden : Tolerance) * scale) {
                 _newSky.CopyTo(_skyVectors, 0);
                 Work();
+            } else {
+                _slowDue |= slowly && change > SlowStep * scale;
             }
         }
 
@@ -252,7 +283,7 @@ namespace Acurati.TexelLinkedGi {
         /// <summary>Bounces the light again until it settles, at most <see cref="SettleBounces"/> updates.</summary>
         public void Work() {
             Unsettle();
-            WorkLeft = Mathf.Max(SettleBounces, 1);
+            WorkLeft = _suddenLeft = Mathf.Max(SettleBounces, 1);
         }
 
         /// <summary>
@@ -272,6 +303,11 @@ namespace Acurati.TexelLinkedGi {
                 CreateLightTexture(commands);
                 Work();
             }
+            _sinceSlow++;
+            _slowBounce = false;
+            if (_slowDue) {
+                TakeSlowChanges();
+            }
             commands.SetComputeIntParam(_compute, Ids.TexelCount, TexelCount);
             commands.SetComputeIntParam(_compute, Ids.PaddingCount, PaddingCount);
             _updateSampler.Begin(commands);
@@ -281,19 +317,28 @@ namespace Acurati.TexelLinkedGi {
                     light.Draw |= light.HasMoved;
                     continue;
                 }
-                if (!light.Draw && !light.HasMoved) {
-                    continue;
-                }
+                bool changed = light.Draw;
                 if (light.Draw) {
-                    _one[0] = light.Source;
-                    RecordDraw(commands, light.Direct, _one, true);
-                    light.Draw = light.HasMoved = light.HasRest = false;
-                    Draws++;
-                } else if (!RecordLeafMoved(commands, light)) {
-                    continue;
+                    MoveLight(light, light.Now);
+                    RecordDrawing(commands, light.Drawn);
+                    light.Draw = light.HasMoved = false;
                 }
-                _combine = true;
-                Work();
+                if (light.HasMoved) {
+                    // In both drawings of one on its way: it goes on as if no leaf had moved.
+                    changed = RecordLeafMoved(commands, light.Drawn, light.Moved);
+                    if (light.Turning.OnItsWay && !light.DrawAhead) {
+                        changed |= RecordLeafMoved(commands, light.Ahead, light.Moved);
+                    }
+                    light.HasMoved = false;
+                }
+                if (light.DrawAhead) {
+                    RecordDrawing(commands, light.Ahead);
+                    light.DrawAhead = false;
+                }
+                if (changed) {
+                    _combine = true;
+                    Work();
+                }
             }
             if (_combine) {
                 RecordCombine(commands);
@@ -303,12 +348,21 @@ namespace Acurati.TexelLinkedGi {
                 commands.SetBufferData(_groupScales, _scales);
                 _scalesChanged = false;
             }
-            if (WorkLeft > 0) {
+            if (WorkLeft > 0 && Bounces()) {
                 RecordBounce(commands);
             }
             RecordReaders(commands);
             RecordRoomLight(commands);
             _updateSampler.End(commands);
+        }
+
+        // Draws a light from where the drawing has it, all of it.
+        void RecordDrawing(CommandBuffer commands, LightDrawing drawing) {
+            drawing.Direct ??= new GraphicsBuffer(GraphicsBuffer.Target.Structured, Mathf.Max(TexelCount, 1), 16) { name = "TexelLinkedGi Light Direct" };
+            _one[0] = drawing.Source;
+            RecordDraw(commands, drawing.Direct, _one, true);
+            drawing.HasRest = false;
+            Draws++;
         }
 
         // One bounce: the texels' outgoing light, the pyramid's levels, the gather, its filter and the padding.
@@ -370,19 +424,27 @@ namespace Acurati.TexelLinkedGi {
             }
         }
 
-        // The direct light made again: each light that is on, its white light times its colour.
+        // The direct light made again: each light that is on, its white light times its colour; one on its way, that of both its drawings.
         void RecordCombine(CommandBuffer commands) {
             commands.SetComputeBufferParam(_compute, _clearDirectKernel, Ids.WritableDirect, _direct);
             Dispatch(commands, _clearDirectSampler, _clearDirectKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
             foreach (DrawnLight light in _lights) {
+                light.Summed = light.Turning.Mix;
                 if (MaxAbs(light.Colour) == 0f) {
                     continue;
                 }
-                commands.SetComputeVectorParam(_compute, Ids.LightColour, light.Colour);
-                commands.SetComputeBufferParam(_compute, _addDirectKernel, Ids.CachedDirect, light.Direct);
-                commands.SetComputeBufferParam(_compute, _addDirectKernel, Ids.WritableDirect, _direct);
-                Dispatch(commands, _addDirectSampler, _addDirectKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
+                RecordAdd(commands, light.Drawn, light.Colour * (1f - light.Summed));
+                if (light.Summed > 0f) {
+                    RecordAdd(commands, light.Ahead, light.Colour * light.Summed);
+                }
             }
+        }
+
+        void RecordAdd(CommandBuffer commands, LightDrawing light, Vector3 colour) {
+            commands.SetComputeVectorParam(_compute, Ids.LightColour, colour);
+            commands.SetComputeBufferParam(_compute, _addDirectKernel, Ids.CachedDirect, light.Direct);
+            commands.SetComputeBufferParam(_compute, _addDirectKernel, Ids.WritableDirect, _direct);
+            Dispatch(commands, _addDirectSampler, _addDirectKernel, CeilDiv(TexelCount, GroupSize), 1, 1);
         }
 
         // Creates the light texture and clears it, so that pixels no texel writes (gaps between charts) stay black, not

@@ -57,7 +57,8 @@ namespace Acurati.Demo {
         // A flashlight from where the view is, for what follows it.
         [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
         static readonly string[] s_flashlightCases = { "flashlight-turning start", "flashlight-turning inside" };
-        // A step of the sun every frame, where play has one in some hundred: what one costs shows only so.
+        // A sun that turns by several steps of its light every frame, where play has one in some fifteen: what it costs shows only so. Every frame
+        // bounces, and every third draws the sun; in results from before 2026-12-24 every frame did.
         [NoAutoStaticsCleanup] // Fixed benchmark cases shared across play sessions.
         static readonly string[] s_sunCases = { "sun-turning start", "sun-turning inside" };
         // What a door's swing costs Texel Linked GI without the cabin's candle, whose Indirect Multiplier is then 0, and with all of the
@@ -90,7 +91,7 @@ namespace Acurati.Demo {
         };
         [NoAutoStaticsCleanup] // Fixed marker names shared across play sessions.
         static readonly string[] s_markers = {
-            "Update", "ClearDirect", "ClearFlux", "Draw", "Inject", "PushDown", "Direct", "AddDirect", "RoomLight", "Outgoing", "Level", "Sky", "Gather",
+            "Update", "ClearDirect", "ClearFlux", "Draw", "Inject", "PushDown", "Direct", "AddDirect", "RoomLight", "DoorLight", "Outgoing", "Level", "Sky", "Gather",
             "Filter", "Padding", "Probes", "Readers",
         };
         // More than any bake's pyramid has; a marker that never runs is left out of the log.
@@ -452,10 +453,11 @@ namespace Acurati.Demo {
             if (_case.EndsWith("ing", StringComparison.Ordinal) || Array.Exists(s_doorCases, c => c.StartsWith(_case + " ", StringComparison.Ordinal))) yield break;
             float deadline = Time.realtimeSinceStartup + 10f;
             int bounces = -1;
-            // The lights are searched for every 30 updates, so a quiet stretch has to be longer than that.
+            // The lights are searched for every 30 updates, so a quiet stretch has to be longer than that. Texel Linked GI rests for longer while
+            // it waits for a sun or a sky to go on.
             for (int quiet = 0; quiet < 40; quiet++) {
                 int now = Counts().Item1;
-                if (now != bounces) quiet = 0;
+                if (now != bounces || (_volume != null && !_volume.Counts.Settled)) quiet = 0;
                 bounces = now;
                 if (Time.realtimeSinceStartup > deadline) {
                     Debug.LogError($"{Tag} The light did not settle in {_case}.");
