@@ -461,7 +461,8 @@ Bake once: the same bake serves the door open, shut and between.
 ### Things that move
 
 Objects that move, and those too small for light texels, take the light of the room they stand in when they use Texel Linked GI/Lit. One in no
-room takes the sky's. If one takes the wrong room's, because its middle lies in a wall or outside, give its renderer an **Anchor Override** inside the right room.
+room takes the sky's. If one takes the wrong room's, because its middle lies in a wall or outside, give its renderer an **Anchor Override** inside the right room. Place it close to where the
+object stands, as the light is taken there: one anchor in the middle of a room lights what lies by the window as if it hung in the middle.
 They do not bounce light or shade the bounce themselves.
 
 ### Reflections

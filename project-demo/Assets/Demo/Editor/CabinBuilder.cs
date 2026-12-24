@@ -1068,19 +1068,22 @@ namespace Acurati.Demo.Editor {
             Exception(exceptions, 1, _materials["Planks"], "Rough Dark Boards");
             leafData.ApplyModifiedPropertiesWithoutUndo();
 
-            // What has no texels of its own takes the light of the room at its anchor: without one, a mesh that spans a wall, or
-            // is thin and close to one, reads the far side of it.
-            var indoorAnchor = Group(root, "Indoor Probe Anchor").transform;
-            indoorAnchor.localPosition = new Vector3(0f, Floor + 1.4f, 0f);
+            // What has no texels of its own takes the light at its anchor. Without one, a mesh that spans a wall, or is thin and close to one, reads the far side of it in Baked
+            // GI. Indoors each has its own, in its middle: one for all in the middle of the room lit the pillow by the window as if it hung there. (Of what is gathered by its
+            // material from two places, such as the jars and the pots on the mantel, that is still between them.) What is outside goes round the whole cabin and has the open sky's
+            // light: its anchor is high above the roof, out of reach of Texel Linked GI's probes before the door.
             var outdoorAnchor = Group(root, "Outdoor Probe Anchor").transform;
-            outdoorAnchor.localPosition = new Vector3(0f, 2f, -HalfD - 1.5f);
+            outdoorAnchor.localPosition = new Vector3(0f, 8f, 0f);
             foreach (MeshRenderer renderer in cabin.GetComponentsInChildren<MeshRenderer>(true)) {
                 Transform t = renderer.transform;
                 if (t.IsChildOf(doorway) || t.IsChildOf(candle.transform)) continue;
                 Mesh mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
                 if (mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord1) && GameObjectUtility.AnyStaticEditorFlagsSet(t.gameObject, StaticEditorFlags.ContributeGI)) continue;
                 bool indoors = _indoors.Contains(renderer) || t.IsChildOf(furniture) || t.IsChildOf(inside.transform) || t.IsChildOf(room.transform);
-                renderer.probeAnchor = indoors ? indoorAnchor : outdoorAnchor;
+                renderer.probeAnchor = indoors ? Group(t, "Probe Anchor").transform : outdoorAnchor;
+                if (indoors) {
+                    renderer.probeAnchor.position = renderer.bounds.center;
+                }
             }
 
             SaveMeshes(cabin);
