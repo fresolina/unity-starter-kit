@@ -376,7 +376,7 @@ public static class SkyCost {
         float hour = 15f;
         report.AppendLine(Time("Evaluate, the sun's sky-view redrawn", () => { hour += 0.1f; sky.TimeOfDay = hour; }, () => sky.Evaluate()));
         report.AppendLine(Time("Evaluate, every table redrawn", () => invalidate.Invoke(luts, null), () => sky.Evaluate()));
-        report.AppendLine(Time("ambient probe render (32 x 32)", null, () => renderProbe.Invoke(sky, null)));
+        report.AppendLine(Time("ambient probe render (32 x 32)", null, () => renderProbe.Invoke(sky, new object[] { Color.clear })));
         var rgba = new float[SkyAmbient.Resolution * SkyAmbient.Resolution * 4];
         for (int i = 0; i < rgba.Length; i++) {
             rgba[i] = 1000f;

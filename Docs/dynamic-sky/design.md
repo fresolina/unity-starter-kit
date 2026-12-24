@@ -195,8 +195,11 @@ instead of four. The CPU keeps the pixels: `SkyClouds` reads them to dim the sun
   moon is the sun's light reflected, warm, scaled by the phase (`illumination^3`: a half moon gives an eighth of a full
   moon's light), and the full moon's 0.25 lux by default. The moon light is off while the sunlight is at least 1,000
   times the moonlight, both without clouds: it would add nothing, and costs shadows and a GI layer.
+- **A light that sets** fades out from 0.6 degrees above the horizon to 1.1 below, with the colour and the direction it has on the horizon. Until 2026-12-24 the sun's was cut off at the horizon, with
+  over 1,000 lux left of it.
 - **Clouds dim lights.** `SkyClouds.Transmittance` runs the shader's cloud function on the CPU along the light's direction
-  (five taps over the disc), so a cloud drifting over the sun darkens the room, in the same frame it shades the sky. For the GI
+  (five taps over the disc), so a cloud drifting over the sun darkens the room. In play mode all of the light takes about two seconds to come or go, as long as a
+  cloud's edge takes across the sun in a day of its real length: in one of 5 minutes the sun races past the clouds, and its light changed by up to 60 % within a tenth of a second. For the GI
   packages this is a light's colour or intensity changing, which costs them a compose, not rays.
 - The integration through the air takes 64 steps: its result is kept until the elevation, the haze or the air change
   (`SkyTransmittanceMemo`), and the ground's light uses the sun's.
@@ -214,11 +217,21 @@ to 1.88 and its direction argument is towards the light, so the projection is ca
 What each texel adds to the nine coefficients is worked out once, with `AddDirectionalLight`, and a probe is the sum
 (tested against adding every texel as a light); a probe makes no garbage.
 The probe is the clear sky's, without the clouds: skylight changes little with cloud cover, and a light baked
-from the probe (Baked GI) would otherwise be composed again every few seconds as clouds drift. It is
-drawn again when the sky signature (the sun's and moon's height, the haze) moves by more than a threshold (the sun's
-height by 0.1 of its sine, about 6 degrees, and half of that in a twilight, where the air reddens the sun and the sky
-changes fastest; not at all while the sun is above 30 degrees) and the interval (0.25 s) has passed. In play mode the ambient light goes from one probe to the next over the time between
-them, so that neither it nor an exposure that follows it (the Sky sample's) steps.
+from the probe (Baked GI) would otherwise be composed again every few seconds as clouds drift.
+
+- **When it is drawn** (`SkyAmbientSteps`): with each step of the sky, and at most every 0.25 s. As the sun sets, a step is a third to a half of a stop of its light: 0.0075 of the sine of its height in a
+  twilight, where the light halves with every degree or so, up to 0.1 for a higher sun, and none above 30 degrees. The moon's height counts once the sun no longer lights the sky, by 0.1 of its sine, which is more than that as a bright moon
+  rises in a dark night; and the haze always.
+  That makes 83 times in Playground's day, 68 of them in its two twilights.
+- **From one to the next:** in play mode the light goes on from each drawing to the next while the sky takes its next step, and is there when that one is drawn. So it changes at an even rate at
+  any speed of the clock. In a day of 5 minutes or longer the light from above is less than a stop behind the sky at dusk, in one of a minute 2 stops, and the ground's follows that. Until 2026-12-24 it was drawn half as often, 3 to 5 stops apart at dusk, and reached each drawing within a
+  second: the light fell in bursts, with seconds of rest between them, and all that it lights with it. When the time is set, the light goes there within a second, and when the clock
+  stops, so does what is left of the step.
+- **The ground in it** is lit by the light from above that is shown when it is drawn. After the time is set that is another sky's light, so the sky is drawn twice: with a ground it does not light, and then
+  with the light that this gave on the ground. A moonless night set at noon has 0.0006 nits from above and 0.0002 from below by that; with the noon's light on its ground it had 3.7 and
+  849, until the moon had moved far enough for another drawing. The next step waits until that light is there. So does a scene that begins: its first light is shown at once, and the ground's part of it follows.
+- **A jump** is a sky more than a step and a half further from one look to the next, or a sun that has turned by more than 5 degrees, be it as high as before: from an evening to the morning the bright side changes.
+
 With Drive Ambient enabled, the sky saves the scene's ambient mode and probe before taking control. Turning the option
 off or disabling the component restores both. A readback from before the release cannot replace the restored probe.
 
@@ -314,7 +327,7 @@ at 31,800 does not overflow half floats, and there is no full-screen pass of its
     from above, or 0.35 times what it shows by the sun, whichever is more, and no more than that is made room for. From noon to dusk 0.1 to 5 % of what is seen outdoors in Playground is brighter, by the hour
     and the place, and up to a fifth towards a low sun. The ambient light's average would do worse, as it holds the ground, lit by the sky drawn before. A scene without a directional light that is switched on
     is taken for one by day.
-  - The sky draws its ambient light anew only now and then, and at dusk it falls by one to three stops each time. The curve follows at half a stop a second, or at once from 6 stops on: after a night's sleep.
+  - The curve follows the daylight at half a stop a second, so that no change of it shows, or at once from 6 stops on: after a night's sleep.
   - Nor does it change anything where daylight does not get in, as in a cellar with a candle by day: there daylight would lie over 13.5 stops above middle grey, and from 12.5 on it fades out. Playground's
     daylit rooms have it 8 to 11 stops above, at any hour. A cellar with a bright lantern is taken for one of them, and the lantern looks flat by day; so is a shut room with a candle at dusk and dawn, for about
     two minutes of Playground's 20, and its flame is a little flatter then.
@@ -361,11 +374,12 @@ at 31,800 does not overflow half floats, and there is no full-screen pass of its
   give the same weather however the time was reached.
 - Cloud drift is the wind's distance in the clock's time, closed-form (not an integral of frame times), so setting the
   clock gives the same clouds.
-- `DynamicSky.ClockSeconds`, `TimeOfDay`, `DayOfYear`, `Seed`, `Weather` are settable and `Evaluate()` brings everything up to
+- `DynamicSky.ClockSeconds`, `TimeOfDay`, `DayOfYear`, `Seed`, `Weather` are settable and `Evaluate()` brings the sky up to
   date at once, so a test sets them and renders; the Play mode `Update` only advances them by `Time.deltaTime`.
 - The same state gives a byte-identical image, going back in time gives the same sky back, another seed gives other clouds
   (tests).
-- The one exception is `DynamicSky`'s twinkle's time, which is the frame time in Play mode and the clock in Edit mode.
+- Not the clock's alone is what takes its time in Play mode, in seconds: `DynamicSky`'s twinkle, which goes by the clock in Edit mode; the sun's and the moon's light, which a cloud takes away or gives back over about two
+  (Lights); and the ambient light, which goes from one drawing to the next, within one after the clock is set (Ambient light). In Edit mode all of it is the clock's at once.
 
 ## Measured
 
@@ -385,11 +399,6 @@ See the [performance log](performance.md).
 - **Without URP's Use Exposure the sky is not usable**: it and its lights are in nits. With the camera's HDR off it works,
   since the shader applies the exposure itself, but what is over 1 clips before the tonemapper: the glow round a low sun
   turns yellow-grey. HDR display output is not tested.
-- A sky that stands still and jumps far, as from day to deep twilight, gets one ambient probe, drawn with the ground still
-  lit as before the jump: on the Quest the light from above, which the sample exposes by, stayed hundreds of times too
-  bright until the sky was evaluated again. Neither is a change made while a probe is being read asked for again.
-  `UpdateAmbientNow`, twice and a few frames after the change, settles it, as the bench does.
-
 - A thin bright line shows at the corners and the foot of the walls where the sun's shadow map meets them in the Rooms Sky
   scene (it goes with the sun light off; bias 0 on both lights as the GI samples set them). It is the shadow map's resolution
   at a window's distance, not the sky; to look at with a cascade tuned for the house.

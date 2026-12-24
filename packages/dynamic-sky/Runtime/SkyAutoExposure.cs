@@ -103,7 +103,7 @@ namespace Acurati.DynamicSky {
         // A noon's, in nits: for a scene that does not say how light it is outdoors.
         const float Noon = 12000f;
         // How fast the curve for highlights follows the daylight, in stops a second, and from how many stops on it does at once: after a night's
-        // sleep. The sky draws its ambient light anew now and then, so that at dusk it falls by a stop or three within a second.
+        // sleep. Where the time is set, the sky's light goes there within a second.
         const float DaylightSpeed = 0.5f, DaylightJump = 6f;
         // The width of the centre weighting's Gaussian, in fractions of the view's width: a player's eyes wander about the middle.
         const float CentreSigma = 0.25f;

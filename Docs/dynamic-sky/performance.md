@@ -388,6 +388,17 @@ The first two rows are of both versions in one script, their calls in turn: medi
 - **The metering takes 12 to 19 µs more,** one frame in eight, as it also weighs how well each pixel is seen. The curves and the GPU's part cost the same.
 - The GPU was slower than on 2026-12-23 in all rows. Not measured: the Quest and the web.
 
+13:40, AMD Radeon(TM) Graphics, in the Editor: the ambient light goes evenly from one drawing to the next, after `360fc26`.
+
+| | before | after |
+|---|---:|---:|
+| Drawings of the ambient light in Playground's day (day 150) | 49 | 83, of them 68 in the twilights |
+| Within a drawing: 32 x 32 pixels, read back and added up on the CPU, µs | 80 | the same |
+| A frame's step from one drawing to the next, on the CPU, µs | 0.4, for up to a second after each | 0.4, all day |
+
+- **What reads the ambient light has more to do,** as it changes in every frame of a short day's dusk and dawn: for Texel Linked GI a bounce ([its log](../texel-linked-realtime-gi/performance.md), the same day).
+- After the time is set the light is drawn twice, 3 frames apart. Not measured: the GPU, whose work for a drawing is the same.
+
 ## Scene context
 
 In the Rooms Sky scene (the L-shaped house of the Traced GI Rooms sample, lit by this sky): the east window of Room 3

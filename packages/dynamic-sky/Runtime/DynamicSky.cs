@@ -42,8 +42,9 @@ namespace Acurati.DynamicSky {
     /// window with the real sky of the moment. Pair it with auto exposure: the sky spans eighteen stops.
     ///
     /// Everything random takes <see cref="Seed"/>, and everything that moves is a function of the time of day, the day
-    /// and <see cref="ClockSeconds"/>: setting them gives the same sky on any frame rate. One sky per scene: it sets the
-    /// global shader values the sky reads.
+    /// and <see cref="ClockSeconds"/>: setting them gives the same sky on any frame rate. In play mode the light it gives the scene
+    /// takes a second or two to follow: the ambient light after a jump, and a sun or moon that a cloud passes. One sky per scene: it
+    /// sets the global shader values the sky reads.
     /// </summary>
     // Kept on entering play mode: the statics are shader property IDs.
     [NoAutoStaticsCleanup]
@@ -56,8 +57,12 @@ namespace Acurati.DynamicSky {
         const float Earthshine = 0.0001f;
         // The sines of the sun's elevation between which it is a twilight.
         const float TwilightFrom = 0.05f, TwilightTo = -0.3f;
-        // The sine of the sun's height above which the sky changes so little that its height is not followed (30 degrees).
-        const float HighSun = 0.5f;
+        // A cloud takes half of a light away in 0.8 times this many seconds, and nine tenths in twice as many; and how little left to go counts as none.
+        const float CloudFade = 1f, CloudLeast = 0.001f;
+        // How far the sun and the moon go before their lights turn after them, in degrees.
+        const float LightTurn = 0.16f;
+        // How much more of the newest ambient probe there is each time it is shown.
+        const float LeastShare = 1f / 256f;
 
         [Header("Seed")]
         [SerializeField, Tooltip("Every random thing in the sky: the clouds' shapes, the stars, the made-up weather. The same seed and the same time give the same sky.")]
@@ -177,18 +182,21 @@ namespace Acurati.DynamicSky {
         RenderTexture _probeTexture;
         CommandBuffer _probeCommands;
         bool _probePending, _discardPendingProbe, _ambientUpdateDeferred;
+        // Whether the probe being read back is a second one for the same sky.
+        bool _probeAgain;
         // Kept so that a probe makes no garbage.
         readonly float[] _probeData = new float[SkyAmbient.Resolution * SkyAmbient.Resolution * 4];
         Action<AsyncGPUReadbackRequest> _onProbeRead;
         SkyTransmittanceMemo _sunThroughAir, _moonThroughAir;
         float _lastProbeTime = -100f;
-        Vector4 _probeSignature = new Vector4(float.NaN, 0, 0, 0);
-        Vector4 _probeSignature2;
         Color _ambientUp;
-        // The ambient probe in play mode goes from the last one shown to the last one drawn over the time between two.
+        // The ambient probe in play mode goes from the last one shown to the last one drawn while the sky goes on to the next.
+        SkyAmbientSteps _probeSteps;
+        SkyAmbientSteps.Sky _ambientSky;
         SphericalHarmonicsL2 _probeShown, _probeFrom, _probeTo;
-        float _probeArrived, _probeBlend;
-        bool _hasProbe, _probeBlending;
+        // When the last one drawn arrived, how much of it is shown, and whether there is any.
+        float _probeArrived, _probeShare = 1f;
+        bool _hasProbe;
         bool _dirty = true;
         bool _restoreValid;
         Material _oldSkybox;
@@ -199,7 +207,11 @@ namespace Acurati.DynamicSky {
         SkyBodies _bodies;
         SkyWeather _currentWeather;
         SkyCloudState _clouds;
-        float _sunCloud = 1f, _moonCloud = 1f;
+        // How much of the sun's and the moon's light gets through the clouds: as the scene is lit, how fast that changes, whether it still does, and when
+        // it was worked out; and as the clouds are.
+        float _sunCloud = 1f, _moonCloud = 1f, _sunCloudSpeed, _moonCloudSpeed, _cloudsAt = -1f;
+        bool _cloudsPass;
+        float _sunCloudNow = 1f, _moonCloudNow = 1f;
         float _groundSunSin, _groundMoonLux;
 
         public int Seed { get => _seed; set { _seed = value; _dirty = true; } }
@@ -256,7 +268,10 @@ namespace Acurati.DynamicSky {
         public SkyWeather CurrentWeather => _currentWeather;
         public SkyBodies Bodies => _bodies;
         public SkyCloudState Clouds => _clouds;
-        /// <summary>The share of the sun's and the moon's light the clouds let through this frame.</summary>
+        /// <summary>
+        /// The share of the sun's and the moon's light that reaches the scene through the clouds: in play mode it follows the clouds that are
+        /// before them over about two seconds.
+        /// </summary>
         public float SunCloudTransmittance => _sunCloud;
         public float MoonCloudTransmittance => _moonCloud;
         public Light SunLight => _sun;
@@ -327,11 +342,16 @@ namespace Acurati.DynamicSky {
             _oldSkybox = RenderSettings.skybox;
             _oldSun = RenderSettings.sun;
             _restoreValid = true;
-            _probeSignature = new Vector4(float.NaN, 0, 0, 0);
-            _hasProbe = false;
-            _probeBlending = false;
+            ForgetProbe();
             _dirty = true;
             Evaluate();
+        }
+
+        // The next ambient probe is the first.
+        void ForgetProbe() {
+            _probeSteps.Reset();
+            _probeShare = 1f;
+            _hasProbe = false;
         }
 
         void OnDisable() {
@@ -379,17 +399,18 @@ namespace Acurati.DynamicSky {
             if (animate) {
                 Advance(Time.deltaTime);
             }
-            bool ambientDue = _ambientUpdateDeferred && !_probePending
-                && (float.IsNaN(_probeSignature.x) || Time.realtimeSinceStartup - _lastProbeTime >= _ambientInterval);
-            if (_dirty || animate || ambientDue || (_luts != null && (_luts.Pending || NeedsAtlasBinding()))) {
+            bool ambientDue = _ambientUpdateDeferred && !AmbientWaits();
+            if (_dirty || animate || ambientDue || _cloudsPass || (_luts != null && (_luts.Pending || NeedsAtlasBinding()))) {
                 Evaluate();
+            }
+            if (Gradual) {
+                BlendProbe();
             }
             if (Application.isPlaying) {
                 // The twinkle goes on while the sky stands still.
                 if (_starsShow) {
                     SetStarValues();
                 }
-                BlendProbe();
                 StepReflection();
             }
         }
@@ -398,9 +419,12 @@ namespace Acurati.DynamicSky {
         bool NeedsAtlasBinding() => RenderSettings.skybox == SkyMaterial && !_luts.IsBound;
 
         /// <summary>
-        /// Lets tests step reflections and gradual haze updates in Edit mode as they would in Play mode.
+        /// Lets tests step in Edit mode, as they would in Play mode, reflections, updates of the haze, the ambient light and a cloud's shadow.
         /// </summary>
         internal bool CachesByHand { get; set; }
+
+        // Whether what changes takes its time, and its work a share of each frame.
+        bool Gradual => Application.isPlaying || CachesByHand;
 
         // One frame's share of drawing the reflection cubemap.
         internal void StepReflection() {
@@ -563,7 +587,7 @@ namespace Acurati.DynamicSky {
             _clouds = BuildClouds(_currentWeather);
 
             float haze = _currentWeather.Haze;
-            _luts.UpdateAtmosphere(_atmosphere, haze, !Application.isPlaying && !CachesByHand);
+            _luts.UpdateAtmosphere(_atmosphere, haze, !Gradual);
             _atmosphere.Apply(haze);
 
             float sunSin = _bodies.SunDirection.y;
@@ -582,9 +606,7 @@ namespace Acurati.DynamicSky {
                 _luts.UpdateSkyView(true, Mathf.Asin(Mathf.Clamp(moonSin, -1f, 1f)), step, _skyViewSteps);
             }
 
-            _sunCloud = _cloudShadows ? SkyClouds.Transmittance(_noise, _bodies.SunDirection, _clouds) : 1f;
-            _moonCloud = _cloudShadows ? SkyClouds.Transmittance(_noise, _bodies.MoonDirection, _clouds) : 1f;
-
+            PassClouds();
             UpdateLights(sunSin, moonSin, moonLux, haze);
             SetUniforms(sunTile, moonTile, moonLux, sunSin);
             _luts.UpdateAirMap(new SkyLuts.AirMapState {
@@ -592,8 +614,8 @@ namespace Acurati.DynamicSky {
                 SunLit = sunTile, MoonLit = moonTile, SunLux = _sunIlluminance, MoonLux = moonLux,
             }, sunStep);
             UpdateRenderSettings();
-            SyncReflection(!Application.isPlaying && !CachesByHand);
-            UpdateAmbient(sunSin, moonSin);
+            SyncReflection(!Gradual);
+            UpdateAmbient(moonSin);
         }
 
         SkyCloudState BuildClouds(SkyWeather w) {
@@ -630,6 +652,30 @@ namespace Acurati.DynamicSky {
             return s;
         }
 
+        // The clouds before the sun and the moon. In play mode all of a light takes about two seconds to come or go, as long as a cloud's edge takes
+        // across the sun in a day of its real length: in a short day the sun races past the clouds, and its light jumped.
+        void PassClouds() {
+            _sunCloudNow = _cloudShadows ? SkyClouds.Transmittance(_noise, _bodies.SunDirection, _clouds) : 1f;
+            _moonCloudNow = _cloudShadows ? SkyClouds.Transmittance(_noise, _bodies.MoonDirection, _clouds) : 1f;
+            float now = Time.realtimeSinceStartup, passed = now - _cloudsAt;
+            bool first = _cloudsAt < 0f;
+            _cloudsAt = now;
+            if (!first && Gradual) {
+                if (passed > 0f) {
+                    _sunCloud = Mathf.SmoothDamp(_sunCloud, _sunCloudNow, ref _sunCloudSpeed, CloudFade, float.PositiveInfinity, passed);
+                    _moonCloud = Mathf.SmoothDamp(_moonCloud, _moonCloudNow, ref _moonCloudSpeed, CloudFade, float.PositiveInfinity, passed);
+                }
+                _cloudsPass = Mathf.Abs(_sunCloud - _sunCloudNow) > CloudLeast || Mathf.Abs(_moonCloud - _moonCloudNow) > CloudLeast;
+                if (_cloudsPass) {
+                    return;
+                }
+            }
+            _sunCloud = _sunCloudNow;
+            _moonCloud = _moonCloudNow;
+            _sunCloudSpeed = _moonCloudSpeed = 0f;
+            _cloudsPass = false;
+        }
+
         // How many times the moonlight the sunlight is, both without clouds, from where the moon light is switched off.
         const float MoonOutshone = 1000f;
 
@@ -639,7 +685,8 @@ namespace Acurati.DynamicSky {
         void UpdateLights(float sunSin, float moonSin, float moonLux, float haze) {
             float sunPeak = 0f;
             if (_sun != null) {
-                Vector3 t = _sunThroughAir.Of(_atmosphere, sunSin, haze);
+                // Below the horizon what it has there, faded: through no air at all, it would go out halfway.
+                Vector3 t = _sunThroughAir.Of(_atmosphere, Mathf.Max(sunSin, 0f), haze);
                 float fade = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.02f, 0.01f, sunSin));
                 sunPeak = Mathf.Max(t.x, Mathf.Max(t.y, t.z)) * _sunIlluminance * fade;
                 // Behind a thick cloud the light keeps a share of the sun's, so that it still casts a faint shadow.
@@ -682,9 +729,11 @@ namespace Acurati.DynamicSky {
             if (!Mathf.Approximately(light.intensity, intensity)) {
                 light.intensity = intensity;
             }
-            Quaternion rotation = Quaternion.LookRotation(-direction);
-            if (Quaternion.Angle(light.transform.rotation, rotation) > 1e-3f) {
-                light.transform.rotation = rotation;
+            // One that has set shines from the horizon while it fades, where the air lifts it to: from below, the ground would shade all of it.
+            direction.y = Mathf.Max(direction.y, 0f);
+            // A little at a time: turned in every frame, its shadows' edges crawl, as the shadow map's pixels fall on them differently each time.
+            if (Vector3.Angle(light.transform.forward, -direction) > LightTurn) {
+                light.transform.rotation = Quaternion.LookRotation(-direction);
             }
         }
 
@@ -724,7 +773,7 @@ namespace Acurati.DynamicSky {
 
             _groundSunSin = sunSin;
             _groundMoonLux = moonLux;
-            UpdateGround();
+            UpdateGround(_ambientUp, _sunCloud, _moonCloud);
             Shader.SetGlobalVector(Ids.NightSky, new Vector4(_nightSky.x, _nightSky.y, _nightSky.z, 0f));
 
             SkyCloudState c = _clouds;
@@ -743,14 +792,14 @@ namespace Acurati.DynamicSky {
             Shader.SetGlobalVector(Ids.Stars, new Vector4(_starBrightness, 0.3f, _twinkle, (float)(time % 3600.0)));
         }
 
-        // The ground lit by the sun, the moon and the sky: the sky's part is the last ambient probe's upward light, so it
-        // follows the sky a probe behind.
-        void UpdateGround() {
+        // The ground lit by the sun and the moon, as much as the clouds let through of each, and by so much light from the sky: what the ambient
+        // probe shows from above, so that it follows the sky a probe behind.
+        void UpdateGround(Color fromSky, float sunCloud, float moonCloud) {
             // The same elevation the sun's light asked for, while the sun is up; down, it lights no ground.
             Vector3 sunT = _groundSunSin > 0f ? _sunThroughAir.Of(_atmosphere, _groundSunSin, _currentWeather.Haze) : Vector3.zero;
-            Vector3 ground = sunT * (_sunIlluminance * Mathf.Max(_groundSunSin, 0f) * _sunCloud / Mathf.PI);
-            ground += Vector3.one * (_groundMoonLux * Mathf.Max(_bodies.MoonDirection.y, 0f) * _moonCloud / Mathf.PI);
-            ground += new Vector3(_ambientUp.r, _ambientUp.g, _ambientUp.b);
+            Vector3 ground = sunT * (_sunIlluminance * Mathf.Max(_groundSunSin, 0f) * sunCloud / Mathf.PI);
+            ground += Vector3.one * (_groundMoonLux * Mathf.Max(_bodies.MoonDirection.y, 0f) * moonCloud / Mathf.PI);
+            ground += new Vector3(fromSky.r, fromSky.g, fromSky.b);
             ground *= _atmosphere.GroundAlbedo;
             Shader.SetGlobalVector(Ids.Ground, new Vector4(ground.x, ground.y, ground.z, 0f));
         }
@@ -775,8 +824,7 @@ namespace Acurati.DynamicSky {
                 _oldAmbientMode = RenderSettings.ambientMode;
                 _oldAmbientProbe = RenderSettings.ambientProbe;
                 _ownsAmbient = true;
-                _probeSignature.x = float.NaN;
-                _hasProbe = false;
+                ForgetProbe();
             }
             if (RenderSettings.ambientMode != AmbientMode.Custom) {
                 RenderSettings.ambientMode = AmbientMode.Custom;
@@ -786,7 +834,6 @@ namespace Acurati.DynamicSky {
         void ReleaseAmbient() {
             if (!_ownsAmbient) return;
             _ownsAmbient = false;
-            _probeBlending = false;
             _ambientUpdateDeferred = false;
             // Let the outstanding readback finish so it cannot overwrite a probe from the next acquisition.
             _discardPendingProbe = _probePending;
@@ -794,45 +841,44 @@ namespace Acurati.DynamicSky {
             RenderSettings.ambientProbe = _oldAmbientProbe;
         }
 
-        // The sky signature the ambient probe depends on, to its resolution: the probe is drawn again when it changes by
-        // more than that and the interval has passed, or every few seconds while clouds drift.
-        void UpdateAmbient(float sunSin, float moonSin) {
+        // Whether the next probe has to wait: for the one that is read back, for the interval, or after a jump for its light to be there, as the ground in the
+        // next would have some of the light from before; unless the sky has jumped again.
+        bool AmbientWaits() => _probePending || (_probeSteps.Any && Time.realtimeSinceStartup - _lastProbeTime < _ambientInterval)
+            || (_probeSteps.AfterJump && _probeShare < 1f && !_probeSteps.Jumped);
+
+        // The probe is drawn again when the sky has moved on by a step (SkyAmbientSteps) and the interval has passed.
+        void UpdateAmbient(float moonSin) {
             _ambientUpdateDeferred = false;
             if (!_driveAmbient) {
                 return;
             }
-            if (_probePending) {
-                _ambientUpdateDeferred = true;
-                return;
-            }
             // The ambient light is the clear sky's: skylight changes little with cloud cover, so nothing the clouds do redraws it.
-            var sig = new Vector4(sunSin, Mathf.Max(moonSin, 0f) * _bodies.MoonIllumination, 0f, _currentWeather.Haze);
-            var sig2 = new Vector4(0f, 0f, (float)_cloudLayers + 10f * (float)_quality, 0f);
-            float now = Time.realtimeSinceStartup;
-            bool first = float.IsNaN(_probeSignature.x);
-            // The sky changes fastest near the horizon, where the air reddens the sun and the sky around it, and little with a high
-            // sun: above 30 degrees its height does not redraw the probe.
-            float sunMoved = sunSin < TwilightFrom && sunSin > TwilightTo ? 0.05f : 0.1f;
-            bool sunChanged = Mathf.Abs(sig.x - _probeSignature.x) > sunMoved && (sunSin <= HighSun || _probeSignature.x <= HighSun);
-            bool changed = first || sunChanged || Mathf.Abs(sig.y - _probeSignature.y) > 0.02f
-                || Mathf.Abs(sig.w - _probeSignature.w) > 0.1f || sig2.z != _probeSignature2.z;
-            if (!changed) {
+            _ambientSky = new SkyAmbientSteps.Sky {
+                Sun = _bodies.SunDirection, MoonSin = moonSin, MoonLit = _bodies.MoonIllumination, Haze = _currentWeather.Haze, Kind = (int)_cloudLayers + 10 * (int)_quality,
+            };
+            if (!_probeSteps.Due(_ambientSky)) {
                 return;
             }
-            if (now - _lastProbeTime < _ambientInterval && !first) {
+            if (AmbientWaits()) {
                 _ambientUpdateDeferred = true;
                 return;
             }
-            _probeSignature = sig;
-            _probeSignature2 = sig2;
-            _lastProbeTime = now;
-            RenderProbe();
+            _probeSteps.Draw(_ambientSky);
+            _lastProbeTime = Time.realtimeSinceStartup;
+            // After a jump the light that is shown is not this sky's, and none is better than that.
+            RequestProbe(_probeSteps.AfterJump ? Color.clear : _ambientUp);
+        }
+
+        void RequestProbe(Color onGround) {
+            RenderProbe(onGround);
             _probePending = true;
-            AmbientRenders++;
             AsyncGPUReadback.Request(_probeTexture, 0, TextureFormat.RGBAFloat, _onProbeRead);
         }
 
-        void RenderProbe() {
+        // Draws the sky, with so much of its light falling on the ground in it, and the sun's through the clouds that are there.
+        void RenderProbe(Color onGround) {
+            AmbientRenders++;
+            UpdateGround(onGround, _sunCloudNow, _moonCloudNow);
             _probeCommands.Clear();
             _probeCommands.BeginSample(_probeCommands.name);
             _probeCommands.SetGlobalVector(Ids.PassSize, new Vector4(SkyAmbient.Resolution, SkyAmbient.Resolution, 0f, 0f));
@@ -840,46 +886,70 @@ namespace Acurati.DynamicSky {
             _probeCommands.DrawProcedural(Matrix4x4.identity, _probeMaterial, 0, MeshTopology.Triangles, 3);
             _probeCommands.EndSample(_probeCommands.name);
             Graphics.ExecuteCommandBuffer(_probeCommands);
+            UpdateGround(_ambientUp, _sunCloud, _moonCloud);
         }
 
         void OnProbeRead(AsyncGPUReadbackRequest request) {
+            if (_dirty && this != null && isActiveAndEnabled) {
+                // The hour or another setting is new since the last look, and this light may be of the one before.
+                Evaluate();
+            }
             _probePending = false;
-            bool discard = _discardPendingProbe;
-            _discardPendingProbe = false;
+            bool discard = _discardPendingProbe, again = _probeAgain;
+            _discardPendingProbe = _probeAgain = false;
             if (discard || request.hasError || this == null || !isActiveAndEnabled || !_ownsAmbient || !_driveAmbient) {
                 return;
             }
-            ApplyProbe(request.GetData<float>(), !Application.isPlaying);
+            SphericalHarmonicsL2 probe = Project(request.GetData<float>());
+            if (_probeSteps.AfterJump && !again) {
+                // Now that the sky's light is known, once more with that on the ground; but not if the sky has jumped again since, as when a saved hour
+                // is set in a scene that has just begun: this light is not that sky's, whose own drawing is due next.
+                bool past = _probeSteps.Jumped;
+                if (!_hasProbe && !past) {
+                    ShowProbe(probe);
+                }
+                _probeAgain = true;
+                RequestProbe(past ? Color.clear : SkyAmbient.Evaluate(probe, Vector3.up));
+                return;
+            }
+            ApplyProbe(probe, !Gradual);
         }
 
-        // Takes a drawn probe: shown at once, or reached over about as long as it was since the one before.
-        void ApplyProbe(Unity.Collections.NativeArray<float> data, bool atOnce) {
+        SphericalHarmonicsL2 Project(Unity.Collections.NativeArray<float> data) {
             data.CopyTo(_probeData);
-            SphericalHarmonicsL2 probe = SkyAmbient.Project(_probeData);
+            return SkyAmbient.Project(_probeData);
+        }
+
+        // Takes a drawn probe: shown at once, or reached as the sky goes on.
+        void ApplyProbe(SphericalHarmonicsL2 probe, bool atOnce) {
             float now = Time.realtimeSinceStartup;
             float since = now - _probeArrived;
             _probeArrived = now;
+            _probeTo = probe;
+            _probeShare = 1f;
             if (atOnce || !_hasProbe) {
-                _probeBlending = false;
                 ShowProbe(probe);
                 return;
             }
             _probeFrom = _probeShown;
-            _probeTo = probe;
-            _probeBlend = Mathf.Clamp(since, _ambientInterval, 1f);
-            _probeBlending = true;
+            _probeShare = 0f;
+            _probeSteps.Arrive(_ambientSky, since, _ambientInterval, now);
         }
 
         // A frame's step from one probe to the next: a probe drawn now and then would show as steps in the ambient light,
         // and in whatever exposes by it.
         void BlendProbe() {
-            if (!_probeBlending) {
+            if (_probeShare >= 1f || !_hasProbe) {
                 return;
             }
-            float t = Mathf.Clamp01((Time.realtimeSinceStartup - _probeArrived) / _probeBlend);
-            _probeBlending = t < 1f;
-            ShowProbe(_probeFrom * (1f - t) + _probeTo * t);
-            UpdateGround();
+            float share = _probeSteps.Share(_ambientSky, Time.realtimeSinceStartup);
+            // Not for less than can be seen, a thousandth or two of the light: setting it is work for whoever reads it.
+            if (share < 1f && share - _probeShare < LeastShare) {
+                return;
+            }
+            _probeShare = share;
+            ShowProbe(_probeFrom * (1f - share) + _probeTo * share);
+            UpdateGround(_ambientUp, _sunCloud, _moonCloud);
         }
 
         void ShowProbe(SphericalHarmonicsL2 probe) {
@@ -901,17 +971,19 @@ namespace Acurati.DynamicSky {
                 return;
             }
             SyncAmbientOwnership();
+            _probeSteps.Draw(_ambientSky);
+            // One on its way is of an earlier sky.
+            _discardPendingProbe = _probePending;
             // Twice: the ground's light is the first probe's.
             for (int pass = 0; pass < 2; pass++) {
-                RenderProbe();
-                AmbientRenders++;
+                RenderProbe(pass == 0 ? Color.clear : _ambientUp);
                 AsyncGPUReadbackRequest request = AsyncGPUReadback.Request(_probeTexture, 0, TextureFormat.RGBAFloat);
                 request.WaitForCompletion();
                 if (request.hasError) {
                     return;
                 }
-                ApplyProbe(request.GetData<float>(), true);
-                UpdateGround();
+                ApplyProbe(Project(request.GetData<float>()), true);
+                UpdateGround(_ambientUp, _sunCloud, _moonCloud);
             }
         }
     }

@@ -15,7 +15,8 @@ and moon lights, the ambient light and the reflections, in nits. Fragment shader
    Range, and add auto exposure and a tonemapper (**Rendering > Auto Exposure**, with AgX; see HDR and exposure): a day is 100,000 lux and a night 0.25.
 
 The **Seed** drives the cloud shapes, the stars and the made-up weather (**Weather Mode** Procedural). The same seed and the same
-`ClockSeconds`, `TimeOfDay` and `DayOfYear` give the same sky; `Evaluate()` applies changes at once.
+`ClockSeconds`, `TimeOfDay` and `DayOfYear` give the same sky; `Evaluate()` applies changes at once. In Play mode only the light on the scene takes a second or two to follow, after the clock is set or when a
+cloud passes the sun.
 
 One sky per scene: it sets global shader values.
 
@@ -68,4 +69,4 @@ script (`SkyExposure`). `SkyBench` in the same scene measures what the sky costs
 
 Nothing moves, nothing is drawn. The sun's table is drawn again when the sun has moved 0.1 degree, the air's tables
 when the haze or the air settings change, the small map of the air the sky is drawn from when the sun or moon has moved
-0.1 degree, the ambient probe when the sky changes and at most every 0.25 s.
+0.1 degree, the ambient probe when the sky's light has changed by a third of a stop or so: about 80 times a day, most of them in its twilights, and at most every 0.25 s.

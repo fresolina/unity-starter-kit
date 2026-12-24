@@ -144,19 +144,14 @@ namespace Acurati.DynamicSky.Samples {
             Debug.Log("[SkyBench] Done");
         }
 
-        // Shows a case with the ambient light, which the view is exposed by, settled to it. Left to itself, a sky that stands
-        // still gets one probe after a jump, drawn with the ground still lit as in the case before: a day's ground left a deep
-        // twilight exposed a hundred times too dark.
+        // Shows a case with the ambient light, which the view is exposed by, settled to it. Left to itself it takes up to a second to get there.
         IEnumerator Present(Case c) {
             Show(c);
-            // The probe that showing asked for has to be in, or it would arrive after the ones below and replace them.
             // By time and by frames: one slow frame, as when the scene loads, is longer than the time alone.
             yield return new WaitForSecondsRealtime(0.5f);
             for (int frame = 0; frame < 30; frame++) {
                 yield return null;
             }
-            // Each draws the probe twice, each time with the ground lit by the one before.
-            _sky.UpdateAmbientNow();
             _sky.UpdateAmbientNow();
         }
 
