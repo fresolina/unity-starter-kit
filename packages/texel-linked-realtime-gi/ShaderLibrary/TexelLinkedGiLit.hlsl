@@ -161,23 +161,24 @@ float4 _TexelLinkedGiLeafEdges;
 // The indirect light at a pixel: the light texture at its UV, or for a renderer without a rect that of the probes near it, or outdoors, away from any opening, URP's
 // ambient probe.
 half3 TexelLinkedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS) {
-    if (lightUV.x < 0.0) {
-        uint index = unity_RendererUserValue;
-        if (index >= _TexelLinkedGiRectCount && index - _TexelLinkedGiRectCount < _TexelLinkedGiReaderCount) {
-            return TexelLinkedGiReaderLight(index - _TexelLinkedGiRectCount, normalWS);
-        }
+    half3 light;
+    uint index = unity_RendererUserValue;
+    if (lightUV.x >= 0.0) {
+        light = SAMPLE_TEXTURE2D_LOD(_TexelLinkedGiLight, sampler_LinearClamp, lightUV, 0).rgb;
+    } else if (index >= _TexelLinkedGiRectCount && index - _TexelLinkedGiRectCount < _TexelLinkedGiReaderCount) {
+        light = TexelLinkedGiReaderLight(index - _TexelLinkedGiRectCount, normalWS);
+    } else if (any(_TexelLinkedGiLeaf.xyz != 0.0)) {
         // A leaf's probe holds the light on its two sides, which may be a cellar's and the day's. A point takes that of its own side of the
         // leaf, however it is tilted: by its normal, the slopes of the gaps between boards would take much of the day's light into the
         // cellar. Only what faces along the leaf takes the edges', once the leaf stands in a room.
-        if (any(_TexelLinkedGiLeaf.xyz != 0.0)) {
-            half3 leaf = (half3)_TexelLinkedGiLeaf.xyz;
-            float side = dot(_TexelLinkedGiLeaf.xyz, positionWS) + _TexelLinkedGiLeaf.w;
-            half along = 1.0h - saturate((abs(dot(normalWS, leaf)) - 0.1h) / 0.3h);
-            return lerp(EvaluateAmbientProbe(side < 0.0 ? -leaf : leaf), (half3)_TexelLinkedGiLeafEdges.rgb, along * (half)_TexelLinkedGiLeafEdges.a);
-        }
-        return EvaluateAmbientProbe(normalWS);
+        half3 leaf = (half3)_TexelLinkedGiLeaf.xyz;
+        float side = dot(_TexelLinkedGiLeaf.xyz, positionWS) + _TexelLinkedGiLeaf.w;
+        half along = 1.0h - saturate((abs(dot(normalWS, leaf)) - 0.1h) / 0.3h);
+        light = lerp(EvaluateAmbientProbe(side < 0.0 ? -leaf : leaf), (half3)_TexelLinkedGiLeafEdges.rgb, along * (half)_TexelLinkedGiLeafEdges.a);
+    } else {
+        light = EvaluateAmbientProbe(normalWS);
     }
-    return SAMPLE_TEXTURE2D_LOD(_TexelLinkedGiLight, sampler_LinearClamp, lightUV, 0).rgb;
+    return light;
 }
 
 // How strong the environment reflection is at this pixel: the light it receives against the reflection probes' own from the
