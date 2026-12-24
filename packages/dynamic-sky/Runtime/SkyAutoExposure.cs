@@ -11,17 +11,18 @@ namespace Acurati.DynamicSky {
     /// Human vision for physically scaled light (Docs/dynamic-sky/design.md, Exposure): meters the view and drives URP's pre-exposure
     /// (the Exposure volume's fixed EV; turn on Use Exposure in the Graphics settings) so that the light around the viewer lands
     /// near middle grey, within the limits of the eye's adaptation, adapting over time. A window or a flame seen from a dim room
-    /// hardly changes it, as to the eye, and what is outside is seen with its colours and detail all the same (Keep Highlights). Below
-    /// about 0.04 nits colour fades to the bluish grey of rod vision, pixel by pixel. URP shows a pixel times 2^-EV, applied by each
-    /// shader to its own lighting, and the rest is part of URP's colour grading, so there is no full-screen pass of its own and
-    /// lighting is summed in full float. Pair it with a tonemapper (AgX) in the scene's volume, and set Grading Mode in the URP
-    /// asset to High Dynamic Range: without it, highlights cannot be kept, and a window ten stops brighter than the room is white.
+    /// hardly changes it, as to the eye, and what is outside by day is seen with its colours and detail all the same (Keep
+    /// Highlights). A dark room stays dark (Dark EV). Below about 0.04 nits colour fades to the bluish grey of rod vision, pixel by
+    /// pixel. URP shows a pixel times 2^-EV, applied by each shader to its own lighting, and the rest is part of URP's colour
+    /// grading, so there is no full-screen pass of its own and lighting is summed in full float. Pair it with a tonemapper (AgX) in
+    /// the scene's volume, and set Grading Mode in the URP asset to High Dynamic Range: without it, highlights cannot be kept, and a
+    /// window ten stops brighter than the room is white.
     ///
     /// Meant for light in nits: a light's intensity its illuminance in lux divided by pi, so that a white surface it
     /// lights renders at its luminance in cd/m2 (the sun about 31,800, the full moon about 0.08).
     ///
     /// Metering: every few frames a hidden camera renders the main camera's view into a 64 x 64 target of its own, which
-    /// is read back asynchronously; what of its light the eye adapts to (SkyLightMeter), times 2^EV, is the scene's. It never
+    /// is read back asynchronously; what the eye adapts to in it (SkyLightMeter), back in nits, is the scene's light. It never
     /// reads the frame itself: on a tile-based GPU (Quest) reading the camera's colour mid-frame breaks the render pass
     /// and writes the whole multisampled image out to memory, and URP's Tile-Only mode forbids it. The global
     /// _ExposureLinear (2^-EV) is published too, for shaders that expose themselves.
@@ -33,11 +34,14 @@ namespace Acurati.DynamicSky {
     public sealed class SkyAutoExposure : MonoBehaviour {
         [SerializeField, Tooltip("What the eye is adapted to is exposed to this value: 0.18 is middle grey.")]
         float _key = 0.18f;
-        [SerializeField, Tooltip("EV limits. The sun-lit outdoors needs about 15. The lower one is how far the eye's adaptation " +
-            "makes up for a dark scene: at -2.5 a moonlit white surface (0.06 nits) shows as a dim grey, as it looks to the " +
-            "dark-adapted eye. Much lower and moonlight looks like daylight.")]
+        [SerializeField, Tooltip("EV limits, whatever there is to see. The sun-lit outdoors needs about 15. In the dark the exposure goes no lower than " +
+            "one or two EV below Dark EV, so the lower limit only matters where that is set much lower too.")]
         float _minEv = -2.5f;
         [SerializeField] float _maxEv = 16f;
+        [SerializeField, Tooltip("How dark a dark room stays: where the exposure rests with nothing to see, as in a shut room without a lamp. What is hardly to be " +
+            "seen at this exposure opens it only a little further, so a lit room is not burnt out when seen from a dark one. Lower, and the " +
+            "eye gets used to deeper darkness.")]
+        float _darkEv = 0f;
         [SerializeField, Range(0.3f, 1f), Tooltip("How far the eye adapts to a scene darker than Full Adaptation Nits: 1 is all the way (every " +
             "scene averages middle grey), less leaves a dark scene darker. The shown average is middle grey times (luminance / " +
             "Full Adaptation Nits) ^ (1 - Adaptation), a power law like the eye's own brightness response.")]
@@ -66,13 +70,16 @@ namespace Acurati.DynamicSky {
         int _meterInterval = 8;
 
         [Header("Highlights")]
-        [SerializeField, Tooltip("Shows what is far brighter than the scene with its colours and detail, as the eye does, which adapts to each part of a " +
-            "view by itself: the landscape outside a dim room's window. Off, it is white. By night, below about EV 3, it changes nothing: there a " +
-            "flame or a lamp dazzles. Drives the master and Lum vs Sat curves of the volume's Color Curves, and Color Adjustments' Post " +
+        [SerializeField, Tooltip("Shows daylight that is far brighter than the scene with its colours and detail, as the eye does, which adapts to each part of a " +
+            "view by itself: the landscape outside a dim room's window. Off, it is white. By night, and by a candle in a cellar, it changes nothing: there a " +
+            "flame or a lamp dazzles. How light it is outdoors is read from the scene's sun (Lighting > Environment > Sun Source, or else its brightest " +
+            "directional light) and its ambient light. Without a directional light that is switched on it is always day, so set Sun Source if your game " +
+            "switches its sun off by night. Drives the master and Lum vs Sat curves of the volume's Color Curves, and Color Adjustments' Post " +
             "Exposure and Color Filter. Needs Grading Mode in the URP asset set to High Dynamic Range.")]
         bool _keepHighlights = true;
         [SerializeField, Min(100f), Tooltip("The brightest light, in nits, that keeps its detail: a sunlit wall is about 10,000, a blue sky 5,000. Lower shows " +
-            "what is outside a window with more contrast, and burns out what is brighter. In a dark room less keeps its detail, whatever this is " +
+            "what is outside a window with more contrast, and burns out what is brighter. Never more than the daylight of the hour, about 12,000 at noon, " +
+            "so a higher value changes nothing. In a dark room less keeps its detail, whatever this is " +
             "set to: at most 9.5 stops over middle grey, which is 12,000 nits from EV 6.5 up and 4,000 at EV 5.")]
         float _brightestNits = 12000f;
 
@@ -89,6 +96,15 @@ namespace Acurati.DynamicSky {
         const int MeterSize = 64;
         // Every face of a probe uses the same EV. URP stores it on the probe and reverses it when sampling the cubemap.
         const float ReflectionEv = 8f;
+        // The brightest there is to see outdoors, against what a white surface shows by the sky's light from above, and by the sun's: the sky
+        // itself, and a wall in the sun. In Playground, from noon to dusk, a few hundredths of what is seen outdoors at most are brighter than the larger
+        // of the two, and up to a fifth towards a low sun.
+        const float SkyToBrightest = 4f, SunToBrightest = 0.35f;
+        // A noon's, in nits: for a scene that does not say how light it is outdoors.
+        const float Noon = 12000f;
+        // How fast the curve for highlights follows the daylight, in stops a second, and from how many stops on it does at once: after a night's
+        // sleep. The sky draws its ambient light anew now and then, so that at dusk it falls by a stop or three within a second.
+        const float DaylightSpeed = 0.5f, DaylightJump = 6f;
         // The width of the centre weighting's Gaussian, in fractions of the view's width: a player's eyes wander about the middle.
         const float CentreSigma = 0.25f;
         // Seconds after which a readback that has not answered counts as lost.
@@ -105,8 +121,8 @@ namespace Acurati.DynamicSky {
         ExposureVolume _exposure;
         SkyEyeResponse _response;
         float _ev;
-        float _measuredLog2 = float.NaN; // log2 of the metered (pre-exposed) light, and the EV it was taken at
-        float _measuredAtEv;
+        float _adapted = float.NaN; // log2 of the luminance the eye adapts to in the view last metered, in nits
+        float _daylight = float.NaN; // log2 of the brightest there is to see outdoors, in nits, as followed
 
         // The meter: a hidden camera of its own and its target.
         Camera _meterCamera;
@@ -144,7 +160,7 @@ namespace Acurati.DynamicSky {
         public float Ev => _ev;
 
         /// <summary>The luminance the eye adapts to in the view, as last metered, in nits; NaN before the first measurement.</summary>
-        public float SceneLuminance => Mathf.Pow(2f, _measuredLog2 + _measuredAtEv);
+        public float SceneLuminance => Mathf.Pow(2f, _adapted);
 
         void OnEnable() {
             _ev = _startEv;
@@ -153,6 +169,7 @@ namespace Acurati.DynamicSky {
             _rendered = _answered = 0;
             _followUntil = 0f;
             _pending = false;
+            _daylight = float.NaN;
             _profile = ScriptableObject.CreateInstance<VolumeProfile>();
             _profile.hideFlags = HideFlags.DontSave;
             _exposure = _profile.Add<ExposureVolume>(true);
@@ -197,13 +214,13 @@ namespace Acurati.DynamicSky {
         void OnValidate() => _response?.SetDirty();
 
         void Update() {
-            if (Application.isPlaying && float.IsNaN(_measuredLog2) && !_warnedUnmeasured && Time.realtimeSinceStartup - _enabledAt > 5f) {
+            if (Application.isPlaying && float.IsNaN(_adapted) && !_warnedUnmeasured && Time.realtimeSinceStartup - _enabledAt > 5f) {
                 _warnedUnmeasured = true;
                 Debug.LogWarning($"Auto Exposure: no measurement 5 s after starting, so EV stays at {_ev:F1}. Main camera " +
                     $"{(Camera.main ? Camera.main.name : "none")}; views rendered {_rendered}, readbacks answered {_answered}.", this);
             }
-            if (!float.IsNaN(_measuredLog2)) {
-                float target = TargetEv(_measuredLog2 + _measuredAtEv);
+            if (!float.IsNaN(_adapted)) {
+                float target = TargetEv(_adapted);
                 float speed = target < _ev ? _speedUp : _speedDown;
                 // Following (Follow): never whiter than this, the rest as ever, so that small steps stay gentle.
                 if (Following) _ev = Mathf.Max(_ev, target - FollowDazzleEv);
@@ -213,11 +230,17 @@ namespace Acurati.DynamicSky {
         }
 
         // The EV that shows light of so many log2 nits at the key, darker in dark scenes.
-        float TargetEv(float sceneEv) {
+        internal float TargetEv(float sceneEv) {
             // Partial adaptation: below the full-adaptation luminance the shown average falls as a power law of the scene's, so
             // a dim room and a moonlit night stay darker than middle grey. Above it, the average is middle grey.
             float darker = Mathf.Max(Mathf.Log(_fullAdaptationNits, 2f) - sceneEv, 0f);
             return Mathf.Clamp(sceneEv - Mathf.Log(_key, 2f) + (1f - _adaptation) * darker, _minEv, _maxEv);
+        }
+
+        // The other way round: the light, in log2 nits, that Dark EV is right for.
+        float DarkLight() {
+            float key = _darkEv + Mathf.Log(_key, 2f);
+            return Mathf.Min(key, (key - (1f - _adaptation) * Mathf.Log(_fullAdaptationNits, 2f)) / _adaptation);
         }
 
         // After the cameras have moved for the frame.
@@ -227,7 +250,7 @@ namespace Acurati.DynamicSky {
             ApplyExposure(_ev);
             // The scene's own, as this component leaves it alone: of the camera drawn last, which is soon enough.
             ColorAdjustments scene = VolumeManager.instance.stack?.GetComponent<ColorAdjustments>();
-            _response.Apply(_ev, _keepHighlights ? _brightestNits : 0f, _rodVision ? _rodLuminance : 0f, _rodTint, scene != null ? scene.contrast.value : 0f);
+            _response.Apply(_ev, _keepHighlights ? _brightestNits : 0f, FollowedDaylight(), _rodVision ? _rodLuminance : 0f, _rodTint, scene != null ? scene.contrast.value : 0f);
             if (Application.isPlaying && _keepHighlights && !_warnedGrading && !SkyEyeResponse.GradesInHdr) {
                 _warnedGrading = true;
                 RenderPipelineAsset pipeline = GraphicsSettings.currentRenderPipeline;
@@ -235,6 +258,35 @@ namespace Acurati.DynamicSky {
                     "Without it, what is far brighter than the scene is white.", this);
             }
         }
+
+        float FollowedDaylight() {
+            float now = Mathf.Log(Daylight(), 2f);
+            _daylight = Application.isPlaying ? Followed(_daylight, now, Mathf.Max(Time.unscaledDeltaTime, 0f)) : now;
+            return Mathf.Pow(2f, _daylight);
+        }
+
+        // In stops: what the daylight is taken for so many seconds after it was taken for `before`, or for the first time (NaN), when it is `now`.
+        internal static float Followed(float before, float now, float seconds) =>
+            float.IsNaN(before) || Mathf.Abs(now - before) > DaylightJump ? now : Mathf.MoveTowards(before, now, DaylightSpeed * seconds);
+
+        // The brightest there is to see outdoors, roughly, in nits, by what the scene says lights it. By night that is next to nothing, however well a
+        // room is lit; the exposure alone does not tell, as a room by a fire is as light as a dim one by day.
+        static float Daylight() {
+            Light sun = RenderSettings.sun; // where none is set, the brightest directional light
+            if (sun == null) {
+                return Noon;
+            }
+            // From above: the probe's average holds the ground too, whose light is that of the sky drawn before.
+            float light = SkyToBrightest * Luminance(SkyAmbient.Evaluate(RenderSettings.ambientProbe, Vector3.up));
+            // Switched off, a light keeps the intensity it had.
+            if (sun.isActiveAndEnabled) {
+                Color colour = QualitySettings.activeColorSpace == ColorSpace.Linear ? sun.color.linear : sun.color;
+                light = Mathf.Max(light, SunToBrightest * sun.intensity * Luminance(colour));
+            }
+            return Mathf.Max(light, 1e-3f); // of which there is a logarithm
+        }
+
+        static float Luminance(Color light) => 0.2126f * light.r + 0.7152f * light.g + 0.0722f * light.b;
 
         // URP updates the camera's volume stack after beginCameraRendering, so only the reflection draw reads this EV.
         void BeginCameraRendering(ScriptableRenderContext context, Camera camera) {
@@ -397,16 +449,16 @@ namespace Acurati.DynamicSky {
             _meter.Clear();
             for (int i = 0; i < halves.Length / 4; i++) {
                 float r = Mathf.HalfToFloat(halves[i * 4]), g = Mathf.HalfToFloat(halves[i * 4 + 1]), b = Mathf.HalfToFloat(halves[i * 4 + 2]);
-                float luminance = 0.2126f * r + 0.7152f * g + 0.0722f * b;
+                float luminance = Luminance(new Color(r, g, b));
                 if (float.IsNaN(luminance) || float.IsInfinity(luminance)) {
                     continue;
                 }
-                _meter.Add(Mathf.Log(Mathf.Max(luminance, SkyLightMeter.Darkest), 2f), Mathf.Lerp(1f, _centre[i], _centreWeight));
+                // Back to nits. Of black this is negative infinity.
+                _meter.Add(Mathf.Log(Mathf.Max(luminance, 0f), 2f) + ev, Mathf.Lerp(1f, _centre[i], _centreWeight));
             }
-            float adapted = _meter.Adapted(_brightLimitEv);
+            float adapted = _meter.Adapted(_brightLimitEv, DarkLight());
             if (!float.IsNaN(adapted)) {
-                _measuredLog2 = adapted;
-                _measuredAtEv = ev;
+                _adapted = adapted;
             }
         }
     }

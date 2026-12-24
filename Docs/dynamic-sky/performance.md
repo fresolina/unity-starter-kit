@@ -368,6 +368,26 @@ A flat colour skybox cost 0.32 ms and the compared skybox 0.46 ms.
 - **The metering camera's picture costs 0.35 to 0.67 ms more,** one frame in eight, as it covers the whole width of a wide screen instead of its middle square: 4.45 from 3.78 ms outdoors in Playground,
   5.14 from 4.79 in the cabin, the CPU's 0.25 to 0.37 ms included (medians of 34 rounds in turn). In a headset an eye's view is about square, so there it is the same picture as before.
 
+## 2026-12-24
+
+03:12 and 04:18, AMD Radeon(TM) Graphics, Direct3D 12, in the Editor, colour table of 32: the exposure rests in the dark, and highlights are kept by daylight only, after `d845b3b`.
+
+| On the CPU | before, µs | after, µs |
+|---|---:|---:|
+| what the eye adapts to, of 64 x 64 pixels, one frame in eight | 39 / 47 | 51 / 66 |
+| the curves, when the exposure has moved 0.05 EV | 65 / 56 | 66 / 57 |
+| how light it is outdoors, every frame | | 0.5 / 0.6 |
+
+The first two rows are of both versions in one script, their calls in turn: medians of 400 rounds, two runs. The last is from `scripts/ExposureCost.cs`.
+
+| An empty view, 3840 x 2160, `scripts/ExposureCost.cs`, after / before / after | ms |
+|---|---:|
+| no post-processing (reference) | 2.20 / 2.18 / 2.08 |
+| AgX, HDR grading, highlights kept, over the reference | 2.68 / 2.70 / 2.17 |
+
+- **The metering takes 12 to 19 µs more,** one frame in eight, as it also weighs how well each pixel is seen. The curves and the GPU's part cost the same.
+- The GPU was slower than on 2026-12-23 in all rows. Not measured: the Quest and the web.
+
 ## Scene context
 
 In the Rooms Sky scene (the L-shaped house of the Traced GI Rooms sample, lit by this sky): the east window of Room 3

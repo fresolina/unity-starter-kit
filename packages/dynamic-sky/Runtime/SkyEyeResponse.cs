@@ -8,10 +8,10 @@ namespace Acurati.DynamicSky {
     /// How the eye sees light far brighter or far darker than what it is adapted to, put into a volume's colour grading, so that it
     /// costs no pass of its own (Docs/dynamic-sky/design.md, Exposure):
     ///
-    /// Highlights. The eye adapts to each part of a view by itself: from a dim room it sees the landscape outside the window, and the
-    /// colours of a flame, which one exposure for the room would both show white. From a stop over middle grey up, contrast is reduced
-    /// as far as it takes to keep the brightest light that counts below white: not at all outdoors by day, to a third in a dim room. Nor
-    /// by night, when a flame or a lamp dazzles the eye. Less contrast makes the sky and the wall outside pale, so they get some of their
+    /// Highlights. The eye adapts to each part of a view by itself: from a dim room it sees the landscape outside the window, which one
+    /// exposure for the room would show white. From a stop over middle grey up, contrast is reduced as far as it takes to keep the
+    /// brightest there is outdoors below white: to a third in a dim room by day, not at all outdoors, and not by night or by a candle in
+    /// a cellar, where a flame or a lamp dazzles the eye. Less contrast makes the sky and the wall outside pale, so they get some of their
     /// colour back. It has to happen before the tonemapper, so it needs URP's HDR colour grading.
     ///
     /// Rod vision. Below about 0.04 nits the eye sees with its rods, whose share at a luminance L is r / (r + L) (Krawczyk et al.
@@ -24,9 +24,9 @@ namespace Acurati.DynamicSky {
         // In stops over middle grey: from where contrast is reduced, and where the brightest light is shown. AgX puts 4 stops at 0.89 of
         // the display's range, and white at 6.5.
         const float Knee = 1f, Top = 4f;
-        // By night, up to the first of these exposures, highlights are left to the tonemapper, and from the second on, that of a dark room by day,
-        // they are kept.
-        const float Dazzled = 2.5f, Kept = 3.5f;
+        // Where daylight would lie more stops over middle grey than the first, none gets in, and highlights are left to the tonemapper: a candle in a
+        // cellar dazzles by day too. Up to the second, which is a dark room with a window, they are kept.
+        const float Dazzled = 13.5f, Kept = 12.5f;
         // How much more colour there would be without any contrast left. By eye: with much less the sky outside a window is grey, with twice as much the
         // bricks round it are orange.
         const float ColourBack = 0.65f;
@@ -50,7 +50,7 @@ namespace Acurati.DynamicSky {
         readonly TextureCurve _highlights = Curve(s_highlightX);
         readonly TextureCurve _saturation = Curve(s_colourX), _red = Curve(s_colourX), _green = Curve(s_colourX), _blue = Curve(s_colourX);
         readonly float[] _y = new float[Mathf.Max(s_highlightX.Length, s_colourX.Length)];
-        float _madeAt = float.NaN, _madeWithHeadroom;
+        float _madeAt = float.NaN, _madeWithContrast, _madeWithHeadroom;
         bool _madeForHdr;
 
         public SkyEyeResponse(VolumeProfile profile) {
@@ -67,19 +67,20 @@ namespace Acurati.DynamicSky {
 
         /// <summary>
         /// What light <paramref name="x"/> (nits times 2^-EV) is shown as, before the tonemapper: the same up to a stop over middle grey, and
-        /// from there compressed such that <paramref name="brightestNits"/> ends up well below white. Outdoors by day, and by night, it is the
-        /// same all the way.
+        /// from there compressed such that the brightest there is outdoors, <paramref name="daylightNits"/>, ends up well below white, up to
+        /// <paramref name="brightestNits"/>. Outdoors by day, by night and by a candle in a cellar it is the same all the way.
         /// </summary>
-        public static float Highlight(float x, float ev, float brightestNits) {
+        public static float Highlight(float x, float ev, float brightestNits, float daylightNits) {
             float stops = Mathf.Min(Mathf.Log(Mathf.Max(x, 1e-9f) / MiddleGrey, 2f), CurveEnd);
-            return stops <= Knee ? x : MiddleGrey * Mathf.Pow(2f, Knee + (stops - Knee) * Contrast(ev, brightestNits));
+            return stops <= Knee ? x : MiddleGrey * Mathf.Pow(2f, Knee + (stops - Knee) * Contrast(ev, brightestNits, daylightNits));
         }
 
         // Of a stop more light, how much more is shown, above the knee.
-        static float Contrast(float ev, float brightestNits) {
-            float brightest = Mathf.Min(Mathf.Log(brightestNits / MiddleGrey, 2f) - ev, CurveEnd);
+        static float Contrast(float ev, float brightestNits, float daylightNits) {
+            float daylight = Mathf.Log(daylightNits / MiddleGrey, 2f) - ev;
+            float brightest = Mathf.Min(Mathf.Min(Mathf.Log(brightestNits / MiddleGrey, 2f) - ev, daylight), CurveEnd);
             float contrast = Mathf.Min((Top - Knee) / Mathf.Max(brightest - Knee, 0.01f), 1f);
-            return Mathf.Lerp(1f, contrast, (ev - Dazzled) / (Kept - Dazzled));
+            return Mathf.Lerp(1f, contrast, (daylight - Dazzled) / (Kept - Dazzled));
         }
 
         /// <summary>Has the curves made again the next time, after a setting has changed.</summary>
@@ -87,20 +88,23 @@ namespace Acurati.DynamicSky {
 
         /// <summary>Sets the volume's grading for an exposure of <paramref name="ev"/>.</summary>
         /// <param name="brightestNits">The brightest light that keeps its detail; 0 leaves highlights to the tonemapper.</param>
+        /// <param name="daylightNits">The brightest there is outdoors at this hour.</param>
         /// <param name="rodNits">The luminance at which rods and cones see equally much; 0 leaves rod vision out.</param>
         /// <param name="sceneContrast">Contrast in the scene's own Color Adjustments.</param>
-        public void Apply(float ev, float brightestNits, float rodNits, Color rodTint, float sceneContrast) {
+        public void Apply(float ev, float brightestNits, float daylightNits, float rodNits, Color rodTint, float sceneContrast) {
             bool hdr = GradesInHdr;
             // URP applies the scene's contrast to the light as looked up, so many stops darker, which cut the dark parts of a room off to black. Without
             // the headroom only the brightest light loses, some of its colour.
             float headroom = sceneContrast == 0f ? TableHeadroom : 0f;
-            if (Mathf.Abs(ev - _madeAt) < Step && hdr == _madeForHdr && headroom == _madeWithHeadroom) {
+            bool highlights = hdr && brightestNits > 0f, rods = rodNits > 0f;
+            float contrast = highlights ? Contrast(ev, brightestNits, daylightNits) : 1f;
+            if (Mathf.Abs(ev - _madeAt) < Step && Mathf.Abs(contrast - _madeWithContrast) < 0.005f && hdr == _madeForHdr && headroom == _madeWithHeadroom) {
                 return;
             }
             _madeAt = ev;
+            _madeWithContrast = contrast;
             _madeForHdr = hdr;
             _madeWithHeadroom = headroom;
-            bool highlights = hdr && brightestNits > 0f, rods = rodNits > 0f;
 
             _adjustments.active = highlights;
             _adjustments.postExposure.Override(-headroom);
@@ -118,7 +122,7 @@ namespace Acurati.DynamicSky {
             if (highlights) {
                 for (int i = 0; i < s_highlightX.Length; i++) {
                     float x = s_highlightX[i];
-                    _y[i] = Compressed(Highlight(x / (1f - x), ev, brightestNits));
+                    _y[i] = Compressed(Highlight(x / (1f - x), ev, brightestNits, daylightNits));
                 }
                 Write(_highlights, s_highlightX);
             }
@@ -127,7 +131,7 @@ namespace Acurati.DynamicSky {
                 // How much colour there is, by luminance; 0.5 leaves it as it is. URP adds half a texel where it looks the other curves up, but not here, so
                 // that the first texel, all there is for light under 1/256, answered for no light at all: dark brown was green, by day too.
                 // The curve ends at light 1, which stands for all that is brighter.
-                float more = highlights ? ColourBack * (1f - Contrast(ev, brightestNits)) : 0f, knee = MiddleGrey * Mathf.Pow(2f, Knee);
+                float more = ColourBack * (1f - contrast), knee = MiddleGrey * Mathf.Pow(2f, Knee);
                 for (int i = 0; i < s_colourX.Length; i++) {
                     float cones = rods ? 1f - RodShare((s_colourX[i] + HalfTexel) * nits, rodNits) : 1f;
                     _y[i] = 0.5f * cones * (1f + more * Mathf.InverseLerp(knee, 1f, s_colourX[i]));

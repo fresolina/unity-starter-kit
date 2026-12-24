@@ -9,15 +9,24 @@ namespace Acurati.DynamicSky.Tests {
     /// <summary>How light far brighter or far darker than the scene is shown: the curves, and what URP's colour grading really draws with them.</summary>
     public class SkyEyeResponseTests {
         const float Brightest = 12000f, Grey = 0.18f;
+        // The brightest there is outdoors, in nits.
+        const float Noon = 12000f, Dusk = 700f, Night = 0.03f;
         readonly List<Object> _garbage = new List<Object>();
         readonly List<ScriptableRendererFeature> _switchedOff = new List<ScriptableRendererFeature>();
         UniversalRenderPipelineAsset _pipeline;
         ColorGradingMode _oldGrading;
+        AmbientMode _oldMode;
+        SphericalHarmonicsL2 _oldAmbient;
+        Light _oldSun;
 
         [SetUp]
         public void SetUp() {
             _pipeline = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             _oldGrading = _pipeline.colorGradingMode;
+            _oldMode = RenderSettings.ambientMode;
+            _oldAmbient = RenderSettings.ambientProbe;
+            _oldSun = RenderSettings.sun;
+            Outdoors(3000f, true);
             // The component looks at what the last camera was drawn with. That was another test's.
             VolumeManager.instance.ResetMainStack();
             VolumeManager.instance.Update(null, 1);
@@ -35,6 +44,9 @@ namespace Acurati.DynamicSky.Tests {
         [TearDown]
         public void TearDown() {
             _pipeline.colorGradingMode = _oldGrading;
+            RenderSettings.ambientMode = _oldMode;
+            RenderSettings.ambientProbe = _oldAmbient;
+            RenderSettings.sun = _oldSun;
             foreach (ScriptableRendererFeature feature in _switchedOff) {
                 feature.SetActive(true);
             }
@@ -47,13 +59,27 @@ namespace Acurati.DynamicSky.Tests {
             _garbage.Clear();
         }
 
+        // The scene as Dynamic Sky leaves it: a sky that gives a white surface so many nits, and a sun whose light, switched off by night, keeps the intensity it had.
+        void Outdoors(float skyNits, bool sunIsUp) {
+            var go = new GameObject("Sun under test");
+            _garbage.Add(go);
+            Light sun = go.AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.intensity = 32000f;
+            sun.enabled = sunIsUp;
+            RenderSettings.sun = sun;
+            RenderSettings.ambientMode = AmbientMode.Custom;
+            RenderSettings.ambientProbe = SkyAmbient.Uniform(Color.white * skyNits);
+        }
+
         // Stops over middle grey, of light so many stops over middle grey.
-        static float Shown(float stops, float ev) => Mathf.Log(SkyEyeResponse.Highlight(Grey * Mathf.Pow(2f, stops), ev, Brightest) / Grey, 2f);
+        static float Shown(float stops, float ev, float outdoors = Noon) =>
+            Mathf.Log(SkyEyeResponse.Highlight(Grey * Mathf.Pow(2f, stops), ev, Brightest, outdoors) / Grey, 2f);
 
         [Test]
-        public void TheRoomItselfIsShownAsItIs([Values(-2.5f, 2f, 7f, 14f)] float ev) {
+        public void TheRoomItselfIsShownAsItIs([Values(-2.5f, 2f, 7f, 14f)] float ev, [Values(Noon, Dusk, Night)] float outdoors) {
             for (float stops = -8f; stops <= 1f; stops += 0.5f) {
-                Assert.AreEqual(stops, Shown(stops, ev), 1e-3f);
+                Assert.AreEqual(stops, Shown(stops, ev, outdoors), 1e-3f);
             }
         }
 
@@ -64,23 +90,33 @@ namespace Acurati.DynamicSky.Tests {
             }
         }
 
-        // A flame or a lamp dazzles.
-        [Test]
-        public void ByNightNothingChanges([Values(-2.5f, 0f, 2.5f)] float ev) {
+        // A flame dazzles by night, however light it makes the room, and by day in a cellar.
+        [TestCase(6f, Night)]
+        [TestCase(2f, Night)]
+        [TestCase(-2.5f, Night)]
+        [TestCase(2.5f, Noon)]
+        [TestCase(0f, Noon)]
+        public void WhereNoDaylightIsSeenNothingChanges(float ev, float outdoors) {
             for (float stops = -8f; stops <= 9f; stops += 0.5f) {
-                Assert.AreEqual(stops, Shown(stops, ev), 1e-3f);
+                Assert.AreEqual(stops, Shown(stops, ev, outdoors), 1e-3f);
             }
         }
 
-        [Test]
-        public void WhatIsBrighterIsShownBrighterButNeverWhite([Values(3.5f, 7f, 11f, 14f)] float ev) {
+        [TestCase(14f, Noon)]
+        [TestCase(11f, Noon)]
+        [TestCase(7f, Noon)]
+        [TestCase(3.6f, Noon)]
+        [TestCase(4f, Dusk)]
+        // An unlit cabin at half past eight, with an evening sky in its window.
+        [TestCase(1.5f, Dusk)]
+        public void WhatIsOutsideIsBrighterButNeverWhite(float ev, float outdoors) {
             // As far as URP's table of colours goes.
-            float before = float.MinValue, brightest = Mathf.Min(Mathf.Log(Brightest / Grey, 2f) - ev, 9.3f);
+            float before = float.MinValue, brightest = Mathf.Min(Mathf.Log(outdoors / Grey, 2f) - ev, 9.3f);
             for (float stops = -2f; stops <= brightest; stops += 0.25f) {
-                float shown = Shown(stops, ev);
+                float shown = Shown(stops, ev, outdoors);
                 Assert.Greater(shown, before, "stops " + stops);
                 // AgX shows 5 stops over middle grey at 0.95 of the display's range, and clips at 6.5.
-                Assert.LessOrEqual(shown, 5f, "stops " + stops);
+                Assert.LessOrEqual(shown, 4.01f, "stops " + stops);
                 before = shown;
             }
         }
@@ -110,7 +146,7 @@ namespace Acurati.DynamicSky.Tests {
             Exposure(ev, true);
             foreach (float nits in new[] { 2f, 10f, 23f, 60f, 300f, 1500f, 3000f, 6000f, 10000f }) {
                 float light = nits * Mathf.Pow(2f, -ev);
-                float expected = Mathf.LinearToGammaSpace(AgX(SkyEyeResponse.Highlight(light, ev, Brightest)));
+                float expected = Mathf.LinearToGammaSpace(AgX(SkyEyeResponse.Highlight(light, ev, Brightest, Noon)));
                 // Within three steps of 255 for the room; the table has only a few cells for the brightest.
                 Assert.AreEqual(expected, Render(light), light < 1f ? 0.01f : 0.03f, nits + " nits");
             }
@@ -124,9 +160,69 @@ namespace Acurati.DynamicSky.Tests {
             _pipeline.colorGradingMode = ColorGradingMode.HighDynamicRange;
             float Colour(float ev, float light) => Grading(Exposure(ev, true)).Item2.lumVsSat.value.Evaluate(light) * 2f;
             Assert.AreEqual(1f, Colour(14f, 1f), 0.02f, "outdoors by day");
-            Assert.AreEqual(1f, Colour(0f, 1f), 0.02f, "by night");
+            Assert.AreEqual(1f, Colour(0f, 1f), 0.02f, "in the dark");
             Assert.That(Colour(6f, 1f), Is.InRange(1.3f, 1.5f), "the view from a dim room");
             Assert.AreEqual(1f, Colour(6f, 0.3f), 0.02f, "the room");
+        }
+
+        // By a fire a room is as light as a dim one by day. Told from it by the exposure alone, its flame was flat and yellow.
+        [Test]
+        public void DayAndNightAreToldByTheScenesSunAndSky() {
+            _pipeline.colorGradingMode = ColorGradingMode.HighDynamicRange;
+            Outdoors(0.007f, false);
+            Assert.AreEqual(8f, Flame(Exposure(6f, true)), 0.3f, "by night");
+            Outdoors(3000f, false);
+            Assert.Less(Flame(Exposure(6f, true)), 2f, "by day under clouds");
+            Outdoors(0f, true);
+            Assert.Less(Flame(Exposure(6f, true)), 2f, "by the sun alone");
+        }
+
+        // What a flame's light, 8 at any exposure, is made of before the tonemapper.
+        static float Flame(SkyAutoExposure exposure) {
+            float at = Grading(exposure).Item2.master.value.Evaluate(8f / 9f);
+            return at / (1f - at);
+        }
+
+        // At dusk the daylight goes while the exposure of a fire-lit room stands still.
+        [Test]
+        public void TheCurvesAreMadeAgainWhenOnlyTheDaylightChanges() {
+            _pipeline.colorGradingMode = ColorGradingMode.HighDynamicRange;
+            SkyAutoExposure exposure = Exposure(6f, true);
+            Assert.Less(Flame(exposure), 2f, "by day");
+            Outdoors(0.007f, false);
+            exposure.SendMessage("Update");
+            Assert.AreEqual(8f, Flame(exposure), 0.3f, "by night");
+        }
+
+        // The sky's ambient light falls in steps at dusk. Followed at once, a flame changed its look within a second.
+        [Test]
+        public void TheDaylightIsFollowedSlowlyButAfterANightsSleepAtOnce() {
+            Assert.AreEqual(13f, SkyAutoExposure.Followed(float.NaN, 13f, 0.01f), "the first time");
+            Assert.AreEqual(9.5f, SkyAutoExposure.Followed(10f, 7f, 1f), 1e-4f, "a step at dusk");
+            Assert.AreEqual(9.5f, SkyAutoExposure.Followed(10f, 9.5f, 5f), 1e-4f, "no further than it is");
+            Assert.AreEqual(-5f, SkyAutoExposure.Followed(13f, -5f, 0.01f), "from noon to midnight");
+        }
+
+        [Test]
+        public void ASceneWithoutADirectionalLightIsTakenForOneByDay() {
+            var switchedOff = new List<Light>();
+            foreach (Light light in Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude)) {
+                if (light.type == LightType.Directional && light.enabled) {
+                    light.enabled = false;
+                    switchedOff.Add(light);
+                }
+            }
+            try {
+                RenderSettings.sun = null;
+                RenderSettings.ambientProbe = default;
+                Assume.That(RenderSettings.sun == null);
+                _pipeline.colorGradingMode = ColorGradingMode.HighDynamicRange;
+                Assert.IsTrue(Grading(Exposure(6f, true)).Item2.master.value.Evaluate(8f / 9f) < 0.7f);
+            } finally {
+                foreach (Light light in switchedOff) {
+                    light.enabled = true;
+                }
+            }
         }
 
         // URP's table cuts each channel off by itself, which turned a bright sky green, then grey.
