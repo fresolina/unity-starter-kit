@@ -970,13 +970,15 @@ On the material:
 - **Cost**: *Ray Steps* and *Detail Noise*. Use Low with detail off on Quest and phones.
 - **Physical light levels**: in a scene whose lights are in physical units (a light's intensity
   its lux divided by pi) with URP's *Use Exposure* on, the flame is in nits too: set *Intensity*
-  to about 4,000 for a wood fire, whose core is about 10,000 nits. It follows the exposure itself,
+  to about 1,000 for a candle or a wood fire. It follows the exposure itself,
   and in the dark it stops getting brighter before its colours turn white.
 
 The **Flicker Light** child is a point light. Its **Flame Flicker** sets *Base Intensity*,
 *Flicker Amount* and *Speed*; keep the speed near the material's *Sway Speed* so light and flame
 move together. A candle's light must stay dim (the candle's is 0.15) or it blooms the wax white;
-light a room with a separate light.
+light a room with a separate light. In physical units a candle's light is about 0.7 with a *Range* of
+5 m, and that of a fire in a fireplace 32 with 10 m. Let it cast shadows, or it shines through walls. With
+Texel Linked GI, give its **Texel Linked GI Steady Light** the same number, or only what the flame shines on directly gets lighter.
 
 ### Anime shading
 

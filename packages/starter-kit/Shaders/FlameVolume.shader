@@ -36,8 +36,8 @@ Shader "Acurati/Flame Volume"
         _BaseHeight ("Base Zone Height", Range(0.01, 0.6)) = 0.4
         _BaseBlend ("Base Zone Strength", Range(0, 1)) = 0
         // Not a slider: with physical light units (a light's intensity its lux / pi, URP's Use
-        // Exposure on) the flame is in nits, and a wood flame's core is about 10,000 - about 4,000
-        // here, times the core colour. Scenes lit on an arbitrary scale stay around 1-5.
+        // Exposure on) the flame is in nits: about 1,000 here, times the core colour, for a candle or
+        // a wood fire. Scenes lit on an arbitrary scale stay around 1-5.
         _Intensity ("Intensity", Float) = 1.6
         _HeatGain ("Heat Gain", Range(0.2, 6)) = 0.9
         _CoolRate ("Cool With Height", Range(0, 2)) = 1.7
