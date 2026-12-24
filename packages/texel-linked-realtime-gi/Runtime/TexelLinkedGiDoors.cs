@@ -1,58 +1,90 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace Acurati.TexelLinkedGi {
     /// <summary>
-    /// A volume's openings as they stand (Docs/texel-linked-realtime-gi/design.md, Doors): each frame, how far each door is
+    /// A volume's openings as they stand (Docs/texel-linked-realtime-gi/design.md, Rooms and openings): each frame, how far each door is
     /// open, to the runtime, and its leaf's meshes, as blockers of the lights' direct light, drawn again where they moved. A
-    /// leaf has no texels: it takes its bounce light from the rooms on its two sides, as a light probe of its own, which the Lit
-    /// shader reads by the side of the leaf a point is on.
+    /// leaf has no texels: each of its sides takes the bounce light of the wall round its doorway, and where it looks at the open
+    /// doorway, that from beyond it (<see cref="TexelLinkedGiDoorway"/>), as a light probe of its own, which the Lit shader reads by
+    /// the side of the leaf a point is on.
     /// </summary>
     sealed class TexelLinkedGiDoors {
         sealed class Leaf {
             public Renderer Renderer;
             /// <summary>The leaf's panel, which tells its sides: this renderer, or the one it is mounted on, as a lock plate is.</summary>
-            public Renderer Panel;
+            public Leaf Panel;
             public int Opening;
             public TexelLinkedGiRuntime.Blocker Blocker;
             public LightProbeUsage Usage;
+            /// <summary>
+            /// Of a panel, as it stood when it was last looked at: the plane its sides part at, and how much of the light on the side facing
+            /// against the plane's normal (x), and along it (y), comes from the room behind the opening.
+            /// </summary>
+            public Vector4 Plane;
+            public Vector2 FromBehind;
+            /// <summary>How far it reaches out of the opening into a room (x), and how much of that into the room behind (y).</summary>
+            public Vector2 Reach;
+            public Matrix4x4 Stood;
+            public float WasOpen;
+            public int LookedAt;
         }
 
-        static readonly int s_leafPlane = Shader.PropertyToID("_TexelLinkedGiLeaf");
+        static readonly int s_leafPlane = Shader.PropertyToID("_TexelLinkedGiLeaf"), s_leafEdges = Shader.PropertyToID("_TexelLinkedGiLeafEdges");
         // How far outside a panel something mounted on it may stand, in metres.
         const float Mounted = 0.15f;
 
         readonly TexelLinkedGiRuntime _runtime;
         readonly TexelLinkedGiOpening[] _openings;
-        readonly Vector2Int[] _rooms;
+        readonly TexelLinkedGiDoorway[] _doorways;
+        // Per opening, those beside it between the same rooms that have no door.
+        readonly TexelLinkedGiDoorway[][] _beside;
         readonly List<Leaf> _leaves = new List<Leaf>();
         readonly SphericalHarmonicsL2[] _probe = new SphericalHarmonicsL2[1];
         readonly MaterialPropertyBlock _block = new MaterialPropertyBlock();
         int _lightVersion = -1;
+        int _updates;
 
         /// <param name="openings">The volume's openings in the bake's order, which the links' paths name.</param>
         /// <param name="rooms">Per opening, the room in front of it and the room behind it (exterior: the room count).</param>
         public TexelLinkedGiDoors(TexelLinkedGiRuntime runtime, TexelLinkedGiOpening[] openings, Vector2Int[] rooms) {
             _runtime = runtime;
             _openings = openings;
-            _rooms = rooms;
+            _doorways = Array.ConvertAll(openings, opening => opening != null ? new TexelLinkedGiDoorway(opening) : default);
+            _beside = new TexelLinkedGiDoorway[openings.Length][];
             for (int i = 0; i < openings.Length; i++) {
+                _beside[i] = Beside(i, rooms);
                 if (openings[i] == null) {
                     continue;
                 }
+                int first = _leaves.Count;
                 foreach (Renderer renderer in openings[i].Leaf) {
                     if (renderer != null) {
                         // A probe given by a script in edit mode would be saved with the scene, and found here next time.
                         LightProbeUsage usage = renderer.lightProbeUsage == LightProbeUsage.CustomProvided ? LightProbeUsage.BlendProbes : renderer.lightProbeUsage;
-                        _leaves.Add(new Leaf {
-                            Renderer = renderer, Panel = PanelOf(renderer, openings[i].Leaf), Opening = i,
-                            Blocker = runtime.AddBlocker(null, Matrix4x4.identity), Usage = usage,
-                        });
+                        _leaves.Add(new Leaf { Renderer = renderer, Opening = i, Blocker = runtime.AddBlocker(null, Matrix4x4.identity), Usage = usage });
                     }
+                }
+                for (int l = first; l < _leaves.Count; l++) {
+                    Renderer panel = PanelOf(_leaves[l].Renderer, openings[i].Leaf);
+                    _leaves[l].Panel = _leaves.Find(leaf => leaf.Renderer == panel);
                 }
             }
             Update();
+        }
+
+        TexelLinkedGiDoorway[] Beside(int opening, Vector2Int[] rooms) {
+            var beside = new List<TexelLinkedGiDoorway>();
+            for (int i = 0; i < _openings.Length && opening < rooms.Length && i < rooms.Length; i++) {
+                Vector2Int turned = new Vector2Int(rooms[i].y, rooms[i].x);
+                if (i != opening && _openings[i] != null && _openings[opening] != null && !_openings[i].IsDoor
+                    && (rooms[i] == rooms[opening] || turned == rooms[opening]) && _doorways[opening].IsBeside(_doorways[i])) {
+                    beside.Add(_doorways[i]);
+                }
+            }
+            return beside.ToArray();
         }
 
         /// <summary>Each door's openness, each leaf where it now stands, and its light when the rooms' light was read again.</summary>
@@ -62,6 +94,7 @@ namespace Acurati.TexelLinkedGi {
                 // An opening deleted since the bake, or switched off, leaves its doorway open.
                 _runtime.SetOpenness(i, opening != null && opening.isActiveAndEnabled ? opening.Open : 1f);
             }
+            _updates++;
             bool relight = _runtime.RoomLightVersion != _lightVersion;
             _lightVersion = _runtime.RoomLightVersion;
             foreach (Leaf leaf in _leaves) {
@@ -114,12 +147,19 @@ namespace Acurati.TexelLinkedGi {
         }
 
         /// <summary>The plane through a panel's middle, across its thinnest side: its normal and distance, in the world.</summary>
-        internal static Vector4 MiddlePlane(Renderer panel) {
-            Vector3 size = Vector3.Scale(panel.localBounds.size, Scale(panel));
+        internal static Vector4 MiddlePlane(Renderer panel) => MiddlePlane(panel, out _, out _, out _, out _);
+
+        // And the panel's middle, half its thickness, and the ways from the middle of a side to its edges.
+        static Vector4 MiddlePlane(Renderer panel, out Vector3 middle, out float half, out Vector3 across, out Vector3 along) {
+            Vector3 size = Vector3.Scale(panel.localBounds.size, Scale(panel)) * 0.5f;
             int thinnest = size.x <= size.y && size.x <= size.z ? 0 : size.y <= size.z ? 1 : 2;
             Transform transform = panel.transform;
             Vector3 normal = thinnest == 0 ? transform.right : thinnest == 1 ? transform.up : transform.forward;
-            return new Vector4(normal.x, normal.y, normal.z, -Vector3.Dot(normal, transform.TransformPoint(panel.localBounds.center)));
+            across = thinnest == 0 ? transform.up * size.y : transform.right * size.x;
+            along = thinnest == 2 ? transform.up * size.y : transform.forward * size.z;
+            half = size[thinnest];
+            middle = transform.TransformPoint(panel.localBounds.center);
+            return new Vector4(normal.x, normal.y, normal.z, -Vector3.Dot(normal, middle));
         }
 
         static Vector3 Scale(Renderer renderer) {
@@ -133,36 +173,66 @@ namespace Acurati.TexelLinkedGi {
             return Mathf.Max(size.x * size.y, Mathf.Max(size.y * size.z, size.z * size.x));
         }
 
-        // A leaf's light, as the light probe of its renderer: the mean bounce light of the room each side of it looks into, linear in
-        // between as it swings; and where its sides part.
+        // A leaf's light, as the light probe of its renderer: on each side of it, the light of the wall round its doorway on the side of the wall
+        // it looks to, mixed by how much of it comes through the doorway; and where its sides part.
         void Light(Leaf leaf) {
-            Vector2Int rooms = leaf.Opening < _rooms.Length ? _rooms[leaf.Opening] : new Vector2Int(-1, -1);
-            Vector3[] light = _runtime.RoomLight;
-            Vector3 front = rooms.x >= 0 && rooms.x < light.Length ? light[rooms.x] : Vector3.zero;
-            Vector3 back = rooms.y >= 0 && rooms.y < light.Length ? light[rooms.y] : Vector3.zero;
-            TexelLinkedGiOpening opening = _openings[leaf.Opening];
-            Vector3 outward = opening != null ? opening.Frame().outward : Vector3.forward;
-            _probe[0] = Probe(front, back, outward);
+            Vector3 front = _runtime.DoorLight(leaf.Opening, 0), back = _runtime.DoorLight(leaf.Opening, 1);
+            Leaf panel = leaf.Panel;
+            Vector4 plane = Vector4.zero, edges = Vector4.zero;
+            if (panel.Renderer != null) {
+                LookAt(panel);
+                plane = panel.Plane;
+                // Its edges see the room it stands in, and none of the doorway. While it is shut in its wall, what faces along it on one of its sides,
+                // as the ends of a batten do, is lit as that side.
+                edges = Vector3.Lerp(front, back, panel.Reach.y);
+                edges.w = panel.Reach.x;
+                _probe[0] = Probe(Vector3.Lerp(front, back, panel.FromBehind.x), Vector3.Lerp(front, back, panel.FromBehind.y), plane);
+            } else {
+                // Without its panel, one destroyed since, it is lit by the way it faces.
+                _probe[0] = Probe(front, back, _doorways[leaf.Opening].Outward);
+            }
             leaf.Renderer.lightProbeUsage = LightProbeUsage.CustomProvided;
             leaf.Renderer.GetPropertyBlock(_block);
             _block.CopySHCoefficientArraysFrom(_probe);
-            // Without its panel, one destroyed since, it is lit by the way it faces.
-            _block.SetVector(s_leafPlane, leaf.Panel != null ? MiddlePlane(leaf.Panel) : Vector4.zero);
+            _block.SetVector(s_leafPlane, plane);
+            _block.SetVector(s_leafEdges, edges);
             leaf.Renderer.SetPropertyBlock(_block);
         }
 
+        // Works out how a panel stands in its doorway, once an update however much is mounted on it.
+        void LookAt(Leaf panel) {
+            if (panel.LookedAt == _updates) {
+                return;
+            }
+            panel.LookedAt = _updates;
+            Matrix4x4 stands = panel.Renderer.localToWorldMatrix;
+            float open = _runtime.Openness(panel.Opening);
+            if (stands == panel.Stood && open == panel.WasOpen) {
+                return;
+            }
+            panel.Stood = stands;
+            panel.WasOpen = open;
+            panel.Plane = MiddlePlane(panel.Renderer, out Vector3 middle, out float half, out Vector3 across, out Vector3 along);
+            Vector3 normal = panel.Plane;
+            TexelLinkedGiDoorway doorway = _doorways[panel.Opening];
+            panel.Reach = doorway.Reach(middle, across, along);
+            TexelLinkedGiDoorway[] beside = _beside[panel.Opening];
+            panel.FromBehind = new Vector2(doorway.FromBehind(middle - normal * half, across, along, -normal, open, beside),
+                doorway.FromBehind(middle + normal * half, across, along, normal, open, beside));
+        }
+
         /// <summary>
-        /// A probe whose light on a surface facing against <paramref name="outward"/> is <paramref name="front"/>, facing along
-        /// it <paramref name="back"/>, and linear in the cosine between: Unity's L0 and L1 coefficients as its shaders read them.
+        /// A probe whose light on a surface facing against <paramref name="outward"/>, a unit long, is <paramref name="front"/>, facing along it
+        /// <paramref name="back"/>, and in between by the cosine, so never below zero: Unity's coefficients as its shaders read them.
         /// </summary>
         public static SphericalHarmonicsL2 Probe(Vector3 front, Vector3 back, Vector3 outward) {
             var probe = new SphericalHarmonicsL2();
-            Vector3 mean = (front + back) * 0.5f, change = (back - front) * 0.5f;
             for (int c = 0; c < 3; c++) {
-                probe[c, 0] = mean[c];
-                probe[c, 1] = change[c] * outward.y;
-                probe[c, 2] = change[c] * outward.z;
-                probe[c, 3] = change[c] * outward.x;
+                float change = (back[c] - front[c]) * 0.5f;
+                probe[c, 0] = (back[c] + front[c]) * 0.5f;
+                probe[c, 1] = change * outward.y;
+                probe[c, 2] = change * outward.z;
+                probe[c, 3] = change * outward.x;
             }
             return probe;
         }

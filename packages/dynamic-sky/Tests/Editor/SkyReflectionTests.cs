@@ -103,6 +103,8 @@ namespace Acurati.DynamicSky.Tests {
 
         [Test]
         public void TheReflectionsDrawnOverFramesAreThoseDrawnAtOnce() {
+            // Over frames a cloud's shadow comes and goes over a while, on the ground in the reflections too.
+            _sky.CloudShadows = false;
             _sky.Evaluate();
             _sky.UpdateAmbientNow();
             _sky.DriveAmbient = false;

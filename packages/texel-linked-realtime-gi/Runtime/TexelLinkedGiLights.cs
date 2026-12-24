@@ -14,7 +14,10 @@ namespace Acurati.TexelLinkedGi {
         const int SearchInterval = 30;
         // A light has moved when its position moved by this much, in metres, or it turned by SunStep degrees.
         const float MoveDistance = 0.01f;
-        /// <summary>A directional light is drawn again when it turned by this much, in degrees: two minutes of a real day.</summary>
+        /// <summary>
+        /// A directional light or a spot is drawn again when it turned by this much, in degrees; but for a sun on its way
+        /// (<see cref="TexelLinkedGiTurning"/>).
+        /// </summary>
         public const float SunStep = 0.5f;
 
         public enum Kind {
@@ -92,7 +95,10 @@ namespace Acurati.TexelLinkedGi {
         /// Reads the lights and emission groups into the runtime: a light that moved is drawn again, and a switch, a dimming or
         /// a new colour changes only the colour its kept light is summed in. Either way the bounce follows over the next updates.
         /// </summary>
-        public void Update() {
+        /// <param name="slowly">
+        /// Whether directional lights turn and change as a sun does, so that their bounce glides with them. Not where no frames pass, as in Edit mode.
+        /// </param>
+        public void Update(bool slowly = false) {
             if (++_sinceSearch >= SearchInterval) {
                 _sinceSearch = 0;
                 Search();
@@ -107,10 +113,13 @@ namespace Acurati.TexelLinkedGi {
                 }
                 bool on = Lights(light);
                 Source source = Read(light, tracked.Steady);
-                if (on && source.MovedFrom(tracked.Drawn.Source)) {
+                bool sun = slowly && source.Kind == Kind.Directional;
+                if (on && sun && tracked.Drawn.Source.Kind == Kind.Directional) {
+                    _runtime.TurnLight(tracked.Drawn, source);
+                } else if (on && source.MovedFrom(tracked.Drawn.Source)) {
                     _runtime.MoveLight(tracked.Drawn, source);
                 }
-                _runtime.SetColour(tracked.Drawn, on ? new Vector3(source.Colour.r, source.Colour.g, source.Colour.b) : Vector3.zero);
+                _runtime.SetColour(tracked.Drawn, on ? new Vector3(source.Colour.r, source.Colour.g, source.Colour.b) : Vector3.zero, sun);
             }
             for (int g = 0; g < _groups.Length; g++) {
                 _runtime.SetGroupScale(g + 1, _groups[g] != null && _groups[g].isActiveAndEnabled ? _groups[g].Scale : 0f);

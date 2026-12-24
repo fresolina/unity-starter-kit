@@ -185,7 +185,7 @@ The demo's own `Assets/Playground/Playground.unity` grew from a copy of PlayerDe
   The light is in nits, so Playground has flame materials, a candle prefab and light values of its own, and the starter kit's samples keep theirs. Both fires are 32, with a range of 10 m in the house and 8 m in the
   cabin, and the candles 0.7 with 5 m: as intensity, as the flicker's base and as the steady light that the bounce takes. The light of the house's fire sits high in the flame, or the block it burns on
   would shade most of the floor.
-  The lamp, the cabin's lantern, the fires and the candles cast shadows. The stove's fire and the cellar's lantern do not, and shine through walls.
+  Every lamp, fire and candle casts shadows, or it would shine through walls. The stove's lamp stands 18 cm above its flame, as the stove would shade most of the floor from lower down.
   The cellar's candle and lantern are off, so that it is completely dark with its door shut; the player can turn the lantern on.
   What moves (crates, props) neither blocks nor holds bounced light, and takes its light from the probes.
 - No static object is Batching Static, which neither the surfaces nor the GI allow.

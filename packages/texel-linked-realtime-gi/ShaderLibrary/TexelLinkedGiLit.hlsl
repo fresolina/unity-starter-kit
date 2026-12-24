@@ -127,8 +127,10 @@ half TexelLinkedGiProbeChannel(float4 sh, float3 direction) {
     return (half)(average * (lowest + (1.0 - lowest) * (power + 1.0) * pow(max(facing, 1e-5), power)));
 }
 
-// For a renderer of a door's leaf (TexelLinkedGiDoors.cs), the plane through the leaf's middle in the world; 0 for any other.
+// For a renderer of a door's leaf (TexelLinkedGiDoors.cs), the plane through the leaf's middle in the world, its normal a unit long; 0 for any other.
 float4 _TexelLinkedGiLeaf;
+// And the light on what faces along the leaf (rgb), as its edges do, by how far it has come out of its wall (a, 0 to 1).
+float4 _TexelLinkedGiLeafEdges;
 
 // The indirect light at a pixel: the light texture at its UV, or for a renderer without a rect its room's probes, or URP's ambient
 // probe outdoors.
@@ -141,12 +143,14 @@ half3 TexelLinkedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS)
                 TexelLinkedGiProbeChannel(_TexelLinkedGiReaders[first + 1u], normalWS),
                 TexelLinkedGiProbeChannel(_TexelLinkedGiReaders[first + 2u], normalWS));
         }
-        // A leaf's probe holds the light of the rooms on its two sides, which may be a cellar's and the day's. A point takes that of
-        // its own side of the leaf, whichever way it faces: by its normal, the edges of the gaps between boards and the sides of a
-        // lock plate, which face along the leaf, would take half the day's light into the cellar.
+        // A leaf's probe holds the light on its two sides, which may be a cellar's and the day's. A point takes that of its own side of the
+        // leaf, however it is tilted: by its normal, the slopes of the gaps between boards would take much of the day's light into the
+        // cellar. Only what faces along the leaf takes the edges', once the leaf stands in a room.
         if (any(_TexelLinkedGiLeaf.xyz != 0.0)) {
+            half3 leaf = (half3)_TexelLinkedGiLeaf.xyz;
             float side = dot(_TexelLinkedGiLeaf.xyz, positionWS) + _TexelLinkedGiLeaf.w;
-            normalWS = (half3)(side < 0.0 ? -_TexelLinkedGiLeaf.xyz : _TexelLinkedGiLeaf.xyz);
+            half along = 1.0h - saturate((abs(dot(normalWS, leaf)) - 0.1h) / 0.3h);
+            return lerp(EvaluateAmbientProbe(side < 0.0 ? -leaf : leaf), (half3)_TexelLinkedGiLeafEdges.rgb, along * (half)_TexelLinkedGiLeafEdges.a);
         }
         return EvaluateAmbientProbe(normalWS);
     }
@@ -181,7 +185,7 @@ void TexelLinkedGiInitializeBakedGI(GIParams giParams, float2 normalizedScreenSp
     tlg_Ao = TexelLinkedGiAo(giParams.staticLightmapUV);
     tlg_DirectOcclusion = lerp(1.0h, tlg_Ao, _TexelLinkedGiAoDirect);
     tlg_ReflectionScale = 1.0h;
-    // A renderer without texels too: given its room's light as its probe (a door's leaf), it reflects as dimly.
+    // A renderer without texels too, an object or a door's leaf: it reflects as dimly as the light it is given.
     if (_TexelLinkedGiReflectionsFollowLight != 0u) {
         tlg_ReflectionScale = min((half3)bakedGI
             / max(TexelLinkedGiProbeLight(giParams.normalWS, giParams.positionWS, normalizedScreenSpaceUV), 1e-3h), 1.0h);

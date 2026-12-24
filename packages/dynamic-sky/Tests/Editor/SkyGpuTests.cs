@@ -1,9 +1,11 @@
+using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.TestTools;
 
 namespace Acurati.DynamicSky.Tests {
     /// <summary>The sky on the GPU: the cached tables, the skybox shader, the lights and the ambient light. Needs a graphics device.</summary>
@@ -255,6 +257,35 @@ namespace Acurati.DynamicSky.Tests {
                 n++;
             }
             return (float)(d / n);
+        }
+
+        [Test]
+        public void TheSunsLightFadesAsItSetsAndIsNotCutOff() {
+            _sky.DayOfYear = 172;
+            float before = 0f, highest = 0f, largest = 0f;
+            int lit = 0;
+            for (float hour = 19.5f; hour < 22f; hour += 0.01f) {
+                _sky.TimeOfDay = hour;
+                _sky.Evaluate();
+                float height = _sky.Bodies.SunDirection.y;
+                if (height > 0.01f) {
+                    continue;
+                }
+                Light sun = _sky.SunLight;
+                float light = sun.enabled ? sun.intensity : 0f;
+                highest = Mathf.Max(highest, light);
+                largest = Mathf.Max(largest, before - light);
+                before = light;
+                if (height < 0f && sun.enabled) {
+                    lit++;
+                    // It turns by a sixth of a degree at a time.
+                    Assert.That(sun.transform.forward.y, Is.EqualTo(0f).Within(3e-3f), "from the horizon, not from below the ground");
+                }
+            }
+            Assert.That(highest, Is.GreaterThan(100f), "it starts from the last of its light");
+            Assert.That(lit, Is.GreaterThan(5), "it goes on fading below the horizon");
+            Assert.That(largest, Is.LessThan(0.15f * highest), "at no time much at once");
+            Assert.That(before, Is.Zero);
         }
 
         [Test]
@@ -770,6 +801,146 @@ namespace Acurati.DynamicSky.Tests {
             Color night = SkyAmbient.Evaluate(RenderSettings.ambientProbe, Vector3.up);
             Assert.Less(night.maxColorComponent, 0.02f, "a night with no moon is nearly dark");
             Assert.Greater(night.maxColorComponent, 0f);
+        }
+
+        [UnityTest]
+        public IEnumerator AfterAJumpTheAmbientLightIsTheNewSkysFromBelowToo() {
+            // The ground's light in the drawing of the night is not the day's, though the clock stands still after it.
+            _sky.DayOfYear = 172;
+            _sky.TimeOfDay = 12f;
+            _sky.Evaluate();
+            _sky.UpdateAmbientNow();
+            Assert.Greater(SkyAmbient.Evaluate(RenderSettings.ambientProbe, Vector3.down).g, 100f, "the ground by day");
+            _sky.DayOfYear = 355;
+            _sky.TimeOfDay = 1f;
+            _sky.MoonAgeAtYearStart = AgeAtYearStartFor(0f, 355, 1f);
+            _sky.Evaluate();
+            int renders = _sky.AmbientRenders;
+            for (float end = Time.realtimeSinceStartup + 1f; Time.realtimeSinceStartup < end;) {
+                AsyncGPUReadback.WaitAllRequests();
+                yield return null;
+                _go.SendMessage("Update");
+            }
+            Assert.That(_sky.AmbientRenders - renders, Is.LessThanOrEqualTo(2), "and is not drawn on and on");
+            Color up = SkyAmbient.Evaluate(RenderSettings.ambientProbe, Vector3.up), down = SkyAmbient.Evaluate(RenderSettings.ambientProbe, Vector3.down);
+            _sky.UpdateAmbientNow();
+            Color expectedUp = SkyAmbient.Evaluate(RenderSettings.ambientProbe, Vector3.up), expectedDown = SkyAmbient.Evaluate(RenderSettings.ambientProbe, Vector3.down);
+            TestContext.WriteLine($"up {up.g:G3} and down {down.g:G3} nits, drawn while waited for {expectedUp.g:G3} and {expectedDown.g:G3}");
+            Assert.That(up.g, Is.EqualTo(expectedUp.g).Within(0.02f * expectedUp.g));
+            Assert.That(down.g, Is.EqualTo(expectedDown.g).Within(0.02f * expectedUp.g));
+            Assert.That(down.g, Is.LessThan(0.5f * up.g), "the ground throws back some of the light from above");
+        }
+
+        // Frames as in play mode, for so many seconds, and what the ambient light is in each.
+        IEnumerator Play(float seconds, List<(float time, float up, float down)> light) {
+            float start = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup < start + seconds) {
+                AsyncGPUReadback.WaitAllRequests();
+                yield return null;
+                _go.SendMessage("Update");
+                SphericalHarmonicsL2 probe = RenderSettings.ambientProbe;
+                light.Add((Time.realtimeSinceStartup - start, SkyAmbient.Evaluate(probe, Vector3.up).g, SkyAmbient.Evaluate(probe, Vector3.down).g));
+            }
+        }
+
+        // A sky that has just begun, as when a scene loads in a build.
+        void Begin(float hour) {
+            Object.DestroyImmediate(_go);
+            var dark = new SphericalHarmonicsL2();
+            RenderSettings.ambientProbe = dark;
+            _go = new GameObject("Sky under test");
+            _go.SetActive(false);
+            _sky = _go.AddComponent<DynamicSky>();
+            _sky.UseTimeOfDay = false;
+            _sky.DriveReflections = false;
+            _sky.Weather = SkyWeather.Clear;
+            _sky.CachesByHand = true;
+            _sky.DayOfYear = 172;
+            _sky.TimeOfDay = hour;
+            _go.SetActive(true);
+        }
+
+        [UnityTest]
+        public IEnumerator ASceneBeginsInTheSkysLight() {
+            Begin(12f);
+            var light = new List<(float time, float up, float down)>();
+            yield return Play(1.5f, light);
+            float noon = light[^1].up;
+            Assert.That(noon, Is.GreaterThan(1000f));
+            int first = light.FindIndex(l => l.up > 0f);
+            Assert.That(first, Is.InRange(0, 10), "after a few frames");
+            for (int i = first; i < light.Count; i++) {
+                Assert.That(light[i].up, Is.EqualTo(noon).Within(0.02f * noon), $"{light[i].time:F2} s on: neither black in between nor coming slowly");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AnHourSetAsTheSceneBeginsShowsNoneOfTheScenesOwn() {
+            // As a saved game does, after the sky has asked for its first light.
+            Begin(12f);
+            _sky.DayOfYear = 355;
+            _sky.TimeOfDay = 1f;
+            _sky.MoonAgeAtYearStart = AgeAtYearStartFor(0f, 355, 1f);
+            var light = new List<(float time, float up, float down)>();
+            yield return Play(1.5f, light);
+            foreach ((float time, float up, float down) in light) {
+                Assert.That(Mathf.Max(up, down), Is.LessThan(0.01f), $"{time:F2} s on");
+            }
+            Assert.That(light[^1].up, Is.GreaterThan(0f));
+        }
+
+        [UnityTest]
+        public IEnumerator TheGroundInTheAmbientLightIsUnderTheCloudsThatAreThere() {
+            // From a night, which no cloud darkens, to an overcast noon: the sun's light goes slowly, but the ambient light is drawn at once.
+            Begin(0f);
+            _sky.CloudShadows = true;
+            _sky.Weather = SkyWeather.Overcast;
+            var light = new List<(float time, float up, float down)>();
+            yield return Play(0.5f, light);
+            _sky.TimeOfDay = 12f;
+            yield return Play(1.6f, light);
+            float shown = light[^1].down;
+            _sky.CachesByHand = false;
+            _sky.Evaluate();
+            _sky.UpdateAmbientNow();
+            float expected = SkyAmbient.Evaluate(RenderSettings.ambientProbe, Vector3.down).g;
+            Assert.That(_sky.SunCloudTransmittance, Is.LessThan(0.5f), "a cloud is before the sun");
+            Assert.That(shown, Is.EqualTo(expected).Within(0.05f * expected));
+        }
+
+        [UnityTest]
+        public IEnumerator ACloudTakesTheSunsLightAwayOverAWhileInPlayMode() {
+            _sky.Weather = new SkyWeather { CloudCoverage = 0.45f, CloudDensity = 1f, Cirrus = 0f };
+            // From a moment in which the sun is clear to one in which it is behind a cloud, the clock at a rest between them.
+            double clear = -1.0, cloudy = -1.0;
+            for (int i = 0; i < 200 && (clear < 0.0 || cloudy < 0.0); i++) {
+                _sky.ClockSeconds = i * 60;
+                _sky.Evaluate();
+                clear = _sky.SunCloudTransmittance > 0.95f ? i * 60 : clear;
+                cloudy = _sky.SunCloudTransmittance < 0.2f ? i * 60 : cloudy;
+            }
+            Assert.That(clear >= 0.0 && cloudy >= 0.0, Is.True, "the sun is clear and covered in turn");
+            _sky.ClockSeconds = clear;
+            _sky.Evaluate();
+            _sky.CachesByHand = true; // as in play mode
+            _sky.ClockSeconds = cloudy;
+            float start = Time.realtimeSinceStartup, before = _sky.SunCloudTransmittance, beforeAt = start, fastest = 0f, half = -1f;
+            Assert.Greater(before, 0.95f);
+            while (Time.realtimeSinceStartup < start + 3f) {
+                yield return null;
+                _go.SendMessage("Update");
+                float now = Time.realtimeSinceStartup, light = _sky.SunCloudTransmittance;
+                Assert.LessOrEqual(light, before + 1e-4f, "it only falls");
+                fastest = now > beforeAt + 0.004f ? Mathf.Max(fastest, (before - light) / (now - beforeAt)) : fastest;
+                half = half < 0f && light < 0.5f ? now - start : half;
+                (before, beforeAt) = (light, now);
+            }
+            _sky.CachesByHand = false;
+            float left = _sky.SunCloudTransmittance;
+            _sky.Evaluate();
+            Assert.That(left, Is.EqualTo(_sky.SunCloudTransmittance).Within(0.03f), "all of it, though the clock stands still");
+            Assert.That(half, Is.InRange(0.5f, 1.6f));
+            Assert.That(fastest, Is.LessThan(1f), "at most a tenth within a tenth of a second");
         }
 
         [Test]

@@ -154,10 +154,15 @@ keeps its openings in the bake's order and passes each one's `Open` to the runti
 bounces the light again, so the light follows a swinging door over the frames. About a hundredth of what passes an open door
 still comes round a shut one: the texels of the doorway's reveal straddle the door's plane, take light on its one side and
 bounce it to the other along links that cross no opening. A reveal that ends at the door's plane, or is cut there (Cut At Rooms), has none.
-A leaf has no texels: each update that changes the light, a kernel takes the mean bounce light of each room's texels by
-area, read back without waiting, and each leaf gets it as a light probe of its own, each side the light of the room it
-looks into. A point takes its side's, told by the plane through the middle of the leaf, whichever way it faces: by its normal, the
-sloping edges of the gaps between boards would take much of the day's light into a dark cellar. Without it a leaf took URP's ambient light, the sky's, and glowed in a dark room.
+
+**What lights a leaf.** It has no texels, so each of its sides takes the bounce light of the wall round its doorway, on the side of the wall it looks to: the texels within a metre of
+the doorway, the nearest counting most, summed by a kernel with the rooms' mean light and read back without waiting. A shut door so looks lit as the wall it hangs in. A side that looks at its open doorway,
+as the leaf is swung into a room, has the light from beyond in it as well, by how much of its view the doorway fills (Lambert's formula, at nine points of the leaf); the side turned away has none.
+A leaf hung in its middle, half in each room, is worked out the same way, point by point. The leaf gets it as a light probe of its own. A point takes its side's, told by the plane through the middle of the leaf, however it is
+tilted: by its normal, the sloping edges of the gaps between boards would take much of the day's light into a dark cellar. What faces along the leaf, as its edges and the ends of its battens do, takes the light of the room the leaf
+has swung into; on a shut leaf, that of its side. Against what stands before each side, added up from pictures of it, Playground's three doors get 0.2 to 2.3
+times their light by day, shut, half open and open. With the mean light of the two rooms, half of each on an open leaf's sides, it was 1.6 to 120 times: the outdoors' mean is the open ground's, under the whole sky, and a
+cellar's door glowed from inside (until 2026-12-24). A few frames pass before it follows a change.
 
 ## Texels
 
@@ -330,7 +335,7 @@ which the openings' openness scales at runtime; shut, they read the door's leaf,
 to a node that sends nothing, added when the data is loaded. As built, a
 kernel takes each texel's list away from its sky by how far its doors are shut, when a door moves, and the gather reads the
 result. The gather weighs them
-with URP's ambient probe as it is, so the sky's light follows Dynamic Sky's day, night and clouds, a bounce an update.
+with URP's ambient probe as it is, so the sky's light follows Dynamic Sky's day and night ([Slow changes](#slow-changes)).
 
 ## Probes
 
@@ -358,11 +363,11 @@ higher one an update later.
 
 - **Bounced again** after any change of more than 1 % (a colour, the sky, a scale), a switch, or a light that moved, until
   it settles (The update, Settling). A switched light so fades in and out by its own
-  bounces, and a flickering one keeps the bounce working.
+  bounces, and a flickering one keeps the bounce working. In Play mode a sun, a moon and the sky, which change slowly, bounce once a step instead ([Slow changes](#slow-changes)).
 - **A flicker need not bounce:** a candle's is too small and quick to be missed in its indirect light. `TexelLinkedGiSteadyLight` beside a light gives the bounce a fixed
   intensity, the flicker's mean, so that a flame computes nothing while it burns; a switch or a move is bounced as ever. It is set by hand, as a change of intensity does not say whether it is
   a flicker or a dimmer.
-- **Memory:** per light, its direct light per texel (16 bytes a texel); the light map, outgoing light per node and the
+- **Memory:** per light, its direct light per texel (16 bytes a texel), and twice that for a sun or a moon on its way; the light map, outgoing light per node and the
   summed direct light once.
 - **Nothing baked of the light:** the runtime starts dark and bounces the light in over its first updates, as after any
   change: within 1 % in about 9 updates at an albedo of 0.6 (the missing share is about albedo^n). The bake holds only
@@ -401,8 +406,8 @@ somewhere, so the total does not change as a light moves across texel edges (und
 128 × 128 is enough: Barringer compared it with 2,048 × 2,048 and found the bounce hardly differed. On a plane it is within
 2 % of URP's light at each texel's centre.
 
-A light is drawn when it is added and after it moves: every update for a moving flashlight (one face), every 0.5° for the
-sun, never for a light that only flickers. A light that is off is drawn once it is switched on, if it is new or moved
+A light is drawn when it is added and after it moves: every update for a moving flashlight (one face), every 2° for the
+sun, ahead of its way ([Slow changes](#slow-changes)), never for a light that only flickers. A light that is off is drawn once it is switched on, if it is new or moved
 meanwhile or a door moved in its reach.
 
 **What a view draws.** The mesh is cut into at most about 64 blocks of triangles that lie together, in a tree. A view draws the blocks that reach into it, or into the part of it drawn
@@ -468,6 +473,33 @@ possible, as each has a fixed cost on a tiled GPU; light stored as halves and su
 tile of texels, slot by slot, so that a wave reads neighbouring words; at most eight storage buffers per kernel, WebGPU's
 default limit (Traced Surface GI exceeds it and does not run there).
 
+### Slow changes
+
+A lamp's light bounces an update at a time until it settles, which takes a quarter of a second or so and looks as light should. A sun's
+showed as pulses: drawn again every 0.5°, bounced until it settled, then a rest, all the time in a day of 5 minutes. And each drawing
+landed a little too high or too low, as a window is only 40 to 60 pixels of the sun's view: Playground's rooms went up and down by 3 to 4 % from
+one to the next, single spots by 20 to 50 %. So what changes slowly, the sun and the moon on their way, their colours and the sky, glides
+(`TexelLinkedGiSlow.cs`, `TexelLinkedGiTurning`):
+
+- **The sun is drawn ahead of its way,** where it will be in 2°, and its light is mixed of that drawing and the one behind it, by how far it has come.
+  The light goes on evenly at any speed of the clock and stands still with it, and is as near to the light of a sun drawn where it stands as a drawing every half a degree was. That makes 180 drawings a day in place of 720.
+- **In steps too small to see, a bounce each:** every tenth of a degree of the sun's way, or half a percent of its colour or the sky's, the lights are
+  summed again and the light is bounced once, in all rooms, for everything that has changed by then. What one bounce leaves over the next one brings. Once no more
+  comes for twice as long as from one step to the next (30 to 300 updates), the light bounces until it settles.
+- **What changes at once is answered at once,** an update a bounce, as before: a lamp, a door, a sun that has turned by more than 5° or a colour or sky that
+  changed by more than a quarter, as when a script sets the time. While slow changes come, the light never settles, so such a change bounces for 16
+  updates, by when all but a hundredth or so of it is there.
+- **A door that swings** is drawn anew in both of the sun's drawings, only where the leaf is, so that the sun goes on as if nothing had moved. Going over to one drawing meanwhile would cost less, and
+  make the daylight step by 2 % in every room whenever a door moves anywhere.
+- **Nothing glides where no frames pass,** as in Edit mode: a view is all the time there is to show a change in.
+
+What can be seen is a step of about 1 % in a whole wall, half of that in a headset, and a steady change far less than one that starts and stops. So the measure is
+how much a room's light changes within a tenth of a second beyond its course over a second. In Playground that is 0.2 to 2 % in the worst of the rooms, from up to 6 % by day and 50 % at dusk
+([performance log](performance.md), 2026-12-24). Dusk and dawn are also the work of the sky, whose own light came in bursts ([Dynamic Sky's design](../dynamic-sky/design.md), Ambient light).
+
+Drawn 2° ahead, the light is as near to the sun's own as it was; at 4° the evening is worse (the same entry). Mirror's Edge Catalyst found the same fault in its day and mended it alike,
+solving the light ahead of the clock and blending (Fabien Christin, GDC 2016).
+
 ## Moving objects
 
 What has no texels reads the probes of the room it stands in: moving objects, skinned ones too, and static ones without lightmap UVs or too small for
@@ -478,8 +510,8 @@ worked out again only when it moves or that door does; the scene is searched for
 reader there keeps URP's ambient probe, the sky's.
 
 The shader finds its probe by the renderer's user value (`SetShaderUserValue`), past those of the renderers with texels, which keeps the SRP Batcher, and
-reconstructs it with Geomerics' non-linear L1 (Baked GI's), which never goes below zero. Door leaves take the mean light of the rooms
-on their two sides instead (Doors). Any other shader keeps URP's ambient probe.
+reconstructs it with Geomerics' non-linear L1 (Baked GI's), which never goes below zero. Door leaves take the light of the wall round
+their doorway instead (Rooms and openings). Any other shader keeps URP's ambient probe.
 
 Moving objects neither block nor bounce the GI, except as optional blockers of direct light; occluders on them shade the
 surfaces near them (see [Ambient occlusion](#ambient-occlusion)).
@@ -752,6 +784,7 @@ of scale use copies of it side by side. Room 7 stays dark behind its shut door.
   3](https://rasmusbarr.github.io/blog/realtimegi-pt3.html), August 2016.
 - Sam Martin and Per Einarsson, A real-time radiosity architecture for video games, SIGGRAPH 2010 course Advances in
   Real-Time Rendering.
+- Fabien Christin, Lighting the City of Glass (Mirror's Edge Catalyst), GDC 2016 (<https://archive.org/details/GDC2016Christin>).
 - Pat Hanrahan, David Salzman and Larry Aupperle, A rapid hierarchical radiosity algorithm, SIGGRAPH 1991.
 - Miloš Hašan, Fabio Pellacini and Kavita Bala, Direct-to-indirect transfer for cinematic relighting, SIGGRAPH 2006.
 - Jorge Jimenez, Xian-Chun Wu, Angelo Pesce and Adrian Jarabo, Practical real-time strategies for accurate indirect

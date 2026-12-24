@@ -1192,3 +1192,54 @@ The reference drifted by 0.9 and 1.4 %. Not measured: Quest 3, and a scene with 
 
 Later the same day Playground came to 19,910 texels: the cabin's ceiling, which ends where its room begins, had been taken for outdoors by a rounding and had texels of 1 m. It has the rooms' 25 cm now. The cabin's pictures differ by 2.2 % at most, the
 others by under 0.1 %. The cost was not measured again.
+
+## 2026-12-24 14:28: light on a door's leaf from its wall, and a sun and a sky that glide
+
+AMD Radeon 860M (integrated), Direct3D 12, AMD Ryzen AI 7 PRO 350, Windows 11; Unity 6000.7.0f1, in the Editor, "Desktop" quality, MSAA 4; d84f621 against 360fc26 with the change. `scripts/TexelLinkedGiCost.cs`, `Bakes` and `Run`, 15 rounds,
+every other in reverse order: after, before and after again in one session. Playground, its three lights that are on, every room gathering; 19,910 texels. Milliseconds a time, the median and the range.
+
+| | Before | After | After, again |
+| --- | --- | --- | --- |
+| A blit of 1024 x 1024 pixels (reference) | 0.532 (0.510 to 0.823) | 0.543 (0.507 to 0.995) | 0.559 (0.503 to 0.630) |
+| Summing the lights | 0.050 (0.045 to 0.089) | 0.049 (0.044 to 0.054) | 0.050 (0.042 to 0.062) |
+| The rooms' mean light and doorways | 0.042 (0.034 to 0.089) | 0.037 (0.030 to 0.056) | 0.034 (0.027 to 0.040) |
+| The light on 6 walls round doors, when the rooms' light is read back | | 0.066 (0.054 to 0.150) | 0.050 (0.042 to 0.064) |
+| Gather | 0.417 (0.390 to 0.718) | 0.401 (0.376 to 0.469) | 0.433 (0.378 to 0.825) |
+| The whole update while the light bounces on | 0.771 (0.671 to 1.046) | 0.764 (0.635 to 1.036) | 0.710 (0.634 to 1.033) |
+| while the sun is drawn every time | 1.472 (1.399 to 1.758) | 1.656 (1.450 to 1.801) | 1.603 (1.445 to 2.067) |
+| while the sun goes on its way, a step a time | | 0.859 (0.805 to 0.999) | 0.972 (0.782 to 1.722) |
+| while a door swings, the sun at rest | 0.981 (0.916 to 1.283) | 1.086 (1.008 to 1.452) | 1.032 (0.945 to 1.857) |
+| while a door swings and the sun goes on its way | | | 1.264 (1.107 to 3.314) |
+
+How often it does so, as played, 8 seconds at each hour at about 33 FPS, the doors shut (13:14):
+
+| Bounces, and drawings of the sun, a second | Day of 5 minutes, before | after | Day of 20 minutes, before | after |
+| --- | --- | --- | --- | --- |
+| 14:00 | 13.6, 1.9 | 8.2, 0.5 | 2.4, 0.5 | 2.4, 0.1 |
+| 17:30 | 20.2, 2.0 | 7.2, 0.5 | 3.0, 0.4 | 1.7, 0.1 |
+| dusk | 15.1, 1.9 | 30.8, 0.9 | 5.0, 0.5 | 18.7, 0.2 |
+
+How evenly the light goes: how much a room's light changes within a tenth of a second beyond its course over a second, the worst of the rooms, in the same recordings.
+
+| | Day of 5 minutes, before | after | Day of 20 minutes, before | after |
+| --- | --- | --- | --- | --- |
+| Dawn, from 4:34, a cloud passing the sun | 23 % | 1.5 % | | |
+| 14:00 | 6.0 % | 0.4 % | 2.3 % | 0.2 % |
+| 17:30 | 1.1 % | 0.4 % | 1.6 % | 0.3 % |
+| Dusk, from 19:48; in the longer day from 20:12, 45 seconds | 23 % | 1.5 % | 50 % | 0.8 % |
+
+How far ahead to draw the sun: its light in Playground against that of a sun drawn where it stands at every moment, over 20 degrees from 13:30 and from 17:30 on.
+
+| | Off in a room's light, on average | In 95 % of the texels at most, by day | In the evening |
+| --- | --- | --- | --- |
+| Drawn where it stands every 0.5 degrees, as before | 2.0 % | 12.8 % | 24.6 % |
+| 2 degrees ahead, mixed | 1.8 % | 10.9 % | 27.4 % |
+| 4 degrees ahead, mixed | | 11.3 % | 39.8 % |
+
+- **No stage and no whole update costs more** than a tenth or so, which is what the two runs of the change differ by. New is the light on the walls round doors.
+- **A step of the sun costs little more than half of what a drawing does,** and there is one drawing where there were four.
+- **A door that swings while the sun goes on its way costs 0.2 ms more,** as its leaf is drawn in both of the sun's drawings.
+- **At dusk and dawn it works harder,** in nearly every frame of the short day and in 53 % of the long one's, from 14 %, as the sky's light now changes all the time and not in bursts.
+- **On the CPU** a swinging door takes 0.05 to 0.07 ms in `TexelLinkedGiDoors`, from 0.03 to 0.04; everything else is the same.
+
+Not measured: Quest 3, the web, and a scene with more doors.

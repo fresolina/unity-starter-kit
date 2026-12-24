@@ -183,20 +183,31 @@ namespace Acurati.TexelLinkedGi.Tests {
                     Assert.That(even - dark, Is.EqualTo(0.5f * 0.96f * 0.25f).Within(0.01f), $"{dark} then {even}");
                     Assert.That(behind, Is.InRange(dark, dark + 0.3f * (even - dark)), "little of a light that comes from beyond the quad");
 
-                    // A part of a door's leaf takes the light of its side of the leaf, whichever way it faces: here the quad faces along a leaf
-                    // beside it, a dim room on its side and daylight beyond.
+                    // A part of a door's leaf takes the light of its side of the leaf, all of it however it is tilted, and what faces along the leaf
+                    // that on its edges once the leaf stands in a room: here a dim room on the quad's side of the leaf, daylight on the other.
                     renderer.SetShaderUserValue(0u);
                     renderer.lightProbeUsage = LightProbeUsage.CustomProvided;
-                    float Leaf(float own, Vector3 middle) {
+                    float Leaf(Vector3 across, float own, float edges, float beside = 2f, float reach = 1f) {
                         var block = new MaterialPropertyBlock();
-                        block.CopySHCoefficientArraysFrom(new[] { TexelLinkedGiDoors.Probe(Vector3.one * own, Vector3.one * 50f, Vector3.right) });
-                        block.SetVector("_TexelLinkedGiLeaf", new Vector4(1f, 0f, 0f, -middle.x));
+                        block.CopySHCoefficientArraysFrom(new[] { TexelLinkedGiDoors.Probe(Vector3.one * own, Vector3.one * 50f, across) });
+                        block.SetVector("_TexelLinkedGiLeaf", new Vector4(across.x, across.y, across.z, -Vector3.Dot(across, s_centre + across * beside)));
+                        block.SetVector("_TexelLinkedGiLeafEdges", new Vector4(edges, edges, edges, reach));
                         renderer.SetPropertyBlock(block);
                         return Render(camera, light, 0.5f);
                     }
-                    Vector3 right = s_centre + Vector3.right * 2f;
-                    Assert.That(Leaf(0.25f, right) - Leaf(0f, right), Is.EqualTo(0.5f * 0.96f * 0.25f).Within(0.01f), "its own side's");
-                    Assert.That(Leaf(0f, s_centre - Vector3.right * 2f) - Leaf(0f, right), Is.EqualTo(0.5f * 0.96f * 50f).Within(1f), "the other side's, from there");
+                    Vector3 tilted = new Vector3(0.8f, 0f, 0.6f);
+                    float room = 0.5f * 0.96f * 0.25f;
+                    Assert.That(Leaf(tilted, 0.25f, 0f) - Leaf(tilted, 0f, 0f), Is.EqualTo(room).Within(0.01f), "its own side's");
+                    Assert.That(Leaf(tilted, 0f, 0f, -2f) - Leaf(tilted, 0f, 0f), Is.EqualTo(0.5f * 0.96f * 50f).Within(1f), "the other side's, from there");
+                    Assert.That(Leaf(Vector3.right, 0f, 0.25f) - Leaf(Vector3.right, 0f, 0f), Is.EqualTo(room).Within(0.01f), "an edge's");
+                    Assert.That(Leaf(Vector3.right, 0f, 0.25f, -2f), Is.EqualTo(Leaf(Vector3.right, 0f, 0.25f)).Within(0.01f), "the same on the side in daylight");
+                    // Shut, the end of a batten or the side of a handle is lit as the side it is on.
+                    Assert.That(Leaf(Vector3.right, 0.25f, 0f, 2f, 0f) - Leaf(Vector3.right, 0f, 0f, 2f, 0f), Is.EqualTo(room).Within(0.01f), "what faces along a shut leaf");
+                    // Round a knob in a dim room, with daylight on the other side, it is that of the room all the way.
+                    for (float angle = 0f; angle <= 90f; angle += 6f) {
+                        Vector3 turned = Quaternion.Euler(0f, angle, 0f) * Vector3.forward;
+                        Assert.That(Leaf(turned, 0.25f, 0.25f, 4f) - Leaf(turned, 0f, 0f, 4f), Is.EqualTo(room).Within(0.01f), $"turned by {angle} degrees");
+                    }
                 } finally {
                     Object.DestroyImmediate(cameraObject);
                     target.Release();

@@ -149,7 +149,7 @@ public static class TexelLinkedGiShots {
             // The light follows a door over 0.6 s, and the sky redraws its reflections every 2 s at most.
             float until = Time.realtimeSinceStartup + 3f;
             while (Time.realtimeSinceStartup < until) yield return null;
-            // After a jump in time the ambient light keeps the old hour's light from the ground until the sky has changed some more.
+            // By itself the ambient light may still be on its way there.
             sky.UpdateAmbientNow();
             for (IEnumerator settle = Settle(volume, exposure, shot.name); settle.MoveNext();) yield return null;
             // By themselves they are drawn again only for a light that has changed much.
@@ -181,7 +181,7 @@ public static class TexelLinkedGiShots {
         while (quiet < QuietFrames || ProceduralTextureCache.Generating) {
             if (Time.realtimeSinceStartup > deadline) throw new TimeoutException($"The light or the exposure did not settle: {what}, {volume.Counts.Bounces} bounces, EV {exposure.Ev}.");
             yield return null;
-            bool same = volume.Counts.Bounces == bounces && Mathf.Abs(exposure.Ev - ev) < 0.01f;
+            bool same = volume.Counts.Bounces == bounces && volume.Counts.Settled && Mathf.Abs(exposure.Ev - ev) < 0.01f;
             quiet = same ? quiet + 1 : 0;
             // Compared to the first of the quiet frames, so that a slow drift counts too.
             if (!same) ev = exposure.Ev;

@@ -108,7 +108,8 @@ namespace Acurati.TexelLinkedGi {
         void RecordRooms(CommandBuffer commands) {
             int gather = Gathers + 1;
             for (int room = 0; room < _rooms; room++) {
-                bool take = _allRooms || _viewSettled || _everyUpdate[room] || room >= MaxScheduledRooms || gather % HiddenInterval == _turn[room];
+                // A bounce for a slow change is one of few: left out, a room would take four steps in one.
+                bool take = _allRooms || _viewSettled || _slowBounce || _everyUpdate[room] || room >= MaxScheduledRooms || gather % HiddenInterval == _turn[room];
                 if (take) {
                     _gathered[room] = gather;
                 }
@@ -148,7 +149,7 @@ namespace Acurati.TexelLinkedGi {
             if (!settled) {
                 return;
             }
-            WorkLeft = 0;
+            WorkLeft = _suddenLeft = 0;
             for (int room = 0; room < _rooms; room++) {
                 _brightest[room] = MaxAbs((Vector3)roomLight[room]);
             }

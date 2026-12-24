@@ -53,24 +53,33 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
   straight beside a texel, 2 show another room than that texel, rightly: they lie on the other side of the cellar's doorway themselves.
 
 - [x] **Playground's reflection probes were never rendered on Quest 3** (mended 2026-12-20): the Mobile quality level had Realtime Reflection Probes off, without which Unity renders none.
+- [ ] **What is carried through a doorway glows in a dark room,** as a door's leaf did until 2026-12-24 (read from `TexelLinkedGiReaders.PlaceOf`, not looked at in play). Within half a metre of an opening it takes up to half of the light of the
+  room beyond, on all of its sides: 25 cm inside Playground's cellar, by day with the door open, about a fifth of outdoors' 3,000 nits, where the room has 10. To try: beyond's light only on the sides that look through the doorway, by how much of
+  their view it fills, as a leaf takes it (`TexelLinkedGiDoorway`).
+- [ ] **A reflection probe's new picture replaces the old one at once,** when its room's light has changed by a quarter or the sun has turned by 15 degrees. In a short day the reflections on polished things may jump every few seconds, now that the light
+  itself glides (read from the code, 2026-12-24, not looked at in play). To try: blend from the old picture to the new over a second.
 - [ ] **Metal reflects too little by a fire.** By night the steel ball in Playground's north room is nearly black but for the flame's glint, while the wall it faces is lit by the fire (seen 2026-12-24). Probably because a reflection is
   scaled down where its probe holds more light than the bounce (`TexelLinkedGiLit.hlsl`), and the flame is in the probe but not in the bounce. By day a probe is not taken again when a fire is lit either, as the room's mean light then
   changes by less than the quarter it takes.
-- [ ] **Two of Playground's lamps shine through walls,** as they cast no shadows: the stove's fire (2.5, or 3.5 cd, left as it was when the other fires got real light) and the cellar's lantern, which gives as much light as a pressure lamp (45, or 71 cd). Off from the start, both of them.
 - [ ] **A sixth point light with shadows** in view gets none on the Quest and in a browser, and shines through walls: URP has 32 shadow maps there and a point light takes six. Playground's two fires and two burning candles are four, and
-  the lamp and the cabin's lantern make six. Read from URP's code (17.7), not seen in a build.
+  the lamp, the stove's fire and the two lanterns make eight. Read from URP's code (17.7), not seen in a build.
 
 ## Cheaper on Quest 3 (13b)
 
 - [ ] **Not measured there: Playground's fires with the light of real ones** (since 2026-12-24). The house's fire and the cabin's candle cast shadows now, and the fires reach 10 and 8 m instead of 6, the candles 5 instead of 2.5. Measure the
-  north room with its fire lit, the same with the front door swinging, the cabin with its fire, candle and lantern on, and a candle carried by hand.
+  north room with its fire lit, the same with the front door swinging, the cabin with its fire, candle and lantern on, the cellar with its lantern on, and a candle carried by hand. The stove's fire and the cellar's lantern cast shadows too since then, while they burn.
 - [ ] **The update is 0.9 ms there,** against 0.6: the gather 0.35, the objects without texels 0.17, adding up the lights 0.12, the probes 0.10. Measured while the candles
   flickered, which no longer bounces: it is now paid only while a light moves or switches, a door swings, or the sun or the sky takes a step.
+- [ ] **Not measured there: a sun and a sky that glide** (since 2026-12-24). By day about as many frames bounce as before, and the sun is drawn a quarter as often; but at dusk of the 20 minute day 53 % of the frames bounce on a PC, from 14 %
+  (performance log), and nearly all around sunset and sunrise, so the light takes its 0.9 ms much of the time for a minute or two. If that is too much: let a slow change bounce every other update there, in steps twice as large.
+  A door that swings by day has its leaf drawn in both of the sun's drawings, and at its first move both are drawn whole, in one frame. If that shows: the second of them a frame later.
+- [ ] **The light on the walls round doors is summed in one thread a side,** one texel after the other, 253 on Playground's largest wall: 0.05 ms on an integrated GPU (performance log, 2026-12-24), as often as the rooms' light is read back. If it shows on the headset: 64 threads
+  a side, as `CSRoomLight` has a lane an opening.
 - [x] **The update runs once a frame** (2026-12-20), not once for every context that renders: auto exposure's metering camera made it run twice in every tenth frame. It ends those frames' double cost; the
   average hardly changes (performance log).
 - [x] **The light settles while candles burn** (2026-12-20): their flicker no longer bounces, by the user's decision, as it never shows in the indirect light. `TexelLinkedGiSteadyLight` holds a flame's bounce at its mean; it is on
-  Playground's three candles and two fireplaces. 58 bounces in 1,275 frames, from 1,178 in 1,246 (performance log). What is left is the sun, drawn again every 0.5 degrees, 1.7 s apart in the 20 minute day:
-  5 % of the frames on a PC, and none when the day has its real length.
+  Playground's three candles and two fireplaces. 58 bounces in 1,275 frames, from 1,178 in 1,246 (performance log). What is left is the sun and the sky, which bounce in small steps (the design, Slow changes):
+  5 to 7 % of the frames by day in the 20 minute day on a PC, half of them and more at dusk and dawn, and next to none when the day has its real length.
 - [x] **A dim room could keep the light at work to the most allowed, 64 bounces** (mended 2026-12-20; the design, Settling): a bright texel in the cabin's doorway flipped by the last bit it is stored in, 0.1 % of its own
   light but 3 % of the room's mean. Found on a PC, where a sun step now settles within 8 bounces.
   - [x] **Confirmed on Quest 3** (2026-12-20): 6 to 7 % of Playground's frames bounce as played, from 31 to 48 %, and it runs within 1 FPS of nothing changing at all. A coarser sun step has nothing left to save.

@@ -5,14 +5,14 @@ Start with the [rendering baseline](rendering-performance.md#r0-establish-a-comp
 ambient updates and directional caching. This file covers distinct follow-ups. Consult the
 [design](../dynamic-sky/design.md) and [previous trials](../dynamic-sky/performance.md) before choosing a variant.
 
-## S0 Wrong ambient light after a jump in time
+## S0 What follows the sun in ticks, or not at all
 
-- [ ] After a jump from day to night, and in a scene that starts at night, the ambient light from below stays far too bright: 834 nits in Playground at 23:00, where it should be under 1, for about 14 s, until the moon has
-  moved enough to draw the probe again (measured 2026-12-20). Cause: the probe's ground is lit by the last probe's light (`DynamicSky.UpdateGround`, `_ambientUp`), and `UpdateAmbient` draws it again only when the sky has
-  changed, not when the ground has. `UpdateAmbientNow` draws it twice for this reason. To try: draw it once more when the light from above came out much different from what the ground was lit by.
-  **Test:** after a jump from noon to midnight the probe settles, without the clock moving, to what `UpdateAmbientNow` gives.
-- [ ] The moon's height draws the ambient probe anew by day too, when its light is nothing beside the sun's: 17 times of 49 in Playground's day are with the sun above 30 degrees, where the sun's height draws none
-  (worked out from `UpdateAmbient`, 2026-12-24, not measured). To try: weigh the moon's share in what draws it by how much of the light it is.
+- [ ] The sun's and the moon's lights turn by a sixth of a degree at a time, so the edges of their shadows move in ticks: about twice a second in the 20 minute day, by 8 mm on a surface 3 m from what
+  casts them (`DynamicSky.LightTurn`; until 2026-12-24 by accident, as `Quaternion.Angle` gives 0 for less). Turned in every frame instead, the edges crawl: outdoors at 15:00, in 8 seconds of the 20 minute day, the pixels an edge passed
+  went to and fro by 7.5 stops beyond what they changed, about 5 % a frame, against 0.5 in ticks; in a day of 5 minutes 2.1 against 0.6. To try: a shadow map whose pixels stay where they are while the light turns, or ticks as
+  small as one of its pixels.
+- [ ] By day the ambient light's bright side does not follow the sun: above 30 degrees nothing draws it anew, so in Playground there is one drawing between 6:43 and 17:59, in which the sun goes round by some 200 degrees
+  (worked out from `SkyAmbientSteps`, 2026-12-24; the same before). To try: count the sun's direction as steps too, 20 degrees each, which makes about ten more drawings a day.
 
 ## S0b What auto exposure still takes for light
 
