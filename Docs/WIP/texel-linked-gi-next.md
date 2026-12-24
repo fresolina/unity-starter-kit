@@ -56,14 +56,13 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
 - [ ] **Metal reflects too little by a fire.** By night the steel ball in Playground's north room is nearly black but for the flame's glint, while the wall it faces is lit by the fire (seen 2026-12-24). Probably because a reflection is
   scaled down where its probe holds more light than the bounce (`TexelLinkedGiLit.hlsl`), and the flame is in the probe but not in the bounce. By day a probe is not taken again when a fire is lit either, as the room's mean light then
   changes by less than the quarter it takes.
-- [ ] **Two of Playground's lamps shine through walls,** as they cast no shadows: the stove's fire (2.5, or 3.5 cd, left as it was when the other fires got real light) and the cellar's lantern, which gives as much light as a pressure lamp (45, or 71 cd). Off from the start, both of them.
 - [ ] **A sixth point light with shadows** in view gets none on the Quest and in a browser, and shines through walls: URP has 32 shadow maps there and a point light takes six. Playground's two fires and two burning candles are four, and
-  the lamp and the cabin's lantern make six. Read from URP's code (17.7), not seen in a build.
+  the lamp, the stove's fire and the two lanterns make eight. Read from URP's code (17.7), not seen in a build.
 
 ## Cheaper on Quest 3 (13b)
 
 - [ ] **Not measured there: Playground's fires with the light of real ones** (since 2026-12-24). The house's fire and the cabin's candle cast shadows now, and the fires reach 10 and 8 m instead of 6, the candles 5 instead of 2.5. Measure the
-  north room with its fire lit, the same with the front door swinging, the cabin with its fire, candle and lantern on, and a candle carried by hand.
+  north room with its fire lit, the same with the front door swinging, the cabin with its fire, candle and lantern on, the cellar with its lantern on, and a candle carried by hand. The stove's fire and the cellar's lantern cast shadows too since then, while they burn.
 - [ ] **The update is 0.9 ms there,** against 0.6: the gather 0.35, the objects without texels 0.17, adding up the lights 0.12, the probes 0.10. Measured while the candles
   flickered, which no longer bounces: it is now paid only while a light moves or switches, a door swings, or the sun or the sky takes a step.
 - [x] **The update runs once a frame** (2026-12-20), not once for every context that renders: auto exposure's metering camera made it run twice in every tenth frame. It ends those frames' double cost; the
