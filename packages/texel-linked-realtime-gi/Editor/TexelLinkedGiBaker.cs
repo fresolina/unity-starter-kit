@@ -1379,14 +1379,17 @@ namespace Acurati.TexelLinkedGi.Editor {
         /// The rooms whose part of the volume's bake no longer matches the scene, by name: what <see cref="InputsByRoom"/> gives
         /// now against what the bake stored. Empty when the bake is current; null when there is no bake to compare.
         /// </summary>
-        public static List<string> ChangedRooms(TexelLinkedGiVolume volume) {
+        /// <param name="refused">Why the volume's bake cannot be read, as one of an older version of the package; null when it can, or when there is none.</param>
+        public static List<string> ChangedRooms(TexelLinkedGiVolume volume, out string refused) {
+            refused = null;
             if (volume.BakedData == null) {
                 return null;
             }
             TexelLinkedGiData data;
             try {
                 data = TexelLinkedGiData.FromBytes(volume.BakedData.bytes);
-            } catch (InvalidDataException) {
+            } catch (InvalidDataException e) {
+                refused = e.Message;
                 return null;
             }
             RoomInputs now = CurrentInputs(volume, new LinkSettings {

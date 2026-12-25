@@ -24,7 +24,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             public readonly List<uint> Openings = new List<uint>();
         }
 
-        // The probe sites (Docs/texel-linked-realtime-gi/design.md, Probes): per room, on a 1 m grid inside its boxes, and outdoors before the openings, those
+        // The probe sites (Docs/texel-linked-realtime-gi/design.md, Probes): per room, on a 1 m grid inside its boxes (Along), and outdoors before the openings, those
         // whose rays mostly hit back faces dropped, as inside something. Each traces ProbeRays rays over the sphere on the
         // CPU's tree, filtered into the pyramid as a texel's are (a ray standing for 4 pi / N of the sphere) and held to the
         // budget, each link with the mean direction of its rays; its sky as a texel's, but what it sees through openings as links to no node, so that a door shuts it out; and a 16 x 16 map of how far it sees.
@@ -35,9 +35,9 @@ namespace Acurati.TexelLinkedGi.Editor {
             var seen = new HashSet<(int, int, int)>();
             for (int b = 0; b < layout.Boxes.Length; b++) {
                 Bounds box = layout.Boxes[b].Bounds;
-                for (float x = box.min.x + ProbeSpacing * 0.5f; x < box.max.x; x += ProbeSpacing) {
-                    for (float y = box.min.y + ProbeSpacing * 0.5f; y < box.max.y; y += ProbeSpacing) {
-                        for (float z = box.min.z + ProbeSpacing * 0.5f; z < box.max.z; z += ProbeSpacing) {
+                foreach (float x in Along(box.min.x, box.max.x)) {
+                    foreach (float y in Along(box.min.y, box.max.y)) {
+                        foreach (float z in Along(box.min.z, box.max.z)) {
                             var key = (Mathf.RoundToInt(x * 100f), Mathf.RoundToInt(y * 100f), Mathf.RoundToInt(z * 100f));
                             if (seen.Add(key)) {
                                 sites.Add((new Vector3(x, y, z) - origin, layout.Boxes[b].Room));
@@ -77,6 +77,17 @@ namespace Acurati.TexelLinkedGi.Editor {
                 probes.Distances.AddRange(results[s].distances);
             }
             return probes;
+        }
+
+        // Where sites stand along one side of a room's box: a spacing apart, the first half a one from its end; in the middle of one shorter than a spacing, as a closet's depth.
+        static IEnumerable<float> Along(float from, float to) {
+            if (to - from < ProbeSpacing) {
+                yield return 0.5f * (from + to);
+                yield break;
+            }
+            for (float at = from + ProbeSpacing * 0.5f; at < to; at += ProbeSpacing) {
+                yield return at;
+            }
         }
 
         // Outdoors there are sites only before the openings, where something carried out through one passes: a spacing apart, in as many columns as the opening is spacings

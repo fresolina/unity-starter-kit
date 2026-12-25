@@ -340,7 +340,7 @@ with URP's ambient probe as it is, so the sky's light follows Dynamic Sky's day 
 
 ## Probes
 
-For moving objects, and renderers too small for texels. Each room has sites on a 1 m grid inside its boxes; outdoors there are some before each opening that leads there,
+For moving objects, and renderers too small for texels. Each room has sites on a 1 m grid inside its boxes, in the middle along a side shorter than that; outdoors there are some before each opening that leads there,
 three rows a metre apart, in as many columns as the opening is metres wide and one more on either side. A site whose
 rays mostly hit back faces is inside something and dropped. A site traces 2,048 rays over the whole sphere. Its hits are
 filtered into links as a texel's are, and each link keeps the mean of its rays' directions (octahedral, with its length),

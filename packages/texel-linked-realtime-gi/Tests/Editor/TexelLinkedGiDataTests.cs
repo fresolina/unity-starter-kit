@@ -211,6 +211,34 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         [Test]
+        public void ABakeThatCannotBeReadIsSaidToBe() {
+            _scene.TwoRooms(s_centre, _scene.Material(0.5f));
+            Assert.That(TexelLinkedGiBaker.ChangedRooms(_scene.Volume, out string refused), Is.Null, "never baked");
+            Assert.That(refused, Is.Null);
+            byte[] bytes = TexelLinkedGiBaker.Compute(_scene.Volume).Data.ToBytes();
+            Assert.That(Changed(bytes, out refused), Is.Empty, "a current one");
+            Assert.That(refused, Is.Null);
+            // The version stands behind the magic number.
+            BitConverter.GetBytes(BitConverter.ToInt32(bytes, 4) - 1).CopyTo(bytes, 4);
+            Assert.That(Changed(bytes, out refused), Is.Null, "one of an older version");
+            Assert.That(refused, Does.Contain("version").And.Contain("Bake again"));
+        }
+
+        // What the check says of the scene with these bytes as its volume's bake.
+        System.Collections.Generic.List<string> Changed(byte[] bytes, out string refused) {
+            var asset = new TextAsset(new ReadOnlySpan<byte>(bytes));
+            try {
+                // Set without loading it: loading an older one is an error in the Console.
+                var serialized = new UnityEditor.SerializedObject(_scene.Volume);
+                serialized.FindProperty("_bakedData").objectReferenceValue = asset;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                return TexelLinkedGiBaker.ChangedRooms(_scene.Volume, out refused);
+            } finally {
+                UnityEngine.Object.DestroyImmediate(asset);
+            }
+        }
+
+        [Test]
         public void ChangedInputsAreNotPublished() {
             _scene.TwoRooms(s_centre, _scene.Material(0.5f));
             GameObject slab = _scene.Slab(s_centre + new Vector3(-1f, 0.3f, 0f), new Vector3(0.6f, 0.6f, 0.6f), _scene.Material(0.5f));
