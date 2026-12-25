@@ -181,8 +181,9 @@ namespace Acurati.TexelLinkedGi.Tests {
 
         [Test]
         public void AClosetWithoutProbesIsNotLitByTheSky() {
-            // Too shallow for a probe site of its own. By day too an object sees in it what its own room's see, and what stands in its doorway still follows the door.
+            // A board fills the middle of it, where its probe sites would stand. By day too an object sees in it what its own room's see, and what stands in its doorway still follows the door.
             const float room = 0.05f, closet = 0.02f;
+            _scene.Slab(s_centre + new Vector3(0.275f, 1f, 0f), new Vector3(0.1f, 2f, 2f), _scene.Material(0f, closet));
             Bake(_scene.TwoRooms(s_centre, _scene.Material(0f, room), _scene.Material(0f, closet), 0.45f));
             Assert.That(Array.FindAll(_bake.Data.ProbePositions, site => site.w == 1f), Is.Empty);
             using TexelLinkedGiRuntime runtime = Runtime();
@@ -193,6 +194,24 @@ namespace Acurati.TexelLinkedGi.Tests {
             }
             runtime.SetOpenness(0, 0f);
             Assert.That(OnASide(Light(runtime, readers, new Vector3(-0.02f, 1f, 0f)), Vector3.right), Is.LessThan(room + 0.003f), "at the shut door");
+        }
+
+        [Test]
+        public void WhatStandsInAShallowClosetHasItsLight([Values(0.2f, 0.45f, 0.8f)] float depth) {
+            // By day behind its shut door: the closet's own walls light it, not the sky.
+            const float closet = 0.02f;
+            Bake(_scene.TwoRooms(s_centre, _scene.Material(0f, 0.05f), _scene.Material(0f, closet), depth));
+            Vector4[] sites = Array.FindAll(_bake.Data.ProbePositions, site => site.w == 1f);
+            Assert.That(sites, Is.Not.Empty);
+            Assert.That(sites, Is.All.Matches<Vector4>(site => Mathf.Abs(site.x - s_centre.x - 0.05f - 0.5f * depth) < 0.001f), "in the middle of its depth");
+            using TexelLinkedGiRuntime runtime = Runtime();
+            WhiteSky(runtime);
+            runtime.SetOpenness(0, 0f);
+            Vector4[] light = Settled(runtime, new Vector3(0.05f + 0.5f * depth, 1f, 0f));
+            foreach (Vector3 side in new[] { Vector3.right, Vector3.forward, Vector3.back }) {
+                Assert.That(OnASide(light, side), Is.EqualTo(closet).Within(0.004f), $"facing {side}");
+            }
+            Assert.That(OnASide(light, Vector3.left), Is.LessThan(closet + 0.004f), "facing the door");
         }
 
         [Test]
