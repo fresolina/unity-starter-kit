@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Acurati.TexelLinkedGi.Editor;
 using NUnit.Framework;
 using UnityEngine;
@@ -135,6 +136,65 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         [Test]
+        public void OutdoorsProbesStandOnlyBeforeTheOpenings() {
+            TexelLinkedGiOpening door = _scene.Hut(s_centre, _scene.Material(0.5f));
+            TexelLinkedGiBaker.Result bake = TexelLinkedGiBaker.Compute(_scene.Volume);
+            var doorway = new TexelLinkedGiDoorway(door);
+            Vector3[] outdoors = bake.Data.ProbePositions.Where(site => site.w == bake.Layout.Exterior).Select(site => (Vector3)site).ToArray();
+            Assert.That(bake.Data.ProbePositions.Select(site => site.w), Is.Ordered, "the exterior's last");
+            Assert.That(outdoors.Length, Is.EqualTo(3 * 3 * 2), "three rows, a metre apart, as wide as the door and a metre more, and two on top of each other");
+            foreach (Vector3 site in outdoors) {
+                Vector3 from = site - doorway.Middle;
+                Assert.That(Vector3.Dot(from, doorway.Outward) - doorway.HalfDepth, Is.InRange(0.49f, 2.51f), $"{from}");
+                Assert.That(Mathf.Abs(Vector3.Dot(from, doorway.Right)), Is.LessThan(1.01f), $"{from}");
+            }
+            Assert.That(outdoors.SelectMany((a, i) => outdoors.Skip(i + 1).Select(b => (a - b).magnitude)).Min(), Is.GreaterThan(0.99f), "none twice");
+        }
+
+        [Test]
+        public void NoTwoProbesOutdoorsShareAPlace() {
+            // A doorway and a window either side of it, the grids before them half in each other.
+            _scene.Front(s_centre, _scene.Material(0.5f));
+            TexelLinkedGiBaker.Result bake = TexelLinkedGiBaker.Compute(_scene.Volume);
+            Vector3[] outdoors = bake.Data.ProbePositions.Where(site => site.w == bake.Layout.Exterior).Select(site => (Vector3)site).ToArray();
+            Assert.That(outdoors.Select(site => site.x - s_centre.x), Is.All.InRange(1.5f, 3.7f), "all of them outside, whichever way round an opening is");
+            Assert.That(outdoors.Min(site => site.z) - s_centre.z, Is.LessThan(-2.5f), "before one window");
+            Assert.That(outdoors.Max(site => site.z) - s_centre.z, Is.GreaterThan(2.5f), "and before the other");
+            Assert.That(outdoors.SelectMany((a, i) => outdoors.Skip(i + 1).Select(b => (a - b).magnitude)).Min(), Is.GreaterThan(0.499f));
+        }
+
+        [Test]
+        public void WhatAProbeSeesThroughAnOpeningIsARunOfItsLinks() {
+            // In the middle one of three rooms what comes through its own two openings, and through one of them and a third, is all mixed as the rays find it.
+            _scene.Row(s_centre, _scene.Material(0.5f));
+            TexelLinkedGiBaker.Result bake = TexelLinkedGiBaker.Compute(_scene.Volume);
+            TexelLinkedGiData data = bake.Data;
+            Assert.That(data.ProbeOpeningFirst.Length, Is.EqualTo(data.ProbeCount + 1));
+            Assert.That(data.ProbeOpenings.Length, Is.EqualTo(data.ProbeOpeningFirst[data.ProbeCount] * TexelLinkedGiData.ProbeOpeningWords));
+            int farther = 0;
+            for (int site = 0; site < data.ProbeCount; site++) {
+                int room = (int)data.ProbePositions[site].w;
+                int[] openings = Enumerable.Range(0, bake.Layout.Portals.Length).Where(o => bake.Layout.Portals[o].Front == room || bake.Layout.Portals[o].Back == room).ToArray();
+                uint[] entries = Enumerable.Range((int)data.ProbeOpeningFirst[site], (int)(data.ProbeOpeningFirst[site + 1] - data.ProbeOpeningFirst[site])).Select(entry => (uint)entry).ToArray();
+                Assert.That(entries.Select(entry => (int)(data.ProbeOpenings[entry * TexelLinkedGiData.ProbeOpeningWords] & 0xFFu)), Is.EqualTo(openings), $"site {site} looks at its room's openings");
+                foreach (uint entry in entries) {
+                    uint at = entry * TexelLinkedGiData.ProbeOpeningWords, opening = data.ProbeOpenings[at] & 0xFFu, first = data.ProbeOpenings[at + 1], end = first + (data.ProbeOpenings[at] >> 8);
+                    float through = 0f;
+                    for (uint link = data.ProbeLinkRanges[site * 2]; link < data.ProbeLinkRanges[site * 2] + data.ProbeLinkRanges[site * 2 + 1]; link++) {
+                        uint path = data.ProbeLinks[link * 3 + 1] >> 16;
+                        bool crossed = (path & 0xFFu) == opening;
+                        Assert.That(link >= first && link < end, Is.EqualTo(crossed), $"site {site}, opening {opening}, link {link}");
+                        through += crossed ? (data.ProbeLinks[link * 3 + 1] & 0xFFFFu) / 65535f : 0f;
+                        farther += crossed && path >> 8 != 0xFFu ? 1 : 0;
+                    }
+                    // Nothing stands before it, so as much of its view as rays found is what the opening fills; but outdoors, past the wall's end, rays escape beside it.
+                    Assert.That(Mathf.HalfToFloat((ushort)(data.ProbeOpenings[at + 3] >> 16)), Is.EqualTo(through).Within(0.01f), $"site {site}, opening {opening}");
+                }
+            }
+            Assert.That(farther, Is.GreaterThan(10), "some of it through a second one");
+        }
+
+        [Test]
         public void AFailedWriteKeepsTheLastBake() {
             _scene.TwoRooms(s_centre, _scene.Material(0.5f));
             byte[] good = TexelLinkedGiBaker.Compute(_scene.Volume).Data.Pack();
@@ -158,6 +218,22 @@ namespace Acurati.TexelLinkedGi.Tests {
             Assert.DoesNotThrow(() => TexelLinkedGiBaker.CheckInputs(_scene.Volume, data), "nothing changed");
             slab.transform.position += new Vector3(0.2f, 0f, 0f);
             Assert.Throws<InvalidOperationException>(() => TexelLinkedGiBaker.CheckInputs(_scene.Volume, data), "a block moved");
+        }
+
+        [Test]
+        public void WhatPlacesTheProbesAsksForANewBake() {
+            // The depth of an opening, before which the probes outdoors stand, and a room's box.
+            TexelLinkedGiOpening door = _scene.Hut(s_centre, _scene.Material(0.5f));
+            TexelLinkedGiData data = TexelLinkedGiBaker.Compute(_scene.Volume).Data;
+            TestDelegate check = () => TexelLinkedGiBaker.CheckInputs(_scene.Volume, data);
+            Assert.DoesNotThrow(check, "nothing changed");
+            Vector2 size = door.Size;
+            door.Set(Vector3.zero, Vector3.right, size, 0.6f);
+            Assert.Throws<InvalidOperationException>(check, "a thicker wall");
+            door.Set(Vector3.zero, Vector3.right, size, 0.1f);
+            Assert.DoesNotThrow(check, "as before");
+            _scene.Volume.gameObject.scene.GetRootGameObjects().First(root => root.name == "Hut").GetComponent<TexelLinkedGiRoom>().SetBox(Vector3.zero, new Vector3(2f, 1.9f, 2f));
+            Assert.Throws<InvalidOperationException>(check, "a lower room");
         }
 
         [Test]

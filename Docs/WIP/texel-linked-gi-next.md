@@ -53,9 +53,20 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
   straight beside a texel, 2 show another room than that texel, rightly: they lie on the other side of the cellar's doorway themselves.
 
 - [x] **Playground's reflection probes were never rendered on Quest 3** (mended 2026-12-20): the Mobile quality level had Realtime Reflection Probes off, without which Unity renders none.
-- [ ] **What is carried through a doorway glows in a dark room,** as a door's leaf did until 2026-12-24 (read from `TexelLinkedGiReaders.PlaceOf`, not looked at in play). Within half a metre of an opening it takes up to half of the light of the
-  room beyond, on all of its sides: 25 cm inside Playground's cellar, by day with the door open, about a fifth of outdoors' 3,000 nits, where the room has 10. To try: beyond's light only on the sides that look through the doorway, by how much of
-  their view it fills, as a leaf takes it (`TexelLinkedGiDoorway`).
+- [ ] **Objects outdoors are too light in the shade of a house** (measured 2026-12-24). But for some 3 m before an opening, where there are probe sites, they take URP's ambient light: the open sky's from above and an open, sunlit ground's from below, whatever
+  stands round them. By day, in the shade a metre north of Playground's house, that gives an object's underside 8,800 nits where 600 arrive, and its side towards the wall 6,900 where 740 do. A part of it is Playground's own: Dynamic Sky's ground is lighter than its dark paving.
+  At night its side towards that wall gets 0.035 nits where 0.0007 arrive, as the house hides the glow in the north that lights it.
+  To try: sites over all of the volume outdoors, 2 or 3 m apart up to 3 m above the ground, which the runtime takes as it does those before the openings; the open sky's light then only at the volume's edge.
+- [ ] **An opening's own wall hides nothing of it from an object at a slant** (worked out in a review, 2026-12-25). With the house lit at night, the side of an object that faces the doorway, 4 to 5 m along the wall from it, gets 0.006 to 0.013 of the
+  rooms' light where 0.003 to 0.009 arrive, as the wall's thickness hides half of the doorway there. To try: take off what the jambs hide, by the opening's depth and where the object stands. A jamb is lit too, though: of the house's doorway the sites'
+  rays bring nearly all at any slant, of the cabin's window a seventh past 60°.
+- [ ] **What stands close to an object does not shade it** (measured 2026-12-24). The probes stand a metre apart and know neither the barrel beside a barrel nor an open door's leaf. By day, with Playground's cellar open, a barrel behind another one gets 95 to 120 nits on
+  its sides towards the door where 4 to 6 arrive, much as before. The sides of the scene's small objects are 0.8 stops off on average with the doors open and 0.4 with them shut. To try, for those that never move: a probe of its own at each one's middle, traced at the
+  bake with the object left out, which it then takes alone.
+- [ ] **A room no deeper than half a metre gets no probe site,** as the first stands half a metre from a side (found in a review, 2026-12-24). What stands in such a closet has the sky's light, by day also with its door shut. To try: one in the middle of a box smaller than a metre.
+- [ ] **That a bake is of an older data version only the Console says** (found in a review, 2026-12-24). The volume's inspector shows no warning, and its check finds nothing: `ChangedRooms` answers as if there were no bake. To do: show the message that refused the data.
+- [ ] **Dark polished ground bounces too little** (measured 2026-12-24). Playground's stone tiles, albedo 0.077, send 3,400 nits in the sun and the volume says 2,200, as it bounces no shine and a surface's shine sends back 4 % whatever its colour. Rooms and objects that see much of it
+  get up to a third too little. To try: some of the shine counted into the albedo at the bake, as Unity's own meta pass does.
 - [ ] **A reflection probe's new picture replaces the old one at once,** when its room's light has changed by a quarter or the sun has turned by 15 degrees. In a short day the reflections on polished things may jump every few seconds, now that the light
   itself glides (read from the code, 2026-12-24, not looked at in play). To try: blend from the old picture to the new over a second.
 - [ ] **Metal reflects too little by a fire.** By night the steel ball in Playground's north room is nearly black but for the flame's glint, while the wall it faces is lit by the fire (seen 2026-12-24). Probably because a reflection is
@@ -70,6 +81,8 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
   north room with its fire lit, the same with the front door swinging, the cabin with its fire, candle and lantern on, the cellar with its lantern on, and a candle carried by hand. The stove's fire and the cellar's lantern cast shadows too since then, while they burn.
 - [ ] **The update is 0.9 ms there,** against 0.6: the gather 0.35, the objects without texels 0.17, adding up the lights 0.12, the probes 0.10. Measured while the candles
   flickered, which no longer bounces: it is now paid only while a light moves or switches, a door swings, or the sun or the sky takes a step.
+- [ ] **Not measured there: objects lit through openings** (since 2026-12-24). The GPU should pay a good part of the 0.17 ms less, as each object adds up ten sites and not its room's; the CPU more while things move, about 20 µs each in the Editor on a PC, and 0.10 to 0.24 ms a frame while a door swings, for the still objects whose light it changes; and the pixels of an object
+  read nine vectors in place of three, and mix two probes on the sides that face an opening. Measure a candle carried by hand from the cellar to the yard, and twenty things thrown about in a room.
 - [ ] **Not measured there: a sun and a sky that glide** (since 2026-12-24). By day about as many frames bounce as before, and the sun is drawn a quarter as often; but at dusk of the 20 minute day 53 % of the frames bounce on a PC, from 14 %
   (performance log), and nearly all around sunset and sunrise, so the light takes its 0.9 ms much of the time for a minute or two. If that is too much: let a slow change bounce every other update there, in steps twice as large.
   A door that swings by day has its leaf drawn in both of the sun's drawings, and at its first move both are drawn whole, in one frame. If that shows: the second of them a frame later.
@@ -84,7 +97,7 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
   light but 3 % of the room's mean. Found on a PC, where a sun step now settles within 8 bounces.
   - [x] **Confirmed on Quest 3** (2026-12-20): 6 to 7 % of Playground's frames bounce as played, from 31 to 48 %, and it runs within 1 FPS of nothing changing at all. A coarser sun step has nothing left to save.
 - [ ] **Probes** (step 10) add 0.075 ms to a bounce on a PC with 112 objects and 222 sites, as much as 68 % of one that has none. On Quest 3 they add 0.13 ms there and 0.28 ms in
-  Playground, a third of its update. To try: only the rooms that hold an object, or every other bounce.
+  Playground, a third of its update; less since 2026-12-24, above. To try: only the rooms that hold an object, or every other bounce.
 - [ ] **The cabin's candle still costs its door 0.6 ms an update** on Quest 3, 0.48 of it drawing, and 4 to 5 FPS: 71 to 72 inside, 76 with its Indirect Multiplier at 0. Neither passes, geometry nor pixels explain it. If it matters: draw a lamp every other frame while
   a door swings, which halves it whatever the cause; or find the cause with the headset's profiler.
 - [ ] **What else misses so far** (performance log, 2026-12-18): the frame misses 72 Hz, by the pixels and not the

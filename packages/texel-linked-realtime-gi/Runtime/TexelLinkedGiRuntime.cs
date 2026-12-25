@@ -15,7 +15,7 @@ namespace Acurati.TexelLinkedGi {
     /// </summary>
     [AutoStaticsCleanup]
     sealed partial class TexelLinkedGiRuntime : IDisposable {
-        /// <summary>The most storage buffers one of the compute passes uses (inject, gather, room light). WebGPU guarantees only 8.</summary>
+        /// <summary>The most storage buffers one of the compute passes uses (gather, room light, door light). WebGPU guarantees only 8.</summary>
         public const int StorageBuffers = 8;
         /// <summary>The most bounces gathered after a change; the light usually settles sooner (<see cref="SettledChange"/>).</summary>
         public const int DefaultSettleBounces = 64;
@@ -614,19 +614,18 @@ namespace Acurati.TexelLinkedGi {
             public static readonly int DoorSidesAt = Shader.PropertyToID("_DoorSidesAt");
             public static readonly int RoomFirst = Shader.PropertyToID("_RoomFirst");
             public static readonly int WritableRoomLight = Shader.PropertyToID("_WritableRoomLight");
-            public static readonly int ProbePositions = Shader.PropertyToID("_ProbePositions");
+            public static readonly int ProbeRooms = Shader.PropertyToID("_ProbeRooms");
             public static readonly int ProbeSky = Shader.PropertyToID("_ProbeSky");
             public static readonly int ProbeLinkRanges = Shader.PropertyToID("_ProbeLinkRanges");
             public static readonly int ProbeLinks = Shader.PropertyToID("_ProbeLinks");
-            public static readonly int ProbeDistances = Shader.PropertyToID("_ProbeDistances");
-            public static readonly int ProbeFirst = Shader.PropertyToID("_ProbeFirst");
             public static readonly int Probes = Shader.PropertyToID("_Probes");
             public static readonly int WritableProbes = Shader.PropertyToID("_WritableProbes");
             public static readonly int ReaderPlaces = Shader.PropertyToID("_ReaderPlaces");
+            public static readonly int ReaderParts = Shader.PropertyToID("_ReaderParts");
             public static readonly int WritableReaders = Shader.PropertyToID("_WritableReaders");
             public static readonly int ProbeCount = Shader.PropertyToID("_ProbeCount");
+            public static readonly int ProbeSites = Shader.PropertyToID("_ProbeSites");
             public static readonly int ReaderCount = Shader.PropertyToID("_ReaderCount");
-            public static readonly int Exterior = Shader.PropertyToID("_Exterior");
         }
     }
 }

@@ -18,7 +18,7 @@ carries at 72 Hz. The reference is the game's: a cabin in the woods with a cella
 - Lamps, a fire and candles switch, dim and flicker at no cost per frame.
 - Doors and shutters change the bounced light as they swing, smoothly.
 - The sun, the moon and Dynamic Sky's sky change over the day, and the bounce follows.
-- Moving objects (animals, the player's body) get the light of the room they are in.
+- Moving objects (animals, the player's body) get the light of the room they are in, and on their way through a doorway each side that of the room it faces.
 - Nothing is computed while nothing changes; a light that changes costs only where its light goes.
 - No limit on lights, rooms or doors other than memory and a budget per frame.
 
@@ -140,7 +140,8 @@ from its neighbour, modulated by the door, and a shut door gives back its own ro
 
 A leaf has no texels, so its light is even over it and the same however the room's lamps stand. Texels on each face of every
 opening were planned first; the mean light does for a surface this small, and needs nothing new from the bake. Beside a
-shut door the light is within 5 % of a wall's of the same albedo in the doorway. The leaf's light follows the rooms' mean light as it is
+shut door the light is within 5 % of a wall's of the same albedo in the doorway. Outdoors it is the light of the wall round the doorway instead of the mean, which is the open ground's there: with that, a shut door in the shade
+lit what stood before it as if it hung in the sun. The leaf's light follows the rooms' light as it is
 read back, at the latest every fourth gather, and at once when a door moves.
 
 **Input sets.** A room's links reach its own surfaces and, through openings, those of rooms up to two openings away. Links are stored by the room they reach, so that a room can be baked, updated and measured on
@@ -339,14 +340,16 @@ with URP's ambient probe as it is, so the sky's light follows Dynamic Sky's day 
 
 ## Probes
 
-For moving objects, and renderers too small for texels. Each room has sites on a 1 m grid inside its boxes; a site whose
+For moving objects, and renderers too small for texels. Each room has sites on a 1 m grid inside its boxes; outdoors there are some before each opening that leads there,
+three rows a metre apart, in as many columns as the opening is metres wide and one more on either side. A site whose
 rays mostly hit back faces is inside something and dropped. A site traces 2,048 rays over the whole sphere. Its hits are
 filtered into links as a texel's are, and each link keeps the mean of its rays' directions (octahedral, with its length),
 so that its gather projects into SH L1. The mean is carried through the merges and the budget with the weight, so that the
 links together keep the view's own mean: taken afresh from the candidates under each link, a corner site in a room
 glowing evenly read an L1 of 7 % of its L0. Its sky is the four patterns, as for texels, but for what it sees through openings, which are links to
-no node with the openings they cross, so that a door shuts the sky out of the probes too. A site's light is gathered on the GPU after each bounce, while any object reads it. As
-Precomputed Radiosity's probes do, each site also keeps a map over the sphere of how far it sees (16 × 16 cells, 512 bytes),
+no node with the openings they cross, so that a door shuts the sky out of the probes too. A site's light is gathered on the GPU after each bounce, while any object reads it;
+and what of it came through each opening that the site sees once more by itself, without the light of its door's leaf, from the same links, which lie in order of the opening. As
+Precomputed Radiosity's probes do, each site also keeps a map over the sphere of how far it sees (16 × 16 cells, 256 bytes),
 so that a reader can skip a site with a wall between them.
 
 ## Light sources
@@ -495,22 +498,52 @@ one to the next, single spots by 20 to 50 %. So what changes slowly, the sun and
 
 What can be seen is a step of about 1 % in a whole wall, half of that in a headset, and a steady change far less than one that starts and stops. So the measure is
 how much a room's light changes within a tenth of a second beyond its course over a second. In Playground that is 0.2 to 2 % in the worst of the rooms, from up to 6 % by day and 50 % at dusk
-([performance log](performance.md), 2026-12-24). Dusk and dawn are also the work of the sky, whose own light came in bursts ([Dynamic Sky's design](../dynamic-sky/design.md), Ambient light).
+([performance log](performance.md), 2026-12-25). Dusk and dawn are also the work of the sky, whose own light came in bursts ([Dynamic Sky's design](../dynamic-sky/design.md), Ambient light).
 
 Drawn 2° ahead, the light is as near to the sun's own as it was; at 4° the evening is worse (the same entry). Mirror's Edge Catalyst found the same fault in its day and mended it alike,
 solving the light ahead of the clock and blending (Fabien Christin, GDC 2016).
 
 ## Moving objects
 
-What has no texels reads the probes of the room it stands in: moving objects, skinned ones too, and static ones without lightmap UVs or too small for
-texels, with `Texel Linked GI/Lit`. The room is the one its bounds' centre, or its Anchor Override, is in. A kernel blends, per reader, its room's sites
-around it, the nearest most, and hardly those whose map shows a wall between them. Within half a metre of an opening it takes the light of both
-rooms, half each at the opening's plane, as far as the door stands open, so that what is carried through changes smoothly. A reader is
-worked out again only when it moves or that door does; the scene is searched for new and destroyed ones every 30 frames. Outdoors there are no sites: a
-reader there keeps URP's ambient probe, the sky's.
+What has no texels takes its light from the probes: moving objects, skinned ones too, and static ones without lightmap UVs or too small for
+texels, with `Texel Linked GI/Lit`. The scene is searched for new and destroyed ones every 30 frames.
 
-The shader finds its probe by the renderer's user value (`SetShaderUserValue`), past those of the renderers with texels, which keeps the SRP Batcher, and
-reconstructs it with Geomerics' non-linear L1 (Baked GI's), which never goes below zero. Door leaves take the light of the wall round
+**From the room it stands in.** That is the room its bounds' centre, or its Anchor Override, is in; within a wall's thickness, the one on its side of the opening there. When it has moved,
+the CPU finds the sites that count for it, about ten: the nearest most, halved every 40 cm, and hardly those whose map shows a wall between them. The GPU adds
+these up whenever the light changes. (Until 2026-12-24 it weighed every site of the room for every object at every bounce, which cost as much as the gather on some GPUs.)
+
+**And from beyond an opening, on the sides that face it.** Each side of an object takes the light of the room it faces. It looks through the openings of one wall, those that fill most of its view, and through all of them
+together, as the two halves of a wide doorway are seen as one:
+
+- **How much of a surface's view they fill,** by where the surface faces, is worked out from each opening's rectangle as seen from the object (its solid angle, and Lambert's formula). The shader mixes the
+  light of two probes by that, at each pixel's normal: that of the room, and that from beyond. It gets it as two cosines that reach past their horizon, one for the openings to the left of their middle and one for those to the
+  right: as a single one, a door on one side and a window on the other hid each other from the sides that face along the wall. Such a cosine is exact in an opening, where each side sees its own half, and far away from it, and at
+  most a tenth of the view off between them, as a doorway is no round hole.
+- **How bright it is beyond** the sites near the object tell, each by what it sees through the opening, and which way that light leans, as a sky over dark ground does. Where one of them stands behind the opening's wall, as outdoors round a corner, the site
+  that sees most of the opening tells in its place. What lies to the left has its brightness and what lies to the right its own, so that of two openings neither lends its light to the other. In an open opening it is the other room's own light: the object goes
+  over to that from where the opening fills half of the view of a side that faces it, so that nothing changes as it passes the wall's middle.
+- **A site too far from an opening** to have a probe for it, as it fills less than half a hundredth of its view, has the few rays that came through that in its own. That much is a part of the room's light, and only what the object sees more of it is told of. Where
+  no ray came through, something may hide the opening, a partition say, and an object that sees it as small is told of nothing. Of a hole too small for every site of the room, the room beyond tells by itself.
+- **A door's leaf is a part of its wall,** and its light a part of the room's, however far the door stands open. As far as it does, so much of the light comes through. In the doorway itself one is past the leaf: from half open on all of the
+  view there is of the room beyond, or an object carried through a door that still swings would change at the wall's middle.
+- **An opening in another wall is a part of the room's light,** as bright as the same sites tell, but by how large it is to the object and from where that sees it. Taken as they see it, a lit doorway made a thing outdoors at night brighter again as that went
+  away from it, where one of them stood nearer to the doorway. A wall whose openings together fill less than a hundredth of the view goes over to this too.
+- **The room's own light** is then what comes past the openings, as if the wall went on there.
+- **Nothing comes or goes with a step.** Which wall's openings count goes by how much they fill, times how far one gets through them. Where that is as much for two walls, those of neither are told apart from the room's light. So a door that swings open takes
+  over from a window little by little.
+
+An object that stands still is worked out again while a door moves that it sees, or that a site sees whose light it takes. What it sees and which sites count are kept until it moves.
+
+**Outdoors** an object takes the light of the sites before the openings within a metre of one that sees it, and then more and more URP's ambient light. From two metres on, round the corner and on the roof its own light is only that, as
+everything outdoors has it: the open sky's and an open, sunlit ground's, whatever stands round it. What comes from the openings is added to it wherever it stands: from where those of a wall fill a hundredth of a side's view it fades, and at half of that it ends, some ten
+metres from a doorway a metre wide and fifteen from one of two.
+
+Until 2026-12-24 an object took both rooms' light on all of its sides alike, half each at the opening's plane and its own room's alone from half a metre on, and a thing carried through a cellar's open door by day
+glowed. In Playground its side turned to the cellar, 25 cm inside, got 1,720 nits where 33 arrive, and now gets 8; just outside it got 4,240 where 73 arrive, and now 89. A window's light and a lit room's at night go
+the same way ([performance log](performance.md), 2026-12-25).
+
+The shader finds a reader's light by the renderer's user value (`SetShaderUserValue`), past those of the renderers with texels, which keeps the SRP Batcher, and
+reconstructs each probe with Geomerics' non-linear L1 (Baked GI's), which never goes below zero. Door leaves take the light of the wall round
 their doorway instead (Rooms and openings). Any other shader keeps URP's ambient probe.
 
 Moving objects neither block nor bounce the GI, except as optional blockers of direct light; occluders on them shade the
@@ -628,7 +661,7 @@ renderers uses it now.
 ## Baked data
 
 `<Volume>.texellinkedgi.bytes` next to the scene, in Git LFS, packed with deflate behind a header with its version and lengths, as
-Baked GI's. It is held in sections per room, each with a hash of what it depends on (its geometry and its input set's,
+Baked GI's. It is held in sections per room, each with a hash of what it depends on (its geometry, its boxes, every opening with its depth, and the
 settings). The colours of its materials are kept beside it and compared, allowing 0.002 and 2 %, as a texture's mean colour differs a little between
 build targets: compared exactly, every room had changed after a switch to Android. The hashes only say that a bake is out of date. Baking only the changed rooms (Bake Changes) was dropped: rooms see each other through their openings,
 so a change in one of Playground's means baking 72 to 100 % of the texels again, and a whole bake takes about 12 s. Identical
@@ -640,7 +673,7 @@ rooms with identical surroundings could share a section (Barringer's reuse): not
 | Link | sender node (32 bits), weight (unorm16), the openings its rays crossed (two of 8 bits) | 8 |
 | Per node | four children, each with its share of the area | 32 |
 | Probe link | as a link, and the mean of its rays' directions (octahedral, 2 × 12 bits, and its length) | 12 |
-| Probe site | position and room, sky patterns, map of how far it sees | about 300 |
+| Probe site | position and room, sky patterns, map of how far it sees, and per opening it sees 16 bytes: its links through it and how it sees it | about 330 |
 | Per receiver's vertex | its place in the light texture | 8 |
 | Per room | its first texel (texels lie in order of room), and a bit per room its texels link to | 4 + a bit a room |
 
@@ -658,7 +691,7 @@ What Baked GI's optimization work settled for its own bake file:
   third smaller but takes two minutes to pack, and a predictor on the light triples the time to unpack.
 - **Publishing:** a bake's inputs are captured when it starts and checked again before anything is written; the file is
   written aside, checked and then put in place, so that a bake that fails keeps the last one.
-- **Loading:** a player drops its decoded arrays once they are uploaded, and makes the light texture again from the file
+- **Loading:** a player drops its decoded arrays once they are uploaded, but for the probe sites' places and maps, which it needs to find those near an object; and makes the light texture again from the file
   when it is lost. The Editor keeps decoded data across Play mode, which took Baked GI's Play mode entry from 3.7 to 1.2 s.
 
 ## Costs
@@ -692,8 +725,13 @@ covers every door.
 
 - Static geometry carries the light. Moving objects receive it and may block direct light, but neither block nor bounce the
   bounce, nor shade the surfaces near them.
-- An object takes one probe, whole, at its middle: a long one through a doorway is lit alike at both ends. With another shader than
-  `Texel Linked GI/Lit` it takes URP's ambient light, the sky's, however dark its room.
+- An object takes its light as it is at its middle: a long one through a doorway is lit alike at both ends. With another shader than
+  `Texel Linked GI/Lit` it takes URP's ambient light, the sky's, however dark its room. Outdoors, but for the few metres before an opening, it does with any shader.
+- A door's leaf shows to an object as coarsely as the walls of its room do: close before a door much darker than its wall, the side that faces it is up to a stop too light.
+- Outdoors, an opening that no site near an object can see from where it stands is taken as if nothing hid it from the object: a lit window behind a wing of the house still lights a thing round that.
+- An object does not know that an opening's own wall hides a part of it from the side. Some metres along the wall from a lit doorway at night, and round the corner from a window, it gets up to twice the faint light that arrives. A hole as deep as it is wide
+  is as dim to it as the nearest site sees it.
+- Where the few rays of the nearest site missed an opening that an object sees well, a side of it gets up to two fifths less of what comes through that, some metres away where it fills a hundredth of the view.
 - Diffuse light only.
 - A partly open door fades its light: the leaf's swing is not modelled. A link crosses at most two openings. About a
   hundredth of the light that passes an open door comes round it shut, by the texels of its reveal.
@@ -732,7 +770,7 @@ changed: a switch or a flicker changes only the colour a light's kept direct lig
 the updates. Nothing of the light is baked: it bounces in over the first updates. The runtime's update on the GPU matches a CPU solver bounce for bounce, and the Lit copy reads its
 light and occlusion. At 64 links the light is within 14 % of a reference along four times the rays (16 % was agreed as good
 enough). The rooms in view and those that light them gather every update, the others every fourth until those have settled, and
-the bounce stops once the light does. Objects without texels take their room's light from the probes. Doors open and shut: a marked link passes as much as its
+the bounce stops once the light does. Objects without texels take their room's light from the probes, and on the sides that face an opening the light from beyond it. Doors open and shut: a marked link passes as much as its
 openings stand open, the sky through an opening likewise, a shut door's leaf sends its room's light back, and a door's leaf blocks the lights' direct light. Check Geometry finds the surfaces
 that leak between rooms, and Cut At Rooms splits them.
 

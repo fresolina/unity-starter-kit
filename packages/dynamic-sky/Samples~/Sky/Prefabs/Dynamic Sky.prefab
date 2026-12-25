@@ -50,7 +50,7 @@ MonoBehaviour:
   _timeOfDay: 13
   _dayOfYear: 150
   _latitude: 55
-  _dayLengthMinutes: 20
+  _dayLengthMinutes: 10
   _moonAgeAtYearStart: 4.724
   _clockSeconds: 0
   _clockSpeed: 1

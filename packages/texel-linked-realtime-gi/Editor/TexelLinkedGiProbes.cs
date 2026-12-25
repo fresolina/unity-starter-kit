@@ -10,6 +10,8 @@ namespace Acurati.TexelLinkedGi.Editor {
         internal const int ProbeRays = 2048;
         /// <summary>Probe sites stand this far apart in each room, in metres.</summary>
         const float ProbeSpacing = 1f;
+        /// <summary>Rows of probe sites outdoors before an opening, the first half a spacing from its wall.</summary>
+        const int OutdoorRows = 3;
 
         /// <summary>What a bake's probe sites hold, before they are written into the data.</summary>
         sealed class ProbeSet {
@@ -18,15 +20,17 @@ namespace Acurati.TexelLinkedGi.Editor {
             public readonly List<uint> Ranges = new List<uint>();
             public readonly List<uint> Links = new List<uint>();
             public readonly List<uint> Distances = new List<uint>();
+            public readonly List<uint> OpeningFirst = new List<uint> { 0u };
+            public readonly List<uint> Openings = new List<uint>();
         }
 
-        // The probe sites (Docs/texel-linked-realtime-gi/design.md, Probes): per room, on a 1 m grid inside its boxes, those
+        // The probe sites (Docs/texel-linked-realtime-gi/design.md, Probes): per room, on a 1 m grid inside its boxes, and outdoors before the openings, those
         // whose rays mostly hit back faces dropped, as inside something. Each traces ProbeRays rays over the sphere on the
         // CPU's tree, filtered into the pyramid as a texel's are (a ray standing for 4 pi / N of the sphere) and held to the
         // budget, each link with the mean direction of its rays; its sky as a texel's, but what it sees through openings as links to no node, so that a door shuts it out; and a 16 x 16 map of how far it sees.
         static ProbeSet BakeProbes(List<Texel> texels, List<Receiver> receivers, List<TriangleOwner> owners, TriangleBvh bvh, Vector3 origin,
             TexelLinkedGiPyramid pyramid, LinkSettings settings, TexelLinkedGiLayout layout, TexelLinkedGiRays.Opening[] openings,
-            ParallelOptions workers) {
+            TexelLinkedGiDoorway[] doorways, ParallelOptions workers) {
             var sites = new List<(Vector3 position, int room)>();
             var seen = new HashSet<(int, int, int)>();
             for (int b = 0; b < layout.Boxes.Length; b++) {
@@ -42,6 +46,8 @@ namespace Acurati.TexelLinkedGi.Editor {
                     }
                 }
             }
+            // The runtime finds a room's sites by counting, the exterior's last.
+            sites.AddRange(OutdoorSites(layout, doorways).Select(site => (site - origin, layout.Exterior)));
             var results = new (bool kept, Vector4 sky, List<(int node, int path, long weight, Vector3 direction)> links, uint[] distances)[sites.Count];
             Parallel.For(0, sites.Count, workers, s => results[s] = BakeProbe(sites[s].position, s, receivers, texels, owners, bvh, pyramid, settings,
                 openings));
@@ -55,11 +61,14 @@ namespace Acurati.TexelLinkedGi.Editor {
                 var words = new uint[2];
                 PackHalf4(words, 0, results[s].sky);
                 probes.Sky.AddRange(words);
+                // By the first opening on their way, so that what comes through one is a run of links.
+                List<(int node, int path, long weight, Vector3 direction)> links = results[s].links.OrderBy(link => link.path & 0xFF).ToList();
+                SeeOpenings(probes, position, sites[s].room, links, layout, doorways);
                 probes.Ranges.Add((uint)(probes.Links.Count / 3));
-                probes.Ranges.Add((uint)results[s].links.Count);
-                foreach ((int node, int path, long weight, Vector3 direction) in results[s].links) {
+                probes.Ranges.Add((uint)links.Count);
+                foreach ((int node, int path, long weight, Vector3 direction) in links) {
                     uint unorm = (uint)Math.Max(1L, Math.Min(65535L, (long)Math.Round(weight * 65535.0 / TexelLinkedGiLinks.One)));
-                    Vector2 octahedral = Octahedral(direction.sqrMagnitude > 0f ? direction : Vector3.up);
+                    Vector2 octahedral = TexelLinkedGiData.Octahedral(direction.sqrMagnitude > 0f ? direction : Vector3.up);
                     probes.Links.Add(node == TexelLinkedGiPyramid.NoNode ? TexelLinkedGiData.NoNode : (uint)node);
                     probes.Links.Add(unorm | ((uint)path << 16));
                     uint length = (uint)Mathf.RoundToInt(Mathf.Clamp01(direction.magnitude) * 255f);
@@ -68,6 +77,57 @@ namespace Acurati.TexelLinkedGi.Editor {
                 probes.Distances.AddRange(results[s].distances);
             }
             return probes;
+        }
+
+        // Outdoors there are sites only before the openings, where something carried out through one passes: a spacing apart, in as many columns as the opening is spacings
+        // wide and one more on either side.
+        static List<Vector3> OutdoorSites(TexelLinkedGiLayout layout, TexelLinkedGiDoorway[] doorways) {
+            var sites = new List<Vector3>();
+            for (int o = 0; o < doorways.Length; o++) {
+                bool inFront = layout.Portals[o].Front == layout.Exterior;
+                if (inFront == (layout.Portals[o].Back == layout.Exterior)) {
+                    continue;
+                }
+                TexelLinkedGiDoorway opening = doorways[o];
+                Vector3 outwards = inFront ? -opening.Outward : opening.Outward;
+                int columns = Mathf.CeilToInt(2f * opening.Half.x / ProbeSpacing - 0.01f) + 2, levels = Mathf.Max(Mathf.RoundToInt(2f * opening.Half.y / ProbeSpacing), 1);
+                for (int row = 0; row < OutdoorRows; row++) {
+                    for (int level = 0; level < levels; level++) {
+                        for (int column = 0; column < columns; column++) {
+                            Vector3 site = opening.Middle + outwards * (opening.HalfDepth + (row + 0.5f) * ProbeSpacing)
+                                + opening.Up * ((level - 0.5f * (levels - 1)) * ProbeSpacing) + opening.Right * ((column - 0.5f * (columns - 1)) * ProbeSpacing);
+                            // Not in another room that juts out, nor a second time where those of the next opening along the wall stand.
+                            if (layout.RoomAt(site) == layout.Exterior && sites.TrueForAll(other => (other - site).sqrMagnitude > 0.25f * ProbeSpacing * ProbeSpacing)) {
+                                sites.Add(site);
+                            }
+                        }
+                    }
+                }
+            }
+            return sites;
+        }
+
+        // The openings of its room that a site looks at, each with the site's links through it, a run of those about to be added.
+        static void SeeOpenings(ProbeSet probes, Vector3 position, int room, List<(int node, int path, long weight, Vector3 direction)> links,
+            TexelLinkedGiLayout layout, TexelLinkedGiDoorway[] doorways) {
+            for (int o = 0; o < doorways.Length; o++) {
+                TexelLinkedGiLayout.Portal portal = layout.Portals[o];
+                bool fromFront = portal.Front == room;
+                if (portal.Front == portal.Back || !(fromFront || portal.Back == room) || !doorways[o].IsOnSide(position, fromFront)) {
+                    continue;
+                }
+                var view = new TexelLinkedGiOpeningView(position, doorways[o], fromFront);
+                if (view.Fills < TexelLinkedGiOpeningView.Least) {
+                    continue;
+                }
+                int first = links.FindIndex(link => (link.path & 0xFF) == o), count = links.Count(link => (link.path & 0xFF) == o);
+                var halves = new uint[2];
+                PackHalf4(halves, 0, new Vector4(view.Towards.x, view.Towards.y, view.Towards.z, view.Share));
+                probes.Openings.Add((uint)o | ((uint)count << 8));
+                probes.Openings.Add((uint)(probes.Links.Count / 3 + Mathf.Max(first, 0)));
+                probes.Openings.AddRange(halves);
+            }
+            probes.OpeningFirst.Add((uint)(probes.Openings.Count / TexelLinkedGiData.ProbeOpeningWords));
         }
 
         static (bool, Vector4, List<(int, int, long, Vector3)>, uint[]) BakeProbe(Vector3 site, int index, List<Receiver> receivers, List<Texel> texels,
@@ -94,7 +154,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             float skyShare = 1f / ProbeRays;
             for (int r = 0; r < ProbeRays; r++) {
                 Vector3 direction = SphereDirection(r, ProbeRays, pattern);
-                int cell = ProbeCell(direction);
+                int cell = TexelLinkedGiData.ProbeCell(direction);
                 cellRays[cell]++;
                 bool found = bvh.Trace(site, direction, 0f, MaxRayDistance, out TriangleBvh.Hit hit);
                 int path = TexelLinkedGiRays.Path(site, direction, found ? hit.T : MaxRayDistance, openings);
@@ -164,14 +224,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             return new Vector3(radius * Mathf.Cos(angle), z, radius * Mathf.Sin(angle));
         }
 
-        // A direction on the octahedral map of the sphere, 0-1 on each axis.
-        internal static Vector2 Octahedral(Vector3 d) {
-            d /= Mathf.Abs(d.x) + Mathf.Abs(d.y) + Mathf.Abs(d.z);
-            Vector2 o = d.y >= 0f ? new Vector2(d.x, d.z)
-                : new Vector2((1f - Mathf.Abs(d.z)) * Mathf.Sign(d.x), (1f - Mathf.Abs(d.x)) * Mathf.Sign(d.z));
-            return o * 0.5f + new Vector2(0.5f, 0.5f);
-        }
-
+        // The inverse of TexelLinkedGiData.Octahedral.
         internal static Vector3 FromOctahedral(Vector2 uv) {
             Vector2 o = uv * 2f - Vector2.one;
             var d = new Vector3(o.x, 1f - Mathf.Abs(o.x) - Mathf.Abs(o.y), o.y);
@@ -181,11 +234,6 @@ namespace Acurati.TexelLinkedGi.Editor {
             return d.normalized;
         }
 
-        static int ProbeCell(Vector3 direction) {
-            const int cells = TexelLinkedGiData.ProbeCells;
-            Vector2 uv = Octahedral(direction);
-            return Mathf.Clamp((int)(uv.y * cells), 0, cells - 1) * cells + Mathf.Clamp((int)(uv.x * cells), 0, cells - 1);
-        }
 
         static Vector3 ProbeCellCentre(int cell) {
             const int cells = TexelLinkedGiData.ProbeCells;

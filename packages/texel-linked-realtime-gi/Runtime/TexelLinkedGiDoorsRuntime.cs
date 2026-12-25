@@ -99,12 +99,12 @@ namespace Acurati.TexelLinkedGi {
             commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.WritableRoomLight, _roomLight);
             commands.SetComputeBufferParam(_compute, _roomLightKernel, Ids.WritableDoorways, _doorways);
             Dispatch(commands, _roomLightSampler, _roomLightKernel, _rooms, 1, 1);
+            RecordDoorLight(commands);
             _summedAfter = Gathers;
             if (!_roomLightStale || _roomLightPending || !SystemInfo.supportsAsyncGPUReadback) {
                 return;
             }
             _roomLightStale = false;
-            RecordDoorLight(commands);
             commands.RequestAsyncReadback(_roomLight, _onRoomLight);
             _gathered.CopyTo(_asked, 0);
             _roomLightPending = true;

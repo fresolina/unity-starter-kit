@@ -102,8 +102,8 @@ namespace Acurati.TexelLinkedGi.Tests {
                 var rects = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 2, 16);
                 var table = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, 4);
                 table.SetData(new uint[1]);
-                var readers = new GraphicsBuffer(GraphicsBuffer.Target.Structured, TexelLinkedGiRuntime.ProbeVectors, 16);
-                readers.SetData(new Vector4[TexelLinkedGiRuntime.ProbeVectors]);
+                var readers = new GraphicsBuffer(GraphicsBuffer.Target.Structured, TexelLinkedGiRuntime.ReaderVectors, 16);
+                readers.SetData(new Vector4[TexelLinkedGiRuntime.ReaderVectors]);
                 rects.SetData(new[] { Vector4.zero, new Vector4(1f, 1f, 0f, 0f) });
                 var light = new Texture2D(4, 4, TextureFormat.RGBAHalf, false, true) { filterMode = FilterMode.Bilinear };
                 var cameraObject = new GameObject("Camera");

@@ -13,7 +13,7 @@ namespace Acurati.TexelLinkedGi {
     /// </summary>
     sealed class TexelLinkedGiData {
         const uint Magic = 0x31474C54; // "TLG1"
-        const int Version = 13;
+        const int Version = 14;
         const uint PackedMagic = 0x5A474C54; // "TLGZ"
         const int PackedVersion = 1;
         const int PackedHeader = 16;
@@ -39,6 +39,8 @@ namespace Acurati.TexelLinkedGi {
         /// <summary>Cells per side of a probe site's map of how far it sees, over the sphere (octahedral).</summary>
         public const int ProbeCells = 16;
         public const int ProbeDistanceWords = ProbeCells * ProbeCells / 4;
+        /// <summary>Words of an entry of <see cref="ProbeOpenings"/>.</summary>
+        public const int ProbeOpeningWords = 4;
         /// <summary>Contact occlusion values per side of a light texture pixel (Docs/texel-linked-realtime-gi/design.md, Ambient occlusion).</summary>
         public const int AoSide = 4;
         /// <summary>Words of a pixel's block of AoSide x AoSide bytes.</summary>
@@ -136,8 +138,8 @@ namespace Acurati.TexelLinkedGi {
         /// </summary>
         public uint[] Padding = Array.Empty<uint>();
         /// <summary>
-        /// Per room and then the exterior, two words: a hash of what its part of the bake depends on (its receivers' and
-        /// blockers' geometry and placement, its openings, the bake's settings), to tell when the scene has moved on.
+        /// Per room and then the exterior, two words: a hash of what its part of the bake depends on (its boxes, its receivers' and
+        /// blockers' geometry and placement, every opening, the bake's settings), to tell when the scene has moved on.
         /// </summary>
         public uint[] RoomHashes = Array.Empty<uint>();
         /// <summary>
@@ -154,11 +156,20 @@ namespace Acurati.TexelLinkedGi {
         public uint[] ProbeLinkRanges = Array.Empty<uint>();
         /// <summary>
         /// Probe links, three words each: the node, or <see cref="NoNode"/> for the sky seen through openings; its weight (unorm16) with its path above it, as <see cref="Links"/>; the
-        /// mean of its rays' directions, octahedral in two 12-bit unorms, and its length (0 to 1) in the top 8 bits.
+        /// mean of its rays' directions, octahedral in two 12-bit unorms, and its length (0 to 1) in the top 8 bits. A site's links lie in order of the
+        /// first opening on their way, those that crossed none last.
         /// </summary>
         public uint[] ProbeLinks = Array.Empty<uint>();
         /// <summary>Per probe site, <see cref="ProbeDistanceWords"/> words: how far it sees, a byte a cell (<see cref="EncodeDistance"/>).</summary>
         public uint[] ProbeDistances = Array.Empty<uint>();
+        /// <summary>Per probe site its first entry of <see cref="ProbeOpenings"/>, and their count at the end.</summary>
+        public uint[] ProbeOpeningFirst = new uint[1];
+        /// <summary>
+        /// The openings of its room that a probe site sees, <see cref="ProbeOpeningWords"/> words each: the opening, with the number of the site's links that
+        /// crossed it before any other above it (from bit 8); the first of these links; and how the site sees it, as four halves
+        /// (<see cref="TexelLinkedGiOpeningView"/>: its directions, and its share of all round).
+        /// </summary>
+        public uint[] ProbeOpenings = Array.Empty<uint>();
         /// <summary>Per light texture pixel with contact occlusion: the pixel, x | y &lt;&lt; 16.</summary>
         public uint[] AoPixels = Array.Empty<uint>();
         /// <summary>
@@ -269,6 +280,20 @@ namespace Acurati.TexelLinkedGi {
         public static float DecodeDistance(byte value) =>
             value == 255 ? float.PositiveInfinity : Mathf.Pow(2f, value / 16f) - 1f;
 
+        /// <summary>A direction on the octahedral map of the sphere, 0 to 1 on each axis.</summary>
+        public static Vector2 Octahedral(Vector3 d) {
+            d /= Mathf.Abs(d.x) + Mathf.Abs(d.y) + Mathf.Abs(d.z);
+            Vector2 o = d.y >= 0f ? new Vector2(d.x, d.z)
+                : new Vector2((1f - Mathf.Abs(d.z)) * Mathf.Sign(d.x), (1f - Mathf.Abs(d.x)) * Mathf.Sign(d.z));
+            return o * 0.5f + new Vector2(0.5f, 0.5f);
+        }
+
+        /// <summary>The cell of a probe site's map of how far it sees that a direction falls into.</summary>
+        public static int ProbeCell(Vector3 direction) {
+            Vector2 uv = Octahedral(direction);
+            return Mathf.Clamp((int)(uv.y * ProbeCells), 0, ProbeCells - 1) * ProbeCells + Mathf.Clamp((int)(uv.x * ProbeCells), 0, ProbeCells - 1);
+        }
+
         /// <summary>The data as the file holds it: <see cref="ToBytes"/> packed with deflate behind a header.</summary>
         public byte[] Pack() {
             byte[] data = ToBytes();
@@ -309,6 +334,8 @@ namespace Acurati.TexelLinkedGi {
                 writer.Write(LevelFirst.Length);
                 writer.Write(Links.Length);
                 writer.Write(ProbeLinks.Length);
+                writer.Write(ProbeOpeningFirst.Length);
+                writer.Write(ProbeOpenings.Length);
                 writer.Write(RoomColourFirst.Length);
                 writer.Write(RoomColours.Length);
                 writer.Write(VisibilityCells);
@@ -339,6 +366,8 @@ namespace Acurati.TexelLinkedGi {
                 Write(writer, ProbeLinkRanges);
                 Write(writer, ProbeLinks);
                 Write(writer, ProbeDistances);
+                Write(writer, ProbeOpeningFirst);
+                Write(writer, ProbeOpenings);
                 Write(writer, AoPixels);
                 Write(writer, AoBlocks);
                 Write(writer, GiVertices);
@@ -380,6 +409,7 @@ namespace Acurati.TexelLinkedGi {
             };
             int receivers = reader.Int(), receiverUvs = reader.Int();
             int levels = reader.Int(), linkWords = reader.Int(), probeLinkWords = reader.Int();
+            int probeOpeningFirst = reader.Int(), probeOpeningWords = reader.Int();
             int roomColourFirst = reader.Int(), roomColours = reader.Int();
             if (reader.Int() != VisibilityCells || reader.Int() != ChildSlots || reader.Int() != LinkBlock) {
                 throw new InvalidDataException("Baked Texel Linked GI data of another layout. Bake again.");
@@ -411,6 +441,8 @@ namespace Acurati.TexelLinkedGi {
             data.ProbeLinkRanges = reader.UInts(data.ProbeCount * 2);
             data.ProbeLinks = reader.UInts(probeLinkWords);
             data.ProbeDistances = reader.UInts(data.ProbeCount * ProbeDistanceWords);
+            data.ProbeOpeningFirst = reader.UInts(probeOpeningFirst);
+            data.ProbeOpenings = reader.UInts(probeOpeningWords);
             data.AoPixels = reader.UInts(data.AoCount);
             data.AoBlocks = reader.UInts(data.AoCount * AoBlockWords);
             data.GiVertices = reader.Vectors(data.GiVertexCount * 3);

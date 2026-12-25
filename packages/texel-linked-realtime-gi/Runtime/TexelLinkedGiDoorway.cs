@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Acurati.TexelLinkedGi {
     /// <summary>
-    /// A door's opening in its wall, and how much of the light from beyond it reaches a leaf (Docs/texel-linked-realtime-gi/design.md,
+    /// An opening in its wall, and how much of the light from beyond a door's reaches its leaf (Docs/texel-linked-realtime-gi/design.md,
     /// Rooms and openings). Arithmetic only, so that it is tested without rendering.
     /// </summary>
     readonly struct TexelLinkedGiDoorway {
@@ -18,7 +18,7 @@ namespace Acurati.TexelLinkedGi {
 
         /// <summary>The middle of the opening, and its directions; outward is from the room in front to the one behind.</summary>
         public readonly Vector3 Middle, Outward, Right, Up;
-        /// <summary>Half its width and height, and half its wall's thickness, in metres; no size: there is no door.</summary>
+        /// <summary>Half its width and height, and half its wall's thickness, in metres; no size: there is none.</summary>
         public readonly Vector2 Half;
         public readonly float HalfDepth;
 
@@ -29,11 +29,18 @@ namespace Acurati.TexelLinkedGi {
             HalfDepth = opening.Depth * 0.5f;
         }
 
-        public bool IsDoor => Half.x > 0f && Half.y > 0f;
+        public bool Exists => Half.x > 0f && Half.y > 0f;
 
         /// <summary>Whether another opening is beside this one in the same wall.</summary>
         public bool IsBeside(in TexelLinkedGiDoorway other) =>
             Mathf.Abs(Vector3.Dot(Outward, other.Outward)) > 0.99f && Mathf.Abs(Vector3.Dot(other.Middle - Middle, Outward)) < HalfDepth + Flush;
+
+        /// <summary>Whether a point is in the plane of the opening or on one side of it: of the room in front, or of the one behind.</summary>
+        public bool IsOnSide(Vector3 point, bool inFront) => Vector3.Dot(point - Middle, Outward) * (inFront ? -1f : 1f) >= 0f;
+
+        /// <summary>The point of the opening nearest to another.</summary>
+        public Vector3 Nearest(Vector3 point) => Middle + Right * Mathf.Clamp(Vector3.Dot(point - Middle, Right), -Half.x, Half.x)
+            + Up * Mathf.Clamp(Vector3.Dot(point - Middle, Up), -Half.y, Half.y);
 
         /// <summary>
         /// How far a leaf reaches out of the opening (x), 0 shut in its wall to 1 standing in a room, and how much of that is into the room behind (y).

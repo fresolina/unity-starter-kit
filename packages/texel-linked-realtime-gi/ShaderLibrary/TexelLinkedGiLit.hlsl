@@ -10,8 +10,8 @@
 //     _TexelLinkedGiRects at the renderer's index (Renderer.SetShaderUserValue), so the fragment shader does no buffer read;
 //   - InitializeBakedGI, in the fragment shader, samples the light texture there: the indirect light the surface
 //     receives.
-// A renderer without a rect takes the light of the probes of the room it stands in, when its index is past the rects'
-// (TexelLinkedGiReaders.cs); with index 0, or none set, it keeps URP's ambient probe.
+// A renderer without a rect takes the light of the probes of the room it stands in, and on the sides that face an opening near it that from beyond, when its
+// index is past the rects' (TexelLinkedGiReaders.cs); with index 0, or none set, it keeps URP's ambient probe.
 //
 // And contact occlusion (Docs/texel-linked-realtime-gi/design.md, Ambient occlusion), finer than the texels, read in
 // InitializeBakedGI too:
@@ -59,8 +59,11 @@ half TexelLinkedGiAdditionalLightShadow(int lightIndex, float3 positionWS, half3
 StructuredBuffer<float4> _TexelLinkedGiRects;
 uint _TexelLinkedGiRectCount;
 uint _TexelLinkedGiReflectionsFollowLight;
-// Per probe reader, three vectors, one a colour: which way its light comes from (xyz), its average (w).
+// Per probe reader, nine vectors: the light of its room and that beyond the openings near it, three each, one a colour: which way it comes from (xyz), its
+// average (w); how much of a surface's view the openings to its left and those to its right fill, for one facing n: dot(xyz, n) + w; and outdoors, how much of URP's ambient
+// light comes on top of the first (x), and by how much of itself the light beyond is brighter to the right than on average, and darker to the left, for each colour (yzw).
 StructuredBuffer<float4> _TexelLinkedGiReaders;
+#define TEXEL_LINKED_GI_READER_VECTORS 9u // TexelLinkedGiRuntime.ReaderVectors
 uint _TexelLinkedGiReaderCount;
 TEXTURE2D(_TexelLinkedGiLight);
 
@@ -116,7 +119,7 @@ float2 TexelLinkedGiLightUV(float2 uv1) {
 // One colour of a reader's probe at a direction. Adding the two, as SH L1 does, goes below zero facing away from light that
 // comes mostly from one side, such as a window. So they are combined as Geomerics' non-linear L1 reconstruction, which keeps
 // the average, is exact for light from one point and never goes below zero (Baked GI's BakedGiProbeChannel).
-half TexelLinkedGiProbeChannel(float4 sh, float3 direction) {
+float TexelLinkedGiProbeChannel(float4 sh, float3 direction) {
     float average = max(sh.w, 0.0);
     float3 towards = 0.5 * sh.xyz;
     float reach = length(towards);
@@ -124,7 +127,30 @@ half TexelLinkedGiProbeChannel(float4 sh, float3 direction) {
     float facing = saturate(0.5 + 0.5 * dot(towards / max(reach, 1e-6), direction));
     float power = 1.0 + 2.0 * focus;
     float lowest = (1.0 - focus) / (1.0 + focus);
-    return (half)(average * (lowest + (1.0 - lowest) * (power + 1.0) * pow(max(facing, 1e-5), power)));
+    return average * (lowest + (1.0 - lowest) * (power + 1.0) * pow(max(facing, 1e-5), power));
+}
+
+float3 TexelLinkedGiProbe(uint first, float3 direction) {
+    return float3(TexelLinkedGiProbeChannel(_TexelLinkedGiReaders[first], direction), TexelLinkedGiProbeChannel(_TexelLinkedGiReaders[first + 1u], direction),
+        TexelLinkedGiProbeChannel(_TexelLinkedGiReaders[first + 2u], direction));
+}
+
+// A probe reader's light on a surface facing a direction: its room's, and in place of it, by how much of the surface's view the openings fill, that from beyond.
+half3 TexelLinkedGiReaderLight(uint reader, float3 direction) {
+    uint first = reader * TEXEL_LINKED_GI_READER_VECTORS;
+    float4 left = _TexelLinkedGiReaders[first + 6u], right = _TexelLinkedGiReaders[first + 7u], more = _TexelLinkedGiReaders[first + 8u];
+    float toLeft = max(dot(left.xyz, direction) + left.w, 0.0), toRight = max(dot(right.xyz, direction) + right.w, 0.0), beyond = toLeft + toRight;
+    float3 light = TexelLinkedGiProbe(first, direction);
+    // Away from the openings an object outdoors ends with what it has without a light of its own, so that nothing shows as it loses it.
+    UNITY_BRANCH
+    if (more.x > 0.0) {
+        light += more.x * EvaluateAmbientProbe((half3)direction);
+    }
+    UNITY_BRANCH
+    if (beyond > 0.0) {
+        light = light * max(1.0 - beyond, 0.0) + TexelLinkedGiProbe(first + 3u, direction) * (beyond + (toRight - toLeft) * more.yzw) / max(beyond, 1.0);
+    }
+    return (half3)light;
 }
 
 // For a renderer of a door's leaf (TexelLinkedGiDoors.cs), the plane through the leaf's middle in the world, its normal a unit long; 0 for any other.
@@ -132,29 +158,27 @@ float4 _TexelLinkedGiLeaf;
 // And the light on what faces along the leaf (rgb), as its edges do, by how far it has come out of its wall (a, 0 to 1).
 float4 _TexelLinkedGiLeafEdges;
 
-// The indirect light at a pixel: the light texture at its UV, or for a renderer without a rect its room's probes, or URP's ambient
-// probe outdoors.
+// The indirect light at a pixel: the light texture at its UV, or for a renderer without a rect that of the probes near it, or outdoors, away from any opening, URP's
+// ambient probe.
 half3 TexelLinkedGiIrradiance(float2 lightUV, half3 normalWS, float3 positionWS) {
-    if (lightUV.x < 0.0) {
-        uint index = unity_RendererUserValue;
-        if (index >= _TexelLinkedGiRectCount && index - _TexelLinkedGiRectCount < _TexelLinkedGiReaderCount) {
-            uint first = (index - _TexelLinkedGiRectCount) * 3u;
-            return half3(TexelLinkedGiProbeChannel(_TexelLinkedGiReaders[first], normalWS),
-                TexelLinkedGiProbeChannel(_TexelLinkedGiReaders[first + 1u], normalWS),
-                TexelLinkedGiProbeChannel(_TexelLinkedGiReaders[first + 2u], normalWS));
-        }
+    half3 light;
+    uint index = unity_RendererUserValue;
+    if (lightUV.x >= 0.0) {
+        light = SAMPLE_TEXTURE2D_LOD(_TexelLinkedGiLight, sampler_LinearClamp, lightUV, 0).rgb;
+    } else if (index >= _TexelLinkedGiRectCount && index - _TexelLinkedGiRectCount < _TexelLinkedGiReaderCount) {
+        light = TexelLinkedGiReaderLight(index - _TexelLinkedGiRectCount, normalWS);
+    } else if (any(_TexelLinkedGiLeaf.xyz != 0.0)) {
         // A leaf's probe holds the light on its two sides, which may be a cellar's and the day's. A point takes that of its own side of the
         // leaf, however it is tilted: by its normal, the slopes of the gaps between boards would take much of the day's light into the
         // cellar. Only what faces along the leaf takes the edges', once the leaf stands in a room.
-        if (any(_TexelLinkedGiLeaf.xyz != 0.0)) {
-            half3 leaf = (half3)_TexelLinkedGiLeaf.xyz;
-            float side = dot(_TexelLinkedGiLeaf.xyz, positionWS) + _TexelLinkedGiLeaf.w;
-            half along = 1.0h - saturate((abs(dot(normalWS, leaf)) - 0.1h) / 0.3h);
-            return lerp(EvaluateAmbientProbe(side < 0.0 ? -leaf : leaf), (half3)_TexelLinkedGiLeafEdges.rgb, along * (half)_TexelLinkedGiLeafEdges.a);
-        }
-        return EvaluateAmbientProbe(normalWS);
+        half3 leaf = (half3)_TexelLinkedGiLeaf.xyz;
+        float side = dot(_TexelLinkedGiLeaf.xyz, positionWS) + _TexelLinkedGiLeaf.w;
+        half along = 1.0h - saturate((abs(dot(normalWS, leaf)) - 0.1h) / 0.3h);
+        light = lerp(EvaluateAmbientProbe(side < 0.0 ? -leaf : leaf), (half3)_TexelLinkedGiLeafEdges.rgb, along * (half)_TexelLinkedGiLeafEdges.a);
+    } else {
+        light = EvaluateAmbientProbe(normalWS);
     }
-    return SAMPLE_TEXTURE2D_LOD(_TexelLinkedGiLight, sampler_LinearClamp, lightUV, 0).rgb;
+    return light;
 }
 
 // How strong the environment reflection is at this pixel: the light it receives against the reflection probes' own from the
