@@ -6,7 +6,7 @@ namespace Acurati.TexelLinkedGi {
     /// there comes from beyond it. Arithmetic only, so that it is tested without rendering.
     /// </summary>
     readonly struct TexelLinkedGiOpeningView {
-        /// <summary>One that fills less than this of the view of a surface facing it is not looked at.</summary>
+        /// <summary>One that fills less than this of the view of a surface facing it does not count by where it is seen, and a site does not list it.</summary>
         public const float Least = 0.005f;
 
         /// <summary>How much of all round the point it fills: half of it for a point in the opening itself.</summary>
@@ -29,6 +29,15 @@ namespace Acurati.TexelLinkedGi {
             Share = (Triangle(a, b, c) + Triangle(a, c, d)) / (4f * Mathf.PI);
             Vector3 towards = (Edge(a, b) + Edge(b, c) + Edge(c, d) + Edge(d, a)) / (8f * Mathf.PI);
             Towards = fromFront ? towards : -towards;
+        }
+
+        /// <summary>An opening as seen from so far away that it is as good as a point.</summary>
+        public static TexelLinkedGiOpeningView FromAfar(Vector3 point, in TexelLinkedGiDoorway opening) {
+            Vector3 towards = opening.Middle - point;
+            float away = towards.magnitude;
+            // Its solid angle: its area by the cosine to it and the distance squared.
+            float share = opening.Half.x * opening.Half.y * Mathf.Abs(Vector3.Dot(towards, opening.Outward)) / (Mathf.PI * away * away * away);
+            return new TexelLinkedGiOpeningView(share, share / away * towards);
         }
 
         /// <summary>How much of the view of a surface that faces it it fills, by the cosine, 0 to 1.</summary>

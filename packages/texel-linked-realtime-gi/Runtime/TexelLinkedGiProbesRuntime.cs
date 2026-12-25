@@ -12,7 +12,7 @@ namespace Acurati.TexelLinkedGi {
         public const int ProbeVectors = 3;
         /// <summary>
         /// Vectors a reader's light takes: the probe of the room it stands in; that of what lies beyond the openings near it; how much of a surface's view
-        /// they fill, for one facing n: dot(n, xyz) + w, those to the left and those to the right; and outdoors, how much of the first is URP's ambient light instead (x),
+        /// they fill, for one facing n: dot(n, xyz) + w, those to the left and those to the right; and outdoors, how much of URP's ambient light comes on top of the first (x),
         /// and by how much of itself the second is brighter to the right than on average, and darker to the left, for each colour (yzw).
         /// </summary>
         public const int ReaderVectors = 2 * ProbeVectors + 3;
@@ -27,11 +27,11 @@ namespace Acurati.TexelLinkedGi {
             /// <summary>What the openings fill of the view of its surface, by where that faces: the reader's seventh vector and its eighth.</summary>
             public Vector4 Left, Right;
             /// <summary>
-            /// Where the sites of its own room see that room's openings, and how much of that is wall in the light of the room (<see cref="TexelLinkedGiSites.AddParts"/>); and
-            /// the same of the room beyond.
+            /// Where the sites near it see their room's openings, and how much of that is wall in the light of the room (<see cref="TexelLinkedGiSites.AddParts"/>); and the same
+            /// of those near the opening in the room beyond.
             /// </summary>
             public Vector4 OwnSees, OwnWalls, BeyondSees, BeyondWalls;
-            /// <summary>Outdoors, how much of its own light is the open sky's, and not that of the sites before the openings.</summary>
+            /// <summary>Outdoors, how much of its own light is the open sky's, and not that of the sites before the openings but for what comes through these.</summary>
             public float OpenSky;
             /// <summary>Nothing: to a multiple of 16 bytes, as Vulkan and the web round a structure up to.</summary>
             public Vector3 Rest;

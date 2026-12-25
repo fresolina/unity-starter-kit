@@ -519,20 +519,22 @@ together, as the two halves of a wide doorway are seen as one:
   light of two probes by that, at each pixel's normal: that of the room, and that from beyond. It gets it as two cosines that reach past their horizon, one for the openings to the left of their middle and one for those to the
   right: as a single one, a door on one side and a window on the other hid each other from the sides that face along the wall. Such a cosine is exact in an opening, where each side sees its own half, and far away from it, and at
   most a tenth of the view off between them, as a doorway is no round hole.
-- **The light from beyond** is as the sites near the object see it through the openings: how bright it is there, to the left and to the right by itself, so that of two openings neither lends its light to the other, and which way it leans, as a
-  sky over dark ground does. In an open opening it is the other room's own: the object goes over to that from where the opening fills half of the view of a side that faces it, so that nothing changes as it passes the wall's middle.
+- **How bright it is beyond** the sites near the object tell, each by what it sees through the opening, and which way that light leans, as a sky over dark ground does. Where one of them stands behind the opening's wall, as outdoors round a corner, the site
+  that sees most of the opening tells in its place. What lies to the left has its brightness and what lies to the right its own, so that of two openings neither lends its light to the other. In an open opening it is the other room's own light: the object goes
+  over to that from where the opening fills half of the view of a side that faces it, so that nothing changes as it passes the wall's middle.
 - **A door's leaf is a part of its wall,** and its light a part of the room's, however far the door stands open. As far as it does, so much of the light comes through. In the doorway itself one is past the leaf: from half open on all of the
   view there is of the room beyond, or an object carried through a door that still swings would change at the wall's middle.
-- **An opening in another wall is a part of the room's light,** as bright as the sites near the object see it, but by how large it is to the object and not to them. Taken as they see it, a lit doorway made a thing outdoors at night brighter again as that went
-  away from it, where one of them stood nearer to the doorway.
+- **An opening in another wall is a part of the room's light,** as bright as the same sites tell, but by how large it is to the object and from where that sees it. Taken as they see it, a lit doorway made a thing outdoors at night brighter again as that went
+  away from it, where one of them stood nearer to the doorway. One that fills less than a hundredth of the view goes over to this too.
 - **The room's own light** is then what comes past the openings, as if the wall went on there.
-- **Nothing comes or goes with a step.** Which wall's openings count goes by how much they fill, times how far they stand open. Where that is as much for two walls, those of neither are told apart from the room's light. So a door that swings open takes over
-  from a window little by little.
+- **Nothing comes or goes with a step.** Which wall's openings count goes by how much they fill, times how far one gets through them. Where that is as much for two walls, those of neither are told apart from the room's light. So a door that swings open takes
+  over from a window little by little.
 
 An object that stands still is worked out again while a door moves that it sees, or that a site sees whose light it takes. What it sees and which sites count are kept until it moves.
 
 **Outdoors** an object takes the light of the sites before the openings within a metre of one that sees it, and then more and more URP's ambient light. From two metres on, round the corner and on the roof its own light is only that, as
-everything outdoors has it: the open sky's and an open, sunlit ground's, whatever stands round it. An opening goes on lighting the sides that face it for as long as it fills half a per cent of their view, a doorway some ten metres away.
+everything outdoors has it: the open sky's and an open, sunlit ground's, whatever stands round it. What comes from the openings is added to it wherever it stands: from where one fills a hundredth of a side's view it fades, and at half of that it ends, some ten
+metres from a doorway.
 
 Until 2026-12-24 an object took both rooms' light on all of its sides alike, half each at the opening's plane and its own room's alone from half a metre on, and a thing carried through a cellar's open door by day
 glowed. In Playground its side turned to the cellar, 25 cm inside, got 1,720 nits where 33 arrive, and now gets 8; just outside it got 4,240 where 73 arrive, and now 89. A window's light and a lit room's at night go
@@ -724,6 +726,7 @@ covers every door.
 - An object takes its light as it is at its middle: a long one through a doorway is lit alike at both ends. With another shader than
   `Texel Linked GI/Lit` it takes URP's ambient light, the sky's, however dark its room. Outdoors, but for the few metres before an opening, it does with any shader.
 - A door's leaf shows to an object as coarsely as the walls of its room do: close before a door much darker than its wall, the side that faces it is up to a stop too light.
+- Outdoors, an opening that no site near an object can see from where it stands is taken as if nothing hid it from the object: a lit window behind a wing of the house still lights a thing round that.
 - Diffuse light only.
 - A partly open door fades its light: the leaf's swing is not modelled. A link crosses at most two openings. About a
   hundredth of the light that passes an open door comes round it shut, by the texels of its reveal.

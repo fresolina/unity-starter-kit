@@ -569,12 +569,13 @@ struct ReaderPlace {
 struct ReaderPart {
     uint probe;
     float share;
-    float kept;
     float beyond;
     float side;
+    float4 kept;
     float leanX;
     float leanY;
     float leanZ;
+    float rest;
 };
 // A reader's light, as TexelLinkedGiLit.hlsl reads it: TexelLinkedGiRuntime.ReaderVectors.
 #define READER_VECTORS 9u
@@ -583,10 +584,11 @@ StructuredBuffer<ReaderPart> _ReaderParts;
 RWStructuredBuffer<float4> _WritableReaders; // READER_VECTORS a reader
 uint _ReaderCount;
 
-// Adds up some of a reader's parts. The light of a room is that without its openings, with the wall going on in the place of those that are no part of it, and what of the
-// openings' light is. The light beyond the others is as the room's sites see it: the mean of what lies to the left and to the right, and half of how much brighter it is to
-// the right. sees is where its sites see the openings, and walls how much of that is wall now.
-void AddParts(uint first, uint count, float4 sees, float4 walls, out float4 room[3], out float4 beyond[3], out float3 side) {
+// Adds up some of a reader's parts. The light of a room is that without its openings, with the wall going on in the place of those that are no part of it, all of that by how
+// much it is not the open sky's instead (ofRoom), and what of the openings' light is a part of it. The light beyond the others is as the room's sites tell: the mean of what
+// lies to the left and to the right, and half of how much brighter it is to the right. sees is where the sites near the reader see the openings, and walls how much of that
+// is wall now.
+void AddParts(uint first, uint count, float4 sees, float4 walls, float ofRoom, out float4 room[3], out float4 beyond[3], out float3 side) {
     float4 without[3], kept[3];
     uint c;
     side = 0.0;
@@ -600,7 +602,7 @@ void AddParts(uint first, uint count, float4 sees, float4 walls, out float4 room
         [unroll] for (c = 0u; c < 3u; c++) {
             float4 light = _Probes[part.probe * PROBE_VECTORS + c];
             without[c] += part.share * light;
-            kept[c] += part.kept * light;
+            kept[c] += light.w * part.kept;
             beyond[c] += part.beyond * light + float4(light.w * float3(part.leanX, part.leanY, part.leanZ), 0.0);
             side[c] += part.side * light.w;
         }
@@ -609,7 +611,7 @@ void AddParts(uint first, uint count, float4 sees, float4 walls, out float4 room
     [unroll] for (c = 0u; c < 3u; c++) {
         // The wall is as bright as what comes from that side past the openings, by how much of that side there is past them.
         float wall = max(without[c].w + dot(without[c].xyz, sees.xyz / max(towards, 1e-9)), 0.0) / max(1.0 - sees.w - 2.0 * towards, 0.1);
-        room[c] = without[c] + wall * float4(2.0 * walls.xyz, walls.w) + kept[c];
+        room[c] = ofRoom * (without[c] + wall * float4(2.0 * walls.xyz, walls.w)) + kept[c];
         room[c].w = max(room[c].w, 0.0);
     }
 }
@@ -624,13 +626,14 @@ void CSReaders(uint3 id : SV_DispatchThreadID) {
     ReaderPlace place = _ReaderPlaces[reader];
     float4 own[3], seen[3], there[3], unused[3];
     float3 side, unusedSide;
-    AddParts(place.first, place.own, place.ownSees, place.ownWalls, own, seen, side);
-    AddParts(place.first + place.own, place.beyond, place.beyondSees, place.beyondWalls, there, unused, unusedSide);
+    float ofRoom = 1.0 - place.openSky;
+    AddParts(place.first, place.own, place.ownSees, place.ownWalls, ofRoom, own, seen, side);
+    AddParts(place.first + place.own, place.beyond, place.beyondSees, place.beyondWalls, 1.0, there, unused, unusedSide);
     uint first = reader * READER_VECTORS;
     [unroll] for (uint c = 0u; c < 3u; c++) {
         // From well inside its room the light beyond is what its sites see through the openings; in an open one it is the other room's own.
         float4 beyond = seen[c] + place.crossing * (place.beyond == 0u ? _Sky[c] : there[c]);
-        _WritableReaders[first + c] = place.own == 0u ? _Sky[c] : own[c];
+        _WritableReaders[first + c] = place.own == 0u ? ofRoom * _Sky[c] : own[c];
         _WritableReaders[first + PROBE_VECTORS + c] = beyond;
         side[c] = clamp(side[c] / max(beyond.w, 1e-9), -1.0, 1.0);
     }

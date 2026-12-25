@@ -15,12 +15,14 @@ namespace Acurati.TexelLinkedGi {
             public uint Probe;
             /// <summary>How much of it is a part of the room's light without its openings: less than nothing of what comes through one, which the site's own holds too.</summary>
             public float Share;
-            /// <summary>How much of what comes through an opening is a part of the room's light all the same.</summary>
-            public float Kept;
             /// <summary>How much of it is a part of the light beyond the openings to the left and to the right: the mean of the two, and half of how much more it is to the right.</summary>
             public float Beyond, Side;
-            /// <summary>What an even light would make that lean by, for each unit of its mean: taken off, so that only a sky over dark ground and the like do.</summary>
+            /// <summary>The probe that it adds to the room's light all the same, for each unit of its mean: as large as the opening is to the reader, and where that sees it.</summary>
+            public Vector4 Kept;
+            /// <summary>What an even light would make what lies beyond lean by, for each unit of its mean: taken off, so that only a sky over dark ground and the like do.</summary>
             public Vector3 Lean;
+            /// <summary>Nothing: to a multiple of 16 bytes, as Vulkan and the web round a structure up to.</summary>
+            public float Rest;
         }
 
         /// <summary>A site that counts for a reader, and how much, those of a reader adding up to 1.</summary>
@@ -29,12 +31,34 @@ namespace Acurati.TexelLinkedGi {
             public float Weight;
         }
 
+        /// <summary>An opening of its room that a reader stands before.</summary>
+        public struct Seen {
+            public int Opening;
+            public TexelLinkedGiOpeningView View;
+            /// <summary>How much it counts by where it is seen, 0 to 1: one that fills hardly anything of the view does not.</summary>
+            public float Counts;
+            /// <summary>How much of what a reader has to hear of how bright it is beyond it the sites tell, 1 but where one of them holds some of that light in its own probe.</summary>
+            public float Told;
+        }
+
+        /// <summary>What a site sees through an opening, as a reader takes it.</summary>
+        public struct Sight {
+            public uint Entry;
+            public int Opening;
+            /// <summary>How much of it is taken out of the room's light: as much as its site counts for.</summary>
+            public float Removed;
+            /// <summary>How much of how bright it is beyond the opening it tells, by how much of all round the site that fills.</summary>
+            public float Tells;
+        }
+
         /// <summary>What a reader takes of the light that comes through an opening of a room.</summary>
         public struct Through {
-            /// <summary>How far it stands open. Of one that is shut, or does not lead out of the room, the room's light is left as the sites have it.</summary>
+            /// <summary>How far it stands open.</summary>
             public float Open;
-            /// <summary>How much of all round the reader it fills as a part of the room's light, and not by where it is seen.</summary>
-            public float Kept;
+            /// <summary>The probe that light as bright as 1 beyond it adds to the room's.</summary>
+            public Vector4 Kept;
+            /// <summary><see cref="Seen.Told"/>.</summary>
+            public float Told;
             /// <summary>
             /// How much of what the openings that count by where they are seen fill to the left is this one's, adding up to 1, and how much of what those to the right fill.
             /// </summary>
@@ -61,10 +85,15 @@ namespace Acurati.TexelLinkedGi {
         readonly uint[] _seesFirst;
         readonly int[] _openings;
         readonly Vector4[] _views;
-        // Per site of the room looked at, its distance squared and how much it counts; and per opening, how much of all round it fills to those that count.
+        // Per room, then the exterior, and opening, the one of these through which most is seen of it, or -1.
+        readonly int[] _best;
+        readonly int _openingCount;
+        // Per site of the room looked at, its distance squared and how much it counts; and per opening, how much of what tells of it there is, and how much these sites count for
+        // that stand before it and see too little of it to list it.
         readonly float[] _away;
         readonly float[] _weights;
-        readonly float[] _seen;
+        readonly float[] _told;
+        readonly float[] _unlisted;
         // What a byte of a site's map of how far it sees stands for, and how much a site counts by how much farther than the nearest it is.
         readonly float[] _metres = new float[256];
         readonly float[] _powers = new float[(int)Far * Steps + 2];
@@ -93,7 +122,17 @@ namespace Acurati.TexelLinkedGi {
                 uint low = data.ProbeOpenings[i * TexelLinkedGiData.ProbeOpeningWords + 2], high = data.ProbeOpenings[i * TexelLinkedGiData.ProbeOpeningWords + 3];
                 _views[i] = new Vector4(Half(low), Half(low >> 16), Half(high), Half(high >> 16));
             }
-            _seen = new float[last + 1];
+            _openingCount = last + 1;
+            _told = new float[_openingCount];
+            _unlisted = new float[_openingCount];
+            _best = new int[(_first.Length - 1) * _openingCount];
+            Array.Fill(_best, -1);
+            for (int site = 0; site < _positions.Length; site++) {
+                for (int entry = (int)_seesFirst[site]; entry < _seesFirst[site + 1]; entry++) {
+                    ref int best = ref _best[(int)_positions[site].w * _openingCount + _openings[entry]];
+                    best = best < 0 || _views[entry].w > _views[best].w ? entry : best;
+                }
+            }
             for (int value = 0; value < _metres.Length; value++) {
                 _metres[value] = TexelLinkedGiData.DecodeDistance((byte)value);
             }
@@ -151,70 +190,112 @@ namespace Acurati.TexelLinkedGi {
             return reaches;
         }
 
-        /// <summary>The openings that any of these sites sees, a bit each.</summary>
-        public ulong Openings(List<Near> near) {
-            ulong bits = 0UL;
-            foreach (Near site in near) {
-                for (uint entry = _seesFirst[site.Site]; entry < _seesFirst[site.Site + 1]; entry++) {
-                    bits |= 1UL << _openings[entry];
+        /// <summary>Which openings each site stands before, a bit each: there it may see too little of one to list it, but it has its light.</summary>
+        public ulong[] Before(TexelLinkedGiDoorway[] doorways, Vector2Int[] rooms) {
+            var before = new ulong[_positions.Length];
+            for (int site = 0; site < before.Length; site++) {
+                int room = (int)_positions[site].w;
+                for (int opening = 0; opening < doorways.Length; opening++) {
+                    if ((rooms[opening].x == room || rooms[opening].y == room) && doorways[opening].Exists && doorways[opening].IsOnSide(_positions[site], rooms[opening].x == room)) {
+                        before[site] |= 1UL << opening;
+                    }
                 }
             }
-            return bits;
+            return before;
         }
 
         /// <summary>
-        /// Adds what a reader takes from the sites near it. The light that these see through the openings of their room is told apart from the room's: a part of it is a part of
-        /// the room's light all the same, by as much as the opening is larger or smaller to the reader than to them, and the rest is what lies beyond, by where it is seen.
+        /// Finds what the sites near a reader see through the openings of their room. All of it is taken out of the room's light. And it tells how bright it is beyond the openings
+        /// that the reader sees; where one of these sites stands behind an opening's wall, that which sees most of it of all the room's tells in its place.
         /// </summary>
-        /// <param name="openings">Per opening, what the reader takes of its light.</param>
-        /// <param name="seen">How much of the light beyond the openings is as these sites see it, 0 to 1.</param>
-        /// <param name="sees">
-        /// How the sites see the openings, as far as they are open and all together: the directions they lie in (xyz), and their share of all round (w).
-        /// </param>
-        /// <param name="walls">And how much of that is wall in the light of the room, as what comes through there is no part of it.</param>
-        /// <returns>Whether any site sees an opening that counts by where it is seen.</returns>
-        public bool AddParts(List<Near> near, Through[] openings, float seen, List<Part> parts, out Vector4 sees, out Vector4 walls) {
-            sees = walls = Vector4.zero;
-            Array.Clear(_seen, 0, _seen.Length);
-            float left = 0f, right = 0f;
+        /// <param name="leads">The openings that lead out of the room, a bit each. The light of any other is left in the sites'.</param>
+        /// <param name="before"><see cref="Before"/>.</param>
+        /// <param name="openSky">How much of the light of these sites' own probes the reader has the open sky's instead.</param>
+        /// <param name="seen">The openings that the reader sees. Is given how much of what tells of each there is.</param>
+        /// <returns>The openings that these sites see, a bit each.</returns>
+        public ulong AddSights(int room, List<Near> near, ulong leads, ulong[] before, float openSky, List<Seen> seen, List<Sight> sights) {
+            ulong wanted = 0UL, listed = 0UL;
+            foreach (Seen one in seen) {
+                if (one.Opening < _openingCount) {
+                    wanted |= 1UL << one.Opening;
+                    _told[one.Opening] = _unlisted[one.Opening] = 0f;
+                }
+            }
+            sights.Clear();
             foreach (Near site in near) {
+                ulong its = 0UL;
                 for (uint entry = _seesFirst[site.Site]; entry < _seesFirst[site.Site + 1]; entry++) {
                     int opening = _openings[entry];
-                    if (opening < openings.Length && openings[opening].Open > 0f) {
-                        if (_seen[opening] == 0f) {
-                            left += openings[opening].Left;
-                            right += openings[opening].Right;
-                        }
-                        _seen[opening] += site.Weight * _views[entry].w;
+                    ulong bit = 1UL << opening;
+                    if ((leads & bit) != 0UL) {
+                        its |= bit;
+                        bool tells = (wanted & bit) != 0UL;
+                        sights.Add(new Sight { Entry = entry, Opening = opening, Removed = site.Weight, Tells = tells ? site.Weight / _views[entry].w : 0f });
+                        _told[opening] += tells ? site.Weight : 0f;
                     }
+                }
+                listed |= its;
+                foreach (Seen one in seen) {
+                    if ((wanted & before[site.Site] & ~its & 1UL << one.Opening) != 0UL) {
+                        _unlisted[one.Opening] += site.Weight;
+                    }
+                }
+            }
+            for (int i = 0; i < seen.Count; i++) {
+                Seen one = seen[i];
+                one.Told = 0f;
+                if (one.Opening < _openingCount) {
+                    int best = _best[room * _openingCount + one.Opening];
+                    float missing = 1f - _told[one.Opening] - (1f - openSky) * _unlisted[one.Opening];
+                    if (best >= 0 && missing > 1e-4f) {
+                        sights.Add(new Sight { Entry = (uint)best, Opening = one.Opening, Tells = missing / _views[best].w });
+                        _told[one.Opening] += missing;
+                    }
+                    one.Told = _told[one.Opening];
+                }
+                seen[i] = one;
+            }
+            return listed;
+        }
+
+        /// <summary>Adds what a reader takes from the sites near it, and from what is seen through the openings of their room.</summary>
+        /// <param name="openings">Per opening, what the reader takes of its light.</param>
+        /// <param name="share">How much of the light beyond the openings is as told by the sites of this room, 0 to 1.</param>
+        /// <param name="sees">
+        /// How the sites near it see the openings, as far as they are open and all together: the directions they lie in (xyz), and their share of all round (w).
+        /// </param>
+        /// <param name="walls">And how much of that is wall in the light of the room, as what comes through there is no part of it.</param>
+        /// <returns>Whether any site tells of an opening that counts by where it is seen.</returns>
+        public bool AddParts(List<Near> near, List<Sight> sights, Through[] openings, float share, List<Part> parts, out Vector4 sees, out Vector4 walls) {
+            sees = walls = Vector4.zero;
+            float left = 0f, right = 0f;
+            foreach (Through through in openings) {
+                if (through.Told > 0f) {
+                    left += through.Left;
+                    right += through.Right;
+                    walls -= through.Open * through.Told * Vector4.Scale(through.Kept, new Vector4(0.5f, 0.5f, 0.5f, 1f));
                 }
             }
             foreach (Near site in near) {
                 parts.Add(new Part { Probe = (uint)site.Site, Share = site.Weight });
-                for (uint entry = _seesFirst[site.Site]; entry < _seesFirst[site.Site + 1]; entry++) {
-                    int opening = _openings[entry];
-                    if (opening >= openings.Length || openings[opening].Open <= 0f) {
-                        continue;
-                    }
-                    ref readonly Through through = ref openings[opening];
-                    float kept = through.Kept / _seen[opening];
-                    Vector4 view = site.Weight * through.Open * _views[entry];
-                    sees += view;
-                    walls += (1f - kept) * view;
-                    // Behind the sites' own probes.
-                    var part = new Part { Probe = (uint)_positions.Length + entry, Share = -site.Weight, Kept = kept * site.Weight };
-                    if (through.Left + through.Right > 0f) {
-                        // How bright it is beyond an opening is what comes through it by how much of all round it fills, as far as it is open. One that no site sees is as bright as
-                        // the others on its side, and a side of which none is seen as the other side.
-                        float bright = seen * site.Weight / (_seen[opening] * through.Open);
-                        float ofLeft = left > 0f ? through.Left / left : through.Right / right, ofRight = right > 0f ? through.Right / right : ofLeft;
-                        part.Beyond = 0.5f * bright * (ofLeft + ofRight);
-                        part.Side = 0.5f * bright * (ofRight - ofLeft);
-                        part.Lean = -2f * part.Beyond / _views[entry].w * (Vector3)_views[entry];
-                    }
-                    parts.Add(part);
-                }
             }
+            foreach (Sight sight in sights) {
+                ref readonly Through through = ref openings[sight.Opening];
+                ref readonly Vector4 view = ref _views[sight.Entry];
+                sees += sight.Removed * through.Open * view;
+                // Behind the sites' own probes.
+                var part = new Part { Probe = (uint)_positions.Length + sight.Entry, Share = -sight.Removed, Kept = sight.Tells * through.Kept };
+                if (sight.Tells > 0f && through.Left + through.Right > 0f) {
+                    // One that no site tells of is as bright as the others on its side, and a side of which none is told of as the other side.
+                    float bright = share * sight.Tells / (through.Told * through.Open);
+                    float ofLeft = left > 0f ? through.Left / left : through.Right / right, ofRight = right > 0f ? through.Right / right : ofLeft;
+                    part.Beyond = 0.5f * bright * (ofLeft + ofRight);
+                    part.Side = 0.5f * bright * (ofRight - ofLeft);
+                    part.Lean = -2f * part.Beyond / view.w * (Vector3)view;
+                }
+                parts.Add(part);
+            }
+            walls += sees;
             return left + right > 0f;
         }
 

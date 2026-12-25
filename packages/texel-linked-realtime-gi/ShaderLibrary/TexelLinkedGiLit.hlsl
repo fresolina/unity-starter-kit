@@ -60,8 +60,8 @@ StructuredBuffer<float4> _TexelLinkedGiRects;
 uint _TexelLinkedGiRectCount;
 uint _TexelLinkedGiReflectionsFollowLight;
 // Per probe reader, nine vectors: the light of its room and that beyond the openings near it, three each, one a colour: which way it comes from (xyz), its
-// average (w); how much of a surface's view the openings to its left and those to its right fill, for one facing n: dot(xyz, n) + w; and outdoors, how much of the
-// first is URP's ambient light (x), and by how much of itself the light beyond is brighter to the right than on average, and darker to the left, for each colour (yzw).
+// average (w); how much of a surface's view the openings to its left and those to its right fill, for one facing n: dot(xyz, n) + w; and outdoors, how much of URP's ambient
+// light comes on top of the first (x), and by how much of itself the light beyond is brighter to the right than on average, and darker to the left, for each colour (yzw).
 StructuredBuffer<float4> _TexelLinkedGiReaders;
 #define TEXEL_LINKED_GI_READER_VECTORS 9u // TexelLinkedGiRuntime.ReaderVectors
 uint _TexelLinkedGiReaderCount;
@@ -144,7 +144,7 @@ half3 TexelLinkedGiReaderLight(uint reader, float3 direction) {
     // Away from the openings an object outdoors ends with what it has without a light of its own, so that nothing shows as it loses it.
     UNITY_BRANCH
     if (more.x > 0.0) {
-        light = lerp(light, EvaluateAmbientProbe((half3)direction), more.x);
+        light += more.x * EvaluateAmbientProbe((half3)direction);
     }
     UNITY_BRANCH
     if (beyond > 0.0) {

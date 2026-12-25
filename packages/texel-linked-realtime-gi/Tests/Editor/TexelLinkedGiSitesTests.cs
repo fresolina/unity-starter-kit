@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Acurati.TexelLinkedGi.Editor;
@@ -11,8 +12,8 @@ namespace Acurati.TexelLinkedGi.Tests {
     /// </summary>
     public class TexelLinkedGiSitesTests {
         static readonly Vector3 s_centre = new Vector3(-400f, 7f, 260f);
-        // The only opening of the scenes here, whose light counts by where it is seen.
-        static readonly TexelLinkedGiSites.Through[] s_doorway = { new TexelLinkedGiSites.Through { Open = 1f, Left = 1f, Right = 1f } };
+        // The rooms before and behind the only opening of most scenes here.
+        static readonly Vector2Int[] s_rooms = { new Vector2Int(0, 1) };
 
         TestScene _scene;
 
@@ -28,71 +29,119 @@ namespace Acurati.TexelLinkedGi.Tests {
 
         [Test]
         public void AnObjectTakesTheSitesOfItsRoomThatAreNear() {
-            _scene.TwoRooms(s_centre, _scene.Material(0.5f));
+            var doorway = new TexelLinkedGiDoorway(_scene.TwoRooms(s_centre, _scene.Material(0.5f)));
             TexelLinkedGiData data = TexelLinkedGiBaker.Compute(_scene.Volume).Data;
             var sites = new TexelLinkedGiSites(data);
-            // Its door is half open, and a hundredth of all round the object is of the light through it that is a part of its room's.
-            const float open = 0.5f, ofIt = 0.01f;
-            TexelLinkedGiSites.Through[] doorway = { new TexelLinkedGiSites.Through { Open = open, Kept = ofIt, Left = 1f, Right = 1f } };
             foreach (Vector3 offset in new[] { new Vector3(-1f, 1f, 0f), new Vector3(-1.5f, 0.5f, 0.5f), new Vector3(-0.06f, 1.9f, -0.9f) }) {
+                List<TexelLinkedGiSites.Near> near = Near(sites, 0, offset, out float reaches);
+                List<TexelLinkedGiSites.Sight> sights = Sights(sites, 0, near, new[] { doorway }, s_rooms, offset, 0f, out List<TexelLinkedGiSites.Seen> seen);
+                Assert.That(seen[0].Told, Is.EqualTo(1f).Within(1e-5f), "all that tells of the doorway");
+                // The door is half open, and three tenths of the light through it are a part of the room's.
+                const float open = 0.5f;
+                Vector4 kept = 0.3f * Probe(seen[0].View.Towards, seen[0].View.Share), added = Vector4.zero, bright = Vector4.zero;
                 var parts = new List<TexelLinkedGiSites.Part>();
-                float reaches = Take(sites, 0, s_centre + offset, 0.1f, doorway, parts, out Vector4 sees, out Vector4 walls), kept = 0f, fills = 0f;
+                bool told = sites.AddParts(near, sights, new[] { new TexelLinkedGiSites.Through { Open = open, Kept = kept, Told = seen[0].Told, Left = 1f, Right = 1f } }, 1f, parts,
+                    out Vector4 sees, out Vector4 walls);
+                Assert.That(told);
                 TexelLinkedGiSites.Part[] own = parts.Where(part => part.Probe < data.ProbeCount).ToArray();
                 Assert.That(own.Length, Is.InRange(1, 8), "the west room has eight sites");
                 Assert.That(own.Sum(part => part.Share), Is.EqualTo(1f).Within(1e-4f), $"at {offset}");
-                Assert.That(own.Select(part => data.ProbePositions[part.Probe].w), Is.All.Zero, "none of the east room");
-                Assert.That(own.Select(part => part.Beyond), Is.All.Zero);
-                // Each with what comes to it through the doorway: left out by as much as is asked for, and as bright as it is there, whichever way that is.
-                Vector4 bright = Vector4.zero;
+                float fills = 0f;
                 foreach (TexelLinkedGiSites.Part part in own) {
-                    uint entry = data.ProbeOpeningFirst[part.Probe], at = entry * TexelLinkedGiData.ProbeOpeningWords;
+                    uint entry = data.ProbeOpeningFirst[part.Probe];
                     TexelLinkedGiSites.Part through = parts.Single(other => other.Probe == data.ProbeCount + entry);
                     Assert.That(through.Share, Is.EqualTo(-part.Share).Within(1e-5f), "all of it apart from the room's light");
-                    float Half(uint word) => Mathf.HalfToFloat((ushort)(word & 0xFFFFu));
-                    uint low = data.ProbeOpenings[at + 2], high = data.ProbeOpenings[at + 3];
-                    // The probe of an even light behind it, with the door as it stands.
-                    Vector4 probe = open * new Vector4(2f * Half(low), 2f * Half(low >> 16), 2f * Half(high), Half(high >> 16));
+                    // The probe of an even light beyond it, with the door as it stands.
+                    Vector4 view = View(data, entry), probe = open * Probe(view, view.w);
                     bright += through.Beyond * probe + probe.w * (Vector4)through.Lean;
-                    kept += through.Kept * probe.w;
+                    added += probe.w * through.Kept;
                     fills += part.Share * probe.w;
                     Assert.That(through.Side, Is.Zero, "the same to the left and to the right of it");
                 }
                 Assert.That(parts.Count, Is.EqualTo(2 * own.Length));
                 Assert.That((bright - new Vector4(0f, 0f, 0f, 1f)).magnitude, Is.LessThan(2e-3f), $"of an even light behind it: {bright}");
+                Assert.That((added - open * kept).magnitude, Is.LessThan(1e-4f), $"as large as the doorway is to the object, and not to them: {added}");
                 TexelLinkedGiSites.Part most = own.OrderByDescending(part => part.Share).First();
                 float nearest = data.ProbePositions.Where(site => site.w == 0f).Min(site => ((Vector3)site - s_centre - offset).magnitude);
                 Assert.That(((Vector3)data.ProbePositions[most.Probe] - s_centre - offset).magnitude, Is.EqualTo(nearest).Within(1e-3f), "the nearest counts most");
                 Assert.That(reaches, Is.InRange(0.5f, 1f), "a metre apart, one is always near");
-                Assert.That(kept, Is.EqualTo(open * ofIt).Within(1e-5f), "by how large the doorway is to the object, and not to them");
                 Assert.That(sees.w, Is.EqualTo(fills).Within(1e-5f), "they see the doorway as far as it is open");
                 Assert.That(sees.w, Is.GreaterThan(0.005f));
                 Assert.That(sees.x, Is.GreaterThan(0f), "to the east");
-                Assert.That(walls.w, Is.EqualTo(fills - kept).Within(1e-5f), "wall but for what is a part of the room's light");
+                Assert.That(walls.w, Is.EqualTo(fills - open * kept.w).Within(1e-5f), "wall but for what is a part of the room's light");
             }
-            var none = new List<TexelLinkedGiSites.Part>();
-            Assert.That(Take(sites, data.RoomCount, s_centre, 0.1f, s_doorway, none, out _, out _), Is.Zero, "outdoors, where no opening leads, there are none");
-            Assert.That(none, Is.Empty);
+            Assert.That(Near(sites, data.RoomCount, Vector3.zero, out float none), Is.Empty, "outdoors, where no opening leads");
+            Assert.That(none, Is.Zero);
         }
 
         [Test]
-        public void TheLightThroughAShutDoorIsLeftAsItIs() {
-            _scene.TwoRooms(s_centre, _scene.Material(0.5f));
-            TexelLinkedGiData data = TexelLinkedGiBaker.Compute(_scene.Volume).Data;
-            var parts = new List<TexelLinkedGiSites.Part>();
-            Take(new TexelLinkedGiSites(data), 0, s_centre + new Vector3(-1f, 1f, 0f), 0.1f, new TexelLinkedGiSites.Through[1], parts, out Vector4 sees, out Vector4 walls);
-            Assert.That(parts, Is.Not.Empty);
-            Assert.That(parts.All(part => part.Probe < data.ProbeCount), "only the sites' own");
-            Assert.That(sees, Is.EqualTo(Vector4.zero));
-            Assert.That(walls, Is.EqualTo(Vector4.zero));
+        public void WhereANearSiteStandsBehindAnOpeningTheOneThatSeesMostOfItTells() {
+            // Outdoors round the corner between a hut's door and its window. The sites before the window cannot see the door.
+            _scene.Hut(s_centre, _scene.Material(0.5f), window: true);
+            TexelLinkedGiBaker.Result bake = TexelLinkedGiBaker.Compute(_scene.Volume);
+            TexelLinkedGiData data = bake.Data;
+            var sites = new TexelLinkedGiSites(data);
+            TexelLinkedGiDoorway[] doorways = bake.Layout.Openings.Select(opening => new TexelLinkedGiDoorway(opening)).ToArray();
+            Vector2Int[] rooms = bake.Layout.Portals.Select(portal => new Vector2Int(portal.Front, portal.Back)).ToArray();
+            int door = Array.FindIndex(bake.Layout.Openings, opening => opening.IsDoor), others = 0;
+            for (float x = 1.1f; x <= 1.9f; x += 0.1f) {
+                var offset = new Vector3(x, 1f, 1.7f);
+                List<TexelLinkedGiSites.Near> near = Near(sites, data.RoomCount, offset, out _);
+                List<TexelLinkedGiSites.Sight> sights = Sights(sites, data.RoomCount, near, doorways, rooms, offset, 0f, out List<TexelLinkedGiSites.Seen> seen);
+                TexelLinkedGiSites.Sight[] ofDoor = sights.Where(sight => sight.Opening == door && sight.Tells > 0f).ToArray();
+                Assert.That(ofDoor.Sum(sight => sight.Tells * View(data, sight.Entry).w), Is.EqualTo(1f).Within(1e-3f), $"at {x}: as much is told of how bright it is beyond it as anywhere");
+                Assert.That(seen.Single(one => one.Opening == door).Told, Is.EqualTo(1f).Within(1e-3f));
+                foreach (TexelLinkedGiSites.Sight other in ofDoor.Where(sight => sight.Removed == 0f)) {
+                    others++;
+                    Assert.That(View(data, other.Entry).w, Is.EqualTo(sights.Where(sight => sight.Opening == door).Max(sight => View(data, sight.Entry).w)).Within(1e-4f), "the one that sees most of it");
+                }
+            }
+            Assert.That(others, Is.GreaterThan(3), "for most of the way");
         }
 
-        // What an object at a place takes from the sites of a room, and how far their light reaches it.
-        static float Take(TexelLinkedGiSites sites, int room, Vector3 point, float reach, TexelLinkedGiSites.Through[] openings, List<TexelLinkedGiSites.Part> parts, out Vector4 sees, out Vector4 walls) {
-            var near = new List<TexelLinkedGiSites.Near>();
-            float reaches = sites.Weigh(room, point, reach, near);
-            sites.AddParts(near, openings, 1f, parts, out sees, out walls);
-            return reaches;
+        [Test]
+        public void TheLightThroughAnOpeningThatLeadsNowhereIsLeftAsItIs() {
+            // As through one between two parts of the same room.
+            var doorway = new TexelLinkedGiDoorway(_scene.TwoRooms(s_centre, _scene.Material(0.5f)));
+            var sites = new TexelLinkedGiSites(TexelLinkedGiBaker.Compute(_scene.Volume).Data);
+            List<TexelLinkedGiSites.Near> near = Near(sites, 0, new Vector3(-1f, 1f, 0f), out _);
+            var sights = new List<TexelLinkedGiSites.Sight>();
+            Assert.That(sites.AddSights(0, near, 0UL, sites.Before(new[] { doorway }, new[] { Vector2Int.zero }), 0f, new List<TexelLinkedGiSites.Seen>(), sights), Is.Zero);
+            Assert.That(sights, Is.Empty);
         }
+
+        static List<TexelLinkedGiSites.Near> Near(TexelLinkedGiSites sites, int room, Vector3 offset, out float reaches) {
+            var near = new List<TexelLinkedGiSites.Near>();
+            reaches = sites.Weigh(room, s_centre + offset, 0.1f, near);
+            return near;
+        }
+
+        // What the sites near an object see through the openings of their room, each of which the object stands before counting wholly.
+        static List<TexelLinkedGiSites.Sight> Sights(TexelLinkedGiSites sites, int room, List<TexelLinkedGiSites.Near> near, TexelLinkedGiDoorway[] doorways, Vector2Int[] rooms, Vector3 offset,
+            float openSky, out List<TexelLinkedGiSites.Seen> seen) {
+            seen = new List<TexelLinkedGiSites.Seen>();
+            ulong leads = 0UL;
+            for (int i = 0; i < doorways.Length; i++) {
+                bool inFront = rooms[i].x == room;
+                leads |= inFront || rooms[i].y == room ? 1UL << i : 0UL;
+                if ((inFront || rooms[i].y == room) && doorways[i].IsOnSide(s_centre + offset, inFront)) {
+                    seen.Add(new TexelLinkedGiSites.Seen { Opening = i, View = new TexelLinkedGiOpeningView(s_centre + offset, doorways[i], inFront), Counts = 1f });
+                }
+            }
+            var sights = new List<TexelLinkedGiSites.Sight>();
+            sites.AddSights(room, near, leads, sites.Before(doorways, rooms), openSky, seen, sights);
+            return sights;
+        }
+
+        // How a site sees an opening, as the bake has it: the directions it lies in added up over all round (xyz), and its share of that (w).
+        static Vector4 View(TexelLinkedGiData data, uint entry) {
+            float Half(uint word) => Mathf.HalfToFloat((ushort)(word & 0xFFFFu));
+            uint low = data.ProbeOpenings[entry * TexelLinkedGiData.ProbeOpeningWords + 2], high = data.ProbeOpenings[entry * TexelLinkedGiData.ProbeOpeningWords + 3];
+            return new Vector4(Half(low), Half(low >> 16), Half(high), Half(high >> 16));
+        }
+
+        // The probe of an even light from there, as bright as 1.
+        static Vector4 Probe(Vector3 towards, float share) => new Vector4(2f * towards.x, 2f * towards.y, 2f * towards.z, share);
 
         [Test]
         public void OutdoorsSitesReachAsFarAsTheySee() {
@@ -147,12 +196,10 @@ namespace Acurati.TexelLinkedGi.Tests {
             _scene.TwoRooms(s_centre, _scene.Material(0.5f));
             TexelLinkedGiData data = TexelLinkedGiBaker.Compute(_scene.Volume).Data;
             var sites = new TexelLinkedGiSites(data);
-            var before = new Dictionary<uint, float>();
+            var before = new Dictionary<int, float>();
             float largest = 0f;
             for (float x = -2f; x <= -0.1f; x += 0.01f) {
-                var parts = new List<TexelLinkedGiSites.Part>();
-                Take(sites, 0, s_centre + new Vector3(x, 0.7f, 0.2f), 0.1f, s_doorway, parts, out _, out _);
-                Dictionary<uint, float> now = parts.ToDictionary(part => part.Probe, part => part.Share);
+                Dictionary<int, float> now = Near(sites, 0, new Vector3(x, 0.7f, 0.2f), out _).ToDictionary(site => site.Site, site => site.Weight);
                 if (before.Count > 0) {
                     largest = Mathf.Max(largest, now.Keys.Union(before.Keys).Max(probe => Mathf.Abs(now.GetValueOrDefault(probe) - before.GetValueOrDefault(probe))));
                 }
