@@ -63,6 +63,12 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
 - [ ] **What stands close to an object does not shade it** (measured 2026-12-24). The probes stand a metre apart and know neither the barrel beside a barrel nor an open door's leaf. By day, with Playground's cellar open, a barrel behind another one gets 95 to 120 nits on
   its sides towards the door where 4 to 6 arrive, much as before. The sides of the scene's small objects are 0.8 stops off on average with the doors open and 0.4 with them shut. To try, for those that never move: a probe of its own at each one's middle, traced at the
   bake with the object left out, which it then takes alone.
+  - [x] **Playground's barrels and kegs have texels of their own** (2026-12-25; performance log). Their meshes lacked lightmap UVs and now have them, rolled out round the staves. Those of the stack are lit alike,
+    where one was dark beside a bright one, and they shade and light each other. 1,160 texels more. Not looked at: the small objects that move, which still want the above.
+  - [x] **Not for table legs, braces and door sills** (tried 2026-12-25): with every renderer of two texels' surface or more counted, 16 more get 149 texels, but it hardly shows, and a small piece in the sun is found by only some of
+    a far texel's rays, which left a patch of light on the south room's wall.
+- [ ] **A strip of the cabin's bed is black after some bakes** (seen 2026-12-25): the blanket's edge at the foot of the bed. It was so in the bake of 2026-12-25 03:55, is not in the next, and came back in one with a few more texels elsewhere, so it
+  hangs on which rays a texel draws. Find why that texel takes no light.
 - [ ] **Dark polished ground bounces too little** (measured 2026-12-24). Playground's stone tiles, albedo 0.077, send 3,400 nits in the sun and the volume says 2,200, as it bounces no shine and a surface's shine sends back 4 % whatever its colour. Rooms and objects that see much of it
   get up to a third too little. To try: some of the shine counted into the albedo at the bake, as Unity's own meta pass does.
 - [ ] **A reflection probe's new picture replaces the old one at once,** when its room's light has changed by a quarter or the sun has turned by 15 degrees. In a short day the reflections on polished things may jump every few seconds, now that the light

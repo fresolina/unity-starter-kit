@@ -1323,3 +1323,25 @@ And how evenly it changes on the way through, the middle of each opening from 2.
 - **What still changes fastest is right:** a side turned to the opening, in the last 30 cm before it. The cabin's 7 % is moonlight, 0.03 nits in all.
 
 Not measured: Quest 3, the web, a player build, and the CPU there.
+## 2026-12-25 22:10: barrels and kegs with texels of their own
+
+AMD Radeon graphics of a Ryzen AI 7 PRO 350, Direct3D 12, Windows 11, in the Editor, Desktop quality. `scripts/TexelLinkedGiCost.cs`, `Bakes`, 15 rounds, every other in reverse order; three bakes of Playground taking turns: as it was, with texels on its nine barrels and
+kegs, and on 16 pieces of small timber too, which was not kept. Milliseconds, the median.
+
+| | before | barrels | and timber |
+| --- | --- | --- | --- |
+| Texels | 19,910 | 21,070 | 21,219 |
+| Data, packed | 6.25 MB | 6.76 MB | 6.83 MB |
+| The gather | 0.402 | 0.416 | 0.419 |
+| Summing the lights, 3 on | 0.044 | 0.047 | 0.049 |
+| Probes, 474 sites | 0.037 | 0.038 | 0.043 |
+| The light bounces on, no light changing | 0.70 | 0.75 | 0.81 |
+| One candle flickers | 0.74 | 0.81 | 0.88 |
+| The sun turns on its way, a step a time | 0.82 | 0.88 | 0.90 |
+| A door swings | 0.99 | 1.14 | 1.13 |
+
+- **About 5 to 9 % more an update for 6 % more texels,** 15 % while a door swings; the ranges of the rounds overlap, and the reference drifted by 3.6 %. Nothing while nothing changes.
+- **The barrels are lit alike and shade each other.** Before, each took the light of the probes near its middle, and the five of a stack were visibly brighter and darker than their neighbours.
+- **More texels than their surface says,** 129 each and not 40: the hoops, rims and lids are charts of their own, and the kegs have twice the resolution.
+
+Not measured: Quest 3, the web, a player build.
