@@ -135,7 +135,7 @@ namespace Acurati.TexelLinkedGi.Tests {
             WhiteSky(runtime);
             Assert.That(Carried(runtime, new Vector3(0f, 1f, 0f), new Vector3(6.5f, 1f, 0f)).largest, Is.LessThan(0.06f), "of the sky's light");
             TexelLinkedGiReaders readers = Readers(runtime);
-            Vector4[] far = Light(runtime, readers, new Vector3(6.5f, 1f, 0f));
+            Vector4[] far = Light(runtime, readers, new Vector3(11f, 1f, 0f));
             Assert.That(far[8].x, Is.EqualTo(1f), "too far from the door for a light of its own");
             Assert.That(far[6], Is.EqualTo(Vector4.zero));
             Assert.That(far[7], Is.EqualTo(Vector4.zero));
@@ -249,24 +249,20 @@ namespace Acurati.TexelLinkedGi.Tests {
             using TexelLinkedGiRuntime runtime = Runtime();
             var readers = new TexelLinkedGiReaders(runtime, Array.ConvertAll(_bake.Layout.Boxes, b => new TexelLinkedGiView.RoomBox { Bounds = b.Bounds, Room = b.Room }),
                 new[] { left, right, window }, new[] { new Vector2Int(0, 1), new Vector2Int(1, 0), new Vector2Int(0, 1) }, _bake.Data.RoomCount, _scene.Volume.Bounds, _bake.Receivers, 100u);
-            TexelLinkedGiSites.Through[] before = null;
             var openings = new TexelLinkedGiSites.Through[3];
             for (float z = -0.95f; z <= 0.95f; z += 0.02f) {
                 Vector3 at = s_centre + new Vector3(-0.3f, 1f, z);
                 TexelLinkedGiReaders.Outlook outlook = readers.OutlookOf(at, openings);
                 Assert.That(outlook.Beyond, Is.EqualTo(1));
                 Assert.That(outlook.Apart, Is.EqualTo(1f), "none is another's rival");
-                Assert.That(openings[0].Part + openings[1].Part + openings[2].Part, Is.EqualTo(1f).Within(1e-4f));
-                for (int i = 0; before != null && i < 3; i++) {
-                    Assert.That(openings[i].Part, Is.EqualTo(before[i].Part).Within(0.05f), $"opening {i} at {z}");
-                }
-                before = (TexelLinkedGiSites.Through[])openings.Clone();
+                Assert.That(openings[0].Left + openings[1].Left + openings[2].Left, Is.EqualTo(1f).Within(1e-4f));
+                Assert.That(openings[0].Right + openings[1].Right + openings[2].Right, Is.EqualTo(1f).Within(1e-4f));
                 foreach (Vector3 side in new[] { Vector3.right, Vector3.forward, Vector3.back }) {
                     float all = TexelLinkedGiOpeningViewTests.Rays(at, side, new TexelLinkedGiDoorway(left), new TexelLinkedGiDoorway(right), new TexelLinkedGiDoorway(window)).fills;
                     Assert.That(Filled(outlook.Left, outlook.Right, side), Is.EqualTo(all).Within(0.09f), $"at {z}, facing {side}");
                 }
             }
-            Assert.That(before[2].Part, Is.GreaterThan(0.5f), "at last mostly the window");
+            Assert.That(Mathf.Max(openings[2].Left, openings[2].Right), Is.GreaterThan(0.95f), "at last the window has a side to itself");
         }
 
         [Test]
@@ -411,8 +407,8 @@ namespace Acurati.TexelLinkedGi.Tests {
                 float found = OnASide(Read(runtime), Vector3.left);
                 Assert.That(readers.Count, Is.EqualTo(1));
                 Assert.That(found, Is.EqualTo(OnASide(Light(runtime, fresh, at, ball.bounds.extents.magnitude), Vector3.left)).Within(1e-4f), $"{open:P0} open");
-                // So much of what there is as the door is open.
-                Assert.That(found, Is.InRange(0.17f * open, Mathf.Min(before, 0.22f * open + 0.001f)), $"{open:P0} open");
+                // So much of what there is as one gets through the door: half open, it is past its leaf.
+                Assert.That(found, Is.InRange(0.17f * open, Mathf.Min(before + 0.003f, 0.42f * open + 0.001f)), $"{open:P0} open");
                 before = found;
             }
             Assert.That(before, Is.LessThan(0.002f), "none once it is shut");
@@ -449,19 +445,144 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         [Test]
+        public void WhatStandsStillFollowsADoorThatOnlyItsProbesSee() {
+            // Round the corner of a glowing hut, where the sites before the door see that and the object does not; and in the doorway between two rooms, with a door out of the room beyond.
+            void Compare(TexelLinkedGiRuntime runtime, Vector3 at, int moving) {
+                TexelLinkedGiReaders readers = Readers(runtime), fresh = Readers(runtime);
+                MeshRenderer ball = Ball(_scene.Material(0.5f));
+                ball.transform.position = s_centre + at;
+                foreach (float open in new[] { 0f, 0.1f, 0.6f, 1f, 0.3f, 0f }) {
+                    runtime.SetOpenness(moving, open);
+                    readers.Update();
+                    Assert.That(readers.Count, Is.EqualTo(1));
+                    Read(runtime);
+                    Vector4[] found = Read(runtime), now = Light(runtime, fresh, at, ball.bounds.extents.magnitude);
+                    for (int vector = 0; vector < found.Length; vector++) {
+                        Assert.That((found[vector] - now[vector]).magnitude, Is.LessThan(1e-3f), $"at {at}, {open:P0} open, vector {vector}: {found[vector]} for {now[vector]}");
+                    }
+                }
+                readers.Release();
+                Object.DestroyImmediate(ball.gameObject);
+            }
+            BakeHut(_scene.Material(0.3f, 0.2f));
+            using (TexelLinkedGiRuntime runtime = Runtime()) {
+                Compare(runtime, new Vector3(0.95f, 1f, 1.3f), 0);
+            }
+            _scene.Dispose();
+            _scene = new TestScene();
+            _door = _scene.TwoRooms(s_centre, _scene.Material(0.3f, 0.2f));
+            _scene.Opening(s_centre + new Vector3(1.05f, 0f, 1.05f), Vector3.forward, new Vector2(0.8f, 1.8f), 0.1f, door: true);
+            _bake = TexelLinkedGiBaker.Compute(_scene.Volume);
+            int north = Array.FindIndex(_bake.Layout.Openings, opening => opening != _door);
+            using (TexelLinkedGiRuntime runtime = Runtime()) {
+                Compare(runtime, new Vector3(-0.02f, 1f, 0f), north);
+            }
+        }
+
+        [Test]
         public void AsFarAsADoorIsOpenSoMuchOfTheLightComesThrough() {
-            // From the glowing room into the black one: on the side that faces the door, before it and in it, however little it is open.
+            // From the glowing room into the black one, on the side that faces the door, however little it is open. In the doorway itself up to twice as much, all from half open on.
             Bake(_scene.TwoRooms(s_centre, _scene.Material(0f, 0.2f), _scene.Material(0f)));
             using TexelLinkedGiRuntime runtime = Runtime();
             TexelLinkedGiReaders readers = Readers(runtime);
-            foreach (float x in new[] { 0.01f, 0.2f, 0.4f, 0.8f }) {
+            foreach (float x in new[] { 0.01f, 0.2f, 0.5f, 0.8f, 1.4f }) {
                 runtime.SetOpenness(0, 1f);
                 float whole = OnASide(Light(runtime, readers, new Vector3(x, 1f, 0f)), Vector3.left);
-                foreach (float open in new[] { 0.02f, 0.05f, 0.08f, 0.15f, 0.5f }) {
+                foreach (float open in new[] { 0.02f, 0.05f, 0.08f, 0.15f, 0.5f, 0.75f }) {
                     runtime.SetOpenness(0, open);
                     float part = OnASide(Light(runtime, readers, new Vector3(x, 1f, 0f)), Vector3.left) / whole;
                     TestContext.WriteLine($"{x:F2} m from the door, {open:P0} open: {part:P1} of its light");
-                    Assert.That(part, Is.InRange(0.45f * open, 1.1f * open), $"{x} m from the door, {open:P0} open");
+                    Assert.That(part, Is.InRange(0.95f * open, (x < 0.5f ? 2.05f : 1.05f) * open), $"{x} m from the door, {open:P0} open");
+                    if (x < 0.05f && open >= 0.5f) {
+                        Assert.That(part, Is.GreaterThan(0.95f), $"in the doorway, {open:P0} open");
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void ThroughADoorHalfOpenAReaderChangesSmoothly() {
+            // Out of the glowing room into the black one: what is beyond the wall's middle is the same from either side of that.
+            Bake(_scene.TwoRooms(s_centre, _scene.Material(0f, 0.2f), _scene.Material(0f)));
+            using TexelLinkedGiRuntime runtime = Runtime();
+            foreach (float open in new[] { 0.5f, 0.7f, 0.85f, 1f }) {
+                runtime.SetOpenness(0, open);
+                (float first, _, _, float largest) = Carried(runtime, new Vector3(-0.8f, 1f, 0.1f), new Vector3(0.8f, 1f, 0.1f));
+                Assert.That(largest, Is.LessThan(0.08f * first), $"{open:P0} open");
+            }
+        }
+
+        [Test]
+        public void ADoorHalfThatStartsToOpenTakesNothingFromTheOther() {
+            // A doorway of two halves, one of them with a door, from the glowing room into the black one: each side of a thing before it has the light of as much of the open half as it
+            // sees, and of the other as far as that is open. Taken together, the light of the one came from the shut other too as soon as that moved.
+            const float glow = 0.2f;
+            _scene.TwoRooms(s_centre, _scene.Material(0f, glow), _scene.Material(0f)).gameObject.SetActive(false);
+            _scene.Opening(s_centre + new Vector3(0f, 0f, -0.2f), Vector3.right, new Vector2(0.4f, 1.8f), 0.1f, door: true);
+            _scene.Opening(s_centre + new Vector3(0f, 0f, 0.2f), Vector3.right, new Vector2(0.4f, 1.8f), 0.1f);
+            _bake = TexelLinkedGiBaker.Compute(_scene.Volume);
+            TexelLinkedGiOpening[] openings = _bake.Layout.Openings;
+            int door = Array.FindIndex(openings, opening => opening.IsDoor);
+            using TexelLinkedGiRuntime runtime = Runtime();
+            TexelLinkedGiReaders readers = Readers(runtime);
+            foreach (Vector3 at in new[] { new Vector3(0.3f, 1f, -0.2f), new Vector3(0.3f, 1f, 0.2f), new Vector3(0.35f, 0.6f, -0.7f) }) {
+                foreach (float open in new[] { 0f, 0.014f, 0.028f, 0.05f, 0.1f, 0.3f, 1f }) {
+                    runtime.SetOpenness(door, open);
+                    Vector4[] light = Light(runtime, readers, at);
+                    foreach (Vector3 side in s_sides) {
+                        float seen = TexelLinkedGiOpeningViewTests.Rays(s_centre + at, side, new TexelLinkedGiDoorway(openings[1 - door])).fills
+                            + open * TexelLinkedGiOpeningViewTests.Rays(s_centre + at, side, new TexelLinkedGiDoorway(openings[door])).fills;
+                        Assert.That(OnASide(light, side) / glow, Is.EqualTo(seen).Within(0.075f), $"at {at}, {open:P1} open, facing {side}");
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void ADarkDoorStartsToOpenWithoutAStep() {
+            // In a lit room, with darkness beyond: the leaf is as much a part of the wall when the door is ajar as when it is shut.
+            Bake(_scene.TwoRooms(s_centre, _scene.Material(0.5f, 0.2f), _scene.Material(0f)));
+            using var runtime = new TexelLinkedGiRuntime(Resources.Load<ComputeShader>(TexelLinkedGiRuntime.ComputeResourcePath), _bake.Data,
+                new[] { new TexelLinkedGiRuntime.Leaf { Rooms = new Vector2Int(0, 1), Albedo = 0.1f * Vector3.one } });
+            TexelLinkedGiReaders readers = Readers(runtime);
+            foreach (Vector3 at in new[] { new Vector3(-0.25f, 1f, 0f), new Vector3(-0.5f, 1.2f, 0.2f) }) {
+                float before = 0f;
+                for (float open = 0f; open <= 0.1f; open += 0.01f) {
+                    runtime.SetOpenness(0, open);
+                    float now = OnASide(Light(runtime, readers, at), Vector3.right);
+                    if (open > 0f) {
+                        Assert.That(now, Is.InRange(before * 0.98f, before + 1e-4f), $"at {at}, {open:P0} open");
+                    }
+                    before = now;
+                }
+            }
+        }
+
+        [Test]
+        public void ALitDoorwaysLightFadesAlongTheWallOutside() {
+            // A black hut that glows inside, at night. Carried along the wall past the doorway, a thing sees less and less of it, and no site nearer to that may tell it otherwise.
+            const float glow = 0.2f;
+            BakeHut(_scene.Material(0f), () => {
+                Material light = _scene.Material(0f, glow);
+                _scene.Slab(s_centre + new Vector3(-0.99f, 1f, 0f), new Vector3(0.02f, 2f, 2f), light);
+                _scene.Slab(s_centre + new Vector3(0f, 0.01f, 0f), new Vector3(2f, 0.02f, 2f), light);
+                _scene.Slab(s_centre + new Vector3(0f, 1.99f, 0f), new Vector3(2f, 0.02f, 2f), light);
+                _scene.Slab(s_centre + new Vector3(0f, 1f, -0.99f), new Vector3(2f, 2f, 0.02f), light);
+                _scene.Slab(s_centre + new Vector3(0f, 1f, 0.99f), new Vector3(2f, 2f, 0.02f), light);
+                _scene.MakeVolume(s_centre + new Vector3(0f, 1f, 0f), new Vector3(8f, 4f, 8f));
+            });
+            using TexelLinkedGiRuntime runtime = Runtime();
+            TexelLinkedGiReaders readers = Readers(runtime);
+            var doorway = new TexelLinkedGiDoorway(_door);
+            foreach (float x in new[] { 1.35f, 1.7f }) {
+                for (float z = 0.5f; z <= 2.5f; z += 0.25f) {
+                    var at = new Vector3(x, 1f, z);
+                    Vector4[] light = Light(runtime, readers, at);
+                    foreach (Vector3 side in new[] { Vector3.back, new Vector3(-0.7071f, 0f, -0.7071f), Vector3.left }) {
+                        float seen = TexelLinkedGiOpeningViewTests.Rays(s_centre + at, side, doorway).fills, gets = OnASide(light, side) / glow;
+                        TestContext.WriteLine($"{z - 0.4f:F2} m past the doorway's edge, {x - 1.1f:F2} m from the wall, facing {side}: {gets:P2}, of the doorway it sees {seen:P2}");
+                        Assert.That(gets, Is.InRange(0.75f * seen - 0.01f, 1.25f * seen + 0.01f), $"at {at}, facing {side}");
+                    }
                 }
             }
         }
@@ -539,6 +660,38 @@ namespace Acurati.TexelLinkedGi.Tests {
             }
             TestContext.WriteLine($"from {from} to {to}: at first {first:F4}, at last {last:F4}, brightest {brightest:F4}, largest step {largest:F4} ({largest / brightest:P1}) {where}");
             return (first, last, brightest, largest);
+        }
+
+        [Test]
+        public void APartitionHidesAWindowFromWhatStandsBehindIt() {
+            // A black hall of 4 m with a white sky before the window in its west end, and a partition across its middle: before it an object sees the window, behind it nothing.
+            Material black = _scene.Material(0f);
+            void Slab(float x, float y, float z, float w, float h, float d) => _scene.Slab(s_centre + new Vector3(x, y, z), new Vector3(w, h, d), black);
+            Slab(0f, -0.05f, 0f, 4.2f, 0.1f, 2.2f);
+            Slab(0f, 2.05f, 0f, 4.2f, 0.1f, 2.2f);
+            Slab(2.05f, 1f, 0f, 0.1f, 2f, 2.2f);
+            Slab(0f, 1f, -1.05f, 4.2f, 2f, 0.1f);
+            Slab(0f, 1f, 1.05f, 4.2f, 2f, 0.1f);
+            // The west end round a window of 1.6 m by 1.6 m.
+            Slab(-2.05f, 0.1f, 0f, 0.1f, 0.2f, 2.2f);
+            Slab(-2.05f, 1.9f, 0f, 0.1f, 0.2f, 2.2f);
+            Slab(-2.05f, 1f, -0.95f, 0.1f, 1.6f, 0.3f);
+            Slab(-2.05f, 1f, 0.95f, 0.1f, 1.6f, 0.3f);
+            Slab(0f, 1f, 0f, 0.1f, 2f, 2f);
+            _scene.Room("Hall", s_centre + new Vector3(0f, 1f, 0f), new Vector3(4f, 2f, 2f));
+            _door = _scene.Opening(s_centre + new Vector3(-2.05f, 0.2f, 0f), Vector3.left, new Vector2(1.6f, 1.6f), 0.1f);
+            _scene.MakeVolume(s_centre + new Vector3(0f, 1f, 0f), new Vector3(8f, 4f, 6f));
+            _bake = TexelLinkedGiBaker.Compute(_scene.Volume);
+            using TexelLinkedGiRuntime runtime = Runtime();
+            WhiteSky(runtime);
+            TexelLinkedGiReaders readers = Readers(runtime);
+            var window = new TexelLinkedGiDoorway(_door);
+            foreach (float x in new[] { -1.2f, -0.6f, 0.2f, 0.6f, 1.2f }) {
+                var at = new Vector3(x, 1f, 0f);
+                float through = TexelLinkedGiOpeningViewTests.Rays(s_centre + at, Vector3.left, window).fills, light = OnASide(Light(runtime, readers, at), Vector3.left);
+                TestContext.WriteLine($"{x + 2f:F1} m from the window, which fills {through:P1} of its view: {light:P1} of the sky's light");
+                Assert.That(light, x < 0f ? (NUnit.Framework.Constraints.IResolveConstraint)Is.EqualTo(through).Within(0.1f * through + 0.01f) : Is.LessThan(0.005f), $"at {at}");
+            }
         }
 
         [Test]

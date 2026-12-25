@@ -624,6 +624,7 @@ namespace Acurati.TexelLinkedGi {
             public static readonly int ReaderParts = Shader.PropertyToID("_ReaderParts");
             public static readonly int WritableReaders = Shader.PropertyToID("_WritableReaders");
             public static readonly int ProbeCount = Shader.PropertyToID("_ProbeCount");
+            public static readonly int ProbeSites = Shader.PropertyToID("_ProbeSites");
             public static readonly int ReaderCount = Shader.PropertyToID("_ReaderCount");
         }
     }

@@ -22,23 +22,19 @@ namespace Acurati.TexelLinkedGi {
         public struct ReaderPlace {
             /// <summary>The first of its parts, how many of these are of the room it stands in, and how many after them of the room beyond its openings.</summary>
             public uint First, Own, Beyond;
-            /// <summary>
-            /// How much of the light beyond is that room's own, and not what the sites of its room see of it: all of it in an open opening, 1. The mean of what lies to the left
-            /// and to the right; <see cref="CrossingSide"/> is half of how much more it is to the right.
-            /// </summary>
+            /// <summary>How much of the light beyond is that room's own, and not what the sites of its room see of it: all of it in an open opening, 1.</summary>
             public float Crossing;
             /// <summary>What the openings fill of the view of its surface, by where that faces: the reader's seventh vector and its eighth.</summary>
             public Vector4 Left, Right;
             /// <summary>
-            /// Of what is left out of the light of its own room, and of that of the room beyond, where its sites see it: the directions the openings lie in (xyz), and their
-            /// share of all round (w).
+            /// Where the sites of its own room see that room's openings, and how much of that is wall in the light of the room (<see cref="TexelLinkedGiSites.AddParts"/>); and
+            /// the same of the room beyond.
             /// </summary>
-            public Vector4 OwnSees, BeyondSees;
+            public Vector4 OwnSees, OwnWalls, BeyondSees, BeyondWalls;
             /// <summary>Outdoors, how much of its own light is the open sky's, and not that of the sites before the openings.</summary>
             public float OpenSky;
-            public float CrossingSide;
             /// <summary>Nothing: to a multiple of 16 bytes, as Vulkan and the web round a structure up to.</summary>
-            public Vector2 Rest;
+            public Vector3 Rest;
         }
 
         readonly ProfilingSampler _probesSampler = new ProfilingSampler("TexelLinkedGi.Probes");
@@ -63,7 +59,7 @@ namespace Acurati.TexelLinkedGi {
             _readersKernel = _compute.FindKernel("CSReaders");
             Sites = new TexelLinkedGiSites(data);
             ProbeCount = data.ProbeCount;
-            // Behind the sites' probes one for each opening that a site sees: of its links those through the opening, a run of them, and no sky.
+            // Behind the sites' probes one for each opening that a site sees: of its links those through the opening, a run of them, and no sky but through it.
             int seen = data.ProbeOpenings.Length / TexelLinkedGiData.ProbeOpeningWords;
             _probeCount = ProbeCount + seen;
             uint[] rooms = new uint[_probeCount], sky = new uint[_probeCount * 2], ranges = new uint[_probeCount * 2];
@@ -133,6 +129,7 @@ namespace Acurati.TexelLinkedGi {
             commands.SetComputeVectorArrayParam(_compute, Ids.Sky, _skyVectors);
             if (_probesStale) {
                 commands.SetComputeIntParam(_compute, Ids.ProbeCount, _probeCount);
+                commands.SetComputeIntParam(_compute, Ids.ProbeSites, ProbeCount);
                 commands.SetComputeBufferParam(_compute, _probesKernel, Ids.ProbeRooms, _probeRooms);
                 commands.SetComputeBufferParam(_compute, _probesKernel, Ids.ProbeSky, _probeSky);
                 commands.SetComputeBufferParam(_compute, _probesKernel, Ids.ProbeLinkRanges, _probeLinkRanges);

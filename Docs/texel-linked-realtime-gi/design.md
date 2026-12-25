@@ -348,7 +348,7 @@ so that its gather projects into SH L1. The mean is carried through the merges a
 links together keep the view's own mean: taken afresh from the candidates under each link, a corner site in a room
 glowing evenly read an L1 of 7 % of its L0. Its sky is the four patterns, as for texels, but for what it sees through openings, which are links to
 no node with the openings they cross, so that a door shuts the sky out of the probes too. A site's light is gathered on the GPU after each bounce, while any object reads it;
-and what of it came through each opening that the site sees once more by itself, from the same links, which lie in order of the opening. As
+and what of it came through each opening that the site sees once more by itself, without the light of its door's leaf, from the same links, which lie in order of the opening. As
 Precomputed Radiosity's probes do, each site also keeps a map over the sphere of how far it sees (16 × 16 cells, 256 bytes),
 so that a reader can skip a site with a wall between them.
 
@@ -516,18 +516,23 @@ these up whenever the light changes. (Until 2026-12-24 it weighed every site of 
 together, as the two halves of a wide doorway are seen as one:
 
 - **How much of a surface's view they fill,** by where the surface faces, is worked out from each opening's rectangle as seen from the object (its solid angle, and Lambert's formula). The shader mixes the
-  light of two probes by that, at each pixel's normal: that of the room, and that from beyond. It gets it as two cosines that reach past their horizon, one for what lies to the left along the wall and one for what lies to the
-  right: as a single one, a door to the right and a window to the left hid each other from the sides that face along the wall. Such a cosine is exact in an opening, where each side sees its own half, and far away from it, and at
+  light of two probes by that, at each pixel's normal: that of the room, and that from beyond. It gets it as two cosines that reach past their horizon, one for the openings to the left of their middle and one for those to the
+  right: as a single one, a door on one side and a window on the other hid each other from the sides that face along the wall. Such a cosine is exact in an opening, where each side sees its own half, and far away from it, and at
   most a tenth of the view off between them, as a doorway is no round hole.
-- **The light from beyond** is as the sites near the object see it through the openings: how bright it is there, to the left and to the right by itself, so that a door ajar takes nothing from the window beside it, and which way it leans, as a
+- **The light from beyond** is as the sites near the object see it through the openings: how bright it is there, to the left and to the right by itself, so that of two openings neither lends its light to the other, and which way it leans, as a
   sky over dark ground does. In an open opening it is the other room's own: the object goes over to that from where the opening fills half of the view of a side that faces it, so that nothing changes as it passes the wall's middle.
-- **A shut door is a part of its wall,** and its leaf's light a part of the room's. Over the first 3 % of its swing it becomes an opening. As far as it is open, so much of the light comes through, in the doorway itself too, where what is shut of it is a wall again.
+- **A door's leaf is a part of its wall,** and its light a part of the room's, however far the door stands open. As far as it does, so much of the light comes through. In the doorway itself one is past the leaf: from half open on all of the
+  view there is of the room beyond, or an object carried through a door that still swings would change at the wall's middle.
+- **An opening in another wall is a part of the room's light,** as bright as the sites near the object see it, but by how large it is to the object and not to them. Taken as they see it, a lit doorway made a thing outdoors at night brighter again as that went
+  away from it, where one of them stood nearer to the doorway.
 - **The room's own light** is then what comes past the openings, as if the wall went on there.
-- **Nothing comes or goes with a step.** Which wall's openings count goes by how much they fill, times how far they stand open. Where that is as much for two walls, neither wall's are told apart, and what comes through them is a part of the room's light, as the
-  sites have it. So a door that swings open takes over from a window little by little.
+- **Nothing comes or goes with a step.** Which wall's openings count goes by how much they fill, times how far they stand open. Where that is as much for two walls, those of neither are told apart from the room's light. So a door that swings open takes over
+  from a window little by little.
+
+An object that stands still is worked out again while a door moves that it sees, or that a site sees whose light it takes. What it sees and which sites count are kept until it moves.
 
 **Outdoors** an object takes the light of the sites before the openings within a metre of one that sees it, and then more and more URP's ambient light. From two metres on, round the corner and on the roof its own light is only that, as
-everything outdoors has it: the open sky's and an open, sunlit ground's, whatever stands round it. A large opening that it still sees from there goes on lighting the side that faces it.
+everything outdoors has it: the open sky's and an open, sunlit ground's, whatever stands round it. An opening goes on lighting the sides that face it for as long as it fills half a per cent of their view, a doorway some ten metres away.
 
 Until 2026-12-24 an object took both rooms' light on all of its sides alike, half each at the opening's plane and its own room's alone from half a metre on, and a thing carried through a cellar's open door by day
 glowed. In Playground its side turned to the cellar, 25 cm inside, got 1,720 nits where 33 arrive, and now gets 8; just outside it got 4,240 where 73 arrive, and now 89. A window's light and a lit room's at night go
@@ -718,6 +723,7 @@ covers every door.
   bounce, nor shade the surfaces near them.
 - An object takes its light as it is at its middle: a long one through a doorway is lit alike at both ends. With another shader than
   `Texel Linked GI/Lit` it takes URP's ambient light, the sky's, however dark its room. Outdoors, but for the few metres before an opening, it does with any shader.
+- A door's leaf shows to an object as coarsely as the walls of its room do: close before a door much darker than its wall, the side that faces it is up to a stop too light.
 - Diffuse light only.
 - A partly open door fades its light: the leaf's swing is not modelled. A link crosses at most two openings. About a
   hundredth of the light that passes an open door comes round it shut, by the texels of its reveal.

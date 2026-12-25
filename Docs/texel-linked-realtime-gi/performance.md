@@ -1244,7 +1244,7 @@ How far ahead to draw the sun: its light in Playground against that of a sun dra
 
 Not measured: Quest 3, the web, and a scene with more doors.
 
-## 2026-12-25 00:04: what is carried through a doorway, lit by the room each side faces
+## 2026-12-25 01:53: what is carried through a doorway, lit by the room each side faces
 
 AMD Radeon 860M (integrated), Direct3D 12, AMD Ryzen AI 7 PRO 350, Windows 11; Unity 6000.7.0f1, in the Editor, "Desktop" quality, MSAA 4; 97b8e25 against it with the change, each with its own bake of Playground. `scripts/TexelLinkedGiCost.cs`, `Bakes`,
 11 rounds, every other in reverse order: after, before and after again in one session. Three lights on, every room gathering; 384 probe sites before, and 474 after, 90 of them outdoors, with 1,090 openings seen in all. 80 objects: 16 in each room and
@@ -1252,70 +1252,71 @@ one on either side of each opening. Milliseconds a time, the median and the rang
 
 | | Before | After | After, again |
 | --- | --- | --- | --- |
-| A blit of 1024 x 1024 pixels (reference) | 0.140 (0.112 to 0.180) | 0.550 (0.519 to 0.768) | 0.139 (0.118 to 0.154) |
-| Gather (not changed) | 0.434 (0.379 to 0.593) | 0.399 (0.379 to 0.438) | 0.476 (0.388 to 0.781) |
-| The light on 6 walls round doors | 0.057 (0.048 to 0.068) | 0.055 (0.047 to 0.071) | 0.060 (0.048 to 0.082) |
-| Probes | 0.041 (0.036 to 0.049) | 0.037 (0.035 to 0.048) | 0.042 (0.037 to 0.076) |
-| Their light to 80 objects | 0.130 (0.100 to 0.243) | 0.021 (0.019 to 0.030) | 0.025 (0.023 to 0.031) |
-| The whole update while the light bounces on | 0.847 (0.732 to 1.307) | 0.652 (0.597 to 0.723) | 0.795 (0.654 to 0.969) |
-| while the sun goes on its way, a step a time | 1.009 (0.813 to 1.446) | 0.753 (0.719 to 1.261) | 0.832 (0.779 to 1.111) |
-| while a door swings, the sun at rest | 1.281 (1.055 to 2.088) | 0.989 (0.899 to 1.423) | 1.300 (1.058 to 1.789) |
+| A blit of 1024 x 1024 pixels (reference) | 0.136 (0.126 to 0.165) | 0.108 (0.103 to 0.132) | 0.124 (0.105 to 0.141) |
+| Gather (not changed) | 0.508 (0.463 to 0.738) | 0.398 (0.379 to 0.829) | 0.406 (0.367 to 0.542) |
+| The light on 6 walls round doors | 0.067 (0.059 to 0.077) | 0.059 (0.047 to 0.106) | 0.057 (0.050 to 0.074) |
+| Probes | 0.045 (0.040 to 0.064) | 0.035 (0.031 to 0.044) | 0.036 (0.031 to 0.045) |
+| Their light to 80 objects | 0.149 (0.119 to 0.186) | 0.026 (0.023 to 0.032) | 0.027 (0.022 to 0.033) |
+| The whole update while the light bounces on | 0.995 (0.844 to 1.925) | 0.699 (0.603 to 0.813) | 0.727 (0.584 to 0.952) |
+| while the sun goes on its way, a step a time | 1.627 (1.204 to 2.250) | 0.802 (0.758 to 0.902) | 0.873 (0.744 to 1.139) |
+| while a door swings, the sun at rest | 1.724 (1.381 to 3.254) | 1.053 (0.956 to 1.209) | 1.054 (0.879 to 1.449) |
 
-In the first run after, the reference took 0.52 to 0.77 in every round, for a reason not found. No other row did, but how far that run drifted is not known; the second stands by its reference.
-
-Its pixels, by the same script's `Run` on the Rooms sample, 7 rounds, in the same order: a layer that fills 1920 x 1080, milliseconds, the median and the range. URP Lit, the reference, takes 1.206, 1.184 and 1.141.
+Its pixels, by the same script's `Run` on the Rooms sample, 7 rounds, in the same order: a layer that fills 1920 x 1080, milliseconds, the median and the range. URP Lit, the reference, takes 1.182, 1.069 and 1.069.
 
 | An object without texels | Before | After | After, again |
 | --- | --- | --- | --- |
-| Outdoors, with URP's ambient light | 1.868 (1.569 to 2.062) | 1.808 (1.632 to 2.120) | 1.861 (1.733 to 2.197) |
-| In a room | 1.978 (1.787 to 2.134) | 2.032 (1.672 to 2.319) | 2.025 (1.884 to 2.277) |
-| With an opening before it | 1.906 (1.863 to 2.058) | 2.111 (1.722 to 2.282) | 2.297 (2.109 to 2.474) |
+| Outdoors, with URP's ambient light | 1.882 (1.646 to 2.099) | 1.666 (1.357 to 1.835) | 1.684 (1.633 to 2.057) |
+| In a room | 2.048 (1.834 to 2.188) | 1.592 (1.475 to 2.154) | 1.717 (1.434 to 1.877) |
+| With an opening before it | 2.059 (1.941 to 2.532) | 2.121 (1.925 to 2.162) | 1.981 (1.897 to 2.156) |
 
 The CPU, finding what moved, in the Editor's Mono: small balls that move 2 cm a frame through the front doorway, where each takes both rooms; microseconds a frame, the median and the 95th percentile.
 
 | Of the objects in the scene | Before | After |
 | --- | --- | --- |
-| None moving | 16, 18 | 12, 12 |
-| 1 moving | 24, 25 | 42, 52 |
-| 10 moving | 34, 53 | 184, 192 |
-| 50 moving | 89, 131 | 723, 837 |
+| None moving | 16, 18 | 12, 18 |
+| 1 moving | 24, 25 | 48, 52 |
+| 10 moving | 34, 53 | 227, 287 |
+| 50 moving | 89, 131 | 835, 1001 |
 
-While a door swings from shut to open in 72 frames and nothing else moves, the still objects that see it take 285 µs a frame by the cabin's (27 follow it all the way), 160 by the house's and 135 by the cellar's; the first frames up to 750.
+While a door swings from shut to open in 72 frames and nothing else moves, the still objects whose light it changes take 91 µs a frame by the cabin's (29 of them), 95 by the house's (13) and 211 by the cellar's (83); no frame more than 290.
 
 How far the light on six sides of a ball is from what reaches it there, added up from pictures of what stands round it: 13 places from 1.5 m in front of each opening to 2.5 m behind it, 1.2 m up, in Play mode with the light settled. In stops, on average and the most it is too light, before and after.
 
 | | By day, 13:00 | after | At night, 23:00, a lamp and a fire in the north room, a lantern in the cellar | after |
 | --- | --- | --- | --- | --- |
 | Cellar's door, open | 2.0, 6.1 | 0.6, 1.0 | 1.4, 3.7 | 0.7, 1.8 |
-| Front doorway, both halves open | 1.1, 3.4 | 1.1, 1.6 | 1.6, 4.0 | 0.7, 1.4 |
-| Between the house's rooms | 0.8, 1.7 | 0.6, 1.4 | 0.7, 2.5 | 0.5, 1.0 |
+| Front doorway, both halves open | 1.1, 3.4 | 1.1, 1.6 | 1.6, 4.0 | 0.7, 1.5 |
+| Between the house's rooms | 0.8, 1.7 | 0.7, 1.5 | 0.7, 2.5 | 0.5, 1.0 |
 | East window | 1.7, 8.1 | 0.7, 0.6 | 0.7, 1.7 | 0.5, 0.4 |
-| Cabin's door, open | 1.1, 4.5 | 0.8, 0.8 | | |
+| Cabin's door, open | 1.1, 4.5 | 0.9, 0.7 | | |
 
-Before the shut cellar door, outdoors and in its shade, the side of a ball that faces it gets 781 nits at 30 cm, where 659 arrive and it got 6,140.
+Before the shut cellar door, outdoors and in its shade, the side of a ball that faces it gets 778 nits at 30 cm, where 659 arrive and it got 6,140.
 
-The scene's own 118 small objects, where they stand, the same way, but for the cabin's outside pieces, whose middle lies inside it: 0.71 stops off on average before and 0.46 after with the doors shut, by day, and 1.12 and 0.86 with them open;
-more than a stop off are 13 and 27 % of their sides now, from 22 and 38 %. A part of that is the cabin: each piece of its furniture without texels now takes its light in its own middle, and not all of them in one place in the middle of the room.
+The scene's own 118 small objects, where they stand, the same way, but for the cabin's outside pieces, whose middle lies inside it: 0.71 stops off on average before and 0.43 after with the doors shut, by day, and 1.12 and 0.76 with them open;
+more than a stop off are 11 and 21 % of their sides now, from 22 and 38 %. A part of that is the cabin: each piece of its furniture without texels now takes its light in its own middle, and not all of them in one place in the middle of the room.
 
 And how evenly it changes on the way through, the middle of each opening from 2.5 m in front to 5 m behind: the largest change of a side within 2 cm, of the brightest side there.
 
 | | By day | after | At night | after |
 | --- | --- | --- | --- | --- |
 | Cellar's door | 17 % | 5 % | 60 % | 4 % |
-| Front doorway | 10 % | 3 % | 58 % | 5 % |
-| Between the house's rooms | 3 % | 3 % | 4 % | 3 % |
+| Front doorway | 10 % | 3 % | 58 % | 4 % |
+| Between the house's rooms | 3 % | 2 % | 4 % | 3 % |
 | East window | 10 % | 4 % | 27 % | 3 % |
 | Cabin's door | 12 % | 3 % | 27 % | 7 % |
 
-- **The objects' light costs a fifth to a sixth of what it did,** as the GPU adds up the ten or so sites near each and no longer weighs its whole room's: about 0.11 ms less a bounce, which the whole update shows.
+- **The run before was a quarter slower** than the two after it, by its reference and by the gather, which the change does not touch. What follows allows for that.
+- **The objects' light costs a fifth of what it did,** as the GPU adds up the ten or so sites near each and no longer weighs its whole room's: about 0.09 ms less a bounce, which the whole update shows.
 - **The probes cost the same,** though there are a quarter more sites, and what comes through their openings is added up a second time.
-- **A side that faces an opening costs a tenth to a fifth more a pixel,** as it reads and mixes two probes; every other side of an object what it did.
-- **The CPU pays for it when things move,** about 14 µs for each object that moves in a doorway, in the Editor, and 0.13 to 0.29 ms a frame while a door swings, for the still objects that see it. Nothing while neither does.
+- **A side that faces an opening costs about a tenth more a pixel,** as it reads and mixes two probes; every other side of an object no more than it did.
+- **The CPU pays for it when things move,** about 17 µs for each object that moves in a doorway, in the Editor, and 0.09 to 0.21 ms a frame while a door swings, for the still objects whose light it changes. What they see and the sites near them are kept meanwhile. Nothing while neither does.
 - **No side glows any more.** What is left is mostly the bounce itself: by day the front door's paving, dark and polished, sends half as much again as the volume says, which knows no shine, and the sides that see it are a stop too dark. The tops
   are too, as the pictures show the clouds and the ambient light is the clear sky's.
-- **Earlier versions of this change** took the two largest openings of a wall together, the light beyond as one even brightness and shut doors as openings. Two reviews by ray tracing found jumps of 10 to 20 % where a third opening took the place of the second, a glow
-  of 2 to 10 times the light before a shut door beside an open window, and up to four fifths of the light lost before a door that begins to open. Now all openings of the wall count, those to the left and those to the right each with their own brightness, and a door as far as it is open.
-  In a room with a doorway and a window either side the sides that see them get 0.9 to 1.3 times what rays find, however far the door is open, and change by 4.3 % within 2 cm at most, 20 cm from the wall, as what they see does.
+- **Earlier versions of this change** took the two largest openings of a wall together, the light beyond as one even brightness and shut doors as openings; and then a door's leaf as a part of what lies beyond as soon as the door moved, and an opening as large as the nearest site saw it. Three
+  reviews, by ray tracing and by working the arithmetic through, found jumps of 10 to 20 % where a third opening took the place of the second, a glow of 2 to 10 times the light before a shut door beside an open window, up to four fifths of the light lost before a door that begins to open;
+  and in the second version a glow of up to seven times what arrives along the wall outside at night, a metre and a half past a lit doorway, three times what arrives on the dark side of a thing before a wide doorway when the other half's door begins to move, and a step of half the light at the wall's middle through a door half open.
+  All of these are tests now.
+- **In a room with a doorway and a window either side** the sides that see them get 0.84 to 1.13 times what rays find, 0.91 on average, however far the door is open, and change by 4.3 % within 2 cm at most, 20 cm from the wall, as what they see does. Through a door 2 to 75 % open comes 2.0 to 75.7 % of the light half a metre before it.
 - **What still changes fastest is right:** a side turned to the opening, in the last 30 cm before it. The cabin's 7 % is moonlight, 0.03 nits in all.
 
 Not measured: Quest 3, the web, a player build, and the CPU there.
