@@ -13,6 +13,8 @@ namespace Acurati.TexelLinkedGi.Editor {
         // The rooms whose part of the bake no longer matches the scene: worked out when the inspector opens and on asking,
         // not every repaint, as it reads every mesh in the volume.
         System.Collections.Generic.List<string> _changed;
+        // Why the bake cannot be read, found by the same check.
+        string _refused;
         bool _checked;
         // The project settings that URP and Shader Graph materials need to read the light in a build: when the inspector opens and after a fix.
         System.Collections.Generic.List<string> _settings;
@@ -48,8 +50,11 @@ namespace Acurati.TexelLinkedGi.Editor {
             }
             _wasBaking = TexelLinkedGiBaker.IsBaking;
             if (!_checked && !TexelLinkedGiBaker.IsBaking) {
-                _changed = TexelLinkedGiBaker.ChangedRooms(volume);
+                _changed = TexelLinkedGiBaker.ChangedRooms(volume, out _refused);
                 _checked = true;
+            }
+            if (_refused != null) {
+                EditorGUILayout.HelpBox(_refused + " Until then renderers in the box keep URP's ambient light.", MessageType.Error);
             }
             if (_changed != null && _changed.Count > 0) {
                 EditorGUILayout.HelpBox("The scene no longer matches the bake in " + string.Join(", ", _changed) + ": bake again.", MessageType.Warning);

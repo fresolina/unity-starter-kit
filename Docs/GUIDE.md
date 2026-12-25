@@ -499,7 +499,7 @@ On Quest, reading the light costs more than updating it: try it without Contact 
 ### When to bake again
 
 After moving, adding or removing static geometry, rooms or openings, and after changing a static material's colour or glow. Not for lights, the sky or doors.
-The volume says when the scene no longer matches its bake. Keep the `.texellinkedgi.bytes` file beside the scene in source control.
+The volume says when the scene no longer matches its bake, and when an update of the package needs a new one. Keep the `.texellinkedgi.bytes` file beside the scene in source control.
 
 ## HUD
 
