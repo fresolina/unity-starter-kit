@@ -196,7 +196,7 @@ Lightmap** scales a renderer's texel size.
   0.95 (Baked GI's, so that Procedural Materials' surfaces bounce their mean colour, also before their textures are ready);
   and its emission.
 - **Buried and split texels** follow Precomputed Radiosity's rules: a sample point whose rays mostly hit back faces is
-  dropped; a texel partly in sight (above) keeps only its points there, so that a wall reaching on down past a raised floor is not black at its foot; a texel with sample points on both sides of a thin wall keeps the side holding more of its area; its neighbours
+  dropped; a texel partly in sight (above) keeps only its points there, so that a wall reaching on down past a raised floor is not black at its foot; a texel with sample points on both sides of a thin wall keeps the side holding more of its area, where points down a crack, whose rays nearly all end within 5 cm, do not count; its neighbours
   are those on its own side of anything standing on the surface (their nearest sample points see each other 2 cm above it).
   The bake also notes which of a split or partly buried texel's 4 × 4 parts lie across (each subsample that does not see
   its nearest kept sample point), so that direct light landing there goes to the texels across. Its other side, a strip

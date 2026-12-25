@@ -246,6 +246,27 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         [Test]
+        public void AnEdgeHalfHiddenByABoardShowsTheLightInSight() {
+            // As a folded blanket's edge over the part of it that hangs down the bed: a board stands 6 mm before the lower third of an edge that is one texel high.
+            // Which rays its points draw differs from edge to edge, so with half of them chosen by that, one of the ten would be wrong.
+            Slab(s_centre + new Vector3(0f, -0.05f, 0f), new Vector3(12f, 0.1f, 4f));
+            for (int i = 0; i < 10; i++) {
+                float x = i - 4.5f;
+                Slab(s_centre + new Vector3(x, 0.535f, 0f), new Vector3(0.36f, 0.07f, 0.9f));
+                Slab(s_centre + new Vector3(x, 0.39f, -0.466f), new Vector3(0.36f, 0.27f, 0.02f));
+            }
+            Volume(s_centre + new Vector3(0f, 1f, 0f), new Vector3(14f, 6f, 6f));
+            TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_volume);
+            TexelLinkedGiData data = result.Data;
+            int[] edges = Enumerable.Range(0, data.TexelCount).Where(t => data.TexelNormals[t].z < -0.9f && Mathf.Abs(data.TexelPositions[t].z - s_centre.z + 0.45f) < 0.001f
+                && Mathf.Abs(data.TexelPositions[t].y - s_centre.y - 0.535f) < 0.03f).ToArray();
+            Assert.That(edges.Length, Is.GreaterThanOrEqualTo(10));
+            foreach (int t in edges) {
+                Assert.That(result.SampleCentres[t].y - s_centre.y, Is.GreaterThan(0.525f), $"the edge at {data.TexelPositions[t].x - s_centre.x:F1} gathers above the board");
+            }
+        }
+
+        [Test]
         public void AFloorEndingAtARoomsWallsTakesTheExteriorTexelSize() {
             // Ground up to a hut's side and no further, at places where rounding may put its edge a hair inside.
             for (int i = 0; i < 8; i++) {

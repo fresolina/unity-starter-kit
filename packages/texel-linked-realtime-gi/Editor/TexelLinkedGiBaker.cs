@@ -42,6 +42,12 @@ namespace Acurati.TexelLinkedGi.Editor {
         /// wall on a floor that runs on under it), in metres.
         /// </summary>
         const float SideLift = 0.02f;
+        /// <summary>
+        /// A sample point is down a crack where fewer than this share as many of its rays get this far, in metres, as from the texel's most
+        /// open point.
+        /// </summary>
+        const float CrackShare = 0.25f, CrackWidth = 0.05f;
+        const uint CrackPattern = 0x5851F42Du;
         /// <summary>Neighbouring texels share links only with normals at most about 25 degrees apart.</summary>
         const float NeighbourNormalDot = 0.9f;
         const float MaxRayDistance = 10000f;
@@ -718,7 +724,8 @@ namespace Acurati.TexelLinkedGi.Editor {
 
         // A texel whose sample points cannot see each other just above its surface straddles something standing on it,
         // a wall thinner than a texel. It keeps the side holding more of its sample points, so more of its area (on a
-        // tie, the side of its first point), or it would gather the light of both sides.
+        // tie, the side of its first point), or it would gather the light of both sides. Points down a crack do not count, as nobody looks in
+        // there: half of a blanket's edge was behind the part that hangs over the bed, and the edge showed the darkness between them.
         static void KeepOneSide(Texel texel, TriangleBvh bvh, TexelLinkedGiRays.Opening[] openings) {
             int count = texel.SamplePositions.Count;
             var side = new int[count];
@@ -739,9 +746,14 @@ namespace Acurati.TexelLinkedGi.Editor {
                     }
                 }
             }
+            if (side.All(s => s == side[0])) {
+                return;
+            }
+            int[] open = Enumerable.Range(0, count).Select(i => OpenRays(texel.SamplePositions[i], texel.SampleNormals[i], bvh)).ToArray();
+            float least = CrackShare * open.Max();
             int best = side[0], bestCount = 0;
             for (int i = 0; i < count; i++) {
-                int members = side.Count(s => s == side[i]);
+                int members = Enumerable.Range(0, count).Count(k => side[k] == side[i] && open[k] >= least);
                 if (members > bestCount) {
                     best = side[i];
                     bestCount = members;
@@ -754,6 +766,14 @@ namespace Acurati.TexelLinkedGi.Editor {
                     texel.Split = true;
                 }
             }
+        }
+
+        // How many of ClassifyRays rays from a point on a surface get farther than a crack is wide. The same rays from every point and in every bake,
+        // or a texel elsewhere in the scene could tip which side a texel keeps.
+        static int OpenRays(Vector3 position, Vector3 normal, TriangleBvh bvh) {
+            Vector3 origin = TexelLinkedGiRays.Offset(position, normal);
+            return Enumerable.Range(0, ClassifyRays).Count(r =>
+                !bvh.Trace(origin, TexelLinkedGiRays.CosineDirection(r, ClassifyRays, CrackPattern, normal), 0f, CrackWidth, out _));
         }
 
         // Whether two points on surfaces see each other just above them: nothing stands between them, and no opening's
