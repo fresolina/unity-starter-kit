@@ -75,10 +75,11 @@ namespace Acurati.TexelLinkedGi {
         readonly Vector2Int[] _rooms;
         readonly float[] _openness;
         readonly int[] _walls;
-        // Per room, then the exterior, the openings that lead out of it, a bit each; and per site, those that it stands before.
+        // Per room, then the exterior, the openings that lead out of it, a bit each; and TexelLinkedGiSites.Unlisted.
         readonly ulong[] _leads;
-        readonly ulong[] _before;
-        // Per wall, how much of the view of surfaces that face them its openings fill, as far as one gets through.
+        readonly float[] _unlisted;
+        // Per wall, how much of the view of surfaces that face them its openings fill, and how much of that as far as one gets through.
+        readonly float[] _fills;
         readonly float[] _open;
         // Per opening, what the reader that is placed takes of its light in its own room, and in the room beyond; and what it sees from there.
         readonly TexelLinkedGiSites.Through[] _through;
@@ -115,6 +116,7 @@ namespace Acurati.TexelLinkedGi {
             _openness = new float[_doorways.Length];
             _walls = new int[_doorways.Length];
             _leads = new ulong[roomCount + 1];
+            _fills = new float[_doorways.Length];
             _open = new float[_doorways.Length];
             _through = new TexelLinkedGiSites.Through[_doorways.Length];
             _throughBeyond = new TexelLinkedGiSites.Through[_doorways.Length];
@@ -145,7 +147,7 @@ namespace Acurati.TexelLinkedGi {
                     _others.Add(receiver);
                 }
             }
-            _before = runtime.Sites.Before(_doorways, _rooms);
+            _unlisted = runtime.Sites.Unlisted(_doorways, _rooms);
             LookAtDoors();
         }
 
@@ -257,7 +259,7 @@ namespace Acurati.TexelLinkedGi {
             float reaches = _runtime.Sites.Weigh(reader.Room, reader.At, reach, reader.Near);
             reader.OpenSky = reader.Room == _exterior ? 1f - reaches : 0f;
             reader.Follows = See(reader.Room, from, reader.Openings);
-            reader.Follows |= _runtime.Sites.AddSights(reader.Room, reader.Near, _leads[reader.Room], _before, reader.OpenSky, reader.Openings, reader.Sights);
+            reader.Follows |= _runtime.Sites.AddSights(reader.Room, reader.Near, _leads[reader.Room], _unlisted, _doorways.Length, reader.OpenSky, reader.Openings, reader.Sights);
         }
 
         // What it takes from these sites with the doors as they stand and, on its way through an opening, from those of the room beyond.
@@ -289,7 +291,7 @@ namespace Acurati.TexelLinkedGi {
                 return 0f;
             }
             reader.Follows |= See(outlook.Beyond, outlook.Within, _seenBeyond);
-            reader.Follows |= _runtime.Sites.AddSights(outlook.Beyond, _nearBeyond, _leads[outlook.Beyond], _before, 0f, _seenBeyond, _sightsBeyond);
+            reader.Follows |= _runtime.Sites.AddSights(outlook.Beyond, _nearBeyond, _leads[outlook.Beyond], _unlisted, _doorways.Length, 0f, _seenBeyond, _sightsBeyond);
             Take(outlook.Beyond, 0f, _seenBeyond, _throughBeyond);
             for (int i = 0; i < _walls.Length; i++) {
                 if (_walls[i] == outlook.Wall) {
@@ -302,8 +304,8 @@ namespace Acurati.TexelLinkedGi {
 
         // The openings of a room that a point there stands before; and those that count by where it sees them, a bit each.
         ulong See(int room, Vector3 from, List<TexelLinkedGiSites.Seen> seen) {
-            ulong bits = 0UL;
             seen.Clear();
+            Array.Clear(_fills, 0, _fills.Length);
             for (int i = 0; i < _doorways.Length; i++) {
                 ref readonly TexelLinkedGiDoorway doorway = ref _doorways[i];
                 bool inFront = _rooms[i].x == room;
@@ -315,11 +317,17 @@ namespace Acurati.TexelLinkedGi {
                 bool near = far <= 0f || 4f * doorway.Half.x * doorway.Half.y > TexelLinkedGiOpeningView.Least * Mathf.PI * far * far;
                 TexelLinkedGiOpeningView view = near ? new TexelLinkedGiOpeningView(from, doorway, inFront) : TexelLinkedGiOpeningView.FromAfar(from, doorway);
                 if (view.Share > 0f) {
-                    // Counted from nothing on, so that none comes with a step.
-                    float counts = Mathf.Clamp01(view.Fills / TexelLinkedGiOpeningView.Least - 1f);
-                    seen.Add(new TexelLinkedGiSites.Seen { Opening = i, View = view, Counts = counts });
-                    bits |= counts > 0f ? 1UL << i : 0UL;
+                    seen.Add(new TexelLinkedGiSites.Seen { Opening = i, View = view });
+                    _fills[_walls[i]] += view.Fills;
                 }
+            }
+            ulong bits = 0UL;
+            for (int i = 0; i < seen.Count; i++) {
+                TexelLinkedGiSites.Seen one = seen[i];
+                // Those of a wall together, as they are taken; and from nothing on, so that none comes with a step.
+                one.Counts = Mathf.Clamp01(_fills[_walls[one.Opening]] / TexelLinkedGiOpeningView.Least - 1f);
+                seen[i] = one;
+                bits |= one.Counts > 0f ? 1UL << one.Opening : 0UL;
             }
             return bits;
         }
@@ -390,7 +398,7 @@ namespace Acurati.TexelLinkedGi {
                 openings[one.Opening].Kept *= 1f - outlook.Apart * one.Counts;
                 // A door lets through as much as it is open, and its leaf is a part of the wall. In the doorway itself one is past the leaf.
                 TexelLinkedGiSites.Seen counted = one;
-                counted.View = one.Counts * Mathf.Lerp(_openness[one.Opening], Passes(one.Opening), outlook.Crossing) * one.View;
+                counted.View = one.Counts * (1f - one.Held) * Mathf.Lerp(_openness[one.Opening], Passes(one.Opening), outlook.Crossing) * one.View;
                 _counting.Add(counted);
                 all += counted.View;
             }
@@ -423,8 +431,8 @@ namespace Acurati.TexelLinkedGi {
         // How much of an opening one gets through.
         float Passes(int opening) => Mathf.Min(_openness[opening] / Passable, 1f);
 
-        // How much of the view of a surface that faces it an opening fills, as far as one gets through it and it counts.
-        float Fills(in TexelLinkedGiSites.Seen one) => Passes(one.Opening) * one.Counts * one.View.Fills;
+        // How much of the view of a surface that faces it an opening fills, as far as one gets through it, it counts, and its light is not in the probes near by already.
+        float Fills(in TexelLinkedGiSites.Seen one) => Passes(one.Opening) * one.Counts * (1f - one.Held) * one.View.Fills;
 
         // How far to the right along a wall an opening is seen, by the sine.
         float Across(in TexelLinkedGiOpeningView view, int wall) => Vector3.Dot(view.Towards, _doorways[wall].Right) / view.Towards.magnitude;

@@ -106,8 +106,46 @@ namespace Acurati.TexelLinkedGi.Tests {
             var sites = new TexelLinkedGiSites(TexelLinkedGiBaker.Compute(_scene.Volume).Data);
             List<TexelLinkedGiSites.Near> near = Near(sites, 0, new Vector3(-1f, 1f, 0f), out _);
             var sights = new List<TexelLinkedGiSites.Sight>();
-            Assert.That(sites.AddSights(0, near, 0UL, sites.Before(new[] { doorway }, new[] { Vector2Int.zero }), 0f, new List<TexelLinkedGiSites.Seen>(), sights), Is.Zero);
+            Assert.That(sites.AddSights(0, near, 0UL, sites.Unlisted(new[] { doorway }, new[] { Vector2Int.zero }), 1, 0f, new List<TexelLinkedGiSites.Seen>(), sights), Is.Zero);
             Assert.That(sights, Is.Empty);
+        }
+
+        [Test]
+        public void OfAnOpeningThatASiteSeesTooLittleOfTheRestIsTold() {
+            // Far down a hall with a small window, some sites do not list it, as it fills too little of their view. They have the light of what they see of it in their own probes.
+            Material grey = _scene.Material(0.5f);
+            void Slab(float x, float y, float z, float w, float h, float d) => _scene.Slab(s_centre + new Vector3(x, y, z), new Vector3(w, h, d), grey);
+            Slab(0f, -0.05f, 0f, 4.2f, 0.1f, 2.2f);
+            Slab(2.05f, 1f, 0f, 0.1f, 2f, 2.2f);
+            _scene.Room("Hall", s_centre + new Vector3(0f, 1f, 0f), new Vector3(4f, 2f, 2f));
+            var window = new TexelLinkedGiDoorway(_scene.Opening(s_centre + new Vector3(-2.05f, 0.8f, 0f), Vector3.left, new Vector2(0.4f, 0.4f), 0.1f));
+            _scene.MakeVolume(s_centre + new Vector3(0f, 1f, 0f), new Vector3(6f, 4f, 4f));
+            TexelLinkedGiData data = TexelLinkedGiBaker.Compute(_scene.Volume).Data;
+            var sites = new TexelLinkedGiSites(data);
+            var offset = new Vector3(1.5f, 1f, 0f);
+            List<TexelLinkedGiSites.Near> near = Near(sites, 0, offset, out _);
+            float[] unlisted = sites.Unlisted(new[] { window }, s_rooms);
+            const float ray = 1f / 2048f;
+            foreach (TexelLinkedGiSites.Near site in near) {
+                float share = new TexelLinkedGiOpeningView(data.ProbePositions[site.Site], window, true).Share;
+                TestContext.WriteLine($"{site.Weight:P1} at {data.ProbePositions[site.Site] - (Vector4)s_centre}: {share / ray:F1} rays through the window, found {unlisted[site.Site] / ray:F1}");
+                Assert.That(unlisted[site.Site], share * 4f > TexelLinkedGiOpeningView.Least ? (NUnit.Framework.Constraints.IResolveConstraint)Is.Zero
+                    : Is.InRange(0.99f * ray, share + 2.5f * ray).Or.EqualTo(TexelLinkedGiOpeningView.Least), $"site {site.Site}");
+            }
+            Assert.That(near.Where(site => unlisted[site.Site] == 0f).Sum(site => site.Weight), Is.LessThan(0.5f), "most of them do not list it");
+            // To the object it may be large: then hardly any of its light is in the sites' probes.
+            foreach (float larger in new[] { 1f, 10f }) {
+                var view = larger * new TexelLinkedGiOpeningView(s_centre + offset, window, true);
+                foreach (float openSky in new[] { 0f, 0.6f, 1f }) {
+                    var seen = new List<TexelLinkedGiSites.Seen> { new TexelLinkedGiSites.Seen { View = view, Counts = 1f } };
+                    var sights = new List<TexelLinkedGiSites.Sight>();
+                    sites.AddSights(0, near, 1UL, unlisted, 1, openSky, seen, sights);
+                    float held = near.Sum(site => site.Weight * Mathf.Min(unlisted[site.Site] / view.Share, 1f));
+                    Assert.That(seen[0].Held, Is.EqualTo((1f - openSky) * held).Within(1e-3f), $"{larger} times as large, {openSky:P0} of the open sky's light");
+                    Assert.That(seen[0].Told, Is.EqualTo(1f - seen[0].Held).Within(1e-3f));
+                    Assert.That(sights.Sum(sight => sight.Tells * View(data, sight.Entry).w), Is.EqualTo(seen[0].Told).Within(1e-3f));
+                }
+            }
         }
 
         static List<TexelLinkedGiSites.Near> Near(TexelLinkedGiSites sites, int room, Vector3 offset, out float reaches) {
@@ -129,7 +167,7 @@ namespace Acurati.TexelLinkedGi.Tests {
                 }
             }
             var sights = new List<TexelLinkedGiSites.Sight>();
-            sites.AddSights(room, near, leads, sites.Before(doorways, rooms), openSky, seen, sights);
+            sites.AddSights(room, near, leads, sites.Unlisted(doorways, rooms), doorways.Length, openSky, seen, sights);
             return sights;
         }
 

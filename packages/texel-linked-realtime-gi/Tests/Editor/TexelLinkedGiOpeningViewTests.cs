@@ -76,6 +76,19 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         [Test]
+        public void FromAfarAnOpeningIsAsGoodAsAPoint([Values(-1f, 1f)] float side, [Values(0f, 0.6f, 0.95f)] float aslant) {
+            TexelLinkedGiDoorway doorway = Doorway(Width);
+            // From where it fills half a hundredth of the view of what faces it, which is where it is taken for one.
+            float away = 2f * Mathf.Sqrt(doorway.Half.x * doorway.Half.y * Mathf.Sqrt(1f - aslant * aslant) / (Mathf.PI * TexelLinkedGiOpeningView.Least));
+            Vector3 point = doorway.Middle + away * (side * Mathf.Sqrt(1f - aslant * aslant) * doorway.Outward + aslant * (0.8f * doorway.Right + 0.6f * doorway.Up));
+            var exact = new TexelLinkedGiOpeningView(point, doorway, side < 0f);
+            TexelLinkedGiOpeningView afar = TexelLinkedGiOpeningView.FromAfar(point, doorway);
+            TestContext.WriteLine($"{away:F1} m away it fills {exact.Fills:P2} of the view, {afar.Fills:P2} as a point");
+            Assert.That(afar.Share, Is.EqualTo(exact.Share).Within(0.03f * exact.Share));
+            Assert.That((afar.Towards - exact.Towards).magnitude, Is.LessThan(0.03f * exact.Towards.magnitude));
+        }
+
+        [Test]
         public void TwoSideBySideAreSeenAsOneWideOne([Values(-0.1f, -0.8f, 0.5f)] float outward) {
             TexelLinkedGiDoorway left = Doorway(Width, -Width * 0.5f), right = Doorway(Width, Width * 0.5f), wide = Doorway(2f * Width);
             Vector3 point = wide.Middle + wide.Outward * outward + wide.Right * 0.2f;

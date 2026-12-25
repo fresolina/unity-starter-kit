@@ -35,10 +35,12 @@ namespace Acurati.TexelLinkedGi {
         public struct Seen {
             public int Opening;
             public TexelLinkedGiOpeningView View;
-            /// <summary>How much it counts by where it is seen, 0 to 1: one that fills hardly anything of the view does not.</summary>
+            /// <summary>How much it counts by where it is seen, 0 to 1: one of a wall whose openings fill hardly anything of the view does not.</summary>
             public float Counts;
-            /// <summary>How much of what a reader has to hear of how bright it is beyond it the sites tell, 1 but where one of them holds some of that light in its own probe.</summary>
-            public float Told;
+            /// <summary>
+            /// How much of its light the sites near the reader tell of, and how much they have in their own probes, where that has to stay: together 1, if any site of the room lists it.
+            /// </summary>
+            public float Told, Held;
         }
 
         /// <summary>What a site sees through an opening, as a reader takes it.</summary>
@@ -76,6 +78,9 @@ namespace Acurati.TexelLinkedGi {
         const float SitesOnly = 1f, SkyOnly = 2f;
         // Steps of the table of that power, per square metre.
         const int Steps = 64;
+        // Of all round a site, what it has of an opening that none of its rays came through: four times the most it can see of one without listing it. So something may hide that opening
+        // from whatever sees it no larger, and hardly from an object right before it.
+        const float Unseen = TexelLinkedGiOpeningView.Least;
 
         readonly Vector4[] _positions;
         readonly uint[] _distances;
@@ -88,12 +93,15 @@ namespace Acurati.TexelLinkedGi {
         // Per room, then the exterior, and opening, the one of these through which most is seen of it, or -1.
         readonly int[] _best;
         readonly int _openingCount;
-        // Per site of the room looked at, its distance squared and how much it counts; and per opening, how much of what tells of it there is, and how much these sites count for
-        // that stand before it and see too little of it to list it.
+        // By site and opening, how much of all round the site its rays found through that, one or more.
+        readonly Dictionary<(int site, int opening), float> _found = new Dictionary<(int site, int opening), float>();
+        // Per site of the room looked at, its distance squared and how much it counts; and per opening, how much of its light is told of, how much is not yet, and how much is in the
+        // sites' own probes.
         readonly float[] _away;
         readonly float[] _weights;
-        readonly float[] _told;
-        readonly float[] _unlisted;
+        readonly float[] _told = new float[TexelLinkedGiRuntime.MaxOpenings];
+        readonly float[] _missing = new float[TexelLinkedGiRuntime.MaxOpenings];
+        readonly float[] _held = new float[TexelLinkedGiRuntime.MaxOpenings];
         // What a byte of a site's map of how far it sees stands for, and how much a site counts by how much farther than the nearest it is.
         readonly float[] _metres = new float[256];
         readonly float[] _powers = new float[(int)Far * Steps + 2];
@@ -123,14 +131,25 @@ namespace Acurati.TexelLinkedGi {
                 _views[i] = new Vector4(Half(low), Half(low >> 16), Half(high), Half(high >> 16));
             }
             _openingCount = last + 1;
-            _told = new float[_openingCount];
-            _unlisted = new float[_openingCount];
             _best = new int[(_first.Length - 1) * _openingCount];
             Array.Fill(_best, -1);
             for (int site = 0; site < _positions.Length; site++) {
                 for (int entry = (int)_seesFirst[site]; entry < _seesFirst[site + 1]; entry++) {
                     ref int best = ref _best[(int)_positions[site].w * _openingCount + _openings[entry]];
                     best = best < 0 || _views[entry].w > _views[best].w ? entry : best;
+                }
+            }
+            for (int site = 0; site < _positions.Length; site++) {
+                uint first = data.ProbeLinkRanges[site * 2], end = first + data.ProbeLinkRanges[site * 2 + 1];
+                for (uint link = first; link < end; link++) {
+                    uint word = data.ProbeLinks[link * 3 + 1];
+                    int opening = (int)(word >> 16 & 0xFFu);
+                    if (opening >= TexelLinkedGiRuntime.MaxOpenings) {
+                        // Those that crossed none come last.
+                        break;
+                    }
+                    _found.TryGetValue((site, opening), out float found);
+                    _found[(site, opening)] = found + (word & 0xFFFFu) / 65535f;
                 }
             }
             for (int value = 0; value < _metres.Length; value++) {
@@ -190,36 +209,44 @@ namespace Acurati.TexelLinkedGi {
             return reaches;
         }
 
-        /// <summary>Which openings each site stands before, a bit each: there it may see too little of one to list it, but it has its light.</summary>
-        public ulong[] Before(TexelLinkedGiDoorway[] doorways, Vector2Int[] rooms) {
-            var before = new ulong[_positions.Length];
-            for (int site = 0; site < before.Length; site++) {
+        /// <summary>
+        /// Per site and opening that it stands before and does not list, as it fills too little of its view, how much of all round the site its rays found through that: it has that light
+        /// in its own probe, where nobody can tell it apart. <see cref="Unseen"/> where they found none, as something may hide the opening, but for one so small that no site of the room
+        /// lists it: whatever is right before that sees it all the same. 0 for the others.
+        /// </summary>
+        public float[] Unlisted(TexelLinkedGiDoorway[] doorways, Vector2Int[] rooms) {
+            var unlisted = new float[_positions.Length * doorways.Length];
+            for (int site = 0; site < _positions.Length; site++) {
                 int room = (int)_positions[site].w;
                 for (int opening = 0; opening < doorways.Length; opening++) {
                     if ((rooms[opening].x == room || rooms[opening].y == room) && doorways[opening].Exists && doorways[opening].IsOnSide(_positions[site], rooms[opening].x == room)) {
-                        before[site] |= 1UL << opening;
+                        unlisted[site * doorways.Length + opening] = _found.TryGetValue((site, opening), out float found) ? found : Best(room, opening) >= 0 ? Unseen : 0f;
+                    }
+                }
+                for (uint entry = _seesFirst[site]; entry < _seesFirst[site + 1]; entry++) {
+                    if (_openings[entry] < doorways.Length) {
+                        unlisted[site * doorways.Length + _openings[entry]] = 0f;
                     }
                 }
             }
-            return before;
+            return unlisted;
         }
 
         /// <summary>
         /// Finds what the sites near a reader see through the openings of their room. All of it is taken out of the room's light. And it tells how bright it is beyond the openings
-        /// that the reader sees; where one of these sites stands behind an opening's wall, that which sees most of it of all the room's tells in its place.
+        /// that the reader sees. Where one of these sites stands behind an opening's wall, that which sees most of it of all the room's tells in its place; and where one sees too
+        /// little of an opening to list it, of as much more as the reader sees.
         /// </summary>
         /// <param name="leads">The openings that lead out of the room, a bit each. The light of any other is left in the sites'.</param>
-        /// <param name="before"><see cref="Before"/>.</param>
+        /// <param name="unlisted"><see cref="Unlisted"/>, of so many openings (<paramref name="openings"/>) a site.</param>
         /// <param name="openSky">How much of the light of these sites' own probes the reader has the open sky's instead.</param>
-        /// <param name="seen">The openings that the reader sees. Is given how much of what tells of each there is.</param>
+        /// <param name="seen">The openings that the reader sees. Is given how much of each one's light there is, told of or held.</param>
         /// <returns>The openings that these sites see, a bit each.</returns>
-        public ulong AddSights(int room, List<Near> near, ulong leads, ulong[] before, float openSky, List<Seen> seen, List<Sight> sights) {
+        public ulong AddSights(int room, List<Near> near, ulong leads, float[] unlisted, int openings, float openSky, List<Seen> seen, List<Sight> sights) {
             ulong wanted = 0UL, listed = 0UL;
             foreach (Seen one in seen) {
-                if (one.Opening < _openingCount) {
-                    wanted |= 1UL << one.Opening;
-                    _told[one.Opening] = _unlisted[one.Opening] = 0f;
-                }
+                wanted |= 1UL << one.Opening;
+                _told[one.Opening] = _missing[one.Opening] = _held[one.Opening] = 0f;
             }
             sights.Clear();
             foreach (Near site in near) {
@@ -236,23 +263,23 @@ namespace Acurati.TexelLinkedGi {
                 }
                 listed |= its;
                 foreach (Seen one in seen) {
-                    if ((wanted & before[site.Site] & ~its & 1UL << one.Opening) != 0UL) {
-                        _unlisted[one.Opening] += site.Weight;
+                    if ((its & 1UL << one.Opening) == 0UL) {
+                        float held = (1f - openSky) * Mathf.Min(unlisted[site.Site * openings + one.Opening] / one.View.Share, 1f);
+                        _held[one.Opening] += site.Weight * held;
+                        _missing[one.Opening] += site.Weight * (1f - held);
                     }
                 }
             }
             for (int i = 0; i < seen.Count; i++) {
                 Seen one = seen[i];
-                one.Told = 0f;
-                if (one.Opening < _openingCount) {
-                    int best = _best[room * _openingCount + one.Opening];
-                    float missing = 1f - _told[one.Opening] - (1f - openSky) * _unlisted[one.Opening];
-                    if (best >= 0 && missing > 1e-4f) {
-                        sights.Add(new Sight { Entry = (uint)best, Opening = one.Opening, Tells = missing / _views[best].w });
-                        _told[one.Opening] += missing;
-                    }
-                    one.Told = _told[one.Opening];
+                int best = Best(room, one.Opening);
+                float missing = _missing[one.Opening];
+                if (best >= 0 && missing > 0f) {
+                    sights.Add(new Sight { Entry = (uint)best, Opening = one.Opening, Tells = missing / _views[best].w });
+                    _told[one.Opening] += missing;
                 }
+                one.Told = _told[one.Opening];
+                one.Held = _held[one.Opening];
                 seen[i] = one;
             }
             return listed;
@@ -298,6 +325,8 @@ namespace Acurati.TexelLinkedGi {
             walls += sees;
             return left + right > 0f;
         }
+
+        int Best(int room, int opening) => opening < _openingCount ? _best[room * _openingCount + opening] : -1;
 
         float Power(float farther) {
             float at = farther * Steps;
