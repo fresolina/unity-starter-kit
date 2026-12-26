@@ -255,6 +255,21 @@ namespace Acurati.BakedGi.Tests.Editor {
             }
         }
 
+        // Two called Box are told apart as Box and Box (2), which is also what Unity calls a copy.
+        [Test]
+        public void ObjectsNamedAsACopyIsNumberedAreToldApart() {
+            Box("Box", new Vector3(-2f, 0.5f, 0f), Vector3.one);
+            Box("Box", new Vector3(0f, 0.5f, 0f), Vector3.one);
+            Box("Box (2)", new Vector3(2f, 0.5f, 0f), Vector3.one);
+            BakedGiVolume volume = Volume(new Vector3(8f, 4f, 4f));
+            BakedGiData data = BakedGiBuilder.Compute(volume).Data;
+
+            Assert.That(data.InputNames, Is.Unique);
+            Assert.That(BakedGiBuilder.StaleReasons(volume, data), Is.Empty, "nothing changed");
+            _created.OfType<GameObject>().First(o => o.name == "Box (2)").transform.position += Vector3.right * 0.1f;
+            Assert.That(BakedGiBuilder.StaleReasons(volume, data), Has.Count.EqualTo(1), "one moved");
+        }
+
         // The materials on the renderers are those of the lighting that is on: they tell nothing of a volume that is off.
         [Test]
         public void AVolumeThatIsOffDoesNotJudgeItsBuildByTheMaterialsShown() {

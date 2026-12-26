@@ -638,12 +638,12 @@ namespace Acurati.BakedGi.Editor {
                     inputs.Add(($"Room box {i + 1} ({stated[i].name}): {PlacementAspect}", room.Value));
                 }
             }
-            var names = new Dictionary<string, int>();
+            var names = new HashSet<string>();
             foreach (MeshRenderer renderer in StaticRenderers(volume)) {
-                string name = NamePath(renderer.transform);
-                names[name] = names.TryGetValue(name, out int seen) ? seen + 1 : 1;
-                if (names[name] > 1) {
-                    name += $" ({names[name]})";
+                // Objects of one name are numbered, past the numbers that others have in their names: after two called Box, one may be called Box (2).
+                string full = NamePath(renderer.transform), name = full;
+                for (int number = 2; !names.Add(name); number++) {
+                    name = $"{full} ({number})";
                 }
                 Matrix4x4 m = renderer.localToWorldMatrix;
                 var placement = new Hasher();
