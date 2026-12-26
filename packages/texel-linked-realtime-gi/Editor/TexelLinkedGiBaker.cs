@@ -1375,7 +1375,7 @@ namespace Acurati.TexelLinkedGi.Editor {
         // Whether a room's part of a bake still matches: the same geometry, openings and settings, and colours that differ by less than shows.
         // A texture's mean colour depends on the build target, whose textures are compressed differently and whose shaders, which draw Procedural
         // Materials', are compiled differently: compared exactly, every room had changed after a switch from Windows to Android.
-        static bool SameRoom(TexelLinkedGiData data, RoomInputs now, int room) {
+        static bool SameRoom(TexelLinkedGiData data, RoomInputs now, int room, bool colours = true) {
             const float least = 0.002f, share = 0.02f;
             if (data.RoomHashes[room * 2] != now.Hashes[room * 2] || data.RoomHashes[room * 2 + 1] != now.Hashes[room * 2 + 1]) {
                 return false;
@@ -1384,7 +1384,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             if (now.ColourFirst[room + 1] - now.ColourFirst[room] != count) {
                 return false;
             }
-            for (uint c = 0; c < count; c++) {
+            for (uint c = 0; colours && c < count; c++) {
                 Vector4 a = data.RoomColours[first + c], b = now.Colours[now.ColourFirst[room] + c];
                 for (int k = 0; k < 3; k++) {
                     if (Mathf.Abs(a[k] - b[k]) > least + share * Mathf.Max(a[k], b[k])) {
@@ -1397,7 +1397,9 @@ namespace Acurati.TexelLinkedGi.Editor {
 
         /// <summary>
         /// The rooms whose part of the volume's bake no longer matches the scene, by name: what <see cref="InputsByRoom"/> gives
-        /// now against what the bake stored. Empty when the bake is current; null when there is no bake to compare.
+        /// now against what the bake stored. Empty when the bake is current; null when there is no bake to compare. Materials' colours are
+        /// compared only while the volume is active: while it is off, another lighting solution may have its own materials on the renderers,
+        /// with the same surfaces' colours a little different.
         /// </summary>
         /// <param name="refused">Why the volume's bake cannot be read, as one of an older version of the package; null when it can, or when there is none.</param>
         public static List<string> ChangedRooms(TexelLinkedGiVolume volume, out string refused) {
@@ -1417,7 +1419,7 @@ namespace Acurati.TexelLinkedGi.Editor {
             }, out TexelLinkedGiLayout layout);
             var changed = new List<string>();
             for (int room = 0; room <= layout.RoomCount; room++) {
-                if (layout.RoomCount != data.RoomCount || !SameRoom(data, now, room)) {
+                if (layout.RoomCount != data.RoomCount || !SameRoom(data, now, room, volume.gameObject.activeInHierarchy)) {
                     changed.Add(room < layout.RoomCount ? layout.RoomNames[room] : "the exterior");
                 }
             }
@@ -1497,7 +1499,8 @@ namespace Acurati.TexelLinkedGi.Editor {
             RoomInputs now = CurrentInputs(volume, new LinkSettings {
                 Rays = volume.RaysPerTexel, Budget = Mathf.Clamp(volume.LinkBudget, 1, MaxLinks), Smoothing = volume.Smoothing, Merge = true,
             }, out TexelLinkedGiLayout layout);
-            if (layout.RoomCount != data.RoomCount || Enumerable.Range(0, layout.RoomCount + 1).Any(room => !SameRoom(data, now, room))) {
+            bool shown = volume.gameObject.activeInHierarchy;
+            if (layout.RoomCount != data.RoomCount || Enumerable.Range(0, layout.RoomCount + 1).Any(room => !SameRoom(data, now, room, shown))) {
                 throw new InvalidOperationException("The scene changed during the bake, so the bake was not written: bake again.");
             }
         }

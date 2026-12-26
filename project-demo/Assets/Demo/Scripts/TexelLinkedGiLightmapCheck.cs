@@ -34,7 +34,8 @@ namespace Acurati.Demo {
             ("start", new Vector3(-0.29f, 1.65f, -9.08f), new Vector3(-0.29f, 1.3f, 0f)),
             ("north room", new Vector3(-4f, 1.7f, 0.6f), new Vector3(4f, 0.8f, 4f)),
             ("cabin", new Vector3(-10.6f, 1.8f, -4.4f), new Vector3(-8.8f, 0.8f, -1.6f)),
-            ("cellar", new Vector3(1.9f, 1.8f, -11f), new Vector3(-1.2f, 0.8f, -14f)),
+            ("shed", new Vector3(1.9f, 1.8f, -11f), new Vector3(-1.2f, 0.8f, -14f)),
+            ("cellar", new Vector3(-10.3f, -0.8f, -3.2f), new Vector3(-9.9f, -1.35f, 1.4f)),
         };
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -61,9 +62,11 @@ namespace Acurati.Demo {
                 sky.ClockSpeed = 0f;
                 sky.TimeOfDay = 13f;
             }
-            // Playground leaves its cellar without any light, which would leave nothing to compare there.
-            GameObject lantern = GameObject.Find("Level/Cellar/Lanterns/Lantern 1");
-            if (lantern != null) lantern.transform.Find("Light").gameObject.SetActive(true);
+            // Playground leaves its shed and cellar without any light, which would leave nothing to compare there.
+            foreach (string name in new[] { "Level/Shed/Lanterns/Lantern 1", "Level/Cellar/Cellar Lantern" }) {
+                GameObject lantern = GameObject.Find(name);
+                if (lantern != null) lantern.transform.Find("Light").gameObject.SetActive(true);
+            }
             while (ProceduralTextureCache.Unfinished > 0 && Time.realtimeSinceStartup < deadline + 60f) yield return null;
             yield return new WaitForSecondsRealtime(5f);
 

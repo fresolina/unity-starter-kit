@@ -4,7 +4,8 @@ using UnityEngine;
 namespace Acurati.ProceduralMaterials {
     /// <summary>
     /// A rubble stone wall, as in a cellar: rough stones of uneven sizes, roughly coursed, in thick mortar. Every other
-    /// course is shifted half a module, so that walls start and end with a stone and corners interlock.
+    /// course is shifted half a module, so that walls start and end with a stone and corners interlock. An uneven mesh, whose
+    /// faces cannot be fitted, needs UVs in metres, v up the wall and 0 at its foot, and <see cref="OwnUvs"/>.
     /// </summary>
     [Serializable]
     public class StoneGenerator : SurfaceGenerator {
@@ -29,6 +30,8 @@ namespace Acurati.ProceduralMaterials {
         public float Roughness = 0.6f;
         [Range(0f, 1f), Tooltip("Dark, damp patches, as low on a cellar's wall.")]
         public float Damp = 0.45f;
+        [Tooltip("Laid by the mesh's own UVs, which must be in metres, instead of by its flat faces.")]
+        public bool OwnUvs;
 
         public override int Version => 3;
 
@@ -74,7 +77,7 @@ namespace Acurati.ProceduralMaterials {
                     MaxStretch = new Vector2(0.06f, 0.06f),
                     CutAcross = CutRule.Centre,
                     CutUp = CutRule.AtEnd,
-                    Up = PatternUp.Level,
+                    Up = OwnUvs ? PatternUp.Mesh : PatternUp.Level,
                 };
             }
         }

@@ -133,6 +133,68 @@ namespace Acurati.TexelLinkedGi.Tests {
         }
 
         [Test]
+        public void AShutHatchKeepsTheLightOfTheRoomAboveIt() {
+            // Two rooms 2 m inside on top of each other, the floor between them 0.1 m thick with a hole 0.8 m square in its middle, and a
+            // lamp in the upper one. The hatch looks down, and its object is only turned round the vertical.
+            const float Storey = 2.1f;
+            Material grey = _scene.Material(0.6f);
+            void Part(float x, float y, float z, float w, float h, float d) => _scene.Slab(s_centre + new Vector3(x, y, z), new Vector3(w, h, d), grey);
+            Part(0f, -0.05f, 0f, 2.2f, 0.1f, 2.2f);
+            Part(0f, 2f * Storey - 0.05f, 0f, 2.2f, 0.1f, 2.2f);
+            foreach (float side in new[] { -1f, 1f }) {
+                Part(side * 0.75f, Storey - 0.05f, 0f, 0.7f, 0.1f, 2.2f);
+                Part(0f, Storey - 0.05f, side * 0.75f, 0.8f, 0.1f, 0.7f);
+                for (int storey = 0; storey < 2; storey++) {
+                    Part(side * 1.05f, storey * Storey + 1f, 0f, 0.1f, 2f, 2.2f);
+                    Part(0f, storey * Storey + 1f, side * 1.05f, 2f, 2f, 0.1f);
+                }
+            }
+            _scene.Room("Room 0", s_centre + new Vector3(0f, Storey + 1f, 0f), new Vector3(2f, 2f, 2f));
+            _scene.Room("Room 1", s_centre + new Vector3(0f, 1f, 0f), new Vector3(2f, 2f, 2f));
+            // A hatch's bottom edge is the one its object looks away from: here the west one, as the object looks east.
+            TexelLinkedGiOpening hatch = _scene.Opening(s_centre + new Vector3(-0.4f, Storey - 0.05f, 0f), new Vector3(0f, -1f, 0f), new Vector2(0.8f, 0.8f), 0.1f, door: true);
+            hatch.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+            _scene.MakeVolume(s_centre + new Vector3(0f, Storey, 0f), new Vector3(4f, 6.2f, 4f));
+            TexelLinkedGiBaker.Result result = TexelLinkedGiBaker.Compute(_scene.Volume);
+            var rooms = new Rooms { Data = result.Data, Names = result.Layout.RoomNames, Order = result.Layout.Openings };
+            rooms.Doors.Add(hatch);
+            rooms.Leaves.Add(_scene.Leaf(s_centre + new Vector3(0f, Storey - 0.05f, 0f), new Vector3(0.8f, 0.04f, 0.8f), grey));
+            Assert.That(result.Layout.Portals.Length, Is.EqualTo(1));
+            Assert.That(result.Layout.Portals[0].Front, Is.EqualTo(rooms.Room(0)), "the upper room in front");
+            Assert.That(result.Layout.Portals[0].Back, Is.EqualTo(rooms.Room(1)), "the lower one behind");
+
+            using TexelLinkedGiRuntime runtime = Runtime(rooms.Data);
+            runtime.AddLight(TexelLinkedGiLights.Source.Point(s_centre + new Vector3(-0.3f, Storey + 1.5f, 0.4f), Color.white, 6f));
+            TexelLinkedGiRuntime.Blocker leaf = runtime.AddBlocker(null, Matrix4x4.identity);
+
+            // The light of a room, direct and bounced, without the hole's own sides, which straddle the hatch.
+            double Received(int room) {
+                Vector3[] incoming = runtime.ReadIncoming(), direct = runtime.ReadDirect();
+                int index = rooms.Room(room);
+                double sum = 0.0;
+                for (int t = 0; t < rooms.Data.TexelCount; t++) {
+                    Vector4 at = rooms.Data.TexelPositions[t];
+                    if (rooms.Data.TexelRooms[t] == index && Mathf.Abs(at.y - (s_centre.y + Storey - 0.05f)) > 0.045f) {
+                        sum += (incoming[t].x + direct[t].x) * at.w;
+                    }
+                }
+                return sum;
+            }
+
+            Shut(runtime, rooms, 0, leaf, true);
+            Settle(runtime);
+            double shut = Received(1);
+            Shut(runtime, rooms, 0, leaf, false);
+            Settle(runtime);
+            double open = Received(1);
+            TestContext.WriteLine($"through the shut hatch {shut / open:P2} of what comes through it open");
+            Assert.That(open, Is.GreaterThan(0.0), "lit through the open hatch");
+            Assert.That(Received(0), Is.GreaterThan(open), "the lamp's own room is the brighter");
+            // More comes round it than round a door: its hole has more sides for its area.
+            Assert.That(shut, Is.LessThan(2.0 * LeakBar * open), "dark under the shut hatch");
+        }
+
+        [Test]
         public void ADoorFadesTheLightThroughItsSwing() {
             // A door opened over 30 updates, a second's swing: the light behind it grows by under 5 % of where it ends a frame.
             Rooms rooms = Build(2, frontDoor: false);

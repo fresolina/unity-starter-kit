@@ -1274,3 +1274,23 @@ The same scene and views as above. The tables are in Texel Linked Realtime GI's
 - **As played the start view went from 16.5 to 11 ms (52 to 77 FPS) and the house from about 20 to 13 ms (42 to 65 FPS).**
 - The light still costs 2.9 ms at the start and 4.3 ms inside over the same scene without it, against 0.5 and 1.4 ms for Texel Linked
   GI. The shadow masks and the bounce of lights that were not baked are about 0.5 ms each of that; the rest is not explained.
+
+## 2026-12-26 — Fewer pixels where nothing can leak
+
+Playground at 50 cm texels, Desktop Editor, D3D12 on the laptop's integrated GPU. Before is the commit before, whose build was not
+timed; its time is that of a build with the first, narrower version of the rule, which still refined the ground as before.
+
+| | Before | After |
+|---|---:|---:|
+| Refined pixels | 2,612,656 | 105,304 |
+| Of them the ground outdoors | 1,854,736 | 59,536 |
+| Light texture | 2048 × 1548 | 1024 × 452 |
+| Built geometry file (Editor only) | 103.4 MB | 18.2 MB |
+| Bake file (what a player loads) | 11.8 MB | 2.1 MB |
+| Building the geometry | about 300 s | 87 to 91 s |
+
+Of the 103.4 MB, 89 were refined pixels: 62.7 which texels each one blends, 16.0 their contact occlusion and 10.2 the texel a ray reads
+there. The texels were never many: 17,434, of them 9,622 outdoors.
+
+`scripts/BakedGiShots.cs` before and after, 42 views of Playground and 7 of Rooms: Rooms' did not change, Playground's differ by at most
+0.10 % of their light (the cabin with its doors shut), outdoors by at most 0.007 %. Not measured: the frame time, and memory in a player.

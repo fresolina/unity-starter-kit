@@ -121,7 +121,7 @@ namespace Acurati.BakedGi.Editor {
                 if (_volume.name != _name || AssetDatabase.GetAssetPath(_built) != _dataPath ||
                     BakedGiBakeCache.PathOf(_built) != PathToCache || BakedGiBake.Hash(_built.bytes) != BuildHash ||
                     !Lights.SequenceEqual(StaticLights()) || !Doors.SequenceEqual(SwitchesOf(_volume)) ||
-                    !_geometry.SequenceEqual(BakedGiBuilder.Inputs(_volume))) throw Changed();
+                    !BakedGiBuilder.SameInputs(_volume, _geometry)) throw Changed();
             }
 
             static InvalidOperationException Changed() => new InvalidOperationException(
@@ -409,7 +409,7 @@ namespace Acurati.BakedGi.Editor {
 
         static Job Begin(BakedGiVolume volume, BakedGiData data, BakedGiBakeCache cache, Func<BakedGiBakeCache> load = null, BakeInputs inputs = null) {
             if ((data.Layout != null || volume.ExplicitRooms.Length > 0) &&
-                BakedGiBuilder.StaleReasons(data, BakedGiBuilder.Inputs(volume)).Count != 0) {
+                BakedGiBuilder.StaleReasons(volume, data).Count != 0) {
                 throw new InvalidOperationException("The explicit layout or its geometry changed. Build Geometry before baking.");
             }
             Job job = NewJob(volume, data, cache, inputs);

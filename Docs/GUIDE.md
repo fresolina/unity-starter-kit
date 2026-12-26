@@ -335,6 +335,23 @@ Texel Linked GI needs its rooms and openings stated: [Texel Linked GI](#texel-li
 
 Switching alone does not rebuild data. The sky, lights and exposure are shared across solutions.
 
+## Playground's cabin, cellar and shed
+
+Three prefabs made by code: **Demo > Build Cabin Prefab**, **Build Cellar Prefab** and **Build Shed Prefab**. Each writes over hand
+edits to its prefab, so change the numbers in its builder (`Assets/Demo/Editor`), or keep what you add beside the prefab in the
+scene, as the cellar's **Stores** are. Bake the light again afterwards and save the scene.
+
+- **The rug** has a **Slide Aside**: how far it goes, its turn and its time, and the colliders it uncovers. The entries of its
+  Configurable Interactable say when it may be moved.
+- **The hatch** is a **Door** lying down: its root turned 90 degrees about X, so that it turns about its hinges. Its *Open* entry has the
+  condition *Slide aside / Is aside* and the requirement *Actor / Stands on*, expected off.
+- **The ladder** has a **Ladder** component. Move its **Top** and **Bottom** children to change where the player comes to stand, and
+  **Climb Top** and **Climb Bottom** for the way in between. It can be climbed while its **Hatch** is open.
+- **The far door** cannot be unlocked: its Lock asks for *Missing Key*, which is not in the world. To open it, dig what is behind it, and
+  put a Key into the scene and into the Lock's **Key** field.
+- Doors that let light into a dark room belong in **Onto The Dark** of the Playground Performance component on **Dynamic Sky**, so that
+  the exposure keeps up with them.
+
 ## Baked GI rooms and portals
 
 ### Generate box rooms in the demo
@@ -343,6 +360,10 @@ Use **GameObject > Demo > Room**. Keep the shells axis aligned at unit scale. Le
 the two wall thicknesses between their inside faces. Declare a shared opening on just one side.
 Tick **Door** for a switched door. Leave it clear for a passage or window. Openings on a wall
 must fit inside it and have disjoint horizontal spans.
+
+A hole in the floor, such as for a hatch, goes in **Floor Holes**: x and z from the middle of the room. What it leads to
+is yours to set up: a hatch, and a Texel Linked GI Opening that faces down (**Kind** *Door*, **Outward** 0, -1, 0). Its
+**Point** is then the middle of one edge, and it reaches from there along the object's forward. Leave the object upright.
 
 For a layout made entirely from scene shells, enclose them in one Baked GI Volume. Select a shell
 and press **Rebuild Rooms and Set Up Baked GI**. This replaces the volume's room and portal lists

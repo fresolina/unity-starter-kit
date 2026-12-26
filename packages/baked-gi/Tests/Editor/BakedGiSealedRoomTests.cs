@@ -236,6 +236,110 @@ namespace Acurati.BakedGi.Tests.Editor {
             Assert.That(runtime.RoomProbeCount, Is.EqualTo(1));
         }
 
+        // A chart's finest pixels are all its pixels: a board thinner than one, standing outdoors, must not refine the whole ground to
+        // keep apart its two sides, which are both outdoors.
+        [Test]
+        public void SomethingThinStandingInOneSpaceDoesNotRefineTheWholeGround() {
+            Rooms(0.2f, false);
+            Box("Yard", new Vector3(12f, -0.15f, 0f), new Vector3(9f, 0.1f, 8f));
+            Box("Board", new Vector3(12.1f, 0.5f, 0.1f), new Vector3(0.01f, 1.2f, 3f));
+            Box("Shelf Floor", new Vector3(2.2f, 0.05f, 0f), new Vector3(2.5f, 0.1f, 3f));
+            Box("Shelf", new Vector3(2.3f, 0.6f, 0.1f), new Vector3(0.01f, 1f, 2f));
+            BakedGiVolume volume = Volume(new Vector3(40f, 8f, 10f));
+            BakedGiBuilder.Result built = BakedGiBuilder.Compute(volume);
+
+            foreach (string surface in new[] { "Yard", "Shelf Floor" }) {
+                int receiver = System.Array.FindIndex(built.Receivers, r => r.name == surface);
+                Assert.That(built.Data.Charts.Where(c => c.Receiver == receiver).Max(c => Mathf.Max(c.ScaleX, c.ScaleY)), Is.EqualTo(4),
+                    $"pixels per texel of the {surface}");
+            }
+        }
+
+        // Names say which object a reason is about, not whether the light would differ.
+        [Test]
+        public void ObjectsAreMatchedByWhatTheyAreWhereNamesDoNotMatch() {
+            Box("Box", new Vector3(-2f, 0.5f, 0f), Vector3.one);
+            Box("Box", new Vector3(2f, 0.5f, 0f), Vector3.one);
+            GameObject[] boxes = _created.OfType<GameObject>().ToArray();
+            BakedGiVolume volume = Volume(new Vector3(10f, 4f, 4f));
+            BakedGiBuilder.Result built = BakedGiBuilder.Compute(volume);
+            var asset = new TextAsset("");
+            _created.Add(asset);
+            volume.SetBuilt(asset, built.Receivers, built.OccluderRenderers);
+            List<string> Reasons() => BakedGiBuilder.StaleReasons(volume, built.Data);
+            Assert.That(Reasons(), Is.Empty, "nothing changed");
+            List<(string, ulong)> before = BakedGiBuilder.Inputs(volume);
+
+            boxes[0].name = "Crate";
+            Assert.That(Reasons(), Is.Empty, "renamed");
+            Assert.That(BakedGiBuilder.SameInputs(volume, before), "renamed during a bake");
+            var parent = new GameObject("Parent");
+            _created.Add(parent);
+            boxes[0].transform.SetParent(parent.transform);
+            Assert.That(Reasons(), Is.Empty, "another parent");
+            boxes[0].transform.SetParent(null);
+            boxes[0].name = "Box";
+            boxes[0].transform.SetAsLastSibling();
+            Assert.That(Reasons(), Is.Empty, "in another order");
+
+            boxes[0].transform.SetSiblingIndex(boxes[1].transform.GetSiblingIndex());
+            boxes[0].transform.position += Vector3.right;
+            Assert.That(Reasons(), Has.Count.EqualTo(1).And.Some.Contains(BakedGiBuilder.PlacementAspect + " changed"), "moved");
+            Assert.That(BakedGiBuilder.SameInputs(volume, before), Is.False, "moved during a bake");
+            boxes[0].transform.position -= Vector3.right;
+
+            GameObject copy = Object.Instantiate(boxes[0]);
+            _created.Add(copy);
+            Assert.That(Reasons(), Has.Count.EqualTo(1).And.Some.Contains("is new"), "a copy in the same place");
+            boxes[0].SetActive(false);
+            Assert.That(Reasons(), Has.Count.EqualTo(1).And.Some.Contains("replaced"), "the copy instead of the one lit");
+            copy.SetActive(false);
+            Assert.That(Reasons(), Has.Count.EqualTo(1).And.Some.Contains("no longer"), "one gone");
+        }
+
+        // Two called Box are told apart as Box and Box (2), which is also what Unity calls a copy.
+        [Test]
+        public void ObjectsNamedAsACopyIsNumberedAreToldApart() {
+            Box("Box", new Vector3(-2f, 0.5f, 0f), Vector3.one);
+            Box("Box", new Vector3(0f, 0.5f, 0f), Vector3.one);
+            Box("Box (2)", new Vector3(2f, 0.5f, 0f), Vector3.one);
+            BakedGiVolume volume = Volume(new Vector3(8f, 4f, 4f));
+            BakedGiData data = BakedGiBuilder.Compute(volume).Data;
+
+            Assert.That(data.InputNames, Is.Unique);
+            Assert.That(BakedGiBuilder.StaleReasons(volume, data), Is.Empty, "nothing changed");
+            _created.OfType<GameObject>().First(o => o.name == "Box (2)").transform.position += Vector3.right * 0.1f;
+            Assert.That(BakedGiBuilder.StaleReasons(volume, data), Has.Count.EqualTo(1), "one moved");
+        }
+
+        // The materials on the renderers are those of the lighting that is on: they tell nothing of a volume that is off.
+        [Test]
+        public void AVolumeThatIsOffDoesNotJudgeItsBuildByTheMaterialsShown() {
+            Rooms(0.2f, false);
+            BakedGiVolume volume = Volume(new Vector3(14f, 8f, 10f));
+            GameObject floor = _created.OfType<GameObject>().First(o => o.name == "Floor");
+            Material material = floor.GetComponent<MeshRenderer>().sharedMaterial;
+            material.SetColor("_BaseColor", new Color(0.5f, 0.5f, 0.5f));
+            BakedGiData data = BakedGiBuilder.Compute(volume).Data;
+            material.SetColor("_BaseColor", new Color(0.6f, 0.5f, 0.5f));
+
+            Assert.That(BakedGiBuilder.StaleReasons(volume, data), Is.Empty, "while it is off");
+            volume.gameObject.SetActive(true);
+            Assert.That(BakedGiBuilder.StaleReasons(volume, data), Has.Count.EqualTo(1).And.Some.Contains(BakedGiBuilder.ColourAspect), "while it is on");
+            // A texture's mean colour is this much another on another build target.
+            material.SetColor("_BaseColor", new Color(0.502f, 0.502f, 0.502f));
+            Assert.That(BakedGiBuilder.StaleReasons(volume, data), Is.Empty, "a colour that differs by less than shows");
+            material.EnableKeyword("_EMISSION");
+            material.SetColor("_EmissionColor", Color.white * 1000f);
+            Assert.That(BakedGiBuilder.StaleReasons(volume, data), Has.Count.EqualTo(1).And.Some.Contains(BakedGiBuilder.GlowAspect), "a glow past what a half holds");
+            material.DisableKeyword("_EMISSION");
+            data.InputNames = data.InputNames.Select(n => n.Replace(BakedGiBuilder.ColourAspect, "x").Replace(BakedGiBuilder.GlowAspect, "y")).ToArray();
+            Assert.That(BakedGiBuilder.StaleReasons(volume, data), Has.Some.Contains("older version"), "a build without colours");
+            volume.gameObject.SetActive(false);
+            floor.transform.position += Vector3.right * 0.1f;
+            Assert.That(BakedGiBuilder.StaleReasons(volume, data), Is.Not.Empty, "geometry counts either way");
+        }
+
         // Two sealed rooms side by side, their floor at y = 0, sharing a wall off the texel grid, with ground to the east.
         // Returns each room's empty space.
         Bounds[] Rooms(float wall, bool floorRunsOutdoors) {

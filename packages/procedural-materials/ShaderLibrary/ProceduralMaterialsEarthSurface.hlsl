@@ -1,7 +1,7 @@
 // The surface of "Procedural Materials/Earth Lit": EarthGenerator's earth worked out in every pixel, with no texture read. Trodden
-// soil with clods and grit, pebbles, gravel, loose straws, roots through a dug face, damp patches and puddles, each behind its
-// own switch. The layout is the baked one in kind, not in detail. The normal is the slope of the height from the pixel's
-// neighbours.
+// soil with clods and grit, pebbles, gravel, loose straws, roots through a dug face, the strokes of the spade that dug it, larger
+// stones buried in it, damp patches and puddles, each behind its own switch. The layout is the baked one in kind, not in detail. The
+// normal is the slope of the height from the pixel's neighbours.
 #ifndef PROCEDURAL_MATERIALS_EARTH_SURFACE_INCLUDED
 #define PROCEDURAL_MATERIALS_EARTH_SURFACE_INCLUDED
 
@@ -19,6 +19,7 @@ struct EarthTop {
     float cover;        // how much of the pixel pebbles and stones take, 0 to 1
     float shade;
     float gravel;       // 1 where it is a stone of gravel
+    float buried;       // 1 where it is a larger stone, partly buried
 };
 
 // 1 where a pixel can show a feature this many metres wide, 0 where it cannot.
@@ -69,6 +70,77 @@ void EarthStones(float2 p, float cell, float lift, uint salt, float reach, inout
             top.gravel = 1.0;
         }
     }
+}
+
+// Larger stones partly buried in the earth, 3 to 12 cm across: at most one in each cell of 17 cm and inside it.
+void EarthBuried(float2 p, float reach, inout EarthTop top) {
+    int2 count = EarthCells(0.17, 0.17);
+    float2 size = _Tile.xy / count;
+    float2 at = p * count;
+    int2 id = DtWrapOnce((int2)floor(at), count);
+    float3 h = DtFast3(id, 720u), k = DtFast3(id, 721u);
+    [flatten] if (h.x < _More.w * 0.5) {
+        float2 d = (frac(at) - 0.37 - 0.26 * h.yz) * size;
+        float2 axis;
+        sincos(k.x * 6.2831853, axis.y, axis.x);
+        d = float2(dot(d, axis), dot(d, float2(-axis.y, axis.x)));
+        float radius = 0.015 + 0.045 * k.y;
+        d /= radius * float2(1.0, 0.6 + 0.35 * k.z);
+        // Flats on its sides, as a broken stone has.
+        float r = max(length(d), max(abs(d.x + 0.45 * d.y), abs(d.y - 0.4 * d.x)) * 1.02);
+        float soft = (0.0006 + reach) / radius;
+        float cover = smoothstep(1.0 + soft, 1.0 - soft, r) * EarthShows(2.0 * radius, reach);
+        float rise = 0.002 + radius * 0.3 * saturate(1.0 - r * r * r * r);
+        [flatten] if (cover > 0.0 && rise >= top.rise) {
+            top.rise = rise;
+            top.shade = frac(k.x * 23.0 + h.y * 7.0);
+            top.cover = max(top.cover, cover);
+            top.gravel = 0.0;
+            top.buried = 1.0;
+        }
+    }
+}
+
+// The strokes of a spade down a dug face, one to a cell and reaching over the next ones, each leaning a little its own way:
+// shallow scoops, deepest near their lower ends, of which the deepest at a place is the one that shows. p is the uv. Returns how
+// deep it is cut in metres; face is 1 on a smooth cut, lip 1 on the crumbs pushed up at a stroke's lower end. The cells are
+// so large that a stroke ends within a cell of its cell's middle: the four nearest are all that reach a pixel.
+float EarthSpade(float2 p, float reach, out float face, out float lip) {
+    int2 count = EarthCells(0.16, 0.26);
+    float2 size = _Tile.xy / count;
+    float2 at = p * count;
+    int2 first = (int2)floor(at - 0.5);
+    float cut = 0.0;
+    face = 0.0;
+    lip = 0.0;
+    [unroll] for (int j = 0; j <= 1; j++) {
+        [unroll] for (int i = 0; i <= 1; i++) {
+            int2 c = first + int2(i, j);
+            int2 id = DtWrapOnce(c, count);
+            float3 h = DtFast3(id, 700u), k = DtFast3(id, 701u);
+            float2 d = (at - c - 0.5 - 0.4 * (h.xy - 0.5)) * size;
+            float2 axis;
+            sincos(0.06 + 0.26 * (h.z - 0.5), axis.y, axis.x);
+            d = float2(dot(d, axis), dot(d, float2(-axis.y, axis.x)));
+            // Half as wide and as tall as the cut: 12 to 18 cm by 20 to 30.
+            float2 wide = float2(0.06 + 0.03 * k.x, 0.1 + 0.05 * k.y);
+            d /= wide;
+            // 0 at the stroke's upper end, 1 at its lower one, whose edge is no sharper than a pixel.
+            float t = 0.5 - 0.5 * d.y;
+            float soft = reach / wide.y;
+            float across = saturate(1.0 - d.x * d.x * (0.4 + 0.6 * d.x * d.x));
+            float deep = (0.011 + 0.008 * k.z) * across * saturate(t) * smoothstep(1.0, 0.84 - soft, t);
+            [flatten] if (deep > cut) {
+                cut = deep;
+                face = saturate(deep / (0.003 + 0.1 * reach)) * smoothstep(0.96, 0.82 - soft, t);
+            }
+            lip = max(lip, smoothstep(0.88, 0.99, t) * smoothstep(1.12, 1.01, t) * smoothstep(0.0, 0.5, across));
+        }
+    }
+    // From afar the cuts are their mean, and the crumbs are gone.
+    face = lerp(0.5, face, EarthShows(0.12, reach));
+    lip *= EarthShows(0.03, reach);
+    return cut;
 }
 
 // Loose straws, at most one in each cell of 14 cm and inside it: how much of the pixel one takes, and its shade.
@@ -144,6 +216,15 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
         soil += _More.z * 0.016 * abs(DtFastNoise(bent, EarthCells(0.16, 0.16), 36u)
             + 0.5 * DtFastNoise(bent, EarthCells(0.08, 0.08), 37u));
     }
+    float face = 0.0;
+    [branch] if (_Look.w > 0.0) {
+        // The cuts are straighter than what is torn: bent by less.
+        float lip;
+        float cut = EarthSpade(lerp(uv, bent, 0.3), reach, face, lip);
+        face *= _Look.w;
+        soil = soil * (1.0 - 0.75 * face) - _Look.w * cut + (_Look.w - face) * lip * (0.003 + 0.007 * abs(clod));
+        grit *= 1.0 - 0.6 * face;
+    }
 
     EarthTop top = (EarthTop)0;
     [branch] if (_Look.x > 0.0 && _More.x < 0.5) {
@@ -162,6 +243,9 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
             top.gravel = 1.0;
             top.shade = 0.5;
         }
+    }
+    [branch] if (_More.w > 0.0) {
+        EarthBuried(bent, reach, top);
     }
     float root = 0.0, rootShade = 0.5, rootRise = 0.0;
     [branch] if (_More.z > 0.0) {
@@ -205,6 +289,17 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
     washed = lerp(washed, _Pebble.rgb * 0.9, 0.45 * smoothstep(0.0008, 0.0028, reach));
     // Dust lies on the pebbles too.
     float3 lying = top.gravel > 0.5 ? lerp(washed, colour, 0.08 + 0.15 * trodden) : lerp(pebble, colour, 0.25 + 0.3 * trodden);
+    [branch] if (_More.w > 0.0) {
+        // Grey rock, as light as the pebbles, with earth stuck to it.
+        float3 rock = dot(_Pebble.rgb, float3(0.2126, 0.7152, 0.0722)) * float3(0.98, 1.0, 1.03) * (0.6 + 0.6 * top.shade)
+            * (1.0 + 0.2 * clod * EarthShows(0.025, reach) + 0.2 * coarse + 0.15 * fine);
+        lying = lerp(lying, lerp(rock, colour, 0.12 + 0.3 * trodden), top.buried);
+    }
+    // Earth that a spade has cut is smooth and moist.
+    [branch] if (_Look.w > 0.0) {
+        face *= 1.0 - max(top.cover, root);
+        colour *= 1.0 - 0.12 * face;
+    }
     colour = lerp(colour, lying, top.cover);
     float3 wood = _Root.rgb * (0.75 + 0.55 * rootShade) * (1.0 + 0.35 * DtFastNoise(uv, EarthCells(0.006, 0.03), 70u)
         * EarthShows(0.006, reach) + 0.2 * coarse);
@@ -213,7 +308,7 @@ void InitializeStandardLitSurfaceData(float2 uv, out SurfaceData surface) {
     float damp = _Look.z * smoothstep(-0.05, 0.22, 0.65 * broad.y + 0.3 * DtFastNoise(uv, EarthCells(0.3, 0.3), 60u)
         + 0.2 * _Look.z - 0.1);
     colour *= lerp(1.0, float3(0.5, 0.48, 0.42), damp);
-    float smoothness = lerp(0.05, 0.16, top.cover) + 0.35 * damp;
+    float smoothness = lerp(0.05, 0.16, top.cover) + 0.35 * damp + 0.13 * face;
     // The shore is wet mud.
     colour *= lerp(1.0, 0.7, shore);
     smoothness = lerp(smoothness, 0.55, shore);

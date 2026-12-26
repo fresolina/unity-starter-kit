@@ -18,6 +18,8 @@ namespace Acurati.Demo.Editor {
         // The door model must take its light from the volume, as the walls do.
         const string DoorMaterial = "Assets/Playground/Materials/Wood.mat";
         const float LeafThickness = 0.08f;
+        // How far a wall's inner face reaches behind the floor, the ceiling and the next wall.
+        const float Past = 0.005f;
 
         public override void OnInspectorGUI() {
             DrawDefaultInspector();
@@ -70,6 +72,9 @@ namespace Acurati.Demo.Editor {
                 RebuildShells(scene.ToArray());
         }
 
+        /// <summary>Rebuilds these rooms, as if there were no others.</summary>
+        public static void Rebuild(params RoomShell[] rooms) => RebuildShells(rooms);
+
         static void RebuildShells(RoomShell[] rooms, Queue<Transform> anchors = null) {
             Mesh quad = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Demo/Room Surface.asset");
             if (quad == null) throw new System.InvalidOperationException("The shared Room Surface mesh is missing.");
@@ -88,6 +93,12 @@ namespace Acurati.Demo.Editor {
                     }
                     walls.Add((room, side), holes);
                 }
+                for (int i = 0; i < room.FloorHoles.Count; i++) {
+                    Rect hole = room.FloorHoles[i];
+                    if (hole.width <= 0f || hole.height <= 0f || hole.xMin < -room.Size.x / 2 || hole.xMax > room.Size.x / 2 ||
+                        hole.yMin < -room.Size.z / 2 || hole.yMax > room.Size.z / 2 || room.FloorHoles.Take(i).Any(hole.Overlaps))
+                        throw new System.InvalidOperationException($"{room.name} has an overlapping or invalid hole in its floor.");
+                }
             }
             foreach (RoomShell room in rooms) {
                 // Unity does not let a prefab instance's children be replaced: rebuild such a room in its prefab.
@@ -98,7 +109,7 @@ namespace Acurati.Demo.Editor {
                 Rebuild(room, quad, side => walls[(room, side)]);
                 Doors(room, rooms, anchors);
                 StateTexelLinked(room, rooms);
-                EditorSceneManager.MarkSceneDirty(room.gameObject.scene);
+                if (!EditorSceneManager.IsPreviewScene(room.gameObject.scene)) EditorSceneManager.MarkSceneDirty(room.gameObject.scene);
             }
         }
 
@@ -253,10 +264,18 @@ namespace Acurati.Demo.Editor {
             Vector3 size = room.Size;
             float t = room.Wall;
             var surfaces = new Surfaces(model.transform, quad);
-            surfaces.Slab(-t, t, size, room.FloorMaterial);
-            surfaces.Slab(size.y, t, size, room.CeilingMaterial);
+            // Cut where a doorway's sill, or the head of an opening up to the ceiling, has its corners on the edge.
+            float[] Ends(bool alongX, System.Func<Hole, bool> meets) => System.Enum.GetValues(typeof(RoomShell.Side)).Cast<RoomShell.Side>()
+                .Where(s => (s == RoomShell.Side.North || s == RoomShell.Side.South) == alongX).SelectMany(s => holes(s)).Where(meets)
+                .SelectMany(h => new[] { h.From, h.To }).ToArray();
+            bool Low(Hole h) => h.Bottom <= 0f;
+            bool High(Hole h) => h.Top >= size.y;
+            float[] lowX = Ends(true, Low), lowZ = Ends(false, Low), highX = Ends(true, High), highZ = Ends(false, High);
+            surfaces.Slab(-t, t, size, room.FloorMaterial, room.FloorHoles, lowX, lowZ);
+            surfaces.Slab(size.y, t, size, room.CeilingMaterial, System.Array.Empty<Rect>(), highX, highZ);
             foreach (RoomShell.Side side in System.Enum.GetValues(typeof(RoomShell.Side))) {
-                Wall(surfaces, room, side, holes(side));
+                bool alongX = side == RoomShell.Side.North || side == RoomShell.Side.South;
+                Wall(surfaces, room, side, holes(side), alongX ? lowX : lowZ, alongX ? highX : highZ);
             }
             surfaces.Make(room);
 
@@ -293,7 +312,13 @@ namespace Acurati.Demo.Editor {
                         Top = foot.y + o.Height, Depth = Depth(room, other) });
                 }
             }
-            return holes.OrderBy(h => h.From).ToList();
+            // A neighbour's opening has been through the world and back: level with the floor, it is a rounding error off.
+            const float Level = 0.001f;
+            return holes.OrderBy(h => h.From).Select(h => {
+                if (Mathf.Abs(h.Bottom) < Level) h.Bottom = 0f;
+                if (Mathf.Abs(h.Top - room.Size.y) < Level) h.Top = room.Size.y;
+                return h;
+            }).ToList();
         }
 
         // The room on the far side of an opening, or null when it leads outdoors.
@@ -333,16 +358,42 @@ namespace Acurati.Demo.Editor {
                 });
             }
 
-            public void Slab(float bottom, float t, Vector3 size, Material material) {
-                Solid(Vector3.up * (bottom + t * 0.5f), new Vector3(size.x, t, size.z));
-                Face(Vector3.up * (bottom + t), Vector3.up, Vector3.forward, size.x, size.z, material);
-                Face(Vector3.up * bottom, Vector3.down, Vector3.forward, size.x, size.z, material);
+            public void Slab(float bottom, float t, Vector3 size, Material material, IReadOnlyList<Rect> holes, float[] alsoX, float[] alsoZ) {
+                Shape.Cells(-size.x / 2, size.x / 2, -size.z / 2, size.z / 2, holes, (x0, x1, z0, z1) => {
+                    var centre = new Vector3((x0 + x1) / 2, bottom + t * 0.5f, (z0 + z1) / 2);
+                    Solid(centre, new Vector3(x1 - x0, t, z1 - z0));
+                    Face(centre + Vector3.up * (t * 0.5f), Vector3.up, Vector3.forward, x1 - x0, z1 - z0, material);
+                    Face(centre + Vector3.down * (t * 0.5f), Vector3.down, Vector3.forward, x1 - x0, z1 - z0, material);
+                }, alsoX, alsoZ);
+                // The holes' sides, cut where the floor round them is. At a wall, which reaches a little under the floor in the same plane, the
+                // side stands whole, just behind it and on past its ends.
+                IEnumerable<float> xs = holes.SelectMany(h => new[] { h.xMin, h.xMax }).Concat(alsoX), zs = holes.SelectMany(h => new[] { h.yMin, h.yMax }).Concat(alsoZ);
+                void Side(float from, float to, IEnumerable<float> cuts, System.Func<float, Vector3> at, Vector3 normal) {
+                    Vector3 middle = Vector3.up * (bottom + t / 2);
+                    bool atWall = Vector3.Dot(at(0f), -normal) > Vector3.Dot(size / 2, new Vector3(Mathf.Abs(normal.x), 0, Mathf.Abs(normal.z))) - 0.001f;
+                    if (atWall) Face(at((from + to) / 2) + middle - normal * 0.001f, normal, Vector3.up, to - from + 0.02f, t, material);
+                    else Shape.Split(from, to, cuts, (a, b) => Face(at((a + b) / 2) + middle, normal, Vector3.up, b - a, t, material));
+                }
+                foreach (Rect hole in holes) {
+                    Side(hole.yMin, hole.yMax, zs, z => new Vector3(hole.xMin, 0, z), Vector3.right);
+                    Side(hole.yMin, hole.yMax, zs, z => new Vector3(hole.xMax, 0, z), Vector3.left);
+                    Side(hole.xMin, hole.xMax, xs, x => new Vector3(x, 0, hole.yMin), Vector3.forward);
+                    Side(hole.xMin, hole.xMax, xs, x => new Vector3(x, 0, hole.yMax), Vector3.back);
+                }
+            }
+
+            // Faces that share a corner are placed by their middles, which leaves it a rounding error apart.
+            static void Snap(Mesh mesh) {
+                const float Steps = 8192f;
+                mesh.vertices = mesh.vertices.Select(v => new Vector3(Mathf.Round(v.x * Steps), Mathf.Round(v.y * Steps), Mathf.Round(v.z * Steps)) / Steps).ToArray();
+                mesh.RecalculateBounds();
             }
 
             public void Make(RoomShell room) {
                 foreach (var group in _faces) {
                     var mesh = new Mesh { name = $"Shell {room.name} {group.Key.name}" };
                     mesh.CombineMeshes(group.Value.ToArray(), true, true);
+                    Snap(mesh);
                     var go = new GameObject(group.Key.name, typeof(MeshFilter), typeof(MeshRenderer));
                     go.transform.SetParent(_model, false);
                     // The scene keeps the mesh. A prefab made from the shell has to save it as an asset (CabinBuilder).
@@ -354,7 +405,10 @@ namespace Acurati.Demo.Editor {
             }
         }
 
-        static void Wall(Surfaces surfaces, RoomShell room, RoomShell.Side side, List<Hole> holes) {
+        // floorEdge and ceilingEdge: where the openings of this wall and the opposite one cut the edges it meets.
+        static void Wall(Surfaces surfaces, RoomShell room, RoomShell.Side side, List<Hole> holes, float[] floorEdge, float[] ceilingEdge) {
+            // Holes in the floor cut its edge along this wall.
+            float[] floorCuts = room.FloorHoles.SelectMany(h => side == RoomShell.Side.North || side == RoomShell.Side.South ? new[] { h.xMin, h.xMax } : new[] { h.yMin, h.yMax }).ToArray();
             (Vector3 outward, Vector3 along) = RoomShell.Axes(side);
             (float distance, float length) = room.Extent(side);
             float t = room.Wall, height = room.Size.y;
@@ -364,17 +418,23 @@ namespace Acurati.Demo.Editor {
             void Face(Vector3 centre, Vector3 normal, Vector3 up, float width, float h) =>
                 surfaces.Face(centre, normal, up, width, h, room.WallMaterial);
 
-            // The outside covers the edges of the floor and ceiling. The inside stops at the room box.
+            // The outside covers the edges of the floor and ceiling. The inside reaches a little past the room box, behind the floor, the
+            // ceiling and the next wall, or single pixels of what is behind the wall show through where they meet.
+            // A doorway reaches as far: a cut at the floor would leave that rim as strips of their own, which a light bake lights from outside.
+            float Low(Hole hole) => hole.Bottom <= 0f ? -Past : hole.Bottom;
+            float High(Hole hole) => hole.Top >= height ? height + Past : hole.Top;
+            Rect[] inside = holes.Select(h => Rect.MinMaxRect(h.From, Low(h), h.To, High(h))).ToArray(), outside = holes.Select(h => Rect.MinMaxRect(h.From, h.Bottom, h.To, h.Top)).ToArray();
+            void Side(float x0, float x1, float y0, float y1, float z, Vector3 normal, Rect[] cut) => Shape.Cells(x0, x1, y0, y1, cut,
+                (a, b, c, d) => Face(Point((a + b) / 2, (c + d) / 2, z), normal, Vector3.up, b - a, d - c));
+            Side(-end, end, -t, height + t, t, outward, outside);
+            Side(-half - Past, half + Past, -Past, height + Past, 0f, -outward, inside);
+            // The jambs, sill and head of an opening, cut where the wall and the floor beside them are.
+            float[] acrossCuts = holes.SelectMany(h => new[] { h.From, h.To }).ToArray(), upCuts = holes.SelectMany(h => new[] { Low(h), High(h) }).ToArray();
+
             void Piece(float from, float to, float bottom, float top) {
                 if (to <= from || top <= bottom) return;
                 var size = along * (to - from) + Vector3.up * (top - bottom) + new Vector3(Mathf.Abs(outward.x), 0, Mathf.Abs(outward.z)) * t;
                 surfaces.Solid(Point((from + to) / 2, (bottom + top) / 2, t / 2), size);
-                Face(Point((from + to) / 2, (bottom + top) / 2, t), outward, Vector3.up, to - from, top - bottom);
-                from = Mathf.Max(from, -half);
-                to = Mathf.Min(to, half);
-                bottom = Mathf.Max(bottom, 0);
-                top = Mathf.Min(top, height);
-                Face(Point((from + to) / 2, (bottom + top) / 2, 0), -outward, Vector3.up, to - from, top - bottom);
             }
 
             Face(Point(0, -t, t / 2), Vector3.down, outward, 2 * end, t);
@@ -395,11 +455,14 @@ namespace Acurati.Demo.Editor {
                 // opening, or the thicker of two walls, also contains the far half of the portal.
                 void Reveal(float start, float stop) {
                     float z = (start + stop) / 2, depth = stop - start;
-                    float middle = (hole.Bottom + hole.Top) / 2, h = hole.Top - hole.Bottom;
-                    Face(Point(from, middle, z), along, Vector3.up, depth, h);
-                    Face(Point(to, middle, z), -along, Vector3.up, depth, h);
-                    Face(Point((from + to) / 2, hole.Bottom, z), Vector3.up, outward, to - from, depth);
-                    Face(Point((from + to) / 2, hole.Top, z), Vector3.down, outward, to - from, depth);
+                    Shape.Split(Low(hole), High(hole), upCuts, (a, b) => {
+                        Face(Point(from, (a + b) / 2, z), along, Vector3.up, depth, b - a);
+                        Face(Point(to, (a + b) / 2, z), -along, Vector3.up, depth, b - a);
+                    });
+                    Shape.Split(from, to, hole.Bottom <= 0f ? acrossCuts.Concat(floorCuts).Concat(floorEdge) : acrossCuts, (a, b) =>
+                        Face(Point((a + b) / 2, hole.Bottom, z), Vector3.up, outward, b - a, depth));
+                    Shape.Split(from, to, hole.Top >= height ? acrossCuts.Concat(ceilingEdge) : acrossCuts, (a, b) =>
+                        Face(Point((a + b) / 2, hole.Top, z), Vector3.down, outward, b - a, depth));
                 }
                 float split = Mathf.Min(t, hole.Depth / 2);
                 Reveal(0, split);

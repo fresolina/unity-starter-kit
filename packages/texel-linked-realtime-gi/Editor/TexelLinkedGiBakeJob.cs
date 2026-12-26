@@ -185,6 +185,10 @@ namespace Acurati.TexelLinkedGi.Editor {
             if (string.IsNullOrEmpty(scenePath)) {
                 throw new InvalidOperationException("Save the scene before baking: the baked data is written next to it.");
             }
+            // The renderers may have the materials of whatever lighting is on instead (ChangedRooms).
+            if (!volume.gameObject.activeInHierarchy) {
+                throw new InvalidOperationException($"{volume.name} is off. Make it the scene's lighting first, with the materials that read it: the bake takes their colours.");
+            }
             return scenePath;
         }
 

@@ -149,6 +149,9 @@ a nested one). After a change to the bake, rebake the samples. Baked GI's: open 
 **Playground** (`Assets/Playground/Playground.unity`) is the scene the demo starts in, lit by Texel Linked GI; its GI Selector switches to the other solutions. After a change to its static geometry, rooms, openings or
 static materials, press **Bake** on its Texel Linked GI Volume and save the scene. Lights and doors need no bake. Baked GI there needs its own: choose it, **Build Geometry**, **Bake**, choose Texel Linked GI again and save.
 
+Its cabin, cellar and shed are made by code (**Demo > Build ... Prefab**). `BuildingMeshTests` (assembly `Acurati.Demo.Tests.Editor`) fails where the
+faces that close a room leave cracks: light comes through them as bright dots in the dark. Add a new room's parts to it, and look at the room in the dark.
+
 ### Judging a lighting change
 
 Render the same views before and after. `scripts/BakedGiShots.cs` does it for Baked GI, in Rooms and Playground, and `scripts/TexelLinkedGiShots.cs`

@@ -16,6 +16,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Acurati.Demo;
 using Acurati.DynamicSky;
 using Acurati.ProceduralMaterials;
 using Acurati.StarterKit.Samples;
@@ -45,10 +46,15 @@ public static class TexelLinkedGiShots {
         ("north room", new Vector3(-4f, 1.7f, 0.6f), new Vector3(4f, 0.8f, 4f)),
         ("window wall", new Vector3(3.6f, 1.6f, 1.4f), new Vector3(5f, 1.5f, 0.2f)),
         ("south room", new Vector3(1.2f, 1.7f, -4.4f), new Vector3(4.6f, 0.9f, -1.2f)),
-        ("cellar", new Vector3(1.9f, 1.8f, -11f), new Vector3(-1.2f, 0.8f, -14f)),
-        ("cellar shelves", new Vector3(-1.8f, 1.8f, -13.9f), new Vector3(2.2f, 0.9f, -12.2f)),
+        ("shed", new Vector3(1.9f, 1.8f, -11f), new Vector3(-1.2f, 0.8f, -14f)),
+        ("shed shelves", new Vector3(-1.8f, 1.8f, -13.9f), new Vector3(2.2f, 0.9f, -12.2f)),
         ("cabin bed", new Vector3(-10.6f, 1.8f, -4.4f), new Vector3(-8.8f, 0.8f, -1.6f)),
         ("cabin bookshelf", new Vector3(-9f, 1.8f, -4.4f), new Vector3(-11.8f, 0.9f, -1.9f)),
+        ("cabin hatch", new Vector3(-8.7f, 1.7f, -5.7f), new Vector3(-10.2f, 0.1f, -4.1f)),
+        ("cabin over the door", new Vector3(-9.9f, 1.7f, -4.4f), new Vector3(-9.2f, 2.5f, -6.5f)),
+        ("cellar", new Vector3(-10.3f, -0.8f, -3.2f), new Vector3(-9.9f, -1.35f, 1.4f)),
+        ("cellar ladder", new Vector3(-9.95f, -0.8f, 0.9f), new Vector3(-10.3f, -1.4f, -5f)),
+        ("shed outside", new Vector3(4.2f, 1.7f, -6.8f), new Vector3(0f, 1.6f, -12f)),
     };
 
     static readonly (string name, float hour, bool open)[] s_cases = {
@@ -58,8 +64,13 @@ public static class TexelLinkedGiShots {
     static IEnumerator s_run;
     static int s_frame;
     static string s_folder;
+    static string[] s_only = Array.Empty<string>();
 
-    public static string Render(string set) {
+    /// <summary>All views, or with a comma separated list of names only those.</summary>
+    public static string Render(string set) => RenderOnly(set, "");
+
+    public static string RenderOnly(string set, string names) {
+        s_only = names.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
         if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("Leave Play mode first.");
         for (int i = 0; i < EditorSceneManager.sceneCount; i++) {
             if (EditorSceneManager.GetSceneAt(i).isDirty) throw new InvalidOperationException("Save the open scenes first.");
@@ -77,7 +88,7 @@ public static class TexelLinkedGiShots {
         s_frame = -1;
         EditorApplication.update += Step;
         EditorApplication.EnterPlaymode();
-        return $"Playing {Scene}: {s_views.Length * s_cases.Length} shots to {s_folder}";
+        return $"Playing {Scene}: {(s_only.Length == 0 ? s_views.Length : s_only.Length) * s_cases.Length} shots to {s_folder}";
     }
 
     // Once a frame of the game, after it: the Editor updates more often.
@@ -134,9 +145,10 @@ public static class TexelLinkedGiShots {
             flicker.GetComponent<Light>().intensity = new SerializedObject(flicker).FindProperty("_baseIntensity").floatValue;
             foreach (MeshRenderer flame in flicker.transform.parent.GetComponentsInChildren<MeshRenderer>()) flame.enabled = false;
         }
-        // The scene leaves the cellar without any light.
-        GameObject.Find("Level/Cellar/Lanterns/Lantern 1").transform.Find("Light").gameObject.SetActive(true);
-        Door[] doors = Object.FindObjectsByType<Door>();
+        // The scene leaves the shed and the cellar without any light.
+        foreach (string lantern in new[] { "Level/Shed/Lanterns/Lantern 1", "Level/Cellar/Cellar Lantern" }) GameObject.Find(lantern).transform.Find("Light").gameObject.SetActive(true);
+        // Nothing is behind the cellar's far door.
+        Door[] doors = Object.FindObjectsByType<Door>().Where(d => d.name != "Far Door").ToArray();
         int probes = Object.FindObjectsByType<ReflectionProbe>().Count(p => p.mode == ReflectionProbeMode.Custom && volume.Bounds.Contains(p.transform.position));
 
         var log = new StringBuilder();
@@ -146,6 +158,8 @@ public static class TexelLinkedGiShots {
         foreach (var shot in s_cases) {
             sky.TimeOfDay = shot.hour;
             foreach (Door door in doors) door.SetOpenImmediately(shot.open);
+            // The rug lies over the hatch, and slides off it before it opens.
+            foreach (SlideAside rug in Object.FindObjectsByType<SlideAside>()) rug.SetAsideImmediately(shot.open);
             // The light follows a door over 0.6 s, and the sky redraws its reflections every 2 s at most.
             float until = Time.realtimeSinceStartup + 3f;
             while (Time.realtimeSinceStartup < until) yield return null;
@@ -160,7 +174,7 @@ public static class TexelLinkedGiShots {
                 if (Time.realtimeSinceStartup > deadline) throw new TimeoutException($"The reflection probes were not rendered: {shot.name}.");
                 yield return null;
             }
-            foreach (var view in s_views) {
+            foreach (var view in s_views.Where(v => s_only.Length == 0 || s_only.Contains(v.name))) {
                 string name = $"{view.name}, {shot.name}";
                 camera.transform.SetPositionAndRotation(view.from, Quaternion.LookRotation(view.to - view.from));
                 for (IEnumerator settle = Settle(volume, exposure, name); settle.MoveNext();) yield return null;

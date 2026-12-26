@@ -28,8 +28,12 @@ public static class BakedGiShots {
 
     static readonly (string scene, string name, Vector3 from, Vector3 to)[] s_views = {
         ("Assets/_Samples/baked-gi/Rooms/Rooms.unity", "room7", new Vector3(-11.7f, 1.7f, -5.7f), new Vector3(-9.4f, 1f, -2.6f)),
-        ("Assets/Playground/Playground.unity", "cellar", new Vector3(-2f, 1.8f, -11f), new Vector3(1f, 0.8f, -13.8f)),
+        ("Assets/Playground/Playground.unity", "shed", new Vector3(-2f, 1.8f, -11f), new Vector3(1f, 0.8f, -13.8f)),
+        ("Assets/Playground/Playground.unity", "cellar", new Vector3(-10.3f, -0.85f, -3.2f), new Vector3(-9.9f, -1.4f, 1.4f)),
         ("Assets/Playground/Playground.unity", "cabin", new Vector3(-11.7f, 1.7f, -5.8f), new Vector3(-8.8f, 0.9f, -2.6f)),
+        ("Assets/Playground/Playground.unity", "shed outside", new Vector3(4.2f, 1.7f, -6.8f), new Vector3(0f, 0.6f, -12f)),
+        ("Assets/Playground/Playground.unity", "cabin outside", new Vector3(-5.5f, 1.65f, -1.5f), new Vector3(-8.5f, 0.3f, -5f)),
+        ("Assets/Playground/Playground.unity", "ramp", new Vector3(5f, 1.7f, -4.5f), new Vector3(8f, 0.2f, -1.5f)),
     };
 
     // Every door at one openness, the baked point lamps on or off, without and with multisampling.
@@ -52,11 +56,11 @@ public static class BakedGiShots {
                 foreach (var shot in s_cases) {
                     // A fresh scene per case: nothing carries over, and nothing is saved.
                     EditorSceneManager.OpenScene(group.Key);
-                    // Playground is saved with the other solution chosen, and its cellar without any light.
+                    // Playground is saved with the other solution chosen, and its shed and cellar without any light.
                     GiSelector selector = Object.FindAnyObjectByType<GiSelector>();
                     if (selector != null) {
                         GiSelectorEditor.Switch(selector, GiSelector.Solution.BakedGi);
-                        GameObject.Find("Level/Cellar/Lanterns/Lantern 1").transform.Find("Light").gameObject.SetActive(true);
+                        foreach (string lantern in new[] { "Level/Shed/Lanterns/Lantern 1", "Level/Cellar/Cellar Lantern" }) GameObject.Find(lantern).transform.Find("Light").gameObject.SetActive(true);
                     }
                     var volume = Object.FindObjectsByType<BakedGiVolume>().Single();
                     SetDoors(shot.open);
@@ -84,11 +88,15 @@ public static class BakedGiShots {
 
     // The light follows the switch; the leaf is swung by the same share of its door's angle.
     static void SetDoors(float open) {
-        foreach (var door in Object.FindObjectsByType<Door>()) {
+        // Nothing is behind the cellar's far door, and the rug would lie over its open hatch.
+        foreach (var door in Object.FindObjectsByType<Door>().Where(d => d.name != "Far Door")) {
             var serialized = new SerializedObject(door);
             var hinge = serialized.FindProperty("_hinge").objectReferenceValue as Transform;
             if (hinge == null) hinge = door.transform;
             hinge.localRotation *= Quaternion.Euler(0f, serialized.FindProperty("_openAngle").floatValue * open, 0f);
+        }
+        foreach (var rug in Object.FindObjectsByType<SlideAside>()) {
+            foreach (var renderer in rug.GetComponentsInChildren<MeshRenderer>()) renderer.enabled = open == 0f;
         }
         foreach (var item in Object.FindObjectsByType<BakedGiSwitch>()) item.Open = open;
     }

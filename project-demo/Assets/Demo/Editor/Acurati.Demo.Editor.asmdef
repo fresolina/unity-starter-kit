@@ -6,6 +6,7 @@
         "Acurati.BakedGi",
         "Acurati.TexelLinkedGi",
         "Acurati.ProceduralMaterials",
+        "Acurati.StarterKit",
         "Acurati.StarterKit.Samples"
     ],
     "includePlatforms": [

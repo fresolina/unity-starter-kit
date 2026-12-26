@@ -14,10 +14,11 @@ Quest, and on the web (WebGPU, some frames after they first show); elsewhere the
    painted and weathered wood; white, blue subway, terracotta and stone tiles; rubble stone for cellars and field stone, and packed earth; rough dark boards; clay chinking, moss, plaid wool, linen and a woven rug; weathered logs and their sawn ends, for meshes unwrapped in metres, which **Log**'s generator describes; the *Gallery* scene of the sample shows a wall of many of them, per pixel, and baked with its **Cache textures** checkbox), or your own from **Create > Procedural Materials >
    Surface Type**.
 
-   **For woods, cellars and cabins**, drawn per pixel but for rotten timber, which is baked: forest floor, grass, snow, dirt path, mud, gravel, rooted earth,
+   **For woods, cellars and cabins**, drawn per pixel but for rotten timber, which is baked: forest floor, grass, snow, dirt path, mud, gravel, rooted and freshly dug earth,
    granite and cave rock; pine, spruce and birch bark, for trunks unwrapped in metres; flagstones, rotten timber, burlap
-   sacking, wrought and rusty iron, worn leather, charred logs and hearth ash (which glow), sooty stone, aged paper,
+   sacking, wrought and rusty iron, corrugated iron for a shed's roof, worn leather, charred logs and hearth ash (which glow), sooty stone, aged paper,
    glazed pottery and terracotta. A generator's own description says what it draws and which meshes need **Own UVs**.
+   Earth and rubble stone take them too, for uneven walls unwrapped in metres; **Spade** and **Stones** make earth look freshly dug.
    The *Gallery* shows them in its *Forest* and *Cellar and cabin* bays.
 
 A building takes one component on its root: walls then run on across its objects, courses meet round it and bricks
@@ -47,7 +48,7 @@ for bricks and tiles. Changed from that, or with another type, it is fitted whil
 
 A surface type's **Generator** dropdown picks the kind of surface, and the Inspector shows its settings.
 
-Some kinds of surface also draw a **metal map** (iron) or an **emission map** (charred logs and ash, which glow, brighter
+Some kinds of surface also draw a **metal map** (iron, corrugated sheets) or an **emission map** (charred logs and ash, which glow, brighter
 or dimmer with their **Brightness**). The package's own template for them, *Surface Template Maps*, has URP's metal map
 and emission switched on; a **Template** of your own needs **Metallic Map** or **Emission** on, which the console says once
 if it is not. Such a surface has no height map.

@@ -4,5 +4,24 @@ Playground features,Playground features,Playgroundens funktioner
 "Baked bounce light that still reacts: switch off lamps or open doors, and the light follows. No rays traced while playing, and exposure that adapts like an eye.","Baked bounce light that still reacts: switch off lamps or open doors, and the light follows. No rays traced while playing, and exposure that adapts like an eye.","Bakat studsljus som ändå reagerar: släck lampor eller öppna dörrar, så följer ljuset med. Inga strålar spåras under spelet, och exponeringen anpassar sig som ett öga."
 "A physically based day and night, with clouds, moon and stars, light enough for the web and VR.","A physically based day and night, with clouds, moon and stars, light enough for the web and VR.","Fysikaliskt baserad dag och natt med moln, måne och stjärnor, lätt nog för webben och VR."
 "No texture files, no UV mapping. Brick, wood and tiles fit each object and stay sharp up close, with performance texture cache support.","No texture files, no UV mapping. Brick, wood and tiles fit each object and stay sharp up close, with performance texture cache support.","Inga texturfiler och ingen UV-mappning. Tegel, trä och kakel passas in på varje objekt och är skarpa på nära håll, med stöd för texturcache för prestanda."
-"Behind you: a locked cellar. Find the key, or something stronger.","Behind you: a locked cellar. Find the key, or something stronger.","Bakom dig: en låst källare. Hitta nyckeln, eller något starkare."
+"Behind you: a locked shed. Find the key, or something stronger.","Behind you: a locked shed. Find the key, or something stronger.","Bakom dig: ett låst skjul. Hitta nyckeln, eller något starkare."
 Lantern,Lantern,Lykta
+Shed door,Shed door,Skjuldörr
+Shed key,Shed key,Skjulnyckel
+"Weathered boards, with a big keyhole.","Weathered boards, with a big keyhole.","Väderbitna brädor, med ett stort nyckelhål."
+Rug,Rug,Matta
+"One edge is worn, as if someone often pulls at it.","One edge is worn, as if someone often pulls at it.","Ena kanten är sliten, som om någon ofta drar i den."
+Move aside,Move aside,Dra undan
+Put back,Put back,Lägg tillbaka
+The hatch is open.,The hatch is open.,Luckan är öppen.
+Hatch,Hatch,Lucka
+"Heavy boards, with a cold draught round the edges.","Heavy boards, with a cold draught round the edges.","Tunga brädor, med ett kallt drag runt kanterna."
+You are standing on it.,You are standing on it.,Du står på den.
+Ladder,Ladder,Stege
+"Steep, but it holds.","Steep, but it holds.","Brant, men den håller."
+Climb down,Climb down,Klättra ner
+Climb up,Climb up,Klättra upp
+Low door,Low door,Låg dörr
+Locked. A cold draught comes through the keyhole.,Locked. A cold draught comes through the keyhole.,Låst. Ett kallt drag kommer genom nyckelhålet.
+playground.ask-shed,How do I get into the shed?,Hur kommer jag in i skjulet?
+playground.shed,"Use the key on its lock, or blow the door open. The explosives are by the pillar.","Använd nyckeln i låset, eller spräng upp dörren. Sprängämnena ligger vid pelaren."

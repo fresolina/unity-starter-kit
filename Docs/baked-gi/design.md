@@ -60,9 +60,20 @@ one room stay intact. The same geometry feeds rendering, shadow masks and ray tr
 **One chart owns its entire atlas rectangle**, including the gutter. The geometry file stores the room once
 per chart (`CRM1`). The builder and loader derive texel owners by indexing through `RecordChart`. Refinement
 and dilation stay within that chart. Seam padding may copy an adjacent chart only when both belong to
-the same room. Light still travels through physical openings. Where neighbouring texels lack line of sight
-but no hidden gap can be measured, explicit charts refine at 4×. This can soften very thin details inside
-one room. Measured gaps retain adaptive refinement.
+the same room. Light still travels through physical openings.
+
+### Charts that run under a wall
+
+Where something stands on a surface between two neighbouring texels, the light texture gets more pixels per texel there, up to
+32 along an axis, so that filtering blends the two sides only under the thing. The scale is the whole chart's. So it goes past 4
+only where the two sides look into different rooms, or a shut door parts them, whose light may differ greatly. Two sides
+of one room, or both outdoors, or one in a nook that looks into no room, get at most 4, which can blend the light at the foot of
+something thin over the width of a pixel (12 cm at 50 cm texels). A room is what the room finder takes for one: it counts a closet under
+4 m³, a passage under a metre wide or a shed open on one side as part of the space beside it. If light shows along the foot of
+such a one's thin wall, state it as a **Baked GI Room**. Without the rule a shed's corner boards made all of
+Playground's ground 1920 × 960 pixels, three fifths of the geometry file ([measured](performance.md#2026-12-26--fewer-pixels-where-nothing-can-leak)).
+
+There is one texel size for indoors and outdoors; **Scale In Lightmap** coarsens a surface by hand.
 
 Only receivers that need separate vertices get a generated mesh (`CUT1` in Editor geometry).
 New vertices interpolate local position, normals, tangents, colours and fitted texture coordinates from the
@@ -179,6 +190,14 @@ Two assets next to the scene:
   shadow masks.
 
 Both are in Git LFS (the root `.gitattributes`).
+
+The geometry records what it was built from, so that the Inspector can say what has changed since: placements, meshes and settings by
+a hash, materials by their colours, which may differ by 0.002 and 2 %, as a texture's mean colour does between build targets.
+Renderers are matched by name, and those that differ from their namesakes then by placement, mesh and materials: renaming one,
+giving it another parent in the same place or changing the order leaves the build current. One replaced by its equal does not, as the volume
+lights the renderers it was built with.
+Colours are compared only while the volume is active. While it is off, another lighting solution may show the renderers with
+materials of its own; for the same reason a volume that is off cannot be built.
 
 The bake is written **packed**: the data deflated, behind a header with the container's version, the codec and both
 lengths, so that a cut off file is refused before anything is allocated. It is decompressed as it is read, and the data

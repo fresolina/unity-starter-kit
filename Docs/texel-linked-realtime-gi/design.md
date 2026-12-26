@@ -663,7 +663,8 @@ renderers uses it now.
 `<Volume>.texellinkedgi.bytes` next to the scene, in Git LFS, packed with deflate behind a header with its version and lengths, as
 Baked GI's. It is held in sections per room, each with a hash of what it depends on (its geometry, its boxes, every opening with its depth, and the
 settings). The colours of its materials are kept beside it and compared, allowing 0.002 and 2 %, as a texture's mean colour differs a little between
-build targets: compared exactly, every room had changed after a switch to Android. The hashes only say that a bake is out of date. Baking only the changed rooms (Bake Changes) was dropped: rooms see each other through their openings,
+build targets: compared exactly, every room had changed after a switch to Android. They are compared only while the volume is active: while it is off, another lighting
+solution may show the renderers with materials of its own, which is also why it cannot be baked then. The hashes only say that a bake is out of date. Baking only the changed rooms (Bake Changes) was dropped: rooms see each other through their openings,
 so a change in one of Playground's means baking 72 to 100 % of the texels again, and a whole bake takes about 12 s. Identical
 rooms with identical surroundings could share a section (Barringer's reuse): not planned for the cabin.
 

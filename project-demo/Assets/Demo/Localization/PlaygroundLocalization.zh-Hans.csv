@@ -4,5 +4,24 @@ Playground features,Playground features,游乐场功能
 "Baked bounce light that still reacts: switch off lamps or open doors, and the light follows. No rays traced while playing, and exposure that adapts like an eye.","Baked bounce light that still reacts: switch off lamps or open doors, and the light follows. No rays traced while playing, and exposure that adapts like an eye.",烘焙的反弹光依然会响应：关掉灯或打开门，光照随之变化。运行时不追踪任何光线，曝光像人眼一样自动适应。
 "A physically based day and night, with clouds, moon and stars, light enough for the web and VR.","A physically based day and night, with clouds, moon and stars, light enough for the web and VR.",基于物理的昼夜变化，有云层、月亮和星星，轻量到可用于网页和 VR。
 "No texture files, no UV mapping. Brick, wood and tiles fit each object and stay sharp up close, with performance texture cache support.","No texture files, no UV mapping. Brick, wood and tiles fit each object and stay sharp up close, with performance texture cache support.",无需纹理文件，无需 UV 展开。砖、木材和瓷砖自动适配每个物体，近看依然清晰，并支持提升性能的纹理缓存。
-"Behind you: a locked cellar. Find the key, or something stronger.","Behind you: a locked cellar. Find the key, or something stronger.",你身后：一个上锁的地下室。找到钥匙，或者更有力的东西。
+"Behind you: a locked shed. Find the key, or something stronger.","Behind you: a locked shed. Find the key, or something stronger.",你身后：一个上锁的工具棚。找到钥匙，或者更有力的东西。
 Lantern,Lantern,提灯
+Shed door,Shed door,工具棚的门
+Shed key,Shed key,工具棚钥匙
+"Weathered boards, with a big keyhole.","Weathered boards, with a big keyhole.",饱经风霜的木板，上面有一个大锁孔。
+Rug,Rug,地毯
+"One edge is worn, as if someone often pulls at it.","One edge is worn, as if someone often pulls at it.",一边磨损了，好像常有人拉它。
+Move aside,Move aside,挪开
+Put back,Put back,放回去
+The hatch is open.,The hatch is open.,活板门开着。
+Hatch,Hatch,活板门
+"Heavy boards, with a cold draught round the edges.","Heavy boards, with a cold draught round the edges.",厚重的木板，边缘透出一股冷风。
+You are standing on it.,You are standing on it.,你正站在上面。
+Ladder,Ladder,梯子
+"Steep, but it holds.","Steep, but it holds.",很陡，但很结实。
+Climb down,Climb down,爬下去
+Climb up,Climb up,爬上来
+Low door,Low door,矮门
+Locked. A cold draught comes through the keyhole.,Locked. A cold draught comes through the keyhole.,锁着。锁孔里透出一股冷风。
+playground.ask-shed,How do I get into the shed?,我怎么进工具棚？
+playground.shed,"Use the key on its lock, or blow the door open. The explosives are by the pillar.",用钥匙开锁，或者把门炸开。炸药在柱子旁边。

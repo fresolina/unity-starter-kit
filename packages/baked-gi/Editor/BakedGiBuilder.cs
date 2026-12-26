@@ -255,6 +255,10 @@ namespace Acurati.BakedGi.Editor {
             if (string.IsNullOrEmpty(volume.gameObject.scene.path)) {
                 throw new InvalidOperationException("Save the scene before building: the built data is written next to it.");
             }
+            // The renderers may have the materials of whatever lighting is on instead (StaleReasons).
+            if (!volume.gameObject.activeInHierarchy) {
+                throw new InvalidOperationException($"{volume.name} is off. Make it the scene's lighting first, with the materials that read it: the build takes their colours.");
+            }
         }
 
         /// <summary>
@@ -422,7 +426,7 @@ namespace Acurati.BakedGi.Editor {
                 token.ThrowIfCancellationRequested();
                 work.Begin("Charts under walls");
                 bool padRoomSeams = work.BuildRoomShading && work.Rooms != null;
-                ScaleCharts(charts, bvh, padRoomSeams);
+                ScaleCharts(charts, bvh, padRoomSeams, work.Rooms);
                 work.Begin("Atlas");
                 Vector2Int atlas = PackAtlas(charts);
                 BakedGiData data = Fill(work.TexelSize, charts, blocks, receivers, records, tileCount, atlas, bvh, work.RoomOpenings);
@@ -591,13 +595,15 @@ namespace Acurati.BakedGi.Editor {
         internal const string SettingsInput = "the volume's box, texel size, occlusion radius or Split Into Rooms";
         internal const string PlacementAspect = "placement";
         internal const string MeshAspect = "mesh";
-        internal const string MaterialsAspect = "materials or Scale In Lightmap";
+        internal const string ScaleAspect = "Scale In Lightmap or a transparent material";
+        internal const string ColourAspect = "colour of material ", GlowAspect = "glow of material ";
 
         /// <summary>
         /// What a build of the volume is made from, each with a hash: the volume's settings, and per renderer it takes
-        /// (named by its path in the hierarchy) its placement, its mesh and its materials with its Scale In Lightmap. A
+        /// (named by its path in the hierarchy) its placement, its mesh, its Scale In Lightmap and its materials. A
         /// mesh is hashed by its asset's import (its vertices only when it is no asset), so the check stays cheap enough
-        /// for the inspector. Stored in the built data, and compared with the scene by <see cref="StaleReasons"/>.
+        /// for the inspector. The materials' colours are not hashed but packed, as they are compared with a tolerance.
+        /// Stored in the built data, and compared with the scene by <see cref="StaleReasons"/>.
         /// </summary>
         internal static List<(string name, ulong hash)> Inputs(BakedGiVolume volume) {
             var inputs = new List<(string, ulong)>();
@@ -632,12 +638,12 @@ namespace Acurati.BakedGi.Editor {
                     inputs.Add(($"Room box {i + 1} ({stated[i].name}): {PlacementAspect}", room.Value));
                 }
             }
-            var names = new Dictionary<string, int>();
+            var names = new HashSet<string>();
             foreach (MeshRenderer renderer in StaticRenderers(volume)) {
-                string name = NamePath(renderer.transform);
-                names[name] = names.TryGetValue(name, out int seen) ? seen + 1 : 1;
-                if (names[name] > 1) {
-                    name += $" ({names[name]})";
+                // Objects of one name are numbered, past the numbers that others have in their names: after two called Box, one may be called Box (2).
+                string full = NamePath(renderer.transform), name = full;
+                for (int number = 2; !names.Add(name); number++) {
+                    name = $"{full} ({number})";
                 }
                 Matrix4x4 m = renderer.localToWorldMatrix;
                 var placement = new Hasher();
@@ -661,49 +667,119 @@ namespace Acurati.BakedGi.Editor {
                 }
                 inputs.Add(($"{name}: {MeshAspect}", meshHash.Value));
 
-                var materials = new Hasher().Add(ScaleInLightmap(renderer));
-                foreach (Material material in renderer.sharedMaterials) {
-                    Color albedo = Albedo(material), emission = Emission(material);
-                    materials.Add(IsTransparent(material) ? 1 : 0).Add(albedo.r).Add(albedo.g).Add(albedo.b)
-                        .Add(emission.r).Add(emission.g).Add(emission.b);
+                var scale = new Hasher().Add(ScaleInLightmap(renderer));
+                Material[] materials = renderer.sharedMaterials;
+                for (int slot = 0; slot < materials.Length; slot++) {
+                    scale.Add(IsTransparent(materials[slot]) ? 1 : 0);
+                    inputs.Add(($"{name}: {ColourAspect}{slot + 1}", PackColour(Albedo(materials[slot]))));
+                    inputs.Add(($"{name}: {GlowAspect}{slot + 1}", PackColour(Emission(materials[slot]))));
                 }
-                inputs.Add(($"{name}: {MaterialsAspect}", materials.Value));
+                inputs.Add(($"{name}: {ScaleAspect}", scale.Value));
             }
             return inputs;
+        }
+
+        static bool IsColour(string input) => input.Contains(": " + ColourAspect) || input.Contains(": " + GlowAspect);
+
+        static ulong PackColour(Color colour) {
+            // The largest half: beyond it lies infinity, which any tolerance would take for the same as everything.
+            ulong Half(float value) => Mathf.FloatToHalf(Mathf.Min(value, 65504f));
+            return Half(colour.r) | Half(colour.g) << 16 | Half(colour.b) << 32;
+        }
+
+        /// <summary>Whether a volume's inputs are still what they were when a bake began, as <see cref="StaleReasons(BakedGiVolume, BakedGiData)"/> judges it.</summary>
+        internal static bool SameInputs(BakedGiVolume volume, List<(string name, ulong hash)> before) => Differences(before, InputsShown(volume)).Count == 0;
+
+        // The inputs without the colours of a volume that is off: another lighting solution may be on instead, with its own materials on the
+        // renderers. They have the same surfaces' colours a little differently, and every one would count as changed.
+        static List<(string name, ulong hash)> InputsShown(BakedGiVolume volume) {
+            List<(string name, ulong hash)> inputs = Inputs(volume);
+            if (!volume.gameObject.activeInHierarchy) {
+                inputs.RemoveAll(input => IsColour(input.name));
+            }
+            return inputs;
+        }
+
+        // Whether two packed colours differ by less than shows. A texture's mean colour differs a little between build targets, whose
+        // textures are compressed differently and whose shaders are compiled differently (Texel Linked GI's SameRoom is the same).
+        static bool SameColour(ulong a, ulong b) {
+            const float least = 0.002f, share = 0.02f;
+            for (int k = 0; k < 48; k += 16) {
+                float x = Mathf.HalfToFloat((ushort)(a >> k)), y = Mathf.HalfToFloat((ushort)(b >> k));
+                if (Mathf.Abs(x - y) > least + share * Mathf.Max(x, y)) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         /// <summary>
         /// Why a volume's built data no longer matches its scene, one reason each, or none: the volume's settings changed,
         /// a renderer moved or its mesh or materials changed, one added or taken out (Docs/baked-gi/design.md, Load).
         /// </summary>
-        internal static List<string> StaleReasons(BakedGiData data, List<(string name, ulong hash)> now) {
+        internal static List<string> StaleReasons(BakedGiData data, List<(string name, ulong hash)> now) =>
+            Differences(data.InputNames.Zip(data.InputHashes, (name, hash) => (name, hash)), now);
+
+        // What differs between two lists of inputs. A renderer's name only says which it probably is: one that does not match its namesake is
+        // looked for by what it is, as renaming it, giving it another parent or ordering it among its namesakes changes no light.
+        static List<string> Differences(IEnumerable<(string name, ulong hash)> before, List<(string name, ulong hash)> now) {
+            Dictionary<string, Dictionary<string, ulong>> built = ByObject(before), current = ByObject(now);
+            var left = new List<string>();
+            foreach (string name in current.Keys) {
+                if (built.TryGetValue(name, out var was) && !Changed(was, current[name]).Any()) {
+                    built.Remove(name);
+                } else {
+                    left.Add(name);
+                }
+            }
+            // The built ones without an equal namesake. Each stands for one renderer: a copy in the same place is one more.
+            var places = built.Where(b => Place(b.Value) != null).ToLookup(b => Place(b.Value), b => b.Key);
+            left.RemoveAll(name => {
+                string same = places[Place(current[name])].FirstOrDefault(b => built.ContainsKey(b) && !Changed(built[b], current[name]).Any());
+                return same != null && built.Remove(same);
+            });
+
             var reasons = new List<string>();
-            var built = new Dictionary<string, ulong>();
-            for (int i = 0; i < data.InputNames.Length; i++) {
-                built[data.InputNames[i]] = data.InputHashes[i];
-            }
-            var current = now.ToDictionary(n => n.name, n => n.hash);
-            foreach ((string name, ulong hash) in now) {
-                if (!built.TryGetValue(name, out ulong was)) {
-                    if (name.EndsWith(": " + PlacementAspect)) {
-                        reasons.Add($"{name.Substring(0, name.Length - PlacementAspect.Length - 2)} is new to the build");
-                    }
-                } else if (was != hash) {
-                    reasons.Add($"{name} changed");
+            foreach (string name in left) {
+                if (built.Remove(name, out var was)) {
+                    reasons.AddRange(Changed(was, current[name]).Select(aspect => aspect == "" ? $"{name} changed" : $"{name}: {aspect} changed"));
+                } else if (current[name].ContainsKey(PlacementAspect)) {
+                    reasons.Add($"{name} is new to the build");
                 }
             }
-            foreach (string name in built.Keys) {
-                if (!current.ContainsKey(name) && name.EndsWith(": " + PlacementAspect)) {
-                    reasons.Add($"{name.Substring(0, name.Length - PlacementAspect.Length - 2)} is no longer in the build " +
-                        "(removed, disabled, not Contribute Global Illumination, or out of the box)");
-                }
-            }
+            reasons.AddRange(built.Where(b => b.Value.ContainsKey(PlacementAspect)).Select(b => $"{b.Key} is no longer in the build " +
+                "(removed, disabled, not Contribute Global Illumination, or out of the box)"));
             return reasons;
         }
+
+        // Inputs by what they are of, then by aspect. The volume's settings have none.
+        static Dictionary<string, Dictionary<string, ulong>> ByObject(IEnumerable<(string name, ulong hash)> inputs) {
+            var objects = new Dictionary<string, Dictionary<string, ulong>>();
+            foreach ((string input, ulong hash) in inputs) {
+                int end = input.LastIndexOf(": ", StringComparison.Ordinal);
+                string name = end < 0 ? input : input.Substring(0, end);
+                if (!objects.TryGetValue(name, out var aspects)) {
+                    objects.Add(name, aspects = new Dictionary<string, ulong>());
+                }
+                aspects[end < 0 ? "" : input.Substring(end + 2)] = hash;
+            }
+            return objects;
+        }
+
+        // Where a renderer is and with which mesh; null for the settings and the rooms' boxes, whose names count.
+        static (ulong placement, ulong mesh)? Place(Dictionary<string, ulong> aspects) =>
+            aspects.TryGetValue(PlacementAspect, out ulong placement) && aspects.TryGetValue(MeshAspect, out ulong mesh) ? (placement, mesh) : null;
+
+        // The aspects that differ, of those both have: an older build lacks some, and a volume that is off its colours.
+        static IEnumerable<string> Changed(Dictionary<string, ulong> was, Dictionary<string, ulong> now) => now
+            .Where(n => was.TryGetValue(n.Key, out ulong before) && before != n.Value
+                && !((n.Key.StartsWith(ColourAspect) || n.Key.StartsWith(GlowAspect)) && SameColour(before, n.Value)))
+            .Select(n => n.Key);
 
         /// <summary>
         /// Why a volume's built data no longer matches its scene (<see cref="StaleReasons(BakedGiData, List{ValueTuple{string, ulong}})"/>);
         /// the data read again only when its file changed. A volume not built, or built by an older version, has none.
+        /// Materials' colours are compared only while the volume is active.
         /// </summary>
         internal static List<string> StaleReasons(BakedGiVolume volume) {
             if (volume.BuiltData == null) {
@@ -715,7 +791,24 @@ namespace Acurati.BakedGi.Editor {
             } catch (InvalidDataException e) {
                 return new List<string> { e.Message };
             }
-            return StaleReasons(data, Inputs(volume));
+            return StaleReasons(volume, data);
+        }
+
+        internal static List<string> StaleReasons(BakedGiVolume volume, BakedGiData data) {
+            List<(string name, ulong hash)> now = InputsShown(volume);
+            List<string> reasons = StaleReasons(data, now);
+            // The volume lights the very renderers it was built with.
+            if (reasons.Count == 0 && volume.Receivers.Count > 0) {
+                var here = new HashSet<MeshRenderer>(StaticRenderers(volume));
+                int replaced = volume.Receivers.Concat(volume.Occluders).Count(r => r == null || !here.Contains(r));
+                if (replaced > 0) {
+                    reasons.Add($"{replaced} of the build's objects replaced by others just like them, which it does not light");
+                }
+            }
+            if (now.Any(input => IsColour(input.name)) && !data.InputNames.Any(IsColour)) {
+                reasons.Add("built by an older version of the package, whose materials cannot be compared");
+            }
+            return reasons;
         }
 
         /// <summary>
@@ -1699,7 +1792,9 @@ namespace Acurati.BakedGi.Editor {
         // sides of something standing on it (not neighbours, FindNeighbours) is refined along the axis they lie on, so the
         // shader's bilinear fetch, which blends a pixel's width either side of a boundary, blends across that thing only
         // over its hidden top: a pixel no wider than the hidden gap between the two sides (PairScale).
-        static void ScaleCharts(List<Chart> charts, TriangleBvh bvh, bool padRoomSeams) {
+        // That is for walls between rooms, whose light differs. The scale is the whole chart's, so between texels that do not see two rooms
+        // it is at most OneSpaceScale: the ground of Playground, 30 m across, was 1920 x 960 pixels for a shed's corner boards.
+        static void ScaleCharts(List<Chart> charts, TriangleBvh bvh, bool padRoomSeams, BakedGiRoomFinder.Result rooms) {
             var tooThin = new System.Collections.Concurrent.ConcurrentBag<string>();
             Parallel.For(0, charts.Count, Parallelism, c => {
                 Chart chart = charts[c];
@@ -1723,6 +1818,10 @@ namespace Acurati.BakedGi.Editor {
                             continue;
                         }
                         int scale = PairScale(chart, a, b, bvh, padRoomSeams, out bool enough);
+                        if (scale > OneSpaceScale && InOneSpace(chart, a, b, bvh, rooms)) {
+                            scale = OneSpaceScale;
+                            enough = true;
+                        }
                         if (!enough) {
                             unresolved++;
                             GridPoint(chart, new Vector2((a.I + b.I) * 0.5f + 0.5f, (a.J + b.J) * 0.5f + 0.5f), out where, out _, out _);
@@ -1757,6 +1856,65 @@ namespace Acurati.BakedGi.Editor {
             }
         }
 
+        const int OneSpaceScale = 4;
+
+        // Whether what parts two texels stands within one room, or outdoors, and is no door. A chart split at the rooms of an explicit
+        // layout lies in one. Else the two may not see two rooms between them, nor be parted by a shut door alone. One in a nook too narrow
+        // for the room finder, behind a chimney or under a ramp, sees none, and nobody in a room sees what light it gets.
+        static bool InOneSpace(Chart chart, Texel a, Texel b, TriangleBvh bvh, BakedGiRoomFinder.Result rooms) {
+            if (chart.Room >= 0) {
+                return true;
+            }
+            if (rooms == null || NearestSeeEachOther(a, b, bvh)) {
+                return false;
+            }
+            int space = -1;
+            foreach (Texel texel in new[] { a, b }) {
+                for (int s = 0; s < texel.SamplePositions.Count; s++) {
+                    foreach (int seen in SpacesSeen(texel.SamplePositions[s], texel.SampleNormals[s], bvh, rooms)) {
+                        if (space >= 0 && seen != space) {
+                            return false;
+                        }
+                        space = seen;
+                    }
+                }
+            }
+            return true;
+        }
+
+        // The rooms a point on a surface looks into: the one straight out. Nothing straight out, as at the foot of a wall, whose grid
+        // cells it cuts: those at a slant, eight ways, for a corner.
+        static IEnumerable<int> SpacesSeen(Vector3 p, Vector3 n, TriangleBvh bvh, BakedGiRoomFinder.Result rooms) {
+            int ahead = SpaceSeen(p, n, bvh, rooms);
+            if (ahead >= 0) {
+                yield return ahead;
+                yield break;
+            }
+            Vector3 side = Vector3.Cross(n, Mathf.Abs(n.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+            Vector3 other = Vector3.Cross(n, side);
+            foreach (Vector3 slant in new[] { side, -side, other, -other, side + other, side - other, other - side, -side - other }) {
+                int seen = SpaceSeen(p, (n + slant.normalized).normalized, bvh, rooms);
+                if (seen >= 0) {
+                    yield return seen;
+                }
+            }
+        }
+
+        // The first open space a point sees one way, a room or outdoors; -1 for none. Looking stops at the first surface: through a
+        // wall, the first open space may be outdoors.
+        static int SpaceSeen(Vector3 p, Vector3 direction, TriangleBvh bvh, BakedGiRoomFinder.Result rooms) {
+            float step = rooms.VoxelSize * 0.5f;
+            float clear = bvh.Trace(p + direction * 0.001f, direction, 0f, step * 4f, out TriangleBvh.Hit hit)
+                ? hit.T : float.PositiveInfinity;
+            for (int k = 1; k <= 4 && step * k < clear; k++) {
+                int room = BakedGiRoomFinder.RoomAt(rooms, p + direction * (step * k));
+                if (room >= 0 && (rooms.Rooms[room].Exterior || !rooms.Rooms[room].Hidden)) {
+                    return room;
+                }
+            }
+            return -1;
+        }
+
         // The scale two texels on different sides need: the hidden gap between them is the share of the points on the
         // line between their centres, a subsample apart, that no triangle covers or that lie buried; the coarsest scale
         // whose pixel fits in it, the finest when there is none, with <c>enough</c> false when the gap is measured but narrower than the finest pixel.
@@ -1778,10 +1936,6 @@ namespace Acurati.BakedGi.Editor {
             // Padding extends either side into the wall. Two pixel widths let the ownership
             // boundary land on the pixel grid with a full interpolation footprint under the wall.
             float gap = padRoomSeams ? longestRun / (2f * steps) : hidden / (float)steps;
-            // A contact with no measurable gap (for example a ball resting on the floor) used to
-            // trigger 32x along both axes in case it hid another room. Split charts cannot cross
-            // that boundary. Keep sub-texel detail at the contact without enlarging the whole floor.
-            if (chart.Room >= 0 && hidden == 0) return 4;
             foreach (int scale in s_scales) {
                 if (1f / scale <= gap) {
                     return scale;
@@ -2336,7 +2490,6 @@ namespace Acurati.BakedGi.Editor {
 
             // A texel's cell: the room its sample points look into, a little way along their normals, by majority.
             data.TexelCell = new int[data.TexelCount];
-            float step = rooms.VoxelSize * 0.5f;
             var votes = new int[cells.Count];
             var seesOutside = new bool[data.TexelCount];
             for (int texel = 0; texel < data.TexelCount; texel++) {
@@ -2344,12 +2497,10 @@ namespace Acurati.BakedGi.Editor {
                 for (int s = 0; s < data.TexelSampleCount[texel]; s++) {
                     Vector3 p = data.SamplePositions[texel * BakedGiData.MaxSamplePoints + s];
                     Vector3 n = data.SampleNormals[texel * BakedGiData.MaxSamplePoints + s];
-                    if (Look(texel, p, n)) continue;
-                    // Nothing straight out, as at the foot of a wall, whose grid cells it cuts: at a slant, eight ways, for a corner.
-                    Vector3 side = Vector3.Cross(n, Mathf.Abs(n.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
-                    Vector3 other = Vector3.Cross(n, side);
-                    foreach (Vector3 slant in new[] { side, -side, other, -other, side + other, side - other, other - side, -side - other }) {
-                        Look(texel, p, (n + slant.normalized).normalized);
+                    foreach (int room in SpacesSeen(p, n, bvh, rooms)) {
+                        int cell = work.Layout == null ? DoorSide(data, cellOfRoom[room], p) : cellOfRoom[room];
+                        if (cell >= 0) votes[cell]++;
+                        else seesOutside[texel] = true;
                     }
                 }
                 int best = BakedGiData.NoRecord;
@@ -2359,22 +2510,6 @@ namespace Acurati.BakedGi.Editor {
                     }
                 }
                 data.TexelCell[texel] = best;
-            }
-
-            // The open space a surface sample sees one way, a vote for its cell or for outdoors; false for none. Looking
-            // stops at the first surface: through a wall, the first open space may be outdoors.
-            bool Look(int texel, Vector3 p, Vector3 direction) {
-                float clear = bvh.Trace(p + direction * 0.001f, direction, 0f, step * 4f, out TriangleBvh.Hit hit)
-                    ? hit.T : float.PositiveInfinity;
-                for (int k = 1; k <= 4 && step * k < clear; k++) {
-                    int room = BakedGiRoomFinder.RoomAt(rooms, p + direction * (step * k));
-                    if (room < 0 || cellOfRoom[room] < 0 && !rooms.Rooms[room].Exterior) continue;
-                    int cell = work.Layout == null ? DoorSide(data, cellOfRoom[room], p) : cellOfRoom[room];
-                    if (cell >= 0) votes[cell]++;
-                    else seesOutside[texel] = true;
-                    return true;
-                }
-                return false;
             }
 
             // A probe's cell: the room it stands in.
