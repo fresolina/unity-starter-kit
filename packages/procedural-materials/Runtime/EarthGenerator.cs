@@ -4,8 +4,10 @@ using UnityEngine;
 namespace Acurati.ProceduralMaterials {
     /// <summary>
     /// Earth: the packed floor of a cellar, a path or mud outdoors, gravel, or the dug wall of a tunnel. Trodden soil
-    /// with grit, pebbles pressed into it, loose straws, damp patches and puddles, gravel and roots. It has no joints or
-    /// courses, so it starts anywhere, and is drawn per pixel or baked into textures.
+    /// with grit, pebbles pressed into it, loose straws, damp patches and puddles, gravel and roots, and in a fresh cut the
+    /// strokes of the spade and the stones it struck. It has no joints or courses, so it starts anywhere, and is drawn per
+    /// pixel or baked into textures. An uneven mesh, such as a dug wall, needs UVs in metres, v up the wall, and
+    /// <see cref="OwnUvs"/>.
     /// </summary>
     [Serializable]
     public class EarthGenerator : SurfaceGenerator {
@@ -31,6 +33,12 @@ namespace Acurati.ProceduralMaterials {
         [Range(0f, 1f), Tooltip("Roots through the earth, as in a dug wall. On a wall they hang down.")]
         public float Roots;
         public Color Root = new Color(0.50f, 0.37f, 0.24f);
+        [Range(0f, 1f), Tooltip("The strokes of a spade, as in a freshly dug wall: smooth, slightly glossy cuts that run down it, with crumbs at their lower ends.")]
+        public float Spade;
+        [Range(0f, 1f), Tooltip("How many larger grey stones, 3 to 12 cm across, sit half buried in it.")]
+        public float Stones;
+        [Tooltip("Laid by the mesh's own UVs, which must be in metres, instead of by its flat faces.")]
+        public bool OwnUvs;
 
         public override int Version => 1;
 
@@ -41,9 +49,10 @@ namespace Acurati.ProceduralMaterials {
         public override bool PixelShaderReadsDetail => false;
 
         public override Color MeanColour => Color.Lerp(Color.Lerp(Soil, Dust, 0.4f), Pebble, 0.15f * Pebbles + 0.6f * Gravel)
-            * Mathf.Lerp(1f, 0.85f, Damp);
+            * Mathf.Lerp(1f, 0.85f, Damp) * Mathf.Lerp(1f, 0.93f, Spade);
 
-        public override Vector2 HeightRange => new Vector2(-0.02f, Roots > 0f || Gravel > 0f ? 0.03f : 0.02f);
+        public override Vector2 HeightRange => new Vector2(Spade > 0f ? -0.035f : -0.02f,
+            Roots > 0f || Gravel > 0f || Stones > 0f ? 0.03f : 0.02f);
 
         public override SurfacePattern Pattern => new SurfacePattern {
             TileSize = Vector2.one * Mathf.Max(Covered, 0.5f),
@@ -51,7 +60,7 @@ namespace Acurati.ProceduralMaterials {
             MaxStretch = Vector2.zero,
             CutAcross = CutRule.Free,
             CutUp = CutRule.Free,
-            Up = PatternUp.Level,
+            Up = OwnUvs ? PatternUp.Mesh : PatternUp.Level,
         };
 
         public override void SetProperties(Material material) {
@@ -60,8 +69,8 @@ namespace Acurati.ProceduralMaterials {
             material.SetColor("_Pebble", Pebble);
             material.SetColor("_Straw", Straw);
             material.SetColor("_Root", Root);
-            material.SetVector("_Look", new Vector4(Pebbles, Straws, Damp, 0f));
-            material.SetVector("_More", new Vector4(Gravel, Puddles, Roots, 0f));
+            material.SetVector("_Look", new Vector4(Pebbles, Straws, Damp, Spade));
+            material.SetVector("_More", new Vector4(Gravel, Puddles, Roots, Stones));
         }
     }
 }

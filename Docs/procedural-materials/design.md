@@ -153,8 +153,8 @@ writes it with `DtWriteExtra` in place of `DtWrite`, to a third target. The set 
 colour and counted with the others ([textures of a set](#textures-of-a-set)), black until it is drawn. Its materials are
 copies of *Surface Template Maps* (and *Surface Template Maps Baked GI*), which have URP's metal map and emission on; a
 template of a game's own needs the same, and the cache warns once when it has not. A surface with a map of its own has no
-[height map](#height-map): the templates have the one or the other. Iron has a metal map; charred wood and ash have
-emission.
+[height map](#height-map): the templates have the one or the other. Iron and corrugated sheets have a metal map;
+charred wood and ash have emission.
 
 How the two types, and later ones, fill it in:
 
@@ -254,6 +254,8 @@ touching the fitter, the cache or the component.
   is soft, which is why the grain is a texture of its own.
 - **Ready type:** _Cellar Stone_, shown in the _Gallery_'s stone bay as a three sided corner lit by a lantern, and on the
   walls of the cellar in the demo's _Playground_.
+- **Uneven walls:** with **Own UVs** it is laid by a mesh's UVs in metres (U along the wall, V up from 0 at its foot), for welded,
+  smooth-shaded walls that have no flat faces to fit. Its stones then meet at a corner only as the UVs say.
 - **Limits:** courses are level and of one height; there is no random rubble without courses, and no dressed quoins.
 
 ### Packed earth
@@ -267,6 +269,10 @@ sizes pressed into it, loose straws and damp patches.
 - **Ready type:** _Cellar Earth_, on the floor of the cellar in the demo's _Playground_. With **Gravel**, **Puddles** and
   **Roots** it also makes the [library](#the-library-for-woods-cellars-and-cabins)'s _Dirt Path_, _Mud_, _Gravel_ and
   _Rooted Earth_.
+- **A freshly dug wall:** **Spade** cuts it in overlapping strokes that run down it, 12 to 18 cm wide and 20 to 30 cm tall: shallow
+  scoops, smoother and slightly glossier than the soil, with crumbs at their lower ends. The deepest cut at a place is the one
+  that shows, so strokes meet in ridges and not in steps. **Stones** buries larger grey stones in it, 3 to 12 cm across. Both
+  are 0 unless set, as the ready type _Dug Earth_ has them, on the bare wall of Playground's cellar. With **Own UVs** it follows an uneven mesh with UVs in metres, V up the wall.
 
 ### Plaster and clay
 
@@ -311,7 +317,7 @@ tips. For the moss packed between a log house's logs, as such houses are sealed,
 2026-12-15. Surfaces for a cabin in the woods with a cellar and tunnels under it, built one at a time: each a generator, a
 shader and ready types. All their generators are also **per pixel** (below); all are laid without fitting (**free**, level), and take **Own UVs** where a mesh
 is shaped and its UVs are in metres. The fitter, the cache and the compressor did not change for them; only the
-[map of its own](#what-a-generator-provides) that iron, charred wood and ash use added to them. Their shaders share
+[map of its own](#what-a-generator-provides) that iron, corrugated sheets, charred wood and ash use added to them. Their shaders share
 `ProceduralMaterialsShapes.hlsl`: the cells of a Voronoi scatter with their borders, a value for each cell and the way to the
 nearest border, line segments and rotation. The *Gallery* shows them in two more bays, *Forest* and *Cellar and cabin*, on
 walls, floors, trunks, a boulder, a sack, a pot and logs.
@@ -321,13 +327,14 @@ walls, floors, trunks, a boulder, a sack, a pot and logs.
 | `ForestFloorGenerator`                          | Forest Floor                       | Soil under needles and leaves, twigs, cones and moss                                         |
 | `GrassGenerator`                                | Grass                              | Tufts of curved blades from above, dry ones, clover, thin soil                               |
 | `SnowGenerator`                                 | Snow                               | Drifts, wind ripples, a crust that glints, what fell from the trees                          |
-| `EarthGenerator`, with Gravel, Puddles, Roots   | Dirt Path, Mud, Gravel, Rooted Earth | Trodden soil, standing water, loose stones, roots hanging in a dug wall                    |
+| `EarthGenerator`, with Gravel, Puddles, Roots, Spade, Stones | Dirt Path, Mud, Gravel, Rooted Earth, Dug Earth | Trodden soil, standing water, loose stones, roots hanging in a dug wall, spade cuts with stones |
 | `RockGenerator`                                 | Granite, Cave Rock                 | Rock broken along planes: boulders, outcrops, the walls of caves and tunnels                 |
 | `BarkGenerator`, `BirchBarkGenerator`           | Pine Bark, Spruce Bark, Birch Bark | Plates parted by furrows, with lichen; white paper with lenticels and peeling strips         |
 | `FlagstoneGenerator`                            | Flagstones                         | Split slabs worn flat, grit in the joints, damp and moss                                     |
 | `WoodGenerator`, with Rot and Mould             | Rotten Timber                      | Soft dark wood in small blocks, beetle holes and pale mould; baked, since per pixel knows no decay |
 | `WeaveGenerator`, with Gaps, Hairs and Own UVs  | Burlap Sacking                     | Sacking with open gaps and loose fibres, on a sack's own UVs                                 |
 | `IronGenerator`                                 | Wrought Iron, Rusty Iron           | Forged iron with hammer marks, to iron that rust has all but taken, with a **metal map**     |
+| `CorrugatedGenerator`                           | Corrugated Iron                    | Old zinc sheets gone rusty, for a shed's roof or wall: waves, laps, nails, with a **metal map** |
 | `LeatherGenerator`                              | Worn Leather                       | A pebbled grain, folds where the hide bends, tops rubbed pale                                |
 | `CharGenerator`                                 | Charred Logs                       | Charcoal cracked into blocks, ash, embers in the cracks, with an **emission map**            |
 | `AshGenerator`                                  | Hearth Ash                         | A bed of ash with charcoal and glowing embers, with an **emission map**                      |
@@ -383,14 +390,20 @@ walls, floors, trunks, a boulder, a sack, a pot and logs.
   cell. Grass is strands (`DtFastStrands`): a turned grid of long cells with one blade in each, a few layers at different
   angles and moved by noise, which fills the ground for one hash a layer. Strands do not repeat with the tile.
 - **The forest floor and earth are per pixel too** (2026-12-16): needles are strands; leaves, cones, twigs, pebbles, straws
-  and roots are one to a cell; gravel is a Voronoi scatter of rounded stones with small pebbles between them. Gravel, water
-  and roots each have their own branch, so that a plain path pays for none of them. The baked dug face's roots fork; these
-  are long wandering ones without forks.
+  and roots are one to a cell; gravel is a Voronoi scatter of rounded stones with small pebbles between them. Gravel, water,
+  roots, spade cuts and buried stones each have their own branch, so that a plain path pays for none of them. The baked dug
+  face's roots fork; these are long wandering ones without forks.
+- **Corrugated sheets are per pixel too** (2026-12-26). The waves run along V, so they go down a pitched roof and stand upright
+  on a wall, and rust runs towards smaller V. On a flat roof they lie across its longest side. Their slope is worked out from the sine, not from the pixel's neighbours,
+  and fades with the pixel's width across the waves, before it is half a wave, so that they make no moire and still show on a
+  roof seen along them. The large rust patches, the dents, the missing nails and the sheets' tones do not repeat with the tile, as
+  they would show in rows on a roof; the sheets and rows of nails do. The waves are shading only: a roof whose edge is seen
+  needs them in its mesh, with **Own UVs**.
 - **Every surface type has a per pixel shader** (a rule of 2026-12-15, in the package's
   [AGENTS.md](../../packages/procedural-materials/AGENTS.md)). Two ready types are baked on purpose: _Red Brick Relief_,
   whose height needs a texture, and _Rotten Timber_, since per pixel knows no decay.
 
-- **Sizes:** 2048 x 2048 for ground and rock (10.7 MB each), 1024 x 2048 for bark and timber (5.3 MB), 1024 x 1024 for the
+- **Sizes:** 2048 x 2048 for ground and rock (10.7 MB each), 1024 x 2048 for bark and timber (5.3 MB) and corrugated sheets (8 MB with their metal map), 1024 x 1024 for the
   rest (2.7 MB, or 4.0 MB with a map of its own). The costs of generating are in the
   [performance log](performance.md).
 - **The compression tests set how strong a contrast may be.** Light blocks on dark ones at the scale of a stone, or a gloss
@@ -400,8 +413,8 @@ walls, floors, trunks, a boulder, a sack, a pot and logs.
 
 ### More types
 
-Each of these is a generator and nothing else. Dressed stone blocks, roof tiles, concrete, and metal sheet fit
-the pattern above. Rock and anything else on rounded shapes that nobody unwraps needs [Baked surfaces](#baked-surfaces)
+Each of these is a generator and nothing else. Dressed stone blocks, roof tiles and concrete fit the pattern
+above. Rock and anything else on rounded shapes that nobody unwraps needs [Baked surfaces](#baked-surfaces)
 as well.
 Faces, characters, signs and labels are not surfaces of a material: they stay ordinary textures.
 
@@ -1036,7 +1049,8 @@ mipmaps. Times are the best of 7 rounds of 10 draws; two runs agreed within 3 %.
 | Wood, Quest   | 5 MB         | 1.3 MB     |
 
 The [library](#the-library-for-woods-cellars-and-cabins)'s types take 10.7 MB on PC for ground and rock, 5.3 MB for bark and
-timber and 2.7 MB for the rest, and 4.0 MB with a map of its own (a third more, for 1024 x 1024).
+timber and 2.7 MB for the rest, and 4.0 MB with a map of its own (a third more, for 1024 x 1024); corrugated sheets take 8 MB, being
+both 1024 x 2048 and with a map.
 
 While a 2048 x 2048 type is generated, its targets take about 80 MB more. One type is generated at a time, so this is once, not per type.
 

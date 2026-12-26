@@ -180,6 +180,25 @@ namespace Acurati.ProceduralMaterials.Tests {
         }
 
         [Test]
+        public void ADugFaceWithStonesHasNoSeams([Values("_BaseMap", "_BumpMap")] string map, [Values(2.4f, 0.5f)] float covered) {
+            Assert.AreEqual((0f, 0f), (new EarthGenerator().Spade, new EarthGenerator().Stones), "types saved without them keep their look");
+            SurfaceType plain = Make(new EarthGenerator { Seed = 6, Covered = covered, Roots = 0.5f });
+            SurfaceType cut = Make(new EarthGenerator { Seed = 6, Covered = covered, Roots = 0.5f, Spade = 0.8f });
+            SurfaceType dug = Make(new EarthGenerator { Seed = 6, Covered = covered, Roots = 0.5f, Spade = 0.8f, Stones = 1f });
+            try {
+                Texture texture = ProceduralTextureCache.Acquire(dug).GetTexture(map);
+                AssertAPictureWithoutSeams(texture);
+                Color32[] strokes = Pixels(ProceduralTextureCache.Acquire(cut).GetTexture(map));
+                CollectionAssert.AreNotEqual(Pixels(ProceduralTextureCache.Acquire(plain).GetTexture(map)), strokes, "the spade shows");
+                CollectionAssert.AreNotEqual(strokes, Pixels(texture), "and the stones");
+            } finally {
+                Object.DestroyImmediate(plain);
+                Object.DestroyImmediate(cut);
+                Object.DestroyImmediate(dug);
+            }
+        }
+
+        [Test]
         public void AnExtraMapIsShownWithoutSeams([ValueSource(nameof(GeneratorsWithAnExtraMap))] Type generator) {
             SurfaceType type = Make((SurfaceGenerator)Activator.CreateInstance(generator));
             try {
