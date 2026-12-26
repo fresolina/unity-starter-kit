@@ -224,6 +224,20 @@ namespace Acurati.TexelLinkedGi.Tests {
             Assert.That(refused, Does.Contain("version").And.Contain("Bake again"));
         }
 
+        // The materials on the renderers are those of the lighting that is on: they tell nothing of a volume that is off.
+        [Test]
+        public void AVolumeThatIsOffDoesNotJudgeItsBakeByTheMaterialsShown() {
+            _scene.TwoRooms(s_centre, _scene.Material(0.5f));
+            GameObject slab = _scene.Slab(s_centre + new Vector3(-1f, 0.3f, 0f), new Vector3(0.6f, 0.6f, 0.6f), _scene.Material(0.5f));
+            byte[] bytes = TexelLinkedGiBaker.Compute(_scene.Volume).Data.ToBytes();
+            slab.GetComponent<MeshRenderer>().sharedMaterial = _scene.Material(0.8f);
+            Assert.That(Changed(bytes, out _), Is.Not.Empty, "while it is on");
+            _scene.Volume.gameObject.SetActive(false);
+            Assert.That(Changed(bytes, out _), Is.Empty, "while it is off");
+            slab.transform.position += new Vector3(0.2f, 0f, 0f);
+            Assert.That(Changed(bytes, out _), Is.Not.Empty, "geometry counts either way");
+        }
+
         // What the check says of the scene with these bytes as its volume's bake.
         System.Collections.Generic.List<string> Changed(byte[] bytes, out string refused) {
             var asset = new TextAsset(new ReadOnlySpan<byte>(bytes));
