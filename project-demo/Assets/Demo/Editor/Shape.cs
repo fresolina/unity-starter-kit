@@ -98,7 +98,9 @@ namespace Acurati.Demo.Editor {
         public static void Cells(float x0, float x1, float y0, float y1, IReadOnlyList<Rect> holes, System.Action<float, float, float, float> cell,
             IEnumerable<float> alsoX = null, IEnumerable<float> alsoY = null) {
             float[] Cuts(float from, float to, IEnumerable<float> edges) =>
-                edges.Where(e => e > from + 0.001f && e < to - 0.001f).Append(from).Append(to).Distinct().OrderBy(e => e).ToArray();
+                edges.Where(e => e > from + 0.001f && e < to - 0.001f).Append(from).Append(to).OrderBy(e => e)
+                    // Closer cuts would leave a cell too narrow to be drawn, and so a slit.
+                    .Aggregate(new List<float>(), (kept, e) => { if (kept.Count == 0 || e - kept[kept.Count - 1] > 0.001f) kept.Add(e); return kept; }).ToArray();
             float[] xs = Cuts(x0, x1, holes.SelectMany(h => new[] { h.xMin, h.xMax }).Concat(alsoX ?? Enumerable.Empty<float>()));
             float[] ys = Cuts(y0, y1, holes.SelectMany(h => new[] { h.yMin, h.yMax }).Concat(alsoY ?? Enumerable.Empty<float>()));
             for (int i = 0; i + 1 < xs.Length; i++) {
@@ -108,6 +110,10 @@ namespace Acurati.Demo.Editor {
                 }
             }
         }
+
+        /// <summary>A length cut at those of the places that lie within it, for the side of something laid out by <see cref="Cells"/>.</summary>
+        public static void Split(float from, float to, IEnumerable<float> cuts, System.Action<float, float> piece) =>
+            Cells(from, to, 0f, 1f, System.Array.Empty<Rect>(), (a, b, _, _) => piece(a, b), cuts);
 
         /// <summary>
         /// An uneven sheet: points on a grid, shared by the faces round them and shaded smooth, with UVs in metres, and with

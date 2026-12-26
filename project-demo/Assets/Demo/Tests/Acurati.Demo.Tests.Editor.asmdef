@@ -2,6 +2,8 @@
     "name": "Acurati.Demo.Tests.Editor",
     "rootNamespace": "Acurati.Demo.Tests",
     "references": [
+        "Acurati.Demo",
+        "Acurati.Demo.Editor",
         "Acurati.StarterKit.Editor",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

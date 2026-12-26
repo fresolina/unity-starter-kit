@@ -1,8 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
+using Acurati.Demo.Editor;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Acurati.Demo.Tests {
     /// <summary>
@@ -34,11 +37,65 @@ namespace Acurati.Demo.Tests {
             AssertNoCracks(triangles, part);
         }
 
-        /// <summary>The Room tool's output: its inner faces and the openings' near halves. Its outer faces have cracks that light no room.</summary>
         [Test]
-        public void TheCabinsRoomHasNoCracks() {
-            var root = AssetDatabase.LoadAssetAtPath<GameObject>(Folder + "Cabin/Cabin.prefab");
-            Transform room = root.transform.Find("Room");
+        public void TheCabinsRoomHasNoCracks() =>
+            AssertRoomHasNoCracks(AssetDatabase.LoadAssetAtPath<GameObject>(Folder + "Cabin/Cabin.prefab").transform.Find("Room"), "the cabin's room");
+
+        /// <summary>
+        /// The shed's room is the scene's own: read where it is open, and else opened for as long as it takes.
+        /// </summary>
+        [Test]
+        public void TheShedsRoomHasNoCracks() {
+            const string path = Folder + "Playground.unity";
+            Scene scene = SceneManager.GetSceneByPath(path);
+            bool open = scene.isLoaded;
+            if (!open) scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+            try {
+                GameObject level = scene.GetRootGameObjects().FirstOrDefault(root => root.name == "Level");
+                Transform room = level != null ? level.transform.Find("Shed/Room") : null;
+                Assert.IsNotNull(room, "Playground has no Level/Shed/Room");
+                AssertRoomHasNoCracks(room, "the shed's room");
+            } finally {
+                if (!open) EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+
+        /// <summary>What the Room tool allows and neither house has: doors out of line, openings up to the ceiling, a hatch at a wall, a step to the next room.</summary>
+        [Test]
+        public void RoomsOfAnyLayoutHaveNoCracks() {
+            RoomShell.Opening Opening(RoomShell.Side wall, float offset, float width, float sill, float height) =>
+                new RoomShell.Opening { Wall = wall, Offset = offset, Width = width, Sill = sill, Height = height };
+            Scene scene = EditorSceneManager.NewPreviewScene();
+            try {
+                RoomShell Room(string name, Vector3 at, Vector3 size) {
+                    var go = new GameObject(name);
+                    SceneManager.MoveGameObjectToScene(go, scene);
+                    go.transform.position = at;
+                    var shell = go.AddComponent<RoomShell>();
+                    shell.Size = size;
+                    return shell;
+                }
+                RoomShell first = Room("First", new Vector3(3.3f, 0.1f, -7.7f), new Vector3(4f, 2.6f, 5f));
+                first.Openings.Add(Opening(RoomShell.Side.North, 0.1f, 1f, 0.6f, 1.6f));
+                first.Openings.Add(Opening(RoomShell.Side.South, 0.4f, 1f, 0f, 2.1f));
+                first.Openings.Add(Opening(RoomShell.Side.South, -1f, 0.7f, 0.9f, 1.7f));
+                first.Openings.Add(Opening(RoomShell.Side.East, 0.35f, 0.9f, 0f, 2.6f));
+                first.Openings.Add(Opening(RoomShell.Side.West, -0.2f, 1.1f, 0f, 2f));
+                first.FloorHoles.Add(new Rect(-2f, 0.7f, 0.9f, 1f));
+                first.FloorHoles.Add(new Rect(0.2f, -0.6f, 0.8f, 0.7f));
+                // Its floor is level with the sill of the first one's opening.
+                RoomShell second = Room("Second", new Vector3(3.3f, 0.7f, -7.7f + 2.5f + 2f * first.Wall + 1.5f), new Vector3(4f, 2.4f, 3f));
+                second.Openings.Add(Opening(RoomShell.Side.North, -0.3f, 1f, 0f, 2.1f));
+                RoomShellEditor.Rebuild(first, second);
+                AssertRoomHasNoCracks(first.transform, "the first room");
+                AssertRoomHasNoCracks(second.transform, "the second room");
+            } finally {
+                EditorSceneManager.ClosePreviewScene(scene);
+            }
+        }
+
+        // The Room tool's output: its inner faces and the openings' near halves. Its outer faces have cracks that light no room.
+        static void AssertRoomHasNoCracks(Transform room, string what) {
             var shell = new SerializedObject(room.GetComponent("RoomShell"));
             Vector3 size = shell.FindProperty("_size").vector3Value;
             var inner = new Bounds(room.position + Vector3.up * size.y / 2f, size + Vector3.one * (1.2f * shell.FindProperty("_wall").floatValue));
@@ -46,11 +103,10 @@ namespace Acurati.Demo.Tests {
             foreach (MeshFilter filter in room.Find("Model").GetComponentsInChildren<MeshFilter>()) {
                 Add(filter.sharedMesh, filter.transform.localToWorldMatrix, all);
             }
-            var triangles = new List<Vector3>();
-            for (int i = 0; i < all.Count; i += 3) {
-                if (inner.Contains(all[i]) && inner.Contains(all[i + 1]) && inner.Contains(all[i + 2])) triangles.AddRange(all.GetRange(i, 3));
-            }
-            AssertNoCracks(triangles, "the cabin's room");
+            int faces = Enumerable.Range(0, all.Count / 3).Count(i => inner.Contains(all[i * 3]) && inner.Contains(all[i * 3 + 1]) && inner.Contains(all[i * 3 + 2]));
+            // Its floor, ceiling and walls at least: blocks laid side by side, as an older tool made them, leave none of their faces here.
+            Assert.GreaterOrEqual(faces, 12, $"{what} has too few faces inside. Press Rebuild Rooms on its Room Shell.");
+            AssertNoCracks(all, what, inner.Contains);
         }
 
         [Test]
@@ -105,9 +161,9 @@ namespace Acurati.Demo.Tests {
             triangles.AddRange(mesh.triangles.Select(i => place.MultiplyPoint3x4(vertices[i])));
         }
 
-        static void AssertNoCracks(List<Vector3> triangles, string what) {
+        static void AssertNoCracks(List<Vector3> triangles, string what, System.Func<Vector3, bool> where = null) {
             Assert.IsNotEmpty(triangles, what);
-            List<string> cracks = Cracks(triangles);
+            List<string> cracks = Cracks(triangles, where);
             Assert.IsEmpty(cracks.Take(10), $"{cracks.Count} corners in the middle of an edge in {what}. Lay it out as a grid cut at every hole's edges (Shape.Cells).");
         }
 
@@ -140,7 +196,7 @@ namespace Acurati.Demo.Tests {
         }
 
         // Only an edge that one triangle has can open: two that share theirs are drawn without a gap.
-        static List<string> Cracks(List<Vector3> triangles) {
+        static List<string> Cracks(List<Vector3> triangles, System.Func<Vector3, bool> where = null) {
             var corners = new List<Vector3>();
             var cells = new Dictionary<Vector3Int, List<int>>();
             int Corner(Vector3 p) {
@@ -169,7 +225,7 @@ namespace Acurati.Demo.Tests {
                 }
             }
             (int a, int b)[] open = uses.Where(e => e.Value == 1).Select(e => e.Key).ToArray();
-            int[] rim = open.SelectMany(e => new[] { e.a, e.b }).Distinct().ToArray();
+            int[] rim = open.SelectMany(e => new[] { e.a, e.b }).Distinct().Where(i => where == null || where(corners[i])).ToArray();
             var found = new List<string>();
             foreach ((int a, int b) in open) {
                 Vector3 from = corners[a], along = corners[b] - from;
