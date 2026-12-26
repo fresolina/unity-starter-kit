@@ -93,12 +93,14 @@ namespace Acurati.Demo.Editor {
         /// <summary>
         /// A rectangle with holes as a grid cut at every hole's edges, so that neighbours share whole edges. Where the end of one
         /// face's edge meets the middle of another's, single pixels of what is behind show through, bright dots in a dark room.
+        /// <paramref name="alsoX"/> and <paramref name="alsoY"/> are more cuts, where something else has a corner on its edge.
         /// </summary>
-        public static void Cells(float x0, float x1, float y0, float y1, IReadOnlyList<Rect> holes, System.Action<float, float, float, float> cell) {
+        public static void Cells(float x0, float x1, float y0, float y1, IReadOnlyList<Rect> holes, System.Action<float, float, float, float> cell,
+            IEnumerable<float> alsoX = null, IEnumerable<float> alsoY = null) {
             float[] Cuts(float from, float to, IEnumerable<float> edges) =>
                 edges.Where(e => e > from + 0.001f && e < to - 0.001f).Append(from).Append(to).Distinct().OrderBy(e => e).ToArray();
-            float[] xs = Cuts(x0, x1, holes.SelectMany(h => new[] { h.xMin, h.xMax }));
-            float[] ys = Cuts(y0, y1, holes.SelectMany(h => new[] { h.yMin, h.yMax }));
+            float[] xs = Cuts(x0, x1, holes.SelectMany(h => new[] { h.xMin, h.xMax }).Concat(alsoX ?? Enumerable.Empty<float>()));
+            float[] ys = Cuts(y0, y1, holes.SelectMany(h => new[] { h.yMin, h.yMax }).Concat(alsoY ?? Enumerable.Empty<float>()));
             for (int i = 0; i + 1 < xs.Length; i++) {
                 for (int j = 0; j + 1 < ys.Length; j++) {
                     var middle = new Vector2((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2);
