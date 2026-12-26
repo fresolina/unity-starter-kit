@@ -236,6 +236,53 @@ namespace Acurati.BakedGi.Tests.Editor {
             Assert.That(runtime.RoomProbeCount, Is.EqualTo(1));
         }
 
+        // A chart's finest pixels are all its pixels: a board thinner than one, standing outdoors, must not refine the whole ground to
+        // keep apart its two sides, which are both outdoors.
+        [Test]
+        public void SomethingThinStandingInOneSpaceDoesNotRefineTheWholeGround() {
+            Rooms(0.2f, false);
+            Box("Yard", new Vector3(12f, -0.15f, 0f), new Vector3(9f, 0.1f, 8f));
+            Box("Board", new Vector3(12.1f, 0.5f, 0.1f), new Vector3(0.01f, 1.2f, 3f));
+            Box("Shelf Floor", new Vector3(2.2f, 0.05f, 0f), new Vector3(2.5f, 0.1f, 3f));
+            Box("Shelf", new Vector3(2.3f, 0.6f, 0.1f), new Vector3(0.01f, 1f, 2f));
+            BakedGiVolume volume = Volume(new Vector3(40f, 8f, 10f));
+            BakedGiBuilder.Result built = BakedGiBuilder.Compute(volume);
+
+            foreach (string surface in new[] { "Yard", "Shelf Floor" }) {
+                int receiver = System.Array.FindIndex(built.Receivers, r => r.name == surface);
+                Assert.That(built.Data.Charts.Where(c => c.Receiver == receiver).Max(c => Mathf.Max(c.ScaleX, c.ScaleY)), Is.EqualTo(4),
+                    $"pixels per texel of the {surface}");
+            }
+        }
+
+        // The materials on the renderers are those of the lighting that is on: they tell nothing of a volume that is off.
+        [Test]
+        public void AVolumeThatIsOffDoesNotJudgeItsBuildByTheMaterialsShown() {
+            Rooms(0.2f, false);
+            BakedGiVolume volume = Volume(new Vector3(14f, 8f, 10f));
+            GameObject floor = _created.OfType<GameObject>().First(o => o.name == "Floor");
+            Material material = floor.GetComponent<MeshRenderer>().sharedMaterial;
+            material.SetColor("_BaseColor", new Color(0.5f, 0.5f, 0.5f));
+            BakedGiData data = BakedGiBuilder.Compute(volume).Data;
+            material.SetColor("_BaseColor", new Color(0.6f, 0.5f, 0.5f));
+
+            Assert.That(BakedGiBuilder.StaleReasons(volume, data), Is.Empty, "while it is off");
+            volume.gameObject.SetActive(true);
+            Assert.That(BakedGiBuilder.StaleReasons(volume, data), Has.Count.EqualTo(1).And.Some.Contains(BakedGiBuilder.ColourAspect), "while it is on");
+            // A texture's mean colour is this much another on another build target.
+            material.SetColor("_BaseColor", new Color(0.502f, 0.502f, 0.502f));
+            Assert.That(BakedGiBuilder.StaleReasons(volume, data), Is.Empty, "a colour that differs by less than shows");
+            material.EnableKeyword("_EMISSION");
+            material.SetColor("_EmissionColor", Color.white * 1000f);
+            Assert.That(BakedGiBuilder.StaleReasons(volume, data), Has.Count.EqualTo(1).And.Some.Contains(BakedGiBuilder.GlowAspect), "a glow past what a half holds");
+            material.DisableKeyword("_EMISSION");
+            data.InputNames = data.InputNames.Select(n => n.Replace(BakedGiBuilder.ColourAspect, "x").Replace(BakedGiBuilder.GlowAspect, "y")).ToArray();
+            Assert.That(BakedGiBuilder.StaleReasons(volume, data), Has.Some.Contains("older version"), "a build without colours");
+            volume.gameObject.SetActive(false);
+            floor.transform.position += Vector3.right * 0.1f;
+            Assert.That(BakedGiBuilder.StaleReasons(volume, data), Is.Not.Empty, "geometry counts either way");
+        }
+
         // Two sealed rooms side by side, their floor at y = 0, sharing a wall off the texel grid, with ground to the east.
         // Returns each room's empty space.
         Bounds[] Rooms(float wall, bool floorRunsOutdoors) {

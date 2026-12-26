@@ -31,6 +31,9 @@ public static class BakedGiShots {
         ("Assets/Playground/Playground.unity", "shed", new Vector3(-2f, 1.8f, -11f), new Vector3(1f, 0.8f, -13.8f)),
         ("Assets/Playground/Playground.unity", "cellar", new Vector3(-10.3f, -0.85f, -3.2f), new Vector3(-9.9f, -1.4f, 1.4f)),
         ("Assets/Playground/Playground.unity", "cabin", new Vector3(-11.7f, 1.7f, -5.8f), new Vector3(-8.8f, 0.9f, -2.6f)),
+        ("Assets/Playground/Playground.unity", "shed outside", new Vector3(4.2f, 1.7f, -6.8f), new Vector3(0f, 0.6f, -12f)),
+        ("Assets/Playground/Playground.unity", "cabin outside", new Vector3(-5.5f, 1.65f, -1.5f), new Vector3(-8.5f, 0.3f, -5f)),
+        ("Assets/Playground/Playground.unity", "ramp", new Vector3(5f, 1.7f, -4.5f), new Vector3(8f, 0.2f, -1.5f)),
     };
 
     // Every door at one openness, the baked point lamps on or off, without and with multisampling.
