@@ -13813,7 +13813,7 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 1638873746195329090, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
+    - target: {fileID: 1375078526605748362, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
       propertyPath: m_LightProbeUsage
       value: 1
       objectReference: {fileID: 0}
@@ -13845,18 +13845,14 @@ PrefabInstance:
       propertyPath: m_Mesh
       value: 
       objectReference: {fileID: 872285694049555087, guid: ca7996bbbacb67b4aa9ed3bc38cab82d, type: 2}
-    - target: {fileID: 2292527923465110633, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
-      propertyPath: m_Mesh
-      value: 
-      objectReference: {fileID: -2638958671629409642, guid: ca7996bbbacb67b4aa9ed3bc38cab82d, type: 2}
     - target: {fileID: 2545821334293792129, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
       propertyPath: m_Mesh
       value: 
       objectReference: {fileID: 5553062976994237742, guid: ca7996bbbacb67b4aa9ed3bc38cab82d, type: 2}
-    - target: {fileID: 2793922553264078558, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
-      propertyPath: m_LightProbeUsage
-      value: 1
-      objectReference: {fileID: 0}
+    - target: {fileID: 2694786908164479816, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: -2638958671629409642, guid: ca7996bbbacb67b4aa9ed3bc38cab82d, type: 2}
     - target: {fileID: 2982365424036963850, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
       propertyPath: m_Mesh
       value: 
@@ -13873,10 +13869,18 @@ PrefabInstance:
       propertyPath: m_Mesh
       value: 
       objectReference: {fileID: -4489887683300384800, guid: ca7996bbbacb67b4aa9ed3bc38cab82d, type: 2}
+    - target: {fileID: 3699332256707303029, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: -4051535842585232095, guid: ca7996bbbacb67b4aa9ed3bc38cab82d, type: 2}
     - target: {fileID: 3715923879589754972, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
       propertyPath: m_Mesh
       value: 
       objectReference: {fileID: -6156873313194350727, guid: ca7996bbbacb67b4aa9ed3bc38cab82d, type: 2}
+    - target: {fileID: 3804946028778537875, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
     - target: {fileID: 3890316472667783173, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
       propertyPath: m_Mesh
       value: 
@@ -13941,6 +13945,10 @@ PrefabInstance:
       propertyPath: m_LightProbeUsage
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 6239826283605853138, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
+      propertyPath: m_LightProbeUsage
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 6307463268702030429, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
       propertyPath: m_Mesh
       value: 
@@ -13953,6 +13961,10 @@ PrefabInstance:
       propertyPath: m_Mesh
       value: 
       objectReference: {fileID: -876834352654468711, guid: ca7996bbbacb67b4aa9ed3bc38cab82d, type: 2}
+    - target: {fileID: 6699009570954695321, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
     - target: {fileID: 6741946463573196399, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
       propertyPath: m_Mesh
       value: 
@@ -13960,6 +13972,10 @@ PrefabInstance:
     - target: {fileID: 7015247174169644799, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
       propertyPath: m_AdditionalVertexStreams
       value: 
+      objectReference: {fileID: 0}
+    - target: {fileID: 7065391057508623410, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
+      propertyPath: m_LightProbeUsage
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 7175720272569761212, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
       propertyPath: m_Mesh
@@ -13973,14 +13989,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Cabin
       objectReference: {fileID: 0}
-    - target: {fileID: 7587286776458471419, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
-      propertyPath: m_LightProbeUsage
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 7590254307873815562, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
-      propertyPath: m_Mesh
-      value: 
-      objectReference: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
     - target: {fileID: 7756441210181614950, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
       propertyPath: m_Mesh
       value: 
@@ -14001,10 +14009,6 @@ PrefabInstance:
       propertyPath: _dressed
       value: 
       objectReference: {fileID: 0}
-    - target: {fileID: 8297034998992511987, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
-      propertyPath: m_Mesh
-      value: 
-      objectReference: {fileID: -4051535842585232095, guid: ca7996bbbacb67b4aa9ed3bc38cab82d, type: 2}
     - target: {fileID: 8345803231622667582, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
       propertyPath: m_LightProbeUsage
       value: 1
@@ -14013,10 +14017,6 @@ PrefabInstance:
       propertyPath: m_Mesh
       value: 
       objectReference: {fileID: -5629741573153304132, guid: ca7996bbbacb67b4aa9ed3bc38cab82d, type: 2}
-    - target: {fileID: 8733058356517930654, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
-      propertyPath: m_Mesh
-      value: 
-      objectReference: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
     - target: {fileID: 8753727590038181758, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
       propertyPath: m_Mesh
       value: 

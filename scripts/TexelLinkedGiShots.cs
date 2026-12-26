@@ -51,6 +51,7 @@ public static class TexelLinkedGiShots {
         ("cabin bed", new Vector3(-10.6f, 1.8f, -4.4f), new Vector3(-8.8f, 0.8f, -1.6f)),
         ("cabin bookshelf", new Vector3(-9f, 1.8f, -4.4f), new Vector3(-11.8f, 0.9f, -1.9f)),
         ("cabin hatch", new Vector3(-8.7f, 1.7f, -5.7f), new Vector3(-10.2f, 0.1f, -4.1f)),
+        ("cabin over the door", new Vector3(-9.9f, 1.7f, -4.4f), new Vector3(-9.2f, 2.5f, -6.5f)),
         ("cellar", new Vector3(-10.3f, -0.8f, -3.2f), new Vector3(-9.9f, -1.35f, 1.4f)),
         ("cellar ladder", new Vector3(-9.95f, -0.8f, 0.9f), new Vector3(-10.3f, -1.4f, -5f)),
         ("shed outside", new Vector3(4.2f, 1.7f, -6.8f), new Vector3(0f, 1.6f, -12f)),

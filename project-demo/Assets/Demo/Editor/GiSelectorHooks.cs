@@ -19,6 +19,13 @@ namespace Acurati.Demo.Editor {
 
         static GiSelectorHooks() {
             EditorSceneManager.sceneOpened += (scene, _) => Show(scene);
+            // Scenes put back all at once, as the Test Runner does after a run, are opened without a sceneOpened. Left with their original
+            // materials they looked wrong, their bake looked out of date, and one made then was wrong.
+            EditorSceneManager.sceneManagerSetupRestored += scenes => {
+                foreach (Scene scene in scenes) {
+                    Show(scene);
+                }
+            };
             EditorSceneManager.sceneSaving += (scene, _) => Hide(scene);
             EditorSceneManager.sceneSaved += Show;
             EditorSceneManager.sceneClosed += Forget;

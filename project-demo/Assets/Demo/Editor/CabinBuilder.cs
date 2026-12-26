@@ -228,9 +228,13 @@ namespace Acurati.Demo.Editor {
                         outer.Log(at + along * s.From, at + along * s.To, radius, 11, -outward, 360f, outerEnds);
                     }
                 }
-                // Inside: half logs that meet in the corners.
-                for (float y = 0.095f; y < H - 0.02f; y += Row) {
-                    float radius = Mathf.Min(Rand(0.094f, 0.1f), H - y);
+                // Inside: half logs that meet in the corners, spread so that the top one goes up against the ceiling: a slit left over it
+                // showed the bare wall behind, which no light reaches, as a black strip.
+                const int InnerRows = 13;
+                const float Lowest = 0.095f, Highest = H - 0.085f;
+                for (int row = 0; row < InnerRows; row++) {
+                    float y = Mathf.Lerp(Lowest, Highest, row / (InnerRows - 1f));
+                    float radius = Rand(0.097f, 0.103f);
                     var holes = Holes(side, y, radius, 0.09f).ToList();
                     if (side == RoomShell.Side.West) {
                         holes.Add(new Span { From = -0.6f, To = 0.6f });
