@@ -225,6 +225,9 @@ namespace Acurati.BakedGi {
         public int BakeRaysPerTexel => _bakeRaysPerTexel;
         public TextAsset Bake => _bake;
         public IReadOnlyList<MeshRenderer> Receivers => _receivers;
+#if UNITY_EDITOR
+        internal IReadOnlyList<MeshRenderer> Occluders => _occluders;
+#endif
         public IReadOnlyList<Light> BakedLights => _bakedLights;
         public IReadOnlyList<BakedGiSwitch> Switches => _switches;
         /// <summary>What the bake last said about itself when the volume loaded it, for the Inspector.</summary>

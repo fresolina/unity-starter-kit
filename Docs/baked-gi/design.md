@@ -193,6 +193,9 @@ Both are in Git LFS (the root `.gitattributes`).
 
 The geometry records what it was built from, so that the Inspector can say what has changed since: placements, meshes and settings by
 a hash, materials by their colours, which may differ by 0.002 and 2 %, as a texture's mean colour does between build targets.
+Renderers are matched by name, and those that differ from their namesakes then by placement, mesh and materials: renaming one,
+giving it another parent in the same place or changing the order leaves the build current. One replaced by its equal does not, as the volume
+lights the renderers it was built with.
 Colours are compared only while the volume is active. While it is off, another lighting solution may show the renderers with
 materials of its own; for the same reason a volume that is off cannot be built.
 

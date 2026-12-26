@@ -255,6 +255,48 @@ namespace Acurati.BakedGi.Tests.Editor {
             }
         }
 
+        // Names say which object a reason is about, not whether the light would differ.
+        [Test]
+        public void ObjectsAreMatchedByWhatTheyAreWhereNamesDoNotMatch() {
+            Box("Box", new Vector3(-2f, 0.5f, 0f), Vector3.one);
+            Box("Box", new Vector3(2f, 0.5f, 0f), Vector3.one);
+            GameObject[] boxes = _created.OfType<GameObject>().ToArray();
+            BakedGiVolume volume = Volume(new Vector3(10f, 4f, 4f));
+            BakedGiBuilder.Result built = BakedGiBuilder.Compute(volume);
+            var asset = new TextAsset("");
+            _created.Add(asset);
+            volume.SetBuilt(asset, built.Receivers, built.OccluderRenderers);
+            List<string> Reasons() => BakedGiBuilder.StaleReasons(volume, built.Data);
+            Assert.That(Reasons(), Is.Empty, "nothing changed");
+            List<(string, ulong)> before = BakedGiBuilder.Inputs(volume);
+
+            boxes[0].name = "Crate";
+            Assert.That(Reasons(), Is.Empty, "renamed");
+            Assert.That(BakedGiBuilder.SameInputs(volume, before), "renamed during a bake");
+            var parent = new GameObject("Parent");
+            _created.Add(parent);
+            boxes[0].transform.SetParent(parent.transform);
+            Assert.That(Reasons(), Is.Empty, "another parent");
+            boxes[0].transform.SetParent(null);
+            boxes[0].name = "Box";
+            boxes[0].transform.SetAsLastSibling();
+            Assert.That(Reasons(), Is.Empty, "in another order");
+
+            boxes[0].transform.SetSiblingIndex(boxes[1].transform.GetSiblingIndex());
+            boxes[0].transform.position += Vector3.right;
+            Assert.That(Reasons(), Has.Count.EqualTo(1).And.Some.Contains(BakedGiBuilder.PlacementAspect + " changed"), "moved");
+            Assert.That(BakedGiBuilder.SameInputs(volume, before), Is.False, "moved during a bake");
+            boxes[0].transform.position -= Vector3.right;
+
+            GameObject copy = Object.Instantiate(boxes[0]);
+            _created.Add(copy);
+            Assert.That(Reasons(), Has.Count.EqualTo(1).And.Some.Contains("is new"), "a copy in the same place");
+            boxes[0].SetActive(false);
+            Assert.That(Reasons(), Has.Count.EqualTo(1).And.Some.Contains("replaced"), "the copy instead of the one lit");
+            copy.SetActive(false);
+            Assert.That(Reasons(), Has.Count.EqualTo(1).And.Some.Contains("no longer"), "one gone");
+        }
+
         // Two called Box are told apart as Box and Box (2), which is also what Unity calls a copy.
         [Test]
         public void ObjectsNamedAsACopyIsNumberedAreToldApart() {

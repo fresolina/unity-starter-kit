@@ -688,11 +688,16 @@ namespace Acurati.BakedGi.Editor {
         }
 
         /// <summary>Whether a volume's inputs are still what they were when a bake began, as <see cref="StaleReasons(BakedGiVolume, BakedGiData)"/> judges it.</summary>
-        internal static bool SameInputs(BakedGiVolume volume, List<(string name, ulong hash)> before) {
-            List<(string name, ulong hash)> now = Inputs(volume);
-            bool shown = volume.gameObject.activeInHierarchy;
-            return now.Count == before.Count && now.Zip(before, (a, b) => a.name == b.name
-                && (a.hash == b.hash || IsColour(a.name) && (!shown || SameColour(a.hash, b.hash)))).All(same => same);
+        internal static bool SameInputs(BakedGiVolume volume, List<(string name, ulong hash)> before) => Differences(before, InputsShown(volume)).Count == 0;
+
+        // The inputs without the colours of a volume that is off: another lighting solution may be on instead, with its own materials on the
+        // renderers. They have the same surfaces' colours a little differently, and every one would count as changed.
+        static List<(string name, ulong hash)> InputsShown(BakedGiVolume volume) {
+            List<(string name, ulong hash)> inputs = Inputs(volume);
+            if (!volume.gameObject.activeInHierarchy) {
+                inputs.RemoveAll(input => IsColour(input.name));
+            }
+            return inputs;
         }
 
         // Whether two packed colours differ by less than shows. A texture's mean colour differs a little between build targets, whose
@@ -712,30 +717,64 @@ namespace Acurati.BakedGi.Editor {
         /// Why a volume's built data no longer matches its scene, one reason each, or none: the volume's settings changed,
         /// a renderer moved or its mesh or materials changed, one added or taken out (Docs/baked-gi/design.md, Load).
         /// </summary>
-        internal static List<string> StaleReasons(BakedGiData data, List<(string name, ulong hash)> now) {
+        internal static List<string> StaleReasons(BakedGiData data, List<(string name, ulong hash)> now) =>
+            Differences(data.InputNames.Zip(data.InputHashes, (name, hash) => (name, hash)), now);
+
+        // What differs between two lists of inputs. A renderer's name only says which it probably is: one that does not match its namesake is
+        // looked for by what it is, as renaming it, giving it another parent or ordering it among its namesakes changes no light.
+        static List<string> Differences(IEnumerable<(string name, ulong hash)> before, List<(string name, ulong hash)> now) {
+            Dictionary<string, Dictionary<string, ulong>> built = ByObject(before), current = ByObject(now);
+            var left = new List<string>();
+            foreach (string name in current.Keys) {
+                if (built.TryGetValue(name, out var was) && !Changed(was, current[name]).Any()) {
+                    built.Remove(name);
+                } else {
+                    left.Add(name);
+                }
+            }
+            // The built ones without an equal namesake. Each stands for one renderer: a copy in the same place is one more.
+            var places = built.Where(b => Place(b.Value) != null).ToLookup(b => Place(b.Value), b => b.Key);
+            left.RemoveAll(name => {
+                string same = places[Place(current[name])].FirstOrDefault(b => built.ContainsKey(b) && !Changed(built[b], current[name]).Any());
+                return same != null && built.Remove(same);
+            });
+
             var reasons = new List<string>();
-            var built = new Dictionary<string, ulong>();
-            for (int i = 0; i < data.InputNames.Length; i++) {
-                built[data.InputNames[i]] = data.InputHashes[i];
-            }
-            var current = now.ToDictionary(n => n.name, n => n.hash);
-            foreach ((string name, ulong hash) in now) {
-                if (!built.TryGetValue(name, out ulong was)) {
-                    if (name.EndsWith(": " + PlacementAspect)) {
-                        reasons.Add($"{name.Substring(0, name.Length - PlacementAspect.Length - 2)} is new to the build");
-                    }
-                } else if (was != hash && !(IsColour(name) && SameColour(was, hash))) {
-                    reasons.Add($"{name} changed");
+            foreach (string name in left) {
+                if (built.Remove(name, out var was)) {
+                    reasons.AddRange(Changed(was, current[name]).Select(aspect => aspect == "" ? $"{name} changed" : $"{name}: {aspect} changed"));
+                } else if (current[name].ContainsKey(PlacementAspect)) {
+                    reasons.Add($"{name} is new to the build");
                 }
             }
-            foreach (string name in built.Keys) {
-                if (!current.ContainsKey(name) && name.EndsWith(": " + PlacementAspect)) {
-                    reasons.Add($"{name.Substring(0, name.Length - PlacementAspect.Length - 2)} is no longer in the build " +
-                        "(removed, disabled, not Contribute Global Illumination, or out of the box)");
-                }
-            }
+            reasons.AddRange(built.Where(b => b.Value.ContainsKey(PlacementAspect)).Select(b => $"{b.Key} is no longer in the build " +
+                "(removed, disabled, not Contribute Global Illumination, or out of the box)"));
             return reasons;
         }
+
+        // Inputs by what they are of, then by aspect. The volume's settings have none.
+        static Dictionary<string, Dictionary<string, ulong>> ByObject(IEnumerable<(string name, ulong hash)> inputs) {
+            var objects = new Dictionary<string, Dictionary<string, ulong>>();
+            foreach ((string input, ulong hash) in inputs) {
+                int end = input.LastIndexOf(": ", StringComparison.Ordinal);
+                string name = end < 0 ? input : input.Substring(0, end);
+                if (!objects.TryGetValue(name, out var aspects)) {
+                    objects.Add(name, aspects = new Dictionary<string, ulong>());
+                }
+                aspects[end < 0 ? "" : input.Substring(end + 2)] = hash;
+            }
+            return objects;
+        }
+
+        // Where a renderer is and with which mesh; null for the settings and the rooms' boxes, whose names count.
+        static (ulong placement, ulong mesh)? Place(Dictionary<string, ulong> aspects) =>
+            aspects.TryGetValue(PlacementAspect, out ulong placement) && aspects.TryGetValue(MeshAspect, out ulong mesh) ? (placement, mesh) : null;
+
+        // The aspects that differ, of those both have: an older build lacks some, and a volume that is off its colours.
+        static IEnumerable<string> Changed(Dictionary<string, ulong> was, Dictionary<string, ulong> now) => now
+            .Where(n => was.TryGetValue(n.Key, out ulong before) && before != n.Value
+                && !((n.Key.StartsWith(ColourAspect) || n.Key.StartsWith(GlowAspect)) && SameColour(before, n.Value)))
+            .Select(n => n.Key);
 
         /// <summary>
         /// Why a volume's built data no longer matches its scene (<see cref="StaleReasons(BakedGiData, List{ValueTuple{string, ulong}})"/>);
@@ -756,13 +795,16 @@ namespace Acurati.BakedGi.Editor {
         }
 
         internal static List<string> StaleReasons(BakedGiVolume volume, BakedGiData data) {
-            List<(string name, ulong hash)> now = Inputs(volume);
-            // Another lighting solution may be on instead of a volume that is off, and its own materials on the renderers: they have
-            // the same surfaces' colours a little differently, and every one would count as changed.
-            if (!volume.gameObject.activeInHierarchy) {
-                now.RemoveAll(input => IsColour(input.name));
-            }
+            List<(string name, ulong hash)> now = InputsShown(volume);
             List<string> reasons = StaleReasons(data, now);
+            // The volume lights the very renderers it was built with.
+            if (reasons.Count == 0 && volume.Receivers.Count > 0) {
+                var here = new HashSet<MeshRenderer>(StaticRenderers(volume));
+                int replaced = volume.Receivers.Concat(volume.Occluders).Count(r => r == null || !here.Contains(r));
+                if (replaced > 0) {
+                    reasons.Add($"{replaced} of the build's objects replaced by others just like them, which it does not light");
+                }
+            }
             if (now.Any(input => IsColour(input.name)) && !data.InputNames.Any(IsColour)) {
                 reasons.Add("built by an older version of the package, whose materials cannot be compared");
             }
