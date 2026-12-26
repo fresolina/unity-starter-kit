@@ -1,7 +1,7 @@
 {
-    "packages/starter-kit": "1.1.0",
-    "packages/dynamic-sky": "0.0.0",
-    "packages/procedural-materials": "0.0.0",
-    "packages/baked-gi": "0.0.0",
-    "packages/texel-linked-realtime-gi": "0.0.0"
+    "packages/starter-kit": "2.0.0",
+    "packages/dynamic-sky": "1.0.0",
+    "packages/procedural-materials": "1.0.0",
+    "packages/baked-gi": "1.0.0",
+    "packages/texel-linked-realtime-gi": "1.0.0"
 }
