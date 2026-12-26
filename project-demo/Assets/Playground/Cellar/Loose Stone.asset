@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 79b5d32a7847c0b4987440d03e59de60, type: 3}
+  m_Name: Loose Stone
+  m_EditorClassIdentifier: Acurati.ProceduralMaterials::Acurati.ProceduralMaterials.SurfaceType
+  _generator:
+    rid: 1903640885954347643
+  _perPixel: 1
+  _resolution: 0
+  _heightMap: 0
+  _heightScale: 1
+  references:
+    version: 2
+    RefIds:
+    - rid: 1903640885954347643
+      type: {class: RockGenerator, ns: Acurati.ProceduralMaterials, asm: Acurati.ProceduralMaterials}
+      data:
+        Seed: 11
+        Covered: 1.2
+        Colour: {r: 0.36, g: 0.35, b: 0.33, a: 1}
+        Second: {r: 0.38, g: 0.32, b: 0.27, a: 1}
+        Lichen: {r: 0.62, g: 0.65, b: 0.5, a: 1}
+        Relief: 0.6
+        Cracks: 0.4
+        Speckle: 0.7
+        Strata: 0
+        Lichens: 0
+        Damp: 0.25
+        OwnUvs: 1

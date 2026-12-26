@@ -75,16 +75,16 @@ Noted and not mended. Judge each one live, with the game's auto exposure, before
   scaled down where its probe holds more light than the bounce (`TexelLinkedGiLit.hlsl`), and the flame is in the probe but not in the bounce. By day a probe is not taken again when a fire is lit either, as the room's mean light then
   changes by less than the quarter it takes.
 - [ ] **A sixth point light with shadows** in view gets none on the Quest and in a browser, and shines through walls: URP has 32 shadow maps there and a point light takes six. Playground's two fires and two burning candles are four, and
-  the lamp, the stove's fire and the two lanterns make eight. Read from URP's code (17.7), not seen in a build.
+  the lamp, the stove's fire and the three lanterns (the cabin's, the shed's and the cellar's) make nine. Read from URP's code (17.7), not seen in a build.
 
 ## Cheaper on Quest 3 (13b)
 
 - [ ] **Not measured there: Playground's fires with the light of real ones** (since 2026-12-24). The house's fire and the cabin's candle cast shadows now, and the fires reach 10 and 8 m instead of 6, the candles 5 instead of 2.5. Measure the
-  north room with its fire lit, the same with the front door swinging, the cabin with its fire, candle and lantern on, the cellar with its lantern on, and a candle carried by hand. The stove's fire and the cellar's lantern cast shadows too since then, while they burn.
+  north room with its fire lit, the same with the front door swinging, the cabin with its fire, candle and lantern on, the shed with its lantern on, the cellar under the cabin with its hatch open and its lantern on, and a candle carried by hand. The stove's fire and the lanterns cast shadows too since then, while they burn.
 - [ ] **The update is 0.9 ms there,** against 0.6: the gather 0.35, the objects without texels 0.17, adding up the lights 0.12, the probes 0.10. Measured while the candles
   flickered, which no longer bounces: it is now paid only while a light moves or switches, a door swings, or the sun or the sky takes a step.
 - [ ] **Not measured there: objects lit through openings** (since 2026-12-24). The GPU should pay a good part of the 0.17 ms less, as each object adds up ten sites and not its room's; the CPU more while things move, about 20 µs each in the Editor on a PC, and 0.10 to 0.24 ms a frame while a door swings, for the still objects whose light it changes; and the pixels of an object
-  read nine vectors in place of three, and mix two probes on the sides that face an opening. Measure a candle carried by hand from the cellar to the yard, and twenty things thrown about in a room.
+  read nine vectors in place of three, and mix two probes on the sides that face an opening. Measure a candle carried by hand from the shed to the yard, and twenty things thrown about in a room.
 - [ ] **Not measured there: a sun and a sky that glide** (since 2026-12-24). By day about as many frames bounce as before, and the sun is drawn a quarter as often; but at dusk of the 20 minute day 53 % of the frames bounce on a PC, from 14 %
   (performance log), and nearly all around sunset and sunrise, so the light takes its 0.9 ms much of the time for a minute or two. If that is too much: let a slow change bounce every other update there, in steps twice as large.
   A door that swings by day has its leaf drawn in both of the sun's drawings, and at its first move both are drawn whole, in one frame. If that shows: the second of them a frame later.

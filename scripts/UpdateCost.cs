@@ -30,7 +30,7 @@ public static class UpdateCost {
                 GiSelector selector = Object.FindAnyObjectByType<GiSelector>();
                 if (selector != null) {
                     GiSelectorEditor.Switch(selector, GiSelector.Solution.BakedGi);
-                    GameObject.Find("Level/Cellar/Lanterns/Lantern 1").transform.Find("Light").gameObject.SetActive(true);
+                    foreach (string lantern in new[] { "Level/Shed/Lanterns/Lantern 1", "Level/Cellar/Cellar Lantern" }) GameObject.Find(lantern).transform.Find("Light").gameObject.SetActive(true);
                 }
                 Measure(Object.FindObjectsByType<BakedGiVolume>().Single(), report);
             }

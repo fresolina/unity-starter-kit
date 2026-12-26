@@ -36,11 +36,11 @@ public static class OcclusionPages {
         try {
             foreach (var scene in s_views.GroupBy(v => v.scene)) {
                 EditorSceneManager.OpenScene(scene.Key);
-                // Playground is saved with the other solution chosen, and its cellar without any light.
+                // Playground is saved with the other solution chosen, and its shed and cellar without any light.
                 GiSelector selector = Object.FindAnyObjectByType<GiSelector>();
                 if (selector != null) {
                     GiSelectorEditor.Switch(selector, GiSelector.Solution.BakedGi);
-                    GameObject.Find("Level/Cellar/Lanterns/Lantern 1").transform.Find("Light").gameObject.SetActive(true);
+                    foreach (string lantern in new[] { "Level/Shed/Lanterns/Lantern 1", "Level/Cellar/Cellar Lantern" }) GameObject.Find(lantern).transform.Find("Light").gameObject.SetActive(true);
                 }
                 var volume = Object.FindObjectsByType<BakedGiVolume>().Single();
                 var paged = typeof(BakedGiVolume).GetProperty("PagedOcclusion", Any);

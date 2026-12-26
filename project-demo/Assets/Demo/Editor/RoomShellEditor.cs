@@ -88,6 +88,12 @@ namespace Acurati.Demo.Editor {
                     }
                     walls.Add((room, side), holes);
                 }
+                for (int i = 0; i < room.FloorHoles.Count; i++) {
+                    Rect hole = room.FloorHoles[i];
+                    if (hole.width <= 0f || hole.height <= 0f || hole.xMin < -room.Size.x / 2 || hole.xMax > room.Size.x / 2 ||
+                        hole.yMin < -room.Size.z / 2 || hole.yMax > room.Size.z / 2 || room.FloorHoles.Take(i).Any(hole.Overlaps))
+                        throw new System.InvalidOperationException($"{room.name} has an overlapping or invalid hole in its floor.");
+                }
             }
             foreach (RoomShell room in rooms) {
                 // Unity does not let a prefab instance's children be replaced: rebuild such a room in its prefab.
@@ -253,7 +259,7 @@ namespace Acurati.Demo.Editor {
             Vector3 size = room.Size;
             float t = room.Wall;
             var surfaces = new Surfaces(model.transform, quad);
-            surfaces.Slab(-t, t, size, room.FloorMaterial);
+            surfaces.Slab(-t, t, size, room.FloorMaterial, room.FloorHoles);
             surfaces.Slab(size.y, t, size, room.CeilingMaterial);
             foreach (RoomShell.Side side in System.Enum.GetValues(typeof(RoomShell.Side))) {
                 Wall(surfaces, room, side, holes(side));
@@ -333,10 +339,33 @@ namespace Acurati.Demo.Editor {
                 });
             }
 
-            public void Slab(float bottom, float t, Vector3 size, Material material) {
-                Solid(Vector3.up * (bottom + t * 0.5f), new Vector3(size.x, t, size.z));
-                Face(Vector3.up * (bottom + t), Vector3.up, Vector3.forward, size.x, size.z, material);
-                Face(Vector3.up * bottom, Vector3.down, Vector3.forward, size.x, size.z, material);
+            public void Slab(float bottom, float t, Vector3 size, Material material, IReadOnlyList<Rect> holes = null) {
+                void Piece(float x0, float x1, float z0, float z1) {
+                    if (x1 - x0 < 0.001f || z1 - z0 < 0.001f) return;
+                    var centre = new Vector3((x0 + x1) / 2, bottom + t * 0.5f, (z0 + z1) / 2);
+                    Solid(centre, new Vector3(x1 - x0, t, z1 - z0));
+                    Face(centre + Vector3.up * (t * 0.5f), Vector3.up, Vector3.forward, x1 - x0, z1 - z0, material);
+                    Face(centre + Vector3.down * (t * 0.5f), Vector3.down, Vector3.forward, x1 - x0, z1 - z0, material);
+                }
+                // Strips from one hole's edge to the next, each in the pieces between the holes that it crosses.
+                holes ??= System.Array.Empty<Rect>();
+                float half = size.x / 2;
+                float[] cuts = holes.SelectMany(h => new[] { h.xMin, h.xMax }).Append(-half).Append(half).Distinct().OrderBy(x => x).ToArray();
+                for (int i = 0; i + 1 < cuts.Length; i++) {
+                    float middle = (cuts[i] + cuts[i + 1]) / 2, reached = -size.z / 2;
+                    foreach (Rect hole in holes.Where(h => h.xMin < middle && h.xMax > middle).OrderBy(h => h.yMin)) {
+                        Piece(cuts[i], cuts[i + 1], reached, hole.yMin);
+                        reached = hole.yMax;
+                    }
+                    Piece(cuts[i], cuts[i + 1], reached, size.z / 2);
+                }
+                foreach (Rect hole in holes) {
+                    float y = bottom + t * 0.5f;
+                    Face(new Vector3(hole.xMin, y, hole.center.y), Vector3.right, Vector3.up, hole.height, t, material);
+                    Face(new Vector3(hole.xMax, y, hole.center.y), Vector3.left, Vector3.up, hole.height, t, material);
+                    Face(new Vector3(hole.center.x, y, hole.yMin), Vector3.forward, Vector3.up, hole.width, t, material);
+                    Face(new Vector3(hole.center.x, y, hole.yMax), Vector3.back, Vector3.up, hole.width, t, material);
+                }
             }
 
             public void Make(RoomShell room) {

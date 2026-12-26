@@ -25,19 +25,25 @@ namespace Acurati.Demo {
         BoolSetting _mobileTextureCache;
         ChoiceSetting _skyMode;
         BoolSetting _reflections;
-        [SerializeField] Door _cellarDoor;
-        [SerializeField, Tooltip("Baked GI's switch in the cellar doorway, for a scene lit by Baked GI.")]
+        [SerializeField, UnityEngine.Serialization.FormerlySerializedAs("_cellarDoor")] Door _shedDoor;
+        [SerializeField, Tooltip("Baked GI's switch in the shed's doorway, for a scene lit by Baked GI.")]
         BakedGiSwitch _bakedSwitch;
+        [SerializeField, Tooltip("Doors and hatches between the light and a dark room: the exposure keeps up with them as they swing.")]
+        Door[] _ontoTheDark = System.Array.Empty<Door>();
         SkyAutoExposure _exposure;
 
-        // How long the cellar door takes to swing, which the baked light blends over.
+        // How long the shed's door takes to swing, which the baked light blends over.
         const float BakedSwingSeconds = 0.6f;
 
         void LateUpdate() {
-            // The doorway lets daylight into a black cellar as the door swings: exposure has to keep up.
-            if (_exposure != null && _cellarDoor != null && _cellarDoor.IsMoving) _exposure.Follow(0.3f);
-            if (_bakedSwitch != null && _cellarDoor != null) {
-                _bakedSwitch.Open = Mathf.MoveTowards(_bakedSwitch.Open, _cellarDoor.IsOpen ? 1f : 0f, Time.deltaTime / BakedSwingSeconds);
+            // They let light into a black room as they swing: exposure has to keep up.
+            if (_exposure != null) {
+                foreach (Door door in _ontoTheDark) {
+                    if (door != null && door.IsMoving) _exposure.Follow(0.3f);
+                }
+            }
+            if (_bakedSwitch != null && _shedDoor != null) {
+                _bakedSwitch.Open = Mathf.MoveTowards(_bakedSwitch.Open, _shedDoor.IsOpen ? 1f : 0f, Time.deltaTime / BakedSwingSeconds);
             }
         }
 

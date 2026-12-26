@@ -165,10 +165,13 @@ The demo's own `Assets/Playground/Playground.unity` grew from a copy of PlayerDe
 
 - **House**: the brick house has a roof and two rooms linked by an open doorway. The front room holds the bed and cupboard.
   The back room holds the fireplace, stove and table, with an open east-facing window above a wooden sill.
-- **Cellar**: the detached brick cellar has a wooden roof. Its doorway opens onto the yard.
-- **Surfaces** (Procedural Materials): a Procedural Surface on the groups `Level`, `House` and `Cellar` and on the fireplace, stove,
+- **Shed**: the detached house in the yard, with one room and its locked door, is a Room Shell clad in boards and roofed with corrugated iron by the prefab `Assets/Playground/Shed` (**Demo > Build Shed Prefab**).
+- **Cellar**: a prefab, `Assets/Playground/Cellar` (**Demo > Build Cellar Prefab**), under the cabin and on past its north wall, 7 m long, 3.4 m wide and 2.2 m high. Its walls and floor are uneven sheets laid by their own UVs and walked against as they look.
+  The way down is made by the cabin's builder: a rug (`SlideAside`) over a hatch (the kit's `Door`, lying down) and a shaft through the floor and the ground, which has a hole there. A `Ladder` is climbed as a short cutscene and, in VR, with a fade: stairs a standing player can walk need a hatch
+  of 2.4 m or more, which no rug in the cabin hides. It stands so steep that who walks into the open hatch falls past it to the floor. The far door has a lock whose key is not in the scene, and solid ground behind it.
+- **Surfaces** (Procedural Materials): a Procedural Surface on the groups `Level`, `House`, `Shed` and `Cellar` and on the fireplace, stove,
   doors, splinters and crates, each choosing types by the object's material: dark stone tiles on the ground, red brick round
-  the room, old brick round the cellar, yellow brick pillars, dark brick fireplace, white tiled stove, and woods for the
+  the room, weathered boards and corrugated iron on the shed, stones and dug earth in the cellar, yellow brick pillars, dark brick fireplace, white tiled stove, and woods for the
   furniture, doors and crates. Mobile quality defaults to cached textures, and Desktop defaults to procedural shading.
   The GI Selector puts the chosen GI package's Lit shader on them. Its materials in `Assets/Playground/Materials` are copies of the sample's. Paper, accent and brass objects keep a plain colour.
 - **Sky** from the shared Dynamic Sky prefab, including its sun and moon lights. Clock Speed scales the day cycle,
@@ -176,17 +179,18 @@ The demo's own `Assets/Playground/Playground.unity` grew from a copy of PlayerDe
   At speed 0, the sky still responds to manual edits and finishes pending lighting updates.
   Playground starts on day 150 at 13:00, at 55 degrees north, with a 20-minute day at Clock Speed 1.
   Cloud drift uses a wind speed of 160 km/h so that clouds can cross the upper sky faster than the accelerated sun.
-- **Light** (Texel Linked Realtime GI; the GI Selector can choose another): one volume covers the yard, the house, the cellar and the cabin, with rooms and openings stated.
+- **Light** (Texel Linked Realtime GI; the GI Selector can choose another): one volume covers the yard, the house, the shed, the cabin and the cellar under it, with rooms and openings stated.
   Lamps, candles, the sun and the doors change the bounced light as they change.
   Auto exposure (adaptation 0.6, EV up to 17) adapts to the room, so that a window or a flame in view does not darken it, does not open up for the dark, and shows what is outside by day with its colours, for which
   both pipeline assets grade in HDR. AgX tonemapping (contrast 0.9) and bloom, which glows no more for a window than for a flame (Clamp 8), come from `Assets/Settings/Global Post-processing.asset`.
   Reflection cameras use a fixed exposure while the player's exposure continues adapting.
-  In Play Mode the volume renders the three rooms' reflection probes, and again when a room's light has changed.
+  In Play Mode the volume renders the four reflection probes, of the house's rooms, the shed and the cellar, and again when a room's light has changed.
   The light is in nits, so Playground has flame materials, a candle prefab and light values of its own, and the starter kit's samples keep theirs. Both fires are 32, with a range of 10 m in the house and 8 m in the
   cabin, and the candles 0.7 with 5 m: as intensity, as the flicker's base and as the steady light that the bounce takes. The light of the house's fire sits high in the flame, or the block it burns on
   would shade most of the floor.
   Every lamp, fire and candle casts shadows, or it would shine through walls. The stove's lamp stands 18 cm above its flame, as the stove would shade most of the floor from lower down.
-  The cellar's candle and lantern are off, so that it is completely dark with its door shut; the player can turn the lantern on.
+  The lanterns in the shed and the cellar and the shed's candle are off, so that both are completely dark when shut; the player can turn the lanterns on.
+  With Baked GI chosen, the cellar's hatch does not change the bounced light, as its switches only stand upright: it is baked as open.
   What moves (crates, props) neither blocks nor holds bounced light, and takes its light from the probes.
 - No static object is Batching Static, which neither the surfaces nor the GI allow.
 - Playground adds its rendering controls to the pause menu's **Graphics** tab on desktop and in VR. Players can switch procedural surfaces to

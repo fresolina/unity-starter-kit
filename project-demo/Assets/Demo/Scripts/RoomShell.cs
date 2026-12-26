@@ -33,6 +33,8 @@ namespace Acurati.Demo {
         [Tooltip("Thickness of walls, floor and ceiling, in metres.")]
         [SerializeField, Min(0.1f)] float _wall = 0.1f;
         [SerializeField] List<Opening> _openings = new List<Opening>();
+        [Tooltip("Holes in the floor, such as for a hatch: x and z from the middle of the room, in metres. They may not overlap. State what they lead to by hand.")]
+        [SerializeField] List<Rect> _floorHoles = new List<Rect>();
         [SerializeField] Material _floorMaterial;
         [SerializeField] Material _wallMaterial;
         [SerializeField] Material _ceilingMaterial;
@@ -40,6 +42,7 @@ namespace Acurati.Demo {
         public Vector3 Size { get => _size; set => _size = value; }
         public float Wall => _wall;
         public List<Opening> Openings => _openings;
+        public List<Rect> FloorHoles => _floorHoles;
         public Material FloorMaterial { get => _floorMaterial; set => _floorMaterial = value; }
         public Material WallMaterial { get => _wallMaterial; set => _wallMaterial = value; }
         public Material CeilingMaterial { get => _ceilingMaterial; set => _ceilingMaterial = value; }

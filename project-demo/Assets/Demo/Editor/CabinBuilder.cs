@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using Acurati.ProceduralMaterials;
+using Acurati.StarterKit;
+using Acurati.StarterKit.Samples;
 using Acurati.TexelLinkedGi;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -13,126 +15,33 @@ namespace Acurati.Demo.Editor {
     /// Makes Playground's log cabin, <c>Assets/Playground/Cabin</c>: its prefab, meshes and materials, from the numbers
     /// here. The room itself is a <see cref="RoomShell"/>; the bed, fireplace and lamp are copies of those in Playground's
     /// House, given new models. **Demo > Build Cabin Prefab** writes over hand edits to the prefab and its materials. After
-    /// it, press **Build Geometry** and **Bake** on Playground's Baked GI Volume and save the scene.
+    /// it, bake Playground's light again (AGENTS.md, Playground) and save the scene. The cellar under it is <see cref="CellarBuilder"/>'s.
     /// </summary>
-    sealed class CabinBuilder {
-        const string Dir = "Assets/Playground/Cabin";
-        const string Types = "Packages/com.acurati.procedural-materials/Runtime/Types/";
+    sealed class CabinBuilder : PrefabBuilder {
+        protected override string Name => "Cabin";
         // The room: inside size, wall thickness, floor height above the ground.
         const float W = 4.4f, H = 2.5f, D = 5.0f, T = 0.12f, Floor = 0.16f;
         const float HalfW = W / 2, HalfD = D / 2;
         const float Row = 0.19f;
         const float Pitch = 28f;
+        // The hatch in the floor, in x and z, and what stands round it under the floor; the top of the cellar's room (CellarBuilder).
+        internal static readonly Rect Hatch = new Rect(-0.6f, -0.7f, 1f, 1.1f);
+        internal const float ShaftWall = 0.05f, CellarTop = -0.15f;
+        const string RugType = "Assets/Playground/Cabin/Rumpled Rug.asset";
 
-        readonly Dictionary<string, Material> _materials = new Dictionary<string, Material>();
-        readonly List<(string type, string material)> _surfaced = new List<(string, string)>();
         System.Random _random = new System.Random(7);
         float Rand(float a, float b) => Mathf.Lerp(a, b, (float)_random.NextDouble());
-
-        // ---------------------------------------------------------------- meshes
-
-        class Shape {
-            public readonly List<Vector3> V = new List<Vector3>(), N = new List<Vector3>();
-            public readonly List<Vector2> Uv = new List<Vector2>();
-            public readonly List<int> I = new List<int>();
-
-            // A flat polygon with vertices of its own, wound to face its normals.
-            public void Face(IList<Vector3> p, IList<Vector3> n, IList<Vector2> uv = null) {
-                int start = V.Count;
-                Vector3 flat = Vector3.zero, mean = Vector3.zero;
-                for (int i = 0; i < p.Count; i++) {
-                    flat += Vector3.Cross(p[i], p[(i + 1) % p.Count]);
-                    mean += n[i];
-                    V.Add(p[i]);
-                    N.Add(n[i]);
-                    Uv.Add(uv != null ? uv[i] : new Vector2(p[i].x + p[i].z, p[i].y));
-                }
-                bool turned = Vector3.Dot(flat, mean) < 0f;
-                for (int i = 1; i + 1 < p.Count; i++) {
-                    I.Add(start);
-                    I.Add(start + (turned ? i + 1 : i));
-                    I.Add(start + (turned ? i : i + 1));
-                }
-            }
-
-            public void Flat(params Vector3[] p) {
-                Vector3 n = Vector3.Cross(p[1] - p[0], p[2] - p[0]).normalized;
-                Face(p, p.Select(_ => n).ToArray());
-            }
-
-            public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n) =>
-                Face(new[] { a, b, c, d }, new[] { n, n, n, n });
-
-            public void Box(Vector3 centre, Vector3 size, Quaternion turn = default) {
-                if (turn == default) turn = Quaternion.identity;
-                Vector3 h = size * 0.5f;
-                for (int axis = 0; axis < 3; axis++) {
-                    for (int side = -1; side <= 1; side += 2) {
-                        Vector3 n = Vector3.zero, u = Vector3.zero, v = Vector3.zero;
-                        n[axis] = side;
-                        u[(axis + 1) % 3] = 1;
-                        v[(axis + 2) % 3] = 1;
-                        Vector3 c = Vector3.Scale(n, h), du = Vector3.Scale(u, h), dv = Vector3.Scale(v, h);
-                        Quad(centre + turn * (c - du - dv), centre + turn * (c + du - dv),
-                            centre + turn * (c + du + dv), centre + turn * (c - du + dv), turn * n);
-                    }
-                }
-            }
-
-            // A round bar from a to b, faceted but shaded smooth; only the arc of it that faces out, when out is given.
-            // With ends, it is a log: unwrapped in metres along and round it for a LogGenerator, and its cut ends go into
-            // that shape, unwrapped from their middle.
-            public void Log(Vector3 a, Vector3 b, float radius, int sides = 10, Vector3 outward = default,
-                float arc = 360f, Shape ends = null) {
-                Vector3 along = (b - a).normalized;
-                Vector3 right = outward != default ? outward.normalized
-                    : Vector3.Cross(along, Mathf.Abs(along.y) > 0.9f ? Vector3.forward : Vector3.up).normalized;
-                Vector3 up = Vector3.Cross(right, along).normalized;
-                var angles = new float[sides + 1];
-                var ring = new Vector3[sides + 1];
-                bool whole = arc >= 359f;
-                for (int i = 0; i <= sides; i++) {
-                    angles[i] = (whole ? (float)i / sides * 360f : -arc / 2 + (float)i / sides * arc) * Mathf.Deg2Rad;
-                    ring[i] = right * Mathf.Cos(angles[i]) + up * Mathf.Sin(angles[i]);
-                }
-                // Each log reads its own place of the texture.
-                var shift = new Vector2(a.x * 0.71f + a.y * 7.3f + a.z * 0.37f, a.y * 3.9f + a.z * 0.53f + a.x * 0.29f);
-                float length = (b - a).magnitude;
-                for (int i = 0; i < sides; i++) {
-                    Vector3 p = ring[i], q = ring[i + 1];
-                    float from = angles[i] * radius, to = angles[i + 1] * radius;
-                    Face(new[] { a + p * radius, a + q * radius, b + q * radius, b + p * radius }, new[] { p, q, q, p },
-                        ends == null ? null : new[] { shift + new Vector2(0f, from), shift + new Vector2(0f, to),
-                            shift + new Vector2(length, to), shift + new Vector2(length, from) });
-                }
-                int count = whole ? sides : sides + 1;
-                Vector2[] disc = ends == null ? null : Enumerable.Range(0, count).Select(i =>
-                    new Vector2(Mathf.Cos(angles[i]), Mathf.Sin(angles[i])) * LogGenerator.EndRadius
-                    + Vector2.one * (1.2f * LogGenerator.EndRadius)).ToArray();
-                foreach ((Vector3 end, Vector3 facing) in new[] { (a, -along), (b, along) }) {
-                    (ends ?? this).Face(Enumerable.Range(0, count).Select(i => end + ring[i] * radius).ToArray(),
-                        Enumerable.Repeat(facing, count).ToArray(), disc);
-                }
-            }
-        }
 
         // ---------------------------------------------------------------- objects
 
         readonly Shape _lowMoss = new Shape();
-        readonly List<Mesh> _meshes = new List<Mesh>();
         readonly HashSet<Renderer> _indoors = new HashSet<Renderer>();
-
-        static GameObject Group(Transform parent, string name) {
-            var go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            return go;
-        }
 
         // A mesh on a Model object of its own. gi: 0 not static, 1 blocks light only, 2 has texels of its own.
         // The building's own parts are gathered by material, so that the scene lists few renderers.
         readonly Dictionary<(string material, int gi, bool indoors), Shape> _merged = new Dictionary<(string, int, bool), Shape>();
 
-        GameObject Part(Transform parent, string name, string material, Shape b, int gi = 2) {
+        protected override GameObject Part(Transform parent, string name, string material, Shape b, int gi = 2) {
             if (parent.name == "Outside" || parent.name == "Inside" || parent.name == "Openings") {
                 var key = (material, gi, parent.name == "Inside");
                 if (!_merged.TryGetValue(key, out Shape into)) _merged.Add(key, into = new Shape());
@@ -143,56 +52,10 @@ namespace Acurati.Demo.Editor {
                 into.I.AddRange(b.I.Select(i => i + start));
                 return null;
             }
-            var mesh = new Mesh { name = name };
-            mesh.SetVertices(b.V);
-            mesh.SetNormals(b.N);
-            mesh.SetUVs(0, b.Uv);
-            mesh.SetTriangles(b.I, 0);
-            mesh.RecalculateTangents();
-            mesh.RecalculateBounds();
-            if (gi == 2) {
-                UnwrapParam.SetDefaults(out UnwrapParam unwrap);
-                unwrap.hardAngle = 89f;
-                unwrap.packMargin = 4f / 1024f;
-                Unwrapping.GenerateSecondaryUVSet(mesh, unwrap);
-            }
-            mesh.name = $"{parent.name} {name}";
-            _meshes.Add(mesh);
-            var go = Group(parent, name);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterial = _materials[material];
-            if (gi > 0) {
-                GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.ContributeGI);
-            }
-            return go;
-        }
-
-        static void Collider(Transform parent, Vector3 centre, Vector3 size, string name = "Collider") {
-            var go = Group(parent, name);
-            go.transform.localPosition = centre;
-            go.AddComponent<BoxCollider>().size = size;
-        }
-
-        // ---------------------------------------------------------------- materials
-
-        void AddMaterial(string name, Color colour, string type = null, float smoothness = 0.15f, float metallic = 0f) {
-            string path = $"{Dir}/Materials/Cabin {name}.mat";
-            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (!material) {
-                material = new Material(Shader.Find("Baked GI/Lit"));
-                AssetDatabase.CreateAsset(material, path);
-            }
-            material.SetColor("_BaseColor", colour);
-            material.SetFloat("_Smoothness", smoothness);
-            material.SetFloat("_Metallic", metallic);
-            EditorUtility.SetDirty(material);
-            _materials[name] = material;
-            if (type != null) _surfaced.Add((type, name));
+            return base.Part(parent, name, material, b, gi);
         }
 
         void Materials() {
-            _materials.Clear();
-            _surfaced.Clear();
             Color C(float r, float g, float b) => new Color(r, g, b);
             AddMaterial("Logs", C(0.40f, 0.34f, 0.27f), "Weathered Log");
             AddMaterial("Log Ends", C(0.38f, 0.30f, 0.22f), "Log End");
@@ -205,7 +68,7 @@ namespace Acurati.Demo.Editor {
             AddMaterial("Timber", C(0.42f, 0.26f, 0.17f), "Dark Varnished Wood");
             AddMaterial("Plaid", C(0.40f, 0.12f, 0.10f), "Plaid Wool");
             AddMaterial("Linen", C(0.76f, 0.72f, 0.62f), "Linen");
-            AddMaterial("Rug", C(0.40f, 0.26f, 0.16f), "Woven Rug");
+            AddMaterial("Rug", C(0.40f, 0.26f, 0.16f), RugType);
             AddMaterial("Soot", C(0.05f, 0.04f, 0.035f));
             AddMaterial("Iron", C(0.12f, 0.12f, 0.13f), null, 0.45f, 0.8f);
             AddMaterial("Pottery", C(0.55f, 0.33f, 0.20f), null, 0.5f);
@@ -791,10 +654,179 @@ namespace Acurati.Demo.Editor {
             Collider(chest, new Vector3(0f, 0.28f, 0f), new Vector3(0.46f, 0.56f, 0.86f));
         }
 
-        void Rug(Transform parent) {
-            var rug = new Shape();
-            rug.Box(new Vector3(-0.1f, Floor + 0.006f, -0.15f), new Vector3(1.5f, 0.012f, 2.0f));
-            Part(parent, "Rug", "Rug", rug);
+        // The rug, an object of its own that is pushed aside, off the hatch. It is modelled with the folds it gets there, and
+        // lies flat by a small Y scale. Its sides reach down past the floor, as it lies over the hatch's irons.
+        SlideAside Rug(Transform root) {
+            const float Width = 1.5f, Length = 2.0f, Lift = 0.01f, Flat = 0.22f;
+            var rug = Group(root, "Rug");
+            rug.transform.localPosition = new Vector3(Hatch.center.x, Floor, Hatch.center.y);
+            const int Across = 60, Along = 40;
+            var points = new Vector3[Across + 3, Along + 3];
+            var uv = new Vector2[Across + 3, Along + 3];
+            for (int i = 0; i < Across + 3; i++) {
+                for (int j = 0; j < Along + 3; j++) {
+                    // The outermost row and column are the sides, straight down.
+                    bool side = i == 0 || j == 0 || i == Across + 2 || j == Along + 2;
+                    float x = (Mathf.Clamp(i - 1, 0, Across) / (float)Across - 0.5f) * Width;
+                    float z = (Mathf.Clamp(j - 1, 0, Along) / (float)Along - 0.5f) * Length;
+                    float Fold(float at, float bend, float width, float height, float fade) {
+                        float from = (x - at - bend * Mathf.Sin(z * 1.7f + at * 9f)) / width;
+                        return height * Mathf.Exp(-from * from) * Mathf.SmoothStep(0.25f, 1f, Mathf.PerlinNoise(z * 1.1f + fade, fade));
+                    }
+                    float y = 0.012f + Fold(-0.42f, 0.05f, 0.055f, 0.06f, 3.1f) + Fold(-0.17f, 0.07f, 0.07f, 0.045f, 7.7f)
+                        + Fold(0.2f, 0.06f, 0.06f, 0.03f, 12.3f);
+                    points[i, j] = new Vector3(x, side ? -0.05f : y, z);
+                    uv[i, j] = new Vector2(x, z);
+                }
+            }
+            var cloth = new Shape();
+            cloth.Sheet(points, uv, p => new Vector3(p.x * 0.01f, 1f, p.z * 0.01f));
+            GameObject model = Part(rug.transform, "Model", "Rug", cloth, 0);
+            model.transform.localPosition = Vector3.up * Lift;
+            model.transform.localScale = new Vector3(1f, Flat, 1f);
+            Collider(rug.transform, Vector3.up * 0.008f, new Vector3(Width, 0.016f, Length), "Solid");
+            Reach(rug.transform, Vector3.up * 0.1f, new Vector3(Width, 0.2f, Length));
+            var slide = rug.AddComponent<SlideAside>();
+            var data = new SerializedObject(slide);
+            data.FindProperty("_offset").vector3Value = new Vector3(1.38f, 0f, 0.2f);
+            data.FindProperty("_turn").floatValue = 4f;
+            data.FindProperty("_model").objectReferenceValue = model.transform;
+            // The folds take up some of its width.
+            data.FindProperty("_scaleAside").vector3Value = new Vector3(0.93f, 1f, 1f);
+            data.ApplyModifiedPropertiesWithoutUndo();
+            var use = rug.AddComponent<ConfigurableInteractable>();
+            use.DisplayName = "Rug";
+            use.Description = "One edge is worn, as if someone often pulls at it.";
+            rug.AddComponent<Saveable>();
+            return slide;
+        }
+
+        // Something to aim at above a thing that lies flat, for who reaches from the body and not from the eyes.
+        static BoxCollider Reach(Transform parent, Vector3 centre, Vector3 size) {
+            Collider(parent, centre, size, "Reach");
+            var box = parent.Find("Reach").GetComponent<BoxCollider>();
+            box.isTrigger = true;
+            return box;
+        }
+
+        // The hatch under the rug, down to the cellar, with the shaft through the floor and the ground. The cellar itself is
+        // CellarBuilder's.
+        GameObject CellarHatch(Transform root, SlideAside rug) {
+            const float Thick = 0.05f, Gap = 0.004f, Seconds = 0.9f;
+            float width = Hatch.width - 2 * Gap, length = Hatch.height - 2 * Gap;
+            var door = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Samples/starter-kit/Usage samples/Prefabs/Door.prefab");
+            var hatch = (GameObject)PrefabUtility.InstantiatePrefab(door, root);
+            // Its entries get conditions of their own, which an instance would keep as overrides by index.
+            PrefabUtility.UnpackPrefabInstance(hatch, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            hatch.name = "Cellar Hatch";
+            // Lying down: a door turns about its own Y, here along the hinges, from its X towards its -Z, which is up.
+            hatch.transform.localPosition = new Vector3(Hatch.xMin + Gap, Floor, Hatch.yMin + Gap);
+            hatch.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            Transform top = hatch.transform.Find("Model");
+            var under = Object.Instantiate(top.gameObject, hatch.transform);
+            under.name = "Far Face";
+            Object.DestroyImmediate(under.GetComponent<Collider>());
+            // Two faces, as a room's door: each side takes the light of the room it faces.
+            foreach ((Transform face, float at) in new[] { (top, Thick * 0.25f), (under.transform, Thick * 0.75f) }) {
+                face.localPosition = new Vector3(width / 2, length / 2, at);
+                face.localScale = new Vector3(width, length, Thick / 2);
+                face.GetComponent<MeshRenderer>().sharedMaterial = _materials["Planks"];
+                GameObjectUtility.SetStaticEditorFlags(face.gameObject, 0);
+            }
+            var box = top.GetComponent<BoxCollider>();
+            box.center = new Vector3(0f, 0f, 0.5f);
+            box.size = new Vector3(1f, 1f, 2f);
+
+            var battens = new Shape();
+            foreach (float y in new[] { 0.2f, length - 0.2f }) {
+                battens.Box(new Vector3(width / 2, y, Thick + 0.014f), new Vector3(width - 0.12f, 0.12f, 0.028f));
+            }
+            Part(hatch.transform, "Battens", "Planks", battens, 0);
+            var iron = new Shape();
+            foreach (float y in new[] { 0.2f, length - 0.2f }) {
+                iron.Box(new Vector3(0.3f, y, 0.002f), new Vector3(0.6f, 0.05f, 0.008f));
+                foreach (float x in new[] { 0.1f, 0.3f, 0.5f }) iron.Box(new Vector3(x, y, -0.003f), new Vector3(0.016f, 0.016f, 0.006f), Quaternion.Euler(0f, 0f, 45f));
+            }
+            // The ring, lying down, and its plate.
+            var middle = new Vector3(width - 0.13f, length / 2, 0f);
+            iron.Box(middle + new Vector3(0.055f, 0f, 0.001f), new Vector3(0.05f, 0.09f, 0.006f));
+            const int Sides = 14;
+            for (int k = 0; k < Sides; k++) {
+                Vector3 On(int i) => middle + Quaternion.Euler(0f, 0f, i * 360f / Sides) * Vector3.right * 0.05f + Vector3.back * 0.004f;
+                iron.Log(On(k), On(k + 1), 0.0055f, 6);
+            }
+            Part(hatch.transform, "Irons", "Iron", iron, 0);
+
+            var swing = hatch.GetComponent<Door>();
+            var data = new SerializedObject(swing);
+            data.FindProperty("_openAngle").floatValue = 100f;
+            data.FindProperty("_duration").floatValue = Seconds;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            var use = hatch.GetComponent<ConfigurableInteractable>();
+            use.DisplayName = "Hatch";
+            use.Description = "Heavy boards, with a cold draught round the edges.";
+            use.Entries[0].When(new IsAside { Target = InteractionTarget.Specific, Specific = rug })
+                .When(new IsSliding { Target = InteractionTarget.Specific, Specific = rug, Expected = false });
+            use.Entries[0].Requirements.Clear();
+            use.Entries[0].Requires(new StandsOn { Target = InteractionTarget.Specific, Specific = box, Expected = false }, "You are standing on it.");
+            BoxCollider reach = Reach(hatch.transform, new Vector3(width / 2, length / 2, -0.12f), new Vector3(width, length, 0.24f));
+            reach.enabled = false;
+            var slide = new SerializedObject(rug);
+            slide.FindProperty("_uncovered").arraySize = 1;
+            slide.FindProperty("_uncovered").GetArrayElementAtIndex(0).objectReferenceValue = reach;
+            slide.ApplyModifiedPropertiesWithoutUndo();
+            // The rug goes back only over a shut hatch.
+            var pull = rug.GetComponent<ConfigurableInteractable>();
+            pull.AddEntry(new InteractionEntry("Move aside").When(new IsAside { Expected = false }).When(new IsSliding { Expected = false })
+                .Do(new SetAside { Aside = true }));
+            pull.AddEntry(new InteractionEntry("Put back").When(new IsAside()).When(new IsSliding { Expected = false })
+                .When(new DoorIsMoving { Target = InteractionTarget.Specific, Specific = swing, Expected = false })
+                .Requires(new DoorIsOpen { Target = InteractionTarget.Specific, Specific = swing, Expected = false }, "The hatch is open.")
+                .Do(new SetAside { Aside = false }));
+
+            // The shaft, in two parts: what lies on the rooms' sides of the opening's middle.
+            var shaft = Group(root, "Hatch Shaft").transform;
+            float bottom = CellarTop - 0.08f, half = (Floor + CellarTop) / 2;
+            foreach ((string name, float from, float to, float light) in new[] { ("Upper", half, Floor - T, Floor + 0.3f), ("Lower", bottom, half, CellarTop - 0.4f) }) {
+                var boards = new Shape();
+                float y = (from + to) / 2, tall = to - from;
+                foreach (int s in new[] { -1, 1 }) {
+                    boards.Box(new Vector3(Hatch.center.x + s * (Hatch.width / 2 + ShaftWall / 2), y, Hatch.center.y), new Vector3(ShaftWall, tall, Hatch.height + 2 * ShaftWall));
+                    boards.Box(new Vector3(Hatch.center.x, y, Hatch.center.y + s * (Hatch.height / 2 + ShaftWall / 2)), new Vector3(Hatch.width, tall, ShaftWall));
+                }
+                if (name == "Upper") {
+                    // The ledge the hatch rests on, which also shuts its gaps.
+                    float ledge = Floor - Thick - 0.018f;
+                    foreach (int s in new[] { -1, 1 }) {
+                        boards.Box(new Vector3(Hatch.center.x + s * (Hatch.width / 2 - 0.01f), ledge, Hatch.center.y), new Vector3(0.02f, 0.03f, Hatch.height));
+                        boards.Box(new Vector3(Hatch.center.x, ledge, Hatch.center.y + s * (Hatch.height / 2 - 0.01f)), new Vector3(Hatch.width - 0.04f, 0.03f, 0.02f));
+                    }
+                }
+                var renderer = Part(shaft, name, "Planks", boards, 1).GetComponent<MeshRenderer>();
+                renderer.probeAnchor = Group(shaft, name + " Probe Anchor").transform;
+                renderer.probeAnchor.localPosition = new Vector3(Hatch.center.x, light, Hatch.center.y);
+            }
+            foreach (int s in new[] { -1, 1 }) {
+                Collider(shaft, new Vector3(Hatch.center.x + s * (Hatch.width / 2 + ShaftWall / 2), (bottom + Floor - T) / 2, Hatch.center.y),
+                    new Vector3(ShaftWall, Floor - T - bottom, Hatch.height + 2 * ShaftWall));
+                Collider(shaft, new Vector3(Hatch.center.x, (bottom + Floor - T) / 2, Hatch.center.y + s * (Hatch.height / 2 + ShaftWall / 2)),
+                    new Vector3(Hatch.width, Floor - T - bottom, ShaftWall));
+            }
+
+            // For Texel Linked GI. Baked GI's switches stand upright only: there the hatch does not change the bounced light.
+            var opening = Group(root, "Hatch Opening");
+            opening.transform.localPosition = new Vector3(Hatch.center.x, half, Hatch.yMin);
+            var stated = opening.AddComponent<TexelLinkedGiOpening>();
+            stated.Set(Vector3.zero, Vector3.down, Hatch.size, Floor - CellarTop);
+            stated.Kind = TexelLinkedGiOpening.OpeningKind.Door;
+            stated.Open = 0f;
+            stated.SetLeaf(hatch.GetComponentsInChildren<MeshRenderer>());
+            var follow = opening.AddComponent<DoorOpening>();
+            follow.Door = swing;
+            var seconds = new SerializedObject(follow);
+            seconds.FindProperty("_seconds").floatValue = Seconds;
+            seconds.ApplyModifiedPropertiesWithoutUndo();
+            return hatch;
         }
 
         void Extras(Transform inside, Transform outside) {
@@ -894,30 +926,16 @@ namespace Acurati.Demo.Editor {
 
         [MenuItem("Demo/Build Cabin Prefab")]
         static void BuildFromMenu() {
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) {
-                return;
-            }
-            SceneSetup[] open = EditorSceneManager.GetSceneManagerSetup();
-            try {
-                Debug.Log(new CabinBuilder().Build());
-            } finally {
-                if (open.Length > 0) {
-                    EditorSceneManager.RestoreSceneManagerSetup(open);
-                }
-            }
+            Run(() => new CabinBuilder().Build());
         }
 
         /// <summary>Builds the cabin in a new, empty scene and saves it as the prefab.</summary>
         string Build() {
-            if (!AssetDatabase.IsValidFolder(Dir)) {
-                AssetDatabase.CreateFolder("Assets/Playground", "Cabin");
-            }
-            if (!AssetDatabase.IsValidFolder(Dir + "/Materials")) {
-                AssetDatabase.CreateFolder(Dir, "Materials");
-            }
-            Scene temp = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Scene temp = Begin();
             Materials();
 
+            // Its folds are curved, so it is laid by the mesh's own UVs.
+            SurfaceTypes.Make(RugType, Types + "Woven Rug.asset", (WeaveGenerator g) => g.OwnUvs = true);
             var cabin = new GameObject("Cabin");
             Transform root = cabin.transform;
             var room = Group(root, "Room");
@@ -933,7 +951,9 @@ namespace Acurati.Demo.Editor {
             foreach (var o in Openings) {
                 shell.Openings.Add(new RoomShell.Opening { Wall = o.side, Offset = o.at, Width = o.width, Height = o.height, Sill = o.sill, Door = o.door });
             }
+            shell.FloorHoles.Add(Hatch);
             RoomShellEditor.RebuildAll();
+            room.GetComponent<TexelLinkedGiRoom>().SetName("Cabin");
             // The room's faces are saved with the cabin's other meshes, or the prefab would not have them.
             _meshes.AddRange(room.GetComponentsInChildren<MeshFilter>().Select(f => f.sharedMesh)
                 .Where(m => m.name.StartsWith("Shell ")));
@@ -945,7 +965,8 @@ namespace Acurati.Demo.Editor {
             Masonry(outside.transform, inside.transform);
             Beams(inside.transform);
             Windows(Group(root, "Openings").transform);
-            Rug(inside.transform);
+            SlideAside rug = Rug(root);
+            GameObject hatch = CellarHatch(root, rug);
             Extras(inside.transform, outside.transform);
 
             var building = Group(root, "Building").transform;
@@ -1053,20 +1074,10 @@ namespace Acurati.Demo.Editor {
             Transform leaf = doorway.Find("Door");
             var d = Openings.First(o => o.door);
             DoorIrons(leaf, d.width, d.height);
-            var leafSurface = leaf.TryGetComponent(out ProceduralSurface had) ? had : leaf.gameObject.AddComponent<ProceduralSurface>();
-            var leafData = new SerializedObject(leafSurface);
-            SerializedProperty exceptions = leafData.FindProperty("_exceptions");
+            // The irons and battens are the leaf too.
+            doorway.GetComponent<TexelLinkedGiOpening>().SetLeaf(leaf.GetComponentsInChildren<MeshRenderer>());
             var doorMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Playground/Materials/Wood.mat");
-            exceptions.arraySize = 2;
-            leafData.FindProperty("_bakedGi").boolValue = true;
-            void Exception(SerializedProperty list, int i, Material material, string type) {
-                SerializedProperty entry = list.GetArrayElementAtIndex(i);
-                entry.FindPropertyRelative("Material").objectReferenceValue = material;
-                entry.FindPropertyRelative("Type").objectReferenceValue = AssetDatabase.LoadAssetAtPath<SurfaceType>(Types + type + ".asset");
-            }
-            Exception(exceptions, 0, doorMaterial, "Rough Dark Boards");
-            Exception(exceptions, 1, _materials["Planks"], "Rough Dark Boards");
-            leafData.ApplyModifiedPropertiesWithoutUndo();
+            Surface(leaf.gameObject, (doorMaterial, "Rough Dark Boards"), (_materials["Planks"], "Rough Dark Boards"));
 
             // What has no texels of its own takes the light at its anchor. Without one, a mesh that spans a wall, or is thin and close to one, reads the far side of it in Baked
             // GI. Indoors each has its own, in its middle: one for all in the middle of the room lit the pillow by the window as if it hung there. (Of what is gathered by its
@@ -1076,60 +1087,18 @@ namespace Acurati.Demo.Editor {
             outdoorAnchor.localPosition = new Vector3(0f, 8f, 0f);
             foreach (MeshRenderer renderer in cabin.GetComponentsInChildren<MeshRenderer>(true)) {
                 Transform t = renderer.transform;
-                if (t.IsChildOf(doorway) || t.IsChildOf(candle.transform)) continue;
+                if (t.IsChildOf(doorway) || t.IsChildOf(candle.transform) || t.IsChildOf(hatch.transform) || renderer.probeAnchor != null) continue;
                 Mesh mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
                 if (mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord1) && GameObjectUtility.AnyStaticEditorFlagsSet(t.gameObject, StaticEditorFlags.ContributeGI)) continue;
-                bool indoors = _indoors.Contains(renderer) || t.IsChildOf(furniture) || t.IsChildOf(inside.transform) || t.IsChildOf(room.transform);
+                bool indoors = _indoors.Contains(renderer) || t.IsChildOf(furniture) || t.IsChildOf(inside.transform) || t.IsChildOf(room.transform)
+                    || t.IsChildOf(rug.transform);
                 renderer.probeAnchor = indoors ? Group(t, "Probe Anchor").transform : outdoorAnchor;
                 if (indoors) {
-                    renderer.probeAnchor.position = renderer.bounds.center;
+                    renderer.probeAnchor.position = t.IsChildOf(rug.transform) ? rug.transform.position + Vector3.up * 0.3f : renderer.bounds.center;
                 }
             }
 
-            SaveMeshes(cabin);
-
-            var surface = cabin.AddComponent<ProceduralSurface>();
-            var so = new SerializedObject(surface);
-            so.FindProperty("_bakedGi").boolValue = true;
-            SerializedProperty types = so.FindProperty("_exceptions");
-            types.arraySize = _surfaced.Count;
-            for (int i = 0; i < _surfaced.Count; i++) {
-                Exception(types, i, _materials[_surfaced[i].material], _surfaced[i].type);
-            }
-            so.ApplyModifiedPropertiesWithoutUndo();
-
-            AssetDatabase.SaveAssets();
-            PrefabUtility.SaveAsPrefabAsset(cabin, Dir + "/Cabin.prefab", out bool saved);
-            int triangles = _meshes.Sum(m => m.triangles.Length / 3);
-            return $"saved {saved}, {_meshes.Count} meshes, {triangles} triangles";
-        }
-
-        // Keeps the asset and each mesh in it that is still made, found by its name, so that a rebuild changes only what changed.
-        void SaveMeshes(GameObject cabin) {
-            const string path = Dir + "/Cabin Meshes.asset";
-            var holder = AssetDatabase.LoadAssetAtPath<Mesh>(path);
-            if (!holder) {
-                holder = new Mesh { name = "Cabin Meshes" };
-                AssetDatabase.CreateAsset(holder, path);
-            }
-            var old = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Mesh>().Where(m => m != holder).ToDictionary(m => m.name);
-            MeshFilter[] filters = cabin.GetComponentsInChildren<MeshFilter>(true);
-            for (int i = 0; i < _meshes.Count; i++) {
-                Mesh made = _meshes[i];
-                if (!old.Remove(made.name, out Mesh kept)) {
-                    AssetDatabase.AddObjectToAsset(made, holder);
-                    continue;
-                }
-                EditorUtility.CopySerialized(made, kept);
-                foreach (MeshFilter filter in filters.Where(f => f.sharedMesh == made)) {
-                    filter.sharedMesh = kept;
-                }
-                Object.DestroyImmediate(made);
-                _meshes[i] = kept;
-            }
-            foreach (Mesh left in old.Values) {
-                Object.DestroyImmediate(left, true);
-            }
+            return Save(cabin);
         }
     }
 }
