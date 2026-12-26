@@ -3941,10 +3941,10 @@ MonoBehaviour:
   _portals: []
   _builtData: {fileID: 4900000, guid: 37aaab2deaad56d479498eba2185f742, type: 3}
   _receivers:
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
+  - {fileID: 1634448623}
+  - {fileID: 517460632}
+  - {fileID: 599301433}
+  - {fileID: 736461560}
   - {fileID: 863689423}
   - {fileID: 1998671860}
   - {fileID: 901558816}
@@ -3989,15 +3989,9 @@ MonoBehaviour:
   - {fileID: 232568454}
   - {fileID: 1696238434}
   - {fileID: 597151726}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
+  - {fileID: 155623304}
+  - {fileID: 1300256140}
+  - {fileID: 1316920265}
   - {fileID: 2128139632}
   - {fileID: 186448365}
   - {fileID: 2111234605}
@@ -4036,8 +4030,6 @@ MonoBehaviour:
   - {fileID: 1499594720}
   - {fileID: 1499594719}
   - {fileID: 1499594718}
-  - {fileID: 0}
-  - {fileID: 0}
   - {fileID: 54222353}
   - {fileID: 206262408}
   - {fileID: 939270954}
@@ -4093,7 +4085,7 @@ MonoBehaviour:
   - {fileID: 760590923}
   _bake: {fileID: 4900000, guid: af86d467faea74148a47e6cbf4b8368d, type: 3}
   _bakedLights:
-  - {fileID: 1308716971}
+  - {fileID: 505274841}
   - {fileID: 447671831}
   - {fileID: 760590939}
   - {fileID: 1655158540}
@@ -9383,6 +9375,11 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 502548029}
   m_Mesh: {fileID: 769395989}
+--- !u!108 &505274841 stripped
+Light:
+  m_CorrespondingSourceObject: {fileID: -2370134790303610637, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
+  m_PrefabInstance: {fileID: 760590918}
+  m_PrefabAsset: {fileID: 0}
 --- !u!43 &510955220
 Mesh:
   m_ObjectHideFlags: 0
@@ -22775,11 +22772,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1300256138}
   m_Mesh: {fileID: 861702793}
---- !u!108 &1308716971 stripped
-Light:
-  m_CorrespondingSourceObject: {fileID: 1893485406616914310, guid: 73fdb1d3fd0d3f54db7ea4a28802ebfd, type: 3}
-  m_PrefabInstance: {fileID: 760590918}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1316920263
 GameObject:
   m_ObjectHideFlags: 0
